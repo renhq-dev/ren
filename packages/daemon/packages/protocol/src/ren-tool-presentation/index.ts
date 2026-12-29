@@ -1,4 +1,5 @@
 import type { McpToolIdentity, ToolCallDetail } from "../agent-types.js";
+import { parseProviderModel, type ProviderModelReference } from "../provider-model.js";
 import { getRenToolLeafName, isRenToolName } from "../tool-name-normalization.js";
 import { getRenToolEntry, REN_TOOL_CATALOG, type RenToolName } from "./catalog.js";
 import { toSummaryText } from "./summary-text.js";
@@ -32,6 +33,23 @@ export function buildRenToolDisplay(input: RenToolDisplayInput): RenToolDisplay 
   const targetAgent = readString(toolInput.agentId);
   const summary = formatContext(entry.context?.(toolInput, targetAgent));
   return { displayName: entry.label, ...(summary ? { summary } : {}) };
+}
+
+export interface RenToolAgentModel extends ProviderModelReference {
+  /** The host the agent runs on. Null when it is the calling agent's own. */
+  serverId: string | null;
+}
+
+/** The provider and model a call creates an agent with, so callers can resolve their names. */
+export function getRenToolCreatedAgentModel(
+  toolName: string,
+  detail: ToolCallDetail | undefined,
+  mcp?: McpToolIdentity,
+): RenToolAgentModel | null {
+  if (!detail || renLeafName(toolName, mcp) !== "create_agent") return null;
+  const toolInput = readToolInput(detail);
+  const agentModel = parseProviderModel(readString(toolInput.provider) ?? "");
+  return agentModel && { ...agentModel, serverId: readString(toolInput.serverId) ?? null };
 }
 
 function renLeafName(toolName: string, mcp: McpToolIdentity | undefined): string | null {

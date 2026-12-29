@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildRenToolDisplay, MAX_SUMMARY_CHARS, REN_TOOL_NAMES } from "./index.js";
+import { buildRenToolDisplay, getRenToolCreatedAgentModel, MAX_SUMMARY_CHARS, REN_TOOL_NAMES } from "./index.js";
 
 function display(toolName: string, input: unknown) {
   return buildRenToolDisplay({
@@ -79,5 +79,42 @@ describe("ren tool display", () => {
     for (const name of REN_TOOL_NAMES) {
       expect(name).toMatch(/^[a-z_]+$/);
     }
+  });
+});
+
+describe("the model a call creates an agent with", () => {
+  function createdAgentModel(toolName: string, input: unknown, output: unknown = null) {
+    return getRenToolCreatedAgentModel(toolName, { type: "unknown", input, output });
+  }
+
+  it("reads the same while the call runs and after it returns", () => {
+    const input = { title: "Reviewer", provider: "codex/gpt-6.3-astra" };
+    const running = createdAgentModel("mcp__ren__create_agent", input);
+    expect(running).toEqual({ provider: "codex", model: "gpt-6.3-astra", serverId: null });
+    expect(
+      createdAgentModel("mcp__ren__create_agent", input, { agentId: "agt_1", type: "codex" }),
+    ).toEqual(running);
+  });
+
+  it("names the host of an agent created elsewhere", () => {
+    const input = { provider: "codex", serverId: "srv_remote" };
+    expect(createdAgentModel("mcp__ren__create_agent", input)).toEqual({
+      provider: "codex",
+      model: null,
+      serverId: "srv_remote",
+    });
+  });
+
+  it("is null without a usable provider", () => {
+    for (const input of [null, {}, { provider: 7 }, { provider: "/gpt" }]) {
+      expect(createdAgentModel("mcp__ren__create_agent", input)).toBeNull();
+    }
+  });
+
+  it("is null for calls that create no agent", () => {
+    const input = { provider: "codex/gpt-6.3-astra" };
+    expect(createdAgentModel("mcp__ren__inspect_provider", input)).toBeNull();
+    expect(createdAgentModel("mcp__other__create_agent", input)).toBeNull();
+    expect(getRenToolCreatedAgentModel("mcp__ren__create_agent", undefined)).toBeNull();
   });
 });
