@@ -722,3 +722,7 @@ bb3d850fbdcc6982869c98b42ebd09012b1c856c	adapt	feat(providers): add Claude and C
 2a512de0eaf97d6cfa7403c48df3aae04a927f2b	take	fix(antigravity): detect framed status errors as failed turns (#14535)	Recognize framed Antigravity turn errors.
 4b5c88bbbcc6fcf3704620688c87a74e8054307b	take	test(server): run independent CLI log checks concurrently (#14563)	Overlap independent CLI log checks.
 b8c06a3b816c2fc9361317b59060da1fc88fa5ea	adapt	fix(antigravity): steer active turns without cancelling running tools (#14432)	Steer pending Antigravity turns while retaining observer flushes, serial manual compaction attribution and awaited turn completion.
+0a2869e66d2065a4ebc0c1ccf643472f83a6a4f9	adapt	fix(plugin): allow Mistral Vibe to start on slower hosts (#14590)	Extend startup and sign-in budgets and replace the existing silent auth fixture with the upstream paused-step fixture.
+6a47bc34ab428f66e04867c3f69098b1af703f9b	take	test(server): update access-client.test.ts for per-host CLI keys (#14584)	Check persisted keys after host admission.
+4aef49ec208ef3a751d286186df4049969fb00a6	take	test(plugin): retry transient Windows EBUSY during temp-dir cleanup (#14582)	Retry transient ACP fixture cleanup failures.
+5bf69947607ed580a2e07789ac883510131ebed7	skip	refactor(access): own pairing attempt and cancellation in Add Host session [single-host-access-ux 6/16] (#14579)	Only adds test bridges for the removed Add Host pairing and legacy app fixtures.
