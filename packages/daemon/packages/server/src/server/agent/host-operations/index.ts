@@ -17,7 +17,11 @@ import {
 import type { DaemonTransportFactory } from "@ren/client/internal/daemon-client-transport-types";
 import type { HostDirectory } from "@ren/protocol/hosts";
 import type { ConnectedHosts } from "../../connected-hosts/index.js";
-import { resolveRequiredProviderModel } from "../mcp-shared.js";
+import {
+  CreateAgentSettingsInputSchema,
+  normalizeSystemPrompt,
+  resolveRequiredProviderModel,
+} from "../mcp-shared.js";
 import {
   toAgentMcpListItem,
   toWorkspaceMcpInspectPayload,
@@ -288,15 +292,7 @@ const remoteCreate = z
     detached: z.boolean().optional(),
     subscribe: z.boolean().optional(),
     background: z.boolean().optional(),
-    settings: z
-      .object({
-        modeId: z.string().optional(),
-        thinkingOptionId: z.string().optional(),
-        features: z.record(z.string(), z.unknown()).optional(),
-        systemPrompt: z.string().optional(),
-      })
-      .strict()
-      .optional(),
+    settings: CreateAgentSettingsInputSchema.optional(),
   })
   .strict();
 const result = (structuredContent: unknown): RenToolResult => ({
@@ -407,7 +403,7 @@ export function createHostResolver(input: {
             const modeId =
               parsed.settings?.modeId ??
               (caller?.provider === provider ? (caller.currentModeId ?? undefined) : undefined);
-            const systemPrompt = parsed.settings?.systemPrompt?.trim();
+            const systemPrompt = normalizeSystemPrompt(parsed.settings?.systemPrompt);
             const workspace = await client.findWorkspace(parsed.workspaceId);
             if (!workspace) throw new Error(`Workspace ${parsed.workspaceId} not found`);
             const detached = parsed.detached === true;
