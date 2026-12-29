@@ -3311,6 +3311,8 @@ export class VoiceAssistantWebSocketServer {
         providerInstances: true,
         // COMPAT(providerOrder): added in v0.23.0, remove gate after 2027-06-25.
         providerOrder: true,
+        // COMPAT(independentHostPassword): added in v0.23.0, remove gate after 2027-06-25.
+        independentHostPassword: true,
         ownedSubscriptions: true,
         entityMetadata: true,
         binaryChunkingV1: true,
@@ -3531,13 +3533,13 @@ export class VoiceAssistantWebSocketServer {
       { kind: "password", action: input.password ? "set" : "clear" },
       connection,
     );
-    let enrolledCredential: { id: string } | null = null;
+    let enrolledCredentialId: string | null = null;
     const result = await this.passwordStore.setPassword({
       password: input.password,
       currentPassword: input.currentPassword,
       isLocalCredential: connection.authMethod === "local_credential",
-      // Removing a password leaves access control on, so a caller the password alone admitted
-      // has to be signed in first.
+      // Where an invitation is mandatory, a caller the password alone admitted has to be signed
+      // in first.
       ensureSignInWithoutPassword: () => {
         if (restsOnMoreThanPassword(connection)) return true;
         // Ended while its current password was being checked: there is nobody left to sign in.
@@ -3551,7 +3553,7 @@ export class VoiceAssistantWebSocketServer {
           // failed write, still ends this session.
           const credential = { id: removal.credentialId };
           this.adoptEnrolledCredential(connection, credential);
-          if (removal.stored) enrolledCredential = credential;
+          if (removal.stored) enrolledCredentialId = credential.id;
         }
         return true;
       },
@@ -3567,15 +3569,10 @@ export class VoiceAssistantWebSocketServer {
       exceptSessionId: connection.session.getSessionId(),
       closeReason: CLOSE_REASON_AFTER_PASSWORD_CHANGE[result.action],
     });
-    if (result.passwordConfigured) {
-      const change = this.accessService?.recordPasswordLogin(this.accessCallerOf(connection));
-      enrolledCredential = change?.enrolledCredential ?? null;
-      this.adoptEnrolledCredential(connection, enrolledCredential);
-    }
     return {
       passwordConfigured: result.passwordConfigured,
       disconnectedSessionCount: await eviction,
-      enrolledCredentialId: enrolledCredential?.id ?? null,
+      enrolledCredentialId,
     };
   }
 
@@ -3616,9 +3613,6 @@ export class VoiceAssistantWebSocketServer {
           closeReason: CLOSE_REASON_AFTER_PASSWORD_CHANGE[event.action],
         }),
       );
-      if (event.configured) {
-        this.accessService?.recordPasswordLogin();
-      }
     });
   }
 

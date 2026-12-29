@@ -1132,28 +1132,18 @@ describe("AccessService", () => {
     expect(service.getPolicy().mode).toBe("protected");
   });
 
-  test("a password set before the daemon started turns access control on and keeps it on", async () => {
-    const harness = await createHarness({ password: "secret-pass" });
+  test.each([
+    ["config.json", false],
+    ["REN_DAEMON_PASSWORD", true],
+  ])("a password from %s leaves access control as stored, on or off", async (_, fromEnv) => {
+    const harness = await createHarness({ password: "secret-pass", passwordFromEnv: fromEnv });
+    const off = { mode: "open" };
 
-    expect(harness.service.getPolicy()).toMatchObject({
-      mode: "protected",
-    });
-    expect(thrown(() => harness.service.setPolicy(LOCAL_OWNER, { mode: "open" }))).toMatchObject({
-      name: "AccessError",
-      code: "invalid_input",
-      message: "Remove the daemon password before disabling access control",
-    });
-
-    await harness.passwordStore.setPassword({
-      password: null,
-      isLocalCredential: true,
-      ensureSignInWithoutPassword: () => true,
-    });
-    expect(harness.service.getPolicy()).toMatchObject({
-      mode: "protected",
-    });
+    expect(harness.service.getStatus("owner").policy).toMatchObject(off);
+    harness.service.setPolicy(LOCAL_OWNER, { mode: "protected" });
+    expect(harness.service.getPolicy()).toMatchObject({ mode: "protected" });
     harness.service.setPolicy(LOCAL_OWNER, { mode: "open" });
-    expect(harness.service.getPolicy().mode).toBe("open");
+    expect(harness.service.getPolicy()).toMatchObject({ mode: "open" });
   });
 
   test.each([
@@ -1184,45 +1174,6 @@ describe("AccessService", () => {
     },
   );
 
-
-  test("setting a password turns access control on and enrolls the caller's device", async () => {
-    const harness = await createHarness();
-    const device = {
-      alg: "ed25519" as const,
-      publicKeyB64: makeDeviceKeyPair().publicKeyB64,
-      label: "Phone",
-      clientType: "mobile",
-    };
-    await harness.passwordStore.setPassword({ password: "secret-pass", isLocalCredential: false });
-
-    const change = harness.service.recordPasswordLogin({
-      accountId: "owner",
-      provenDevice: device,
-      transport: "direct",
-    });
-
-    const credentialId = change?.enrolledCredential?.id;
-    expect(credentialId).toEqual(expect.any(String));
-    await harness.passwordStore.setPassword({
-      password: null,
-      isLocalCredential: true,
-      ensureSignInWithoutPassword: () => true,
-    });
-    const reconnect = await harness.service.resolveHello({
-      hello: {
-        type: "hello",
-        protocolVersion: 1,
-        clientId: "cid-phone",
-        clientType: "mobile",
-        capabilities: { device_auth: true },
-      },
-      proof: proofOf(device),
-    });
-    expect(reconnect).toMatchObject({
-      kind: "admitted",
-      admission: { authMethod: "device_key", credentialId },
-    });
-  });
 
   test("a socket admitted on open is answered at once, whatever its hello brings", async () => {
     const { service } = await createHarness({ password: "secret-pass" });
@@ -1345,6 +1296,7 @@ describe("AccessService", () => {
         },
       });
       const { service } = await createHarness({ passwordStore });
+      service.setPolicy(LOCAL_OWNER, { mode: "protected" });
       let asked = 0;
       const evidence = {
         hello: {
@@ -1406,29 +1358,6 @@ describe("AccessService", () => {
     expect(await service.resolveHello({ hello, signInPlugins })).toMatchObject({
       kind: "admitted",
     });
-  });
-
-  test("REN_DAEMON_PASSWORD locks access control on without changing what is stored", async () => {
-    const harness = await createHarness({ password: "secret-pass", passwordFromEnv: true });
-
-    expect(harness.service.getStatus("owner").policy).toMatchObject({
-      mode: "protected",
-    });
-    expect(harness.service.recordPasswordLogin(LOCAL_OWNER)).toBeNull();
-    expect(thrown(() => harness.service.setPolicy(LOCAL_OWNER, { mode: "open" }))).toMatchObject({
-      name: "AccessError",
-      code: "invalid_input",
-      message: "Access control cannot be disabled while REN_DAEMON_PASSWORD is set",
-    });
-
-    // The next start without the environment variable finds the database untouched.
-    const withoutEnv = new AccessService({
-      database: harness.database,
-      renHome: harness.dir,
-      serverId: harness.serverId,
-      daemonPublicKeyB64: harness.daemonPublicKeyB64,
-    });
-    expect(withoutEnv.getPolicy()).toMatchObject({ mode: "open" });
   });
 
   test("an avatar download that overlaps an upload returns the image with its own revision", async () => {

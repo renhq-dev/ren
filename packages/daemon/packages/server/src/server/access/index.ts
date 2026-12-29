@@ -289,7 +289,7 @@ export class AccessService {
   private readonly logger: Logger | undefined;
   private readonly listeners = new Set<(event: AccessChangeEvent) => void>();
   // What the database holds. Read on every HTTP request, so it lives in memory; `applyPolicy` is
-  // the only writer. Callers want `getPolicy()`, which also accounts for a daemon password.
+  // the only writer.
   private policy: AccessPolicy;
 
   constructor(options: AccessServiceOptions) {
@@ -302,7 +302,6 @@ export class AccessService {
     this.passwordStore = options.passwordStore;
     this.logger = options.logger;
     this.policy = this.store.getPolicy();
-    this.recordPasswordLogin();
   }
 
   subscribe(listener: (event: AccessChangeEvent) => void): () => void {
@@ -324,11 +323,10 @@ export class AccessService {
     }
   }
 
-  /** A daemon password is an owner login under access control, so having one turns it on. */
+  /**
+   * Access control as stored. A host password is a separate way in, as Owner: it never changes this.
+   */
   getPolicy(): AccessPolicy {
-    if (this.passwordStore?.getPasswordHash()) {
-      return { ...this.policy, mode: "protected" };
-    }
     return this.policy;
   }
 
@@ -900,7 +898,6 @@ export class AccessService {
     input: { mode?: AccessMode },
   ): AccessPolicyChange {
     this.requireManagePermission(caller);
-    this.requireAllowedChange(input);
     this.requireWayBackIn(caller, input);
     if (this.relaxesPolicy(input)) {
       this.requireOwnerGradeAuthority(caller);
@@ -916,28 +913,11 @@ export class AccessService {
   }
 
   /**
-   * Call after a daemon password is set. Writes down that access control is on, so removing the
-   * password later leaves it on, and enrolls the caller's device in the same write.
-   *
-   * A `REN_DAEMON_PASSWORD` is never written down: unsetting it brings back what was stored. Returns
-   * null when there was nothing to record. Announces no policy change: setting a password drops
-   * sessions itself, and that one pass covers what the change would.
-   */
-  recordPasswordLogin(caller?: AccessCallerIdentity): AccessPolicyChange | null {
-    const password = this.passwordStore?.getStatus();
-    if (!password?.configured || password.managedByEnv || this.policy.mode === "protected") {
-      return null;
-    }
-    return this.applyPolicy(caller, { mode: "protected" });
-  }
-
-  /**
    * Call before a daemon password is removed, for a caller the password alone let in. Where an
    * invitation is mandatory on any route, that caller needs a saved sign-in from then on: this
    * stores one for the device key it proved. Without a proven key it is `locked_out`.
    */
   prepareForPasswordRemoval(caller: AccessCallerIdentity): AccessPasswordRemoval {
-    // The stored policy. `getPolicy` also counts the password that is going away.
     if (this.policy.mode !== "protected") {
       return { kind: "no_sign_in_needed" };
     }
@@ -1405,19 +1385,6 @@ export class AccessService {
     }
   }
 
-  // Changes that would contradict a password.
-  private requireAllowedChange(input: { mode?: AccessMode }): void {
-    const password = this.passwordStore?.getStatus();
-    if (input.mode === "open" && password?.configured) {
-      throw new AccessError(
-        "invalid_input",
-        password.managedByEnv
-          ? "Access control cannot be disabled while REN_DAEMON_PASSWORD is set"
-          : "Remove the daemon password before disabling access control",
-      );
-    }
-  }
-
   // Open mode admits unauthenticated clients as owner.
   private relaxesPolicy(input: { mode?: AccessMode }): boolean {
     return input.mode === "open" && this.getPolicy().mode === "protected";
@@ -1437,13 +1404,17 @@ export class AccessService {
   }
 
   // A remote caller that turns authentication on is evicted on its next reconnect unless the
-  // change enrolls its device key. With a
-  // daemon password set, authentication is already on.
+  // change enrolls its device key. A host
+  // password is a way back in for any caller.
   private requireWayBackIn(
     caller: AccessCallerContext,
     input: { mode?: AccessMode },
   ): void {
-    if (this.getPolicy().mode === "protected" || caller.transport === "local_ipc") {
+    if (
+      this.getPolicy().mode === "protected" ||
+      caller.transport === "local_ipc" ||
+      this.hasHostPassword()
+    ) {
       return;
     }
     const evictsCaller = input.mode === "protected";

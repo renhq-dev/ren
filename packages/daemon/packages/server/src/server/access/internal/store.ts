@@ -59,6 +59,9 @@ interface InvitationRow {
   consumed_at: string | null;
 }
 
+/** A home that has never stored access control. */
+export const UNSTORED_POLICY = { mode: "open" } as const;
+
 const SELECT_ACCOUNTS =
   "SELECT id, service, label, avatar_revision, permissions_json, metadata_json, created_at, revoked_at FROM accounts";
 
@@ -317,7 +320,7 @@ export class AccessStore {
         "SELECT mode, updated_at FROM access_policy WHERE id = 1",
       );
       if (!row) {
-        return { mode: "open", updatedAt: this.now().toISOString() };
+        return { ...UNSTORED_POLICY, updatedAt: this.now().toISOString() };
       }
       return toPolicy(row);
     });

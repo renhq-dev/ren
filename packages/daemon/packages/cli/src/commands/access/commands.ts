@@ -7,11 +7,6 @@ import {
   type AccessPolicy,
 } from "@ren/protocol/access";
 import { composeInviteLinks, type InviteLinks } from "@ren/protocol/invite-links";
-import {
-  describeSignIn,
-  signInRulesOf,
-  type SignInStatus,
-} from "@ren/protocol/sign-in-status";
 import type {
   CommandError,
   CommandOptions,
@@ -29,6 +24,7 @@ import {
   type AccessControl,
   type RevokeTarget,
 } from "./control.js";
+import { describeWhoCanConnect } from "./sign-in-text.js";
 
 async function withAccessControl<T>(
   options: CommandOptions,
@@ -67,16 +63,9 @@ function describePolicy(view: AccessPolicyView): string {
   return "off (no pairing required)";
 }
 
-/** Who can connect, in the words of the app's Devices page (`devices.signIn.*`). */
-const SIGN_IN_TEXT: Record<SignInStatus, string> = {
-  password_or_invite_required: "host password or invite required: anyone with either can connect",
-  invite_required: "invite required: only people you invite can connect",
-  not_required: "no sign-in required: anyone who can reach this host can connect",
-};
-
 function describeAccessControl(view: AccessPolicyView, hostPasswordConfigured: boolean): string {
-  const status = describeSignIn(signInRulesOf(view, hostPasswordConfigured));
-  return `${view.mode === "protected" ? "on" : "off"} (${SIGN_IN_TEXT[status]})`;
+  const who = describeWhoCanConnect(view, hostPasswordConfigured);
+  return `${view.mode === "protected" ? "on" : "off"} (${who})`;
 }
 
 const PASSWORD_NOTE =

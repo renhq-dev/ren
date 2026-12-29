@@ -25,6 +25,7 @@ export function terminalList(
       return observation.subscriptionId;
     },
     ready: observation.ready,
+    closed: observation.closed,
     subscribe: ({ update, ...observer }) =>
       observation.subscribe({
         ...observer,

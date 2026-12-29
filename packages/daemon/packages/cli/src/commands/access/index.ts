@@ -24,7 +24,9 @@ export function createAccessCommand(): Command {
   addJsonAndDaemonHostOptions(
     access
       .command("enable")
-      .description("Turn access control on: clients must be paired, invited, or know the password"),
+      .description(
+        "Turn access control on: a device needs an invite or the host password to get in",
+      ),
   ).action(withOutput(runEnableCommand));
 
   addJsonAndDaemonHostOptions(
