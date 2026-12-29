@@ -737,3 +737,5 @@ d714c451cc27949bccb83c86efbe5552416f6836	adapt	feat(app): add directory field co
 a104cda3a9c2cc3885dcc842a060137929333e52	take	fix(server): scope create_agent description by caller scope (#14643)	Describe create_agent defaults for the scope of the caller.
 7ad28d7ce406af9a90b8fd6cdde916819c62978b	take	fix(archive): warn about uncommitted work in worktrees nested in a workspace (#14655)	Inspect nested worktrees before removing their parent.
 6de7255c6edc0fae0cf61a1e425be701e70c9995	take	fix(server): let overlapping launches share a provider instance's new directory (#14663)	Serialize ownership checks and allocation for concurrent provider launches.
+c595292d22b99d2a0d9887d947e62ff65ed38e38	adapt	perf(client): stop UTF-8 encoding incoming JSON messages (#14676)	Skip encoding incoming JSON while retaining binary dispatch and omitting trace and conditional file fixtures.
+c6859da52a82b4ba9168646bf8109a8afaa5d929	take	fix(server): let older daemons start after workspace migration (#14669)	Move workspace SQLite markers out of the legacy JSON path.
