@@ -1,6 +1,7 @@
 import { normalizePosixPath, resolvePosixPath } from "../links";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
+import type { RenDaemonClient } from "../daemon/client";
 import type { AlternateAccount as HostAccount } from "../daemon/hostRouting";
 import {
   buildParentHarnessByAccountId,
@@ -362,13 +363,37 @@ export function shellSingleQuote(value: string): string {
 export function buildAccountSignInCommand(
   parentHarnessId: string,
   expandedConfigDir: string,
+  isolatedCommand?: string,
 ): string | null {
   const spec = getAccountHarnessSpec(parentHarnessId);
   if (!spec) return null;
   const dir = normalizePosixPath(expandedConfigDir);
-  if (!dir || dir === "/") return null;
+  if (!dir || dir === "/") return isolatedCommand ?? null;
   const quoted = shellSingleQuote(dir);
-  return `mkdir -p ${quoted} && ${spec.envKey}=${quoted} ${spec.loginCommand}`;
+  const command = isolatedCommand ?? [`${spec.envKey}=${quoted}`, spec.loginCommand].join(" ");
+  return `mkdir -p ${quoted} && ${command}`;
+}
+
+type SignInHarness = Pick<Harness, "provider" | "signInCommand">;
+
+export function resolveAccountSignInCommand(
+  account: Pick<AlternateAccount, "id" | "parentHarnessId" | "configDir">,
+  harnesses?: readonly SignInHarness[] | null,
+  homeDir?: string | null,
+): string | null {
+  const { parentHarnessId, configDir } = account;
+  const spec = getAccountHarnessSpec(parentHarnessId);
+  if (!spec) return null;
+  const id = account.id.trim().toLowerCase();
+  const command = harnesses
+    ?.find((entry) => entry.provider.trim().toLowerCase() === id)
+    ?.signInCommand?.trim();
+  if (!command || command === spec.loginCommand) {
+    return configDir ? buildAccountSignInCommand(parentHarnessId, configDir) : null;
+  }
+  if (!configDir) return command;
+  const dir = homeDir ? configDir.trim().replace(/^~(?=\/|$)/, () => homeDir) : configDir;
+  return buildAccountSignInCommand(parentHarnessId, dir, command);
 }
 
 export function canResolveHarnessSignIn(
@@ -382,7 +407,25 @@ export function canResolveHarnessSignIn(
   return Boolean(alt && getAccountHarnessSpec(alt.parentHarnessId));
 }
 
+export async function loadTimelineSignInRequest(
+  client: Pick<RenDaemonClient, "config" | "providers">,
+  harnessId: string,
+  homeDir: string | null,
+) {
+  const [{ config }, snapshot] = await Promise.all([
+    client.config.get(),
+    client.providers.snapshot().catch(() => null),
+  ]);
+  return resolveHarnessSignInRequest({
+    harnessId,
+    harnessConfigs: config.providers,
+    harnesses: snapshot?.entries,
+    homeDir,
+  });
+}
+
 export function resolveHarnessSignInRequest(input: {
+  harnesses?: readonly SignInHarness[] | undefined;
   harnessId: string;
   harnessConfigs: Record<string, unknown> | null | undefined;
   homeDir: string | null;
@@ -397,30 +440,22 @@ export function resolveHarnessSignInRequest(input: {
   if (!clean) return null;
   const accounts = parseAlternateAccounts(input.harnessConfigs);
   const alternate = accounts.find((entry) => entry.id.trim().toLowerCase() === clean);
-  if (alternate) {
-    if (!alternate.configDir) return null;
-    const command = buildAccountSignInCommand(alternate.parentHarnessId, alternate.configDir);
-    if (!command) return null;
-    return {
-      parentHarnessId: alternate.parentHarnessId,
-      accountId: alternate.id,
-      label: alternate.label,
-      command,
-      homeDir: input.homeDir,
-    };
-  }
-  const spec = getAccountHarnessSpec(clean);
+  const spec = getAccountHarnessSpec(alternate?.parentHarnessId ?? clean);
   if (!spec) return null;
-  const configuredDir =
-    parseParentConfigDirs(input.harnessConfigs).get(spec.parentHarnessId) ?? null;
-  const command = configuredDir
-    ? buildAccountSignInCommand(spec.parentHarnessId, configuredDir)
-    : spec.loginCommand;
+  const account = alternate ?? {
+    id: spec.parentHarnessId,
+    parentHarnessId: spec.parentHarnessId,
+    label: formatHarnessLabel(spec.parentHarnessId),
+    configDir: parseParentConfigDirs(input.harnessConfigs).get(spec.parentHarnessId) ?? null,
+  };
+  const command =
+    resolveAccountSignInCommand(account, input.harnesses, input.homeDir) ??
+    (!alternate && !account.configDir ? spec.loginCommand : null);
   if (!command) return null;
   return {
-    parentHarnessId: spec.parentHarnessId,
-    accountId: spec.parentHarnessId,
-    label: formatHarnessLabel(spec.parentHarnessId),
+    parentHarnessId: account.parentHarnessId,
+    accountId: account.id,
+    label: account.label,
     command,
     homeDir: input.homeDir,
   };

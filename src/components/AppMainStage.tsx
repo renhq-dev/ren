@@ -15,8 +15,8 @@ import { hostIdFromKey } from "../lib/daemon/hostRef";
 import { threadDisplayName } from "../lib/daemon/threads";
 import {
   canResolveHarnessSignIn,
+  loadTimelineSignInRequest,
   resolveHarnessIdentity,
-  resolveHarnessSignInRequest,
 } from "../lib/harnesses/harnessAccounts";
 import { HarnessScopeContext, type HarnessScope } from "../lib/harnesses/harnessScopeContext";
 import { preloadSoon } from "../lib/idle";
@@ -134,12 +134,11 @@ export function AppMainStage(props: AppMainStageProps) {
     if (!primaryClient) return;
     timelineSignInBusy = true;
     try {
-      const { config } = await primaryClient.config.get();
-      const request = resolveHarnessSignInRequest({
+      const request = await loadTimelineSignInRequest(
+        primaryClient,
         harnessId,
-        harnessConfigs: config.providers,
-        homeDir: hostHomeDir(primaryClient),
-      });
+        hostHomeDir(primaryClient),
+      );
       if (request) {
         app.threadDialogs.startSignIn(request, null);
         return;

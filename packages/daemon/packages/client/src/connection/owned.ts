@@ -164,15 +164,18 @@ export class OwnedSubscriptions {
           .catch((error) => {
             if (generation !== this.generation) return;
             reject(error);
+            let handled = false;
             for (const observer of observers) {
               try {
-                observer.error?.(error);
+                if (!observer.error) continue;
+                handled = true;
+                observer.error(error);
               } catch (failure) {
                 this.host.failed(failure);
               }
             }
             void handle.release().catch(this.host.failed);
-            this.host.failed(error);
+            if (!handled) this.host.failed(error);
             requestFailed?.();
             return undefined;
           })

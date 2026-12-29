@@ -166,6 +166,39 @@ test.each(["release", "abort", "refusal"])("closed settles once %s ends it", asy
   expect(c.released).toEqual(ending === "refusal" ? [] : ["a"]);
 });
 
+test("reports a refusal to the host when observers have no error handler", async () => {
+  const c = connection();
+  const refusal = new Error("Refused");
+  const subscription = c.subscriptions.observe<Snapshot>(() => Promise.reject(refusal));
+  subscription.subscribe({ snapshot: () => {}, update: () => {} });
+  await subscription.closed;
+  expect(c.failures).toEqual([refusal]);
+});
+
+test.each([false, true])(
+  "reports only observer failures for handled refusals (throws: %s)",
+  async (throws) => {
+    const c = connection();
+    const refusal = new Error("Refused");
+    const failure = new Error("Observer failed");
+    const seen: unknown[] = [];
+    const subscription = c.subscriptions.observe<Snapshot>(() => Promise.reject(refusal));
+    subscription.subscribe({
+      snapshot: () => {},
+      update: () => {},
+      error(error) {
+        seen.push(error);
+        if (throws) throw failure;
+      },
+    });
+    subscription.subscribe({ snapshot: () => {}, update: () => {} });
+    await expect(subscription.ready).rejects.toBe(refusal);
+    await subscription.closed;
+    expect(seen).toEqual([refusal]);
+    expect(c.failures).toEqual(throws ? [failure] : []);
+  },
+);
+
 test("closed settles even when the host refuses the release", async () => {
   const subscriptions = new OwnedSubscriptions({
     release: async () => {

@@ -94,7 +94,7 @@ describe("HarnessAccountsSection live announcements", () => {
     expect(signIn).toHaveBeenCalledWith(
       expect.objectContaining({ command: expect.stringContaining(account.configDir!) }),
     );
-    const command = "CLAUDE_CONFIG_DIR=/managed claude auth login";
+    const command = `CLAUDE_CONFIG_DIR=${account.configDir} CLAUDE_SECURESTORAGE_CONFIG_DIR=/store claude auth login`;
     setHarnesses([
       {
         provider: account.id,
@@ -112,7 +112,9 @@ describe("HarnessAccountsSection live announcements", () => {
     );
     setHarnesses((prev) => prev.map((h) => ({ ...h, signInCommand: command })));
     signInBtn().click();
-    expect(signIn).toHaveBeenLastCalledWith(expect.objectContaining({ command }));
+    expect(signIn).toHaveBeenLastCalledWith(
+      expect.objectContaining({ command: `mkdir -p '${account.configDir}' && ${command}` }),
+    );
     const edit = host.querySelector<HTMLButtonElement>('[data-edit-environment="claude-work"]')!;
     edit.focus();
     setAccounts([{ ...account, configDir: null, managed: { shareStaticConfig: true } }]);

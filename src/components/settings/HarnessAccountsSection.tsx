@@ -8,9 +8,9 @@ import { t } from "../../lib/i18n/runtime";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { evaluateAccountAuthStatus } from "../../lib/usage/accountAuth";
 import {
-  buildAccountSignInCommand,
   describeAccountSignInAction,
   getAccountHarnessSpec,
+  resolveAccountSignInCommand,
   type AccountVerificationState,
   type AlternateAccount,
 } from "../../lib/harnesses/harnessAccounts";
@@ -192,12 +192,9 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
           </div>
           <Keyed each={alternateAccounts()} by={(account) => account.id}>
             {(account) => {
-              const command = createMemo(() => {
-                const { id, configDir } = account();
-                const line = props.store.harnesses()?.find((h) => h.provider === id)?.signInCommand;
-                if (line && line !== accountSpec()?.loginCommand) return line;
-                return configDir ? buildAccountSignInCommand(harnessId(), configDir) : null;
-              });
+              const command = createMemo(() =>
+                resolveAccountSignInCommand(account(), props.store.harnesses(), homeDir()),
+              );
               const handleSignIn = () => {
                 const login = command();
                 if (!login) return;

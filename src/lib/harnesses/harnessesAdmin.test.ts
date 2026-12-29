@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildParentHarnessByAccountId } from "./accountRegistry";
 import {
   buildAccountSignInCommand,
@@ -10,6 +10,7 @@ import {
   getAccountHarnessSpec,
   groupCatalogByParent,
   groupHarnessesByParent,
+  loadTimelineSignInRequest,
   parseAlternateAccounts,
   parseParentConfigDirs,
   resolveHarnessSignInRequest,
@@ -37,6 +38,7 @@ import {
 } from "./harnessesAdmin";
 import type { HarnessCatalogEntry } from "./models";
 import { must } from "../../test/assert";
+import { fakeRoutedClient } from "../../test/fakeDaemon";
 
 const harness = (patch: Partial<Harness> = {}): Harness => ({
   provider: "claude",
@@ -341,6 +343,59 @@ describe("multi-account harnesses", () => {
     );
   });
 
+  it("loads the managed account's timeline command and keeps config fallback on snapshot failure", async () => {
+    const providers = {
+      "codex-work": { extends: "codex", instanceSettings: { codexHome: { mode: "managed" } } },
+      "codex-extra": { extends: "codex", env: { CODEX_HOME: "/extra" } },
+    };
+    const command = "CODEX_HOME=/managed codex login";
+    const snapshot = vi.fn(async () => ({
+      entries: [
+        { provider: "codex", signInCommand: "codex login" },
+        { provider: "codex-work", signInCommand: ` ${command} ` },
+      ],
+    }));
+    const client = fakeRoutedClient({
+      config: { get: async () => ({ config: { providers } }) },
+      providers: { snapshot },
+    });
+
+    await expect(
+      loadTimelineSignInRequest(client, "codex-work", "/home/me"),
+    ).resolves.toMatchObject({
+      accountId: "codex-work",
+      parentHarnessId: "codex",
+      command,
+    });
+    snapshot.mockRejectedValue(new Error("offline"));
+    await expect(
+      loadTimelineSignInRequest(client, "codex-extra", "/home/me"),
+    ).resolves.toMatchObject({
+      command: "mkdir -p '/extra' && CODEX_HOME='/extra' codex login",
+    });
+    await expect(loadTimelineSignInRequest(client, "codex-work", "/home/me")).resolves.toBeNull();
+  });
+
+  it.each(["claude", "claude-work"])(
+    "prepares a custom path for %s without losing the login store",
+    (harnessId) => {
+      const command =
+        "CLAUDE_CONFIG_DIR='/home/me/Work dir' CLAUDE_SECURESTORAGE_CONFIG_DIR=/store claude auth login";
+      const request = resolveHarnessSignInRequest({
+        harnessId,
+        harnessConfigs: {
+          [harnessId]: {
+            ...(harnessId === "claude" ? {} : { extends: "claude" }),
+            instanceSettings: { configDir: { mode: "custom", path: "~/Work dir//" } },
+          },
+        },
+        harnesses: [{ provider: harnessId, signInCommand: command }],
+        homeDir: "/home/me",
+      });
+      expect(request?.command).toBe(`mkdir -p '/home/me/Work dir' && ${command}`);
+    },
+  );
+
   it("resolves timeline sign-in commands from host config for configured base dirs and alternates", () => {
     const configs = {
       codex: { env: { CODEX_HOME: "/home/me/.codex-work" } },
@@ -381,6 +436,7 @@ describe("multi-account harnesses", () => {
     expect(
       resolveHarnessSignInRequest({
         harnessId: "codex-extra",
+        harnesses: [{ provider: "codex-extra", signInCommand: " codex login " }],
         harnessConfigs: configs,
         homeDir: "/home/me",
       }),
@@ -403,6 +459,7 @@ describe("multi-account harnesses", () => {
     expect(
       resolveHarnessSignInRequest({
         harnessId: "codex-nodir",
+        harnesses: [{ provider: "codex-nodir", signInCommand: "codex login" }],
         harnessConfigs: configs,
         homeDir: "/home/me",
       }),
