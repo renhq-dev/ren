@@ -370,7 +370,7 @@ function projectAgentMessage(
     case "agent-message":
       return {
         type: "tool_call",
-        callId: `${DELIVERY_CALL_PREFIX.agentMessage}${message.id}`,
+        callId: `${AGENT_MESSAGE_CALL}${message.id}`,
         // The wire has no sender on a user message, so clients render this as a "Sent by"
         // bubble. Older clients that predate the bubble expand the plain-text body.
         agentMessage: {

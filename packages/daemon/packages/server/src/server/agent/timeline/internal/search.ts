@@ -1,22 +1,16 @@
 import MarkdownIt from "markdown-it";
-import { setImmediate } from "node:timers/promises";
-import type { AgentTimelineRow } from "../agent-timeline-store-types.js";
-import { projectTimelineRows } from "../timeline-projection.js";
+import type { ProjectedTimelineRow } from "../../timeline-projection.js";
 
 const markdown = new MarkdownIt({ html: false });
-const PAGE_SIZE = 200;
-interface SearchLocation {
-  /** The message's last source row. It moves while the message streams. */
+
+export const TIMELINE_SEARCH_PAGE_SIZE = 200;
+
+export interface TimelineSearchLocation {
   seq: number;
   /** The message's row in timeline pages and stream events. It never moves. */
   seqStart: number;
   role: "user" | "assistant";
   count: number;
-}
-interface SearchInput {
-  rows: readonly AgentTimelineRow[];
-  query: string;
-  cursor?: number;
 }
 
 // Discovery is deliberately approximate. Only the client can verify displayed text, so
@@ -44,7 +38,7 @@ function searchableBlocks(text: string): string[] {
     .filter(Boolean);
 }
 
-function searchPattern(query: string): RegExp {
+export function createTimelineSearchPattern(query: string): RegExp {
   const source = query
     .trim()
     .split(/\s+/)
@@ -59,33 +53,20 @@ function countMatches(text: string, pattern: RegExp): number {
   return count;
 }
 
-export async function searchTimeline({ rows, query, cursor = 0 }: SearchInput) {
-  const locations: SearchLocation[] = [];
-  if (!query.trim()) return { locations, nextCursor: null };
-  const pattern = searchPattern(query);
-  let lastYield = performance.now();
-  for (const entry of projectTimelineRows({ rows, mode: "projected" })) {
-    if (entry.seqStart <= cursor) continue;
-    const item = entry.item;
-    if (item.type !== "user_message" && item.type !== "assistant_message") continue;
-    const raw = item.text.replace(/\r/g, "");
-    const blocks = item.type === "assistant_message" ? searchableBlocks(raw) : [raw];
-    const count = blocks.reduce((sum, block) => sum + countMatches(block, pattern), 0);
-    if (count) {
-      if (locations.length === PAGE_SIZE) {
-        return { locations, nextCursor: locations[PAGE_SIZE - 1]!.seqStart };
-      }
-      locations.push({
-        seq: entry.seqEnd,
-        seqStart: entry.seqStart,
-        role: item.type === "user_message" ? "user" : "assistant",
-        count,
-      });
-    }
-    if (performance.now() - lastYield >= 8) {
-      await setImmediate();
-      lastYield = performance.now();
-    }
-  }
-  return { locations, nextCursor: null };
+export function matchTimelineSearchRow(
+  entry: ProjectedTimelineRow,
+  pattern: RegExp,
+): TimelineSearchLocation | null {
+  const item = entry.item;
+  if (item.type !== "user_message" && item.type !== "assistant_message") return null;
+  const raw = item.text.replace(/\r/g, "");
+  const blocks = item.type === "assistant_message" ? searchableBlocks(raw) : [raw];
+  const count = blocks.reduce((sum, block) => sum + countMatches(block, pattern), 0);
+  if (!count) return null;
+  return {
+    seq: entry.seqEnd,
+    seqStart: entry.seqStart,
+    role: item.type === "user_message" ? "user" : "assistant",
+    count,
+  };
 }

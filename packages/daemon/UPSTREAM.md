@@ -158,7 +158,7 @@ These keep their `paseo` names, because something outside this fork reads them o
   - Agent snapshots carry `waitingPeers` beside `waitingOn` (`agent/agent-subscriptions`).
   - Agent snapshots and list items carry `subscribedTo`, the agents a thread subscribes to (empty when none, `serverId` only for a remote target), and republish when that set changes (`agent/agent-subscriptions`).
   - `waitingOn` and `localWaitingOn` count the provider subagents the live session reports running, and hold a `finished` notification while the provider will wake the parent (`agent/agent-manager.ts`).
-  - Timeline search locations expose `seqStart` in the SDK and page by it (`agent/chat-search`).
+  - Timeline search locations expose `seqStart` in the SDK and page by it (`agent/timeline/internal/search.ts`).
   - `agent/agent-storage.ts` resolves local peer titles from active records in memory. The sandbox seeds through `AgentStorage.upsert` before its setup daemon exits because subsequent starts no longer import JSON.
   - `ren/agent-manager/stored-capabilities.ts` reads the previous `capabilities` key as `lastCapabilities`. The shared `AgentProjector` falls back to the registered provider’s Rewind flags only for a resumable record. It also includes waiting peers and subscriptions. `ren/agent-manager/load-for-rewind.ts` checks archive state around loading.
   - Agent records keep their sanitized `lastUsage` across runtime closure and daemon restarts (`protocol/src/messages.ts`, `agent/agent-storage.ts`, `agent/agent-projections.ts`, `agent/agent-manager.ts`). Stored snapshots, stored agent state dispatches, and resumed sessions carry it until fresh usage arrives; normal and crash-recovered provider switches clear it.

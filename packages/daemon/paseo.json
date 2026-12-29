@@ -279,6 +279,7 @@
     "packages/server/src/server/agent/archive-discovery.e2e.test.ts",
     "packages/server/src/server/agent/audio-utils.ts",
     "packages/server/src/server/agent/change-request-watches/",
+    "packages/server/src/server/agent/chat-search/index.ts",
     "packages/server/src/server/agent/dictation-debug.ts",
     "packages/server/src/server/agent/former-acp-providers.ts",
     "packages/server/src/server/agent/mcp-parity.e2e.test.ts",
