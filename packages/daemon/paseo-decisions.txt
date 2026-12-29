@@ -778,3 +778,8 @@ aed8dd6ccb7e0cd411a09e63c4433f1197d000c4	adapt	[ci-cut 3b/14] Trim flag-only cas
 60d1e9bc652bf015063e1fa3b4fb63944b5e0ded	take	fix(server): clear the parent wait when a remote child resumes without a turn (#14842)	Settle remote parent waits when a child resumes without a turn.
 1322c9b244852c46d6b9a8f29af668d05001e9de	adapt	test(server): [ci-cut 14/14] delete server tests that repeat another test (#14869)	Remove duplicate terminal cases without restoring AppImage tests.
 0fc8f9bc0c6fe2038400640943b4a87b11901b6f	adapt	[ci-cut 7/14] Trim the plugin host tests (#14867)	Trim repeated server plugin cases without client bundles or external examples.
+93b016d7f780eb8b57e3890489c0392efa561e48	take	test(server): tell the stale terminal worker records apart by record id (#14874)	Use worker record IDs, a non-prefix branch query and deterministic ref scans.
+2ff3f63beb464c64ada0d330687ff143a17af0db	take	test(server): make the branch suggestions test fail when the query filter is removed (#14878)	Use worker record IDs, a non-prefix branch query and deterministic ref scans.
+e7db5408c780d12f3262606c576b5161b06b46b2	take	test(server): [ci-cut 18] stop two stranded-worker tests from depending on process ID reuse (#14883)	Use worker record IDs, a non-prefix branch query and deterministic ref scans.
+1738a407e1f4a4813f924586b532af13bf9e757e	take	test(server): [ci-cut 19] make the loose-refs sharing test independent of scan timing (#14887)	Use worker record IDs, a non-prefix branch query and deterministic ref scans.
+98a2a1756420e5f2a0ce3c7c97cf8f7a1193a4e8	skip	feat(plugins): give sidebar items, popovers, pills, chat footers, timeline and settings navigation (#11787)	Server plugins have no client navigation surfaces.
