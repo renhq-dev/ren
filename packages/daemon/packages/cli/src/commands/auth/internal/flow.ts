@@ -1,6 +1,7 @@
 import { isCancel, password, text } from "@clack/prompts";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
-import { AuthStepSchema, type AuthAttempt } from "@ren/protocol/messages";
+import { AuthAttemptSchema, isAuthAttemptInProgress, readAuthStep } from "@ren/protocol/authentication";
+import type { AuthAttempt } from "@ren/protocol/messages";
 import { SystemBrowser, type BrowserOpener } from "../../../utils/browser.js";
 
 export interface AttemptReceipt {
@@ -35,7 +36,9 @@ export function describeAttempt(attempt: AuthAttempt): string {
   if (attempt.step) {
     lines.push(attempt.step.message);
     if (attempt.step.expiresAt) lines.push(`Step deadline: ${attempt.step.expiresAt}`);
-    for (const action of attempt.step.actions) {
+    const { actions, needsUpdate } = readAuthStep(attempt);
+    if (needsUpdate) lines.push("Update the CLI to continue this sign-in");
+    for (const action of actions) {
       switch (action.type) {
         case "open_url":
           lines.push(`${action.label}: ${action.url}`);
@@ -57,17 +60,13 @@ export function describeAttempt(attempt: AuthAttempt): string {
   return lines.join("\n");
 }
 
-function terminal(attempt: AuthAttempt): boolean {
-  return ["succeeded", "failed", "cancelled", "expired"].includes(attempt.state);
-}
-
 function completedReceipt(attempt: AuthAttempt): AttemptReceipt {
   if (["failed", "expired", "cancelled"].includes(attempt.state)) process.exitCode = 1;
   return receipt(attempt);
 }
 
 function nextBrowserUrl(attempt: AuthAttempt, opened: Set<string>): string | undefined {
-  const action = attempt.step?.actions.find(
+  const action = readAuthStep(attempt).actions.find(
     (candidate) => candidate.type === "open_url" && !opened.has(candidate.url),
   );
   return action?.type === "open_url" ? action.url : undefined;
@@ -231,10 +230,10 @@ export async function observeFlow(
         await changed;
         continue;
       }
-      if (!options.wait || terminal(current)) {
+      if (!options.wait || !isAuthAttemptInProgress(current.state)) {
         return completedReceipt(current);
       }
-      if (current.step && !AuthStepSchema.safeParse(current.step).success) {
+      if (current.step && !AuthAttemptSchema.shape.step.safeParse(current.step).success) {
         throw new Error("Invalid authentication step");
       }
       if (options.human && displayed !== revision) {
