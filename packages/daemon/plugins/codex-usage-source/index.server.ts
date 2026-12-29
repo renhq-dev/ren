@@ -1,8 +1,10 @@
 import type { PluginServerContext } from "@ren/plugin/server";
 import { inputSchema } from "./shared/input.js";
+import { createCodexKeyringLogins } from "./server/keyring-login.js";
 import { discoverWithStatus, fetchUsage } from "./server/usage.js";
 
 export default function contribute(server: PluginServerContext) {
+  const keyring = createCodexKeyringLogins();
   server.registerUsageSource({
     id: "codex",
     label: "Codex",
@@ -11,8 +13,8 @@ export default function contribute(server: PluginServerContext) {
     providers: ["codex", "opencode", "pi"],
     locatorEnvKeys: ["CODEX_HOME", "OPENCODE_DB", "PI_CODING_AGENT_DIR"],
     input: inputSchema,
-    discover: (scope) => discoverWithStatus(scope),
-    fetch: fetchUsage,
+    discover: (scope) => discoverWithStatus(scope, { keyring }),
+    fetch: (input) => fetchUsage(inputSchema.parse(input), fetch, { keyring }),
   });
   return () => {};
 }

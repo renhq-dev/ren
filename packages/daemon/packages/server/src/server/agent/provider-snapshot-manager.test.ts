@@ -4277,7 +4277,7 @@ test("isProviderActiveForUsage rechecks on forceRefresh and enforces a real time
     manager.destroy();
   }
 });
-test("listProviderEnvironments returns enabled env-configured providers with base ID and configuredEnvKeys", async () => {
+test("listUsageProviders returns enabled env-configured providers with base ID and configuredEnvKeys", async () => {
   const manager = new ProviderSnapshotManager({
     logger: createTestLogger(),
     providerOverrides: {
@@ -4332,7 +4332,7 @@ test("listProviderEnvironments returns enabled env-configured providers with bas
     },
   });
   try {
-    const envs = await manager.listProviderEnvironments();
+    const envs = (await manager.listUsageProviders()).environments;
     expect(
       envs.map(({ providerId, provider, label, configuredEnvKeys, launch }) => ({
         providerId,
@@ -4386,7 +4386,7 @@ test("listProviderEnvironments returns enabled env-configured providers with bas
     manager.destroy();
   }
 });
-test("listProviderEnvironments resolves registration.command asynchronously for plugin providers without override.command", async () => {
+test("listUsageProviders resolves registration.command asynchronously for plugin providers without override.command", async () => {
   const probeDir = mkdtempSync(join(tmpdir(), "ren-usage-no-probe-"));
   const probeMarker = join(probeDir, "probed.marker");
   const unprobedCli = join(probeDir, isPlatform("win32") ? "plugin-cli.cmd" : "plugin-cli");
@@ -4428,7 +4428,7 @@ test("listProviderEnvironments resolves registration.command asynchronously for 
         },
       },
     ]);
-    const envs = await manager.listProviderEnvironments();
+    const envs = (await manager.listUsageProviders()).environments;
     expect(
       envs.map(({ provider, label, configuredEnvKeys, launch }) => ({
         provider,
@@ -4459,7 +4459,7 @@ test("listProviderEnvironments resolves registration.command asynchronously for 
   }
 });
 
-test("listProviderEnvironments isolates per-provider resolveUsageLaunch failures", async () => {
+test("listUsageProviders isolates per-provider resolveUsageLaunch failures", async () => {
   const logger = createTestLogger();
   const warn = vi.spyOn(logger, "warn");
   const manager = new ProviderSnapshotManager({
@@ -4477,7 +4477,7 @@ test("listProviderEnvironments isolates per-provider resolveUsageLaunch failures
     },
   });
   try {
-    const envs = await manager.listProviderEnvironments();
+    const envs = (await manager.listUsageProviders()).environments;
     expect(envs).toEqual(
       expect.arrayContaining([
         expect.objectContaining({

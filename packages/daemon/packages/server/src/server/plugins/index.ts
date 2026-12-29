@@ -44,6 +44,7 @@ import {
   type ListUsageReportsOptions,
   type UsageObservation,
   UsageSourceRegistry,
+  withoutLaunch,
 } from "./usage-sources/index.js";
 import type { UsageReportEntry } from "@ren/protocol/messages";
 
@@ -1114,13 +1115,7 @@ export class PluginService {
             const scoped =
               scope.kind === "session" &&
               (!ownsProviderLaunch || source.provider !== scope.provider)
-                ? {
-                    kind: "session" as const,
-                    provider: scope.provider,
-                    model: scope.model,
-                    env: scope.env,
-                    ...(scope.offline ? { offline: true } : {}),
-                  }
+                ? withoutLaunch(scope)
                 : scope;
             const result = await this.runtime.discoverUsage(
               pluginId,
