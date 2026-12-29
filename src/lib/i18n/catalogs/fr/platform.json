@@ -64,7 +64,7 @@
   "platform.updates.installFailed": "Impossible d’installer la mise à jour de l’app.",
   "platform.updates.invalidManifest": "Manifeste de paquet invalide",
   "platform.updates.invalidReleaseCheck": "Vérification de version invalide",
-  "platform.updates.iosRequiredDetail": "Cet hôte nécessite une app plus récente. Vous pouvez déjà utiliser ren dans Safari.",
+  "platform.updates.iosRequiredDetail": "ren server nécessite une app plus récente. Vous pouvez déjà utiliser ren dans Safari.",
   "platform.updates.iosRequiredTitle": "App iOS plus récente requise",
   "platform.updates.macAvailableDetail": "Quittez puis rouvrez ren pour mettre à jour.",
   "platform.updates.macAvailableDetailVersion": "Quittez puis rouvrez ren pour mettre à jour, ou téléchargez la v{version}.",

@@ -64,7 +64,7 @@
   "platform.updates.installFailed": "アプリのアップデートをインストールできませんでした。",
   "platform.updates.invalidManifest": "バンドルマニフェストが無効です",
   "platform.updates.invalidReleaseCheck": "リリース確認の応答が無効です",
-  "platform.updates.iosRequiredDetail": "このホストには新しいアプリが必要です。Safari なら今すぐ ren を使えます。",
+  "platform.updates.iosRequiredDetail": "ren server にはより新しいアプリが必要です。Safari なら今すぐ ren を使えます。",
   "platform.updates.iosRequiredTitle": "新しい iOS アプリが必要です",
   "platform.updates.macAvailableDetail": "アップデートするには ren を終了して開き直してください。",
   "platform.updates.macAvailableDetailVersion": "アップデートするには ren を終了して開き直すか、v{version} をダウンロードしてください。",

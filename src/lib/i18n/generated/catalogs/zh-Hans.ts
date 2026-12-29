@@ -889,7 +889,7 @@ export const catalog: CompiledCatalog = {
   "platform.updates.invalidManifest": "资源清单无效",
   "platform.updates.invalidReleaseCheck": "版本检查结果无效",
   "platform.updates.iosRequiredDetail":
-    "此主机需要更新版本的应用。你现在就能在 Safari 中使用 ren。",
+    "ren server 需要更新版本的应用。你现在就能在 Safari 中使用 ren。",
   "platform.updates.iosRequiredTitle": "需要更新版本的 iOS 应用",
   "platform.updates.macAvailableDetail": "退出并重新打开 ren 即可更新。",
   "platform.updates.macAvailableDetailVersion": "退出并重新打开 ren 即可更新，或下载 v{version}。",

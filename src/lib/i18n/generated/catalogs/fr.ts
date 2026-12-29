@@ -1009,7 +1009,7 @@ export const catalog: CompiledCatalog = {
   "platform.updates.invalidManifest": "Manifeste de paquet invalide",
   "platform.updates.invalidReleaseCheck": "Vérification de version invalide",
   "platform.updates.iosRequiredDetail":
-    "Cet hôte nécessite une app plus récente. Vous pouvez déjà utiliser ren dans Safari.",
+    "ren server nécessite une app plus récente. Vous pouvez déjà utiliser ren dans Safari.",
   "platform.updates.iosRequiredTitle": "App iOS plus récente requise",
   "platform.updates.macAvailableDetail": "Quittez puis rouvrez ren pour mettre à jour.",
   "platform.updates.macAvailableDetailVersion":

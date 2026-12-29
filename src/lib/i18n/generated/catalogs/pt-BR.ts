@@ -994,7 +994,7 @@ export const catalog: CompiledCatalog = {
   "platform.updates.invalidManifest": "Manifesto de pacote inválido",
   "platform.updates.invalidReleaseCheck": "Verificação de versão inválida",
   "platform.updates.iosRequiredDetail":
-    "Este host exige um app mais recente. Você já pode usar o ren no Safari.",
+    "O ren server exige um app mais recente. Você já pode usar o ren no Safari.",
   "platform.updates.iosRequiredTitle": "É preciso um app iOS mais recente",
   "platform.updates.macAvailableDetail": "Feche e abra o ren novamente para atualizar.",
   "platform.updates.macAvailableDetailVersion":

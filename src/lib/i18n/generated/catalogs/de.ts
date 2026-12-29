@@ -989,7 +989,7 @@ export const catalog: CompiledCatalog = {
   "platform.updates.invalidManifest": "Ungültiges Bundle-Manifest",
   "platform.updates.invalidReleaseCheck": "Ungültige Versionsprüfung",
   "platform.updates.iosRequiredDetail":
-    "Dieser Host benötigt eine neuere App. In Safari kannst du ren sofort nutzen.",
+    "ren server benötigt eine neuere App. In Safari kannst du ren sofort nutzen.",
   "platform.updates.iosRequiredTitle": "Neuere iOS-App erforderlich",
   "platform.updates.macAvailableDetail": "Beende und öffne ren erneut zum Aktualisieren.",
   "platform.updates.macAvailableDetailVersion":

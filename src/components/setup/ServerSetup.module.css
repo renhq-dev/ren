@@ -32,6 +32,8 @@
 }
 
 .address {
+  font-family: var(--font-mono);
+  letter-spacing: 0;
   overflow-wrap: anywhere;
   color: var(--text-muted-raised);
 }
@@ -91,6 +93,10 @@
 }
 
 @media (max-width: 767px) {
+  .update {
+    --button-pad-x: var(--gap-inline);
+  }
+
   .error {
     --error-lines: 3;
   }

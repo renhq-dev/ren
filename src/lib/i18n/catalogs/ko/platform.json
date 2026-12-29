@@ -64,7 +64,7 @@
   "platform.updates.installFailed": "앱 업데이트를 설치할 수 없습니다.",
   "platform.updates.invalidManifest": "유효하지 않은 번들 매니페스트",
   "platform.updates.invalidReleaseCheck": "유효하지 않은 릴리스 확인 응답",
-  "platform.updates.iosRequiredDetail": "이 호스트에는 더 최신 버전의 앱이 필요합니다. Safari에서는 지금 바로 ren을 사용할 수 있습니다.",
+  "platform.updates.iosRequiredDetail": "ren server에는 더 최신 버전의 앱이 필요합니다. Safari에서는 지금 바로 ren을 사용할 수 있습니다.",
   "platform.updates.iosRequiredTitle": "더 최신 버전의 iOS 앱 필요",
   "platform.updates.macAvailableDetail": "업데이트하려면 ren을 종료했다가 다시 여세요.",
   "platform.updates.macAvailableDetailVersion": "업데이트하려면 ren을 종료했다가 다시 열거나 v{version}을 다운로드하세요.",

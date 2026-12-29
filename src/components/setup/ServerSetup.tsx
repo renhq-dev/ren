@@ -129,6 +129,15 @@ function UpdateRequired(props: { server?: string; onChangeHost?: () => void }) {
             ? t("platform.updates.iosRequiredDetail")
             : t("platform.updates.clientRequiredDetail")
         }
+        meta={
+          <Show when={props.onChangeHost}>
+            {(change) => (
+              <Button variant="ghost" size="sm" onClick={() => change()()}>
+                {t("settings.hosts.changeHost")}
+              </Button>
+            )}
+          </Show>
+        }
         actions={
           <>
             <Button
@@ -154,13 +163,6 @@ function UpdateRequired(props: { server?: string; onChangeHost?: () => void }) {
             <span class={styles.address} translate="no">
               {server()}
             </span>
-          )}
-        </Show>
-        <Show when={props.onChangeHost}>
-          {(change) => (
-            <Button variant="ghost" size="sm" onClick={() => change()()}>
-              {t("settings.hosts.changeHost")}
-            </Button>
           )}
         </Show>
       </EditorialCompactCard>

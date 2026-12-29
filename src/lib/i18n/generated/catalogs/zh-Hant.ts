@@ -891,7 +891,7 @@ export const catalog: CompiledCatalog = {
   "platform.updates.invalidManifest": "套件資訊清單無效",
   "platform.updates.invalidReleaseCheck": "版本檢查結果無效",
   "platform.updates.iosRequiredDetail":
-    "此主機需要較新版本的 App。你現在就能在 Safari 中使用 ren。",
+    "ren server 需要較新版本的 App。你現在就能在 Safari 中使用 ren。",
   "platform.updates.iosRequiredTitle": "需要較新版本的 iOS App",
   "platform.updates.macAvailableDetail": "結束並重新開啟 ren 即可更新。",
   "platform.updates.macAvailableDetailVersion": "結束並重新開啟 ren 即可更新，或下載 v{version}。",
