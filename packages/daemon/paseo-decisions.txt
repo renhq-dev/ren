@@ -877,3 +877,4 @@ bfb5c286bc68ba5dbefde5c027798c25ce6cbbb9	adapt	fix(server): let scoped sessions 
 72df4589434b27a64b39efa341c584fd225f20f5	adapt	fix(server): restore a missing final Codex reply on reload (#15267)	Reconcile verified Codex final replies while retaining the model and reasoning effort in legacy and paginated history.
 b2d15baf4efef587b44ed9ce88d364d35fe4de85	skip	fix(server): send push notifications only to people who can open the agent (#15298)	Push tokens, notifications and their login checks are removed.
 b30221172651d082a38059672fa8ab000ba7a926	adapt	fix(protocol): let older clients keep sign-in messages from newer hosts (#15307)	Keep future sign-in actions and states, validate step structure in the lean CLI, and exercise protocol decoding without AOT.
+c1bebd29d55b4419aa31913faac2063bf974c7e0	take	feat(server): enforce an expiry on saved device sign-ins (#15306)	Enforce saved device sign-in expiry on admission and renewal.

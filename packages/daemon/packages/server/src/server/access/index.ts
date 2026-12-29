@@ -41,6 +41,7 @@ import {
   resolveNextAccessPolicy,
   type EnrollCallerDeviceInput,
   type ResolvedAccountRecord,
+  type ReplacedCredential,
   type ResolvedDeviceCredential,
   toPublicAccountEntry,
 } from "./internal/store.js";
@@ -212,6 +213,8 @@ export interface AccessCallerContext {
   transport?: AccessTransport;
   /** The caller's live session, so policy changes can leave it connected. */
   sessionId?: string;
+  /** The saved sign-in that session stands on, when it has one. */
+  credentialId?: string | null;
 }
 
 /** Who is making a change, for code that records one rather than checking permission to. */
@@ -322,6 +325,13 @@ export class AccessService {
     return () => {
       this.listeners.delete(listener);
     };
+  }
+
+  /** Ends the connections of a sign-in whose key an enrollment moved to another account. */
+  private emitReplacedSignIn(replaced: ReplacedCredential | null): void {
+    if (replaced) {
+      this.emit({ kind: "credential_revoked", ...replaced });
+    }
   }
 
   // Listeners react to changes that already committed; one failing must not undo the RPC
@@ -812,6 +822,7 @@ export class AccessService {
         authMethod: "invite",
       };
     }
+    this.emitReplacedSignIn(redemption.replaced);
     if (redemption.createdAccount) {
       this.emit({ kind: "account_created", accountId: redemption.account.id });
     }
@@ -862,9 +873,7 @@ export class AccessService {
       label: device.label,
       clientType: device.clientType,
     });
-    if (enrolled.replaced) {
-      this.emit({ kind: "credential_revoked", ...enrolled.replaced });
-    }
+    this.emitReplacedSignIn(enrolled.replaced);
     this.emit({ kind: "accounts_changed" });
     return enrolled.credential;
   }
@@ -936,7 +945,8 @@ export class AccessService {
       return { kind: "locked_out" };
     }
     try {
-      const { credential, created } = this.store.enrollCallerDevice(enrollment);
+      const { credential, created, replaced } = this.store.enrollCallerDevice(enrollment);
+      this.emitReplacedSignIn(replaced);
       if (created) {
         this.emit({ kind: "accounts_changed" });
       }
@@ -961,6 +971,7 @@ export class AccessService {
       publicKeyB64: caller.provenDevice.publicKeyB64,
       label: caller.provenDevice.label,
       clientType: caller.provenDevice.clientType,
+      onSavedSignIn: Boolean(caller.credentialId),
     };
   }
 
@@ -977,6 +988,7 @@ export class AccessService {
       enrollCallerDevice,
     });
     this.policy = result.policy;
+    this.emitReplacedSignIn(result.replaced);
     const change: AccessPolicyChange = {
       previousPolicy,
       policy: this.getPolicy(),
