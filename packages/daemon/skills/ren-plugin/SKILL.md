@@ -221,6 +221,7 @@ import { z } from "zod";
 
 export const greetingRpc = defineRpc({
   name: "greeting.create",
+  permissions: ["workspace.read"],
   input: z.object({ name: z.string() }),
   output: z.object({ message: z.string() }),
 });
@@ -248,6 +249,8 @@ export default function contribute(server: PluginServerContext) {
 }
 ```
 
+- Set `permissions` on `defineRpc` and `defineSubscription`. Omitting it requires `daemon.manage`. Any one of the listed permissions grants access.
+- Use `context.ren` in handlers to preserve the caller’s permissions and account. Reserve the owner-level `server.ren` service account for background or explicitly privileged work.
 - ren validates the input and the output. A top-level `Uint8Array`, declared as `z.instanceof(Uint8Array)`, crosses as binary. A nested one fails validation.
 - For a stream of events, use `defineSubscription` and `server.handle`. Return a cleanup function (synchronously or from an `async` handler) to release watchers or listeners when `signal` aborts; an `async` handler returning `undefined` closes the subscription on resolve, so async setup must return its cleanup function to stay open.
 - `console.log` and `console.error` go to the plugin logs. Do not log credentials.
