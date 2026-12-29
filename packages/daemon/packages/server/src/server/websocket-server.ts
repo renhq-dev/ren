@@ -2450,6 +2450,30 @@ export class VoiceAssistantWebSocketServer {
     return pluginRegistration ? undefined : this.externalSessionsByKey.get(sessionKey);
   }
 
+  /**
+   * A client can come back under another session key: after a typed password it reconnects with
+   * the key it saved. A disconnected session with only the password behind it ends then, instead of
+   * being listed, and counted by a password change, until its grace period runs out.
+   */
+  private endPasswordSessionsLeftBehind(
+    clientId: string,
+    resuming: ReconnectableSessionConnection | undefined,
+  ): void {
+    for (const connection of this.externalSessionsByKey.values()) {
+      const usedPassword =
+        connection.authMethod === "password" || connection.authMethod === "header_bearer";
+      if (
+        connection !== resuming &&
+        connection.clientId === clientId &&
+        connection.sockets.size === 0 &&
+        usedPassword &&
+        !connection.credentialId
+      ) {
+        void this.cleanupConnection(connection, "Client came back as another", "disconnect");
+      }
+    }
+  }
+
   private finalizeHello(params: {
     ws: WebSocketLike;
     message: WSHelloMessage;
@@ -2565,6 +2589,7 @@ export class VoiceAssistantWebSocketServer {
     ) {
       this.daemonLinks.add(ws);
     }
+    this.endPasswordSessionsLeftBehind(clientId, existing);
     if (existing) {
       this.resumeSession({ ws, message, pending, existing });
       return;

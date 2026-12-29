@@ -118,6 +118,33 @@ describe("password changes", () => {
     });
   });
 
+  test("changing one signs out an app that keeps the password, which gets back in with the new one", async () => {
+    const host = await hosts.start("off", "config.json");
+    const key = createDeviceKey();
+    const holding = (password: string): Credentials => ({
+      password,
+      key,
+      keepsHostPassword: true,
+    });
+    const app = await host.connect("direct", holding(PASSWORD));
+    const operator = await host.operator();
+    expect(await savedSignInsOf(operator, key)).toEqual([]);
+
+    await operator.setDaemonPassword({ password: NEW_PASSWORD });
+
+    expect({
+      session: await app.status(),
+      "its key alone": await host.admissionOutcome("direct", { key }),
+      "the old password": await host.admissionOutcome("direct", holding(PASSWORD)),
+      "the new password": await host.admissionOutcome("direct", holding(NEW_PASSWORD)),
+    }).toEqual({
+      session: PASSWORD_WRONG,
+      "its key alone": PASSWORD_REFUSED,
+      "the old password": `refused incorrect_password [password], ${PASSWORD_WRONG}`,
+      "the new password": "owner",
+    });
+  });
+
   test("removing one on a host that had it at boot leaves access on everywhere [T2]", async () => {
     const host = await hosts.start("off", "config.json");
     const mintedKey = createDeviceKey();
@@ -310,6 +337,24 @@ describe("removing the password", () => {
 
       expect(await nightly.status()).toBe(OPEN);
       expect(await host.admissionOutcome(route, { key })).toBe("owner + device credential");
+    },
+  );
+
+  test.each(["direct"] as const)(
+    "signs in the app that removes it and had kept the password, %s",
+    async (route) => {
+      const host = await hosts.start("off", "config.json");
+      const key = createDeviceKey();
+      const app = await host.connect(route, { password: PASSWORD, key, keepsHostPassword: true });
+
+      const removal = await remove(app);
+      const returned = await host.connect(route, { key });
+
+      expect(returned.outcome).toBe("owner + device credential");
+      expect(removal).toMatchObject({
+        ...REMOVED,
+        enrolledCredentialId: signedIn(returned).credentialId,
+      });
     },
   );
 
