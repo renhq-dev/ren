@@ -12,6 +12,8 @@ import {
   type SkillEntry,
   type SkillSource,
 } from "./skills";
+import { makeThread } from "../../test/builders";
+import { createThreadCache } from "../daemon/threadCache";
 import { must } from "../../test/assert";
 
 const action = (name: string, extra: Partial<SkillEntry> = {}): SkillEntry => ({
@@ -271,14 +273,15 @@ describe("createSkills & createSkillCache", () => {
   afterEach(() => {
     dispose();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
-  it("fetches lazily on first slash, caches for 60s, preserves cached skills on failed refresh, and applies background refreshes on next open", async () => {
+  it("prefetches on activation, caches for 60s, preserves cached skills on failed refresh, and applies background refreshes on next open", async () => {
     vi.useFakeTimers();
     const { skills, requests, type, names } = setup();
+    expect(requests.map((r) => r.source)).toEqual([claude]);
     type("hello");
     type("src/lib/foo");
-    expect(requests).toHaveLength(0);
     type("/");
     type("/p");
     expect(requests).toHaveLength(1);
@@ -299,6 +302,39 @@ describe("createSkills & createSkillCache", () => {
     type("");
     type("/");
     expect(names()).toEqual(["goal", "plan"]);
+  });
+
+  it("opens persisted matches before the refresh returns and keeps equal thread IDs isolated", async () => {
+    let stored = "";
+    vi.stubGlobal("localStorage", {
+      getItem: () => stored,
+      setItem: (_: string, value: string) => {
+        stored = value;
+      },
+    });
+    const threads = createThreadCache();
+    const primary = () => "primary";
+    const cache = createSkillCache(threads, primary);
+    const row = makeThread("a1");
+    threads.sync(primary(), [row], row.id);
+    threads.sync("peer", [row], row.id);
+    const first = setup(claude, cache);
+    await must(first.requests[0]).settle([skill("commit")]);
+    first.openThread("peer:a1");
+    await must(first.requests[1]).settle([skill("compact")]);
+    dispose();
+    const { type, names, requests, skills, openThread } = setup(
+      claude,
+      createSkillCache(createThreadCache(), primary),
+    );
+    expect(requests).toHaveLength(1);
+    type("/com");
+    expect([names(), skills.loadState()]).toEqual([["commit"], null]);
+    await must(requests[0]).fail();
+    expect(names()).toEqual(["commit"]);
+    openThread("peer:a1");
+    type("/com");
+    expect([names(), skills.loadState()]).toEqual([["compact"], null]);
   });
 
   it("prefetches a resolved draft once and lets an explicit slash probe an unselected location", async () => {
@@ -362,6 +398,7 @@ describe("createSkills & createSkillCache", () => {
     expect(requests).toHaveLength(1);
 
     openThread("a2");
+    expect(requests[1]?.source).toEqual({ threadId: "a2", harnessId: "claude" });
     expect(skills.trigger()).toBeNull();
     await must(requests[0]).settle([action("rewind")]);
     expect(skills.open()).toBe(false);
@@ -369,11 +406,11 @@ describe("createSkills & createSkillCache", () => {
     setSource(codexDraft);
     type("/");
     setSource({ ...codexDraft, model: "luna" });
-    expect(requests).toHaveLength(2);
-    setSource({ ...codexDraft, cwd: "/other" });
     expect(requests).toHaveLength(3);
-    await must(requests[1]).settle([action("stale")]);
-    await must(requests[2]).settle([action("goal")]);
+    setSource({ ...codexDraft, cwd: "/other" });
+    expect(requests).toHaveLength(4);
+    await must(requests[2]).settle([action("stale")]);
+    await must(requests[3]).settle([action("goal")]);
     expect(names()).toEqual(["goal"]);
   });
 
@@ -402,12 +439,14 @@ describe("createSkills & createSkillCache", () => {
   it("falls back from thread cache to harness draft cache at the same cwd", () => {
     const cache = createSkillCache();
     const thread = { id: "a1", provider: "codex", cwd: "/ren" };
-    cache.write(JSON.stringify([null, "codex", "/ren"]), [skill("draft")]);
+    cache.write(cache.keyFor(codexDraft, null), [skill("draft")]);
     expect(cache.forThread(thread)?.map((c) => c.name)).toEqual(["draft"]);
     expect(cache.forThread({ ...thread, cwd: "/other" })).toBeNull();
-    cache.write(JSON.stringify([null, "codex", "a1"]), [skill("own")]);
+    cache.write(cache.keyFor({ threadId: thread.id, harnessId: thread.provider }, null), [
+      skill("own"),
+    ]);
     expect(cache.forThread(thread)?.map((c) => c.name)).toEqual(["own"]);
-    cache.write(JSON.stringify([null, "codex", "a1"]), []);
+    cache.write(cache.keyFor({ threadId: thread.id, harnessId: thread.provider }, null), []);
     expect(cache.forThread(thread)?.map((c) => c.name)).toEqual(["draft"]);
   });
 

@@ -167,7 +167,7 @@ export default function App() {
   });
   const optimistic = createOptimisticStore();
   const promptPredictions = createPromptPredictionsStore(primaryAdmin);
-  const skillCache = createSkillCache();
+  const skillCache = createSkillCache(daemon.threadCache, daemon.primaryHostId);
   const peek = createThreadPeek();
   const harnessSubagents = createHarnessSubagentStore({
     client: daemon.getClient,

@@ -1,5 +1,6 @@
 import { batch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
-import { hostIdFromKey } from "../daemon/hostRef";
+import { threadCacheKey, type createThreadCache } from "../daemon/threadCache";
+import { parseHostKey } from "../daemon/hostRef";
 import type { SkillEntry, SkillSource } from "../daemon/client";
 import type { TextRange } from "./mentions";
 import type { DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
@@ -334,27 +335,43 @@ export function applySkill(
   };
 }
 
-function sourceKey(source: SkillSource, hostId: string | null): string {
-  return JSON.stringify([
-    hostId,
-    source.harnessId,
-    "threadId" in source ? source.threadId : source.cwd,
-  ]);
-}
-
-export function createSkillCache() {
-  const [lists, setLists] = createSignal<Readonly<Record<string, readonly SkillEntry[]>>>({});
-  const read = (key: string): readonly SkillEntry[] | undefined => lists()[key];
+export function createSkillCache(
+  threads?: ReturnType<typeof createThreadCache>,
+  primaryHostId: () => string | null = () => null,
+) {
+  const keyFor = (source: SkillSource, hostId: string | null) => {
+    if ("threadId" in source) {
+      const parsed = parseHostKey(source.threadId);
+      return threadCacheKey(
+        parsed.hostId ?? hostId ?? primaryHostId(),
+        parsed.rawId,
+        source.harnessId,
+      );
+    }
+    return JSON.stringify([hostId ?? primaryHostId(), source.harnessId, source.cwd, "draft"]);
+  };
+  const [lists, setLists] = createSignal(new Map<string, readonly SkillEntry[]>());
+  const read = (key: string) => threads?.skills(key) ?? lists().get(key);
   return {
+    keyFor,
     read,
-    write: (key: string, skills: readonly SkillEntry[]) =>
-      setLists((prev) => ({ ...prev, [key]: skills })),
+    write: (key: string, skills: readonly SkillEntry[]) => {
+      if (threads?.setSkills(key, skills)) return;
+      setLists((prev) => {
+        const next = new Map(prev);
+        next.delete(key);
+        next.set(key, skills);
+        const oldest = next.keys().next().value;
+        if (next.size > 32 && oldest !== undefined) next.delete(oldest);
+        return next;
+      });
+    },
     forThread: (thread: { id: string; provider: string; cwd: string }) => {
-      const hostId = hostIdFromKey(thread.id);
-      const own = read(sourceKey({ threadId: thread.id, harnessId: thread.provider }, hostId));
+      const { hostId } = parseHostKey(thread.id);
+      const own = read(keyFor({ threadId: thread.id, harnessId: thread.provider }, hostId));
       if (own?.length) return own;
       const draft = read(
-        sourceKey({ harnessId: thread.provider, model: "", cwd: thread.cwd }, hostId),
+        keyFor({ harnessId: thread.provider, model: "", cwd: thread.cwd }, hostId),
       );
       return draft?.length ? draft : null;
     },
@@ -380,7 +397,7 @@ export function createSkills(input: {
     trigger: SkillTrigger;
   } | null>(null);
   const cache = input.cache ?? createSkillCache();
-  const fetchedAt = new Map<string, number>();
+  const fetchedAt = new WeakMap<readonly SkillEntry[], number>();
   const client = createMemo(input.client);
   let dismissed = false;
 
@@ -402,7 +419,7 @@ export function createSkills(input: {
   const connected = createMemo(() => input.connState() === "connected" && clientConnected());
   const key = createMemo(() => {
     const source = input.source();
-    return source && sourceKey(source, input.hostId?.() ?? null);
+    return source && cache.keyFor(source, input.hostId?.() ?? null);
   });
   const trigger = createMemo(() => {
     const current = typed();
@@ -425,14 +442,15 @@ export function createSkills(input: {
     const source = input.source();
     const { key, client, connected } = current;
     if (!client || !key || !connected || !source || pending === current) return;
-    if (Date.now() - (fetchedAt.get(key) ?? -Infinity) < REFRESH_AFTER_MS) return;
+    const cached = cache.read(key);
+    if (cached && Date.now() - (fetchedAt.get(cached) ?? -Infinity) < REFRESH_AFTER_MS) return;
     pending = current;
     setState("loading");
     try {
       const loaded = await client.listSkills(source);
       if (pending !== current) return;
       if (loaded.length) {
-        fetchedAt.set(key, Date.now());
+        fetchedAt.set(loaded, Date.now());
         cache.write(key, loaded);
       } else setState("unavailable");
     } catch {
@@ -447,7 +465,8 @@ export function createSkills(input: {
       pending = null;
       setState("loading");
       const source = input.source();
-      if (active() || (source && "cwd" in source && source.cwd && source.cwd !== ".")) void load();
+      if (active() || (source && ("threadId" in source || (source.cwd && source.cwd !== "."))))
+        void load();
     }),
   );
   createEffect(

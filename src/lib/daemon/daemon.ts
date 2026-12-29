@@ -28,6 +28,7 @@ import { getHostConfigStore } from "./hostConfigStore";
 import { createHostRouting, type AlternateAccount, type ResolvedThreadTarget } from "./hostRouting";
 import { createHostSession, type HostSessionConnection } from "./hostSession";
 import { createMergedList } from "./mergedList";
+import { createThreadCache } from "./threadCache";
 import { applyThreadDelta, applyLocationDelta } from "./threadList";
 import { normalizeThreadTitle, sortThreads } from "./threads";
 
@@ -163,12 +164,17 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     threads: () => threads(),
   };
 
+  const threadCache = createThreadCache();
   const admitThreadFor = (
     thread: RenAgent,
     hostId: HostId | null,
     daemon: DaemonClient | null,
-  ): RenAgent =>
-    options.admitThread ? options.admitThread(thread, hostId, daemon, admitContext) : thread;
+  ): RenAgent => {
+    const hydrated = threadCache.hydrate(hostId ?? primaryHostId(), thread);
+    return options.admitThread
+      ? options.admitThread(hydrated, hostId, daemon, admitContext)
+      : hydrated;
+  };
 
   const admitThread = (thread: RenAgent): RenAgent =>
     admitThreadFor(thread, null, activeConn()?.daemon ?? null);
@@ -260,6 +266,22 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   });
   const threads = mergedThreads.items;
   const locations = mergedLocations.items;
+
+  createEffect(() => {
+    if (!initialLoaded()) return;
+    const selected = parseHostKey(selectedId() ?? "");
+    const primary = primaryHostId();
+    if (primary)
+      threadCache.sync(primary, primaryThreads(), selected.hostId ? null : selected.rawId);
+    for (const peer of hostPool.connectedChannels()) {
+      if (peer.threadsAuthoritative())
+        threadCache.sync(
+          peer.hostId,
+          peer.threads(),
+          selected.hostId === peer.hostId ? selected.rawId : null,
+        );
+    }
+  });
 
   const reconcileSelection = () => {
     const current = selectedId();
@@ -618,6 +640,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     clientEpoch,
     error,
     threads,
+    threadCache,
     primaryThreads,
     locations,
     primaryLocations,
