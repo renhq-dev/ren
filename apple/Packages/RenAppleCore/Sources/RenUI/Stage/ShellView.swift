@@ -136,6 +136,13 @@ struct ShellView<Content: View>: View {
             .frame(maxWidth: RenLayout.readingColumnMaxWidth)
             .padding(.horizontal, compact ? 12 : 20)
             .padding(.bottom, 12)
+            .frame(maxWidth: .infinity)
+            .background {
+                LinearGradient(colors: [.clear, palette.bgCanvas, palette.bgCanvas],
+                               startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea(edges: .bottom)
+                    .allowsHitTesting(false)
+            }
         }
         .modifier(StageTopChrome(compact: compact, agent: agent, stage: app.stage,
                                  terminal: app.terminal, showingSearch: $showingSearch, actions: actions))

@@ -186,7 +186,6 @@ struct Sidebar: View {
         let menu = actions(agent)
         let status = store.status(of: agent)
         let active = selected == agent.id
-        let shape = RoundedRectangle(cornerRadius: 10)
         return RenRow(selected: active, action: { select(agent.id) }) {
             HStack(spacing: 6) {
                 RenStatusGlyph(status.glyph, label: status.rawValue.replacingOccurrences(of: "_", with: " "))
@@ -197,8 +196,7 @@ struct Sidebar: View {
                 }
             }
         }
-        .clipShape(shape)
-        .overlay { if active { shape.strokeBorder(palette.accent.opacity(0.42)) } }
+        .clipShape(RoundedRectangle(cornerRadius: 10))
         .contextMenu { menu }
         #if os(iOS)
         .swipeActions(edge: .leading, allowsFullSwipe: false) { menu.organize }

@@ -82,7 +82,6 @@ struct StageTopChrome: ViewModifier {
         } label: {
             RenGlassPill {
                 Text(agent?.shellTitle ?? "ren")
-                    .frame(maxWidth: compact ? .infinity : nil)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 RenIcon(.down, size: 10).padding(.leading, 6)
