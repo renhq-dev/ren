@@ -826,6 +826,31 @@ describe("createTerminalsStore", () => {
     expect(api.killTerminal).not.toHaveBeenCalled();
   });
 
+  it.each(["creating", "attaching"])(
+    "retires startup input when leaving a tab during %s",
+    async (phase) => {
+      const { store, api, snapshot, update } = setup([], { withId: true });
+      snapshot([local("old")]);
+      store.open();
+      const reply = Promise.withResolvers<Awaited<ReturnType<typeof api.createTerminal>>>();
+      api.createTerminal.mockReturnValueOnce(reply.promise);
+      const creating = store.create(SCOPE);
+      const id = must(store.activeId() ?? undefined);
+      const start = store.active()?.startup;
+      if (start?.kind !== "creating" || !start.input) throw new Error("expected an optimistic tab");
+      start.input.push("pwd");
+      if (phase === "creating") store.select("old");
+      reply.resolve({ terminal: local(id), error: null });
+      await creating;
+      if (phase === "attaching") store.close();
+      expect(start.input.count()).toBe(0);
+      expect(store.list().find((t) => t.id === id)).toEqual(local(id));
+      update([local("old")]);
+      expect(ids(store.list())).toEqual(["old"]);
+      expect(api.killTerminal).not.toHaveBeenCalled();
+    },
+  );
+
   it("discards early input across a disconnect even when creation succeeds after reconnect", async () => {
     const { store, api, snapshot, setConnState } = setup([], { withId: true });
     snapshot([]);

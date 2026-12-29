@@ -441,15 +441,14 @@ export function createTerminalsStore(options: {
 
   createEffect(() => {
     for (const [id, terminal] of starts()) {
-      if (terminal === "closed" || clientForTerminal(id)) continue;
+      if (terminal === "closed") continue;
       const { startup } = terminal;
       if (startup.kind === "failed" || !startup.input) continue;
-      setStart(
-        id,
-        startup.kind === "creating"
-          ? { ...terminal, startup: { kind: "creating", input: null } }
-          : undefined,
-      );
+      const online = clientForTerminal(id) !== null;
+      if (online && openTargetId() === id) continue;
+      startup.input.drain();
+      if (startup.kind === "attaching") setStart(id, undefined);
+      else if (!online) setStart(id, { ...terminal, startup: { kind: "creating", input: null } });
     }
   });
 
@@ -802,7 +801,7 @@ export function createTerminalsStore(options: {
           const startup = pending?.startup;
           setStart(
             id,
-            startup?.kind === "creating" && startup.input
+            startup?.kind === "creating" && startup.input && openTargetId() === id
               ? { ...terminal, startup: { kind: "attaching", input: startup.input } }
               : undefined,
           );

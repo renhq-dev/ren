@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { t } from "../i18n/runtime";
 import { requestName } from "../interaction/namePrompt";
 import { isCoarsePointer } from "../platform/media";
@@ -183,13 +183,22 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     return all.length === 1 ? (all[0] ?? null) : null;
   });
 
-  const pickLocation = (location: TerminalLocation, byKeyboard = false) => {
+  const startTerminal = (byKeyboard: boolean, start: () => void) => {
     if (byKeyboard) ignoreHeldKey("Enter");
-    setAutofocusOrigin(picker() ?? document.activeElement);
-    setPicker(null);
-    setKeepRailFocus(false);
-    void store.create(location.scope);
+    batch(() => {
+      setAutofocusOrigin(picker() ?? document.activeElement);
+      setPicker(null);
+      setKeepRailFocus(false);
+      start();
+      setKeyboardPick(byKeyboard ? store.activeId() : null);
+    });
   };
+
+  const pickLocation = (location: TerminalLocation, byKeyboard = false) =>
+    startTerminal(byKeyboard, () => void store.create(location.scope));
+
+  const retryCreate = (terminal: TerminalInfo, byKeyboard: boolean) =>
+    startTerminal(byKeyboard, () => store.retryCreate(terminal));
 
   let openAtPress = false;
   const pressCreate = (trigger: HTMLElement, byKeyboard: boolean) => {
@@ -358,6 +367,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     menuStopConfirm,
     soleLocation,
     pickLocation,
+    retryCreate,
     pressCreate,
     pickerTriggerRef,
     openContextMenu,

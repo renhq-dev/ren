@@ -533,7 +533,9 @@ export default function TerminalView(props: TerminalViewProps) {
                 <PaneAction
                   primary
                   disabled={ctrl.pickDisabled() || !store.isTerminalOnline(failure().terminal.id)}
-                  onClick={() => store.retryCreate(failure().terminal)}
+                  onClick={(e) =>
+                    ctrl.actions.retryCreate(failure().terminal, isKeyboardActivation(e))
+                  }
                 >
                   {t("terminals.actions.retry")}
                 </PaneAction>
