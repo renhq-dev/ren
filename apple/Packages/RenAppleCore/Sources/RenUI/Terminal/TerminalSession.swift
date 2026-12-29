@@ -194,7 +194,11 @@ private final class DrawerTerminalView: UITerminalView {
     weak var session: TerminalSession?
 
     override func toggleSoftwareKeyboard() {
-        if session?.acceptsInput == true { super.toggleSoftwareKeyboard() }
+        if session?.acceptsInput == true {
+            super.toggleSoftwareKeyboard()
+        } else {
+            resignFirstResponder()
+        }
     }
 }
 #endif
