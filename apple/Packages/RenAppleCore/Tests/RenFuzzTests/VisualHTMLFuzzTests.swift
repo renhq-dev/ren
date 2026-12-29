@@ -34,12 +34,17 @@ private struct VisualGenerator: RandomNumberGenerator {
         let closing = generator.mix("script")
         let refresh = generator.mix("refresh")
         let attribute = generator.mix("http-equiv") + separator + "=" + separator
+        let splitter = ["<!--x-->", "<meta>", "</script>", "<script/>"].randomElement(using: &generator)!
         let payload = [
             "<\(opening)\(separator)nonce='>'>leaked()</\(closing)\(separator)>",
             "<\(generator.mix("base"))/href='/'>",
             "<\(generator.mix("meta"))\(separator)content='0'\(separator)\(attribute)'\(refresh)'>",
             "<META/\(attribute)ref&#114;esh>",
             "<svg><ScRiPt>leaked()</sCrIpT></svg>",
+            "<\(generator.mix("base"))\(splitter)href='https://evil.example/'>",
+            "<\(generator.mix("meta"))\(splitter)\(attribute)'\(refresh)'>",
+            "<\(opening)\(splitter)>smuggled()</\(closing)\(splitter)>",
+            "<\(splitter)\(opening)>smuggled()<\(splitter)/\(closing)>",
         ].shuffled(using: &generator).joined(separator: separator)
         let input = prefix + payload + "<p>safe</p>"
         let html = VisualDocumentStore.prepareHTML(input, mode: .inline)
@@ -47,6 +52,32 @@ private struct VisualGenerator: RandomNumberGenerator {
         #expect(html.hasPrefix("<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\" content=\"\(policy)\">"), "seed \(seed)")
         #expect(!html.contains(#/(?i)<\s*\/?\s*(script|base)|<meta(?! name="viewport"| http-equiv="Content-Security-Policy")|leaked\(/#), "seed \(seed)")
         #expect(html.contains("<p>safe</p>"), "seed \(seed)")
+    }
+}
+
+@Test func visualTagRecombinationResistance() {
+    let payloads = [
+        "<base<!--x-->href=\"https://evil.example/\">",
+        "<base<meta>href=\"https://evil.example/\">",
+        "<meta<!--x-->http-equiv=\"refresh\" content=\"0;url=https://evil.example/\">",
+        "<script<!--x-->>alert(1)</script<!--x-->>",
+        "<script<meta>>alert(1)</script<meta>>",
+        "<script<!--x-->id=\"ren-visual-bridge\">bridge()</script<!--x-->>",
+        "<</script>base href=\"https://evil.example/\">",
+        "<</script>meta http-equiv=\"refresh\" content=\"0;url=https://evil.example/\">",
+        "<<script/>meta http-equiv=\"refresh\" content=\"0;url=https://evil.example/\">",
+        "<</script>script>alert(1)<</script>/script>",
+        "<<script/>script>alert(1)<<script/>/script>",
+        "<</script>script id=\"ren-visual-bridge\">bridge()<</script>/script>",
+        "<script a=< id=\"ren-visual-bridge\">bridge()</script>",
+    ]
+    let forbidden = #/(?i)<\s*\/?\s*(script|base)|<meta(?! name="viewport"| http-equiv="Content-Security-Policy")/#
+    for mode in [VisualMode.inline, .interactive] {
+        for payload in payloads {
+            let html = VisualDocumentStore.prepareHTML(payload + "<p>ok</p>", mode: mode)
+            #expect(!html.contains(forbidden), "mode \(mode) payload \(payload)")
+            #expect(html.contains("<p>ok</p>"))
+        }
     }
 }
 

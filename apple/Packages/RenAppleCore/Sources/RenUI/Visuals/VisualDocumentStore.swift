@@ -94,7 +94,7 @@ private struct VisualMarkup {
                 continue
             }
             guard let match = rest.prefixMatch(of: #/(?i)<\s*(\/?)\s*([a-z][a-z0-9:._-]*|!doctype)(?=[\s/>]|$)/#) else {
-                output += "<"
+                output += "&lt;"
                 rest.removeFirst()
                 continue
             }
@@ -104,7 +104,10 @@ private struct VisualMarkup {
             case "base", "meta", "html", "head", "!doctype":
                 output += " "
             case "script":
-                guard match.1.isEmpty, !tag.hasSuffix("/>") else { continue }
+                guard match.1.isEmpty, tag.hasSuffix(">"), !tag.hasSuffix("/>") else {
+                    output += " "
+                    continue
+                }
                 let script = readScript()
                 if mode == .interactive && !tag.lowercased().contains("ren-visual-bridge") {
                     output += tag

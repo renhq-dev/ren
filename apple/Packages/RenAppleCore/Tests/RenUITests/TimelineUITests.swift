@@ -102,8 +102,7 @@ private func stream(_ seq: Int, _ item: String) throws -> AgentStream {
         let bridge = VisualBridge(mode: mode, height: { heights.append($0) }, draft: { drafts.append($0) })
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 300, height: 600), configuration: bridge.configuration())
         let raw = """
-        <style>@media (width < 600px) { body { height: 180px } }</style>
-        <body><button data-ren-draft="test">go</button>
+        <body style="height:180px"><button data-ren-draft="test">go</button>
         <!-- <script> --><svg style="display:none"><script/></svg>
         <base href="/"><meta http-equiv="refresh" content="0">
         <script>
@@ -136,6 +135,60 @@ private func stream(_ seq: Int, _ item: String) throws -> AgentStream {
         }
         bridge.prepareForReuse(view)
         #expect(!bridge.isDocumentLoaded)
+    }
+}
+
+@Test @MainActor func visualTagRecombinationBlockedInWebView() async throws {
+    #if os(macOS)
+    _ = NSApplication.shared
+    #endif
+    let raw = """
+    <body>
+    <base<!--x-->href="https://evil.example/">
+    <base<meta>href="https://evil.example/">
+    <</script>base href="https://evil.example/">
+    <meta<!--x-->http-equiv="refresh" content="0;url=https://evil.example/">
+    <</script>meta http-equiv="refresh" content="0;url=https://evil.example/">
+    <<script/>meta http-equiv="refresh" content="0;url=https://evil.example/">
+    <script<!--x-->>document.title="comment-script"</script<!--x-->>
+    <script<meta>>document.title="tag-script"</script<meta>>
+    <</script>script>document.title="drop-script"<</script>/script>
+    <<script/>script>document.title="self-script"<<script/>/script>
+    <script<!--x-->id="ren-visual-bridge">document.title="comment-bridge"</script<!--x-->>
+    <</script>script id="ren-visual-bridge">document.title="drop-bridge"<</script>/script>
+    <script a=< id="ren-visual-bridge">document.title="attr-bridge"</script>
+    <script>window.__authorRan = true;</script>
+    </body>
+    """
+    for mode in [VisualMode.inline, .interactive] {
+        var heights: [CGFloat] = []
+        let bridge = VisualBridge(mode: mode, height: { heights.append($0) }, draft: { _ in })
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 300, height: 400), configuration: bridge.configuration())
+        bridge.load(VisualDocumentStore.prepareHTML(raw, mode: mode), in: view)
+        for _ in 0..<200 where view.isLoading || (mode == .inline && heights.isEmpty) {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        if mode == .interactive {
+            for _ in 0..<100 {
+                if (try await view.evaluateJavaScript("window.__authorRan === true") as? Bool) == true { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        let forbidden = try await view.evaluateJavaScript(
+            "document.querySelectorAll('base,meta[http-equiv=\"refresh\" i],script#ren-visual-bridge').length"
+        ) as? Int
+        #expect(forbidden == 0)
+        #expect(view.title == "")
+        let scripts = try await view.evaluateJavaScript("document.scripts.length") as? Int
+        let authorRan = try await view.evaluateJavaScript("window.__authorRan === true") as? Bool
+        if mode == .inline {
+            #expect(scripts == 0)
+            #expect(authorRan == false)
+        } else {
+            #expect(scripts == 1)
+            #expect(authorRan == true)
+        }
+        bridge.prepareForReuse(view)
     }
 }
 
