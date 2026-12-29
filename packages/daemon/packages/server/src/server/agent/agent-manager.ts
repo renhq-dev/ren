@@ -3049,15 +3049,15 @@ export class AgentManager {
     const agent = await this.registerSession(session, storedConfig, resolvedAgentId, {
       launchedOptions,
       usesSavedKey: launchContext.usesSavedKey,
+      ...(record
+        ? { ...toResumeOptionsFromStored(record), ...storedSessionState(record), restoring: true }
+        : {}),
       labels: options.labels,
       metadata: options.metadata,
       initialTitle: options.initialTitle,
       workspaceId: options.workspaceId,
       background: options.background,
       launchEnv: options.env ? { ...options.env } : undefined,
-      ...(record
-        ? { ...toResumeOptionsFromStored(record), ...storedSessionState(record), restoring: true }
-        : {}),
       publishWhenReady,
     });
     this.syncAgentMcpTokenAfterLaunch(resolvedAgentId, providerLaunchConfig);

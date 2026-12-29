@@ -4583,8 +4583,8 @@ export class VoiceAssistantWebSocketServer {
       return;
     }
     const link =
-      !activeConnection.session.getScope() &&
-      (message.message.type === "hosts.link.open.request" || this.hostLinks.has(ws))
+      (message.message.type === "hosts.link.open.request" || this.hostLinks.has(ws)) &&
+      !activeConnection.session.getScope()
         ? this.hostLink(ws, activeConnection)
         : null;
     if (link?.handles(message.message)) {

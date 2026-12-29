@@ -458,6 +458,41 @@ describe("AgentManager.loadAgentFromRecord", () => {
     );
   });
 
+  test("keeps creation hook metadata when a stored agent has no provider handle", async () => {
+    await withTempStorage("resume-metadata-", async ({ root, storage, reopenStorage, logger }) => {
+      const agentId = "00000000-0000-4000-8000-000000001003";
+      const now = new Date().toISOString();
+      await storage.upsert({
+        id: agentId,
+        provider: "pi",
+        cwd: root,
+        createdAt: now,
+        updatedAt: now,
+        labels: {},
+        metadata: { saved: true },
+        lastStatus: "closed",
+        persistence: null,
+      });
+      const manager = new AgentManager({
+        clients: { pi: createTestAgentClient("pi") },
+        registry: storage,
+        logger,
+        pluginLifecycle: {
+          emit: () => {},
+          before: async (name, request) =>
+            name === "agent.create.before"
+              ? { ...request, metadata: { ...request.metadata, restored: true } }
+              : request,
+        },
+      });
+      const agent = await manager.loadAgentFromRecord(agentId);
+      expect(agent.metadata).toEqual({ saved: true, restored: true });
+      await manager.closeAgent(agentId);
+      await storage.flush();
+      expect((await reopenStorage().get(agentId))?.metadata).toEqual(agent.metadata);
+    });
+  });
+
   test("chooses create vs resume inside the lane when a queued write clears persistence", async () => {
     await withTempStorage(
       "resume-conformance-lane-switch-",
