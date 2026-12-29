@@ -4580,6 +4580,8 @@ export const DaemonAuthPasswordSetResponseSchema = z.object({
   payload: z.object({
     requestId: z.string(),
     passwordConfigured: z.boolean(),
+    // The saved sign-in the host stored for the calling device during this change.
+    enrolledCredentialId: z.string().nullable().optional(),
     disconnectedSessionCount: z.number().int().nonnegative(),
   }),
 });

@@ -234,7 +234,11 @@ import type { MainCheckoutAutoUpdate } from "./ren/main-checkout-auto-update/ser
 import { WorkspaceFilesSession } from "./session/files/workspace-files-session.js";
 import { AgentConfigSession } from "./session/agent-config/agent-config-session.js";
 import { ProjectConfigSession } from "./session/project-config/project-config-session.js";
-import { DaemonSession, type DaemonRuntimeConfig } from "./session/daemon/daemon-session.js";
+import {
+  DaemonSession,
+  type DaemonPasswordChangeOutcome,
+  type DaemonRuntimeConfig,
+} from "./session/daemon/daemon-session.js";
 import type { DaemonWebSocketRuntimeDiagnosticSnapshot } from "./session/daemon/diagnostics.js";
 import {
   archivePersistedWorkspaceRecord,
@@ -641,7 +645,7 @@ export interface SessionOptions {
   setDaemonPassword?: (input: {
     password: string | null;
     currentPassword?: string;
-  }) => Promise<{ passwordConfigured: boolean; disconnectedSessionCount: number }>;
+  }) => Promise<DaemonPasswordChangeOutcome>;
 }
 
 export type SessionLifecycleIntent =
