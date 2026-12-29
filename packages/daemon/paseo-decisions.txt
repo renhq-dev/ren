@@ -870,3 +870,4 @@ f8b8a7f9e0a716b817b3c3cda02f710fd6901e8e	adapt	refactor(server): declare shared 
 972972739dfbadc6d5dde12e09f20ef20b0301bd	skip	fix(#15132): refresh branch resolution before switching (#15133)	The branch switching action is removed.
 937d34e5d536a24724acd58112ef15eee6471724	take	fix(cli): stop paseo logs --since from downloading the whole chat (#15250)	Stop paging once the --since cutoff is reached.
 0527039217322b0fc365574bbcab0ef3fdc4e415	take	fix(server): agent tools understand days in durations (#15182)	Share duration parsing across CLI and tools, including days.
+68371d2e94ee79c4cceffdd57cd6162b43ad5fa4	skip	fix(server): preserve in-progress merge and rebase resolutions on pull (#15124)	Checkout pull is removed.
