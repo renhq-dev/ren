@@ -426,7 +426,7 @@ describe("AgentSubscriptions integrated daemon regressions", () => {
       await subscriptions.subscribe({
         subscriberAgentId: callerId,
         targetAgentId: targetId,
-        initiallyActive: true,
+        initialState: { kind: "active" },
       });
       return delivery.enqueue({
         recipientId: targetId,
@@ -1244,11 +1244,8 @@ describe("AgentSubscriptions integrated daemon regressions", () => {
           const ev = await observation.next();
           if (ev.kind === "outcome") finalOutcome = ev;
         }
-        expect(finalOutcome).toMatchObject({
-          kind: "outcome",
-          status: "idle",
-          lastMessage: "Recovered cleanly",
-        });
+        expect(finalOutcome).toMatchObject({ kind: "outcome", status: "idle" });
+        expect(await observation.readTurnReply(finalOutcome.turnId)).toBe("Recovered cleanly");
       } finally {
         controller.abort();
         await observation.close();

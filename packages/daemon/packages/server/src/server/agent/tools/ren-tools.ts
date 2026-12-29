@@ -1,6 +1,6 @@
 import { messageFilesSchema, withLocalMessageFiles } from "../../ren/message-files.js";
 import { registerPluginTools } from "./plugin-tools.js";
-import type { AgentSubscriptions } from "../agent-subscriptions/index.js";
+import type { AgentSubscriptions, InitialTargetState } from "../agent-subscriptions/index.js";
 import { toQueuedSender, type AgentMessageDelivery } from "../agent-messages/index.js";
 import { SYSTEM_PLUGIN_CALLER, type DaemonCaller } from "../../authorization/index.js";
 import type { AgentMessageReceipt } from "../agent-messages/delivery.js";
@@ -11,6 +11,7 @@ import {
 import {
   blockedWorkspaceArchive,
   createHostResolver,
+  isRemoteSnapshotActive,
   type HostOperation,
   type HostOperations,
   type ToolHosts,
@@ -816,8 +817,7 @@ function createToolCatalog(
         targetAgentId,
         targetServerId: destination,
         boundToParent: !detached,
-        initiallyActive: hasInitialPrompt,
-        awaitingInitialRun: hasInitialPrompt,
+        initialState: { kind: hasInitialPrompt ? "starting" : "created" },
       });
     }
     return {
@@ -2239,8 +2239,7 @@ function createToolCatalog(
     resolvedAgentId: string;
     targetStatus: z.infer<typeof AgentStatusEnum>;
     targetWaitingOn: number;
-    initiallyActive: boolean;
-    initialSettledTurnId: string | null | undefined;
+    initialState: InitialTargetState;
   }> {
     const resolvedAgentId = await resolveToolAgentId(requestedAgentId);
     if (resolvedAgentId === subscriberId) {
@@ -2256,19 +2255,13 @@ function createToolCatalog(
     }
     const targetStatus = live ? live.lifecycle : (stored!.lastStatus ?? "closed");
     const targetWaitingOn = agentManager.getAgentWaitingOn(resolvedAgentId);
-    const initiallyActive = isLocalSubscribeTargetActive(
-      resolvedAgentId,
-      targetStatus,
-      targetWaitingOn,
-    );
-    const settledTurnId = live?.lastSettledTurnId ?? stored?.lastSettledTurnId ?? null;
-    const initialSettledTurnId = initiallyActive ? undefined : (settledTurnId ?? "settled:initial");
+    const active = isLocalSubscribeTargetActive(resolvedAgentId, targetStatus, targetWaitingOn);
+    const lastSettledTurnId = live?.lastSettledTurnId ?? stored?.lastSettledTurnId ?? null;
     return {
       resolvedAgentId,
       targetStatus,
       targetWaitingOn,
-      initiallyActive,
-      initialSettledTurnId,
+      initialState: active ? { kind: "active" } : { kind: "idle", settled: { lastSettledTurnId } },
     };
   }
 
@@ -2279,8 +2272,7 @@ function createToolCatalog(
     resolvedAgentId: string;
     targetStatus: z.infer<typeof AgentStatusEnum>;
     targetWaitingOn: number;
-    initiallyActive: boolean;
-    initialSettledTurnId: string | null | undefined;
+    initialState: InitialTargetState;
   }> {
     if (!options.hosts) {
       throw new Error("Connected hosts are not configured");
@@ -2296,23 +2288,13 @@ function createToolCatalog(
       throw new RenToolInputError(`Agent ${remote.id} is archived`);
     }
     const targetWaitingOn = remote.waitingOn ?? 0;
-    // COMPAT(localWaitingOn): added in v0.22.0, remove after 2027-06-14 once connected-host floor >= v0.22.0.
-    const remoteLocalWaitingOn = remote.localWaitingOn ?? targetWaitingOn;
-    const initiallyActive =
-      remote.status === "running" ||
-      remote.status === "initializing" ||
-      remoteLocalWaitingOn > 0 ||
-      remote.pendingPermissions.length > 0;
-    let initialSettledTurnId: string | undefined;
-    if (!initiallyActive) {
-      initialSettledTurnId = remote.updatedAt ? `remote:${remote.updatedAt}` : "settled:initial";
-    }
     return {
       resolvedAgentId: remote.id,
       targetStatus: remote.status,
       targetWaitingOn,
-      initiallyActive,
-      initialSettledTurnId,
+      initialState: isRemoteSnapshotActive(remote)
+        ? { kind: "active" }
+        : { kind: "idle", settled: remote },
     };
   }
 
@@ -2355,16 +2337,13 @@ function createToolCatalog(
         subscriberAgentId: callerAgentId,
         targetAgentId: target.resolvedAgentId,
         targetServerId: isRemote ? serverId! : null,
-        initiallyActive: target.initiallyActive,
-        awaitingInitialRun: false,
-        ...(target.initialSettledTurnId !== undefined
-          ? { initialSettledTurnId: target.initialSettledTurnId }
-          : {}),
+        initialState: target.initialState,
       });
 
-      const guidance = target.initiallyActive
-        ? "Subscribed. This agent is currently active; you will be notified when it settles, errors, needs input, or closes. Call unsubscribe_agent to stop receiving updates."
-        : "Subscribed. This agent is currently idle; you will be notified on future turns when it settles, errors, needs input, or closes while active. Call unsubscribe_agent to stop receiving updates.";
+      const guidance =
+        target.initialState.kind === "active"
+          ? "Subscribed. This agent is currently active; you will be notified when it settles, errors, needs input, or closes. Call unsubscribe_agent to stop receiving updates."
+          : "Subscribed. This agent is currently idle; you will be notified on future turns when it settles, errors, needs input, or closes while active. Call unsubscribe_agent to stop receiving updates.";
 
       return {
         content: [],
