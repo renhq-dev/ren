@@ -49,10 +49,12 @@ function writeWorkflowOutput(): string {
   return outputPath;
 }
 
-function buildQueryMock(events: unknown[]) {
+function buildQueryMock({ prompt }: { prompt: AsyncIterable<unknown> }, events: unknown[]) {
+  const started = prompt[Symbol.asyncIterator]().next();
   let index = 0;
   return {
     next: vi.fn(async () => {
+      if (index === 0) await started;
       if (index >= events.length) return { done: true, value: undefined };
       const value = events[index];
       index += 1;
@@ -158,7 +160,7 @@ describe("background Claude subagents", () => {
   });
 
   async function runStream(): Promise<AgentStreamEvent[]> {
-    queryFactory.mockImplementation(() => buildQueryMock(BACKGROUND_SUBAGENT_STREAM));
+    queryFactory.mockImplementation((input) => buildQueryMock(input, BACKGROUND_SUBAGENT_STREAM));
     const session = await new ClaudeAgentClient({
       logger: createTestLogger(),
       queryFactory,
@@ -198,8 +200,8 @@ describe("background Claude subagents", () => {
 
   test("exposes a workflow through the same provider-subagent stream as its child frames", async () => {
     const workflowOutputPath = writeWorkflowOutput();
-    queryFactory.mockImplementation(() =>
-      buildQueryMock([
+    queryFactory.mockImplementation((input) =>
+      buildQueryMock(input, [
         { type: "system", subtype: "init", session_id: "bg-session", permissionMode: "default" },
         {
           type: "assistant",
@@ -361,8 +363,8 @@ describe("background Claude subagents", () => {
   test("keeps the Task card labeled when the child's frames arrive after its launch result", async () => {
     // Claude Code answers a background Agent call at once ("Agent launched") and only then streams
     // the child's frames, so they arrive after the parent's tool call has its result.
-    queryFactory.mockImplementation(() =>
-      buildQueryMock([
+    queryFactory.mockImplementation((input) =>
+      buildQueryMock(input, [
         { type: "system", subtype: "init", session_id: "bg-session", permissionMode: "default" },
         {
           type: "assistant",
@@ -485,8 +487,8 @@ describe("background Claude subagents", () => {
     async (timing) => {
       // A child can stream across the main session's turn boundary. Claude opens the next
       // main-session turn with system/init; bare child frames do not open a turn.
-      queryFactory.mockImplementation(() =>
-        buildQueryMock([
+      queryFactory.mockImplementation((input) =>
+        buildQueryMock(input, [
           { type: "system", subtype: "init", session_id: "bg-session", permissionMode: "default" },
           {
             type: "assistant",
@@ -647,8 +649,8 @@ describe("background Claude subagents", () => {
   ])(
     "routes a child-owned background notification from $source to that child's timeline",
     async ({ notification }) => {
-      queryFactory.mockImplementation(() =>
-        buildQueryMock([
+      queryFactory.mockImplementation((input) =>
+        buildQueryMock(input, [
           { type: "system", subtype: "init", session_id: "nested-session" },
           {
             type: "system",

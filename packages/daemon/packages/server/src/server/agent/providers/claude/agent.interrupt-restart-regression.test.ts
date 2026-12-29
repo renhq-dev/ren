@@ -187,8 +187,6 @@ function createScriptedQuery(params: {
     },
   } satisfies ScriptedQuery;
 
-  scriptedQuery.emit(buildTurnInit(params.sessionId));
-
   void (async () => {
     for await (const prompt of params.prompt) {
       const promptMessage = prompt as Record<string, unknown>;
@@ -197,6 +195,7 @@ function createScriptedQuery(params: {
         uuid: typeof promptMessage.uuid === "string" ? promptMessage.uuid : null,
       };
       prompts.push(promptRecord);
+      if (prompts.length === 1) scriptedQuery.emit(buildTurnInit(params.sessionId));
       await params.handlePrompt?.({
         prompt: promptMessage,
         promptRecord,
@@ -744,7 +743,6 @@ test("recovers when the query pump sees a single interrupt abort before the next
     } satisfies ScriptedQuery;
 
     queryRef = scriptedQuery;
-    scriptedQuery.emit(buildTurnInit("interrupt-abort-recovery-session"));
 
     void (async () => {
       for await (const promptMessage of prompt) {
@@ -756,6 +754,7 @@ test("recovers when the query pump sees a single interrupt abort before the next
         prompts.push(promptRecord);
 
         if (promptRecord.text !== "second prompt") {
+          scriptedQuery.emit(buildTurnInit("interrupt-abort-recovery-session"));
           continue;
         }
 

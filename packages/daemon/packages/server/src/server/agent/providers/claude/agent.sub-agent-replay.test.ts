@@ -78,10 +78,12 @@ function sidechainEntry(options: { agentId?: string; stopReason?: string | null 
   });
 }
 
-function buildQueryMock(events: unknown[]) {
+function buildQueryMock({ prompt }: { prompt: AsyncIterable<unknown> }, events: unknown[]) {
+  const started = prompt[Symbol.asyncIterator]().next();
   let index = 0;
   return {
     next: vi.fn(async () => {
+      if (index === 0) await started;
       if (index >= events.length) return { done: true, value: undefined };
       const value = events[index];
       index += 1;
@@ -1738,8 +1740,8 @@ describe("ClaudeAgentSession persisted subagent replay", () => {
         }),
       ],
     });
-    const liveQuery = vi.fn(() =>
-      buildQueryMock([
+    const liveQuery = vi.fn((input) =>
+      buildQueryMock(input, [
         {
           type: "system",
           subtype: "init",
