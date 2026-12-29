@@ -64,6 +64,7 @@ import type {
   ShutdownRequestedStatusPayloadSchema,
   ActiveTurnBehavior,
   AgentActiveTurnBehavior,
+  AgentMessageDisposition,
   ServerInfoStatusPayload,
   TerminalDefaultColors,
 } from "@ren/protocol/messages";
@@ -722,8 +723,9 @@ export interface DaemonClientTrace {
   endSection(): void;
 }
 
-/** A queued agent message carries the applied behavior and what happens next. */
+/** An agent message receipt carries the observed delivery outcome and guidance. */
 export interface AgentMessageReceipt {
+  disposition?: AgentMessageDisposition;
   deliveryStatus?: "queued";
   activeTurnBehavior?: AgentActiveTurnBehavior;
   guidance?: string;
@@ -4181,6 +4183,7 @@ export class DaemonClientCore {
       throw new Error(payload.error ?? "sendAgentMessage rejected");
     }
     return {
+      ...(payload.disposition ? { disposition: payload.disposition } : {}),
       ...(payload.deliveryStatus ? { deliveryStatus: payload.deliveryStatus } : {}),
       ...(payload.activeTurnBehavior ? { activeTurnBehavior: payload.activeTurnBehavior } : {}),
       ...(payload.guidance ? { guidance: payload.guidance } : {}),

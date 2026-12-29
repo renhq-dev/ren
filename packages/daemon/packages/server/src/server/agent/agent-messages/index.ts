@@ -13,8 +13,11 @@ export {
 export {
   AgentMessageWithdrawnError,
   createAgentMessageDelivery,
+  projectAgentMessageReceipt,
   type AgentMessageDelivery,
+  type AgentMessageReceipt,
   type AgentMessageRemovalReason,
+  type ProjectedAgentMessageReceipt,
   type RecipientClosureReason,
   type RecipientStartupStatus,
 } from "./delivery.js";
