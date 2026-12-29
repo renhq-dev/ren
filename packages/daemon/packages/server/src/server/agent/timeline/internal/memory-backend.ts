@@ -22,7 +22,7 @@ import type {
   TimelineScope,
   TimelineSeed,
 } from "./backend.js";
-import { collectPromptPage, UnknownTimelineError } from "./backend.js";
+import { collectPromptPage, isPromptRow, UnknownTimelineError, type PromptTimelineRow } from "./backend.js";
 import { fetchTimelinePage } from "./fetch-page.js";
 import { buildSourceRow } from "./source-row.js";
 
@@ -167,10 +167,10 @@ export class MemoryTimelineBackend implements AgentTimelineBackend {
     return collectPromptPage(state.epoch, rows, (row) => row, limit);
   }
 
-  promptRows(scope: TimelineScope): ProjectedTimelineRow[] {
+  promptRows(scope: TimelineScope): PromptTimelineRow[] {
     return this.requireState(scope)
       .projection.getRows()
-      .filter((row) => row.item.type === "user_message")
+      .filter(isPromptRow)
       .map(cloneRow);
   }
 

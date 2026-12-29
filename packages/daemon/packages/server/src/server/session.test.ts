@@ -3740,7 +3740,7 @@ describe("resume_agent_request for a thread that is already active", () => {
           open(id ?? `duplicate-${agents.size}`),
         reloadAgentSession,
         unarchiveSnapshot: async () => false,
-        getTimelineSize: async () => 0,
+        describeTimeline: async () => ({ size: 0 }),
       },
       agentStorage: {
         get: async (id: string) => (id === record.id ? record : null),
@@ -4561,6 +4561,46 @@ test("unsupported provider persists null on first request and returns empty list
         (m) => m.type === "list_commands_response" && m.payload.requestId === "req-unsup-2",
       ),
     ).toMatchObject({ payload: { commands: [], error: null } });
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("reload and resume report the stored row count without reading the whole history", async () => {
+  const backend = new DeferredTimelineBackend();
+  const h = await createRealSessionCommandsHarness({ timelineBackend: backend });
+  try {
+    const agent = await h.manager.createAgent(
+      { provider: "claude", cwd: h.workdir },
+      h.randomUUID(),
+      { workspaceId: undefined },
+    );
+    await h.manager.runAgent(agent.id, "Say hello", { clientMessageId: "hello" });
+    const stored = await h.manager.fetchTimeline(agent.id, { limit: 0 });
+    expect(stored.rows).toHaveLength(2);
+    const persistence = h.manager.getAgent(agent.id)!.persistence!;
+    const readsBefore = backend.fullHistoryReads;
+
+    await h.session.handleMessage({
+      type: "refresh_agent_request",
+      agentId: agent.id,
+      requestId: "req-reload",
+    });
+    await h.session.handleMessage({
+      type: "resume_agent_request",
+      handle: persistence,
+      requestId: "req-resume",
+    });
+
+    const replies = h.messages.flatMap((message) =>
+      message.type === "status" ? [message.payload] : [],
+    );
+    expect(replies).toMatchObject([
+      { status: "agent_refreshed", requestId: "req-reload", timelineSize: 2 },
+      // Resume by handle opens a new agent holding the fake provider's replay.
+      { status: "agent_resumed", requestId: "req-resume", timelineSize: 1 },
+    ]);
+    expect(backend.fullHistoryReads).toBe(readsBefore);
   } finally {
     await h.cleanup();
   }
@@ -6106,7 +6146,7 @@ describe("session agent_update and agent_stream ordering", () => {
           await reconcileGate;
           return { kind: "unchanged" };
         },
-        getTimelineSize: async () => 0,
+        describeTimeline: async () => ({ size: 0 }),
         archiveAgentForClient: async (_agentId: string) => {
           const archivedAt = "2026-12-01T10:05:00.000Z";
           liveAgent = null;
@@ -6291,7 +6331,7 @@ describe("session agent_update and agent_stream ordering", () => {
           reconciledOnce = true;
           return { kind: "unchanged" };
         },
-        getTimelineSize: async () => 0,
+        describeTimeline: async () => ({ size: 0 }),
         getRegisteredProviderIds: () => ["codex"],
       },
       agentStorage: {

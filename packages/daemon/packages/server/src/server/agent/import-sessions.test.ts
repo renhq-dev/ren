@@ -922,7 +922,15 @@ class ProviderImportHarness {
         this.activeAgent = this.snapshot;
         return this.snapshot;
       },
-      getTimelineSize: async () => this.timeline.length,
+      describeTimeline: async () => ({
+        epoch: "epoch",
+        seq: this.timeline.length,
+        size: this.timeline.length,
+        retirementCount: 0,
+        activeSegmentStartSeq: 0,
+        rewind: null,
+        providerSwitch: null,
+      }),
       hasStoredHistory: async () => this.storedHistory,
       reconcileProviderHistory: async () => {
         this.reconcileAttempts += 1;

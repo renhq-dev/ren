@@ -2754,18 +2754,23 @@ export class AgentManager {
     return await this.timeline.readRows({ agentId: id });
   }
 
+  /** The agent's timeline head, including its displayed row count, without reading any row. */
+  async describeTimeline(id: string): Promise<TimelineHead> {
+    const head = await this.timeline.describe({
+      agentId: validateAgentId(id, "describeTimeline"),
+    });
+    if (!head) {
+      throw new Error(`Unknown agent '${id}'`);
+    }
+    return head;
+  }
+
   /** The timeline head of a loaded agent, or null when this agent is not loaded. Never loads. */
   async getLoadedTimelineHead(id: string): Promise<TimelineHead | null> {
     if (!this.getAgent(id)) return null;
     return await this.timeline.describe({ agentId: id });
   }
 
-  async getTimelineSize(id: string): Promise<number> {
-    await this.requireHistory(id);
-    const head = await this.timeline.describe({ agentId: id });
-    if (!head) throw new Error(`Unknown agent '${id}'`);
-    return head.size;
-  }
 
   async fetchAgentPrompts(id: string, options: { beforeSeq?: number; limit?: number }) {
     await this.requireHistory(id);
@@ -10829,9 +10834,7 @@ export class AgentManager {
   private async requireHistory(id: string): Promise<void> {
     const normalizedId = validateAgentId(id, "requireHistory");
     if (this.agents.has(normalizedId)) return;
-    if (!(await this.timeline.describe({ agentId: normalizedId }))) {
-      throw new Error(`Unknown agent '${normalizedId}'`);
-    }
+    await this.describeTimeline(normalizedId);
   }
 
   private requireSessionAgent(id: string): ActiveManagedAgent {
