@@ -5,7 +5,7 @@ import { getLocalSpeechModelDir, type LocalSpeechModelId } from "./models.js";
 import { getLocalSttEngine } from "./sherpa/model-catalog.js";
 import { SherpaOfflineRecognizerEngine } from "./sherpa/sherpa-offline-recognizer.js";
 import type { SherpaOnnxNodeModule } from "./sherpa/sherpa-onnx-node-loader.js";
-import { SherpaParakeetRealtimeTranscriptionSession } from "./sherpa/sherpa-parakeet-realtime-session.js";
+import { DictationSession } from "../../../ren/dictation-session.js";
 import { workerBytesToBuffer } from "./worker-bytes.js";
 import { WorkerModelsDirScope } from "./worker-paths.js";
 import type {
@@ -148,7 +148,7 @@ export class LocalSpeechWorkerRuntime {
 
     const modelsDir = this.workerPaths.enterModelsDir(message.config.modelsDir);
     const engine = this.getSttEngine(modelsDir, message.config);
-    const session = new SherpaParakeetRealtimeTranscriptionSession({ engine });
+    const session = new DictationSession({ engine });
     this.trackTranscriptionSession(message.sessionId, session);
     await session.connect();
     this.sessions.set(message.sessionId, session);

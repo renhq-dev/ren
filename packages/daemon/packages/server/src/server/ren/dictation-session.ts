@@ -1,11 +1,11 @@
 import { EventEmitter } from "node:events";
 import { v4 as uuidv4 } from "uuid";
 
-import type { StreamingTranscriptionSession } from "../../../speech-provider.js";
-import { pcm16lePeakAbs, pcm16leToFloat32 } from "../../../audio.js";
-import { SherpaOfflineRecognizerEngine } from "./sherpa-offline-recognizer.js";
+import type { StreamingTranscriptionSession } from "../speech/speech-provider.js";
+import { pcm16lePeakAbs, pcm16leToFloat32 } from "../speech/audio.js";
+import { SherpaOfflineRecognizerEngine } from "../speech/providers/local/sherpa/sherpa-offline-recognizer.js";
 
-export class SherpaParakeetRealtimeTranscriptionSession
+export class DictationSession
   extends EventEmitter
   implements StreamingTranscriptionSession
 {
@@ -23,7 +23,7 @@ export class SherpaParakeetRealtimeTranscriptionSession
   private pendingDecode = false;
   private readonly minDecodeIntervalMs: number;
 
-  constructor(params: { engine: SherpaOfflineRecognizerEngine; minDecodeIntervalMs?: number }) {
+  constructor(params: { engine: SherpaOfflineRecognizerEngine }) {
     super();
     this.engine = params.engine;
     this.requiredSampleRate = this.engine.sampleRate;
@@ -92,44 +92,6 @@ export class SherpaParakeetRealtimeTranscriptionSession
     this.pcm16 = Buffer.alloc(0);
   }
 
-  private async maybeDecode(force: boolean): Promise<void> {
-    if (!this.connected || !this.currentSegmentId) {
-      return;
-    }
-
-    const now = Date.now();
-    if (!force && now - this.lastDecodeAt < this.minDecodeIntervalMs) {
-      return;
-    }
-
-    if (this.decoding) {
-      this.pendingDecode = true;
-      return;
-    }
-
-    this.decoding = true;
-    try {
-      const segmentId = this.currentSegmentId;
-      const text = await this.decodePcm16(this.pcm16);
-      if (!this.connected || this.currentSegmentId !== segmentId) {
-        return;
-      }
-      if (text !== this.lastPartialText) {
-        this.lastPartialText = text;
-        this.emit("transcript", {
-          segmentId,
-          transcript: text,
-          isFinal: false,
-        });
-      }
-    } finally {
-      this.decoding = false;
-      if (this.pendingDecode) {
-        this.pendingDecode = false;
-        await this.maybeDecode(true);
-      }
-    }
-  }
 
   private async decodePcm16(pcm16: Buffer): Promise<string> {
     if (pcm16.length === 0) {
@@ -159,7 +121,6 @@ export class SherpaParakeetRealtimeTranscriptionSession
       try {
         stream.free?.();
       } catch {
-        // ignore
       }
     }
   }
