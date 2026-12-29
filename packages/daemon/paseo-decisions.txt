@@ -715,3 +715,4 @@ a6e7a615b551f08f43b6d60047af5f386876bc00	adapt	fix(server): keep the daemon runn
 d85797a37107e9fdd5b788f6e7af3730e3f1d513	adapt	test(server): skip four Git launches in filename diff setup (#14524)	Set Git author identity inline for retained filename-diff tests, without the removed checkoutRefresh fixture.
 74b33f8074c450daae3551d515dc681ce268fe19	take	feat(app): add provider instance and config Settings UI [multi-account 6/8] (#14496)	Expose provider instance and config metadata in the daemon and protocol.
 980436776a5ff5cb044aeb68a62e3adf726719f3	adapt	feat(usage): add per-account usage attribution and sidebar labels [multi-account 7/8] (#14531)	Layer per-instance attribution and Codex keyring discovery onto providerId, unresolved and run-out reporting. Keep OpenCode Go and extra-account diagnostics.
+c05ee5d596abf6e9accc0f1b32f2ef0db15828ee	skip	chore(release): reconcile v0.22.4 (#14534)	Only reconciles packages to v0.22.4, already the current base.
