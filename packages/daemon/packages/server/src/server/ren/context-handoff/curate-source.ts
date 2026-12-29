@@ -91,6 +91,7 @@ interface CuratedHandoffSource {
   readonly text: string;
   readonly estimatedTokens: number;
   readonly itemCount: number;
+  readonly hasContent: boolean;
   readonly firstSeq: number | null;
   readonly lastSeq: number | null;
   readonly truncatedForInput: boolean;
@@ -533,6 +534,7 @@ export async function curateHandoffSource(input: {
   const maxInputChars = input.maxInputChars ?? MAX_COMPACTION_INPUT_CHARS;
   const rows = input.prescoped ? input.rows : scopedHandoffRows(input.rows);
   const kept: Array<{ seq: number; text: string }> = [];
+  let hasContent = false;
   let userTurns = 0;
   let length = 0;
   let sourceTruncated = false;
@@ -541,6 +543,7 @@ export async function curateHandoffSource(input: {
     if (row.item.type === "user_message" && row.item.text.trim()) userTurns++;
     const entry = formatRowForHandoff(row);
     if (!entry) continue;
+    hasContent ||= row.item.type !== "provider_switch";
     sourceTruncated ||= entry.truncated;
     length += entry.text.length + (kept.length ? 2 : 0);
     kept.push(entry);
@@ -562,6 +565,7 @@ export async function curateHandoffSource(input: {
     text,
     estimatedTokens: estimateTextTokens(text),
     itemCount: kept.length,
+    hasContent,
     userTurns,
     firstSeq,
     lastSeq: kept.at(-1)?.seq ?? null,

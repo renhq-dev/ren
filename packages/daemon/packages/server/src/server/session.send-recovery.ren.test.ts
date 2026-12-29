@@ -338,21 +338,11 @@ describe("send reconnect recovery (daemon server)", () => {
         getAgent: (id: string) => (id === "agent-1" ? currentAgent : undefined),
         switchAgentProvider: async (
           _agentId: string,
-          params: {
-            toProvider: string;
-            admitFirstTurn: (
-              result: { agent: ManagedAgent; handoffPrompt: string },
-              token: string,
-            ) => Promise<void>;
-          },
+          params: { toProvider: string },
         ) => {
           switchCalls += 1;
           currentAgent = makeManagedAgent({ provider: params.toProvider });
-          await params.admitFirstTurn(
-            { agent: currentAgent, handoffPrompt: "switch prompt" },
-            "tok-1",
-          );
-          return { agent: currentAgent };
+          return currentAgent;
         },
         streamAgent: (
           agentId: string,

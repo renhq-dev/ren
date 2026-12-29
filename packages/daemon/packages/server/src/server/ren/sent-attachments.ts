@@ -18,10 +18,6 @@ export function withStoredImages(
   );
 }
 
-export function uploadedImagesIn(attachments: readonly SentAttachment[] = []): SentAttachment[] {
-  return attachments.filter(isUploadedImage);
-}
-
 export function attachmentFields(attachments: readonly SentAttachment[] | null | undefined): {
   images?: UploadedImage[];
   attachments?: AgentAttachment[];

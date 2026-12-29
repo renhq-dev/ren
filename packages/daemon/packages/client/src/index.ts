@@ -268,6 +268,7 @@ export type {
 } from "./terminals/index.js";
 import type {
   AgentBackgroundWorkItem,
+  AgentProviderSwitchTarget,
   AgentQueueItem,
   AgentQueueListResult,
   AgentQueuePromoteResult,
@@ -563,7 +564,24 @@ export interface RenAgentTimelineSearchResult {
   readonly nextCursor: number | null;
 }
 
-export type RenAgentSendOptions = SendMessageOptions;
+/** The provider and settings a chat moves to. Settings you leave out use the provider default. */
+export interface RenAgentProviderSwitchTarget {
+  provider: RenAgentProvider;
+  /** Model ID. `null` or omitted uses the provider default. */
+  model?: string | null;
+  modeId?: string | null;
+  thinkingOptionId?: string | null;
+  /** Provider options for the new session. */
+  options?: Record<string, unknown>;
+}
+
+export interface RenAgentSendOptions extends Omit<SendMessageOptions, "providerSwitch"> {
+  /**
+   * Switches the chat to this provider when the message leaves the queue, then runs the message
+   * there. Requires `activeTurnBehavior: "queue"`. Set the mode with `modeId`, not `sessionMode`.
+   */
+  providerSwitch?: RenAgentProviderSwitchTarget;
+}
 
 export interface RenAgentRunOptions extends RenAgentSendOptions {
   timeoutMs?: number;
@@ -634,27 +652,18 @@ export interface RenAgentForkContextResult {
   readonly boundaryCursor: FetchAgentTimelineCursor | null;
 }
 
-export interface RenAgentSwitchProviderOptions extends RenRequestOptions {
-  provider: RenAgentProvider;
-  /** Model ID. `null` or omitted uses the provider default. */
-  model?: string | null;
-  modeId?: string | null;
-  thinkingOptionId?: string | null;
-  /** Provider options for the new session. */
-  options?: Record<string, unknown>;
-  /** The prompt the new provider receives. */
-  text: string;
-  messageId?: string;
-  images?: RenAgentSendOptions["images"];
-  attachments?: RenAgentSendOptions["attachments"];
-  /** Switch after the running turn ends instead of right away. */
-  activeTurnBehavior?: "queue";
+export interface RenAgentSwitchProviderOptions
+  extends RenAgentProviderSwitchTarget, RenRequestOptions {
+  /**
+   * What to do with a running turn. `"reject"` (the default) refuses the switch; `"interrupt"`
+   * stops the turn once the new provider is known to be available. A turn waiting for a
+   * permission answer always refuses the switch.
+   */
+  activeTurnBehavior?: "reject" | "interrupt";
 }
 
 export interface RenAgentSwitchProviderResult {
-  /** `"queued"` means the switch has not happened yet. */
-  readonly deliveryStatus: "switched" | "queued";
-  readonly agent?: RenAgent;
+  readonly agent: RenAgent;
 }
 
 export interface RenAgentCommandsOptions {
@@ -871,8 +880,9 @@ export interface RenAgentHandle {
   /** Packages the agent's history as an attachment for a new agent. */
   buildForkContext(options?: RenAgentForkContextOptions): Promise<RenAgentForkContextResult>;
   /**
-   * Moves the chat to another provider and sends it `text`. Throws `AgentProviderSwitchError`
-   * when the host rejects the switch.
+   * Moves the chat to another provider without sending a prompt. The next prompt you send runs
+   * there and carries the earlier conversation. Throws `AgentProviderSwitchError` when the host
+   * rejects the switch.
    */
   switchProvider(options: RenAgentSwitchProviderOptions): Promise<RenAgentSwitchProviderResult>;
   respondToPermission(options: RenAgentRespondToPermissionOptions): Promise<void>;
@@ -1071,6 +1081,23 @@ export interface RenClient extends RenApi {
   close(): Promise<void>;
   ensureConnected(): void;
   getConnectionState(): ConnectionState;
+}
+
+function toProviderSwitchTarget({
+  options,
+  provider, model, modeId, thinkingOptionId
+}: RenAgentProviderSwitchTarget): AgentProviderSwitchTarget {
+  return { provider, model, modeId, thinkingOptionId, ...(options !== undefined ? { providerOptions: options } : {}) };
+}
+
+function toSendMessageOptions({
+  providerSwitch,
+  ...options
+}: RenAgentSendOptions = {}): SendMessageOptions {
+  return {
+    ...options,
+    ...(providerSwitch ? { providerSwitch: toProviderSwitchTarget(providerSwitch) } : {}),
+  };
 }
 
 export function createRenClient(config: RenClientConfig): RenClient {
@@ -1844,7 +1871,7 @@ function createAgentHandleFactory(
         return result;
       },
       send: async (text, options) => {
-        await daemonClient.sendAgentMessage(id, text, options);
+        await daemonClient.sendAgentMessage(id, text, toSendMessageOptions(options));
       },
       setOptions: async (patch) => {
         await daemonClient.setAgentOptions(id, patch);
@@ -1915,15 +1942,15 @@ function createAgentHandleFactory(
           boundaryCursor: result.boundaryCursor ?? null,
         };
       },
-      switchProvider: async ({ options: providerOptions, requestId, timeoutMs, ...input }) => {
+      switchProvider: async ({ activeTurnBehavior, requestId, timeoutMs, ...target }) => {
         try {
-          const result = await daemonClient.switchAgentProvider(
+          const switched = await daemonClient.switchAgentProvider(
             id,
-            { ...input, providerOptions },
+            { ...toProviderSwitchTarget(target), activeTurnBehavior },
             toRequestOptions({ requestId, timeoutMs }),
           );
-          if (result.agent) current = result.agent;
-          return { ...result, deliveryStatus: result.deliveryStatus ?? "switched" };
+          current = switched.agent;
+          return switched;
         } catch (error) {
           if (error instanceof AgentProviderSwitchError && error.agent) current = error.agent;
           throw error;
@@ -1931,7 +1958,7 @@ function createAgentHandleFactory(
       },
       run: async (text, options) => {
         const { timeoutMs, ...sendOptions } = options ?? {};
-        await daemonClient.sendAgentMessage(id, text, sendOptions);
+        await daemonClient.sendAgentMessage(id, text, toSendMessageOptions(sendOptions));
         const result = await daemonClient.waitForFinish(
           id,
           timeoutMs ?? DEFAULT_WAIT_FOR_FINISH_MS,

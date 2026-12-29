@@ -77,7 +77,7 @@ interface PrepareProviderSwitchHandoffInput {
   readonly epoch?: TimelineRevision | string | null;
   readonly agentTitle?: string | null;
   readonly cwd?: string | null;
-  readonly nextPrompt: AgentPromptInput;
+  readonly nextPrompt?: AgentPromptInput;
   readonly knownCommands?: ReadonlySet<string>;
   readonly deferOnSlashCommand?: boolean;
   readonly receiverHasRetrievalTools?: boolean;
@@ -275,6 +275,7 @@ export async function prepareProviderSwitchHandoff(
 
   if (
     input.deferOnSlashCommand !== false &&
+    input.nextPrompt !== undefined &&
     isSlashCommandPrompt(input.nextPrompt, input.knownCommands)
   ) {
     return {
@@ -304,7 +305,7 @@ export async function prepareProviderSwitchHandoff(
   const workspaceGrounded = isWorkspaceGrounded(workspace);
 
   const curated = await curateHandoffSource({ rows: scopedRows, prescoped: true });
-  if (curated.itemCount === 0 && !input.hasOlder) {
+  if (!input.hasOlder && (curated.itemCount === 0 || (surface === "provider_switch" && !curated.hasContent))) {
     return {
       text: null,
       attachment: null,
@@ -435,6 +436,7 @@ export async function prepareCachedProviderSwitchHandoff(
 ): Promise<PreparedProviderSwitchHandoff> {
   if (
     input.deferOnSlashCommand !== false &&
+    input.nextPrompt !== undefined &&
     isSlashCommandPrompt(input.nextPrompt, input.knownCommands)
   ) {
     return prepareProviderSwitchHandoff(input);

@@ -774,6 +774,15 @@ export interface AgentMessageReceipt {
   messageId?: string;
 }
 
+/** The provider and settings a chat moves to. */
+export interface AgentProviderSwitchTarget {
+  provider: AgentProvider;
+  model?: string | null;
+  modeId?: string | null;
+  thinkingOptionId?: string | null;
+  providerOptions?: Record<string, unknown>;
+}
+
 export interface SendMessageOptions {
   sourceAgentId?: string;
   sourceAgentServerId?: string;
@@ -784,16 +793,27 @@ export interface SendMessageOptions {
    * interrupt and may also pass steer or queue.
    */
   activeTurnBehavior?: AgentActiveTurnBehavior;
+  /**
+   * Switch the chat to this provider when the message leaves the queue, then run the message
+   * there. Requires `activeTurnBehavior: "queue"`. Set the mode with `modeId`, not `sessionMode`.
+   */
+  providerSwitch?: AgentProviderSwitchTarget;
   images?: Array<{ data: string; mimeType: string }>;
   attachments?: SendAgentMessageRequest["attachments"];
 }
 
-export interface SwitchAgentProviderOptions {
-  provider: AgentProvider;
-  model?: string | null;
-  modeId?: string | null;
-  thinkingOptionId?: string | null;
-  providerOptions?: Record<string, unknown>;
+export interface SwitchAgentProviderOptions extends AgentProviderSwitchTarget {
+  /** What to do with a running turn. Defaults to `"reject"`. */
+  activeTurnBehavior?: "reject" | "interrupt";
+}
+
+export interface SwitchAgentProviderResult {
+  agent: AgentSnapshotPayload;
+}
+
+// COMPAT(legacyCompoundProviderSwitch): added in v0.23.0, remove with
+// `switchAgentProviderAndSendLegacy` after 2027-06-27.
+export interface LegacySwitchAgentProviderAndSendOptions extends AgentProviderSwitchTarget {
   text: string;
   messageId?: string;
   images?: Array<{ data: string; mimeType: string }>;
@@ -802,7 +822,7 @@ export interface SwitchAgentProviderOptions {
   activeTurnBehavior?: "queue";
 }
 
-export interface SwitchAgentProviderResult {
+export interface LegacySwitchAgentProviderAndSendResult {
   agent?: AgentSnapshotPayload;
   /** Set when the host queued the switch instead of running it. */
   deliveryStatus?: "queued";
@@ -1753,6 +1773,18 @@ function buildFetchAgentsRequest(
       ? { includeBackground: options.includeBackground }
       : {}),
   });
+}
+
+/** Callers can pass a wider object, whose other fields would change what the request does. */
+function pickProviderSwitchTarget(target: AgentProviderSwitchTarget): AgentProviderSwitchTarget {
+  const { provider, model, modeId, thinkingOptionId, providerOptions } = target;
+  return {
+    provider,
+    ...(model !== undefined ? { model } : {}),
+    ...(modeId !== undefined ? { modeId } : {}),
+    ...(thinkingOptionId !== undefined ? { thinkingOptionId } : {}),
+    ...(providerOptions !== undefined ? { providerOptions } : {}),
+  };
 }
 
 export class DaemonClientCore {
@@ -4403,15 +4435,7 @@ export class DaemonClientCore {
   // ============================================================================
 
   preflightAgentMessage(options: SendMessageOptions): AgentActiveTurnBehavior | undefined {
-    if (
-      options.sourceAgentId &&
-      this.hostFeatures()?.agentMessageProvenance !== true
-    ) {
-      throw new Error("Update the ren host to send messages with agent provenance.");
-    }
-    if (options.sourceAgentServerId && this.hostFeatures()?.agentMessageBatching !== true) {
-      throw new Error("Update the ren host to send messages with a qualified agent address.");
-    }
+    this.assertAgentSenderSupported(options);
     return this.activeTurnBehaviorForHost(options);
   }
 
@@ -4420,6 +4444,13 @@ export class DaemonClientCore {
     text: string,
     options: SendMessageOptions = {},
   ): Promise<AgentMessageReceipt> {
+    if (options.providerSwitch && this.hostFeatures()?.imperativeProviderSwitch !== true) {
+      this.assertAgentSenderSupported(options);
+      return this.sendWithLegacyProviderSwitch(agentId, text, {
+        ...options,
+        providerSwitch: options.providerSwitch,
+      });
+    }
     const activeTurnBehavior = this.preflightAgentMessage(options);
     const messageId =
       typeof options.messageId === "string" && options.messageId.trim().length > 0
@@ -4437,6 +4468,7 @@ export class DaemonClientCore {
         sessionMode: options.sessionMode,
         messageId,
         activeTurnBehavior,
+        ...(options.providerSwitch ? { providerSwitch: pickProviderSwitchTarget(options.providerSwitch) } : {}),
         images: options.images,
         attachments: options.attachments,
       }),
@@ -4473,11 +4505,59 @@ export class DaemonClientCore {
     };
   }
 
+  /** Moves the chat to another provider without sending a prompt. */
   async switchAgentProvider(
     agentId: string,
     options: SwitchAgentProviderOptions,
+    requestOptions?: DaemonRequestOptions,
+  ): Promise<SwitchAgentProviderResult>;
+  async switchAgentProvider(
+    agentId: string,
+    options: LegacySwitchAgentProviderAndSendOptions,
+    requestOptions?: DaemonRequestOptions,
+  ): Promise<LegacySwitchAgentProviderAndSendResult>;
+  async switchAgentProvider(
+    agentId: string,
+    options: SwitchAgentProviderOptions | LegacySwitchAgentProviderAndSendOptions,
     requestOptions: DaemonRequestOptions = {},
-  ): Promise<SwitchAgentProviderResult> {
+  ): Promise<SwitchAgentProviderResult | LegacySwitchAgentProviderAndSendResult> {
+    if ("text" in options) {
+      return this.switchAgentProviderAndSendLegacy(agentId, options, requestOptions);
+    }
+    // COMPAT(imperativeProviderSwitch): added in v0.23.0, drop the gate after 2027-06-27.
+    if (this.hostFeatures()?.imperativeProviderSwitch !== true) {
+      throw new HostFeatureUnsupportedError(
+        "imperativeProviderSwitch",
+        "Update the ren host to switch providers without sending a prompt.",
+      );
+    }
+    const { activeTurnBehavior } = options;
+    const payload = await this.requestAgentProviderSwitch(
+      {
+        agentId,
+        ...pickProviderSwitchTarget(options),
+        ...(activeTurnBehavior ? { activeTurnBehavior } : {}),
+      },
+      requestOptions,
+    );
+    if (!payload.agent) {
+      throw new AgentProviderSwitchError("The host switched providers but returned no agent.");
+    }
+    return { agent: payload.agent };
+  }
+
+  /**
+   * Switches provider and sends a prompt in one request, the only form older hosts accept.
+   *
+   * COMPAT(legacyCompoundProviderSwitch): added in v0.23.0, remove after 2027-06-27 once daemon
+   * floor >= v0.23.0. Newer hosts take `switchAgentProvider`, or `sendAgentMessage` with
+   * `providerSwitch`.
+   */
+  async switchAgentProviderAndSendLegacy(
+    agentId: string,
+    options: LegacySwitchAgentProviderAndSendOptions,
+    requestOptions: DaemonRequestOptions = {},
+  ): Promise<LegacySwitchAgentProviderAndSendResult> {
     if (this.hostFeatures()?.providerSwitching !== true) {
       throw new HostFeatureUnsupportedError(
         "providerSwitching",
@@ -4496,15 +4576,7 @@ export class DaemonClientCore {
         type: "agent.provider.switch.request",
         requestId: initialRequestId,
         agentId,
-        provider: options.provider,
-        ...(options.model !== undefined ? { model: options.model } : {}),
-        ...(options.modeId !== undefined ? { modeId: options.modeId } : {}),
-        ...(options.thinkingOptionId !== undefined
-          ? { thinkingOptionId: options.thinkingOptionId }
-          : {}),
-        ...(options.providerOptions !== undefined
-          ? { providerOptions: options.providerOptions }
-          : {}),
+        ...pickProviderSwitchTarget(options),
         text: options.text,
         messageId,
         images: options.images,
@@ -4545,6 +4617,82 @@ export class DaemonClientCore {
       ...(payload.agent ? { agent: payload.agent } : {}),
       ...(payload.deliveryStatus ? { deliveryStatus: payload.deliveryStatus } : {}),
     };
+  }
+
+  /**
+   * An older host drops `providerSwitch` from a send and runs the message on the current provider.
+   *
+   * COMPAT(legacyCompoundProviderSwitch): added in v0.23.0, remove after 2027-06-27.
+   */
+  private async sendWithLegacyProviderSwitch(
+    agentId: string,
+    text: string,
+    options: SendMessageOptions & { providerSwitch: AgentProviderSwitchTarget },
+  ): Promise<AgentMessageReceipt> {
+    const isExpressible =
+      options.activeTurnBehavior === "queue" &&
+      !options.sourceAgentId &&
+      !options.sourceAgentServerId &&
+      !options.sessionMode;
+    if (this.hostFeatures()?.providerSwitching !== true || !isExpressible) {
+      throw new HostFeatureUnsupportedError(
+        "imperativeProviderSwitch",
+        "Update the ren host to send a message that switches providers.",
+      );
+    }
+    const messageId = options.messageId ?? crypto.randomUUID();
+    const { deliveryStatus } = await this.switchAgentProviderAndSendLegacy(agentId, {
+      ...options.providerSwitch,
+      text,
+      messageId,
+      images: options.images,
+      attachments: options.attachments,
+      activeTurnBehavior: "queue",
+    });
+    return { ...(deliveryStatus ? { deliveryStatus } : {}), messageId };
+  }
+
+  private async requestAgentProviderSwitch(
+    request: Omit<AgentProviderSwitchRequest, "type" | "requestId">,
+    requestOptions: DaemonRequestOptions = {},
+  ): Promise<AgentProviderSwitchResponseMessage["payload"]> {
+    const requestId = this.createRequestId(requestOptions.requestId);
+    const message = this.codec.parseInbound({
+      type: "agent.provider.switch.request",
+      requestId,
+      ...request,
+    });
+    const payload: AgentProviderSwitchResponseMessage["payload"] = await this.sendRequest({
+      requestId,
+      message,
+      timeout: requestOptions.timeout,
+      options: { skipQueue: true },
+      select: (msg) => {
+        if (msg.type !== "agent.provider.switch.response") {
+          return null;
+        }
+        if (msg.payload.requestId !== requestId) {
+          return null;
+        }
+        return msg.payload;
+      },
+    });
+    if (!payload.accepted) {
+      throw new AgentProviderSwitchError(
+        payload.error ?? "switchAgentProvider rejected",
+        payload.agent,
+      );
+    }
+    return payload;
+  }
+
+  private assertAgentSenderSupported(options: SendMessageOptions): void {
+    if (options.sourceAgentId && this.hostFeatures()?.agentMessageProvenance !== true) {
+      throw new Error("Update the ren host to send messages with agent provenance.");
+    }
+    if (options.sourceAgentServerId && this.hostFeatures()?.agentMessageBatching !== true) {
+      throw new Error("Update the ren host to send messages with a qualified agent address.");
+    }
   }
 
   private runIdempotentSend<T>(

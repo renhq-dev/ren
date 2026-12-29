@@ -266,7 +266,7 @@ async function runAndWaitIdle(
 }
 
 describe("AgentManager provider switch with file-backed uniform handoffs", () => {
-  it("delivers deterministic masked handoff with read-only bundle, merges Claude additionalDirectories, and reuses cache across retry", async () => {
+  it("delivers deterministic masked handoff with read-only bundle, merges Claude additionalDirectories, and reuses the bundle on first send", async () => {
     const claudeClient = new SwitchFakeClient(
       "claude",
       (config, _opts, idx) =>
@@ -303,27 +303,16 @@ describe("AgentManager provider switch with file-backed uniform handoffs", () =>
     );
     await runAndWaitIdle(manager, agent.id, bigText, logger);
 
-    await expect(
-      manager.switchAgentProvider(agent.id, {
-        toProvider: "claude",
-        model: "claude-opus-4-6",
-        prompt: "Now add unit tests for token refresh",
-        messageId: randomUUID(),
-        admitFirstTurn: async () => {
-          throw new Error("transient pre-turn admission failure");
-        },
-      }),
-    ).rejects.toThrow("transient pre-turn admission failure");
-
-    const bundlesAfterFirstAttempt = readdirSync(handoffsDir!);
-    expect(bundlesAfterFirstAttempt).toHaveLength(1);
-
-    const retried = await manager.switchAgentProvider(agent.id, {
+    await manager.switchAgentProvider(agent.id, {
       toProvider: "claude",
       model: "claude-opus-4-6",
-      prompt: "Now add unit tests for token refresh",
-      messageId: randomUUID(),
     });
+    const bundlesAfterFirstAttempt = readdirSync(handoffsDir!);
+    expect(bundlesAfterFirstAttempt).toHaveLength(1);
+    const session = claudeClient.created[0]!.session;
+    expect(session.receivedPrompts).toHaveLength(0);
+    await runAndWaitIdle(manager, agent.id, "Now add unit tests for token refresh", logger);
+    const handoffPrompt = session.receivedPrompts[0]!.prompt;
 
     expect(claudeClient.created).toHaveLength(1);
     expect(readdirSync(handoffsDir!)).toEqual(bundlesAfterFirstAttempt);
@@ -337,10 +326,9 @@ describe("AgentManager provider switch with file-backed uniform handoffs", () =>
       manager.getAgent(agent.id)?.config.providerOptions?.additionalDirectories,
     ).toBeUndefined();
 
-    expect(retried.context.mode).toBe("masked");
-    expect(Array.isArray(retried.handoffPrompt)).toBe(true);
+    expect(Array.isArray(handoffPrompt)).toBe(true);
     const firstBundleName = bundlesAfterFirstAttempt.at(0) ?? "";
-    const rendered = renderProviderPromptText(retried.handoffPrompt);
+    const rendered = renderProviderPromptText(handoffPrompt);
     expect(rendered).toContain("Full earlier context (read-only files):");
     expect(rendered).toContain(join(handoffsDir!, firstBundleName, "conversation.md"));
     expect(rendered).toContain("/\u2060compact");
@@ -374,16 +362,13 @@ describe("AgentManager provider switch with file-backed uniform handoffs", () =>
     });
     await runAndWaitIdle(manager, agent.id, "Short prompt with /compact mention", logger);
 
-    const switched = await manager.switchAgentProvider(agent.id, {
-      toProvider: "codex",
-      prompt: "Continue on Codex",
-      messageId: randomUUID(),
-    });
+    await manager.switchAgentProvider(agent.id, { toProvider: "codex" });
+    await runAndWaitIdle(manager, agent.id, "Continue on Codex", logger);
+    const handoffPrompt = codexClient.created[0]!.session.receivedPrompts[0]!.prompt;
 
     expect(codexClient.created).toHaveLength(1);
-    expect(switched.context.mode).toBe("verbatim");
     expect(existsSync(handoffsDir!) ? readdirSync(handoffsDir!) : []).toHaveLength(0);
-    const rendered = renderProviderPromptText(switched.handoffPrompt);
+    const rendered = renderProviderPromptText(handoffPrompt);
     expect(rendered).toContain("/\u2060compact");
     expect(rendered).toContain("Continue on Codex");
   });
@@ -427,25 +412,12 @@ describe("AgentManager provider switch with file-backed uniform handoffs", () =>
     });
     await runAndWaitIdle(manager, agent.id, "Long history ".repeat(2_800), logger);
 
-    const switched = await manager.switchAgentProvider(agent.id, {
-      toProvider: "claude",
-      prompt: "/tmp arg",
-      messageId: randomUUID(),
-      admitFirstTurn: async (res, switchReservationToken) => {
-        const dispatch = await startAgentRun(manager, agent.id, res.handoffPrompt, logger, {
-          idleOnly: true,
-          skipPluginReload: true,
-          switchReservationToken,
-          runOptions: { clientMessageId: randomUUID() },
-        });
-        if (dispatch.disposition === "turn_started") {
-          await dispatch.started;
-        }
-      },
-    });
+    await manager.switchAgentProvider(agent.id, { toProvider: "claude" });
+    await runAndWaitIdle(manager, agent.id, "/tmp arg", logger);
+    const handoffPrompt = claudeClient.created[0]!.session.receivedPrompts[0]!.prompt;
     await expect.poll(() => manager.hasInFlightRun(agent.id)).toBe(false);
 
-    expect(switched.handoffPrompt).toBe("/tmp arg");
+    expect(handoffPrompt).toBe("/tmp arg");
     const liveSession = claudeClient.created.at(0)!.session;
     expect(liveSession.receivedPrompts).toHaveLength(1);
 
@@ -490,7 +462,7 @@ describe("AgentManager provider switch with file-backed uniform handoffs", () =>
       (_config, _options, idx) => new SwitchFakeSession({ id: `codex-${idx}`, provider: "codex" }),
     );
 
-    const { dir, manager } = await setupHarness(
+    const { dir, manager, logger } = await setupHarness(
       { claude: claudeClient, codex: codexClient },
       { withHandoffsDir: true },
     );
@@ -544,15 +516,13 @@ describe("AgentManager provider switch with file-backed uniform handoffs", () =>
     });
     await runAndWaitIdle(manager, agent.id, "Initial context", logger);
 
-    const switched = await manager.switchAgentProvider(agent.id, {
-      toProvider: "codex",
-      prompt: "/prompts:レビュー src/app.ts",
-      messageId: randomUUID(),
-    });
-    expect(switched.handoffPrompt).toBe("/prompts:レビュー src/app.ts");
+    await manager.switchAgentProvider(agent.id, { toProvider: "codex" });
+    await runAndWaitIdle(manager, agent.id, "/prompts:レビュー src/app.ts", logger);
+    const handoffPrompt = codexClient.created[0]!.session.receivedPrompts[0]!.prompt;
+    expect(handoffPrompt).toBe("/prompts:レビュー src/app.ts");
   });
 
-  it("invalidates delivery cache when an earlier overlapping tool finishes with a higher seqEnd", async () => {
+  it("includes an overlapping tool result that arrived after a failed switch", async () => {
     let failCount = 0;
     const claudeClient = new SwitchFakeClient(
       "claude",
@@ -565,7 +535,7 @@ describe("AgentManager provider switch with file-backed uniform handoffs", () =>
       return new SwitchFakeSession({ id: `codex-${idx}`, provider: "codex" });
     });
 
-    const { dir, manager } = await setupHarness(
+    const { dir, manager, logger } = await setupHarness(
       { claude: claudeClient, codex: codexClient },
       { withHandoffsDir: true },
     );
@@ -586,8 +556,6 @@ describe("AgentManager provider switch with file-backed uniform handoffs", () =>
     await expect(
       manager.switchAgentProvider(agent.id, {
         toProvider: "codex",
-        prompt: "Continue",
-        messageId: randomUUID(),
       }),
     ).rejects.toThrow("transient launch failure");
 
@@ -605,12 +573,10 @@ describe("AgentManager provider switch with file-backed uniform handoffs", () =>
       },
     });
 
-    const switched = await manager.switchAgentProvider(agent.id, {
-      toProvider: "codex",
-      prompt: "Continue",
-      messageId: randomUUID(),
-    });
-    expect(renderProviderPromptText(switched.handoffPrompt)).toContain(
+    await manager.switchAgentProvider(agent.id, { toProvider: "codex" });
+    await runAndWaitIdle(manager, agent.id, "Continue", logger);
+    const handoffPrompt = codexClient.created[0]!.session.receivedPrompts[0]!.prompt;
+    expect(renderProviderPromptText(handoffPrompt)).toContain(
       "OVERLAP_RESULT_COMPLETE_991",
     );
   });
