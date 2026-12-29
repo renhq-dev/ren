@@ -56,7 +56,7 @@ struct TimelineActions {
     let visual: (VisualDescriptor) -> Void
     let draft: (String) -> Void
     let follow: (Bool) -> Void
-    let older: () -> Void
+    let older: (@escaping @MainActor () -> Void) -> Void
 }
 
 @MainActor
@@ -185,6 +185,77 @@ struct TimelineCell: View {
 }
 
 @MainActor
+struct TimelineAnchor {
+    struct Entry {
+        let id: TimelineDisplayItem.ID
+        let firstEntryId: Int
+        let entryIds: Set<Int>
+        let minY: CGFloat
+        let height: CGFloat
+        let isSteps: Bool
+    }
+
+    let entries: [Entry]
+    let scrollY: CGFloat
+
+    init(rows: [TimelineRow], startingAt first: Int, scrollY: CGFloat, offset: (Int) -> CGFloat) {
+        self.scrollY = scrollY
+        guard !rows.isEmpty else {
+            entries = []
+            return
+        }
+        let start = min(max(0, first), rows.count - 1)
+        let end = min(rows.count, start + 16)
+        entries = (start..<end).map { index in
+            let row = rows[index]
+            let item = row.item
+            switch item {
+            case .markdown(let entryId, _, _):
+                return Entry(id: item.id, firstEntryId: entryId, entryIds: [entryId], minY: offset(index),
+                             height: row.height, isSteps: false)
+            case .entry(let entry):
+                return Entry(id: item.id, firstEntryId: entry.id, entryIds: [entry.id], minY: offset(index),
+                             height: row.height, isSteps: false)
+            case .steps(let group):
+                return Entry(id: item.id, firstEntryId: group.entries.first?.id ?? group.id,
+                             entryIds: Set(group.entries.map(\.id)), minY: offset(index),
+                             height: row.height, isSteps: true)
+            }
+        }
+    }
+
+    func targetOffset(in rows: [TimelineRow], topInset: CGFloat, bottomOffset: CGFloat,
+                      offset: (Int) -> CGFloat) -> CGFloat? {
+        let clamp: (CGFloat) -> CGFloat = { min(bottomOffset, max(-topInset, $0)) }
+        for candidate in entries {
+            if let index = rows.firstIndex(where: { $0.id == candidate.id }) {
+                if candidate.isSteps, case .steps(let group) = rows[index].item,
+                   group.entries.first?.id != candidate.firstEntryId {
+                    continue
+                }
+                return clamp(offset(index) + scrollY - candidate.minY)
+            }
+        }
+        for candidate in entries {
+            if let index = rows.firstIndex(where: { row in
+                switch row.item {
+                case .steps(let group): group.entries.contains { candidate.entryIds.contains($0.id) }
+                case .markdown(let entryId, _, _): candidate.entryIds.contains(entryId)
+                case .entry(let entry): candidate.entryIds.contains(entry.id)
+                }
+            }) {
+                var growth: CGFloat = 0
+                if candidate.isSteps, case .steps(let group) = rows[index].item, group.isExpanded {
+                    growth = max(0, rows[index].height - candidate.height)
+                }
+                return clamp(offset(index) + growth + scrollY - candidate.minY)
+            }
+        }
+        return nil
+    }
+}
+
+@MainActor
 final class TimelineRows {
     struct Changes {
         var reset = false
@@ -202,7 +273,10 @@ final class TimelineRows {
     private var revision: Int?
     private var jumpSignal = 0
     private var width: CGFloat = 0
-    private var canLoadOlder = false
+    private var hasOlder = false
+    private var loadingOlder = false
+    private var pendingOlder = false
+    private var canLoadOlder: Bool { hasOlder && !loadingOlder && !pendingOlder }
     var actions: TimelineActions
     var resize: ((Int, CGFloat) -> Void)?
 
@@ -210,15 +284,25 @@ final class TimelineRows {
         self.actions = actions
     }
 
+    func willReset(for state: TimelineState, containerWidth: CGFloat) -> Bool {
+        let nextWidth = max(1, min(containerWidth - 28, RenLayout.readingColumnMaxWidth))
+        let count = min(rows.count, state.items.count)
+        return width != nextWidth || rows.isEmpty || (count > 0 && rows[0].id != state.items[0].id)
+    }
+
     @discardableResult
-    func scrolled(toBottom: Bool, nearTop: Bool) -> Bool {
-        if following != toBottom {
-            following = toBottom
-            actions.follow(toBottom)
+    func scrolled(toBottom: Bool, nearTop: Bool, atTop: Bool = false) -> Bool {
+        let loading = nearTop && canLoadOlder
+        let nextFollowing = (loading || ((loadingOlder || pendingOlder) && atTop)) ? false : toBottom
+        if following != nextFollowing {
+            following = nextFollowing
+            actions.follow(nextFollowing)
         }
-        if nearTop && canLoadOlder {
-            canLoadOlder = false
-            actions.older()
+        if loading {
+            pendingOlder = true
+            actions.older { [weak self] in
+                self?.pendingOlder = false
+            }
             return true
         }
         return false
@@ -237,7 +321,11 @@ final class TimelineRows {
 
     func apply(_ state: TimelineState, containerWidth: CGFloat, theme: RenTheme) -> Changes? {
         let nextWidth = max(1, min(containerWidth - 28, RenLayout.readingColumnMaxWidth))
-        canLoadOlder = state.timeline.hasOlder && !state.loadingOlder
+        hasOlder = state.timeline.hasOlder
+        loadingOlder = state.loadingOlder
+        if state.loadingOlder || !state.timeline.hasOlder || revision != state.revision {
+            pendingOlder = false
+        }
         following = state.isFollowingBottom
         var changes = Changes()
         changes.jump = revision != nil && state.isFollowingBottom && jumpSignal != state.jumpToBottomSignal

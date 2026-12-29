@@ -40,7 +40,7 @@ final class TimelineCollectionLayout: UICollectionViewLayout {
         guard delta != 0 else { return }
         let context = UICollectionViewLayoutInvalidationContext()
         context.contentSizeAdjustment = CGSize(width: 0, height: delta)
-        if let view = collectionView, frames[index].maxY <= view.contentOffset.y {
+        if let view = collectionView, frames[index].maxY <= view.contentOffset.y + view.adjustedContentInset.top {
             context.contentOffsetAdjustment.y = delta
         }
         frames[index].size.height = height
@@ -181,29 +181,37 @@ extension NativeTimeline: UIViewRepresentable {
             layout.resize(to: size.width)
             reduced = input.reduced
             rows.actions = input.actions
-            let topEdge = view.contentOffset.y + view.adjustedContentInset.top
-            let first = layout.firstVisible(at: max(0, topEdge))
-            let anchor = rows.rows.indices.contains(first) ? rows.rows[first].id : nil
-            let distance = anchor == nil ? 0 : view.contentOffset.y - layout.offset(at: first)
+            let anchor: TimelineAnchor?
+            if !input.state.isFollowingBottom && rows.willReset(for: input.state, containerWidth: size.width) {
+                let topEdge = view.contentOffset.y + view.adjustedContentInset.top
+                let first = layout.firstVisible(at: max(0, topEdge))
+                anchor = TimelineAnchor(rows: rows.rows, startingAt: first, scrollY: view.contentOffset.y, offset: layout.offset(at:))
+            } else {
+                anchor = nil
+            }
             guard let changes = rows.apply(input.state, containerWidth: size.width, theme: input.theme) else {
                 if resized || reduced || !chase.isRunning { follow(view, immediate: true) }
                 return
             }
             UIView.performWithoutAnimation {
                 if changes.reset {
+                    programmaticScroll = true
+                    defer {
+                        lastScrollY = view.contentOffset.y
+                        programmaticScroll = false
+                    }
                     layout.reset(rows.rows, width: size.width)
                     view.reloadData()
                     view.layoutIfNeeded()
-                    if !rows.following, let anchor, let index = rows.rows.firstIndex(where: { $0.id == anchor }) {
-                        let targetY = max(-view.adjustedContentInset.top, layout.offset(at: index) + distance)
+                    if !rows.following,
+                       let targetY = anchor?.targetOffset(in: rows.rows, topInset: view.adjustedContentInset.top,
+                                                          bottomOffset: bottom(view), offset: layout.offset(at:)) {
                         if view.isDragging {
-                            programmaticScroll = true
                             view.contentOffset = CGPoint(x: 0, y: targetY)
-                            programmaticScroll = false
-                            lastScrollY = view.contentOffset.y
                         } else {
-                            move(view, to: targetY)
+                            view.setContentOffset(CGPoint(x: 0, y: targetY), animated: false)
                         }
+                        view.layoutIfNeeded()
                     }
                 } else {
                     applyChanges(changes, view)
@@ -321,8 +329,9 @@ extension NativeTimeline: UIViewRepresentable {
             let topOffset = y + view.adjustedContentInset.top
             let movingUp = lastScrollY.map { y < $0 } ?? false
             lastScrollY = y
-            let nearTop = allowOlder && olderArmed && topOffset < 80 && (movingUp || topOffset <= 0)
-            if rows.scrolled(toBottom: bottom(view) - y < 24, nearTop: nearTop) {
+            let atTop = topOffset < 80
+            let nearTop = allowOlder && olderArmed && atTop && (movingUp || topOffset <= 0)
+            if rows.scrolled(toBottom: bottom(view) - y < 24, nearTop: nearTop, atTop: atTop) {
                 olderArmed = false
             }
         }

@@ -92,15 +92,22 @@ struct ShellView<Content: View>: View {
         let palette = (app.stage.surface == .black ? RenTheme.black : .slate).palette
         return GeometryReader { geometry in
             let height = geometry.size.height
-            let drawer = app.terminal.isExpanded ? height : min(height, max(272, height * 0.48))
-            stageContent(palette)
-                .padding(.bottom, app.terminal.isOpen ? drawer : 0)
-                .overlay(alignment: .bottom) {
-                    if app.terminal.hasMountedSurface {
-                        TerminalPanelHost(app: app)
-                            .frame(height: drawer)
-                    }
+            let topClearance: CGFloat = compact ? 0 : 60
+            let available = max(0, height - topClearance)
+            let expanded = app.terminal.isOpen && app.terminal.isExpanded
+            let drawer = app.terminal.isExpanded ? available : min(available, max(272, height * 0.48))
+            ZStack(alignment: .bottom) {
+                palette.bgCanvas.ignoresSafeArea()
+                stageContent(palette)
+                    .padding(.bottom, app.terminal.isOpen ? drawer : 0)
+                    .opacity(expanded ? 0 : 1)
+                    .allowsHitTesting(!expanded)
+                    .accessibilityHidden(expanded)
+                if app.terminal.hasMountedSurface {
+                    TerminalPanelHost(app: app)
+                        .frame(height: drawer)
                 }
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: app.terminal.isOpen ? 0 : 8) {
             VStack(spacing: 8) {

@@ -10,6 +10,17 @@ public struct RenTimelineView: View {
     @Binding private var searching: Bool
     @Environment(\.renTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduced
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+
+    private var isCompact: Bool {
+        #if os(iOS)
+        sizeClass == .compact
+        #else
+        false
+        #endif
+    }
 
     public init(coordinator: RenAppCoordinator, agentId: AgentId, searching: Binding<Bool>,
                 onThread: @escaping (HostKey) -> Void) {
@@ -36,8 +47,9 @@ public struct RenTimelineView: View {
                         toggle: { store.toggleSteps($0, for: agentId) },
                         visual: { coordinator.stage.visual = $0 }, draft: draft,
                         follow: { store.followBottom($0, for: agentId) },
-                        older: {
+                        older: { done in
                             Task {
+                                defer { done() }
                                 guard coordinator.stage.presented == agentId else { return }
                                 do { try await coordinator.loadOlder() }
                                 catch { coordinator.stage.notify("Couldn’t load earlier messages") }
@@ -49,13 +61,24 @@ public struct RenTimelineView: View {
         let state = store.state(for: agentId)
         @Bindable var stage = coordinator.stage
         GeometryReader { readingArea in
+            let wideNarrow = !isCompact && readingArea.size.width < RenLayout.readingColumnMaxWidth + 420
+            let searchTop: CGFloat = !isCompact && readingArea.size.width < 840 ? 60 : 12
+            let restTop: CGFloat = isCompact ? 0 : (wideNarrow ? 48 : 8)
+            let searchInset: CGFloat = searching ? RenLayout.minTouchTarget + searchTop + 12 : 0
             GeometryReader { viewport in
                 let frame = viewport.frame(in: .named("readingArea"))
+                let safeTop = max(0, -frame.minY)
                 NativeTimeline(state: state, actions: actions, size: viewport.size,
-                               top: max(0, -frame.minY), bottom: max(0, frame.maxY - readingArea.size.height) + 24,
+                               top: safeTop + max(restTop, searchInset),
+                               bottom: max(0, frame.maxY - readingArea.size.height) + 24,
                                theme: theme, reduced: reduced)
                     .frame(width: viewport.size.width, height: viewport.size.height)
                     .id(Identity(agent: agentId, server: serverURL, epoch: state.timeline.epoch, theme: theme))
+                    .overlay(alignment: .top) {
+                        if !isCompact {
+                            RenTopEdgeFade().frame(height: max(64, safeTop + 56))
+                        }
+                    }
             }
             .ignoresSafeArea(.container, edges: .vertical)
             .coordinateSpace(name: "readingArea")
@@ -69,19 +92,19 @@ public struct RenTimelineView: View {
                     .padding(.bottom, 12)
                 }
             }
-        }
-        .padding(.top, searching ? RenLayout.minTouchTarget + 24 : 0)
-        .background(theme.palette.bgCanvas)
-        .overlay(alignment: .top) {
-            if searching {
-                TimelineSearchBar(state: state, query: { store.search($0, for: agentId) },
-                                  move: { store.moveMatch(backward: $0, for: agentId) },
-                                  close: { searching = false })
-                    .padding(12)
-            } else if state.loadingOlder {
-                ProgressView().padding(12)
+            .overlay(alignment: .top) {
+                if searching {
+                    TimelineSearchBar(state: state, query: { store.search($0, for: agentId) },
+                                      move: { store.moveMatch(backward: $0, for: agentId) },
+                                      close: { searching = false })
+                        .padding(.horizontal, 12)
+                        .padding(.top, searchTop)
+                } else if state.loadingOlder {
+                    ProgressView().padding(.top, 12)
+                }
             }
         }
+        .background(theme.palette.bgCanvas)
         .onChange(of: searching) { _, active in
             if !active { store.search("", for: agentId) }
         }

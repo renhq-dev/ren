@@ -146,8 +146,9 @@ extension NativeTimeline: NSViewRepresentable {
             let topOffset = y + scroll.contentInsets.top
             let movingUp = lastScrollY.map { y < $0 } ?? false
             lastScrollY = y
-            let nearTop = olderArmed && topOffset < 80 && (movingUp || topOffset <= 0)
-            if rows.scrolled(toBottom: bottom(scroll) - y < 24, nearTop: nearTop) {
+            let atTop = topOffset < 80
+            let nearTop = olderArmed && atTop && (movingUp || topOffset <= 0)
+            if rows.scrolled(toBottom: bottom(scroll) - y < 24, nearTop: nearTop, atTop: atTop) {
                 olderArmed = false
             }
         }
@@ -163,10 +164,14 @@ extension NativeTimeline: NSViewRepresentable {
             size = input.size
             reduced = input.reduced
             rows.actions = input.actions
-            let y = scroll.contentView.bounds.minY
-            let first = table.rows(in: scroll.documentVisibleRect).location
-            let anchor = rows.rows.indices.contains(first) ? rows.rows[first].id : nil
-            let offset = anchor == nil ? 0 : y - table.rect(ofRow: first).minY
+            let anchor: TimelineAnchor?
+            if !input.state.isFollowingBottom && rows.willReset(for: input.state, containerWidth: size.width) {
+                let y = scroll.contentView.bounds.minY
+                let first = table.rows(in: scroll.documentVisibleRect).location
+                anchor = TimelineAnchor(rows: rows.rows, startingAt: first, scrollY: y) { table.rect(ofRow: $0).minY }
+            } else {
+                anchor = nil
+            }
             guard let changes = rows.apply(input.state, containerWidth: size.width, theme: input.theme) else {
                 if resized || reduced { follow(scroll, immediate: true) }
                 return
@@ -174,8 +179,11 @@ extension NativeTimeline: NSViewRepresentable {
             if changes.reset {
                 table.tableColumns[0].width = size.width
                 table.reloadData()
-                if !rows.following, let anchor, let index = rows.rows.firstIndex(where: { $0.id == anchor }) {
-                    move(scroll, to: table.rect(ofRow: index).minY + offset)
+                if !rows.following,
+                   let targetY = anchor?.targetOffset(in: rows.rows, topInset: scroll.contentInsets.top,
+                                                      bottomOffset: bottom(scroll),
+                                                      offset: { table.rect(ofRow: $0).minY }) {
+                    move(scroll, to: targetY)
                 }
                 if !scrolling { olderArmed = true }
             } else {

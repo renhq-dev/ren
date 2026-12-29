@@ -47,10 +47,8 @@ struct StageTopChrome: ViewModifier {
 
     private func wide(_ content: Content) -> some View {
         content
-            .safeAreaInset(edge: .top, spacing: 0) {
+            .overlay(alignment: .topTrailing) {
                 HStack(spacing: 8) {
-                    title
-                    Spacer(minLength: 0)
                     RenJoinedGlassPill {
                         terminalButton
                     } trailing: {
@@ -68,14 +66,12 @@ struct StageTopChrome: ViewModifier {
                     .menuIndicator(.hidden)
                     .fixedSize()
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(alignment: .top) {
-                    RenProgressiveTopFade().ignoresSafeArea(edges: .top).frame(height: 92)
-                }
+                .padding(.top, 8)
+                .padding(.trailing, 16)
             }
     }
 
+    #if os(iOS)
     private var title: some View {
         Menu {
             if let agent { actions(agent) }
@@ -91,6 +87,7 @@ struct StageTopChrome: ViewModifier {
         .menuIndicator(.hidden)
         .accessibilityHint("Thread actions")
     }
+    #endif
 
     private var terminalButton: some View {
         Button {

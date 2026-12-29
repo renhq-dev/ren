@@ -171,3 +171,25 @@ public struct RenProgressiveTopFade: View {
         .accessibilityHidden(true)
     }
 }
+
+public struct RenTopEdgeFade: View {
+    @Environment(\.renPalette) private var palette
+
+    public init() {}
+
+    public var body: some View {
+        let top = palette.theme == .black ? 0.96 : 0.94
+        let upper = palette.theme == .black ? 0.80 : 0.78
+        LinearGradient(
+            stops: [
+                .init(color: palette.bgCanvas.opacity(top), location: 0),
+                .init(color: palette.bgCanvas.opacity(upper), location: 0.24),
+                .init(color: palette.bgCanvas.opacity(0.34), location: 0.58),
+                .init(color: .clear, location: 1),
+            ],
+            startPoint: .top, endPoint: .bottom
+        )
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
