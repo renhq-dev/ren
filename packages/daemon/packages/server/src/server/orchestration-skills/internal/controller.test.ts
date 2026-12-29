@@ -12,11 +12,11 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { access } from "node:fs/promises";
-import { watch } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import * as operations from "./operations.js";
 import type { SkillSelection, SkillTargets } from "./operations";
 import type { SkillSelectionStore } from "./selection-store";
 import { createSkillsController, type SkillsController } from "./controller";
@@ -209,17 +209,6 @@ async function backupArtifacts(targets: TestSkillTargets): Promise<string[][]> {
       },
     ),
   );
-}
-
-async function waitForTransactionDirectory(parent: string): Promise<void> {
-  const events = watch(parent);
-  try {
-    for await (const event of events) {
-      if (event.filename?.startsWith(".ren-skills-transaction-")) return;
-    }
-  } finally {
-    await events.return?.();
-  }
 }
 
 /** Puts a regular file where the agents skills tree goes, so convergence fails with ENOTDIR. */
@@ -1168,12 +1157,14 @@ describe("skills controller", () => {
     await harness.controller.save(selection);
     await writeFile(path.join(harness.targets.sourceDir, "ren", "SKILL.md"), "ren-v2");
 
-    const transactionStarted = waitForTransactionDirectory(path.dirname(harness.targets.agentsDir));
-    const save = harness.controller.save(selection);
-    await transactionStarted;
-    await writeUserFile(harness.targets, "ren-help", "notes/mine.md", "hand written");
+    const install = operations.installSkills;
+    const applying = vi.spyOn(operations, "installSkills").mockImplementationOnce(async (...args) => {
+      await writeUserFile(harness.targets, "ren-help", "notes/mine.md", "hand written");
+      return install(...args);
+    });
+    onTestFinished(() => applying.mockRestore());
 
-    const result = await save;
+    const result = await harness.controller.save(selection);
 
     expect(result.confirmationRequired).toEqual({ removals: ["ren-help"] });
     expect(result.selection).toEqual(selection);

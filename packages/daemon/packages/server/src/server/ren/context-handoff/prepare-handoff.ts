@@ -305,7 +305,10 @@ export async function prepareProviderSwitchHandoff(
   const workspaceGrounded = isWorkspaceGrounded(workspace);
 
   const curated = await curateHandoffSource({ rows: scopedRows, prescoped: true });
-  if (!input.hasOlder && (curated.itemCount === 0 || (surface === "provider_switch" && !curated.hasContent))) {
+  if (
+    !input.hasOlder &&
+    (curated.itemCount === 0 || (surface === "provider_switch" && !curated.hasContent))
+  ) {
     return {
       text: null,
       attachment: null,

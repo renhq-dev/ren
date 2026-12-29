@@ -336,10 +336,7 @@ describe("send reconnect recovery (daemon server)", () => {
       receiptDir,
       agentManager: {
         getAgent: (id: string) => (id === "agent-1" ? currentAgent : undefined),
-        switchAgentProvider: async (
-          _agentId: string,
-          params: { toProvider: string },
-        ) => {
+        switchAgentProvider: async (_agentId: string, params: { toProvider: string }) => {
           switchCalls += 1;
           currentAgent = makeManagedAgent({ provider: params.toProvider });
           return currentAgent;

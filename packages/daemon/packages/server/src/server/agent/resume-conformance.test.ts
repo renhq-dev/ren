@@ -458,7 +458,7 @@ describe("AgentManager.loadAgentFromRecord", () => {
     );
   });
 
-  test("keeps creation hook metadata when a stored agent has no provider handle", async () => {
+  test("keeps stored metadata without rerunning creation hooks when there is no provider handle", async () => {
     await withTempStorage("resume-metadata-", async ({ root, storage, reopenStorage, logger }) => {
       const agentId = "00000000-0000-4000-8000-000000001003";
       const now = new Date().toISOString();
@@ -486,7 +486,7 @@ describe("AgentManager.loadAgentFromRecord", () => {
         },
       });
       const agent = await manager.loadAgentFromRecord(agentId);
-      expect(agent.metadata).toEqual({ saved: true, restored: true });
+      expect(agent.metadata).toEqual({ saved: true });
       await manager.closeAgent(agentId);
       await storage.flush();
       expect((await reopenStorage().get(agentId))?.metadata).toEqual(agent.metadata);

@@ -8,6 +8,10 @@ import { createTestAgentClient } from "../test-utils/fake-agent-client.js";
 import { AgentManager, type AgentManagerOptions } from "./agent-manager.js";
 import { toAgentPayload } from "./agent-projections.js";
 import type { AgentSessionConfig } from "./agent-sdk-types.js";
+import { offersAnyAgentToolInGroup } from "./ren-tool-policy.js";
+import { resolveDaemonTools } from "../tools-config.js";
+import { BUILTIN_TOOL_METADATA } from "./tools/tool-metadata.js";
+
 interface Host {
   manager: AgentManager;
   cwd: string;
@@ -44,6 +48,19 @@ async function launchPrompt(
   });
   return host.launched.at(-1)?.daemonAppendSystemPrompt;
 }
+
+test("a tool group is offered until its last eligible agent tool is disabled", () => {
+  const toolsConfig = resolveDaemonTools();
+  const disabledTools = Object.entries(BUILTIN_TOOL_METADATA)
+    .filter(([, tool]) => tool.group === "orchestration")
+    .map(([name]) => name);
+  const catalog = { toolsConfig, policy: { disabledTools } };
+  expect(offersAnyAgentToolInGroup("orchestration", catalog)).toBe(false);
+  disabledTools.splice(disabledTools.indexOf("list_agents"), 1);
+  expect(offersAnyAgentToolInGroup("orchestration", catalog)).toBe(true);
+  toolsConfig.groups.orchestration = false;
+  expect(offersAnyAgentToolInGroup("orchestration", catalog)).toBe(false);
+});
 
 describe("daemon append prompt", () => {
   test("adds the host prompt only at launch", async () => {

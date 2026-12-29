@@ -10221,7 +10221,6 @@ export class AgentManager {
     return {
       isInteractive,
       isInternal,
-      generalEnabled,
       delivery,
       capabilities: {
         tools,
@@ -10628,7 +10627,6 @@ type RenToolsDelivery = "native" | "http" | "none";
 interface SessionToolSupport {
   isInteractive: boolean;
   isInternal: boolean;
-  generalEnabled: boolean;
   delivery: RenToolsDelivery;
   capabilities: PluginSessionOpenCapabilities;
 }

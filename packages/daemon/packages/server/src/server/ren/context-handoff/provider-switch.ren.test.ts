@@ -309,10 +309,10 @@ describe("AgentManager provider switch with file-backed uniform handoffs", () =>
     });
     const bundlesAfterFirstAttempt = readdirSync(handoffsDir!);
     expect(bundlesAfterFirstAttempt).toHaveLength(1);
-    const session = claudeClient.created[0]!.session;
+    const session = claudeClient.created.at(0)!.session;
     expect(session.receivedPrompts).toHaveLength(0);
     await runAndWaitIdle(manager, agent.id, "Now add unit tests for token refresh", logger);
-    const handoffPrompt = session.receivedPrompts[0]!.prompt;
+    const handoffPrompt = session.receivedPrompts.at(0)!.prompt;
 
     expect(claudeClient.created).toHaveLength(1);
     expect(readdirSync(handoffsDir!)).toEqual(bundlesAfterFirstAttempt);
@@ -364,7 +364,7 @@ describe("AgentManager provider switch with file-backed uniform handoffs", () =>
 
     await manager.switchAgentProvider(agent.id, { toProvider: "codex" });
     await runAndWaitIdle(manager, agent.id, "Continue on Codex", logger);
-    const handoffPrompt = codexClient.created[0]!.session.receivedPrompts[0]!.prompt;
+    const handoffPrompt = codexClient.created.at(0)!.session.receivedPrompts.at(0)!.prompt;
 
     expect(codexClient.created).toHaveLength(1);
     expect(existsSync(handoffsDir!) ? readdirSync(handoffsDir!) : []).toHaveLength(0);
@@ -414,7 +414,7 @@ describe("AgentManager provider switch with file-backed uniform handoffs", () =>
 
     await manager.switchAgentProvider(agent.id, { toProvider: "claude" });
     await runAndWaitIdle(manager, agent.id, "/tmp arg", logger);
-    const handoffPrompt = claudeClient.created[0]!.session.receivedPrompts[0]!.prompt;
+    const handoffPrompt = claudeClient.created.at(0)!.session.receivedPrompts.at(0)!.prompt;
     await expect.poll(() => manager.hasInFlightRun(agent.id)).toBe(false);
 
     expect(handoffPrompt).toBe("/tmp arg");
@@ -462,7 +462,7 @@ describe("AgentManager provider switch with file-backed uniform handoffs", () =>
       (_config, _options, idx) => new SwitchFakeSession({ id: `codex-${idx}`, provider: "codex" }),
     );
 
-    const { dir, manager, logger } = await setupHarness(
+    const { dir, manager } = await setupHarness(
       { claude: claudeClient, codex: codexClient },
       { withHandoffsDir: true },
     );
@@ -518,7 +518,7 @@ describe("AgentManager provider switch with file-backed uniform handoffs", () =>
 
     await manager.switchAgentProvider(agent.id, { toProvider: "codex" });
     await runAndWaitIdle(manager, agent.id, "/prompts:レビュー src/app.ts", logger);
-    const handoffPrompt = codexClient.created[0]!.session.receivedPrompts[0]!.prompt;
+    const handoffPrompt = codexClient.created.at(0)!.session.receivedPrompts.at(0)!.prompt;
     expect(handoffPrompt).toBe("/prompts:レビュー src/app.ts");
   });
 
@@ -575,9 +575,7 @@ describe("AgentManager provider switch with file-backed uniform handoffs", () =>
 
     await manager.switchAgentProvider(agent.id, { toProvider: "codex" });
     await runAndWaitIdle(manager, agent.id, "Continue", logger);
-    const handoffPrompt = codexClient.created[0]!.session.receivedPrompts[0]!.prompt;
-    expect(renderProviderPromptText(handoffPrompt)).toContain(
-      "OVERLAP_RESULT_COMPLETE_991",
-    );
+    const handoffPrompt = codexClient.created.at(0)!.session.receivedPrompts.at(0)!.prompt;
+    expect(renderProviderPromptText(handoffPrompt)).toContain("OVERLAP_RESULT_COMPLETE_991");
   });
 });

@@ -7123,7 +7123,7 @@ describe("update_schedule MCP tool", () => {
     } as unknown as ScheduleService;
   }
 
-  it("accepts 36 hours as an expiry but leaves the schedule unchanged for a 36-hour cadence", async () => {
+  it("accepts days and hours as an expiry without enabling the retired every input", async () => {
     const { agentManager, agentStorage } = createTestDeps();
     const updates: UpdateScheduleInput[] = [];
     const server = await createAgentMcpServer({
@@ -7139,14 +7139,12 @@ describe("update_schedule MCP tool", () => {
     const tool = registeredTool(server, "update_schedule");
     const id = "schedule-1";
     const before = Date.now();
-    await tool.handler({ id, expiresIn: "1d12h" });
+    await tool.handler(await tool.inputSchema.parseAsync({ id, expiresIn: "1d12h" }));
     const expiry = Date.parse(updates[0].expiresAt!);
     expect(expiry).toBeGreaterThanOrEqual(before + 36 * 3_600_000);
     expect(expiry).toBeLessThanOrEqual(Date.now() + 36 * 3_600_000);
 
-    await expect(tool.handler({ id, every: "1d12h" })).rejects.toThrow(
-      "cannot be represented faithfully by five-field cron",
-    );
+    expect((await tool.inputSchema.safeParseAsync({ id, every: "1d12h" })).success).toBe(false);
     expect(updates).toHaveLength(1);
   });
 
