@@ -78,6 +78,7 @@ it("checks local creation inputs before reading files and rolls back only new up
     logger: createTestLogger(),
     agentManager: {
       getPluginTools: () => [],
+      getActiveCaller: () => null,
       listAgents: () => [caller, recipient],
       getAgent,
       createAgent: fail,

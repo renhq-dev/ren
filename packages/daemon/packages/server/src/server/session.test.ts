@@ -3731,6 +3731,7 @@ describe("resume_agent_request for a thread that is already active", () => {
         waitForAgentClose: async () => {},
         reconcilePendingProviderSwitch: async () => {},
         loadAgentFromRecord: async (id: string) => open(id),
+        ensureInteractiveSession: async (id: string) => agents.get(id)!,
         resumeAgentFromPersistence: async (_handle: unknown, _overrides: unknown, id?: string) =>
           open(id ?? `duplicate-${agents.size}`),
         reloadAgentSession,
@@ -3774,7 +3775,12 @@ describe("resume_agent_request for a thread that is already active", () => {
 
     expect(await resume(overrides)).toBe("agent-a");
     expect([...agents.keys()]).toEqual(["agent-a"]);
-    expect(reloadAgentSession).toHaveBeenCalledWith("agent-a", overrides, undefined);
+    expect(reloadAgentSession).toHaveBeenCalledWith("agent-a", overrides, {
+      caller: expect.objectContaining({
+        account: expect.objectContaining({ id: "owner" }),
+        origin: expect.objectContaining({ transport: "local_ipc" }),
+      }),
+    });
     await session.cleanup();
   });
 });

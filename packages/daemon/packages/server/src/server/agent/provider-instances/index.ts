@@ -258,7 +258,12 @@ export function createInstancePort(options: CreateInstancePortOptions): Provider
 
   return {
     async resolveRuntime() {
-      return (await resolveOnce()).runtime;
+      for (;;) {
+        const attempt = resolveOnce();
+        const { runtime } = await attempt;
+        if (pending === attempt) return runtime;
+        assertNotRemoved();
+      }
     },
 
     async signInCommand() {

@@ -1186,6 +1186,7 @@ export class ProviderSnapshotManager {
     const secretStatus = await port.setSecrets(updates);
     // A cached usage scope holds the environment the old keys produced.
     this.targetUsageScopes.delete(provider);
+    this.invalidateProviders([provider]);
     this.refreshSettingsSnapshot({ providers: [provider] }).catch((error: unknown) => {
       this.logger.warn({ err: error, provider }, "Failed to refresh provider after secret change");
     });

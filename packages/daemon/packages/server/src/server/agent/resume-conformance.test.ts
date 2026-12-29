@@ -501,14 +501,32 @@ describe("AgentManager.loadAgentFromRecord", () => {
           logger,
           client,
           agentId,
-          mutateRecord: (record) => ({ ...record, persistence: null }),
+          mutateRecord: (record) => ({
+            ...record,
+            persistence: null,
+            config: { ...record.config, model: null },
+            lastSettledTurnId: "settled",
+            lastUserMessageAt: "2025-01-02T00:00:00.000Z",
+            lastUsage: { inputTokens: 1200, outputTokens: 300 },
+            requiresAttention: true,
+            attentionReason: "finished",
+            attentionTimestamp: record.updatedAt,
+          }),
         });
 
         expect(readsWhileHeld).toBe(1);
         expect(createCalls).toBe(1);
         expect(resumeCalls).toBe(0);
+        const restored = manager.getAgent(agentId);
+        expect(restored?.config.model).toBeFalsy();
+        expect(restored?.lastSettledTurnId).toBe("settled");
+        expect(restored?.attention.requiresAttention).toBe(true);
         await manager.closeAgent(agentId);
         await freshStorage.flush();
+        expect(await freshStorage.get(agentId)).toMatchObject({
+          lastUserMessageAt: "2025-01-02T00:00:00.000Z",
+          lastUsage: { inputTokens: 1200, outputTokens: 300 },
+        });
       },
     );
   });

@@ -23020,6 +23020,19 @@ describe("AgentManager.applyAgentConfig", () => {
     expect(fixture.manager.getAgent(created.id)).not.toBeNull();
   });
 
+  test("a rejected live mode clear does not change the model", async () => {
+    const fixture = createConfigFixture();
+    const created = await fixture.manager.createAgent(
+      { provider: "claude", cwd: fixture.workdir, model: "m1" },
+      undefined,
+      { workspaceId: undefined },
+    );
+    await expect(
+      fixture.manager.applyAgentConfig(created.id, { modelId: "m2", modeId: null }),
+    ).rejects.toThrow(/Cannot clear mode/);
+    expect(fixture.manager.getAgent(created.id)?.config.model).toBe("m1");
+  });
+
   test("empty or whitespace modeId rejects identically on awake and asleep sessions", async () => {
     const fixture = createConfigFixture();
     const created = await fixture.manager.createAgent(

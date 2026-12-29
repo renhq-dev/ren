@@ -758,6 +758,14 @@ export function createPluginWorker(options: {
             : undefined,
         })),
     );
+    const authenticationSources = await Promise.all(
+      auth.catalog().map(async (source) => {
+        if (source.icon)
+          source.icon = await readPluginProviderIcon(message.pluginDirectory, source.icon);
+        return source;
+      }),
+    );
+    readySent = true;
     send({
       type: "ready",
       methods: [...handlers.keys()].sort(),
@@ -771,13 +779,7 @@ export function createPluginWorker(options: {
         .sort((left, right) => left.id.localeCompare(right.id))
         .map(providerMetadata),
       usageSources: usageSourceMetadata,
-      authenticationSources: await Promise.all(
-        auth.catalog().map(async (source) => {
-          if (source.icon)
-            source.icon = await readPluginProviderIcon(message.pluginDirectory, source.icon);
-          return source;
-        }),
-      ),
+      authenticationSources,
     });
   }
 

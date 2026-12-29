@@ -332,6 +332,16 @@ describe("path inspection scope", () => {
       projectResolver,
     );
     expect(removeShared.allowed).toBe(false);
+    const createWorktree = {
+      type: "workspace.create.request",
+      requestId: "r-create",
+      source: { kind: "worktree", cwd: allowedDir, projectId: "pShared" },
+    } as const;
+    expect((await checkInboundScope(createWorktree, projectResolver)).allowed).toBe(false);
+    const pathResolver = makeTestResolver(
+      new SessionAuthorization(["workspace.manage"], { pathPrefixes: [allowedDir] }),
+    );
+    expect((await checkInboundScope(createWorktree, pathResolver)).allowed).toBe(false);
 
     // Real AgentStorage nativeHandle alias lookup matches unarchiveAgentByHandle semantics.
     const storageRoot = await makeTempRoot("ren-alias-storage-");

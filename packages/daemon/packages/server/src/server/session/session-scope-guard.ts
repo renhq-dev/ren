@@ -8,7 +8,7 @@ import {
   type SessionAuthorization,
   type WorkspaceScopeTarget,
 } from "../authorization/index.js";
-import { isPathInsideRoot } from "../../utils/path.js";
+import { expandTilde, isPathInsideRoot } from "../../utils/path.js";
 
 export type ScheduleScopeTarget =
   | { readonly type: "agent"; readonly agentId: string }
@@ -150,7 +150,7 @@ export function createSessionScopeResolver(deps: SessionScopeResolverDeps): Sess
   const allowsCwdAndOptionalRelative = (cwd: string, relativePath?: string): boolean => {
     if (!allowsRawPath(cwd)) return false;
     if (relativePath === undefined || relativePath === "") return true;
-    const resolved = nodePath.resolve(cwd, relativePath);
+    const resolved = nodePath.resolve(expandTilde(cwd), relativePath);
     if (!deps.authorization.allowsPath(resolved)) return false;
     if (!deps.authorization.hasProjectOrWorkspaceConstraint()) return true;
     const ownerWs = getWorkspaceForPath(cwd);
@@ -396,12 +396,12 @@ export const INBOUND_SCOPE_CHECKERS: {
   "access.invitation.revoke.request": "unrestricted",
   "access.account.upsert_external.request": "unrestricted",
   "access.session.evict.request": "unrestricted",
-  "access.session.set_scope.request": "unrestricted",
+  "access.session.set_scope.request": "deny_scoped",
   "hosts.list.request": "unrestricted",
   "hosts.add.request": "unrestricted",
   "hosts.update.request": "unrestricted",
   "hosts.remove.request": "unrestricted",
-  "hosts.link.open.request": "unrestricted",
+  "hosts.link.open.request": "deny_scoped",
   "hosts.link.ack.request": "unrestricted",
   "hosts.route.open.request": "unrestricted",
   "hosts.route.frame.request": "unrestricted",
@@ -554,6 +554,13 @@ export const INBOUND_SCOPE_CHECKERS: {
   "workspace.create.request": async (msg, ctx) => {
     if (msg.callerAgentId && !(await ctx.allowsAgentId(msg.callerAgentId))) {
       return deny(`Agent ${msg.callerAgentId} is outside session scope`);
+    }
+    const scope = ctx.authorization.getScope();
+    if (scope?.workspaceIds && (!msg.workspaceId || !scope.workspaceIds.includes(msg.workspaceId))) {
+      return deny("New workspace is outside session scope");
+    }
+    if (msg.source.kind === "worktree" && scope?.pathPrefixes !== undefined) {
+      return deny("New worktrees require a project scope");
     }
     if (msg.source.kind === "managed_directory") {
       return deny("Managed directory workspace creation is not allowed under a scoped session");

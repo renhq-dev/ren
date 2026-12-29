@@ -519,7 +519,7 @@ export class DaemonConfigStore {
     );
     const speechChanged = this.speechPersistedChanged(this.lastKnownPersisted, knownNext);
     const renChanged = !isEqualValue(this.current.ren, next.ren);
-    if (configChanged) {
+    if (configChanged || removedProviders.length > 0) {
       try {
         this.applyReplacement(next, { removedProviders });
       } catch (error) {

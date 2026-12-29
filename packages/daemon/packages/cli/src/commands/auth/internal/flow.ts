@@ -1,6 +1,6 @@
 import { isCancel, password, text } from "@clack/prompts";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
-import type { AuthAttempt } from "@ren/protocol/messages";
+import { AuthStepSchema, type AuthAttempt } from "@ren/protocol/messages";
 import { SystemBrowser, type BrowserOpener } from "../../../utils/browser.js";
 
 export interface AttemptReceipt {
@@ -233,6 +233,9 @@ export async function observeFlow(
       }
       if (!options.wait || terminal(current)) {
         return completedReceipt(current);
+      }
+      if (current.step && !AuthStepSchema.safeParse(current.step).success) {
+        throw new Error("Invalid authentication step");
       }
       if (options.human && displayed !== revision) {
         process.stderr.write(describeAttempt(current) + "\n");

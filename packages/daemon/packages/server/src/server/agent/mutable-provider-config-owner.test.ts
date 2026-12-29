@@ -18,6 +18,7 @@ import {
   type ProviderSnapshotTransition,
   ProviderSnapshotManager,
 } from "./provider-snapshot-manager.js";
+import { createProviderInstanceStorage } from "./provider-instances/index.js";
 import { DEFAULT_REN_CONFIG } from "../ren/config.js";
 
 const tempDirs: string[] = [];
@@ -207,6 +208,34 @@ describe("mutable provider config owner", () => {
       expect(manager.getAgentManagerProviderState().providerDefinitions.codex).toMatchObject({
         enabled: true,
       });
+    } finally {
+      unsubscribe();
+      manager.destroy();
+    }
+  });
+
+  test("removes a saved instance even when the offline provider has no config entry", async () => {
+    const renHome = mkdtempSync(path.join(tmpdir(), "ren-provider-config-owner-"));
+    tempDirs.push(renHome);
+    const store = new DaemonConfigStore(renHome, mutableConfig({ version: 1 }));
+    const instanceStorage = createProviderInstanceStorage({ renHome });
+    const state = instanceStorage.forInstance("offline", "offline");
+    await state.setSecrets({ key: "test" });
+    const manager = new ProviderSnapshotManager({ logger: createTestLogger(), instanceStorage });
+    const unsubscribe = attachMutableProviderConfigOwner({
+      store,
+      providerSnapshotManager: manager,
+      updateProviderRegistry: () => undefined,
+    });
+    try {
+      await store.patch({ removeProviders: ["offline"] });
+      await expect
+        .poll(() =>
+          createProviderInstanceStorage({ renHome })
+            .forInstance("offline", "offline")
+            .secretStatus(["key"]),
+        )
+        .toEqual({ key: false });
     } finally {
       unsubscribe();
       manager.destroy();

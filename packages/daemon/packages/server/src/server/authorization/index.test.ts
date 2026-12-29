@@ -103,13 +103,11 @@ describe("SessionAuthorization", () => {
     expect(writer.allowsOutbound(outboundMessage("agent.queue.promote.response"))).toBe(true);
   });
 
-  test("every permission but the Hub's reaches access status and the account directory", () => {
+  test("every permission reaches access status and the account directory", () => {
     for (const permission of DAEMON_PERMISSIONS) {
       const authorization = new SessionAuthorization([permission]);
       for (const type of ["access.status.get.request", "access.accounts.list.request"] as const) {
-        expect(authorization.allowsInbound(inboundMessage(type))).toBe(
-          permission !== "hub.execute",
-        );
+        expect(authorization.allowsInbound(inboundMessage(type))).toBe(true);
       }
     }
   });

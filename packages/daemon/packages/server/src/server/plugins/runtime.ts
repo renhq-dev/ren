@@ -613,6 +613,12 @@ export class PluginRuntime {
       child: new InternalPluginChild(input.contribute),
       bundle: "",
     });
+    try {
+      loaded.authenticationBridge?.publish(loaded.authenticationSources);
+    } catch (error) {
+      await this.stopPlugin(loaded);
+      throw error;
+    }
     this.plugins.set(input.id, loaded);
   }
 
@@ -1802,8 +1808,8 @@ export class PluginRuntime {
       void send(child, { type: "ren_close", callScopeId }).catch(() => undefined);
       return;
     }
-    if (scope.socket && scope.socket.readyState === 1) {
-      scope.socket.receive(frame, isBinary);
+    if (scope.socket) {
+      if (scope.socket.readyState === 1) scope.socket.receive(frame, isBinary);
       return;
     }
     scope.pendingFrames.push({ frame, isBinary });

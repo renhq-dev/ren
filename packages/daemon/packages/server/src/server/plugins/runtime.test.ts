@@ -146,6 +146,32 @@ function createTestRuntime(
   });
 }
 
+it("publishes native authentication sources and follows authenticator registration after startup", async () => {
+  const { createLoginOnlySource } =
+    await import("../test-utils/ren/authentication-source/server/source.js");
+  const runtime = createTestRuntime();
+  onTestFinished(() => runtime.stopAll());
+  let register!: () => () => void;
+  await runtime.startNativePlugin({
+    id: "native-auth",
+    contribute(server) {
+      server.registerAuthenticationSource(createLoginOnlySource());
+      register = () =>
+        server.registerAccessAuthenticator({
+          id: "local",
+          authenticate: async () => ({ type: "challenge" as const }),
+        });
+      return () => {};
+    },
+  });
+  expect(runtime.authentication.list()).toMatchObject([{ id: "synthetic-login-only" }]);
+  const authenticate = () => runtime.authenticateAccess({ transport: "direct", peer: "loopback" });
+  const unregister = register();
+  await expect.poll(authenticate).toEqual({ type: "challenge" });
+  unregister();
+  await expect.poll(authenticate).toEqual({ type: "abstain" });
+});
+
 function createTrackedSessionHost() {
   const active = new Set<object>();
   // One entry per hello handshake: an attached socket is not a redialled one.

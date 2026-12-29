@@ -50,7 +50,7 @@ export async function resumeAgent(
       approveProjectResources: true,
       ...(host.caller ? { caller: host.caller } : {}),
     },
-    { purpose: "interactive" },
+    { purpose: "interactive", authoritativeConfig: true },
   );
 }
 
@@ -104,7 +104,7 @@ async function reopenActiveAgent(
   if (overrides && Object.keys(overrides).length > 0) {
     return reopenAgentWithOverrides(host, record, handle, overrides);
   }
-  return ensureAgentLoaded(record.id, host);
+  return ensureAgentLoaded(record.id, { ...host, purpose: "interactive" });
 }
 
 async function reopenAgentWithOverrides(
@@ -126,7 +126,7 @@ async function reopenAgentWithOverrides(
       attention: extractAttention(record),
       approveProjectResources: true,
     },
-    { purpose: "interactive" },
+    { purpose: "interactive", authoritativeConfig: true },
   );
 }
 

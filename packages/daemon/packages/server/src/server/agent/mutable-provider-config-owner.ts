@@ -14,7 +14,8 @@ export function attachMutableProviderConfigOwner(options: {
   let commitPendingProviderChange: (() => void) | null = null;
 
   const unsubscribeApply = options.store.onApply((config, previous, details) => {
-    if (equal(config.providers, previous.providers)) return () => undefined;
+    if (details.removedProviders.length === 0 && equal(config.providers, previous.providers))
+      return () => undefined;
 
     const previousAgentManagerState =
       options.providerSnapshotManager.getAgentManagerProviderState();

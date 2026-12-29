@@ -250,9 +250,10 @@ async function agent(host: Host) {
   return { host, id, call: await agentTools(host, id) };
 }
 
-async function daemonLink(host: Host) {
+async function daemonLink(host: Host, clientId?: string) {
   const link = new DaemonClient({
     url: `ws://${host.address}/ws`,
+    ...(clientId ? { clientId } : {}),
     hostLink: true,
     clientInfo: { name: "peer", appKind: "daemon", platform: "macos" },
   });
@@ -260,6 +261,43 @@ async function daemonLink(host: Host) {
   cleanup.push(() => link.close());
   return link;
 }
+
+it("revokes sidebar delegation when a host link is scoped and keeps it revoked on resume", async () => {
+  const peer = await start();
+  const clientId = "host-link-test";
+  const controller = await daemonLink(peer, clientId);
+  const delegate = (client: DaemonClient) =>
+    client.observePluginRpc(SIDEBAR_PLUGIN_ID, "delegate", { controllerId: "primary" });
+  const sub = delegate(controller);
+  await sub.ready;
+  await expect.poll(peer.delegation).toMatchObject({ inboundConnected: true });
+  const session = async () =>
+    (await peer.api.access.sessions.list({ includeInternal: true })).find(
+      (item) => item.servesHostLink,
+    );
+  const sessionId = (await session())!.sessionId;
+  const closed = vi.fn();
+  controller.on("hosts.route.closed", closed);
+  const link = await controller.openHostLink("before-scope");
+  await peer.client.setAccessSessionScope(sessionId, { workspaceIds: [] });
+  await expect
+    .poll(() => closed.mock.calls[0]?.[0].payload)
+    .toMatchObject({
+      subscriptionId: link,
+      code: "permission_denied",
+    });
+  await expect(controller.setAccessSessionScope(sessionId, null)).rejects.toMatchObject({
+    code: "access_denied",
+  });
+  await expect(controller.openHostLink("after-scope")).rejects.toMatchObject({
+    code: "access_denied",
+  });
+  await expect.poll(peer.delegation).toMatchObject({ inboundConnected: false });
+  await controller.close();
+  const resumed = await daemonLink(peer, clientId);
+  expect((await session())?.sessionId).toBe(sessionId);
+  await expect(delegate(resumed).ready).rejects.toThrow(/direct daemon link/);
+});
 
 it("only accepts a reply from the socket that subscribed to delegation", async () => {
   const peer = await start();

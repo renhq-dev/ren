@@ -22,8 +22,7 @@ import { runQueuedProviderSwitch } from "./agent/provider-switch-turn.js";
 import { loadAgentHistory } from "./agent/agent-loading.js";
 import { createToolHosts } from "./agent/host-operations/index.js";
 import { DaemonLinkEndpoint, VirtualHostSocket } from "./connected-hosts/index.js";
-import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
-import { sidebarCaller } from "./ren/sidebar/contribute.js";
+import { isSidebarDelegation, sidebarCaller } from "./ren/sidebar/contribute.js";
 import { ReverseHosts } from "./ren/reverse-hosts/index.js";
 import { ConnectedHosts, type ConnectedHostsOptions } from "./connected-hosts/index.js";
 import {
@@ -2492,17 +2491,18 @@ export class VoiceAssistantWebSocketServer {
     } = params;
     pending.admission = finalAdmitted;
     this.clearPendingConnection(ws);
+    const existing = this.findReconnectableSession(pluginRegistration, sessionKey);
     if (
       !pluginRegistration &&
       message.hostLink &&
       !finalAdmitted.scope &&
+      !existing?.session.getScope() &&
       message.clientInfo?.appKind === "daemon" &&
       !message.routed &&
       !pending.identity.origin
     ) {
       this.daemonLinks.add(ws);
     }
-    const existing = this.findReconnectableSession(pluginRegistration, sessionKey);
     if (existing) {
       this.resumeSession({ ws, message, pending, existing });
       return;
@@ -3145,7 +3145,6 @@ export class VoiceAssistantWebSocketServer {
       intersectPermissions(admission.permissions, existing.permissionCeiling),
     );
     existing.session.setScope(merged.scope);
-    if (merged.scope) this.disconnectScopedLinks(existing);
     const parentId = existing.session.getSessionId();
     for (const candidate of this.snapshotSessionConnections()) {
       if (isScopedPluginConnectionOf(candidate, parentId)) {
@@ -3787,6 +3786,8 @@ export class VoiceAssistantWebSocketServer {
   private disconnectScopedLinks(connection: SessionConnection): void {
     for (const socket of connection.sockets) {
       if (this.daemonLinks.delete(socket)) this.reverseHosts.disconnect(socket, "permission_denied");
+      this.hostLinks.get(socket)?.close("permission_denied");
+      this.hostLinks.delete(socket);
     }
   }
 
@@ -4571,8 +4572,7 @@ export class VoiceAssistantWebSocketServer {
     }
     const sidebarDelegation =
       (rpc.type === "plugin.rpc.subscribe.request" || rpc.type === "plugin.rpc.invoke.request") &&
-      rpc.pluginId === SIDEBAR_PLUGIN_ID &&
-      (rpc.method === "delegate" || rpc.method === "reply");
+      isSidebarDelegation(rpc.pluginId, rpc.method);
     if (sidebarDelegation && !this.daemonLinks.has(ws)) {
       activeConnection.session.delivery.protocolFailure(ws, {
         requestId: rpc.requestId,
@@ -4583,7 +4583,8 @@ export class VoiceAssistantWebSocketServer {
       return;
     }
     const link =
-      message.message.type === "hosts.link.open.request" || this.hostLinks.has(ws)
+      !activeConnection.session.getScope() &&
+      (message.message.type === "hosts.link.open.request" || this.hostLinks.has(ws))
         ? this.hostLink(ws, activeConnection)
         : null;
     if (link?.handles(message.message)) {

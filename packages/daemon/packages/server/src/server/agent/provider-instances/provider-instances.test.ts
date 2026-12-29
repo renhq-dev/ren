@@ -1343,6 +1343,27 @@ describe("an instance port over a worker adapter", () => {
     expect(worker.calls.map((call) => call.operation)).not.toContain("resolve");
   });
 
+  test("a pending resolve uses the current runtime after a secret change", async () => {
+    const worker = fakeWorker();
+    const entered = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const port = workerPort(async (input) => {
+      if (input.operation === "resolve" && input.context.secrets.apiKey === "old") {
+        entered.resolve();
+        await resume.promise;
+      }
+      return worker.call(input);
+    });
+    await port.setSecrets({ apiKey: "old" });
+    const first = port.resolveRuntime();
+    await entered.promise;
+    await port.setSecrets({ apiKey: "new" });
+    const current = await port.resolveRuntime();
+    resume.resolve();
+    expect(current.env.KEY).toBe("new");
+    expect(await first).toBe(current);
+  });
+
   test("a stored secret reaches resolve, and cleanup receives what resolve returned", async () => {
     const worker = fakeWorker();
     const port = workerPort(worker.call);

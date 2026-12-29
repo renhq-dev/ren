@@ -186,6 +186,7 @@ import {
   normalizeImportAgentRequest,
 } from "./agent/import-sessions.js";
 import { DaemonStateGuard } from "./daemon-state-guard.js";
+import { isSidebarDelegation } from "./ren/sidebar/contribute.js";
 import { answerAgentPrompts } from "./ren/session/fetch-agent-prompts.js";
 import { answerPathInspect } from "./ren/session/inspect-path.js";
 import { findRequestedWorkspace, requestCheckedOutBranch } from "./ren/session/create-workspace.js";
@@ -3087,7 +3088,9 @@ export class Session {
       request.input,
       caller,
     );
-    const allow = () => this.authorization.allows(subscription.requiredPermissions);
+    const allow = () =>
+      this.authorization.allows(subscription.requiredPermissions) &&
+      !(this.authorization.hasScope() && isSidebarDelegation(request.pluginId, request.method));
     const owner = this.delivery.begin(
       "plugin-rpc",
       undefined,
@@ -5327,7 +5330,7 @@ export class Session {
         (directory) =>
           !this.daemonState.reachesDaemonState({ cwd: homeRoot, relativePath: directory }) &&
           (!this.authorization.hasScope() ||
-            this.scopeResolver.allowsCwdAndOptionalRelative(homeRoot, directory)),
+            this.scopeResolver.allowsRawPath(resolve(homeRoot, directory))),
       );
       this.emit({
         type: "directory_suggestions_response",

@@ -777,7 +777,7 @@ export interface CreateAgentOptions {
 }
 
 interface CreateAgentRegistrationOptions {
-  history: "discard" | "keep";
+  record?: StoredAgentRecord;
   publishWhenReady?: boolean;
 }
 
@@ -1452,6 +1452,18 @@ function resolveResumeConfigAndHandle(
   return { mergedConfig, resumeHandle };
 }
 
+function storedSessionState(record: StoredAgentRecord) {
+  return {
+    metadata: record.metadata,
+    attention: extractAttention(record),
+    // Shown until the reopened session reports its own.
+    lastUsage: sanitizeUsage(record.lastUsage),
+    sessionMetrics: record.sessionMetrics,
+    storedRuntimeInfo: record.runtimeInfo,
+    lastSettledTurnId: record.lastSettledTurnId ?? null,
+  };
+}
+
 function toResumeOptionsFromStored(storedRecord: StoredAgentRecord) {
   return {
     createdAt: new Date(storedRecord.createdAt),
@@ -1462,7 +1474,6 @@ function toResumeOptionsFromStored(storedRecord: StoredAgentRecord) {
     labels: storedRecord.labels,
     workspaceId: storedRecord.workspaceId,
     background: storedRecord.background,
-    lastSettledTurnId: storedRecord.lastSettledTurnId ?? null,
     approveProjectResources: !storedRecord.archivedAt,
   };
 }
@@ -2947,7 +2958,7 @@ export class AgentManager {
         ...(options?.caller ? { caller: options.caller } : {}),
       },
       // The stored agent's history is still its own; registration keeps it.
-      { history: "keep", publishWhenReady: options?.publishWhenReady },
+      { record, publishWhenReady: options?.publishWhenReady },
     );
   }
 
@@ -2955,7 +2966,7 @@ export class AgentManager {
     config: AgentSessionConfig,
     resolvedAgentId: string,
     options: CreateAgentOptions,
-    registration: CreateAgentRegistrationOptions = { history: "discard" },
+    registration: CreateAgentRegistrationOptions = {},
   ): Promise<ManagedAgent> {
     return this.launchAgent(resolvedAgentId, () =>
       this.createAgentSession(config, resolvedAgentId, options, registration),
@@ -2966,7 +2977,7 @@ export class AgentManager {
     config: AgentSessionConfig,
     resolvedAgentId: string,
     options: CreateAgentOptions,
-    { history, publishWhenReady }: CreateAgentRegistrationOptions,
+    { record, publishWhenReady }: CreateAgentRegistrationOptions,
   ): Promise<ManagedAgent> {
     this.assertAcceptingAgentRegistrations();
     config = this.withConvertedOptions(config);
@@ -2995,11 +3006,11 @@ export class AgentManager {
       options = { ...options, env: request.env, metadata: request.metadata ?? options.metadata };
     }
     config = await this.withInheritedToolPolicy(config, options.labels);
-    if (history === "keep") this.discardRuntimeState(resolvedAgentId);
+    if (record) this.discardRuntimeState(resolvedAgentId);
     else await this.deleteAgentState(resolvedAgentId);
     const { storedConfig, launchConfig, renToolPolicy } = await this.prepareSessionConfig(
       config,
-      { env: options?.env },
+      { env: options?.env, resolveDefaultModel: !record },
     );
     this.requireEnabledProvider(storedConfig.provider);
     const client = await this.requireAvailableClient({
@@ -3044,6 +3055,9 @@ export class AgentManager {
       workspaceId: options.workspaceId,
       background: options.background,
       launchEnv: options.env ? { ...options.env } : undefined,
+      ...(record
+        ? { ...toResumeOptionsFromStored(record), ...storedSessionState(record), restoring: true }
+        : {}),
       publishWhenReady,
     });
     this.syncAgentMcpTokenAfterLaunch(resolvedAgentId, providerLaunchConfig);
@@ -3261,16 +3275,7 @@ export class AgentManager {
       ...options,
       // Stored loads pass the single in-lane snapshot here; explicit-handle callers may have
       // read metadata and attention before a queued write updated the stored record.
-      ...(record
-        ? {
-            metadata: record.metadata,
-            attention: extractAttention(record),
-            // Shown until the reopened session reports its own.
-            lastUsage: sanitizeUsage(record.lastUsage),
-            sessionMetrics: record.sessionMetrics,
-            storedRuntimeInfo: record.runtimeInfo,
-          }
-        : {}),
+      ...(record ? storedSessionState(record) : {}),
       workspaceId,
       launchEnv,
       persistence:
@@ -4175,7 +4180,7 @@ export class AgentManager {
     } as AgentSessionConfig;
     const { storedConfig, launchConfig, renToolPolicy } = await this.prepareSessionConfig(
       refreshConfig,
-      { env: existing.launchEnv },
+      { env: existing.launchEnv, resolveDefaultModel: false },
     );
     const hadPreviousRenToolPolicy = this.renToolPolicies.has(agentId);
     const previousRenToolPolicy = this.renToolPolicies.get(agentId);
@@ -4222,7 +4227,12 @@ export class AgentManager {
       this.renToolPolicies.set(agentId, renToolPolicy);
       const launchedOptions = this.launchOptionsFor({ client, own: storedConfig.providerOptions });
       session = handle
-        ? await client.resumeSession(handle, providerLaunchConfig, launchContext)
+        ? await client.resumeSession(
+            normalizePersistenceForConfig(handle, storedConfig, { stripConfig: true }) ?? handle,
+            providerLaunchConfig,
+            launchContext,
+            { authoritativeConfig: true },
+          )
         : await client.createSession(providerLaunchConfig, launchContext);
       await this.requireExternalMcpSupport(session, providerLaunchConfig, launchContext);
       this.assertAcceptingAgentRegistrations();
@@ -5085,6 +5095,7 @@ export class AgentManager {
     agentId: string,
     patch: AgentConfigPatch,
   ): Promise<AgentProviderNotice | null> {
+    if (patch.modeId === null) throw new Error("Cannot clear mode on a running session");
     let notice: AgentProviderNotice | null = null;
     let mutated = false;
     let primaryError: unknown;
@@ -5109,9 +5120,6 @@ export class AgentManager {
         await runStep((agent) => this.applyLiveModelStepUnlocked(agent, modelId));
       }
       if (patch.modeId !== undefined) {
-        if (patch.modeId === null) {
-          throw new Error("Cannot clear mode on a running session");
-        }
         const modeId = patch.modeId;
         await runStep((agent) => this.applyLiveModeStepUnlocked(agent, modeId));
       }

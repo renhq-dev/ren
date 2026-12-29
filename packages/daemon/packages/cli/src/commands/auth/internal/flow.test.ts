@@ -70,6 +70,31 @@ afterEach(() => {
   process.exitCode = 0;
 });
 
+test("rejects invalid sign-in links before calling the browser", async () => {
+  const a = adapter();
+  let opened = false;
+  const flow = observeFlow(a.client, waiting.id, {
+    wait: true,
+    interactive: false,
+    human: false,
+    openBrowser: true,
+    browser: {
+      open: async () => {
+        opened = true;
+      },
+    },
+  });
+  a.update({
+    ...waiting,
+    step: {
+      message: "Sign in",
+      actions: [{ type: "open_url", url: "invalid", label: "Open" }],
+    },
+  });
+  await expect(flow).rejects.toThrow(/Invalid authentication step/);
+  expect(opened).toBe(false);
+});
+
 test("browser-only completion returns without waiting for browser launch or another update", async () => {
   const a = adapter();
   a.ready.resolve({ subscriptionId: "observation", requestId: "initial", attempt: waiting });

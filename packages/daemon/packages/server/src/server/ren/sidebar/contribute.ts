@@ -11,6 +11,10 @@ import { z } from "zod";
 import { handleRenRpcs } from "../rpc.js";
 import type { SidebarStore } from "./store.js";
 
+export function isSidebarDelegation(pluginId: string, method: string): boolean {
+  return pluginId === SIDEBAR_PLUGIN_ID && (method === "delegate" || method === "reply");
+}
+
 export const sidebarCaller = new AsyncLocalStorage<object>();
 
 function caller() {

@@ -660,7 +660,10 @@ test.each(["mode", "thinking", "rewind"])(
       await mkdir(cwd);
       if (setting === "rewind") {
         await manager.rewind(agentId, "user-1", "conversation");
-        expect(runtime.latestSession().branchRequests).toEqual(["user-1"]);
+        const resumed = runtime
+          .allSessions()
+          .find((session) => session.state.sessionFile === sessionFile);
+        expect(resumed?.branchRequests).toEqual(["user-1"]);
       }
       if (setting === "thinking") {
         // Editing config on a history-only session evicts it and saves desired config without waking.

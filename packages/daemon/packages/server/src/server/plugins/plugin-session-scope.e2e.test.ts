@@ -358,6 +358,10 @@ export default function contribute(server: PluginServerContext) {
         query: "owner-secret-dir",
       });
       expect(aliceHomeSuggestions.directories).toEqual([]);
+      process.env.HOME = root;
+      const allowed = await alice.getDirectorySuggestions({ query: "dirA" });
+      expect(allowed.directories).toContain(dirA);
+      expect(allowed.directories).not.toContain(dirASibling);
     } finally {
       if (prevHome === undefined) delete process.env.HOME;
       else process.env.HOME = prevHome;

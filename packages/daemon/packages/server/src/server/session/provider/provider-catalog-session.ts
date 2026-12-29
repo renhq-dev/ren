@@ -496,6 +496,7 @@ export class ProviderCatalogSession {
         msg.provider,
         msg.secrets,
       );
+      this.host.invalidateProviderAvailability?.(msg.provider);
       this.host.emit({
         type: "provider.instance.secrets.set.response",
         payload: { ...response, secretStatus, error: null },
