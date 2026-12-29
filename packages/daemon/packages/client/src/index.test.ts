@@ -2994,9 +2994,6 @@ const gatedSdkCalls: Record<string, GatedSdkCall> = {
     call: (c) =>
       c.agents.ref("a").backgroundWork.stop({ ...SHELL_ITEM, canStop: true, stopToken: "t" }),
   },
-  "agent.backgroundWork.subscribe": {
-    call: (c) => c.agents.ref("a").backgroundWork.subscribe(() => {}),
-  },
   "agent.providerSubagents.list": { call: (c) => c.agents.ref("a").providerSubagents.list() },
   "agent.providerSubagents.timeline": {
     call: (c) => c.agents.ref("a").providerSubagents.timeline("s"),

@@ -9465,7 +9465,6 @@ const gatedCalls: Record<string, GatedCall> = {
   },
   listAgentBackgroundWork: { call: (c) => c.listAgentBackgroundWork("a") },
   stopAgentBackgroundWork: { call: (c) => c.stopAgentBackgroundWork("a", backgroundWorkItem) },
-  observeAgentBackgroundWork: { call: (c) => c.observeAgentBackgroundWork() },
   listAgentQueue: { call: (c) => c.listAgentQueue("a"), feature: "agentMessageQueue" },
   agentQueue: { call: (c) => c.agentQueue("a"), feature: "agentMessageQueue" },
   withdrawAgentQueueItem: {

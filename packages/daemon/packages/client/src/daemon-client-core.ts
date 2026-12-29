@@ -4015,7 +4015,7 @@ export class DaemonClientCore {
   observeAgentBackgroundWork(
     options: { signal?: AbortSignal } = {},
   ): OwnedSubscription<CorrelatedResponsePayload<"session.events.set_subscription.response">> {
-    this.assertAgentBackgroundWorkSupported();
+    if (this.lastServerInfoMessage) this.assertAgentBackgroundWorkSupported();
     return this.observeEvents(["agent.background_work.update"], options);
   }
 
