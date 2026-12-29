@@ -450,6 +450,10 @@
   color: var(--text-muted);
 }
 
+.bgTop .bgAge {
+  color: var(--text-muted);
+}
+
 .bgAge {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;

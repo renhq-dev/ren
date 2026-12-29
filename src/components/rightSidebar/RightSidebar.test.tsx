@@ -369,9 +369,7 @@ describe("RightSidebar", () => {
     expect(stopWork).not.toHaveBeenCalled();
     setItems([provider]);
     expect(background.textContent).toContain("Completed");
-    expect(buttons()).toEqual([stop]);
-    expect(stop.disabled).toBe(true);
-    stop.click();
+    expect(buttons()).toHaveLength(0);
     expect(onOpenHeartbeat).toHaveBeenCalledTimes(1);
     expect(stopWork).not.toHaveBeenCalled();
   });
@@ -1389,7 +1387,7 @@ describe("RightSidebar", () => {
     expect(section("Subagent tree")!.textContent).toContain("Completed");
   });
 
-  it("holds first-subagent section visibility, keeps removed Same worktree siblings disabled with focus intact, and disables Stop on ended popover work", async () => {
+  it("holds first-subagent section visibility, keeps removed Same worktree siblings disabled with focus intact, and hides Stop on ended background tasks", async () => {
     const makeNode = (
       id: string,
       title: string,
@@ -1515,12 +1513,8 @@ describe("RightSidebar", () => {
     expect(isDisabled(alphaBtn)).toBe(true);
     expect(alphaBtn.getAttribute("data-thread-id")).toBeNull();
 
-    const bgStop = section("Background")!.querySelector<HTMLButtonElement>(
-      'button[aria-label="Stop Build"]',
-    )!;
-    expect(isDisabled(bgStop)).toBe(true);
-    bgStop.click();
-    bgStop.click();
+    expect(section("Background")!.querySelector('button[aria-label="Stop Build"]')).toBeNull();
+    expect(section("Background")!.textContent).toContain("pnpm build");
     expect(stopWork).not.toHaveBeenCalled();
 
     const prRow = section("Background")!.querySelector<HTMLElement>(

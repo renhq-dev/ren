@@ -230,10 +230,8 @@ describe("WaitingMenu stability", () => {
     ).toBe(true);
     expect(must(prRowEls[1], "pr slot 2").textContent).toContain("Checks failed");
 
-    const settledBgStop = menu().querySelector<HTMLButtonElement>('button[data-arm*="bg1"]')!;
-    expect(settledBgStop.disabled).toBe(true);
-    settledBgStop.click();
-    settledBgStop.click();
+    expect(menu().querySelector('button[data-arm*="bg1"]')).toBeNull();
+    expect(menu().textContent).toContain("Build bundle");
     expect(stopWork).not.toHaveBeenCalled();
 
     const settledCmd = menu().querySelector<HTMLElement>("[data-waiting-command]")!;
@@ -441,12 +439,13 @@ describe("WaitingMenu stability", () => {
 
     setBgItems([task2]);
     setTargets({ threadIds: [], harnessSubagentIds: [], bgItemIds: ["bg2"], commands: [] });
-    expect(stop1.disabled).toBe(true);
+    expect(stop1.isConnected).toBe(false);
     expect(document.activeElement).toBe(stop2);
 
     setBgItems([]);
     setTargets({ threadIds: [], harnessSubagentIds: [], bgItemIds: [], commands: [] });
-    expect(stop2.disabled).toBe(true);
+    expect(stop2.isConnected).toBe(false);
+    expect(menu()!.querySelector("button")).toBeNull();
     expect(menu()!.contains(document.activeElement)).toBe(true);
 
     document.activeElement!.dispatchEvent(

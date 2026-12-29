@@ -1,12 +1,15 @@
 .menu {
   position: fixed;
   z-index: var(--z-menu);
-  width: 280px;
-  max-width: calc(100vw - 16px);
+  width: min(360px, calc(100vw - 16px));
 }
 
 .list {
   --right-sidebar-row-radius: var(--radius-lg);
+}
+
+.list [data-subagent-meta] {
+  max-width: 55%;
 }
 
 .list [data-waiting-age] {

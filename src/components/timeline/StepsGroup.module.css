@@ -248,7 +248,7 @@
   row-gap: var(--space-1);
 }
 
-.target:has(+ .agentTags) {
+.target:has(+ .agentTags, + .agentModel) {
   flex: 1 0 3em;
   max-width: max-content;
 }
@@ -263,6 +263,7 @@
 }
 
 .agentModel {
+  flex-shrink: 1;
   max-width: 15em;
 }
 

@@ -234,7 +234,7 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
           {props.subagent.title}
         </span>
       </span>
-      <span class={rows.rowMeta}>
+      <span class={rows.rowMeta} data-subagent-meta="">
         <Show when={metaLabel()}>
           {(label) => (
             <span class={rows.rowMetaText} data-tooltip={label()} data-tooltip-overflow="true">
@@ -372,6 +372,22 @@ function BackgroundRow(props: BackgroundRowProps) {
     return raw;
   };
   const commandInDetail = () => Boolean(commandTooltip() && detail());
+  const age = () => (
+    <Show
+      when={!ended()}
+      fallback={<span class={styles.bgAge}>{t("rightSidebar.subagents.completed")}</span>}
+    >
+      <span
+        class={styles.bgAge}
+        data-tooltip={!heartbeat() && timestamp() ? timeLabel() : undefined}
+        data-tooltip-detail={heartbeat() ? undefined : timestamp()}
+      >
+        <Show when={nextRunAt()} fallback={formatBgWorkAge(it().startedAt, props.nowMs())}>
+          {(next) => formatHeartbeatCountdown(next(), props.nowMs())}
+        </Show>
+      </span>
+    </Show>
+  );
   return (
     <div
       class={`${styles.bgCard} ${clickable() ? styles.bgPrCard : ""}`}
@@ -413,6 +429,7 @@ function BackgroundRow(props: BackgroundRowProps) {
         >
           {label()}
         </span>
+        <Show when={!detail()}>{age()}</Show>
         <Show when={clickable() && !confirming()}>
           <ChevronRight
             size={13}
@@ -421,47 +438,33 @@ function BackgroundRow(props: BackgroundRowProps) {
             aria-hidden="true"
           />
         </Show>
-        <Show when={it().canStop}>
+        <Show when={it().canStop && !ended()}>
           <StopButton
             confirmLabel={heartbeat() ? t("thread.heartbeat.confirmStop") : undefined}
             class={`${styles.bgStop} ${clickable() ? styles.bgPrStop : ""} ${confirming() ? styles.bgStopArmed : ""}`}
             role={props.role}
             data-arm={stopConfirmKey(it())}
-            disabled={ended()}
             armed={armed()}
             stopping={stopping()}
             aria-label={stopLabel()}
-            data-tooltip={confirming() || ended() ? undefined : t("rightSidebar.activity.stop")}
-            onClick={() => {
-              if (!ended()) confirm().press(stopConfirmKey(it()));
-            }}
+            data-tooltip={confirming() ? undefined : t("rightSidebar.activity.stop")}
+            onClick={() => confirm().press(stopConfirmKey(it()))}
             onBlur={() => confirm().blur()}
           />
         </Show>
       </div>
-      <div class={styles.bgMeta}>
-        <span
-          class={styles.bgDetail}
-          data-tooltip={commandInDetail() ? commandTooltip() : undefined}
-          data-tooltip-overflow={commandInDetail() ? "true" : undefined}
-        >
-          {detail()}
-        </span>
-        <Show
-          when={!ended()}
-          fallback={<span class={styles.bgAge}>{t("rightSidebar.subagents.completed")}</span>}
-        >
+      <Show when={detail()}>
+        <div class={styles.bgMeta}>
           <span
-            class={styles.bgAge}
-            data-tooltip={!heartbeat() && timestamp() ? timeLabel() : undefined}
-            data-tooltip-detail={heartbeat() ? undefined : timestamp()}
+            class={styles.bgDetail}
+            data-tooltip={commandInDetail() ? commandTooltip() : undefined}
+            data-tooltip-overflow={commandInDetail() ? "true" : undefined}
           >
-            <Show when={nextRunAt()} fallback={formatBgWorkAge(it().startedAt, props.nowMs())}>
-              {(next) => formatHeartbeatCountdown(next(), props.nowMs())}
-            </Show>
+            {detail()}
           </span>
-        </Show>
-      </div>
+          {age()}
+        </div>
+      </Show>
     </div>
   );
 }

@@ -454,7 +454,15 @@ function StepRow(props: StepRowProps) {
                   mirror={copy}
                 />
               </Show>
-              <Show when={agentModel()} fallback={<AccountTag label={stepTag()} />}>
+              <Show
+                when={agentModel()}
+                fallback={
+                  <AccountTag
+                    label={stepTag()}
+                    class={description().tag ? undefined : styles.agentModel}
+                  />
+                }
+              >
                 {(model) => (
                   <span class={styles.agentTags} translate="no">
                     <AccountTag label={model()} tone="accent" class={styles.agentModel} />
