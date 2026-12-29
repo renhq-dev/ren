@@ -208,7 +208,8 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
   const locations = createMemo(() => {
     const worktrees = canUseWorktree(projects(), draft().cwd);
     return LOCATIONS.map((location) => ({
-      ...location,
+      id: location.id,
+      label: location.id === "local" && !worktrees ? t("locations.kind.directory") : location.label,
       disabled: location.id === "worktree" && !worktrees,
     }));
   });

@@ -454,8 +454,8 @@ describe("HostsSettings contract", () => {
     const fact = (label: string) =>
       [...container.querySelectorAll("dt")].find((el) => el.textContent === label)
         ?.nextElementSibling?.textContent;
-    expect(fact("Physical link")).toBe("Online");
-    expect(fact("Routed session")).toBe("Connected");
+    expect(fact("Host connection")).toBe("Online");
+    expect(fact("Client connection")).toBe("Connected");
     expect(fact("Threads")).toBe("Ready");
     expect(fact("Locations")).toBe("Not ready");
     ready(true);
@@ -508,7 +508,7 @@ describe("HostsSettings contract", () => {
     expect(rpc).toHaveBeenCalledTimes(2);
     expect(card()).not.toContain("sidebars managed");
     await vi.advanceTimersByTimeAsync(5000);
-    expect(card()).toMatch(/controller offline/i);
+    expect(card()).toMatch(/managing host is offline/i);
     hosts.click("[data-diagnostics]");
     await vi.advanceTimersByTimeAsync(100);
     const report = container.querySelector("pre")!.textContent;
@@ -616,7 +616,7 @@ describe("HostsSettings contract", () => {
     expect(container.querySelector('[aria-label="Check for updates"]')).toBeNull();
     expect(container.querySelector("[data-update-callout]")).toBeNull();
     expect(container.querySelector('[data-self-host] [role="status"]')).toBeNull();
-    expect(button("Change")).toBeUndefined();
+    expect(button("Change host")).toBeUndefined();
     desktop.close();
 
     mountHosts([], {
@@ -624,7 +624,7 @@ describe("HostsSettings contract", () => {
     });
     expect(container.querySelector('[aria-label="Check for updates"]')).toBeNull();
     expect(container.querySelector("[data-update-callout]")).toBeNull();
-    expect(button("Change")).toBeDefined();
+    expect(button("Change host")).toBeDefined();
   });
 
   it("keeps the primary card available while disconnected or before remote hosts load", () => {
@@ -634,7 +634,7 @@ describe("HostsSettings contract", () => {
       shell: { platform: "ios", home: "ren://home" },
     });
     expect(container.querySelector("[data-self-host]")?.textContent).toContain("Not connected");
-    expect(button("Change")).toBeDefined();
+    expect(button("Change host")).toBeDefined();
     expect(container.textContent).toContain("Reconnect to the primary host to manage remote hosts");
   });
 
@@ -691,7 +691,9 @@ describe("HostsSettings contract", () => {
     const m1 = mountHosts([], { primary: primary1.client });
     await settle();
     const restartBtn1 = container.querySelector<HTMLButtonElement>('[data-arm="restart:primary"]')!;
-    expect(restartBtn1.dataset.tooltip).toBe("Restarts ren and its background service");
+    expect(restartBtn1.dataset.tooltip).toBe(
+      "Restarts ren server and its background service. Stops active turns; terminals keep running.",
+    );
     await confirmRestart();
     expect(okFetch).toHaveBeenCalledWith(
       "/api/restart",
@@ -738,7 +740,9 @@ describe("HostsSettings contract", () => {
     mountHosts([], { primary: primary4.client });
     await settle();
     const restartBtn4 = container.querySelector<HTMLButtonElement>('[data-arm="restart:primary"]')!;
-    expect(restartBtn4.dataset.tooltip).toBe("Restarts ren");
+    expect(restartBtn4.dataset.tooltip).toBe(
+      "Restarts ren server. Stops active turns; terminals keep running.",
+    );
     await confirmRestart();
     expect(termFetch.mock.calls.some(([url]) => url === "/api/restart")).toBe(false);
     expect(primary4.admin.restartServer).toHaveBeenCalledOnce();

@@ -104,5 +104,28 @@ describe("shellBridge structured setup errors", () => {
       ),
     ).toBe(false);
     expect(isTransientSetupError(new Error("mac.local isn't running ren."))).toBe(false);
+
+    const notInstalled = decodeSetupError({
+      code: "local_server_not_installed",
+      message: "fallback",
+      params: {
+        port: "5173",
+        installCommand: "npm install -g renhq",
+        serviceCommand: "ren service install",
+      },
+    });
+    expect(notInstalled.message).toContain("npm install -g renhq");
+
+    const kickstartFailed = decodeSetupError({
+      code: "local_server_kickstart_failed",
+      message: "fallback",
+      params: {
+        port: "5173",
+        installCommand: "npm install -g renhq",
+        serviceCommand: "ren service install",
+      },
+    });
+    expect(kickstartFailed.message).toContain("ren restart");
+    expect(kickstartFailed.message).not.toContain("npm install");
   });
 });

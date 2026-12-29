@@ -525,7 +525,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
           aria-labelledby={tabId("active")}
           hidden={tab() !== "active"}
         >
-          <LazyBoundary title={t("errors.common.generic")} label={t("switcher.search.searching")}>
+          <LazyBoundary title={t("switcher.loadError")} label={t("switcher.search.searching")}>
             <SwitcherResults
               items={props.items}
               currentThreadId={props.currentThreadId}

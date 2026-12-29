@@ -26,7 +26,7 @@
   "settings.apiKey.antigravity.heading": "Gemini API key",
   "settings.apiKey.antigravity.step1": "Threads run on your Google AI subscription as usual.",
   "settings.apiKey.antigravity.step2": "When one runs out, Continue on API key picks up in the same thread, billed per token.",
-  "settings.apiKey.antigravity.step3": "Turn Use API key on or off here anytime. It applies to every Antigravity thread.",
+  "settings.apiKey.antigravity.step3": "Turn Use API key on or off here anytime. It applies to Antigravity threads on the primary host.",
   "settings.apiKey.antigravity.step4": "Claude models through Antigravity run only on the subscription.",
   "settings.apiKey.antigravity.subscriptionSubtitle": "Using your Google AI subscription",
   "settings.apiKey.billedPerToken": "Billed per token",
@@ -38,6 +38,7 @@
   "settings.apiKey.claude.subscriptionSubtitle": "Using your Claude subscription",
   "settings.apiKey.formHint": "Used only once you turn it on or continue a thread that ran out.",
   "settings.apiKey.howItWorks": "How the API key works",
+  "settings.apiKey.removeDisabledTooltip": "Switch back before removing the key",
   "settings.apiKey.removeFailed": {
     "message": "Couldn't remove the key. {error}",
     "description": "Error banner shown when removing a saved harness API key fails",
@@ -101,6 +102,16 @@
       }
     }
   },
+  "settings.dictation.confirmDeleteInUseAria": {
+    "message": "Confirm delete {model}. Turns off host dictation.",
+    "description": "Accessible label for confirming deletion of an in-use local speech model when host dictation is enabled",
+    "placeholders": {
+      "model": {
+        "type": "string",
+        "description": "Speech model display name"
+      }
+    }
+  },
   "settings.dictation.confirmDeleteModelAria": {
     "message": "Confirm delete {model}",
     "description": "Accessible label for confirming deletion of a local speech model",
@@ -111,6 +122,7 @@
       }
     }
   },
+  "settings.dictation.deleteInUseWarning": "Turns off host dictation and deletes this model",
   "settings.dictation.deleteModelAria": {
     "message": "Delete {model}",
     "description": "Accessible label for deleting a local speech model",
@@ -164,7 +176,17 @@
       }
     }
   },
-  "settings.dictation.gemini.outOfCredit": "This key is out of credit, so dictation falls back to the primary host",
+  "settings.dictation.gemini.outOfCredit": {
+    "message": "This key is out of credit, so dictation uses {hostEngine}",
+    "description": "Status warning when the Gemini dictation API key is out of credit while host fallback is on",
+    "placeholders": {
+      "hostEngine": {
+        "type": "string",
+        "description": "Localized label for host dictation engine"
+      }
+    }
+  },
+  "settings.dictation.gemini.outOfCreditDisabled": "This key is out of credit, and host dictation is off, so dictation won't work",
   "settings.dictation.gemini.pasteKeyPlaceholder": "Paste an API key",
   "settings.dictation.gemini.replaceKeyPlaceholder": "Type a new key to replace it",
   "settings.dictation.gemini.test": "Test",
@@ -362,6 +384,8 @@
       }
     }
   },
+  "settings.harnesses.accounts.editDefault": "Edit default account",
+  "settings.harnesses.accounts.editVariables": "Edit environment variables",
   "settings.harnesses.accounts.heading": "Accounts",
   "settings.harnesses.accounts.invalidKey": "Start keys with a letter or underscore and use only letters, numbers, and underscores.",
   "settings.harnesses.accounts.invalidUrl": "Enter an HTTP or HTTPS URL.",
@@ -396,7 +420,10 @@
     }
   },
   "settings.harnesses.accounts.removeTooltip": "Remove account",
-  "settings.harnesses.accounts.reserved": "Use Config directory to set the account path.",
+  "settings.harnesses.accounts.removeWarningCustom": "Threads on this account keep their history but can't start new turns. Its config directory stays on disk.",
+  "settings.harnesses.accounts.removeWarningManaged": "Deletes its managed sign-in. Threads on this account keep their history but can't start new turns.",
+  "settings.harnesses.accounts.reserved": "Use Config directory above to set the account path.",
+  "settings.harnesses.accounts.reservedEdit": "CLAUDE_CONFIG_DIR and CODEX_HOME are managed by ren and can't be set here.",
   "settings.harnesses.accounts.settingUp": "Setting up…",
   "settings.harnesses.accounts.share": "Share instructions and skills",
   "settings.harnesses.accounts.shared": "Managed, sharing instructions and skills",
@@ -429,7 +456,7 @@
   },
   "settings.harnesses.addEllipsis": "Add harness…",
   "settings.harnesses.addTitle": "Add harness",
-  "settings.harnesses.allInstalled": "All available harnesses are installed",
+  "settings.harnesses.allInstalled": "No other harnesses to add",
   "settings.harnesses.copiedDiagnostic": "Copied diagnostic",
   "settings.harnesses.copyDiagnostic": "Copy diagnostic",
   "settings.harnesses.copyDiagnosticFailed": "Couldn't copy the diagnostic. Try again.",
@@ -607,7 +634,7 @@
   "settings.hosts.actions.restart": "Restart",
   "settings.hosts.addFailed": "Couldn't add the host.",
   "settings.hosts.addHost": "Add host",
-  "settings.hosts.changeHost": "Change",
+  "settings.hosts.changeHost": "Change host",
   "settings.hosts.changeHostAria": "Change host",
   "settings.hosts.connected": "Connected",
   "settings.hosts.diagnostics.copied": "Copied diagnostics",
@@ -635,9 +662,9 @@
       }
     }
   },
-  "settings.hosts.fact.listen": "Listen",
+  "settings.hosts.fact.listen": "Listening on",
   "settings.hosts.fact.locations": "Locations",
-  "settings.hosts.fact.route": "Routed session",
+  "settings.hosts.fact.route": "Client connection",
   "settings.hosts.fact.threads": "Threads",
   "settings.hosts.fact.version": "Version",
   "settings.hosts.fields.connection": "Connection",
@@ -724,6 +751,7 @@
   "settings.hosts.remoteEmpty": "No remote hosts yet",
   "settings.hosts.remoteOffline": "Reconnect to the primary host to manage remote hosts",
   "settings.hosts.removeFailed": "Couldn't remove the host.",
+  "settings.hosts.removeWarning": "Disconnects it from the primary host. Threads and projects on that host stay intact.",
   "settings.hosts.rename": "Rename host",
   "settings.hosts.renameHint": {
     "rich": true,
@@ -740,12 +768,12 @@
     }
   },
   "settings.hosts.renamePrimary": "Rename primary host",
-  "settings.hosts.restartServiceTooltip": "Restarts ren and its background service",
-  "settings.hosts.restartTooltip": "Restarts ren",
+  "settings.hosts.restartServiceTooltip": "Restarts ren server and its background service. Stops active turns; terminals keep running.",
+  "settings.hosts.restartTooltip": "Restarts ren server. Stops active turns; terminals keep running.",
   "settings.hosts.section.remote": "Remote hosts",
-  "settings.hosts.sidebar.active": "The primary host manages these folders.",
-  "settings.hosts.sidebar.inbound": "Sidebar managed remotely",
-  "settings.hosts.sidebar.inboundOffline": "Sidebar controller offline",
+  "settings.hosts.sidebar.active": "Primary host manages sidebar folders for remote threads",
+  "settings.hosts.sidebar.inbound": "Managed by a remote host",
+  "settings.hosts.sidebar.inboundOffline": "Managing host is offline",
   "settings.hosts.sidebar.managed": {
     "message": "Remote sidebars managed: {count}",
     "description": "Number of remote sidebars managed by the primary host",
@@ -756,10 +784,10 @@
       }
     }
   },
-  "settings.hosts.sidebar.off": "The primary host leaves these folders unchanged.",
+  "settings.hosts.sidebar.off": "Remote host keeps its own sidebar folders",
   "settings.hosts.sidebar.title": "Manage sidebar folders",
   "settings.hosts.sidebar.useLocal": "Use local sidebar",
-  "settings.hosts.sidebar.waiting": "Waiting for the remote host to accept control.",
+  "settings.hosts.sidebar.waiting": "Waiting for the remote host to connect and accept control",
   "settings.hosts.updateFailed": "Couldn't update the host.",
   "settings.hosts.updateNamedFailed": {
     "message": "Couldn't update “{host}”. {error}",
@@ -777,7 +805,7 @@
   },
   "settings.instructions.add.emptyDetail": "Every available harness and model already has instructions.",
   "settings.instructions.add.emptyTitle": "Everything added",
-  "settings.instructions.add.harnessesNote": "For how a tool works, like when it starts subagents.",
+  "settings.instructions.add.harnessesNote": "For how a harness works, like when it starts subagents.",
   "settings.instructions.add.modelsNote": "For how a model behaves, like writing too much, in any harness.",
   "settings.instructions.addEllipsis": "Add harness or model…",
   "settings.instructions.addTitle": "Add harness or model",
@@ -803,7 +831,7 @@
       }
     }
   },
-  "settings.instructions.lead": "What your threads should always know. They read this when they start and follow it throughout.",
+  "settings.instructions.lead": "What threads on the primary host should always know. They read this when they start or reload.",
   "settings.instructions.loadEveryThreadFailed": {
     "message": "Couldn't load the instructions for every thread. {error}",
     "description": "Error banner when reading the host's global instructions fails",
@@ -828,7 +856,7 @@
   "settings.instructions.notConnected": "Not connected to the primary host.",
   "settings.instructions.notSet": "Not set",
   "settings.instructions.note.harness": {
-    "message": "Added after your Every thread instructions, only in {label} threads. Applies when they start or reload.",
+    "message": "Added after Every thread instructions, only in {label} threads on the primary host. Applies when they start or reload.",
     "description": "Helper text below the harness-scoped instructions editor",
     "placeholders": {
       "label": {
@@ -838,7 +866,7 @@
     }
   },
   "settings.instructions.note.model": {
-    "message": "Added after your Every thread instructions, only in threads running {label}. Applies when they start or reload.",
+    "message": "Added after Every thread instructions, only in threads running {label} on the primary host. Applies when they start or reload.",
     "description": "Helper text below the model- or family-scoped instructions editor",
     "placeholders": {
       "label": {
@@ -933,10 +961,10 @@
   "settings.nav.shortcuts": "Keyboard shortcuts",
   "settings.nav.shortcutsShort": "Shortcuts",
   "settings.nav.skills": "Skills",
-  "settings.profiles.editor.instructionsHint": "New threads only",
+  "settings.profiles.editor.instructionsHint": "Copied when starting a thread, subagent, or schedule. Later edits don't change existing threads.",
   "settings.profiles.editor.instructionsPlaceholder": "For example: Review only. Don't edit files, and list the most serious problems first.",
   "settings.profiles.editor.namePlaceholder": "e.g. Opus Extra",
-  "settings.profiles.editor.notesHint": "Shown in picker and to orchestrating threads",
+  "settings.profiles.editor.notesHint": "Shown in the profile picker and to threads spawning subagents",
   "settings.profiles.editor.notesLabel": "Notes",
   "settings.profiles.editor.notesPlaceholder": "When to use this profile…",
   "settings.profiles.editor.optionsLoadFailed": {
@@ -972,18 +1000,17 @@
   "settings.projects.default.removedProfile": "Removed profile",
   "settings.projects.defaultProject": "Default project",
   "settings.projects.editor.defaultBaseBranch": "Default base branch",
-  "settings.projects.editor.defaultProfile": "Default profile",
   "settings.projects.editor.defaultLocation": "Default location",
+  "settings.projects.editor.defaultProfile": "Default profile",
   "settings.projects.editor.displayName": "Display name",
   "settings.projects.editor.repoDefault": "Repository default",
   "settings.projects.editor.selectDefaultProfile": "Select default profile",
-  "settings.projects.editor.setupHintLines": "One command per line, saved to ren.json.",
+  "settings.projects.editor.setupHintLines": "Runs when creating a new worktree. One command per line, saved to ren.json.",
   "settings.projects.editor.setupHintMultiline": "Some steps span several lines, so edit them in ren.json.",
-  "settings.projects.editor.setupHintString": "Saved to ren.json as one script.",
+  "settings.projects.editor.setupHintString": "Runs when creating a new worktree. Saved to ren.json as one script.",
   "settings.projects.editor.worktreeSetup": "Worktree setup command",
   "settings.projects.emptyDetail": "Add a local path, clone from GitHub, or start a new directory.",
   "settings.projects.emptyTitle": "No projects yet",
-  "settings.projects.lead": "Manage registered repositories and directories.",
   "settings.projects.mainCheckoutUpdate.subtitle": "Fast-forwards clean, idle main checkouts after fetch",
   "settings.projects.mainCheckoutUpdate.title": "Keep main checkout up to date",
   "settings.projects.removeFailed": {
@@ -1058,7 +1085,7 @@
   "settings.remoteAccess.aside.enableHttpsTitle": "Turn on HTTPS certificates",
   "settings.remoteAccess.aside.freePortTitle": "Free the port",
   "settings.remoteAccess.aside.httpsEnabled": "HTTPS certificates are on",
-  "settings.remoteAccess.aside.makePrivateStep1": "Turn off remote access here, or run the command on the primary host.",
+  "settings.remoteAccess.aside.makePrivateStep1": "Turn off remote access here, or run the command below in Terminal.",
   "settings.remoteAccess.aside.makePrivateStep2": "If ren is still public after that, turn off Tailscale Funnel on the primary host too.",
   "settings.remoteAccess.aside.makePrivateTitle": "Make ren private again",
   "settings.remoteAccess.aside.portFree": {
@@ -1103,7 +1130,7 @@
     }
   },
   "settings.remoteAccess.copyAddress": "Copy address",
-  "settings.remoteAccess.deviceGuideNote": "In the ren app, enter the address above instead.",
+  "settings.remoteAccess.deviceGuideNote": "In the ren app, enter this address instead.",
   "settings.remoteAccess.deviceGuideTitle": "iPhone and iPad",
   "settings.remoteAccess.deviceStep1": "Install Tailscale on the device and sign in to the same Tailscale network.",
   "settings.remoteAccess.deviceStep2": "Scan the code with the Camera app to open ren in Safari.",
@@ -1122,7 +1149,7 @@
     }
   },
   "settings.remoteAccess.readyPoint1Detail": "Only devices signed in to your Tailscale network can connect.",
-  "settings.remoteAccess.readyPoint1Title": "Private to your tailnet",
+  "settings.remoteAccess.readyPoint1Title": "Private to your Tailscale network",
   "settings.remoteAccess.readyPoint2Detail": "Tailscale issues and renews the certificate.",
   "settings.remoteAccess.readyPoint2Title": "Automatic HTTPS",
   "settings.remoteAccess.service.commandLabel": "Command to install it",
@@ -1158,7 +1185,7 @@
     }
   },
   "settings.remoteAccess.status.conflictPublicDetail": {
-    "message": "Tailscale Funnel opens ren's port to the internet through port {port}. Stop it, then check again.",
+    "message": "Tailscale Funnel opens ren's port to the internet through port {port}. Turn off Tailscale Funnel, then check again.",
     "description": "Conflict detail when Tailscale Funnel publicly exposes ren's port",
     "placeholders": {
       "port": {
@@ -1169,7 +1196,7 @@
   },
   "settings.remoteAccess.status.conflictPublicTitle": "ren may be public",
   "settings.remoteAccess.status.conflictTailnetDetail": {
-    "message": "Its settings for port {port} point there, and ren can't change them. Remove them, then check again.",
+    "message": "Tailscale's rule for port {port} already points to ren, and ren can't change it. Remove that rule, then check again.",
     "description": "Conflict detail when an existing tailnet Serve entry points at ren's port",
     "placeholders": {
       "port": {
@@ -1178,7 +1205,7 @@
       }
     }
   },
-  "settings.remoteAccess.status.conflictTailnetTitle": "Tailscale already uses ren's port",
+  "settings.remoteAccess.status.conflictTailnetTitle": "Tailscale already serves ren",
   "settings.remoteAccess.status.disconnectedDetail": "Open Tailscale on the primary host and connect, then check again.",
   "settings.remoteAccess.status.disconnectedTitle": "Tailscale isn't connected",
   "settings.remoteAccess.status.missingDetail": "ren uses Tailscale to reach the primary host from your other devices. Install it here first.",
@@ -1196,10 +1223,12 @@
   "settings.remoteAccess.tailscaleStep2Detail": "Tailscale gives ren a secure address and renews its certificate.",
   "settings.remoteAccess.tailscaleStep2Title": "Automatic HTTPS",
   "settings.remoteAccess.title": "Remote access",
-  "settings.remoteAccess.viewOnly.subtitle": "To change remote access, open this page on the host that runs ren.",
+  "settings.remoteAccess.viewOnly.subtitle": "To change remote access, open ren on the primary host.",
   "settings.remoteAccess.viewOnly.title": "Connected from another device",
   "settings.schedules.alreadyBusy": "Already busy",
   "settings.schedules.alreadySaving": "Already saving",
+  "settings.schedules.deleteWarning": "Deletes this schedule and its run history. Threads it created stay intact.",
+  "settings.schedules.deleteWarningRunning": "Deletes this schedule and its run history. The current run and past threads stay intact.",
   "settings.schedules.detail.archiveThread": "Archive thread",
   "settings.schedules.detail.ends": "Ends",
   "settings.schedules.detail.keepThread": "Keep thread",
@@ -1250,7 +1279,7 @@
   "settings.schedules.notFound": "Schedule not found",
   "settings.schedules.readSavedFailed": "Couldn't read the saved schedule.",
   "settings.skills.confirmDeleteAria": {
-    "message": "Confirm delete, {name}. Deletes your edits.",
+    "message": "Delete edits and turn off {name}",
     "description": "Accessible label for confirming deletion of a customized built-in skill",
     "placeholders": {
       "name": {
@@ -1259,6 +1288,7 @@
       }
     }
   },
+  "settings.skills.confirmDeleteEdits": "Delete edits",
   "settings.skills.confirmReplace": "Confirm replace",
   "settings.skills.confirmReplaceAria": {
     "message": "Confirm replace, {name}. Replaces your copy.",
@@ -1270,7 +1300,7 @@
       }
     }
   },
-  "settings.skills.deletesEdits": "Deletes your edits",
+  "settings.skills.deletesEdits": "Turns this skill off and deletes your edits",
   "settings.skills.enabledAria": {
     "message": "{name} enabled",
     "description": "Accessible label for toggling whether a built-in skill is enabled",
@@ -1469,7 +1499,7 @@
   },
   "settings.threadTitles.loading": "Loading thread titles",
   "settings.threadTitles.primaryModel": "Primary model",
-  "settings.threadTitles.resetDefault": "Reset default",
+  "settings.threadTitles.resetDefault": "Use default",
   "settings.threadTitles.styleInstructions": "Style instructions",
   "settings.threadTitles.stylePlaceholder": "Default style: a short lowercase topic of 1 or 2 words",
   "settings.threadTitles.summaryCustom": {

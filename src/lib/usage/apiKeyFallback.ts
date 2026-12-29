@@ -95,7 +95,7 @@ export const HARNESS_KEY_SPECS: Record<ApiKeyHarness, HarnessKeySpec> = {
   claude: {
     harness: "claude",
     harnessId: CLAUDE_HARNESS_ID,
-    name: "Claude",
+    name: "Claude Code",
     ineligibleMessageKey: "usage.apiKey.ineligible.claude",
     spendUrl: CLAUDE_SPEND_URL,
   },

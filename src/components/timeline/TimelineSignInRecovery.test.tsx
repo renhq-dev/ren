@@ -89,7 +89,7 @@ describe("TimelineRow sign-in recovery", () => {
     expect(card.querySelector("[data-account-tag]")?.textContent).toBe("Alternate");
     expect(card.textContent).toContain("authentication_failed: Authentication failed");
 
-    button("Open harnesses")!.click();
+    button("Harness settings")!.click();
     expect(onOpenHarnesses).toHaveBeenCalledWith("claude", expect.any(HTMLElement));
     button("Sign in")!.click();
     expect(onSignInHarness).toHaveBeenCalledWith("claude-alt", expect.any(HTMLElement));
@@ -103,7 +103,7 @@ describe("TimelineRow sign-in recovery", () => {
     });
 
     expect(button("Sign in")).toBeNull();
-    button("Open harnesses")!.click();
+    button("Harness settings")!.click();
     expect(onOpenHarnesses).toHaveBeenCalledWith("claude", expect.any(HTMLElement));
   });
 
@@ -150,7 +150,7 @@ describe("TimelineRow sign-in recovery", () => {
     expect(card).not.toBeNull();
     expect(card.textContent).toContain("Claude Code API key rejected");
     expect(button("Sign in")).toBeNull();
-    button("Open harnesses")!.click();
+    button("Harness settings")!.click();
     expect(onOpenHarnesses).toHaveBeenCalledWith("claude", expect.any(HTMLElement));
   });
 
@@ -191,7 +191,7 @@ describe("TimelineRow sign-in recovery", () => {
     });
     expect(host.textContent).toContain("Claude Code needs sign-in");
     expect(host.querySelector("[data-account-tag]")?.textContent).toBe("Alternate");
-    button("Open harnesses")!.click();
+    button("Harness settings")!.click();
     expect(onOpenHarnesses).toHaveBeenCalledWith("claude", expect.any(HTMLElement));
   });
 });

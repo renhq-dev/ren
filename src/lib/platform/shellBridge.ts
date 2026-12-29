@@ -133,9 +133,7 @@ export function decodeSetupError(err: unknown): SetupCommandError | Error {
         { code, transient, params },
       );
     }
-    case "local_server_not_installed":
-    case "local_server_kickstart_failed":
-    case "local_server_timeout": {
+    case "local_server_not_installed": {
       const port = params?.port;
       const installCommand = params?.installCommand;
       const serviceCommand = params?.serviceCommand;
@@ -145,6 +143,18 @@ export function decodeSetupError(err: unknown): SetupCommandError | Error {
               address: `localhost:${port}`,
               installCommand,
               serviceCommand,
+            })
+          : message,
+        { code, transient, params },
+      );
+    }
+    case "local_server_kickstart_failed":
+    case "local_server_timeout": {
+      const port = params?.port;
+      return new SetupCommandError(
+        port
+          ? pt("platform.localServer.startFailed", {
+              address: `localhost:${port}`,
             })
           : message,
         { code, transient, params },

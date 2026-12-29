@@ -53,7 +53,7 @@
     }
   },
   "format.git.note.tooLarge": "Diff too large to display",
-  "format.git.note.whitespaceHidden": "No line changes with whitespace hidden",
+  "format.git.note.whitespaceHidden": "No line changes with whitespace changes hidden",
   "format.git.view.changedSince": {
     "message": "Everything changed since {base}",
     "description": "Tooltip describing the branch diff view against a base ref",

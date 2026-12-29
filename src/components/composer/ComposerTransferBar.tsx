@@ -51,8 +51,16 @@ export function ComposerTransferBar(props: ComposerTransferBarProps) {
           icon
           class={styles.cancel}
           onClick={props.onCancel}
-          aria-label={t("composer.transfer.cancelSwitch")}
-          data-tooltip={t("composer.transfer.cancelSwitch")}
+          aria-label={
+            props.view.sameHarness
+              ? t("composer.transfer.cancelSettings")
+              : t("composer.transfer.cancelSwitch")
+          }
+          data-tooltip={
+            props.view.sameHarness
+              ? t("composer.transfer.cancelSettings")
+              : t("composer.transfer.cancelSwitch")
+          }
         >
           <X size={13} strokeWidth={1.85} />
         </Button>

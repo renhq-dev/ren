@@ -361,7 +361,7 @@ describe("Composer", () => {
       catalog: [entry("claude", "Claude"), entry("codex", "Codex")],
     });
     pick("Codex", "Codex M");
-    expect(strip()).toBe("Queued switch to Codex");
+    expect(strip()).toBe("Queues switch to Codex on next message");
   });
 
   it("holds back edits, sends, and pickers while another thread loads, keeps focus, and closes open menus", async () => {
@@ -1446,12 +1446,12 @@ describe("Composer", () => {
     await vi.waitFor(() =>
       expect(
         [...container.querySelectorAll<HTMLButtonElement>("button")].find(
-          (b) => b.textContent?.trim() === "Restore",
+          (b) => b.textContent?.trim() === "Restore to draft",
         ),
       ).toBeTruthy(),
     );
     const restoreBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
-      (b) => b.textContent?.trim() === "Restore",
+      (b) => b.textContent?.trim() === "Restore to draft",
     )!;
     restoreBtn.focus();
     restoreBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
@@ -1577,7 +1577,7 @@ describe("Composer", () => {
       await vi.waitFor(() =>
         expect(
           [...container.querySelectorAll<HTMLButtonElement>("button")].some(
-            (b) => b.textContent?.trim() === "Restore",
+            (b) => b.textContent?.trim() === "Restore to draft",
           ),
         ).toBe(true),
       );
@@ -1590,7 +1590,7 @@ describe("Composer", () => {
       );
       expect(
         [...container.querySelectorAll<HTMLButtonElement>("button")].some(
-          (b) => b.textContent?.trim() === "Restore",
+          (b) => b.textContent?.trim() === "Restore to draft",
         ),
       ).toBe(false);
 
@@ -1600,7 +1600,7 @@ describe("Composer", () => {
         expect(container.textContent).toContain("Couldn't send the previous message."),
       );
       const restoreBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
-        (b) => b.textContent?.trim() === "Restore",
+        (b) => b.textContent?.trim() === "Restore to draft",
       )!;
       expect(restoreBtn).toBeTruthy();
       restoreBtn.click();

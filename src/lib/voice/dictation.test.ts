@@ -581,7 +581,7 @@ describe("createDictation", () => {
     );
     const english = dictation.notice();
     expect(english).toBe(
-      "Microphone access is blocked. Allow it for this site in your browser settings, then try again.",
+      "Microphone access is blocked. Allow microphone access in your browser or system settings, then try again.",
     );
     expect(onError).toHaveBeenCalledExactlyOnceWith(english);
 

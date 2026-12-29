@@ -590,7 +590,9 @@ export function ThreadActions(props: ThreadActionsProps) {
                     <span class={rows.rowLabel}>
                       {confirmArchive()
                         ? t("thread.actions.confirmArchiveRunning")
-                        : t("thread.actions.archive")}
+                        : liveIsFailedPending()
+                          ? t("thread.actions.discardDraft")
+                          : t("thread.actions.archive")}
                     </span>
                   </span>
                   <Show when={menuSnapshot().showArchiveShortcut && !confirmArchive()}>

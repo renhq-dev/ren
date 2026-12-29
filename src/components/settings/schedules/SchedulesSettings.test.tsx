@@ -1,3 +1,4 @@
+import type { RenProject } from "@ren/client";
 import { createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sortSchedules, type Schedule } from "../../../lib/settings/schedules";
@@ -44,7 +45,10 @@ afterEach(() => {
   view = null;
 });
 
-function mountSchedules(initial: readonly Schedule[], opts: { hostId?: string | null } = {}) {
+function mountSchedules(
+  initial: readonly Schedule[],
+  opts: { hostId?: string | null; projects?: readonly RenProject[] } = {},
+) {
   const [schedules, setSchedules] = createSignal<readonly Schedule[] | null>(
     sortSchedules(initial),
   );
@@ -80,7 +84,7 @@ function mountSchedules(initial: readonly Schedule[], opts: { hostId?: string | 
       connState="connected"
       hostId={hostId()}
       readFile={null}
-      projects={[]}
+      projects={opts.projects ?? []}
       profiles={[]}
       harnessCatalog={[]}
       open={open()}
@@ -214,5 +218,30 @@ describe("SchedulesSettings stable ordering and error placement", () => {
     setLoadError("Couldn't reach host.");
     const alert = mounted.container.querySelector<HTMLElement>('[role="alert"]')!;
     expect(alert.textContent).toContain("Couldn't reach host.");
+  });
+
+  it("matches non-Git schedules by raw cwd even when display path is home-abbreviated", async () => {
+    const noteSchedule = makeSchedule("s-notes", {
+      title: "Daily notes",
+      cwd: "/Users/alice/notes",
+      path: "~/notes",
+      locationName: "notes",
+      usesWorktree: false,
+    });
+    const project = {
+      projectId: "proj-notes",
+      projectRootPath: "/Users/alice/notes",
+      projectDisplayName: "notes",
+      projectKind: "directory",
+    } as RenProject;
+    const { view: mounted } = mountSchedules([noteSchedule], { projects: [project] });
+
+    const row = mounted.container.querySelector<HTMLButtonElement>(
+      '[data-schedule-id="s-notes"] button, button[data-schedule-id="s-notes"]',
+    )!;
+    row.click();
+
+    await vi.waitFor(() => expect(mounted.container.textContent).toContain("Directory"));
+    expect(mounted.container.textContent).not.toContain("Main checkout");
   });
 });

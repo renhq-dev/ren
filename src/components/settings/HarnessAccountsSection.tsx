@@ -142,13 +142,20 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
   const signIn = createMemo(() => props.onSignInAccount);
   const edit = createMemo(() => props.onEdit);
   const homeDir = createMemo(() => props.store.homeDir());
-  const editButton = (id: () => string, label: () => string, disabled?: () => boolean) => (
+  const editButton = (
+    id: () => string,
+    label: () => string,
+    disabled?: () => boolean,
+    ariaLabel?: () => string,
+  ) => (
     <Button
       variant="ghost"
       size="sm"
       icon
       disabled={!props.connected || !props.store.accountsSynced() || disabled?.()}
-      aria-label={t("settings.harnesses.accounts.edit", { account: label() })}
+      aria-label={
+        ariaLabel ? ariaLabel() : t("settings.harnesses.accounts.edit", { account: label() })
+      }
       data-tooltip={
         accountSpec() ? t("settings.harnesses.accounts.advanced") : t("settings.actions.edit")
       }
@@ -172,7 +179,12 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
               <span class={list.body}>
                 <span class={list.title}>{t("settings.harnesses.accounts.variables")}</span>
               </span>
-              {editButton(harnessId, () => t("settings.harnesses.accounts.variables"))}
+              {editButton(
+                harnessId,
+                () => t("settings.harnesses.accounts.variables"),
+                undefined,
+                () => t("settings.harnesses.accounts.editVariables"),
+              )}
             </div>
           </div>
         </>
@@ -188,7 +200,12 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                 {defaultDisplayDir()}
               </span>
             </span>
-            {editButton(harnessId, () => t("settings.harnesses.accounts.default"))}
+            {editButton(
+              harnessId,
+              () => t("settings.harnesses.accounts.default"),
+              undefined,
+              () => t("settings.harnesses.accounts.editDefault"),
+            )}
           </div>
           <Keyed each={alternateAccounts()} by={(account) => account.id}>
             {(account) => {
@@ -301,6 +318,18 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                 const current = state();
                 return current?.kind === "signed_in" && current.highlight;
               };
+              const showsAccountError = createMemo(
+                () =>
+                  Boolean(accountError()) &&
+                  !accountRemoval.isArmed(account().id) &&
+                  state()?.kind !== "setting_up" &&
+                  state()?.kind !== "checking_sign_in" &&
+                  !(
+                    state()?.kind === "not_signed_in" &&
+                    (state() as Extract<AccountVerificationState, { kind: "not_signed_in" }>)
+                      .afterSignIn
+                  ),
+              );
               return (
                 <div
                   class={`${list.row} ${styles.accountRow} ${rowToneClass()}`}
@@ -348,6 +377,17 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                         </Show>
                       }
                     >
+                      <Match when={accountRemoval.isArmed(account().id)}>
+                        <span
+                          class={`${list.subtitle} ${styles.accountStatusError}`}
+                          role="status"
+                          aria-live="polite"
+                        >
+                          {account().managed
+                            ? t("settings.harnesses.accounts.removeWarningManaged")
+                            : t("settings.harnesses.accounts.removeWarningCustom")}
+                        </span>
+                      </Match>
                       <Match when={state()?.kind === "setting_up"}>
                         <span
                           class={`${list.subtitle} ${styles.accountLive}`}
@@ -407,7 +447,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                         {...signInButtonProps()}
                         size="sm"
                         disabled={!props.connected || removing() || signInAction().disabled}
-                        aria-describedby={accountError() ? errorId : undefined}
+                        aria-describedby={showsAccountError() ? errorId : undefined}
                         data-account-signin={account().id}
                         onClick={handleSignIn}
                       >

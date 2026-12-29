@@ -53,16 +53,16 @@ describe("RewindDialog", () => {
       host,
     );
     vi.advanceTimersToNextFrame();
-    expect(button("Rewind")).toBeTruthy();
+    expect(button("Rewind thread")).toBeTruthy();
 
-    button("Rewind")!.click();
+    button("Rewind thread")!.click();
     expect(onRewind).toHaveBeenCalledWith(target, "conversation");
-    const rewind = button("Rewind")!;
+    const rewind = button("Rewind thread")!;
     expect(rewind.getAttribute("aria-busy")).toBe("true");
     expect(rewind.querySelector("[data-status=pending]")).toBeNull();
     await vi.advanceTimersByTimeAsync(ACTION_PENDING_DELAY_MS);
     expect(rewind.querySelector("[data-status=pending]")).not.toBeNull();
-    expect(rewind.textContent?.trim()).toBe("Rewind");
+    expect(rewind.textContent?.trim()).toBe("Rewind thread");
 
     button("Close rewind")!.click();
     expect(onClose).not.toHaveBeenCalled();
@@ -84,8 +84,8 @@ describe("RewindDialog", () => {
       ),
       host,
     );
-    await vi.waitFor(() => expect(button("Rewind")).toBeTruthy());
-    expect(button("Rewind")!.disabled).toBe(true);
+    await vi.waitFor(() => expect(button("Rewind thread")).toBeTruthy());
+    expect(button("Rewind thread")!.disabled).toBe(true);
     expect(document.querySelector("[role=dialog] [role=status]")?.textContent).toBe(
       "Stop the thread to rewind",
     );
@@ -105,7 +105,7 @@ describe("RewindDialog", () => {
       ),
       host,
     );
-    await vi.waitFor(() => expect(button("Rewind")).toBeTruthy());
+    await vi.waitFor(() => expect(button("Rewind thread")).toBeTruthy());
     const region = document.querySelector<HTMLElement>(
       '[role="dialog"] [role="region"][aria-label="Message to rewind"]',
     )!;
@@ -114,7 +114,9 @@ describe("RewindDialog", () => {
     expect(region.textContent).toBe(longText);
     expect(region.hasAttribute("data-tooltip")).toBe(false);
     expect(
-      Boolean(region.compareDocumentPosition(button("Rewind")!) & Node.DOCUMENT_POSITION_FOLLOWING),
+      Boolean(
+        region.compareDocumentPosition(button("Rewind thread")!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
     ).toBe(true);
     await vi.waitFor(() => expect(document.activeElement).toBe(button("Cancel")));
   });

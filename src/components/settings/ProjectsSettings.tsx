@@ -489,7 +489,6 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
               }
             >
               <div class={list.list}>
-                <p class={parts.lead}>{t("settings.projects.lead")}</p>
                 <Show when={props.defaults}>
                   {(defaults) => (
                     <>

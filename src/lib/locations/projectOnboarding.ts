@@ -1,4 +1,5 @@
 import {
+  OnboardingFieldError,
   parseDirectoryPath,
   type CloneProtocol,
   type CloneRequest,
@@ -59,16 +60,24 @@ export function parseCloneRequest(
   translator: Translator = i18n(),
 ): CloneRequest {
   if (!input.repository.trim()) {
-    throw new Error(translator.t("locations.onboarding.error.repoRequired"));
+    throw new OnboardingFieldError(
+      "repository",
+      translator.t("locations.onboarding.error.repoRequired"),
+    );
   }
   const ref = parseGithubRepo(input.repository);
-  if (!ref) throw new Error(translator.t("locations.onboarding.error.repoInvalid"));
+  if (!ref)
+    throw new OnboardingFieldError(
+      "repository",
+      translator.t("locations.onboarding.error.repoInvalid"),
+    );
   return {
     repo: ref.repo,
     targetDirectory: parseDirectoryPath(
       input.targetDirectory,
-      translator.t("locations.kind.directory"),
+      translator.t("locations.onboarding.destinationDirectory"),
       translator,
+      "targetDirectory",
     ),
     cloneProtocol: ref.protocol ?? input.protocol,
   };
@@ -82,15 +91,23 @@ export function parseNewDirectory(
   translator: Translator = i18n(),
 ): NewDirectoryRequest {
   const name = input.directoryName.trim();
-  if (!name) throw new Error(translator.t("locations.onboarding.error.nameRequired"));
+  if (!name)
+    throw new OnboardingFieldError(
+      "directoryName",
+      translator.t("locations.onboarding.error.nameRequired"),
+    );
   if (name === "." || name === ".." || /[/\\\0]/.test(name)) {
-    throw new Error(translator.t("locations.onboarding.error.nameInvalid"));
+    throw new OnboardingFieldError(
+      "directoryName",
+      translator.t("locations.onboarding.error.nameInvalid"),
+    );
   }
   return {
     parentPath: parseDirectoryPath(
       input.parentDirectory,
-      translator.t("locations.kind.directory"),
+      translator.t("locations.onboarding.parentDirectory"),
       translator,
+      "parentDirectory",
     ),
     name,
   };

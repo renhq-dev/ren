@@ -7,6 +7,7 @@ import {
   type LocationHost,
 } from "../../lib/locations/locationFlow";
 import { buildNewThreadCatalog } from "../../lib/locations/locationCatalog";
+import { OnboardingFieldError } from "../../lib/daemon/projectOnboarding";
 import LocationFormView from "./LocationFormView";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -222,7 +223,7 @@ describe("LocationFormView", () => {
       new Error("Checkout path already exists: /code/b"),
     );
     const cloneTab = [...container.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
-      (btn) => btn.textContent?.trim() === "Clone GitHub",
+      (btn) => btn.textContent?.trim() === "GitHub repo",
     )!;
     cloneTab.click();
     const repoInput = container.querySelector<HTMLInputElement>('input[data-field="repository"]')!;
@@ -240,6 +241,18 @@ describe("LocationFormView", () => {
     expect(targetInput.getAttribute("aria-describedby")).toBe(errorId);
     expect(repoInput.getAttribute("aria-invalid")).toBeNull();
     expect(repoInput.getAttribute("aria-describedby")).toBeNull();
+
+    vi.mocked(host.cloneProject).mockRejectedValueOnce(
+      new OnboardingFieldError("targetDirectory", "必須填寫複製目錄。"),
+    );
+    targetInput.value = "/other";
+    targetInput.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    container
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(targetInput.getAttribute("aria-invalid")).toBe("true"));
+    expect(targetInput.getAttribute("aria-describedby")).toBe(errorId);
+    expect(repoInput.getAttribute("aria-invalid")).toBeNull();
   });
 
   it("keeps suggestion rows in place and preserves arrow-selected highlight + Enter fill when inspectPath resolves after suggestDirectories", async () => {

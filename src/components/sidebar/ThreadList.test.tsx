@@ -919,7 +919,7 @@ describe("ThreadList contract", () => {
         (el) => el.textContent?.includes("Delete folder"),
       )!;
       delBtn.click();
-      expect(delBtn.textContent).toContain("Confirm delete");
+      expect(delBtn.textContent).toContain("Delete (keeps threads)");
       delBtn.click();
       expect(deleted).toEqual(["f1"]);
       expect(folderPop.dataset.state).toBe("closed");
@@ -1217,7 +1217,7 @@ describe("ThreadList contract", () => {
     )!;
     failedBtn.click();
     await new Promise((r) => requestAnimationFrame(r));
-    expect(menuLabels()).toEqual(["Pin", "Mark as unread", "Move toInbox", "Archive"]);
+    expect(menuLabels()).toEqual(["Pin", "Mark as unread", "Move toInbox", "Discard draft"]);
     expect(document.querySelectorAll('[role="menu"] [role="separator"]')).toHaveLength(1);
     document.querySelector<HTMLButtonElement>('[data-arm="archive"]')!.click();
     expect(onDismissFailed).toHaveBeenCalledExactlyOnceWith("e1");

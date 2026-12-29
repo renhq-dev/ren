@@ -20,7 +20,7 @@
     "description": "Row status shown while checking a newly enabled harness"
   },
   "chrome.firstRun.cliClaude": {
-    "message": "Anthropic CLI · {command}",
+    "message": "Anthropic ({command})",
     "description": "Subtitle for the Anthropic install link",
     "placeholders": {
       "command": {
@@ -30,7 +30,7 @@
     }
   },
   "chrome.firstRun.cliCodex": {
-    "message": "OpenAI CLI · {command}",
+    "message": "OpenAI ({command})",
     "description": "Subtitle for the OpenAI install link",
     "placeholders": {
       "command": {
@@ -40,7 +40,7 @@
     }
   },
   "chrome.firstRun.cliCopilot": {
-    "message": "GitHub CLI · {command}",
+    "message": "GitHub Copilot ({command})",
     "description": "Subtitle for the GitHub install link",
     "placeholders": {
       "command": {
@@ -50,7 +50,7 @@
     }
   },
   "chrome.firstRun.cliOpencode": {
-    "message": "OpenCode CLI · {command}",
+    "message": "OpenCode ({command})",
     "description": "Subtitle for the OpenCode install link",
     "placeholders": {
       "command": {
@@ -100,7 +100,7 @@
     }
   },
   "chrome.firstRun.installNote": {
-    "message": "Open harnesses to see all CLIs.",
+    "message": "More harnesses are available in Settings.",
     "description": "Footer pointing to the Open harnesses button for the full list of supported CLIs"
   },
   "chrome.firstRun.installTitle": {
@@ -148,11 +148,11 @@
     "description": "Row action label opening settings for a blocked harness"
   },
   "chrome.firstRun.openHarnesses": {
-    "message": "Open harnesses",
+    "message": "Harness settings",
     "description": "Button opening Harnesses settings"
   },
   "chrome.firstRun.openHarnessesNeeds": {
-    "message": "Open harnesses to see what it needs.",
+    "message": "Open to see what's missing.",
     "description": "Fallback text in a blocked harness row when no error diagnostic is present"
   },
   "chrome.firstRun.pointExistingPlansDetail": {
@@ -312,7 +312,7 @@
     "description": "Floating notice text while automatically reconnecting to ren server"
   },
   "chrome.notice.reload": {
-    "message": "Reload",
+    "message": "Reload ren",
     "description": "Notice action button to reload the page during prolonged reconnect"
   },
   "chrome.notice.retry": {

@@ -72,7 +72,7 @@ describe("evaluateAccountAuthStatus", () => {
           }),
         ],
       }),
-    ).toEqual({ kind: "error", message: "Session expired" });
+    ).toEqual({ kind: "error", message: "Sign-in expired. Sign in again to check usage." });
     expect(
       status({
         usageReports: [

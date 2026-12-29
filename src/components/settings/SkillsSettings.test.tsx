@@ -107,19 +107,19 @@ describe("SkillsSettings", () => {
     const s = await open({ on: ["ren", "ren-panel"], edited: ["ren-panel"] });
     s.toggle("ren-panel").focus();
     s.toggle("ren-panel").click();
-    await vi.waitFor(() => expect(document.activeElement).toBe(s.button("Confirm delete")));
+    await vi.waitFor(() => expect(document.activeElement).toBe(s.button("Delete edits")));
     document.activeElement!.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
-    expect(s.button("Confirm delete")).toBeUndefined();
+    expect(s.button("Delete edits")).toBeUndefined();
     expect([document.activeElement, isOn(s.toggle("ren-panel"))]).toEqual([
       s.toggle("ren-panel"),
       true,
     ]);
 
     s.toggle("ren-panel").click();
-    await vi.waitFor(() => expect(s.button("Confirm delete")).toBeDefined());
-    s.button("Confirm delete")!.click();
+    await vi.waitFor(() => expect(s.button("Delete edits")).toBeDefined());
+    s.button("Delete edits")!.click();
     await vi.waitFor(() => expect(isOn(s.toggle("ren-panel"))).toBe(false));
     expect(document.activeElement).toBe(s.toggle("ren-panel"));
     expect(s.set.mock.lastCall).toEqual([
@@ -138,8 +138,8 @@ describe("SkillsSettings", () => {
     try {
       const s = await open({ on: ["ren", "ren-panel"], edited: ["ren-panel"] });
       s.toggle("ren-panel").click();
-      await vi.waitFor(() => expect(s.button("Confirm delete")).toBeDefined());
-      s.button("Confirm delete")!.click();
+      await vi.waitFor(() => expect(s.button("Delete edits")).toBeDefined());
+      s.button("Delete edits")!.click();
       await vi.waitFor(() => expect(isOn(s.toggle("ren-panel"))).toBe(false));
       expect(invoke.mock.calls.map(([, { style }]) => style)).toEqual(["selection", "medium"]);
     } finally {
@@ -153,7 +153,7 @@ describe("SkillsSettings", () => {
     s.toggle("ren-panel").focus();
     s.toggle("ren-panel").click();
     search.focus();
-    await vi.waitFor(() => expect(s.button("Confirm delete")).toBeDefined());
+    await vi.waitFor(() => expect(s.button("Delete edits")).toBeDefined());
     expect(document.activeElement).toBe(search);
     search.value = "nothing";
     search.dispatchEvent(new Event("input", { bubbles: true }));
@@ -186,14 +186,14 @@ describe("SkillsSettings", () => {
     s.toggle("ren").click();
     s.reconnect();
     await settle();
-    expect(s.button("Confirm delete")).toBeUndefined();
+    expect(s.button("Delete edits")).toBeUndefined();
     expect(escapeConsumed()).toBe(false);
     s.toggle("ren").click();
     s.setConnected(false);
     await settle();
     expect(escapeConsumed()).toBe(false);
     s.setConnected(true);
-    expect(s.button("Confirm delete")).toBeUndefined();
+    expect(s.button("Delete edits")).toBeUndefined();
     expect(escapeConsumed()).toBe(false);
   });
 

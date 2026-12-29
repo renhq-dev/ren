@@ -186,7 +186,7 @@ describe("out-of-quota tail (Antigravity)", () => {
 
     const wait = mountAgy();
     await flush();
-    wait.btn("Wait")!.click();
+    wait.btn("Not now")!.click();
     expect(wait.shown()).toBeNull();
     wait.setItem({ ...QUOTA_ERROR, key: "turn-2-error" });
     expect(wait.shown()).not.toBeNull();
@@ -431,7 +431,7 @@ describe("out-of-quota tail (personal Claude)", () => {
     });
     await flush();
     expect(waited.shown()).not.toBeNull();
-    waited.btn("Wait")!.click();
+    waited.btn("Not now")!.click();
     expect(waited.shown()).toBeNull();
 
     waited.setItems((prev) => [
@@ -494,7 +494,7 @@ describe("out-of-quota tail (personal Claude)", () => {
     };
     window.addEventListener("error", onWindowError);
     try {
-      rejectedWait.btn("Wait")!.click();
+      rejectedWait.btn("Not now")!.click();
     } finally {
       window.removeEventListener("error", onWindowError);
     }

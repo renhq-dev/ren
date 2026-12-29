@@ -99,7 +99,7 @@ describe("RootErrorBoundary", () => {
     expect(alert).not.toBeNull();
     expect(alert?.textContent).toContain("Something went wrong");
     const reload = alert?.querySelector<HTMLButtonElement>("button");
-    expect(reload?.textContent).toBe("Reload");
+    expect(reload?.textContent).toBe("Reload ren");
     reload?.click();
     expect(onReload).toHaveBeenCalledTimes(1);
   });
@@ -165,7 +165,7 @@ describe("RootErrorBoundary", () => {
       expect(host.querySelector('[role="alert"]')).not.toBeNull();
     });
     const reload = host.querySelector<HTMLButtonElement>('[role="alert"] button');
-    expect(reload?.textContent).toBe("Reload");
+    expect(reload?.textContent).toBe("Reload ren");
     reload?.click();
     expect(onReload).toHaveBeenCalledTimes(1);
   });

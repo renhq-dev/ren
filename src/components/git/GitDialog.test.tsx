@@ -122,7 +122,7 @@ const escape = () =>
     new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
   );
 const menuOption = (label: string) =>
-  all('[role="menu"][aria-label="View files"] [role="menuitemradio"]').find((el) =>
+  all('[role="menu"][aria-label="Diff options"] [role="menuitemradio"]').find((el) =>
     el.textContent?.startsWith(label),
   )!;
 
@@ -506,12 +506,12 @@ describe("GitDialog on a phone", () => {
     expect(view()?.path).toBe("AGENTS.md");
 
     escape();
-    const viewButton = control('[aria-label="View files: Tree · Smart"]');
+    const viewButton = control('[aria-label="Diff options: Tree, Smart"]');
     viewButton.click();
     menuOption("Path").click();
     expect(rowKeys()).toEqual(["d:path:src", "src/core.test.ts", "src/core.ts", "AGENTS.md"]);
 
-    control('[aria-label="View files: Tree · Path"]').click();
+    control('[aria-label="Diff options: Tree, Path"]').click();
     menuOption("List").click();
     expect(rowKeys()).toEqual(["AGENTS.md", "src/core.test.ts", "src/core.ts"]);
 
@@ -526,7 +526,7 @@ describe("GitDialog on a phone", () => {
 
   it("offers whitespace filtering in phone file lists and diffs, including single files", async () => {
     await open(true);
-    expect(control('[aria-label="View files: Tree · Smart"]')).not.toBeNull();
+    expect(control('[aria-label="Diff options: Tree, Smart"]')).not.toBeNull();
     expect(all('[aria-haspopup="menu"]')).toHaveLength(1);
 
     control('[aria-label="Changed files"] [data-key="src/a.ts"]').click();
@@ -564,10 +564,10 @@ describe("GitDialog on a phone", () => {
     const { view, onClose } = await open(true, {
       start: { tab: "commits", sha: MIXED.sha, path: null },
     });
-    const viewButton = control('[aria-label="View files: Tree · Smart"]');
+    const viewButton = control('[aria-label="Diff options: Tree, Smart"]');
     viewButton.click();
     expect(viewButton.getAttribute("aria-expanded")).toBe("true");
-    expect(control('[role="menu"][aria-label="View files"]')).not.toBeNull();
+    expect(control('[role="menu"][aria-label="Diff options"]')).not.toBeNull();
 
     escape();
     expect(viewButton.getAttribute("aria-expanded")).toBe("false");
@@ -582,7 +582,7 @@ describe("GitDialog on a phone", () => {
 
   it("closes an open view popover on Escape on desktop without closing GitDialog", async () => {
     const { onClose } = await open(false);
-    const viewButton = control('[aria-label="View files: Tree · Smart"]');
+    const viewButton = control('[aria-label="Diff options: Tree, Smart"]');
     viewButton.click();
     expect(viewButton.getAttribute("aria-expanded")).toBe("true");
 
@@ -597,7 +597,7 @@ describe("GitDialog on a phone", () => {
 
   it("closes an open view popover when switching tabs or crossing the mobile breakpoint", async () => {
     const { setMobile } = await open(true);
-    const viewButton = control('[aria-label="View files: Tree · Smart"]');
+    const viewButton = control('[aria-label="Diff options: Tree, Smart"]');
     viewButton.click();
     expect(viewButton.getAttribute("aria-expanded")).toBe("true");
 
@@ -608,7 +608,7 @@ describe("GitDialog on a phone", () => {
     expect(viewButton.getAttribute("aria-expanded")).toBe("true");
 
     setMobile(false);
-    expect(control('[aria-label="View files: Tree · Smart"]').getAttribute("aria-expanded")).toBe(
+    expect(control('[aria-label="Diff options: Tree, Smart"]').getAttribute("aria-expanded")).toBe(
       "false",
     );
   });
@@ -617,12 +617,14 @@ describe("GitDialog on a phone", () => {
     "closes the open view popover when its trigger is pressed again after option focus (phone: %s)",
     async (mobile) => {
       await open(mobile);
-      const viewButton = control('[aria-label="View files: Tree · Smart"]');
+      const viewButton = control('[aria-label="Diff options: Tree, Smart"]');
       viewButton.dispatchEvent(new Event("pointerdown", { bubbles: true }));
       viewButton.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
       expect(viewButton.getAttribute("aria-expanded")).toBe("true");
 
-      const checkedOption = control('[role="menu"][aria-label="View files"] [aria-checked="true"]');
+      const checkedOption = control(
+        '[role="menu"][aria-label="Diff options"] [aria-checked="true"]',
+      );
       checkedOption.focus();
 
       viewButton.dispatchEvent(new Event("pointerdown", { bubbles: true }));

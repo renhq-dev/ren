@@ -1,4 +1,7 @@
 {
+  "git.actions.refresh": "새로고침",
+  "git.actions.refreshPendingAria": "새로고침, 새 업데이트 준비됨",
+  "git.actions.refreshPendingDetail": "새 업데이트 준비됨",
   "git.actions.retry": "다시 시도",
   "git.branch.copiedAria": "브랜치 복사됨",
   "git.branch.copyAria": "브랜치 {branch} 복사",
@@ -49,8 +52,8 @@
   "git.stepper.next": "다음 파일",
   "git.stepper.previous": "이전 파일",
   "git.stepper.status": "파일 {total}개 중 {current}번째",
-  "git.viewMenu.ariaLabel": "파일 보기: {detail}",
-  "git.viewMenu.hideWhitespace": "공백 숨기기",
+  "git.viewMenu.ariaLabel": "Diff 옵션: {detail}",
+  "git.viewMenu.hideWhitespace": "공백 변경 사항 숨기기",
   "git.viewMenu.layout.heading": "레이아웃",
   "git.viewMenu.layout.list": "목록",
   "git.viewMenu.layout.listDescription": "평면 파일 행",
@@ -61,9 +64,9 @@
   "git.viewMenu.order.pathDescription": "경로 이름순",
   "git.viewMenu.order.smart": "스마트",
   "git.viewMenu.order.smartDescription": "핵심 파일 먼저, 보조 파일 아래에",
-  "git.viewMenu.summary": "{layout} · {order}",
-  "git.viewMenu.summaryHidden": "{layout} · {order} · 공백 숨김",
-  "git.viewMenu.tooltip": "파일 보기",
-  "git.viewMenu.whitespaceHidden": "공백 숨김",
-  "git.viewMenu.whitespaceShown": "공백 표시"
+  "git.viewMenu.summary": "{layout}, {order}",
+  "git.viewMenu.summaryHidden": "{layout}, {order}, 공백 변경 사항 숨김",
+  "git.viewMenu.tooltip": "Diff 옵션",
+  "git.viewMenu.whitespaceHidden": "공백 변경 사항 숨김",
+  "git.viewMenu.whitespaceShown": "공백 변경 사항 표시"
 }

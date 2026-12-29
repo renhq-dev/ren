@@ -4,8 +4,8 @@
   "usage.apiKey.alreadyOnSubscription": "{harness} utilise déjà de nouveau votre abonnement.",
   "usage.apiKey.backOnSubscription": "Retour sur l’abonnement",
   "usage.apiKey.continueFailed": "Impossible de continuer avec la clé API.",
-  "usage.apiKey.continuedOnKey": "Poursuivi avec la clé API",
-  "usage.apiKey.ineligible.antigravity": "Seuls les fils Antigravity locaux peuvent continuer avec la clé API.",
+  "usage.apiKey.continuedOnKey": "Passé sur la clé API",
+  "usage.apiKey.ineligible.antigravity": "Seuls les fils Antigravity sur l’hôte principal peuvent continuer avec la clé API.",
   "usage.apiKey.ineligible.claude": "Seuls les fils du compte par défaut Claude Code sur l’hôte principal peuvent continuer avec la clé API.",
   "usage.apiKey.listHarnessThreadsFailed": "Impossible de lister les fils {harness}. {error}",
   "usage.apiKey.listRestartFailed": "Impossible de lister les fils à redémarrer. {error}",
@@ -36,15 +36,15 @@
   },
   "usage.apiKey.restartsThreadsBusy": {
     "plural": {
-      "one": "Redémarre {count} fil ({busy} en cours)",
-      "many": "Redémarre {count} de fils ({busy} en cours)",
-      "other": "Redémarre {count} fils ({busy} en cours)"
+      "one": "Redémarre {count} fil et arrête {busy} en cours",
+      "many": "Redémarre {count} de fils et arrête {busy} en cours",
+      "other": "Redémarre {count} fils et arrête {busy} en cours"
     }
   },
   "usage.apiKey.saveFirst": "Enregistrez d’abord une clé API.",
   "usage.apiKey.switchBackFailed": "Impossible de revenir en arrière.",
-  "usage.apiKey.unreadableSettings": "L’hôte principal a envoyé des réglages illisibles par ren.",
   "usage.apiKey.unreachable": "Impossible de joindre l’hôte principal.",
+  "usage.apiKey.unreadableSettings": "L’hôte principal a envoyé des réglages illisibles par ren.",
   "usage.apiKey.useKeyFailed": "Impossible d’utiliser la clé API.",
   "usage.auth.verifyFailed": "Impossible de vérifier la connexion.",
   "usage.balance.remaining": "{amount} restant",
@@ -55,7 +55,7 @@
   "usage.pace.limitReached": "Limite atteinte",
   "usage.pace.runsOutIn": "Épuisé dans {duration}",
   "usage.problem.accessRejected": "Accès refusé ({status})",
-  "usage.problem.sessionExpired": "Session expirée",
+  "usage.problem.sessionExpired": "Connexion expirée. Reconnectez-vous pour consulter l’utilisation.",
   "usage.reset.atTime": "Réinitialisation à {time}",
   "usage.reset.compactWeekdayTime": "{weekday} {time}",
   "usage.reset.dateAtTime": "Réinitialisation le {date} à {time}",

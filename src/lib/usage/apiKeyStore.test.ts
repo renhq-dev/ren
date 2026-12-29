@@ -148,7 +148,7 @@ describe("apiKeyStore", () => {
     for (const id of ["c", "srv_p:a", "missing"]) {
       await expect(
         t.store.continueThread({ threadId: id, turnKey: "t1", after: null }),
-      ).rejects.toThrow("Only local Antigravity threads");
+      ).rejects.toThrow("Only Antigravity threads on the primary host");
     }
     expect(t.server.mode).toBe("subscription");
 

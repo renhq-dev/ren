@@ -1,4 +1,7 @@
 {
+  "git.actions.refresh": "Refresh",
+  "git.actions.refreshPendingAria": "Refresh, new updates ready",
+  "git.actions.refreshPendingDetail": "New updates ready",
   "git.actions.retry": "Retry",
   "git.branch.copiedAria": "Copied branch",
   "git.branch.copyAria": {
@@ -180,7 +183,7 @@
     }
   },
   "git.viewMenu.ariaLabel": {
-    "message": "View files: {detail}",
+    "message": "Diff options: {detail}",
     "description": "Accessible label for the file view layout and order menu trigger",
     "placeholders": {
       "detail": {
@@ -189,7 +192,7 @@
       }
     }
   },
-  "git.viewMenu.hideWhitespace": "Hide whitespace",
+  "git.viewMenu.hideWhitespace": "Hide whitespace changes",
   "git.viewMenu.layout.heading": "Layout",
   "git.viewMenu.layout.list": "List",
   "git.viewMenu.layout.listDescription": "Flat file rows",
@@ -201,7 +204,7 @@
   "git.viewMenu.order.smart": "Smart",
   "git.viewMenu.order.smartDescription": "Core first, supporting below",
   "git.viewMenu.summary": {
-    "message": "{layout} · {order}",
+    "message": "{layout}, {order}",
     "description": "Summary combining the active file layout and file order",
     "placeholders": {
       "layout": {
@@ -215,7 +218,7 @@
     }
   },
   "git.viewMenu.summaryHidden": {
-    "message": "{layout} · {order} · Whitespace hidden",
+    "message": "{layout}, {order}, whitespace changes hidden",
     "description": "Active layout and order when the diff hides whitespace",
     "placeholders": {
       "layout": {
@@ -228,7 +231,7 @@
       }
     }
   },
-  "git.viewMenu.tooltip": "View files",
-  "git.viewMenu.whitespaceHidden": "Whitespace hidden",
-  "git.viewMenu.whitespaceShown": "Whitespace shown"
+  "git.viewMenu.tooltip": "Diff options",
+  "git.viewMenu.whitespaceHidden": "Whitespace changes hidden",
+  "git.viewMenu.whitespaceShown": "Whitespace changes shown"
 }

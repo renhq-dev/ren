@@ -490,7 +490,7 @@ describe("QuickSwitcher search", () => {
 
     tabNamed("Sessions").click();
     await vi.waitFor(() => expect(shown()).toContain("No recent sessions"));
-    expect(shown()).toContain("Sessions on Mac Studio");
+    expect(shown()).toContain("Showing sessions on Mac Studio only");
   });
 
   const archiveClient = (archivedAt: string) => ({

@@ -247,10 +247,10 @@ describe("CommitsPane", () => {
     expect(document.activeElement).toBe(rows[1]);
 
     const viewTrigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
-    expect(viewTrigger.getAttribute("aria-label")).toBe("View files: Tree · Smart");
+    expect(viewTrigger.getAttribute("aria-label")).toBe("Diff options: Tree, Smart");
     viewTrigger.click();
     menuOption("Path").click();
-    expect(viewTrigger.getAttribute("aria-label")).toBe("View files: Tree · Path");
+    expect(viewTrigger.getAttribute("aria-label")).toBe("Diff options: Tree, Path");
     expect(fileGroups()).toHaveLength(0);
     expect(rowKeys()).toEqual([
       "d:path:docs",
@@ -271,7 +271,7 @@ describe("CommitsPane", () => {
     host.querySelector<HTMLElement>(`[aria-label="Back to ${OWN.shortSha}"]`)!.click();
     viewTrigger.click();
     menuOption("List").click();
-    expect(viewTrigger.getAttribute("aria-label")).toBe("View files: List · Path");
+    expect(viewTrigger.getAttribute("aria-label")).toBe("Diff options: List, Path");
     expect(rowKeys()).toEqual(["README.md", "docs/guide.md", "src/lib/one.ts"]);
   });
 
@@ -279,7 +279,7 @@ describe("CommitsPane", () => {
     open([OWN, BASE], false, { tab: "commits", sha: OWN.sha, path: null });
     const trigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
     trigger.click();
-    expect(document.querySelector('[role="menu"][aria-label="View files"]')).not.toBeNull();
+    expect(document.querySelector('[role="menu"][aria-label="Diff options"]')).not.toBeNull();
 
     commitRow(BASE).click();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");

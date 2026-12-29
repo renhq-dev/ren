@@ -76,9 +76,9 @@
   "threads.actions.rewindBlocked.retryLoad": "Retry loading the thread before rewinding",
   "threads.actions.rewindBlocked.stopTurn": "Stop the current turn before rewinding",
   "threads.actions.rewindUnavailable": "An earlier rewind made this message unavailable. Rewind to a newer message, or fork from here instead.",
-  "threads.archive.emptyWorktreeFailed": "Couldn't archive the empty worktree",
+  "threads.archive.emptyWorktreeFailed": "Thread archived, but its empty worktree couldn't be archived.",
   "threads.archive.emptyWorktreeFailedNamed": {
-    "message": "Couldn't archive the empty worktree “{name}”",
+    "message": "Thread archived, but the empty worktree “{name}” couldn't be archived.",
     "description": "Notice when automatically archiving a named empty worktree fails",
     "placeholders": {
       "name": {
@@ -86,13 +86,6 @@
         "description": "Worktree display name"
       }
     }
-  },
-  "threads.archiveWarning.threadsRunning": {
-    "plural": {
-      "one": "{count} thread is still running and will be stopped.",
-      "other": "{count} threads are still running and will be stopped."
-    },
-    "description": "Archive warning when running threads exist inside a worktree"
   },
   "threads.archiveWarning.directoryNotEmpty": {
     "plural": {
@@ -102,6 +95,13 @@
     "description": "Archive warning when a worktree directory still has files or entries"
   },
   "threads.archiveWarning.thisThreadRunning": "This thread is still running and will be stopped.",
+  "threads.archiveWarning.threadsRunning": {
+    "plural": {
+      "one": "{count} thread is still running and will be stopped.",
+      "other": "{count} threads are still running and will be stopped."
+    },
+    "description": "Archive warning when running threads exist inside a worktree"
+  },
   "threads.archiveWarning.uncommittedChanges": {
     "plural": {
       "one": "{count} file has uncommitted changes that will be deleted.",
@@ -179,7 +179,7 @@
       }
     }
   },
-  "threads.history.noSavedSession": "Nothing to resume, no session was saved",
+  "threads.history.noSavedSession": "No saved history to resume",
   "threads.history.resumeFailed": "This thread couldn't be resumed.",
   "threads.history.untitledSession": "Untitled session",
   "threads.link.archived": "Archived thread",
@@ -271,7 +271,7 @@
     "description": "Tooltip explaining that multiple subscribed threads will wake when this thread finishes"
   },
   "threads.wake.tooltipHosts": {
-    "message": "Finishing wakes {targets}",
+    "message": "When this finishes, ren sends the reply to {targets} and starts a new turn",
     "description": "Tooltip naming the threads that wake when this thread finishes, including cross-host targets",
     "placeholders": {
       "targets": {

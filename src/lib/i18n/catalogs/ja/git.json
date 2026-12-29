@@ -1,4 +1,7 @@
 {
+  "git.actions.refresh": "更新",
+  "git.actions.refreshPendingAria": "更新、新しい変更があります",
+  "git.actions.refreshPendingDetail": "新しい変更があります",
   "git.actions.retry": "再試行",
   "git.branch.copiedAria": "ブランチ名をコピーしました",
   "git.branch.copyAria": "ブランチ {branch} をコピー",
@@ -49,8 +52,8 @@
   "git.stepper.next": "次のファイル",
   "git.stepper.previous": "前のファイル",
   "git.stepper.status": "{total} 件中 {current} 件目のファイル",
-  "git.viewMenu.ariaLabel": "ファイル表示：{detail}",
-  "git.viewMenu.hideWhitespace": "空白を無視",
+  "git.viewMenu.ariaLabel": "差分オプション: {detail}",
+  "git.viewMenu.hideWhitespace": "空白の変更を非表示",
   "git.viewMenu.layout.heading": "レイアウト",
   "git.viewMenu.layout.list": "リスト",
   "git.viewMenu.layout.listDescription": "フラットなファイル一覧",
@@ -61,9 +64,9 @@
   "git.viewMenu.order.pathDescription": "パス名のアルファベット順",
   "git.viewMenu.order.smart": "スマート",
   "git.viewMenu.order.smartDescription": "主要ファイルを先に、補助ファイルを後に表示",
-  "git.viewMenu.summary": "{layout} · {order}",
-  "git.viewMenu.summaryHidden": "{layout} · {order} · 空白を無視しています",
-  "git.viewMenu.tooltip": "ファイルを表示",
-  "git.viewMenu.whitespaceHidden": "空白を無視しています",
-  "git.viewMenu.whitespaceShown": "空白を表示しています"
+  "git.viewMenu.summary": "{layout}、{order}",
+  "git.viewMenu.summaryHidden": "{layout}、{order}、空白の変更を非表示",
+  "git.viewMenu.tooltip": "差分オプション",
+  "git.viewMenu.whitespaceHidden": "空白の変更を非表示",
+  "git.viewMenu.whitespaceShown": "空白の変更を表示"
 }

@@ -1,11 +1,11 @@
 {
-  "startup.splash.ariaLabel": "Carregando ren",
-  "startup.catalogLoadFailed": "Não foi possível carregar o pacote de idioma.",
-  "startup.somethingWentWrong": "Algo deu errado.",
-  "startup.reload": "Recarregar",
-  "startup.retry": "Tentar novamente",
-  "startup.details": "Detalhes técnicos",
-  "startup.copy": "Copiar",
+  "startup.catalogLoadFailed": "Não foi possível carregar os textos da interface do ren.",
   "startup.copied": "Copiado",
-  "startup.copyFailed": "Não foi possível copiar. Selecione o texto e copie manualmente."
+  "startup.copy": "Copiar",
+  "startup.copyFailed": "Não foi possível copiar. Selecione o texto e copie manualmente.",
+  "startup.details": "Detalhes técnicos",
+  "startup.reload": "Recarregar ren",
+  "startup.retry": "Tentar novamente",
+  "startup.somethingWentWrong": "Algo deu errado.",
+  "startup.splash.ariaLabel": "Carregando ren"
 }

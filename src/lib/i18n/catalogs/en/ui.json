@@ -252,6 +252,60 @@
     "message": "Retry loading image",
     "description": "Accessible label on a compact failed image tile button"
   },
+  "ui.locationForm.action.add": "Add",
+  "ui.locationForm.action.clone": "Clone",
+  "ui.locationForm.action.create": "Create",
+  "ui.locationForm.action.use": "Use",
+  "ui.locationForm.addDirectoryOption": {
+    "message": "Add “{name}”",
+    "description": "Suggestion option that adds the typed local directory path directly",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Directory display name"
+      }
+    }
+  },
+  "ui.locationForm.branchSourceLabel": "Branch source",
+  "ui.locationForm.browse": "Browse…",
+  "ui.locationForm.cloneProtocolLabel": "Clone protocol",
+  "ui.locationForm.field.base": "Base",
+  "ui.locationForm.field.branch": "Branch",
+  "ui.locationForm.field.from": "From",
+  "ui.locationForm.field.in": "In",
+  "ui.locationForm.field.into": "Into",
+  "ui.locationForm.field.name": "Name",
+  "ui.locationForm.field.number": "Number",
+  "ui.locationForm.field.path": "Path",
+  "ui.locationForm.field.protocol": "Protocol",
+  "ui.locationForm.field.repository": "Repository",
+  "ui.locationForm.loadingBranches": "Loading branches",
+  "ui.locationForm.loadingDirectories": "Loading directories",
+  "ui.locationForm.loadingRepositories": "Loading repositories",
+  "ui.locationForm.noDirectoryAtPath": "No directory at this path",
+  "ui.locationForm.noMatchingBranches": "No matching branches",
+  "ui.locationForm.noMatchingDirectories": "No matching directories",
+  "ui.locationForm.noMatchingRepositories": "No matching repositories",
+  "ui.locationForm.placeholder.automatic": "Automatic",
+  "ui.locationForm.placeholder.branchName": "Branch name",
+  "ui.locationForm.placeholder.defaultBranch": "Default branch",
+  "ui.locationForm.placeholder.repository": "owner/repo or GitHub URL",
+  "ui.locationForm.projectSource.create": "New directory",
+  "ui.locationForm.projectSource.directory": "Local path",
+  "ui.locationForm.projectSource.github": "GitHub repo",
+  "ui.locationForm.projectSourceLabel": "Project source",
+  "ui.locationForm.suggestionsAriaLabel": "Suggestions",
+  "ui.locationForm.worktreeMode.branchOff": "New branch",
+  "ui.locationForm.worktreeMode.checkoutBranch": "Existing branch",
+  "ui.locationForm.worktreeMode.checkoutPr": "Pull request",
+  "ui.markdown.loadingImage": {
+    "message": "Loading image",
+    "description": "Spinner label while an inline Markdown image is loading"
+  },
+  "ui.markdown.scrollableTable": {
+    "message": "Scrollable table",
+    "description": "Accessible label for a horizontally scrollable Markdown table container"
+  },
   "ui.mediaViewer.closePreview": {
     "message": "Close preview",
     "description": "Accessible label for the close button in the media viewer"
@@ -266,7 +320,7 @@
   "ui.mediaViewer.failure.offlineTitle": "Not connected",
   "ui.mediaViewer.failure.tooLargeDetail": "Image previews stop at 8 MB.",
   "ui.mediaViewer.failure.tooLargeTitle": "Too large to preview",
-  "ui.mediaViewer.failure.unreadableDetail": "The file may be damaged.",
+  "ui.mediaViewer.failure.unreadableDetail": "The format may not be supported, or the file may be damaged.",
   "ui.mediaViewer.failure.unreadableTitle": "Couldn't show the image",
   "ui.mediaViewer.imagePreview": {
     "message": "Image preview",
@@ -378,60 +432,6 @@
         "description": "Current zoom level percentage"
       }
     }
-  },
-  "ui.locationForm.action.add": "Add",
-  "ui.locationForm.action.clone": "Clone",
-  "ui.locationForm.action.create": "Create",
-  "ui.locationForm.action.use": "Use",
-  "ui.locationForm.addDirectoryOption": {
-    "message": "Add “{name}”",
-    "description": "Suggestion option that adds the typed local directory path directly",
-    "placeholders": {
-      "name": {
-        "type": "string",
-        "description": "Directory display name"
-      }
-    }
-  },
-  "ui.locationForm.branchSourceLabel": "Branch source",
-  "ui.locationForm.browse": "Browse…",
-  "ui.locationForm.cloneProtocolLabel": "Clone protocol",
-  "ui.locationForm.field.base": "Base",
-  "ui.locationForm.field.branch": "Branch",
-  "ui.locationForm.field.from": "From",
-  "ui.locationForm.field.in": "In",
-  "ui.locationForm.field.into": "Into",
-  "ui.locationForm.field.name": "Name",
-  "ui.locationForm.field.number": "Number",
-  "ui.locationForm.field.path": "Path",
-  "ui.locationForm.field.protocol": "Protocol",
-  "ui.locationForm.field.repository": "Repository",
-  "ui.locationForm.loadingBranches": "Loading branches",
-  "ui.locationForm.loadingDirectories": "Loading directories",
-  "ui.locationForm.loadingRepositories": "Loading repositories",
-  "ui.locationForm.noDirectoryAtPath": "No directory at this path",
-  "ui.locationForm.noMatchingBranches": "No matching branches",
-  "ui.locationForm.noMatchingDirectories": "No matching directories",
-  "ui.locationForm.noMatchingRepositories": "No matching repositories",
-  "ui.locationForm.placeholder.automatic": "Automatic",
-  "ui.locationForm.placeholder.branchName": "Branch name",
-  "ui.locationForm.placeholder.defaultBranch": "Default branch",
-  "ui.locationForm.placeholder.repository": "owner/repo or GitHub URL",
-  "ui.locationForm.projectSource.create": "New directory",
-  "ui.locationForm.projectSource.directory": "Local path",
-  "ui.locationForm.projectSource.github": "Clone GitHub",
-  "ui.locationForm.projectSourceLabel": "Project source",
-  "ui.locationForm.suggestionsAriaLabel": "Suggestions",
-  "ui.locationForm.worktreeMode.branchOff": "New branch",
-  "ui.locationForm.worktreeMode.checkoutBranch": "Existing branch",
-  "ui.locationForm.worktreeMode.checkoutPr": "Pull request",
-  "ui.markdown.loadingImage": {
-    "message": "Loading image",
-    "description": "Spinner label while an inline Markdown image is loading"
-  },
-  "ui.markdown.scrollableTable": {
-    "message": "Scrollable table",
-    "description": "Accessible label for a horizontally scrollable Markdown table container"
   },
   "ui.modelPicker.earlierModels": "Earlier models",
   "ui.modelPicker.earlierModelsCount": {

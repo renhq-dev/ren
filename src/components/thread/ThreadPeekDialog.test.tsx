@@ -235,7 +235,7 @@ describe("ThreadPeekDialog", () => {
     const arch = await openPeek(archived, { canOpen: true });
     expect([
       arch.header.textContent,
-      arch.body.textContent?.includes("Restore thread"),
+      arch.body.textContent?.includes("Resume thread"),
       openButton(arch.dialog),
     ]).toEqual(["Ship the release", true, null]);
     dispose!();
@@ -624,7 +624,7 @@ describe("ThreadPeekDialog", () => {
       onRestore,
     });
     const restoreBtn = [...body.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("Restore thread"),
+      b.textContent?.includes("Resume thread"),
     )!;
     restoreBtn.click();
     setThread(liveThread({ title: "Ship the release" }));
@@ -1003,7 +1003,7 @@ describe("ThreadPeekDialog", () => {
     await Promise.resolve();
     second.resolve(archived);
     await vi.waitFor(() =>
-      expect(document.querySelector("[data-peek-body]")?.textContent).toContain("Restore thread"),
+      expect(document.querySelector("[data-peek-body]")?.textContent).toContain("Resume thread"),
     );
 
     lookup.reset();
@@ -1051,7 +1051,7 @@ describe("ThreadPeekDialog", () => {
     const restoreBtn = await vi.waitFor(() => {
       const btn = Array.from(
         document.querySelectorAll<HTMLButtonElement>("[data-peek-body] button"),
-      ).find((candidate) => candidate.textContent?.includes("Restore thread"));
+      ).find((candidate) => candidate.textContent?.includes("Resume thread"));
       expect(btn).toBeTruthy();
       return btn!;
     });
@@ -1060,7 +1060,7 @@ describe("ThreadPeekDialog", () => {
     setConnState("reconnecting");
     lookup.reset();
     await Promise.resolve();
-    expect(document.querySelector("[data-peek-body]")?.textContent).toContain("Restore thread");
+    expect(document.querySelector("[data-peek-body]")?.textContent).toContain("Resume thread");
     expect(restoreBtn.disabled).toBe(true);
   });
 });

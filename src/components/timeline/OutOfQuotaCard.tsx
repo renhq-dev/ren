@@ -89,7 +89,7 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
     if (unsupportedModel()) {
       return (
         <Button variant="secondary" size="sm" onClick={() => onWait()()}>
-          {t("timeline.quota.wait")}
+          {t("timeline.quota.dismiss")}
         </Button>
       );
     }

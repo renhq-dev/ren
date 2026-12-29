@@ -243,9 +243,9 @@ describe("HeartbeatDialog", () => {
     ctx.refresh();
     await flush();
     expect(dialog()?.textContent).toContain("Updated");
-    button("Stop")!.click();
+    button("Delete")!.click();
     expect(ctx.stop).not.toHaveBeenCalled();
-    button("Confirm stop")!.click();
+    button("Delete heartbeat")!.click();
     await vi.advanceTimersByTimeAsync(500);
     expect(ctx.stop).toHaveBeenCalledWith({ id: "h1" });
     expect(dialog()).toBeNull();

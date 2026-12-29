@@ -627,7 +627,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     const singleFooter = document.querySelector<HTMLElement>('[data-unresolved-footer="single"]')!;
     expect(singleFooter).not.toBeNull();
     expect(singleFooter.textContent).toContain("Claude Code");
-    expect(singleFooter.textContent).toContain("No usage");
+    expect(singleFooter.textContent).toContain("Unavailable");
     expect(dialogText()).not.toContain("No OpenCode Go login");
     expect(dialogText()).not.toContain("Couldn't read Keychain login");
 
@@ -643,7 +643,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     expect(refreshed).toEqual(["claude:__unresolved__"]);
 
     const openBtn = [...singleFooter.querySelectorAll<HTMLButtonElement>("button")].find((el) =>
-      el.textContent?.includes("Open harness"),
+      el.textContent?.includes("Harness settings"),
     )!;
     openBtn.click();
     expect(opened).toEqual([{ harnessId: "claude", hostId: null }]);
@@ -730,7 +730,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     expect(remoteFooter.dataset.hostId).toBe("srv_gpu");
     remoteFooter.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
     [...remoteFooter.querySelectorAll<HTMLButtonElement>("button")]
-      .find((el) => el.textContent?.includes("Open harness"))!
+      .find((el) => el.textContent?.includes("Harness settings"))!
       .click();
     expect(remoteOpened).toEqual([{ harnessId: "claude", hostId: "srv_gpu" }]);
   });

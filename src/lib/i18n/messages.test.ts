@@ -183,6 +183,6 @@ describe("i18n message parsing, plurals, and formatting", () => {
     for (const locale of SUPPORTED_LOCALES) {
       expect(startupText(locale, "startup.reload").length).toBeGreaterThan(0);
     }
-    expect(startupText("en-XA", "startup.reload")).toBe("[Reload]");
+    expect(startupText("en-XA", "startup.reload")).toBe("[Reload ren]");
   });
 });

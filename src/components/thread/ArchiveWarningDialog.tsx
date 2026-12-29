@@ -30,6 +30,7 @@ const COPY_KEYS = {
     title: "thread.archiveWarning.archiveWorktree.title",
     closeLabel: "thread.archiveWarning.archiveWorktree.closeLabel",
     fallbackError: "thread.archiveWarning.archiveWorktree.fallbackError",
+    cancel: "thread.archiveWarning.archiveWorktree.cancel",
     confirm: "thread.archiveWarning.archiveWorktree.confirm",
     warningsLabel: "thread.archiveWarning.archiveWorktree.warningsLabel",
   },
@@ -37,6 +38,7 @@ const COPY_KEYS = {
     title: "thread.archiveWarning.archiveThread.title",
     closeLabel: "thread.archiveWarning.archiveThread.closeLabel",
     fallbackError: "thread.archiveWarning.archiveThread.fallbackError",
+    cancel: "thread.archiveWarning.archiveThread.cancel",
     confirm: "thread.archiveWarning.archiveThread.confirm",
     warningsLabel: "thread.archiveWarning.archiveThread.warningsLabel",
   },
@@ -44,6 +46,7 @@ const COPY_KEYS = {
     title: "thread.archiveWarning.removeProject.title",
     closeLabel: "thread.archiveWarning.removeProject.closeLabel",
     fallbackError: "thread.archiveWarning.removeProject.fallbackError",
+    cancel: "thread.archiveWarning.removeProject.cancel",
     confirm: "thread.archiveWarning.removeProject.confirm",
     warningsLabel: "thread.archiveWarning.removeProject.warningsLabel",
   },
@@ -106,6 +109,7 @@ function ArchiveWarningPanel(props: {
       title: t(keys.title),
       closeLabel: t(keys.closeLabel),
       fallbackError: t(keys.fallbackError),
+      cancel: t(keys.cancel),
       confirm: t(keys.confirm),
       warningsLabel: t(keys.warningsLabel),
     };
@@ -235,7 +239,7 @@ function ArchiveWarningPanel(props: {
                 disabled={props.running}
                 onClick={props.onClose}
               >
-                {t("common.actions.cancel")}
+                {copy().cancel}
               </Button>
               <Button
                 variant="primary"

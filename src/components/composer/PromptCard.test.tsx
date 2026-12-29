@@ -992,11 +992,11 @@ describe("PromptCard responses", () => {
       (el) => el.textContent?.includes("Always allow covers"),
     )!;
     expect(scope.getAttribute("translate")).toBe("no");
-    expect(scope.textContent).toBe("Always allow covers Bash(pnpm run verify) for this session");
+    expect(scope.textContent).toBe("Always allow covers Bash(pnpm run verify) in this thread");
     const translatableParts = [...scope.querySelectorAll<HTMLElement>('[translate="yes"]')].map(
       (el) => el.textContent,
     );
-    expect(translatableParts).toEqual(["Always allow covers ", " for this session"]);
+    expect(translatableParts).toEqual(["Always allow covers ", " in this thread"]);
     expect(translatableParts.join("")).not.toContain("Bash(pnpm run verify)");
 
     const copyBtn = document.body.querySelector<HTMLButtonElement>('button[aria-label="Copy"]')!;

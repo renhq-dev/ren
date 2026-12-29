@@ -47,8 +47,8 @@ export default function HeartbeatView(props: {
               pending={store.pending() === "stop" && pendingSlow()}
               confirm={confirm}
               armKey={item.scheduleId}
-              label={t("rightSidebar.activity.stop")}
-              confirmLabel={t("thread.heartbeat.confirmStop")}
+              label={t("thread.heartbeat.delete")}
+              confirmLabel={t("thread.heartbeat.confirmDelete")}
               acting={store.pending() === "stop"}
             />
           }

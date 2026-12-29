@@ -18,19 +18,19 @@
   "threads.actions.rewindBlocked.retryLoad": "回退前请重试加载该线程",
   "threads.actions.rewindBlocked.stopTurn": "回退前请停止当前轮次",
   "threads.actions.rewindUnavailable": "之前的回退已使此消息不可用。请回退到更新的消息，或从此处派生。",
-  "threads.archive.emptyWorktreeFailed": "无法归档空工作树",
-  "threads.archive.emptyWorktreeFailedNamed": "无法归档空工作树“{name}”",
-  "threads.archiveWarning.threadsRunning": {
-    "plural": {
-      "other": "仍有 {count} 个线程在运行，将被停止。"
-    }
-  },
+  "threads.archive.emptyWorktreeFailed": "线程已归档，但无法归档其空工作树。",
+  "threads.archive.emptyWorktreeFailedNamed": "线程已归档，但无法归档空工作树“{name}”。",
   "threads.archiveWarning.directoryNotEmpty": {
     "plural": {
       "other": "其目录中包含 {count} 项内容，将被永久删除。"
     }
   },
   "threads.archiveWarning.thisThreadRunning": "此线程仍在运行，将被停止。",
+  "threads.archiveWarning.threadsRunning": {
+    "plural": {
+      "other": "仍有 {count} 个线程在运行，将被停止。"
+    }
+  },
   "threads.archiveWarning.uncommittedChanges": {
     "plural": {
       "other": "{count} 个文件有未提交的更改，将被删除。"
@@ -52,7 +52,7 @@
   "threads.draft.selectedLocationUnavailable": "所选位置已不可用。请选择一个位置。",
   "threads.history.harnessUnavailable": "{harness} 不可用",
   "threads.history.loadSessionsFailed": "无法从 {harnesses} 加载会话。",
-  "threads.history.noSavedSession": "没有可继续的内容，未保存会话",
+  "threads.history.noSavedSession": "没有可继续的已保存历史记录",
   "threads.history.resumeFailed": "无法继续此线程。",
   "threads.history.untitledSession": "未命名会话",
   "threads.link.archived": "已归档线程",
@@ -95,6 +95,6 @@
       "other": "此处完成后，{count} 个线程将收到回复并开始新轮次"
     }
   },
-  "threads.wake.tooltipHosts": "完成后唤醒 {targets}",
+  "threads.wake.tooltipHosts": "完成后，ren 会将回复发送给 {targets} 并开始新轮次",
   "threads.wake.tooltipSingle": "此处完成后，{name} 将收到回复并开始新轮次"
 }

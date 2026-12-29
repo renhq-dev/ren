@@ -402,7 +402,7 @@ describe("SidebarUpdateCard", () => {
     });
     expect(host.textContent).toContain("Update ready");
     expect(host.textContent).toContain("ren server is on v0.28.4. Reload to finish.");
-    button("Reload")!.click();
+    button("Reload ren")!.click();
     expect(onReload).toHaveBeenCalledOnce();
     button("Dismiss update")!.click();
     expect(onDismiss).toHaveBeenCalledOnce();
@@ -480,7 +480,7 @@ describe("SidebarUpdateCard", () => {
     expect(host.textContent).toContain("Update ren client");
     button("Restart app")!.click();
     expect(onRelaunch).toHaveBeenCalledOnce();
-    button("Releases ↗")!.click();
+    button("Open Releases ↗")!.click();
     expect(open).toHaveBeenCalledWith(RELEASES_URL, "_blank", "noopener,noreferrer");
 
     const [nativeStatus, setNativeStatus] = createSignal<NativeUpdateStatus>({ status: "idle" });
@@ -510,7 +510,7 @@ describe("SidebarUpdateCard", () => {
     setNativeBusy(true);
     expect(host.textContent).toContain("Downloading…");
     expect((button("Install & restart") as HTMLButtonElement).disabled).toBe(true);
-    expect((button("Releases ↗") as HTMLButtonElement).disabled).toBe(false);
+    expect((button("Open Releases ↗") as HTMLButtonElement).disabled).toBe(false);
 
     mount({
       notice: "native-update-required",
@@ -518,7 +518,7 @@ describe("SidebarUpdateCard", () => {
     });
     expect(button("Install & restart")).toBeUndefined();
     expect(button("Restart app")).toBeUndefined();
-    button("Releases ↗")!.click();
+    button("Open Releases ↗")!.click();
     expect(open).toHaveBeenCalledTimes(3);
 
     mount({
@@ -538,7 +538,7 @@ describe("SidebarUpdateCard", () => {
     });
     expect(host.textContent).toContain("ren client v0.29.0");
     expect(host.textContent).toContain("Quit and reopen ren to update, or download v0.29.0.");
-    button("Releases ↗")!.click();
+    button("Open Releases ↗")!.click();
     expect(open).toHaveBeenLastCalledWith(RELEASES_URL, "_blank", "noopener,noreferrer");
     open.mockRestore();
   });
@@ -572,7 +572,7 @@ describe("SidebarUpdateCard", () => {
       nativeStatus: { status: "ready", version: "0.29.0" },
     });
     expect(button("What's new")).toBeUndefined();
-    expect(button("Releases ↗")).toBeDefined();
+    expect(button("Open Releases ↗")).toBeDefined();
     open.mockRestore();
   });
 

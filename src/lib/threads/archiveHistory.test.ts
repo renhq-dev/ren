@@ -99,7 +99,7 @@ describe("history mapping, filtering, and loaders", () => {
       "~/worktrees/login-fix",
     );
     expect(toArchivedThread(makeEntry({ persistence: null })).unavailableReason).toContain(
-      "no session was saved",
+      "No saved history to resume",
     );
     expect(
       toArchivedThread(makeEntry({ providerUnavailable: true, persistence: null }))

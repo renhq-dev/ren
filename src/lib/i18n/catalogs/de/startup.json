@@ -1,11 +1,11 @@
 {
-  "startup.splash.ariaLabel": "ren wird geladen",
-  "startup.catalogLoadFailed": "Sprachpaket konnte nicht geladen werden.",
-  "startup.somethingWentWrong": "Etwas ist schiefgelaufen.",
-  "startup.reload": "Neu laden",
-  "startup.retry": "Erneut versuchen",
-  "startup.details": "Technische Details",
-  "startup.copy": "Kopieren",
+  "startup.catalogLoadFailed": "Oberflächentexte von ren konnten nicht geladen werden.",
   "startup.copied": "Kopiert",
-  "startup.copyFailed": "Kopieren nicht möglich. Markiere den Text und kopiere ihn manuell."
+  "startup.copy": "Kopieren",
+  "startup.copyFailed": "Kopieren nicht möglich. Markiere den Text und kopiere ihn manuell.",
+  "startup.details": "Technische Details",
+  "startup.reload": "ren neu laden",
+  "startup.retry": "Erneut versuchen",
+  "startup.somethingWentWrong": "Etwas ist schiefgelaufen.",
+  "startup.splash.ariaLabel": "ren wird geladen"
 }

@@ -1,4 +1,7 @@
 {
+  "git.actions.refresh": "Aktualisieren",
+  "git.actions.refreshPendingAria": "Aktualisieren, neue Änderungen bereit",
+  "git.actions.refreshPendingDetail": "Neue Änderungen bereit",
   "git.actions.retry": "Erneut versuchen",
   "git.branch.copiedAria": "Branch kopiert",
   "git.branch.copyAria": "Branch {branch} kopieren",
@@ -50,8 +53,8 @@
   "git.stepper.next": "Nächste Datei",
   "git.stepper.previous": "Vorherige Datei",
   "git.stepper.status": "Datei {current} von {total}",
-  "git.viewMenu.ariaLabel": "Dateien anzeigen: {detail}",
-  "git.viewMenu.hideWhitespace": "Leerraum ausblenden",
+  "git.viewMenu.ariaLabel": "Diff-Optionen: {detail}",
+  "git.viewMenu.hideWhitespace": "Leerzeichen-Änderungen ausblenden",
   "git.viewMenu.layout.heading": "Layout",
   "git.viewMenu.layout.list": "Liste",
   "git.viewMenu.layout.listDescription": "Flache Dateizeilen",
@@ -62,9 +65,9 @@
   "git.viewMenu.order.pathDescription": "Alphabetisch nach Pfad",
   "git.viewMenu.order.smart": "Intelligent",
   "git.viewMenu.order.smartDescription": "Kerndateien zuerst, begleitende darunter",
-  "git.viewMenu.summary": "{layout} · {order}",
-  "git.viewMenu.summaryHidden": "{layout} · {order} · Leerraum ausgeblendet",
-  "git.viewMenu.tooltip": "Dateien anzeigen",
-  "git.viewMenu.whitespaceHidden": "Leerraum ausgeblendet",
-  "git.viewMenu.whitespaceShown": "Leerraum sichtbar"
+  "git.viewMenu.summary": "{layout}, {order}",
+  "git.viewMenu.summaryHidden": "{layout}, {order}, Leerzeichen-Änderungen ausgeblendet",
+  "git.viewMenu.tooltip": "Diff-Optionen",
+  "git.viewMenu.whitespaceHidden": "Leerzeichen-Änderungen ausgeblendet",
+  "git.viewMenu.whitespaceShown": "Leerzeichen-Änderungen eingeblendet"
 }

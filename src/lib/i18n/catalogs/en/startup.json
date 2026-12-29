@@ -1,38 +1,38 @@
 {
-  "startup.splash.ariaLabel": {
-    "message": "Loading ren",
-    "description": "Accessible label for the initial app loading splash screen"
-  },
   "startup.catalogLoadFailed": {
-    "message": "Couldn't load language pack.",
+    "message": "Couldn't load ren's interface text.",
     "description": "Error shown when a localized message catalog fails to load"
   },
-  "startup.somethingWentWrong": {
-    "message": "Something went wrong.",
-    "description": "Heading shown inside the top-level error boundary"
+  "startup.copied": {
+    "message": "Copied",
+    "description": "Status after copying crash diagnostics"
+  },
+  "startup.copy": {
+    "message": "Copy",
+    "description": "Button to copy the crash diagnostics"
+  },
+  "startup.copyFailed": {
+    "message": "Couldn't copy. Select the text and copy it manually.",
+    "description": "How to manually copy crash diagnostics when clipboard access fails"
+  },
+  "startup.details": {
+    "message": "Technical details",
+    "description": "Disclosure label for crash diagnostics"
   },
   "startup.reload": {
-    "message": "Reload",
+    "message": "Reload ren",
     "description": "Button label to reload the app"
   },
   "startup.retry": {
     "message": "Retry",
     "description": "Button label to retry a failed startup operation"
   },
-  "startup.details": {
-    "message": "Technical details",
-    "description": "Disclosure label for crash diagnostics"
+  "startup.somethingWentWrong": {
+    "message": "Something went wrong.",
+    "description": "Heading shown inside the top-level error boundary"
   },
-  "startup.copy": {
-    "message": "Copy",
-    "description": "Button to copy the crash diagnostics"
-  },
-  "startup.copied": {
-    "message": "Copied",
-    "description": "Status after copying crash diagnostics"
-  },
-  "startup.copyFailed": {
-    "message": "Couldn't copy. Select the text and copy it manually.",
-    "description": "How to manually copy crash diagnostics when clipboard access fails"
+  "startup.splash.ariaLabel": {
+    "message": "Loading ren",
+    "description": "Accessible label for the initial app loading splash screen"
   }
 }

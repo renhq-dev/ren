@@ -76,12 +76,12 @@ describe("formatShortcut", () => {
   it("keeps the terminal on Control on both platforms and discloses terminal focus exit", () => {
     expect(formatShortcut(row("Toggle terminals"), true)).toEqual([{ caps: ["⌃", "`"] }]);
     expect(formatShortcut(row("Toggle terminals"), false)).toEqual([{ caps: ["Ctrl", "`"] }]);
-    expect(formatShortcut(row("Leave terminal input"), true)).toEqual([
+    expect(formatShortcut(row("Exit terminal input"), true)).toEqual([
       { caps: ["⌃", "⇧", "Esc"] },
       { joiner: "or" },
       { caps: ["F6"] },
     ]);
-    expect(formatShortcut(row("Leave terminal input"), false)).toEqual([
+    expect(formatShortcut(row("Exit terminal input"), false)).toEqual([
       { caps: ["Ctrl", "Shift", "Esc"] },
       { joiner: "or" },
       { caps: ["F6"] },
@@ -296,7 +296,7 @@ describe("SHORTCUT_GROUPS parity with resolveShortcut and isTerminalFocusExitSho
       otherEvents: [keyEvent({ key: "f", code: "KeyF", ctrlKey: true })],
     },
     escape: {
-      actionTitle: "Close the drawer or an empty draft",
+      actionTitle: "Close the left sidebar or an empty draft",
       macEvents: [keyEvent({ key: "Escape", code: "Escape" })],
       otherEvents: [keyEvent({ key: "Escape", code: "Escape" })],
     },
@@ -407,8 +407,8 @@ describe("SHORTCUT_GROUPS parity with resolveShortcut and isTerminalFocusExitSho
     ).toBeNull();
   });
 
-  it("keeps isTerminalFocusExitShortcut aligned with the documented Leave terminal input row", () => {
-    const exitRow = row("Leave terminal input");
+  it("keeps isTerminalFocusExitShortcut aligned with the documented Exit terminal input row", () => {
+    const exitRow = row("Exit terminal input");
     expect(exitRow).toBeDefined();
     expect(formatShortcut(exitRow, true)).toEqual([
       { caps: ["⌃", "⇧", "Esc"] },

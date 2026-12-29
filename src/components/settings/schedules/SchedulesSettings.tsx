@@ -11,7 +11,7 @@ import { createStableOrder } from "../../../lib/interaction/stableOrder";
 import { Keyed } from "../../../lib/keyed";
 import { resolveModelBrand, resolveModelIconLabel } from "../../../lib/harnesses/models";
 import { describeCadenceInZone } from "../../../lib/settings/scheduleCron";
-import { listScheduleProjects } from "../../../lib/settings/scheduleDraft";
+import { canUseWorktree, listScheduleProjects } from "../../../lib/settings/scheduleDraft";
 import {
   formatScheduleState,
   type Schedule,
@@ -397,6 +397,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
             {(currentDetail) => (
               <ScheduleDetail
                 schedule={currentDetail()}
+                isGit={canUseWorktree(projects(), currentDetail().cwd)}
                 store={store}
                 time={time()}
                 harnessCatalog={props.harnessCatalog}

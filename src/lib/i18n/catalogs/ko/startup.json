@@ -1,11 +1,11 @@
 {
-  "startup.splash.ariaLabel": "ren 불러오는 중",
-  "startup.catalogLoadFailed": "언어 팩을 불러오지 못했습니다.",
-  "startup.somethingWentWrong": "문제가 발생했습니다.",
-  "startup.reload": "다시 불러오기",
-  "startup.retry": "다시 시도",
-  "startup.details": "기술 세부 정보",
-  "startup.copy": "복사",
+  "startup.catalogLoadFailed": "ren 인터페이스 텍스트를 불러올 수 없습니다.",
   "startup.copied": "복사됨",
-  "startup.copyFailed": "복사할 수 없습니다. 텍스트를 선택해 직접 복사하세요."
+  "startup.copy": "복사",
+  "startup.copyFailed": "복사할 수 없습니다. 텍스트를 선택해 직접 복사하세요.",
+  "startup.details": "기술 세부 정보",
+  "startup.reload": "ren 다시 불러오기",
+  "startup.retry": "다시 시도",
+  "startup.somethingWentWrong": "문제가 발생했습니다.",
+  "startup.splash.ariaLabel": "ren 불러오는 중"
 }

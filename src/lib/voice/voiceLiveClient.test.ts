@@ -320,6 +320,6 @@ describe("voiceLiveClient & Gemini Live dictation", () => {
     const live = engine({ onPartial: vi.fn(), onError: vi.fn() });
     const open = live.open();
     live.cancel();
-    await expect(open).rejects.toThrow("Live dictation was cancelled.");
+    await expect(open).rejects.toThrow("Live dictation was canceled.");
   });
 });

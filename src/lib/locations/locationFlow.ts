@@ -16,6 +16,7 @@ import {
   type NewWorktreeOptions,
 } from "./worktreeOptions";
 import type { ProjectsHost } from "../daemon/daemon";
+import { OnboardingFieldError } from "../daemon/projectOnboarding";
 import { shortRefName } from "./location";
 import { shortDisplayPath, fileBaseName } from "../links";
 import {
@@ -167,6 +168,11 @@ export function createLocationFlow(options: LocationFlowOptions) {
   const [pickedRef, setPickedRef] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
+  const [errorField, setErrorField] = createSignal<LocationField | null>(null);
+  const clearError = () => {
+    setError(null);
+    setErrorField(null);
+  };
   let disposed = false;
   let failedWhileClosed = false;
   let workToken = 0;
@@ -196,7 +202,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
       setForm(value);
       setField(firstField(next.kind, value));
       setPickedRef(null);
-      setError(null);
+      clearError();
       setView(next);
     });
 
@@ -333,6 +339,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
     createMemo<T>((last) => (settled() ? last : read()), untrack(read));
   const shownForm = retain(form);
   const shownError = retain(error);
+  const shownErrorField = retain(errorField);
   const shownBusy = retain(busy);
   const shownSuggestionField = retain(() => suggestionField());
   const shownPathCheck = retain(pathCheck);
@@ -346,7 +353,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
   const patch = (next: Partial<LocationForm>) =>
     batch(() => {
       setForm((prev) => ({ ...prev, ...next }));
-      setError(null);
+      clearError();
       if (next.baseRef !== undefined) setPickedRef(null);
       if (next.mode || next.source) setField(firstField(formView().kind, form()));
       if (view().kind === "add") options.retainAdd?.write(viewHost, form());
@@ -369,7 +376,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
     const live = () => !disposed && token === workToken && viewHost === getHost();
     batch(() => {
       setBusy(true);
-      setError(null);
+      clearError();
     });
     try {
       await task(live);
@@ -382,7 +389,10 @@ export function createLocationFlow(options: LocationFlowOptions) {
       }
       if (!live()) return;
       failedWhileClosed = unseen;
-      setError(errorText(err));
+      batch(() => {
+        setError(errorText(err));
+        setErrorField(err instanceof OnboardingFieldError ? err.field : null);
+      });
     } finally {
       if (live()) setBusy(false);
     }
@@ -437,7 +447,10 @@ export function createLocationFlow(options: LocationFlowOptions) {
     }
     const parsed = parseWorktreeForm(form());
     if (parsed.error !== null) {
-      setError(parsed.error);
+      batch(() => {
+        setError(parsed.error);
+        setErrorField(null);
+      });
       return;
     }
     options.onSelect(newWorktreeLocation(current, options.catalog().hostId), parsed.options);
@@ -459,7 +472,8 @@ export function createLocationFlow(options: LocationFlowOptions) {
     connected: options.connected,
     error,
     shownError,
-    dismissError: () => setError(null),
+    shownErrorField,
+    dismissError: () => batch(clearError),
     suggestions,
     shownSuggestions,
     currentBase,

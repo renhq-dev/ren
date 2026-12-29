@@ -1,6 +1,7 @@
 import { createMemo, createSignal, onCleanup, Show, untrack, type Accessor } from "solid-js";
 import CloudUpload from "lucide-solid/icons/cloud-upload";
 import { createCopyFeedback } from "../../lib/copyFeedback";
+import { ignoreWhitespace } from "../../lib/git/diffWhitespace";
 import { t } from "../../lib/i18n/runtime";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { bindDiffTreeAncestors, createOrderedDiffTree, fileNodeKey } from "../../lib/git/fileTree";
@@ -587,6 +588,15 @@ export function CommitsStage(props: CommitsPaneProps) {
   const summaryResetKey = createMemo(
     () => `${props.state.commit()?.sha ?? ""}:${props.state.overviewShown()}`,
   );
+  const fileFallback = createMemo(() => {
+    const err = props.history.fileError();
+    if (err) return err;
+    const expected = props.state.expectedFile();
+    if (ignoreWhitespace() && expected && (expected.additions > 0 || expected.deletions > 0)) {
+      return t("format.git.note.whitespaceHidden");
+    }
+    return t("git.commits.noTextChanges");
+  });
   const fileDiff = () => (
     <FileDiff
       path={props.state.path()}
@@ -594,7 +604,7 @@ export function CommitsStage(props: CommitsPaneProps) {
       file={props.state.shownFile()}
       expected={props.state.expectedFile()}
       loading={props.history.fileLoading()}
-      fallback={props.history.fileError() ?? t("git.commits.noTextChanges")}
+      fallback={fileFallback()}
       isError={props.history.fileError() !== null}
       onRetry={
         props.history.fileError()

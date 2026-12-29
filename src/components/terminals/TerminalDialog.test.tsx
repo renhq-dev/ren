@@ -255,10 +255,10 @@ describe("TerminalDialog behavior", () => {
       actionError: "Couldn't find a directory to start sign-in.",
     });
     const failureCard = failedSignIn.dialog.querySelector("[data-sign-in-failure]")!;
-    expect(failureCard.textContent).toContain("Couldn't start sign-in terminal");
+    expect(failureCard.textContent).toContain("Couldn't start sign-in for Work");
     expect(failureCard.textContent).toContain("Couldn't find a directory to start sign-in.");
     const retryBtn = [...failureCard.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "Try again",
+      (b) => b.textContent?.trim() === "Retry",
     )!;
     retryBtn.click();
     expect(failedSignIn.onRetrySignIn).toHaveBeenCalledTimes(1);
@@ -903,7 +903,9 @@ describe("TerminalDialog phone switcher", () => {
     stopButton().focus();
     stopButton().click();
     expect(stop).not.toHaveBeenCalled();
-    expect(stopButton().getAttribute("aria-label")).toBe("Confirm stop updated");
+    expect(stopButton().getAttribute("aria-label")).toBe(
+      "Confirm stop updated, ends running processes",
+    );
     stopButton().click();
     await vi.waitFor(() => expect(stop).toHaveBeenCalledExactlyOnceWith("t2"));
     expect(activeId()).toBe("t1");
@@ -1057,7 +1059,7 @@ describe("TerminalDialog phone switcher", () => {
       local: [term("t1", { title: "solo" })],
     });
     const trigger = switcherButton(dialog);
-    expect(trigger.textContent).toBe("solo, switch terminal");
+    expect(trigger.getAttribute("aria-label")).toBe("solo, terminal menu");
     dispatchGuarded(trigger);
     trigger.dispatchEvent(
       new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true }),

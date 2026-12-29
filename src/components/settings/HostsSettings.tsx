@@ -300,6 +300,11 @@ function EditHostView(
 
             <DialogFooter
               confirm={ctrl.leaving.confirm()}
+              notice={
+                ctrl.removeConfirm.isArmed(props.host.registrationId)
+                  ? t("settings.hosts.removeWarning")
+                  : undefined
+              }
               start={
                 <ArmedButton
                   disabled={!props.connected || ctrl.busy()}

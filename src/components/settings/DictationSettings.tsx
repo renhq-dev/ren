@@ -82,6 +82,8 @@ function SpeechModelRow(props: SpeechModelRowProps) {
   const pending = () => props.store.pendingModels().has(props.model.id);
   const slow = createDelayedPending(pending);
   const armed = () => props.deletion.isArmed(props.model.id);
+  const disablesHostDictation = () =>
+    props.model.inUse && props.store.dictation()?.enabled === true;
   const waitsForDictation = () => props.model.inUse && props.store.pendingDictation() !== null;
   const status = () => describeSpeechModel(props.model);
 
@@ -90,8 +92,14 @@ function SpeechModelRow(props: SpeechModelRowProps) {
       <div class={list.body}>
         <span class={list.title}>{props.model.label}</span>
         <span class={list.subtitle}>{props.model.description}</span>
-        <span class={`${styles.modelStatus} ${status().danger ? parts.danger : parts.secondary}`}>
-          {status().text}
+        <span
+          class={`${styles.modelStatus} ${
+            (armed() && disablesHostDictation()) || status().danger ? parts.danger : parts.secondary
+          }`}
+        >
+          {armed() && disablesHostDictation()
+            ? t("settings.dictation.deleteInUseWarning")
+            : status().text}
         </span>
       </div>
       <div class={styles.slot}>
@@ -120,10 +128,11 @@ function SpeechModelRow(props: SpeechModelRowProps) {
               class={parts.action}
               disabled={pending() || !props.connected || waitsForDictation()}
               pending={slow()}
-              aria-label={
-                armed()
-                  ? t("settings.dictation.confirmDeleteModelAria", { model: props.model.label })
-                  : t("settings.dictation.deleteModelAria", { model: props.model.label })
+              aria-label={t("settings.dictation.deleteModelAria", { model: props.model.label })}
+              confirmAriaLabel={
+                disablesHostDictation()
+                  ? t("settings.dictation.confirmDeleteInUseAria", { model: props.model.label })
+                  : t("settings.dictation.confirmDeleteModelAria", { model: props.model.label })
               }
               confirm={props.deletion}
               armKey={props.model.id}
@@ -354,7 +363,13 @@ function GeminiForm(props: GeminiFormProps) {
           </Match>
           <Match when={keyStatus() === "out-of-credit"}>
             <p id={fieldId("key-hint")} class={`${form.hint} ${styles.hint}`} role="status">
-              <span class={parts.danger}>{t("settings.dictation.gemini.outOfCredit")}</span>
+              <span class={parts.danger}>
+                {props.hostFallback
+                  ? t("settings.dictation.gemini.outOfCredit", {
+                      hostEngine: VOICE_CHOICE_LABELS.host,
+                    })
+                  : t("settings.dictation.gemini.outOfCreditDisabled")}
+              </span>
               <InlineExternalLink href={GEMINI_BILLING_URL}>
                 {t("settings.dictation.gemini.addCredit")}
               </InlineExternalLink>

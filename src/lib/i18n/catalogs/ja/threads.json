@@ -18,19 +18,19 @@
   "threads.actions.rewindBlocked.retryLoad": "巻き戻す前にスレッドの再読み込みを試してください",
   "threads.actions.rewindBlocked.stopTurn": "巻き戻す前に現在のターンを停止してください",
   "threads.actions.rewindUnavailable": "以前の巻き戻しによりこのメッセージは利用できなくなりました。より新しいメッセージへ巻き戻すか、ここからフォークしてください。",
-  "threads.archive.emptyWorktreeFailed": "空のワークツリーをアーカイブできませんでした",
-  "threads.archive.emptyWorktreeFailedNamed": "空のワークツリー「{name}」をアーカイブできませんでした",
-  "threads.archiveWarning.threadsRunning": {
-    "plural": {
-      "other": "{count} 件のスレッドが実行中で、停止されます。"
-    }
-  },
+  "threads.archive.emptyWorktreeFailed": "スレッドはアーカイブされましたが、空のワークツリーをアーカイブできませんでした。",
+  "threads.archive.emptyWorktreeFailedNamed": "スレッドはアーカイブされましたが、空のワークツリー「{name}」をアーカイブできませんでした。",
   "threads.archiveWarning.directoryNotEmpty": {
     "plural": {
       "other": "このディレクトリには {count} 件の項目があり、完全に削除されます。"
     }
   },
   "threads.archiveWarning.thisThreadRunning": "このスレッドは実行中で、停止されます。",
+  "threads.archiveWarning.threadsRunning": {
+    "plural": {
+      "other": "{count} 件のスレッドが実行中で、停止されます。"
+    }
+  },
   "threads.archiveWarning.uncommittedChanges": {
     "plural": {
       "other": "{count} 件のファイルに未コミットの変更があり、削除されます。"
@@ -52,7 +52,7 @@
   "threads.draft.selectedLocationUnavailable": "選択した場所は利用できなくなりました。場所を選択してください。",
   "threads.history.harnessUnavailable": "{harness} は利用できません",
   "threads.history.loadSessionsFailed": "{harnesses} からセッションを読み込めませんでした。",
-  "threads.history.noSavedSession": "保存されたセッションがないため再開できません",
+  "threads.history.noSavedSession": "再開できる保存済み履歴がありません",
   "threads.history.resumeFailed": "このスレッドを再開できませんでした。",
   "threads.history.untitledSession": "無題のセッション",
   "threads.link.archived": "アーカイブ済みのスレッド",
@@ -95,6 +95,6 @@
       "other": "これが完了すると、{count} 件のスレッドが返信を受け取り新しいターンを開始します"
     }
   },
-  "threads.wake.tooltipHosts": "完了すると {targets} が再開します",
+  "threads.wake.tooltipHosts": "完了すると、ren が {targets} に返信を送り新しいターンを開始します",
   "threads.wake.tooltipSingle": "これが完了すると、{name} が返信を受け取り新しいターンを開始します"
 }

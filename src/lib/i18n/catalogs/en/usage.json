@@ -22,8 +22,8 @@
   },
   "usage.apiKey.backOnSubscription": "Back on subscription",
   "usage.apiKey.continueFailed": "Couldn't continue on the API key.",
-  "usage.apiKey.continuedOnKey": "Continued on API key",
-  "usage.apiKey.ineligible.antigravity": "Only local Antigravity threads can continue on the API key.",
+  "usage.apiKey.continuedOnKey": "Switched to API key",
+  "usage.apiKey.ineligible.antigravity": "Only Antigravity threads on the primary host can continue on the API key.",
   "usage.apiKey.ineligible.claude": "Only threads on the primary host's default Claude Code account can continue on the API key.",
   "usage.apiKey.listHarnessThreadsFailed": {
     "message": "Couldn't list {harness} threads. {error}",
@@ -85,8 +85,8 @@
   },
   "usage.apiKey.restartsThreadsBusy": {
     "plural": {
-      "one": "Restarts {count} thread ({busy} running)",
-      "other": "Restarts {count} threads ({busy} running)"
+      "one": "Restarts {count} thread, stopping {busy} in progress",
+      "other": "Restarts {count} threads, stopping {busy} in progress"
     },
     "description": "Summary of threads that will restart when switching API key mode while some are running",
     "placeholders": {
@@ -98,8 +98,8 @@
   },
   "usage.apiKey.saveFirst": "Save an API key first.",
   "usage.apiKey.switchBackFailed": "Couldn't switch back.",
-  "usage.apiKey.unreadableSettings": "The primary host sent settings ren can't read.",
   "usage.apiKey.unreachable": "Couldn't reach the primary host.",
+  "usage.apiKey.unreadableSettings": "The primary host sent settings ren can't read.",
   "usage.apiKey.useKeyFailed": "Couldn't use the API key.",
   "usage.auth.verifyFailed": "Couldn't verify sign-in.",
   "usage.balance.remaining": {
@@ -172,7 +172,7 @@
       }
     }
   },
-  "usage.problem.sessionExpired": "Session expired",
+  "usage.problem.sessionExpired": "Sign-in expired. Sign in again to check usage.",
   "usage.reset.atTime": {
     "message": "Resets at {time}",
     "description": "Usage reset label when the reset occurs today",

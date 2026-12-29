@@ -4,8 +4,8 @@
   "usage.apiKey.alreadyOnSubscription": "{harness} はすでにサブスクリプションに戻っています。",
   "usage.apiKey.backOnSubscription": "サブスクリプションに戻しました",
   "usage.apiKey.continueFailed": "API キーで続行できませんでした。",
-  "usage.apiKey.continuedOnKey": "API キーで続行中",
-  "usage.apiKey.ineligible.antigravity": "API キーで続行できるのはローカルの Antigravity スレッドのみです。",
+  "usage.apiKey.continuedOnKey": "API キーに切り替えました",
+  "usage.apiKey.ineligible.antigravity": "API キーで続行できるのはプライマリホストの Antigravity スレッドのみです。",
   "usage.apiKey.ineligible.claude": "API キーで続行できるのは、プライマリホストのデフォルト Claude Code アカウントのスレッドのみです。",
   "usage.apiKey.listHarnessThreadsFailed": "{harness} のスレッド一覧を取得できませんでした。{error}",
   "usage.apiKey.listRestartFailed": "再起動するスレッド一覧を取得できませんでした。{error}",
@@ -30,13 +30,13 @@
   },
   "usage.apiKey.restartsThreadsBusy": {
     "plural": {
-      "other": "{count} 件のスレッドを再起動（{busy} 件実行中）"
+      "other": "{count} 件のスレッドを再起動し、実行中の {busy} 件を停止します"
     }
   },
   "usage.apiKey.saveFirst": "先に API キーを保存してください。",
   "usage.apiKey.switchBackFailed": "元に戻せませんでした。",
-  "usage.apiKey.unreadableSettings": "プライマリホストから ren が読み取れない設定が返されました。",
   "usage.apiKey.unreachable": "プライマリホストに接続できませんでした。",
+  "usage.apiKey.unreadableSettings": "プライマリホストから ren が読み取れない設定が返されました。",
   "usage.apiKey.useKeyFailed": "API キーを使用できませんでした。",
   "usage.auth.verifyFailed": "サインインを確認できませんでした。",
   "usage.balance.remaining": "残り {amount}",
@@ -47,7 +47,7 @@
   "usage.pace.limitReached": "上限に達しました",
   "usage.pace.runsOutIn": "あと {duration} で上限に到達",
   "usage.problem.accessRejected": "アクセスが拒否されました（{status}）",
-  "usage.problem.sessionExpired": "セッションの有効期限切れ",
+  "usage.problem.sessionExpired": "サインインの有効期限が切れました。使用量を確認するには再サインインしてください。",
   "usage.reset.atTime": "{time} にリセット",
   "usage.reset.compactWeekdayTime": "{weekday} {time}",
   "usage.reset.dateAtTime": "{date} {time} にリセット",

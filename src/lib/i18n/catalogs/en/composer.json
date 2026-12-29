@@ -1,6 +1,6 @@
 {
   "composer.actions.chooseLocation": "Choose location",
-  "composer.actions.restore": "Restore",
+  "composer.actions.restore": "Restore to draft",
   "composer.announcement.messageSent": "Message sent",
   "composer.attachments.attachedFile": "Attached file",
   "composer.attachments.attachment": "Attachment",
@@ -225,7 +225,7 @@
       }
     }
   },
-  "composer.dictation.connectionLost": "Dictation stopped because the connection was lost.",
+  "composer.dictation.connectionLost": "Dictation stopped because the connection was lost. That take wasn't inserted.",
   "composer.dictation.discard": "Discard",
   "composer.dictation.discardLabel": "Discard dictation",
   "composer.dictation.finish": "Finish dictation",
@@ -346,7 +346,7 @@
   "composer.location.closePicker": "Close location picker",
   "composer.location.existingWorktrees": "Existing worktrees",
   "composer.location.formLoadError": "Couldn't load the form",
-  "composer.location.fromBranchOrPr": "From branch or PR…",
+  "composer.location.fromBranchOrPr": "From branch or pull request…",
   "composer.location.hostValue": {
     "message": "Host: {host}",
     "description": "Accessible label for the host selector button",
@@ -368,7 +368,7 @@
       }
     }
   },
-  "composer.location.moveToInbox": "Move to Inbox",
+  "composer.location.moveToInbox": "Start in Inbox instead",
   "composer.location.noLongerAvailable": "No longer available",
   "composer.location.noMatches": {
     "message": "No matches for “{query}”",
@@ -391,6 +391,7 @@
       }
     }
   },
+  "composer.location.pickerLoadError": "Couldn't load locations",
   "composer.location.pin": {
     "message": "Set {project} as default project",
     "description": "Pin the default project for new threads",
@@ -402,7 +403,6 @@
     }
   },
   "composer.location.projects": "Projects",
-  "composer.location.removeFolder": "Remove folder",
   "composer.location.searchLabel": "Search projects or worktrees",
   "composer.location.searchPlaceholder": "Search projects or worktrees…",
   "composer.location.uncommittedChanges": "Uncommitted changes",
@@ -591,7 +591,7 @@
       }
     }
   },
-  "composer.prompt.dismiss": "Dismiss",
+  "composer.prompt.dismiss": "Decline",
   "composer.prompt.op.delete": "Delete file",
   "composer.prompt.op.edit": "Edit file",
   "composer.prompt.op.fetch": "Fetch URL",
@@ -628,7 +628,7 @@
   },
   "composer.prompt.reviewPlan": "Review plan",
   "composer.prompt.ruleScope.project": "in this project",
-  "composer.prompt.ruleScope.session": "for this session",
+  "composer.prompt.ruleScope.session": "in this thread",
   "composer.prompt.ruleScope.user": "in every project",
   "composer.prompt.ruleWithScope": {
     "message": "{rules} {scope}",
@@ -651,7 +651,7 @@
   "composer.queue.afterTurn": "Queued, sends after this turn",
   "composer.queue.alreadySending": "Queued message is already sending.",
   "composer.queue.collapseStack": {
-    "message": "Collapse stack ({count})",
+    "message": "Collapse queue ({count})",
     "description": "Button to collapse the expanded stack of queued messages",
     "placeholders": {
       "count": {
@@ -909,9 +909,9 @@
       }
     }
   },
-  "composer.switch.queuedSettingsUpdate": "Queued settings update",
+  "composer.switch.queuedSettingsUpdate": "Queues new settings on next message",
   "composer.switch.queuedSwitchTo": {
-    "message": "Queued switch to {target}",
+    "message": "Queues switch to {target} on next message",
     "description": "Transfer bar status when a harness switch is queued",
     "placeholders": {
       "target": {
@@ -971,13 +971,14 @@
   "composer.toolbar.stop": "Stop",
   "composer.toolbar.stopThread": "Stop thread",
   "composer.toolbar.waitingForUploads": "Waiting for uploads",
+  "composer.transfer.cancelSettings": "Cancel new settings",
   "composer.transfer.cancelSwitch": "Cancel switch",
   "composer.transfer.choose": "Choose",
   "composer.voice.choice.off": "Off",
   "composer.voice.engine.gemini": "Gemini Live",
   "composer.voice.engine.host": "Host",
   "composer.voice.hostAnswered": {
-    "message": "The host answered {status}.",
+    "message": "Couldn't load voice settings ({status}).",
     "description": "Fallback HTTP error message when loading voice settings fails",
     "placeholders": {
       "status": {
@@ -1030,11 +1031,11 @@
       }
     }
   },
-  "composer.voice.liveCanceled": "Live dictation was cancelled.",
-  "composer.voice.liveLost": "Live dictation stopped because the connection to ren was lost.",
+  "composer.voice.liveCanceled": "Live dictation was canceled.",
+  "composer.voice.liveLost": "Live dictation stopped because the connection to ren was lost. That take wasn't inserted.",
   "composer.voice.liveQuotaFallback": "Gemini's API key is out of credit, so this take was transcribed on the primary host. Add credit in Google AI Studio to use Gemini Live again.",
   "composer.voice.liveUnreachable": "Couldn't reach ren for live dictation.",
-  "composer.voice.micBlocked": "Microphone access is blocked. Allow it for this site in your browser settings, then try again.",
+  "composer.voice.micBlocked": "Microphone access is blocked. Allow microphone access in your browser or system settings, then try again.",
   "composer.voice.micInUse": "The microphone couldn't start. Close other apps using it, then try again.",
   "composer.voice.micNotFound": "No microphone found. Connect one, then try again.",
   "composer.voice.micStartFailed": "The microphone couldn't start.",

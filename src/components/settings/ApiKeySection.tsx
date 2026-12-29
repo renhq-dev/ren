@@ -500,7 +500,10 @@ export function ApiKeySection(props: {
                           });
                         }}
                         class={parts.action}
-                        disabled={removing() || change.busy() || !props.connected}
+                        disabled={removing() || change.busy() || !props.connected || onKey()}
+                        data-tooltip={
+                          onKey() ? t("settings.apiKey.removeDisabledTooltip") : undefined
+                        }
                         pending={removingSlow()}
                         confirm={removal}
                         armKey={armKey()}

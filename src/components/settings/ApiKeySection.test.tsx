@@ -600,4 +600,11 @@ describe("KeySection contracts", () => {
     expect(reenteredCancel).toBeTruthy();
     expect(document.activeElement).toBe(reenteredCancel);
   });
+
+  it("disables Remove while on API key so deleting a key cannot silently switch back and stop turns", () => {
+    const t = mount("key");
+    const removeBtn = t.button("Remove")!;
+    expect(isDisabled(removeBtn)).toBe(true);
+    expect(removeBtn.dataset.tooltip).toBe("Switch back before removing the key");
+  });
 });

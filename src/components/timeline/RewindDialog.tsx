@@ -41,16 +41,19 @@ const MODE_COPY_KEYS = {
   conversation: {
     label: "timeline.rewind.threadOnlyLabel",
     description: "timeline.rewind.threadOnlyDesc",
+    confirm: "timeline.rewind.confirmThread",
   },
   files: {
     label: "timeline.rewind.filesOnlyLabel",
     description: "timeline.rewind.filesOnlyDesc",
+    confirm: "timeline.rewind.confirmFiles",
   },
   both: {
     label: "timeline.rewind.bothLabel",
     description: "timeline.rewind.bothDesc",
+    confirm: "timeline.rewind.confirmBoth",
   },
-} as const satisfies Record<RewindMode, { label: string; description: string }>;
+} as const satisfies Record<RewindMode, { label: string; description: string; confirm: string }>;
 
 interface RewindPanelProps extends Pick<RewindDialogProps, "blocked" | "onClose"> {
   target: RewindTarget;
@@ -179,7 +182,7 @@ function RewindPanel(props: RewindPanelProps) {
           aria-busy={props.running || undefined}
           onClick={() => void confirm()}
         >
-          {t("timeline.rewind.confirm")}
+          {t(MODE_COPY_KEYS[mode()].confirm)}
         </Button>
       </DialogFooter>
     </>

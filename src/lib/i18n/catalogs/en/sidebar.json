@@ -13,7 +13,7 @@
       }
     }
   },
-  "sidebar.folder.confirmDelete": "Confirm delete",
+  "sidebar.folder.confirmDelete": "Delete (keeps threads)",
   "sidebar.folder.delete": "Delete folder",
   "sidebar.folder.empty": "No threads",
   "sidebar.folder.moveDown": "Move down",
@@ -45,12 +45,12 @@
   "sidebar.section.inbox": "Inbox",
   "sidebar.section.pinned": "Pinned",
   "sidebar.sort.attention": "Attention",
-  "sidebar.sort.attentionDescription": "Needs input, finished, in progress",
+  "sidebar.sort.attentionDescription": "Needs input, failed, finished, working",
   "sidebar.sort.heading": "Sort by",
   "sidebar.sort.listLabel": "Sort threads",
   "sidebar.sort.name": "Name (A–Z)",
   "sidebar.sort.recent": "Recent",
-  "sidebar.store.saveFailed": "Couldn't save the sidebar change",
+  "sidebar.store.saveFailed": "Couldn't save that change. Try again.",
   "sidebar.thread.actions": "Thread actions",
   "sidebar.thread.actionsFor": {
     "message": "Actions for {name}",
@@ -182,10 +182,10 @@
   "sidebar.usage.loadError": "Couldn't load usage",
   "sidebar.usage.loading": "Loading usage",
   "sidebar.usage.noActiveLimits": "No active limits",
-  "sidebar.usage.noUsage": "No usage",
+  "sidebar.usage.noUsage": "Unavailable",
   "sidebar.usage.notFetched": "Not fetched yet",
   "sidebar.usage.notReporting": "Not reporting",
-  "sidebar.usage.openHarness": "Open harness",
+  "sidebar.usage.openHarness": "Harness settings",
   "sidebar.usage.openHarnessAria": {
     "message": "Open {harness} harness",
     "description": "Accessible label for opening a harness settings page from usage",

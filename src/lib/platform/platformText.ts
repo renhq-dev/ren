@@ -15,6 +15,7 @@ export interface PlatformMessageArgs {
     readonly installCommand: string;
     readonly serviceCommand: string;
   };
+  "platform.localServer.startFailed": { readonly address: string };
   "platform.localServer.macOnly": never;
   "platform.localServer.unsupportedPlatform": never;
   "platform.native.saveMediaUnavailable": never;

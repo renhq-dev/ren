@@ -43,7 +43,7 @@ interface SkillsSettingsProps extends AdminSettingsProps {
 }
 
 const confirmLabel = (on: boolean) =>
-  on ? t("settings.skills.confirmReplace") : t("settings.actions.confirmDelete");
+  on ? t("settings.skills.confirmReplace") : t("settings.skills.confirmDeleteEdits");
 const confirmDetail = (on: boolean) =>
   on ? t("settings.skills.replacesCopy") : t("settings.skills.deletesEdits");
 

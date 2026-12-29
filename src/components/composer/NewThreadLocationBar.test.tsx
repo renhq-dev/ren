@@ -550,7 +550,7 @@ describe("NewThreadLocationBar", () => {
   });
 
   it.each([false, true])(
-    "orders Git locations as New worktree, Main checkout, From branch or PR…, then Existing worktrees (mobile: %s)",
+    "orders Git locations as New worktree, Main checkout, From branch or pull request…, then Existing worktrees (mobile: %s)",
     (isMobile) => {
       mount({ kind: "worktree", projectId: "ren", label: "ren" }, { isMobile });
       openTarget();
@@ -561,7 +561,7 @@ describe("NewThreadLocationBar", () => {
       const expected = [
         "New worktreefrom main",
         "Main checkoutmain",
-        "From branch or PR…",
+        "From branch or pull request…",
         "Existing worktrees",
         "sort-fixreadme greeting",
       ];
@@ -581,11 +581,11 @@ describe("NewThreadLocationBar", () => {
     press("ArrowDown");
     expect(document.activeElement?.textContent).toBe("Main checkoutmain");
     press("ArrowDown");
-    expect(document.activeElement?.textContent).toBe("From branch or PR…");
+    expect(document.activeElement?.textContent).toBe("From branch or pull request…");
     press("ArrowDown");
     expect(document.activeElement?.textContent).toBe("sort-fixreadme greeting");
     press("ArrowUp");
-    expect(document.activeElement?.textContent).toBe("From branch or PR…");
+    expect(document.activeElement?.textContent).toBe("From branch or pull request…");
     press("ArrowUp");
     expect(document.activeElement?.textContent).toBe("Main checkoutmain");
     press("ArrowUp");
@@ -710,7 +710,7 @@ describe("NewThreadLocationBar", () => {
       expect(row("Main checkout").textContent).toContain("Default");
       expect(onChange).not.toHaveBeenCalled();
       expect(onSelectLocation).not.toHaveBeenCalled();
-      row("From branch or PR").click();
+      row("From branch or pull request").click();
       await vi.waitFor(() =>
         expect(document.querySelector('[data-host-id="srv_gpu"] form')).toBeTruthy(),
       );
@@ -863,10 +863,10 @@ describe("NewThreadLocationBar", () => {
     expect(document.activeElement).toBe(local);
   });
 
-  it("opens From branch or PR in a form and steps back out of it on Escape", async () => {
+  it("opens From branch or pull request in a form and steps back out of it on Escape", async () => {
     mount({ kind: "worktree", projectId: "ren", label: "ren" }, { isMobile: false });
     openTarget();
-    row("From branch or PR").click();
+    row("From branch or pull request").click();
     const form = () => document.querySelector('[role="dialog"][aria-label="New worktree in ren"]');
     await vi.waitFor(() => expect(form()).not.toBeNull());
     expect(expanded()).toBe("false");
@@ -888,7 +888,7 @@ describe("NewThreadLocationBar", () => {
     expect(picker()!.textContent).toContain("Location in fresh");
     expect(onSelectLocation).not.toHaveBeenCalled();
 
-    row("From branch or PR").click();
+    row("From branch or pull request").click();
     await vi.waitFor(() => expect(sheetView()).toBe("form"));
     press("Escape");
     expect(sheetView()).toBe("places");
@@ -1564,16 +1564,18 @@ describe("NewThreadLocationBar", () => {
     const chip = document.querySelector<HTMLElement>("[data-folder-chip]");
     expect(chip).not.toBeNull();
     expect(chip!.textContent).toContain("ren");
-    const removeBtn = chip!.querySelector<HTMLButtonElement>('button[aria-label="Remove folder"]');
+    const removeBtn = chip!.querySelector<HTMLButtonElement>(
+      'button[aria-label="Start in Inbox instead"]',
+    );
     expect(removeBtn).not.toBeNull();
-    expect(removeBtn!.dataset.tooltip).toBe("Move to Inbox");
+    expect(removeBtn!.dataset.tooltip).toBe("Start in Inbox instead");
 
     setHostOnly(true);
     expect(document.querySelector("[data-folder-chip]")).toBeNull();
     setHostOnly(false);
 
     const liveRemove = document.querySelector<HTMLButtonElement>(
-      '[data-folder-chip] button[aria-label="Remove folder"]',
+      '[data-folder-chip] button[aria-label="Start in Inbox instead"]',
     )!;
     liveRemove.focus();
     liveRemove.click();
@@ -2078,7 +2080,7 @@ describe("NewThreadLocationBar", () => {
       expect(defaultBranchEl!.parentElement?.getAttribute("translate")).toBeNull();
       expect(defaultBranchEl!.parentElement?.textContent).toBe(`from ${defaultBase}`);
 
-      const customRow = row("From branch or PR…");
+      const customRow = row("From branch or pull request…");
       expect(customRow.textContent).toContain(`from ${customBase}`);
       const customBranchEl = customRow.querySelector<HTMLElement>(
         `[translate="no"][data-tooltip="${customBase}"][data-tooltip-overflow="true"]`,

@@ -423,7 +423,7 @@ describe("npm releases", () => {
       title: "Update ready",
       detail: "ren server is on v0.2.0. Reload to finish.",
       command: null,
-      action: { kind: "reload", label: "Reload", variant: "primary" },
+      action: { kind: "reload", label: "Reload ren", variant: "primary" },
       secondaryAction: { kind: "open-changelog", label: "What's new", version: "0.2.0" },
     });
     expect(sidebarUpdateSpec("update-ready", null)).toMatchObject({
@@ -483,7 +483,7 @@ describe("npm releases", () => {
       title: "Update ren client",
       detail: "ren server requires a newer ren client.",
       command: null,
-      action: { kind: "open-releases", label: "Releases ↗", variant: "primary" },
+      action: { kind: "open-releases", label: "Open Releases ↗", variant: "primary" },
       secondaryAction: null,
     });
     expect(
@@ -497,7 +497,7 @@ describe("npm releases", () => {
       detail: "ren server requires a newer ren client.",
       command: null,
       action: { kind: "install-native-update", label: "Install & restart", variant: "primary" },
-      secondaryAction: { kind: "open-releases", label: "Releases ↗" },
+      secondaryAction: { kind: "open-releases", label: "Open Releases ↗" },
     });
     expect(
       sidebarUpdateSpec("native-update-required", MAC_UPDATER, {
@@ -510,7 +510,7 @@ describe("npm releases", () => {
       detail: "ren server requires a newer ren client.",
       command: null,
       action: { kind: "relaunch-app", label: "Restart app", variant: "primary" },
-      secondaryAction: { kind: "open-releases", label: "Releases ↗" },
+      secondaryAction: { kind: "open-releases", label: "Open Releases ↗" },
     });
     expect(
       sidebarUpdateSpec("native-update-available", IOS, { nativeAvailableVersion: "0.2.0" }),
@@ -529,7 +529,7 @@ describe("npm releases", () => {
       title: "ren client v0.2.0",
       detail: "Quit and reopen ren to update, or download v0.2.0.",
       command: null,
-      action: { kind: "open-releases", label: "Releases ↗", variant: "primary" },
+      action: { kind: "open-releases", label: "Open Releases ↗", variant: "primary" },
       secondaryAction: { kind: "open-changelog", label: "What's new", version: "0.2.0" },
     });
     expect(formatAboutVersion("0.2.0", null)).toBe("ren server v0.2.0");
@@ -627,7 +627,11 @@ describe("npm releases", () => {
       return d;
     });
     await vi.waitFor(() =>
-      expect(feedback()).toEqual({ kind: "error", title: "Couldn't reach npm", detail: null }),
+      expect(feedback()).toEqual({
+        kind: "error",
+        title: "Couldn't check for ren server updates",
+        detail: null,
+      }),
     );
     dispose();
 
@@ -690,7 +694,7 @@ describe("npm releases", () => {
     expect([kept.store.releaseFailed(), kept.store.latestVersion(), keptCheck.feedback()]).toEqual([
       true,
       "0.2.0",
-      { kind: "error", title: "Couldn't reach npm", detail: null },
+      { kind: "error", title: "Couldn't check for ren server updates", detail: null },
     ]);
 
     hostAnswer = () => Promise.reject(new Error("HTTP 502"));
@@ -732,7 +736,7 @@ describe("npm releases", () => {
     await recoveredCheck.run();
     expect(recoveredCheck.feedback()).toEqual({
       kind: "error",
-      title: "Couldn't reach npm",
+      title: "Couldn't check for ren server updates",
       detail: null,
     });
     recoveryHost = manifest("needs-api-2", 2);
@@ -762,7 +766,7 @@ describe("npm releases", () => {
     await expect(sidebarCheck.run()).resolves.toBe("error");
     expect(sidebarCheck.feedback()).toEqual({
       kind: "error",
-      title: "Couldn't reach npm",
+      title: "Couldn't check for ren server updates",
       detail: null,
     });
 
@@ -778,7 +782,7 @@ describe("npm releases", () => {
     await expect(sidebarCheck.run()).resolves.toBe("error");
     expect(sidebarCheck.feedback()).toEqual({
       kind: "error",
-      title: "Couldn't reach npm",
+      title: "Couldn't check for ren server updates",
       detail: null,
     });
 
@@ -1164,8 +1168,12 @@ describe("macOS native updater bridge", () => {
         detail: "Signature verification failed",
       });
       expect(
-        formatManualCheckError({ kind: "error", title: "Couldn't reach npm", detail: null }),
-      ).toBe("Couldn't reach npm");
+        formatManualCheckError({
+          kind: "error",
+          title: "Couldn't check for ren server updates",
+          detail: null,
+        }),
+      ).toBe("Couldn't check for ren server updates");
       expect(
         formatManualCheckError({
           kind: "error",

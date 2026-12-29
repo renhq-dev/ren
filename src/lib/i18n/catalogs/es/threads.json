@@ -18,15 +18,8 @@
   "threads.actions.rewindBlocked.retryLoad": "Reintenta cargar el hilo antes de rebobinar",
   "threads.actions.rewindBlocked.stopTurn": "Detén el turno actual antes de rebobinar",
   "threads.actions.rewindUnavailable": "Un rebobinado anterior dejó este mensaje no disponible. Rebobina a un mensaje más reciente o bifurca desde aquí.",
-  "threads.archive.emptyWorktreeFailed": "No se pudo archivar el worktree vacío",
-  "threads.archive.emptyWorktreeFailedNamed": "No se pudo archivar el worktree vacío «{name}»",
-  "threads.archiveWarning.threadsRunning": {
-    "plural": {
-      "one": "{count} hilo sigue ejecutándose y se detendrá.",
-      "many": "{count} de hilos siguen ejecutándose y se detendrán.",
-      "other": "{count} hilos siguen ejecutándose y se detendrán."
-    }
-  },
+  "threads.archive.emptyWorktreeFailed": "Hilo archivado, pero no se pudo archivar su worktree vacío.",
+  "threads.archive.emptyWorktreeFailedNamed": "Hilo archivado, pero no se pudo archivar el worktree vacío «{name}».",
   "threads.archiveWarning.directoryNotEmpty": {
     "plural": {
       "one": "Su directorio tiene {count} elemento que se eliminará permanentemente.",
@@ -35,6 +28,13 @@
     }
   },
   "threads.archiveWarning.thisThreadRunning": "Este hilo sigue ejecutándose y se detendrá.",
+  "threads.archiveWarning.threadsRunning": {
+    "plural": {
+      "one": "{count} hilo sigue ejecutándose y se detendrá.",
+      "many": "{count} de hilos siguen ejecutándose y se detendrán.",
+      "other": "{count} hilos siguen ejecutándose y se detendrán."
+    }
+  },
   "threads.archiveWarning.uncommittedChanges": {
     "plural": {
       "one": "{count} archivo tiene cambios sin confirmar que se eliminarán.",
@@ -58,7 +58,7 @@
   "threads.draft.selectedLocationUnavailable": "La ubicación seleccionada ya no está disponible. Elige una ubicación.",
   "threads.history.harnessUnavailable": "{harness} no está disponible",
   "threads.history.loadSessionsFailed": "No se pudieron cargar las sesiones de {harnesses}.",
-  "threads.history.noSavedSession": "No hay nada que reanudar, no se guardó ninguna sesión",
+  "threads.history.noSavedSession": "No hay historial guardado para reanudar",
   "threads.history.resumeFailed": "No se pudo reanudar este hilo.",
   "threads.history.untitledSession": "Sesión sin título",
   "threads.link.archived": "Hilo archivado",
@@ -105,6 +105,6 @@
       "other": "Cuando termine, {count} hilos reciben la respuesta e inician un nuevo turno"
     }
   },
-  "threads.wake.tooltipHosts": "Hilos que se reactivan al terminar: {targets}",
+  "threads.wake.tooltipHosts": "Al terminar, ren envía la respuesta a {targets} e inicia un turno nuevo",
   "threads.wake.tooltipSingle": "Cuando termine, {name} recibe la respuesta e inicia un nuevo turno"
 }

@@ -126,12 +126,15 @@ function TerminalListItem(props: TerminalListItemProps) {
   };
   const tip = () => terminalTooltipParts(props.terminal);
   const showClose = () => !inMenu() || selected();
+  const isFailedStart = () => props.terminal.startup?.kind === "failed";
   const stopAriaLabel = () =>
     props.stopping
       ? t("terminals.item.stoppingAria", { name: spoken() })
-      : props.armed
-        ? t("terminals.item.confirmStopAria", { name: spoken() })
-        : t("terminals.item.stopAria", { name: spoken() });
+      : isFailedStart()
+        ? t("terminals.item.dismissAria", { name: spoken() })
+        : props.armed
+          ? t("terminals.item.confirmStopAria", { name: spoken() })
+          : t("terminals.item.stopAria", { name: spoken() });
 
   const rowClass = () =>
     inMenu()
@@ -218,7 +221,18 @@ function TerminalListItem(props: TerminalListItemProps) {
           data-arm={props.terminal.id}
           disabled={props.stopping || (!props.connected && !props.terminal.startup)}
           aria-label={stopAriaLabel()}
-          data-tooltip={props.stopping || props.armed ? undefined : t("terminals.actions.stop")}
+          data-tooltip={
+            props.stopping || props.armed
+              ? undefined
+              : isFailedStart()
+                ? t("terminals.actions.dismiss")
+                : t("terminals.actions.stop")
+          }
+          data-tooltip-detail={
+            props.stopping || props.armed || isFailedStart()
+              ? undefined
+              : t("terminals.actions.stopDetail")
+          }
           onClick={(e) => onClosePress()(isKeyboardActivation(e))}
           onBlur={() => onCloseBlur()()}
           armed={props.armed}
@@ -240,10 +254,10 @@ export function SignInTerminalFailureCard(props: {
 }) {
   const onClose = createMemo(() => props.onClose);
   const onRetry = createMemo(() => props.onRetry);
-  const detail = createMemo(() =>
+  const title = createMemo(() =>
     props.label
-      ? t("terminals.signIn.failedDetailNamed", { label: props.label })
-      : t("terminals.signIn.failedDetail"),
+      ? t("terminals.signIn.failedTitleNamed", { label: props.label })
+      : t("terminals.signIn.failedTitle"),
   );
   const actions = createMemo(() => (
     <>
@@ -259,7 +273,7 @@ export function SignInTerminalFailureCard(props: {
             pending={props.retrying}
             onClick={() => retry()()}
           >
-            {t("terminals.actions.tryAgain")}
+            {t("terminals.actions.retry")}
           </Button>
         )}
       </Show>
@@ -271,8 +285,7 @@ export function SignInTerminalFailureCard(props: {
       as={props.as ?? "h3"}
       tone="danger"
       icon={<TerminalIcon size={15} strokeWidth={1.85} aria-hidden="true" />}
-      title={t("terminals.signIn.failedTitle")}
-      detail={detail()}
+      title={title()}
       actions={actions()}
     >
       <Show when={props.error}>{(message) => <DiagnosticBlock>{message()}</DiagnosticBlock>}</Show>
@@ -460,6 +473,16 @@ export default function TerminalView(props: TerminalViewProps) {
     />
   );
 
+  const switcherAriaLabel = createMemo(() => {
+    const host = ctrl.activeHostLabel();
+    const title = host
+      ? t("terminals.switcher.titleWithHost", { title: ctrl.activeTitle(), host })
+      : ctrl.activeTitle();
+    return ctrl.tabs().length > 1
+      ? t("terminals.switcher.multipleAria", { title, count: ctrl.tabs().length })
+      : t("terminals.switcher.singleAria", { title });
+  });
+
   const renderItem = (variant: "rail" | "switcher", t: () => TerminalInfo) => {
     const inMenu = variant === "switcher";
     return (
@@ -528,7 +551,7 @@ export default function TerminalView(props: TerminalViewProps) {
                     ctrl.pressItemClose(failure().terminal, false, isKeyboardActivation(e))
                   }
                 >
-                  {t("common.actions.close")}
+                  {t("terminals.actions.dismiss")}
                 </PaneAction>
                 <PaneAction
                   primary
@@ -623,6 +646,7 @@ export default function TerminalView(props: TerminalViewProps) {
                       aria-haspopup="menu"
                       aria-expanded={ctrl.switcher() !== null ? "true" : "false"}
                       aria-keyshortcuts="F2"
+                      aria-label={switcherAriaLabel()}
                       onPointerDown={ctrl.switcherPress.press}
                       onClick={ctrl.onSwitcherClick}
                       onKeyDown={ctrl.onSwitcherKeyDown}
@@ -632,18 +656,15 @@ export default function TerminalView(props: TerminalViewProps) {
                           tone={ctrl.failure() ? "danger" : ctrl.startup() ? "accent" : "neutral"}
                         />
                       </Show>
-                      <span class={styles.switcherTitle}>{ctrl.activeTitle()}</span>
+                      <span class={styles.switcherTitle} aria-hidden="true">
+                        {ctrl.activeTitle()}
+                      </span>
                       <HostTag compact label={ctrl.activeHostLabel()} />
                       <Show when={ctrl.tabs().length > 1}>
-                        <Pill size="sm" tone="neutral">
+                        <Pill size="sm" tone="neutral" aria-hidden="true">
                           {ctrl.tabs().length}
                         </Pill>
                       </Show>
-                      <span class={styles.srOnly}>
-                        {ctrl.tabs().length > 1
-                          ? t("terminals.switcher.multipleSuffix")
-                          : t("terminals.switcher.singleSuffix")}
-                      </span>
                       <ChevronsUpDown
                         size={14}
                         strokeWidth={1.85}

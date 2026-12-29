@@ -177,7 +177,7 @@ describe("errorText", () => {
         { reason: "voice.session_ended_code", params: { closeCode: 1011 }, message: "raw" },
         { translator: enTranslator },
       ),
-    ).toBe("Gemini ended the session (1011)");
+    ).toBe("Gemini stopped transcribing (code 1011). Try again.");
 
     expect(errorText({ code: "FUTURE_UNKNOWN_CODE", message: "Custom daemon failure" })).toBe(
       "Custom daemon failure",

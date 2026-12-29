@@ -385,6 +385,7 @@ export interface TransferBarView {
   label: string;
   executing: boolean;
   choose: boolean;
+  sameHarness?: boolean | undefined;
 }
 
 export function formatTransferTarget(
@@ -413,6 +414,7 @@ export function describeTransferBar(input: {
     label,
     executing,
     choose,
+    sameHarness: plan.sameHarness,
   });
   if (executing) {
     return view(

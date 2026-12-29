@@ -4,8 +4,8 @@
   "usage.apiKey.alreadyOnSubscription": "{harness} 已重新切换回订阅。",
   "usage.apiKey.backOnSubscription": "已切回订阅",
   "usage.apiKey.continueFailed": "无法改用 API 密钥继续。",
-  "usage.apiKey.continuedOnKey": "已改用 API 密钥继续",
-  "usage.apiKey.ineligible.antigravity": "只有本地 Antigravity 线程可以改用 API 密钥继续。",
+  "usage.apiKey.continuedOnKey": "已切换至 API 密钥",
+  "usage.apiKey.ineligible.antigravity": "仅主主机上的 Antigravity 线程可以使用 API 密钥继续。",
   "usage.apiKey.ineligible.claude": "只有主主机默认 Claude Code 账号下的线程可以改用 API 密钥继续。",
   "usage.apiKey.listHarnessThreadsFailed": "无法列出 {harness} 线程。{error}",
   "usage.apiKey.listRestartFailed": "无法列出需要重启的线程。{error}",
@@ -30,13 +30,13 @@
   },
   "usage.apiKey.restartsThreadsBusy": {
     "plural": {
-      "other": "重启 {count} 个线程（{busy} 个运行中）"
+      "other": "重启 {count} 个线程，并停止 {busy} 个进行中的轮次"
     }
   },
   "usage.apiKey.saveFirst": "请先保存 API 密钥。",
   "usage.apiKey.switchBackFailed": "无法切回。",
-  "usage.apiKey.unreadableSettings": "主主机返回了 ren 无法读取的设置。",
   "usage.apiKey.unreachable": "无法连接到主主机。",
+  "usage.apiKey.unreadableSettings": "主主机返回了 ren 无法读取的设置。",
   "usage.apiKey.useKeyFailed": "无法使用 API 密钥。",
   "usage.auth.verifyFailed": "无法验证登录状态。",
   "usage.balance.remaining": "剩余 {amount}",
@@ -47,7 +47,7 @@
   "usage.pace.limitReached": "已达上限",
   "usage.pace.runsOutIn": "预计 {duration} 后用尽",
   "usage.problem.accessRejected": "访问被拒绝（{status}）",
-  "usage.problem.sessionExpired": "会话已过期",
+  "usage.problem.sessionExpired": "登录已过期。请重新登录以查看用量。",
   "usage.reset.atTime": "{time} 重置",
   "usage.reset.compactWeekdayTime": "{weekday} {time}",
   "usage.reset.dateAtTime": "{date} {time} 重置",

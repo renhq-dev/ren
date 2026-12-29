@@ -499,9 +499,9 @@
   "schedules.validation.chooseProject": "Choose a project.",
   "schedules.validation.chooseTimeZone": "Choose a time zone.",
   "schedules.validation.enterPrompt": "Enter a prompt.",
-  "schedules.validation.enterWhen": "Enter when it runs.",
+  "schedules.validation.enterWhen": "Enter 5 fields: minute, hour, day, month, and weekday.",
   "schedules.validation.field.day": {
-    "message": "Check the day field ({min}-{max}).",
+    "message": "Check the day field ({min}–{max}).",
     "description": "Validation error for an invalid day-of-month schedule field",
     "placeholders": {
       "min": {
@@ -515,7 +515,7 @@
     }
   },
   "schedules.validation.field.hour": {
-    "message": "Check the hour field ({min}-{max}).",
+    "message": "Check the hour field ({min}–{max}).",
     "description": "Validation error for an invalid hour schedule field",
     "placeholders": {
       "min": {
@@ -529,7 +529,7 @@
     }
   },
   "schedules.validation.field.minute": {
-    "message": "Check the minute field ({min}-{max}).",
+    "message": "Check the minute field ({min}–{max}).",
     "description": "Validation error for an invalid minute schedule field",
     "placeholders": {
       "min": {
@@ -543,7 +543,7 @@
     }
   },
   "schedules.validation.field.month": {
-    "message": "Check the month field ({min}-{max}).",
+    "message": "Check the month field ({min}–{max}).",
     "description": "Validation error for an invalid month schedule field",
     "placeholders": {
       "min": {
@@ -557,7 +557,7 @@
     }
   },
   "schedules.validation.field.weekday": {
-    "message": "Check the weekday field ({min}-{max}).",
+    "message": "Check the weekday field ({min}–{max}, 0 is Sunday).",
     "description": "Validation error for an invalid weekday schedule field",
     "placeholders": {
       "min": {

@@ -1,4 +1,7 @@
 {
+  "git.actions.refresh": "Actualizar",
+  "git.actions.refreshPendingAria": "Actualizar, nuevas actualizaciones listas",
+  "git.actions.refreshPendingDetail": "Nuevas actualizaciones listas",
   "git.actions.retry": "Reintentar",
   "git.branch.copiedAria": "Rama copiada",
   "git.branch.copyAria": "Copiar rama {branch}",
@@ -51,8 +54,8 @@
   "git.stepper.next": "Archivo siguiente",
   "git.stepper.previous": "Archivo anterior",
   "git.stepper.status": "Archivo {current} de {total}",
-  "git.viewMenu.ariaLabel": "Ver archivos: {detail}",
-  "git.viewMenu.hideWhitespace": "Ocultar espacios en blanco",
+  "git.viewMenu.ariaLabel": "Opciones del diff: {detail}",
+  "git.viewMenu.hideWhitespace": "Ocultar cambios de espacios",
   "git.viewMenu.layout.heading": "Diseño",
   "git.viewMenu.layout.list": "Lista",
   "git.viewMenu.layout.listDescription": "Filas de archivos planas",
@@ -63,9 +66,9 @@
   "git.viewMenu.order.pathDescription": "Alfabético por ruta",
   "git.viewMenu.order.smart": "Inteligente",
   "git.viewMenu.order.smartDescription": "Principales primero, auxiliares debajo",
-  "git.viewMenu.summary": "{layout} · {order}",
-  "git.viewMenu.summaryHidden": "{layout} · {order} · Espacios en blanco ocultos",
-  "git.viewMenu.tooltip": "Ver archivos",
-  "git.viewMenu.whitespaceHidden": "Espacios en blanco ocultos",
-  "git.viewMenu.whitespaceShown": "Espacios en blanco visibles"
+  "git.viewMenu.summary": "{layout}, {order}",
+  "git.viewMenu.summaryHidden": "{layout}, {order}, cambios de espacios ocultos",
+  "git.viewMenu.tooltip": "Opciones del diff",
+  "git.viewMenu.whitespaceHidden": "Cambios de espacios ocultos",
+  "git.viewMenu.whitespaceShown": "Cambios de espacios visibles"
 }

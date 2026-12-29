@@ -99,7 +99,7 @@ describe("repository and path input", () => {
     );
     expect(() => parseCloneRequest({ ...input, repository: "nope" })).toThrow("owner/repo");
     expect(() => parseCloneRequest({ ...input, targetDirectory: "" })).toThrow(
-      "Directory is required.",
+      "Clone directory is required.",
     );
   });
 
@@ -187,7 +187,7 @@ describe("New directory", () => {
       );
     }
     expect(() => parseNewDirectory({ directoryName: "x", parentDirectory: "code" })).toThrow(
-      "Directory must start with / or ~/.",
+      "Containing directory must start with / or ~/.",
     );
   });
 

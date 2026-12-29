@@ -333,7 +333,7 @@
       }
     }
   },
-  "locations.host.fact.status": "Physical link",
+  "locations.host.fact.status": "Host connection",
   "locations.host.fact.target": "Target",
   "locations.host.fact.version": "Version",
   "locations.host.fallbackName": "Host",
@@ -445,7 +445,7 @@
       }
     }
   },
-  "locations.host.validation.invalid": "Enter a valid SSH target, host:port, or wss:// URL.",
+  "locations.host.validation.invalid": "Use ssh://user@host, host:port, or a wss:// URL without spaces.",
   "locations.host.validation.required": "Enter a host address or SSH target.",
   "locations.host.versionAhead": {
     "message": "v{version}, newer than primary",
@@ -470,6 +470,7 @@
   "locations.kind.directory": "Directory",
   "locations.kind.main": "Main checkout",
   "locations.kind.worktree": "Worktree",
+  "locations.onboarding.destinationDirectory": "Clone directory",
   "locations.onboarding.error.addProjectFailed": "Couldn't add the project.",
   "locations.onboarding.error.alreadyExists": {
     "message": "{path} already exists.",
@@ -557,6 +558,7 @@
       }
     }
   },
+  "locations.onboarding.parentDirectory": "Containing directory",
   "locations.picker.chooseLocation": "Choose location",
   "locations.profiles.error.deletedElsewhere": "This profile was deleted on another device.",
   "locations.projects.error.baseBranchRequired": "Base branch is required.",

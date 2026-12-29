@@ -46,6 +46,7 @@ export function validateEnvironment(
   baseUrl: string,
   rows: readonly [string, string][],
   initial: HarnessEnvironment,
+  options?: { hasConfigDir?: boolean },
 ) {
   if (
     baseUrl &&
@@ -56,7 +57,11 @@ export function validateEnvironment(
   }
   const seen = new Set<string>();
   for (const [key, value] of rows) {
-    if (isDirectoryKey(key)) return t("settings.harnesses.accounts.reserved");
+    if (isDirectoryKey(key)) {
+      return options?.hasConfigDir === false
+        ? t("settings.harnesses.accounts.reservedEdit")
+        : t("settings.harnesses.accounts.reserved");
+    }
     if (seen.has(key)) return t("settings.harnesses.accounts.duplicate");
     if (!Object.hasOwn(initial.env, key) && !/^[a-zA-Z_][a-zA-Z_0-9]*$/.test(key))
       return t("settings.harnesses.accounts.invalidKey");

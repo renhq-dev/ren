@@ -258,7 +258,7 @@ export function terminalsButtonLabel(
   hasTerminals: boolean,
   translator: Translator = i18n(),
 ): string {
-  return hasTerminals ? translator.t("terminals.button.idleAria") : translator.t("terminals.title");
+  return hasTerminals ? translator.t("terminals.button.openAria") : translator.t("terminals.title");
 }
 
 function pickRecentTerminal(
@@ -939,7 +939,7 @@ export function createTerminalsStore(options: {
         );
       }
       const res = await host.renameTerminal({ terminalId: rawId, title });
-      if (!res.success) throw new Error(res.error ?? i18n().t("terminals.error.renameThisFailed"));
+      if (!res.success) throw new Error(res.error ?? i18n().t("terminals.error.renameFailed"));
       patchHostTerminals(targetHostId, (prev) =>
         prev.map((t) => (t.id === terminalId ? { ...t, title } : t)),
       );

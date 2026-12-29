@@ -95,11 +95,11 @@ describe("ArchiveWarningDialog", () => {
     expect(warningsRegion.tabIndex).toBe(0);
     expect(
       Boolean(
-        warningsRegion.compareDocumentPosition(button("Cancel")!) &
+        warningsRegion.compareDocumentPosition(button("Keep worktree")!) &
         Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     ).toBe(true);
-    expect(document.activeElement).toBe(button("Cancel"));
+    expect(document.activeElement).toBe(button("Keep worktree"));
     expect(proceed).not.toHaveBeenCalled();
 
     button("Archive anyway")!.click();
@@ -112,7 +112,7 @@ describe("ArchiveWarningDialog", () => {
     const canceled = requestArchiveConfirm(request("remove", proceed));
     await settle();
     expect(dialog()?.textContent).toContain("Remove project");
-    button("Cancel")!.click();
+    button("Keep project")!.click();
     await expect(canceled).resolves.toBe(false);
 
     await closed();
@@ -134,7 +134,7 @@ describe("ArchiveWarningDialog", () => {
     expect(dialog()?.textContent).toContain("Teardown failed");
     expect(button("Archive anyway")!.disabled).toBe(false);
 
-    button("Cancel")!.click();
+    button("Keep worktree")!.click();
     await expect(answer).resolves.toBe(false);
   });
 
@@ -165,7 +165,7 @@ describe("ArchiveWarningDialog", () => {
     expect(text).toContain("/Users/h/.local/state/ren/daemon/worktrees/k3m9x2ab/retune");
     expect(text).toContain("EBUSY: resource busy or locked");
     expect(button("Archive anyway")).toBeUndefined();
-    expect(button("Cancel")).toBeUndefined();
+    expect(button("Keep worktree")).toBeUndefined();
     expect(answered).toBeNull();
 
     button("Close")!.click();
@@ -190,7 +190,7 @@ describe("ArchiveWarningDialog", () => {
     });
     await settle();
     expect(dialog()?.textContent).toContain("first-tree");
-    expect(button("Cancel")!.disabled).toBe(true);
+    expect(button("Keep worktree")!.disabled).toBe(true);
     escape();
     await settle();
     expect(dialog()?.textContent).toContain("first-tree");
@@ -202,7 +202,7 @@ describe("ArchiveWarningDialog", () => {
     expect(button("Archive anyway")!.disabled).toBe(false);
     expect(secondAnswered).toBe(false);
 
-    button("Cancel")!.click();
+    button("Keep worktree")!.click();
     await expect(secondAnswer).resolves.toBe(false);
     expect(secondProceed).not.toHaveBeenCalled();
   });
@@ -218,8 +218,8 @@ describe("ArchiveWarningDialog", () => {
       ),
     );
     await settle();
-    expect(document.activeElement).toBe(button("Cancel"));
-    button("Cancel")!.click();
+    expect(document.activeElement).toBe(button("Keep project"));
+    button("Keep project")!.click();
     await expect(answer).resolves.toBe(false);
     await closed();
     expect(document.activeElement).toBe(opener);
@@ -239,11 +239,11 @@ describe("ArchiveWarningDialog", () => {
       ),
     );
     await settle();
-    button("Cancel")!.click();
+    button("Keep worktree")!.click();
     await expect(first).resolves.toBe(false);
     await settle();
     expect(dialog()?.textContent).toContain("Remove project");
-    button("Cancel")!.click();
+    button("Keep project")!.click();
     await expect(second).resolves.toBe(false);
     await closed();
     expect(document.activeElement).toBe(remove);
@@ -262,7 +262,7 @@ describe("ArchiveWarningDialog", () => {
     const text = dialog()?.textContent ?? "";
     expect(text).toContain("The worktree was archived, but its directory couldn't be deleted.");
     expect(text).toContain("/Users/h/.local/state/ren/daemon/worktrees/k3m9x2ab/tidy");
-    expect(button("Cancel")).toBeUndefined();
+    expect(button("Keep worktree")).toBeUndefined();
     expect(document.activeElement).toBe(button("Close"));
     button("Close")!.click();
     await expect(answer).resolves.toBe(true);
@@ -283,8 +283,8 @@ describe("ArchiveWarningDialog", () => {
     expect(text).toContain("Archive thread");
     expect(text).toContain("Build release");
     expect(text).toContain("This thread is still running and will be stopped.");
-    expect(document.activeElement).toBe(button("Cancel"));
-    button("Cancel")!.click();
+    expect(document.activeElement).toBe(button("Keep running"));
+    button("Keep running")!.click();
     await expect(canceled).resolves.toBe(false);
     expect(archive).not.toHaveBeenCalled();
     await closed();
@@ -298,7 +298,7 @@ describe("ArchiveWarningDialog", () => {
       }),
     );
     await settle();
-    button("Archive anyway")!.click();
+    button("Stop and archive")!.click();
     await expect(confirmed).resolves.toBe(true);
     expect(archive).toHaveBeenCalledOnce();
   });

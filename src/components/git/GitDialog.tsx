@@ -143,8 +143,8 @@ export function GitDialog(props: GitDialogProps) {
     >
       {(view) => (
         <LazyBoundary
-          title={t("format.git.loadError")}
-          label={t("git.changes.loading")}
+          title={view().tab === "commits" ? t("git.commits.loadError") : t("format.git.loadError")}
+          label={view().tab === "commits" ? t("git.commits.loading") : t("git.changes.loading")}
           header={<GitLoadingHeader {...props} view={view()} hostLabel={hostLabel()} />}
           stageClass={props.isMobile ? undefined : split.paneOnly}
         >

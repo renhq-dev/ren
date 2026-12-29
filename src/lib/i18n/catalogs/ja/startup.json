@@ -1,11 +1,11 @@
 {
-  "startup.splash.ariaLabel": "ren を読み込み中",
-  "startup.catalogLoadFailed": "言語パックを読み込めませんでした。",
-  "startup.somethingWentWrong": "問題が発生しました。",
-  "startup.reload": "再読み込み",
-  "startup.retry": "再試行",
-  "startup.details": "技術的な詳細",
-  "startup.copy": "コピー",
+  "startup.catalogLoadFailed": "ren のインターフェーステキストを読み込めませんでした。",
   "startup.copied": "コピーしました",
-  "startup.copyFailed": "コピーできませんでした。テキストを選択して手動でコピーしてください。"
+  "startup.copy": "コピー",
+  "startup.copyFailed": "コピーできませんでした。テキストを選択して手動でコピーしてください。",
+  "startup.details": "技術的な詳細",
+  "startup.reload": "ren を再読み込み",
+  "startup.retry": "再試行",
+  "startup.somethingWentWrong": "問題が発生しました。",
+  "startup.splash.ariaLabel": "ren を読み込み中"
 }

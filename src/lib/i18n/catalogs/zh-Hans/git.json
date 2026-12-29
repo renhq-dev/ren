@@ -1,4 +1,7 @@
 {
+  "git.actions.refresh": "刷新",
+  "git.actions.refreshPendingAria": "刷新，有新更新就绪",
+  "git.actions.refreshPendingDetail": "有新更新就绪",
   "git.actions.retry": "重试",
   "git.branch.copiedAria": "已复制分支名",
   "git.branch.copyAria": "复制分支 {branch}",
@@ -49,8 +52,8 @@
   "git.stepper.next": "下一个文件",
   "git.stepper.previous": "上一个文件",
   "git.stepper.status": "第 {current} 个文件，共 {total} 个",
-  "git.viewMenu.ariaLabel": "查看文件：{detail}",
-  "git.viewMenu.hideWhitespace": "忽略空白字符",
+  "git.viewMenu.ariaLabel": "差异选项：{detail}",
+  "git.viewMenu.hideWhitespace": "隐藏空白更改",
   "git.viewMenu.layout.heading": "布局",
   "git.viewMenu.layout.list": "列表",
   "git.viewMenu.layout.listDescription": "平铺文件行",
@@ -61,9 +64,9 @@
   "git.viewMenu.order.pathDescription": "按路径字母顺序",
   "git.viewMenu.order.smart": "智能",
   "git.viewMenu.order.smartDescription": "核心文件优先，辅助文件在后",
-  "git.viewMenu.summary": "{layout} · {order}",
-  "git.viewMenu.summaryHidden": "{layout} · {order} · 已忽略空白字符",
-  "git.viewMenu.tooltip": "查看文件",
-  "git.viewMenu.whitespaceHidden": "已忽略空白字符",
-  "git.viewMenu.whitespaceShown": "已显示空白字符"
+  "git.viewMenu.summary": "{layout}，{order}",
+  "git.viewMenu.summaryHidden": "{layout}，{order}，已隐藏空白更改",
+  "git.viewMenu.tooltip": "差异选项",
+  "git.viewMenu.whitespaceHidden": "已隐藏空白更改",
+  "git.viewMenu.whitespaceShown": "已显示空白更改"
 }

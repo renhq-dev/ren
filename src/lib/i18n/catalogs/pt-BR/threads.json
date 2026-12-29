@@ -18,15 +18,8 @@
   "threads.actions.rewindBlocked.retryLoad": "Tente carregar a thread novamente antes de retroceder",
   "threads.actions.rewindBlocked.stopTurn": "Pare o turno atual antes de retroceder",
   "threads.actions.rewindUnavailable": "Um retrocesso anterior tornou esta mensagem indisponível. Retroceda para uma mensagem mais recente ou bifurque a partir daqui.",
-  "threads.archive.emptyWorktreeFailed": "Não foi possível arquivar o worktree vazio",
-  "threads.archive.emptyWorktreeFailedNamed": "Não foi possível arquivar o worktree vazio “{name}”",
-  "threads.archiveWarning.threadsRunning": {
-    "plural": {
-      "one": "{count} thread ainda está em execução e será parada.",
-      "many": "{count} de threads ainda estão em execução e serão paradas.",
-      "other": "{count} threads ainda estão em execução e serão paradas."
-    }
-  },
+  "threads.archive.emptyWorktreeFailed": "Thread arquivada, mas o worktree vazio não pôde ser arquivado.",
+  "threads.archive.emptyWorktreeFailedNamed": "Thread arquivada, mas o worktree vazio “{name}” não pôde ser arquivado.",
   "threads.archiveWarning.directoryNotEmpty": {
     "plural": {
       "one": "O diretório tem {count} item que será excluído permanentemente.",
@@ -35,6 +28,13 @@
     }
   },
   "threads.archiveWarning.thisThreadRunning": "Esta thread ainda está em execução e será parada.",
+  "threads.archiveWarning.threadsRunning": {
+    "plural": {
+      "one": "{count} thread ainda está em execução e será parada.",
+      "many": "{count} de threads ainda estão em execução e serão paradas.",
+      "other": "{count} threads ainda estão em execução e serão paradas."
+    }
+  },
   "threads.archiveWarning.uncommittedChanges": {
     "plural": {
       "one": "{count} arquivo tem alterações não confirmadas que serão excluídas.",
@@ -58,7 +58,7 @@
   "threads.draft.selectedLocationUnavailable": "O local selecionado não está mais disponível. Escolha um local.",
   "threads.history.harnessUnavailable": "{harness} não está disponível",
   "threads.history.loadSessionsFailed": "Não foi possível carregar sessões de {harnesses}.",
-  "threads.history.noSavedSession": "Nada para retomar, nenhuma sessão foi salva",
+  "threads.history.noSavedSession": "Sem histórico salvo para retomar",
   "threads.history.resumeFailed": "Não foi possível retomar esta thread.",
   "threads.history.untitledSession": "Sessão sem título",
   "threads.link.archived": "Thread arquivada",
@@ -105,6 +105,6 @@
       "other": "Quando terminar, {count} threads recebem a resposta e iniciam um novo turno"
     }
   },
-  "threads.wake.tooltipHosts": "Ao concluir, ativa {targets}",
+  "threads.wake.tooltipHosts": "Ao terminar, o ren envia a resposta para {targets} e inicia um novo turno",
   "threads.wake.tooltipSingle": "Quando terminar, {name} recebe a resposta e inicia um novo turno"
 }

@@ -163,6 +163,7 @@ export interface ArmedButtonProps extends Omit<
   armKey: string;
   label: string;
   confirmLabel: string;
+  confirmAriaLabel?: string | undefined;
   acting?: boolean;
   icon?: JSX.Element;
   onImmediate?: (() => void) | undefined;
@@ -174,6 +175,7 @@ export function ArmedButton(props: ArmedButtonProps) {
     "armKey",
     "label",
     "confirmLabel",
+    "confirmAriaLabel",
     "acting",
     "icon",
     "onImmediate",
@@ -192,10 +194,9 @@ export function ArmedButton(props: ArmedButtonProps) {
   const unarmedState = createSwapState(() => !asking());
   const swapping = () => asking() && unarmedState.engaged();
 
-  useArmAnnouncement(
-    () => armed() && !local.acting && !local.pending,
-    () => local.confirmLabel,
-  );
+  const armedAriaLabel = () => local.confirmAriaLabel ?? local.confirmLabel;
+
+  useArmAnnouncement(() => armed() && !local.acting && !local.pending, armedAriaLabel);
 
   const handleClick = () => {
     const immediate = onImmediate();
@@ -221,7 +222,7 @@ export function ArmedButton(props: ArmedButtonProps) {
           size="sm"
           pending={local.pending}
           class={local.class}
-          aria-label={asking() ? local.confirmLabel : local["aria-label"]}
+          aria-label={asking() ? armedAriaLabel() : local["aria-label"]}
           data-tooltip={asking() ? undefined : local["data-tooltip"]}
           data-arm={armKey()}
           data-armed={asking() ? "true" : undefined}
@@ -259,7 +260,7 @@ export function ArmedButton(props: ArmedButtonProps) {
         icon={local.icon}
         confirmLabel={local.confirmLabel}
         class={local.class}
-        aria-label={asking() ? local.confirmLabel : (local["aria-label"] ?? local.label)}
+        aria-label={asking() ? armedAriaLabel() : (local["aria-label"] ?? local.label)}
         data-tooltip={asking() ? undefined : (local["data-tooltip"] ?? local.label)}
         data-arm={armKey()}
         data-armed={asking() ? "true" : undefined}

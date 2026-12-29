@@ -134,17 +134,28 @@ export function FileDiff(props: FileDiffProps) {
                 when={!props.loading}
                 fallback={<LoadingPane label={t("git.diff.loading")} shown={props.loadingShown} />}
               >
-                <MessagePane
-                  error={props.isError}
-                  title={props.isError ? t("git.diff.loadError") : props.fallback}
-                  detail={props.isError ? props.fallback : null}
-                >
-                  <Show when={props.onRetry}>
-                    {(onRetry) => (
-                      <PaneAction onClick={() => onRetry()()}>{t("git.actions.retry")}</PaneAction>
-                    )}
-                  </Show>
-                </MessagePane>
+                {(() => {
+                  const errorTitle = props.path
+                    ? t("git.diff.loadError")
+                    : t("format.git.loadError");
+                  return (
+                    <MessagePane
+                      error={props.isError}
+                      title={props.isError ? errorTitle : props.fallback}
+                      detail={
+                        props.isError && props.fallback !== errorTitle ? props.fallback : null
+                      }
+                    >
+                      <Show when={props.onRetry}>
+                        {(onRetry) => (
+                          <PaneAction onClick={() => onRetry()()}>
+                            {t("git.actions.retry")}
+                          </PaneAction>
+                        )}
+                      </Show>
+                    </MessagePane>
+                  );
+                })()}
               </Show>
             }
           >

@@ -48,8 +48,9 @@ export function GitRefreshButton(props: {
       disabled={props.disabled}
       data-git-refresh=""
       data-git-pending-refresh={props.pending ? "true" : undefined}
-      aria-label={t("settings.actions.refresh")}
-      data-tooltip={t("settings.actions.refresh")}
+      aria-label={props.pending ? t("git.actions.refreshPendingAria") : t("git.actions.refresh")}
+      data-tooltip={t("git.actions.refresh")}
+      data-tooltip-detail={props.pending ? t("git.actions.refreshPendingDetail") : undefined}
       onClick={(e) => props.onRefresh(e.currentTarget)}
       onFocusOut={(e) => props.onFocusOut?.(e)}
     >

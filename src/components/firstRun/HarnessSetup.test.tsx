@@ -186,7 +186,7 @@ describe("HarnessSetup", () => {
     again.focus();
     again.click();
     await vi.waitFor(() => expect(switches(root)).toHaveLength(1));
-    await vi.waitFor(() => expect(document.activeElement).toBe(button(root, "Open harnesses")));
+    await vi.waitFor(() => expect(document.activeElement).toBe(button(root, "Harness settings")));
   });
 
   it("routes a blocked alternate account to its parent harness detail page", () => {

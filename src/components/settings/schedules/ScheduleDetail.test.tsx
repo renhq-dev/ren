@@ -446,6 +446,49 @@ describe("ScheduleDetail Model fact", () => {
     );
     expect(host.querySelector('[role="status"]')?.textContent).toBe("No runs yet");
   });
+
+  it("labels non-Git schedules as Directory and surfaces armed delete warnings for idle vs running schedules", () => {
+    const showDetail = (isRunning: boolean) => {
+      dispose?.();
+      host.replaceChildren();
+      dispose = render(
+        () => (
+          <ScheduleDetail
+            schedule={{ ...schedule, isRunning, usesWorktree: false }}
+            isGit={false}
+            store={store}
+            time={{ nowMs: Date.parse("2026-12-19T08:00:00.000Z"), timeZone: "UTC" }}
+            harnessCatalog={[]}
+            hostId={null}
+            readFile={null}
+            canOpenThread={() => false}
+            onOpenThread={() => {}}
+          />
+        ),
+        host,
+      );
+    };
+
+    showDetail(false);
+    expect(host.textContent).toContain("Directory");
+    expect(host.textContent).not.toContain("Main checkout");
+    const deleteBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent?.trim() === "Delete",
+    )!;
+    deleteBtn.click();
+    expect(host.querySelector('[data-dialog-footer] [role="status"]')?.textContent).toContain(
+      "Threads it created stay intact.",
+    );
+
+    showDetail(true);
+    const runningDeleteBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent?.trim() === "Delete",
+    )!;
+    runningDeleteBtn.click();
+    expect(host.querySelector('[data-dialog-footer] [role="status"]')?.textContent).toContain(
+      "The current run and past threads stay intact.",
+    );
+  });
 });
 
 describe("ScheduleEditor keyboard focus and exit forwarding", () => {

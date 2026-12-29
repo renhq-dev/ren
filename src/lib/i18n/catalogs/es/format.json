@@ -22,7 +22,7 @@
   "format.git.note.noLineChanges": "Sin cambios de líneas",
   "format.git.note.renamedFrom": "Renombrado desde {path}",
   "format.git.note.tooLarge": "El diff es demasiado grande para mostrarlo",
-  "format.git.note.whitespaceHidden": "Sin cambios de línea al ocultar espacios en blanco",
+  "format.git.note.whitespaceHidden": "Sin cambios de líneas con cambios de espacios ocultos",
   "format.git.view.changedSince": "Todo lo cambiado desde {base}",
   "format.git.view.commits": "Commits",
   "format.git.view.uncommitted": "Sin confirmar",

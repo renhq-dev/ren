@@ -4,8 +4,8 @@
   "usage.apiKey.alreadyOnSubscription": "{harness} já está na sua assinatura novamente.",
   "usage.apiKey.backOnSubscription": "De volta à assinatura",
   "usage.apiKey.continueFailed": "Não foi possível continuar na chave de API.",
-  "usage.apiKey.continuedOnKey": "Continuando na chave de API",
-  "usage.apiKey.ineligible.antigravity": "Somente threads locais do Antigravity podem continuar na chave de API.",
+  "usage.apiKey.continuedOnKey": "Alterado para chave de API",
+  "usage.apiKey.ineligible.antigravity": "Apenas threads do Antigravity no host principal podem continuar na chave de API.",
   "usage.apiKey.ineligible.claude": "Somente threads na conta padrão do Claude Code no host principal podem continuar na chave de API.",
   "usage.apiKey.listHarnessThreadsFailed": "Não foi possível listar as threads de {harness}. {error}",
   "usage.apiKey.listRestartFailed": "Não foi possível listar as threads para reiniciar. {error}",
@@ -36,15 +36,15 @@
   },
   "usage.apiKey.restartsThreadsBusy": {
     "plural": {
-      "one": "Reinicia {count} thread ({busy} em execução)",
-      "many": "Reinicia {count} de threads ({busy} em execução)",
-      "other": "Reinicia {count} threads ({busy} em execução)"
+      "one": "Reinicia {count} thread, parando {busy} em andamento",
+      "many": "Reinicia {count} de threads, parando {busy} em andamento",
+      "other": "Reinicia {count} threads, parando {busy} em andamento"
     }
   },
   "usage.apiKey.saveFirst": "Salve primeiro uma chave de API.",
   "usage.apiKey.switchBackFailed": "Não foi possível voltar.",
-  "usage.apiKey.unreadableSettings": "O host principal enviou configurações que o ren não consegue ler.",
   "usage.apiKey.unreachable": "Não foi possível alcançar o host principal.",
+  "usage.apiKey.unreadableSettings": "O host principal enviou configurações que o ren não consegue ler.",
   "usage.apiKey.useKeyFailed": "Não foi possível usar a chave de API.",
   "usage.auth.verifyFailed": "Não foi possível verificar o login.",
   "usage.balance.remaining": "{amount} restante",
@@ -55,7 +55,7 @@
   "usage.pace.limitReached": "Limite atingido",
   "usage.pace.runsOutIn": "Esgota em {duration}",
   "usage.problem.accessRejected": "Acesso recusado ({status})",
-  "usage.problem.sessionExpired": "Sessão expirada",
+  "usage.problem.sessionExpired": "Login expirado. Entre novamente para ver o uso.",
   "usage.reset.atTime": "Renova às {time}",
   "usage.reset.compactWeekdayTime": "{weekday} {time}",
   "usage.reset.dateAtTime": "Renova em {date} às {time}",

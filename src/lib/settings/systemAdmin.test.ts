@@ -124,7 +124,7 @@ describe("systemAdmin speech and daemon", () => {
         detail: "(f00dfeed)",
         tooltip: formatBuildTooltip("f00dfeed1234", ""),
       },
-      { id: "listen", label: "Listen", value: "127.0.0.1:6768, 100.1:6768", mono: true },
+      { id: "listen", label: "Listening on", value: "127.0.0.1:6768, 100.1:6768", mono: true },
       { id: "clients", label: "Clients", value: "1 connected" },
     ]);
 

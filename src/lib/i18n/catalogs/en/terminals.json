@@ -1,5 +1,6 @@
 {
   "terminals.actions.confirmStop": "Confirm stop",
+  "terminals.actions.dismiss": "Dismiss",
   "terminals.actions.dismissError": "Dismiss error",
   "terminals.actions.dismissNotice": "Dismiss notice",
   "terminals.actions.hideList": "Hide terminal list",
@@ -19,12 +20,12 @@
   "terminals.actions.retry": "Retry",
   "terminals.actions.showList": "Show terminal list",
   "terminals.actions.stop": "Stop terminal",
+  "terminals.actions.stopDetail": "Ends running processes",
   "terminals.actions.stopping": "Stopping",
   "terminals.actions.toggleList": "Toggle terminal list",
-  "terminals.actions.tryAgain": "Try again",
-  "terminals.button.idleAria": "Terminals, idle",
-  "terminals.canvas.hintDefault": "Press Control+Shift+Escape or F6 to leave the terminal, or Control+backtick to close.",
-  "terminals.canvas.hintEscapeCloses": "Press Control+Shift+Escape or F6 to leave the terminal, or Escape to close.",
+  "terminals.button.openAria": "Terminals, open",
+  "terminals.canvas.hintDefault": "Press Control+Shift+Escape or F6 to move focus out of the terminal, or Control+backtick to close.",
+  "terminals.canvas.hintEscapeCloses": "Press Control+Shift+Escape or F6 to move focus out of the terminal, or Escape to close.",
   "terminals.canvas.processExited": "Process exited",
   "terminals.close": "Close terminals",
   "terminals.empty.chooseTitle": "Choose a terminal",
@@ -32,20 +33,29 @@
   "terminals.empty.noneDetail": "Terminals keep running after you close this window.",
   "terminals.empty.noneTitle": "No terminals running",
   "terminals.empty.offlineDetail": "Terminals show here once the host reconnects.",
-  "terminals.error.loadListDetail": "The host's terminal list didn't load.",
+  "terminals.error.loadListDetail": "Running terminals on the host aren't affected.",
   "terminals.error.loadListNotice": "Couldn't load terminals.",
   "terminals.error.loadSingleTitle": "Couldn't load the terminal",
   "terminals.error.loadTitle": "Couldn't load terminals",
   "terminals.error.renameFailed": "Couldn't rename terminal.",
-  "terminals.error.renameThisFailed": "Couldn't rename this terminal.",
   "terminals.error.startFailed": "Couldn't start a terminal.",
   "terminals.error.startTitle": "Couldn't start terminal",
   "terminals.error.stopFailed": "Couldn't stop this terminal.",
-  "terminals.exitHint.mac": "⌃⇧Esc or F6 to leave",
-  "terminals.exitHint.other": "Ctrl+Shift+Esc or F6 to leave",
+  "terminals.exitHint.mac": "⌃⇧Esc or F6 to exit input",
+  "terminals.exitHint.other": "Ctrl+Shift+Esc or F6 to exit input",
   "terminals.item.confirmStopAria": {
-    "message": "Confirm stop {name}",
+    "message": "Confirm stop {name}, ends running processes",
     "description": "Accessible label for confirming terminal stop",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Spoken terminal name"
+      }
+    }
+  },
+  "terminals.item.dismissAria": {
+    "message": "Dismiss {name}",
+    "description": "Accessible label for dismissing a failed terminal entry",
     "placeholders": {
       "name": {
         "type": "string",
@@ -101,9 +111,6 @@
   "terminals.keybar.toolbarAria": "Terminal keys",
   "terminals.keybar.upAria": "Up",
   "terminals.loading.list": "Loading terminals",
-  "terminals.loading.single": "Loading terminal",
-  "terminals.loading.starting": "Starting terminal",
-  "terminals.loading.startingLabel": "Starting",
   "terminals.loading.queued": {
     "plural": {
       "one": "{count} keystroke queued",
@@ -111,6 +118,9 @@
     },
     "description": "Number of inputs waiting for the terminal to start"
   },
+  "terminals.loading.single": "Loading terminal",
+  "terminals.loading.starting": "Starting terminal",
+  "terminals.loading.startingLabel": "Starting",
   "terminals.locationMenu.empty": "No locations",
   "terminals.locationMenu.host": "Host",
   "terminals.locationMenu.thisThread": "This thread",
@@ -121,10 +131,10 @@
   "terminals.rename.placeholder": "Terminal name",
   "terminals.rename.title": "Rename terminal",
   "terminals.signIn.close": "Close sign-in",
-  "terminals.signIn.failedDetail": "The sign-in terminal didn't start. Try again or close this window.",
-  "terminals.signIn.failedDetailNamed": {
-    "message": "The sign-in terminal for {label} didn't start. Try again or close this window.",
-    "description": "Failure description when a harness sign-in terminal fails to start",
+  "terminals.signIn.failedTitle": "Couldn't start sign-in",
+  "terminals.signIn.failedTitleNamed": {
+    "message": "Couldn't start sign-in for {label}",
+    "description": "Failure heading when a harness sign-in terminal fails to start",
     "placeholders": {
       "label": {
         "type": "string",
@@ -132,7 +142,6 @@
       }
     }
   },
-  "terminals.signIn.failedTitle": "Couldn't start sign-in terminal",
   "terminals.signIn.title": {
     "message": "Sign in to {label}",
     "description": "Dialog title for signing in to a harness or account in a terminal",
@@ -144,7 +153,43 @@
     }
   },
   "terminals.singleTitle": "Terminal",
-  "terminals.switcher.multipleSuffix": " terminals, switch terminal",
-  "terminals.switcher.singleSuffix": ", switch terminal",
+  "terminals.switcher.multipleAria": {
+    "message": "{title}, {count} terminals, switch terminal",
+    "description": "Accessible label for the mobile terminal switcher when multiple terminals exist",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Active terminal title"
+      },
+      "count": {
+        "type": "number",
+        "description": "Total number of terminals"
+      }
+    }
+  },
+  "terminals.switcher.singleAria": {
+    "message": "{title}, terminal menu",
+    "description": "Accessible label for the mobile terminal switcher when only one terminal exists",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Active terminal title"
+      }
+    }
+  },
+  "terminals.switcher.titleWithHost": {
+    "message": "{title} on {host}",
+    "description": "Active terminal title combined with its remote host name for the mobile terminal switcher accessible label",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Active terminal title"
+      },
+      "host": {
+        "type": "string",
+        "description": "Remote host display label"
+      }
+    }
+  },
   "terminals.title": "Terminals"
 }

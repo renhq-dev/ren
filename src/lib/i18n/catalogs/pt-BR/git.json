@@ -1,4 +1,7 @@
 {
+  "git.actions.refresh": "Atualizar",
+  "git.actions.refreshPendingAria": "Atualizar, novas atualizações prontas",
+  "git.actions.refreshPendingDetail": "Novas atualizações prontas",
   "git.actions.retry": "Tentar novamente",
   "git.branch.copiedAria": "Branch copiada",
   "git.branch.copyAria": "Copiar branch {branch}",
@@ -51,8 +54,8 @@
   "git.stepper.next": "Próximo arquivo",
   "git.stepper.previous": "Arquivo anterior",
   "git.stepper.status": "Arquivo {current} de {total}",
-  "git.viewMenu.ariaLabel": "Visualizar arquivos: {detail}",
-  "git.viewMenu.hideWhitespace": "Ocultar espaços em branco",
+  "git.viewMenu.ariaLabel": "Opções de diff: {detail}",
+  "git.viewMenu.hideWhitespace": "Ocultar alterações de espaços",
   "git.viewMenu.layout.heading": "Layout",
   "git.viewMenu.layout.list": "Lista",
   "git.viewMenu.layout.listDescription": "Linhas planas de arquivos",
@@ -63,9 +66,9 @@
   "git.viewMenu.order.pathDescription": "Ordem alfabética por caminho",
   "git.viewMenu.order.smart": "Inteligente",
   "git.viewMenu.order.smartDescription": "Principais primeiro, auxiliares abaixo",
-  "git.viewMenu.summary": "{layout} · {order}",
-  "git.viewMenu.summaryHidden": "{layout} · {order} · Espaços em branco ocultos",
-  "git.viewMenu.tooltip": "Visualizar arquivos",
-  "git.viewMenu.whitespaceHidden": "Espaços em branco ocultos",
-  "git.viewMenu.whitespaceShown": "Espaços em branco visíveis"
+  "git.viewMenu.summary": "{layout}, {order}",
+  "git.viewMenu.summaryHidden": "{layout}, {order}, alterações de espaços ocultas",
+  "git.viewMenu.tooltip": "Opções de diff",
+  "git.viewMenu.whitespaceHidden": "Alterações de espaços ocultas",
+  "git.viewMenu.whitespaceShown": "Alterações de espaços visíveis"
 }

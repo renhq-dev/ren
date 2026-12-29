@@ -5,10 +5,10 @@
   "errors.common.notConnected": "Not connected",
   "errors.common.requestTimedOut": "Request timed out",
   "errors.common.timedOut": "Timed out",
-  "errors.daemon.authFailed": "Authentication rejected.",
+  "errors.daemon.authFailed": "Authentication rejected. Check the host's credentials or connection.",
   "errors.daemon.connectionLost": "Connection to ren server was lost.",
   "errors.daemon.requestTimeout": "Request timed out.",
-  "errors.daemon.selfHost": "This connection reaches the current host.",
+  "errors.daemon.selfHost": "This connection reaches the primary host.",
   "errors.edge.badRequest": "Bad request",
   "errors.edge.forbidden": "Forbidden",
   "errors.edge.internalError": "Internal error",
@@ -16,13 +16,13 @@
   "errors.edge.invalidToken": "Invalid token",
   "errors.edge.methodNotAllowed": "Method not allowed",
   "errors.edge.notFound": "Not found",
-  "errors.edge.openLocalFailed": "Couldn't open",
+  "errors.edge.openLocalFailed": "Couldn't open the file.",
   "errors.edge.openLocalInvalid": "Invalid open-local request",
   "errors.edge.openLocalLaunchable": "This file can launch a program. Use Reveal in Finder instead.",
-  "errors.edge.openLocalMacosOnly": "Opening files is only available on macOS",
+  "errors.edge.openLocalMacosOnly": "Opening files is only available on macOS.",
   "errors.edge.openLocalPathNotAbsolute": "Path must be absolute",
   "errors.edge.openLocalStatus": {
-    "message": "Couldn't open ({status}).",
+    "message": "Couldn't open the file (HTTP {status}).",
     "description": "Fallback error when opening a local file fails with an HTTP status code",
     "placeholders": {
       "status": {
@@ -39,16 +39,16 @@
   "errors.edge.unsupportedMediaType": "Expected application/json",
   "errors.edge.voiceConfigInvalid": "Invalid voice settings",
   "errors.edge.voiceConfigSaveFailed": "Couldn't save voice settings.",
-  "errors.edge.voiceTestFailed": "Couldn't run the test",
+  "errors.edge.voiceTestFailed": "Couldn't test the Gemini connection. Try again.",
   "errors.edge.voiceTestInvalid": "Invalid test request",
   "errors.voiceLive.addApiKeyFirst": "Add a Gemini API key first.",
   "errors.voiceLive.chooseGeminiFirst": "Choose Gemini Live in Settings first.",
-  "errors.voiceLive.geminiKeyRejected": "Gemini rejected the API key",
-  "errors.voiceLive.geminiQuota": "Gemini's API key is out of credit. Add credit in Google AI Studio, or switch Voice dictation to Host.",
-  "errors.voiceLive.geminiRateLimit": "Gemini rate limit reached. Try again shortly",
+  "errors.voiceLive.geminiKeyRejected": "Gemini rejected the API key. Check the key and try again.",
+  "errors.voiceLive.geminiQuota": "Your Gemini API key is out of credit. Add credit in Google AI Studio, or switch Voice dictation to Host.",
+  "errors.voiceLive.geminiRateLimit": "Gemini rate limit reached. Try again shortly.",
   "errors.voiceLive.geminiSlow": "Gemini isn't keeping up. Try again shortly.",
-  "errors.voiceLive.geminiTimeout": "Gemini took too long to answer",
-  "errors.voiceLive.geminiUnreachable": "Couldn't reach Gemini",
+  "errors.voiceLive.geminiTimeout": "Gemini took too long to answer. Try again.",
+  "errors.voiceLive.geminiUnreachable": "Couldn't reach Gemini. Check your connection and try again.",
   "errors.voiceLive.modelCannotStream": {
     "message": "{model} can't stream live. Try {fallbackModel}.",
     "description": "Error when a custom Gemini model does not support live audio streaming",
@@ -74,7 +74,7 @@
     }
   },
   "errors.voiceLive.sessionEndedCode": {
-    "message": "Gemini ended the session ({closeCode})",
+    "message": "Gemini stopped transcribing (code {closeCode}). Try again.",
     "description": "Error when the Gemini live WebSocket closes with a numeric close code",
     "placeholders": {
       "closeCode": {
@@ -84,7 +84,7 @@
     }
   },
   "errors.voiceLive.sessionEndedDetail": {
-    "message": "Gemini ended the session: {detail}",
+    "message": "Gemini stopped transcribing: {detail}",
     "description": "Error when the Gemini live WebSocket closes with a detail message",
     "placeholders": {
       "detail": {

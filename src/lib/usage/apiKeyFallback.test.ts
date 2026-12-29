@@ -316,11 +316,13 @@ describe("apiKeyFallback contract", () => {
       ),
     ).toHaveLength(2);
 
-    expect(restartSummary({ restart: 3, busy: 2 })).toBe("Restarts 3 threads (2 running)");
+    expect(restartSummary({ restart: 3, busy: 2 })).toBe(
+      "Restarts 3 threads, stopping 2 in progress",
+    );
     expect(restartSummary({ restart: 0, busy: 0 })).toBe("Restarts 0 threads");
     expect(restartSummary({ restart: 1, busy: 0 })).toBe("Restarts 1 thread");
     expect(restartSummary({ restart: 1_000_000, busy: 1_000 })).toBe(
-      "Restarts 1,000,000 threads (1,000 running)",
+      "Restarts 1,000,000 threads, stopping 1,000 in progress",
     );
     const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
     expect(restartSummary({ restart: 2, busy: 1 }, pseudo)).toBe(

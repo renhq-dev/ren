@@ -1,115 +1,59 @@
 {
-  "platform.splash.errorAriaLabel": {
-    "message": "Connection error",
-    "description": "Accessible label for the boot splash screen when startup connection fails"
+  "platform.localServer.macOnly": {
+    "message": "Only ren.app can attach to ren on this Mac.",
+    "description": "Error shown if local server attachment is invoked outside the macOS native client"
   },
-  "platform.splash.stillConnecting": {
-    "message": "Still connecting…",
-    "description": "Status hint shown on the boot splash when startup takes longer than expected"
-  },
-  "platform.splash.unreachableTitle": {
-    "message": "Couldn't reach ren",
-    "description": "Heading shown when ren cannot reach the server during startup"
-  },
-  "platform.splash.unreachableDetail": {
-    "message": "Check that ren is running on the primary host, then retry.",
-    "description": "Guidance shown when ren cannot reach the primary host during startup"
-  },
-  "platform.splash.retrying": {
-    "message": "Retrying…",
-    "description": "Live status label while automatically retrying startup connection"
-  },
-  "platform.splash.startCommandLabel": {
-    "message": "Start it with",
-    "description": "Label above the copyable command that starts ren server"
-  },
-  "platform.setup.title": {
-    "message": "Connect to your host",
-    "description": "Main heading on the iOS host pairing setup screen"
-  },
-  "platform.setup.detail": {
-    "message": "Pair this device with the computer running ren.",
-    "description": "Subtitle on the iOS host pairing setup screen"
-  },
-  "platform.setup.beforeConnectTitle": {
-    "message": "Before you connect",
-    "description": "Heading for the setup steps shown before pairing"
-  },
-  "platform.setup.stepHostTitle": {
-    "message": "On your host",
-    "description": "First pairing step title"
-  },
-  "platform.setup.stepHostDetail": {
-    "message": "Open Settings › Hosts › Remote access and copy the address.",
-    "description": "First pairing step instructions"
-  },
-  "platform.setup.stepDeviceTitle": {
-    "message": "On this device",
-    "description": "Second pairing step title"
-  },
-  "platform.setup.stepDeviceDetail": {
-    "message": "Sign in to the same Tailscale network, then paste the address here.",
-    "description": "Second pairing step instructions"
-  },
-  "platform.setup.checksTitle": {
-    "message": "Check that",
-    "description": "Heading for troubleshooting checklist after a failed host pairing attempt"
-  },
-  "platform.setup.checkTailscale": {
-    "message": "Tailscale is connected on this device and on the host, on the same network.",
-    "description": "First troubleshooting item on the pairing screen"
-  },
-  "platform.setup.checkRunning": {
-    "message": "ren is running on the host, and the host is awake.",
-    "description": "Second troubleshooting item on the pairing screen"
-  },
-  "platform.setup.checkRemoteAccess": {
-    "message": "Remote access is on, and the address matches it, including the number at the end.",
-    "description": "Third troubleshooting item on the pairing screen"
-  },
-  "platform.setup.addressPlaceholder": {
-    "message": "https://your-host.tailnet.ts.net:5173",
-    "description": "Example Tailscale URL placeholder in the host address input"
-  },
-  "platform.setup.addressLabel": {
-    "message": "Host address",
-    "description": "Accessible label for the host address input"
-  },
-  "platform.setup.connect": {
-    "message": "Connect",
-    "description": "Primary submit button label on the host pairing screen"
-  },
-  "platform.setup.unreachableAddress": {
-    "message": "Couldn't reach that address.",
-    "description": "Fallback error message when probing a host address fails without detail"
-  },
-  "platform.setup.localHint": {
-    "message": "Make sure ren is running on this Mac, then retry.",
-    "description": "Hint shown on macOS when the bundled client cannot attach to ren on localhost"
-  },
-  "platform.serverUrl.empty": {
-    "message": "Enter your host's address.",
-    "description": "Validation error when submitting an empty host address"
-  },
-  "platform.serverUrl.invalidScheme": {
-    "message": "Enter an http or https address.",
-    "description": "Validation error when the entered host address is malformed or uses an unsupported scheme"
-  },
-  "platform.serverUrl.httpsRequired": {
-    "message": "Use https:// for Tailscale or remote addresses.",
-    "description": "Validation error when plain http is used for a non-local address"
-  },
-  "platform.serverUrl.redirected": {
-    "message": "{server} redirected to {target}. Enter the address ren runs on.",
-    "description": "Error shown when a configured host redirects the webview to another origin",
+  "platform.localServer.notRunning": {
+    "message": "ren server isn't running on {address}. In Terminal, run {installCommand} (needs Node 22.18+), then {serviceCommand}.",
+    "description": "Recovery guidance when macOS ren.app cannot attach to a running ren server on localhost",
     "placeholders": {
-      "server": {
+      "address": {
         "type": "string",
-        "description": "Configured host"
+        "description": "Localhost host and TCP port (for example localhost:5173)"
       },
-      "target": {
+      "installCommand": {
         "type": "string",
-        "description": "Redirect destination host"
+        "description": "Untranslated npm install command"
+      },
+      "serviceCommand": {
+        "type": "string",
+        "description": "Untranslated service install command"
+      }
+    }
+  },
+  "platform.localServer.startFailed": {
+    "message": "ren server didn't start on {address}. In Terminal, run ren restart, or check ren service status.",
+    "description": "Recovery guidance when macOS ren.app cannot start an already-installed local ren server",
+    "placeholders": {
+      "address": {
+        "type": "string",
+        "description": "Localhost host and TCP port (for example localhost:5173)"
+      }
+    }
+  },
+  "platform.localServer.unsupportedPlatform": {
+    "message": "ren only attaches to ren server on this Mac.",
+    "description": "Error returned if local_server command is called on a non-macOS build"
+  },
+  "platform.native.relaunchUnavailable": {
+    "message": "This app can't restart itself.",
+    "description": "Error thrown when native app relaunch is invoked on an unsupported client"
+  },
+  "platform.native.saveMediaUnavailable": {
+    "message": "This app can't save media.",
+    "description": "Error thrown when native media save is invoked on an unsupported client"
+  },
+  "platform.probe.httpStatus": {
+    "message": "{host} answered {status}.",
+    "description": "Error returned when a probed host responds with a non-2xx HTTP status",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Target hostname"
+      },
+      "status": {
+        "type": "string",
+        "description": "HTTP status code"
       }
     }
   },
@@ -133,30 +77,6 @@
       }
     }
   },
-  "platform.probe.unreachable": {
-    "message": "Couldn't reach {host}.",
-    "description": "Error returned when probing a host fails due to a network error or timeout",
-    "placeholders": {
-      "host": {
-        "type": "string",
-        "description": "Target hostname"
-      }
-    }
-  },
-  "platform.probe.httpStatus": {
-    "message": "{host} answered {status}.",
-    "description": "Error returned when a probed host responds with a non-2xx HTTP status",
-    "placeholders": {
-      "host": {
-        "type": "string",
-        "description": "Target hostname"
-      },
-      "status": {
-        "type": "string",
-        "description": "HTTP status code"
-      }
-    }
-  },
   "platform.probe.notRenServer": {
     "message": "{host} isn't running ren.",
     "description": "Error returned when a probed host responds without valid ren server metadata",
@@ -177,79 +97,147 @@
       }
     }
   },
-  "platform.localServer.notRunning": {
-    "message": "ren server isn't running on {address}. In Terminal, run {installCommand} (needs Node 22.18+), then {serviceCommand}.",
-    "description": "Recovery guidance when macOS ren.app cannot attach to a running ren server on localhost",
+  "platform.probe.unreachable": {
+    "message": "Couldn't reach {host}.",
+    "description": "Error returned when probing a host fails due to a network error or timeout",
     "placeholders": {
-      "address": {
+      "host": {
         "type": "string",
-        "description": "Localhost host and TCP port (for example localhost:5173)"
-      },
-      "installCommand": {
-        "type": "string",
-        "description": "Untranslated npm install command"
-      },
-      "serviceCommand": {
-        "type": "string",
-        "description": "Untranslated service install command"
+        "description": "Target hostname"
       }
     }
   },
-  "platform.localServer.macOnly": {
-    "message": "Only ren.app can attach to ren on this Mac.",
-    "description": "Error shown if local server attachment is invoked outside the macOS native client"
+  "platform.remoteAccess.httpStatus": {
+    "message": "The host answered {status}.",
+    "description": "Error when the host returns an unexpected HTTP status for remote access",
+    "placeholders": {
+      "status": {
+        "type": "string",
+        "description": "HTTP status code"
+      }
+    }
   },
-  "platform.localServer.unsupportedPlatform": {
-    "message": "ren only attaches to ren server on this Mac.",
-    "description": "Error returned if local_server command is called on a non-macOS build"
+  "platform.remoteAccess.outdated": {
+    "message": "ren server is older than ren client. Restart ren server on the primary host, then try again.",
+    "description": "Error when the host does not support the current remote access API"
   },
-  "platform.native.saveMediaUnavailable": {
-    "message": "This app can't save media.",
-    "description": "Error thrown when native media save is invoked on an unsupported client"
+  "platform.remoteAccess.unreachable": {
+    "message": "Couldn't reach ren.",
+    "description": "Error when loading or updating remote access status cannot reach ren"
   },
-  "platform.native.relaunchUnavailable": {
-    "message": "This app can't restart itself.",
-    "description": "Error thrown when native app relaunch is invoked on an unsupported client"
+  "platform.serverUrl.empty": {
+    "message": "Enter your host's address.",
+    "description": "Validation error when submitting an empty host address"
   },
-  "platform.updates.checkFailedTitle": {
-    "message": "Couldn't check for updates",
-    "description": "Error title when a manual update check fails"
+  "platform.serverUrl.httpsRequired": {
+    "message": "Use https:// for Tailscale or remote addresses.",
+    "description": "Validation error when plain http is used for a non-local address"
   },
-  "platform.updates.checkNativeFailedTitle": {
-    "message": "Couldn't check for app updates",
-    "description": "Error title when checking native client updates fails"
+  "platform.serverUrl.invalidScheme": {
+    "message": "Enter a valid host address, like https://your-host.ts.net:5173.",
+    "description": "Validation error when the entered host address is malformed or uses an unsupported scheme"
   },
-  "platform.updates.checkNativeFailed": {
-    "message": "Couldn't check for app updates.",
-    "description": "Fallback error detail when checking native client updates fails"
+  "platform.serverUrl.redirected": {
+    "message": "{server} redirected to {target}. Enter the address ren runs on.",
+    "description": "Error shown when a configured host redirects the webview to another origin",
+    "placeholders": {
+      "server": {
+        "type": "string",
+        "description": "Configured host"
+      },
+      "target": {
+        "type": "string",
+        "description": "Redirect destination host"
+      }
+    }
   },
-  "platform.updates.npmUnreachable": {
-    "message": "Couldn't reach npm",
-    "description": "Error title when release check cannot reach npm"
+  "platform.setup.addressLabel": {
+    "message": "Host address",
+    "description": "Accessible label for the host address input"
   },
-  "platform.updates.restartFailed": {
-    "message": "Couldn't restart ren.",
-    "description": "Fallback error when restarting the native app fails"
+  "platform.setup.addressPlaceholder": {
+    "message": "https://your-host.tailnet.ts.net:5173",
+    "description": "Example Tailscale URL placeholder in the host address input"
   },
-  "platform.updates.updaterUnavailable": {
-    "message": "App updater is unavailable. Download from Releases.",
-    "description": "Error shown when the native updater is unavailable"
+  "platform.setup.beforeConnectTitle": {
+    "message": "Before you connect",
+    "description": "Heading for the setup steps shown before pairing"
   },
-  "platform.updates.installFailed": {
-    "message": "Couldn't install the app update.",
-    "description": "Fallback error when installing a native client update fails"
+  "platform.setup.checkRemoteAccess": {
+    "message": "Remote access is on, and the address matches it, including the number at the end.",
+    "description": "Third troubleshooting item on the pairing screen"
   },
-  "platform.updates.noNewerBuild": {
-    "message": "No newer app build is published yet.",
-    "description": "Notice when a manual native client install finds no newer release"
+  "platform.setup.checkRunning": {
+    "message": "ren is running on the host, and the host is awake.",
+    "description": "Second troubleshooting item on the pairing screen"
   },
-  "platform.updates.invalidManifest": {
-    "message": "Invalid bundle manifest",
-    "description": "Error when the host returns a malformed bundle manifest"
+  "platform.setup.checkTailscale": {
+    "message": "Tailscale is connected on this device and on the host, on the same network.",
+    "description": "First troubleshooting item on the pairing screen"
   },
-  "platform.updates.invalidReleaseCheck": {
-    "message": "Invalid release check",
-    "description": "Error when the host returns a malformed release check response"
+  "platform.setup.checksTitle": {
+    "message": "Check that",
+    "description": "Heading for troubleshooting checklist after a failed host pairing attempt"
+  },
+  "platform.setup.connect": {
+    "message": "Connect",
+    "description": "Primary submit button label on the host pairing screen"
+  },
+  "platform.setup.detail": {
+    "message": "Pair this device with the computer running ren.",
+    "description": "Subtitle on the iOS host pairing setup screen"
+  },
+  "platform.setup.localHint": {
+    "message": "Make sure ren is running on this Mac, then retry.",
+    "description": "Hint shown on macOS when the bundled client cannot attach to ren on localhost"
+  },
+  "platform.setup.stepDeviceDetail": {
+    "message": "Sign in to the same Tailscale network, then paste the address here.",
+    "description": "Second pairing step instructions"
+  },
+  "platform.setup.stepDeviceTitle": {
+    "message": "On this device",
+    "description": "Second pairing step title"
+  },
+  "platform.setup.stepHostDetail": {
+    "message": "Open Settings › Hosts › Remote access and copy the address.",
+    "description": "First pairing step instructions"
+  },
+  "platform.setup.stepHostTitle": {
+    "message": "On your host",
+    "description": "First pairing step title"
+  },
+  "platform.setup.title": {
+    "message": "Connect to your host",
+    "description": "Main heading on the iOS host pairing setup screen"
+  },
+  "platform.setup.unreachableAddress": {
+    "message": "Couldn't reach that address.",
+    "description": "Fallback error message when probing a host address fails without detail"
+  },
+  "platform.splash.errorAriaLabel": {
+    "message": "Connection error",
+    "description": "Accessible label for the boot splash screen when startup connection fails"
+  },
+  "platform.splash.retrying": {
+    "message": "Retrying…",
+    "description": "Live status label while automatically retrying startup connection"
+  },
+  "platform.splash.startCommandLabel": {
+    "message": "Start it with",
+    "description": "Label above the copyable command that starts ren server"
+  },
+  "platform.splash.stillConnecting": {
+    "message": "Still connecting…",
+    "description": "Status hint shown on the boot splash when startup takes longer than expected"
+  },
+  "platform.splash.unreachableDetail": {
+    "message": "Check that ren is running on the primary host, then retry.",
+    "description": "Guidance shown when ren cannot reach the primary host during startup"
+  },
+  "platform.splash.unreachableTitle": {
+    "message": "Couldn't reach ren",
+    "description": "Heading shown when ren cannot reach the server during startup"
   },
   "platform.updates.aboutServerAndClient": {
     "message": "ren server v{serverVersion}, ren client v{clientVersion}",
@@ -275,23 +263,25 @@
       }
     }
   },
-  "platform.updates.clientReadyTitle": {
-    "message": "ren client ready",
-    "description": "Update card title when a native client update is downloaded and ready to restart"
+  "platform.updates.actionCheckAgain": {
+    "message": "Check again",
+    "description": "Secondary action button to re-check for server updates"
   },
-  "platform.updates.clientReadyDetailVersion": {
-    "message": "ren client v{version} downloaded. Threads keep running.",
-    "description": "Update card detail with downloaded native client version",
-    "placeholders": {
-      "version": {
-        "type": "string",
-        "description": "Downloaded client version"
-      }
-    }
+  "platform.updates.actionCopyCommand": {
+    "message": "Copy command",
+    "description": "Primary action button to copy the ren server update command"
   },
-  "platform.updates.clientReadyDetail": {
-    "message": "ren client downloaded. Threads keep running.",
-    "description": "Update card detail when downloaded native client version is unknown"
+  "platform.updates.actionInstallAndRestart": {
+    "message": "Install & restart",
+    "description": "Primary action button to download, install, and restart the native client"
+  },
+  "platform.updates.actionOpenTestFlight": {
+    "message": "Open TestFlight",
+    "description": "Primary action button to open TestFlight on iOS"
+  },
+  "platform.updates.actionReleases": {
+    "message": "Open Releases ↗",
+    "description": "Action link to GitHub Releases"
   },
   "platform.updates.actionRestartApp": {
     "message": "Restart app",
@@ -301,9 +291,9 @@
     "message": "What's new",
     "description": "Secondary action button to open release notes"
   },
-  "platform.updates.bundleReadyTitle": {
-    "message": "Update ready",
-    "description": "Update card title when a new web bundle is ready on the host"
+  "platform.updates.bundleReadyDetail": {
+    "message": "Reload to finish.",
+    "description": "Update card detail when the host has a newer web bundle without a version string"
   },
   "platform.updates.bundleReadyDetailVersion": {
     "message": "ren server is on v{version}. Reload to finish.",
@@ -315,47 +305,43 @@
       }
     }
   },
-  "platform.updates.bundleReadyDetail": {
-    "message": "Reload to finish.",
-    "description": "Update card detail when the host has a newer web bundle without a version string"
+  "platform.updates.bundleReadyTitle": {
+    "message": "Update ready",
+    "description": "Update card title when a new web bundle is ready on the host"
   },
-  "platform.updates.testFlightTitle": {
-    "message": "Update in TestFlight",
-    "description": "Update card title prompting iOS users to update via TestFlight"
+  "platform.updates.checkFailedTitle": {
+    "message": "Couldn't check for updates",
+    "description": "Error title when a manual update check fails"
   },
-  "platform.updates.iosRequiredDetailVersion": {
-    "message": "ren server requires a newer iOS client (v{version}).",
-    "description": "Update card detail when the host requires a newer iOS client version",
+  "platform.updates.checkNativeFailed": {
+    "message": "Couldn't check for app updates.",
+    "description": "Fallback error detail when checking native client updates fails"
+  },
+  "platform.updates.checkNativeFailedTitle": {
+    "message": "Couldn't check for app updates",
+    "description": "Error title when checking native client updates fails"
+  },
+  "platform.updates.clientReadyDetail": {
+    "message": "ren client downloaded. Threads keep running.",
+    "description": "Update card detail when downloaded native client version is unknown"
+  },
+  "platform.updates.clientReadyDetailVersion": {
+    "message": "ren client v{version} downloaded. Threads keep running.",
+    "description": "Update card detail with downloaded native client version",
     "placeholders": {
       "version": {
         "type": "string",
-        "description": "Required host version"
+        "description": "Downloaded client version"
       }
     }
   },
-  "platform.updates.iosRequiredDetail": {
-    "message": "ren server requires a newer iOS client.",
-    "description": "Update card detail when the host requires a newer iOS client"
-  },
-  "platform.updates.actionOpenTestFlight": {
-    "message": "Open TestFlight",
-    "description": "Primary action button to open TestFlight on iOS"
-  },
-  "platform.updates.updateClientTitle": {
-    "message": "Update ren client",
-    "description": "Update card title prompting desktop users to update the native client"
+  "platform.updates.clientReadyTitle": {
+    "message": "ren client ready",
+    "description": "Update card title when a native client update is downloaded and ready to restart"
   },
   "platform.updates.clientRequiredDetail": {
     "message": "ren server requires a newer ren client.",
     "description": "Update card detail when the host requires a newer desktop native client"
-  },
-  "platform.updates.actionInstallAndRestart": {
-    "message": "Install & restart",
-    "description": "Primary action button to download, install, and restart the native client"
-  },
-  "platform.updates.actionReleases": {
-    "message": "Releases ↗",
-    "description": "Action link to GitHub Releases"
   },
   "platform.updates.clientVersionTitle": {
     "message": "ren client v{version}",
@@ -367,37 +353,39 @@
       }
     }
   },
+  "platform.updates.defaultHostName": {
+    "message": "your host",
+    "description": "Fallback host label when no specific host name is available"
+  },
+  "platform.updates.installFailed": {
+    "message": "Couldn't install the app update.",
+    "description": "Fallback error when installing a native client update fails"
+  },
+  "platform.updates.invalidManifest": {
+    "message": "Invalid bundle manifest",
+    "description": "Error when the host returns a malformed bundle manifest"
+  },
+  "platform.updates.invalidReleaseCheck": {
+    "message": "Invalid release check",
+    "description": "Error when the host returns a malformed release check response"
+  },
   "platform.updates.iosAvailableDetail": {
     "message": "Update in TestFlight to match ren server.",
     "description": "Update card detail when a newer iOS client is available in TestFlight"
   },
-  "platform.updates.macAvailableDetailVersion": {
-    "message": "Quit and reopen ren to update, or download v{version}.",
-    "description": "Update card detail when a newer macOS client version is available",
+  "platform.updates.iosRequiredDetail": {
+    "message": "ren server requires a newer iOS client.",
+    "description": "Update card detail when the host requires a newer iOS client"
+  },
+  "platform.updates.iosRequiredDetailVersion": {
+    "message": "ren server requires a newer iOS client (v{version}).",
+    "description": "Update card detail when the host requires a newer iOS client version",
     "placeholders": {
       "version": {
         "type": "string",
-        "description": "Available client version"
+        "description": "Required host version"
       }
     }
-  },
-  "platform.updates.macAvailableDetail": {
-    "message": "Quit and reopen ren to update.",
-    "description": "Update card detail when a newer macOS client is available without a version string"
-  },
-  "platform.updates.serverVersionTitle": {
-    "message": "ren server v{version}",
-    "description": "Update card title naming an available ren server version",
-    "placeholders": {
-      "version": {
-        "type": "string",
-        "description": "Available ren server version"
-      }
-    }
-  },
-  "platform.updates.serverUpdateTitle": {
-    "message": "ren server update",
-    "description": "Update card title when a ren server update is available without a version string"
   },
   "platform.updates.iosServerUpdateDetail": {
     "message": "Run {command} on {host}, then check again.",
@@ -413,34 +401,56 @@
       }
     }
   },
-  "platform.updates.defaultHostName": {
-    "message": "your host",
-    "description": "Fallback host label when no specific host name is available"
+  "platform.updates.macAvailableDetail": {
+    "message": "Quit and reopen ren to update.",
+    "description": "Update card detail when a newer macOS client is available without a version string"
   },
-  "platform.updates.actionCheckAgain": {
-    "message": "Check again",
-    "description": "Secondary action button to re-check for server updates"
-  },
-  "platform.updates.actionCopyCommand": {
-    "message": "Copy command",
-    "description": "Primary action button to copy the ren server update command"
-  },
-  "platform.remoteAccess.unreachable": {
-    "message": "Couldn't reach ren.",
-    "description": "Error when loading or updating remote access status cannot reach ren"
-  },
-  "platform.remoteAccess.outdated": {
-    "message": "ren on the host is older than this page. Restart ren on the host, then try again.",
-    "description": "Error when the host does not support the current remote access API"
-  },
-  "platform.remoteAccess.httpStatus": {
-    "message": "The host answered {status}.",
-    "description": "Error when the host returns an unexpected HTTP status for remote access",
+  "platform.updates.macAvailableDetailVersion": {
+    "message": "Quit and reopen ren to update, or download v{version}.",
+    "description": "Update card detail when a newer macOS client version is available",
     "placeholders": {
-      "status": {
+      "version": {
         "type": "string",
-        "description": "HTTP status code"
+        "description": "Available client version"
       }
     }
+  },
+  "platform.updates.noNewerBuild": {
+    "message": "No newer app build is published yet.",
+    "description": "Notice when a manual native client install finds no newer release"
+  },
+  "platform.updates.npmUnreachable": {
+    "message": "Couldn't check for ren server updates",
+    "description": "Error title when release check cannot reach npm"
+  },
+  "platform.updates.restartFailed": {
+    "message": "Couldn't restart ren.",
+    "description": "Fallback error when restarting the native app fails"
+  },
+  "platform.updates.serverUpdateTitle": {
+    "message": "ren server update",
+    "description": "Update card title when a ren server update is available without a version string"
+  },
+  "platform.updates.serverVersionTitle": {
+    "message": "ren server v{version}",
+    "description": "Update card title naming an available ren server version",
+    "placeholders": {
+      "version": {
+        "type": "string",
+        "description": "Available ren server version"
+      }
+    }
+  },
+  "platform.updates.testFlightTitle": {
+    "message": "Update in TestFlight",
+    "description": "Update card title prompting iOS users to update via TestFlight"
+  },
+  "platform.updates.updateClientTitle": {
+    "message": "Update ren client",
+    "description": "Update card title prompting desktop users to update the native client"
+  },
+  "platform.updates.updaterUnavailable": {
+    "message": "App updater is unavailable. Download from Releases.",
+    "description": "Error shown when the native updater is unavailable"
   }
 }

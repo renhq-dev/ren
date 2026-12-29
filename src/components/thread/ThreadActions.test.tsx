@@ -148,7 +148,7 @@ describe("ThreadActions Move to", () => {
     mount([], { status: "running", showArchiveShortcut: true });
     expect(caps()).toEqual(["⇧", "⌘", "E"]);
     archive().click();
-    expect(archive().textContent).toContain("Confirm archive (running)");
+    expect(archive().textContent).toContain("Stop and archive");
     expect(caps()).toEqual([]);
 
     dispose();
@@ -196,7 +196,7 @@ describe("ThreadActions Move to", () => {
       dismissFailed,
       onClose,
     });
-    expect(labels()).toEqual(["Pin", "Mark as unread", "Move toWork", "Archive"]);
+    expect(labels()).toEqual(["Pin", "Mark as unread", "Move toWork", "Discard draft"]);
     expect(root.querySelectorAll('[role="separator"]')).toHaveLength(1);
     expect(root.querySelector('[role="alert"]')).toBeNull();
     const archiveBtn = root.querySelector<HTMLButtonElement>('[data-arm="archive"]')!;

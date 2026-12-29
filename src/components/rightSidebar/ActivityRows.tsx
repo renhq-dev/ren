@@ -359,12 +359,19 @@ function BackgroundRow(props: BackgroundRowProps) {
   let labelEl: HTMLSpanElement | undefined;
   const [clipped, setClipped] = createSignal(false);
   const checkLabel = () => setClipped(Boolean(labelEl && isElementOverflowing(labelEl)));
+  const hasHeartbeatName = () => Boolean(it().description?.trim());
   const stopLabel = () =>
     stopping()
       ? t("rightSidebar.activity.stopping", { label: label() })
       : armed()
-        ? formatStopConfirmLabel(it())
-        : t("rightSidebar.activity.stopTarget", { label: label() });
+        ? heartbeat()
+          ? hasHeartbeatName()
+            ? t("thread.heartbeat.confirmDeleteTarget", { label: label() })
+            : t("thread.heartbeat.confirmDelete")
+          : formatStopConfirmLabel(it())
+        : heartbeat()
+          ? t("thread.heartbeat.deleteTarget", { label: label() })
+          : t("rightSidebar.activity.stopTarget", { label: label() });
   const commandTooltip = () => {
     if (heartbeat() || confirming()) return undefined;
     const raw = it().command?.trim() ?? "";
@@ -440,14 +447,20 @@ function BackgroundRow(props: BackgroundRowProps) {
         </Show>
         <Show when={it().canStop && !ended()}>
           <StopButton
-            confirmLabel={heartbeat() ? t("thread.heartbeat.confirmStop") : undefined}
+            confirmLabel={heartbeat() ? t("thread.heartbeat.confirmDelete") : undefined}
             class={`${styles.bgStop} ${clickable() ? styles.bgPrStop : ""} ${confirming() ? styles.bgStopArmed : ""}`}
             role={props.role}
             data-arm={stopConfirmKey(it())}
             armed={armed()}
             stopping={stopping()}
             aria-label={stopLabel()}
-            data-tooltip={confirming() ? undefined : t("rightSidebar.activity.stop")}
+            data-tooltip={
+              confirming()
+                ? undefined
+                : heartbeat()
+                  ? t("thread.heartbeat.delete")
+                  : t("rightSidebar.activity.stop")
+            }
             onClick={() => confirm().press(stopConfirmKey(it()))}
             onBlur={() => confirm().blur()}
           />

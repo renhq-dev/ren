@@ -162,7 +162,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
             </span>
             <BaseButton
               class={styles.folderChipRemove}
-              aria-label={t("composer.location.removeFolder")}
+              aria-label={t("composer.location.moveToInbox")}
               data-tooltip={t("composer.location.moveToInbox")}
               onClick={(e) => {
                 const hadFocus = document.activeElement === e.currentTarget;
@@ -198,7 +198,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
                   closeLabel={t("composer.location.closePicker")}
                   onClose={close}
                 />
-                <MessagePane error title={t("composer.location.formLoadError")}>
+                <MessagePane error title={t("composer.location.pickerLoadError")}>
                   <PaneAction onClick={() => window.location.reload()}>
                     {t("ui.actions.reload")}
                   </PaneAction>

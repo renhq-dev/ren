@@ -392,7 +392,7 @@ describe("QueueBar floating expanded deck", () => {
     expect(zone.style.height).toBe("52px");
     expect(zone.style.zIndex).toBe("");
     expect(zone.querySelector("button[aria-expanded='true']")?.textContent).toBe(
-      "Collapse stack (3)",
+      "Collapse queue (3)",
     );
 
     document.body.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')!.click();

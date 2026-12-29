@@ -103,7 +103,7 @@ describe("host status", () => {
     expect(describeHostStatus(retrying, now).label).toBe("Retrying in 7s");
     expect(buildHostFacts(retrying, now)[0]).toEqual({
       id: "status",
-      label: "Physical link",
+      label: "Host connection",
       value: "Offline, retrying in 7s",
       danger: false,
     });

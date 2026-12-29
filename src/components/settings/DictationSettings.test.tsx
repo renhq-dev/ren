@@ -414,6 +414,10 @@ describe("DictationSettings", () => {
     deleteBtn.click();
     await tick();
     expect(deleteBtn.getAttribute("data-armed")).toBe("true");
+    expect(section().textContent).toContain("Turns off host dictation and deletes this model");
+    expect(deleteBtn.getAttribute("aria-label")).toBe(
+      "Confirm delete Parakeet. Turns off host dictation.",
+    );
     deleteBtn.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     deleteBtn.click();
     await settle();
@@ -428,5 +432,19 @@ describe("DictationSettings", () => {
     must(choices(container)[0], "choice 0").click();
     await tick();
     expect(container.querySelector('section[aria-label="Speech to text"]')).toBeNull();
+  });
+
+  it("branches Gemini out-of-credit status on whether host dictation fallback is enabled", async () => {
+    setHostFlag(false);
+    server.outOfCredit = true;
+    const { container } = await open(true);
+    expect(container.textContent).toContain(
+      "This key is out of credit, and host dictation is off, so dictation won't work",
+    );
+    expect(container.textContent).not.toContain("dictation uses Host");
+
+    setHostFlag(true);
+    await tick();
+    expect(container.textContent).toContain("This key is out of credit, so dictation uses Host");
   });
 });

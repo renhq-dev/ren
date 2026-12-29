@@ -1,11 +1,11 @@
 {
-  "startup.splash.ariaLabel": "正在載入 ren",
-  "startup.catalogLoadFailed": "無法載入語言套件。",
-  "startup.somethingWentWrong": "發生錯誤。",
-  "startup.reload": "重新載入",
-  "startup.retry": "重試",
-  "startup.details": "技術詳細資料",
-  "startup.copy": "複製",
+  "startup.catalogLoadFailed": "無法載入 ren 的介面文字。",
   "startup.copied": "已複製",
-  "startup.copyFailed": "無法複製。請選取文字並手動複製。"
+  "startup.copy": "複製",
+  "startup.copyFailed": "無法複製。請選取文字並手動複製。",
+  "startup.details": "技術詳細資料",
+  "startup.reload": "重新載入 ren",
+  "startup.retry": "重試",
+  "startup.somethingWentWrong": "發生錯誤。",
+  "startup.splash.ariaLabel": "正在載入 ren"
 }

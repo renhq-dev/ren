@@ -125,7 +125,9 @@ export function AddAccountForm(props: AddAccountFormProps) {
     e.preventDefault();
     if (saving() || !connected()) return;
     leaving.keep();
-    const invalid = validateEnvironment(baseUrl().trim(), rows(), initial);
+    const invalid = validateEnvironment(baseUrl().trim(), rows(), initial, {
+      hasConfigDir: adding,
+    });
     if (invalid) {
       setExpanded(true);
       setError(invalid);

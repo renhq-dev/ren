@@ -31,7 +31,7 @@ describe("createVoiceConfigStore", () => {
     expect(store.loaded()).toBe(true);
     expect(store.engineKnown()).toBe(false);
     expect(store.geminiActive()).toBe(false);
-    expect(store.loadError()).toBe("The host answered 404.");
+    expect(store.loadError()).toBe("Couldn't load voice settings (404).");
     reply = () =>
       new Response("<!doctype html>", { status: 200, headers: { "Content-Type": "text/html" } });
     app.wake();
@@ -71,7 +71,7 @@ describe("createVoiceConfigStore", () => {
     app.wake();
     await settle();
     expect(store.geminiActive()).toBe(true);
-    expect(store.loadError()).toBe("The host answered 404.");
+    expect(store.loadError()).toBe("Couldn't load voice settings (404).");
   });
 
   it("reports a first load that fails as an error with a retry", async () => {
@@ -103,7 +103,7 @@ describe("createVoiceConfigStore", () => {
 
     reply = async () => json(502, {});
     await store.load();
-    expect(store.loadError()).toBe("The host answered 502.");
+    expect(store.loadError()).toBe("Couldn't load voice settings (502).");
     expect(store.geminiActive()).toBe(true);
     expect(store.config()).toEqual(view);
     expect(store.engineKnown()).toBe(true);

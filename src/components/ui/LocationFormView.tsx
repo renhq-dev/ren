@@ -290,6 +290,8 @@ function LocationFormView(props: LocationFormViewProps) {
   const invalidField = createMemo<LocationField | null>(() => {
     const err = flow.shownError();
     if (!err) return null;
+    const explicit = flow.shownErrorField();
+    if (explicit) return explicit;
     const { kind } = view();
     if (kind === "base") return "baseRef";
     if (kind === "worktree") {
@@ -301,13 +303,15 @@ function LocationFormView(props: LocationFormViewProps) {
     const { source } = form();
     if (source === "directory") return "path";
     if (source === "create") {
-      return err.startsWith("Directory") ||
+      return err.startsWith(t("locations.onboarding.parentDirectory")) ||
+        err.startsWith("Directory") ||
         err.startsWith("No directory at ") ||
         err.startsWith("No permission to create ")
         ? "parentDirectory"
         : "directoryName";
     }
-    return err.startsWith("Directory") ||
+    return err.startsWith(t("locations.onboarding.destinationDirectory")) ||
+      err.startsWith("Directory") ||
       err.startsWith("Checkout path ") ||
       err.startsWith("No directory at ") ||
       err.startsWith("No permission ")

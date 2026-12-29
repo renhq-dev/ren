@@ -18,14 +18,8 @@
   "threads.actions.rewindBlocked.retryLoad": "Vor dem Zurückspulen den Thread erneut laden",
   "threads.actions.rewindBlocked.stopTurn": "Vor dem Zurückspulen den laufenden Durchgang stoppen",
   "threads.actions.rewindUnavailable": "Durch ein früheres Zurückspulen ist diese Nachricht nicht mehr verfügbar. Spule zu einer neueren Nachricht zurück oder forke stattdessen von hier.",
-  "threads.archive.emptyWorktreeFailed": "Der leere Worktree konnte nicht archiviert werden",
-  "threads.archive.emptyWorktreeFailedNamed": "Der leere Worktree „{name}“ konnte nicht archiviert werden",
-  "threads.archiveWarning.threadsRunning": {
-    "plural": {
-      "one": "{count} Thread läuft noch und wird gestoppt.",
-      "other": "{count} Threads laufen noch und werden gestoppt."
-    }
-  },
+  "threads.archive.emptyWorktreeFailed": "Thread archiviert, aber der leere Worktree konnte nicht archiviert werden.",
+  "threads.archive.emptyWorktreeFailedNamed": "Thread archiviert, aber der leere Worktree „{name}“ konnte nicht archiviert werden.",
   "threads.archiveWarning.directoryNotEmpty": {
     "plural": {
       "one": "Das Verzeichnis enthält {count} Element, das dauerhaft gelöscht wird.",
@@ -33,6 +27,12 @@
     }
   },
   "threads.archiveWarning.thisThreadRunning": "Dieser Thread läuft noch und wird gestoppt.",
+  "threads.archiveWarning.threadsRunning": {
+    "plural": {
+      "one": "{count} Thread läuft noch und wird gestoppt.",
+      "other": "{count} Threads laufen noch und werden gestoppt."
+    }
+  },
   "threads.archiveWarning.uncommittedChanges": {
     "plural": {
       "one": "{count} Datei hat uncommittete Änderungen, die gelöscht werden.",
@@ -55,7 +55,7 @@
   "threads.draft.selectedLocationUnavailable": "Der ausgewählte Speicherort ist nicht mehr verfügbar. Wähle einen Speicherort.",
   "threads.history.harnessUnavailable": "{harness} ist nicht verfügbar",
   "threads.history.loadSessionsFailed": "Sitzungen von {harnesses} konnten nicht geladen werden.",
-  "threads.history.noSavedSession": "Nichts zum Fortsetzen, keine Sitzung gespeichert",
+  "threads.history.noSavedSession": "Kein gespeicherter Verlauf zum Fortsetzen",
   "threads.history.resumeFailed": "Dieser Thread konnte nicht fortgesetzt werden.",
   "threads.history.untitledSession": "Unbenannte Sitzung",
   "threads.link.archived": "Archivierter Thread",
@@ -100,6 +100,6 @@
       "other": "Sobald dies fertig ist, erhalten {count} Threads die Antwort und starten einen neuen Durchgang"
     }
   },
-  "threads.wake.tooltipHosts": "Beim Abschluss werden folgende Threads aktiviert: {targets}",
+  "threads.wake.tooltipHosts": "Nach Abschluss sendet ren die Antwort an {targets} und startet einen neuen Durchgang",
   "threads.wake.tooltipSingle": "Sobald dies fertig ist, erhält {name} die Antwort und startet einen neuen Durchgang"
 }

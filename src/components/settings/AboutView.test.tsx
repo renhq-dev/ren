@@ -281,7 +281,9 @@ describe("AboutView", () => {
     checkBtn.click();
     expect(alert()).toBeNull();
     pendingRetry.resolve(CURRENT);
-    await vi.waitFor(() => expect(alert()?.textContent).toBe("Couldn't reach npm"));
+    await vi.waitFor(() =>
+      expect(alert()?.textContent).toBe("Couldn't check for ren server updates"),
+    );
     expect(groupCard.contains(alert())).toBe(false);
 
     releaseAnswer = () => Promise.resolve(published("0.0.1"));

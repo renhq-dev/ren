@@ -68,6 +68,7 @@ const RUNS_PAGE = 50;
 
 interface ScheduleDetailProps {
   schedule: Schedule;
+  isGit?: boolean | undefined;
   store: SchedulesStore;
   time: TimeContext;
   harnessCatalog: readonly HarnessCatalogEntry[];
@@ -505,7 +506,9 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
                 <span class={styles.side}>
                   {props.schedule.usesWorktree
                     ? t("settings.schedules.location.newWorktree")
-                    : t("settings.schedules.location.mainCheckout")}
+                    : props.isGit === false
+                      ? t("locations.kind.directory")
+                      : t("settings.schedules.location.mainCheckout")}
                 </span>
               </span>
             </FactRow>
@@ -524,6 +527,13 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
         </div>
       </SettingsScroll>
       <DialogFooter
+        notice={
+          confirmDelete.isArmed(props.schedule.id)
+            ? props.schedule.isRunning
+              ? t("settings.schedules.deleteWarningRunning")
+              : t("settings.schedules.deleteWarning")
+            : undefined
+        }
         start={
           <ArmedButton
             ref={(el) => {

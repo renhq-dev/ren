@@ -151,9 +151,9 @@ describe("GitView changes pane", () => {
     expect(headingText(stageTitle())).toBe("src/lib/git/locationDiff.ts 2 additions, 1 deletion");
 
     const trigger = topHeader.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
-    expect(trigger.getAttribute("aria-label")).toBe("View files: Tree · Smart");
-    expect(trigger.getAttribute("data-tooltip")).toBe("View files");
-    expect(trigger.getAttribute("data-tooltip-detail")).toBe("Tree · Smart");
+    expect(trigger.getAttribute("aria-label")).toBe("Diff options: Tree, Smart");
+    expect(trigger.getAttribute("data-tooltip")).toBe("Diff options");
+    expect(trigger.getAttribute("data-tooltip-detail")).toBe("Tree, Smart");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
 
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
@@ -173,7 +173,7 @@ describe("GitView changes pane", () => {
     trigger.click();
     const options = [
       ...document.querySelectorAll<HTMLElement>(
-        '[role="menu"][aria-label="View files"] [role="menuitemradio"]',
+        '[role="menu"][aria-label="Diff options"] [role="menuitemradio"]',
       ),
     ];
     expect(options.map((opt) => [opt.textContent, opt.getAttribute("aria-checked")])).toEqual([
@@ -185,8 +185,8 @@ describe("GitView changes pane", () => {
 
     menuOption("Path").click();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    expect(trigger.getAttribute("aria-label")).toBe("View files: Tree · Path");
-    expect(trigger.getAttribute("data-tooltip-detail")).toBe("Tree · Path");
+    expect(trigger.getAttribute("aria-label")).toBe("Diff options: Tree, Path");
+    expect(trigger.getAttribute("data-tooltip-detail")).toBe("Tree, Path");
     expect(topHeader.textContent).toBe("Files4");
     expect(localStorage.getItem(DIFF_ORDER_STORAGE_KEY)).toBe("path");
     expect(
@@ -209,7 +209,7 @@ describe("GitView changes pane", () => {
 
     trigger.click();
     menuOption("List").click();
-    expect(trigger.getAttribute("aria-label")).toBe("View files: List · Path");
+    expect(trigger.getAttribute("aria-label")).toBe("Diff options: List, Path");
     expect(localStorage.getItem(DIFF_LAYOUT_STORAGE_KEY)).toBe("list");
     expect(host.querySelector('[role="listbox"][aria-label="Changed files"]')).not.toBeNull();
     expect(
@@ -609,7 +609,7 @@ describe("GitView changes pane", () => {
     await Promise.resolve();
     const viewItems = [
       ...document.querySelectorAll<HTMLButtonElement>(
-        '[role="menu"][aria-label="View files"] [role="menuitemradio"]',
+        '[role="menu"][aria-label="Diff options"] [role="menuitemradio"]',
       ),
     ];
     expect(viewItems.filter((el) => el.tabIndex === 0)).toHaveLength(1);

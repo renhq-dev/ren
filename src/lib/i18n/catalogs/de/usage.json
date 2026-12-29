@@ -4,8 +4,8 @@
   "usage.apiKey.alreadyOnSubscription": "{harness} nutzt bereits wieder dein Abonnement.",
   "usage.apiKey.backOnSubscription": "Zurück im Abonnement",
   "usage.apiKey.continueFailed": "Fortfahren mit API-Schlüssel fehlgeschlagen.",
-  "usage.apiKey.continuedOnKey": "Mit API-Schlüssel fortgesetzt",
-  "usage.apiKey.ineligible.antigravity": "Nur lokale Antigravity-Threads können mit dem API-Schlüssel fortfahren.",
+  "usage.apiKey.continuedOnKey": "Auf API-Schlüssel gewechselt",
+  "usage.apiKey.ineligible.antigravity": "Nur Antigravity-Threads auf dem primären Host können mit dem API-Schlüssel fortfahren.",
   "usage.apiKey.ineligible.claude": "Nur Threads auf dem Standardkonto für Claude Code des primären Hosts können mit dem API-Schlüssel fortfahren.",
   "usage.apiKey.listHarnessThreadsFailed": "{harness}-Threads konnten nicht aufgelistet werden. {error}",
   "usage.apiKey.listRestartFailed": "Neu zu startende Threads konnten nicht aufgelistet werden. {error}",
@@ -33,14 +33,14 @@
   },
   "usage.apiKey.restartsThreadsBusy": {
     "plural": {
-      "one": "Startet {count} Thread neu ({busy} aktiv)",
-      "other": "Startet {count} Threads neu ({busy} aktiv)"
+      "one": "Startet {count} Thread neu und stoppt {busy} laufenden Durchgang",
+      "other": "Startet {count} Threads neu und stoppt {busy} laufende Durchgänge"
     }
   },
   "usage.apiKey.saveFirst": "Speichere zuerst einen API-Schlüssel.",
   "usage.apiKey.switchBackFailed": "Zurückwechseln fehlgeschlagen.",
-  "usage.apiKey.unreadableSettings": "Der primäre Host hat Einstellungen gesendet, die ren nicht lesen kann.",
   "usage.apiKey.unreachable": "Primärer Host konnte nicht erreicht werden.",
+  "usage.apiKey.unreadableSettings": "Der primäre Host hat Einstellungen gesendet, die ren nicht lesen kann.",
   "usage.apiKey.useKeyFailed": "API-Schlüssel konnte nicht verwendet werden.",
   "usage.auth.verifyFailed": "Anmeldung konnte nicht überprüft werden.",
   "usage.balance.remaining": "{amount} übrig",
@@ -51,7 +51,7 @@
   "usage.pace.limitReached": "Limit erreicht",
   "usage.pace.runsOutIn": "Erschöpft in {duration}",
   "usage.problem.accessRejected": "Zugriff abgelehnt ({status})",
-  "usage.problem.sessionExpired": "Sitzung abgelaufen",
+  "usage.problem.sessionExpired": "Anmeldung abgelaufen. Melde dich erneut an, um die Nutzung zu prüfen.",
   "usage.reset.atTime": "Zurücksetzung um {time}",
   "usage.reset.compactWeekdayTime": "{weekday} {time}",
   "usage.reset.dateAtTime": "Zurücksetzung am {date} um {time}",
