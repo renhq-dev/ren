@@ -14,6 +14,8 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
+import type { AgentManager } from "../../agent/agent-manager.js";
+import { createStub } from "../../test-utils/class-mocks.js";
 import { scopeTimelineRowsForCutoff } from "./curate-source.js";
 import type { ProjectedTimelineRow } from "../../agent/timeline-projection.js";
 import {
@@ -22,6 +24,7 @@ import {
   captureWorkspaceGrounding,
   classifySlashPrompt,
   curateHandoffSource,
+  fetchLocalAgentActivity,
   formatInlineHandoffAttachment,
   formatTimelineRevision,
   HandoffDeliveryCache,
@@ -194,6 +197,34 @@ describe("summarizeAgentActivityRange", () => {
     expect(page2.firstSeq).toBe(3);
     expect(page2.lastSeq).toBe(3);
     expect(page2.content).toContain("[seq 3] [User] Interleaved steer");
+  });
+
+  it("only advertises another forward activity page for a later projected row", async () => {
+    const reply = makeRow(2, { type: "assistant_message", text: "answer" }, { seqEnd: 5 });
+    const steer = makeRow(3, { type: "user_message", text: "steer" });
+    const fetch = (later: ProjectedTimelineRow) =>
+      fetchLocalAgentActivity(
+        createStub<AgentManager>({
+          describeTimeline: async () => ({
+            epoch: "ep",
+            seq: 5,
+            size: 3,
+            retirementCount: 0,
+            activeSegmentStartSeq: 0,
+            rewind: null,
+            providerSwitch: null,
+          }),
+          async *walkTimelineForward() {
+            yield reply;
+            yield later;
+          },
+        }),
+        "agent",
+        { afterSeq: 1, limit: 1 },
+      );
+    expect(await fetch(steer)).toMatchObject({ lastSeq: 2, hasNewer: true });
+    const notice = makeRow(3, { type: "notification", level: "info", message: "ping" });
+    expect(await fetch(notice)).toMatchObject({ lastSeq: 2, hasNewer: false });
   });
 
   it("paginates forward on two-sided afterSeq+beforeSeq ranges to match remote pagination", () => {

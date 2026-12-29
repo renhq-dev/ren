@@ -205,7 +205,10 @@ export async function fetchLocalAgentActivity(
   const head = await manager.describeTimeline(agentId);
   const { afterSeq, beforeSeq } = options;
   const limit = normalizeAgentActivityLimit(options.limit);
-  const walk = { expected: head, batchSize: Math.min(limit, DEFAULT_AGENT_ACTIVITY_LIMIT) };
+  const walk = {
+    expected: head,
+    batchSize: Math.min(Math.max(50, limit), DEFAULT_AGENT_ACTIVITY_LIMIT),
+  };
   const forward = afterSeq !== undefined;
   const source = forward
     ? manager.walkTimelineForward(agentId, { ...walk, afterSeq })
@@ -215,16 +218,23 @@ export async function fetchLocalAgentActivity(
       });
   const rows: ActivityRangeRow[] = [];
   let hasOlderHint = forward && afterSeq > 0;
-  let hasNewerHint = beforeSeq !== undefined && beforeSeq <= head.seq;
+  let hasNewerHint = !forward && beforeSeq !== undefined && beforeSeq <= head.seq;
   let scanned = 0;
   for await (const row of source) {
-    if (beforeSeq !== undefined && row.seqStart >= beforeSeq) break;
+    if (beforeSeq !== undefined && row.seqStart >= beforeSeq) {
+      hasNewerHint = true;
+      break;
+    }
     scanned++;
     if (!isRenderableActivityItem(row.item, forward || beforeSeq !== undefined)) continue;
-    rows.push(row);
     if (rows.length === limit) {
-      if (forward) hasNewerHint ||= row.seqStart < head.seq;
-      else hasOlderHint = beforeSeq === undefined ? scanned < head.size : row.seqStart > 1;
+      if (forward) hasNewerHint = true;
+      else hasOlderHint = true;
+      break;
+    }
+    rows.push(row);
+    if (rows.length === limit && !forward && beforeSeq === undefined) {
+      hasOlderHint = scanned < head.size;
       break;
     }
   }

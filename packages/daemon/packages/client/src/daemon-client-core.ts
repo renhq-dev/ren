@@ -65,6 +65,7 @@ import {
   type SyncStore,
 } from "./sync/index.js";
 import * as ren from "./ren/requests.js";
+import { validateTerminalId } from "@ren/protocol/ren/terminal-id";
 export type { PathInspection } from "./ren/requests.js";
 import { runWithSendReconnectRecovery } from "./ren/send-recovery.js";
 import { terminalList, type TerminalListObservation } from "./ren/terminal-list.js";
@@ -6678,7 +6679,7 @@ export class DaemonClientCore {
       cwd,
       name,
       agentId: options?.agentId,
-      terminalId: options?.terminalId,
+      terminalId: validateTerminalId(options?.terminalId),
       command: options?.command,
       args: options?.args,
       ...(options?.workspaceId !== undefined ? { workspaceId: options.workspaceId } : {}),

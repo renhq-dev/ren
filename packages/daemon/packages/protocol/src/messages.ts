@@ -1,5 +1,6 @@
 import { AgentMessageSchema } from "./agent-message.js";
 import * as ren from "./ren/wire.js";
+import { TERMINAL_ID_PATTERN } from "./ren/terminal-id.js";
 export * from "./ren/wire.js";
 import { safeParseSkippingUnknownVariants } from "./validation/unknown-variants.js";
 import {
@@ -2766,7 +2767,7 @@ export const CreateTerminalRequestSchema = z.object({
   // Gate: server_info.features.terminalCreateWithId.
   terminalId: z
     .string()
-    .regex(/^[A-Za-z0-9_-]{1,256}$/)
+    .regex(TERMINAL_ID_PATTERN)
     .optional(),
   agentId: z.string().optional(),
   command: z.string().optional(),
