@@ -191,7 +191,7 @@ async function runSearch({
 
 function collectResults({ input, exact }: SearchProgress): string[] {
   if (!input) return [];
-  const results = sortEntries(input.found).slice(0, input.limit);
+  const results = input.found.map((entry) => entry.path);
   return exact
     ? [exact, ...results.filter((entry) => entry !== exact)].slice(0, input.limit)
     : results;
@@ -328,9 +328,24 @@ async function searchChildren(input: SearchInput): Promise<RankedEntry[]> {
       visiblePath: path.join(visibleParent, entry.name),
       depth: 1,
     };
-    if (shouldSuggest(candidate, input)) ranked.push(rank(candidate, input));
+    const scored = rankSuggestion(candidate, input);
+    if (scored) insertRankedEntry(ranked, scored, input.limit);
   }
   return ranked;
+}
+
+function insertRankedEntry(ranked: RankedEntry[], candidate: RankedEntry, limit: number): void {
+  if (ranked.length === limit && compareRank(candidate, ranked[limit - 1]!) >= 0) return;
+  if (ranked.some((entry) => entry.path === candidate.path)) return;
+  let low = 0;
+  let high = ranked.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (compareRank(candidate, ranked[middle]!) < 0) high = middle;
+    else low = middle + 1;
+  }
+  ranked.splice(low, 0, candidate);
+  if (ranked.length > limit) ranked.pop();
 }
 
 async function searchTree(
@@ -343,15 +358,24 @@ async function searchTree(
   const ranked = input.found;
   let scanned = 0;
   const threshold = input.confidentResultScanThreshold;
+  const maxConfidentFuzzyScore =
+    (input.plan.normalizedQuery || input.plan.searchTerm).length *
+    MAX_CONFIDENT_FUZZY_SKIPS_PER_CHARACTER;
+  let foundConfidentMatch = false;
   for await (const entry of entries) {
     scanned += 1;
-    if (shouldSuggest(entry, input)) ranked.push(rank(entry, input));
+    const scored = rankSuggestion(entry, input);
+    if (scored) {
+      // A match can meet the scan threshold even if it misses the ranked result limit.
+      foundConfidentMatch ||=
+        scored.matchTier < 4 ||
+        (scored.matchTier === 4 && scored.fuzzyScore <= maxConfidentFuzzyScore);
+      insertRankedEntry(ranked, scored, input.limit);
+    }
     if (
       input.signal.aborted ||
       scanned >= input.maxEntriesScanned ||
-      (threshold &&
-        scanned >= threshold &&
-        hasConfidentResult(ranked, input.plan.normalizedQuery || input.plan.searchTerm))
+      (threshold && scanned >= threshold && foundConfidentMatch)
     )
       break;
   }
@@ -432,9 +456,10 @@ function isInsideExcludedPath(absolutePath: string, input: SearchInput): boolean
   return false;
 }
 
-function shouldSuggest(entry: TraversedEntry, input: SearchInput): boolean {
-  if (!input.plan.normalizedQuery) return true;
-  return rank(entry, input).matchTier !== NO_MATCH_TIER;
+function rankSuggestion(entry: TraversedEntry, input: SearchInput): RankedEntry | null {
+  const query = input.plan.normalizedQuery;
+  const ranked = rank(entry, input);
+  return query && ranked.matchTier === NO_MATCH_TIER ? null : ranked;
 }
 
 function rank(entry: TraversedEntry, input: SearchInput): RankedEntry {
@@ -549,15 +574,6 @@ function rankSegmentMatch(input: {
   return null;
 }
 
-function sortEntries(entries: RankedEntry[]): string[] {
-  const unique = new Map<string, RankedEntry>();
-  for (const entry of entries) {
-    const existing = unique.get(entry.path);
-    if (!existing || compareRank(entry, existing) < 0) unique.set(entry.path, entry);
-  }
-  return [...unique.values()].sort(compareRank).map((entry) => entry.path);
-}
-
 function compareRank(left: RankedEntry, right: RankedEntry): number {
   return (
     left.matchTier - right.matchTier ||
@@ -566,13 +582,6 @@ function compareRank(left: RankedEntry, right: RankedEntry): number {
     left.fuzzyScore - right.fuzzyScore ||
     left.depth - right.depth ||
     left.path.localeCompare(right.path)
-  );
-}
-
-function hasConfidentResult(entries: RankedEntry[], query: string): boolean {
-  const maxFuzzyScore = query.length * MAX_CONFIDENT_FUZZY_SKIPS_PER_CHARACTER;
-  return entries.some(
-    (entry) => entry.matchTier < 4 || (entry.matchTier === 4 && entry.fuzzyScore <= maxFuzzyScore),
   );
 }
 

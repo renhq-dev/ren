@@ -440,6 +440,47 @@ describe("absolute directory-path configuration", () => {
     expect(results).toContain(visibleProjectPath);
   });
 
+  it.each(["dir", "~"])("limits repeated directories to distinct paths for query %j", async (query) => {
+    const root = path.join(tempRoot, "distinct-limit");
+    mkdirSync(root);
+    const results = await searchRelativePaths({
+      root,
+      query,
+      rootAliases: ["~"],
+      maxDepth: 1,
+      limit: 2,
+      readDirectory: async () => [
+        { name: "dir-b", kind: "directory" },
+        { name: "dir-a", kind: "directory" },
+        { name: "dir-a", kind: "directory" },
+      ],
+    });
+
+    expect(results).toEqual([
+      "dir-a",
+      "dir-b",
+    ]);
+  });
+
+  it("keeps the confident scan threshold when a lower ranked match is discarded", async () => {
+    const root = path.join(tempRoot, "confidence-limit");
+    for (const name of ["paaaaaaaaaas", "qpas", "z/p/s"]) {
+      mkdirSync(path.join(root, name), { recursive: true });
+    }
+
+    const options = {
+      root,
+      query: "p/s",
+      limit: 1,
+      maxDepth: 3,
+    } as const;
+
+    expect(await searchRelativePaths(options)).toEqual(["z/p/s"]);
+    const results = await searchRelativePaths({ ...options, confidentResultScanThreshold: 2 });
+
+    expect(results).toEqual(["paaaaaaaaaas"]);
+  });
+
   it("keeps scanning past weak fuzzy matches for a stronger late result", async () => {
     const largeHome = path.join(tempRoot, "large-home");
     const exactMatchPath = path.join(largeHome, "pso");
