@@ -10,8 +10,8 @@ public struct StagedConnectionDraft: Equatable, Sendable {
         self.readOnly = readOnly
     }
 
-    func client(appVersion: String) throws -> DaemonClient {
-        try DaemonClient(urlString: serverURL, appVersion: appVersion, readOnly: readOnly)
+    func client(appVersion: String, password: String? = nil) throws -> DaemonClient {
+        try DaemonClient(urlString: serverURL, password: password, appVersion: appVersion, readOnly: readOnly)
     }
 }
 
@@ -29,6 +29,7 @@ public final class ConnectionStore {
     }
 
     private let appVersion: String
+    @ObservationIgnored private var password: String?
     @ObservationIgnored private var listener: Task<Void, Never>?
     @ObservationIgnored weak var coordinator: RenAppCoordinator?
 
@@ -45,8 +46,15 @@ public final class ConnectionStore {
         staged = StagedConnectionDraft(serverURL: serverURL, readOnly: readOnly)
     }
 
-    public func commitAndConnect() async throws {
-        let next = try staged.client(appVersion: appVersion)
+    public func unlock() async throws {
+        guard isConnected, readOnly else { return }
+        staged = StagedConnectionDraft(serverURL: serverURL, readOnly: false)
+        try await commitAndConnect(password: password)
+    }
+
+    public func commitAndConnect(password: String? = nil) async throws {
+        let next = try staged.client(appVersion: appVersion, password: password)
+        self.password = password
         let previous = client
         listener?.cancel()
         client = next

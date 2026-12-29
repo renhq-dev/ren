@@ -33,7 +33,25 @@ public enum WorkspaceSource: Sendable {
     }
 }
 
+public struct ThreadProfile: Decodable, Identifiable, Sendable {
+    public let id: String
+    public let name: String
+    public let provider: String
+    public let model: String?
+    public let modeId: String?
+    public let thinkingOptionId: String?
+    public let options: JSONObject?
+    public let systemPrompt: String?
+}
+
 extension DaemonClient {
+    public func listProfiles() async throws -> [ThreadProfile] {
+        struct Config: Decodable { let agentProfiles: [ThreadProfile]? }
+        struct Response: Decodable { let config: Config }
+        let result: Response = try await request("get_daemon_config_request")
+        return result.config.agentProfiles ?? []
+    }
+
     private func directoryFields(subscribe: Bool, limit: Int, cursor: String?) throws -> JSONObject {
         guard (1...200).contains(limit) else { throw DaemonClientError.invalidMessage }
         var page: JSONObject = ["limit": .number(Double(limit))]
@@ -70,14 +88,21 @@ extension DaemonClient {
     public func createAgent(provider: String, cwd: String, workspaceId: WorkspaceId? = nil,
                             title: String? = nil, model: String? = nil, modeId: String? = nil,
                             thinkingOptionId: String? = nil, initialPrompt: String? = nil,
-                            attachments: [UploadedFile] = []) async throws -> AgentSnapshot {
+                            attachments: [UploadedFile] = [], profile: ThreadProfile? = nil,
+                            newBranch: String? = nil) async throws -> AgentSnapshot {
         struct Response: Decodable { let agent: AgentSnapshot }
         var config: JSONObject = ["provider": .string(provider), "cwd": .string(cwd)]
         config["title"] = title.map(JSONValue.string)
-        config["model"] = model.map(JSONValue.string)
-        config["modeId"] = modeId.map(JSONValue.string)
-        config["thinkingOptionId"] = thinkingOptionId.map(JSONValue.string)
+        if let profile, profile.provider != provider { throw DaemonClientError.invalidMessage }
+        config["model"] = (model ?? profile?.model).map(JSONValue.string)
+        config["modeId"] = (modeId ?? profile?.modeId).map(JSONValue.string)
+        config["thinkingOptionId"] = (thinkingOptionId ?? profile?.thinkingOptionId).map(JSONValue.string)
+        config["providerOptions"] = profile?.options.map(JSONValue.object)
+        config["systemPrompt"] = profile?.systemPrompt.map(JSONValue.string)
         var fields: JSONObject = ["config": .object(config), "attachments": try .encoded(attachments)]
+        if let newBranch {
+            fields["worktree"] = .object(["mode": .string("branch-off"), "newBranch": .string(newBranch)])
+        }
         fields["workspaceId"] = workspaceId?.wire
         fields["initialPrompt"] = initialPrompt.map(JSONValue.string)
         let result: Response = try await request("agent.create.request", fields)
