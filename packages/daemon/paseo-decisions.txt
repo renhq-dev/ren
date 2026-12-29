@@ -721,3 +721,4 @@ bb3d850fbdcc6982869c98b42ebd09012b1c856c	adapt	feat(providers): add Claude and C
 4718feb646f6f740c447c32068aa6212ef45417c	adapt	feat(cli): store one device credential key per host [single-host-access-ux 16/16] (#14565)	Use a device key per host and run the CLI journey through ren’s single Node client.
 2a512de0eaf97d6cfa7403c48df3aae04a927f2b	take	fix(antigravity): detect framed status errors as failed turns (#14535)	Recognize framed Antigravity turn errors.
 4b5c88bbbcc6fcf3704620688c87a74e8054307b	take	test(server): run independent CLI log checks concurrently (#14563)	Overlap independent CLI log checks.
+b8c06a3b816c2fc9361317b59060da1fc88fa5ea	adapt	fix(antigravity): steer active turns without cancelling running tools (#14432)	Steer pending Antigravity turns while retaining observer flushes, serial manual compaction attribution and awaited turn completion.

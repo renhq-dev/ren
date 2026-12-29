@@ -1,3 +1,4 @@
+import { isManualCompactPrompt } from "./subagent-transcript.js";
 import { parseTurnError } from "./turn-error.js";
 import { stat } from "node:fs/promises";
 import { execCommand } from "@ren/plugin/server";
@@ -251,6 +252,10 @@ export function createAntigravityProvider(): ProviderRegistration {
             input.CronExpression.trim().length > 0;
           return !recurringSchedule;
         },
+        // agy takes a session/prompt sent during a turn into that turn: it answers the pending
+        // prompt with end_turn and carries on under the new one.
+        steerPendingPrompt: true,
+        isCompaction: isManualCompactPrompt,
       },
       autoAcceptMode: {
         mode: fullAccessMode,
