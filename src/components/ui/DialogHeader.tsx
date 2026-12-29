@@ -1,4 +1,4 @@
-import { children, createEffect, Index, on, Show, type JSX } from "solid-js";
+import { children, createEffect, For, Index, on, Show, type JSX } from "solid-js";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import X from "lucide-solid/icons/x";
 import { t } from "../../lib/i18n/runtime";
@@ -75,7 +75,20 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
   const subtitleLine = () => (
     <Show
       when={typeof subtitle() === "string"}
-      fallback={<div class={styles.subtitle}>{subtitle()}</div>}
+      fallback={
+        <div class={styles.subtitle}>
+          <For each={subtitle.toArray()}>
+            {(part) => {
+              if (typeof part !== "string" || !part.trim()) return part;
+              return (
+                <span class={styles.subtitleText} data-tooltip={part} data-tooltip-overflow="true">
+                  {part}
+                </span>
+              );
+            }}
+          </For>
+        </div>
+      }
     >
       <p class={`${styles.subtitle} ${styles.subtitleText}`}>{subtitle()}</p>
     </Show>

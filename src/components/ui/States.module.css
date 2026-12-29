@@ -116,21 +116,22 @@
   }
 
   .detail,
-  .diagnostic,
+  .diagnosticText,
   .noticeText {
     composes: thin from "../../styles/scroll.module.css";
     min-width: 0;
-    max-height: 96px;
     overflow-wrap: anywhere;
     touch-action: pan-y;
   }
 
+  .diagnosticText,
   .noticeText {
     composes: focusRegion from "../../styles/scroll.module.css";
   }
 
   .detail,
   .noticeText {
+    max-height: 96px;
     white-space: pre-line;
     text-wrap: pretty;
   }
@@ -143,6 +144,10 @@
   .diagnostic {
     margin-top: var(--space-2);
     text-align: left;
+  }
+
+  .diagnosticText {
+    max-height: 5lh;
   }
 
   .paneAction {

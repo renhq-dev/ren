@@ -157,6 +157,7 @@ interface MessagePaneProps extends CanvasProps {
 }
 
 export function MessagePane(props: MessagePaneProps) {
+  const title = createMemo(() => props.title);
   const diagnostic = createMemo(() =>
     props.error && props.detail && isDiagnosticText(props.detail) ? props.detail : null,
   );
@@ -177,7 +178,7 @@ export function MessagePane(props: MessagePaneProps) {
           <CircleAlert size={18} strokeWidth={1.85} aria-hidden="true" />
         </span>
       </Show>
-      <p class={styles.title}>{props.title}</p>
+      <p class={styles.title}>{title()}</p>
       <Show when={prose()}>
         {(text) => (
           <p class={styles.detail} data-selectable="true">
@@ -186,7 +187,16 @@ export function MessagePane(props: MessagePaneProps) {
         )}
       </Show>
       <Show when={diagnostic()}>
-        {(text) => <DiagnosticBlock class={styles.diagnostic}>{text()}</DiagnosticBlock>}
+        {(text) => (
+          <DiagnosticBlock class={styles.diagnostic}>
+            <div
+              class={styles.diagnosticText}
+              ref={(el) => attachScrollFade(el, { size: SCROLL_FADE_SM, focusLabel: title })}
+            >
+              {text()}
+            </div>
+          </DiagnosticBlock>
+        )}
       </Show>
       {props.children}
     </div>

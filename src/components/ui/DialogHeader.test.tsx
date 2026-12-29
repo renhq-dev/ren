@@ -1,6 +1,7 @@
 import { createSignal, Show } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it } from "vitest";
+import { AccountTag } from "./AccountTag";
 import { DialogHeader } from "./DialogHeader";
 
 let dispose: (() => void) | null = null;
@@ -12,6 +13,33 @@ afterEach(() => {
 });
 
 describe("DialogHeader title stack", () => {
+  it("updates the overflow tooltip for mixed subtitle text independently of its account tag", () => {
+    const [activity, setActivity] = createSignal("Working");
+    dispose = render(
+      () => (
+        <DialogHeader
+          title="Review"
+          subtitle={
+            <>
+              {activity()} <AccountTag label="Work" />
+            </>
+          }
+          closeLabel="Close"
+          onClose={() => {}}
+        />
+      ),
+      document.body,
+    );
+    const tag = document.querySelector("[data-account-tag]")!;
+    expect(tag.previousElementSibling?.getAttribute("data-tooltip")).toBe("Working");
+    const next = "Reading the project instructions";
+    setActivity(next);
+    expect(tag.isConnected).toBe(true);
+    expect(tag.previousElementSibling?.textContent).toBe(next);
+    expect(tag.previousElementSibling?.getAttribute("data-tooltip")).toBe(next);
+    expect(tag.getAttribute("data-tooltip")).toBe("Work");
+  });
+
   it("shows meta and a rich subtitle together, builds each slot once, and drops them with their content", () => {
     let built = 0;
     const [subtitle, setSubtitle] = createSignal<string | null>("worker / main");
