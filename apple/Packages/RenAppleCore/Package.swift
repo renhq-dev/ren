@@ -34,6 +34,6 @@ let package = Package(
         .testTarget(name: "RenDesignTests", dependencies: ["RenDesign"]),
         .testTarget(name: "RenUITests", dependencies: ["RenUI"]),
         .testTarget(name: "RenContractsTests"),
-        .testTarget(name: "RenFuzzTests", dependencies: ["RenProtocol", "RenMarkdown", "RenState"]),
+        .testTarget(name: "RenFuzzTests", dependencies: ["RenProtocol", "RenMarkdown", "RenState", "RenUI"]),
     ]
 )

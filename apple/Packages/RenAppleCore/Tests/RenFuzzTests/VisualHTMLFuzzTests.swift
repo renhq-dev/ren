@@ -1,0 +1,64 @@
+import Foundation
+import Testing
+@testable import RenUI
+
+private struct VisualGenerator: RandomNumberGenerator {
+    var seed: UInt64 = 0x510B1E
+
+    mutating func next() -> UInt64 {
+        seed = seed &* 6364136223846793005 &+ 1442695040888963407
+        return seed
+    }
+
+    mutating func mix(_ text: String) -> String {
+        var result = ""
+        for character in text {
+            result += Bool.random(using: &self) ? character.uppercased() : character.lowercased()
+        }
+        return result
+    }
+
+    mutating func space() -> String {
+        [" ", "\t", "\r", "\n", "\u{000C}", "  \n\t"].randomElement(using: &self)!
+    }
+}
+
+@Test func visualMarkupFuzz() {
+    var generator = VisualGenerator()
+    for _ in 0..<512 {
+        let seed = generator.seed
+        let prefix = ["", "<!DOCTYPE HTML>", "<!doctype", "<!DoCtYpE html [", "<!doctype bogus>",
+                      "<!-- x --!><html><head>", "<!doctype html PUBLIC '>'>"].randomElement(using: &generator)!
+        let separator = generator.space()
+        let opening = generator.mix("script")
+        let closing = generator.mix("script")
+        let refresh = generator.mix("refresh")
+        let attribute = generator.mix("http-equiv") + separator + "=" + separator
+        let payload = [
+            "<\(opening)\(separator)nonce='>'>leaked()</\(closing)\(separator)>",
+            "<\(generator.mix("base"))/href='/'>",
+            "<\(generator.mix("meta"))\(separator)content='0'\(separator)\(attribute)'\(refresh)'>",
+            "<META/\(attribute)ref&#114;esh>",
+            "<svg><ScRiPt>leaked()</sCrIpT></svg>",
+        ].shuffled(using: &generator).joined(separator: separator)
+        let input = prefix + payload + "<p>safe</p>"
+        let html = VisualDocumentStore.prepareHTML(input, mode: .inline)
+        let policy = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
+        #expect(html.hasPrefix("<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\" content=\"\(policy)\">"), "seed \(seed)")
+        #expect(!html.contains(#/(?i)<\s*\/?\s*(script|base)|<meta(?! name="viewport"| http-equiv="Content-Security-Policy")|leaked\(/#), "seed \(seed)")
+        #expect(html.contains("<p>safe</p>"), "seed \(seed)")
+    }
+}
+
+@Test func interactiveVisualRetainsOnlyAuthorScripts() {
+    let input = """
+    <base href='/'><meta http-equiv=refresh content=0>
+    <script id="ren-visual-bridge">oldBridge()</script><script>run()</script>
+    """
+    let html = VisualDocumentStore.prepareHTML(input, mode: .interactive)
+    #expect(html.contains("script-src 'unsafe-inline'"))
+    #expect(html.contains("<script>run()</script>"))
+    #expect(!html.contains("oldBridge"))
+    #expect(!html.contains("<base"))
+    #expect(!html.contains("refresh"))
+}

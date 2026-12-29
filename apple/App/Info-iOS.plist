@@ -6,6 +6,8 @@
     <string>ren</string>
     <key>RenDefaultWSURL</key>
     <string>$(REN_WS_URL)</string>
+    <key>CADisableMinimumFrameDurationOnPhone</key>
+    <true/>
     <key>UILaunchScreen</key>
     <dict>
         <key>UIColorName</key>

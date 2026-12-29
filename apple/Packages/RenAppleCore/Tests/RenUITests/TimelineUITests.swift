@@ -1,0 +1,135 @@
+import Foundation
+import RenDesign
+import RenMarkdown
+import RenProtocol
+import RenState
+import Testing
+import WebKit
+@testable import RenUI
+
+@Test func springChase() {
+    #expect(SpringChase.bottomOffset(contentHeight: 40, viewport: 480, top: 20, bottom: 32) == -20)
+    #expect(SpringChase.bottomOffset(contentHeight: 900, viewport: 480, top: 20, bottom: 32) == 452)
+    for fps in [60, 120] {
+        var spring = SpringChase()
+        var y: CGFloat = 0
+        for frame in 0..<fps {
+            let target: CGFloat = frame < fps / 4 ? 300 : 510
+            let next = spring.advance(from: y, to: target, seconds: 1 / Double(fps))
+            #expect(next >= y && next <= target)
+            y = next
+        }
+        #expect(y == 510)
+        #expect(spring.velocity == 0)
+    }
+}
+
+@Test func wordFadeTracker() {
+    var tracker = WordFadeTracker()
+    #expect(tracker.append("Prior 🌕").isEmpty)
+    let text = "Prior 🌕 moon and stars"
+    let ranges = tracker.append(text)
+    #expect(ranges.map { (text as NSString).substring(with: $0) } == ["moon", "and", "stars"])
+    #expect(tracker.append(text).isEmpty)
+    #expect(tracker.append("replaced").isEmpty)
+    #expect(tracker.append("replaced!").first == NSRange(location: 8, length: 1))
+}
+
+@MainActor
+private func timeline() throws -> (TimelineStore, TimelineRows) {
+    let app = try RenAppCoordinator(config: .init(serverURL: "ws://localhost"), appVersion: "1")
+    let page = """
+    {"agentId":"a","epoch":"e","direction":"tail","gap":false,"reset":false,"staleCursor":false,
+     "hasNewer":false,"hasOlder":false,"window":{"minSeq":1,"maxSeq":0,"nextSeq":1},"entries":[]}
+    """
+    app.timeline.apply(try JSONDecoder().decode(TimelinePage.self, from: Data(page.utf8)))
+    let actions = TimelineActions(serverURL: "", thread: { _ in }, toggle: { _ in }, visual: { _ in },
+                                  draft: { _ in }, follow: { _ in }, older: {})
+    return (app.timeline, TimelineRows(actions: actions))
+}
+
+private func stream(_ seq: Int, _ item: String) throws -> AgentStream {
+    let raw = """
+    {"agentId":"a","epoch":"e","timestamp":"t","seqStart":1,"seq":\(seq),
+     "event":{"type":"timeline","provider":"p","item":\(item)}}
+    """
+    return try JSONDecoder().decode(AgentStream.self, from: Data(raw.utf8))
+}
+
+@Test @MainActor func streamingCellKindTransitions() throws {
+    for (start, end, expected) in [("[Chart]", "(ren-visual://chart)", TimelineCellKind.visual), ("~~", "~swift", .code)] {
+        let (store, rows) = try timeline()
+        let id = AgentId("a")
+        store.apply(try stream(1, "{\"type\":\"assistant_message\",\"text\":\"\(start)\"}"))
+        _ = rows.apply(store.state(for: id), containerWidth: 1024, theme: .slate)
+        #expect(rows.rows.first?.item.kind == .text)
+        #expect(rows.rows.first?.width == 640)
+        store.apply(try stream(2, "{\"type\":\"assistant_message\",\"text\":\"\(end)\\n\"}"))
+        let changes = rows.apply(store.state(for: id), containerWidth: 1024, theme: .slate)
+        #expect(changes?.replace == IndexSet(integer: 0))
+        #expect(rows.rows.first?.item.kind == expected)
+    }
+}
+
+@Test @MainActor func updatedToolReplacesCachedPresentation() throws {
+    let (store, rows) = try timeline()
+    let id = AgentId("a")
+    store.apply(try stream(1, #"{"type":"tool_call","name":"Build","status":"running"}"#))
+    _ = rows.apply(store.state(for: id), containerWidth: 360, theme: .black)
+    #expect(rows.rows.first?.width == 332)
+    store.apply(try stream(2, #"{"type":"tool_call","name":"Build","status":"completed"}"#))
+    let changes = rows.apply(store.state(for: id), containerWidth: 360, theme: .black)
+    #expect(changes?.update == IndexSet(integer: 0))
+    guard case .steps(let group) = rows.rows.first?.item else { Issue.record("Missing step"); return }
+    #expect(group.entries.last?.item.fields["status"]?.string == "completed")
+}
+
+@Test func scopedResources() throws {
+    let key = try VisualDocumentStore.key(serverURL: "wss://one.test/ws", path: "/file")
+    #expect(key == "https://one.test\0/file")
+    #expect(try key != VisualDocumentStore.key(serverURL: "wss://two.test/ws", path: "/file"))
+    let media = TimelineMedia(source: "/local-video?path=%2Fmovie%2B1.mov", caption: "", video: true)
+    #expect(try media.url(serverURL: "ws://one.test/ws").absoluteString == "http://one.test/local-video?path=/movie%2B1.mov")
+}
+
+@Test @MainActor func visualIsolationAndReuse() async throws {
+    #if os(macOS)
+    _ = NSApplication.shared
+    #endif
+    for mode in [VisualMode.inline, .interactive] {
+        var heights: [CGFloat] = []
+        var drafts: [String] = []
+        let bridge = VisualBridge(mode: mode, height: { heights.append($0) }, draft: { drafts.append($0) })
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 300, height: 600), configuration: bridge.configuration())
+        let raw = """
+        <body style="height:180px"><button data-ren-draft="test">go</button>
+        <script>document.title="interactive";document.querySelector("button").click()</script>
+        """
+        bridge.load(VisualDocumentStore.prepareHTML(raw, mode: mode), in: view)
+        for _ in 0..<200 where view.isLoading || (mode == .inline && heights.isEmpty) {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let page = try await view.evaluateJavaScript("typeof window.webkit?.messageHandlers?.renVisual") as? String
+        #expect(page == "undefined")
+        #expect(drafts.isEmpty)
+        if mode == .inline {
+            #expect(heights.last == 180)
+            _ = try await view.evaluateJavaScript("document.body.style.height='60px'")
+            for _ in 0..<100 where heights.last != 60 { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(heights.last == 60)
+        } else {
+            #expect(view.title == "interactive")
+        }
+        bridge.prepareForReuse(view)
+        #expect(!bridge.isDocumentLoaded)
+    }
+}
+
+@Test @MainActor func hostQualifiedThreadLink() throws {
+    let block = try #require(MarkdownBlockSplitter.split("[Thread](thread://peer:agent)").first)
+    let text = TextPresentation(block, width: 320, palette: RenTheme.slate.palette).text
+    let url = try #require(text.attribute(.link, at: 0, effectiveRange: nil) as? URL)
+    var destination = ""
+    TextInteraction { destination = $0 }.open(url)
+    #expect(destination == "thread://peer:agent")
+}

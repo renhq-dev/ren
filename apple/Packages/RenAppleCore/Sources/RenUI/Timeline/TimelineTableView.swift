@@ -1,0 +1,214 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+
+private final class TimelineTableCell: NSTableCellView {
+    private var host: NSHostingView<TimelineCell>?
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        host?.removeFromSuperview()
+        host = nil
+    }
+
+    func display(_ cell: TimelineCell) {
+        if let host {
+            host.rootView = cell
+        } else {
+            let host = NSHostingView(rootView: cell)
+            host.sizingOptions = []
+            host.frame = bounds
+            host.autoresizingMask = [.width, .height]
+            addSubview(host)
+            self.host = host
+        }
+    }
+}
+
+extension NativeTimeline: NSViewRepresentable {
+    func makeCoordinator() -> Coordinator { Coordinator(actions: actions) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSScrollView(frame: CGRect(origin: .zero, size: size))
+        let table = context.coordinator.table
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Timeline"))
+        column.minWidth = 0
+        column.resizingMask = .autoresizingMask
+        table.addTableColumn(column)
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        table.autoresizingMask = [.width]
+        table.headerView = nil
+        table.backgroundColor = .clear
+        table.style = .plain
+        table.intercellSpacing = .zero
+        table.selectionHighlightStyle = .none
+        table.usesAutomaticRowHeights = false
+        table.dataSource = context.coordinator
+        table.delegate = context.coordinator
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets.bottom = 24
+        scroll.documentView = table
+        context.coordinator.attach(scroll)
+        return scroll
+    }
+
+    func updateNSView(_ view: NSScrollView, context: Context) {
+        context.coordinator.apply(self, view)
+    }
+
+    static func dismantleNSView(_ view: NSScrollView, coordinator: Coordinator) {
+        coordinator.chase.cancel()
+        NotificationCenter.default.removeObserver(coordinator)
+    }
+
+    @MainActor final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+        let table = NSTableView()
+        let rows: TimelineRows
+        let chase = BottomChase()
+        private weak var scroll: NSScrollView?
+        private var scrolling = false
+        private var reduced = false
+        private var size = CGSize.zero
+
+        init(actions: TimelineActions) {
+            rows = TimelineRows(actions: actions)
+            super.init()
+            rows.resize = { [weak self] index, height in
+                guard let self, let scroll = self.scroll else { return }
+                let rect = self.table.rect(ofRow: index)
+                let y = scroll.contentView.bounds.minY
+                self.changeHeights(IndexSet(integer: index))
+                self.refresh(index)
+                if rect.maxY <= y && !self.rows.following {
+                    self.move(scroll, to: y + height - rect.height)
+                } else {
+                    self.follow(scroll)
+                }
+            }
+        }
+
+        func attach(_ scroll: NSScrollView) {
+            self.scroll = scroll
+            let center = NotificationCenter.default
+            center.addObserver(self, selector: #selector(begin), name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+            center.addObserver(self, selector: #selector(sync), name: NSScrollView.didLiveScrollNotification, object: scroll)
+            center.addObserver(self, selector: #selector(end), name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+        }
+
+        @objc private func begin() {
+            scrolling = true
+            chase.cancel()
+        }
+
+        @objc private func end() {
+            scrolling = false
+            sync()
+        }
+
+        @objc private func sync() {
+            guard let scroll else { return }
+            let y = scroll.contentView.bounds.minY
+            rows.scrolled(toBottom: bottom(scroll) - y < 24, nearTop: y < 80)
+        }
+
+        func apply(_ input: NativeTimeline, _ scroll: NSScrollView) {
+            guard input.size.width > 0, input.size.height > 0 else { return }
+            let resized = size != input.size
+            size = input.size
+            reduced = input.reduced
+            rows.actions = input.actions
+            let y = scroll.contentView.bounds.minY
+            let first = table.rows(in: scroll.documentVisibleRect).location
+            let anchor = rows.rows.indices.contains(first) ? rows.rows[first].id : nil
+            let offset = anchor == nil ? 0 : y - table.rect(ofRow: first).minY
+            guard let changes = rows.apply(input.state, containerWidth: size.width, theme: input.theme) else {
+                if resized || reduced { follow(scroll, immediate: true) }
+                return
+            }
+            if changes.reset {
+                table.tableColumns[0].width = size.width
+                table.reloadData()
+                if !rows.following, let anchor, let index = rows.rows.firstIndex(where: { $0.id == anchor }) {
+                    move(scroll, to: table.rect(ofRow: index).minY + offset)
+                }
+            } else {
+                if !changes.delete.isEmpty { table.removeRows(at: changes.delete, withAnimation: []) }
+                if !changes.insert.isEmpty { table.insertRows(at: changes.insert, withAnimation: []) }
+                if !changes.replace.isEmpty {
+                    table.reloadData(forRowIndexes: changes.replace, columnIndexes: IndexSet(integer: 0))
+                }
+                let resizedRows = changes.update.union(changes.replace).filter {
+                    table.rect(ofRow: $0).height != rows.rows[$0].height
+                }
+                changeHeights(IndexSet(resizedRows))
+                for index in changes.update { refresh(index) }
+            }
+            if let index = changes.target {
+                chase.cancel()
+                let center = table.rect(ofRow: index).midY - scroll.contentView.bounds.height / 2
+                move(scroll, to: min(bottom(scroll), max(0, center)))
+                Task { @MainActor [weak self] in self?.rows.scrolled(toBottom: false, nearTop: false) }
+            } else {
+                follow(scroll, immediate: changes.reset || changes.jump || resized)
+            }
+        }
+
+        private func changeHeights(_ indexes: IndexSet) {
+            guard !indexes.isEmpty else { return }
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                table.noteHeightOfRows(withIndexesChanged: indexes)
+            }
+        }
+
+        private func refresh(_ index: Int) {
+            let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? TimelineTableCell
+            cell?.display(rows.cell(index))
+        }
+
+        private func bottom(_ scroll: NSScrollView) -> CGFloat {
+            SpringChase.bottomOffset(contentHeight: table.bounds.height, viewport: scroll.contentView.bounds.height,
+                                     top: scroll.contentInsets.top, bottom: scroll.contentInsets.bottom)
+        }
+
+        private func move(_ scroll: NSScrollView, to y: CGFloat) {
+            scroll.contentView.scroll(to: CGPoint(x: 0, y: y))
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
+
+        private func follow(_ scroll: NSScrollView, immediate: Bool = false) {
+            guard rows.following, !scrolling else { chase.cancel(); return }
+            if immediate || reduced {
+                chase.cancel()
+                move(scroll, to: bottom(scroll))
+            } else if abs(scroll.contentView.bounds.minY - bottom(scroll)) > 0.1 {
+                chase.start(in: table) { [weak self, weak scroll] spring, dt in
+                    guard let self, let scroll, self.rows.following, !self.scrolling else { return false }
+                    let target = self.bottom(scroll)
+                    let next = spring.advance(from: scroll.contentView.bounds.minY, to: target, seconds: dt)
+                    self.move(scroll, to: next)
+                    return next != target
+                }
+            }
+        }
+
+        func numberOfRows(in tableView: NSTableView) -> Int { rows.rows.count }
+
+        func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+            rows.rows[row].height
+        }
+
+        func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { false }
+
+        func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+            let id = NSUserInterfaceItemIdentifier(rows.rows[row].item.kind.rawValue)
+            let cell = tableView.makeView(withIdentifier: id, owner: nil) as? TimelineTableCell ?? TimelineTableCell()
+            cell.identifier = id
+            cell.display(rows.cell(row))
+            return cell
+        }
+    }
+}
+#endif
