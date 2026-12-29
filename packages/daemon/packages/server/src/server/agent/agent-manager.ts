@@ -2481,7 +2481,6 @@ export class AgentManager {
     const generation = this.providerAvailabilityGeneration.get(provider) ?? 0;
     const probe = (async (): Promise<ProviderAvailability> => {
       let result: ProviderAvailability;
-      let ttlMs = PROVIDER_AVAILABILITY_TTL_MS;
       try {
         const checked = await checkClientAvailability(client);
         result = {
@@ -2497,9 +2496,10 @@ export class AgentManager {
           available: false,
           error: message,
         };
-        ttlMs = PROVIDER_AVAILABILITY_ERROR_TTL_MS;
       }
       if ((this.providerAvailabilityGeneration.get(provider) ?? 0) === generation) {
+        const ttlMs =
+          result.error === null ? PROVIDER_AVAILABILITY_TTL_MS : PROVIDER_AVAILABILITY_ERROR_TTL_MS;
         this.providerAvailabilityCache.set(provider, {
           result,
           expiresAtMs: Date.now() + ttlMs,

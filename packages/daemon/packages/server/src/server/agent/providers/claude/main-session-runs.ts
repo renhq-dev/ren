@@ -227,7 +227,9 @@ export class ClaudeMainSessionRuns {
     const isWork = isTurnOutput(message) && message.type !== "user";
     const isTaken = this.run !== null && (this.run.stopped || this.run.promptId !== null);
     if (!isClaudeTurnInit(message) && (!isWork || isTaken)) return false;
-    const prompts = [...this.waiting].filter(([, waiting]) => waiting.kind === "prompt");
+    const prompts = [...this.waiting].filter(
+      ([, waiting]) => waiting.kind === "prompt" && waiting.sent,
+    );
     // An error while a stopped prompt is still out is how that one ends, not the prompt behind it.
     const failed = message.type === "result" && message.subtype !== "success";
     const stoppedPrompt = failed ? prompts.find(([, waiting]) => waiting.stopped) : undefined;
