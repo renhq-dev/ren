@@ -124,7 +124,6 @@
     touch-action: pan-y;
   }
 
-  .diagnosticText,
   .noticeText {
     composes: focusRegion from "../../styles/scroll.module.css";
   }
@@ -142,11 +141,19 @@
   }
 
   .diagnostic {
+    composes: focusFrame from "../../styles/scroll.module.css";
+    --focus-pane-inset: -1px;
+    --focus-pane-radius: var(--radius-sm);
     margin-top: var(--space-2);
     text-align: left;
   }
 
+  .pane > .diagnostic {
+    flex: none;
+  }
+
   .diagnosticText {
+    composes: focusPane from "../../styles/scroll.module.css";
     max-height: 5lh;
   }
 

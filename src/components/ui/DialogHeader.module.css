@@ -112,7 +112,6 @@
   .subtitle {
     margin: 0;
     min-width: 0;
-    overflow: hidden;
     white-space: nowrap;
     color: var(--text-muted);
     font-size: var(--text-sm);
@@ -124,6 +123,7 @@
     display: flex;
     align-items: center;
     gap: var(--gap-inline);
+    overflow: hidden;
   }
 
   .subtitleText {
