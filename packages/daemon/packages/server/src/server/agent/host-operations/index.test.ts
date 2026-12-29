@@ -387,7 +387,7 @@ test("remote tools validate the entire file list and target before uploading or 
     await expect(send([spec, path])).rejects.toBeInstanceOf(RenToolInputError);
   }
   await expect(create([spec], { workspaceId: "missing" })).rejects.toThrow("not found");
-  await expect(create([spec], { provider: "codex" })).rejects.toThrow("provider/model");
+  await expect(create([spec], { provider: "codex" })).rejects.toThrow("<provider>/<model>");
   await expect(create(Array(17).fill(spec))).rejects.toThrow();
   await expect(send([spec], "missing")).rejects.toBeInstanceOf(HostOperationRejectedError);
   expect(client.uploadFile).not.toHaveBeenCalled();

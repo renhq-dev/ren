@@ -1,0 +1,1 @@
+{ "id": "authentication-consumer", "requirements": { "ren": ">=0.11.1" } }

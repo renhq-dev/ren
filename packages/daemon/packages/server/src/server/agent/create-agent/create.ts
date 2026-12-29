@@ -1,5 +1,7 @@
+import type { UserMessageAuthor } from "@ren/protocol/agent-types";
 import type { AgentSubscriptions } from "../agent-subscriptions/index.js";
 import type { AgentPromptSource } from "../agent-messages/index.js";
+import type { DaemonCaller } from "../../authorization/index.js";
 import type { Logger } from "pino";
 
 import type { TerminalManager } from "../../../terminal/terminal-manager.js";
@@ -65,6 +67,9 @@ export interface CreateAgentFromSessionInput {
   background: boolean;
   initialPrompt?: string;
   source?: AgentPromptSource;
+  /** The account that sent the initial prompt. Leave unset when an agent creates this one. */
+  author?: UserMessageAuthor;
+  caller?: DaemonCaller;
   clientMessageId?: string;
   outputSchema?: Record<string, unknown>;
   images?: Array<{ data: string; mimeType: string }>;
@@ -104,6 +109,7 @@ export interface CreateAgentFromMcpInput {
   }) => void;
   onWorktreeCreated?: (createdWorktree: CreateRenWorktreeWorkflowResult) => void;
   callerAgentId?: string;
+  caller?: DaemonCaller;
 
   worktree?: {
     worktreeName?: string;
@@ -161,6 +167,8 @@ interface ResolvedCreateAgent {
   prompt?: AgentPromptInput;
   uploadedImages?: readonly UploadedImage[];
   source?: AgentPromptSource;
+  author?: UserMessageAuthor;
+  caller?: DaemonCaller;
   runOptions?: AgentRunOptions;
   promptFailure: CreateAgentPromptFailureMode;
   promptLogger?: Logger;
@@ -279,10 +287,13 @@ async function resolveSessionCreateAgent(
       ...(sessionConfig.internal ? { persistSession: false } : {}),
       workspaceId: requireResolvedWorkspaceId(workspaceId),
       background: input.background,
+      caller: input.caller,
     },
     prompt: hasPromptContent ? prompt : undefined,
     ...(uploadedImages.length > 0 ? { uploadedImages } : {}),
     source: input.source,
+    ...(input.author ? { author: input.author } : {}),
+    caller: input.caller,
     runOptions,
     // Registration commits creation. First-turn failures belong to the created agent.
     promptFailure: "return-error",
@@ -364,6 +375,7 @@ async function resolveMcpCreateAgent(
       workspaceId: intent.workspaceId,
       background: inheritAgentBackground(input.background, parentAgent),
       env: input.env,
+      caller: input.caller,
     },
     prompt: resolved?.prompt ?? (trimmedPrompt || undefined),
     uploadedImages: resolved?.uploadedImages,
@@ -371,6 +383,7 @@ async function resolveMcpCreateAgent(
     source: input.callerAgentId
       ? { kind: "agent-message", agentId: input.callerAgentId }
       : undefined,
+    caller: input.caller,
     createdWorktree,
     promptFailure: input.promptFailure ?? "log",
   };
@@ -475,6 +488,8 @@ async function sendInitialPrompt(
       prompt,
       ...(resolved.uploadedImages ? { uploadedImages: resolved.uploadedImages } : {}),
       source: resolved.source,
+      author: resolved.author,
+      caller: resolved.caller,
       runOptions: resolved.runOptions,
       logger: resolved.promptLogger ?? dependencies.logger,
     });

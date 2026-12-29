@@ -1,9 +1,9 @@
 import { describe, test, expect, vi } from "vitest";
-import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
-import os from "node:os";
 import path from "node:path";
+import { createTempDir } from "../../test-utils/temp-dir.js";
 import { loadConfig } from "../config.js";
 import { BuiltinPluginLoader } from "../plugins/builtin/index.js";
 import { createTestRenDaemon } from "../test-utils/ren-daemon.js";
@@ -151,7 +151,7 @@ test.each(["one page", "two pages"])(
 );
 
 test("Antigravity returns a late full page before Import Session times out", async () => {
-  const controlDir = await mkdtemp(path.join(os.tmpdir(), "ren-antigravity-listing-"));
+  const controlDir = await createTempDir("ren-antigravity-listing-");
   const command = [
     process.execPath,
     path.resolve(import.meta.dirname, "antigravity-session-list-fixture.cjs"),
@@ -211,7 +211,6 @@ test("Antigravity returns a late full page before Import Session times out", asy
     }
     await client.close();
     await daemon.close();
-    await rm(controlDir, { recursive: true, force: true });
   }
 });
 
@@ -225,7 +224,7 @@ async function waitForFixture(condition: () => boolean, description: string): Pr
 }
 
 test("answers a directory the client never asked about with a hash it already holds", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "ren-known-hashes-"));
+  const root = await createTempDir("ren-known-hashes-");
   const agentClients = createTestAgentClients();
   const daemon = await createTestRenDaemon({
     mcpEnabled: false,
@@ -265,16 +264,17 @@ test("answers a directory the client never asked about with a hash it already ho
   } finally {
     await client.close();
     await daemon.close();
-    await rm(root, { recursive: true, force: true });
   }
 }, 60000);
 
 test("bundled fx requires a config entry and lists models instead of its providers", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "ren-fx-optin-"));
+  const root = await createTempDir("ren-fx-optin-");
+  const workDir = await createTempDir("ren-fx-work-");
   const record = path.join(root, "launches.txt");
   await writeFile(record, "");
   const daemon = await createTestRenDaemon({
     renHomeRoot: root,
+    workDir,
     cleanup: false,
     mcpEnabled: false,
     builtinPlugins: new BuiltinPluginLoader(undefined, ["fx-provider"]),
@@ -305,16 +305,17 @@ test("bundled fx requires a config entry and lists models instead of its provide
   } finally {
     await client.close();
     await daemon.close();
-    await rm(root, { recursive: true, force: true });
   }
 }, 60000);
 
 test("bundled Hoplite requires a config entry and removal survives restart", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "ren-hoplite-optin-"));
+  const root = await createTempDir("ren-hoplite-optin-");
+  const workDir = await createTempDir("ren-hoplite-work-");
   const record = path.join(root, "launches.txt");
   await writeFile(record, "");
   const options = {
     renHomeRoot: root,
+    workDir,
     cleanup: false,
     mcpEnabled: false,
     builtinPlugins: new BuiltinPluginLoader(undefined, [
@@ -434,8 +435,6 @@ test("bundled Hoplite requires a config entry and removal survives restart", asy
   } finally {
     await client.close();
     await daemon.close();
-    await rm(root, { recursive: true, force: true });
-    await rm(daemon.workDir, { recursive: true, force: true });
   }
 }, 60000);
 
@@ -630,9 +629,11 @@ test("a provider update outlives the client that started it and a new client rea
 }, 60000);
 
 test("bundled goose lists configured providers and switches models across providers", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "ren-goose-models-"));
+  const root = await createTempDir("ren-goose-models-");
+  const workDir = await createTempDir("ren-goose-work-");
   const daemon = await createTestRenDaemon({
     renHomeRoot: root,
+    workDir,
     cleanup: false,
     mcpEnabled: false,
     builtinPlugins: new BuiltinPluginLoader(undefined, ["goose-provider"]),
@@ -682,7 +683,6 @@ test("bundled goose lists configured providers and switches models across provid
   } finally {
     await client.close();
     await daemon.close();
-    await rm(root, { recursive: true, force: true });
   }
 }, 60_000);
 
@@ -691,7 +691,7 @@ async function withRestartedThinkingChat(
   { loadModel, savedMode }: { loadModel: string; savedMode?: string },
   run: (client: DaemonClient, agentId: string) => Promise<void>,
 ): Promise<void> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "ren-acp-thinking-resume-"));
+  const root = await createTempDir("ren-acp-thinking-resume-");
   const options = {
     renHomeRoot: root,
     workDir: path.join(root, "static"),
@@ -713,33 +713,29 @@ async function withRestartedThinkingChat(
       },
     },
   };
+  const first = await createDaemonTestContext(options);
+  let agentId: string;
   try {
-    const first = await createDaemonTestContext(options);
-    let agentId: string;
-    try {
-      const agent = await first.client.createAgent({
-        provider: "thinking-fixture",
-        cwd: root,
-        model: "second-model",
-        modeId: savedMode,
-        thinkingOptionId: "max",
-      });
-      agentId = agent.id;
-      expect(agent.thinkingOptionId).toBe("max");
-      await first.client.sendMessage(agentId, "Save this conversation");
-      expect((await first.client.waitForFinish(agentId, 10_000)).status).toBe("idle");
-    } finally {
-      await first.cleanup();
-    }
-
-    const restarted = await createDaemonTestContext(options);
-    try {
-      await run(restarted.client, agentId);
-    } finally {
-      await restarted.cleanup();
-    }
+    const agent = await first.client.createAgent({
+      provider: "thinking-fixture",
+      cwd: root,
+      model: "second-model",
+      modeId: savedMode,
+      thinkingOptionId: "max",
+    });
+    agentId = agent.id;
+    expect(agent.thinkingOptionId).toBe("max");
+    await first.client.sendMessage(agentId, "Save this conversation");
+    expect((await first.client.waitForFinish(agentId, 10_000)).status).toBe("idle");
   } finally {
-    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await first.cleanup();
+  }
+
+  const restarted = await createDaemonTestContext(options);
+  try {
+    await run(restarted.client, agentId);
+  } finally {
+    await restarted.cleanup();
   }
 }
 
@@ -777,6 +773,8 @@ test("publishes the thinking level returned by live ACP mode and model switches"
   await withRestartedThinkingChat(
     { loadModel: "second-model", savedMode: "plan" },
     async (client, agentId) => {
+      // Config writes on an asleep chat no longer wake the provider session.
+      await client.refreshAgent(agentId);
       await client.setAgentThinkingOption(agentId, "low");
 
       await client.setAgentMode(agentId, "agent");
@@ -801,3 +799,54 @@ test("publishes the thinking level returned by live ACP mode and model switches"
     },
   );
 }, 60_000);
+
+test("set_daemon_config_request rejects invalid provider patches and strips unknown wire fields without failing siblings", async () => {
+  const ctx = await createDaemonTestContext();
+  try {
+    const beforeConfig = await ctx.client.getDaemonConfig();
+
+    await expect(
+      ctx.client.patchDaemonConfig({
+        providers: { Bad_Id: { enabled: false } },
+      }),
+    ).rejects.toThrow();
+
+    await expect(
+      ctx.client.patchDaemonConfig({
+        providers: { "my-claude": { extends: "claude" } },
+      }),
+    ).rejects.toThrow();
+
+    await expect(
+      ctx.client.patchDaemonConfig({
+        providers: { "missing-cmd-acp": { extends: "acp", label: "Missing Cmd" } },
+      }),
+    ).rejects.toThrow();
+
+    const afterRejectedConfig = await ctx.client.getDaemonConfig();
+    expect(afterRejectedConfig.config.providers).toEqual(beforeConfig.config.providers);
+    const persistedPath = path.join(ctx.daemon.renHome, "config.json");
+    // The daemon may never have written config.json before this point.
+    const persisted = JSON.parse(
+      await readFile(persistedPath, "utf8").catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return "{}";
+        throw error;
+      }),
+    );
+    expect(persisted.agents?.providers).toBeUndefined();
+
+    const patched = await ctx.client.patchDaemonConfig({
+      providers: {
+        claude: { enabled: false, unknownFutureField: 123 } as Record<string, unknown>,
+      },
+    });
+    expect(patched.config.providers.claude).toEqual({ enabled: false });
+    expect(
+      (patched.config.providers.claude as Record<string, unknown> | undefined)?.unknownFutureField,
+    ).toBeUndefined();
+    const persistedAfterValidPatch = JSON.parse(await readFile(persistedPath, "utf8"));
+    expect(persistedAfterValidPatch.agents?.providers?.claude).toEqual({ enabled: false });
+  } finally {
+    await ctx.cleanup();
+  }
+}, 30_000);

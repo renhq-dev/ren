@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
+import { createGitFixture } from "../../test-utils/git-fixture.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { createTestRenDaemon } from "../test-utils/ren-daemon.js";
 import { readRenWorktreeMetadata } from "../../utils/worktree-metadata.js";
@@ -24,11 +25,7 @@ function git(cwd: string, args: string[]): string {
 }
 
 async function createRepo(dir: string): Promise<string> {
-  await mkdir(dir, { recursive: true });
-  git(dir, ["init", "-b", "main"]);
-  await writeFile(path.join(dir, "README.md"), "hello\n");
-  git(dir, ["add", "README.md"]);
-  git(dir, ["commit", "-m", "initial"]);
+  await createGitFixture({ dir });
   return realpath(dir);
 }
 

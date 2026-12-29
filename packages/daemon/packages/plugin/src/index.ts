@@ -24,3 +24,4 @@ export {
   type PluginSerializableIcon,
   type PluginSvgIcon,
 } from "./icons.js";
+export type { SessionScope } from "@ren/protocol/session-scope";

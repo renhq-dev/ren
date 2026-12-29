@@ -125,6 +125,16 @@ function createSessionHarness(options: {
     logger: pino({ level: "silent" }),
     renHome: options.receiptDir,
     agentManager: createStub<SessionOptions["agentManager"]>({
+      ensureAgentInitialized: async (agentId: string) => {
+        const wait = options.agentManager?.waitForAgentClose;
+        if (typeof wait === "function") await wait(agentId);
+        const getAgent = options.agentManager?.getAgent;
+        return typeof getAgent === "function" ? getAgent(agentId) : undefined;
+      },
+      ensureInteractiveSession: async (agentId: string) => {
+        const getAgent = options.agentManager?.getAgent;
+        return typeof getAgent === "function" ? getAgent(agentId) : undefined;
+      },
       listProviderSubagentActivity: () => [],
       getRetiredInternalAgent: () => null,
       effectiveOptionsFor: (_provider: string, own?: Record<string, unknown>) => own ?? {},
@@ -133,7 +143,6 @@ function createSessionHarness(options: {
       getAgentWaitingPeers: () => [],
       getAgentSubscribedTo: () => [],
       getAgentLocalWaitingOn: () => 0,
-      storedCapabilitiesFor: () => undefined,
       listAgents: vi.fn(() => []),
       listProviderAvailability: vi.fn(async () => []),
       invalidateProviderAvailability: vi.fn(),

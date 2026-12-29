@@ -13,7 +13,6 @@ import {
 } from "fs";
 import { join } from "path";
 import { win32 } from "node:path";
-import { tmpdir } from "os";
 import pino from "pino";
 import {
   __resetCheckoutShortstatCacheForTests,
@@ -68,6 +67,7 @@ function createLegacyWorktreeForTest(
   });
 }
 import { getRenWorktreeMetadataPath, readRenWorktreeMetadata } from "./worktree-metadata.js";
+import { createTempDirSync, removeTempDirSync } from "../test-utils/temp-dir.js";
 
 let templateRepoRoot: string | null = null;
 let templateRepoDir: string | null = null;
@@ -76,7 +76,7 @@ let templateInitialHeadSha: string | null = null;
 
 function getTemplateRepoDir(): string {
   if (templateRepoDir) return templateRepoDir;
-  templateRepoRoot = realpathSync.native(mkdtempSync(join(tmpdir(), "checkout-git-template-")));
+  templateRepoRoot = createTempDirSync("checkout-git-template-", { cleanup: "manual" });
   templateRepoDir = join(templateRepoRoot, "repo");
   mkdirSync(templateRepoDir, { recursive: true });
   execFileSync("git", ["init", "-b", "main"], { cwd: templateRepoDir });
@@ -113,7 +113,7 @@ function getTemplateRemoteDir(): string {
 
 afterAll(() => {
   if (templateRepoRoot) {
-    rmSync(templateRepoRoot, { recursive: true, force: true });
+    removeTempDirSync(templateRepoRoot);
     templateRepoRoot = null;
     templateRepoDir = null;
     templateRemoteDir = null;
@@ -122,7 +122,7 @@ afterAll(() => {
 });
 
 function initRepo(): { tempDir: string; repoDir: string } {
-  const tempDir = realpathSync.native(mkdtempSync(join(tmpdir(), "checkout-git-test-")));
+  const tempDir = createTempDirSync("checkout-git-test-");
   const repoDir = join(tempDir, "repo");
   cpSync(getTemplateRepoDir(), repoDir, { recursive: true });
   return { tempDir, repoDir };
@@ -193,7 +193,7 @@ describe("checkout git utilities", () => {
 
   afterEach(() => {
     __resetCheckoutShortstatCacheForTests();
-    rmSync(tempDir, { recursive: true, force: true });
+    removeTempDirSync(tempDir);
   });
 
   it("rejects changing the base of a local checkout without creating metadata", async () => {
@@ -307,7 +307,7 @@ describe("checkout git utilities", () => {
       await expect(getCheckoutStatus(nonGitDir, { logger })).resolves.toEqual({ isGit: false });
       expect(records).toEqual([]);
     } finally {
-      rmSync(nonGitDir, { recursive: true, force: true });
+      removeTempDirSync(nonGitDir);
     }
   });
 

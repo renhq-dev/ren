@@ -5,6 +5,7 @@ import {
   resolveDaemonPassword,
   resolveClientRenHome,
   buildDaemonConnectionCommandError,
+  shouldAttachCliDeviceKeyStore,
 } from "./client.js";
 test("explicit selectors win over both environment selectors", () => {
   const env = { REN_DAEMON_HOME: "/tmp/a", REN_DAEMON_HOST: "unused:12345" };
@@ -103,4 +104,20 @@ test("validated URI command hints preserve their transport address without crede
       host: "tcp://localhost:6767?daemonPort=example-secret&ssl=example-secret",
     }),
   ).not.toContain("example-secret");
+});
+
+test("omits CLI deviceKeyStore on owner IPC and password-only commands, keeping it for invites and key auth", () => {
+  expect(shouldAttachCliDeviceKeyStore({ hasOwnerEndpoint: true })).toBe(false);
+  expect(shouldAttachCliDeviceKeyStore({ hasOwnerEndpoint: false, password: "secret" })).toBe(
+    false,
+  );
+  expect(
+    shouldAttachCliDeviceKeyStore({
+      hasOwnerEndpoint: false,
+      password: "secret",
+      invite: "inv_123",
+    }),
+  ).toBe(true);
+  expect(shouldAttachCliDeviceKeyStore({ hasOwnerEndpoint: false, invite: "inv_123" })).toBe(true);
+  expect(shouldAttachCliDeviceKeyStore({ hasOwnerEndpoint: false })).toBe(true);
 });

@@ -1,3 +1,4 @@
+import { upgradeStoredCapabilities } from "../ren/agent-manager/stored-capabilities.js";
 import { promises as fs, type Dirent } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
@@ -6,7 +7,6 @@ import type { JsonValue } from "@ren/protocol/agent-types";
 
 import { writeJsonFileAtomic } from "../atomic-file.js";
 import {
-  AgentCapabilityFlagsSchema,
   AgentMetricSchema,
   AgentOptionControlSchema,
   AgentStatusSchema,
@@ -14,7 +14,13 @@ import {
 } from "../messages.js";
 import { toStoredAgentRecord } from "./agent-projections.js";
 import type { ManagedAgent } from "./agent-manager.js";
-import type { AgentSessionConfig } from "./agent-sdk-types.js";
+import {
+  type AgentCapabilityFlags,
+  type AgentMode,
+  type AgentSessionConfig,
+  type AgentSlashCommand,
+} from "./agent-sdk-types.js";
+import { AGENT_MODE_OBJECT_SCHEMA } from "./provider-catalog-cache.js";
 
 const SERIALIZABLE_CONFIG_SCHEMA = z
   .object({
@@ -49,6 +55,33 @@ const PERSISTENCE_HANDLE_OBJECT_SCHEMA = z.object({
   metadata: z.record(z.string(), z.any()).optional(),
 });
 
+const STORED_CAPABILITY_FLAGS_SCHEMA: z.ZodType<AgentCapabilityFlags> = z
+  .object({
+    supportsStreaming: z.boolean(),
+    supportsSessionPersistence: z.boolean(),
+    supportsSessionListing: z.boolean().optional(),
+    supportsDynamicModes: z.boolean(),
+    supportsMcpServers: z.boolean(),
+    supportsHttpMcpServers: z.boolean().optional(),
+    supportsNativeRenTools: z.boolean().optional(),
+    supportsAppendSystemPrompt: z.boolean().optional(),
+    supportsReasoningStream: z.boolean(),
+    supportsToolInvocations: z.boolean(),
+    supportsRewindConversation: z.boolean().optional(),
+    supportsRewindFiles: z.boolean().optional(),
+    supportsRewindBoth: z.boolean().optional(),
+  })
+  .catchall(z.boolean().optional());
+
+const STORED_AGENT_MODE_SCHEMA: z.ZodType<AgentMode> = AGENT_MODE_OBJECT_SCHEMA;
+
+const STORED_AGENT_SLASH_COMMAND_SCHEMA: z.ZodType<AgentSlashCommand> = z.object({
+  name: z.string(),
+  description: z.string(),
+  argumentHint: z.string(),
+  kind: z.enum(["command", "skill"]).optional().catch("command"),
+});
+
 const PERSISTENCE_HANDLE_SCHEMA = PERSISTENCE_HANDLE_OBJECT_SCHEMA.nullable().optional();
 
 const RAW_STORED_AGENT_SCHEMA = z.object({
@@ -78,7 +111,9 @@ const RAW_STORED_AGENT_SCHEMA = z.object({
     })
     .optional(),
   controls: z.array(AgentOptionControlSchema).optional(),
-  capabilities: AgentCapabilityFlagsSchema.optional(),
+  lastCapabilities: STORED_CAPABILITY_FLAGS_SCHEMA.optional().catch(undefined),
+  lastAvailableModes: z.array(STORED_AGENT_MODE_SCHEMA).optional().catch(undefined),
+  lastCommands: z.array(STORED_AGENT_SLASH_COMMAND_SCHEMA).nullable().optional().catch(undefined),
   persistence: PERSISTENCE_HANDLE_SCHEMA,
   previousSessions: z.array(PERSISTENCE_HANDLE_OBJECT_SCHEMA).optional(),
   lastUsage: AgentUsageSchema.optional(),
@@ -110,7 +145,7 @@ type RawStoredAgentRecord = z.infer<typeof RAW_STORED_AGENT_SCHEMA>;
 export type StoredAgentRecord = RawStoredAgentRecord;
 
 export function parseStoredAgentRecord(value: unknown): StoredAgentRecord {
-  return RAW_STORED_AGENT_SCHEMA.parse(value);
+  return RAW_STORED_AGENT_SCHEMA.parse(upgradeStoredCapabilities(value));
 }
 
 type StoredPersistenceHandle = z.infer<typeof PERSISTENCE_HANDLE_OBJECT_SCHEMA>;
@@ -150,6 +185,33 @@ function resolveSnapshotFields(
   return { title, createdAt: existing?.createdAt, internal };
 }
 
+/** Drops persisted session truth (`lastCapabilities`, `lastAvailableModes`, `lastCommands`). */
+export function clearPersistedSessionTruth(record: StoredAgentRecord): StoredAgentRecord {
+  const {
+    lastCapabilities: _lastCapabilities,
+    lastAvailableModes: _lastAvailableModes,
+    lastCommands: _lastCommands,
+    ...rest
+  } = record;
+  return rest;
+}
+
+function preserveSameProviderSessionTruth(
+  record: StoredAgentRecord,
+  existing: StoredAgentRecord | null | undefined,
+): void {
+  if (!existing || existing.provider !== record.provider) return;
+  if (record.lastCapabilities === undefined && existing.lastCapabilities !== undefined) {
+    record.lastCapabilities = existing.lastCapabilities;
+  }
+  if (record.lastAvailableModes === undefined && existing.lastAvailableModes !== undefined) {
+    record.lastAvailableModes = existing.lastAvailableModes;
+  }
+  if (record.lastCommands === undefined && existing.lastCommands !== undefined) {
+    record.lastCommands = existing.lastCommands;
+  }
+}
+
 function mergeStoredAgentSnapshot(
   agent: ManagedAgent,
   existing: StoredAgentRecord | null | undefined,
@@ -165,6 +227,7 @@ function mergeStoredAgentSnapshot(
   },
 ): StoredAgentRecord {
   const record = toStoredAgentRecord(agent, resolveSnapshotFields(agent, existing, overrides));
+  preserveSameProviderSessionTruth(record, existing);
   if (existing && existing.archivedAt !== undefined) {
     record.archivedAt = existing.archivedAt;
   }

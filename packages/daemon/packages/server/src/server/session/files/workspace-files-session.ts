@@ -22,6 +22,7 @@ import { DAEMON_STATE_ACCESS_MESSAGE, type DaemonStateGuard } from "../../daemon
 export interface WorkspaceFilesSessionHost {
   emit(msg: SessionOutboundMessage, source?: object): void;
   emitBinary(frame: Uint8Array, source?: object): Promise<void>;
+  isFilePathAllowed?(cwd: string, relativePath?: string): boolean;
 }
 
 export interface WorkspaceFilesSessionOptions {
@@ -89,7 +90,11 @@ export class WorkspaceFilesSession {
         });
         const directory = {
           ...listed,
-          entries: listed.entries.filter((entry) => !this.reachesDaemonState(cwd, entry.path)),
+          entries: listed.entries.filter(
+            (entry) =>
+              !this.reachesDaemonState(cwd, entry.path) &&
+              this.host.isFilePathAllowed?.(cwd, entry.path) !== false,
+          ),
         };
 
         this.host.emit(

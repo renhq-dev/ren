@@ -34,7 +34,11 @@ const SECRET_TOP_LEVEL_DIRECTORIES = new Set(["terminal-worker"]);
  * or `<prefix>.` covers atomic temporary files (`.hosts.json.<pid>.<id>`).
  * `hosts-` covers `connected-hosts`'s `.hosts-<id>.tmp` writer.
  */
-const SECRET_TOP_LEVEL_PREFIXES = ["hosts.json"];
+const SECRET_TOP_LEVEL_PREFIXES = [
+  "daemon-keypair.json",
+  "client-keypair.json",
+  "hosts.json",
+];
 
 function isBlanketBannedSecret(relativeToHome: string): boolean {
   const firstSegment = relativeToHome.split(/[\\/]/)[0]?.toLowerCase() ?? "";

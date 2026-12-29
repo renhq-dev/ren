@@ -1,5 +1,5 @@
 import { hostname } from "node:os";
-import { createHostClient, parseHostTarget } from "@ren/client/node";
+import { createFileDeviceKeyStore, createHostClient, parseHostTarget } from "@ren/client/node";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import type { HelloClientInfo, HelloClientPlatform } from "@ren/protocol/daemon-clients";
 import { CLIENT_CAPS } from "@ren/protocol/client-capabilities";
@@ -38,8 +38,7 @@ export function buildDaemonConnectionCommandError(options: ConnectOptions & { er
     message = message.replaceAll(options.target.host, describeDaemonTarget(options.target));
   let code = "DAEMON_UNREACHABLE";
   if (typeof error === "object" && error !== null && "code" in error) code = String(error.code);
-  else if (message === "Password required") code = "AUTH_REQUIRED";
-  else if (message === "Incorrect password") code = "AUTH_FAILED";
+  else if (Object.hasOwn(HELLO_REJECTION_CODES, message)) code = HELLO_REJECTION_CODES[message]!;
   return {
     code,
     message: message.startsWith("Cannot connect to daemon at ")
@@ -49,9 +48,26 @@ export function buildDaemonConnectionCommandError(options: ConnectOptions & { er
   };
 }
 
+// The client words each hello rejection; these are the ones a CLI user can act on.
+const HELLO_REJECTION_CODES: Readonly<Record<string, string>> = {
+  "Password required": "AUTH_REQUIRED",
+  "Incorrect password": "AUTH_FAILED",
+  "Authentication required": "PAIRING_REQUIRED",
+  "Device credential rejected": "PAIRING_REQUIRED",
+  "Invalid invite": "INVITE_REJECTED",
+  "Invite expired": "INVITE_REJECTED",
+  "Account revoked": "ACCOUNT_REVOKED",
+};
+
 function describeConnectionRemedy(code: string, target: DaemonTarget, message: string): string {
   if (code === "AUTH_REQUIRED")
     return "The daemon requires a password. Set REN_DAEMON_PASSWORD and retry.";
+  if (code === "PAIRING_REQUIRED")
+    return "This daemon only admits paired devices. Ask its owner to run ren access invite, then connect once with the full link it prints: ren-daemon --host '<link>' ls.";
+  if (code === "INVITE_REJECTED")
+    return "The invite was already used, has expired, or was revoked. Ask the owner for a new one.";
+  if (code === "ACCOUNT_REVOKED")
+    return "This account was revoked by the daemon's owner. Ask for a new invite.";
   if (code === "AUTH_FAILED")
     return "The daemon rejected the password. Check REN_DAEMON_PASSWORD and retry.";
   if (target.kind === "instance")
@@ -79,10 +95,24 @@ function tlsUrlForBareHost(host: string): string | null {
 }
 
 export function resolveDaemonPassword(host: string): string | undefined {
-  const fromUri = parseHostTarget(host).password;
-  if (fromUri) return fromUri;
+  return resolveDaemonPasswordFromTarget(parseHostTarget(host));
+}
+
+function resolveDaemonPasswordFromTarget(
+  target: ReturnType<typeof parseHostTarget>,
+): string | undefined {
+  if (target.password) return target.password;
   const fromEnv = process.env.REN_DAEMON_PASSWORD;
   return fromEnv && fromEnv.length > 0 ? fromEnv : undefined;
+}
+
+export function shouldAttachCliDeviceKeyStore(input: {
+  hasOwnerEndpoint: boolean;
+  password?: string;
+  invite?: string;
+}): boolean {
+  if (input.hasOwnerEndpoint) return false;
+  return Boolean(input.invite) || !input.password;
 }
 
 function mapNodePlatform(platform: NodeJS.Platform): HelloClientPlatform {
@@ -124,7 +154,9 @@ async function connectSelectedDaemon(options: ConnectOptions): Promise<DaemonCli
       ? await waitForDaemonReady(home, { timeoutMs: timeout, instance: options.instance })
       : { listen: options.target.host, ownerEndpoint: undefined };
   const host = target.ownerEndpoint ?? target.listen;
-  const password = target.ownerEndpoint ? undefined : resolveDaemonPassword(host);
+  const parsedTarget = target.ownerEndpoint ? null : parseHostTarget(host);
+  const password = parsedTarget ? resolveDaemonPasswordFromTarget(parsedTarget) : undefined;
+  const invite = parsedTarget?.kind === "socket" ? parsedTarget.invite : undefined;
   const client = createHostClient(host, {
     clientId: await getOrCreateCliClientId(home),
     clientType: "cli",
@@ -135,6 +167,15 @@ async function connectSelectedDaemon(options: ConnectOptions): Promise<DaemonCli
       [CLIENT_CAPS.workspaceArchiveWarnings]: true,
     },
     ...(password ? { password } : {}),
+    // Owner IPC admits without a key; password-only CLI commands stay stateless instead of
+    // silently enrolling a lasting device key, while invite and key-auth flows use the key store.
+    ...(shouldAttachCliDeviceKeyStore({
+      hasOwnerEndpoint: Boolean(target.ownerEndpoint),
+      password,
+      invite,
+    })
+      ? { deviceKeyStore: createFileDeviceKeyStore({ renHome: home }) }
+      : {}),
     connectTimeoutMs: timeout,
     reconnect: { enabled: false },
   });

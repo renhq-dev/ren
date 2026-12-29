@@ -605,7 +605,7 @@ describe("AgentManager provider switching", () => {
     const created = await manager.createAgent({ provider: "claude", cwd }, randomUUID(), {});
     await runAndWaitIdle(manager, created.id, "Before crash", "msg-1");
     await manager.closeAgent(created.id);
-    expect((await storage.get(created.id))?.capabilities).toBeDefined();
+    expect((await storage.get(created.id))?.lastCapabilities).toBeDefined();
 
     const intent = await timeline.beginProviderSwitch(
       { agentId: created.id },
@@ -640,7 +640,7 @@ describe("AgentManager provider switching", () => {
     await manager.reconcilePendingProviderSwitch(created.id);
     const repaired = await storage.get(created.id);
     expect(repaired?.provider).toBe("codex");
-    expect(repaired?.capabilities).toBeUndefined();
+    expect(repaired?.lastCapabilities).toBeUndefined();
   });
 
   it("clears persisted lastUsage on provider switch and crash recovery", async () => {

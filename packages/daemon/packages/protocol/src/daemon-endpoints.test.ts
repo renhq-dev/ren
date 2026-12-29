@@ -75,6 +75,22 @@ describe("connection URI parsing", () => {
       "Connection URI userinfo is not supported",
     );
   });
+
+  test("round-trips invite parameter without exposing it in public serializeConnectionUri", () => {
+    const parsed = parseConnectionUri("tcp://localhost:6767?ssl=true&invite=inv_tok_123");
+
+    expect(parsed).toEqual({
+      host: "localhost",
+      port: 6767,
+      isIpv6: false,
+      useTls: true,
+      invite: "inv_tok_123",
+    });
+    expect(serializeConnectionUri(parsed)).toBe("tcp://localhost:6767?ssl=true");
+    expect(serializeConnectionUriForStorage(parsed)).toBe(
+      "tcp://localhost:6767?ssl=true&invite=inv_tok_123",
+    );
+  });
 });
 
 describe("daemon websocket URLs", () => {

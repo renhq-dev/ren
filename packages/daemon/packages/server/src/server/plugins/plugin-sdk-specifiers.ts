@@ -3,6 +3,7 @@ const PLUGIN_SERVER_ONLY_SDK_SPECIFIERS = [
   "@ren/plugin/server",
   "@ren/plugin/server/provider",
   "@ren/plugin/server/usage",
+  "@ren/plugin/server/authentication",
   "@ren/plugin/server/acp",
 ] as const;
 

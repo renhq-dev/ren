@@ -40,6 +40,7 @@ function typeErrors(code: string): string[] {
 describe("plugin server SDK entry", () => {
   it("publishes process capabilities without their Windows implementation helpers", () => {
     expect(Object.keys(server).sort()).toEqual([
+      "AuthenticationError",
       "defineAgentTool",
       "execCommand",
       "spawnProcess",

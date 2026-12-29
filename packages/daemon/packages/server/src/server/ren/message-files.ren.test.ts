@@ -107,7 +107,7 @@ it("checks local creation inputs before reading files and rolls back only new up
       ...overrides,
     });
   await expect(create({ workspaceId: "missing" })).rejects.toThrow("Workspace missing");
-  await expect(create({ provider: "codex" })).rejects.toThrow("provider/model");
+  await expect(create({ provider: "codex" })).rejects.toThrow("<provider>/<model>");
   await expect(create({ provider: "missing/model" })).rejects.toThrow("not configured");
   await expect(create({ labels: { "ren.parent-agent-id": "wrong" } })).rejects.toThrow("reserved");
   await writeFile(file, "ok");

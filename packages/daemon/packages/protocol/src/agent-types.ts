@@ -6,7 +6,9 @@ import type {
   AgentOptionControlSchema,
   AgentOptionSelectControlSchema,
   AgentOptionToggleControlSchema,
+  UserMessageAuthorSchema,
 } from "./messages.js";
+import type { ProviderInstanceSettingsSnapshot } from "./provider-config.js";
 import type { z } from "zod";
 
 export type AgentProvider = string;
@@ -127,6 +129,7 @@ export function normalizeAgentModelCatalog(models: AgentModelDefinition[]): Agen
 export type ProviderAuthStatus = "ready" | "not_signed_in";
 
 export interface ProviderSnapshotEntry {
+  authentication?: { sourceId: string; credentialType?: string };
   provider: AgentProvider;
   status: ProviderStatus;
   authStatus?: ProviderAuthStatus;
@@ -147,6 +150,8 @@ export interface ProviderSnapshotEntry {
   launchWrap?: boolean;
   /** User-picked model IDs, in display order. Pickers show these first and fold the rest. */
   shownModels?: string[];
+  /** Absent when the provider declares no instance settings. */
+  instanceSettings?: ProviderInstanceSettingsSnapshot;
 }
 
 export interface AgentFeatureToggle {
@@ -450,6 +455,8 @@ export interface UploadedImage {
   path: string;
 }
 
+export type UserMessageAuthor = z.infer<typeof UserMessageAuthorSchema>;
+
 export type AgentTimelineItem =
   | {
       type: "user_message";
@@ -458,6 +465,7 @@ export type AgentTimelineItem =
       clientMessageId?: string;
       images?: UploadedImage[];
       attachments?: AgentAttachment[];
+      author?: UserMessageAuthor;
     }
   | { type: "assistant_message"; text: string; messageId?: string }
   | { type: "reasoning"; text: string }

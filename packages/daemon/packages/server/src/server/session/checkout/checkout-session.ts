@@ -17,6 +17,7 @@ export interface CheckoutSessionHost {
   emit(msg: SessionOutboundMessage): void;
   isWorkspaceObserved(cwd: string): boolean;
   noteWorkspaceDemand(cwd: string, options?: { ensureObserved?: boolean }): Promise<void> | void;
+  isPathAllowed?(cwd: string): boolean;
 }
 
 export interface CheckoutDiffSubscriber {

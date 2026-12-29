@@ -2,6 +2,7 @@ import type { RenApi } from "@ren/client";
 import type { ZodType, input as ZodInput, output as ZodOutput } from "zod";
 import type { PluginRpcContract, PluginSubscriptionContract, PluginWireInput } from "../rpc.js";
 import type { PluginCleanup } from "../contracts.js";
+import type { AccessAuthenticatorRegistration, PluginAccount, PluginCallOrigin } from "./access.js";
 import type { ProviderRegistration } from "./provider.js";
 import type { UsageSourceRegistration } from "./usage.js";
 import type { PluginLifecycleRegistration } from "./lifecycle.js";
@@ -9,7 +10,12 @@ import type { PluginNotifications } from "./notifications.js";
 import type { WorktreeManagerRegistration } from "./worktree.js";
 
 export interface PluginHandlerContext {
-  ren: RenApi;
+  /** Caller-scoped ren API acting as the calling `Account` with its live permissions. */
+  readonly ren: RenApi;
+  /** The calling daemon account. */
+  readonly account: PluginAccount;
+  /** Where the call originated. */
+  readonly origin: PluginCallOrigin;
 }
 
 /** What a subscription handler receives beside its input. */
@@ -43,10 +49,17 @@ export interface PluginSettings<Schema extends ZodType> {
 
 export interface PluginServerContext extends PluginLifecycleRegistration {
   /**
-   * The plugin's connected ren API, usable from load until cleanup. It is the same instance
-   * that hooks, RPCs, and subscriptions receive.
+   * The plugin's own `plugin:<id>` service-account client. Use for background timers, webhooks,
+   * or explicitly privileged actions; inside RPC and subscription handlers prefer `context.ren`
+   * so requests run with the calling account's identity and permissions.
    */
-  ren: RenApi;
+  readonly ren: RenApi;
+  registerAuthenticationSource<
+    T extends import("@ren/protocol/agent-types").JsonValue = never,
+  >(
+    source: import("./authentication.js").AuthenticationSource<T>,
+  ): { changed(): void };
+  authentication: import("./authentication.js").PluginAuthentication;
   registerSettings<Schema extends ZodType>(
     definition: import("../settings.js").SettingsDefinition<Schema>,
   ): PluginSettings<Schema>;
@@ -79,6 +92,7 @@ export interface PluginServerContext extends PluginLifecycleRegistration {
   registerProvider(provider: ProviderRegistration): void;
   registerUsageSource(source: UsageSourceRegistration): void;
   registerWorktreeManager(manager: WorktreeManagerRegistration): () => void;
+  registerAccessAuthenticator(authenticator: AccessAuthenticatorRegistration): () => void;
   notifications: PluginNotifications;
 }
 

@@ -1,7 +1,6 @@
 import { test, expect, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   createDaemonTestContext,
@@ -9,6 +8,8 @@ import {
   DaemonClient,
 } from "./test-utils/index.js";
 import { checkoutCompare, readDiff } from "./test-utils/read-diff.js";
+import { createGitFixture } from "../test-utils/git-fixture.js";
+import { createTempDirSync } from "../test-utils/temp-dir.js";
 
 test("inherited literal pathspecs preserve checkout, streamed and commit patches", async () => {
   const { daemon, client, cleanup } = await createDaemonTestContext({ agentClients: {} });
@@ -61,14 +62,11 @@ test("inherited literal pathspecs preserve checkout, streamed and commit patches
 });
 
 test("a rename-only commit returns zero added or deleted lines through the client", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "commit-rename-diff-"));
+  const cwd = (await createGitFixture()).dir;
   const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
   const daemon = await createTestRenDaemon({ agentClients: {} });
   const client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
   try {
-    git("init", "-b", "main");
-    git("config", "user.name", "Test");
-    git("config", "user.email", "test@example.com");
     writeFileSync(join(cwd, "old.txt"), "same\n");
     git("add", ".");
     git("-c", "commit.gpgsign=false", "commit", "-m", "initial");
@@ -96,14 +94,13 @@ test("a rename-only commit returns zero added or deleted lines through the clien
   } finally {
     await client.close();
     await daemon.close();
-    rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
 test.skipIf(process.platform === "win32")(
   "checkout and commit diffs preserve filenames that Git quotes",
   async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "git-filename-diffs-"));
+    const cwd = (await createGitFixture()).dir;
     const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
     const names = [
       'report "draft".txt',
@@ -119,9 +116,6 @@ test.skipIf(process.platform === "win32")(
     const daemon = await createTestRenDaemon({ agentClients: {} });
     const client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
     try {
-      git("init", "-b", "main");
-      git("config", "user.name", "Test");
-      git("config", "user.email", "test@example.com");
       git("config", "core.quotepath", "false");
       for (const name of names) writeFileSync(join(cwd, name), "before\n");
       git("add", ".");
@@ -150,13 +144,12 @@ test.skipIf(process.platform === "win32")(
     } finally {
       await client.close();
       await daemon.close();
-      rmSync(cwd, { recursive: true, force: true });
     }
   },
 );
 
 test("streamed Changes preserves BOM-prefixed paths and content", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "stream-bom-diff-"));
+  const cwd = createTempDirSync("stream-bom-diff-");
   const daemon = await createTestRenDaemon({ agentClients: {} });
   const client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
   try {
@@ -192,12 +185,11 @@ test("streamed Changes preserves BOM-prefixed paths and content", async () => {
   } finally {
     await client.close();
     await daemon.close();
-    rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
 test("attribute changes reach a pinned comparison streamed from a subdirectory", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "stream-subdirectory-refresh-"));
+  const cwd = createTempDirSync("stream-subdirectory-refresh-");
   const { mkdirSync } = await import("node:fs");
   const workspace = join(cwd, "workspace");
   const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -242,6 +234,5 @@ test("attribute changes reach a pinned comparison streamed from a subdirectory",
   } finally {
     await client.close();
     await daemon.close();
-    rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

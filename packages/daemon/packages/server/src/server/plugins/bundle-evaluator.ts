@@ -1,3 +1,4 @@
+import * as pluginAuthenticationRuntime from "@ren/plugin/server/authentication";
 import { createRequire } from "node:module";
 import * as pluginSharedRuntime from "@ren/plugin";
 import * as pluginProviderRuntime from "@ren/plugin/server/provider";
@@ -14,6 +15,7 @@ function runtimeRequire(name: string): unknown {
   if (name === "@ren/plugin/server") return pluginServerRuntime;
   if (name === "@ren/plugin/server/provider") return pluginProviderRuntime;
   if (name === "@ren/plugin/server/acp") return pluginAcpRuntime;
+  if (name === "@ren/plugin/server/authentication") return pluginAuthenticationRuntime;
   if (name === "@ren/plugin/server/usage") return pluginUsageRuntime;
   if (name === "zod") return zod;
   return nodeRequire(name);

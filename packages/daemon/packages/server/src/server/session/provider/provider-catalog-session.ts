@@ -105,6 +105,16 @@ export class ProviderCatalogSession {
       this.host.publishSnapshot(() => {
         const previous = transition.previous;
         const current = transition.current;
+        const invalidated = transition.invalidatedProviders;
+        if (invalidated?.length)
+          void this.providerSnapshotManager
+            .warmUpSnapshotForCwd({
+              cwd: isGlobalProviderSnapshotKey(current.cwd) ? undefined : current.cwd,
+              providers: [...invalidated],
+            })
+            .catch((error) =>
+              this.logger.error({ err: error }, "Failed to load observed provider snapshot"),
+            );
         if (sameSnapshotRecords(previous.records, current.records)) return null;
         return { type: "providers_snapshot_update", payload: this.snapshotPayload(current) };
       });
@@ -473,6 +483,27 @@ export class ProviderCatalogSession {
           installation: null,
           error: error instanceof Error ? error.message : String(error),
         },
+      });
+    }
+  }
+
+  async handleProviderInstanceSecretsSetRequest(
+    msg: Extract<SessionInboundMessage, { type: "provider.instance.secrets.set.request" }>,
+  ): Promise<void> {
+    const response = { provider: msg.provider, requestId: msg.requestId };
+    try {
+      const secretStatus = await this.providerSnapshotManager.setInstanceSecrets(
+        msg.provider,
+        msg.secrets,
+      );
+      this.host.emit({
+        type: "provider.instance.secrets.set.response",
+        payload: { ...response, secretStatus, error: null },
+      });
+    } catch (error) {
+      this.host.emit({
+        type: "provider.instance.secrets.set.response",
+        payload: { ...response, secretStatus: null, error: getErrorMessage(error) },
       });
     }
   }

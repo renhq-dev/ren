@@ -1,3 +1,4 @@
+import type { DaemonCaller } from "../authorization/index.js";
 import type { Logger } from "pino";
 import { getParentAddressFromLabels } from "@ren/protocol/agent-labels";
 import type { AgentManager } from "../agent/agent-manager.js";
@@ -10,6 +11,7 @@ export async function deleteAgentCommand(
     logger,
   }: { agentManager: AgentManager; agentStorage: AgentStorage; logger: Logger },
   agentId: string,
+  caller?: DaemonCaller,
 ): Promise<void> {
   const knownAgent = agentManager.getAgent(agentId) ?? (await agentStorage.get(agentId));
   const preClosure = agentManager.capturePreClosureActiveState(agentId);
@@ -17,7 +19,7 @@ export async function deleteAgentCommand(
   agentStorage.beginDelete(agentId);
   try {
     try {
-      await agentManager.closeAgent(agentId);
+      await agentManager.closeAgent(agentId, caller ? { caller } : undefined);
     } catch (error) {
       logger.warn({ err: error, agentId }, `Failed to close agent ${agentId} during delete`);
     }

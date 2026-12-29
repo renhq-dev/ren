@@ -7,10 +7,12 @@ import { runWithGitCommandPriority } from "../../utils/run-git-command.js";
 import {
   archiveWorkspaceContents,
   type ActiveWorkspaceRef,
+  type ArchiveActorOptions,
   type ArchiveDependencies,
   type ArchiveScope,
 } from "../workspace-archive-service.js";
 import type { UntrustedWorkspaceSource } from "../workspace-automation-gate.js";
+import type { DaemonCaller } from "../authorization/index.js";
 import {
   backingKeyForPath,
   createBackingFromDescriptor,
@@ -71,6 +73,7 @@ export interface WorkspaceArchiveRequest {
   force?: boolean;
   requestId: string;
   actorAgentId?: string;
+  caller?: DaemonCaller;
 }
 
 export interface WorkspaceArchiveOptions {
@@ -285,6 +288,7 @@ export function createWorkspaceArchive(
             backing: target.backing,
             willDispose,
             actorAgentId: request.actorAgentId,
+            caller: request.caller,
           },
           { signal: new AbortController().signal },
         );
@@ -307,13 +311,20 @@ export function createWorkspaceArchive(
           await dependencies.emitWorkspaceUpdatesForWorkspaceIds(targetWorkspaceIds);
         }
 
+        const actor: ArchiveActorOptions | undefined =
+          request.actorAgentId || request.caller
+            ? {
+                ...(request.actorAgentId ? { actorAgentId: request.actorAgentId } : {}),
+                ...(request.caller ? { caller: request.caller } : {}),
+              }
+            : undefined;
         const { archivedAgents, archivedWorkspaceIds } = await archiveTargetRecords(
           dependencies,
           targetWorkspaceIds,
           {
             requestId: request.requestId,
             archivedAt,
-            ...(request.actorAgentId ? { actorAgentId: request.actorAgentId } : {}),
+            actor,
           },
         );
 
@@ -326,6 +337,7 @@ export function createWorkspaceArchive(
             archivedWorkspaceIds,
             requestId: request.requestId,
             force: request.force ?? false,
+            caller: request.caller,
           });
           removedDirectory = removal.removedDirectory;
           directoryLeftBehind = removal.directoryLeftBehind;
@@ -468,6 +480,7 @@ async function disposeBackingAfterRecordArchive(input: {
   archivedWorkspaceIds: readonly string[];
   requestId: string;
   force: boolean;
+  caller?: DaemonCaller;
 }): Promise<{
   removedDirectory: boolean;
   directoryLeftBehind?: { path: string; reason: string };
@@ -481,6 +494,7 @@ async function disposeBackingAfterRecordArchive(input: {
     ),
     checkoutWorkspaceIds: input.checkoutWorkspaceIds,
     requestId,
+    caller: input.caller,
   });
   if (prepared.status === "failed") {
     return { removedDirectory: false, directoryLeftBehind: prepared.directoryLeftBehind };
@@ -500,7 +514,7 @@ async function disposeBackingAfterRecordArchive(input: {
     return { removedDirectory: false };
   }
 
-  const disposal = await backing.dispose({ force });
+  const disposal = await backing.dispose({ force, caller: input.caller });
   if (disposal.status === "disposed") {
     return { removedDirectory: true };
   }
@@ -636,7 +650,7 @@ async function archiveTargetRecords(
   options: {
     requestId: string;
     archivedAt: string;
-    actorAgentId?: string;
+    actor?: ArchiveActorOptions;
   },
 ): Promise<{ archivedAgents: Set<string>; archivedWorkspaceIds: string[] }> {
   const archivedAgents = new Set<string>();
@@ -648,9 +662,9 @@ async function archiveTargetRecords(
         dependencies,
         workspaceId,
         options.archivedAt,
-        options.actorAgentId ? { actorAgentId: options.actorAgentId } : undefined,
+        options.actor,
       );
-      await dependencies.archiveWorkspaceRecord(workspaceId, options.archivedAt);
+      await dependencies.archiveWorkspaceRecord(workspaceId, options.archivedAt, options.actor);
       return { workspaceId, agents: contents };
     }),
   );

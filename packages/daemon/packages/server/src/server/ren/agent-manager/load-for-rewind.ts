@@ -1,5 +1,5 @@
 import type { Logger } from "pino";
-import { ensureUnarchivedAgentLoaded } from "../../agent/agent-loading.js";
+import { ensureAgentLoaded } from "../../agent/agent-loading.js";
 import type { AgentManager } from "../../agent/agent-manager.js";
 import type { AgentStorage } from "../../agent/agent-storage.js";
 
@@ -9,6 +9,12 @@ export async function loadForRewind(
   agentStorage: AgentStorage,
   logger: Logger,
 ): Promise<void> {
-  await ensureUnarchivedAgentLoaded(agentId, { agentManager, agentStorage, logger });
+  if ((await agentStorage.get(agentId))?.archivedAt)
+    throw new Error(`Agent is archived: ${agentId}`);
+  await ensureAgentLoaded(agentId, { agentManager, agentStorage, logger, purpose: "interactive" });
+  if ((await agentStorage.get(agentId))?.archivedAt) {
+    await agentManager.closeAgent(agentId);
+    throw new Error(`Agent is archived: ${agentId}`);
+  }
   await agentManager.waitForAgentClose(agentId);
 }

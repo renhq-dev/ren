@@ -21,6 +21,7 @@ import {
   type AgentCreateSessionOptions,
   type AgentOptionControl,
   type AgentLaunchContext,
+  resolveResumeSessionConfig,
   type AgentResumeSessionOptions,
   type AgentMode,
   type AgentModelDefinition,
@@ -51,6 +52,7 @@ import {
   type ImportProviderSessionInput,
   type ListImportableSessionsOptions,
   type ProviderCatalog,
+  type ProviderInstanceIdentity,
   type ProviderRefreshContext,
   type ResolveAgentDefaultModeInput,
   type ConversationRewindCut,
@@ -366,11 +368,7 @@ interface CodexAppServerAgentDeps {
   /** Where update checks learn the newest release; defaults to Codex's own release sources. */
   lookupLatestRelease?: LatestReleaseLookup;
   workspaceGitService?: Pick<WorkspaceGitService, "resolveRepoRoot">;
-  customProvider?: {
-    id: string;
-    label: string;
-    extends: string;
-  };
+  providerInstance?: ProviderInstanceIdentity;
   customCodexConfig?: CodexCustomProviderConfig | null;
   // The CODEX_HOME the session's app-server runs with; prompts and skills are read from it.
   codexHome?: string;
@@ -429,8 +427,31 @@ function shouldPromoteThreadResponseToAutoReview(params: {
   );
 }
 
+function isValidCodexMode(modeId: string): boolean {
+  return modeId in MODE_PRESETS;
+}
+
+function resolveInitialCodexMode(modeId: string | undefined): {
+  invalidModeId: string | null;
+  hasWorkflowModeOverride: boolean;
+  currentMode: string;
+} {
+  if (modeId !== undefined && !isValidCodexMode(modeId)) {
+    return {
+      invalidModeId: modeId,
+      hasWorkflowModeOverride: false,
+      currentMode: DEFAULT_CODEX_MODE_ID,
+    };
+  }
+  return {
+    invalidModeId: null,
+    hasWorkflowModeOverride: modeId !== undefined,
+    currentMode: modeId ?? DEFAULT_CODEX_MODE_ID,
+  };
+}
+
 function validateCodexMode(modeId: string): void {
-  if (!(modeId in MODE_PRESETS)) {
+  if (!isValidCodexMode(modeId)) {
     const validModes = Object.keys(MODE_PRESETS).join(", ");
     throw new Error(`Invalid Codex mode "${modeId}". Valid modes are: ${validModes}`);
   }
@@ -3964,9 +3985,9 @@ interface CodexCustomProviderConfig {
 
 function buildCodexCustomProviderConfig(
   runtimeSettings: ProviderRuntimeSettings | undefined,
-  customProvider: CodexAppServerAgentDeps["customProvider"],
+  providerInstance: CodexAppServerAgentDeps["providerInstance"],
 ): CodexCustomProviderConfig | null {
-  if (customProvider?.extends !== CODEX_PROVIDER) {
+  if (providerInstance?.extends !== CODEX_PROVIDER) {
     return null;
   }
   const baseUrl = runtimeSettings?.env?.OPENAI_BASE_URL;
@@ -3978,7 +3999,7 @@ function buildCodexCustomProviderConfig(
     return null;
   }
   const providerConfig: Record<string, unknown> = {
-    name: customProvider.label,
+    name: providerInstance.label,
     base_url: normalizedBaseUrl,
     wire_api: "responses",
   };
@@ -3989,14 +4010,14 @@ function buildCodexCustomProviderConfig(
   // Namespace Paseo ids so they cannot override Codex's built-ins. A colon is
   // forbidden in Paseo ids, keeping these keys distinct from every legacy id
   // when both generations are listed together.
-  const providerKey = `paseo:${customProvider.id}`;
+  const providerKey = `paseo:${providerInstance.id}`;
   return {
     model_provider: providerKey,
     model_providers: {
       [providerKey]: providerConfig,
       // Codex resolves existing threads using the provider key saved on the thread.
-      ...(!CODEX_BUILTIN_MODEL_PROVIDER_IDS.has(customProvider.id)
-        ? { [customProvider.id]: providerConfig }
+      ...(!CODEX_BUILTIN_MODEL_PROVIDER_IDS.has(providerInstance.id)
+        ? { [providerInstance.id]: providerConfig }
         : {}),
     },
   };
@@ -4046,6 +4067,7 @@ export class CodexAppServerAgentSession implements AgentSession {
   private readonly asyncQuestions: CodexAsyncQuestions;
   private readonly codexHome: string;
   private currentMode: string;
+  private invalidModeId: string | null = null;
   private hasWorkflowModeOverride: boolean;
   private providerOptions: CodexProviderOptions;
   private resolvedWorkspaceWrite: NonNullable<
@@ -4222,11 +4244,10 @@ export class CodexAppServerAgentSession implements AgentSession {
       provider: CODEX_PROVIDER,
       agentId: this.agentId,
     });
-    if (config.modeId !== undefined) {
-      validateCodexMode(config.modeId);
-    }
-    this.hasWorkflowModeOverride = config.modeId !== undefined;
-    this.currentMode = config.modeId ?? DEFAULT_CODEX_MODE_ID;
+    const initialMode = resolveInitialCodexMode(config.modeId);
+    this.invalidModeId = initialMode.invalidModeId;
+    this.hasWorkflowModeOverride = initialMode.hasWorkflowModeOverride;
+    this.currentMode = initialMode.currentMode;
     this.providerOptions =
       validateProviderOptions("codex", CodexProviderOptionsSchema, config.providerOptions) ?? {};
     this.config = config;
@@ -4612,8 +4633,6 @@ export class CodexAppServerAgentSession implements AgentSession {
     if (!match) return null;
 
     const settings: Record<string, unknown> = {};
-    if (match.model) settings.model = match.model;
-    if (match.reasoning_effort) settings.reasoning_effort = match.reasoning_effort;
     // Codex applies thread instructions separately. Null asks it to supply the
     // built-in collaboration mode instructions instead of replacing them.
     settings.developer_instructions = match.developer_instructions ?? null;
@@ -5108,6 +5127,9 @@ export class CodexAppServerAgentSession implements AgentSession {
     hasCodexConfig: boolean;
   }> {
     const input = await this.buildUserInput(prompt);
+    if (this.invalidModeId) {
+      validateCodexMode(this.invalidModeId);
+    }
     const preset = MODE_PRESETS[this.currentMode] ?? MODE_PRESETS[DEFAULT_CODEX_MODE_ID];
     const params: Record<string, unknown> = {
       threadId: this.currentThreadId,
@@ -5633,6 +5655,7 @@ export class CodexAppServerAgentSession implements AgentSession {
 
   async setMode(modeId: string): Promise<void | AgentProviderNotice> {
     validateCodexMode(modeId);
+    this.invalidModeId = null;
     this.currentMode = modeId;
     this.hasWorkflowModeOverride = true;
     this.config.modeId = modeId;
@@ -9139,6 +9162,7 @@ export class CodexAppServerAgentClient implements AgentClient {
       command: launch.command,
       args: [...launch.args, "--version"],
       env: this.runtimeSettings?.env,
+      unsetEnv: this.runtimeSettings?.unsetEnv,
       signal,
     });
   }
@@ -9179,7 +9203,7 @@ export class CodexAppServerAgentClient implements AgentClient {
   }
 
   private customProviderConfig(): CodexCustomProviderConfig | null {
-    return buildCodexCustomProviderConfig(this.runtimeSettings, this.deps.customProvider);
+    return buildCodexCustomProviderConfig(this.runtimeSettings, this.deps.providerInstance);
   }
 
   private resolveGoalsEnabled(): Promise<boolean> {
@@ -9367,12 +9391,13 @@ export class CodexAppServerAgentClient implements AgentClient {
     readImportedSettings?: boolean;
   }): Promise<CodexAppServerAgentSession> {
     const storedConfig = (handle.metadata ?? {}) as Partial<AgentSessionConfig>;
-    const merged: AgentSessionConfig = {
-      ...storedConfig,
-      ...overrides,
+    const merged = resolveResumeSessionConfig({
       provider: CODEX_PROVIDER,
-      cwd: overrides?.cwd ?? storedConfig.cwd ?? process.cwd(),
-    };
+      metadata: storedConfig,
+      overrides,
+      authoritativeConfig: options?.authoritativeConfig,
+      fallbackCwd: process.cwd(),
+    });
     const goalsEnabled = await this.resolveGoalsEnabled();
     const autoReviewEnabled = await this.resolveAutoReviewEnabled();
     const environment = buildCodexAppServerEnv(this.runtimeSettings, launchContext?.env);

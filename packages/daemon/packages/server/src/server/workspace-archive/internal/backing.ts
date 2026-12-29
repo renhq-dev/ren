@@ -25,6 +25,7 @@ import {
   setRenWorktreeUntrustedSource,
 } from "../../../utils/worktree-metadata.js";
 import { commandRunHook } from "../../command-run-hook.js";
+import type { DaemonCaller } from "../../authorization/index.js";
 import type { ActiveWorkspaceRef, ArchiveDependencies } from "../../workspace-archive-service.js";
 import {
   WorkspaceAutomationBlockedError,
@@ -40,6 +41,7 @@ export interface WorkspaceBackingPrepareDisposalOptions {
   teardownTargets: ReadonlyArray<{ workspaceId: string; cwd: string }>;
   checkoutWorkspaceIds: readonly string[];
   requestId: string;
+  caller?: DaemonCaller;
 }
 
 export type WorkspaceBackingPrepareDisposalResult =
@@ -48,6 +50,7 @@ export type WorkspaceBackingPrepareDisposalResult =
 
 export interface WorkspaceBackingDisposeOptions {
   force: boolean;
+  caller?: DaemonCaller;
 }
 
 export interface WorkspaceBacking {
@@ -275,6 +278,7 @@ class RenWorktreeBacking implements WorkspaceBacking {
             workspaceId: teardownTarget.workspaceId,
             cwd: teardownTarget.cwd,
             purpose: "teardown",
+            caller: options.caller,
           }),
         });
       }
@@ -309,6 +313,7 @@ class RenWorktreeBacking implements WorkspaceBacking {
         removeReason: "archive",
         force: options.force,
         untrusted: this.untrustedBacking,
+        caller: options.caller,
         projectConfigStore: this.dependencies.projectConfigStore,
       });
       if (this.descriptor.mainRepoRoot) {

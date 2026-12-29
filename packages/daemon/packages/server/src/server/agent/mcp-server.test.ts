@@ -27,7 +27,9 @@ import { WorkspaceInspectPayloadSchema } from "./discovery-projections.js";
 import { RenToolInputError } from "./tools/types.js";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { ensureAgentLoaded } from "./agent-loading.js";
+import { createTestEnsureAgentInitialized } from "./test-utils/agent-loading.js";
 import { AgentManager, type ManagedAgent } from "./agent-manager.js";
+import { AgentProjector } from "./agent-projections.js";
 import { AgentStorage, type StoredAgentRecord } from "./agent-storage.js";
 import { createTestAgentClients } from "../test-utils/fake-agent-client.js";
 import { OmpAgentClient } from "./providers/omp/agent.js";
@@ -245,6 +247,7 @@ interface TestDeps {
 }
 
 function buildAgentManagerSpies() {
+  const getAgent = vi.fn();
   return {
     createAgent: vi.fn(),
     waitForAgentEvent: vi.fn().mockResolvedValue({
@@ -252,33 +255,32 @@ function buildAgentManagerSpies() {
       permission: null,
       lastMessage: null,
     }),
-    assertSettingsMutationAllowedDuringSwitch: vi.fn(),
-    setAgentMode: vi.fn().mockResolvedValue(undefined),
-    setAgentModel: vi.fn().mockResolvedValue(undefined),
-    setAgentThinkingOption: vi.fn().mockResolvedValue(undefined),
-    setAgentOptions: vi.fn().mockResolvedValue(undefined),
+    applyAgentConfig: vi.fn().mockResolvedValue(null),
     setLabels: vi.fn().mockResolvedValue(undefined),
     setTitle: vi.fn().mockResolvedValue(undefined),
     updateAgentMetadata: vi.fn().mockResolvedValue(undefined),
     archiveAgent: vi.fn().mockResolvedValue({ archivedAt: new Date().toISOString() }),
     notifyAgentState: vi.fn(),
-    getAgent: vi.fn(),
+    getAgent,
+    getActiveCaller: vi.fn().mockReturnValue(null),
     getAgentBackgroundWorkSummary: vi.fn().mockReturnValue(undefined),
     listAgentBackgroundWork: vi.fn().mockReturnValue([]),
     getAgentWaitingOn: vi.fn().mockReturnValue(0),
     getAgentWaitingPeers: vi.fn().mockReturnValue([]),
     getAgentSubscribedTo: vi.fn().mockReturnValue([]),
     getAgentLocalWaitingOn: vi.fn().mockReturnValue(0),
-    storedCapabilitiesFor: vi.fn().mockReturnValue(undefined),
     getLastAssistantMessage: vi.fn().mockResolvedValue(null),
     listAgents: vi.fn().mockReturnValue([]),
     getTimeline: vi.fn().mockReturnValue([]),
-    resumeAgentFromPersistence: vi.fn(),
+    loadAgentFromRecord: vi.fn(),
     hasStoredHistory: vi.fn().mockResolvedValue(false),
     appendTimelineItem: vi.fn().mockResolvedValue(undefined),
     emitLiveTimelineItem: vi.fn().mockResolvedValue(undefined),
     getPluginTools: () => [],
     effectiveOptionsFor: (_provider: string, own?: Record<string, unknown>) => own ?? {},
+    resolveCapabilitiesFor: vi.fn().mockReturnValue(null),
+    ensureAgentInitialized: createTestEnsureAgentInitialized(getAgent),
+    ensureInteractiveSession: vi.fn(async (agentId: string) => getAgent(agentId)),
     reloadStalePluginSession: async () => {},
     hasInFlightRun: vi.fn().mockReturnValue(false),
     hasPendingTurnWork: vi.fn().mockReturnValue(false),
@@ -681,6 +683,10 @@ class BoundaryProviderSnapshotManagerFake {
     return [];
   }
 
+  public peek(): { modes: [] } {
+    return { modes: [] };
+  }
+
   public hasProvider(): boolean {
     return false;
   }
@@ -917,6 +923,10 @@ async function createAgentMcpServer(
       logger: options.logger,
       ...createSubscriptionObservation({
         ...options,
+        agentProjector: new AgentProjector({
+          agentManager: options.agentManager,
+          providerSnapshotManager: options.providerSnapshotManager,
+        }),
         messages: () => messages,
         serverId: options.serverId ?? "self",
         hosts: () => {
@@ -1363,6 +1373,54 @@ describe("create_agent MCP tool", () => {
   const existingCwd = process.cwd();
   const ensureWorkspaceForCreate = async () => "workspace-created";
 
+  it("advertises the provider/model format without recommending a fixed model", async () => {
+    const { agentManager, agentStorage } = createTestDeps();
+    const server = await createAgentMcpServer({
+      agentManager,
+      agentStorage,
+      providerSnapshotManager: createOpenCodeManager().manager,
+      ensureWorkspaceForCreate,
+      logger,
+    });
+    const client = await connectInMemoryMcpClient(server);
+
+    try {
+      const { tools } = await client.listTools();
+      const createAgent = tools.find((tool) => tool.name === "create_agent");
+      expect(createAgent).toMatchObject({
+        description: expect.stringContaining("<provider>/<model>"),
+        inputSchema: {
+          properties: {
+            provider: { description: expect.stringContaining("<provider>/<model>") },
+          },
+          required: expect.arrayContaining(["provider"]),
+        },
+      });
+      expect(createAgent?.description).not.toContain("gpt-5.4");
+      expect(JSON.stringify(createAgent?.inputSchema.properties?.provider)).not.toContain(
+        "list_models",
+      );
+      expect(JSON.stringify(createAgent?.inputSchema.properties?.provider)).not.toContain(
+        "gpt-5.4",
+      );
+
+      for (const provider of ["codex", "codex/"]) {
+        const result = await client.callTool({
+          name: "create_agent",
+          arguments: { title: "Test worker", provider, initialPrompt: "Reply OK." },
+        });
+        expect(result.isError).toBe(true);
+        expect(result.content).toEqual([
+          { type: "text", text: expect.stringContaining("<provider>/<model>") },
+        ]);
+        expect(JSON.stringify(result.content)).not.toContain("gpt-5.4");
+      }
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   it("requires a concise title no longer than 60 characters", async () => {
     const { agentManager, agentStorage } = createTestDeps();
     const server = await createAgentMcpServer({
@@ -1459,7 +1517,7 @@ describe("create_agent MCP tool", () => {
     expect(spies.agentManager.createAgent).toHaveBeenCalledWith(
       expect.objectContaining({ cwd: existingCwd }),
       undefined,
-      { workspaceId: "workspace-created", background: false },
+      expect.objectContaining({ workspaceId: "workspace-created", background: false }),
     );
   });
 
@@ -1548,7 +1606,7 @@ describe("create_agent MCP tool", () => {
         cwd: existingCwd,
       }),
       undefined,
-      { workspaceId: "wks_existing", background: false },
+      expect.objectContaining({ workspaceId: "wks_existing", background: false }),
     );
   });
 
@@ -1591,7 +1649,7 @@ describe("create_agent MCP tool", () => {
         providerOptions: { fast_mode: true },
       }),
       undefined,
-      { workspaceId: "workspace-created", background: false },
+      expect.objectContaining({ workspaceId: "workspace-created", background: false }),
     );
   });
 
@@ -1779,7 +1837,7 @@ describe("create_agent MCP tool", () => {
         title: "Fix auth bug",
       }),
       undefined,
-      { workspaceId: "workspace-created", background: false },
+      expect.objectContaining({ workspaceId: "workspace-created", background: false }),
     );
   });
 
@@ -1813,7 +1871,7 @@ describe("create_agent MCP tool", () => {
         title: "Fix auth",
       }),
       undefined,
-      { workspaceId: "workspace-created", background: false },
+      expect.objectContaining({ workspaceId: "workspace-created", background: false }),
     );
   });
 
@@ -1853,11 +1911,11 @@ describe("create_agent MCP tool", () => {
         thinkingOptionId: "think-hard",
       }),
       undefined,
-      {
+      expect.objectContaining({
         labels: { source: "mcp" },
         workspaceId: "workspace-created",
         background: false,
-      },
+      }),
     );
   });
 
@@ -1964,7 +2022,10 @@ describe("create_agent MCP tool", () => {
           title: "Directory agent",
         }),
         undefined,
-        { workspaceId: "workspace-directory-auto-title", background: false },
+        expect.objectContaining({
+          workspaceId: "workspace-directory-auto-title",
+          background: false,
+        }),
       );
       expect(workspaceRecords.get("workspace-directory-auto-title")).toMatchObject({
         title: "Directory Workspace Title",
@@ -2266,6 +2327,9 @@ describe("create_agent MCP tool", () => {
       expect(archiveWorkspaceRecord).toHaveBeenCalledWith(
         "ws-archive-tool-worktree",
         expect.any(String),
+        expect.objectContaining({
+          caller: expect.objectContaining({ account: expect.objectContaining({ id: "system" }) }),
+        }),
       );
       expect(markWorkspaceArchiving).toHaveBeenCalledWith(
         ["ws-archive-tool-worktree"],
@@ -2974,7 +3038,12 @@ describe("create_agent MCP tool", () => {
       background: true,
     });
     expect(created.structuredContent.workspaceId).toBe("ws-background");
-    expect(createCalls).toEqual([{ cwd: process.cwd(), context: { background: true } }]);
+    expect(createCalls).toEqual([
+      {
+        cwd: process.cwd(),
+        context: expect.objectContaining({ background: true }),
+      },
+    ]);
 
     const listed = await registeredTool(server, "list_workspaces").handler({});
     expect(listed.structuredContent.workspaces).toEqual([]);
@@ -3445,13 +3514,13 @@ describe("create_agent MCP tool", () => {
         cwd: existingCwd,
       }),
       undefined,
-      {
+      expect.objectContaining({
         labels: {
           source: "handoff",
         },
         workspaceId: "wks_parent",
         background: false,
-      },
+      }),
     );
   });
 
@@ -3506,13 +3575,13 @@ describe("create_agent MCP tool", () => {
         providerOptions: { fast_mode: true },
       }),
       undefined,
-      {
+      expect.objectContaining({
         labels: {
           [PARENT_AGENT_ID_LABEL]: "parent-agent",
         },
         workspaceId: "wks_parent",
         background: false,
-      },
+      }),
     );
   });
 
@@ -3644,10 +3713,12 @@ describe("create_agent MCP tool", () => {
     });
     expect(configArg.mcpServers).toBeUndefined();
     expect(agentIdArg).toBeUndefined();
-    expect(optionsArg).toEqual({
-      workspaceId: "workspace-created",
-      background: false,
-    });
+    expect(optionsArg).toEqual(
+      expect.objectContaining({
+        workspaceId: "workspace-created",
+        background: false,
+      }),
+    );
   });
 
   it("rejects an explicit mode that is not valid for the target provider", async () => {
@@ -3722,7 +3793,7 @@ describe("create_agent MCP tool", () => {
     expect(spies.agentManager.createAgent).toHaveBeenCalledWith(
       expect.objectContaining({ modeId: "dynamic" }),
       undefined,
-      { workspaceId: "workspace-created", background: false },
+      expect.objectContaining({ workspaceId: "workspace-created", background: false }),
     );
   });
 
@@ -3760,7 +3831,7 @@ describe("create_agent MCP tool", () => {
     expect(spies.agentManager.createAgent).toHaveBeenCalledWith(
       expect.objectContaining({ modeId: "build", providerOptions: { auto_accept: true } }),
       undefined,
-      { workspaceId: "workspace-created", background: false },
+      expect.objectContaining({ workspaceId: "workspace-created", background: false }),
     );
   });
 
@@ -6265,10 +6336,13 @@ describe("update_agent MCP tool", () => {
 
     const response = await tool.handler(input);
 
-    expect(spies.agentManager.setAgentMode).toHaveBeenCalledWith("agent-1", "full-access");
-    expect(spies.agentManager.setAgentModel).toHaveBeenCalledWith("agent-1", "gpt-5.4");
-    expect(spies.agentManager.setAgentThinkingOption).toHaveBeenCalledWith("agent-1", "high");
-    expect(spies.agentManager.setAgentOptions).toHaveBeenCalledWith("agent-1", { fast_mode: true });
+    expect(spies.agentManager.applyAgentConfig).toHaveBeenCalledTimes(1);
+    expect(spies.agentManager.applyAgentConfig).toHaveBeenCalledWith("agent-1", {
+      modelId: "gpt-5.4",
+      modeId: "full-access",
+      thinkingOptionId: "high",
+      options: { fast_mode: true },
+    });
     expect(spies.agentManager.updateAgentMetadata).toHaveBeenCalledWith("agent-1", {
       title: "Updated agent",
       labels: { role: "worker" },
@@ -6290,45 +6364,13 @@ describe("update_agent MCP tool", () => {
 
     expect(response.structuredContent).toEqual({ success: true });
     expect(spies.agentManager.updateAgentMetadata).not.toHaveBeenCalled();
-    expect(spies.agentManager.setAgentMode).not.toHaveBeenCalled();
-    expect(spies.agentManager.setAgentModel).not.toHaveBeenCalled();
-    expect(spies.agentManager.setAgentThinkingOption).not.toHaveBeenCalled();
-    expect(spies.agentManager.setAgentOptions).not.toHaveBeenCalled();
-  });
-
-  it("rejects settings during a provider switch before resuming or applying them", async () => {
-    const { agentManager, agentStorage, spies } = createTestDeps();
-    spies.agentManager.assertSettingsMutationAllowedDuringSwitch.mockImplementation(() => {
-      throw new Error("Cannot update settings while agent agent-1 is switching providers");
-    });
-    const server = await createAgentMcpServer({
-      agentManager,
-      agentStorage,
-      providerSnapshotManager: createOpenCodeManager().manager,
-      logger,
-    });
-
-    await expect(
-      registeredTool(server, "update_agent").handler({
-        agentId: "agent-1",
-        settings: { modeId: "full-access" },
-      }),
-    ).rejects.toThrow("switching providers");
-    await expect(
-      registeredTool(server, "set_agent_mode").handler({
-        agentId: "agent-1",
-        modeId: "full-access",
-      }),
-    ).rejects.toThrow("switching providers");
-
-    expect(spies.agentManager.resumeAgentFromPersistence).not.toHaveBeenCalled();
-    expect(spies.agentManager.setAgentMode).not.toHaveBeenCalled();
+    expect(spies.agentManager.applyAgentConfig).not.toHaveBeenCalled();
   });
 
   it("does not update metadata when runtime settings fail", async () => {
     const { agentManager, agentStorage, spies } = createTestDeps();
     spies.agentManager.getAgent.mockReturnValue(createManagedAgent({ id: "agent-1" }));
-    spies.agentManager.setAgentOptions.mockRejectedValue(new Error("unsupported feature"));
+    spies.agentManager.applyAgentConfig.mockRejectedValue(new Error("unsupported feature"));
     const server = await createAgentMcpServer({
       agentManager,
       agentStorage,
@@ -6433,7 +6475,6 @@ describe("update_workspace MCP tool", () => {
       kind: "local_checkout",
       title: null,
       background: false,
-      parentWorkspaceId: null,
       metadata: {
         existing: "keep",
         issues: [
@@ -7865,7 +7906,7 @@ describe("agent snapshot MCP serialization", () => {
     const record = createStoredRecord({ id: "stored-agent" });
     spies.agentManager.getAgent.mockReturnValue(null);
     spies.agentStorage.get.mockResolvedValue(record);
-    spies.agentManager.storedCapabilitiesFor.mockReturnValue({
+    spies.agentManager.resolveCapabilitiesFor.mockReturnValue({
       supportsStreaming: false,
       supportsSessionPersistence: true,
       supportsDynamicModes: false,
@@ -7890,7 +7931,7 @@ describe("agent snapshot MCP serialization", () => {
     expect(response.structuredContent).toMatchObject({
       snapshot: { id: "stored-agent", capabilities: { supportsRewindConversation: true } },
     });
-    expect(spies.agentManager.storedCapabilitiesFor).toHaveBeenCalledWith(record);
+    expect(spies.agentManager.resolveCapabilitiesFor).toHaveBeenCalledWith(record.provider, {});
   });
 
   it("returns full-detail snapshots from get_agent_status", async () => {
@@ -8476,7 +8517,7 @@ describe("agent snapshot MCP serialization", () => {
     let resumed = false;
     spies.agentManager.getAgent.mockImplementation(() => (resumed ? snapshot : null));
     spies.agentStorage.get.mockResolvedValue(record);
-    spies.agentManager.resumeAgentFromPersistence.mockImplementation(async () => {
+    spies.agentManager.loadAgentFromRecord.mockImplementation(async () => {
       resumed = true;
       return snapshot;
     });
@@ -8504,7 +8545,7 @@ describe("agent snapshot MCP serialization", () => {
         currentModeId: "default",
       }),
     );
-    expect(spies.agentManager.resumeAgentFromPersistence).toHaveBeenCalled();
+    expect(spies.agentManager.loadAgentFromRecord).toHaveBeenCalled();
   });
 
   it("reads get_agent_activity from stored history without resuming the provider", async () => {
@@ -8533,7 +8574,7 @@ describe("agent snapshot MCP serialization", () => {
         currentModeId: "plan",
       }),
     );
-    expect(spies.agentManager.resumeAgentFromPersistence).not.toHaveBeenCalled();
+    expect(spies.agentManager.loadAgentFromRecord).not.toHaveBeenCalled();
   });
 
   it("get_agent_activity limit counts projected messages, not raw deltas", async () => {

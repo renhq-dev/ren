@@ -19,8 +19,10 @@ import { runUp, serve, watchForUpgrade } from "./up.ts";
 import { runUpdate } from "./update.ts";
 
 export const FORWARDED_DAEMON_COMMANDS: ReadonlySet<string> = new Set([
+  "access",
   "agent",
   "archive",
+  "auth",
   "delete",
   "host",
   "inspect",
@@ -46,6 +48,7 @@ export const USAGE = `usage: ren <command>
   daemon <command> [args]    run low-level ren server commands against this host's state
   ls|run|logs|stop|delete|send|inspect|wait|archive|agent
                              manage agents on this host's ren server
+  access|auth                manage daemon access and plugin sign-in
   host|plugin|project|provider|workspace
                              manage hosts, plugins, projects, providers, and workspaces
   --version                  print ren server versions`;

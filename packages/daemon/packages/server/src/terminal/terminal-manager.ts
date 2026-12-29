@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import { resolve, sep } from "node:path";
 import { assertAbsolutePath, isSameOrDescendantPath } from "../server/path-utils.js";
 import type { TerminalDefaultColors } from "@ren/protocol/messages";
+import type { DaemonCaller } from "../server/authorization/index.js";
 
 export interface TerminalListItem {
   id: string;
@@ -37,6 +38,7 @@ export type TerminalsChangedListener = (input: TerminalsChangedEvent) => void;
 export interface TerminalOrigin {
   source: "client" | "agent" | "worktree";
   input?: string;
+  caller?: DaemonCaller;
 }
 
 export interface TerminalManager {

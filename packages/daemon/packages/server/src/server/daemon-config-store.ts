@@ -5,7 +5,7 @@ import {
   loadPersistedConfigAsync,
   type PersistedConfig,
 } from "./persisted-config.js";
-import { ProviderOverrideSchema } from "./agent/provider-launch-config.js";
+import { ProviderOverrideSchema, ProviderOverridesSchema } from "./agent/provider-launch-config.js";
 import type { AgentProfile } from "@ren/protocol/agent-profile";
 import {
   MutableDaemonConfigSchema,
@@ -480,9 +480,12 @@ export class DaemonConfigStore {
   ): Promise<MutableDaemonConfig> {
     const { removeProviders = [], ...submittedPatch } = parsedPatch;
     const patch = normalizeProfiles(submittedPatch);
-    const { features: speechPatch, ...configPatch } = patch;
+    const { features: speechPatch, providers: providersPatch, ...configPatch } = patch;
     const removedProviders = Array.from(new Set(removeProviders));
     const merged = deepMerge(this.current, configPatch);
+    if (providersPatch !== undefined) {
+      merged.providers = mergePatchedProviderOverrides(this.current.providers, providersPatch);
+    }
     merged.providers = withNormalizedProvidersShownModels(merged.providers);
     if (speechPatch !== undefined) Object.assign(merged, this.readPatchedSpeech(speechPatch));
     if (parsedPatch.skills?.selection !== undefined) {
@@ -975,3 +978,22 @@ function mergeMetadataGenerationPatch(
   return Object.keys(next).length > 0 ? next : undefined;
 }
 
+function mergePatchedProviderOverrides(
+  currentProviders: MutableDaemonConfig["providers"] | undefined,
+  providersPatch: NonNullable<SupportedMutableConfigPatch["providers"]>,
+): Record<string, ProviderOverride> {
+  const mergedProviders =
+    applyMutableProviderConfigToOverrides(currentProviders, providersPatch) ?? {};
+  // The wire patch is partial, so completeness rules apply to the merged entries. They are the
+  // same rules config.json is loaded with.
+  const patchedProviders: Record<string, ProviderOverride> = {};
+  for (const providerId of Object.keys(providersPatch)) {
+    const merged = mergedProviders[providerId];
+    if (merged) patchedProviders[providerId] = merged;
+  }
+  const validation = ProviderOverridesSchema.safeParse(patchedProviders);
+  if (!validation.success) {
+    throw new Error(validation.error.issues[0]?.message ?? "Invalid provider configuration.");
+  }
+  return mergedProviders;
+}

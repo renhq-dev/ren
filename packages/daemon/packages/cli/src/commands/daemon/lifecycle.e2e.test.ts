@@ -343,7 +343,6 @@ describe.concurrent("daemon lifecycle", () => {
         command: process.execPath,
         args: [
           path.join(repo, "packages/server/dist/scripts/supervisor-entrypoint.js"),
-          "--no-relay",
         ],
         env: { ...f.env, REN_DAEMON_LISTEN: `127.0.0.1:${launchPort}` },
         mode: "deployment",

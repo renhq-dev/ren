@@ -44,7 +44,7 @@ export default function contribute(server: PluginServerContext) {
 
     expect(await client.invokePluginRpc("load-context", "loaded", {})).toEqual({
       projectIds: [opened.workspace?.projectId],
-      sameApi: true,
+      sameApi: false,
     });
   } finally {
     await client.close();

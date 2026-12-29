@@ -15,6 +15,9 @@ import { createTestAgentClients } from "./fake-agent-client.js";
 import type { AgentProfile } from "@ren/protocol/messages";
 
 interface TestRenDaemonOptions {
+  authenticationOptions?: NonNullable<
+    Parameters<typeof createRenDaemon>[2]
+  >["authenticationOptions"];
   daemonVersion?: string;
   corsAllowedOrigins?: string[];
   hostnames?: RenDaemonConfig["hostnames"];
@@ -95,6 +98,7 @@ export async function createTestRenDaemon(
       await prepareTestDaemonConfig(options);
     const logger = options.logger ?? pino({ level: "silent" });
     const daemon = await createRenDaemon(config, logger, {
+      authenticationOptions: options.authenticationOptions,
       builtinPlugins: options.builtinPlugins ?? new BuiltinPluginLoader(undefined, []),
       renFeatures: options.renFeatures ?? false,
       lazyTerminalWorker: options.lazyTerminalWorker ?? true,

@@ -1,4 +1,11 @@
+import { createTempDir, removeTempDir } from "../test-utils/temp-dir.js";
+import path from "node:path";
+import pino from "pino";
 import { describe, expect, test } from "vitest";
+import { AccessService, accessSchema } from "./access/index.js";
+import { DaemonPasswordStore } from "./auth/daemon-password-store.js";
+import { OWNER_PERMISSIONS } from "./authorization/index.js";
+import { openDaemonDatabase } from "./database/index.js";
 import {
   createRequireBearerMiddleware,
   extractHttpBearerToken,

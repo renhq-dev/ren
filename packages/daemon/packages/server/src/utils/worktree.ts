@@ -67,6 +67,7 @@ import {
 import { terminateWithTreeKill } from "./tree-kill.js";
 import { validateWorktreePath } from "./worktree-path.js";
 import type { PluginWorktreeManagerRuntime } from "../server/plugins/runtime.js";
+import type { DaemonCaller } from "../server/authorization/index.js";
 
 export { slugify, validateBranchSlug } from "@ren/protocol/branch-slug";
 
@@ -1403,6 +1404,7 @@ export type DeleteRenWorktreeOptions = {
   force?: boolean;
   untrusted?: boolean;
   signal?: AbortSignal;
+  caller?: DaemonCaller;
 } & DeleteRenWorktreeTeardownOptions;
 
 // Project scoping for delete: a proof for some other repo's worktree must
@@ -1481,6 +1483,7 @@ async function deleteRenWorktreeAtRepositoryRoot({
   force = true,
   untrusted = false,
   signal,
+  caller,
   projectConfigStore,
 }: DeleteRenWorktreeOptions): Promise<void> {
   if (!worktreePath && !worktreeSlug) {
@@ -1536,6 +1539,7 @@ async function deleteRenWorktreeAtRepositoryRoot({
       force,
       untrusted,
       signal,
+      caller,
     });
     if (removedByPlugin) {
       await pruneWorktreesBestEffort(cwd);
@@ -1667,6 +1671,7 @@ async function prepareAndTryPluginWorktreeRemove(options: {
   force: boolean;
   untrusted: boolean;
   signal?: AbortSignal;
+  caller?: DaemonCaller;
 }): Promise<boolean> {
   const {
     cwd,
@@ -1678,6 +1683,7 @@ async function prepareAndTryPluginWorktreeRemove(options: {
     force,
     untrusted,
     signal,
+    caller,
   } = options;
   if (teardown) {
     for (const teardownCwd of teardown.targets) {
@@ -1719,7 +1725,7 @@ async function prepareAndTryPluginWorktreeRemove(options: {
       force,
       untrusted,
     },
-    { preferredPluginId: effectiveManagerPluginId, signal },
+    { preferredPluginId: effectiveManagerPluginId, signal, caller },
   );
   if (removedByPlugin === null) {
     return false;

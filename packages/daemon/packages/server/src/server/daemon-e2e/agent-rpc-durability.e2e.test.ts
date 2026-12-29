@@ -1,6 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { rm } from "node:fs/promises";
-import os from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -8,6 +6,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { createRenApi } from "@ren/client";
 import { WebSocket } from "ws";
 
+import { createTempDirSync } from "../../test-utils/temp-dir.js";
 import { createTestAgentClients } from "../test-utils/fake-agent-client.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { ownerRequest } from "../test-utils/owner-request.js";
@@ -28,7 +27,7 @@ interface StaleAgentFixture {
   healthyAgentId: string;
   orphanAgentId: string;
   renHomeRoot: string;
-  cleanupPaths: string[];
+  workDir: string;
 }
 
 test("agent fetch RPCs tolerate an agent whose workspace project record is gone", async () => {
@@ -37,7 +36,11 @@ test("agent fetch RPCs tolerate an agent whose workspace project record is gone"
   let client: DaemonClient | null = null;
 
   try {
-    daemon = await createTestRenDaemon({ renHomeRoot: fixture.renHomeRoot, cleanup: false });
+    daemon = await createTestRenDaemon({
+      renHomeRoot: fixture.renHomeRoot,
+      workDir: fixture.workDir,
+      cleanup: false,
+    });
     client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
     await client.connect();
 
@@ -89,7 +92,6 @@ test("agent fetch RPCs tolerate an agent whose workspace project record is gone"
   } finally {
     await client?.close().catch(() => undefined);
     await daemon?.close().catch(() => undefined);
-    await removeTempPaths(fixture.cleanupPaths);
   }
 });
 
@@ -115,7 +117,11 @@ test("history search filters before pagination and keeps newest matches first", 
         lastActivityAt: updatedAt,
       });
     }
-    daemon = await createTestRenDaemon({ renHomeRoot: fixture.renHomeRoot, cleanup: false });
+    daemon = await createTestRenDaemon({
+      renHomeRoot: fixture.renHomeRoot,
+      workDir: fixture.workDir,
+      cleanup: false,
+    });
     client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
     await client.connect();
     const first = await client.fetchAgentHistory({ search: "bill", page: { limit: 1 } });
@@ -132,7 +138,6 @@ test("history search filters before pagination and keeps newest matches first", 
   } finally {
     await client?.close().catch(() => undefined);
     await daemon?.close().catch(() => undefined);
-    await removeTempPaths(fixture.cleanupPaths);
   }
 });
 
@@ -143,7 +148,11 @@ test("daemon WebSocket handles fetch_workspace_request and two-page filtered dis
   let rawPeer: RawSessionPeer | null = null;
 
   try {
-    daemon = await createTestRenDaemon({ renHomeRoot: fixture.renHomeRoot, cleanup: false });
+    daemon = await createTestRenDaemon({
+      renHomeRoot: fixture.renHomeRoot,
+      workDir: fixture.workDir,
+      cleanup: false,
+    });
     client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
     await client.connect();
     rawPeer = await connectRawSessionPeer(daemon.port);
@@ -218,7 +227,6 @@ test("daemon WebSocket handles fetch_workspace_request and two-page filtered dis
     rawPeer?.close();
     await client?.close().catch(() => undefined);
     await daemon?.close().catch(() => undefined);
-    await removeTempPaths(fixture.cleanupPaths);
   }
 });
 
@@ -227,8 +235,9 @@ test(
   { timeout: 30_000 },
   async () => {
     const localFixture = seedDiscoveryFixture();
-    const remoteRepoRoot = mkdtempSync(path.join(os.tmpdir(), "ren-remote-scale-"));
-    const remoteHomeRoot = mkdtempSync(path.join(os.tmpdir(), "ren-remote-home-"));
+    const remoteRepoRoot = createTempDirSync("ren-remote-scale-");
+    const remoteHomeRoot = createTempDirSync("ren-remote-home-");
+    const remoteWorkDir = createTempDirSync("ren-remote-work-");
     const remoteRenHome = path.join(remoteHomeRoot, ".ren-daemon");
     const remoteProjectsDir = path.join(remoteRenHome, "projects");
     const remoteAgentsDir = path.join(remoteRenHome, "agents");
@@ -319,11 +328,13 @@ test(
     try {
       localDaemon = await createTestRenDaemon({
         renHomeRoot: localFixture.renHomeRoot,
+        workDir: localFixture.workDir,
         agentClients: createTestAgentClients(),
         cleanup: false,
       });
       remoteDaemon = await createTestRenDaemon({
         renHomeRoot: remoteHomeRoot,
+        workDir: remoteWorkDir,
         agentClients: createTestAgentClients(),
         cleanup: false,
       });
@@ -470,15 +481,15 @@ test(
       await client?.close().catch(() => undefined);
       await localDaemon?.close().catch(() => undefined);
       await remoteDaemon?.close().catch(() => undefined);
-      await removeTempPaths([...localFixture.cleanupPaths, remoteRepoRoot, remoteHomeRoot]);
     }
   },
 );
 
 function seedStaleAgentFixture(): StaleAgentFixture {
-  const healthyCwd = mkdtempSync(path.join(os.tmpdir(), "ren-healthy-agent-"));
-  const orphanCwd = mkdtempSync(path.join(os.tmpdir(), "ren-orphan-agent-"));
-  const renHomeRoot = mkdtempSync(path.join(os.tmpdir(), "ren-orphan-agent-home-"));
+  const healthyCwd = createTempDirSync("ren-healthy-agent-");
+  const orphanCwd = createTempDirSync("ren-orphan-agent-");
+  const renHomeRoot = createTempDirSync("ren-orphan-agent-home-");
+  const workDir = createTempDirSync("ren-orphan-agent-work-");
   const renHome = path.join(renHomeRoot, ".ren-daemon");
   const projectsDir = path.join(renHome, "projects");
   const agentsDir = path.join(renHome, "agents");
@@ -572,20 +583,12 @@ function seedStaleAgentFixture(): StaleAgentFixture {
     healthyAgentId,
     orphanAgentId,
     renHomeRoot,
-    cleanupPaths: [healthyCwd, orphanCwd, renHomeRoot],
+    workDir,
   };
 }
 
 function writeJson(filePath: string, value: unknown): void {
   writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
-}
-
-async function removeTempPaths(paths: readonly string[]): Promise<void> {
-  await Promise.all(
-    paths.map((target) =>
-      rm(target, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
-    ),
-  );
 }
 
 interface AgentDirectoryEntrySummaryInput {
@@ -691,18 +694,19 @@ function seedDiscoveryFixture(): {
   repoRoot: string;
   wsAlphaDir: string;
   renHomeRoot: string;
-  cleanupPaths: string[];
+  workDir: string;
 } {
-  const repoRoot = mkdtempSync(path.join(os.tmpdir(), "ren-ws-discovery-"));
+  const repoRoot = createTempDirSync("ren-ws-discovery-");
   const wsWordDir = path.join(repoRoot, "w1");
   const wsInsideDir = path.join(repoRoot, "w2");
   const wsAlphaDir = path.join(repoRoot, "alpha");
-  const wsOtherDir = mkdtempSync(path.join(os.tmpdir(), "ren-ws-other-"));
+  const wsOtherDir = createTempDirSync("ren-ws-other-");
   mkdirSync(wsWordDir, { recursive: true });
   mkdirSync(wsInsideDir, { recursive: true });
   mkdirSync(wsAlphaDir, { recursive: true });
 
-  const renHomeRoot = mkdtempSync(path.join(os.tmpdir(), "ren-ws-discovery-home-"));
+  const renHomeRoot = createTempDirSync("ren-ws-discovery-home-");
+  const workDir = createTempDirSync("ren-ws-discovery-work-");
   const renHome = path.join(renHomeRoot, ".ren-daemon");
   const projectsDir = path.join(renHome, "projects");
   const agentsDir = path.join(renHome, "agents");
@@ -828,6 +832,6 @@ function seedDiscoveryFixture(): {
     repoRoot,
     wsAlphaDir,
     renHomeRoot,
-    cleanupPaths: [repoRoot, wsOtherDir, renHomeRoot],
+    workDir,
   };
 }

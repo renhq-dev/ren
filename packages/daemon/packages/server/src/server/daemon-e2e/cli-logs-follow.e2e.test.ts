@@ -1,11 +1,12 @@
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { once } from "node:events";
-import { mkdir, mkdtemp } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
+import { createTempDir } from "../../test-utils/temp-dir.js";
 import { createTestRenDaemon, type TestRenDaemon } from "../test-utils/ren-daemon.js";
 import { DaemonClient, waitForAgentState } from "../test-utils/daemon-client.js";
 
@@ -236,8 +237,7 @@ test.each([
 ])(
   "logs --follow $label keeps history, live items and notices on their channels",
   async ({ flags }) => {
-    await mkdir(".artifacts", { recursive: true });
-    const renHomeRoot = await mkdtemp(resolve(".artifacts/logs-follow-json-"));
+    const renHomeRoot = await createTempDir("logs-follow-json-");
     const workDir = join(renHomeRoot, "static");
     await mkdir(workDir);
     const daemon = await createTestRenDaemon({ renHomeRoot, workDir });
@@ -322,8 +322,7 @@ test.each([
 ])(
   "logs --follow $label exits when stdout closes before saved history is written",
   async ({ command, flags }) => {
-    await mkdir(".artifacts", { recursive: true });
-    const renHomeRoot = await mkdtemp(resolve(".artifacts/logs-follow-closed-"));
+    const renHomeRoot = await createTempDir("logs-follow-closed-");
     const workDir = join(renHomeRoot, "static");
     await mkdir(workDir);
     const daemon = await createTestRenDaemon({ renHomeRoot, workDir });
@@ -378,8 +377,7 @@ test.each([
 test.skipIf(process.platform === "win32")(
   "logs --follow stops on SIGINT while subscription startup is waiting",
   async () => {
-    await mkdir(".artifacts", { recursive: true });
-    const renHomeRoot = await mkdtemp(resolve(".artifacts/logs-follow-startup-"));
+    const renHomeRoot = await createTempDir("logs-follow-startup-");
     const workDir = join(renHomeRoot, "static");
     await mkdir(workDir);
     const daemon = await createTestRenDaemon({ renHomeRoot, workDir });

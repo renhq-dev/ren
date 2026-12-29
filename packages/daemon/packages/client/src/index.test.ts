@@ -261,7 +261,9 @@ test("createRenApi borrows daemon capabilities without exposing connection owner
   const ren = createRenApi(daemonClient);
 
   expect(Object.keys(ren).sort()).toEqual([
+    "access",
     "agents",
+    "authentication",
     "config",
     "dispose",
     "hosts",

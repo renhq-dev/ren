@@ -3,11 +3,7 @@ import { countedBackgroundWork } from "@ren/protocol/agent-state-bucket";
 import type { Logger } from "pino";
 import type { AgentManager } from "../../agent-manager.js";
 import type { AgentStorage } from "../../agent-storage.js";
-import {
-  buildStoredAgentPayload,
-  resolveAgentTitle,
-  toAgentPayload,
-} from "../../agent-projections.js";
+import { type AgentProjector, resolveAgentTitle, toAgentPayload } from "../../agent-projections.js";
 import type { AgentStreamEvent } from "../../agent-sdk-types.js";
 import type { AgentBackgroundWorkItem } from "../../background-work/index.js";
 import { createHostObservationResolver, type ToolHosts } from "../../host-operations/index.js";
@@ -40,6 +36,7 @@ function isTerminalTurnStreamEvent(
 export function createSubscriptionObservation(input: {
   agentManager: AgentManager;
   agentStorage: AgentStorage;
+  agentProjector: AgentProjector;
   messages(): SubscriptionMessages;
   hosts(): ToolHosts;
   serverId: string;
@@ -47,7 +44,7 @@ export function createSubscriptionObservation(input: {
   /** Whether a plugin may answer permissions, so subscribers are told only after a grace period. */
   holdPermissionNotices?: () => boolean;
 }): SubscriptionObservation {
-  const { agentManager, agentStorage } = input;
+  const { agentManager, agentStorage, agentProjector } = input;
   const resolver = createHostObservationResolver({
     serverId: input.serverId,
     hosts: input.hosts,
@@ -59,11 +56,7 @@ export function createSubscriptionObservation(input: {
           const stored = await agentStorage.get(agentId);
           return {
             status: stored?.lastStatus === "error" ? "error" : "idle",
-            final: stored
-              ? buildStoredAgentPayload(stored, [stored.provider], (provider, own) =>
-                  agentManager.effectiveOptionsFor(provider, own),
-                )
-              : null,
+            final: stored ? agentProjector.projectStored(stored) : null,
             lastMessage: await agentManager.getLastAssistantMessage(agentId),
             error: stored?.lastError ?? null,
           };
@@ -97,14 +90,7 @@ export function createSubscriptionObservation(input: {
             .then(async () => {
               const record = await agentStorage.get(agentId);
               if (!record) return;
-              const snapshot = buildStoredAgentPayload(
-                record,
-                [record.provider],
-                (provider, own) => agentManager.effectiveOptionsFor(provider, own),
-                agentManager.getAgentBackgroundWorkSummary(agentId),
-                agentManager.getAgentWaitingOn(agentId),
-                agentManager.getAgentLocalWaitingOn(agentId),
-              );
+              const snapshot = agentProjector.projectStored(record);
               handler(
                 snapshot,
                 { type: "background_work", provider: record.provider, items },
@@ -214,13 +200,7 @@ export function createSubscriptionObservation(input: {
     const waitingOn = agentManager.getAgentWaitingOn(agentId);
     const snapshot: AgentSnapshotPayload = live
       ? { ...toAgentPayload(live, { title: stored?.title }), waitingOn }
-      : buildStoredAgentPayload(
-          stored!,
-          [stored!.provider],
-          (provider, own) => agentManager.effectiveOptionsFor(provider, own),
-          agentManager.getAgentBackgroundWorkSummary(agentId),
-          waitingOn,
-        );
+      : agentProjector.projectStored(stored!, { waitingOn });
     const lastMessage = await agentManager.getLastAssistantMessage(agentId);
     if (live && live.pendingPermissions.size > 0) {
       return { kind: "permission", snapshot, lastMessage };

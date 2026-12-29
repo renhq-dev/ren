@@ -19,6 +19,7 @@ import { join } from "path";
 import { fileURLToPath } from "url";
 import { ChildProcess, spawn } from "child_process";
 import { readDaemonInstance } from "@ren/server/daemon-control";
+import { envWithoutRen, TEST_DAEMON_ENV_DEFAULTS } from "./daemon-env.ts";
 
 export interface TestDaemonContext {
   /** Available local port for test daemon (never 6767) */
@@ -37,9 +38,6 @@ export interface TestDaemonContext {
   stop: () => Promise<void>;
 }
 
-const TEST_DAEMON_ENV_DEFAULTS: Record<string, string> = {
-  REN_DAEMON_DICTATION_ENABLED: process.env.REN_DAEMON_DICTATION_ENABLED ?? "0",
-};
 const TEST_DAEMON_HOST = "127.0.0.1";
 const TSX_ENTRY = fileURLToPath(import.meta.resolve("tsx/cli"));
 
@@ -170,6 +168,7 @@ async function probeDaemonReady(
   port: number,
   renHome: string,
   env?: NodeJS.ProcessEnv,
+  viaHome = false,
 ): Promise<boolean> {
   try {
     const { exitCode } = await runRenCli(
@@ -182,7 +181,9 @@ async function probeDaemonReady(
         isReady: false,
         stop: async () => {},
       },
-      ["agent", "ls", "--host", `${TEST_DAEMON_HOST}:${port}`],
+      viaHome
+        ? ["agent", "ls", "--home", renHome]
+        : ["agent", "ls", "--host", `${TEST_DAEMON_HOST}:${port}`],
       { env },
     );
     return exitCode === 0;
@@ -195,6 +196,7 @@ async function waitForDaemonReady(
   renHome: string,
   timeout = 30000,
   env?: NodeJS.ProcessEnv,
+  viaHome = false,
 ): Promise<number> {
   const deadline = Date.now() + timeout;
 
@@ -202,7 +204,7 @@ async function waitForDaemonReady(
     const instance = await readDaemonInstance(renHome);
     if (instance?.listen) {
       const port = Number(new URL(`http://${instance.listen}`).port);
-      if (await probeDaemonReady(port, renHome, env)) return port;
+      if (await probeDaemonReady(port, renHome, env, viaHome)) return port;
     }
     if (Date.now() >= deadline) {
       throw new Error(`Daemon failed to publish a ready endpoint within ${timeout}ms`);
@@ -230,6 +232,8 @@ export async function startTestDaemon(options?: {
   workDir?: string;
   cwd?: string;
   timeout?: number;
+  /** Probe readiness over the owner socket, for daemons that reject unpaired remote clients. */
+  probeViaHome?: boolean;
   /** Environment to inherit before applying test defaults and explicit overrides. */
   baseEnv?: NodeJS.ProcessEnv;
   env?: NodeJS.ProcessEnv;
@@ -250,11 +254,7 @@ export async function startTestDaemon(options?: {
   const daemonProcess = spawn(process.execPath, [TSX_ENTRY, cliSrcPath, "daemon", "run"], {
     cwd: options?.cwd,
     env: {
-      ...Object.fromEntries(
-        Object.entries(options?.baseEnv ?? process.env).filter(
-          ([key]) => !key.startsWith("REN_DAEMON_"),
-        ),
-      ),
+      ...envWithoutRen(options?.baseEnv),
       ...TEST_DAEMON_ENV_DEFAULTS,
       REN_DAEMON_HOME: renHome,
       REN_DAEMON_LISTEN: `${TEST_DAEMON_HOST}:${requestedPort}`,
@@ -319,7 +319,7 @@ export async function startTestDaemon(options?: {
 
   // Wait for daemon to be ready
   try {
-    const port = await waitForDaemonReady(renHome, timeout, options?.env);
+    const port = await waitForDaemonReady(renHome, timeout, options?.env, options?.probeViaHome);
     return {
       port,
       wsUrl: `ws://${TEST_DAEMON_HOST}:${port}`,
@@ -370,9 +370,7 @@ export async function runRenCli(
   return new Promise((resolve, reject) => {
     const proc = spawn(process.execPath, [TSX_ENTRY, cliSrcPath, ...args], {
       env: {
-        ...Object.fromEntries(
-          Object.entries(process.env).filter(([key]) => !key.startsWith("REN_DAEMON_")),
-        ),
+        ...envWithoutRen(),
         ...TEST_DAEMON_ENV_DEFAULTS,
         REN_DAEMON_HOME: ctx.renHome,
         ...options?.env,

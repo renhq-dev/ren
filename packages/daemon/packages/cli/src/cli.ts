@@ -166,10 +166,22 @@ const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
     },
   },
   {
+    name: "access",
+    args: [],
+    description: "Manage access control, accounts, devices, and invitations",
+    load: async () => (await import("./commands/access/index.js")).createAccessCommand(),
+  },
+  {
     name: "provider",
     args: [],
     description: "Manage agent providers",
     load: async () => (await import("./commands/provider/index.js")).createProviderCommand(),
+  },
+  {
+    name: "auth",
+    args: [],
+    description: "Sign in to plugin authentication sources (separate from daemon pairing)",
+    load: async () => (await import("./commands/auth/index.js")).createAuthCommand(),
   },
   {
     name: "plugin",

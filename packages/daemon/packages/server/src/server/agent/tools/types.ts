@@ -28,11 +28,13 @@ export interface RenToolResult {
   isError?: boolean;
 }
 
+export type RenToolOutputSchema = z.ZodRawShape | z.ZodType<Record<string, unknown>>;
+
 export interface RenToolConfig {
   title?: string;
   description?: string;
   inputSchema?: z.ZodRawShape | z.ZodType;
-  outputSchema?: z.ZodRawShape;
+  outputSchema?: RenToolOutputSchema;
 }
 
 export interface RenToolDefinition extends RenToolConfig {

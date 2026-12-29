@@ -6,6 +6,11 @@ export { createSshTunnel, resolveSshFailureDetail } from "./ssh-tunnel.js";
 export { createHostTransportFactory, type HostTransportOptions } from "./transport.js";
 export type { HostTransportSpec } from "@ren/protocol/host-target";
 export type { DaemonTransport } from "../daemon-client-transport-types.js";
+export {
+  CLIENT_KEYPAIR_FILENAME,
+  createFileDeviceKeyStore,
+  type FileDeviceKeyStoreInput,
+} from "./device-key-store.js";
 
 import { createNodeDeflateRawCodec } from "@ren/protocol/node-frame-codec";
 import { parseHostTarget } from "@ren/protocol/host-target";
@@ -25,6 +30,9 @@ export function createHostClient(
     frameCodecs: clientConfig.frameCodecs ?? [createNodeDeflateRawCodec()],
     url: "ws://host-connector/ws",
     ...(target.password ? { password: target.password } : {}),
+    ...(target.kind === "socket" && target.invite && clientConfig.invite === undefined
+      ? { invite: target.invite }
+      : {}),
     transportFactory:
       transportFactory ??
       createHostTransportFactory(connection, budget, { webSocketAgent, sshEnv }),

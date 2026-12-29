@@ -13,6 +13,7 @@ import {
   type PersistedWorkspaceKind,
 } from "./workspace-registry-model.js";
 import type { UntrustedWorkspaceSource } from "./workspace-automation-gate.js";
+import type { DaemonCaller } from "./authorization/index.js";
 
 const UntrustedWorkspaceSourceSchema = z.object({
   kind: z.literal("change_request"),
@@ -109,6 +110,7 @@ export interface WorkspaceMutation {
   workspaceId: string;
   workspace: PersistedWorkspaceRecord | null;
   expectsInitialAgent?: boolean;
+  caller?: DaemonCaller;
 }
 
 export interface WorkspaceMutationContext {
@@ -119,6 +121,7 @@ export interface WorkspaceMutationContext {
 
 export interface WorkspaceArchiveContext {
   head?: string;
+  caller?: DaemonCaller;
 }
 
 export interface ProjectMutation {
@@ -784,7 +787,12 @@ export class FileBackedWorkspaceRegistry
     if (!workspace) return false;
     this.clearAllDeferredHolds(workspaceId);
     try {
-      await this.notifyMutation({ kind: "archive", workspaceId, workspace });
+      await this.notifyMutation({
+        kind: "archive",
+        workspaceId,
+        workspace,
+        ...(context?.caller ? { caller: context.caller } : {}),
+      });
     } finally {
       this.resolveDeferredWaitersIfSettled(workspaceId);
     }

@@ -1,4 +1,5 @@
 import type { Logger } from "pino";
+import type { DaemonCaller } from "../../authorization/index.js";
 import { ensureAgentLoaded } from "../../agent/agent-loading.js";
 import type { AgentManager, ManagedAgent } from "../../agent/agent-manager.js";
 import { unarchiveAgentState } from "../../agent/agent-prompt.js";
@@ -15,6 +16,7 @@ import type { WorkspaceProvisioningService } from "../../session/workspace-provi
 import type { PersistedWorkspaceRecord } from "../../workspace-registry.js";
 
 interface ResumeAgentHost {
+  caller?: DaemonCaller;
   agentManager: AgentManager;
   agentStorage: AgentStorage;
   logger: Logger;
@@ -46,6 +48,7 @@ export async function resumeAgent(
       ...(matched.workspaceId !== undefined ? { workspaceId: matched.workspaceId } : {}),
       ...(matched.internal !== undefined ? { internal: matched.internal } : {}),
       approveProjectResources: true,
+      ...(host.caller ? { caller: host.caller } : {}),
     },
     { purpose: "interactive" },
   );
@@ -105,13 +108,13 @@ async function reopenActiveAgent(
 }
 
 async function reopenAgentWithOverrides(
-  { agentManager }: ResumeAgentHost,
+  { agentManager, caller }: ResumeAgentHost,
   record: StoredAgentRecord,
   handle: AgentPersistenceHandle,
   overrides: Partial<AgentSessionConfig>,
 ): Promise<ManagedAgent> {
   if (agentManager.getAgent(record.id)) {
-    return agentManager.reloadAgentSession(record.id, overrides);
+    return agentManager.reloadAgentSession(record.id, overrides, caller ? { caller } : undefined);
   }
   return agentManager.resumeAgentFromPersistence(
     withStoredClaudePromptSnapshot(handle, record.persistence),
@@ -119,6 +122,7 @@ async function reopenAgentWithOverrides(
     record.id,
     {
       ...extractTimestamps(record),
+      ...(caller ? { caller } : {}),
       attention: extractAttention(record),
       approveProjectResources: true,
     },
@@ -140,7 +144,11 @@ async function resumeUnrecordedAgent(
       withStoredClaudePromptSnapshot(handle, null),
       overrides,
       undefined,
-      { workspaceId: workspace.workspaceId, approveProjectResources: true },
+      {
+        workspaceId: workspace.workspaceId,
+        approveProjectResources: true,
+        ...(host.caller ? { caller: host.caller } : {}),
+      },
       { purpose: "interactive" },
     ),
   );

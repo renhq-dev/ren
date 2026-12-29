@@ -102,14 +102,18 @@ async function createRenWorktreeWithPriority(
   });
   try {
     if (createdWorktree.created) {
-      await deps.lifecycle?.wait("worktree.create.after", {
-        worktree: {
-          path: createdWorktree.worktree.worktreePath,
-          branch: createdWorktree.worktree.branchName,
-          sourceCheckout: workspaceCwdPlan.sourceCheckout,
-          untrusted: Boolean(createdWorktree.untrustedSource),
+      await deps.lifecycle?.wait(
+        "worktree.create.after",
+        {
+          worktree: {
+            path: createdWorktree.worktree.worktreePath,
+            branch: createdWorktree.worktree.branchName,
+            sourceCheckout: workspaceCwdPlan.sourceCheckout,
+            untrusted: Boolean(createdWorktree.untrustedSource),
+          },
         },
-      });
+        input.caller,
+      );
     }
     await maybeMarkFirstAgentBranchAutoNameEligible({ createdWorktree, input });
     const workspaceCwd = mapWorkspaceRelativeCwdToWorktree({
@@ -142,6 +146,7 @@ async function createRenWorktreeWithPriority(
       background: input.background,
       callerWorkspaceId: input.callerWorkspaceId,
       untrustedSource: createdWorktree.untrustedSource,
+      caller: input.caller,
     });
 
     deps.github.invalidate({ cwd: createdWorktree.worktree.worktreePath });
@@ -168,6 +173,7 @@ async function createRenWorktreeWithPriority(
         worktreeManagerPluginId: createdWorktree.worktree.worktreeManagerPluginId ?? null,
         removeReason: "rollback",
         untrusted: Boolean(createdWorktree.untrustedSource),
+        caller: input.caller,
       },
       error,
     );

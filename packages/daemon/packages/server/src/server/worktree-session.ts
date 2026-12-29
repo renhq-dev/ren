@@ -1,4 +1,5 @@
 import { commandRunHook } from "./command-run-hook.js";
+import type { DaemonCaller } from "./authorization/index.js";
 import type { ProjectConfigStore } from "../utils/ren-config-file.js";
 import type { PluginLifecycle } from "./plugins/lifecycle/index.js";
 import type { Logger } from "pino";
@@ -143,6 +144,7 @@ export async function createRenWorktreeWorkflow(
           slug,
           worktreePath: createdWorktree.worktree.worktreePath,
           workspaceCwd: workspace.cwd,
+          caller: input.caller,
         },
         signal,
       );
@@ -244,6 +246,7 @@ export async function runWorktreeSetupInBackground(
     slug: string;
     worktreePath: string;
     workspaceCwd?: string;
+    caller?: DaemonCaller;
   },
   signal?: AbortSignal,
 ): Promise<void> {
@@ -314,6 +317,7 @@ export async function runWorktreeSetupInBackground(
               workspaceId,
               cwd: workspaceCwd,
               purpose: "setup",
+              caller: options.caller,
             }),
           });
           emitSetupProgress("completed", null);

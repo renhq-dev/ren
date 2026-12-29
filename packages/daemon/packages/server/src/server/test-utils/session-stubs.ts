@@ -22,6 +22,7 @@ import {
 } from "../agent/create-agent-mode.js";
 
 import type { ProviderSnapshotEntry } from "../agent/agent-sdk-types.js";
+import { createTestEnsureAgentInitialized } from "../agent/test-utils/agent-loading.js";
 import type { ProviderSnapshot } from "../agent/provider-snapshot-manager.js";
 import {
   GLOBAL_PROVIDER_SNAPSHOT_KEY,
@@ -50,12 +51,18 @@ export function asAgentManager(stub: {
     listProviderSubagentActivity: () => [],
     getRetiredInternalAgent: () => null,
     effectiveOptionsFor: (_provider: string, own?: Record<string, unknown>) => own ?? {},
+    resolveCapabilitiesFor: () => null,
+    ensureAgentInitialized: createTestEnsureAgentInitialized((agentId) =>
+      typeof stub.getAgent === "function" ? stub.getAgent(agentId) : null,
+    ),
     getAgentBackgroundWorkSummary: () => undefined,
     getAgentWaitingOn: () => 0,
     getAgentWaitingPeers: () => [],
     getAgentSubscribedTo: () => [],
     getAgentLocalWaitingOn: () => 0,
-    storedCapabilitiesFor: () => undefined,
+    reconcilePendingProviderSwitch: async () => undefined,
+    waitForAgentClose: async () => undefined,
+    queryLiveAgentCommands: async () => ({ kind: "unavailable" as const }),
     ...stub,
   });
 }
@@ -176,6 +183,7 @@ export interface ProviderSnapshotManagerSpies {
   getProvider: ReturnType<typeof vi.fn<ProviderSnapshotManager["getProvider"]>>;
   listModels: ReturnType<typeof vi.fn<ProviderSnapshotManager["listModels"]>>;
   listModes: ReturnType<typeof vi.fn<ProviderSnapshotManager["listModes"]>>;
+  peek: ReturnType<typeof vi.fn<ProviderSnapshotManager["peek"]>>;
   classifyMode: ReturnType<typeof vi.fn<ProviderSnapshotManager["classifyMode"]>>;
   resolveCreateConfig: ReturnType<typeof vi.fn<ProviderSnapshotManager["resolveCreateConfig"]>>;
   resolveDefaultModel: ReturnType<typeof vi.fn<ProviderSnapshotManager["resolveDefaultModel"]>>;
@@ -224,6 +232,7 @@ export function createProviderSnapshotManagerStub(): {
   });
   const listModels = vi.fn<ProviderSnapshotManager["listModels"]>(async () => []);
   const listModes = vi.fn<ProviderSnapshotManager["listModes"]>(async () => []);
+  const peek = vi.fn<ProviderSnapshotManager["peek"]>(() => ({ modes: [] }));
   const classifyMode = vi.fn<ProviderSnapshotManager["classifyMode"]>((input) => {
     const definition = AGENT_PROVIDER_DEFINITIONS.find(
       (candidate) => candidate.id === input.provider,
@@ -281,6 +290,7 @@ export function createProviderSnapshotManagerStub(): {
     getProvider,
     listModels,
     listModes,
+    peek,
     classifyMode,
     resolveCreateConfig,
     resolveDefaultModel,
@@ -307,6 +317,7 @@ export function createProviderSnapshotManagerStub(): {
     getProvider,
     listModels,
     listModes,
+    peek,
     classifyMode,
     resolveCreateConfig,
     resolveDefaultModel,
