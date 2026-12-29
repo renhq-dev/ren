@@ -1,6 +1,7 @@
 import { isManualCompactPrompt } from "./subagent-transcript.js";
 import { parseTurnError } from "./turn-error.js";
 import { isVersionAtLeast, parseSemverTriplet, readAgyVersion } from "./agy-cli.js";
+import { createAntigravityInstallation } from "./installation.js";
 import {
   runAcpProvider,
   type AcpModeMetadata,
@@ -183,15 +184,7 @@ export function createAntigravityProvider(): ProviderRegistration {
   return {
     ...provider,
     docsUrl: "https://paseo.sh/docs/supported-providers/antigravity#troubleshooting",
-    // agy documents no update command and no release source, so there is nothing to check or run.
-    installation: {
-      installUrl: "https://antigravity.google/docs/getting-started?tab=cli",
-      async inspect({ launch, signal }) {
-        if (!launch?.resolved) return { status: "not_installed" };
-        const version = await readAgyVersion(launch, signal);
-        return version ? { status: "installed", version } : { status: "installed" };
-      },
-    },
+    installation: createAntigravityInstallation(),
     async status({ launch }) {
       if (!launch) {
         return {
