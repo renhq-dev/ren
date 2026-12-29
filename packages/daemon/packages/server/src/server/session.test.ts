@@ -21,7 +21,7 @@ import {
 import { tmpdir } from "os";
 import { join, parse, resolve as resolvePath } from "path";
 import pino from "pino";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
 import { CLIENT_CAPS } from "@ren/protocol/client-capabilities";
@@ -48,6 +48,8 @@ import { OWNER_PERMISSIONS, type DaemonPermission } from "./authorization/index.
 import type { StoredAgentRecord } from "./agent/agent-storage.js";
 import type { AgentManagerEvent } from "./agent/agent-manager.js";
 import { AgentBackgroundWorkStore } from "./agent/background-work/index.js";
+import type { TimelineHead, TimelineScope } from "./agent/timeline/index.js";
+import { DeferredTimelineBackend } from "./agent/timeline/testing.js";
 import type { ProviderSnapshotManager } from "./agent/provider-snapshot-manager.js";
 import {
   createPersistedProjectRecord,
@@ -4376,7 +4378,10 @@ test("resumes a stored agent to list commands when its record carries a launch e
   expect(listDraftCommands).not.toHaveBeenCalled();
 });
 
-async function createRealSessionCommandsHarness(options?: { onBeforeClose?: () => Promise<void> }) {
+async function createRealSessionCommandsHarness(options?: {
+  onBeforeClose?: () => Promise<void>;
+  timelineBackend?: DeferredTimelineBackend;
+}) {
   const [
     { randomUUID },
     { createTestLogger },
@@ -4397,7 +4402,7 @@ async function createRealSessionCommandsHarness(options?: { onBeforeClose?: () =
   const workdir = mkdtempSync(join(tmpdir(), "session-commands-e2e-"));
   const logger = createTestLogger();
   const storage = new TestAgentStorage(join(workdir, "agents"), logger);
-  const timeline = new AgentTimeline();
+  const timeline = new AgentTimeline(options?.timelineBackend);
   const claudeCommands = [
     { name: "plan", description: "Plan", argumentHint: "", kind: "command" as const },
   ];
@@ -4774,6 +4779,79 @@ test("archived agent returns empty commands with zero wake even with lastCommand
   expect(queryLiveAgentCommands).not.toHaveBeenCalled();
   expect(loadAgentFromRecord).not.toHaveBeenCalled();
 });
+
+test("a chat whose row is stored before the subscribe answer is told it is behind", async () => {
+  const backend = new ObservedHeadBackend();
+  const { workdir, manager, session, messages, cleanup } = await createRealSessionCommandsHarness({
+    timelineBackend: backend,
+  });
+  onTestFinished(cleanup);
+  const source = {};
+  session.updateClientCapabilities(
+    { [CLIENT_CAPS.ownedSubscriptions]: true, [CLIENT_CAPS.selectiveAgentTimeline]: true },
+    source,
+  );
+  const cursors: Record<string, { epoch: string; seq: number }> = {};
+  for (let index = 0; index < 2; index += 1) {
+    const agent = await manager.createAgent({ provider: "codex", cwd: workdir }, undefined, {});
+    const { epoch, seq } = await manager.appendTimelineItem(agent.id, {
+      type: "assistant_message",
+      text: "Already on screen",
+    });
+    cursors[agent.id] = { epoch, seq };
+  }
+  messages.length = 0;
+
+  // The second chat is being compared when the first, already compared, stores a row.
+  const compared: string[] = [];
+  backend.beforeHead = async (agentId) => {
+    compared.push(agentId);
+    if (compared.length !== 2) return;
+    await manager.appendTimelineItem(compared[0], {
+      type: "assistant_message",
+      text: "Stored before the answer",
+    });
+  };
+  await session.handleMessage(
+    {
+      type: "agent.timeline.set_subscription.request",
+      requestId: "subscribe",
+      agentIds: Object.keys(cursors),
+      cursors,
+    },
+    source,
+  );
+
+  const [missed, unchanged] = compared;
+  const delivered = messages.filter(
+    (message) =>
+      message.type === "agent_stream" ||
+      message.type === "agent.timeline.set_subscription.response",
+  );
+  // The client learns the subscription's ID from the answer, so it drops the row sent before it.
+  expect(delivered).toEqual([
+    expect.objectContaining({
+      type: "agent_stream",
+      payload: expect.objectContaining({ agentId: missed, seq: cursors[missed].seq + 1 }),
+    }),
+    expect.objectContaining({
+      type: "agent.timeline.set_subscription.response",
+      payload: expect.objectContaining({
+        timelines: { [missed]: "behind", [unchanged]: "current" },
+        agents: { [unchanged]: expect.objectContaining({ id: unchanged }) },
+      }),
+    }),
+  ]);
+});
+
+/** Runs a callback before each read of a chat's position. */
+class ObservedHeadBackend extends DeferredTimelineBackend {
+  beforeHead: (agentId: string) => Promise<void> = async () => {};
+  override async head(scope: TimelineScope): Promise<TimelineHead | null> {
+    await this.beforeHead(scope.agentId);
+    return super.head(scope);
+  }
+}
 
 describe("non-agent activeTurnBehavior queue in Session", () => {
   test("queues behind a running turn, preserves title/mode/attachments/dedup, and dispatches unwrapped", async () => {
