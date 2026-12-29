@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createIsolatedTestDaemonEnv } from "./isolated-daemon-env.mjs";
 
 const SERVER_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SUPERVISOR_ENTRY = path.join(SERVER_ROOT, "scripts/supervisor-entrypoint.ts");
@@ -22,15 +23,16 @@ export function spawnIsolatedSupervisor({
   home: string;
   env?: NodeJS.ProcessEnv;
 }): IsolatedSupervisor {
+  const withoutRen = Object.fromEntries(
+    Object.entries(env).filter(([key]) => !key.startsWith("REN_DAEMON_")),
+  );
   const supervisor = spawn(
     process.execPath,
     ["--import", "tsx", SUPERVISOR_ENTRY, "--dev"],
     {
       cwd: SERVER_ROOT,
       env: {
-        ...Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("REN_DAEMON_"))),
-        HOME: home,
-        USERPROFILE: home,
+        ...createIsolatedTestDaemonEnv(withoutRen, home),
         REN_DAEMON_HOME: home,
         REN_DAEMON_LISTEN: "127.0.0.1:0",
         REN_DAEMON_NODE_INSPECT: "0",

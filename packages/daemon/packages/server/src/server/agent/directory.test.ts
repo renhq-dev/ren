@@ -320,7 +320,7 @@ async function withAgentQueryDirectory(run: (directory: AgentDirectory) => Promi
         if (!ws) return null;
         return {
           projectKey: ws.projectId,
-          projectName: ws.projectId === "prj_1" ? "ren Repo" : "Zeta Repo",
+          projectName: ws.projectId === "prj_1" ? "ren Repo" : "Quartz Ledger",
           workspaceName: ws.displayName,
           checkout: {
             isGit: true,
@@ -380,7 +380,7 @@ test("queryAgents filters by workspaceId, cwd, statuses, labels, archived, and b
       (await queryDir.queryAgents({ query: "feat/sub" })).entries.map((e) => e.agent.id),
     ).toEqual(["ag-running"]);
     expect(
-      (await queryDir.queryAgents({ query: "Zeta Repo" })).entries.map((e) => e.agent.id),
+      (await queryDir.queryAgents({ query: "Quartz Ledger" })).entries.map((e) => e.agent.id),
     ).toEqual(["ag-sibling"]);
   });
 });

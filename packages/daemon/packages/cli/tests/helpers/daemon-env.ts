@@ -1,4 +1,5 @@
 import { rm } from "node:fs/promises";
+import { createIsolatedTestDaemonEnv } from "../../../server/src/test-utils/isolated-daemon-env.mjs";
 
 /** What every test daemon runs with: no relay, and speech off unless the shell turns it on. */
 export const TEST_DAEMON_ENV_DEFAULTS: Record<string, string> = {
@@ -13,10 +14,8 @@ export function envWithoutRen(base: NodeJS.ProcessEnv = process.env): NodeJS.Pro
 /** Environment for a daemon process that owns `renHome`. */
 export function isolatedDaemonEnv(input: { renHome: string; listen: string }): NodeJS.ProcessEnv {
   return {
-    ...envWithoutRen(),
+    ...createIsolatedTestDaemonEnv(envWithoutRen(), input.renHome),
     ...TEST_DAEMON_ENV_DEFAULTS,
-    HOME: input.renHome,
-    USERPROFILE: input.renHome,
     REN_DAEMON_HOME: input.renHome,
     REN_DAEMON_LISTEN: input.listen,
     CI: "true",

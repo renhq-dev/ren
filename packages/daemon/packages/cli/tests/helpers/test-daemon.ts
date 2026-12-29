@@ -19,6 +19,7 @@ import { join } from "path";
 import { fileURLToPath } from "url";
 import { ChildProcess, spawn } from "child_process";
 import { readDaemonInstance } from "@ren/server/daemon-control";
+import { createIsolatedTestDaemonEnv } from "../../../server/src/test-utils/isolated-daemon-env.mjs";
 import { envWithoutRen, TEST_DAEMON_ENV_DEFAULTS } from "./daemon-env.ts";
 
 export interface TestDaemonContext {
@@ -246,7 +247,7 @@ export async function startTestDaemon(options?: {
   const daemonProcess = spawn(process.execPath, [TSX_ENTRY, cliSrcPath, "daemon", "run"], {
     cwd: options?.cwd,
     env: {
-      ...envWithoutRen(options?.baseEnv),
+      ...createIsolatedTestDaemonEnv(envWithoutRen(options?.baseEnv), renHome),
       ...TEST_DAEMON_ENV_DEFAULTS,
       REN_DAEMON_HOME: renHome,
       REN_DAEMON_LISTEN: `${TEST_DAEMON_HOST}:${requestedPort}`,
@@ -362,7 +363,7 @@ export async function runRenCli(
   return new Promise((resolve, reject) => {
     const proc = spawn(process.execPath, [TSX_ENTRY, cliSrcPath, ...args], {
       env: {
-        ...envWithoutRen(),
+        ...createIsolatedTestDaemonEnv(envWithoutRen(), ctx.renHome),
         ...TEST_DAEMON_ENV_DEFAULTS,
         REN_DAEMON_HOME: ctx.renHome,
         ...options?.env,
