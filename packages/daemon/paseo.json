@@ -379,6 +379,7 @@
     "packages/server/src/server/daemon-e2e/claude-steer-during-compaction.real.e2e.test.ts",
     "packages/server/src/server/daemon-e2e/claude-steer-finish.real.e2e.test.ts",
     "packages/server/src/server/daemon-e2e/claude-thinking-memory.real.e2e.test.ts",
+    "packages/server/src/server/daemon-e2e/claude-turn-routing.real.e2e.test.ts",
     "packages/server/src/server/daemon-e2e/codex-auto-review.local.e2e.test.ts",
     "packages/server/src/server/daemon-e2e/codex-catalog-version-timeout.real.e2e.test.ts",
     "packages/server/src/server/daemon-e2e/codex-custom-provider-archive.local.e2e.test.ts",
