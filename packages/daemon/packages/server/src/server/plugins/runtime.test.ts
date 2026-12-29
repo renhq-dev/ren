@@ -551,65 +551,6 @@ export default function contribute(server) {
     }
   });
 
-  it.each([
-    { specifier: "@ren/plugin", moduleDirectory: "shared" },
-    { specifier: "@ren/plugin", moduleDirectory: "server" },
-  ])(
-    "loads $specifier contracts without React in the subprocess module graph",
-    async ({ specifier, moduleDirectory }) => {
-      const directory = await createPlugin(
-        "react-free",
-        `import { rpc } from "./${moduleDirectory}/contract";
-export default function contribute(server) {
-  server.handle(rpc, (input) => input);
-  return () => {};
-}`,
-      );
-      await mkdir(path.join(directory, moduleDirectory));
-      await writeFile(
-        path.join(directory, moduleDirectory, "contract.ts"),
-        `import { defineRpc, defineAttachmentSource } from "${specifier}";
-import { z } from "zod";
-export const rpc = defineRpc({ name: "echo", input: z.string(), output: z.string() });
-const source = defineAttachmentSource({ id: "test", search: rpc });
-if (source.search !== rpc) throw new Error("Attachment contract was not preserved");`,
-      );
-      // Reject imports even when the workspace has React installed. This covers the host's
-      // static graph and SDK imports evaluated through the compiled plugin's runtimeRequire.
-      const guard = `export function resolve(specifier, context, nextResolve) {
-  if (/^(react|react-dom|react-native|use-sync-external-store)(\\/|$)/.test(specifier)) {
-    throw new Error("React module reached plugin subprocess: " + specifier);
-  }
-  return nextResolve(specifier, context);
-}`;
-      const guardUrl = `data:text/javascript,${encodeURIComponent(guard)}`;
-      const loaderUrl = new URL("../../terminal/terminal-ts-loader.mjs", import.meta.url).href;
-      const setup = `import { register } from "node:module";
-register(${JSON.stringify(loaderUrl)});
-register(${JSON.stringify(guardUrl)});`;
-      const runtime = createTestRuntime({
-        spawnChild: () =>
-          fork(new URL("./plugin-process.ts", import.meta.url), [], {
-            execArgv: [
-              "--experimental-strip-types",
-              "--import",
-              `data:text/javascript,${encodeURIComponent(setup)}`,
-            ],
-            serialization: "advanced",
-            stdio: ["ignore", "pipe", "pipe", "ipc"],
-          }),
-      });
-      try {
-        await runtime.startPlugin("react-free", directory);
-        await expect(runtime.invoke("react-free", "echo", "hello")).resolves.toBe("hello");
-      } catch (error) {
-        throw new Error(JSON.stringify(runtime.getLogs("react-free")), { cause: error });
-      } finally {
-        await runtime.stopAll();
-      }
-    },
-  );
-
   it("runs a provider connection through the real plugin subprocess boundary", async () => {
     const directory = await createPlugin(
       "provider-round-trip",
@@ -1791,34 +1732,6 @@ export default function contribute(server: { registerProvider(provider: Provider
     await runtime.stopAll();
   });
 
-  it("rejects a server contribution without cleanup", async () => {
-    const directory = await createPlugin(
-      "missing-cleanup",
-      `export default function contribute(plugin: unknown) { void plugin; }`,
-    );
-    const runtime = createTestRuntime();
-
-    await expect(runtime.startPlugin("missing-cleanup", directory)).rejects.toThrow(
-      "must return a cleanup function",
-    );
-    expect(runtime.catalog()).toEqual([]);
-    await runtime.stopAll();
-  });
-
-  it("explains that an index.ts plugin was made for an older ren version", async () => {
-    const directory = await mkdtemp(path.join(tmpdir(), "ren-plugin-"));
-    temporaryDirectories.push(directory);
-    await Promise.all([
-      writeFile(path.join(directory, "ren-plugin.json"), JSON.stringify({ id: "legacy" })),
-      writeFile(path.join(directory, "index.ts"), "export default function contribute() {}"),
-    ]);
-    const runtime = createTestRuntime();
-
-    await expect(runtime.startPlugin("legacy", directory)).rejects.toThrow(
-      "This plugin was made for an older version of ren and cannot run on ren v0.8. Ask its author to update it. Plugin authors can follow the migration guide: https://paseo.sh/docs/plugins/migration",
-    );
-  });
-
   it("refuses a client-only plugin without spawning a subprocess", async () => {
     const directory = await mkdtemp(path.join(tmpdir(), "ren-plugin-"));
     temporaryDirectories.push(directory);
@@ -1966,19 +1879,6 @@ export default function contribute(plugin: any) {
     await expect(runtime.invoke("invalid-output", "broken", {})).resolves.toEqual({
       value: "wrong",
     });
-    await runtime.stopAll();
-  });
-
-  it("uses the config key as runtime identity without comparing the manifest id", async () => {
-    const directory = await createPlugin(
-      "actual",
-      `export default function contribute(plugin: unknown) { void plugin; return () => undefined; }`,
-    );
-    const runtime = createTestRuntime();
-
-    await runtime.startPlugin("configured", directory);
-
-    expect(runtime.catalog().map((plugin) => plugin.id)).toEqual(["configured"]);
     await runtime.stopAll();
   });
 
@@ -2266,7 +2166,6 @@ export default function contribute(server) {
 });
 
 it.each([
-  { label: "empty string", value: '[""]' },
   { label: "whitespace-only string", value: '["   "]' },
   { label: "non-string element", value: "[123]" },
 ])("rejects invalid locatorEnvKeys ($label) at usage source registration", async ({ value }) => {

@@ -43,7 +43,6 @@ import {
 } from "../test-utils/tcp-test-program.js";
 import { createTempDirSync, removeTempDir } from "../test-utils/temp-dir.js";
 
-const hasZsh = existsSync("/bin/zsh");
 
 type TerminalRow = TerminalState["grid"][number];
 
@@ -880,7 +879,6 @@ describe("createTerminal", () => {
 });
 
 describe.skipIf(isPlatform("win32"))("terminal title", () => {
-
   it("derives COLORFGBG from defaultColors unless already set in env", () => {
     const defaultEnv = buildTerminalEnvironment({
       shell: "/bin/sh",
