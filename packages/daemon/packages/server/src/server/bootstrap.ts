@@ -893,6 +893,7 @@ async function assembleRenDaemon({
     }
   });
   const workspaceProvisioning = createWorkspaceProvisioningService({
+    getArchivingAt: (id) => workspaceArchiveOperations.getArchivingAt(id),
     renHome: config.renHome,
     unarchiveWorkspaceAgents: (request) =>
       unarchiveWorkspaceAgents({

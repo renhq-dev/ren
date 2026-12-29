@@ -230,7 +230,8 @@ export async function importProviderSession(
         newWorkspace: input.request.newWorkspace,
         archivedAgentWorkspaceId: archivedRecord?.workspaceId,
       },
-      (workspace) => importProviderSessionNow(input, cwd, workspace.workspaceId, archivedRecord),
+      (workspace, assertActive) =>
+        importProviderSessionNow(input, cwd, workspace.workspaceId, archivedRecord, assertActive),
       {
         resolveTitle: (imported) =>
           resolveImportedWorkspaceTitle(input.agentStorage, imported.snapshot),
@@ -256,6 +257,7 @@ async function importProviderSessionNow(
   cwd: string,
   workspaceId: string,
   archivedRecord: StoredAgentRecord | undefined,
+  assertActive: () => Promise<void>,
 ): Promise<ImportedProviderSession> {
   const { provider, providerHandleId, labels } = input.request;
 
@@ -287,6 +289,7 @@ async function importProviderSessionNow(
     // reconcileProviderHistory appends any turns added externally on disk.
     const historyPresent = await input.agentManager.hasStoredHistory(archivedRecord.id);
     const hasLabelPatch = Object.keys(labelPatch).length > 0;
+    await assertActive();
     const unarchived = await unarchiveAgentState(
       input.agentStorage,
       input.agentManager,
@@ -305,6 +308,7 @@ async function importProviderSessionNow(
       if (historyPresent) {
         await input.agentManager.reconcileProviderHistory(archivedRecord.id);
       }
+      await assertActive();
       return {
         snapshot: input.agentManager.getAgent(archivedRecord.id) ?? snapshot,
         timelineSize: await input.agentManager.getTimelineSize(snapshot.id),
@@ -321,8 +325,8 @@ async function importProviderSessionNow(
     cwd,
     workspaceId,
     labels,
+    assertWorkspaceActive: assertActive,
   });
-  await unarchiveAgentState(input.agentStorage, input.agentManager, snapshot.id);
 
   return {
     snapshot,

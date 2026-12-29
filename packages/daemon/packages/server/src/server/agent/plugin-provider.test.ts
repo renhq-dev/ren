@@ -5290,6 +5290,7 @@ lines.on("line", (line) => {
       cwd: dir,
       providerHandleId: persistence.sessionId,
       workspaceId: liveAgent.workspaceId ?? "",
+      assertWorkspaceActive: async () => {},
     });
     expect(await manager.listProviderSubagents(imported.id)).toMatchObject([
       { id: "child-1", parentSubagentId: null, status: "completed" },

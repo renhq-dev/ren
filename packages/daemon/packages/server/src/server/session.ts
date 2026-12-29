@@ -1039,6 +1039,7 @@ export class Session {
     });
     this.workspaceAutoName = workspaceAutoName;
     this.workspaceProvisioning = createWorkspaceProvisioningService({
+      getArchivingAt: (id) => this.workspaceArchiveOperations.getArchivingAt(id),
       renHome: this.renHome,
       unarchiveWorkspaceAgents: (request) =>
         unarchiveWorkspaceAgents({
