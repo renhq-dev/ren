@@ -726,3 +726,5 @@ b8c06a3b816c2fc9361317b59060da1fc88fa5ea	adapt	fix(antigravity): steer active tu
 6a47bc34ab428f66e04867c3f69098b1af703f9b	take	test(server): update access-client.test.ts for per-host CLI keys (#14584)	Check persisted keys after host admission.
 4aef49ec208ef3a751d286186df4049969fb00a6	take	test(plugin): retry transient Windows EBUSY during temp-dir cleanup (#14582)	Retry transient ACP fixture cleanup failures.
 5bf69947607ed580a2e07789ac883510131ebed7	skip	refactor(access): own pairing attempt and cancellation in Add Host session [single-host-access-ux 6/16] (#14579)	Only adds test bridges for the removed Add Host pairing and legacy app fixtures.
+cf5554f9455eee1c5bfb0b46db715389ed600071	take	feat(providers): add directory field type and managed dir lifecycle [multi-account 8/11] (#14592)	Support provider directory settings and managed folder lifecycles.
+6dcb2550049f46d473380257df30c2d73c3d65ba	skip	feat(app): upload files over 50 MB on direct and Tailscale connections (#14594)	No relay. Keep the daemon upload limit and the existing app limit.

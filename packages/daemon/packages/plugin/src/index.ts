@@ -25,3 +25,8 @@ export {
   type PluginSvgIcon,
 } from "./icons.js";
 export type { SessionScope } from "@ren/protocol/session-scope";
+
+export {
+  DirectoryFieldValueSchema,
+  type DirectoryFieldValue,
+} from "@ren/protocol/provider-config";
