@@ -133,18 +133,23 @@ public final class TerminalStore {
                 return
             }
             guard let subscription, sub == nil || sub == subscription.subscriptionId else { return }
-            markDisconnected()
+            clearFeed()
+            discovered.removeAll { $0.id == id }
             errorText = error
         default: break
         }
     }
 
     public func markDisconnected() {
+        clearFeed()
+        discovered.removeAll()
+    }
+
+    private func clearFeed() {
         generation += 1
         buffered.removeAll()
         feed = .inactive
         claimedResizeTerminalId = nil
-        discovered.removeAll()
         statusText = ""
         errorText = nil
     }

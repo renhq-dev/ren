@@ -27,6 +27,13 @@ extension RenTheme {
 final class TerminalSession: ObservableObject {
     private let app: RenAppCoordinator
     private var store: TerminalStore { app.terminal }
+    private var existingSubscription: SubscriptionId?
+    var acceptsInput: Bool {
+        switch store.mode {
+        case .localDemo: true
+        case .daemon: app.connection.isConnected && !app.connection.readOnly && store.subscription != nil
+        }
+    }
     private(set) var activeSession: InMemoryTerminalSession?
     private var sink: AsyncStream<Input>.Continuation?
     private var input: Task<Void, Never>?
@@ -35,6 +42,7 @@ final class TerminalSession: ObservableObject {
 
     init(app: RenAppCoordinator) {
         self.app = app
+        existingSubscription = app.terminal.subscription?.subscriptionId
         store.onSelect = { [weak self] mode in self?.select(mode) }
         store.onFrame = { [weak self] frame in self?.receive(frame) }
         select(store.mode)
@@ -45,11 +53,24 @@ final class TerminalSession: ObservableObject {
         burst?.cancel()
     }
 
+    func restoreIfNeeded() async {
+        guard let existingSubscription else { return }
+        self.existingSubscription = nil
+        guard store.subscription?.subscriptionId == existingSubscription else { return }
+        do { try await store.switchTo(store.mode) }
+        catch { if !Task.isCancelled { app.stage.notify("Couldn’t reattach the terminal.") } }
+    }
+
     func mount(theme: RenTheme) -> TerminalViewState {
         if let surface { return surface }
         let state = TerminalViewState(theme: theme.terminalTheme)
         #if os(iOS)
         state.inputAccessoryItems = []
+        state.makePlatformView = { [weak self] in
+            let view = DrawerTerminalView(frame: .zero)
+            view.session = self
+            return view
+        }
         #endif
         if let activeSession { state.configuration = options(for: activeSession) }
         surface = state
@@ -117,8 +138,7 @@ final class TerminalSession: ObservableObject {
                         case .localDemo:
                             echo(bytes, into: session)
                         case .daemon(let info):
-                            guard app.connection.isConnected, !app.connection.readOnly,
-                                  store.subscription?.terminalId == info.id else { continue }
+                            guard acceptsInput, store.subscription?.terminalId == info.id else { continue }
                             try await app.connection.client.sendTerminalInput(info.id, data: String(decoding: bytes, as: UTF8.self))
                         }
                     }
@@ -131,7 +151,11 @@ final class TerminalSession: ObservableObject {
 
     private func receive(_ frame: TerminalStreamFrame) {
         switch frame.opcode {
-        case .replayData, .restore: activeSession?.receiveReplay(frame.payload)
+        case .replayBegin, .restore:
+            activeSession?.discardPendingOutput()
+            activeSession?.receiveReplay(Data("\u{1B}c".utf8))
+            if frame.opcode == .restore { activeSession?.receiveReplay(frame.payload) }
+        case .replayData: activeSession?.receiveReplay(frame.payload)
         case .output: activeSession?.receive(frame.payload)
         default: break
         }
@@ -164,3 +188,13 @@ final class TerminalSession: ObservableObject {
         }
     }
 }
+
+#if os(iOS)
+private final class DrawerTerminalView: UITerminalView {
+    weak var session: TerminalSession?
+
+    override func toggleSoftwareKeyboard() {
+        if session?.acceptsInput == true { super.toggleSoftwareKeyboard() }
+    }
+}
+#endif

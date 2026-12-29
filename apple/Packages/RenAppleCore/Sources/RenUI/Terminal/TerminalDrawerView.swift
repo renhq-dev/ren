@@ -21,6 +21,7 @@ struct TerminalPanelHost: View {
             .opacity(open ? 1 : 0)
             .allowsHitTesting(open)
             .accessibilityHidden(!open)
+            .task { await session.restoreIfNeeded() }
             .onAppear { session.visibility(open) }
             .onDisappear { session.visibility(false) }
             .onChange(of: open) { session.visibility(open) }
@@ -44,7 +45,6 @@ private struct TerminalDrawerView: View {
         return nil
     }
     private var writable: Bool { connection.isConnected && !connection.readOnly }
-    private var interactive: Bool { current == nil || (writable && store.subscription != nil) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -52,7 +52,6 @@ private struct TerminalDrawerView: View {
             TerminalSurfaceView(context: state)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(8)
-                .disabled(!interactive)
             #if os(iOS)
             HStack(spacing: 0) {
                 key("Esc", .escape)
@@ -62,7 +61,7 @@ private struct TerminalDrawerView: View {
                 key("↓", .arrowDown)
                 key("Clear", .l, .ctrl)
             }
-            .disabled(!interactive)
+            .disabled(!session.acceptsInput)
             .background(palette.bgRaised)
             #endif
         }
@@ -130,13 +129,15 @@ private struct TerminalDrawerView: View {
             if busy {
                 ProgressView().controlSize(.small).frame(width: 44)
             } else if current == nil {
-                RenButton("Burst", action: session.runBurst)
+                RenButton("Burst", action: session.runBurst).fixedSize()
             } else if store.subscription == nil {
                 RenButton("Retry") { perform { try await store.switchTo(store.mode) } }
+                    .fixedSize()
                     .disabled(!connection.isConnected)
             }
             if connection.readOnly {
                 RenButton("Unlock", style: .secondary) { perform { try await connection.unlock() } }
+                    .fixedSize()
                     .disabled(!connection.isConnected || busy)
             } else {
                 icon("New terminal", "plus", action: create)
@@ -148,6 +149,7 @@ private struct TerminalDrawerView: View {
             }
             icon("Close terminal", "xmark", action: store.close)
         }
+        .padding(.vertical, connection.readOnly ? 4 : 0)
         .padding(.leading, 12)
         .padding(.trailing, 4)
         .background(palette.bgRaised)
