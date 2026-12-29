@@ -51,7 +51,11 @@ export function createSubscriptionObservation(input: {
         };
         const readCurrent = (): ObservedAgent | null => {
           const agent =
-            observeLive() ?? (stored && observeLocalAgent(agentProjector.projectStored(stored, { waitingOn: agentManager.getAgentWaitingOn(agentId) })) );
+            observeLive() ??
+            (stored &&
+              observeLocalAgent(
+                agentProjector.projectStored(stored, { waitingOn: agentManager.getAgentWaitingOn(agentId) }),
+              ));
           if (!agent) return null;
           const hasQueuedWork =
             agentManager.hasInFlightRun(agentId) ||

@@ -27,6 +27,7 @@ import {
   type PersistedProjectRecord,
   type PersistedWorkspaceRecord,
 } from "./workspace-registry.js";
+import { workspaceReadsFromListAll } from "./test-utils/workspace-reads.js";
 
 interface Harness {
   session: Session;
@@ -161,6 +162,8 @@ function createHarness(input: {
       isBroadcastDeferred: () => false,
       waitForDeferredPublication: async () => false,
       initialize: async () => {},
+      hasPersistedState: async () => true,
+      ...workspaceReadsFromListAll,
       listAll: async () => Array.from(workspaces.values()),
       listActive: async () =>
         Array.from(workspaces.values()).filter((record) => !record.archivedAt),

@@ -51,6 +51,8 @@ import {
 } from "./workspace-automation-gate.js";
 
 import { withUntrustedPullRefHead } from "./test-utils/untrusted-pull-ref-forge.js";
+import { createTempDirSync, removeTempDirSync } from "../test-utils/temp-dir.js";
+import { workspaceReadsFromListAll } from "./test-utils/workspace-reads.js";
 
 interface LegacyCreateWorktreeTestOptions {
   branchName: string;
@@ -298,6 +300,8 @@ function createRenWorktreeForTest(options: {
   };
   const workspaceRegistry: WorkspaceRegistry = {
     initialize: async () => {},
+    hasPersistedState: async () => true,
+    ...workspaceReadsFromListAll,
     listAll: async () => Array.from(workspaces.values()),
     listActive: async () => Array.from(workspaces.values()).filter((w) => !w.archivedAt),
     get: async (workspaceId) => workspaces.get(workspaceId) ?? null,

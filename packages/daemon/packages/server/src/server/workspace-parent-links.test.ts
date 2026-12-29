@@ -2,20 +2,17 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { createTestLogger } from "../test-utils/test-logger.js";
+import { createTestWorkspaceRegistry } from "./test-utils/workspace-registry.js";
 import { clearWorkspaceParentLinks } from "./workspace-parent-links.js";
-import { createPersistedWorkspaceRecord, FileBackedWorkspaceRegistry } from "./workspace-registry.js";
+import { createPersistedWorkspaceRecord } from "./workspace-registry.js";
 
 const CREATED_AT = "2026-01-01T00:00:00.000Z";
 let directory: string;
-let registry: FileBackedWorkspaceRegistry;
+let registry: ReturnType<typeof createTestWorkspaceRegistry>;
 
 beforeEach(async () => {
   directory = mkdtempSync(path.join(os.tmpdir(), "workspace-parent-links-"));
-  registry = new FileBackedWorkspaceRegistry(
-    path.join(directory, "workspaces.json"),
-    createTestLogger(),
-  );
+  registry = createTestWorkspaceRegistry({ renHome: directory });
   await registry.initialize();
 });
 

@@ -7,6 +7,10 @@ import { createGitFixture } from "../../test-utils/git-fixture.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { createTestRenDaemon } from "../test-utils/ren-daemon.js";
 import { readRenWorktreeMetadata } from "../../utils/worktree-metadata.js";
+import {
+  createTestWorkspaceRegistry,
+  openTestWorkspaceDatabase,
+} from "../test-utils/workspace-registry.js";
 
 function git(cwd: string, args: string[]): string {
   return execFileSync(

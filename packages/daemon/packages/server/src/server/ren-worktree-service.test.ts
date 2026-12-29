@@ -25,6 +25,7 @@ import { createWorktree, getRenWorktreesRoot } from "../utils/worktree.js";
 import { isPlatform } from "../test-utils/platform.js";
 import { areEquivalentPaths, createRealpathAwarePathMatcher } from "../utils/path.js";
 import { deriveProjectKey } from "./project-key.js";
+import { workspaceReadsFromListAll } from "./test-utils/workspace-reads.js";
 
 const cleanupPaths: string[] = [];
 
@@ -1237,6 +1238,8 @@ function createDeps(options?: {
   };
   const workspaceRegistry: WorkspaceRegistry = {
     initialize: async () => {},
+    hasPersistedState: async () => true,
+    ...workspaceReadsFromListAll,
     listAll: async () => Array.from(workspaces.values()),
     listActive: async () => Array.from(workspaces.values()).filter((record) => !record.archivedAt),
     get: async (workspaceId) => workspaces.get(workspaceId) ?? null,

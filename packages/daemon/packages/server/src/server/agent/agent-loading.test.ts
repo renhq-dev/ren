@@ -23,7 +23,6 @@ import {
   createPersistedProjectRecord,
   createPersistedWorkspaceRecord,
   FileBackedProjectRegistry,
-  FileBackedWorkspaceRegistry,
 } from "../workspace-registry.js";
 
 test("loads archived records for history and active records with the interactive default", async () => {
@@ -472,11 +471,9 @@ test.each([
           updatedAt: now,
         }),
       );
-      await new FileBackedWorkspaceRegistry(
+      await writeFile(
         path.join(registryDir, "workspaces.v2.json"),
-        logger,
-      ).upsert(
-        createPersistedWorkspaceRecord({
+        JSON.stringify([createPersistedWorkspaceRecord({
           workspaceId,
           projectId: "prj_closed_agent",
           cwd: root,
@@ -484,7 +481,7 @@ test.each([
           displayName: "closed agent",
           createdAt: now,
           updatedAt: now,
-        }),
+        })]),
       );
       const storage = new AgentStorage(path.join(root, ".ren-daemon", "agents"), logger);
       await storage.upsert({

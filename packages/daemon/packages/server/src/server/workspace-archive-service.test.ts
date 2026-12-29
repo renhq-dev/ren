@@ -31,11 +31,9 @@ import {
   isCheckoutUntrusted,
   WorkspaceAutomationBlockedError,
 } from "./workspace-automation-gate.js";
-import {
-  createPersistedWorkspaceRecord,
-  FileBackedWorkspaceRegistry,
-} from "./workspace-registry.js";
+import { createPersistedWorkspaceRecord } from "./workspace-registry.js";
 import { createTempDirSync, removeTempDirSync } from "../test-utils/temp-dir.js";
+import { createTestWorkspaceRegistry } from "./test-utils/workspace-registry.js";
 
 function createLogger(): Logger {
   const logger = pino({ level: "silent" });
@@ -659,10 +657,10 @@ describe("archiveByScope", () => {
       async (order) => {
         const fixture = await createTeardownWorktree(`serialized-${order}`);
         const untrustedSource = sampleBlockedSource(92);
-        const registry = new FileBackedWorkspaceRegistry(
-          path.join(fixture.renHome, "workspaces.json"),
-          createLogger(),
-        );
+        const registry = createTestWorkspaceRegistry({
+          renHome: fixture.renHome,
+          logger: createLogger(),
+        });
         const operations = new WorkspaceArchiveOperations();
         const now = "2026-11-24T00:00:00.000Z";
         const ws1 = createPersistedWorkspaceRecord({

@@ -33,7 +33,7 @@ export function createRenProvisioning(
     workspaceRegistry: WorkspaceRegistry;
     projectRegistry: ProjectRegistry;
     findWorkspaceForDirectory(cwd: string): Promise<PersistedWorkspaceRecord | null>;
-    findOrCreateWorkspaceForDirectory(cwd: string): Promise<PersistedWorkspaceRecord>;
+    openWorkspaceForDirectory(cwd: string): Promise<{ workspace: PersistedWorkspaceRecord; created: boolean }>;
     refreshWorkspaceRecord(workspace: PersistedWorkspaceRecord): Promise<PersistedWorkspaceRecord>;
   },
 ) {
@@ -41,7 +41,7 @@ export function createRenProvisioning(
 
   async function openImportWorkspace(
     input: ImportWorkspaceInput,
-  ): Promise<PersistedWorkspaceRecord> {
+  ): Promise<{ workspace: PersistedWorkspaceRecord; created: boolean }> {
     const owner = input.archivedAgentWorkspaceId
       ? await workspaceRegistry.get(input.archivedAgentWorkspaceId)
       : null;
@@ -55,11 +55,11 @@ export function createRenProvisioning(
       if (!restored || restored.archivedAt) {
         throw new Error(`Workspace not found: ${existing.workspaceId}`);
       }
-      return restored;
+      return { workspace: restored, created: false };
     }
     return existing && existing === owner && !existing.archivedAt
-      ? deps.refreshWorkspaceRecord(existing)
-      : deps.findOrCreateWorkspaceForDirectory(input.cwd);
+      ? { workspace: await deps.refreshWorkspaceRecord(existing), created: false }
+      : deps.openWorkspaceForDirectory(input.cwd);
   }
 
   async function findActiveWorkspaceForDirectory(

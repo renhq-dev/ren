@@ -11,6 +11,7 @@ import { createTestRenDaemon } from "../test-utils/ren-daemon.js";
 import { resolveDaemonVersion } from "../daemon-version.js";
 import { BuiltinPluginLoader } from "./builtin/index.js";
 import { createRenApi } from "@ren/client";
+import { readStoredWorkspaces } from "../test-utils/workspace-registry.js";
 
 test("a plugin transforms workspace creation once across receipt replays and observes its committed lifecycle", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "ren-lifecycle-"));
@@ -1323,10 +1324,7 @@ test.each([false, true])(
       expect(created.error).toBeNull();
       const cwd = created.workspace!.workspaceDirectory;
       expect(created.workspace!.gitRuntime?.currentBranch).toBe("plugin-branch");
-      const persisted = JSON.parse(
-        await readFile(path.join(daemon.renHome, "projects", "workspaces.v2.json"), "utf8"),
-      );
-      expect(persisted).toContainEqual(
+      expect(readStoredWorkspaces(daemon.renHome)).toContainEqual(
         expect.objectContaining({
           workspaceId: created.workspace!.id,
           branch: "plugin-branch",

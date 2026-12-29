@@ -91,6 +91,7 @@ import { REN_TOOL_NAMES } from "@ren/protocol/ren-tool-presentation/index";
 import { MutableDaemonConfigSchema, type AgentProfile } from "@ren/protocol/messages";
 import type { DaemonConfigStore } from "../daemon-config-store.js";
 import { DEFAULT_REN_CONFIG } from "../ren/config.js";
+import { workspaceReadsFromListAll } from "../test-utils/workspace-reads.js";
 
 const REPO_CWD = resolvePath("/tmp/repo");
 const TARGET_CWD = resolvePath("/tmp/target");
@@ -807,7 +808,9 @@ function createRenWorktreeForMcpTest(options: {
   };
   const workspaceRegistry: WorkspaceRegistry = {
     initialize: async () => {},
+    hasPersistedState: async () => true,
     get: async (workspaceId: string) => workspaces.get(workspaceId) ?? null,
+    ...workspaceReadsFromListAll,
     listAll: async () => Array.from(workspaces.values()),
     listActive: async () => Array.from(workspaces.values()).filter((w) => !w.archivedAt),
     update: async (workspaceId, updater) => {

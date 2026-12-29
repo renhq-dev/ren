@@ -58,7 +58,8 @@ function makeSubsystem(overrides: {
     daemonRuntimeConfig: overrides.daemonRuntimeConfig,
     listAgents: () => [],
     listProjects: async () => [],
-    listWorkspaces: async () => [],
+    countWorkspaces: async () => 0,
+    listActiveWorkspaces: async () => [],
     listProviderAvailability: overrides.listProviderAvailability ?? (async () => []),
     getWebSocketRuntimeMetrics: overrides.getWebSocketRuntimeMetrics,
     reloadConfig:

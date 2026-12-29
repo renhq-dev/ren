@@ -133,12 +133,9 @@ import { createAgentProviderRuntime } from "./agent/provider-runtime.js";
 import { PROVIDER_BACKGROUND_REFRESH_INTERVAL_MS } from "./agent/provider-refresh-schedule.js";
 import { pinWorktreeBranchIdentities } from "./worktree-branch-identities.js";
 import { clearWorkspaceParentLinks } from "./workspace-parent-links.js";
+import { SqliteWorkspaceRegistry, workspaceRegistrySchema } from "./sqlite-workspace-registry.js";
 import { WorkspaceReconciliationService } from "./workspace-reconciliation-service.js";
-import {
-  FileBackedProjectRegistry,
-  FileBackedWorkspaceRegistry,
-} from "./workspace-registry.js";
-import { workspaceRegistryFile } from "./workspace-registry-storage.js";
+import { FileBackedProjectRegistry } from "./workspace-registry.js";
 import { ScheduleService } from "./schedule/service.js";
 import { CheckoutDiffManager } from "./checkout-diff-manager.js";
 import { DaemonConfigStore, type MutableDaemonConfig } from "./daemon-config-store.js";
@@ -473,7 +470,13 @@ export async function createRenDaemon(
     await mkdir(config.renHome, { recursive: true });
     database = openDaemonDatabase({
       path: path.join(config.renHome, "ren.db"),
-      modules: [timelineSchema, agentMessageQueueSchema, agentSubscriptionsSchema, accessSchema],
+      modules: [
+        timelineSchema,
+        agentMessageQueueSchema,
+        agentSubscriptionsSchema,
+        accessSchema,
+        workspaceRegistrySchema,
+      ],
       logger: rootLogger.child({ module: "database" }),
     });
     timeline = createStoredAgentTimeline(database);
@@ -630,7 +633,7 @@ async function assembleRenDaemon({
   });
   let boundListenTarget: ListenTarget | null = null;
   let loopbackAgentEndpoint: LoopbackAgentEndpoint | null = null;
-  let workspaceRegistry: FileBackedWorkspaceRegistry | null = null;
+  let workspaceRegistry: SqliteWorkspaceRegistry | null = null;
   const terminalManager = withTerminalCreateHook(
     await startWorkerTerminalManager({
       renHome: config.renHome,
@@ -841,10 +844,11 @@ async function assembleRenDaemon({
     path.join(config.renHome, "projects", "projects.json"),
     logger,
   );
-  workspaceRegistry = new FileBackedWorkspaceRegistry(
-    workspaceRegistryFile(config.renHome),
+  workspaceRegistry = new SqliteWorkspaceRegistry({
+    database,
+    renHome: config.renHome,
     logger,
-  );
+  });
   const github = createGitHubService();
   const forgeResolver = createForgeResolver({
     createService: (forge) => (forge === "github" ? github : createForgeService(forge)),
