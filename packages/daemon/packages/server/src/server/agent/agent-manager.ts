@@ -2804,6 +2804,14 @@ export class AgentManager {
     yield* this.timeline.walkBack({ agentId: id }, options);
   }
 
+  async *walkTimelineForward(
+    id: string,
+    options: Parameters<AgentTimeline["walkForward"]>[1],
+  ) {
+    await this.requireHistory(id);
+    yield* this.timeline.walkForward({ agentId: id }, options);
+  }
+
   async searchTimeline(id: string, options: TimelineSearchOptions): Promise<TimelineSearchResult> {
     await this.requireHistory(id);
     return await this.timeline.search({ agentId: id }, options);
@@ -3709,21 +3717,26 @@ export class AgentManager {
     if (!activeHead || activeHead.activeSegmentStartSeq <= 0) {
       return null;
     }
-    const activeTail = await this.timeline.fetch(scope, {
-      direction: "tail",
-      limit: HANDOFF_TAIL_LIMIT,
-      wholeTurns: true,
-    });
-    const hasPromptInSegment = activeTail.rows.some(
-      (row) => row.seq > activeHead.activeSegmentStartSeq && row.item.type === "user_message",
-    );
+    let hasPromptInSegment = false;
+    for await (const row of this.timeline.walkBack(scope, {
+      batchSize: HANDOFF_TAIL_LIMIT,
+      expected: activeHead,
+    })) {
+      if (row.seqStart <= activeHead.activeSegmentStartSeq) break;
+      if (row.item.type === "user_message") {
+        hasPromptInSegment = true;
+        break;
+      }
+    }
     if (hasPromptInSegment) {
       return null;
     }
     const agent = await this.ensureSwitchedAgentLiveForRetry(agentId, existingLive, storedRecord);
-    const markerRow = activeTail.rows.find(
-      (row) => row.seq === activeHead.activeSegmentStartSeq && row.item.type === "provider_switch",
-    );
+    const markerRow = await this.timeline.walkBack(scope, {
+      beforeSeq: activeHead.activeSegmentStartSeq + 1,
+      batchSize: 1,
+      expected: activeHead,
+    }).next().then(({ value }) => value);
     const markerItem = markerRow?.item.type === "provider_switch" ? markerRow.item : null;
     const fromProvider = markerItem ? markerItem.fromProvider : source.fromProvider;
     const retrySnapshot = await this.timeline.readSnapshot(scope);

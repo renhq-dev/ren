@@ -175,8 +175,6 @@ function isPurgeableSessionRequest(entry: QueuedRequest, sessionId: string): boo
   switch (entry.input.type) {
     case "session.commit":
     case "session.clear":
-    case "session.flush":
-    case "session.reset":
       return true;
     case "session.create":
     case "session.close":
@@ -483,8 +481,6 @@ export class LocalSpeechWorkerClient {
       case "session.append":
       case "session.clear":
       case "session.close":
-      case "session.flush":
-      case "session.reset":
         return this.requestTimeoutMs;
     }
   }
@@ -510,8 +506,6 @@ export class LocalSpeechWorkerClient {
         this.sessions.delete(message.sessionId);
         return;
       case "session.create":
-      case "session.flush":
-      case "session.reset":
         return;
     }
   }

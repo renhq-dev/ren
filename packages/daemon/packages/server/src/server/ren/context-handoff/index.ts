@@ -1,4 +1,4 @@
-export { fetchRemoteAgentActivity, summarizeAgentActivityRange } from "./activity-range.js";
+export { fetchLocalAgentActivity, fetchRemoteAgentActivity, summarizeAgentActivityRange } from "./activity-range.js";
 export {
   materializeHandoffBundle,
   pruneExpiredHandoffBundles,

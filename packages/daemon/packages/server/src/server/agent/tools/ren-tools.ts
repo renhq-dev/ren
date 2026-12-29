@@ -30,7 +30,7 @@ import { resolveWorkspaceIsolation } from "@ren/protocol/workspace-isolation";
 import { ensureValidJson } from "../../json-utils.js";
 import { CompactUsageReportSchema, projectCompactUsageReport } from "./usage-projection.js";
 import type { TargetUsageReport } from "../../plugins/usage-sources/index.js";
-import { summarizeAgentActivityRange } from "../../ren/context-handoff/index.js";
+import { fetchLocalAgentActivity } from "../../ren/context-handoff/index.js";
 import { applyRecordPatch } from "../../record-patch.js";
 import type { Logger } from "pino";
 
@@ -3542,7 +3542,8 @@ function createToolCatalog(
     "get_agent_activity",
     {
       title: "Get agent activity",
-      description: "Return recent agent timeline entries as a curated summary.",
+      description:
+        "Return recent agent timeline entries as a curated summary. On the local host, defaults to the newest 200 entries when limit is omitted.",
       inputSchema: {
         agentId: AGENT_ID_INPUT_SCHEMA,
         limit: z
@@ -3592,13 +3593,9 @@ function createToolCatalog(
         }
         throw error;
       });
-      const rows =
-        typeof agentManager.getTimelineRows === "function"
-          ? await agentManager.getTimelineRows(agentId)
-          : (await agentManager.getTimeline(agentId)).map((item, index) => ({
-              seq: index + 1,
-              item,
-            }));
+      const activity = await fetchLocalAgentActivity(agentManager, agentId, {
+        limit, afterSeq, beforeSeq, maxChars,
+      });
       const currentModeId =
         source.kind === "live"
           ? (agentManager.getAgent(agentId) ?? source.agent).currentModeId
@@ -3608,7 +3605,7 @@ function createToolCatalog(
         content: [],
         structuredContent: ensureValidJson({
           agentId,
-          ...summarizeAgentActivityRange(rows, { limit, afterSeq, beforeSeq, maxChars }),
+          ...activity,
           currentModeId: currentModeId ?? null,
         }),
       };

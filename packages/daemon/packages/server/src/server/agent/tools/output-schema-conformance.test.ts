@@ -215,6 +215,16 @@ function createConformanceDeps(options?: { archiveBlocked?: boolean }): RenToolH
     getAgent: (id) => agents.get(id) ?? null,
     listAgents: () => [...agents.values()],
     getTimeline: async () => [],
+    describeTimeline: async () => ({
+      epoch: "epoch-conformance",
+      seq: 0,
+      size: 0,
+      retirementCount: 0,
+      activeSegmentStartSeq: 0,
+      rewind: null,
+      providerSwitch: null,
+    }),
+    walkTimelineBack: async function* () {},
     getPluginTools: () => [],
     canSteer: () => true,
     hasInFlightRun: () => false,
@@ -253,6 +263,8 @@ function createConformanceDeps(options?: { archiveBlocked?: boolean }): RenToolH
     | "getAgent"
     | "listAgents"
     | "getTimeline"
+    | "describeTimeline"
+    | "walkTimelineBack"
     | "getPluginTools"
     | "canSteer"
     | "hasInFlightRun"

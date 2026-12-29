@@ -1,6 +1,7 @@
 import type { DaemonClient, FetchAgentTimelinePayload } from "@ren/client/internal/daemon-client";
 import type { AgentTimelineItem } from "../../agent/agent-sdk-types.js";
-import { curateProjectedActivityEntries } from "../../agent/activity-curator.js";
+import type { AgentManager } from "../../agent/agent-manager.js";
+import { DEFAULT_AGENT_ACTIVITY_LIMIT, curateProjectedActivityEntries } from "../../agent/activity-curator.js";
 import {
   formatShellToolCallWithOutput,
   isValidTimelineItem,
@@ -25,6 +26,7 @@ interface SummarizeActivityRangeOptions {
   afterSeq?: number;
   beforeSeq?: number;
   maxChars?: number;
+  totalRows?: number;
   hasOlderHint?: boolean;
   hasNewerHint?: boolean;
 }
@@ -165,7 +167,7 @@ export function summarizeAgentActivityRange(
   }
 
   const body = blocks.length > 0 ? blocks.join("\n") : "No activity to display.";
-  const totalProjected = renderable.length;
+  const totalProjected = options.totalRows ?? renderable.length;
   const shownProjected = includedRows.length;
   const noun = totalProjected === 1 ? "activity" : "activities";
   const countHeader =
@@ -174,7 +176,7 @@ export function summarizeAgentActivityRange(
       : `Showing all ${totalProjected} ${noun}`;
 
   return {
-    updateCount: safeRows.length,
+    updateCount: options.totalRows ?? safeRows.length,
     content: `${countHeader}\n\n${body}`,
     firstSeq: includedRows.at(0)?.seqStart ?? null,
     lastSeq: includedRows.at(-1)?.seqStart ?? null,
@@ -182,6 +184,39 @@ export function summarizeAgentActivityRange(
     hasNewer: Boolean(options.hasNewerHint) || hasRangeAfter || clippedNewer || clippedByChars,
     truncated,
   };
+}
+
+export async function fetchLocalAgentActivity(
+  manager: AgentManager,
+  agentId: string,
+  options: SummarizeActivityRangeOptions,
+): Promise<ActivityRangeSummary> {
+  const head = await manager.describeTimeline(agentId);
+  const { afterSeq, beforeSeq } = options;
+  const limit = options.limit && options.limit >= 1 ? Math.floor(options.limit) : DEFAULT_AGENT_ACTIVITY_LIMIT;
+  const walk = { expected: head, batchSize: Math.min(limit, DEFAULT_AGENT_ACTIVITY_LIMIT) };
+  const forward = afterSeq !== undefined;
+  const source = forward
+    ? manager.walkTimelineForward(agentId, { ...walk, afterSeq })
+    : manager.walkTimelineBack(agentId, { ...walk, beforeSeq });
+  const rows: ActivityRangeRow[] = [];
+  let hasOlderHint = forward && afterSeq > 0;
+  let hasNewerHint = beforeSeq !== undefined && beforeSeq <= head.seq;
+  let scanned = 0;
+  for await (const row of source) {
+    if (beforeSeq !== undefined && row.seqStart >= beforeSeq) break;
+    scanned++;
+    if (!isRenderableActivityItem(row.item, forward || beforeSeq !== undefined)) continue;
+    rows.push(row);
+    if (rows.length === limit) {
+      if (forward) hasNewerHint ||= row.seqStart < head.seq;
+      else hasOlderHint = beforeSeq === undefined ? scanned < head.size : row.seqStart > 1;
+      break;
+    }
+  }
+  return summarizeAgentActivityRange(rows, {
+    ...options, limit, hasOlderHint, hasNewerHint, totalRows: head.size,
+  });
 }
 
 function hasTimelineRows(window: FetchAgentTimelinePayload["window"] | null | undefined): boolean {

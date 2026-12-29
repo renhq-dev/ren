@@ -226,6 +226,26 @@ function curateAgentActivityEntries(
   return curateProjectedActivityEntries(collapsed, options);
 }
 
+export const DEFAULT_AGENT_ACTIVITY_LIMIT = 200;
+
+function formatActivityEntries(entries: readonly ActivityEntry[]): string {
+  return entries.length > 0
+    ? entries.map((entry) => entry.text).join("\n")
+    : "No activity to display.";
+}
+
+function formatActivityCountHeader(
+  shownProjected: number,
+  totalProjected: number,
+  limit?: number,
+): string {
+  const noun = totalProjected === 1 ? "activity" : "activities";
+  if (limit && shownProjected < totalProjected) {
+    return `Showing ${shownProjected} of ${totalProjected} ${noun} (limited to ${limit})`;
+  }
+  return `Showing all ${totalProjected} ${noun}`;
+}
+
 /**
  * Convert normalized agent timeline items into a concise text summary.
  */
@@ -233,10 +253,7 @@ export function curateAgentActivity(
   timeline: AgentTimelineItem[],
   options?: ActivityCuratorOptions,
 ): string {
-  const entries = curateAgentActivityEntries(timeline, options);
-  return entries.length > 0
-    ? entries.map((entry) => entry.text).join("\n")
-    : "No activity to display.";
+  return formatActivityEntries(curateAgentActivityEntries(timeline, options));
 }
 
 export function summarizeAgentActivity(timeline: AgentTimelineItem[], limit?: number) {
@@ -245,12 +262,11 @@ export function summarizeAgentActivity(timeline: AgentTimelineItem[], limit?: nu
     direction: "tail",
     limit: limit ?? 0,
   });
-  const { totalProjected, shownProjected } = selection;
-  const noun = totalProjected === 1 ? "activity" : "activities";
-  const countHeader =
-    limit && shownProjected < totalProjected
-      ? `Showing ${shownProjected} of ${totalProjected} ${noun} (limited to ${limit})`
-      : `Showing all ${totalProjected} ${noun}`;
+  const countHeader = formatActivityCountHeader(
+    selection.shownProjected,
+    selection.totalProjected,
+    limit,
+  );
   return {
     updateCount: timeline.length,
     content: `${countHeader}\n\n${curateAgentActivity(selection.items)}`,

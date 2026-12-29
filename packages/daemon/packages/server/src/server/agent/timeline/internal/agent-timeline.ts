@@ -901,7 +901,7 @@ export class AgentTimeline {
     }
   }
 
-  private walkForward(
+  walkForward(
     scope: TimelineScope,
     options: {
       afterSeq?: number;
