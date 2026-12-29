@@ -30,6 +30,18 @@ export type {
   RenRecentProviderSessionsOptions,
   RenRecentProviderSessionsResult,
 } from "./agent-import/index.js";
+import { createProjectActions, type RenProjectActions } from "./projects/index.js";
+export type {
+  RenProject,
+  RenProjectActions,
+  RenProjectListOptions,
+  RenProjectListResult,
+  RenProjectRemoveBlockedWorkspace,
+  RenProjectRemoveOptions,
+  RenProjectRemoveResult,
+  RenProjectUpdate,
+  RenProjectUpdateHandler,
+} from "./projects/index.js";
 import { createUsageActions, type RenUsageActions } from "./usage/index.js";
 export type {
   RenUsageActions,
@@ -107,14 +119,11 @@ import type {
   ProviderControlsListRequestMessage,
   ProviderControlsListResponseMessage,
   ListProviderModelsResponseMessage,
-  ProjectListRequestMessage,
-  ProjectListResponseMessage,
   ListProviderModesResponseMessage,
   MutableDaemonConfig,
   MutableDaemonConfigPatch,
   ProviderDiagnosticResponseMessage,
   ProjectPlacementPayload,
-  WorkspaceProjectDescriptorPayload,
   RefreshProvidersSnapshotResponseMessage,
   SessionOutboundMessage,
   WorkspaceDescriptorPayload,
@@ -301,17 +310,6 @@ export interface RenClientConfig {
 export type RenWorkspace = WorkspaceDescriptorPayload;
 export type RenAgent = AgentSnapshotPayload;
 export type RenAgentListOptions = FetchAgentsOptions;
-export type RenProject = WorkspaceProjectDescriptorPayload;
-export type RenProjectListOptions = Omit<ProjectListRequestMessage, "type" | "requestId"> & {
-  requestId?: string;
-};
-export type RenProjectListResult = ProjectListResponseMessage["payload"];
-export type RenProjectUpdate = Extract<
-  SessionOutboundMessage,
-  { type: "project.update" }
->["payload"];
-export type RenProjectUpdateHandler = (update: RenProjectUpdate) => void;
-
 export interface RenAgentListResult {
   subscription?: OwnedSubscription<RenAgentListResult>;
   requestId: string;
@@ -410,11 +408,6 @@ export interface RenWorkspaceHandle {
    * the daemon should start streaming workspace directory updates.
    */
   subscribe(handler: (update: RenWorkspaceUpdate) => void): () => void;
-}
-
-export interface RenProjectActions {
-  list(options?: RenProjectListOptions): Promise<RenProjectListResult>;
-  subscribe(handler: RenProjectUpdateHandler): () => void;
 }
 
 export interface RenWorkspaceActions {
@@ -1281,14 +1274,7 @@ export function createRenApi(
     }),
     observeEvents,
     terminals,
-    projects: {
-      list: (options) => daemonClient.listProjects(options),
-      subscribe: (handler) => {
-        return subscribeEvent("project.update", (message) => {
-          if (message.type === "project.update") handler(message.payload);
-        });
-      },
-    },
+    projects: createProjectActions({ client: daemonClient, subscribeEvent }),
     workspaces: {
       listArchived: (options) => listArchivedWorkspaces(daemonClient, options),
       list: listWorkspaces,
