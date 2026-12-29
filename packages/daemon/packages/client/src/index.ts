@@ -30,6 +30,12 @@ export type {
   RenRecentProviderSessionsOptions,
   RenRecentProviderSessionsResult,
 } from "./agent-import/index.js";
+import { createUsageActions, type RenUsageActions } from "./usage/index.js";
+export type {
+  RenUsageActions,
+  RenUsageListOptions,
+  RenUsageReportEntry,
+} from "./usage/index.js";
 import { parseProviderModel } from "./provider-model/index.js";
 import { createScheduleActions, type RenScheduleActions } from "./schedules/index.js";
 export type {
@@ -1019,6 +1025,8 @@ export interface RenApi {
   readonly projects: RenProjectActions;
   readonly agents: RenAgentActions;
   readonly providers: RenProviderActions;
+  /** Quota and balance reports for the accounts on the host. Needs the `daemon.read` permission. */
+  readonly usage: RenUsageActions;
   /** Prompts the host runs on a cron cadence. Needs the `automation.manage` permission. */
   readonly schedules: RenScheduleActions;
   readonly config: RenConfigActions;
@@ -1363,6 +1371,7 @@ export function createRenApi(
         });
       },
     },
+    usage: createUsageActions(daemonClient),
     schedules: createScheduleActions(daemonClient),
     config: {
       get: (requestId) => daemonClient.getDaemonConfig(requestId),

@@ -354,14 +354,17 @@ export default function contribute(server: PluginServerContext) {
       alice.inspectWorkspaceArchive([archivedB.workspace.id]),
       "workspace.archive.inspect workspaceIds B",
     );
+    // An "every" schedule runs on create by default, which would add agents these lists count.
     const ownerSchedA = await owner.scheduleCreate({
       prompt: "run in A",
       cadence: { type: "every", everyMs: 3_600_000 },
+      runOnCreate: false,
       target: { type: "new-agent", config: { provider: "claude", cwd: dirA } },
     });
     const ownerSchedB = await owner.scheduleCreate({
       prompt: "run in B",
       cadence: { type: "every", everyMs: 3_600_000 },
+      runOnCreate: false,
       target: { type: "new-agent", config: { provider: "claude", cwd: dirB } },
     });
     const aliceSchedules = await alice.scheduleList();
@@ -595,6 +598,15 @@ export default function contribute(server: PluginServerContext) {
       [agentA.id, importedA.id].sort(),
     );
     await aliceImportSdk.dispose();
+
+    // A scoped session reads the host's usage and its own agent's, never an outside agent's.
+    const aliceUsageSdk = createRenApi(alice);
+    await expect(aliceUsageSdk.usage.list()).resolves.toEqual({ reports: [] });
+    await expect(aliceUsageSdk.usage.list({ agentId: agentA.id })).resolves.toEqual({
+      reports: [],
+    });
+    await expectAccessDenied(aliceUsageSdk.usage.list({ agentId: agentB.id }), "usage.list B");
+    await aliceUsageSdk.dispose();
     expect(await alice.readFile(dirA, "hello.txt")).toBeDefined();
     const updated = await owner.setAccessSessionScope(aliceSessionId, {
       projectIds: [],

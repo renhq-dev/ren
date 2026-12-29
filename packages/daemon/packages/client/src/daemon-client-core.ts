@@ -1587,6 +1587,14 @@ export function supportsUsageReports(features: ServerInfoStatusPayload["features
   return features?.usageSources === true;
 }
 
+/** A usage list selects one agent's accounts or some report IDs, not both. */
+export function assertOneUsageSelector(
+  options: { agentId?: string; reportIds?: string[] } | undefined,
+): void {
+  if (options?.agentId !== undefined && options.reportIds !== undefined)
+    throw new Error("agentId and reportIds cannot be combined");
+}
+
 export class TerminalKeepUnsupportedError extends Error {
   readonly code = "TERMINALS_KEEP_UNSUPPORTED";
   // Own fields reach the CLI's JSON error output, which desktop reads.
@@ -5949,6 +5957,7 @@ export class DaemonClientCore {
     options?: {
       agentId?: string;
       requestId?: string;
+      timeout?: number;
       forceRefresh?: boolean;
       reportIds?: string[];
     },
@@ -5958,8 +5967,7 @@ export class DaemonClientCore {
     if (!supportsUsageReports(features)) {
       throw new Error("Update the host to see usage.");
     }
-    if (options?.agentId !== undefined && options.reportIds !== undefined)
-      throw new Error("agentId and reportIds cannot be combined");
+    assertOneUsageSelector(options);
     const requestId = this.createRequestId(options?.requestId);
     const reports: UsageReportEntry[] = [];
     let active = true;
@@ -5982,6 +5990,7 @@ export class DaemonClientCore {
     try {
       const response = await this.sendRequest({
         requestId,
+        timeout: options?.timeout,
         message: {
           type: "usage.list_reports.request",
           requestId,

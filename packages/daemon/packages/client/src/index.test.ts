@@ -341,6 +341,7 @@ test("createRenApi borrows daemon capabilities without exposing connection owner
     "providers",
     "schedules",
     "terminals",
+    "usage",
     "workspaces",
   ]);
   expect("connect" in ren).toBe(false);
@@ -2955,6 +2956,7 @@ const requestOptionCalls: Record<string, RequestCall> = {
   "schedules.resume": { call: (c, o) => c.schedules.resume("s", o) },
   "schedules.delete": { call: (c, o) => c.schedules.delete("s", o) },
   "schedules.runOnce": { call: (c, o) => c.schedules.runOnce("s", o) },
+  "usage.list": { feature: "usageSources", call: (c, o) => c.usage.list(o) },
   "agents.listRecentProviderSessions": {
     call: (c, o) => c.agents.listRecentProviderSessions(o),
   },
@@ -3015,6 +3017,10 @@ const gatedSdkCalls: Record<string, GatedSdkCall> = {
   "terminal.subscribe": {
     feature: "workspaceTerminals",
     call: (c) => c.terminals.ref("t").subscribe(() => {}),
+  },
+  "usage.list agentId": {
+    feature: "usageSources",
+    call: (c) => c.usage.list({ agentId: "a" }),
   },
   ...requestOptionCalls,
 };
@@ -4046,3 +4052,78 @@ test("a failed import rejects with the host's error", async () => {
   await expect(imported).rejects.toThrow("Session not found");
   await client.close();
 });
+
+const USAGE_REPORT = {
+  id: "codex:work",
+  account: { label: "Work" },
+  fetchedAt: "2026-05-16T00:10:00.000Z",
+  sourceId: "codex",
+  sourceLabel: "Codex",
+  report: { status: "available" as const, windows: [] },
+};
+const SECOND_USAGE_REPORT = {
+  ...USAGE_REPORT,
+  id: "claude:home",
+  sourceId: "claude",
+  sourceLabel: "Claude",
+  report: { status: "not_fetched" as const },
+};
+
+test("usage.list streams each report to onReport and resolves with all of them", async () => {
+  const { client, ws } = await connectClient({ usageSources: true });
+  const heard: string[] = [];
+
+  const listed = client.usage.list({
+    requestId: "usage-1",
+    forceRefresh: true,
+    reportIds: ["codex:work", "claude:home"],
+    onReport: (report) => {
+      heard.push(report.id);
+      throw new Error("a listener failure is not a list failure");
+    },
+  });
+  expect(lastSent(ws)).toEqual({
+    type: "usage.list_reports.request",
+    requestId: "usage-1",
+    forceRefresh: true,
+    reportIds: ["codex:work", "claude:home"],
+  });
+  answer(ws, "usage.list_reports.update", { report: USAGE_REPORT });
+  expect(heard).toEqual(["codex:work"]);
+  answer(ws, "usage.list_reports.update", { report: SECOND_USAGE_REPORT });
+  answer(ws, "usage.list_reports.response", { error: null });
+
+  await expect(listed).resolves.toStrictEqual({ reports: [USAGE_REPORT, SECOND_USAGE_REPORT] });
+  expect(heard).toEqual(["codex:work", "claude:home"]);
+  await client.close();
+});
+
+test("usage.list asks for an agent's reports and rejects with the host's error", async () => {
+  const { client, ws } = await connectClient({ usageSources: true });
+
+  const listed = client.usage.list({ agentId: "agent_sdk" });
+  expect(lastSent(ws)).toMatchObject({ type: "usage.list_reports.request", agentId: "agent_sdk" });
+  answer(ws, "usage.list_reports.response", { error: "Unknown agent: agent_sdk" });
+
+  await expect(listed).rejects.toThrow("Unknown agent: agent_sdk");
+  await client.close();
+});
+
+test.each([
+  ["a current host", { usageSources: true }],
+  ["a host without usage", {}],
+] as [string, Record<string, boolean>][])(
+  "usage.list refuses agentId with reportIds on %s",
+  async (_host, features) => {
+    const { client, ws } = await connectClient(features);
+    const both = { agentId: "agent_sdk", reportIds: ["codex"] };
+    const framesBefore = ws.sent.length;
+
+    // @ts-expect-error a JavaScript caller can pass both
+    await expect(client.usage.list(both)).rejects.toThrow(
+      "agentId and reportIds cannot be combined",
+    );
+    expect(ws.sent).toHaveLength(framesBefore);
+    await client.close();
+  },
+);
