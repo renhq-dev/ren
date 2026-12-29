@@ -2244,7 +2244,12 @@ test("Antigravity runs agy once per account every five minutes, however many age
   const runs = join(directory, "runs");
   await writeFile(
     cli,
-    `require("node:fs").appendFileSync(${JSON.stringify(runs)}, "x");
+    `if (process.argv[2] === "--version") {
+      console.log("1.5.22");
+      process.exit(0);
+    }
+    require("node:assert/strict").deepEqual(process.argv.slice(2), ["usage", "--output-format", "json"]);
+    require("node:fs").appendFileSync(${JSON.stringify(runs)}, "x");
     console.log(JSON.stringify({ status: "SUCCESS", command: { name: "usage", data: { groups: [
       { name: "Gemini Models", buckets: [
         { id: "gemini-weekly", name: "Weekly Limit Remaining", window: "weekly", remaining_fraction: 0.7 }

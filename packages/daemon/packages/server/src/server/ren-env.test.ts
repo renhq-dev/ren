@@ -6,6 +6,7 @@ import {
   createRenInternalEnv,
   mergeProcessEnv,
   resolveRenNodeEnv,
+  stripAgentIdentityEnv,
 } from "./ren-env.js";
 
 describe("ren env contract", () => {
@@ -137,5 +138,36 @@ describe("ren env contract", () => {
       "production",
     );
     expect(resolveRenNodeEnv({ NODE_ENV: "test", REN_DAEMON_NODE_ENV: "local" })).toBeUndefined();
+  });
+});
+
+describe("stripAgentIdentityEnv", () => {
+  test("removes per-agent ren identity variables without mutating the input", () => {
+    const input = {
+      HOME: "/home/alice",
+      REN_DAEMON_AGENT_ID: "agent-1",
+      REN_DAEMON_AGENT_CWD: "/repo",
+      REN_DAEMON_WORKSPACE_ID: "ws-1",
+      REN_DAEMON_CUSTOM: "keep",
+    };
+    expect(stripAgentIdentityEnv(input, { platform: "linux" })).toEqual({
+      HOME: "/home/alice",
+      REN_DAEMON_CUSTOM: "keep",
+    });
+    expect(input.REN_DAEMON_AGENT_ID).toBe("agent-1");
+  });
+
+  test("matches identity variables case-insensitively on Windows", () => {
+    expect(
+      stripAgentIdentityEnv(
+        {
+          HOME: "C:\\Users\\alice",
+          ren_agent_id: "agent-1",
+          Ren_Agent_Cwd: "C:\\repo",
+          REN_DAEMON_WORKSPACE_ID: "ws-1",
+        },
+        { platform: "win32" },
+      ),
+    ).toEqual({ HOME: "C:\\Users\\alice" });
   });
 });

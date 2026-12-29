@@ -18,6 +18,7 @@ import fs from "node:fs/promises";
 import { randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { createPathEquivalenceMatcher } from "../../../utils/path.js";
+import { AGENT_IDENTITY_ENV_KEYS } from "../../ren-env.js";
 import pLimit from "p-limit";
 import type { Logger } from "pino";
 import { z } from "zod";
@@ -366,18 +367,12 @@ type OpenCodeAgentConfig = Omit<AgentSessionConfig, "providerOptions"> & {
   providerOptions: OpenCodeProviderOptions;
 };
 
-const OPENCODE_SESSION_ENV_KEYS = new Set([
-  "REN_DAEMON_AGENT_ID",
-  "REN_DAEMON_AGENT_CWD",
-  "REN_DAEMON_WORKSPACE_ID",
-]);
-
 function requiresDedicatedOpenCodeServer(
   config: OpenCodeAgentConfig,
   launchContext?: AgentLaunchContext,
 ): boolean {
   if (config.mcpServers && Object.keys(config.mcpServers).length > 0) return true;
-  return Object.keys(launchContext?.env ?? {}).some((key) => !OPENCODE_SESSION_ENV_KEYS.has(key));
+  return Object.keys(launchContext?.env ?? {}).some((key) => !AGENT_IDENTITY_ENV_KEYS.has(key));
 }
 type OpenCodeMessageRole = "user" | "assistant";
 type OpenCodePersistedSession = OpenCodeSession | OpenCodeGlobalSession;

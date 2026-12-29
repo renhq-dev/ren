@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { readFileStamp } from "../../utils/file-stamp.js";
+import { stripAgentIdentityEnv } from "../ren-env.js";
 import { PluginSessionHistory } from "./plugin-session-history.js";
 import { resolve as resolvePath } from "node:path";
 import type { Logger } from "pino";
@@ -1572,7 +1573,7 @@ class PluginAgentClient implements AgentClient {
       this.runtime.connectedLaunch
         ? {
             ...this.runtime.connectedLaunch,
-            env: { ...this.runtime.connectedLaunch.env, ...config.env },
+            env: stripAgentIdentityEnv({ ...this.runtime.connectedLaunch.env, ...config.env }),
           }
         : undefined,
     );

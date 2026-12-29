@@ -27,6 +27,7 @@ import {
 } from "../authorization/index.js";
 import { applyRecordPatch } from "../record-patch.js";
 import type { ClearWorkspaceParentLinksInput } from "../workspace-parent-links.js";
+import { AGENT_IDENTITY_ENV } from "../ren-env.js";
 import type {
   PluginSessionOpenCapabilities,
   PluginSessionOpenRequest,
@@ -1274,9 +1275,9 @@ function agentIdentityEnv({
 }): Record<string, string> {
   const workspaceId = opening?.workspaceId;
   return {
-    REN_DAEMON_AGENT_ID: agentId,
-    REN_DAEMON_AGENT_CWD: cwd,
-    ...(workspaceId ? { REN_DAEMON_WORKSPACE_ID: workspaceId } : {}),
+    [AGENT_IDENTITY_ENV.agentId]: agentId,
+    [AGENT_IDENTITY_ENV.agentCwd]: cwd,
+    ...(workspaceId ? { [AGENT_IDENTITY_ENV.workspaceId]: workspaceId } : {}),
   };
 }
 
