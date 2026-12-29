@@ -1,14 +1,11 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, it } from "vitest";
 import { createTempDir } from "../../test-utils/temp-dir.js";
 import { createTestLogger } from "../../test-utils/test-logger.js";
-import { createProviderInstanceStorage } from "../agent/provider-instances/index.js";
-import { ProviderSnapshotManager } from "../agent/provider-snapshot-manager.js";
-import { createClaudeInstanceHooks } from "../agent/providers/claude/instance-hooks.js";
-import { codexInstanceHooks } from "../agent/providers/codex/instance-hooks.js";
+import { createAgentProviderRuntime } from "../agent/provider-runtime.js";
 
-test("built-in accounts discover host logins once and probe managed homes for sign-in", async () => {
+it("built-in accounts discover host logins once and probe managed homes for sign-in", async () => {
   const renHome = await createTempDir("ren-provider-launch-");
   const cli = join(renHome, "claude");
   await writeFile(
@@ -22,17 +19,16 @@ fi
 `,
     { mode: 0o755 },
   );
-  const manager = new ProviderSnapshotManager({
+  const runtime = await createAgentProviderRuntime({
+    renHome,
     logger: createTestLogger(),
-    instanceStorage: createProviderInstanceStorage({ renHome }),
-    builtinInstanceHooks: {
-      claude: createClaudeInstanceHooks({ runSecurity: async () => {} }),
-      codex: codexInstanceHooks,
-    },
-    providerOverrides: {
-      work: { extends: "claude", label: "Work", command: [cli], instanceDir: true },
+    snapshotManager: {
+      providerOverrides: {
+        work: { extends: "claude", label: "Work", command: [cli], instanceDir: true },
+      },
     },
   });
+  const manager = runtime.snapshotManager;
   try {
     const { environments, hostProviders } = await manager.listUsageProviders();
     expect(hostProviders.map(({ id }) => id)).toEqual(expect.arrayContaining(["claude", "codex"]));
@@ -43,7 +39,6 @@ fi
       authStatus: "not_signed_in",
     });
   } finally {
-    await manager.shutdown();
-    manager.destroy();
+    await runtime.shutdown();
   }
 });

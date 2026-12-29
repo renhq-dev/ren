@@ -1,7 +1,7 @@
-import { expect, test } from "vitest";
+import { expect, it } from "vitest";
 import { createRemoteHost } from "../agent/test-utils/remote-host.js";
 
-test.each(["wait", "permission"])(
+it.each(["wait", "permission"])(
   "remote observations see a %s clear while opening",
   async (kind) => {
     const remote = createRemoteHost();
