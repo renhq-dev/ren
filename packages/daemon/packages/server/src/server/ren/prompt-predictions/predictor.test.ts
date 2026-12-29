@@ -675,6 +675,64 @@ describe("generatePromptPredictions and persistence", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
+  it("checks the trigger before predicting after more than two pages of tool calls", async () => {
+    const entries = [
+      { type: "tool_call", name: "heartbeat" },
+      ...Array.from({ length: 90 }, () => ({ type: "tool_call", name: "read" })),
+      { type: "assistant_message", text: "Done." },
+    ].map((item, i) => ({ item, turnId: "turn", seqStart: i + 1, seqEnd: i + 1 }));
+    const refetch = vi.fn(
+      async ({ limit, cursor }: { limit: number; cursor?: { seq: number } }) => {
+        const end = cursor ? cursor.seq - 1 : entries.length;
+        return {
+          epoch: "ep",
+          entries: entries.slice(Math.max(0, end - limit), end),
+          hasOlder: end > limit,
+        };
+      },
+    );
+    const get = vi.fn();
+    const ren = {
+      config: { get },
+      agents: {
+        ref: () => ({
+          refresh: async () => ({
+            agent: {
+              ...hookAgent(),
+              status: "idle",
+              archivedAt: null,
+              activeTurn: null,
+              nextTurnPending: false,
+              labels: {},
+              metadata: {},
+            },
+          }),
+          timeline: { refetch },
+        }),
+      },
+    } as unknown as RenApi;
+    const helper = createWarmHelper({
+      logPrefix: "[test]",
+      timeoutMs: 5000,
+      maxUses: 1,
+      deleteThread: async () => undefined,
+    });
+    try {
+      await generatePromptPredictions(
+        hookAgent(),
+        "turn",
+        ren,
+        helper,
+        store,
+        new AbortController().signal,
+      );
+      expect(refetch.mock.calls.some(([request]) => request.cursor?.seq === 13)).toBe(true);
+      expect(get).not.toHaveBeenCalled();
+    } finally {
+      await helper.dispose();
+    }
+  });
+
   it("writes predictions to prompt-predictions.json and skips pre-aborted requests", async () => {
     const created: unknown[] = [];
     const ren = {

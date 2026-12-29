@@ -429,26 +429,37 @@ async function readContext(
   const ref = ren.agents.ref(threadId);
   for (const waitMs of TIMELINE_RETRY_DELAYS_MS) {
     if (waitMs > 0) await delay(waitMs, undefined, { signal });
-    const page = await ref.timeline.refetch({
+    const tail = await ref.timeline.refetch({
       direction: "tail",
       limit: TIMELINE_PAGE_LIMIT,
     });
-    const context = extractPredictionContext(page, turnId);
-    if (!context) continue;
-    const first = page.entries.at(0);
-    if (context.observed || !page.hasOlder || !first) return context;
-    const older = await ref.timeline
-      .refetch({
-        direction: "before",
-        cursor: { epoch: page.epoch, seq: first.seqStart },
-        limit: TIMELINE_PAGE_LIMIT,
-      })
-      .catch(() => null);
-    if (!older || older.epoch !== page.epoch) return context;
-    return extractPredictionContext(
-      { epoch: page.epoch, entries: [...older.entries, ...page.entries], hasOlder: older.hasOlder },
-      turnId,
-    );
+    let page = tail;
+    let entries = tail.entries;
+    while (page.hasOlder && !signal.aborted) {
+      const first = page.entries.at(0);
+      if (!first) break;
+      const hasTrigger = entries.some(
+        ({ item }) => item.type === "user_message" || isNonInteractiveTrigger(item),
+      );
+      const context = extractPredictionContext({ ...page, entries }, turnId);
+      if (!context || context.observed) break;
+      const older = await ref.timeline
+        .refetch({
+          direction: "before",
+          cursor: { epoch: page.epoch, seq: first.seqStart },
+          limit: TIMELINE_PAGE_LIMIT,
+        })
+        .catch(() => null);
+      const next = older?.entries.at(0);
+      if (!older || older.epoch !== tail.epoch || !next || next.seqStart >= first.seqStart) {
+        return hasTrigger ? context : null;
+      }
+      entries = [...older.entries, ...(hasTrigger ? entries : tail.entries)];
+      page = older;
+      if (hasTrigger) break;
+    }
+    const context = extractPredictionContext({ ...page, entries }, turnId);
+    if (context) return context;
   }
   return null;
 }

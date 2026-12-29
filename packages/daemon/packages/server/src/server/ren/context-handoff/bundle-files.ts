@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { isRecord } from "@ren/protocol/ren/records";
+import { TimelineHistoryChangedError } from "../../agent/timeline/index.js";
 import type { ToolCallTimelineItem } from "../../agent/agent-sdk-types.js";
 import {
   extractInlineDeliveredMessage,
@@ -466,7 +467,9 @@ export async function materializeHandoffBundle(
       indexLines.length = 0;
     };
 
+    let hasRows = false;
     for await (const row of scopedRows) {
+      hasRows = true;
       if (indexLines.length >= 32) flush();
       const seq = row.seqStart;
       const item = row.item;
@@ -568,6 +571,10 @@ export async function materializeHandoffBundle(
       }
     }
 
+    if (!hasRows) {
+      removeBundleDirSafe(stagingDir, baseReal);
+      return null;
+    }
     if (conversationLines.length) flush();
     const meta: BundleMeta = {
       kind: "ren-handoff-bundle",
@@ -608,6 +615,7 @@ export async function materializeHandoffBundle(
     };
   } catch (error) {
     removeBundleDirSafe(stagingDir, baseReal);
+    if (error instanceof TimelineHistoryChangedError) throw error;
     input.onWarn?.(
       {
         agentId: input.agentId,

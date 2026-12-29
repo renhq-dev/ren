@@ -14,6 +14,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { TimelineHistoryChangedError } from "../../agent/timeline/index.js";
 import type { AgentManager } from "../../agent/agent-manager.js";
 import { createStub } from "../../test-utils/class-mocks.js";
 import { scopeTimelineRowsForCutoff } from "./curate-source.js";
@@ -197,6 +198,32 @@ describe("summarizeAgentActivityRange", () => {
     expect(page2.firstSeq).toBe(3);
     expect(page2.lastSeq).toBe(3);
     expect(page2.content).toContain("[seq 3] [User] Interleaved steer");
+  });
+
+  it("does not invent activity past an empty window or a retired prefix", async () => {
+    const fetch = (size: number, options: { beforeSeq?: number; afterSeq?: number }) =>
+      fetchLocalAgentActivity(
+        createStub<AgentManager>({
+          describeTimeline: async () => ({
+            epoch: "ep",
+            seq: 6,
+            size,
+            retirementCount: 1,
+            activeSegmentStartSeq: 0,
+            rewind: null,
+            providerSwitch: null,
+          }),
+          async *walkTimelineBack() {
+            yield makeRow(6, { type: "user_message", text: "first active" });
+          },
+        }),
+        "agent",
+        { ...options, limit: 1 },
+      );
+    const empty = { firstSeq: null, hasOlder: false, hasNewer: false };
+    expect(await fetch(0, { afterSeq: 3 })).toMatchObject(empty);
+    expect(await fetch(1, { afterSeq: 4, beforeSeq: 3 })).toMatchObject(empty);
+    expect(await fetch(1, { beforeSeq: 7 })).toMatchObject({ firstSeq: 6, hasOlder: false });
   });
 
   it("only advertises another forward activity page for a later projected row", async () => {
@@ -592,6 +619,34 @@ describe("renderUniformHandoff", () => {
     expect(rendered.text).toContain("Final turn: finish the tests and summarize.");
     expect(rendered.text).toContain("120 tool calls omitted inline");
     expect(rendered.omittedReasons).toContain("char_budget");
+  });
+
+  it("counts discarded characters from the original message after progressive clipping", async () => {
+    const text = "x".repeat(100_000);
+    const rendered = await renderUniformHandoff({
+      agentId: "long",
+      surface: "provider_switch",
+      rows: [makeRow(1, { type: "assistant_message", text })],
+      budgetChars: 4000,
+    });
+    const marker = /(x+)\n\[truncated (\d+) chars\]\n(x+)/u.exec(rendered.text);
+    expect(marker).not.toBeNull();
+    expect((marker?.[1]?.length ?? 0) + Number(marker?.[2]) + (marker?.[3]?.length ?? 0)).toBe(
+      text.length,
+    );
+  });
+
+  it("cleans staging on empty async cutoffs and propagates a changed timeline", async () => {
+    const handoffsDir = makeTempDir("ren-empty-bundle-");
+    const write = (rows: AsyncIterable<ProjectedTimelineRow>) =>
+      materializeHandoffBundle({ handoffsDir, rows, agentId: "empty", surface: "fork", maxSeq: 1 });
+    const rows = async function* (changed: boolean) {
+      yield makeRow(1, { type: "assistant_message", text: "spanning" }, { seqEnd: 2 });
+      if (changed) throw new TimelineHistoryChangedError();
+    };
+    expect(await write(rows(false))).toBeNull();
+    await expect(write(rows(true))).rejects.toBeInstanceOf(TimelineHistoryChangedError);
+    expect(readdirSync(handoffsDir)).toEqual([]);
   });
 
   it("narrows assistant messages uniformly before touching user turns, then caps all turns equally", async () => {

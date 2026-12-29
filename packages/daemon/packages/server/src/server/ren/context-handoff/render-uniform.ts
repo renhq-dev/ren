@@ -46,6 +46,7 @@ interface TimelineEntry {
   readonly kind: "user" | "assistant" | "tool" | "event";
   readonly prefix: string;
   readonly body: string;
+  readonly originalLength?: number;
 }
 
 async function buildEntries(
@@ -76,14 +77,14 @@ async function buildEntries(
   const add = (entry: TimelineEntry) => {
     const state = bucket(entry);
     const body = headTailTruncateText(entry.body, state.cap).text;
-    entries.push({ ...entry, body });
+    entries.push({ ...entry, body, originalLength: entry.body.length });
     state.size += body.length;
     while (state.size > budget * 2 && state.cap > 60) {
       state.cap = Math.max(60, Math.ceil(state.cap / 2));
       state.size = 0;
       for (const [index, current] of entries.entries()) {
         if (bucket(current) !== state) continue;
-        const clipped = headTailTruncateText(current.body, state.cap).text;
+        const clipped = headTailTruncateText(current.body, state.cap, current.originalLength).text;
         entries[index] = { ...current, body: clipped };
         state.size += clipped.length;
       }
@@ -222,7 +223,7 @@ function formatEntry(
   if (limit === undefined || entry.body.length <= limit) {
     return `${entry.prefix}${entry.body}`;
   }
-  return `${entry.prefix}${headTailTruncateText(entry.body, limit).text}`;
+  return `${entry.prefix}${headTailTruncateText(entry.body, limit, entry.originalLength).text}`;
 }
 
 function findMaxFitting<T>(

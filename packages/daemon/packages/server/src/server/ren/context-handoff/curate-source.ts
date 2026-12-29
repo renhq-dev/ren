@@ -113,13 +113,14 @@ export function isValidTimelineItem(value: unknown): value is AgentTimelineItem 
 export function headTailTruncateText(
   text: string,
   maxChars: number,
+  originalLength = text.length,
 ): { readonly text: string; readonly truncated: boolean } {
   if (typeof maxChars !== "number" || Number.isNaN(maxChars) || maxChars <= 0) {
     return { text: "", truncated: text.length > 0 };
   }
   const limit = Math.floor(maxChars);
   if (text.length <= limit) return { text, truncated: false };
-  const sampleMarker = `\n[truncated ${text.length} chars]\n`;
+  const sampleMarker = `\n[truncated ${originalLength} chars]\n`;
   if (limit <= sampleMarker.length + 12) {
     return { text: sliceSafeHead(text, limit), truncated: true };
   }
@@ -128,7 +129,7 @@ export function headTailTruncateText(
   const tailBudget = Math.max(1, available - headBudget);
   const head = sliceSafeHead(text, headBudget);
   const tail = sliceSafeTail(text.slice(head.length), tailBudget);
-  const omitted = Math.max(1, text.length - head.length - tail.length);
+  const omitted = Math.max(1, originalLength - head.length - tail.length);
   const combined = `${head}\n[truncated ${omitted} chars]\n${tail}`;
   return {
     text: combined.length <= limit ? combined : sliceSafeHead(combined, limit),

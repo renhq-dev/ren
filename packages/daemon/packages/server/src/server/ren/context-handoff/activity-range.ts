@@ -204,6 +204,12 @@ export async function fetchLocalAgentActivity(
 ): Promise<ActivityRangeSummary> {
   const head = await manager.describeTimeline(agentId);
   const { afterSeq, beforeSeq } = options;
+  if (
+    head.size === 0 ||
+    (afterSeq !== undefined && beforeSeq !== undefined && beforeSeq <= afterSeq)
+  ) {
+    return summarizeAgentActivityRange([], options);
+  }
   const limit = normalizeAgentActivityLimit(options.limit);
   const walk = {
     expected: head,
