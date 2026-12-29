@@ -639,8 +639,8 @@ export interface DaemonClientConfig {
   hostLink?: boolean;
   runtimeGeneration?: number | null;
   /**
-   * The daemon password. With `deviceAuthMode: "enroll"` it signs in a new key once: a daemon with
-   * accounts admits that key, and later connections send the key alone.
+   * The daemon password, sent on every connection. With `deviceAuthMode: "enroll"` the first
+   * admission also signs in with a new key; later connections send the saved one.
    */
   password?: string;
   /** Device key store for Ed25519 challenge/proof device authentication. */
@@ -1653,8 +1653,8 @@ export class DaemonClientCore {
   private frameTransport: FrameTransport | null = null;
   private helloAuth: HelloAuth;
   private pendingInvite: string | undefined;
-  /** `config.password` until it has enrolled a key that signs in without it. */
-  private pendingPassword: string | undefined;
+  /** An enrolling client sends a new key with the password until the daemon has answered one. */
+  private passwordEnrollmentPending: boolean;
   /**
    * The key sent in this attempt's hello. `serverId` is the daemon the key belongs to, or null for a
    * key made before the daemon said who it is.
@@ -1742,7 +1742,7 @@ export class DaemonClientCore {
     this.readSync = this.syncStores.read.bind(this.syncStores);
     this.logger = config.logger ?? consoleLogger;
     this.pendingInvite = normalizePassword(config.invite) ?? undefined;
-    this.pendingPassword = normalizePassword(config.password) ?? undefined;
+    this.passwordEnrollmentPending = normalizePassword(config.password) !== null;
     this.logServerId = resolveLogServerId(this.config.url);
     const resolvedClientId = normalizeClientId(this.config.clientId);
     if (!resolvedClientId) {
@@ -1801,7 +1801,7 @@ export class DaemonClientCore {
       | "CONNECT_REQUEST"
       | "STALE_CONNECT_ON_FOREGROUND"
       | "HOST_KEY_RETRY"
-      | "OPEN_HOST_RETRY",
+      | "SAVED_KEY_RETRY",
   ): Promise<void> {
     if (trigger !== "HOST_KEY_RETRY") this.retriedWithHostKey = false;
     // This attempt supersedes any retry the last disconnect scheduled. Left
@@ -1830,7 +1830,7 @@ export class DaemonClientCore {
 
     try {
       const transportUrl = this.resolveTransportUrlForAttempt();
-      const selected = chooseConnectionAuth({ ...this.config, password: this.pendingPassword });
+      const selected = chooseConnectionAuth(this.config);
       this.helloAuth = selected.helloAuth;
       const transportFactory =
         this.config.transportFactory ??
@@ -6914,7 +6914,7 @@ export class DaemonClientCore {
     const serverId = this.resolvePinnedServerId() ?? this.endpointServerId;
     const enrolling =
       this.config.deviceAuthMode === "enroll" &&
-      (this.pendingInvite !== undefined || this.pendingPassword !== undefined);
+      (this.pendingInvite !== undefined || this.passwordEnrollmentPending);
     if (enrolling && store.perDaemon) {
       this.enrollmentKeypair ??= store.perDaemon.createKeypair();
       return Promise.resolve({ keypair: this.enrollmentKeypair, serverId, enrolling: true });
@@ -7264,6 +7264,11 @@ export class DaemonClientCore {
     }
   }
 
+  /** The daemon password for later connections. The connection already admitted stays as it is. */
+  setPassword(password: string | undefined): void {
+    this.config = { ...this.config, password };
+  }
+
   setReconnectEnabled(enabled: boolean): void {
     this.config = { ...this.config, reconnect: { ...this.config.reconnect, enabled } };
     if (!enabled) {
@@ -7481,13 +7486,13 @@ export class DaemonClientCore {
   }
 
   /**
-   * An open host admits without checking the password, and names no credential. A daemon too old to
-   * report one omits the field instead.
+   * A host that stored nothing for the new key names no credential: an open host, or one that takes
+   * the password as a login only. A daemon too old to report one omits the field instead.
    */
   private passwordEnrolledNothing(serverInfo: ServerInfoStatusPayload): boolean {
     return (
       this.helloDeviceKey?.enrolling === true &&
-      this.pendingPassword !== undefined &&
+      this.passwordEnrollmentPending &&
       serverInfo.currentCredentialId === null
     );
   }
@@ -7503,10 +7508,9 @@ export class DaemonClientCore {
     if (deviceKey?.serverId !== serverId) return;
     // A new key replaces the saved one only when the daemon took it: proof, then an account.
     if (deviceKey.enrolling && (!proved || serverInfo.currentAccount === undefined)) return;
-    if (deviceKey.enrolling) this.tookNewLogin = true;
-    // Sending the password again would enroll this device anew after it has been revoked.
-    if (deviceKey.enrolling && serverInfo.features?.daemonAccounts === true) {
-      this.pendingPassword = undefined;
+    if (deviceKey.enrolling) {
+      this.tookNewLogin = true;
+      this.passwordEnrollmentPending = false;
     }
     void this.resolveDeviceKeyStore()
       ?.perDaemon?.saveKeypair(serverId, deviceKey.keypair)
@@ -7529,8 +7533,8 @@ export class DaemonClientCore {
     }
     if (this.connectionState.status === "connecting" && this.passwordEnrolledNothing(serverInfo)) {
       // The session runs on a key nothing will keep, so sign in again with the saved one.
-      this.pendingPassword = undefined;
-      void this.openConnectionAttempt("OPEN_HOST_RETRY");
+      this.passwordEnrollmentPending = false;
+      void this.openConnectionAttempt("SAVED_KEY_RETRY");
       return false;
     }
     // Only an account in server_info shows the daemon redeemed the invitation; an older daemon
