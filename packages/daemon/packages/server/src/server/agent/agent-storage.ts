@@ -20,6 +20,9 @@ import {
   isMidTurn,
   type ImportHoldings,
   providerSessionHandles,
+  type AgentHead,
+  type AgentOrderBatch,
+  type AgentOrderQuery,
 } from "./agent-storage-table.js";
 import type { ManagedAgent } from "./agent-manager.js";
 import {
@@ -153,6 +156,13 @@ type RawStoredAgentRecord = z.infer<typeof RAW_STORED_AGENT_SCHEMA>;
 export type StoredAgentRecord = RawStoredAgentRecord;
 
 export { agentStorageSchema, isMidTurn, providerSessionHandles };
+export type {
+  AgentHead,
+  AgentListRow,
+  AgentOrderKey,
+  AgentOrderPosition,
+  AgentOrderQuery,
+} from "./agent-storage-table.js";
 
 export function parseStoredAgentRecord(value: unknown): StoredAgentRecord {
   return RAW_STORED_AGENT_SCHEMA.parse(upgradeStoredCapabilities(value));
@@ -338,6 +348,12 @@ export class AgentStorage {
     return Array.from(this.active.values());
   }
 
+  /** A batch of agents in order, without reading their records. `get` reads one. */
+  async listOrdered(query: AgentOrderQuery): Promise<AgentOrderBatch> {
+    const table = await this.load();
+    return table.readOrdered(query);
+  }
+
   /** Archived records that still say a turn was under way, for startup to close. */
   async listArchivedMidTurn(): Promise<StoredAgentRecord[]> {
     const table = await this.load();
@@ -359,6 +375,12 @@ export class AgentStorage {
     return selected.flatMap((workspaceId) =>
       Array.from(this.activeIdsByWorkspace.get(workspaceId) ?? [], (id) => this.active.get(id)!),
     );
+  }
+
+  /** The agents of `workspaceIds`, archived too, without reading their records. */
+  async listHeadsByWorkspaces(workspaceIds: Iterable<string>): Promise<AgentHead[]> {
+    const table = await this.load();
+    return table.readHeadsByWorkspaces(Array.from(new Set(workspaceIds)));
   }
 
   async listByWorkspace(workspaceId: string): Promise<StoredAgentRecord[]> {
