@@ -558,7 +558,7 @@ export const INBOUND_SCOPE_CHECKERS: {
   "provider.installation.update.request": "unrestricted",
   "provider.installation.update.subscribe.request": "unrestricted",
   "provider.instance.secrets.set.request": "unrestricted",
-  "usage.list_reports.request": "unrestricted",
+  "usage.list_reports.request": loc,
   provider_diagnostic_request: "unrestricted",
   read_project_config_request: loc,
   refresh_agent_request: loc,
