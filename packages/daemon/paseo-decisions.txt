@@ -855,3 +855,4 @@ ff2759467748e1f923efbce5ef1f94c5ccf339d3	take	fix(opencode): refuse steer over a
 fb7f80572702b491fb570d3a50b988042daebe77	skip	fix(#15125): protect unselected files when discarding deletions (#15126)	Discard is a removed checkout write operation.
 409aa97169383ed3ac6077432d2cd26fd88d6399	take	perf(app): [phone-switch w3] Validate cached tool-call items directly without union refine (#15168)	Export the protocol validator for cached tool calls.
 534e983c243e0febf06866b5472686d0f77129ec	adapt	feat(server): switch a chat's provider without sending a prompt (#15200)	Keep the combined composer overload and receipted recovery, ren handoff bundles, usage reset and storage. Both sends and switches already require workspace.write without Hub.
+a325a7fd532fd744ea543edd15163d3d8a9532c9	skip	feat(server,protocol): [relay-controls 1/4] add live relay status, clean eviction, endpoint normalizer, and daemon.relay.set RPC (#15199)	Hosted relay and pairing are removed.
