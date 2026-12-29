@@ -718,3 +718,6 @@ c05ee5d596abf6e9accc0f1b32f2ef0db15828ee	skip	chore(release): reconcile v0.22.4 
 d252550427c61ed723908c5c254617af0b79afc5	take	fix(server): let Codex agents accept new prompts after a failed reconnect (#14545)	Accept fresh Codex prompts after failed reconnect.
 2382ae7fced55e01d14552f374dbde69d6abe1a5	adapt	perf(server): push agent history and archived workspace search into SQLite (#14520)	Use indexed SQLite pages for agent history and archived workspaces. Keep directory sync and workspace labels removed and exercise observation through timeline subscriptions.
 bb3d850fbdcc6982869c98b42ebd09012b1c856c	adapt	feat(providers): add Claude and Codex instance hooks [multi-account 5/8] (#14474)	Add Claude and Codex instance hooks. Match the normalized Keychain service in both fixtures to the renamed .ren-daemon path.
+4718feb646f6f740c447c32068aa6212ef45417c	adapt	feat(cli): store one device credential key per host [single-host-access-ux 16/16] (#14565)	Use a device key per host and run the CLI journey through ren’s single Node client.
+2a512de0eaf97d6cfa7403c48df3aae04a927f2b	take	fix(antigravity): detect framed status errors as failed turns (#14535)	Recognize framed Antigravity turn errors.
+4b5c88bbbcc6fcf3704620688c87a74e8054307b	take	test(server): run independent CLI log checks concurrently (#14563)	Overlap independent CLI log checks.
