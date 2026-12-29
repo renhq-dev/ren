@@ -858,3 +858,4 @@ fb7f80572702b491fb570d3a50b988042daebe77	skip	fix(#15125): protect unselected fi
 a325a7fd532fd744ea543edd15163d3d8a9532c9	skip	feat(server,protocol): [relay-controls 1/4] add live relay status, clean eviction, endpoint normalizer, and daemon.relay.set RPC (#15199)	Hosted relay and pairing are removed.
 d520640c9273979ae5cd7e8ea57d1782a42d4e33	take	fix(copilot-usage): show a used-up premium quota (#15176)	Show exhausted premium quotas.
 9cfe83d7dbcca1bc0131ea37abe067b39523afc7	take	fix(cli): [timeline-paging] make paseo logs --tail and follow read the right history (#15198)	Page logs for tail and follow using the settled activity projection.
+dfb0d6b195b083a5aecad469f862a58c24c40c3d	skip	feat(client,cli,docs): [relay-controls 2/4] add setRelayConfig SDK method, live CLI relay status/endpoint config, and self-hosting docs (#15210)	No relay configuration, SDK or commands.
