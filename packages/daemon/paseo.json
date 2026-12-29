@@ -161,6 +161,8 @@
     "packages/client/src/legacy-usage-icons.ts",
     "packages/client/src/node/lean.test.ts",
     "packages/client/src/node/lean.ts",
+    "packages/client/src/workspace-labels/",
+    "packages/client/src/workspace-scripts/",
     "packages/client/tsconfig.examples.json",
     "packages/desktop/",
     "packages/expo-two-way-audio/",

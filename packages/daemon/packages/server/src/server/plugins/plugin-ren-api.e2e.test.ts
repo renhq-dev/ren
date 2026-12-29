@@ -720,3 +720,58 @@ test("keeps reload and enable responsive while compiling a real plugin", async (
     .parse(JSON.parse(stdout));
   for (const result of results) expect(result.blockingMs).toBeLessThan(20);
 });
+
+test("a server plugin archives and restores a workspace", async () => {
+  const source = `import { defineRpc } from "@ren/plugin";
+import { z } from "zod";
+
+const run = defineRpc({
+  name: "run",
+  input: z.object({ workspaceId: z.string() }),
+  output: z.json(),
+});
+
+export default function contribute(server) {
+  server.handle(run, async ({ workspaceId }, { ren }) => {
+    const workspace = ren.workspaces.ref(workspaceId);
+    await workspace.archive();
+    const archived = (await ren.workspaces.listArchived({ workspaceId })).workspaces.map(
+      (entry) => entry.workspaceId,
+    );
+    const recovery = await workspace.inspectRecovery();
+    await workspace.restore();
+    const afterRestore = await workspace.inspectRecovery();
+
+    return {
+      recovery: { archived, recovery, afterRestore },
+    };
+  });
+  return () => {};
+}`;
+
+  const directory = await createTempDir("workspace-sdk-directory-");
+  const { client, close } = await installServerPlugin({ id: "workspace-sdk", source });
+  try {
+    const created = await client.createWorkspace({
+      source: { kind: "directory", path: directory },
+    });
+    const workspaceId = created.workspace!.id;
+    await expect(
+      client.invokePluginRpc("workspace-sdk", "run", { workspaceId }),
+    ).resolves.toEqual({
+      recovery: {
+        archived: [workspaceId],
+        recovery: expect.objectContaining({ kind: "recoverable", action: "unarchive" }),
+        afterRestore: expect.objectContaining({
+          kind: "unavailable",
+          reason: "workspace_not_archived",
+        }),
+      },
+    });
+    expect((await client.fetchWorkspaces()).entries.map((entry) => entry.id)).toContain(
+      workspaceId,
+    );
+  } finally {
+    await close();
+  }
+}, 60_000);

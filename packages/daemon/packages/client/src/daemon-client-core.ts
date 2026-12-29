@@ -3698,10 +3698,12 @@ export class DaemonClientCore {
   async inspectWorkspaceRecovery(
     workspaceId: string,
     requestId?: string,
+    timeout?: number,
   ): Promise<WorkspaceRecoveryState> {
     const payload =
       await this.sendNamespacedCorrelatedSessionRequest<"workspace.recovery.inspect.response">({
         requestId,
+        timeout,
         message: {
           type: "workspace.recovery.inspect.request",
           workspaceId,
@@ -3720,20 +3722,22 @@ export class DaemonClientCore {
       /** Rows archived before this one. Only a host with `features.archiveHeads` honours it. */
       before?: { archivedAt: string; workspaceId: string };
       signal?: AbortSignal;
+      timeout?: number;
     },
     requestId?: string,
   ): Promise<{ workspaces: ArchivedWorkspacePayload[]; hasMore: boolean }> {
-    const { signal, ...request } = options;
+    const { signal, timeout, ...request } = options;
     const payload =
       await this.sendNamespacedCorrelatedSessionRequest<"workspace.archive.list.response">({
         requestId,
         signal,
+        timeout,
         message: { type: "workspace.archive.list.request", ...request },
       });
     return { workspaces: payload.workspaces, hasMore: payload.hasMore };
   }
 
-  async restoreWorkspace(workspaceId: string, requestId?: string): Promise<void> {
+  async restoreWorkspace(workspaceId: string, requestId?: string, timeout?: number): Promise<void> {
     const payload =
       await this.sendNamespacedCorrelatedSessionRequest<"workspace.recovery.restore.response">({
         requestId,
@@ -3743,7 +3747,7 @@ export class DaemonClientCore {
         },
         // Restore may wait behind an active archive/removal before running a bounded restore stage;
         // wait for the terminal response or transport disconnect instead of timing out mid-workflow.
-        timeout: 0,
+        timeout: timeout ?? 0,
       });
     if (!payload.accepted) {
       throw new Error(payload.error ?? "Workspace recovery was rejected by the host");

@@ -172,6 +172,7 @@ async function reconnect(
   client: RenClient,
   ws: FakeWebSocket,
   features: Record<string, boolean>,
+  resubscribe = "session.events.set_subscription.request",
 ): Promise<FakeWebSocket> {
   ws.readyState = 3;
   ws.onclose?.({ code: 1006, reason: "Connection lost" });
@@ -192,9 +193,7 @@ async function reconnect(
   );
   await reconnecting;
   await vi.waitFor(() =>
-    expect(parseSentSessionMessage(next.sent.at(-1))).toMatchObject({
-      type: "session.events.set_subscription.request",
-    }),
+    expect(parseSentSessionMessage(next.sent.at(-1))).toMatchObject({ type: resubscribe }),
   );
   return next;
 }
@@ -2887,36 +2886,76 @@ test("agent timeline search pages through matches without the wire envelope", as
   await client.close();
 });
 
-const gatedSdkCalls: Record<string, (client: RenClient) => unknown> = {
-  "agent.setMetadata": (c) => c.agents.ref("a").setMetadata({}),
-  "agent.send queued": (c) => c.agents.ref("a").send("hi", { activeTurnBehavior: "queue" }),
-  "agent.run queued": (c) => c.agents.ref("a").run("hi", { activeTurnBehavior: "queue" }),
-  "agent.respondToPermission and wait": (c) =>
-    c.agents
-      .ref("a")
-      .respondToPermission({ requestId: "r", response: { behavior: "allow" }, wait: true }),
-  "agent.applyConfig": (c) => c.agents.ref("a").applyConfig({ modeId: "plan" }),
-  "agent.rewind": (c) => c.agents.ref("a").rewind({ messageId: "m", mode: "files" }),
-  "agent.buildForkContext": (c) => c.agents.ref("a").buildForkContext(),
-  "agent.switchProvider": (c) =>
-    c.agents.ref("a").switchProvider({ provider: "claude", text: "go" }),
-  "agent.backgroundWork.list": (c) => c.agents.ref("a").backgroundWork.list(),
-  "agent.backgroundWork.stop": (c) =>
-    c.agents.ref("a").backgroundWork.stop({ ...SHELL_ITEM, canStop: true, stopToken: "t" }),
-  "agent.backgroundWork.subscribe": (c) => c.agents.ref("a").backgroundWork.subscribe(() => {}),
-  "agent.providerSubagents.list": (c) => c.agents.ref("a").providerSubagents.list(),
-  "agent.providerSubagents.timeline": (c) => c.agents.ref("a").providerSubagents.timeline("s"),
-  "agent.queue.list": (c) => c.agents.ref("a").queue.list(),
-  "agent.queue.withdraw": (c) => c.agents.ref("a").queue.withdraw("m"),
-  "agent.queue.promote": (c) => c.agents.ref("a").queue.promote("m", "steer"),
-  "agent.queue.subscribe": (c) => c.agents.ref("a").queue.subscribe(() => {}),
-  "workspace.setMetadata": (c) => c.workspaces.ref("w").setMetadata({}),
-  "workspace.terminals.create": (c) => c.workspaces.ref("w").terminals.create(),
-  "workspace.terminals.list": (c) => c.workspaces.ref("w").terminals.list(),
-  "terminals.list": (c) => c.terminals.list(),
-  "terminal.write": (c) => c.terminals.ref("t").write("text"),
-  "terminal.capture": (c) => c.terminals.ref("t").capture(),
-  "terminal.kill": (c) => c.terminals.ref("t").kill(),
+interface GatedSdkCall {
+  /** The `server_info.features` flag an older host lacks; the call must name it. */
+  feature?: string;
+  call: (client: RenClient) => unknown;
+}
+
+interface RequestCall extends GatedSdkCall {
+  call: (client: RenClient, options?: { timeoutMs: number }) => Promise<unknown>;
+}
+
+/** Workspace calls that take request options. Each is checked for its gate and its `timeoutMs`. */
+const workspaceRequestCalls: Record<string, RequestCall> = {
+  "workspace.inspectRecovery": {
+    feature: "workspaceRecovery",
+    call: (c, o) => c.workspaces.ref("w").inspectRecovery(o),
+  },
+  "workspace.restore": {
+    feature: "workspaceRecovery",
+    call: (c, o) => c.workspaces.ref("w").restore(o),
+  },
+  "workspaces.listArchived": {
+    feature: "workspaceArchiveList",
+    call: (c, o) => c.workspaces.listArchived(o),
+  },
+};
+
+const gatedSdkCalls: Record<string, GatedSdkCall> = {
+  "agent.setMetadata": { call: (c) => c.agents.ref("a").setMetadata({}) },
+  "agent.send queued": {
+    call: (c) => c.agents.ref("a").send("hi", { activeTurnBehavior: "queue" }),
+  },
+  "agent.run queued": { call: (c) => c.agents.ref("a").run("hi", { activeTurnBehavior: "queue" }) },
+  "agent.respondToPermission and wait": {
+    call: (c) =>
+      c.agents
+        .ref("a")
+        .respondToPermission({ requestId: "r", response: { behavior: "allow" }, wait: true }),
+  },
+  "agent.applyConfig": { call: (c) => c.agents.ref("a").applyConfig({ modeId: "plan" }) },
+  "agent.rewind": { call: (c) => c.agents.ref("a").rewind({ messageId: "m", mode: "files" }) },
+  "agent.buildForkContext": { call: (c) => c.agents.ref("a").buildForkContext() },
+  "agent.switchProvider": {
+    call: (c) => c.agents.ref("a").switchProvider({ provider: "claude", text: "go" }),
+  },
+  "agent.backgroundWork.list": { call: (c) => c.agents.ref("a").backgroundWork.list() },
+  "agent.backgroundWork.stop": {
+    call: (c) =>
+      c.agents.ref("a").backgroundWork.stop({ ...SHELL_ITEM, canStop: true, stopToken: "t" }),
+  },
+  "agent.backgroundWork.subscribe": {
+    call: (c) => c.agents.ref("a").backgroundWork.subscribe(() => {}),
+  },
+  "agent.providerSubagents.list": { call: (c) => c.agents.ref("a").providerSubagents.list() },
+  "agent.providerSubagents.timeline": {
+    call: (c) => c.agents.ref("a").providerSubagents.timeline("s"),
+  },
+  "agent.queue.list": { call: (c) => c.agents.ref("a").queue.list() },
+  "agent.queue.withdraw": { call: (c) => c.agents.ref("a").queue.withdraw("m") },
+  "agent.queue.promote": { call: (c) => c.agents.ref("a").queue.promote("m", "steer") },
+  "agent.queue.subscribe": { call: (c) => c.agents.ref("a").queue.subscribe(() => {}) },
+  "workspace.setMetadata": {
+    call: (c) => c.workspaces.ref("w").setMetadata({}),
+  },
+  "workspace.terminals.create": { call: (c) => c.workspaces.ref("w").terminals.create() },
+  "workspace.terminals.list": { call: (c) => c.workspaces.ref("w").terminals.list() },
+  "terminals.list": { call: (c) => c.terminals.list() },
+  "terminal.write": { call: (c) => c.terminals.ref("t").write("text") },
+  "terminal.capture": { call: (c) => c.terminals.ref("t").capture() },
+  "terminal.kill": { call: (c) => c.terminals.ref("t").kill() },
+  ...workspaceRequestCalls,
 };
 
 const lostClients: Record<string, () => Promise<RenClient>> = {
@@ -2936,7 +2975,7 @@ const lostClients: Record<string, () => Promise<RenClient>> = {
 describe.each(Object.entries(lostClients))("SDK feature gates %s", (_state, createClient) => {
   test.each(Object.entries(gatedSdkCalls))(
     "%s reports the transport, not the host",
-    async (_name, call) => {
+    async (_name, { call }) => {
       const client = await createClient();
 
       await expect(async () => call(client)).rejects.toMatchObject({
@@ -2947,6 +2986,32 @@ describe.each(Object.entries(lostClients))("SDK feature gates %s", (_state, crea
     },
   );
 });
+
+const featureGatedCalls = Object.entries(gatedSdkCalls).flatMap(([name, { feature, call }]) =>
+  feature ? [{ name, feature, call }] : [],
+);
+const everyGatedFeature = Object.fromEntries(
+  featureGatedCalls.map(({ feature }) => [feature, true]),
+);
+
+test.each(featureGatedCalls)(
+  "$name names the $feature feature an older host lacks and sends nothing",
+  async ({ feature, call }) => {
+    const { client, ws } = await connectClient({
+      ownedSubscriptions: true,
+      ...everyGatedFeature,
+      [feature]: false,
+    });
+    const framesBefore = ws.sent.length;
+
+    const failure = await (async () => call(client))().catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(HostFeatureUnsupportedError);
+    expect(failure).toMatchObject({ feature, message: expect.stringMatching(/^Update the/) });
+    expect(ws.sent).toHaveLength(framesBefore);
+    await client.close();
+  },
+);
 
 const PROVIDER_SUBAGENT_FEATURES = {
   ownedSubscriptions: true,
@@ -3170,5 +3235,147 @@ test("provider subagent methods name the host feature an older daemon lacks", as
   }
   expect(ws.sent).toHaveLength(framesBefore);
 
+  await client.close();
+});
+
+const WORKSPACE_FEATURES = {
+  ownedSubscriptions: true,
+  workspaceRecovery: true,
+  workspaceArchiveList: true,
+};
+
+test("workspace handle inspects recovery and restores an archived workspace", async () => {
+  const { client, ws } = await connectClient(WORKSPACE_FEATURES);
+  const workspace = client.workspaces.ref(
+    createWorkspace({ archivingAt: "2026-05-16T00:00:00.000Z" }),
+  );
+  const state = {
+    kind: "recoverable",
+    workspaceId: workspace.id,
+    workspaceName: "sdk",
+    action: "restore",
+    branch: "main",
+  };
+
+  const inspected = workspace.inspectRecovery({ requestId: "inspect-1" });
+  expect(lastSent(ws)).toEqual({
+    type: "workspace.recovery.inspect.request",
+    workspaceId: workspace.id,
+    requestId: "inspect-1",
+  });
+  answer(ws, "workspace.recovery.inspect.response", { state });
+  await expect(inspected).resolves.toStrictEqual(state);
+
+  const rejected = workspace.restore();
+  answer(ws, "workspace.recovery.restore.response", {
+    workspaceId: workspace.id,
+    accepted: false,
+    error: "Branch is gone",
+  });
+  await expect(rejected).rejects.toThrow("Branch is gone");
+  expect(workspace.current()?.archivingAt).toBe("2026-05-16T00:00:00.000Z");
+
+  const restored = workspace.restore({ requestId: "restore-1" });
+  expect(lastSent(ws)).toEqual({
+    type: "workspace.recovery.restore.request",
+    workspaceId: workspace.id,
+    requestId: "restore-1",
+  });
+  answer(ws, "workspace.recovery.restore.response", {
+    workspaceId: workspace.id,
+    accepted: true,
+    error: null,
+  });
+  await expect(restored).resolves.toBeUndefined();
+  expect(workspace.current()?.archivingAt).toBeNull();
+  await client.close();
+});
+
+test("workspaces.listArchived returns a page without the wire envelope", async () => {
+  const { client, ws } = await connectClient(WORKSPACE_FEATURES);
+  const archived = {
+    workspaceId: "workspace_old",
+    projectId: "project_sdk",
+    projectName: "SDK",
+    name: "old",
+    branch: null,
+    archivedAt: "2026-05-16T00:00:00.000Z",
+    agents: [{ id: "agent_old", title: "Refactor", provider: "claude" }],
+  };
+
+  const first = client.workspaces.listArchived();
+  expect(lastSent(ws)).toEqual({
+    type: "workspace.archive.list.request",
+    limit: 50,
+    requestId: expect.any(String),
+  });
+  answer(ws, "workspace.archive.list.response", { workspaces: [archived], hasMore: true });
+  await expect(first).resolves.toStrictEqual({ workspaces: [archived], hasMore: true });
+
+  const before = { archivedAt: archived.archivedAt, workspaceId: archived.workspaceId };
+  const next = client.workspaces.listArchived({
+    limit: 5,
+    query: "old",
+    workspaceId: "workspace_old",
+    includeBackground: true,
+    before,
+    requestId: "page-2",
+  });
+  expect(lastSent(ws)).toEqual({
+    type: "workspace.archive.list.request",
+    limit: 5,
+    query: "old",
+    workspaceId: "workspace_old",
+    includeBackground: true,
+    before,
+    requestId: "page-2",
+  });
+  answer(ws, "workspace.archive.list.response", { workspaces: [], hasMore: false });
+  await expect(next).resolves.toStrictEqual({ workspaces: [], hasMore: false });
+
+  const controller = new AbortController();
+  const aborted = client.workspaces.listArchived({ signal: controller.signal });
+  controller.abort();
+  await expect(aborted).rejects.toMatchObject({ name: "AbortError" });
+  await client.close();
+});
+
+test.each(Object.entries(workspaceRequestCalls))(
+  "%s waits for the host as long as timeoutMs",
+  async (_name, { call }) => {
+    const { client } = await connectClient(WORKSPACE_FEATURES);
+    vi.useFakeTimers();
+    try {
+      let failure: unknown;
+      void call(client, { timeoutMs: 90_000 }).catch((error: unknown) => {
+        failure = error;
+      });
+
+      await vi.advanceTimersByTimeAsync(89_999);
+      expect(failure).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(failure).toMatchObject({ message: expect.stringContaining("90000ms") });
+    } finally {
+      vi.useRealTimers();
+    }
+    await client.close();
+  },
+);
+
+test("workspace restore without timeoutMs waits until the host answers", async () => {
+  const { client, ws } = await connectClient(WORKSPACE_FEATURES);
+  vi.useFakeTimers();
+  try {
+    const restored = client.workspaces.ref("w").restore({ requestId: "restore-1" });
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    answer(ws, "workspace.recovery.restore.response", {
+      workspaceId: "w",
+      accepted: true,
+      error: null,
+    });
+    await expect(restored).resolves.toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
   await client.close();
 });

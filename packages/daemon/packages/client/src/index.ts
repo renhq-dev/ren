@@ -4,6 +4,20 @@ import { parentAddressLabels } from "@ren/protocol/agent-labels";
 export type { AgentAddress } from "@ren/protocol/addresses";
 import { createHostActions, type RenHostActions } from "./hosts/index.js";
 import {
+  inspectWorkspaceRecovery,
+  listArchivedWorkspaces,
+  restoreWorkspace,
+  type RenWorkspaceArchivedListOptions,
+  type RenWorkspaceArchivedListResult,
+  type RenWorkspaceRecoveryState,
+} from "./workspace-recovery/index.js";
+export type {
+  RenArchivedWorkspace,
+  RenWorkspaceArchivedListOptions,
+  RenWorkspaceArchivedListResult,
+  RenWorkspaceRecoveryState,
+} from "./workspace-recovery/index.js";
+import {
   createProviderSubagentsHandle,
   type RenAgentProviderSubagentsHandle,
 } from "./provider-subagents/index.js";
@@ -336,6 +350,10 @@ export interface RenWorkspaceHandle {
   setTitle(title: string | null, requestId?: string): Promise<{ title: string | null }>;
   /** Top-level keys replace; `null` removes the key. Needs a host with `entityMetadata`. */
   setMetadata(patch: Record<string, JsonValue>): Promise<void>;
+  /** Says whether this archived workspace can be restored. */
+  inspectRecovery(options?: RenRequestOptions): Promise<RenWorkspaceRecoveryState>;
+  /** Brings an archived workspace back. Waits without a deadline unless `timeoutMs` is set. */
+  restore(options?: RenRequestOptions): Promise<void>;
   setBaseBranch(options: {
     baseRef: string;
     requestId?: string;
@@ -359,6 +377,9 @@ export interface RenProjectActions {
 }
 
 export interface RenWorkspaceActions {
+  listArchived(
+    options?: RenWorkspaceArchivedListOptions,
+  ): Promise<RenWorkspaceArchivedListResult>;
   list(options: RenWorkspaceListOptions & { subscribe: {} }): Promise<
     RenWorkspaceListResult & {
       subscriptionId: string;
@@ -1209,6 +1230,7 @@ export function createRenApi(
       },
     },
     workspaces: {
+      listArchived: (options) => listArchivedWorkspaces(daemonClient, options),
       list: listWorkspaces,
       ref: (workspace) => createWorkspaceHandle(workspace),
       open: (input, requestId) =>
@@ -1415,6 +1437,11 @@ function createWorkspaceHandleFactory(
       setMetadata: async (patch) => {
         const metadata = await daemonClient.setWorkspaceMetadata(id, patch);
         if (current) current = { ...current, metadata };
+      },
+      inspectRecovery: (options) => inspectWorkspaceRecovery(daemonClient, id, options),
+      restore: async (options) => {
+        await restoreWorkspace(daemonClient, id, options);
+        if (current) current = { ...current, archivingAt: null };
       },
       setBaseBranch: (options) =>
         daemonClient.setWorkspaceBaseBranch({ ...options, workspaceId: id }),

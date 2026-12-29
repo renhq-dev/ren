@@ -1,7 +1,7 @@
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { WebSocket } from "ws";
-import { DaemonRpcError } from "@ren/client";
+import { createRenApi, DaemonRpcError } from "@ren/client";
 import { expect, test } from "vitest";
 import { createTempDir } from "../../test-utils/temp-dir.js";
 import { hashDaemonPassword } from "../auth.js";
@@ -106,6 +106,18 @@ export default function contribute(server: PluginServerContext) {
           sessionMetadata: { user: "alice" },
         };
       }
+      if (conn.auth?.payload?.token === "bob") {
+        return {
+          type: "authenticated",
+          identity: {
+            type: "external",
+            provider: "oidc",
+            subject: "bob",
+            label: "Bob",
+            permissions: ["daemon.read", "workspace.read", "workspace.write"],
+          },
+        };
+      }
       return { type: "abstain" };
     },
   });
@@ -175,6 +187,10 @@ export default function contribute(server: PluginServerContext) {
       aliceWs = new WebSocket(url);
       return aliceWs as unknown as globalThis.WebSocket;
     },
+  });
+
+  const bob = makeTestDaemonClient(wsUrl, VERSION, "clid_scope_bob", {
+    pluginAuth: { payload: { token: "bob" } },
   });
 
   try {
@@ -253,6 +269,23 @@ export default function contribute(server: PluginServerContext) {
     expect(aliceArchiveSync.workspaces.map((item) => item.workspaceId)).toEqual([
       archivedA.workspace.id,
     ]);
+
+    // SDK workspace handles obey the same scope.
+    const aliceSdk = createRenApi(alice);
+    const sdkArchivedB = aliceSdk.workspaces.ref(archivedB.workspace.id);
+    await expectAccessDenied(sdkArchivedB.inspectRecovery(), "workspace.recovery.inspect B");
+    await expectAccessDenied(sdkArchivedB.restore(), "workspace.recovery.restore B");
+    expect(
+      (await aliceSdk.workspaces.listArchived()).workspaces.map((entry) => entry.workspaceId),
+    ).toEqual([archivedA.workspace.id]);
+    await aliceSdk.dispose();
+
+    await bob.connect();
+    const bobSdk = createRenApi(bob);
+    const bobArchivedA = bobSdk.workspaces.ref(archivedA.workspace.id);
+    await expect(bobArchivedA.inspectRecovery()).resolves.toMatchObject({ kind: "recoverable" });
+    await expectAccessDenied(bobArchivedA.restore(), "workspace.recovery.restore without manage");
+    await bobSdk.dispose();
 
     expect((await alice.inspectPath(dirA)).exists).toBe(true);
 
@@ -519,6 +552,7 @@ export default function contribute(server: PluginServerContext) {
     );
   } finally {
     await alice.close().catch(() => undefined);
+    await bob.close().catch(() => undefined);
     await owner.close().catch(() => undefined);
     await daemon.close();
   }
