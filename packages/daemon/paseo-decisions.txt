@@ -811,3 +811,5 @@ ee293785aa44aff5ea4807994bbb3d311959947a	adapt	feat(server): [access-decouple 14
 dabbdcbdbd43641aee35f7930448545a73cc2260	skip	feat(plugin): [markdown-matchers 6/6] Add Markdown matchers to plugin SDK and renderer (#14891)	No plugin Markdown UI or agent_attention_required broadcasts exist in ren.
 ccd2d843130b39c4047de130b628c5ff0118e851	skip	feat(client): [plugin-sdk-parity 13/14] Add agents.subscribeAttention SDK (#14954)	No plugin Markdown UI or agent_attention_required broadcasts exist in ren.
 0866d9f286866747dbb2cf09dbccd8b46efb9b5d	adapt	feat(client): [plugin-sdk-parity 14/16] Add provider session listing and import SDK (#14963)	List and import provider sessions with scoped permissions, retaining the reopen timeout and omitting Hub and attention broadcasts.
+bca004d7488474b79108d52c6afd4c7959806fa6	take	perf(server): read recent directory changes without scanning the collection (#14961)	Index bounded recent changes for versioned collections.
+492313c0c2389790928e79f5ecaefb405dea0572	take	fix(server): keep a Pi script's tool calls on one chat card (#14962)	Group Pi script calls and retain workspace refreshes for nested commands.
