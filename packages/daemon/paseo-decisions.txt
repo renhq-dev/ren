@@ -765,3 +765,6 @@ b139f3815343f702e9330a0fa8db9c3288e81f81	adapt	fix(server): keep an ended sessio
 e7f1857e0124633eec7ec071d0c57ea2c4739ceb	take	fix(server): [luoph-fixes 4/4] show OpenCode web searches as searches in the timeline (#12240)	Display OpenCode websearch calls as searches.
 c31365b813684a51655ca2544d9c432e41954460	take	fix(antigravity): keep usage available when a quota bucket exceeds 100% (#14786)	Keep Antigravity usage above 100 percent and retain automatic refresh.
 13c7e19d9b60dd187978e7c8c9085db6ecde12e1	skip	fix(plugin): [plugin-approval-hash 1/3] identify plugin bundles by a hash the app computes (#14819)	Client plugin bundles and their cache are removed.
+d44dde7a737bf9f2338e4af0951f238ce142b607	adapt	fix(cli): [access-decouple 9/33] say who can connect in the access commands when the host password is separate (#14835)	Report password and invite requirements when advertised, retaining the direct-only CLI and unchanged JSON fields.
+812bff94d1421b3ed77ea726792423ea88174566	take	feat(app): [access-decouple 8/33] see who can connect to a host at the top of its Devices page (#14818)	Read the independent host password capability from server info.
+b4589e1598c6197f32bf7e704915877f066fba57	skip	test(server): [plugin-approval-hash 4/4] pin compiled plugin clientBundle hashes (#14837)	There are no compiled client bundles or approval hashes to pin.

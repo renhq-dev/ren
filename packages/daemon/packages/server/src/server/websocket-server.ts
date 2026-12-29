@@ -162,7 +162,6 @@ import {
   DaemonPasswordStore,
   type DaemonPasswordChangeEvent,
 } from "./auth/daemon-password-store.js";
-import { sanitizeClientDisplayText } from "./connected-clients.js";
 import { isOwnerSocket } from "./owner-ipc.js";
 import {
   AccessError,
