@@ -305,10 +305,32 @@ public actor DaemonClient {
                 waiting.resume(returning: request.info)
                 return
             }
-            handleSessionMessage(type, data: data, requestId: (payload["requestId"] as? String).map { RequestId($0) },
-                                 error: payload["error"] as? String, accepted: payload["accepted"] as? Bool)
+            let id = (payload["requestId"] as? String).map { RequestId($0) }
+            if let id, pending[id] == nil, let subscription = payload["subscriptionId"] as? String {
+                switch type {
+                case "subscribe_terminal_response", "plugin.rpc.subscribe.response", "fetch_agents_response",
+                     "fetch_workspaces_response", "agent.timeline.set_subscription.response":
+                    let release = try Self.session([
+                        "type": .string("subscription.release.request"), "subscriptionId": .string(subscription),
+                        "requestId": .string(UUID().uuidString),
+                    ])
+                    try await connection.send(.string(release))
+                    return
+                case "subscription.release.response":
+                    detach(SubscriptionId(subscription))
+                    return
+                default: break
+                }
+            }
+            handleSessionMessage(type, data: data, requestId: id, error: payload["error"] as? String,
+                                 accepted: payload["accepted"] as? Bool)
         @unknown default: return
         }
+    }
+
+    private func detach(_ id: SubscriptionId) {
+        slots = slots.filter { $0.value.subscriptionId != id }
+        plugins[id] = nil
     }
 
     private func handleSessionMessage(_ type: String, data: Data, requestId: RequestId?, error: String?, accepted: Bool?) {
@@ -328,9 +350,7 @@ public actor DaemonClient {
                     let terminal = try decoder.decode(TerminalSubscription.self, from: data)
                     slots[terminal.slot] = terminal
                 case "subscription.release.response":
-                    let id = try decoder.decode(Subscription.self, from: data).subscriptionId
-                    slots = slots.filter { $0.value.subscriptionId != id }
-                    plugins[id] = nil
+                    detach(try decoder.decode(Subscription.self, from: data).subscriptionId)
                 case "plugin.rpc.subscribe.response":
                     let subscription = try decoder.decode(Subscription.self, from: data)
                     plugins[subscription.subscriptionId] = entry.plugin

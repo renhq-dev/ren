@@ -101,3 +101,39 @@ import RenProtocol
     #expect(reducer.entries.map(\.id) == [9])
     #expect(!reducer.hasGap)
 }
+
+@Test func boundedWindowIgnoresEarlierAnchorsAndStaleTails() throws {
+    let decoder = JSONDecoder()
+    func page(_ direction: String, seq: Int, anchor: Int) throws -> TimelinePage {
+        let json = """
+        {"agentId":"a","direction":"\(direction)","epoch":"e","reset":false,"staleCursor":false,"gap":false,
+        "window":{"minSeq":1,"maxSeq":\(seq),"nextSeq":\(seq + 1)},"hasOlder":\(seq > 1),"hasNewer":false,
+        "startCursor":{"epoch":"e","seq":\(seq)},"endCursor":{"epoch":"e","seq":\(seq)},
+        "entries":[{"seqStart":\(anchor),"seqEnd":\(seq),"timestamp":"t","provider":"p",
+        "item":{"type":"tool_call","callId":"c","status":"completed"}}]}
+        """
+        return try decoder.decode(TimelinePage.self, from: Data(json.utf8))
+    }
+    func event(_ seq: Int, anchor: Int) throws -> AgentStream {
+        let json = """
+        {"agentId":"a","seq":\(seq),"seqStart":\(anchor),"epoch":"e","timestamp":"t","event":{
+        "type":"timeline","provider":"p","item":{"type":"tool_call","callId":"c","status":"completed"}}}
+        """
+        return try decoder.decode(AgentStream.self, from: Data(json.utf8))
+    }
+
+    var live = TimelineReducer(agentId: AgentId("a"))
+    live.apply(try page("tail", seq: 30, anchor: 30))
+    var catchUp = live
+    live.apply(try event(31, anchor: 2))
+    catchUp.apply(try page("after", seq: 31, anchor: 2))
+    for var reducer in [live, catchUp] {
+        reducer.apply(try event(32, anchor: 32))
+        reducer.apply(try page("tail", seq: 1, anchor: 1))
+        #expect(reducer.entries.map(\.id) == [30, 32])
+        #expect(reducer.startCursor?.seq == 30)
+        #expect(reducer.endCursor?.seq == 32)
+        #expect(reducer.hasOlder)
+        #expect(!reducer.hasGap)
+    }
+}

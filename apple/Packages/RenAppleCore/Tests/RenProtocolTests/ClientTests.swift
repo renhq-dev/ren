@@ -8,6 +8,8 @@ private final class Socket: DaemonSocket {
     private let inbound = AsyncStream<Message>.makeStream()
     private let writes = Mutex<[String]>([])
     private let rejection: String?
+    let deferred = AsyncStream<String>.makeStream()
+    let releases = AsyncStream<SubscriptionId>.makeStream()
 
     init(rejection: String? = nil) { self.rejection = rejection }
     var sent: [String] { writes.withLock { $0 } }
@@ -34,10 +36,15 @@ private final class Socket: DaemonSocket {
         case "session.events.set_subscription.request":
             emit("session.events.set_subscription.response", #"{"requestId":"\#(request)","subscriptionId":"events"}"#)
         case "subscribe_terminal_request":
+            if body["terminalId"] == .string("deferred") {
+                deferred.continuation.yield(request)
+                return
+            }
             emit("subscribe_terminal_response",
                  #"{"requestId":"\#(request)","slot":12,"terminalId":"t","subscriptionId":"sub","error":null}"#)
             inbound.continuation.yield(.data(Data([7, 12, 65])))
         case "subscription.release.request":
+            releases.continuation.yield(try body.decode("subscriptionId"))
             emit("subscription.release.response", #"{"requestId":"\#(request)","subscriptionId":"sub"}"#)
             inbound.continuation.yield(.data(Data([1, 12, 66])))
         case "plugin.rpc.subscribe.request":
@@ -201,5 +208,21 @@ private final class Socket: DaemonSocket {
         }
     }
     #expect(delivered == ["replay", "predictions", "workspace", "request", "resolved"])
+    await client.disconnect()
+}
+
+@Test(.timeLimit(.minutes(1))) func cancelDuringSubscription() async throws {
+    let socket = Socket()
+    let client = try DaemonClient(appVersion: "1", readOnly: true) { socket }
+    try await client.connect()
+    let task = Task { try await client.subscribeTerminal(TerminalId("deferred")) }
+    var requests = socket.deferred.stream.makeAsyncIterator()
+    let request = try #require(await requests.next())
+    task.cancel()
+    await #expect(throws: CancellationError.self) { try await task.value }
+    socket.emit("subscribe_terminal_response",
+                #"{"requestId":"\#(request)","slot":5,"terminalId":"deferred","subscriptionId":"late","error":null}"#)
+    var releases = socket.releases.stream.makeAsyncIterator()
+    #expect(await releases.next() == SubscriptionId("late"))
     await client.disconnect()
 }

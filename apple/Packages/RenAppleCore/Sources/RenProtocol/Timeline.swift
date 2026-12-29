@@ -194,9 +194,12 @@ public struct TimelineReducer: Sendable {
         let tail = reset || page.direction == .tail
         if epoch != page.epoch || reset {
             replace(epoch: page.epoch)
-        } else if tail, let start = page.startCursor, let endCursor, start.seq > 0, start.seq - 1 > endCursor.seq {
-            entries.removeAll()
-            startCursor = nil
+        } else if tail, let endCursor {
+            guard (page.endCursor?.seq ?? page.window.maxSeq) >= endCursor.seq else { return }
+            if let start = page.startCursor, start.seq > 0, start.seq - 1 > endCursor.seq {
+                entries.removeAll()
+                startCursor = nil
+            }
         }
         if tail || page.direction == .before {
             if let start = page.startCursor, start.seq <= (startCursor?.seq ?? Int.max) {
@@ -216,6 +219,7 @@ public struct TimelineReducer: Sendable {
         }
         var rows = Dictionary(uniqueKeysWithValues: entries.map { ($0.seqStart, $0) })
         for row in page.entries where row.seqEnd >= (rows[row.seqStart]?.seqEnd ?? 0) {
+            if !tail && page.direction == .after && row.seqStart < (startCursor?.seq ?? 0) { continue }
             rows[row.seqStart] = row
         }
         entries = rows.values.sorted { $0.seqStart < $1.seqStart }
@@ -242,8 +246,11 @@ public struct TimelineReducer: Sendable {
         while covered < Int.max, let stream = buffered.removeValue(forKey: covered + 1),
               let seq = stream.seq, var item = stream.event.item {
             let anchor = stream.seqStart ?? seq
-            let index = entries.lastIndex { $0.seqStart == anchor }
-            if let index {
+            if anchor < (startCursor?.seq ?? 0) {
+                covered = seq
+                continue
+            }
+            if let index = entries.lastIndex(where: { $0.seqStart == anchor }) {
                 let current = entries[index]
                 if current.seqEnd < seq {
                     if (item.type == .assistant || item.type == .reasoning) && current.item.type == item.type {
@@ -265,8 +272,8 @@ public struct TimelineReducer: Sendable {
                 break
             }
             covered = seq
-            endCursor = TimelineCursor(epoch: epoch, seq: seq)
         }
+        endCursor = TimelineCursor(epoch: epoch, seq: covered)
     }
 
     private func entry(_ stream: AgentStream, _ item: TimelineItem, _ start: Int, _ end: Int) -> TimelineEntry {

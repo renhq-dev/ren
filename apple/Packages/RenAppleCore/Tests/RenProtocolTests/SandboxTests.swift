@@ -103,6 +103,18 @@ private func exerciseSandbox(_ client: DaemonClient, allowPTY: Bool) async throw
         let id = try await client.subscribePlugin(plugin)
         try await client.release(id)
     }
+    let states = await client.events()
+    await client.handleSystemWake()
+    try await withinDeadline {
+        for await event in states {
+            if case .connection(.connected(let restored, 2)) = event {
+                #expect(restored.serverId == info.serverId)
+                return
+            }
+        }
+        throw DaemonClientError.disconnected
+    }
+    #expect(try await !client.fetchAgents().entries.isEmpty)
     guard allowPTY else { return }
     if let sandboxId = ProcessInfo.processInfo.environment["REN_TEST_SANDBOX_ID"] {
         try #require(info.serverId == HostId(sandboxId))
