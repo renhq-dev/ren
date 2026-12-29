@@ -9,6 +9,7 @@ import {
   getDaemonAuthFailureReason,
   getDaemonHelloRejection,
   normalizeHelloRejection,
+  requireTerminalKeepCapability,
   supportsUsageReports,
   type ConnectionState,
   type DaemonTransport,
@@ -9396,5 +9397,220 @@ test.each([
       isLocalClient?: boolean;
     };
     expect(forcedPayload).toMatchObject(expectedForced);
+  },
+);
+
+interface GatedCall {
+  call: (client: DaemonClient) => unknown;
+  /** Features the older host does have, to get past an earlier gate. */
+  has?: Record<string, boolean>;
+  /** Set for gates that reject with HostFeatureUnsupportedError. */
+  feature?: string;
+}
+
+const cursor = { epoch: "epoch-1", seq: 1 };
+const agentInput = { provider: "claude", cwd: "/repo" };
+const backgroundWorkItem: Parameters<DaemonClient["stopAgentBackgroundWork"]>[1] = {
+  id: "bash-1",
+  kind: "shell",
+  description: "sleep 20",
+  startedAt: "2026-10-06T10:00:00.000Z",
+  canStop: true,
+  stopToken: "token",
+};
+const persistence = { provider: "claude", sessionId: "session" };
+const directory = { kind: "directory" as const, path: "/repo" };
+
+const gatedCalls: Record<string, GatedCall> = {
+  inspectWorkspaceArchive: { call: (c) => c.inspectWorkspaceArchive(["w"]) },
+  "createAgent in the background": {
+    call: (c) => c.createAgent({ ...agentInput, background: true }),
+  },
+  "createAgent in the background of a workspace": {
+    call: (c) => c.createAgent({ ...agentInput, background: true, workspaceId: "w" }),
+  },
+  "createAgent with metadata": { call: (c) => c.createAgent({ ...agentInput, metadata: {} }) },
+  "createAgent with a tool policy": {
+    call: (c) =>
+      c.createAgent({ ...agentInput, toolPolicy: { preapproved: [], unmatched: "deny" } }),
+  },
+  "createWorkspace in a managed directory": {
+    call: (c) => c.createWorkspace({ source: { kind: "managed_directory" } }),
+  },
+  "createWorkspace in the background": {
+    call: (c) => c.createWorkspace({ source: directory, background: true }),
+  },
+  "createWorkspace with metadata": {
+    call: (c) => c.createWorkspace({ source: directory, metadata: {} }),
+  },
+  "observeAgents with background": { call: (c) => c.observeAgents({ includeBackground: true }) },
+  "observeWorkspaces with background": {
+    call: (c) => c.observeWorkspaces({ includeBackground: true }),
+  },
+  "fetchAgents with background": { call: (c) => c.fetchAgents({ includeBackground: true }) },
+  "fetchWorkspaces with background": {
+    call: (c) => c.fetchWorkspaces({ includeBackground: true }),
+  },
+  "fetchAgentHistory with background": {
+    call: (c) => c.fetchAgentHistory({ filter: { includeBackground: true } }),
+  },
+  setAgentMetadata: { call: (c) => c.setAgentMetadata("a", {}) },
+  setWorkspaceMetadata: { call: (c) => c.setWorkspaceMetadata("w", {}) },
+  "resumeAgent with a tool policy": {
+    call: (c) => c.resumeAgent(persistence, { toolPolicy: { preapproved: [], unmatched: "deny" } }),
+  },
+  listAgentBackgroundWork: { call: (c) => c.listAgentBackgroundWork("a") },
+  stopAgentBackgroundWork: { call: (c) => c.stopAgentBackgroundWork("a", backgroundWorkItem) },
+  observeAgentBackgroundWork: { call: (c) => c.observeAgentBackgroundWork() },
+  listAgentQueue: { call: (c) => c.listAgentQueue("a"), feature: "agentMessageQueue" },
+  agentQueue: { call: (c) => c.agentQueue("a"), feature: "agentMessageQueue" },
+  withdrawAgentQueueItem: {
+    call: (c) => c.withdrawAgentQueueItem("a", "m"),
+    feature: "agentMessageQueue",
+  },
+  promoteAgentQueueItem: {
+    call: (c) => c.promoteAgentQueueItem("a", "m", "steer"),
+    feature: "agentMessageQueue",
+  },
+  fetchProviderSubagentTimeline: { call: (c) => c.fetchProviderSubagentTimeline("a", "s") },
+  buildAgentForkContext: {
+    call: (c) => c.buildAgentForkContext("a"),
+    feature: "agentForkContext",
+  },
+  "buildAgentForkContext from a cursor": {
+    call: (c) => c.buildAgentForkContext("a", { boundaryCursor: cursor }),
+    has: { agentForkContext: true },
+    feature: "agentForkContextCursor",
+  },
+  "sendAgentMessage from an agent": {
+    call: (c) => c.sendAgentMessage("a", "hi", { sourceAgentId: "b" }),
+  },
+  "sendAgentMessage from a qualified agent": {
+    call: (c) => c.sendAgentMessage("a", "hi", { sourceAgentServerId: "s" }),
+  },
+  "sendAgentMessage queued": {
+    call: (c) => c.sendAgentMessage("a", "hi", { activeTurnBehavior: "queue" }),
+  },
+  "sendAgentMessage steered by an agent": {
+    call: (c) => c.sendAgentMessage("a", "hi", { sourceAgentId: "b", activeTurnBehavior: "steer" }),
+    has: { agentMessageProvenance: true },
+  },
+  switchAgentProvider: {
+    call: (c) => c.switchAgentProvider("a", { provider: "claude", text: "go" }),
+    feature: "providerSwitching",
+  },
+  "switchAgentProvider queued": {
+    call: (c) =>
+      c.switchAgentProvider("a", { provider: "claude", text: "go", activeTurnBehavior: "queue" }),
+    has: { providerSwitching: true },
+    feature: "agentMessageQueue",
+  },
+  rewindAgent: { call: (c) => c.rewindAgent("a", "m", "files"), feature: "rewind" },
+  applyAgentConfig: {
+    call: (c) => c.applyAgentConfig("a", { modeId: "plan" }),
+    feature: "agentConfigApply",
+  },
+  getDaemonStatus: { call: (c) => c.getDaemonStatus() },
+  reloadDaemonConfig: { call: (c) => c.reloadDaemonConfig() },
+  setDaemonPassword: { call: (c) => c.setDaemonPassword({ password: null }) },
+  getAccessStatus: { call: (c) => c.getAccessStatus() },
+  setAccessPolicy: { call: (c) => c.setAccessPolicy({}) },
+  listAccessAccounts: { call: (c) => c.listAccessAccounts() },
+  updateAccessAccount: { call: (c) => c.updateAccessAccount({ accountId: "id" }) },
+  revokeAccessAccount: { call: (c) => c.revokeAccessAccount("id") },
+  revokeAccessCredential: { call: (c) => c.revokeAccessCredential("id") },
+  setAccessAccountAvatar: { call: (c) => c.setAccessAccountAvatar({ source: { kind: "none" } }) },
+  getAccessAccountAvatar: { call: (c) => c.getAccessAccountAvatar("id") },
+  createAccessInvitation: { call: (c) => c.createAccessInvitation({ targetKind: "self" }) },
+  listAccessInvitations: { call: (c) => c.listAccessInvitations() },
+  revokeAccessInvitation: { call: (c) => c.revokeAccessInvitation("id") },
+  upsertExternalAccessAccount: {
+    call: (c) =>
+      c.upsertExternalAccessAccount({ issuer: "i", subject: "s", label: "l", permissions: [] }),
+  },
+  evictAccessSessions: { call: (c) => c.evictAccessSessions({ sessionId: "id" }) },
+  setAccessSessionScope: { call: (c) => c.setAccessSessionScope("id", null) },
+  listUsageReports: { call: (c) => c.listUsageReports() },
+  "authentication.listSources": { call: (c) => c.authentication.listSources() },
+  "authentication.start": { call: (c) => c.authentication.start("s", "m") },
+  "authentication.input": { call: (c) => c.authentication.input("a", "p", "v") },
+  "authentication.cancel": { call: (c) => c.authentication.cancel("a") },
+  "authentication.disconnect": { call: (c) => c.authentication.disconnect("s") },
+  "authentication.revoke": { call: (c) => c.authentication.revoke("s") },
+  "authentication.observeSources": { call: (c) => c.authentication.observeSources() },
+  "authentication.observeAttempt": { call: (c) => c.authentication.observeAttempt("a") },
+  installPluginSource: { call: (c) => c.installPluginSource({ source: "s" }) },
+  listPluginRegistry: { call: (c) => c.listPluginRegistry() },
+  getRegistryPlugin: { call: (c) => c.getRegistryPlugin("p") },
+  previewPluginUpdates: { call: (c) => c.previewPluginUpdates() },
+  applyPluginUpdates: { call: (c) => c.applyPluginUpdates([]) },
+  setPluginRequired: { call: (c) => c.setPluginRequired("p", true) },
+  "invokePluginRpc with bytes": { call: (c) => c.invokePluginRpc("p", "m", new Uint8Array()) },
+  assertPermissionConfirmationSupported: {
+    call: (c) => c.assertPermissionConfirmationSupported(),
+    feature: "ownedSubscriptions",
+  },
+  "observeTerminals across workspaces": { call: (c) => c.observeTerminals({}) },
+  requireTerminalKeepCapability: { call: (c) => requireTerminalKeepCapability(c, "the host") },
+};
+
+function createGatedClient() {
+  const mock = createMockTransport();
+  const client = new DaemonClient({
+    url: "ws://test",
+    clientId: "clsk_feature_gates",
+    transportFactory: () => mock.transport,
+    reconnect: { enabled: false },
+  });
+  clients.push(client);
+  return { client, mock };
+}
+
+const hostless: Record<string, (gated: ReturnType<typeof createGatedClient>) => Promise<void>> = {
+  "before connecting": async () => {},
+  "while waiting for server_info": async ({ client, mock }) => {
+    void client.connect().catch(() => {});
+    mock.triggerOpen({ skipServerInfo: true });
+  },
+  "after losing the connection": async ({ client, mock }) => {
+    const connected = client.connect();
+    mock.triggerOpen({ features: {} });
+    await connected;
+    mock.triggerClose({ code: 1006, reason: "network lost" });
+  },
+};
+
+describe.each(Object.entries(hostless))("feature gates %s", (_state, reach) => {
+  test.each(Object.entries(gatedCalls))(
+    "%s reports the transport, not the host",
+    async (_name, { call }) => {
+      const gated = createGatedClient();
+      await reach(gated);
+
+      await expect(async () => call(gated.client)).rejects.toMatchObject({
+        name: "DaemonConnectionError",
+        message: "Transport not connected",
+        code: "DAEMON_CONNECTION_LOST",
+      });
+    },
+  );
+});
+
+test.each(Object.entries(gatedCalls))(
+  "%s asks to update a connected older host",
+  async (_name, { call, has, feature }) => {
+    const { client, mock } = createGatedClient();
+    const connected = client.connect();
+    mock.triggerOpen({ features: has ?? {} });
+    await connected;
+
+    const rejection = feature
+      ? { name: "HostFeatureUnsupportedError", feature }
+      : { name: expect.not.stringContaining("HostFeatureUnsupportedError") };
+    await expect(async () => call(client)).rejects.toMatchObject({
+      ...rejection,
+      message: expect.stringMatching(/Update (the|it)/),
+    });
+    expect(mock.sent).toEqual([]);
   },
 );

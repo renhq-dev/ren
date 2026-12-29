@@ -1601,12 +1601,12 @@ export class TerminalKeepUnsupportedError extends Error {
  */
 // COMPAT(terminalsSurviveRestart): added in v0.12.0, remove gate after 2027-04-21.
 export function requireTerminalKeepCapability(
-  client: Pick<DaemonClientCore, "getLastServerInfoMessage">,
+  client: Pick<DaemonClientCore, "hostFeatures" | "getLastServerInfoMessage">,
   target: string,
 ): void {
-  const serverInfo = client.getLastServerInfoMessage();
-  if (serverInfo?.features?.terminalsSurviveRestart !== true) {
-    throw new TerminalKeepUnsupportedError(target, serverInfo?.version ?? null);
+  if (client.hostFeatures()?.terminalsSurviveRestart !== true) {
+    const version = client.getLastServerInfoMessage()?.version ?? null;
+    throw new TerminalKeepUnsupportedError(target, version);
   }
 }
 
@@ -5475,8 +5475,6 @@ export class DaemonClientCore {
   }
 
   async getDaemonStatus(options?: DaemonStatusOptions): Promise<DaemonStatusPayload> {
-    this.assertOpen();
-    if (!this.lastServerInfoMessage) throw new DaemonConnectionError("Transport not connected");
     if (this.hostFeatures()?.daemonStatusRpc !== true) {
       throw new Error("Update the host to read daemon status.");
     }
@@ -5520,9 +5518,6 @@ export class DaemonClientCore {
   // ============================================================================
 
   private requireDaemonAccounts(): void {
-    if (!this.isConnected) {
-      throw this.unavailableError();
-    }
     // COMPAT(daemonAccounts): added in v0.24.0, remove after 2027-06-18.
     if (this.hostFeatures()?.daemonAccounts !== true) {
       throw Object.assign(new Error("Update the host to use daemon accounts and access control."), {
@@ -6707,10 +6702,13 @@ export class DaemonClientCore {
     );
   }
 
-  /** Feature flags to reject a call on. A closed client has none, so it must not blame the host. */
-  private hostFeatures(): ServerInfoStatusPayload["features"] {
-    this.assertOpen();
-    return this.lastServerInfoMessage?.features;
+  /**
+   * Feature flags to reject a call on. Only a connected host has them: without one the call fails
+   * as a transport error, never as a host that needs updating.
+   */
+  hostFeatures(): ServerInfoStatusPayload["features"] {
+    if (!this.isConnected || !this.lastServerInfoMessage) throw this.unavailableError();
+    return this.lastServerInfoMessage.features;
   }
 
   private createRequestId(requestId?: string): string {
