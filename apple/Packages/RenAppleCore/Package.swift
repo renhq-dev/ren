@@ -30,10 +30,10 @@ let package = Package(
         ),
         .testTarget(name: "RenProtocolTests", dependencies: ["RenProtocol"]),
         .testTarget(name: "RenMarkdownTests", dependencies: ["RenMarkdown"]),
-        .testTarget(name: "RenStateTests", dependencies: ["RenState"]),
+        .testTarget(name: "RenStateTests", dependencies: ["RenState", "RenProtocol"]),
         .testTarget(name: "RenDesignTests", dependencies: ["RenDesign"]),
         .testTarget(name: "RenUITests", dependencies: ["RenUI"]),
         .testTarget(name: "RenContractsTests"),
-        .testTarget(name: "RenFuzzTests", dependencies: ["RenProtocol", "RenMarkdown"]),
+        .testTarget(name: "RenFuzzTests", dependencies: ["RenProtocol", "RenMarkdown", "RenState"]),
     ]
 )

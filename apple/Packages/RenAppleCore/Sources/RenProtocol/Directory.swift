@@ -84,6 +84,10 @@ extension DaemonClient {
         return result.agent
     }
 
+    public func renameAgent(_ id: AgentId, name: String) async throws {
+        let _: Receipt = try await request("update_agent_request", ["agentId": id.wire, "name": .string(name)])
+    }
+
     public func archiveAgent(_ id: AgentId) async throws {
         let _: Receipt = try await request("archive_agent_request", ["agentId": id.wire], response: "agent_archived")
     }
