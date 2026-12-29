@@ -366,6 +366,8 @@ export interface RenDaemonDependencies {
   renFeatures?: boolean;
   lazyTerminalWorker?: boolean;
   speechService?: SpeechService;
+  /** Where workspace reconciliation reads checkouts. Defaults to the daemon's Git service. */
+  reconciliationCheckouts?: Pick<WorkspaceGitServiceImpl, "getCheckout">;
   startOwnerListener?: typeof startOwnerListener;
 }
 
@@ -1030,7 +1032,7 @@ async function assembleRenDaemon({
     projectRegistry,
     workspaceRegistry,
     logger,
-    workspaceGitService,
+    workspaceGitService: dependencies.reconciliationCheckouts ?? workspaceGitService,
     onProjectUpdate: (update) => wsServer?.publishProjectUpdate(update),
     onWorkspacesChanged: async (workspaceIds) => {
       await fanOutReconciledWorkspaceUpdates({
@@ -1040,6 +1042,17 @@ async function assembleRenDaemon({
       });
     },
   });
+  // Its pass runs Git in project directories and writes the registries, so both teardown paths
+  // wait for it before they close the database and hand those directories back.
+  let reconciliationDisposal: Promise<void> | null = null;
+  const disposeWorkspaceReconciliation = () =>
+    (reconciliationDisposal ??= withTimeout({
+      promise: workspaceReconciliation.dispose(),
+      timeoutMs: AGENT_CLOSE_TIMEOUT_MS,
+      label: "finish workspace reconciliation",
+    }).catch((error) =>
+      logger.warn({ err: error }, "Workspace reconciliation did not finish before shutdown"),
+    ));
   await workspaceReconciliation.start();
   void workspaceReconciliation.reconcileNow().catch((error) => {
     logger.warn({ err: error }, "Initial workspace reconciliation failed");
@@ -1883,6 +1896,7 @@ async function assembleRenDaemon({
       // model loading doesn't block the server from accepting connections.
       speechService.start();
     } catch (error) {
+      await disposeWorkspaceReconciliation();
       await scheduleService.stop().catch(() => undefined);
       agentMcpTokens.clear();
       await ownerListener?.close().catch(() => undefined);
@@ -1930,7 +1944,8 @@ async function assembleRenDaemon({
       unsubscribeRunningAgentInvalidation();
       runningAgentCwdById.clear();
       unsubscribeMainCheckoutAutoUpdate();
-      workspaceReconciliation.dispose();
+      // Starts no more Git work from here on; the pass under way is awaited below.
+      void disposeWorkspaceReconciliation();
       unsubscribeIdleRuntimeCleanup();
       await idleRuntimeCleanup.close();
       // Freeze both ingress and registration before taking the agent closure snapshot.
@@ -2017,6 +2032,7 @@ async function assembleRenDaemon({
       await ownerListener?.close().catch(() => undefined);
       ownerListener = null;
       wsServer?.closeReceiptStores();
+      await disposeWorkspaceReconciliation();
       // A failed shutdown step must not leave ren.db open or leak the launcher lease.
       try {
         await timeline.close();

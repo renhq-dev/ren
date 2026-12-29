@@ -10,7 +10,9 @@ import http from "node:http";
 import path from "node:path";
 import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import pino from "pino";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { createSpeechService, type SpeechService } from "./speech/speech-runtime.js";
+import { gate } from "./ren/test-utils/gate.js";
+import { afterEach, onTestFinished, describe, expect, test, vi } from "vitest";
 import { WebSocket } from "ws";
 
 import { createRenDaemon, parseListenString, type RenDaemonConfig } from "./bootstrap.js";
@@ -51,7 +53,98 @@ type WebSocketProbeResult =
   | { status: "connected" }
   | { status: "rejected"; statusCode: number | null };
 
+/** Speech starts last, so this fails a startup that has already done everything else. */
+function speechFailingToStart(): SpeechService {
+  return {
+    ...createSpeechService({ logger: pino({ level: "silent" }) }),
+    start: () => {
+      throw new Error("speech failed to start");
+    },
+  };
+}
+
 describe("ren-daemon daemon bootstrap", () => {
+  test.each(["a failed start", "stop"] as const)(
+    "%s waits for the checkout read under way",
+    async (ending) => {
+      const renHomeRoot = await mkdtemp(path.join(os.tmpdir(), "ren-git-teardown-"));
+      onTestFinished(() => rm(renHomeRoot, { recursive: true, force: true }));
+      const renHome = path.join(renHomeRoot, ".ren-daemon");
+      const createdAt = "2026-07-31T00:00:00.000Z";
+      await new FileBackedProjectRegistry(
+        path.join(renHome, "projects", "projects.json"),
+        pino({ level: "silent" }),
+      ).upsert(
+        createPersistedProjectRecord({
+          projectId: "existing-project",
+          rootPath: renHomeRoot,
+          kind: "non_git",
+          displayName: "Existing",
+          createdAt,
+          updatedAt: createdAt,
+        }),
+      );
+      const read = gate();
+      const disposal = gate();
+      const daemon = await createRenDaemon(
+        {
+          listen: "127.0.0.1:0",
+          renHome,
+          corsAllowedOrigins: [],
+          mcpEnabled: false,
+          agentClients: createTestAgentClients(),
+          agentStoragePath: path.join(renHome, "agents"),
+        },
+        pino({ level: "silent" }),
+        {
+          builtinPlugins: new BuiltinPluginLoader(undefined, []),
+          lazyTerminalWorker: true,
+          reconciliationCheckouts: {
+            getCheckout: async (cwd, options) => {
+              options?.signal?.addEventListener("abort", () => disposal.enter());
+              await read.pass();
+              return {
+                cwd,
+                isGit: false,
+                currentBranch: null,
+                remoteUrl: null,
+                worktreeRoot: null,
+                isRenOwnedWorktree: false,
+                mainRepoRoot: null,
+              };
+            },
+          },
+          speechService:
+            ending === "stop"
+              ? createSpeechService({ logger: pino({ level: "silent" }) })
+              : speechFailingToStart(),
+        },
+      );
+      onTestFinished(async () => {
+        read.release();
+        await Promise.allSettled([daemon.stop()]);
+      });
+      await read.entered;
+
+      let ended = false;
+      const teardown = (async () => {
+        if (ending === "stop") {
+          await daemon.start();
+          await daemon.stop();
+        } else {
+          await expect(daemon.start()).rejects.toThrow("speech failed to start");
+        }
+        ended = true;
+      })();
+      // Teardown has asked for the read to stop. Give it time to finish if it is not waiting.
+      await disposal.entered;
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      expect(ended).toBe(false);
+      read.release();
+      await teardown;
+    },
+  );
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -1021,7 +1114,6 @@ test.each(["reject", "stall"] as const)(
       },
     });
     const handle = await createTestRenDaemon({ agentClients: { claude, codex: peers.codex } });
-    let stopped = false;
     let run: Promise<unknown> | undefined;
     let peerRun: Promise<unknown> | undefined;
     try {
@@ -1042,7 +1134,6 @@ test.each(["reject", "stall"] as const)(
       await peerReady;
       armed = true;
       await handle.daemon.stop();
-      stopped = true;
       // Windows taskkill is forceful on the first signal; POSIX escalates after SIGTERM.
       expect(child!.exitCode !== null || child!.signalCode !== null).toBe(true);
       expect((await handle.daemon.agentStorage.get(agent.id))?.lastStatus).toBe("closed");
@@ -1055,10 +1146,8 @@ test.each(["reject", "stall"] as const)(
         child.kill("SIGKILL");
         await exited;
       }
-      if (!stopped) await handle.daemon.stop();
+      await handle.close();
       await Promise.all([run, peerRun]);
-      await rm(path.dirname(handle.renHome), { recursive: true, force: true });
-      await rm(handle.workDir, { recursive: true, force: true });
     }
   },
   30_000,

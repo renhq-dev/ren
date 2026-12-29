@@ -48,6 +48,8 @@ export interface GitCommandOptions {
   /** Raise it when a caller reads stderr as data. The default keeps only a diagnostic preview. */
   maxStderrBytes?: number;
   acceptExitCodes?: number[];
+  /** Aborting it before the process spawns rejects the command. A running process is left alone. */
+  signal?: AbortSignal;
 }
 
 export interface GitCommandResult<Output = string> {
@@ -375,6 +377,11 @@ function executeGitCommand<Output>(
         markProcessExited(null, null);
         settle(() => reject(processError));
       };
+
+      if (options.signal?.aborted) {
+        rejectSpawnFailure(options.signal.reason);
+        return;
+      }
 
       let child: ReturnType<typeof spawnProcess>;
       try {
