@@ -3,11 +3,7 @@ import type { AgentAttachment } from "@ren/protocol/messages";
 import { isLikelyExternalToolName } from "@ren/protocol/tool-name-normalization";
 import { isTimelineTurnTrigger } from "@ren/protocol/timeline-turn";
 import { buildToolCallDisplayModel } from "@ren/protocol/tool-call-display";
-import {
-  projectTimelineRows,
-  selectItemsByProjectedLimit,
-  type ProjectedTimelineRow,
-} from "./timeline-projection.js";
+import { projectTimelineRows, type ProjectedTimelineRow } from "./timeline-projection.js";
 import type { TimelineHead, TimelineWalkBackOptions } from "./timeline/index.js";
 
 const DEFAULT_MAX_ITEMS = 0;
@@ -228,22 +224,37 @@ function curateAgentActivityEntries(
 
 export const DEFAULT_AGENT_ACTIVITY_LIMIT = 200;
 
+export function normalizeAgentActivityLimit(limit: number | undefined): number {
+  return limit !== undefined && Number.isFinite(limit) && Math.floor(limit) > 0
+    ? Math.floor(limit)
+    : DEFAULT_AGENT_ACTIVITY_LIMIT;
+}
+
 function formatActivityEntries(entries: readonly ActivityEntry[]): string {
   return entries.length > 0
     ? entries.map((entry) => entry.text).join("\n")
     : "No activity to display.";
 }
 
-function formatActivityCountHeader(
-  shownProjected: number,
-  totalProjected: number,
-  limit?: number,
-): string {
-  const noun = totalProjected === 1 ? "activity" : "activities";
-  if (limit && shownProjected < totalProjected) {
-    return `Showing ${shownProjected} of ${totalProjected} ${noun} (limited to ${limit})`;
+export function formatActivityCountHeader(input: {
+  shownProjected: number;
+  totalProjected?: number;
+  hasOlder: boolean;
+  limit: number;
+}): string {
+  const { shownProjected, totalProjected, hasOlder, limit } = input;
+  if (totalProjected !== undefined) {
+    const noun = totalProjected === 1 ? "activity" : "activities";
+    if (shownProjected < totalProjected) {
+      return `Showing ${shownProjected} of ${totalProjected} ${noun} (limited to ${limit})`;
+    }
+    return `Showing all ${totalProjected} ${noun}`;
   }
-  return `Showing all ${totalProjected} ${noun}`;
+  const noun = shownProjected === 1 ? "activity" : "activities";
+  if (hasOlder) {
+    return `Showing latest ${shownProjected} ${noun} (limited to ${limit}; older activities exist)`;
+  }
+  return `Showing all ${shownProjected} ${noun}`;
 }
 
 /**
@@ -254,23 +265,6 @@ export function curateAgentActivity(
   options?: ActivityCuratorOptions,
 ): string {
   return formatActivityEntries(curateAgentActivityEntries(timeline, options));
-}
-
-export function summarizeAgentActivity(timeline: AgentTimelineItem[], limit?: number) {
-  const selection = selectItemsByProjectedLimit({
-    items: timeline,
-    direction: "tail",
-    limit: limit ?? 0,
-  });
-  const countHeader = formatActivityCountHeader(
-    selection.shownProjected,
-    selection.totalProjected,
-    limit,
-  );
-  return {
-    updateCount: timeline.length,
-    content: `${countHeader}\n\n${curateAgentActivity(selection.items)}`,
-  };
 }
 
 interface ForkCursorBoundary {

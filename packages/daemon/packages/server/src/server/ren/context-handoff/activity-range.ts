@@ -1,8 +1,10 @@
-import type { DaemonClient, FetchAgentTimelinePayload } from "@ren/client/internal/daemon-client";
+import { iterateAgentTimelinePages, type DaemonClient, type FetchAgentTimelinePayload } from "@ren/client/internal/daemon-client";
 import type { AgentTimelineItem } from "../../agent/agent-sdk-types.js";
 import type { AgentManager } from "../../agent/agent-manager.js";
 import {
   DEFAULT_AGENT_ACTIVITY_LIMIT,
+  normalizeAgentActivityLimit,
+  formatActivityCountHeader,
   curateProjectedActivityEntries,
 } from "../../agent/activity-curator.js";
 import {
@@ -35,7 +37,7 @@ interface SummarizeActivityRangeOptions {
 }
 
 interface ActivityRangeSummary {
-  updateCount: number;
+  updateCount?: number;
   content: string;
   firstSeq: number | null;
   lastSeq: number | null;
@@ -170,16 +172,16 @@ export function summarizeAgentActivityRange(
   }
 
   const body = blocks.length > 0 ? blocks.join("\n") : "No activity to display.";
-  const totalProjected = options.totalRows ?? renderable.length;
-  const shownProjected = includedRows.length;
-  const noun = totalProjected === 1 ? "activity" : "activities";
-  const countHeader =
-    shownProjected < totalProjected
-      ? `Showing ${shownProjected} of ${totalProjected} ${noun}`
-      : `Showing all ${totalProjected} ${noun}`;
+  const totalProjected = options.totalRows ?? (options.hasOlderHint || options.hasNewerHint ? undefined : safeRows.length);
+  const countHeader = formatActivityCountHeader({
+    shownProjected: includedRows.length,
+    totalProjected,
+    hasOlder: Boolean(options.hasOlderHint),
+    limit: positiveLimit || includedRows.length,
+  });
 
   return {
-    updateCount: options.totalRows ?? safeRows.length,
+    ...(totalProjected !== undefined ? { updateCount: totalProjected } : {}),
     content: `${countHeader}\n\n${body}`,
     firstSeq: includedRows.at(0)?.seqStart ?? null,
     lastSeq: includedRows.at(-1)?.seqStart ?? null,
@@ -196,8 +198,7 @@ export async function fetchLocalAgentActivity(
 ): Promise<ActivityRangeSummary> {
   const head = await manager.describeTimeline(agentId);
   const { afterSeq, beforeSeq } = options;
-  const limit =
-    options.limit && options.limit >= 1 ? Math.floor(options.limit) : DEFAULT_AGENT_ACTIVITY_LIMIT;
+  const limit = normalizeAgentActivityLimit(options.limit);
   const walk = { expected: head, batchSize: Math.min(limit, DEFAULT_AGENT_ACTIVITY_LIMIT) };
   const forward = afterSeq !== undefined;
   const source = forward
@@ -241,20 +242,33 @@ export async function fetchRemoteAgentActivity(
     return summarizeAgentActivityRange([], options);
   }
 
-  const positiveLimit =
-    typeof limit === "number" && Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
+  const targetCount = normalizeAgentActivityLimit(limit);
   const forward = afterSeq !== undefined;
   const includeShellOutput = forward || beforeSeq !== undefined;
-  let entries: FetchAgentTimelinePayload["entries"];
+  let entries: FetchAgentTimelinePayload["entries"] = [];
   let hasOlderHint = false;
   let hasNewerHint = false;
   let scannedSeq: number | undefined;
+  let totalRows: number | undefined;
 
-  if (!forward && beforeSeq === undefined && positiveLimit === 0) {
-    const page = await client.fetchAgentTimeline(agentId, { direction: "tail", limit: 0 });
-    entries = page.entries;
-    hasOlderHint = page.hasOlder;
-    hasNewerHint = page.hasNewer;
+  if (!includeShellOutput) {
+    const pages = iterateAgentTimelinePages((request) => client.fetchAgentTimeline(agentId, request));
+    let scanned = 0;
+    for await (const page of pages) {
+      totalRows ??= page.totalCount;
+      hasOlderHint = page.hasOlder;
+      for (const entry of page.entries.toReversed()) {
+        scanned++;
+        if (!isRenderableActivityItem(entry.item, false)) continue;
+        entries.push(entry);
+        if (entries.length === targetCount) {
+          hasOlderHint ||= entry !== page.entries[0];
+          break;
+        }
+      }
+      if (entries.length === targetCount) break;
+    }
+    if (!hasOlderHint) totalRows ??= scanned;
   } else {
     const probe = await client.fetchAgentTimeline(agentId, { direction: "tail", limit: 1 });
     if (!hasTimelineRows(probe.window)) return summarizeAgentActivityRange([], options);
@@ -266,7 +280,7 @@ export async function fetchRemoteAgentActivity(
       return summarizeAgentActivityRange([], { ...options, hasNewerHint: true });
     }
 
-    const targetCount = positiveLimit > 0 ? positiveLimit : 200;
+    totalRows = probe.totalCount;
     const pageLimit = Math.min(200, Math.max(targetCount * 4, 50));
     const maxPages = 10;
     const seen = new Map<number, FetchAgentTimelinePayload["entries"][number]>();
@@ -316,7 +330,7 @@ export async function fetchRemoteAgentActivity(
       timestamp,
       item,
     })),
-    { ...options, hasOlderHint, hasNewerHint },
+    { ...options, limit: targetCount, totalRows, hasOlderHint, hasNewerHint },
   );
   if (scannedSeq !== undefined) {
     if (forward && summary.lastSeq === null && summary.hasNewer) summary.lastSeq = scannedSeq;

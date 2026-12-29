@@ -99,6 +99,18 @@ import {
   type OwnedSubscription,
 } from "./connection/index.js";
 import { subscribeTimeline } from "./timeline-subscription/index.js";
+import {
+  fetchAllAgentTimeline,
+  iterateAgentTimelinePages,
+  type RenAgentTimelineFetchAllOptions,
+  type RenAgentTimelineFetchAllResult,
+  type RenAgentTimelinePagesOptions,
+} from "./timeline-paging/index.js";
+export type {
+  RenAgentTimelineFetchAllOptions,
+  RenAgentTimelineFetchAllResult,
+  RenAgentTimelinePagesOptions,
+};
 export type { OwnedSubscription, SubscriptionObserver } from "./connection/index.js";
 import type { DaemonClientConfig } from "./daemon-client.js";
 export type { FrameCodec } from "@ren/protocol/frame-transport";
@@ -266,6 +278,7 @@ import type {
   AgentForkContextPayload,
   FetchAgentTimelineCursor,
   FetchAgentTimelineDirection,
+  FetchAgentTimelineOptions,
   FetchAgentTimelinePayload,
   FetchAgentTimelineProjection,
   SendMessageOptions,
@@ -524,6 +537,8 @@ export interface RenAgentTimelineRefetchOptions {
   requestId?: string;
   /** How long to wait for the host to answer. */
   timeoutMs?: number;
+  /** Cancels the request if aborted before the host answers. */
+  signal?: AbortSignal;
 }
 
 export interface RenAgentTimelineSearchOptions extends RenRequestOptions {
@@ -684,6 +699,21 @@ export interface RenAgentTimelineHandle {
    * that value.
    */
   refetch(options?: RenAgentTimelineRefetchOptions): Promise<FetchAgentTimelinePayload>;
+  /**
+   * Walks bounded timeline pages one RPC at a time (`tail` -> `before`, or `after` when starting
+   * forward from a cursor). Validates monotonic cursors, honors `signal`, rejects if history resets
+   * or changes epoch mid-walk, and never issues `limit: 0`.
+   */
+  pages(options?: RenAgentTimelinePagesOptions): AsyncIterable<FetchAgentTimelinePayload>;
+  /**
+   * Fetches timeline history into memory in chronological order by walking bounded `pages()` RPCs.
+   * Never issues an unbounded `limit: 0` request.
+   *
+   * Avoid on long chats: buffering an entire history uses memory proportional to chat length and
+   * issues many round trips. Prefer `refetch()` for a single recent window or `pages()` to stream
+   * and stop early. Pass `maxEntries` and `signal` when you must bound work.
+   */
+  fetchAll(options?: RenAgentTimelineFetchAllOptions): Promise<RenAgentTimelineFetchAllResult>;
   /**
    * Delivers live events only. After reconnect, subscription_restored precedes
    * subsequent updates. History may have been missed; use refetch() to request
@@ -1590,6 +1620,14 @@ function createAgentHandleFactory(
       }
     };
 
+    const fetchTimelinePageWithSnapshot = async (options: FetchAgentTimelineOptions = {}) => {
+      const result = await daemonClient.fetchAgentTimeline(id, options);
+      if (result.agent) {
+        current = result.agent;
+      }
+      return result;
+    };
+
     let serverId = daemonClient.getLastServerInfoMessage()?.serverId;
     const handle: RenAgentHandle = {
       id,
@@ -1599,16 +1637,13 @@ function createAgentHandleFactory(
         return { serverId, agentId: id };
       },
       timeline: {
-        refetch: async ({ requestId, timeoutMs, ...options } = {}) => {
-          const result = await daemonClient.fetchAgentTimeline(id, {
+        refetch: ({ requestId, timeoutMs, ...options } = {}) =>
+          fetchTimelinePageWithSnapshot({
             ...options,
             ...toRequestOptions({ requestId, timeoutMs }),
-          });
-          if (result.agent) {
-            current = result.agent;
-          }
-          return result;
-        },
+          }),
+        pages: (options) => iterateAgentTimelinePages(fetchTimelinePageWithSnapshot, options),
+        fetchAll: (options) => fetchAllAgentTimeline(fetchTimelinePageWithSnapshot, options),
         subscribe: (handler) =>
           subscribeAgentTimeline(id, (message) => {
             switch (message.type) {

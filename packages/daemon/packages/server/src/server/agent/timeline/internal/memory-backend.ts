@@ -296,6 +296,7 @@ export class MemoryTimelineBackend implements AgentTimelineBackend {
         epoch: state.epoch,
         minSeq: state.minSeq,
         nextSeq: state.nextSeq,
+        size: state.projection.size,
         retirementCount: state.retirementCount,
         activeSegmentStartSeq: state.projection.getActiveSegmentStartSeq(),
       },

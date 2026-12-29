@@ -8117,6 +8117,7 @@ export class Session {
           ...(msg.mergeWindow === true ? { mergeWindow: true } : {}),
           retirements: fetchedControlTimeline.retirements,
           activeSegmentStartSeq: fetchedControlTimeline.activeSegmentStartSeq,
+          totalCount: fetchedControlTimeline.totalCount,
           entries: entries.map((entry) => {
             const payloadEntry = {
               // A row keeps the provider that wrote it; older rows have none.
