@@ -159,7 +159,7 @@ it("publishes native authentication sources and follows authenticator registrati
     },
   });
   expect(runtime.authentication.list()).toMatchObject([{ id: "synthetic-login-only" }]);
-  const authenticate = () => runtime.authenticateAccess({ transport: "direct", peer: "loopback" });
+  const authenticate = () => runtime.accessAuthenticators.authenticate({ transport: "direct", peer: "loopback" });
   const unregister = register();
   await expect.poll(authenticate).toEqual({ type: "challenge" });
   unregister();

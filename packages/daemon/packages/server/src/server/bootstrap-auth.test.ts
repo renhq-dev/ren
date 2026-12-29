@@ -137,6 +137,7 @@ describe("daemon bearer auth", () => {
         protocol: "ren.bearer.wrong-password",
         code: 4401,
         reason: "Incorrect password",
+        hello: { type: "hello", clientId: "wrong-bearer", clientType: "cli", protocolVersion: 1 },
       });
 
       const { ws, protocol } = await connectWebSocket({

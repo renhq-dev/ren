@@ -11,7 +11,7 @@ import path from "node:path";
 import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import pino from "pino";
 import { createSpeechService, type SpeechService } from "./speech/speech-runtime.js";
-import { gate } from "./ren/test-utils/gate.js";
+import { gate } from "./test-utils/gate.js";
 import { afterEach, onTestFinished, describe, expect, test, vi } from "vitest";
 import { WebSocket } from "ws";
 

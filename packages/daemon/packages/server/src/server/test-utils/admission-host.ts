@@ -2,10 +2,15 @@ import { cp, mkdir } from "node:fs/promises";
 import { request } from "node:http";
 import { connect } from "node:net";
 import path from "node:path";
-import { hashSync } from "bcryptjs";
+import { compare, hashSync } from "bcryptjs";
 import { ACCESS_PERMISSION_PRESETS, type AccessPolicy } from "@ren/protocol/access";
 import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
 import type { DaemonAuthConfig } from "../auth.js";
+import { DaemonPasswordStore } from "../auth/daemon-password-store.js";
+import {
+  PasswordAttemptLimiter,
+  type PasswordAttemptLimiterOptions,
+} from "../auth/password-attempt-limiter.js";
 import { loadConfig } from "../config.js";
 import { loadPersistedConfig, savePersistedConfig } from "../persisted-config.js";
 import {
@@ -26,6 +31,46 @@ export const PASSWORD_HASH = hashPassword(PASSWORD);
 /** At the lowest bcrypt cost: these tests verify passwords hundreds of times. */
 export function hashPassword(password: string): string {
   return hashSync(password, 4);
+}
+
+/** A host password whose comparisons are counted, and whose attempt limit records its delays
+ * instead of sleeping through them. */
+export function createCountingPassword(
+  password: string,
+  options: {
+    limiter?: PasswordAttemptLimiterOptions;
+    /** Where a test holds a comparison. */
+    beforeCompare?: (candidate: string) => Promise<void>;
+  } = {},
+) {
+  const counted = { comparisons: 0, delays: [] as number[] };
+  const passwordStore = new DaemonPasswordStore({
+    initialHash: hashPassword(password),
+    limiter: new PasswordAttemptLimiter({
+      ...options.limiter,
+      sleep: async (ms) => {
+        counted.delays.push(ms);
+      },
+    }),
+    comparePassword: async (candidate, hash) => {
+      await options.beforeCompare?.(candidate);
+      counted.comparisons += 1;
+      return compare(candidate, hash);
+    },
+  });
+  const auth: DaemonAuthConfig = {
+    password: passwordStore.getPasswordHash(),
+    passwordStore,
+    getPasswordHash: () => passwordStore.getPasswordHash(),
+    verifyPassword: (candidate) => passwordStore.verify(candidate),
+  };
+  return { auth, counted };
+}
+
+/** Plugins to load from directories, and the daemon version their manifests require. */
+export interface HostPlugins {
+  daemonVersion: string;
+  directories: Record<string, string>;
 }
 
 export type StoredAccess = "off" | "everywhere";
@@ -82,6 +127,7 @@ export interface SeededHome {
   teammate: SignedIn;
   /** One unused collaborator invitation per route, because redeeming consumes it. */
   invitations: Record<Route, string>;
+  invitationsBesideWrongPassword: Record<Route, string>;
 }
 
 export interface SignedIn {
@@ -125,8 +171,12 @@ export function createAdmissionHosts() {
     return homeRoot;
   }
 
-  async function boot(homeRoot: string, auth: DaemonAuthConfig | undefined): Promise<RunningHost> {
-    const host = await startHost(homeRoot, auth);
+  async function boot(
+    homeRoot: string,
+    auth: DaemonAuthConfig | undefined,
+    plugins?: HostPlugins,
+  ): Promise<RunningHost> {
+    const host = await startHost(homeRoot, auth, plugins);
     running.add(host);
     return host;
   }
@@ -166,6 +216,13 @@ export function createAdmissionHosts() {
   }
 
   return {
+    /** A host over an empty home. */
+    async startEmpty(setup: {
+      auth?: DaemonAuthConfig;
+      plugins?: HostPlugins;
+    }): Promise<RunningHost> {
+      return boot(await createHome(), setup.auth, setup.plugins);
+    },
     /** A host over a fresh copy of the home seeded with `stored`. */
     start(stored: StoredAccess, password: PasswordSource): Promise<SeededHost> {
       return startSeeded(stored, () => passwordAuth(password));
@@ -201,6 +258,7 @@ export function createAdmissionHosts() {
 async function startHost(
   homeRoot: string,
   auth: DaemonAuthConfig | undefined,
+  plugins: HostPlugins | undefined,
 ): Promise<RunningHost> {
   let daemon: TestRenDaemon | undefined;
   let address: DaemonAddress;
@@ -226,6 +284,7 @@ async function startHost(
       // The home outlives the daemon so it can be restarted; `dispose` removes it.
       cleanup: false,
       auth,
+      ...(plugins ? pluginOptions(plugins) : {}),
     });
     const { port, renHome, ownerEndpoint: socketPath } = daemon;
     // Without it the operator would silently use TCP, the path under test.
@@ -293,6 +352,14 @@ async function startHost(
   }
 }
 
+function pluginOptions({ daemonVersion, directories }: HostPlugins) {
+  const entries = Object.entries(directories).map(([id, directory]) => [
+    id,
+    { source: "directory" as const, path: directory, enabled: true },
+  ]);
+  return { daemonVersion, pluginsEnabled: true, plugins: Object.fromEntries(entries) };
+}
+
 async function seedDevices(host: RunningHost, stored: StoredAccess): Promise<SeededHome> {
   const operator = await host.operator();
   const permissions = [...ACCESS_PERMISSION_PRESETS.collaborator];
@@ -337,10 +404,12 @@ async function seedDevices(host: RunningHost, stored: StoredAccess): Promise<See
 
   const revoked = await revokedDevices();
   const revokedForPasswordSignIn = await revokedDevices();
-  const invitations = {
+  const unusedInvitations = async () => ({
     socket: await unusedInvitation(),
     direct: await unusedInvitation(),
-  };
+  });
+  const invitations = await unusedInvitations();
+  const invitationsBesideWrongPassword = await unusedInvitations();
 
   if (stored !== "off") {
     await operator.setAccessPolicy(STORED_ACCESS_PATCH[stored]);
@@ -350,5 +419,6 @@ async function seedDevices(host: RunningHost, stored: StoredAccess): Promise<See
     devices: { owner: owner.key, teammate: teammate.key, revoked, revokedForPasswordSignIn },
     teammate: { accountId: teammate.accountId, credentialId: teammate.credentialId },
     invitations,
+    invitationsBesideWrongPassword,
   };
 }
