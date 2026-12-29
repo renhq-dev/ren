@@ -213,6 +213,7 @@ import {
   type WorkspaceRegistry,
 } from "./workspace-registry.js";
 import { DictationSessions, type DictationOptions } from "./session/dictation/index.js";
+import { isAttachmentFile } from "./attachment-files.js";
 import { CheckoutSession } from "./session/checkout/checkout-session.js";
 import { createWorkspaceGitObserverService } from "./session/workspace-git-observer/workspace-git-observer-service.js";
 import {
@@ -327,6 +328,7 @@ import {
   checkInboundScope,
   createSessionScopeResolver,
   filterOutboundScope,
+  needsScopeCheck,
   type SessionScopeResolver,
 } from "./session/session-scope-guard.js";
 import type { PermissionRequirement } from "./authorization/operation-permissions.js";
@@ -2470,7 +2472,7 @@ export class Session {
         }
         return;
       }
-      if (this.authorization.hasScope()) {
+      if (this.authorization.hasScope() && needsScopeCheck(msg)) {
         await this.scopeResolver.refresh();
         const scopeCheck = await checkInboundScope(msg, this.scopeResolver);
         if (!scopeCheck.allowed) {
@@ -2605,6 +2607,7 @@ export class Session {
   private createScopeResolver(): SessionScopeResolver {
     return createSessionScopeResolver({
       authorization: this.authorization,
+      isAttachmentFile: (filePath) => isAttachmentFile(this.renHome, filePath),
       listProjects: async () =>
         (await this.projectRegistry.list()).map((project) => ({
           id: project.projectId,

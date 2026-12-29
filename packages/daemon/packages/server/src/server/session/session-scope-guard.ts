@@ -14,6 +14,7 @@ import {
   looksLikeDefiniteWindowsPath,
   selfAndAncestors,
 } from "../../utils/path.js";
+import { expandUserPath, resolvePathFromBase } from "../path-utils.js";
 import { compareWorkspaceAge } from "../workspace-registry.js";
 
 export type ScheduleScopeTarget =
@@ -49,6 +50,12 @@ export interface SessionScopeResolver {
   allowsProject(project: ProjectScopeTarget): boolean;
   allowsRawPath(candidatePath: string): boolean;
   allowsCwdAndOptionalRelative(cwd: string, relativePath?: string): boolean;
+  /**
+   * Whether the session may read this one file: any file in scope, or a saved attachment.
+   * Attachments live outside every workspace and record no owner. Their names cannot be guessed or
+   * listed, so naming one exactly is what grants the read.
+   */
+  allowsFileRead(cwd: string, relativePath?: string): boolean;
   allowsAgentId(agentId: string): Promise<boolean>;
   allowsAgentIdSync(agentId: string): boolean;
   allowsTerminalId(terminalId: string): boolean;
@@ -59,6 +66,7 @@ export interface SessionScopeResolver {
 
 export interface SessionScopeResolverDeps {
   readonly authorization: SessionAuthorization;
+  isAttachmentFile(filePath: string): boolean;
   listProjects(): Promise<readonly ProjectScopeTarget[]>;
   /** The workspaces that can grant access: the active ones and the ones the scope names. */
   listWorkspaces(): Promise<readonly WorkspaceScopeTarget[]>;
@@ -197,6 +205,9 @@ export function createSessionScopeResolver(deps: SessionScopeResolverDeps): Sess
       ? !nodePath.relative(nodePath.resolve(ownerWs.cwd ?? cwd), resolved).startsWith("..")
       : allowsRawPath(resolved);
   };
+  const allowsFileRead = (cwd: string, relativePath?: string): boolean =>
+    allowsCwdAndOptionalRelative(cwd, relativePath) ||
+    deps.isAttachmentFile(resolvePathFromBase(expandUserPath(cwd), relativePath ?? "."));
   const resolveProjectIdForCwd = (cwd: string | undefined): string | null | undefined => {
     if (!cwd) return undefined;
     const owner = getWorkspaceForPath(cwd);
@@ -244,6 +255,7 @@ export function createSessionScopeResolver(deps: SessionScopeResolverDeps): Sess
     allowsProject,
     allowsRawPath,
     allowsCwdAndOptionalRelative,
+    allowsFileRead,
     allowsAgentId,
     allowsAgentIdSync,
     allowsTerminalId,
@@ -372,6 +384,11 @@ async function checkResumeAgent(
 
 type InboundChecker<T extends SessionInboundMessage["type"]> =
   | "unrestricted"
+  /**
+   * Unrestricted, and dispatched without waiting for a scope lookup. For a request that names
+   * nothing a scope covers and is followed at once by binary frames that need it registered.
+   */
+  | "admit_on_arrival"
   | "deny_scoped"
   | ((
       msg: InboundOf<T>,
@@ -407,6 +424,9 @@ const fsSingle = (msg: { cwd: string; path?: string }, ctx: SessionScopeResolver
   ctx.allowsCwdAndOptionalRelative(msg.cwd, msg.path)
     ? ALLOW
     : deny("Filesystem path is outside session scope");
+
+const fileRead = (msg: { cwd: string; path?: string }, ctx: SessionScopeResolver) =>
+  ctx.allowsFileRead(msg.cwd, msg.path) ? ALLOW : deny("Filesystem path is outside session scope");
 
 /** Compile-time exhaustive, schema-typed scope check table over every `SessionInboundMessage`. */
 export const INBOUND_SCOPE_CHECKERS: {
@@ -497,7 +517,8 @@ export const INBOUND_SCOPE_CHECKERS: {
   "daemon.config.reload.request": "unrestricted",
   "daemon.get_status.request": "unrestricted",
   delete_agent_request: loc,
-  "diagnostics.request": "unrestricted",
+  // The report covers the whole host and ends with the daemon log, which names other workspaces.
+  "diagnostics.request": "deny_scoped",
   dictation_stream_cancel: "unrestricted",
   dictation_stream_chunk: "unrestricted",
   dictation_stream_finish: "unrestricted",
@@ -510,8 +531,9 @@ export const INBOUND_SCOPE_CHECKERS: {
   fetch_recent_provider_sessions_request: loc,
   fetch_workspace_request: loc,
   fetch_workspaces_request: "unrestricted",
-  "file.upload.request": "deny_scoped",
-  file_explorer_request: fsSingle,
+  "file.upload.request": "admit_on_arrival",
+  file_explorer_request: (msg, ctx) =>
+    msg.mode === "file" ? fileRead(msg, ctx) : fsSingle(msg, ctx),
   get_daemon_config_request: "unrestricted",
   get_providers_snapshot_request: "unrestricted",
   "heartbeat.live.sync.request": "unrestricted",
@@ -628,6 +650,11 @@ export const INBOUND_SCOPE_CHECKERS: {
   write_project_config_request: loc,
 };
 
+/** Whether a message must wait for a scope check before it is dispatched. */
+export function needsScopeCheck(msg: SessionInboundMessage): boolean {
+  return INBOUND_SCOPE_CHECKERS[msg.type] !== "admit_on_arrival";
+}
+
 /** Checks an inbound message against its schema-typed policy in {@link INBOUND_SCOPE_CHECKERS}. */
 export async function checkInboundScope(
   msg: SessionInboundMessage,
@@ -636,15 +663,16 @@ export async function checkInboundScope(
   if (!ctx.authorization.hasScope()) return ALLOW;
   const checker = INBOUND_SCOPE_CHECKERS[msg.type] as
     | "unrestricted"
+    | "admit_on_arrival"
     | "deny_scoped"
     | ((
         m: SessionInboundMessage,
         c: SessionScopeResolver,
       ) => ScopeCheckResult | Promise<ScopeCheckResult>);
   if (typeof checker === "string") {
-    return checker === "unrestricted"
-      ? ALLOW
-      : deny("Operation is not allowed under a scoped session");
+    return checker === "deny_scoped"
+      ? deny("Operation is not allowed under a scoped session")
+      : ALLOW;
   }
   return checker(msg, ctx);
 }

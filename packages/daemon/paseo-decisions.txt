@@ -872,3 +872,4 @@ f8b8a7f9e0a716b817b3c3cda02f710fd6901e8e	adapt	refactor(server): declare shared 
 0527039217322b0fc365574bbcab0ef3fdc4e415	take	fix(server): agent tools understand days in durations (#15182)	Share duration parsing across CLI and tools, including days.
 68371d2e94ee79c4cceffdd57cd6162b43ad5fa4	skip	fix(server): preserve in-progress merge and rebase resolutions on pull (#15124)	Checkout pull is removed.
 c0a9c84cb282719a73b1438056e8c408cb1a0f80	adapt	fix(server): restore Parakeet v2 and v3 downloads for local dictation (#15059)	Use new Parakeet checksums and model-relative paths with the dictation-only worker and archive helper.
+bfb5c286bc68ba5dbefde5c027798c25ce6cbbb9	adapt	fix(server): let scoped sessions attach files and load image previews (#15296)	Admit scoped uploads and exact attachment previews through binary reads. Keep exclusive creation and byte limits, omit download tokens, file watches and edits.
