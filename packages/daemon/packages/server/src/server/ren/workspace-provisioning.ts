@@ -33,7 +33,9 @@ export function createRenProvisioning(
     workspaceRegistry: WorkspaceRegistry;
     projectRegistry: ProjectRegistry;
     findWorkspaceForDirectory(cwd: string): Promise<PersistedWorkspaceRecord | null>;
-    openWorkspaceForDirectory(cwd: string): Promise<{ workspace: PersistedWorkspaceRecord; created: boolean }>;
+    openWorkspaceForDirectory(
+      cwd: string,
+    ): Promise<{ workspace: PersistedWorkspaceRecord; created: boolean }>;
     refreshWorkspaceRecord(workspace: PersistedWorkspaceRecord): Promise<PersistedWorkspaceRecord>;
   },
 ) {

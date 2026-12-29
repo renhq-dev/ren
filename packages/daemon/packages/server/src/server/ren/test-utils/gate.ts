@@ -1,7 +1,9 @@
+import { deferred } from "../../test-fixtures/reconciliation-registries.js";
+
 /** A point code under test stops at until the test lets it through. */
 export function gate() {
-  const entered = Promise.withResolvers<void>();
-  const released = Promise.withResolvers<void>();
+  const entered = deferred();
+  const released = deferred();
   return {
     entered: entered.promise,
     released: released.promise,

@@ -184,12 +184,10 @@ async function triggerLiveScenarios(
 async function runHost(input: DaemonHostInput): Promise<void> {
   const { hostRoot, stateDir, renHome, homeDir, config } = input;
   const visualsDir = path.join(stateDir, "visuals");
-  const agentsDir = path.join(renHome, "agents");
   const schedulesDir = path.join(renHome, "schedules");
 
   await fsp.mkdir(homeDir, { recursive: true });
   await fsp.mkdir(visualsDir, { recursive: true });
-  await fsp.mkdir(agentsDir, { recursive: true });
   await fsp.mkdir(schedulesDir, { recursive: true });
 
   const repoPaths = await setupSandboxRepos(path.join(hostRoot, "repos"), homeDir, config.repos);
@@ -200,6 +198,12 @@ async function runHost(input: DaemonHostInput): Promise<void> {
     await fsp.writeFile(fullPath, await buildVisualHtml(vis.html, vis.mode), "utf8");
     visualPaths[vis.key] = fullPath;
   }
+
+  const staticSpecs = config.threads.filter((t) => !t.liveScenario);
+  const liveSpecs = config.threads.filter((t) => Boolean(t.liveScenario));
+  const threadIds: Record<string, string> = {};
+  const now = Date.now();
+  const isoAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
 
   const workspaceIds: Record<string, string> = {};
   if (config.repos.length > 0) {
@@ -225,59 +229,52 @@ async function runHost(input: DaemonHostInput): Promise<void> {
       } finally {
         await client.close();
       }
+      await seedStaticAgents(seedDaemon.daemon);
     } finally {
       await seedDaemon.daemon.stop();
     }
   }
 
-  const staticSpecs = config.threads.filter((t) => !t.liveScenario);
-  const liveSpecs = config.threads.filter((t) => Boolean(t.liveScenario));
-  const threadIds: Record<string, string> = {};
-  const now = Date.now();
-  const isoAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
-
-  for (const spec of staticSpecs) {
-    const cwd = repoPaths[spec.repoKey];
-    if (!cwd) throw new Error(`Missing sandbox repo path for "${spec.repoKey}"`);
-    threadIds[spec.alias] = spec.id;
-    const record: StoredAgentRecord = {
-      id: spec.id,
-      provider: spec.provider,
-      cwd,
-      workspaceId: workspaceIds[spec.repoKey],
-      createdAt: isoAgo(spec.createdAgoMin),
-      updatedAt: isoAgo(spec.updatedAgoMin),
-      lastActivityAt: isoAgo(spec.updatedAgoMin),
-      lastUserMessageAt: isoAgo(spec.updatedAgoMin + 1),
-      title: spec.title,
-      labels: spec.labels ?? {},
-      metadata: {},
-      lastStatus: "idle",
-      lastModeId: spec.modeId ?? "acceptEdits",
-      config: {
-        modeId: spec.modeId ?? "acceptEdits",
-        model: spec.model,
-        thinkingOptionId: spec.thinkingOptionId ?? "high",
-      },
-      runtimeInfo: {
+  async function seedStaticAgents(daemon: RenDaemon) {
+    for (const spec of staticSpecs) {
+      const cwd = repoPaths[spec.repoKey];
+      if (!cwd) throw new Error(`Missing sandbox repo path for "${spec.repoKey}"`);
+      threadIds[spec.alias] = spec.id;
+      const record: StoredAgentRecord = {
+        id: spec.id,
         provider: spec.provider,
-        sessionId: `sandbox-${spec.id.slice(0, 8)}`,
-        model: spec.model,
-        thinkingOptionId: spec.thinkingOptionId ?? "high",
-        modeId: spec.modeId ?? "acceptEdits",
-      },
-      persistence: { provider: spec.provider, sessionId: `sandbox-${spec.id.slice(0, 8)}` },
-      lastError: null,
-      requiresAttention: Boolean(spec.attention),
-      attentionReason: spec.attention ?? null,
-      attentionTimestamp: spec.attention ? isoAgo(spec.updatedAgoMin) : null,
-      archivedAt: null,
-    };
-    await fsp.writeFile(
-      path.join(agentsDir, `${spec.id}.json`),
-      JSON.stringify(record, null, 2),
-      "utf8",
-    );
+        cwd,
+        workspaceId: workspaceIds[spec.repoKey],
+        createdAt: isoAgo(spec.createdAgoMin),
+        updatedAt: isoAgo(spec.updatedAgoMin),
+        lastActivityAt: isoAgo(spec.updatedAgoMin),
+        lastUserMessageAt: isoAgo(spec.updatedAgoMin + 1),
+        title: spec.title,
+        labels: spec.labels ?? {},
+        metadata: {},
+        lastStatus: "idle",
+        lastModeId: spec.modeId ?? "acceptEdits",
+        config: {
+          modeId: spec.modeId ?? "acceptEdits",
+          model: spec.model,
+          thinkingOptionId: spec.thinkingOptionId ?? "high",
+        },
+        runtimeInfo: {
+          provider: spec.provider,
+          sessionId: `sandbox-${spec.id.slice(0, 8)}`,
+          model: spec.model,
+          thinkingOptionId: spec.thinkingOptionId ?? "high",
+          modeId: spec.modeId ?? "acceptEdits",
+        },
+        persistence: { provider: spec.provider, sessionId: `sandbox-${spec.id.slice(0, 8)}` },
+        lastError: null,
+        requiresAttention: Boolean(spec.attention),
+        attentionReason: spec.attention ?? null,
+        attentionTimestamp: spec.attention ? isoAgo(spec.updatedAgoMin) : null,
+        archivedAt: null,
+      };
+      await daemon.agentStorage.upsert(record);
+    }
   }
 
   if (staticSpecs.some((spec) => spec.timeline && spec.timeline.length > 0)) {

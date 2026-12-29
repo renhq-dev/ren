@@ -235,6 +235,7 @@ describe("createHostPool", () => {
       cancelHostRoute: () => {},
       closeHostRoute: () => {},
       getFrameCodecs: () => [],
+      getClosedMessage: () => undefined,
       subscribeHostFrames: () => () => {},
       subscribeRawMessages: (listener: (message: unknown) => void) => (
         rawListeners.add(listener),

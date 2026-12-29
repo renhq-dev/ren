@@ -227,7 +227,7 @@ function createHeldPassHarness() {
   let agentReads = 0;
   const h = createHarness({
     descriptors: [makeDescriptor("ws-held", resolve("/repo/held-pass"))],
-    focusedAgentIds: ["agent-stored"],
+    timelineAgentIds: ["agent-stored"],
     resolveStoredAgentTarget: () => {
       agentReads += 1;
       readStarted.resolve();

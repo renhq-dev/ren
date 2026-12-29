@@ -6,7 +6,11 @@ import { afterEach, expect, it } from "vitest";
 import { runGitCommand } from "../../utils/run-git-command.js";
 import type { PluginService } from "./index.js";
 import { ManagedPluginSources } from "./managed-source.js";
-import { bindTestSessionHost, createPluginTestStore } from "./test-fixtures/plugin-service-harness.js";
+import {
+  bindTestSessionHost,
+  createPluginTestServiceForStore,
+  createPluginTestStore,
+} from "./test-fixtures/plugin-service-harness.js";
 
 const roots: string[] = [];
 const services: PluginService[] = [];
@@ -36,8 +40,10 @@ async function host(version = "0.8.0", pluginPath?: string) {
     pluginPath ? { example: { source: "directory", path: pluginPath, enabled: true } } : {},
   );
   const service = bindTestSessionHost(
-    new PluginService(pino({ level: "silent" }), store, version, {
-      dataDirectory: path.join(home, "plugin-data"),
+    createPluginTestServiceForStore({
+      home,
+      store,
+      daemonVersion: version,
       managedSources: new ManagedPluginSources(home),
     }),
   );

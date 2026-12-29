@@ -286,7 +286,7 @@ export default async function contribute(server) {
     const dataDir = path.join(daemon.renHome, "plugin-data", "data-dir");
     await expect(inspect()).resolves.toEqual({
       host,
-      self: { serverId: host.id, label: host.label },
+      self: { serverId: host.id, label: host.label, hostname: host.label, customLabel: null },
       dataDir,
       startedWith: "",
       starts: 1,

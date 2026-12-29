@@ -203,11 +203,13 @@ function createSessionHarness(options: {
 }
 
 function createReceipts(home: string) {
-  return closeAfterTest(new MessageReceipts({
-    database: openTestReceiptDatabase(join(home, "ren.db")),
-    legacyDirectory: join(home, "agent-requests"),
-    logger: pino({ level: "silent" }),
-  }));
+  return closeAfterTest(
+    new MessageReceipts({
+      database: openTestReceiptDatabase(join(home, "ren.db")),
+      legacyDirectory: join(home, "agent-requests"),
+      logger: pino({ level: "silent" }),
+    }),
+  );
 }
 
 function readReceiptStates(home: string) {

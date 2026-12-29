@@ -1209,10 +1209,10 @@ test("losing a sent mutation result retains ordinary errors, identifies the dest
     source: { kind: "directory" as const, path: "/tmp" },
     workspaceId: "offline-never-created",
   };
-  // Lost, not closed: with no server info the creation gate still answers for the host.
-  await expect(remote.workspaces.create(creation)).rejects.toThrow(
-    "Update the host to use caller-selected creation IDs.",
-  );
+  await expect(remote.workspaces.create(creation)).rejects.toMatchObject({
+    code: "DAEMON_CONNECTION_LOST",
+    serverId,
+  });
   await remote.dispose();
 });
 

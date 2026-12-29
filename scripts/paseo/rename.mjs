@@ -8,7 +8,7 @@ const PROVIDER_HOLD = new RegExp(
   [
     /(?<![A-Z_])PASEO_(?:OK|SKILL_OK|MCP_SERVERS|ENTRY_CAPTURE|SUBMITTED_USER_ENTRY|COMMAND_RESULT|PI_\w+)\b/,
     /PASEO_EDXETH_\w+/,
-    /(?<=["`])paseo:(?=[\w$])/,
+    /(?<=["`]|model_providers\.)paseo:(?=[\w$])/,
     /\bpaseo\.db\b/,
     /(?<=commands\/)paseo/,
     /(?<=rpcID: ")paseo/,

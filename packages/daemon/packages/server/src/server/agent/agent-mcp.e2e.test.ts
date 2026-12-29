@@ -1750,7 +1750,7 @@ describe("queued send_agent_prompt closure notifications", () => {
     }
   }, 30_000);
 
-  test("persisted archivedQueueIds prevents stale idle and Stop-held replay after failed SQLite clear across restart while preserving post-archive sends and ren.db recreation", async () => {
+  test("persisted archivedQueueIds prevents stale idle and Stop-held replay after failed SQLite clear across restart while preserving post-archive sends and queue sequence resets", async () => {
     const renHomeRoot = await mkdtemp(path.join(os.tmpdir(), "ren-archive-ids-restart-"));
     let idleTargetId = "";
     let heldTargetId = "";
@@ -1907,11 +1907,16 @@ describe("queued send_agent_prompt closure notifications", () => {
       await second.stop();
     }
 
-    // Simulate recreating ren.db while agent JSON survives (even with stale archivedQueueIds on disk):
-    // new work getting seq = 1 in the fresh DB must NOT be discarded on restart.
-    await rm(path.join(renHome, "ren.db"), { force: true });
-    await rm(path.join(renHome, "ren.db-wal"), { force: true });
-    await rm(path.join(renHome, "ren.db-shm"), { force: true });
+    const queueDb = openDaemonDatabase({
+      path: path.join(renHome, "ren.db"),
+      modules: [agentMessageQueueSchema],
+      logger: pino({ level: "silent" }),
+    });
+    try {
+      queueDb.write((sql) => sql.exec("DELETE FROM agent_message_queue_recipients"));
+    } finally {
+      queueDb.close();
+    }
 
     const third = await openQueuedDaemon({
       renHomeRoot,
@@ -1920,21 +1925,21 @@ describe("queued send_agent_prompt closure notifications", () => {
     });
     try {
       await third.daemon.agentStorage.setArchivedQueueIds(heldTargetId, [preHeldId]);
-      await third.wsClient.sendAgentMessage(senderId, "wake caller after db recreate");
+      await third.wsClient.sendAgentMessage(senderId, "wake caller after queue reset");
       await expect.poll(() => third.daemon.agentManager.getAgent(senderId)?.lifecycle).toBe("idle");
-      await third.wsClient.sendAgentMessage(heldTargetId, "HOLD_TURN before db recreate restart");
+      await third.wsClient.sendAgentMessage(heldTargetId, "HOLD_TURN before queue reset restart");
       await expect
         .poll(() => third.daemon.agentManager.getAgent(heldTargetId)?.lifecycle)
         .toBe("running");
       const senderMcp3 = await third.connectAgentMcp(senderId);
-      await third.queuePrompt(senderMcp3, heldTargetId, "FRESH_AFTER_DB_RECREATE");
+      await third.queuePrompt(senderMcp3, heldTargetId, "FRESH_AFTER_QUEUE_RESET");
     } finally {
       await third.stop();
     }
 
     const fourth = await openQueuedDaemon({ renHomeRoot, cleanup: true });
     try {
-      await expect.poll(() => hasPrompt(fourth.prompts, "FRESH_AFTER_DB_RECREATE")).toBe(true);
+      await expect.poll(() => hasPrompt(fourth.prompts, "FRESH_AFTER_QUEUE_RESET")).toBe(true);
       expect(hasPrompt(fourth.prompts, "STALE_PRE_HELD")).toBe(false);
     } finally {
       await fourth.stop();

@@ -480,7 +480,7 @@ describe("pr watch contribution", () => {
       },
       handle,
     } as unknown as PluginServerContext;
-    const dispose = contribute(server);
+    const dispose = await contribute(server);
     expect(hooks).toEqual(["agent.archive.after"]);
     expect(handle.mock.calls.map(([contract]) => contract.name)).toEqual(["stop", "state"]);
     await dispose?.();
@@ -537,7 +537,7 @@ describe("pr watch contribution", () => {
         addHook: () => vi.fn(),
         handle: vi.fn(),
       } as unknown as PluginServerContext;
-      const dispose = watches.contribute(server);
+      const dispose = await watches.contribute(server);
       await vi.waitFor(() => expect(work.size).toBe(2));
       expect(work.get(`pw_1:${prs[0]}`)).toMatchObject({
         agentId: "t1",
@@ -611,7 +611,7 @@ describe("pr watch contribution", () => {
         addHook: () => vi.fn(),
         handle: vi.fn(),
       } as unknown as PluginServerContext;
-      const dispose = contribute(server);
+      const dispose = await contribute(server);
       await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
       expect(ref).toHaveBeenCalledWith("t1");
       expect(send).toHaveBeenCalledWith(expect.stringContaining("acme/app"), {
@@ -696,7 +696,7 @@ describe("pr watch contribution", () => {
         handle: vi.fn(),
       } as unknown as PluginServerContext;
       const watches = createPrWatch(fakeHost());
-      const dispose = watches.contribute(server);
+      const dispose = await watches.contribute(server);
       await loadStarted;
       const watchTool = watches.tools.at(0)!;
       const creating = watchTool.execute(

@@ -179,7 +179,7 @@ describe("Claude instance hooks", () => {
     );
 
     // The same name the Claude usage plugin's tests expect for this directory.
-    expect(calls).toEqual([["delete-generic-password", "-s", "Claude Code-credentials-4f13ce40"]]);
+    expect(calls).toEqual([["delete-generic-password", "-s", "Claude Code-credentials-f02e8584"]]);
   });
 
   test("an instance that never signed in is removed without complaint", async () => {

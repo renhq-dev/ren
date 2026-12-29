@@ -152,6 +152,7 @@ vi.mock("@ren/client/internal/daemon-client", () => ({
         : null;
     openHostRoute = async () => "route-1";
     getFrameCodecs = () => [];
+    getClosedMessage = () => undefined;
     setReconnectEnabled = () => {};
     ensureConnected = mockState.ensureConnected;
     connect = async () => {

@@ -132,6 +132,7 @@ class ControllableSession implements AgentSession {
     this.push({
       type: "timeline",
       provider: this.provider,
+      turnId,
       item: { type: "assistant_message", text: reply },
     });
     this.push({ type: "turn_completed", provider: this.provider, turnId });
@@ -343,6 +344,7 @@ describe("AgentSubscriptions integrated daemon regressions", () => {
         const session = await observation.open(record, signal, reportTracker);
         const edge = `${record.subscriberAgentId}->${record.targetAgentId}`;
         return {
+          readTurnReply: (turnId) => session.readTurnReply(turnId),
           next: () => {
             observationReads.set(edge, (observationReads.get(edge) ?? 0) + 1);
             return session.next();
@@ -559,6 +561,7 @@ describe("AgentSubscriptions integrated daemon regressions", () => {
       expect(daemon.manager.getAgentSubscribedTo(lead.id)).toEqual([]);
 
       await daemon.subscriptions.subscribe({
+        initialState: { kind: "created" },
         subscriberAgentId: lead.id,
         targetAgentId: target.id,
       });

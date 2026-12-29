@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { withHomeAgentStorage } from "../test-utils/agent-storage.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import {
   createTestAgentClient,
@@ -1481,12 +1482,9 @@ test.each([
       expect(h.launches.at(-1)!.context!.env!.OPEN_REASON).toBe("create");
       expect(Object.keys(h.launches.at(-1)!.config.mcpServers!)).toEqual(serverNames);
       await h.daemon.daemon.agentManager.closeAgent(a.id);
-      const agentFiles = await readdir(path.join(h.daemon.renHome, "agents"), {
-        recursive: true,
-      });
-      const recordFile = agentFiles.find((file) => file.endsWith(a.id + ".json"))!;
-      const record = await readFile(path.join(h.daemon.renHome, "agents", recordFile), "utf8");
-      expect(record).not.toContain("tools.example.com");
+      const record = await withHomeAgentStorage(h.daemon.renHome, (storage) => storage.get(a.id));
+      expect(record?.id).toBe(a.id);
+      expect(JSON.stringify(record)).not.toContain("tools.example.com");
     } finally {
       await h.close();
     }

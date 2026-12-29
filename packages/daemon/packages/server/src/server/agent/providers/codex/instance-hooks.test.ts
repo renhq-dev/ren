@@ -28,7 +28,7 @@ function overrides(args: readonly string[]): Record<string, unknown> {
 
 /** What Codex needs to read its key from the environment. */
 function apiKeyProvider(baseUrl: string): Record<string, unknown> {
-  const provider = "model_providers.ren:codex-work";
+  const provider = "model_providers.paseo:codex-work";
   return {
     model_provider: "paseo:codex-work",
     [`${provider}.name`]: "OpenAI API key",

@@ -4334,8 +4334,8 @@ test("listUsageProviders returns enabled env-configured providers with base ID a
   try {
     const envs = (await manager.listUsageProviders()).environments;
     expect(
-      envs.map(({ providerId, provider, label, configuredEnvKeys, launch }) => ({
-        providerId,
+      envs.map(({ id, provider, label, configuredEnvKeys, launch }) => ({
+        id,
         provider,
         label,
         configuredEnvKeys,
@@ -4343,35 +4343,35 @@ test("listUsageProviders returns enabled env-configured providers with base ID a
       })),
     ).toEqual([
       {
-        providerId: "claude-work",
+        id: "claude-work",
         provider: "claude",
         label: "Claude (Work)",
         configuredEnvKeys: ["CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR"],
         launch: { command: "claude", args: [] },
       },
       {
-        providerId: "codex-work",
+        id: "codex-work",
         provider: "codex",
         label: "Codex (Work)",
         configuredEnvKeys: ["CODEX_HOME"],
         launch: { command: "codex", args: [] },
       },
       {
-        providerId: "codex-wrapper",
+        id: "codex-wrapper",
         provider: "codex",
         label: "Codex (Wrapper)",
         configuredEnvKeys: ["CODEX_HOME"],
         launch: { command: "/opt/homebrew/bin/teamcodex", args: ["run", "--"] },
       },
       {
-        providerId: "omp-command-only",
+        id: "omp-command-only",
         provider: "omp",
         label: "OMP (Custom Command)",
         configuredEnvKeys: [],
         launch: { command: "/opt/omp/bin/omp", args: ["--profile", "team"] },
       },
       {
-        providerId: "omp-broker",
+        id: "omp-broker",
         provider: "omp",
         label: "OMP (Broker)",
         configuredEnvKeys: ["OMP_AUTH_BROKER_URL", "OMP_AUTH_BROKER_TOKEN"],

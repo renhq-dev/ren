@@ -1094,7 +1094,7 @@ it("reads the Keychain item named after the composed form of the config director
   );
 
   expect(accounts.map((account) => account.input.route)).toEqual([
-    { store: "keychain", service: "Claude Code-credentials-4f13ce40", account: "fixture" },
+    { store: "keychain", service: "Claude Code-credentials-f02e8584", account: "fixture" },
   ]);
 });
 

@@ -43,6 +43,10 @@ export async function createFakeClaudeExecutable(
     };
     const script = `#!${process.execPath}
 const fs = require("node:fs");
+if (process.argv.slice(2).join(" ") === "auth status") {
+  console.log(JSON.stringify({ loggedIn: true }));
+  process.exit(0);
+}
 if (process.argv.includes("--version")) {
   console.log("2.1.400 (Claude Code)");
   process.exit(0);

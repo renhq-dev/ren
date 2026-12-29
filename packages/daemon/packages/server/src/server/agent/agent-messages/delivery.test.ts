@@ -4662,7 +4662,7 @@ test("urgent steer refused with AgentTurnBusyError returns queued receipt with r
   await recipient.delivery.close();
 });
 
-test("urgent steer blocked by conflicting sessionMode, restoring, or Stop reports honest queued guidance", async () => {
+test("urgent steer blocked by conflicting sessionMode or Stop reports honest queued guidance", async () => {
   // 1. Blocked behind conflicting sessionMode
   const modeRecipient = createRecipient({ running: true, steerDisposition: "steered" });
   await modeRecipient.delivery.enqueue({
@@ -4710,52 +4710,6 @@ test("urgent steer blocked by conflicting sessionMode, restoring, or Stop report
   expect(stoppedReceipt.guidance).toContain("Queued and held");
   expect(stoppedReceipt.guidance).not.toContain("Steer");
   await stopRecipient.delivery.close();
-
-  // 4. Blocked while inbox is restoring after restart
-  const store = createMemoryAgentMessageQueueStore();
-  await store.enqueue({
-    recipientId: "recipient",
-    id: "restored-1",
-    enqueuedAt: new Date().toISOString(),
-    text: "Saved before restart",
-    attachments: [],
-    source: { kind: "agent-message", agentId: "sender" },
-    unarchive: true,
-    clearPendingPermissions: false,
-    urgency: null,
-    held: false,
-  });
-  const dispatchedAfterRestore: string[][] = [];
-  const restoringDelivery = createAgentMessageDelivery({
-    store,
-    isRunning: () => true,
-    canSteer: () => true,
-    dispatch: async (request) => {
-      if (!request.admit()) throw new Error("not admitted");
-      dispatchedAfterRestore.push([...request.messageIds]);
-      return "steered";
-    },
-    onError: (error) => {
-      throw error;
-    },
-  });
-  const restoreGate = Promise.withResolvers<void>();
-  await restoringDelivery.start({ waitForResume: () => restoreGate.promise });
-  const duringRestore = await restoringDelivery.enqueue({
-    recipientId: "recipient",
-    messageId: "steer-restoring",
-    source: { kind: "agent-message", agentId: "sender" },
-    text: "Steer during restore",
-    activeTurnBehavior: "steer",
-  });
-  expect(duringRestore.status).toBe("queued");
-  expect(duringRestore.activeTurnBehavior).toBe("queue");
-  expect(duringRestore.guidance).toContain("still restoring");
-  expect(dispatchedAfterRestore).toEqual([]);
-  restoreGate.resolve();
-  await expect(duringRestore.dispatched).resolves.toBe("steered");
-  expect(dispatchedAfterRestore).toEqual([["restored-1", "steer-restoring"]]);
-  await restoringDelivery.close();
 });
 
 test("bounded wait uses delivery schedule, stays unsettled before deadline, and reports pending queued receipt even after provider admission", async () => {

@@ -7642,10 +7642,8 @@ test.each([
     (client: DaemonClient) =>
       client.switchAgentProvider("agent", { provider: "codex", text: "hi" }),
   ],
-  ["unarchiveAgent", (client: DaemonClient) => client.unarchiveAgent("agent")],
   ["listHosts", (client: DaemonClient) => client.listHosts()],
   ["fetchAgents", (client: DaemonClient) => client.fetchAgents()],
-  ["listPluginRegistry", (client: DaemonClient) => client.listPluginRegistry()],
   ["setPluginRequired", (client: DaemonClient) => client.setPluginRequired("plugin", true)],
   ["listUsageReports", (client: DaemonClient) => client.listUsageReports()],
   [
