@@ -115,6 +115,15 @@ export interface AgentSelectOption {
   metadata?: AgentMetadata;
 }
 
+export function normalizeAgentModelDefinition(model: AgentModelDefinition): AgentModelDefinition {
+  const defaultThinkingOptionId =
+    model.defaultThinkingOptionId ?? model.thinkingOptions?.find((option) => option.isDefault)?.id;
+  if (!defaultThinkingOptionId || defaultThinkingOptionId === model.defaultThinkingOptionId) {
+    return model;
+  }
+  return { ...model, defaultThinkingOptionId };
+}
+
 /** A provider addresses models by ID; repeated rows retain the first definition. */
 export function normalizeAgentModelCatalog(models: AgentModelDefinition[]): AgentModelDefinition[] {
   const ids = new Set<string>();
@@ -150,7 +159,10 @@ export interface ProviderSnapshotEntry {
   launchWrap?: boolean;
   /** User-picked model IDs, in display order. Pickers show these first and fold the rest. */
   shownModels?: string[];
-  /** Absent when the provider declares no instance settings. */
+  /**
+   * Settings schema, non-secret values and secret presence for provider instances.
+   * Absent when the provider declares no instance settings.
+   */
   instanceSettings?: ProviderInstanceSettingsSnapshot;
   /** A line to paste into a terminal on the host to sign this instance in. Holds no secret. */
   signInCommand?: string;
@@ -341,6 +353,8 @@ export type ToolCallDetail =
       subAgentType?: string;
       description?: string;
       childSessionId?: string;
+      // COMPAT(subagent-log): added in v0.14.1, remove after 2027-04-30. Apps before v0.14.1
+      // require `log`; every producer sends it empty and carries the same tag.
       log?: string;
       actions?: Array<{
         index: number;
@@ -365,6 +379,7 @@ export type ToolCallDetail =
     };
 
 interface ToolCallBase {
+  /** Set when the row is a delivered agent message rather than a provider tool call. */
   agentMessage?: AgentMessage;
   agentNotification?: AgentNotification;
   [key: string]: unknown;
@@ -467,6 +482,7 @@ export type AgentTimelineItem =
       clientMessageId?: string;
       images?: UploadedImage[];
       attachments?: AgentAttachment[];
+      /** The account that sent it, stamped by the daemon and never taken from a client. */
       author?: UserMessageAuthor;
     }
   | { type: "assistant_message"; text: string; messageId?: string }
