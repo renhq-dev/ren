@@ -15,19 +15,13 @@ export class DictationSession
   public readonly requiredSampleRate: number;
   private currentSegmentId: string | null = null;
   private previousSegmentId: string | null = null;
-  private lastPartialText = "";
 
   private pcm16: Buffer = Buffer.alloc(0);
-  private lastDecodeAt = 0;
-  private decoding = false;
-  private pendingDecode = false;
-  private readonly minDecodeIntervalMs: number;
 
   constructor(params: { engine: SherpaOfflineRecognizerEngine }) {
     super();
     this.engine = params.engine;
     this.requiredSampleRate = this.engine.sampleRate;
-    this.minDecodeIntervalMs = params.minDecodeIntervalMs ?? 350;
   }
 
   async connect(): Promise<void> {
@@ -46,7 +40,6 @@ export class DictationSession
 
     try {
       this.pcm16 = this.pcm16.length === 0 ? chunk : Buffer.concat([this.pcm16, chunk]);
-      void this.maybeDecode(false);
     } catch (err) {
       this.emit("error", err instanceof Error ? err : new Error(String(err)));
     }
@@ -63,7 +56,6 @@ export class DictationSession
     const committedPcm16 = this.pcm16;
     this.previousSegmentId = segmentId;
     this.currentSegmentId = uuidv4();
-    this.lastPartialText = "";
     this.pcm16 = Buffer.alloc(0);
     this.emit("committed", { segmentId, previousSegmentId });
 
@@ -83,7 +75,6 @@ export class DictationSession
     }
     this.pcm16 = Buffer.alloc(0);
     this.currentSegmentId = uuidv4();
-    this.lastPartialText = "";
   }
 
   close(): void {
@@ -106,7 +97,6 @@ export class DictationSession
       this.engine.acceptWaveform(stream, this.engine.sampleRate, floatSamples);
       this.engine.recognizer.decode(stream);
       const result = this.engine.recognizer.getResult(stream);
-      this.lastDecodeAt = Date.now();
       return String(
         (typeof result === "object" && result && "text" in result ? result.text : undefined) ??
           result ??
