@@ -1,4 +1,12 @@
-export { OwnedSubscriptions, type OwnedSubscription, type SubscriptionObserver } from "./owned.js";
+export {
+  closable,
+  observationResource,
+  OwnedSubscriptions,
+  type Own,
+  type OwnedResource,
+  type OwnedSubscription,
+  type SubscriptionObserver,
+} from "./owned.js";
 import { CLIENT_CAPS, type ClientCapability } from "@ren/protocol/client-capabilities";
 
 // Protocol support belongs to the installed client. Keep this exhaustive as the protocol evolves.

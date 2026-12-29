@@ -273,6 +273,9 @@ export default function contribute(server: PluginServerContext) {
     // SDK workspace handles obey the same scope.
     const aliceSdk = createRenApi(alice);
     const sdkArchivedB = aliceSdk.workspaces.ref(archivedB.workspace.id);
+    const sdkTerminalB = aliceSdk.terminals.ref(termB.terminal!.id);
+    await expectAccessDenied(sdkTerminalB.rename("Hacked"), "terminal.rename B");
+    await expectAccessDenied(sdkTerminalB.subscribe(() => {}).ready, "subscribe_terminal B");
     await expectAccessDenied(sdkArchivedB.inspectRecovery(), "workspace.recovery.inspect B");
     await expectAccessDenied(sdkArchivedB.restore(), "workspace.recovery.restore B");
     expect(

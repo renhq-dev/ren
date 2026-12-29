@@ -48,7 +48,14 @@ export type {
   HelloClientPlatform,
   WSClientType,
 };
-import type { OwnedSubscription } from "./connection/index.js";
+import {
+  closable,
+  observationResource,
+  type Own,
+  type OwnedResource,
+  type OwnedSubscription,
+} from "./connection/index.js";
+import { subscribeTimeline } from "./timeline-subscription/index.js";
 export type { OwnedSubscription, SubscriptionObserver } from "./connection/index.js";
 import type { DaemonClientConfig } from "./daemon-client.js";
 export type { FrameCodec } from "@ren/protocol/frame-transport";
@@ -193,6 +200,9 @@ export type {
   RenTerminalCaptureOptions,
   RenTerminalCaptureResult,
   RenWorkspaceTerminalActions,
+  RenTerminalStreamEvent,
+  RenTerminalSubscribeOptions,
+  RenTerminalSubscription,
 } from "./terminals/index.js";
 import type {
   AgentBackgroundWorkItem,
@@ -1052,7 +1062,7 @@ export function createRenApi(
   daemonClient: DaemonClient,
   scopeOptions?: { signal?: AbortSignal },
 ): RenApi {
-  const handles = new Set<{ release(): Promise<void> }>();
+  const resources = new Set<OwnedResource<unknown>>();
   const agentListeners = new Set<RenAgentUpdateHandler>();
   const workspaceListeners = new Set<RenWorkspaceUpdateHandler>();
   const lifetime = new AbortController();
@@ -1062,17 +1072,16 @@ export function createRenApi(
     daemonClient.assertOpen();
     throw new Error("ren API is disposed");
   };
-  const own = <T extends { release(): Promise<void> }>(create: () => T): T => {
+  // dispose() releases what is still open. `closed` forgets the rest, however each one ended.
+  const own: Own = (create) => {
     assertActive();
-    const handle = create();
-    handles.add(handle);
-    const release = handle.release.bind(handle);
-    handle.release = async () => {
-      await release();
-      handles.delete(handle);
-    };
-    return handle;
+    const resource = create();
+    resources.add(resource);
+    void resource.closed.then(() => resources.delete(resource));
+    return resource.handle;
   };
+  const ownObservation = <T extends OwnedSubscription<unknown>>(create: () => T): T =>
+    own(() => observationResource(create()));
   const listenAgents = (handler: RenAgentUpdateHandler) => {
     assertActive();
     agentListeners.add(handler);
@@ -1090,8 +1099,13 @@ export function createRenApi(
   const createAgentHandle = createAgentHandleFactory(
     daemonClient,
     listenAgents,
-    (agentId, handler) => own(() => daemonClient.subscribeAgentTimeline(agentId, handler)),
-    () => own(() => daemonClient.observeAgentBackgroundWork()),
+    (agentId, handler) =>
+      own(() =>
+        subscribeTimeline(agentId, daemonClient.observeTimeline([agentId]), handler, (error) =>
+          console.error("Timeline subscription cleanup failed", error),
+        ),
+      ),
+    () => ownObservation(() => daemonClient.observeAgentBackgroundWork()),
     own,
   );
   const createAgent = async (
@@ -1109,13 +1123,17 @@ export function createRenApi(
     );
     return createAgentHandle(agent);
   };
-  const terminals = createTerminalActions(daemonClient, async (workspaceId) => {
-    const workspace = await createWorkspaceHandle(workspaceId).refresh();
-    if (!workspace?.workspaceDirectory) {
-      throw new Error(`Workspace ${workspaceId} is not active or has no available directory`);
-    }
-    return workspace.workspaceDirectory;
-  });
+  const terminals = createTerminalActions(
+    daemonClient,
+    async (workspaceId) => {
+      const workspace = await createWorkspaceHandle(workspaceId).refresh();
+      if (!workspace?.workspaceDirectory) {
+        throw new Error(`Workspace ${workspaceId} is not active or has no available directory`);
+      }
+      return workspace.workspaceDirectory;
+    },
+    own,
+  );
   const createWorkspaceHandle = createWorkspaceHandleFactory(
     daemonClient,
     createAgent,
@@ -1130,9 +1148,9 @@ export function createRenApi(
     scopeOptions?.signal?.removeEventListener("abort", abort);
     agentListeners.clear();
     workspaceListeners.clear();
-    disposal = Promise.allSettled([...handles].map((handle) => handle.release())).then(
+    disposal = Promise.allSettled([...resources].map((resource) => resource.release())).then(
       (results) => {
-        handles.clear();
+        resources.clear();
         const failures = results.flatMap((result) =>
           result.status === "rejected" ? [result.reason] : [],
         );
@@ -1150,7 +1168,7 @@ export function createRenApi(
   else scopeOptions?.signal?.addEventListener("abort", abort, { once: true });
 
   const observeEvents: DaemonClient["observeEvents"] = (events, options) =>
-    own(() => daemonClient.observeEvents(events, options));
+    ownObservation(() => daemonClient.observeEvents(events, options));
 
   const subscribeEvent = (
     event: "project.update" | "providers_snapshot_update",
@@ -1178,7 +1196,7 @@ export function createRenApi(
     if (!options?.subscribe) return daemonClient.fetchWorkspaces(options);
     if (options.subscribe.subscriptionId !== undefined)
       throw new Error("Subscription IDs are assigned by the host");
-    const subscription = own(() => daemonClient.observeWorkspaces(options));
+    const subscription = ownObservation(() => daemonClient.observeWorkspaces(options));
     subscription.subscribe({
       snapshot: () => {},
       update: (message) => {
@@ -1200,7 +1218,7 @@ export function createRenApi(
     if (!options?.subscribe) return daemonClient.fetchAgents(options);
     if (options.subscribe.subscriptionId !== undefined)
       throw new Error("Subscription IDs are assigned by the host");
-    const subscription = own(() => daemonClient.observeAgents(options));
+    const subscription = ownObservation(() => daemonClient.observeAgents(options));
     subscription.subscribe({
       snapshot: () => {},
       update: (message) => {
@@ -1271,7 +1289,7 @@ export function createRenApi(
     authentication: {
       ...daemonClient.authentication,
       observeSources: (options) =>
-        own(() =>
+        ownObservation(() =>
           daemonClient.authentication.observeSources({
             signal: options?.signal
               ? AbortSignal.any([lifetime.signal, options.signal])
@@ -1279,7 +1297,7 @@ export function createRenApi(
           }),
         ),
       observeAttempt: (id, options) =>
-        own(() =>
+        ownObservation(() =>
           daemonClient.authentication.observeAttempt(id, {
             signal: options?.signal
               ? AbortSignal.any([lifetime.signal, options.signal])
@@ -1323,7 +1341,7 @@ export function createRenApi(
       accounts: {
         list: () => daemonClient.listAccessAccounts(),
         observe: (listener) => {
-          const subscription = own(() => daemonClient.observeAccessAccounts());
+          const subscription = ownObservation(() => daemonClient.observeAccessAccounts());
           attachAccessAccountsListener(subscription, listener);
           return () => {
             void subscription
@@ -1511,9 +1529,9 @@ function subscribeAgentObservation<T>(
 function createAgentHandleFactory(
   daemonClient: DaemonClient,
   listen: (handler: RenAgentUpdateHandler) => () => void,
-  subscribeTimeline: DaemonClient["subscribeAgentTimeline"],
+  subscribeAgentTimeline: DaemonClient["subscribeAgentTimeline"],
   observeBackgroundWork: () => ReturnType<DaemonClient["observeAgentBackgroundWork"]>,
-  own: <T extends { release(): Promise<void> }>(create: () => T) => T,
+  own: Own,
 ): AgentHandleFactory {
   return (agent) => {
     const id = typeof agent === "string" ? agent : agent.id;
@@ -1550,7 +1568,7 @@ function createAgentHandleFactory(
           return result;
         },
         subscribe: (handler) =>
-          subscribeTimeline(id, (message) => {
+          subscribeAgentTimeline(id, (message) => {
             switch (message.type) {
               case "agent_stream":
                 return handler(message.payload);
@@ -1634,13 +1652,10 @@ function createAgentHandleFactory(
             lastDelivered = snapshot.data;
             listener({ held: snapshot.data.meta.held, items: [...snapshot.data.items] });
           };
-          const subscription = own(() => {
-            const unsubscribe = store.subscribe(deliver);
-            return { release: async () => unsubscribe() };
-          });
+          const release = own(() => closable(store.subscribe(deliver)));
           deliver();
           return () => {
-            void subscription.release();
+            void release();
           };
         },
       },

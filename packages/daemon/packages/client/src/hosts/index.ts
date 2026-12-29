@@ -4,7 +4,12 @@ import { DaemonClient, SDK_CLIENT_CAPABILITIES } from "../daemon-client.js";
 import { reconnectWithOrigin } from "../ren/reconnect-with-origin.js";
 export { reconnectWithOrigin };
 import type { DaemonTransportFactory } from "../daemon-client-transport-types.js";
-import type { OwnedSubscription } from "../connection/index.js";
+import {
+  closable,
+  observationResource,
+  type Own,
+  type OwnedSubscription,
+} from "../connection/index.js";
 import type { RenApi, createRenApi } from "../index.js";
 import type { HostAdd, HostUpdate, HostSummary, HostDirectory } from "@ren/protocol/hosts";
 
@@ -165,7 +170,7 @@ export async function openRoutedHostClient(
   options: {
     signal: AbortSignal;
     api: typeof createRenApi;
-    own?: <T extends { release(): Promise<void> }>(create: () => T) => T;
+    own?: Own;
     assertActive?: () => void;
   },
 ): Promise<RoutedHostClient> {
@@ -215,13 +220,13 @@ export async function openRoutedHostClient(
       await client.close();
     }
   };
-  const scope = options.own ? options.own(() => ({ release })) : { release };
+  const dispose = options.own ? options.own(() => closable(release)) : release;
   try {
     await client.connect();
     client.setReconnectEnabled(true);
     assertActive();
     stopFollowing = reconnectWithOrigin(origin, client);
-    return { daemon: client, api, dispose: () => scope.release() };
+    return { daemon: client, api, dispose };
   } catch (error) {
     const failure = Object.assign(
       error instanceof Error ? error : new Error("Host handshake failed"),
@@ -230,7 +235,7 @@ export async function openRoutedHostClient(
         serverId,
       },
     );
-    await scope.release();
+    await dispose();
     throw failure;
   }
 }
@@ -238,7 +243,7 @@ export async function openRoutedHostClient(
 export function createHostActions(
   origin: DaemonClient,
   owner: {
-    own<T extends { release(): Promise<void> }>(create: () => T): T;
+    own: Own;
     assertActive(): void;
     signal: AbortSignal;
     api: typeof createRenApi;
@@ -250,7 +255,7 @@ export function createHostActions(
       assertActive();
       return origin.listHosts();
     },
-    observe: () => owner.own(() => origin.observeHosts()),
+    observe: () => owner.own(() => observationResource(origin.observeHosts())),
     add: (input) => {
       assertActive();
       return origin.addHost(input);
@@ -272,8 +277,7 @@ export function createHostActions(
       origin.requireConnectedHosts();
       if (origin.getLastServerInfoMessage()?.serverId === serverId) {
         const api = owner.api(origin, { signal: owner.signal });
-        const scope = owner.own(() => ({ release: () => api.dispose() }));
-        return { ...api, dispose: () => scope.release() };
+        return { ...api, dispose: owner.own(() => closable(() => api.dispose())) };
       }
       const routed = await openRoutedHostClient(origin, serverId, {
         signal: owner.signal,

@@ -2,7 +2,7 @@ import { resolveDaemonVersion } from "../daemon-version.js";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { beforeEach, expect, onTestFinished, test } from "vitest";
-import { createRenClient, type RenClient } from "@ren/client";
+import { createRenClient, type RenClient, type RenTerminal } from "@ren/client";
 import { createTempDir } from "../../test-utils/temp-dir.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { createTestRenDaemon, type TestRenDaemon } from "../test-utils/ren-daemon.js";
@@ -29,6 +29,13 @@ beforeEach(async () => {
   sdk = nextSdk;
 });
 
+// A running process retitles its terminal whenever it likes, so ownership is compared without it.
+function identity(terminal: RenTerminal | null) {
+  if (!terminal) return terminal;
+  const { title: _title, ...rest } = terminal;
+  return rest;
+}
+
 test("SDK and workspace handles preserve ownership and actual process directories", async () => {
   const first = await createWorkspace("main");
   const second = await createWorkspace("feature-work");
@@ -41,9 +48,14 @@ test("SDK and workspace handles preserve ownership and actual process directorie
     cwd: daemon.workDir,
     name: "Outside",
   });
-  expect(a.current()).toEqual({ id: a.id, workspaceId: first, cwd, name: "Main" });
-  expect(b.current()).toEqual({ id: b.id, workspaceId: second, cwd: nested, name: "Feature" });
-  expect(c.current()).toEqual({
+  expect(identity(a.current())).toEqual({ id: a.id, workspaceId: first, cwd, name: "Main" });
+  expect(identity(b.current())).toEqual({
+    id: b.id,
+    workspaceId: second,
+    cwd: nested,
+    name: "Feature",
+  });
+  expect(identity(c.current())).toEqual({
     id: c.id,
     workspaceId: second,
     cwd: daemon.workDir,
@@ -51,17 +63,26 @@ test("SDK and workspace handles preserve ownership and actual process directorie
   });
   const result = await sdk.workspaces.ref(second).terminals.list({ requestId: "feature-list" });
   expect(result.requestId).toBe("feature-list");
-  expect(result.entries).toEqual(expect.arrayContaining([b.current(), c.current()]));
+  expect(result.entries.map(identity)).toEqual(
+    expect.arrayContaining([identity(b.current()), identity(c.current())]),
+  );
   expect(result.entries).toHaveLength(2);
   expect((await sdk.terminals.list()).entries).toHaveLength(3);
-  expect((await sdk.terminals.list({ cwd })).entries).toEqual([a.current(), b.current()]);
+  expect((await sdk.terminals.list({ cwd })).entries.map(identity)).toEqual([
+    identity(a.current()),
+    identity(b.current()),
+  ]);
   const ref = sdk.terminals.ref(b.id);
   expect(ref.current()).toBeNull();
-  expect(await ref.refresh()).toEqual(b.current());
+  expect(identity(await ref.refresh())).toEqual(identity(b.current()));
   await ref.kill();
   expect(await ref.refresh()).toBeNull();
-  expect((await sdk.terminals.list({ workspaceId: second })).entries).toEqual([c.current()]);
-  expect((await sdk.terminals.list({ workspaceId: first })).entries).toEqual([a.current()]);
+  expect((await sdk.terminals.list({ workspaceId: second })).entries.map(identity)).toEqual([
+    identity(c.current()),
+  ]);
+  expect((await sdk.terminals.list({ workspaceId: first })).entries.map(identity)).toEqual([
+    identity(a.current()),
+  ]);
 });
 
 test("SDK creates a command terminal and sends literal input and key tokens", async () => {

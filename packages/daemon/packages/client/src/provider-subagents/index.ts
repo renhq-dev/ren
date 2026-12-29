@@ -6,6 +6,7 @@ import {
   type FetchAgentTimelineDirection,
   type ProviderSubagentTimelinePayload,
 } from "../daemon-client.js";
+import type { Own, OwnedResource } from "../connection/index.js";
 import { followSubscription, type FollowedSubscription } from "../followed-subscription/index.js";
 import { toRequestOptions, type RenRequestOptions } from "../request-options/index.js";
 
@@ -69,7 +70,7 @@ export interface RenAgentProviderSubagentsHandle {
 export function createProviderSubagentsHandle(input: {
   client: DaemonClient;
   parentAgentId: string;
-  own: <T extends { release(): Promise<void> }>(create: () => T) => T;
+  own: Own;
 }): RenAgentProviderSubagentsHandle {
   const { client, parentAgentId, own } = input;
   return {
@@ -109,7 +110,7 @@ function subscribe(
   client: DaemonClient,
   parentAgentId: string,
   handler: (event: RenProviderSubagentEvent) => void,
-): RenProviderSubagentsSubscription {
+): OwnedResource<RenProviderSubagentsSubscription> {
   return followSubscription<unknown, RenProviderSubagentEvent>({
     observation: client.observeEvents(["agent.provider_subagents.update"]),
     events: {
