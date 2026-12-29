@@ -680,3 +680,4 @@ e188d87e67ef1df29984d530eff2467e87d29b62	adapt	feat(server): [asleep-chat 5/5] u
 341912cd00efd21ecfc6e1ed821751a3dc0aa87a	skip	chore(release): reconcile 0.22.3 into main (#14392)	Only 0.22.3 version reconciliation, already superseded.
 590c43a5d16e5fcc9e81ca5e67b9e1a38ee96830	take	fix(server): show the mode selected by an OpenCode command (#14396)	Mode handling is already present. Use the shared OpenCode session harness in resume conformance.
 fddeadde472e49a95909e25e03efb92f58ddd73c	adapt	test(server): reuse the empty Git repository in plugin lifecycle tests (#14425)	Reuse the empty git fixture without reintroducing plugin examples.
+d2af005067effa2fb938866e849dda4d5095bdac	adapt	perf(server): [daemon-io-bounds 1/6] Make AgentManager the sole owner of snapshot persistence (#14427)	AgentManager owns writes and stores attention and control changes without removed attention broadcasts
