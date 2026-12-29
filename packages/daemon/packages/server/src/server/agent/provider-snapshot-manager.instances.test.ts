@@ -1112,7 +1112,7 @@ describe("built-in Claude and Codex instances", () => {
     database.close();
   });
 
-  test("the default providers offer their settings and nothing to sign in", async () => {
+  test("the default providers offer their settings and their terminal sign-in command", async () => {
     const { claude, codex } = await entries();
 
     expect(claude.instanceSettings).toMatchObject({
@@ -1135,8 +1135,12 @@ describe("built-in Claude and Codex instances", () => {
       "apiKey",
       "baseUrl",
     ]);
-    expect(claude.signInCommand).toBeUndefined();
-    expect(codex.signInCommand).toBeUndefined();
+    await expect
+      .poll(async () => (await entries()).claude.signInCommand, settles)
+      .toBe("claude auth login");
+    await expect
+      .poll(async () => (await entries()).codex.signInCommand, settles)
+      .toBe("codex login");
   });
 
   test("accounts with their own directories run side by side, each with its own sign-in", async () => {
