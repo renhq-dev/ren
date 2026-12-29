@@ -133,7 +133,7 @@ interface WebSocketServerInternals {
     ws: unknown,
     req: unknown,
     allowDuringStartup?: boolean,
-    admission?: SessionAdmission | null,
+    opening?: { admission: SessionAdmission | null },
   ): Promise<void>;
 }
 
@@ -796,7 +796,7 @@ describe("remote socket reconnect behavior", () => {
       readerSocket,
       createRemoteRequest(),
       false,
-      { principalId: "token:reader", permissions: ["workspace.read"] },
+      { admission: { principalId: "token:reader", permissions: ["workspace.read"] } },
     );
     readerSocket.emit("message", JSON.stringify(createHelloMessage(clientId)));
     await vi.waitFor(() => expect(readerSocket.sent.length).toBeGreaterThan(0));

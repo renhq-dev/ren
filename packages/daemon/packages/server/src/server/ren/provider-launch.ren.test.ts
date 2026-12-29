@@ -26,7 +26,12 @@ fi
     logger: createTestLogger(),
     snapshotManager: {
       providerOverrides: {
-        work: { extends: "claude", label: "Work", command: [cli], instanceSettings: { configDir: { mode: "managed" } } },
+        work: {
+          extends: "claude",
+          label: "Work",
+          command: [cli],
+          instanceSettings: { configDir: { mode: "managed" } },
+        },
       },
     },
   });

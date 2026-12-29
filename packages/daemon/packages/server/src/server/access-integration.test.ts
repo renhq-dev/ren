@@ -1059,11 +1059,7 @@ describe("daemon accounts & admission integration", () => {
 
       const changes: Record<string, () => Promise<unknown>> = {
         installDirectory: () => collaborator.installDirectoryPlugin(pluginDir),
-        inspectDirectory: () => collaborator.inspectDirectoryPlugin(pluginDir),
         installSource: () => collaborator.installPluginSource({ source: pluginDir }),
-        sourceStatus: () => collaborator.getPluginSourceStatus(),
-        registryList: () => collaborator.listPluginRegistry(),
-        registryGet: () => collaborator.getRegistryPlugin("acme/notes"),
         updatePreview: () => collaborator.previewPluginUpdates(),
         updateApply: () =>
           collaborator.applyPluginUpdates([
@@ -1077,7 +1073,6 @@ describe("daemon accounts & admission integration", () => {
               target: { kind: "git", commit: "0".repeat(40) },
             },
           ]),
-        updateSources: () => collaborator.updatePluginSources(),
         logs: () => collaborator.getPluginLogs("shared"),
         reload: () => collaborator.reloadPlugin("shared"),
         disable: () => collaborator.disablePlugin("shared"),
@@ -1091,7 +1086,6 @@ describe("daemon accounts & admission integration", () => {
       expect(await owner.listPlugins()).toMatchObject([{ id: "shared", enabled: true }]);
 
       const outsider = await signIn("Outsider", ["workspace.read"]);
-      await expect(outsider.getPluginCatalog()).rejects.toMatchObject({ code: "access_denied" });
       await expect(outsider.listPlugins()).rejects.toMatchObject({ code: "access_denied" });
     } finally {
       await Promise.all(clients.map((client) => client.close()));

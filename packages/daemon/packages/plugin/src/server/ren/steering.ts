@@ -15,10 +15,10 @@ export function nextSteer(
   },
   isCompaction?: (text: string) => boolean,
 ): AcceptedPrompt | undefined {
-  const next = active.waitingSteers[0];
-  if (!next || active.compactSteer !== undefined) return;
+  const next = active.waitingSteers.at(0);
+  if (!next || active.compactSteer !== undefined) return undefined;
   if (isCompaction?.(next.text)) {
-    if (active.deferred && active.wirePromptsInFlight > 0) return;
+    if (active.deferred && active.wirePromptsInFlight > 0) return undefined;
     active.compactSteer = next.clientMessageId;
   }
   return active.waitingSteers.shift();

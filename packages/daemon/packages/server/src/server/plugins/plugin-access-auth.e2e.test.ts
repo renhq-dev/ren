@@ -818,12 +818,13 @@ test.each([
     // "another account" goes last: it is the one answer that stores an account.
     for (const verdict of ["reject", "challenge", "abstain", "another account"]) {
       for (const upgradePassword of [null, HOST_PASSWORD]) {
-      const route = "direct";
+        const route = "direct";
         for (const device of ["signed in", "new"]) {
           const proof = gate();
           const newKey = device === "new" ? createDeviceKey() : null;
           const signIn = host.signIn(verdict, route, {
-            upgradePassword,            password: HOST_PASSWORD,
+            upgradePassword,
+            password: HOST_PASSWORD,
             ...(newKey ? { key: newKey } : {}),
             beforeProof: () => proof.pass(),
           });
