@@ -3,7 +3,11 @@ import type { AgentAttachment } from "@ren/protocol/messages";
 import { isLikelyExternalToolName } from "@ren/protocol/tool-name-normalization";
 import { isTimelineTurnTrigger } from "@ren/protocol/timeline-turn";
 import { buildToolCallDisplayModel } from "@ren/protocol/tool-call-display";
-import { projectTimelineRows, type ProjectedTimelineRow } from "./timeline-projection.js";
+import {
+  isAssistantStreamInterruption,
+  projectTimelineRows,
+  type ProjectedTimelineRow,
+} from "./timeline-projection.js";
 import type { TimelineHead, TimelineWalkBackOptions } from "./timeline/index.js";
 
 const DEFAULT_MAX_ITEMS = 0;
@@ -96,6 +100,25 @@ export function projectAgentActivityItems(
     item,
   }));
   return projectTimelineRows({ rows, mode: "projected" }).map((entry) => entry.item);
+}
+
+/**
+ * For a reader walking history newest page first: give it each older page, and it returns how many
+ * projected entries no older row can change. Only text joins older rows: while the oldest entry
+ * read so far is text, it and the notices before it stay open and are projected again.
+ */
+export function createSettledActivityCounter(): (olderItems: AgentTimelineItem[]) => number {
+  let open: AgentTimelineItem[] = [];
+  let settled = 0;
+  return (olderItems) => {
+    const projected = projectAgentActivityItems(olderItems.concat(open));
+    const oldest = projected.findIndex((item) => !isAssistantStreamInterruption(item));
+    const type = projected[oldest]?.type;
+    const canJoin = type === "assistant_message" || type === "reasoning";
+    open = canJoin ? projected.slice(0, oldest + 1) : [];
+    settled += projected.length - open.length;
+    return settled;
+  };
 }
 
 function shouldIncludeItem(item: AgentTimelineItem, options?: ActivityCuratorOptions): boolean {
