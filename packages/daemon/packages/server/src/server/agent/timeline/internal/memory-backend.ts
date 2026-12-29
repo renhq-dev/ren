@@ -300,7 +300,7 @@ export class MemoryTimelineBackend implements AgentTimelineBackend {
         activeSegmentStartSeq: state.projection.getActiveSegmentStartSeq(),
       },
       options,
-      selectPage: (page) => state.projection.selectPage(page),
+      source: state.projection.pageSource(),
     });
   }
 

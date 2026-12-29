@@ -8048,6 +8048,7 @@ export class Session {
         cursor,
         limit: msg.limit,
         wholeTurns: msg.wholeTurns,
+        mergeWindow: msg.mergeWindow,
       });
       const record =
         historySource.kind === "stored"
