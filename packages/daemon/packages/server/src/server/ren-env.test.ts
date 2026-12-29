@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import {
+  AGENT_IDENTITY_ENV,
   applyWindowsNoDefaultCurrentDirectoryInExePath,
   buildSelfNodeCommand,
   createExternalProcessEnv,
@@ -162,8 +163,8 @@ describe("stripAgentIdentityEnv", () => {
       stripAgentIdentityEnv(
         {
           HOME: "C:\\Users\\alice",
-          ren_agent_id: "agent-1",
-          Ren_Agent_Cwd: "C:\\repo",
+          [AGENT_IDENTITY_ENV.agentId.toLowerCase()]: "agent-1",
+          [AGENT_IDENTITY_ENV.agentCwd.replace("AGENT", "Agent")]: "C:\\repo",
           REN_DAEMON_WORKSPACE_ID: "ws-1",
         },
         { platform: "win32" },
