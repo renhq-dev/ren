@@ -1,6 +1,5 @@
 import { stat } from "node:fs/promises";
-import { readPluginManifest } from "./manifest.js";
-import { assertPluginCompatibility } from "@ren/protocol/plugin-requirements";
+import { readDaemonPluginManifest } from "./manifest.js";
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import { loadEsbuild, SERVER_HOST_MODULES } from "./compiler-esbuild.js";
@@ -69,10 +68,6 @@ export async function compileDirectoryPlugin(
   version: string,
   builtinId?: string,
 ) {
-  const manifest = await readPluginManifest(directory);
-  if (builtinId !== undefined && manifest.id !== builtinId) {
-    throw new Error(`Built-in plugin ${builtinId} has manifest ID ${manifest.id}`);
-  }
-  assertPluginCompatibility({ ...manifest, version });
+  const manifest = await readDaemonPluginManifest({ directory, version, builtinId });
   return { serverBundle: await compilePlugin(await resolveServerEntry(directory)), manifest };
 }

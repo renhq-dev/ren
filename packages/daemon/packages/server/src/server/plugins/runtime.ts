@@ -89,6 +89,7 @@ import {
 } from "@ren/plugin/server/provider";
 import type { PluginLogEntry } from "@ren/protocol/messages";
 import { compileDirectoryPlugin } from "./compiler.js";
+import { loadBuiltinPlugin, type BuiltinPlugin } from "./builtin/index.js";
 import type { WorkspaceArchiveWarning } from "@ren/protocol/messages";
 import type {
   PluginProcessMessage,
@@ -325,6 +326,8 @@ interface PluginRuntimeDependencies {
   sessionHost?: PluginRenSessionHost;
   /** How many plugin processes may be initializing at once. */
   launchSlots?: LimitFunction;
+  /** Compiles a built-in that ships without prebuilt bundles. */
+  compileBuiltinSource?: typeof compileDirectoryPlugin;
 }
 
 // Plugin processes use the most memory while initializing, and daemons run under a memory cap.
@@ -585,17 +588,18 @@ export class PluginRuntime {
   }
 
   async startBuiltinPlugin(
-    input: { id: string; directory: string },
+    input: BuiltinPlugin,
     publishTurn: Promise<unknown> = Promise.resolve(),
   ): Promise<void> {
     if (this.plugins.has(input.id)) throw new Error(`Plugin is already running: ${input.id}`);
     this.appendLog(input.id, "stdout", "[ren] Loading plugin");
     const directory = path.resolve(input.directory);
-    const { manifest, serverBundle } = await compileDirectoryPlugin(
-      directory,
-      this.daemonVersion,
-      input.id,
-    );
+    const bundles = await loadBuiltinPlugin({
+      plugin: { id: input.id, directory },
+      version: this.daemonVersion,
+      compileSource: this.dependencies.compileBuiltinSource ?? compileDirectoryPlugin,
+    });
+    const { manifest, serverBundle } = bundles;
     const loaded = await this.launchPlugin({
       pluginId: input.id,
       name: manifest.name ?? input.id,
