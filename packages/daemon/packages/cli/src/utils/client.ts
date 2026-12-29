@@ -66,7 +66,7 @@ function describeConnectionRemedy(code: string, target: DaemonTarget, message: s
   if (code === "AUTH_REQUIRED")
     return "The daemon requires a password. Set REN_DAEMON_PASSWORD and retry.";
   if (code === "PAIRING_REQUIRED")
-    return "This daemon only admits paired devices. Ask its owner to run ren access invite, then connect once with the full link it prints: ren-daemon --host '<link>' ls.";
+    return "This host requires an invite. Ask its owner to run ren access invite, then connect once with the full link it prints: ren-daemon --host '<link>' ls.";
   if (code === "INVITE_REJECTED")
     return "The invite was already used, has expired, or was revoked. Ask the owner for a new one.";
   if (code === "ACCOUNT_REVOKED")

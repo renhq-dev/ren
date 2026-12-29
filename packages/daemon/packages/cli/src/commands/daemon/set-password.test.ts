@@ -288,9 +288,9 @@ describe("daemon set-password command", () => {
   });
 
   test.each([
-    { disconnected: 0, message: "Daemon password removed." },
-    { disconnected: 1, message: "Daemon password removed.\nDisconnected 1 other remote session." },
-    { disconnected: 3, message: "Daemon password removed.\nDisconnected 3 other remote sessions." },
+    { disconnected: 0, message: "Host password removed." },
+    { disconnected: 1, message: "Host password removed.\nDisconnected 1 other remote session." },
+    { disconnected: 3, message: "Host password removed.\nDisconnected 3 other remote sessions." },
   ])(
     "says how many sessions a removal disconnected: $disconnected",
     async ({ disconnected, message }) => {
@@ -388,7 +388,7 @@ describe("daemon set-password command", () => {
         getAccessStatus: async () => ({ policy: { mode } }),
       });
 
-      expect(message).toBe(`Daemon password removed.\n${whoCanConnect}`);
+      expect(message).toBe(`Host password removed.\n${whoCanConnect}`);
     },
   );
 
@@ -400,7 +400,7 @@ describe("daemon set-password command", () => {
       },
     });
 
-    expect(message).toBe(`Daemon password removed.\n${ANYONE}`);
+    expect(message).toBe(`Host password removed.\n${ANYONE}`);
   });
 
   test("says who can connect after writing the removal for an older running host", async () => {
@@ -423,7 +423,7 @@ describe("daemon set-password command", () => {
       },
     });
 
-    expect(message).toBe("Daemon password removed.");
+    expect(message).toBe("Host password removed.");
   });
 
   test("removes the password of a stopped host whose database cannot be read", async () => {

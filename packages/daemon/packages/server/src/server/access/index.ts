@@ -650,7 +650,7 @@ export class AccessService {
       return {
         kind: "rejected",
         reason: "password_required",
-        message: "Daemon password required",
+        message: "Host password required",
         authMethod: "password",
       };
     }
@@ -658,7 +658,7 @@ export class AccessService {
       return {
         kind: "rejected",
         reason: "auth_required",
-        message: "Daemon requires authentication",
+        message: "Invite required",
         authMethod: provenDevice ? "device_key" : "unprotected",
       };
     }
@@ -746,7 +746,7 @@ export class AccessService {
       return {
         kind: "rejected",
         reason: "invalid_credential",
-        message: "device_auth capability is required when sending device credentials",
+        message: "device_auth capability is required to sign in this device",
       };
     }
     if (!isValidEd25519PublicKeyB64(device.publicKeyB64)) {
@@ -779,7 +779,7 @@ export class AccessService {
       return {
         kind: "rejected",
         reason: "invalid_invite",
-        message: "Device authentication is required to redeem an invitation",
+        message: "Device verification is required to redeem an invite",
         authMethod: "invite",
       };
     }
@@ -1317,7 +1317,7 @@ export class AccessService {
       if (!input.targetAccountId) {
         throw new AccessError(
           "invalid_input",
-          "targetAccountId is required for existing_account invitations",
+          "targetAccountId is required for existing_account invites",
         );
       }
       const targetAccount = this.store.getAccount(input.targetAccountId);
@@ -1333,7 +1333,7 @@ export class AccessService {
       if (!input.targetPermissions || input.targetPermissions.length === 0) {
         throw new AccessError(
           "invalid_input",
-          "targetPermissions is required for new_account invitations",
+          "targetPermissions is required for new_account invites",
         );
       }
       this.enforcePermissionCeiling(caller.permissions, input.targetPermissions);
@@ -1422,7 +1422,7 @@ export class AccessService {
     }
     throw new AccessError(
       "permission_denied",
-      "Relaxing the access policy requires every owner permission",
+      "Turning off access control requires every owner permission",
       { kind: "all_permissions", permissions: OWNER_PERMISSIONS },
     );
   }
@@ -1449,7 +1449,7 @@ export class AccessService {
     }
     throw new AccessError(
       "permission_denied",
-      "Turning on authentication from a remote connection requires a proven device key",
+      "Turning on access control from a remote connection requires a verified device",
       { kind: "proven_device" },
     );
   }

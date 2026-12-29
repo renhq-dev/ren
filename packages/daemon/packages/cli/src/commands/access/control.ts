@@ -82,7 +82,7 @@ export function parseRevokeTarget(id: string): RevokeTarget {
   throw accessCommandError(
     "INVALID_ID",
     `Cannot tell what "${id}" is`,
-    "Use an account id (acc_...), device id (cred_...), or invitation id (inv_...) from ren access ls.",
+    "Use an account id (acc_...), device id (cred_...), or invite id (inv_...) from ren access ls.",
   );
 }
 
