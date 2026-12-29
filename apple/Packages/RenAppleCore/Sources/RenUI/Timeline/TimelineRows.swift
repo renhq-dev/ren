@@ -69,7 +69,8 @@ struct TimelineRow {
     var height: CGFloat { item.gap + bodyHeight }
     var id: TimelineDisplayItem.ID { item.id }
 
-    init(_ item: TimelineDisplayItem, width: CGFloat, theme: RenTheme) {
+    init(_ item: TimelineDisplayItem, width: CGFloat, theme: RenTheme, serverURL: String = "",
+         measuredHeight: CGFloat? = nil) {
         self.item = item
         self.width = width
         self.theme = theme
@@ -79,9 +80,18 @@ struct TimelineRow {
             let text = TextPresentation(block, width: max(1, width - (code ? 32 : 0)), palette: theme.palette)
             presentation = text
             bodyHeight = text.height + (code ? RenLayout.minTouchTarget + 16 : 0)
-        case .markdown:
+        case .markdown(_, let block, _):
             presentation = nil
-            bodyHeight = item.kind == .visual ? 244 : min(360, width * 0.5625)
+            switch block.kind {
+            case .visual:
+                bodyHeight = measuredHeight ?? 244
+            case .image(_, let src), .video(_, let src):
+                bodyHeight = TimelineMediaCache.shared.cachedHeight(serverURL: serverURL, source: src, width: width)
+                    ?? measuredHeight
+                    ?? min(360, width * 0.5625)
+            default:
+                bodyHeight = min(360, width * 0.5625)
+            }
         case .steps(let group) where !group.isExpanded:
             presentation = nil
             bodyHeight = RenLayout.minTouchTarget
@@ -253,6 +263,17 @@ struct TimelineAnchor {
         }
         return nil
     }
+
+    static func shouldAnchorResize(kind: TimelineCellKind, frame: CGRect, topEdge: CGFloat) -> Bool {
+        switch kind {
+        case .media, .visual: frame.minY < topEdge
+        default: frame.maxY <= topEdge
+        }
+    }
+
+    static func adjustedOffset(originalY: CGFloat, delta: CGFloat, topInset: CGFloat, bottomOffset: CGFloat) -> CGFloat {
+        min(bottomOffset, max(-topInset, originalY + delta))
+    }
 }
 
 @MainActor
@@ -276,6 +297,7 @@ final class TimelineRows {
     private var hasOlder = false
     private var loadingOlder = false
     private var pendingOlder = false
+    private var measuredHeights: [TimelineDisplayItem.ID: (width: CGFloat, height: CGFloat)] = [:]
     private var canLoadOlder: Bool { hasOlder && !loadingOlder && !pendingOlder }
     var actions: TimelineActions
     var resize: ((Int, CGFloat) -> Void)?
@@ -314,6 +336,7 @@ final class TimelineRows {
             guard let self, self.width == row.width,
                   let index = self.rows.firstIndex(where: { $0.id == row.id }),
                   self.rows[index].item.sameContent(as: row.item), self.rows[index].bodyHeight != height else { return }
+            self.measuredHeights[row.id] = (row.width, height)
             self.rows[index].bodyHeight = height
             self.resize?(index, self.rows[index].height)
         }, matched: match == row.id)
@@ -366,11 +389,17 @@ final class TimelineRows {
         }
         changes.insert = IndexSet(rows.count..<state.items.count)
         for item in state.items.dropFirst(rows.count) { rows.append(make(item, theme)) }
+        if !measuredHeights.isEmpty {
+            let liveIds = Set(rows.map(\.id))
+            measuredHeights = measuredHeights.filter { liveIds.contains($0.key) }
+        }
         return changes
     }
 
     private func make(_ item: TimelineDisplayItem, _ theme: RenTheme) -> TimelineRow {
-        var row = TimelineRow(item, width: width, theme: theme)
+        let cachedHeight = measuredHeights[item.id].flatMap { $0.width == width ? $0.height : nil }
+        var row = TimelineRow(item, width: width, theme: theme, serverURL: actions.serverURL,
+                              measuredHeight: cachedHeight)
         if row.bodyHeight == 0 {
             let view = TimelineCell(row: row, actions: actions, resize: { _ in }, matched: false)
             #if os(iOS)

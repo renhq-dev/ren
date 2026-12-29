@@ -40,9 +40,6 @@ final class TimelineCollectionLayout: UICollectionViewLayout {
         guard delta != 0 else { return }
         let context = UICollectionViewLayoutInvalidationContext()
         context.contentSizeAdjustment = CGSize(width: 0, height: delta)
-        if let view = collectionView, frames[index].maxY <= view.contentOffset.y + view.adjustedContentInset.top {
-            context.contentOffsetAdjustment.y = delta
-        }
         frames[index].size.height = height
         for later in (index + 1)..<frames.count { frames[later].origin.y += delta }
         var affected = collectionView?.indexPathsForVisibleItems.filter { $0.item > index } ?? []
@@ -50,6 +47,8 @@ final class TimelineCollectionLayout: UICollectionViewLayout {
         context.invalidateItems(at: affected)
         invalidateLayout(with: context)
     }
+
+    func frame(at index: Int) -> CGRect { frames[index] }
 
     func offset(at index: Int) -> CGFloat { frames[index].minY }
 
@@ -162,9 +161,35 @@ extension NativeTimeline: UIViewRepresentable {
             super.init()
             rows.resize = { [weak self] index, height in
                 guard let self, let view = self.view else { return }
-                self.layout.updateHeight(height, at: index)
-                self.refresh(index, view)
-                self.follow(view)
+                var shifted = false
+                UIView.performWithoutAnimation {
+                    self.programmaticScroll = true
+                    defer {
+                        self.lastScrollY = view.contentOffset.y
+                        self.programmaticScroll = false
+                    }
+                    let originalY = view.contentOffset.y
+                    let frame = self.layout.frame(at: index)
+                    let delta = height - frame.height
+                    guard delta != 0 else { return }
+                    let topEdge = originalY + view.adjustedContentInset.top
+                    let anchorAbove = !self.rows.following
+                        && TimelineAnchor.shouldAnchorResize(kind: self.rows.rows[index].item.kind, frame: frame, topEdge: topEdge)
+                    self.layout.updateHeight(height, at: index)
+                    self.refresh(index, view)
+                    view.layoutIfNeeded()
+                    if anchorAbove {
+                        let targetY = TimelineAnchor.adjustedOffset(originalY: originalY, delta: delta,
+                                                                    topInset: view.adjustedContentInset.top,
+                                                                    bottomOffset: self.bottom(view))
+                        view.contentOffset = CGPoint(x: 0, y: targetY)
+                        view.layoutIfNeeded()
+                        shifted = true
+                    }
+                }
+                if !shifted && self.rows.following {
+                    self.follow(view, immediate: true)
+                }
             }
         }
 
@@ -243,9 +268,32 @@ extension NativeTimeline: UIViewRepresentable {
                     view.reloadItems(at: paths(changes.replace))
                 }
             }
-            for index in changes.update.union(changes.replace) {
+            let originalY = view.contentOffset.y
+            let topEdge = originalY + view.adjustedContentInset.top
+            var anchorDelta: CGFloat = 0
+            for index in changes.update.union(changes.replace).sorted() {
+                let frame = layout.frame(at: index)
+                let delta = rows.rows[index].height - frame.height
+                if !rows.following
+                    && TimelineAnchor.shouldAnchorResize(kind: rows.rows[index].item.kind, frame: frame,
+                                                         topEdge: topEdge + anchorDelta) {
+                    anchorDelta += delta
+                }
                 layout.updateHeight(rows.rows[index].height, at: index)
                 if changes.update.contains(index) { refresh(index, view) }
+            }
+            if anchorDelta != 0 {
+                programmaticScroll = true
+                defer {
+                    lastScrollY = view.contentOffset.y
+                    programmaticScroll = false
+                }
+                view.layoutIfNeeded()
+                let targetY = TimelineAnchor.adjustedOffset(originalY: originalY, delta: anchorDelta,
+                                                            topInset: view.adjustedContentInset.top,
+                                                            bottomOffset: bottom(view))
+                view.contentOffset = CGPoint(x: 0, y: targetY)
+                view.layoutIfNeeded()
             }
         }
 

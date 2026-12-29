@@ -2,6 +2,9 @@ import RenDesign
 import RenProtocol
 import RenState
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct StageTopChrome: ViewModifier {
     let compact: Bool
@@ -33,9 +36,11 @@ struct StageTopChrome: ViewModifier {
                     }
                 }
                 .overlay(alignment: .top) {
-                    Color.clear.frame(height: RenLayout.minTouchTarget)
-                        .background { RenProgressiveTopFade().ignoresSafeArea(edges: .top) }
-                        .allowsHitTesting(false)
+                    if UIDevice.current.userInterfaceIdiom != .pad {
+                        Color.clear.frame(height: RenLayout.minTouchTarget)
+                            .background { RenProgressiveTopFade().ignoresSafeArea(edges: .top) }
+                            .allowsHitTesting(false)
+                    }
                 }
         } else {
             wide(content)

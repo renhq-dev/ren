@@ -74,11 +74,11 @@ public struct RenTimelineView: View {
                                theme: theme, reduced: reduced)
                     .frame(width: viewport.size.width, height: viewport.size.height)
                     .id(Identity(agent: agentId, server: serverURL, epoch: state.timeline.epoch, theme: theme))
+                    #if os(macOS)
                     .overlay(alignment: .top) {
-                        if !isCompact {
-                            RenTopEdgeFade().frame(height: max(64, safeTop + 56))
-                        }
+                        RenTopEdgeFade().frame(height: 64)
                     }
+                    #endif
             }
             .ignoresSafeArea(.container, edges: .vertical)
             .coordinateSpace(name: "readingArea")

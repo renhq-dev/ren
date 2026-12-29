@@ -15,6 +15,188 @@ struct TimelineMedia: Equatable {
     }
 }
 
+@MainActor
+final class TimelineMediaCache {
+    struct CachedEntry {
+        let url: URL
+        let image: CGImage?
+        let cost: Int
+    }
+
+    static let shared = TimelineMediaCache()
+
+    private let maxDims: Int
+    private let maxEntries: Int
+    private let maxBytes: Int
+
+    private var dims: [String: (width: Int, height: Int)] = [:]
+    private var dimsOrder: [String] = []
+    private var entries: [String: CachedEntry] = [:]
+    private var entryOrder: [String] = []
+    private var totalBytes = 0
+    private var retainedFiles: [URL: Int] = [:]
+    private var pendingDeletes: Set<URL> = []
+
+    init(maxDims: Int = 256, maxEntries: Int = 32, maxBytes: Int = 48 * 1024 * 1024) {
+        self.maxDims = maxDims
+        self.maxEntries = maxEntries
+        self.maxBytes = maxBytes
+    }
+
+    static func key(serverURL: String, source: String) -> String {
+        let origin = (try? RenURLHelper.httpOrigin(from: serverURL).absoluteString) ?? serverURL
+        return "\(origin)\0\(source)"
+    }
+
+    static func fittedHeight(imageWidth: Int, imageHeight: Int, columnWidth: CGFloat) -> CGFloat {
+        guard imageWidth > 0, imageHeight > 0, columnWidth > 0 else {
+            return min(360, max(1, columnWidth) * 0.5625)
+        }
+        let naturalWidth = CGFloat(imageWidth)
+        let naturalHeight = CGFloat(imageHeight)
+        let targetWidth = min(columnWidth, naturalWidth)
+        return max(44, min(480, ceil(targetWidth * naturalHeight / naturalWidth)))
+    }
+
+    func cachedHeight(serverURL: String, source: String, width: CGFloat) -> CGFloat? {
+        let cacheKey = Self.key(serverURL: serverURL, source: source)
+        guard let size = dims[cacheKey] else { return nil }
+        dimsOrder.removeAll { $0 == cacheKey }
+        dimsOrder.append(cacheKey)
+        return Self.fittedHeight(imageWidth: size.width, imageHeight: size.height, columnWidth: width)
+    }
+
+    func storeDims(serverURL: String, source: String, width: Int, height: Int) {
+        guard width > 0, height > 0 else { return }
+        let cacheKey = Self.key(serverURL: serverURL, source: source)
+        dims[cacheKey] = (width, height)
+        dimsOrder.removeAll { $0 == cacheKey }
+        dimsOrder.append(cacheKey)
+        while dimsOrder.count > maxDims {
+            dims.removeValue(forKey: dimsOrder.removeFirst())
+        }
+    }
+
+    func retainFile(_ url: URL) {
+        guard url.isFileURL else { return }
+        retainedFiles[url, default: 0] += 1
+    }
+
+    func releaseFile(_ url: URL) {
+        guard url.isFileURL, let count = retainedFiles[url] else { return }
+        if count > 1 {
+            retainedFiles[url] = count - 1
+            return
+        }
+        retainedFiles.removeValue(forKey: url)
+        if pendingDeletes.remove(url) != nil {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    func peekEntry(serverURL: String, source: String) -> CachedEntry? {
+        let cacheKey = Self.key(serverURL: serverURL, source: source)
+        guard let existing = entries[cacheKey] else { return nil }
+        if existing.url.isFileURL && !FileManager.default.fileExists(atPath: existing.url.path) {
+            return nil
+        }
+        return existing
+    }
+
+    func entry(serverURL: String, source: String) -> CachedEntry? {
+        let cacheKey = Self.key(serverURL: serverURL, source: source)
+        guard let existing = entries[cacheKey] else { return nil }
+        if existing.url.isFileURL && !FileManager.default.fileExists(atPath: existing.url.path) {
+            removeEntry(forKey: cacheKey)
+            return nil
+        }
+        entryOrder.removeAll { $0 == cacheKey }
+        entryOrder.append(cacheKey)
+        return existing
+    }
+
+    func store(serverURL: String, source: String, url: URL, image: CGImage?) {
+        let cacheKey = Self.key(serverURL: serverURL, source: source)
+        if let image, image.width > 0, image.height > 0 {
+            storeDims(serverURL: serverURL, source: source, width: image.width, height: image.height)
+        }
+        let imageBytes = image.map { $0.bytesPerRow * $0.height } ?? 0
+        let fileBytes = url.isFileURL ? ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) : 0
+        let cost = imageBytes + fileBytes
+        if cost > maxBytes {
+            removeEntry(forKey: cacheKey)
+            if url.isFileURL { scheduleDelete(url) }
+            return
+        }
+        if let previous = entries[cacheKey] {
+            totalBytes -= previous.cost
+            if previous.url.isFileURL && previous.url != url {
+                scheduleDelete(previous.url)
+            }
+        }
+        entries[cacheKey] = CachedEntry(url: url, image: image, cost: cost)
+        totalBytes += cost
+        entryOrder.removeAll { $0 == cacheKey }
+        entryOrder.append(cacheKey)
+        while entryOrder.count > maxEntries || totalBytes > maxBytes {
+            removeEntry(forKey: entryOrder.removeFirst())
+        }
+    }
+
+    func clear() {
+        for entry in entries.values where entry.url.isFileURL {
+            scheduleDelete(entry.url)
+        }
+        entries.removeAll()
+        entryOrder.removeAll()
+        totalBytes = 0
+        dims.removeAll()
+        dimsOrder.removeAll()
+    }
+
+    private func removeEntry(forKey key: String) {
+        entryOrder.removeAll { $0 == key }
+        guard let removed = entries.removeValue(forKey: key) else { return }
+        totalBytes -= removed.cost
+        if removed.url.isFileURL {
+            scheduleDelete(removed.url)
+        }
+    }
+
+    private func scheduleDelete(_ url: URL) {
+        if retainedFiles[url, default: 0] > 0 {
+            pendingDeletes.insert(url)
+        } else {
+            pendingDeletes.remove(url)
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+}
+
+@MainActor
+private final class MediaFileLease {
+    private var file: URL?
+    private var preview: URL?
+
+    func setFile(_ next: URL?) { update(&file, to: next) }
+    func setPreview(_ next: URL?) { update(&preview, to: next) }
+
+    private func update(_ slot: inout URL?, to next: URL?) {
+        guard slot != next else { return }
+        if let next { TimelineMediaCache.shared.retainFile(next) }
+        if let previous = slot { TimelineMediaCache.shared.releaseFile(previous) }
+        slot = next
+    }
+
+    deinit {
+        let urls = [file, preview].compactMap { $0 }
+        guard !urls.isEmpty else { return }
+        Task { @MainActor in
+            for url in urls { TimelineMediaCache.shared.releaseFile(url) }
+        }
+    }
+}
+
 struct MediaCell: View {
     let media: TimelineMedia
     let serverURL: String
@@ -24,32 +206,66 @@ struct MediaCell: View {
 
     private enum Phase {
         case loading
-        case ready(URL, CGImage?)
-        case failed
+        case ready(String, URL, CGImage?)
+        case failed(String)
+    }
+
+    private struct MeasureKey: Equatable {
+        let key: String
+        let width: CGFloat
+        let imageWidth: Int
+        let imageHeight: Int
     }
 
     @State private var phase = Phase.loading
     @State private var preview: URL?
     @State private var playing = false
+    @State private var lease = MediaFileLease()
+
+    private var cacheKey: String {
+        TimelineMediaCache.key(serverURL: serverURL, source: media.source)
+    }
+
+    private var resolvedPhase: Phase {
+        if case .ready(let key, _, _) = phase, key == cacheKey { return phase }
+        if let cached = TimelineMediaCache.shared.peekEntry(serverURL: serverURL, source: media.source) {
+            return .ready(cacheKey, cached.url, cached.image)
+        }
+        if case .failed(let key) = phase, key == cacheKey { return phase }
+        return .loading
+    }
 
     private var loaded: URL? {
-        if case .ready(let url, _) = phase { return url }
+        if case .ready(_, let url, _) = resolvedPhase { return url }
         return nil
     }
 
     private var image: CGImage? {
-        if case .ready(_, let image) = phase { return image }
+        if case .ready(_, _, let image) = resolvedPhase { return image }
         return nil
+    }
+
+    private var measureKey: MeasureKey? {
+        guard let image, image.width > 0, image.height > 0 else { return nil }
+        return MeasureKey(key: cacheKey, width: width, imageWidth: image.width, imageHeight: image.height)
     }
 
     var body: some View {
         Button {
-            if media.video { playing = true } else { preview = loaded }
+            if media.video {
+                playing = true
+            } else if let current = TimelineMediaCache.shared.entry(serverURL: serverURL, source: media.source)?.url {
+                preview = current
+            } else if let loaded, FileManager.default.fileExists(atPath: loaded.path) {
+                preview = loaded
+            } else {
+                Task { await load(openPreview: true) }
+            }
         } label: {
             ZStack {
                 if let image {
                     Image(decorative: image, scale: 1).resizable().scaledToFit()
-                } else if case .failed = phase {
+                } else if case .failed = resolvedPhase {
                     Label("Media unavailable", systemImage: "exclamationmark.triangle")
                         .font(RenTypography.chrome)
                 } else if loaded == nil {
@@ -86,24 +302,45 @@ struct MediaCell: View {
             if let loaded { VideoInspector(url: loaded).frame(minWidth: 720, minHeight: 480) }
         }
         #endif
-        .task(id: width) { await load() }
+        .task(id: cacheKey) { await load() }
+        .onChange(of: measureKey, initial: true) { _, next in
+            guard let next else { return }
+            resize(TimelineMediaCache.fittedHeight(imageWidth: next.imageWidth, imageHeight: next.imageHeight,
+                                                   columnWidth: next.width))
+        }
+        .onChange(of: loaded, initial: true) { _, next in
+            lease.setFile(next)
+        }
+        .onChange(of: preview) { _, next in
+            lease.setPreview(next)
+        }
         .onDisappear {
-            if !media.video, let loaded { try? FileManager.default.removeItem(at: loaded) }
-            phase = .loading
+            lease.setFile(nil)
+            if preview == nil { lease.setPreview(nil) }
         }
     }
 
-    private func load() async {
+    private func load(openPreview: Bool = false) async {
+        let key = cacheKey
+        if let cached = TimelineMediaCache.shared.entry(serverURL: serverURL, source: media.source) {
+            phase = .ready(key, cached.url, cached.image)
+            if openPreview && !media.video { preview = cached.url }
+            return
+        }
+        phase = .loading
         do {
             let url = try media.url(serverURL: serverURL)
             if media.video {
-                phase = .ready(url, nil)
+                phase = .ready(key, url, nil)
                 let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
                 generator.appliesPreferredTrackTransform = true
                 generator.maximumSize = CGSize(width: 1440, height: 1440)
                 let poster = try? await generator.image(at: .zero).image
                 try Task.checkCancellation()
-                phase = .ready(url, poster)
+                if let poster {
+                    TimelineMediaCache.shared.store(serverURL: serverURL, source: media.source, url: url, image: poster)
+                }
+                phase = .ready(key, url, poster)
             } else {
                 let file = try await RenResourceLoader.download(URLRequest(url: url))
                 defer { try? FileManager.default.removeItem(at: file) }
@@ -112,21 +349,23 @@ struct MediaCell: View {
                       let type = CGImageSourceGetType(source) as String?,
                       let ext = UTType(type)?.preferredFilenameExtension,
                       let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                        kCGImageSourceCreateThumbnailFromImageAlways: true,
-                        kCGImageSourceCreateThumbnailWithTransform: true,
-                        kCGImageSourceThumbnailMaxPixelSize: 1600,
+                          kCGImageSourceCreateThumbnailFromImageAlways: true,
+                          kCGImageSourceCreateThumbnailWithTransform: true,
+                          kCGImageSourceThumbnailMaxPixelSize: 1600,
                       ] as CFDictionary) else { throw URLError(.cannotDecodeContentData) }
                 let saved = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
                     .appendingPathExtension(ext)
                 try FileManager.default.moveItem(at: file, to: saved)
-                if let loaded { try? FileManager.default.removeItem(at: loaded) }
-                phase = .ready(saved, thumbnail)
-            }
-            if let image, !Task.isCancelled {
-                resize(min(480, ceil(width * CGFloat(image.height) / CGFloat(image.width))))
+                lease.setFile(saved)
+                TimelineMediaCache.shared.store(serverURL: serverURL, source: media.source, url: saved, image: thumbnail)
+                phase = .ready(key, saved, thumbnail)
+                if openPreview {
+                    lease.setPreview(saved)
+                    preview = saved
+                }
             }
         } catch {
-            if !Task.isCancelled && loaded == nil { phase = .failed }
+            if !Task.isCancelled && loaded == nil { phase = .failed(key) }
         }
     }
 }

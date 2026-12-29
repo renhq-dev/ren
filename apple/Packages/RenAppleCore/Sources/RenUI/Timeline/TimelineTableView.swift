@@ -93,13 +93,21 @@ extension NativeTimeline: NSViewRepresentable {
                 self.updating = true
                 defer { self.finishUpdate(scroll) }
                 let rect = self.table.rect(ofRow: index)
+                let delta = height - rect.height
+                guard delta != 0 else { return }
                 let y = scroll.contentView.bounds.minY
+                let topEdge = y + scroll.contentInsets.top
+                let anchorAbove = !self.rows.following
+                    && TimelineAnchor.shouldAnchorResize(kind: self.rows.rows[index].item.kind, frame: rect, topEdge: topEdge)
                 self.changeHeights(IndexSet(integer: index))
                 self.refresh(index)
-                if rect.maxY <= y && !self.rows.following {
-                    self.move(scroll, to: y + height - rect.height)
-                } else {
-                    self.follow(scroll)
+                if anchorAbove {
+                    let targetY = TimelineAnchor.adjustedOffset(originalY: y, delta: delta,
+                                                                topInset: scroll.contentInsets.top,
+                                                                bottomOffset: self.bottom(scroll))
+                    self.move(scroll, to: targetY)
+                } else if self.rows.following {
+                    self.follow(scroll, immediate: true)
                 }
             }
         }
@@ -195,8 +203,25 @@ extension NativeTimeline: NSViewRepresentable {
                 let resizedRows = changes.update.union(changes.replace).filter {
                     table.rect(ofRow: $0).height != rows.rows[$0].height
                 }
+                let yBefore = scroll.contentView.bounds.minY
+                let topEdge = yBefore + scroll.contentInsets.top
+                var anchorDelta: CGFloat = 0
+                if !rows.following {
+                    for index in resizedRows.sorted() {
+                        let rect = table.rect(ofRow: index)
+                        if TimelineAnchor.shouldAnchorResize(kind: rows.rows[index].item.kind, frame: rect, topEdge: topEdge) {
+                            anchorDelta += rows.rows[index].height - rect.height
+                        }
+                    }
+                }
                 changeHeights(IndexSet(resizedRows))
                 for index in changes.update { refresh(index) }
+                if anchorDelta != 0 {
+                    let targetY = TimelineAnchor.adjustedOffset(originalY: yBefore, delta: anchorDelta,
+                                                                topInset: scroll.contentInsets.top,
+                                                                bottomOffset: bottom(scroll))
+                    move(scroll, to: targetY)
+                }
             }
             if let index = changes.target {
                 chase.cancel()
