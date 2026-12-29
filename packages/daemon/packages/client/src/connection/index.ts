@@ -34,8 +34,8 @@ export const DEFAULT_CLIENT_CAPABILITIES = {
   // COMPAT(projectlessWorkspaces): opt-in per consumer, since a workspace may then have no project.
   // The app and CLI opt in; other SDK consumers keep receiving project-owned workspaces only.
   // COMPAT(workspaceArchiveWarnings): opt-in per consumer, since warned archives block with warnings.
-  // The app, the CLI and the SDK (`createRenClient`, routed hosts, plugins) opt in; a bare
-  // DaemonClient keeps legacy non-blocking behavior until it opts in.
+  // The app, the CLI and the SDK (`SDK_CLIENT_CAPABILITIES`) opt in; a bare DaemonClient keeps
+  // legacy non-blocking behavior until it opts in.
 } satisfies Record<
   Exclude<
     ClientCapability,
@@ -46,6 +46,13 @@ export const DEFAULT_CLIENT_CAPABILITIES = {
   >,
   true
 >;
+
+/** What `createRenClient`, routed hosts and server plugins opt into. */
+export const SDK_CLIENT_CAPABILITIES = {
+  // COMPAT(workspaceArchiveWarnings): added in v0.22.0, remove after 2027-06-15.
+  // The SDK's archive returns warnings and takes `force`, so it asks the daemon to check.
+  [CLIENT_CAPS.workspaceArchiveWarnings]: true,
+};
 
 /** Calling releases demand; ready waits for membership, or local attachment on broadcast hosts. */
 export type TimelineSubscription = (() => void) & {

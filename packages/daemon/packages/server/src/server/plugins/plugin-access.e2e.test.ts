@@ -645,6 +645,9 @@ export default function contribute(server: PluginServerContext) {
     update: "ok",
     applyConfig: "ok",
     clearAttention: "ok",
+    listSubagents: "ok",
+    // Authorized calls get as far as looking the subagent up.
+    subagentTimeline: "Provider subagent not found",
     cancel: "ok",
     delete: "ok",
   };

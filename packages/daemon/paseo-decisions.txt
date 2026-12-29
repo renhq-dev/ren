@@ -794,3 +794,4 @@ a985a4fd7e8f8a9825956f9b6f505e9ee49992bc	take	feat(server): [settings-providers 
 64a9667510e356448b472657ece0254f2af563a1	adapt	fix(client): report disconnected transport instead of missing host feature (#14910)	Use connected host features for retained requests. Omit gates for legacy creation and removed RPCs.
 7706eab10faecdcf44bdb3f82c6517a5a8e29ee8	take	perf(server): speed up Pi transcript and session parsing (#14796)	Streamline Pi transcript and session parsing.
 f2add204aba912d9ffadb3a965fded0a3f42f1e0	skip	feat(plugins): [plugin-sdk-parity 7/11] Support workspace context on plugin Markdown component (#14906)	Plugin Markdown rendering is client-only.
+cefff3cdf82887b5731b6ffdde55a472b497bf18	adapt	feat(client): [plugin-sdk-parity 9/11] Add PaseoAgentHandle.providerSubagents sub-handle and archive capability parity (#14908)	Expose subagent list, timeline and live events with shared SDK capabilities. No archive RPC or archived descriptors exist in ren.

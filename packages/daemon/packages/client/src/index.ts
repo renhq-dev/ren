@@ -1,9 +1,21 @@
-import { CLIENT_CAPS } from "@ren/protocol/client-capabilities";
 export type { TerminalReplayEvent, TerminalStreamEvent } from "./terminal-stream-router.js";
 import type { AgentAddress } from "@ren/protocol/addresses";
 import { parentAddressLabels } from "@ren/protocol/agent-labels";
 export type { AgentAddress } from "@ren/protocol/addresses";
 import { createHostActions, type RenHostActions } from "./hosts/index.js";
+import {
+  createProviderSubagentsHandle,
+  type RenAgentProviderSubagentsHandle,
+} from "./provider-subagents/index.js";
+export type {
+  RenAgentProviderSubagentsHandle,
+  RenProviderSubagent,
+  RenProviderSubagentEvent,
+  RenProviderSubagentListResult,
+  RenProviderSubagentsSubscription,
+  RenProviderSubagentTimelineOptions,
+  RenProviderSubagentTimelineResult,
+} from "./provider-subagents/index.js";
 export type { RenHostActions } from "./hosts/index.js";
 export type { HostAdd, HostUpdate, HostSummary, HostDirectory } from "@ren/protocol/hosts";
 import type {
@@ -73,11 +85,13 @@ import {
   AgentProviderSwitchError,
   attachAccessAccountsListener,
   DaemonClient,
+  SDK_CLIENT_CAPABILITIES,
   type AccessAccountsSnapshot,
   type AccessSessionEvictTarget,
   type CreateAgentRequestOptions,
-  type DaemonRequestOptions,
 } from "./daemon-client.js";
+import { toRequestOptions, type RenRequestOptions } from "./request-options/index.js";
+export type { RenRequestOptions };
 export {
   AgentProviderSwitchError,
   DaemonRpcError,
@@ -432,13 +446,6 @@ export interface RenAgentRefetchResult {
   project: ProjectPlacementPayload | null;
 }
 
-/** Request controls for one call to the host. */
-export interface RenRequestOptions {
-  requestId?: string;
-  /** How long to wait for the host to answer. */
-  timeoutMs?: number;
-}
-
 export interface RenAgentTimelineRefetchOptions {
   direction?: FetchAgentTimelineDirection;
   cursor?: FetchAgentTimelineCursor;
@@ -739,6 +746,8 @@ export interface RenAgentHandle {
   readonly timeline: RenAgentTimelineHandle;
   readonly backgroundWork: RenAgentBackgroundWorkHandle;
   readonly queue: RenAgentQueueHandle;
+  /** Subagents the provider runs inside this agent's session, not ren child agents. */
+  readonly providerSubagents: RenAgentProviderSubagentsHandle;
   current(): RenAgent | null;
   refresh(requestId?: string): Promise<RenAgentRefetchResult | null>;
   /**
@@ -961,8 +970,7 @@ export interface RenClient extends RenApi {
 export function createRenClient(config: RenClientConfig): RenClient {
   const daemonClient = new DaemonClient({
     ...config,
-    // The SDK's archive returns warnings and takes `force`, so it asks the daemon to check.
-    capabilities: { [CLIENT_CAPS.workspaceArchiveWarnings]: true, ...config.capabilities },
+    capabilities: { ...SDK_CLIENT_CAPABILITIES, ...config.capabilities },
     clientId: config.clientId ?? createGeneratedClientId(),
     clientType: "cli",
   });
@@ -1609,6 +1617,11 @@ function createAgentHandleFactory(
           };
         },
       },
+      providerSubagents: createProviderSubagentsHandle({
+        client: daemonClient,
+        parentAgentId: id,
+        own,
+      }),
       get workspaceId() {
         return current?.workspaceId ?? null;
       },
@@ -1844,10 +1857,6 @@ function createAgentHandleFactory(
 
     return handle;
   };
-}
-
-function toRequestOptions(options: RenRequestOptions | undefined): DaemonRequestOptions {
-  return { requestId: options?.requestId, timeout: options?.timeoutMs };
 }
 
 async function openWorkspace(

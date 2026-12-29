@@ -9459,6 +9459,10 @@ const gatedCalls: Record<string, GatedCall> = {
   "resumeAgent with a tool policy": {
     call: (c) => c.resumeAgent(persistence, { toolPolicy: { preapproved: [], unmatched: "deny" } }),
   },
+  listProviderSubagents: {
+    call: (c) => c.listProviderSubagents("a"),
+    feature: "providerSubagents",
+  },
   listAgentBackgroundWork: { call: (c) => c.listAgentBackgroundWork("a") },
   stopAgentBackgroundWork: { call: (c) => c.stopAgentBackgroundWork("a", backgroundWorkItem) },
   observeAgentBackgroundWork: { call: (c) => c.observeAgentBackgroundWork() },
@@ -9472,7 +9476,10 @@ const gatedCalls: Record<string, GatedCall> = {
     call: (c) => c.promoteAgentQueueItem("a", "m", "steer"),
     feature: "agentMessageQueue",
   },
-  fetchProviderSubagentTimeline: { call: (c) => c.fetchProviderSubagentTimeline("a", "s") },
+  fetchProviderSubagentTimeline: {
+    call: (c) => c.fetchProviderSubagentTimeline("a", "s"),
+    feature: "projectedSubagentTimeline",
+  },
   buildAgentForkContext: {
     call: (c) => c.buildAgentForkContext("a"),
     feature: "agentForkContext",

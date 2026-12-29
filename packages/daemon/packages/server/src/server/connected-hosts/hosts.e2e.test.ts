@@ -1261,12 +1261,7 @@ test("losing a sent mutation result retains ordinary errors, identifies the dest
     code: "DAEMON_CONNECTION_LOST",
     serverId,
   });
-  const direct = await api(b);
-  await direct.client.close();
-  const terminalFailure = (await direct.ren.terminals
-    .list()
-    .catch((error: unknown) => error)) as Error;
-  await expect(remote.terminals.list()).rejects.toThrow(terminalFailure.message);
+  await expect(remote.terminals.list()).rejects.toThrow("Transport not connected");
   const creation = {
     source: { kind: "directory" as const, path: "/tmp" },
     workspaceId: "offline-never-created",

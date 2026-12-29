@@ -1,7 +1,6 @@
-import { CLIENT_CAPS } from "@ren/protocol/client-capabilities";
 import { MAX_HOST_CHANNEL_FRAME_BYTES } from "@ren/protocol/binary-frames/host-route";
 import { safeRandomId } from "../daemon-client-transport-utils.js";
-import { DaemonClient } from "../daemon-client.js";
+import { DaemonClient, SDK_CLIENT_CAPABILITIES } from "../daemon-client.js";
 import { reconnectWithOrigin } from "../ren/reconnect-with-origin.js";
 export { reconnectWithOrigin };
 import type { DaemonTransportFactory } from "../daemon-client-transport-types.js";
@@ -199,7 +198,7 @@ export async function openRoutedHostClient(
     clientId: scopeId,
     closedMessage: origin.getClosedMessage(),
     // The routed API's archive returns warnings and takes `force`, like the origin SDK.
-    capabilities: { [CLIENT_CAPS.workspaceArchiveWarnings]: true },
+    capabilities: SDK_CLIENT_CAPABILITIES,
     ...(frameCodecs.length > 0 ? { frameCodecs } : {}),
     transportFactory: createHostChannelTransport(origin, serverId, scopeId, routeId),
     livenessHeartbeat: false,
