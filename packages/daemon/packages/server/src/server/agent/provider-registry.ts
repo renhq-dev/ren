@@ -174,6 +174,8 @@ export interface BuildProviderRegistryOptions {
   managedProcesses?: ManagedProcessRegistry;
   ompRuntime?: OmpRuntime;
   openCodeBridge?: OpenCodeBridge;
+  /** A provider's name in the registry now in service; a rename does not rebuild its port. */
+  providerLabel?: (id: string) => string | undefined;
   /** Instance hooks of built-in providers, by provider id. */
   builtinInstanceHooks?: Record<string, ProviderInstanceHooks>;
   /** Where instance directories and secrets live. Without it, instances are not configurable. */
@@ -1008,15 +1010,19 @@ function resolveInstance(input: {
   base: RegisteredProviderDefinition | undefined;
   override: ProviderOverride | undefined;
   storage: ProviderInstanceStorage | undefined;
+  /** The provider's name in this registry, used until `providerLabel` knows a newer one. */
+  label: string;
+  providerLabel: BuildProviderRegistryOptions["providerLabel"];
 }): { instance: ProviderInstanceOverride; instancePort: ProviderInstancePort } | undefined {
-  const { id, baseProvider, base, override, storage } = input;
+  const { id, baseProvider, base, override, storage, providerLabel } = input;
   const configured = override?.instanceSettings !== undefined;
   if (!storage || (base && !base.createInstancePort && !configured)) return undefined;
   const instance: ProviderInstanceOverride = {
     ...(override?.instanceSettings ? { instanceSettings: override.instanceSettings } : {}),
     ...(override?.env ? { env: override.env } : {}),
   };
-  const portInput = { id, baseProvider, override: instance, storage };
+  const label = () => providerLabel?.(id) ?? input.label;
+  const portInput = { id, baseProvider, label, override: instance, storage };
   return {
     instance,
     instancePort: base?.createInstancePort
@@ -1030,6 +1036,7 @@ function resolveRegisteredProvider(input: {
   runtimeSettings?: ProviderRuntimeSettings;
   override?: ProviderOverride;
   instanceStorage?: ProviderInstanceStorage;
+  providerLabel?: BuildProviderRegistryOptions["providerLabel"];
 }): ResolvedProvider {
   const { definition, override } = input;
   const resolvedDefinition = applyOverrideToDefinition(
@@ -1058,6 +1065,8 @@ function resolveRegisteredProvider(input: {
       base: definition,
       override,
       storage: input.instanceStorage,
+      label: resolvedDefinition.label,
+      providerLabel: input.providerLabel,
     }),
     createBaseClient: (logger, settings) =>
       definition.createClient(logger, settings, instanceIdentity),
@@ -1098,6 +1107,7 @@ function addDerivedProviders(
   resolvedProviders: Map<string, ResolvedProvider>,
   providerOverrides: Record<string, ProviderOverride>,
   instanceStorage: ProviderInstanceStorage | undefined,
+  providerLabel: BuildProviderRegistryOptions["providerLabel"],
 ): void {
   for (const [providerId, override] of Object.entries(providerOverrides)) {
     if (resolvedProviders.has(providerId) || BUILTIN_PROVIDER_IDS.includes(providerId)) {
@@ -1179,6 +1189,8 @@ function addDerivedProviders(
           base: undefined,
           override,
           storage: instanceStorage,
+          label: override.label,
+          providerLabel,
         }),
         createBaseClient: () => createConfigurationErrorClient(providerId, errorMessage),
         contract: NO_LAUNCH_WRAP_CONTRACT,
@@ -1220,6 +1232,8 @@ function addDerivedProviders(
         base: baseRegistered,
         override,
         storage: instanceStorage,
+        label: override.label,
+        providerLabel,
       }),
       createBaseClient: (logger, settings) =>
         baseRegistered.createClient(logger, settings, instanceIdentity),
@@ -1297,6 +1311,7 @@ export function buildProviderRegistry(
         override: providerOverrides[provider],
         runtimeSettings: runtimeSettings?.[provider],
         instanceStorage: options?.instanceStorage,
+        providerLabel: options?.providerLabel,
       }),
     );
   }
@@ -1306,6 +1321,7 @@ export function buildProviderRegistry(
     resolvedProviders,
     providerOverrides,
     options?.instanceStorage,
+    options?.providerLabel,
   );
 
   return Object.fromEntries(
