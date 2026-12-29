@@ -868,3 +868,4 @@ f8b8a7f9e0a716b817b3c3cda02f710fd6901e8e	adapt	refactor(server): declare shared 
 6c95d2ae54826f396b5c420f99104baeb829a327	adapt	docs(plugins,access): document default daemon.manage gate on plugin RPCs and subscriptions (#15241)	Document daemon.manage and caller permissions in the server-only ren-plugin skill.
 945d3999ee667d7fd9c144ecec31713e939d55c7	adapt	refactor(server): give workspace updates their own module (#15245)	Extract subscription pacing and snapshots without directory sync, close-items holds, or removed checkout, terminal and project operations.
 972972739dfbadc6d5dde12e09f20ef20b0301bd	skip	fix(#15132): refresh branch resolution before switching (#15133)	The branch switching action is removed.
+937d34e5d536a24724acd58112ef15eee6471724	take	fix(cli): stop paseo logs --since from downloading the whole chat (#15250)	Stop paging once the --since cutoff is reached.
