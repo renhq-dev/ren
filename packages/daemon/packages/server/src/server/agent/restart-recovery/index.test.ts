@@ -2,7 +2,8 @@ import { expect, test } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AgentStorage, parseStoredAgentRecord } from "../agent-storage.js";
+import { parseStoredAgentRecord } from "../agent-storage.js";
+import { TestAgentStorage as AgentStorage } from "../../test-utils/agent-storage.js";
 import { createTestLogger } from "../../../test-utils/test-logger.js";
 import { prepareStartup } from "./index.js";
 
@@ -15,6 +16,7 @@ test("startup recovery rewrites only records whose recovery state changes", asyn
       { id: "initializing", lastStatus: "initializing" },
       { id: "idle", lastStatus: "idle" },
       { id: "closed", lastStatus: "closed" },
+      { id: "interrupted", lastStatus: "running", archivedAt: "today" },
       { id: "archived", lastStatus: "closed", archivedAt: "today" },
     ]) {
       await storage.upsert(
@@ -32,7 +34,7 @@ test("startup recovery rewrites only records whose recovery state changes", asyn
       if (change.next) written.push(change.next.id);
     });
     await prepareStartup(storage);
-    expect(written.sort()).toEqual(["initializing", "running"]);
+    expect(written.sort()).toEqual(["initializing", "interrupted", "running"]);
     expect((await storage.get("running"))?.lastStatus).toBe("closed");
     expect((await storage.get("initializing"))?.lastStatus).toBe("closed");
   } finally {

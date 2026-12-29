@@ -2,8 +2,6 @@ import { createRenApi } from "@ren/client";
 import type { AgentClient } from "./agent/agent-sdk-types.js";
 import { importSessionFromPersistence } from "./agent/provider-session-import.js";
 import type { AgentManager } from "./agent/agent-manager.js";
-import { AgentStorage } from "./agent/agent-storage.js";
-import { createTestLogger } from "../test-utils/test-logger.js";
 import { DatabaseSync } from "node:sqlite";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -19,6 +17,7 @@ import {
 import { DaemonClient } from "./test-utils/daemon-client.js";
 import { createTestAgentClient, createTestAgentClients } from "./test-utils/fake-agent-client.js";
 import { createTestRenDaemon } from "./test-utils/ren-daemon.js";
+import { withHomeAgentStorage } from "./test-utils/agent-storage.js";
 import { withTimeout } from "../utils/promise-timeout.js";
 import {
   SessionInboundMessageSchema,
@@ -1108,11 +1107,8 @@ test("a delete that cannot remove the agent's history fails and leaves the agent
     expect(afterFailure.entries.map((entry) => entry.agent.id)).toEqual([agent.id]);
 
     await admin.updateAgent(agent.id, { name: "After the failed delete" });
-    // A fresh reader of the agent directory sees only what reached disk.
-    const stored = await new AgentStorage(
-      path.join(daemon.renHome, "agents"),
-      createTestLogger(),
-    ).get(agent.id);
+    // A fresh reader of the database sees only what reached disk.
+    const stored = await withHomeAgentStorage(daemon.renHome, (storage) => storage.get(agent.id));
     expect(stored?.title).toBe("After the failed delete");
 
     database.exec("DROP TRIGGER refuse_history_delete");

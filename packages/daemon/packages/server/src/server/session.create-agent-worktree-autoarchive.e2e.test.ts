@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -15,6 +15,7 @@ import {
 import type { CreateAgentOptions } from "./test-utils/index.js";
 import type { CreateAgentWorktreeTarget } from "./messages.js";
 import { createRealpathAwarePathMatcher } from "../utils/path.js";
+import { withHomeAgentStorage } from "./test-utils/agent-storage.js";
 import { CLIENT_CAPS } from "@ren/protocol/client-capabilities";
 import { listLinkedWorktrees } from "./test-utils/list-worktrees.js";
 
@@ -402,13 +403,10 @@ test("agent.create.request fails cleanly when worktree creation cannot resolve t
   expectWorktreeListEmpty(repoDir);
 });
 
-/** Every agent id with a record under `$REN_DAEMON_HOME/agents`, whatever its cwd bucket. */
-function storedAgentIds(): string[] {
-  const root = path.join(ctx.daemon.renHome, "agents");
-  if (!existsSync(root)) return [];
-  return readdirSync(root, { recursive: true, encoding: "utf8" })
-    .filter((entry) => entry.endsWith(".json"))
-    .map((entry) => path.basename(entry, ".json"));
+/** Every stored agent id, whatever its cwd. */
+async function storedAgentIds(): Promise<string[]> {
+  const records = await withHomeAgentStorage(ctx.daemon.renHome, (storage) => storage.listAll());
+  return records.map((record) => record.id);
 }
 
 test("background workspaces keep durable agents addressable through restart and archive", async () => {
@@ -425,7 +423,7 @@ test("background workspaces keep durable agents addressable through restart and 
       (entry) => entry.id,
     ),
   ).toContain(hidden.workspaceId);
-  expect(storedAgentIds()).toContain(hidden.id);
+  expect(await storedAgentIds()).toContain(hidden.id);
   expect((await ctx.client.fetchWorkspaces()).entries).not.toContainEqual(
     expect.objectContaining({ id: hidden.workspaceId }),
   );

@@ -7,7 +7,10 @@ import { createTestLogger } from "../../test-utils/test-logger.js";
 import { AgentManager } from "./agent-manager.js";
 import { AgentNotFoundError, ensureAgentLoaded, loadAgentHistory } from "./agent-loading.js";
 import { startAgentRun } from "./agent-prompt.js";
-import { AgentStorage } from "./agent-storage.js";
+import {
+  TestAgentStorage as AgentStorage,
+  withHomeAgentStorage,
+} from "../test-utils/agent-storage.js";
 import { AgentTimeline } from "./timeline/index.js";
 import type {
   AgentClient,
@@ -483,8 +486,8 @@ test.each([
           updatedAt: now,
         })]),
       );
-      const storage = new AgentStorage(path.join(root, ".ren-daemon", "agents"), logger);
-      await storage.upsert({
+      await withHomeAgentStorage(path.join(root, ".ren-daemon"), (storage) =>
+        storage.upsert({
         id: agentId,
         provider: "codex",
         cwd: root,
@@ -495,8 +498,7 @@ test.each([
         lastStatus: "closed",
         archivedAt: null,
         persistence,
-      });
-      await storage.flush();
+      }));
       const ctx = await createDaemonTestContext({
         renHomeRoot: root,
         agentClients: createTestAgentClients({

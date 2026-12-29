@@ -21,7 +21,8 @@ import {
   createPersistedProjectRecord,
   createPersistedWorkspaceRecord,
 } from "./workspace-registry.js";
-import { AgentStorage, type StoredAgentRecord } from "./agent/agent-storage.js";
+import { parseStoredAgentRecord, type StoredAgentRecord } from "./agent/agent-storage.js";
+import { withHomeAgentStorage } from "./test-utils/agent-storage.js";
 import { ensureAgentLoaded, loadAgentHistory } from "./agent/agent-loading.js";
 import { AgentManagerShuttingDownError } from "./agent/agent-manager.js";
 import { ownerRequest } from "./test-utils/owner-request.js";
@@ -824,8 +825,7 @@ function probeWebSocketConnection(
 test("disabled recovery closes stale active records without resuming sessions", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "ren-stale-status-"));
   const logger = pino({ level: "silent" });
-  const storagePath = path.join(root, ".ren-daemon", "agents");
-  const storage = new AgentStorage(storagePath, logger);
+  const renHome = path.join(root, ".ren-daemon");
   const timestamp = "2025-01-01T00:00:00.000Z";
   const registryDir = path.join(root, ".ren-daemon", "projects");
   await new FileBackedProjectRegistry(path.join(registryDir, "projects.json"), logger).upsert(
@@ -873,7 +873,9 @@ test("disabled recovery closes stale active records without resuming sessions", 
       archivedAt: index === 1 ? "2025-01-03T00:00:00.000Z" : null,
     }),
   );
-  for (const record of records) await storage.upsert(record);
+  await withHomeAgentStorage(renHome, async (storage) => {
+    for (const record of records) await storage.upsert(record);
+  });
   let sessionsCreated = 0;
   let sessionsResumed = 0;
   const handle = await createTestRenDaemon({
@@ -899,7 +901,7 @@ test("disabled recovery closes stale active records without resuming sessions", 
     ).toEqual(expected.sort((a, b) => a.id.localeCompare(b.id)));
     // A fresh reader proves the repaired states were written, rather than projected only in memory.
     expect(
-      (await new AgentStorage(storagePath, logger).listAll()).sort((a, b) =>
+      (await withHomeAgentStorage(renHome, (storage) => storage.listAll())).sort((a, b) =>
         a.id.localeCompare(b.id),
       ),
     ).toEqual(expected);
@@ -1147,33 +1149,33 @@ export default function contribute(server: { registerProvider(p: ProviderRegistr
 
   const renHomeRoot = path.join(root, "home");
   const renHome = path.join(renHomeRoot, ".ren-daemon");
-  const logger = pino({ level: "silent" });
-  const storage = new AgentStorage(path.join(renHome, "agents"), logger);
   const agentId = randomUUID();
   const persistence = { version: 1, data: { sessionId: "persisted-acp-session" } };
-  await storage.upsert({
-    id: agentId,
-    workspaceId: "workspace-1",
-    provider: providerId,
-    cwd: workspace,
-    createdAt: "2025-01-01T00:00:00.000Z",
-    updatedAt: "2025-01-02T00:00:00.000Z",
-    lastActivityAt: "2025-01-02T00:00:00.000Z",
-    lastStatus: "closed",
-    title: "Streaming replay agent",
-    labels: {},
-    metadata: {},
-    persistence: {
+  await withHomeAgentStorage(renHome, (storage) =>
+    storage.upsert({
+      id: agentId,
+      workspaceId: "workspace-1",
       provider: providerId,
-      sessionId: `plugin:${JSON.stringify(persistence)}`,
-      metadata: { pluginProviderPersistence: persistence },
-    },
-    config: {},
-    requiresAttention: false,
-    attentionReason: null,
-    attentionTimestamp: null,
-    archivedAt: null,
-  });
+      cwd: workspace,
+      createdAt: "2025-01-01T00:00:00.000Z",
+      updatedAt: "2025-01-02T00:00:00.000Z",
+      lastActivityAt: "2025-01-02T00:00:00.000Z",
+      lastStatus: "closed",
+      title: "Streaming replay agent",
+      labels: {},
+      metadata: {},
+      persistence: {
+        provider: providerId,
+        sessionId: `plugin:${JSON.stringify(persistence)}`,
+        metadata: { pluginProviderPersistence: persistence },
+      },
+      config: {},
+      requiresAttention: false,
+      attentionReason: null,
+      attentionTimestamp: null,
+      archivedAt: null,
+    }),
+  );
 
   const handle = await createTestRenDaemon({
     renHomeRoot,

@@ -120,7 +120,7 @@ import {
 import { openDaemonDatabase, type DaemonDatabase } from "./database/index.js";
 import { creationStoreSchema } from "./creation/index.js";
 import { messageReceiptsSchema } from "./message-receipts/index.js";
-import { AgentStorage } from "./agent/agent-storage.js";
+import { AgentStorage, agentStorageSchema } from "./agent/agent-storage.js";
 import { AccessService, accessSchema } from "./access/index.js";
 import { pruneExpiredHandoffBundles } from "./ren/context-handoff/index.js";
 import { createAgentMcpServer } from "./agent/mcp-server.js";
@@ -480,6 +480,7 @@ export async function createRenDaemon(
         workspaceRegistrySchema,
         creationStoreSchema,
         messageReceiptsSchema,
+        agentStorageSchema,
       ],
       logger: rootLogger.child({ module: "database" }),
     });
@@ -844,7 +845,7 @@ async function assembleRenDaemon({
   });
   daemonConfigStore.attachListeners(listeners);
 
-  const agentStorage = new AgentStorage(config.agentStoragePath, logger);
+  const agentStorage = new AgentStorage(config.agentStoragePath, logger, { database });
   const projectRegistry = new FileBackedProjectRegistry(
     path.join(config.renHome, "projects", "projects.json"),
     logger,
@@ -1390,10 +1391,10 @@ async function assembleRenDaemon({
   logger.info({ elapsed: elapsed() }, "Schedule service recovered");
   logger.info({ elapsed: elapsed() }, "Loading persisted agent registry");
   // Startup loads persisted agent history once before restoring the registry.
-  const persistedRecords = await agentStorage.listAll();
+  const persistedRecordCount = await agentStorage.countAll();
   logger.info(
     { elapsed: elapsed() },
-    `Agent registry loaded (${persistedRecords.length} record${persistedRecords.length === 1 ? "" : "s"}); agents will initialize on demand`,
+    `Agent registry loaded (${persistedRecordCount} record${persistedRecordCount === 1 ? "" : "s"}); agents will initialize on demand`,
   );
   logger.info({ elapsed: elapsed() }, "Preparing MCP runtime");
 

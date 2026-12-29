@@ -1,4 +1,4 @@
-import type { StoredAgentRecord } from "./agent-storage.js";
+import { isMidTurn, type StoredAgentRecord } from "./agent-storage.js";
 
 export type ArchivedStoredAgentRecord = StoredAgentRecord & { archivedAt: string };
 
@@ -39,5 +39,5 @@ function latestTimestamp(current: string, archiveTime: string): string {
 function normalizeArchivedStatus(
   status: StoredAgentRecord["lastStatus"],
 ): StoredAgentRecord["lastStatus"] {
-  return status === "running" || status === "initializing" ? "idle" : status;
+  return isMidTurn(status) ? "idle" : status;
 }
