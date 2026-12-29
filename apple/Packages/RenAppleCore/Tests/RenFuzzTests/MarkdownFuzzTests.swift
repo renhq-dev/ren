@@ -25,7 +25,7 @@ private struct Xorshift64 {
             "[V](file:///tmp/%.html \"visual\")", "[V](file:///tmp/a.html \"visual\"", "![a](a.png) trailing",
             "![x](file:///tmp/x.mp4)", "[x](jAvAsCrIpT:alert(1))", "[x](data:text/html,x)", "[x](vbscript:x)",
             "[x](java&#x73;cript:x)", "[x](java\tscript:x)", "[@x](thread://host:demo)", "[a](https://example.test)",
-            "## 中文 👩🏿‍💻", "> العربية עִבְרִית e\u{301}", "---", "\n", "[]()\\**", noise,
+            "## 中文 👩🏿‍💻", "> العربية עִבְרִית e\u{301}", "---", "- ", "* ", "1. ", "\n", "[]()\\**", noise,
         ]
         let count = 2 + next() % 4
         var chunks = [noise]
@@ -57,9 +57,9 @@ private func safeAndDeterministic(_ block: MarkdownBlock) -> Bool {
         let text = random.document()
         var parser = MarkdownBlockSplitter()
         var previous: [MarkdownBlock] = []
-        for end in text.indices + [text.endIndex] {
+        var prefix = ""
+        for end in text.unicodeScalars.indices + [text.endIndex] {
             let blocks = parser.blocks
-            let prefix = String(text[..<end])
             guard blocks.starts(with: previous.dropLast()), blocks.starts(with: parser.settled),
                   blocks == MarkdownBlockSplitter.split(prefix, streaming: true),
                   blocks.dropFirst(max(0, previous.count - 1)).allSatisfy({ safeAndDeterministic($0) }) else {
@@ -67,7 +67,11 @@ private func safeAndDeterministic(_ block: MarkdownBlock) -> Bool {
                 return
             }
             previous = blocks
-            if end != text.endIndex { parser.append(String(text[end])) }
+            if end != text.endIndex {
+                let scalar = text.unicodeScalars[end]
+                prefix.unicodeScalars.append(scalar)
+                parser.append(String(scalar))
+            }
         }
         let final = parser.finished()
         guard final.starts(with: previous.dropLast()), final == MarkdownBlockSplitter.split(text),

@@ -80,3 +80,21 @@ private func links(_ text: NSAttributedString) -> [(String, String)] {
     #expect(font.fontDescriptor.object(forKey: .featureSettings) != nil)
     #expect(("11" as NSString).size(withAttributes: [.font: font]).width == ("88" as NSString).size(withAttributes: [.font: font]).width)
 }
+
+@MainActor @Test func nestedTablePositions() throws {
+    let blocks = MarkdownBlockSplitter.split("1. Compare\n\n   A | B\n   --|--\n   1 | 2")
+    let table = MarkdownFormatter.format(try #require(blocks.last))
+    let style = try #require(table.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+    #expect(style.headIndent > 0)
+    #expect(style.tabStops.count == 2)
+    #expect(style.tabStops.allSatisfy { $0.location > style.headIndent })
+}
+
+@MainActor @Test func remoteThreadLabels() throws {
+    for id in ["one", "host:one"] {
+        let target = "(thread://\(id))"
+        let result = try format("See [hello `code`]\(target) [``name``]\(target) ![alt]\(target) `[raw]\(target)`")
+        #expect(links(result).map(\.0) == ["@hello code", "@name"])
+        #expect(links(result).map(\.1) == ["thread://\(id)", "thread://\(id)"])
+    }
+}

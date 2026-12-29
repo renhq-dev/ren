@@ -124,3 +124,18 @@ func stepCode(_ source: String, _ code: String) throws {
     #expect(parser.finished() == MarkdownBlockSplitter.split(text))
     #expect(parser.settled.count == 8)
 }
+
+@Test func splitCarriageReturn() {
+    for marker in ["- ", "* ", "1. "] {
+        var parser = MarkdownBlockSplitter()
+        parser.append("Intro\r\n" + marker + "\r")
+        let before = parser.blocks
+        parser.append("\n")
+        #expect(parser.blocks.starts(with: before.dropLast()))
+    }
+    var parser = MarkdownBlockSplitter()
+    parser.append("```swift\r\nlet x = 1\r\n```\r")
+    #expect(parser.blocks.last?.text == "let x = 1")
+    parser.append("\n")
+    #expect(parser.settled.last?.text == "let x = 1")
+}

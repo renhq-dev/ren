@@ -24,6 +24,10 @@ public struct MarkdownBlockSplitter: Sendable {
         return streaming ? parser.blocks : parser.finished()
     }
 
+    private var pendingLine: String {
+        pending.last == "\r" ? String(pending.dropLast()) : pending
+    }
+
     public mutating func append(_ chunk: String) {
         guard chunk.utf8.contains(10) else {
             pending += chunk
@@ -31,8 +35,7 @@ public struct MarkdownBlockSplitter: Sendable {
         }
         for part in chunk.utf8.split(separator: 10, omittingEmptySubsequences: false) {
             if part.startIndex != chunk.startIndex {
-                if pending.last == "\r" { pending.removeLast() }
-                consume(MarkdownLine(pending))
+                consume(MarkdownLine(pendingLine))
                 pending = ""
             }
             pending += String(decoding: part, as: UTF8.self)
@@ -41,8 +44,9 @@ public struct MarkdownBlockSplitter: Sendable {
 
     public var blocks: [MarkdownBlock] {
         var preview = self
-        if !pending.isEmpty {
-            let line = MarkdownLine(pending)
+        let tail = pendingLine
+        if !tail.isEmpty {
+            let line = MarkdownLine(tail)
             preview.consume(line, partial: true)
             if open != nil && preview.settled.count > settled.count && !line.startsNewBlock {
                 preview = self
@@ -54,7 +58,8 @@ public struct MarkdownBlockSplitter: Sendable {
 
     public func finished() -> [MarkdownBlock] {
         var result = self
-        if !pending.isEmpty { result.consume(MarkdownLine(pending)) }
+        let tail = pendingLine
+        if !tail.isEmpty { result.consume(MarkdownLine(tail)) }
         while case .code(let fence) = result.open, result.recoverOutside(fence) {}
         result.flush()
         return result.settled

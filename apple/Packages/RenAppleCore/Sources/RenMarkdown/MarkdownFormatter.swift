@@ -153,8 +153,12 @@ public enum MarkdownFormatter {
             }
         }
         guard let position = run.markdownSourcePosition, let range = Range(position, in: text),
-              text[..<range.lowerBound].last == "[",
-              let match = text[range.upperBound...].prefixMatch(of: #/(?i)\]\((thread:\/\/[\w-]+(?:\.[\w-]+)*:[\w-]+\/?)\)/#)
+              run.inlinePresentationIntent?.contains(.code) != true else { return nil }
+        var before = text[..<range.lowerBound]
+        while before.last == "`" { before.removeLast() }
+        let after = text[range.upperBound...].drop(while: { $0 == "`" })
+        guard before.last == "[", !before.hasSuffix("!["),
+              let match = after.prefixMatch(of: #/(?i)\]\((thread:\/\/[\w-]+(?:\.[\w-]+)*:[\w-]+\/?)\)/#)
         else { return nil }
         return String(match.1)
     }
@@ -174,7 +178,7 @@ public enum MarkdownFormatter {
                 output.append(cell)
             }
         }
-        var x: CGFloat = 4
+        var x = paragraph.headIndent + 4
         paragraph.tabStops = zip(alignments, widths).map { alignment, width in
             defer { x += width + 16 }
             switch alignment {
