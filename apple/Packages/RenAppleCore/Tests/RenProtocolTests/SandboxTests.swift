@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import RenProtocol
+@testable import RenProtocol
 
 private func withinDeadline(_ work: @escaping @Sendable () async throws -> Void) async throws {
     try await withThrowingTaskGroup(of: Void.self) { group in
@@ -103,8 +103,10 @@ private func exerciseSandbox(_ client: DaemonClient, allowPTY: Bool) async throw
         let id = try await client.subscribePlugin(plugin)
         try await client.release(id)
     }
-    let states = await client.events()
     await client.handleSystemWake()
+    #expect(await client.state == .connected(info, epoch: 1))
+    let states = await client.events()
+    await client.dropTransport()
     try await withinDeadline {
         for await event in states {
             if case .connection(.connected(let restored, 2)) = event {

@@ -15,9 +15,6 @@ import Testing
     #expect(resolve(["ren", "--ws-url"], "env", "saved") == "env")
     #expect(resolve([], "  ", "saved") == "saved")
     #expect(resolve([], nil, nil) == "embedded")
-    let saved = LaunchConnection(arguments: [], environment: [:], saved: "localhost:5181", bundled: nil,
-                                 savedReadOnly: true)
-    #expect(saved.readOnly)
 }
 
 @MainActor

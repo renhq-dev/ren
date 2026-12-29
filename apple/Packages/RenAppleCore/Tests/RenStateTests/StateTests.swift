@@ -66,6 +66,23 @@ private func stream(_ seq: Int, anchor: Int = 1, type: String = "assistant_messa
 }
 
 @MainActor
+@Test func preferencesIgnoreLegacyReadOnlyKey() {
+    let suite = "dev.renhq.tests.\(UUID().uuidString)"
+    guard let defaults = UserDefaults(suiteName: suite) else {
+        Issue.record("unable to create suite")
+        return
+    }
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set("https://example.invalid:5173", forKey: "serverURL")
+    defaults.set(true, forKey: "serverReadOnly")
+    let store = UserDefaultsPreferencesStore(defaults: defaults)
+    #expect(store.savedConnection == StagedConnectionDraft(serverURL: "https://example.invalid:5173", readOnly: false))
+    store.savedConnection = StagedConnectionDraft(serverURL: "https://other.invalid:5173")
+    #expect(defaults.object(forKey: "serverReadOnly") == nil)
+    #expect(store.savedConnection == StagedConnectionDraft(serverURL: "https://other.invalid:5173", readOnly: false))
+}
+
+@MainActor
 @Test func sidebarProjection() throws {
     let app = try fixture()
     let store = app.sidebar

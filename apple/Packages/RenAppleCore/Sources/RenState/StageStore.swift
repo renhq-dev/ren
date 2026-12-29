@@ -63,4 +63,8 @@ public final class StageStore {
     public func dismissNotice() {
         if !notices.isEmpty { notices.removeFirst() }
     }
+
+    public func dismissNotice(_ message: String) {
+        notices.removeAll { $0 == message }
+    }
 }

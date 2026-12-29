@@ -1,13 +1,16 @@
 import Foundation
-import RenProtocol
+@testable import RenProtocol
 import RenState
 import Testing
 
 @MainActor
-private func waitFor(_ condition: () -> Bool) async throws {
+private func waitFor(fileID: String = #fileID, line: Int = #line, _ condition: () -> Bool) async throws {
     let deadline = ContinuousClock.now + .seconds(8)
     while !condition() {
-        if ContinuousClock.now >= deadline { throw DaemonClientError.timedOut }
+        if ContinuousClock.now >= deadline {
+            Issue.record("Timed out at \(fileID):\(line)")
+            throw DaemonClientError.timedOut
+        }
         try await Task.sleep(for: .milliseconds(20))
     }
 }
@@ -64,6 +67,10 @@ func stateSandbox() async throws {
             try await app.sidebar.archive(agent.id)
             try await client.deleteAgent(agent.id)
             await app.connection.handleSystemWake()
+            #expect(await app.connection.client.state == .connected(info, epoch: 1))
+            #expect(app.connection.isConnected && app.connection.epoch == 1)
+            #expect(app.terminal.subscription?.subscriptionId == original.subscriptionId)
+            await app.connection.client.dropTransport()
             try await waitFor {
                 app.connection.epoch == 2 && app.stage.selected == nil &&
                 app.terminal.claimedResizeTerminalId == terminal.id

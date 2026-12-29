@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 protocol DaemonSocket: AnyObject, Sendable {
     func send(_ message: URLSessionWebSocketTask.Message) async throws
@@ -11,6 +12,13 @@ extension URLSessionWebSocketTask: DaemonSocket {
 }
 
 public actor DaemonClient {
+    private static let socketSession: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.timeoutIntervalForRequest = 30
+        configuration.waitsForConnectivity = false
+        return URLSession(configuration: configuration)
+    }()
+
     public nonisolated let readOnly: Bool
     public private(set) var state: ConnectionState = .disconnected {
         didSet { publish(.connection(state)) }
@@ -19,9 +27,20 @@ public actor DaemonClient {
 
     private let makeSocket: @Sendable () -> any DaemonSocket
     private let hello: String
+    private let monitorNetwork: Bool
+    private let heartbeatInterval: Duration
+    private let pingTimeout: Duration
+    private let foregroundTimeout: Duration
     private var socket: (any DaemonSocket)?
     private var reader: Task<Void, Never>?
     private var reconnect: Task<Void, Never>?
+    private var heartbeat: Task<Void, Never>?
+    private var probe: Task<Void, Never>?
+    private var missedHeartbeats = 0
+    private var pingWaiters: [UUID: CheckedContinuation<Void, Error>] = [:]
+    private var pathMonitor: NWPathMonitor?
+    private var pathMonitorEpoch = 0
+    private var sawInitialPath = false
     private var handshake: CheckedContinuation<ServerInfo, Error>?
     private var eventRequest: (id: String, info: ServerInfo)?
     private var handshakeDeadline: Task<Void, Never>?
@@ -38,11 +57,11 @@ public actor DaemonClient {
     }
 
     public init(urlString: String, password: String? = nil, appVersion: String,
-                clientId: String = UUID().uuidString, readOnly: Bool? = nil) throws {
+                clientId: String = UUID().uuidString, readOnly: Bool = false) throws {
         let url = try RenURLHelper.webSocketURL(from: urlString)
         try self.init(password: password, appVersion: appVersion, clientId: clientId,
-                      readOnly: readOnly ?? RenURLHelper.shouldDefaultToReadOnly(urlString: urlString)) {
-            let task = URLSession.shared.webSocketTask(with: URLRequest(url: url))
+                      readOnly: readOnly, monitorNetwork: true) {
+            let task = Self.socketSession.webSocketTask(with: URLRequest(url: url))
             task.maximumMessageSize = 100 * 1024 * 1024
             task.resume()
             return task
@@ -50,8 +69,16 @@ public actor DaemonClient {
     }
 
     init(password: String? = nil, appVersion: String, clientId: String = UUID().uuidString,
-         readOnly: Bool, makeSocket: @escaping @Sendable () -> any DaemonSocket) throws {
+         readOnly: Bool, monitorNetwork: Bool = false,
+         heartbeatInterval: Duration = .seconds(10),
+         pingTimeout: Duration = .seconds(5),
+         foregroundTimeout: Duration = .milliseconds(2500),
+         makeSocket: @escaping @Sendable () -> any DaemonSocket) throws {
         self.readOnly = readOnly
+        self.monitorNetwork = monitorNetwork
+        self.heartbeatInterval = heartbeatInterval
+        self.pingTimeout = pingTimeout
+        self.foregroundTimeout = foregroundTimeout
         self.makeSocket = makeSocket
         #if os(iOS)
         let platform = "ios"
@@ -79,9 +106,12 @@ public actor DaemonClient {
     }
 
     deinit {
+        pathMonitor?.cancel()
         socket?.close()
         reader?.cancel()
         reconnect?.cancel()
+        heartbeat?.cancel()
+        probe?.cancel()
         handshakeDeadline?.cancel()
         for observer in observers.values { observer.finish() }
     }
@@ -106,24 +136,168 @@ public actor DaemonClient {
         if case .connected(let info, _) = state { return info }
         try Task.checkCancellation()
         if state != .disconnected { disconnect() }
+        startPathMonitor()
         state = .connecting
         return try await open()
     }
 
     public func disconnect() {
+        stopPathMonitor()
         reconnect?.cancel()
         reconnect = nil
         tearDown(DaemonClientError.disconnected)
         state = .disconnected
     }
 
-    public func handleSystemWake() {
+    public func handleSystemWake() async {
         switch state {
-        case .disconnected, .failed: return
-        default:
-            tearDown(DaemonClientError.disconnected)
+        case .disconnected, .failed, .connecting: return
+        case .reconnecting:
+            guard socket == nil else { return }
             scheduleReconnect(attempt: 1, immediate: true)
+        case .connected:
+            await verifyForeground()?.value
         }
+    }
+
+    func dropTransport() {
+        socket?.close()
+    }
+
+    private func startPathMonitor() {
+        guard monitorNetwork, pathMonitor == nil else { return }
+        pathMonitorEpoch += 1
+        let epoch = pathMonitorEpoch
+        sawInitialPath = false
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let satisfied = path.status == .satisfied
+            Task { await self?.handlePathUpdate(epoch: epoch, satisfied: satisfied) }
+        }
+        monitor.start(queue: DispatchQueue(label: "dev.renhq.apple.network"))
+        pathMonitor = monitor
+    }
+
+    private func stopPathMonitor() {
+        pathMonitorEpoch += 1
+        pathMonitor?.cancel()
+        pathMonitor = nil
+        sawInitialPath = false
+    }
+
+    private func handlePathUpdate(epoch: Int, satisfied: Bool) async {
+        guard epoch == pathMonitorEpoch, pathMonitor != nil else { return }
+        if !sawInitialPath {
+            sawInitialPath = true
+            return
+        }
+        guard satisfied else { return }
+        await handleSystemWake()
+    }
+
+    private enum PingOutcome { case alive, timedOut, failed }
+
+    private func verifyForeground() -> Task<Void, Never>? {
+        if let probe { return probe }
+        guard case .connected = state, let connection = socket else { return nil }
+        let task = Task { [weak self] in
+            guard let self else { return }
+            let outcome = await self.ping(connection, timeout: foregroundTimeout)
+            await self.finishProbe(for: connection, outcome: outcome)
+        }
+        probe = task
+        return task
+    }
+
+    private func finishProbe(for connection: any DaemonSocket, outcome: PingOutcome) {
+        guard socket === connection, case .connected = state else { return }
+        probe = nil
+        guard outcome != .alive else { return }
+        tearDown(outcome == .timedOut ? DaemonClientError.timedOut : DaemonClientError.disconnected)
+        scheduleReconnect(attempt: 1, immediate: true)
+    }
+
+    private func startHeartbeat(for connection: any DaemonSocket) {
+        heartbeat?.cancel()
+        missedHeartbeats = 0
+        heartbeat = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                do { try await Task.sleep(for: self.heartbeatInterval) } catch { return }
+                guard await self.isConnectedSocket(connection) else { return }
+                switch await self.ping(connection, timeout: self.pingTimeout) {
+                case .alive:
+                    break
+                case .failed:
+                    guard !Task.isCancelled else { return }
+                    await self.lost(connection, error: DaemonClientError.disconnected)
+                    return
+                case .timedOut:
+                    guard !Task.isCancelled else { return }
+                    if await self.recordHeartbeatTimeout(for: connection) { return }
+                }
+            }
+        }
+    }
+
+    private func recordHeartbeatTimeout(for connection: any DaemonSocket) -> Bool {
+        guard isConnectedSocket(connection) else { return true }
+        missedHeartbeats += 1
+        guard missedHeartbeats >= 2 else { return false }
+        lost(connection, error: DaemonClientError.timedOut)
+        return true
+    }
+
+    private func isConnectedSocket(_ connection: any DaemonSocket) -> Bool {
+        guard socket === connection, case .connected = state else { return false }
+        return true
+    }
+
+    private func ping(_ connection: any DaemonSocket, timeout: Duration) async -> PingOutcome {
+        guard isConnectedSocket(connection) else { return .failed }
+        let id = UUID()
+        let timeoutTask = Task { [weak self] in
+            do { try await Task.sleep(for: timeout) } catch { return }
+            await self?.resolvePing(id, .failure(DaemonClientError.timedOut))
+        }
+        defer { timeoutTask.cancel() }
+        do {
+            try await withTaskCancellationHandler {
+                try Task.checkCancellation()
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    guard !Task.isCancelled, isConnectedSocket(connection) else {
+                        continuation.resume(throwing: CancellationError())
+                        return
+                    }
+                    pingWaiters[id] = continuation
+                    Task { [weak self] in
+                        do {
+                            try await connection.send(.string(#"{"type":"ping"}"#))
+                        } catch {
+                            await self?.resolvePing(id, .failure(error))
+                        }
+                    }
+                }
+            } onCancel: {
+                Task { await self.resolvePing(id, .failure(CancellationError())) }
+            }
+            return .alive
+        } catch DaemonClientError.timedOut {
+            return .timedOut
+        } catch {
+            return .failed
+        }
+    }
+
+    private func resolvePing(_ id: UUID, _ result: Result<Void, Error>) {
+        pingWaiters.removeValue(forKey: id)?.resume(with: result)
+    }
+
+    private func resolvePong() {
+        missedHeartbeats = 0
+        let waiters = pingWaiters
+        pingWaiters.removeAll()
+        for waiter in waiters.values { waiter.resume(returning: ()) }
     }
 
     private func open() async throws -> ServerInfo {
@@ -156,11 +330,20 @@ public actor DaemonClient {
 
     private func cancelOpen(_ connection: any DaemonSocket) {
         guard socket === connection, handshake != nil else { return }
+        let shouldDisconnect = state == .connecting
         tearDown(CancellationError())
-        state = .disconnected
+        if shouldDisconnect { state = .disconnected }
     }
 
     private func tearDown(_ error: Error) {
+        heartbeat?.cancel()
+        heartbeat = nil
+        probe?.cancel()
+        probe = nil
+        missedHeartbeats = 0
+        let waiters = pingWaiters
+        pingWaiters.removeAll()
+        for waiter in waiters.values { waiter.resume(throwing: error) }
         reader?.cancel()
         reader = nil
         socket?.close()
@@ -276,6 +459,10 @@ public actor DaemonClient {
         case .string(let text):
             guard let envelope = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
             else { throw DaemonClientError.invalidMessage }
+            if envelope["type"] as? String == "pong" {
+                resolvePong()
+                return
+            }
             if envelope["type"] as? String == "hello.rejected" {
                 throw DaemonClientError.rejected(envelope["reason"] as? String ?? "rejected")
             }
@@ -302,6 +489,7 @@ public actor DaemonClient {
                 handshake = nil
                 connectionEpoch += 1
                 state = .connected(request.info, epoch: connectionEpoch)
+                startHeartbeat(for: connection)
                 waiting.resume(returning: request.info)
                 return
             }

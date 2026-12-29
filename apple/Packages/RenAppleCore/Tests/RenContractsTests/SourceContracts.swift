@@ -17,25 +17,25 @@ private let device = try! NSRegularExpression(pattern: #"(?i)\b[0-9a-f]{40}\b"#)
 
 private struct Boundary {
     let pattern: NSRegularExpression
-    let owner: String
+    let owners: Set<String>
     let fix: String
 
-    init(_ pattern: String, _ owner: String, _ fix: String) {
+    init(_ pattern: String, _ owners: [String], _ fix: String) {
         self.pattern = try! NSRegularExpression(pattern: pattern)
-        self.owner = "Packages/RenAppleCore/Sources/" + owner
+        self.owners = Set(owners.map { "Packages/RenAppleCore/Sources/" + $0 })
         self.fix = fix
     }
 }
 
 private let boundaries = [
-    Boundary(#"\bURLSession\s*\.\s*shared\b"#, "RenProtocol/DaemonClient.swift", "use RenResourceLoader or DaemonClient"),
-    Boundary(#"\bWKWebView\b"#, "RenUI/Visuals/VisualWebView.swift", "use VisualDocumentView"),
-    Boundary(#"\bUserDefaults\b"#, "RenState/PreferencesStore.swift", "inject PreferencesStore"),
-    Boundary(#""/local-"#, "RenProtocol/RenEdgeURLBuilder.swift", "call RenEdgeURLBuilder"),
-    Boundary(#"\b(?:CADisplayLink|Timer)\b"#, "RenUI/Timeline/TimelineMotion.swift", "use BottomChase"),
+    Boundary(#"\bURLSession\b"#, ["RenProtocol/DaemonClient.swift", "RenProtocol/RenEdgeURLBuilder.swift"], "use RenResourceLoader or DaemonClient"),
+    Boundary(#"\bWKWebView\b"#, ["RenUI/Visuals/VisualWebView.swift"], "use VisualDocumentView"),
+    Boundary(#"\bUserDefaults\b"#, ["RenState/PreferencesStore.swift"], "inject PreferencesStore"),
+    Boundary(#""/local-"#, ["RenProtocol/RenEdgeURLBuilder.swift"], "call RenEdgeURLBuilder"),
+    Boundary(#"\b(?:CADisplayLink|Timer)\b"#, ["RenUI/Timeline/TimelineMotion.swift"], "use BottomChase"),
 ]
 
-private func violations(in source: String, file: String, owners: inout Set<String>) -> [String] {
+private func violations(in source: String, file: String, owners: inout [Int: Set<String>]) -> [String] {
     var failures: [String] = []
     let range = NSRange(location: 0, length: source.utf16.count)
     func report(_ match: NSTextCheckingResult, _ message: String) {
@@ -54,12 +54,12 @@ private func violations(in source: String, file: String, owners: inout Set<Strin
         report(match, "Zero PII: discover device identifiers at runtime.")
     }
     if file.hasSuffix(".swift"), !file.hasPrefix("Packages/RenAppleCore/Tests/") {
-        for rule in boundaries {
+        for (ruleIndex, rule) in boundaries.enumerated() {
             for match in rule.pattern.matches(in: source, range: range) {
-                if file == rule.owner {
-                    owners.insert(file)
+                if rule.owners.contains(file) {
+                    owners[ruleIndex, default: []].insert(file)
                 } else {
-                    report(match, "Single owner \(rule.owner): \(rule.fix).")
+                    report(match, "Single owner \(rule.owners.sorted().joined(separator: ", ")): \(rule.fix).")
                 }
             }
         }
@@ -102,15 +102,18 @@ private func violations(in source: String, file: String, owners: inout Set<Strin
     try #require(process.terminationStatus == 0, "apple/:1 Source coverage: run inside a Git checkout.")
     let files = String(decoding: data, as: UTF8.self).split(separator: "\0").map(String.init)
     try #require(!files.isEmpty, "apple/:1 Source coverage: restore tracked files.")
-    var owners = Set<String>()
+    var owners: [Int: Set<String>] = [:]
     for file in files {
         let source = try String(contentsOf: appleRoot.appending(path: file), encoding: .utf8)
         for failure in violations(in: source, file: file, owners: &owners) {
             Issue.record(Comment(rawValue: failure))
         }
     }
-    for owner in boundaries.map(\.owner) {
-        #expect(owners.contains(owner), "\(owner):1 Single owner: remove the stale exception or restore the owner.")
+    for (ruleIndex, rule) in boundaries.enumerated() {
+        for owner in rule.owners {
+            #expect(owners[ruleIndex, default: []].contains(owner),
+                    "\(owner):1 Single owner: remove the stale exception or restore the owner.")
+        }
     }
     for directory in ["App/", "Packages/RenAppleCore/Sources/", "Packages/RenAppleCore/Tests/"] {
         #expect(files.contains { $0.hasPrefix(directory) && $0.hasSuffix(".swift") }, "\(directory):1 Restore Swift coverage.")
@@ -122,7 +125,7 @@ private func violations(in source: String, file: String, owners: inout Set<Strin
 }
 
 private func rejects(_ source: String, file: String, rule: String) {
-    var owners = Set<String>()
+    var owners: [Int: Set<String>] = [:]
     let result = violations(in: "\n\(source)", file: file, owners: &owners)
     #expect(result.contains { $0.hasPrefix("\(file):2 \(rule)") }, "\(file):2 Restore detection for \(rule).")
 }

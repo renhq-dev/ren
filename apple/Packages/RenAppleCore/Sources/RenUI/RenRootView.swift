@@ -5,21 +5,17 @@ import SwiftUI
 
 struct LaunchConnection {
     let address: String?
-    let readOnly: Bool
 
-    init(arguments: [String], environment: [String: String], saved: String?, bundled: String?,
-         savedReadOnly: Bool = false) {
+    init(arguments: [String], environment: [String: String], saved: String?, bundled: String?) {
         let argument = arguments.firstIndex(of: "--ws-url").flatMap { arguments.dropFirst($0 + 1).first }
-        let selected = [argument, environment["REN_WS_URL"], saved, bundled]
+        address = [argument, environment["REN_WS_URL"], saved, bundled]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { !$0.isEmpty }
-        address = selected
-        readOnly = (savedReadOnly && selected == saved?.trimmingCharacters(in: .whitespacesAndNewlines))
-            || RenURLHelper.shouldDefaultToReadOnly(urlString: selected ?? "")
     }
 }
 
 public struct RenRootView: View {
+    private static let connectFailureNotice = "Couldn’t connect. Check the server address."
     @Environment(\.scenePhase) private var phase
     @State private var app: RenAppCoordinator?
 
@@ -52,6 +48,11 @@ public struct RenRootView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .onChange(of: app?.connection.isConnected) {
+            if app?.connection.isConnected == true {
+                app?.stage.dismissNotice(Self.connectFailureNotice)
+            }
+        }
         #if os(iOS)
         .onChange(of: phase, initial: true) {
             guard phase == .active else { return }
@@ -73,11 +74,10 @@ public struct RenRootView: View {
         let saved = preferences.savedConnection
         let launch = LaunchConnection(arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment,
                                       saved: saved?.serverURL,
-                                      bundled: Bundle.main.object(forInfoDictionaryKey: "RenDefaultWSURL") as? String,
-                                      savedReadOnly: saved?.readOnly ?? false)
+                                      bundled: Bundle.main.object(forInfoDictionaryKey: "RenDefaultWSURL") as? String)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1"
         let url = launch.address ?? ConnectionForm.local.draftURL
-        let config = StagedConnectionDraft(serverURL: url, readOnly: launch.readOnly)
+        let config = StagedConnectionDraft(serverURL: url, readOnly: false)
         do {
             let coordinator = try RenAppCoordinator(config: config, appVersion: version, preferences: preferences)
             app = coordinator
@@ -87,7 +87,7 @@ public struct RenRootView: View {
                 app = try? RenAppCoordinator(config: .init(serverURL: ConnectionForm.local.draftURL),
                                              appVersion: version, preferences: preferences)
             }
-            app?.stage.notify("Couldn’t connect. Check the server address.")
+            app?.stage.notify(Self.connectFailureNotice)
         }
     }
 }

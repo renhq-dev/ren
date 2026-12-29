@@ -8,12 +8,23 @@ private final class Socket: DaemonSocket {
     private let inbound = AsyncStream<Message>.makeStream()
     private let writes = Mutex<[String]>([])
     private let rejection: String?
+    private let pingResponses: Mutex<[Bool]>
+    private let defaultReplyToPing: Bool
+    private let deferHandshake: Bool
     let deferred = AsyncStream<String>.makeStream()
     let releases = AsyncStream<SubscriptionId>.makeStream()
+    let pings = AsyncStream<Void>.makeStream()
+    let handshakes = AsyncStream<Void>.makeStream()
 
-    init(rejection: String? = nil) { self.rejection = rejection }
+    init(rejection: String? = nil, replyToPing: Bool = true, pingResponses: [Bool] = [], deferHandshake: Bool = false) {
+        self.rejection = rejection
+        self.defaultReplyToPing = replyToPing
+        self.pingResponses = Mutex(pingResponses)
+        self.deferHandshake = deferHandshake
+    }
     var sent: [String] { writes.withLock { $0 } }
     func close() { inbound.continuation.finish() }
+    func completeHandshake() { emit("status", #"{"status":"server_info","serverId":"host"}"#) }
 
     func send(_ message: Message) async throws {
         guard case .string(let text) = message else {
@@ -22,11 +33,22 @@ private final class Socket: DaemonSocket {
         }
         writes.withLock { $0.append(text) }
         let envelope = try JSONDecoder().decode(JSONObject.self, from: Data(text.utf8))
+        if envelope["type"] == .string("ping") {
+            let reply = pingResponses.withLock { responses in
+                responses.isEmpty ? defaultReplyToPing : responses.removeFirst()
+            }
+            pings.continuation.yield(())
+            if reply {
+                inbound.continuation.yield(.string(#"{"type":"pong"}"#))
+            }
+            return
+        }
         if envelope["type"] == .string("hello") {
+            handshakes.continuation.yield(())
             if let rejection {
                 inbound.continuation.yield(.string(#"{"type":"hello.rejected","reason":"\#(rejection)"}"#))
-            } else {
-                emit("status", #"{"status":"server_info","serverId":"host"}"#)
+            } else if !deferHandshake {
+                completeHandshake()
             }
             return
         }
@@ -109,10 +131,14 @@ private final class Socket: DaemonSocket {
 
 @Test(.timeLimit(.minutes(1))) func handshakeReconnectAndWake() async throws {
     let first = Socket()
-    let second = Socket()
-    let third = Socket()
-    let connections = Mutex([first, second, third])
-    let client = try DaemonClient(password: "fixture", appVersion: "2", readOnly: false) {
+    let second = Socket(replyToPing: true)
+    let third = Socket(replyToPing: false)
+    let fourth = Socket()
+    let connections = Mutex([first, second, third, fourth])
+    let client = try DaemonClient(password: "fixture", appVersion: "2", readOnly: false,
+                                  heartbeatInterval: .seconds(60),
+                                  pingTimeout: .milliseconds(80),
+                                  foregroundTimeout: .milliseconds(80)) {
         connections.withLock { $0.removeFirst() }
     }
     let events = await client.events()
@@ -135,14 +161,116 @@ private final class Socket: DaemonSocket {
         if case .connection(.reconnecting(let attempt)) = event { attempts.append(attempt) }
         if case .connection(.connected(_, let epoch)) = event {
             epochs.append(epoch)
-            if epoch == 2 { await client.handleSystemWake() }
-            if epoch == 3 { break }
+            if epoch == 2 {
+                await client.handleSystemWake()
+                #expect(await client.connectionEpoch == 2)
+                #expect(second.sent.contains(#"{"type":"ping"}"#))
+                second.close()
+            }
+            if epoch == 3 { await client.handleSystemWake() }
+            if epoch == 4 { break }
         }
     }
-    #expect(epochs == [1, 2, 3])
-    #expect(attempts == [1, 1])
-    #expect(second.sent.count == 2)
-    #expect(third.sent.count == 2)
+    #expect(epochs == [1, 2, 3, 4])
+    #expect(attempts == [1, 1, 1])
+    #expect(third.sent.contains(#"{"type":"ping"}"#))
+    #expect(fourth.sent.count == 2)
+    await client.disconnect()
+}
+
+@Test(.timeLimit(.minutes(1))) func heartbeatKeepsAliveAndReconnectsOnConsecutiveMisses() async throws {
+    let healthy = Socket(replyToPing: true)
+    let stalled = Socket(replyToPing: false)
+    let recovered = Socket(replyToPing: true)
+    let connections = Mutex([healthy, stalled, recovered])
+    let client = try DaemonClient(appVersion: "1", readOnly: false,
+                                  heartbeatInterval: .milliseconds(40),
+                                  pingTimeout: .milliseconds(40),
+                                  foregroundTimeout: .milliseconds(40)) {
+        connections.withLock { $0.removeFirst() }
+    }
+    let events = await client.events()
+    try await client.connect()
+    var healthyPings = healthy.pings.stream.makeAsyncIterator()
+    _ = await healthyPings.next()
+    _ = await healthyPings.next()
+    #expect(await client.connectionEpoch == 1)
+    #expect(healthy.sent.filter { $0 == #"{"type":"ping"}"# }.count >= 2)
+    healthy.close()
+    var reachedRecovery = false
+    for await event in events {
+        if case .connection(.connected(_, let epoch)) = event, epoch == 3 {
+            reachedRecovery = true
+            break
+        }
+    }
+    #expect(reachedRecovery)
+    #expect(stalled.sent.filter { $0 == #"{"type":"ping"}"# }.count == 2)
+    await client.disconnect()
+}
+
+@Test(.timeLimit(.minutes(1))) func wakeDuringReconnectingTriggersImmediateReconnect() async throws {
+    let first = Socket()
+    let second = Socket()
+    let connections = Mutex([first, second])
+    let client = try DaemonClient(appVersion: "1", readOnly: false,
+                                  heartbeatInterval: .seconds(60),
+                                  pingTimeout: .milliseconds(80),
+                                  foregroundTimeout: .milliseconds(80)) {
+        connections.withLock { $0.removeFirst() }
+    }
+    let events = await client.events()
+    try await client.connect()
+    first.close()
+    var reconnected = false
+    for await event in events {
+        if case .connection(.reconnecting) = event {
+            await client.handleSystemWake()
+        }
+        if case .connection(.connected(_, let epoch)) = event, epoch == 2 {
+            reconnected = true
+            break
+        }
+    }
+    #expect(reconnected)
+    await client.disconnect()
+}
+
+@Test(.timeLimit(.minutes(1))) func foregroundPongResetsHeartbeatMissesAndWakePreservesInFlightHandshake() async throws {
+    let first = Socket(replyToPing: true, pingResponses: [false, true, false, true])
+    let second = Socket(deferHandshake: true)
+    let connections = Mutex([first, second])
+    let client = try DaemonClient(appVersion: "1", readOnly: false,
+                                  heartbeatInterval: .milliseconds(160),
+                                  pingTimeout: .milliseconds(30),
+                                  foregroundTimeout: .milliseconds(40)) {
+        connections.withLock { $0.removeFirst() }
+    }
+    let events = await client.events()
+    try await client.connect()
+    var firstPings = first.pings.stream.makeAsyncIterator()
+    _ = await firstPings.next()
+    try await Task.sleep(for: .milliseconds(90))
+    await client.handleSystemWake()
+    _ = await firstPings.next()
+    _ = await firstPings.next()
+    _ = await firstPings.next()
+    #expect(await client.connectionEpoch == 1)
+    first.close()
+    var secondHandshakes = second.handshakes.stream.makeAsyncIterator()
+    _ = await secondHandshakes.next()
+    try await Task.sleep(for: .milliseconds(90))
+    await client.handleSystemWake()
+    second.completeHandshake()
+    var connectedSecond = false
+    for await event in events {
+        if case .connection(.connected(_, let epoch)) = event, epoch == 2 {
+            connectedSecond = true
+            break
+        }
+    }
+    #expect(connectedSecond)
+    #expect(connections.withLock { $0.isEmpty })
     await client.disconnect()
 }
 

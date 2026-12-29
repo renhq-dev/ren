@@ -6,21 +6,19 @@ import SwiftUI
 struct ConnectionForm {
     var draftURL: String
     var draftPassword = ""
-    var draftReadOnly: Bool
 
     mutating func setURL(_ url: String) {
         guard draftURL != url else { return }
         draftURL = url
         draftPassword = ""
-        if RenURLHelper.shouldDefaultToReadOnly(urlString: url) { draftReadOnly = true }
     }
 
-    static let local = ConnectionForm(draftURL: "http://127.0.0.1:5173", draftReadOnly: true)
-    static let sandbox = ConnectionForm(draftURL: "http://127.0.0.1:5181", draftReadOnly: false)
+    static let local = ConnectionForm(draftURL: "http://127.0.0.1:5173")
+    static let sandbox = ConnectionForm(draftURL: "http://127.0.0.1:5181")
 
     @MainActor func connect(_ connection: ConnectionStore) async throws {
         _ = try RenURLHelper.webSocketURL(from: draftURL)
-        let draft = StagedConnectionDraft(serverURL: draftURL, readOnly: draftReadOnly)
+        let draft = StagedConnectionDraft(serverURL: draftURL, readOnly: false)
         try await connection.connectAndSave(draft, password: draftPassword.isEmpty ? nil : draftPassword)
     }
 }
@@ -31,7 +29,7 @@ struct ConnectionSheetView: View {
 
     init(connection: ConnectionStore) {
         self.connection = connection
-        _form = State(initialValue: ConnectionForm(draftURL: connection.serverURL, draftReadOnly: connection.readOnly))
+        _form = State(initialValue: ConnectionForm(draftURL: connection.serverURL))
     }
 
     var body: some View {
@@ -48,10 +46,9 @@ struct ConnectionSheetView: View {
                     .keyboardType(.URL)
                     #endif
                 SecureField("Password", text: $form.draftPassword)
-                Toggle("Read-Only", isOn: $form.draftReadOnly)
             }
             Section("Presets") {
-                Button("Local :5173 (Read-Only)") { form = .local }
+                Button("Local :5173") { form = .local }
                 Button("Sandbox :5181") { form = .sandbox }
             }
         }

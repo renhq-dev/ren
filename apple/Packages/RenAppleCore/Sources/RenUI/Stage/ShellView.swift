@@ -9,7 +9,6 @@ struct ShellView<Content: View>: View {
 
     @State private var preferredCompactColumn = NavigationSplitViewColumn.sidebar
     @State private var showingSearch = false
-    @State private var unlocking = false
     @State private var sheet: ShellSheet?
     @State private var archiveTarget: AgentSnapshot?
     #if os(iOS)
@@ -111,25 +110,6 @@ struct ShellView<Content: View>: View {
                         RenButton("Dismiss", icon: .dismiss, action: app.stage.dismissNotice)
                     }
                 }
-                if !app.terminal.isOpen && (unlocking || (app.connection.readOnly && app.connection.isConnected)) {
-                    HStack {
-                        Label("Read-Only", systemImage: "lock.fill").font(RenTypography.button)
-                        Spacer()
-                        if unlocking { ProgressView() }
-                        RenButton("Unlock", style: .secondary) {
-                            unlocking = true
-                            Task {
-                                defer { unlocking = false }
-                                do { try await app.connection.unlock() }
-                                catch { app.stage.notify("Couldn’t unlock the connection.") }
-                            }
-                        }
-                        .disabled(unlocking)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
-                    .background(palette.bgRaised, in: RoundedRectangle(cornerRadius: 16))
-                }
                 if app.stage.presented != nil && !app.terminal.isOpen {
                     ComposerDock(composer: app.composer, connection: app.connection)
                         .id(app.stage.presented)
@@ -159,7 +139,7 @@ struct ShellView<Content: View>: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if app.stage.isSwitching {
                 ProgressView()
-            } else if !unlocking && (!app.connection.isConnected || !app.connection.readOnly) {
+            } else if !app.connection.isConnected || !app.connection.readOnly {
                 RenButton(app.connection.isConnected ? "New thread" : "Connect", style: .secondary) {
                     sheet = app.connection.isConnected ? .newThread : .connection
                 }

@@ -18,12 +18,12 @@ public final class UserDefaultsPreferencesStore: PreferencesStore {
     public var savedConnection: StagedConnectionDraft? {
         get {
             defaults.string(forKey: "serverURL").map {
-                StagedConnectionDraft(serverURL: $0, readOnly: defaults.bool(forKey: "serverReadOnly"))
+                StagedConnectionDraft(serverURL: $0, readOnly: false)
             }
         }
         set {
             defaults.set(newValue?.serverURL, forKey: "serverURL")
-            defaults.set(newValue?.readOnly, forKey: "serverReadOnly")
+            defaults.removeObject(forKey: "serverReadOnly")
         }
     }
 

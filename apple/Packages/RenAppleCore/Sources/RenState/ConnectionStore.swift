@@ -5,7 +5,7 @@ public struct StagedConnectionDraft: Equatable, Sendable {
     public var serverURL: String
     public var readOnly: Bool
 
-    public init(serverURL: String, readOnly: Bool = true) {
+    public init(serverURL: String, readOnly: Bool = false) {
         self.serverURL = serverURL
         self.readOnly = readOnly
     }
@@ -30,7 +30,6 @@ public final class ConnectionStore {
 
     private let preferences: any PreferencesStore
     private let appVersion: String
-    @ObservationIgnored private var password: String?
     @ObservationIgnored private var listener: Task<Void, Never>?
     @ObservationIgnored weak var coordinator: RenAppCoordinator?
 
@@ -48,12 +47,6 @@ public final class ConnectionStore {
         staged = StagedConnectionDraft(serverURL: serverURL, readOnly: readOnly)
     }
 
-    public func unlock() async throws {
-        guard isConnected, readOnly else { return }
-        staged = StagedConnectionDraft(serverURL: serverURL, readOnly: false)
-        try await commitAndConnect(password: password)
-    }
-
     public func connectAndSave(_ draft: StagedConnectionDraft, password: String?) async throws {
         staged = draft
         try await commitAndConnect(password: password)
@@ -63,7 +56,6 @@ public final class ConnectionStore {
 
     public func commitAndConnect(password: String? = nil) async throws {
         let next = try staged.client(appVersion: appVersion, password: password)
-        self.password = password
         let previous = client
         listener?.cancel()
         client = next

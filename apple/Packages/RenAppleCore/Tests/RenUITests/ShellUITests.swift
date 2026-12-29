@@ -23,14 +23,14 @@ private func decode<T: Decodable>(_ json: String) throws -> T {
     var form = ConnectionForm.local
     form.draftPassword = "fixture"
     form = .sandbox
-    #expect(form.draftPassword.isEmpty && !form.draftReadOnly)
+    #expect(form.draftPassword.isEmpty)
     form.draftPassword = "sandbox"
     form.setURL("localhost:6768")
-    #expect(form.draftReadOnly && form.draftPassword.isEmpty)
+    #expect(form.draftPassword.isEmpty)
     form.setURL("file:///invalid")
     await #expect(throws: DaemonClientError.invalidURL) { try await form.connect(connection) }
     #expect(connection.staged == initial)
-    #expect(connection.client === client && connection.readOnly)
+    #expect(connection.client === client && !connection.readOnly)
     #expect(connection.status == .disconnected)
 }
 

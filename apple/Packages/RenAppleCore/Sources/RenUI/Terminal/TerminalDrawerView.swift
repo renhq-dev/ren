@@ -135,21 +135,14 @@ private struct TerminalDrawerView: View {
                     .fixedSize()
                     .disabled(!connection.isConnected)
             }
-            if connection.readOnly {
-                RenButton("Unlock", style: .secondary) { perform { try await connection.unlock() } }
-                    .fixedSize()
-                    .disabled(!connection.isConnected || busy)
-            } else {
-                icon("New terminal", "plus", action: create)
-                    .disabled(!writable || thread == nil || busy || app.stage.isSwitching)
-            }
+            icon("New terminal", "plus", action: create)
+                .disabled(!writable || thread == nil || busy || app.stage.isSwitching)
             icon(store.isExpanded ? "Restore height" : "Expand terminal",
                  store.isExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
                 store.isExpanded.toggle()
             }
             icon("Close terminal", "xmark", action: store.close)
         }
-        .padding(.vertical, connection.readOnly ? 4 : 0)
         .padding(.leading, 12)
         .padding(.trailing, 4)
         .background(palette.bgRaised)
