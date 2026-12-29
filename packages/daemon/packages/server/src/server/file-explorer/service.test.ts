@@ -1,8 +1,8 @@
-import { appendFile, mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { streamExplorerFile } from "./service.js";
+import { listDirectoryEntries, streamExplorerFile } from "./service.js";
 
 async function readExplorerFile(target: { root: string; relativePath: string }) {
   const parts: Uint8Array[] = [];
@@ -24,6 +24,20 @@ async function createTempDir(prefix: string): Promise<string> {
 }
 
 describe("file explorer service", () => {
+  it("omits a literal ~ entry, whose listed path means the home directory", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ren-file-explorer-"));
+    try {
+      await mkdir(path.join(root, "~"));
+      await writeFile(path.join(root, "notes.txt"), "notes");
+
+      const listing = await listDirectoryEntries({ root });
+
+      expect(listing.entries.map((entry) => entry.path)).toEqual(["notes.txt"]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
 
   it("reads .ex files as text", async () => {
     const root = await createTempDir("ren-file-explorer-");
