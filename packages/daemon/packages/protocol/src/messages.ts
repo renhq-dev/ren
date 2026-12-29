@@ -473,6 +473,7 @@ export const ProviderSnapshotEntrySchema = z.object({
   launchWrap: z.boolean().optional(),
   shownModels: z.array(z.string()).optional(),
   instanceSettings: ProviderInstanceSettingsSnapshotSchema.optional(),
+  signInCommand: z.string().optional(),
 });
 
 export const CompactProviderSnapshotModelSchema = AgentModelDefinitionSchema.omit({

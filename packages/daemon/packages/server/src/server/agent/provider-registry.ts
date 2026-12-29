@@ -164,11 +164,6 @@ export interface RegisteredProviderDefinition extends AgentProviderDefinition {
     runtimeSettings?: ProviderRuntimeSettings,
     providerInstance?: ProviderInstanceIdentity,
   ) => AgentClient;
-  /**
-   * Release a client that an instance's new runtime replaced, once nothing runs on it. Absent for
-   * providers whose clients hold nothing to release.
-   */
-  retireClient?: (client: AgentClient) => void;
 }
 
 export interface BuildProviderRegistryOptions {
@@ -216,7 +211,6 @@ interface ResolvedProvider {
   instancePort?: ProviderInstancePort;
   /** `settings` are the effective launch settings: configured ones plus what the instance added. */
   createBaseClient: (logger: Logger, settings: ProviderRuntimeSettings | undefined) => AgentClient;
-  retireBaseClient?: (client: AgentClient) => void;
   contract: ProviderContract;
 }
 
@@ -549,6 +543,7 @@ export function wrapSessionProvider(provider: AgentProvider, inner: AgentSession
 function bindClientDirectMethods(inner: AgentClient) {
   return {
     shutdown: inner.shutdown?.bind(inner),
+    retire: inner.retire?.bind(inner),
     resolveCreateConfig: inner.resolveCreateConfig?.bind(inner),
     resolveConfiguredModel: inner.resolveConfiguredModel?.bind(inner),
     isCreateConfigUnattended: inner.isCreateConfigUnattended?.bind(inner),
@@ -873,7 +868,6 @@ function createResolvedProviderClient(
         port: resolved.instancePort,
         createClient: (runtime) =>
           resolved.createBaseClient(logger, launchSettings(resolved, runtime)),
-        retire: resolved.retireBaseClient,
       })
     : resolved.createBaseClient(logger, resolved.runtimeSettings);
   const profileModels = resolveConfiguredModels(provider, inner, resolved.profileModels);
@@ -973,7 +967,6 @@ function pickAgentProviderDefinition(
   const {
     createClient: _createClient,
     createInstancePort: _createInstancePort,
-    retireClient: _retireClient,
     supportsLaunchWrap: _supportsLaunchWrap,
     requiresConfiguration: _requiresConfiguration,
     ...providerDefinition
@@ -1048,7 +1041,6 @@ function resolveRegisteredProvider(input: {
     }),
     createBaseClient: (logger, settings) =>
       definition.createClient(logger, settings, instanceIdentity),
-    retireBaseClient: definition.retireClient,
     contract: { supportsLaunchWrap: definition.supportsLaunchWrap },
   };
 }
@@ -1211,7 +1203,6 @@ function addDerivedProviders(
       }),
       createBaseClient: (logger, settings) =>
         baseRegistered.createClient(logger, settings, instanceIdentity),
-      retireBaseClient: baseRegistered.retireClient,
       contract: baseResolved.contract,
     });
   }
