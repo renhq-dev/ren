@@ -73,10 +73,27 @@ function clampToBudget(decoded, target, maxBytes) {
   }
   return smallest;
 }
+const JPEG_EOI = Buffer.from([0xff, 0xd9]);
+function decodePhotonImage(input, mimeType) {
+  try {
+    return photon.PhotonImage.new_from_byteslice(input);
+  } catch (error) {
+    // Some Android encoders omit the trailing JPEG EOI marker (0xFF 0xD9), which causes
+    // photon_rs to panic on decode even when the scan data is complete.
+    if (
+      mimeType === "image/jpeg" &&
+      (input.length < 2 || input[input.length - 2] !== 0xff || input[input.length - 1] !== 0xd9)
+    ) {
+      return photon.PhotonImage.new_from_byteslice(Buffer.concat([input, JPEG_EOI]));
+    }
+    throw error;
+  }
+}
+
 function decodeAndClamp(request) {
   let decoded;
   try {
-    const raw = photon.PhotonImage.new_from_byteslice(request.input);
+    const raw = decodePhotonImage(request.input, request.mimeType);
     decoded = orientImage(photon, raw, request.orientation);
     if (decoded !== raw) {
       raw.free();
@@ -102,6 +119,7 @@ parentPort.on("message", (request) => {
 `;
 
 export interface ClampImageInput {
+  mimeType: string;
   input: Uint8Array;
   orientation: number;
   maxDimension: number;

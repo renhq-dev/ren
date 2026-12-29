@@ -201,6 +201,7 @@ export async function preprocessImage(options: PreprocessImageOptions): Promise<
   let clamped: ClampedImage;
   try {
     clamped = await clampImage({
+      mimeType: normalizeMimeTypeLabel(effectiveMimeType),
       input,
       orientation: readExifOrientation(input),
       maxDimension,
