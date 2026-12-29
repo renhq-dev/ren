@@ -65,6 +65,7 @@ interface HostsSettingsProps
     Pick<HostsOptions, "onEntryPageShown"> {
   current: BundleManifest;
   shell: NativeShell | null;
+  serverUpdateVersion: string | null;
   isMobile: boolean;
   entryPage?: HostsEntryPage | null;
   onRegisterCloseGuard: RegisterCloseGuard;
@@ -444,6 +445,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                   connected={props.connected}
                   current={props.current}
                   shell={props.shell}
+                  serverUpdateVersion={props.serverUpdateVersion}
                   remoteAccessStatus={ctrl.remoteAccess.status()}
                   onOpenRemoteAccess={ctrl.openRemoteAccess}
                   onDiagnostics={ctrl.openDiagnostics}

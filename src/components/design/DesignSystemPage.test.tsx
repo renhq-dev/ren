@@ -187,14 +187,17 @@ describe("design workbench sections and URL state", () => {
       dispose = render(() => <SetupSpecimens />, host);
       const grid = host.querySelector<HTMLElement>('[data-recovery-specimen="updates"]');
       expect(grid).toBeTruthy();
-      const cells = [...(grid?.children ?? [])];
-      expect(cells).toHaveLength(12);
-      const relaunchBtn = cells[0]?.querySelector<HTMLButtonElement>("button");
-      const cliBtn = cells[2]?.querySelector<HTMLButtonElement>("button");
+      const relaunchBtn = grid?.querySelector<HTMLButtonElement>(
+        '[data-sidebar-update="native-update-ready"] button:not([aria-label])',
+      );
+      const cliBtn = grid?.querySelector<HTMLButtonElement>(
+        '[data-sidebar-update="release-available"] button:not([aria-label])',
+      );
       expect(relaunchBtn).toBeTruthy();
       expect(cliBtn).toBeTruthy();
 
       relaunchBtn!.click();
+      expect(relaunchBtn!.disabled).toBe(true);
       cliBtn!.focus();
       expect(document.activeElement).toBe(cliBtn);
 

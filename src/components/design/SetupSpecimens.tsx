@@ -716,10 +716,8 @@ const MAC_LEGACY_SHELL: NativeShell = {
 function UpdatesSpecimens() {
   const copy = useCopy();
   const [reloading, setReloading] = createSignal(false);
-  const [checking, setChecking] = createSignal(false);
   const [relaunching, setRelaunching] = createSignal(false);
   const [installing, setInstalling] = createSignal(false);
-  const hostLabel = () => copy("studio", LONG_HOST);
   const pulse = (setBusy: (value: boolean) => void) => () => {
     setBusy(true);
     void wait(900).then(() => setBusy(false));
@@ -761,22 +759,6 @@ function UpdatesSpecimens() {
           notice="release-available"
           shell={null}
           latestVersion="0.28.4"
-          hostLabel={hostLabel()}
-          onDismiss={() => {}}
-        />
-      ),
-    },
-    {
-      caption: "iOS host update",
-      render: () => (
-        <SidebarUpdateCard
-          notice="release-available"
-          shell={IOS_SHELL}
-          latestVersion="0.28.4"
-          hostLabel={hostLabel()}
-          checking={checking()}
-          checkPending={checking()}
-          onCheckAgain={pulse(setChecking)}
           onDismiss={() => {}}
         />
       ),
@@ -808,23 +790,12 @@ function UpdatesSpecimens() {
       ),
     },
     {
-      caption: "iOS TestFlight required",
+      caption: "iOS app required",
       render: () => (
         <SidebarUpdateCard
           notice="native-update-required"
           shell={IOS_SHELL}
           hostVersion="0.29.0"
-          onDismiss={() => {}}
-        />
-      ),
-    },
-    {
-      caption: "iOS client update",
-      render: () => (
-        <SidebarUpdateCard
-          notice="native-update-available"
-          shell={IOS_SHELL}
-          nativeAvailableVersion="0.29.0"
           onDismiss={() => {}}
         />
       ),
@@ -873,7 +844,7 @@ function UpdatesSpecimens() {
     <Specimen
       title="Updates"
       source="SidebarUpdateCard.tsx appUpdates.ts"
-      note="Single update surface anchored above Usage in the left sidebar across all actionable and transient manual-check states."
+      note="Update cards anchored above Usage in the left sidebar across all actionable and transient manual-check states."
       wide
     >
       <div class={statesStyles.sidebarUpdateGrid} data-recovery-specimen="updates">

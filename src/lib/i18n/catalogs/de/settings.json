@@ -1,4 +1,5 @@
 {
+  "settings.about.appUpToDate": "App ist aktuell",
   "settings.about.checkForUpdates": "Nach Updates suchen",
   "settings.about.earlierReleases": {
     "rich": true,
@@ -294,6 +295,10 @@
   "settings.hosts.restartServiceTooltip": "Startet ren server und den Hintergrunddienst neu. Aktive Durchgänge werden gestoppt; Terminals laufen weiter.",
   "settings.hosts.restartTooltip": "Startet ren server neu. Aktive Durchgänge werden gestoppt; Terminals laufen weiter.",
   "settings.hosts.section.remote": "Entfernte Hosts",
+  "settings.hosts.serverUpdate": {
+    "rich": true,
+    "message": "Führe <cmd>{command}</cmd> auf <name>{host}</name> aus"
+  },
   "settings.hosts.sidebar.active": "Primärer Host verwaltet Seitenleisten-Ordner für Remote-Threads",
   "settings.hosts.sidebar.inbound": "Von einem Remote-Host verwaltet",
   "settings.hosts.sidebar.inboundOffline": "Verwaltender Host ist offline",

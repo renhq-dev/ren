@@ -18,6 +18,7 @@ import {
   evaluateBundleUpdate,
   hasReleaseUpdate,
   INITIAL_DISMISSED,
+  isIosShell,
   isNativeChannelBusy,
   isNoticeDismissed,
   READY_DISMISS_FALLBACK,
@@ -206,15 +207,15 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     );
   const nativeBusy = () => isNativeChannelBusy(nativeChannel());
   const nativeDismissKey = () => nativeVersion() ?? READY_DISMISS_FALLBACK;
+  const serverUpdateVersion = () =>
+    hasReleaseUpdate(options.current.appVersion, hostManifest()?.appVersion, latestVersion())
+      ? latestVersion()
+      : null;
   const activeNotices = () =>
     resolveActiveNotices({
       bundleState: bundleState(),
       nativeStatus: nativeUpdateStatus(),
-      releaseAvailable: hasReleaseUpdate(
-        options.current.appVersion,
-        hostManifest()?.appVersion,
-        latestVersion(),
-      ),
+      releaseAvailable: !isIosShell(options.shell) && serverUpdateVersion() !== null,
       nativeAvailableVersion: nativeAvailableVersion(),
     });
 
@@ -471,6 +472,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     hostManifest,
     error,
     latestVersion,
+    serverUpdateVersion,
     releaseFailed,
     nativeUpdateStatus,
     nativeVersion,

@@ -91,6 +91,7 @@ function mountHosts(
     peer?: RenDaemonClient;
     locationsReady?: () => boolean;
     shell?: NativeShell | null;
+    serverUpdateVersion?: string;
     loaded?: boolean;
     connected?: boolean;
   } = {},
@@ -174,6 +175,7 @@ function mountHosts(
         primaryClient={extra.primary ?? null}
         current={BUNDLE_MANIFEST}
         shell={extra.shell ?? null}
+        serverUpdateVersion={extra.serverUpdateVersion ?? null}
         connected={connected()}
         isMobile={false}
         onRegisterCloseGuard={onReg}
@@ -611,19 +613,20 @@ describe("HostsSettings contract", () => {
     expect(hosts.errors).toEqual([]);
   });
 
-  it("renders zero update UI in PrimaryHostCard and keeps host switching on a paired iPhone", () => {
+  it("keeps manual checks in About and shows the primary server update alongside host switching", () => {
+    const update = () => container.querySelector('[data-self-host] a[href$="#v0.29.0"]');
     const { view: desktop } = mountHosts([]);
-    expect(container.querySelector('[aria-label="Check for updates"]')).toBeNull();
-    expect(container.querySelector("[data-update-callout]")).toBeNull();
-    expect(container.querySelector('[data-self-host] [role="status"]')).toBeNull();
+    expect(update()).toBeNull();
     expect(button("Change host")).toBeUndefined();
     desktop.close();
 
     mountHosts([], {
       shell: { platform: "ios", home: "ren://home" },
+      serverUpdateVersion: "0.29.0",
     });
     expect(container.querySelector('[aria-label="Check for updates"]')).toBeNull();
-    expect(container.querySelector("[data-update-callout]")).toBeNull();
+    expect(update()).not.toBeNull();
+    expect(container.querySelector("[data-self-host] code")?.textContent).toBe("ren update");
     expect(button("Change host")).toBeDefined();
   });
 

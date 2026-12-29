@@ -162,6 +162,35 @@ pub(crate) fn no_redirect_client() -> Result<&'static reqwest::Client, String> {
 
 const MAX_DAEMON_INFO_BYTES: usize = 64 * 1024;
 
+async fn read_metadata(mut response: reqwest::Response) -> reqwest::Result<Option<Vec<u8>>> {
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if body.len().saturating_add(chunk.len()) > MAX_DAEMON_INFO_BYTES {
+            return Ok(None);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(Some(body))
+}
+
+async fn bundle_manifest(
+    client: &reqwest::Client,
+    page: &Url,
+    timeout: Duration,
+) -> Option<serde_json::Value> {
+    let response = client
+        .get(page.join("/api/bundle-manifest").ok()?)
+        .timeout(timeout)
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .ok()?;
+    if response.status() != reqwest::StatusCode::OK {
+        return None;
+    }
+    serde_json::from_slice(&read_metadata(response).await.ok()??).ok()
+}
+
 pub fn is_html(content_type: Option<&str>) -> bool {
     content_type.is_some_and(|value| {
         value
@@ -205,7 +234,7 @@ pub async fn probe(server: &str, timeout: Duration) -> Result<Url, SetupError> {
             [("server", server)],
         )
     })?;
-    let mut response = client
+    let response = client
         .get(target)
         .timeout(timeout)
         .header("Accept", "application/json")
@@ -216,15 +245,29 @@ pub async fn probe(server: &str, timeout: Duration) -> Result<Url, SetupError> {
     if !status.is_success() {
         return Err(http_status(status.as_u16()));
     }
-    let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| unreachable())? {
-        if body.len().saturating_add(chunk.len()) > MAX_DAEMON_INFO_BYTES {
-            return Err(not_ren());
-        }
-        body.extend_from_slice(&chunk);
-    }
+    let body = read_metadata(response)
+        .await
+        .map_err(|_| unreachable())?
+        .ok_or_else(not_ren)?;
     if !is_daemon_info(&body) {
         return Err(not_ren());
+    }
+    if let Some(manifest) = bundle_manifest(client, &page, timeout).await
+        && let Some(floor) = manifest["minNativeApi"].as_u64()
+        && floor > u64::from(crate::navigation::APP_NATIVE_API)
+    {
+        let params = [("url", page.as_str()), ("host", host.as_str())]
+            .into_iter()
+            .chain(
+                manifest["appVersion"]
+                    .as_str()
+                    .map(|version| ("appVersion", version)),
+            );
+        return Err(SetupError::with_params(
+            "native_update_required",
+            format!("{host} requires a newer ren client."),
+            params,
+        ));
     }
     let response = client
         .get(page.clone())
@@ -403,19 +446,42 @@ mod tests {
         assert!(!allows_plain_http(".local"));
     }
 
+    const MISSING: &str =
+        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+    const HTML: &str = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 6\r\nConnection: close\r\n\r\n<html>";
+
     #[test]
-    fn accepts_a_ren_server() {
+    fn accepts_compatible_or_missing_manifests() {
+        for manifest in [
+            MISSING,
+            "HTTP/1.1 302 Found\r\nLocation: /elsewhere\r\nConnection: close\r\n\r\n",
+            HTML,
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"minNativeApi\":1}",
+        ] {
+            let server = serve(&[DAEMON_INFO, manifest, HTML]);
+            assert_eq!(run(&server).unwrap().as_str(), format!("{server}/"));
+        }
+    }
+
+    #[test]
+    fn rejects_incompatible_bundles_before_loading_the_page() {
         let server = serve(&[
             DAEMON_INFO,
-            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 6\r\nConnection: close\r\n\r\n<html>",
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"minNativeApi\":999,\"appVersion\":\"2.0.0\"}",
         ]);
-        assert_eq!(run(&server).unwrap().as_str(), format!("{server}/"));
+        let err = run(&server).unwrap_err();
+        assert_eq!(err.code, "native_update_required");
+        let params = err.params.unwrap();
+        assert_eq!(params["url"], format!("{server}/"));
+        assert_eq!(params["host"], "127.0.0.1");
+        assert_eq!(params["appVersion"], "2.0.0");
     }
 
     #[test]
     fn rejects_a_server_that_redirects_its_page_elsewhere() {
         let server = serve(&[
             DAEMON_INFO,
+            MISSING,
             "HTTP/1.1 302 Found\r\nLocation: https://evil.example/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         ]);
         assert_eq!(
@@ -432,6 +498,7 @@ mod tests {
     fn rejects_a_server_whose_page_isnt_html() {
         let server = serve(&[
             DAEMON_INFO,
+            MISSING,
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
         ]);
         assert_eq!(
@@ -444,6 +511,7 @@ mod tests {
         );
         let missing = serve(&[
             DAEMON_INFO,
+            MISSING,
             "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         ]);
         assert_eq!(

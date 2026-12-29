@@ -9,6 +9,7 @@ import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { Profile } from "../../lib/harnesses/profiles";
 import { createSettingsController } from "../../lib/settings/settingsController";
+import type { ReleaseCheck } from "../../lib/platform/releaseCheck";
 import { createAppUpdatesStore, type AppUpdatesStore } from "../../lib/platform/appUpdates";
 import type { HostSummary } from "@ren/client";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
@@ -1049,6 +1050,29 @@ describe("SettingsDialog", () => {
     expect(row("projects")).toBe(projectsRow);
     expect(document.activeElement).toBe(projectsRow);
     expect(errors).toEqual([]);
+  });
+
+  it("shows only actionable npm versions on the primary host even after sidebar dismissal", async () => {
+    const current = { bundleId: "test", builtAt: "", minNativeApi: 1, appVersion: "0.2.0" };
+    let release: ReleaseCheck = { latestVersion: current.appVersion, checkedAt: 1 };
+    const appUpdates = createAppUpdatesStore({
+      current,
+      shell: null,
+      autoCheck: false,
+      fetchManifest: async () => current,
+      fetchRelease: async () => release,
+    });
+    await open(false, "hosts", { appUpdates });
+    const command = () => dialog().querySelector("[data-self-host] code");
+    await appUpdates.checkNow();
+    expect(command()).toBeNull();
+    release = { ...release, latestVersion: "0.3.0" };
+    await appUpdates.checkNow();
+    appUpdates.dismiss();
+    expect(command()?.textContent).toBe("ren update");
+    release = { ...release, disabled: true };
+    await appUpdates.checkNow();
+    expect(command()).toBeNull();
   });
 
   it("hands off About update checks to the sidebar and skips handoff if Settings closes mid-check", async () => {

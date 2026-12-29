@@ -6,7 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       upload_testflight:
-        description: Upload the iOS build to TestFlight without tagging a release
+        description: Build and upload to Internal TestFlight
+        type: boolean
+        default: false
+      distribute_public_beta:
+        description: Also attach the upload to Public Beta and submit for Beta App Review
         type: boolean
         default: false
 
@@ -57,6 +61,7 @@ jobs:
       - run: pnpm run a11y -- --built --shard ${{ matrix.shard }} --concurrency 1
 
   macos-release:
+    if: github.event_name == 'push' || inputs.upload_testflight != true
     needs: [check, a11y]
     runs-on: xcode-27
     environment: release
@@ -117,7 +122,8 @@ jobs:
         run: rm -rf "$RUNNER_TEMP/private_keys"
 
   ios-testflight:
-    needs: macos-release
+    if: github.event_name == 'workflow_dispatch' && inputs.upload_testflight == true
+    needs: check
     runs-on: xcode-27
     environment: release
     permissions:
@@ -204,7 +210,6 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Upload to TestFlight
-        if: env.PUBLISH == 'true' || inputs.upload_testflight == true
         env:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
@@ -219,7 +224,7 @@ jobs:
 
   ios-testflight-distribute:
     needs: ios-testflight
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'workflow_dispatch' && inputs.upload_testflight == true && inputs.distribute_public_beta == true
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -248,7 +253,7 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="$(node -p 'require("./package.json").version')"
           bundle_id="$(node -p 'require("./src-tauri/tauri.conf.json").identifier')"
           node scripts/asc-build.mjs distribute \
             "$APPLE_API_KEY_PATH" "$APPLE_API_KEY" "$APPLE_API_ISSUER" \

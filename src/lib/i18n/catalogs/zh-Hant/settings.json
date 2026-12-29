@@ -1,4 +1,5 @@
 {
+  "settings.about.appUpToDate": "App 已是最新版本",
   "settings.about.checkForUpdates": "檢查更新",
   "settings.about.earlierReleases": {
     "rich": true,
@@ -291,6 +292,10 @@
   "settings.hosts.restartServiceTooltip": "重新啟動 ren server 與其背景服務。進行中的回合會停止，終端機持續執行。",
   "settings.hosts.restartTooltip": "重新啟動 ren server。進行中的回合會停止，終端機持續執行。",
   "settings.hosts.section.remote": "遠端主機",
+  "settings.hosts.serverUpdate": {
+    "rich": true,
+    "message": "在 <name>{host}</name> 上執行 <cmd>{command}</cmd>"
+  },
   "settings.hosts.sidebar.active": "主要主機管理遠端討論串的側邊欄資料夾",
   "settings.hosts.sidebar.inbound": "由遠端主機管理",
   "settings.hosts.sidebar.inboundOffline": "管理主機離線",

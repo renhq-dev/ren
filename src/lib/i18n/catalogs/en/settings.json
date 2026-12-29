@@ -1,4 +1,5 @@
 {
+  "settings.about.appUpToDate": "App up to date",
   "settings.about.checkForUpdates": "Check for updates",
   "settings.about.earlierReleases": {
     "rich": true,
@@ -771,6 +772,25 @@
   "settings.hosts.restartServiceTooltip": "Restarts ren server and its background service. Stops active turns; terminals keep running.",
   "settings.hosts.restartTooltip": "Restarts ren server. Stops active turns; terminals keep running.",
   "settings.hosts.section.remote": "Remote hosts",
+  "settings.hosts.serverUpdate": {
+    "rich": true,
+    "message": "Run <cmd>{command}</cmd> on <name>{host}</name>",
+    "description": "How to update ren server on the primary host",
+    "slots": {
+      "cmd": "Untranslated command",
+      "name": "Primary host label"
+    },
+    "placeholders": {
+      "command": {
+        "type": "string",
+        "description": "Untranslated update shell command"
+      },
+      "host": {
+        "type": "string",
+        "description": "Host name or fallback label"
+      }
+    }
+  },
   "settings.hosts.sidebar.active": "Primary host manages sidebar folders for remote threads",
   "settings.hosts.sidebar.inbound": "Managed by a remote host",
   "settings.hosts.sidebar.inboundOffline": "Managing host is offline",

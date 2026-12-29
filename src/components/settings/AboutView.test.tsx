@@ -12,7 +12,7 @@ import {
   UP_TO_DATE_CLEAR_MS,
   type AppUpdatesStore,
 } from "../../lib/platform/appUpdates";
-import { formatBuildTooltip } from "../../lib/platform/appUpdateState";
+import { formatBuildTooltip, TESTFLIGHT_URL } from "../../lib/platform/appUpdateState";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import {
   CHANGELOG_URL,
@@ -305,6 +305,25 @@ describe("AboutView", () => {
     expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
   });
 
+  it("keeps TestFlight manual on iOS and stays in About for a server-only update", async () => {
+    const link = () => host.querySelector(`a[href="${TESTFLIGHT_URL}"]`);
+    for (const shell of [null, MAC_UPDATER]) {
+      mountAbout({ shell, whatsNew: null });
+      expect(link()).toBeNull();
+    }
+    const { button, onShowUpdateInSidebar, status, store } = mountAbout({
+      current: { ...CURRENT, appVersion: "0.2.0" },
+      shell: IOS,
+      release: async () => published("0.3.0"),
+      whatsNew: null,
+    });
+    expect(link()).not.toBeNull();
+    button("Check for updates").click();
+    await vi.waitFor(() => expect(status()?.textContent).toBeTruthy());
+    expect(store.serverUpdateVersion()).toBe("0.3.0");
+    expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
+  });
+
   it("hands off to the sidebar for every offered update state and re-surfaces previously dismissed offers", async () => {
     const cases: Array<{
       name: string;
@@ -340,7 +359,7 @@ describe("AboutView", () => {
       {
         name: "native-update-available",
         current: { ...CURRENT, appVersion: "0.2.0" },
-        shell: { ...IOS, appVersion: "0.1.0" },
+        shell: { platform: "macos", home: "tauri://localhost", appVersion: "0.1.0" },
         expectedNotice: "native-update-available",
       },
     ];

@@ -1,4 +1,5 @@
 {
+  "settings.about.appUpToDate": "App atualizado",
   "settings.about.checkForUpdates": "Verificar atualizações",
   "settings.about.earlierReleases": {
     "rich": true,
@@ -297,6 +298,10 @@
   "settings.hosts.restartServiceTooltip": "Reinicia o ren server e o serviço em segundo plano. Interrompe turnos ativos; terminais continuam em execução.",
   "settings.hosts.restartTooltip": "Reinicia o ren server. Interrompe turnos ativos; terminais continuam em execução.",
   "settings.hosts.section.remote": "Hosts remotos",
+  "settings.hosts.serverUpdate": {
+    "rich": true,
+    "message": "Execute <cmd>{command}</cmd> em <name>{host}</name>"
+  },
   "settings.hosts.sidebar.active": "O host principal gerencia as pastas da barra lateral para threads remotas",
   "settings.hosts.sidebar.inbound": "Gerenciado por um host remoto",
   "settings.hosts.sidebar.inboundOffline": "Host gerenciador está offline",

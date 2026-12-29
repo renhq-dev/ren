@@ -1,4 +1,5 @@
 {
+  "settings.about.appUpToDate": "App à jour",
   "settings.about.checkForUpdates": "Rechercher des mises à jour",
   "settings.about.earlierReleases": {
     "rich": true,
@@ -297,6 +298,10 @@
   "settings.hosts.restartServiceTooltip": "Redémarre ren server et son service d’arrière-plan. Arrête les tours actifs ; les terminaux continuent de tourner.",
   "settings.hosts.restartTooltip": "Redémarre ren server. Arrête les tours actifs ; les terminaux continuent de tourner.",
   "settings.hosts.section.remote": "Hôtes distants",
+  "settings.hosts.serverUpdate": {
+    "rich": true,
+    "message": "Exécutez <cmd>{command}</cmd> sur <name>{host}</name>"
+  },
   "settings.hosts.sidebar.active": "L’hôte principal gère les dossiers de la barre latérale pour les fils distants",
   "settings.hosts.sidebar.inbound": "Géré par un hôte distant",
   "settings.hosts.sidebar.inboundOffline": "L’hôte gestionnaire est hors ligne",

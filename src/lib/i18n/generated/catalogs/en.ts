@@ -918,12 +918,13 @@ export const catalog: CompiledCatalog = {
   "platform.updates.aboutServerAndClient":
     "ren server v{serverVersion}, ren client v{clientVersion}",
   "platform.updates.aboutServerOnly": "ren server v{serverVersion}",
-  "platform.updates.actionCheckAgain": "Check again",
   "platform.updates.actionCopyCommand": "Copy command",
   "platform.updates.actionInstallAndRestart": "Install & restart",
+  "platform.updates.actionOpenSafari": "Open in Safari",
   "platform.updates.actionOpenTestFlight": "Open TestFlight",
   "platform.updates.actionReleases": "Open Releases ↗",
   "platform.updates.actionRestartApp": "Restart app",
+  "platform.updates.actionTestFlight": "TestFlight",
   "platform.updates.actionWhatsNew": "What's new",
   "platform.updates.bundleReadyDetail": "Reload to finish.",
   "platform.updates.bundleReadyDetailVersion": "ren server is on v{version}. Reload to finish.",
@@ -937,15 +938,12 @@ export const catalog: CompiledCatalog = {
   "platform.updates.clientReadyTitle": "ren client ready",
   "platform.updates.clientRequiredDetail": "ren server requires a newer ren client.",
   "platform.updates.clientVersionTitle": "ren client v{version}",
-  "platform.updates.defaultHostName": "your host",
   "platform.updates.installFailed": "Couldn't install the app update.",
   "platform.updates.invalidManifest": "Invalid bundle manifest",
   "platform.updates.invalidReleaseCheck": "Invalid release check",
-  "platform.updates.iosAvailableDetail": "Update in TestFlight to match ren server.",
-  "platform.updates.iosRequiredDetail": "ren server requires a newer iOS client.",
-  "platform.updates.iosRequiredDetailVersion":
-    "ren server requires a newer iOS client (v{version}).",
-  "platform.updates.iosServerUpdateDetail": "Run {command} on {host}, then check again.",
+  "platform.updates.iosRequiredDetail":
+    "ren server needs a newer app. You can use ren in Safari now.",
+  "platform.updates.iosRequiredTitle": "Newer iOS app needed",
   "platform.updates.macAvailableDetail": "Quit and reopen ren to update.",
   "platform.updates.macAvailableDetailVersion":
     "Quit and reopen ren to update, or download v{version}.",
@@ -954,7 +952,6 @@ export const catalog: CompiledCatalog = {
   "platform.updates.restartFailed": "Couldn't restart ren.",
   "platform.updates.serverUpdateTitle": "ren server update",
   "platform.updates.serverVersionTitle": "ren server v{version}",
-  "platform.updates.testFlightTitle": "Update in TestFlight",
   "platform.updates.updateClientTitle": "Update ren client",
   "platform.updates.updaterUnavailable": "App updater is unavailable. Download from Releases.",
   "rightSidebar.actions.retry": "Retry",
@@ -1214,6 +1211,7 @@ export const catalog: CompiledCatalog = {
   "schedules.weekday.recurring.tuesday": "Tuesdays",
   "schedules.weekday.recurring.wednesday": "Wednesdays",
   "schedules.zone.cityTime": "{city} time",
+  "settings.about.appUpToDate": "App up to date",
   "settings.about.checkForUpdates": "Check for updates",
   "settings.about.earlierReleases":
     "Looking for earlier releases? <changelog>Full changelog</changelog>",
@@ -1514,6 +1512,7 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.restartTooltip":
     "Restarts ren server. Stops active turns; terminals keep running.",
   "settings.hosts.section.remote": "Remote hosts",
+  "settings.hosts.serverUpdate": "Run <cmd>{command}</cmd> on <name>{host}</name>",
   "settings.hosts.sidebar.active": "Primary host manages sidebar folders for remote threads",
   "settings.hosts.sidebar.inbound": "Managed by a remote host",
   "settings.hosts.sidebar.inboundOffline": "Managing host is offline",

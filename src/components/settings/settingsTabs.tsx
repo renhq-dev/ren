@@ -240,6 +240,7 @@ export const SETTINGS_PAGE_DESCRIPTORS = {
         primaryClient={deps.primaryClient}
         current={deps.appUpdates.current}
         shell={deps.appUpdates.shell}
+        serverUpdateVersion={deps.appUpdates.serverUpdateVersion()}
         connected={deps.primaryConnected}
         isMobile={deps.isMobile}
         entryPage={appEntryPageFor(deps.entryPage, "hosts")}

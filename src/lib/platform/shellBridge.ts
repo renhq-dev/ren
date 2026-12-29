@@ -82,6 +82,12 @@ export function decodeSetupError(err: unknown): SetupCommandError | Error {
   const transient = isTransientCode(code, params);
 
   switch (code) {
+    case "native_update_required":
+      return new SetupCommandError(pt("platform.updates.clientRequiredDetail"), {
+        code,
+        transient,
+        params,
+      });
     case "invalid_address": {
       const server = params?.server;
       return new SetupCommandError(

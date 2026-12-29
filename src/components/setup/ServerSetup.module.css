@@ -26,6 +26,16 @@
   animation: formIn var(--dur-popover) var(--ease-out);
 }
 
+.update {
+  flex-shrink: 0;
+  max-width: 420px;
+}
+
+.address {
+  overflow-wrap: anywhere;
+  color: var(--text-muted-raised);
+}
+
 .form {
   align-self: stretch;
   display: flex;

@@ -316,10 +316,9 @@ describe("SidebarUpdateCard", () => {
       () => (
         <SidebarUpdateCard
           floating
-          notice="release-available"
+          notice="update-ready"
           shell={IOS_SHELL}
-          latestVersion="0.28.4"
-          hostLabel="studio"
+          hostVersion="0.28.4"
           feedback={feedback()}
           checking={checking()}
           checkPending={checkPending()}
@@ -331,11 +330,10 @@ describe("SidebarUpdateCard", () => {
     setFeedback({ kind: "checking" });
     setChecking(true);
     setCheckPending(true);
-    expect(host.textContent).toContain("ren server v0.28.4");
     expect(host.querySelector("[data-sidebar-update-status]")).toBeNull();
-    const checkAgainBtn = button("Check again") as HTMLButtonElement;
-    expect(checkAgainBtn.disabled).toBe(true);
-    expect(checkAgainBtn.getAttribute("aria-busy")).toBe("true");
+    const reloadBtn = button("Reload ren") as HTMLButtonElement;
+    expect(reloadBtn.disabled).toBe(true);
+    expect(reloadBtn.getAttribute("aria-busy")).toBe("true");
 
     dispose?.();
     setFeedback({ kind: "idle" });
@@ -424,7 +422,7 @@ describe("SidebarUpdateCard", () => {
     expect(onRelaunch).toHaveBeenCalledOnce();
   });
 
-  it("copies ren update on desktop release-available and runs Check again on iOS", async () => {
+  it("copies ren update on desktop release-available", async () => {
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     const onDismiss = vi.fn();
@@ -439,21 +437,6 @@ describe("SidebarUpdateCard", () => {
     button("Copy command")!.click();
     await Promise.resolve();
     expect(writeText).toHaveBeenCalledWith("ren update");
-
-    const onCheckAgain = vi.fn();
-    mount({
-      notice: "release-available",
-      shell: IOS_SHELL,
-      latestVersion: "0.28.4",
-      hostLabel: "studio",
-      onCheckAgain,
-      onDismiss,
-    });
-    expect(host.textContent).toContain("ren server v0.28.4");
-    expect(host.textContent).toContain("Run ren update on studio, then check again.");
-    expect(host.querySelector("code")).toBeNull();
-    button("Check again")!.click();
-    expect(onCheckAgain).toHaveBeenCalledOnce();
   });
 
   it("renders all native-update-required and native-update-available variants", () => {
@@ -466,9 +449,13 @@ describe("SidebarUpdateCard", () => {
       shell: IOS_SHELL,
       hostVersion: "0.29.0",
     });
-    expect(host.textContent).toContain("Update in TestFlight");
-    expect(host.textContent).toContain("ren server requires a newer iOS client (v0.29.0).");
-    button("Open TestFlight")!.click();
+    button("Open in Safari")!.click();
+    expect(open).toHaveBeenCalledWith(
+      window.location.origin + "/",
+      "_blank",
+      "noopener,noreferrer",
+    );
+    button("TestFlight")!.click();
     expect(open).toHaveBeenCalledWith(TESTFLIGHT_URL, "_blank", "noopener,noreferrer");
 
     mount({
@@ -519,17 +506,7 @@ describe("SidebarUpdateCard", () => {
     expect(button("Install & restart")).toBeUndefined();
     expect(button("Restart app")).toBeUndefined();
     button("Open Releases ↗")!.click();
-    expect(open).toHaveBeenCalledTimes(3);
-
-    mount({
-      notice: "native-update-available",
-      shell: IOS_SHELL,
-      nativeAvailableVersion: "0.29.0",
-    });
-    expect(host.textContent).toContain("ren client v0.29.0");
-    expect(host.textContent).toContain("Update in TestFlight to match ren server.");
-    button("Open TestFlight")!.click();
-    expect(open).toHaveBeenLastCalledWith(TESTFLIGHT_URL, "_blank", "noopener,noreferrer");
+    expect(open).toHaveBeenCalledTimes(4);
 
     mount({
       notice: "native-update-available",

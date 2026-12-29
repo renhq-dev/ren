@@ -829,12 +829,13 @@ export interface PlainMessageArgs {
     readonly serverVersion: string;
   };
   "platform.updates.aboutServerOnly": { readonly serverVersion: string };
-  "platform.updates.actionCheckAgain": never;
   "platform.updates.actionCopyCommand": never;
   "platform.updates.actionInstallAndRestart": never;
+  "platform.updates.actionOpenSafari": never;
   "platform.updates.actionOpenTestFlight": never;
   "platform.updates.actionReleases": never;
   "platform.updates.actionRestartApp": never;
+  "platform.updates.actionTestFlight": never;
   "platform.updates.actionWhatsNew": never;
   "platform.updates.bundleReadyDetail": never;
   "platform.updates.bundleReadyDetailVersion": { readonly version: string };
@@ -847,14 +848,11 @@ export interface PlainMessageArgs {
   "platform.updates.clientReadyTitle": never;
   "platform.updates.clientRequiredDetail": never;
   "platform.updates.clientVersionTitle": { readonly version: string };
-  "platform.updates.defaultHostName": never;
   "platform.updates.installFailed": never;
   "platform.updates.invalidManifest": never;
   "platform.updates.invalidReleaseCheck": never;
-  "platform.updates.iosAvailableDetail": never;
   "platform.updates.iosRequiredDetail": never;
-  "platform.updates.iosRequiredDetailVersion": { readonly version: string };
-  "platform.updates.iosServerUpdateDetail": { readonly command: string; readonly host: string };
+  "platform.updates.iosRequiredTitle": never;
   "platform.updates.macAvailableDetail": never;
   "platform.updates.macAvailableDetailVersion": { readonly version: string };
   "platform.updates.noNewerBuild": never;
@@ -862,7 +860,6 @@ export interface PlainMessageArgs {
   "platform.updates.restartFailed": never;
   "platform.updates.serverUpdateTitle": never;
   "platform.updates.serverVersionTitle": { readonly version: string };
-  "platform.updates.testFlightTitle": never;
   "platform.updates.updateClientTitle": never;
   "platform.updates.updaterUnavailable": never;
   "rightSidebar.actions.retry": never;
@@ -1086,6 +1083,7 @@ export interface PlainMessageArgs {
   "schedules.weekday.recurring.tuesday": never;
   "schedules.weekday.recurring.wednesday": never;
   "schedules.zone.cityTime": { readonly city: string };
+  "settings.about.appUpToDate": never;
   "settings.about.checkForUpdates": never;
   "settings.about.paseoCredit": never;
   "settings.about.upToDate": never;
@@ -2709,6 +2707,10 @@ export interface RichMessageSpec {
   "settings.hosts.renameHint": {
     readonly params: { readonly hostname: string };
     readonly slots: "host";
+  };
+  "settings.hosts.serverUpdate": {
+    readonly params: { readonly command: string; readonly host: string };
+    readonly slots: "cmd" | "name";
   };
   "settings.instructions.useSkillPrompt": { readonly params: never; readonly slots: "action" };
   "settings.profiles.useInstructionsPrompt": { readonly params: never; readonly slots: "action" };

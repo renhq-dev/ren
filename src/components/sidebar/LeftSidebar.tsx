@@ -108,7 +108,6 @@ export function LeftSidebar(props: LeftSidebarProps) {
   const checkSlow = createDelayedPending(() => appUpdates.manualChecking());
   const nativeBusy = createMemo(() => appUpdates.nativeBusy());
   const nativeSlow = createDelayedPending(nativeBusy);
-  const hostLabel = createMemo(() => daemon.hostPool.primaryHost()?.label.trim() || null);
   const onCheckForUpdates = createMemo(() => props.onCheckForUpdates);
   const onDismissUpdateError = createMemo(() => props.onDismissUpdateError);
   const onOpenWhatsNew = createMemo(() => props.onOpenWhatsNew);
@@ -227,7 +226,6 @@ export function LeftSidebar(props: LeftSidebarProps) {
         whatsNew={props.postUpdateNotes}
         latestVersion={appUpdates.latestVersion()}
         hostVersion={appUpdates.hostManifest()?.appVersion ?? null}
-        hostLabel={hostLabel()}
         nativeStatus={appUpdates.nativeUpdateStatus()}
         nativeVersion={appUpdates.nativeVersion()}
         nativeAvailableVersion={appUpdates.nativeAvailableVersion()}
@@ -237,7 +235,6 @@ export function LeftSidebar(props: LeftSidebarProps) {
         checking={appUpdates.manualChecking()}
         checkPending={checkSlow()}
         onReload={() => void appUpdates.reload()}
-        onCheckAgain={() => void appUpdates.checkNow()}
         onRetryCheck={() => onCheckForUpdates()()}
         onRelaunch={() => void appUpdates.relaunchApp()}
         onInstallNative={() => void appUpdates.installNativeUpdate()}

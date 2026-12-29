@@ -10,6 +10,8 @@ import {
   formatAboutVersion,
   formatBuildTooltip,
   formatManualCheckError,
+  isIosShell,
+  TESTFLIGHT_URL,
   type ManualCheckFeedback,
 } from "../../lib/platform/appUpdateState";
 import {
@@ -86,8 +88,12 @@ export default function AboutView(props: AboutViewProps) {
     () => !visuallyChecking() && check.feedback().kind === "up-to-date",
   );
   const visibleError = createMemo(() => (!visuallyChecking() ? errorFeedback() : null));
+  const ios = createMemo(() => isIosShell(appUpdates().shell));
+  const successLabel = createMemo(() =>
+    ios() ? t("settings.about.appUpToDate") : t("settings.about.upToDate"),
+  );
   const checkButtonLabel = createMemo(() =>
-    showUpToDate() ? t("settings.about.upToDate") : t("settings.about.checkForUpdates"),
+    showUpToDate() ? successLabel() : t("settings.about.checkForUpdates"),
   );
 
   bindDeferredFocus(
@@ -140,9 +146,16 @@ export default function AboutView(props: AboutViewProps) {
                 >
                   {versionLabel()}
                 </span>
+                <Show when={ios()}>
+                  <span>
+                    <InlineExternalLink href={TESTFLIGHT_URL} muted>
+                      {t("platform.updates.actionOpenTestFlight")}
+                    </InlineExternalLink>
+                  </span>
+                </Show>
               </div>
               <span class={styles.srOnly} role="status">
-                <Show when={showUpToDate()}>{t("settings.about.upToDate")}</Show>
+                <Show when={showUpToDate()}>{successLabel()}</Show>
               </span>
               <Button
                 ref={(el) => {
@@ -179,7 +192,7 @@ export default function AboutView(props: AboutViewProps) {
                       class={styles.statusIcon ?? ""}
                       aria-hidden="true"
                     />
-                    <span>{t("settings.about.upToDate")}</span>
+                    <span>{successLabel()}</span>
                   </span>
                 </span>
               </Button>

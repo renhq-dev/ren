@@ -38,7 +38,6 @@ export interface SidebarUpdateCardProps {
   whatsNew?: ReleaseMetadata | null | undefined;
   latestVersion?: string | null;
   hostVersion?: string | null;
-  hostLabel?: string | null;
   nativeStatus?: NativeUpdateStatus | null;
   nativeVersion?: string | null;
   nativeAvailableVersion?: string | null;
@@ -49,7 +48,6 @@ export interface SidebarUpdateCardProps {
   checkPending?: boolean;
   floating?: boolean;
   onReload?: () => void;
-  onCheckAgain?: () => void;
   onRetryCheck?: () => void;
   onRelaunch?: () => void;
   onInstallNative?: () => void;
@@ -89,7 +87,6 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
   let slotEl: HTMLDivElement | undefined;
   const copy = createCopyFeedback();
   const onReload = createMemo(() => props.onReload);
-  const onCheckAgain = createMemo(() => props.onCheckAgain);
   const onRetryCheck = createMemo(() => props.onRetryCheck);
   const onRelaunch = createMemo(() => props.onRelaunch);
   const onInstallNative = createMemo(() => props.onInstallNative);
@@ -153,23 +150,17 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
     return sidebarUpdateSpec(current.notice, props.shell, {
       latestVersion: props.latestVersion,
       hostVersion: props.hostVersion,
-      hostLabel: props.hostLabel,
       nativeStatus: props.nativeStatus,
       nativeVersion: props.nativeVersion,
       nativeAvailableVersion: props.nativeAvailableVersion,
     });
   });
 
-  const noticeHasCheckAction = createMemo(() => {
-    const kind = spec()?.action.kind;
-    return kind === "reload" || kind === "check-again";
-  });
-
   const transientStatus = createMemo<{ kind: "checking" | "up-to-date" } | null>(() => {
     const current = feedback();
     if (current.kind === "checking") {
       if (activeError()) return null;
-      if (props.notice && noticeHasCheckAction()) return null;
+      if (spec()?.action.kind === "reload") return null;
       return { kind: "checking" };
     }
     if (current.kind === "up-to-date") {
@@ -302,7 +293,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
 
   const primaryDisabled = createMemo(() => {
     const kind = spec()?.action.kind;
-    if (kind === "reload" || kind === "check-again") return isChecking();
+    if (kind === "reload") return isChecking();
     if (kind === "relaunch-app" || kind === "install-native-update")
       return Boolean(props.nativeBusy);
     return false;
@@ -310,7 +301,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
 
   const primaryPending = createMemo(() => {
     const kind = spec()?.action.kind;
-    if (kind === "reload" || kind === "check-again") return isCheckPending();
+    if (kind === "reload") return isCheckPending();
     if (kind === "relaunch-app" || kind === "install-native-update") {
       return Boolean(props.nativePending);
     }
@@ -324,7 +315,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
   const runAction = (kind: SidebarUpdateActionKind, version?: string | null) => {
     if (kind === "reload") onReload()?.();
     else if (kind === "copy-command") void copy.copy(UPDATE_COMMAND, "command");
-    else if (kind === "check-again") onCheckAgain()?.();
+    else if (kind === "open-safari") openExternalUrl(window.location.origin);
     else if (kind === "open-testflight") openExternalUrl(TESTFLIGHT_URL);
     else if (kind === "relaunch-app") onRelaunch()?.();
     else if (kind === "install-native-update") onInstallNative()?.();

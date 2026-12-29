@@ -28,16 +28,21 @@ Run `pnpm run deploy` from a clean checkout at `origin/main`. It builds the daem
 
 ## Release the Apps
 
-A `v*` tag matching the package version triggers the [release workflow](../.github/workflows/release.yml). After checks and accessibility scans, the signed and notarized Apple silicon release gates TestFlight, npm and Homebrew. Mac auto-updates need public access to `releases/latest/download/latest.json`.
+A `v*` tag matching the package version triggers the [release workflow](../.github/workflows/release.yml). After checks and accessibility scans, the signed and notarized Apple silicon release gates npm and Homebrew. Mac auto-updates need public access to `releases/latest/download/latest.json`.
 
-- Tagged TestFlight builds use `GITHUB_RUN_NUMBER`. Distribution waits for a valid build, adds it to Public Beta and submits for Beta App Review.
 - npm smoke-tests both tarballs before publishing with provenance through Trusted Publishing. Already published versions are skipped.
 - The tap uses the released DMG hash and [cask template](../packaging/homebrew/ren.rb).
-- Manual dispatch builds artifacts and dry-runs npm without updating the tap. Selecting `upload_testflight` also uploads the untagged iOS build.
+- Manual dispatch with default inputs builds Mac artifacts and dry-runs npm without updating the tap.
+
+### Ship TestFlight Separately
+
+Tags skip iOS. Ship when the native app changes in `src-tauri/` or before the current TestFlight build expires after 90 days. Compatible web updates load from the host.
+
+Run **Release** manually on the desired ref with `upload_testflight` enabled. This skips the Mac build and npm dry run. After checks, the workflow uploads the `package.json` version with build number `GITHUB_RUN_NUMBER` to Internal TestFlight. Also enable `distribute_public_beta` to wait for processing, attach that build to Public Beta and submit for Beta App Review. Confirm the intended groups in App Store Connect. Distribution alone does nothing.
 
 ### Upload to TestFlight from This Mac
 
-`pnpm run deploy:ios` (`scripts/deploy-ios.sh`) builds and uploads between tagged releases:
+`pnpm run deploy:ios` (`scripts/deploy-ios.sh`) builds and uploads locally:
 
 - Reads `apple-dist.p12`, `apple-dist.pass`, and `AuthKey_<APPLE_API_KEY>.p8` from `~/.local/state/ren/signing` (`REN_SIGNING_DIR`, else `<stateDir>/signing`).
 - Imports the cert into a temporary keychain placed first in the search list, stages the API key in `~/.appstoreconnect/private_keys` only if absent, builds via `pnpm tauri ios build`, and uploads with `xcrun altool`.
@@ -83,7 +88,6 @@ See the [workflow](../.github/workflows/release.yml) for secret names and consum
    - **GitHub Release:** confirm the release notes, `.dmg`, `.app.tar.gz`, and `latest.json` are attached.
    - **npm:** confirm `npm view renhq version --prefer-online` and `npm view @renhq/daemon version --prefer-online` return `X.Y.Z` (bypasses stale local npm cache right after publish).
    - **Homebrew:** confirm `renhq-dev/homebrew-tap` updated `Casks/ren.rb` to `X.Y.Z` with the matching DMG SHA256.
-   - **TestFlight:** `ios-testflight-distribute` automatically attaches the processed build to `Public Beta` and submits it for Beta App Review (while `Internal` receives every build automatically).
    - **Website changelog:** update `renhq-dev/site` from `CHANGELOG.md` (following its own repo instructions) and confirm `https://renhq.dev/changelog#vX.Y.Z` is live.
 
 ## npm Packages and Homebrew

@@ -902,12 +902,13 @@ export const catalog: CompiledCatalog = {
   "platform.updates.aboutServerAndClient":
     "ren server v{serverVersion}, ren client v{clientVersion}",
   "platform.updates.aboutServerOnly": "ren server v{serverVersion}",
-  "platform.updates.actionCheckAgain": "다시 확인",
   "platform.updates.actionCopyCommand": "명령어 복사",
   "platform.updates.actionInstallAndRestart": "설치 후 다시 시작",
+  "platform.updates.actionOpenSafari": "Safari에서 열기",
   "platform.updates.actionOpenTestFlight": "TestFlight 열기",
   "platform.updates.actionReleases": "Releases 열기 ↗",
   "platform.updates.actionRestartApp": "앱 다시 시작",
+  "platform.updates.actionTestFlight": "TestFlight",
   "platform.updates.actionWhatsNew": "새로운 기능",
   "platform.updates.bundleReadyDetail": "완료하려면 다시 불러오세요.",
   "platform.updates.bundleReadyDetailVersion":
@@ -922,15 +923,12 @@ export const catalog: CompiledCatalog = {
   "platform.updates.clientReadyTitle": "ren client 준비됨",
   "platform.updates.clientRequiredDetail": "ren server에는 더 최신 ren client가 필요합니다.",
   "platform.updates.clientVersionTitle": "ren client v{version}",
-  "platform.updates.defaultHostName": "호스트",
   "platform.updates.installFailed": "앱 업데이트를 설치할 수 없습니다.",
   "platform.updates.invalidManifest": "유효하지 않은 번들 매니페스트",
   "platform.updates.invalidReleaseCheck": "유효하지 않은 릴리스 확인 응답",
-  "platform.updates.iosAvailableDetail": "ren server와 맞추려면 TestFlight에서 업데이트하세요.",
-  "platform.updates.iosRequiredDetail": "ren server에는 더 최신 iOS 클라이언트가 필요합니다.",
-  "platform.updates.iosRequiredDetailVersion":
-    "ren server에는 더 최신 iOS 클라이언트(v{version})가 필요합니다.",
-  "platform.updates.iosServerUpdateDetail": "{host}에서 {command}을 실행한 다음 다시 확인하세요.",
+  "platform.updates.iosRequiredDetail":
+    "이 호스트에는 더 최신 버전의 앱이 필요합니다. Safari에서는 지금 바로 ren을 사용할 수 있습니다.",
+  "platform.updates.iosRequiredTitle": "더 최신 버전의 iOS 앱 필요",
   "platform.updates.macAvailableDetail": "업데이트하려면 ren을 종료했다가 다시 여세요.",
   "platform.updates.macAvailableDetailVersion":
     "업데이트하려면 ren을 종료했다가 다시 열거나 v{version}을 다운로드하세요.",
@@ -939,7 +937,6 @@ export const catalog: CompiledCatalog = {
   "platform.updates.restartFailed": "ren을 다시 시작할 수 없습니다.",
   "platform.updates.serverUpdateTitle": "ren server 업데이트",
   "platform.updates.serverVersionTitle": "ren server v{version}",
-  "platform.updates.testFlightTitle": "TestFlight에서 업데이트",
   "platform.updates.updateClientTitle": "ren client 업데이트",
   "platform.updates.updaterUnavailable":
     "앱 업데이터를 사용할 수 없습니다. 릴리스 페이지에서 다운로드하세요.",
@@ -1185,6 +1182,7 @@ export const catalog: CompiledCatalog = {
   "schedules.weekday.recurring.tuesday": "매주 화요일",
   "schedules.weekday.recurring.wednesday": "매주 수요일",
   "schedules.zone.cityTime": "{city} 시간",
+  "settings.about.appUpToDate": "앱이 최신 상태입니다",
   "settings.about.checkForUpdates": "업데이트 확인",
   "settings.about.earlierReleases":
     "이전 버전을 찾고 계신가요? <changelog>전체 변경 로그</changelog>",
@@ -1483,6 +1481,7 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.restartTooltip":
     "ren server를 다시 시작합니다. 실행 중인 턴은 중지되고 터미널은 계속 실행됩니다.",
   "settings.hosts.section.remote": "원격 호스트",
+  "settings.hosts.serverUpdate": "<name>{host}</name>에서 <cmd>{command}</cmd> 명령을 실행하세요",
   "settings.hosts.sidebar.active": "기본 호스트가 원격 스레드의 사이드바 폴더를 관리합니다",
   "settings.hosts.sidebar.inbound": "원격 호스트에서 관리 중",
   "settings.hosts.sidebar.inboundOffline": "관리 호스트 오프라인",

@@ -1,6 +1,7 @@
 import {
   batch,
   createEffect,
+  createMemo,
   createSignal,
   createUniqueId,
   Match,
@@ -10,9 +11,12 @@ import {
   Show,
   Switch,
 } from "solid-js";
+import ArrowUpCircle from "lucide-solid/icons/circle-arrow-up";
 import Server from "lucide-solid/icons/server";
 import { SLOW_BOOT_MS, type BootPhase } from "../../lib/boot";
 import { t } from "../../lib/i18n/runtime";
+import { openExternalUrl } from "../../lib/links";
+import { RELEASES_URL, TESTFLIGHT_URL } from "../../lib/platform/appUpdateState";
 import { browserStorage } from "../../lib/platform/browserStorage";
 import { errorText } from "../../lib/errorText";
 import {
@@ -32,10 +36,11 @@ import {
   isTransientSetupError,
   onNavigationBlocked,
   probeServer,
+  SetupCommandError,
 } from "../../lib/platform/shellBridge";
 import { bindVisualViewport } from "../../lib/platform/viewport";
 import { Button } from "../ui/Button";
-import { EditorialSplitCard, EditorialSteps } from "../ui/EditorialCard";
+import { EditorialCompactCard, EditorialSplitCard, EditorialSteps } from "../ui/EditorialCard";
 import forms from "../ui/FormControls.module.css";
 import { isSplashDiagnostic, SplashScreen } from "../ui/SplashScreen";
 import styles from "./ServerSetup.module.css";
@@ -99,12 +104,77 @@ function classifyLocalError(message: string): { hint: string | null; diagnostic:
   return { hint: trimmed, diagnostic: null };
 }
 
+function needsUpdate(err: unknown): boolean {
+  return err instanceof SetupCommandError && err.code === "native_update_required";
+}
+
+function UpdateRequired(props: { server?: string; onChangeHost?: () => void }) {
+  const server = createMemo(() => props.server);
+  let primary: HTMLButtonElement | undefined;
+  onMount(() => primary?.focus({ preventScroll: true }));
+  return (
+    <main class={styles.screen}>
+      <EditorialCompactCard
+        as="h1"
+        class={styles.update}
+        tone="warn"
+        icon={<ArrowUpCircle size={16} aria-hidden="true" />}
+        title={
+          server()
+            ? t("platform.updates.iosRequiredTitle")
+            : t("platform.updates.updateClientTitle")
+        }
+        detail={
+          server()
+            ? t("platform.updates.iosRequiredDetail")
+            : t("platform.updates.clientRequiredDetail")
+        }
+        actions={
+          <>
+            <Button
+              ref={(el) => (primary = el)}
+              variant="primary"
+              size="sm"
+              onClick={() => openExternalUrl(server() ?? RELEASES_URL)}
+            >
+              {server()
+                ? t("platform.updates.actionOpenSafari")
+                : t("platform.updates.actionReleases")}
+            </Button>
+            <Show when={server()}>
+              <Button variant="secondary" size="sm" onClick={() => openExternalUrl(TESTFLIGHT_URL)}>
+                {t("platform.updates.actionTestFlight")}
+              </Button>
+            </Show>
+          </>
+        }
+      >
+        <Show when={props.server}>
+          {(server) => (
+            <span class={styles.address} translate="no">
+              {server()}
+            </span>
+          )}
+        </Show>
+        <Show when={props.onChangeHost}>
+          {(change) => (
+            <Button variant="ghost" size="sm" onClick={() => change()()}>
+              {t("settings.hosts.changeHost")}
+            </Button>
+          )}
+        </Show>
+      </EditorialCompactCard>
+    </main>
+  );
+}
+
 function LocalStartup() {
   const splash = createBootSplash("booting");
   const [failure, setFailure] = createSignal<{
     hint: string | null;
     diagnostic: string | null;
   } | null>(null);
+  const [updateRequired, setUpdateRequired] = createSignal(false);
   let server = "";
 
   const start = async () => {
@@ -115,6 +185,11 @@ function LocalStartup() {
       if (!isDisposed()) window.location.replace(server);
     } catch (err) {
       if (isDisposed()) return;
+      if (needsUpdate(err)) {
+        setUpdateRequired(true);
+        splash.settle("ready");
+        return;
+      }
       setFailure(classifyLocalError(errorText(err, { fallback: "" })));
       splash.settle("error");
     }
@@ -128,14 +203,19 @@ function LocalStartup() {
   onMount(() => void start());
 
   return (
-    <SplashScreen
-      phase={splash.phase()}
-      error={failure() ? t("platform.splash.unreachableTitle") : null}
-      hint={failure()?.hint ?? null}
-      diagnostic={failure()?.diagnostic ?? null}
-      onRetry={() => void start()}
-      onExited={() => {}}
-    />
+    <>
+      <Show when={updateRequired()}>
+        <UpdateRequired />
+      </Show>
+      <SplashScreen
+        phase={splash.phase()}
+        error={failure() ? t("platform.splash.unreachableTitle") : null}
+        hint={failure()?.hint ?? null}
+        diagnostic={failure()?.diagnostic ?? null}
+        onRetry={() => void start()}
+        onExited={() => {}}
+      />
+    </>
   );
 }
 
@@ -281,7 +361,9 @@ function PairServer() {
   const [error, setError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
   const [troubled, setTroubled] = createSignal(false);
-  const [formShown, setFormShown] = createSignal(!resuming);
+  const [view, setView] = createSignal<"resuming" | "form" | "update">(
+    resuming ? "resuming" : "form",
+  );
 
   let pending: string | null = null;
   let inputEl: HTMLInputElement | undefined;
@@ -296,7 +378,7 @@ function PairServer() {
       setError(message);
       setTroubled(true);
       setBusy(false);
-      setFormShown(true);
+      setView("form");
       splash.settle("ready");
     });
     focusInput();
@@ -324,6 +406,15 @@ function PairServer() {
         retryTimer = window.setTimeout(() => void connect(url), RESUME_RETRY_DELAY_MS);
         return;
       }
+      if (needsUpdate(err)) {
+        batch(() => {
+          setAddress(url);
+          setBusy(false);
+          setView("update");
+          splash.settle("ready");
+        });
+        return;
+      }
       fail(url, errorText(err, { fallback: t("platform.setup.unreachableAddress") }));
     }
   };
@@ -343,7 +434,16 @@ function PairServer() {
 
   return (
     <>
-      <Show when={formShown()}>
+      <Show when={view() === "update"}>
+        <UpdateRequired
+          server={address()}
+          onChangeHost={() => {
+            setView("form");
+            focusInput();
+          }}
+        />
+      </Show>
+      <Show when={view() === "form"}>
         <main class={styles.screen}>
           <PairServerView
             errorId="server-setup-error"

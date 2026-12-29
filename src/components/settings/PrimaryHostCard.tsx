@@ -1,4 +1,5 @@
 import { createMemo, Show } from "solid-js";
+import ArrowUpCircle from "lucide-solid/icons/circle-arrow-up";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Pencil from "lucide-solid/icons/pencil";
 import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
@@ -10,6 +11,8 @@ import { requestName } from "../../lib/interaction/namePrompt";
 import { createServerMode } from "../../lib/daemon/reachability";
 import { formatBuildTooltip, isIosShell } from "../../lib/platform/appUpdateState";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
+import { changelogUrlForVersion } from "../../lib/platform/changelog";
+import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
 import { isLoopbackHost } from "../../lib/platform/devServer";
 import { setupUrl, type NativeShell } from "../../lib/platform/platform";
 import type { RemoteAccessStatus } from "../../lib/platform/remoteAccess";
@@ -18,6 +21,8 @@ import { describeDaemon, describePrimaryHost } from "../../lib/settings/systemAd
 import type { SystemStore } from "../../lib/settings/systemStore";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
+import { CopyButton } from "../ui/CopyButton";
+import { InlineExternalLink } from "../ui/InlineLink";
 import { HostGlyph } from "../ui/HostGlyph";
 import { Localized } from "../ui/Localized";
 import list from "../ui/SettingsList.module.css";
@@ -101,6 +106,7 @@ interface PrimaryHostCardProps {
   connected: boolean;
   current: BundleManifest;
   shell: NativeShell | null;
+  serverUpdateVersion: string | null;
   remoteAccessStatus?: RemoteAccessStatus | null;
   onOpenRemoteAccess?: () => void;
   onDiagnostics: (text: string) => void;
@@ -268,6 +274,39 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
           <Pencil size={14} strokeWidth={1.85} aria-hidden="true" />
         </Button>
       </div>
+      <Show when={props.serverUpdateVersion}>
+        {(version) => (
+          <div class={list.row}>
+            <span class={styles.glyph}>
+              <ArrowUpCircle size={15} strokeWidth={1.85} aria-hidden="true" />
+            </span>
+            <div class={list.body}>
+              <span class={list.title}>
+                {t("platform.updates.serverVersionTitle", { version: version() })}
+              </span>
+              <span class={list.subtitle}>
+                <Localized
+                  id="settings.hosts.serverUpdate"
+                  params={{ command: UPDATE_COMMAND, host: hostLabel() }}
+                  slots={{
+                    cmd: (text) => <code translate="no">{text}</code>,
+                    name: (text) => <span translate="no">{text}</span>,
+                  }}
+                />
+              </span>
+              <span>
+                <InlineExternalLink href={changelogUrlForVersion(version())}>
+                  {t("platform.updates.actionWhatsNew")}
+                </InlineExternalLink>
+              </span>
+            </div>
+            <CopyButton
+              text={UPDATE_COMMAND}
+              label={t("sidebar.update.copyCommand", { command: UPDATE_COMMAND })}
+            />
+          </div>
+        )}
+      </Show>
       <Show when={props.onOpenRemoteAccess}>
         {(openRemoteAccess) => (
           <BaseButton class={list.row} data-remote-access="" onClick={() => openRemoteAccess()()}>

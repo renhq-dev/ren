@@ -427,6 +427,8 @@ describe("appUpdateState reducers and coordination fuzz", () => {
                 `manual network-error lost latestVersion or error kind`,
               );
             }
+          } else if (event.release.disabled) {
+            assertInvariant(next.latestVersion === null, ctx, "disabled check retained a release");
           } else if (event.release.error === undefined) {
             assertInvariant(
               next.kind === "loaded" && next.latestVersion === event.release.latestVersion,
@@ -634,6 +636,13 @@ describe("appUpdateState reducers and coordination fuzz", () => {
           const nativeAvailableVersion = withContext(ctx, () =>
             resolveNativeAvailableVersion(shell, nativeSupported, currentAppVersion, latestVersion),
           );
+          if (shell?.platform === "ios") {
+            assertInvariant(
+              nativeAvailableVersion === null,
+              ctx,
+              "inferred TestFlight availability",
+            );
+          }
           const releaseAvailable = withContext(ctx, () =>
             hasReleaseUpdate(currentAppVersion, hostAppVersion, latestVersion),
           );
@@ -726,7 +735,6 @@ describe("appUpdateState reducers and coordination fuzz", () => {
             const spec = sidebarUpdateSpec(visible, shell, {
               latestVersion,
               hostVersion: hostAppVersion,
-              hostLabel: rng.pick([null, "", "studio", "  "]),
               nativeStatus,
               nativeVersion,
               nativeAvailableVersion,

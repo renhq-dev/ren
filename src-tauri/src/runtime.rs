@@ -142,8 +142,12 @@ impl Runtime {
         format!("http://127.0.0.1:{port}")
     }
 
-    fn healthy(url: &str) -> Option<Url> {
-        tauri::async_runtime::block_on(probe(url, Duration::from_secs(2))).ok()
+    fn healthy(url: &str) -> Result<Option<Url>, SetupError> {
+        match tauri::async_runtime::block_on(probe(url, Duration::from_secs(2))) {
+            Ok(server) => Ok(Some(server)),
+            Err(err) if err.code == "native_update_required" => Err(err),
+            Err(_) => Ok(None),
+        }
     }
 
     fn missing_error(code: &'static str, port: u16) -> SetupError {
@@ -164,7 +168,7 @@ impl Runtime {
         let _gate = crate::lock_unpoisoned(&self.gate);
         let port = self.effective_port();
         let url = Self::url_for(port);
-        if let Some(verified) = Self::healthy(&url) {
+        if let Some(verified) = Self::healthy(&url)? {
             return Ok(verified);
         }
         if !self.paths.plist.is_file() {
@@ -176,7 +180,7 @@ impl Runtime {
         let deadline = Instant::now() + self.paths.wait_limit;
         while Instant::now() < deadline {
             sleep(Duration::from_millis(250));
-            if let Some(verified) = Self::healthy(&url) {
+            if let Some(verified) = Self::healthy(&url)? {
                 return Ok(verified);
             }
         }
@@ -329,17 +333,20 @@ mod tests {
         );
     }
 
-    #[test]
-    fn attaches_to_a_server_that_is_already_running() {
-        let fixture = Fixture::new("attach", true);
-        fixture.install();
+    fn running_server(manifest: &'static str) -> u16 {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
+            for mut stream in listener.incoming().flatten().take(3) {
                 let mut buf = [0u8; 1024];
                 let _ = stream.read(&mut buf);
-                let response: &[u8] = if buf.starts_with(b"GET / ") {
+                let response: &[u8] = if buf.starts_with(b"GET /api/bundle-manifest ") {
+                    let _ = stream.write_all(manifest.as_bytes());
+                    if manifest.starts_with("HTTP/1.1 200") {
+                        break;
+                    }
+                    continue;
+                } else if buf.starts_with(b"GET / ") {
                     b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 6\r\nConnection: close\r\n\r\n<html>"
                 } else {
                     b"HTTP/1.1 200 OK\r\nContent-Length: 28\r\nConnection: close\r\n\r\n{\"address\":\"127.0.0.1:6768\"}"
@@ -347,6 +354,27 @@ mod tests {
                 let _ = stream.write_all(response);
             }
         });
+        port
+    }
+
+    #[test]
+    fn incompatible_server_does_not_trigger_kickstart() {
+        let fixture = Fixture::new("incompatible", false);
+        fixture.install();
+        let port =
+            running_server("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"minNativeApi\":999}");
+        assert_eq!(
+            fixture.runtime(port).ensure().unwrap_err().code,
+            "native_update_required"
+        );
+        assert_eq!(fixture.calls(), "");
+    }
+
+    #[test]
+    fn attaches_to_a_server_that_is_already_running() {
+        let fixture = Fixture::new("attach", true);
+        fixture.install();
+        let port = running_server("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
         assert_eq!(
             fixture.runtime(port).ensure().unwrap().as_str(),
             format!("http://127.0.0.1:{port}/")

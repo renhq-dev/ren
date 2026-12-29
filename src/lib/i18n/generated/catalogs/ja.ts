@@ -916,12 +916,13 @@ export const catalog: CompiledCatalog = {
   "platform.updates.aboutServerAndClient":
     "ren server v{serverVersion}、ren client v{clientVersion}",
   "platform.updates.aboutServerOnly": "ren server v{serverVersion}",
-  "platform.updates.actionCheckAgain": "再確認",
   "platform.updates.actionCopyCommand": "コマンドをコピー",
   "platform.updates.actionInstallAndRestart": "インストールして再起動",
+  "platform.updates.actionOpenSafari": "Safari で開く",
   "platform.updates.actionOpenTestFlight": "TestFlight を開く",
   "platform.updates.actionReleases": "Releases を開く ↗",
   "platform.updates.actionRestartApp": "アプリを再起動",
+  "platform.updates.actionTestFlight": "TestFlight",
   "platform.updates.actionWhatsNew": "新機能",
   "platform.updates.bundleReadyDetail": "再読み込みして完了します。",
   "platform.updates.bundleReadyDetailVersion":
@@ -937,17 +938,12 @@ export const catalog: CompiledCatalog = {
   "platform.updates.clientReadyTitle": "ren client の準備完了",
   "platform.updates.clientRequiredDetail": "ren server にはより新しい ren client が必要です。",
   "platform.updates.clientVersionTitle": "ren client v{version}",
-  "platform.updates.defaultHostName": "ホスト",
   "platform.updates.installFailed": "アプリのアップデートをインストールできませんでした。",
   "platform.updates.invalidManifest": "バンドルマニフェストが無効です",
   "platform.updates.invalidReleaseCheck": "リリース確認の応答が無効です",
-  "platform.updates.iosAvailableDetail":
-    "ren server に合わせるため TestFlight でアップデートしてください。",
-  "platform.updates.iosRequiredDetail": "ren server にはより新しい iOS クライアントが必要です。",
-  "platform.updates.iosRequiredDetailVersion":
-    "ren server にはより新しい iOS クライアント（v{version}）が必要です。",
-  "platform.updates.iosServerUpdateDetail":
-    "{host} で {command} を実行してから再確認してください。",
+  "platform.updates.iosRequiredDetail":
+    "このホストには新しいアプリが必要です。Safari なら今すぐ ren を使えます。",
+  "platform.updates.iosRequiredTitle": "新しい iOS アプリが必要です",
   "platform.updates.macAvailableDetail": "アップデートするには ren を終了して開き直してください。",
   "platform.updates.macAvailableDetailVersion":
     "アップデートするには ren を終了して開き直すか、v{version} をダウンロードしてください。",
@@ -956,7 +952,6 @@ export const catalog: CompiledCatalog = {
   "platform.updates.restartFailed": "ren を再起動できませんでした。",
   "platform.updates.serverUpdateTitle": "ren server のアップデート",
   "platform.updates.serverVersionTitle": "ren server v{version}",
-  "platform.updates.testFlightTitle": "TestFlight でアップデート",
   "platform.updates.updateClientTitle": "ren client をアップデート",
   "platform.updates.updaterUnavailable":
     "アプリアップデーターを利用できません。リリースページからダウンロードしてください。",
@@ -1203,6 +1198,7 @@ export const catalog: CompiledCatalog = {
   "schedules.weekday.recurring.tuesday": "毎週火曜",
   "schedules.weekday.recurring.wednesday": "毎週水曜",
   "schedules.zone.cityTime": "{city} 時間",
+  "settings.about.appUpToDate": "アプリは最新です",
   "settings.about.checkForUpdates": "更新を確認",
   "settings.about.earlierReleases":
     "以前のリリースをお探しですか？ <changelog>完全な変更履歴</changelog>",
@@ -1510,6 +1506,7 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.restartTooltip":
     "ren server を再起動します。実行中のターンは停止し、ターミナルは動作し続けます。",
   "settings.hosts.section.remote": "リモートホスト",
+  "settings.hosts.serverUpdate": "<name>{host}</name> で <cmd>{command}</cmd> を実行してください",
   "settings.hosts.sidebar.active":
     "プライマリホストがリモートスレッドのサイドバーフォルダを管理します",
   "settings.hosts.sidebar.inbound": "リモートホストが管理中",

@@ -88,6 +88,7 @@ export function reduceReleaseChannel(
   if (event.type === "network-error") {
     return event.manual ? { kind: "error", latestVersion: prev.latestVersion } : prev;
   }
+  if (event.release.disabled) return { kind: "loaded", latestVersion: null };
   const latestVersion =
     event.release.latestVersion || event.release.error === undefined
       ? event.release.latestVersion
@@ -288,10 +289,7 @@ export function resolveNativeAvailableVersion(
   latestVersion: string | null,
 ): string | null {
   const shellVersion = shell?.appVersion?.trim() || null;
-  if (!shell || !shellVersion || nativeSupported) return null;
-  if (shell.platform === "ios") {
-    return isNewerVersion(currentAppVersion, shellVersion) ? currentAppVersion : null;
-  }
+  if (!shellVersion || nativeSupported || isIosShell(shell)) return null;
   const target = higherVersion(currentAppVersion, latestVersion);
   return target && isNewerVersion(target, shellVersion) ? target : null;
 }
@@ -384,7 +382,7 @@ export function updateDotTone(notice: AppUpdateNotice | null): "accent" | "warn"
 export type SidebarUpdateActionKind =
   | "reload"
   | "copy-command"
-  | "check-again"
+  | "open-safari"
   | "open-testflight"
   | "relaunch-app"
   | "install-native-update"
@@ -392,6 +390,7 @@ export type SidebarUpdateActionKind =
   | "open-changelog";
 
 type SidebarUpdateSecondaryAction =
+  | { kind: "open-testflight"; label: string }
   | { kind: "open-releases"; label: string }
   | { kind: "open-changelog"; label: string; version: string | null };
 
@@ -414,14 +413,12 @@ export function sidebarUpdateSpec(
   options: {
     latestVersion?: string | null | undefined;
     hostVersion?: string | null | undefined;
-    hostLabel?: string | null | undefined;
     nativeStatus?: NativeUpdateStatus | null | undefined;
     nativeVersion?: string | null | undefined;
     nativeAvailableVersion?: string | null | undefined;
   } = {},
 ): SidebarUpdateSpec {
   const ios = isIosShell(shell);
-  const hostName = options.hostLabel?.trim() || null;
   const hostVersion = options.hostVersion?.trim() || null;
   if (notice === "native-update-ready") {
     const version =
@@ -467,17 +464,18 @@ export function sidebarUpdateSpec(
     if (ios) {
       return {
         tone: "warn",
-        title: pt("platform.updates.testFlightTitle"),
-        detail: hostVersion
-          ? pt("platform.updates.iosRequiredDetailVersion", { version: hostVersion })
-          : pt("platform.updates.iosRequiredDetail"),
+        title: pt("platform.updates.iosRequiredTitle"),
+        detail: pt("platform.updates.iosRequiredDetail"),
         command: null,
         action: {
-          kind: "open-testflight",
-          label: pt("platform.updates.actionOpenTestFlight"),
+          kind: "open-safari",
+          label: pt("platform.updates.actionOpenSafari"),
           variant: "primary",
         },
-        secondaryAction: null,
+        secondaryAction: {
+          kind: "open-testflight",
+          label: pt("platform.updates.actionTestFlight"),
+        },
       };
     }
     if (options.nativeStatus?.status === "ready") {
@@ -523,26 +521,6 @@ export function sidebarUpdateSpec(
   }
   if (notice === "native-update-available") {
     const available = options.nativeAvailableVersion?.trim() || null;
-    if (ios) {
-      return {
-        tone: "accent",
-        title: available
-          ? pt("platform.updates.clientVersionTitle", { version: available })
-          : pt("platform.updates.testFlightTitle"),
-        detail: pt("platform.updates.iosAvailableDetail"),
-        command: null,
-        action: {
-          kind: "open-testflight",
-          label: pt("platform.updates.actionOpenTestFlight"),
-          variant: "primary",
-        },
-        secondaryAction: {
-          kind: "open-changelog",
-          label: pt("platform.updates.actionWhatsNew"),
-          version: available,
-        },
-      };
-    }
     return {
       tone: "accent",
       title: available
@@ -565,29 +543,6 @@ export function sidebarUpdateSpec(
     };
   }
   const latest = options.latestVersion?.trim() || null;
-  if (ios) {
-    return {
-      tone: "accent",
-      title: latest
-        ? pt("platform.updates.serverVersionTitle", { version: latest })
-        : pt("platform.updates.serverUpdateTitle"),
-      detail: pt("platform.updates.iosServerUpdateDetail", {
-        command: UPDATE_COMMAND,
-        host: hostName ?? pt("platform.updates.defaultHostName"),
-      }),
-      command: null,
-      action: {
-        kind: "check-again",
-        label: pt("platform.updates.actionCheckAgain"),
-        variant: "secondary",
-      },
-      secondaryAction: {
-        kind: "open-changelog",
-        label: pt("platform.updates.actionWhatsNew"),
-        version: latest,
-      },
-    };
-  }
   return {
     tone: "accent",
     title: latest

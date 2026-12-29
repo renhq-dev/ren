@@ -1,4 +1,5 @@
 {
+  "settings.about.appUpToDate": "アプリは最新です",
   "settings.about.checkForUpdates": "更新を確認",
   "settings.about.earlierReleases": {
     "rich": true,
@@ -291,6 +292,10 @@
   "settings.hosts.restartServiceTooltip": "ren server とバックグラウンドサービスを再起動します。実行中のターンは停止し、ターミナルは動作し続けます。",
   "settings.hosts.restartTooltip": "ren server を再起動します。実行中のターンは停止し、ターミナルは動作し続けます。",
   "settings.hosts.section.remote": "リモートホスト",
+  "settings.hosts.serverUpdate": {
+    "rich": true,
+    "message": "<name>{host}</name> で <cmd>{command}</cmd> を実行してください"
+  },
   "settings.hosts.sidebar.active": "プライマリホストがリモートスレッドのサイドバーフォルダを管理します",
   "settings.hosts.sidebar.inbound": "リモートホストが管理中",
   "settings.hosts.sidebar.inboundOffline": "管理中のホストがオフライン",

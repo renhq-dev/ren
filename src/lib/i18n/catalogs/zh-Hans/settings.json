@@ -1,4 +1,5 @@
 {
+  "settings.about.appUpToDate": "应用已是最新版本",
   "settings.about.checkForUpdates": "检查更新",
   "settings.about.earlierReleases": {
     "rich": true,
@@ -291,6 +292,10 @@
   "settings.hosts.restartServiceTooltip": "重启 ren server 及其后台服务。运行中的轮次会停止，终端继续运行。",
   "settings.hosts.restartTooltip": "重启 ren server。运行中的轮次会停止，终端继续运行。",
   "settings.hosts.section.remote": "远程主机",
+  "settings.hosts.serverUpdate": {
+    "rich": true,
+    "message": "在 <name>{host}</name> 上运行 <cmd>{command}</cmd>"
+  },
   "settings.hosts.sidebar.active": "主主机管理远程线程的侧边栏文件夹",
   "settings.hosts.sidebar.inbound": "由远程主机管理",
   "settings.hosts.sidebar.inboundOffline": "管理主机已离线",

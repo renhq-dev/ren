@@ -964,12 +964,13 @@ export const catalog: CompiledCatalog = {
   "platform.updates.aboutServerAndClient":
     "ren server v{serverVersion}, ren client v{clientVersion}",
   "platform.updates.aboutServerOnly": "ren server v{serverVersion}",
-  "platform.updates.actionCheckAgain": "Erneut prüfen",
   "platform.updates.actionCopyCommand": "Befehl kopieren",
   "platform.updates.actionInstallAndRestart": "Installieren & neu starten",
+  "platform.updates.actionOpenSafari": "In Safari öffnen",
   "platform.updates.actionOpenTestFlight": "TestFlight öffnen",
   "platform.updates.actionReleases": "Releases öffnen ↗",
   "platform.updates.actionRestartApp": "App neu starten",
+  "platform.updates.actionTestFlight": "TestFlight",
   "platform.updates.actionWhatsNew": "Neuigkeiten",
   "platform.updates.bundleReadyDetail": "Zum Abschließen neu laden.",
   "platform.updates.bundleReadyDetailVersion":
@@ -984,15 +985,12 @@ export const catalog: CompiledCatalog = {
   "platform.updates.clientReadyTitle": "ren client bereit",
   "platform.updates.clientRequiredDetail": "ren server erfordert einen neueren ren client.",
   "platform.updates.clientVersionTitle": "ren client v{version}",
-  "platform.updates.defaultHostName": "deinem Host",
   "platform.updates.installFailed": "App-Update konnte nicht installiert werden.",
   "platform.updates.invalidManifest": "Ungültiges Bundle-Manifest",
   "platform.updates.invalidReleaseCheck": "Ungültige Versionsprüfung",
-  "platform.updates.iosAvailableDetail": "Aktualisiere in TestFlight passend zu ren server.",
-  "platform.updates.iosRequiredDetail": "ren server erfordert einen neueren iOS-Client.",
-  "platform.updates.iosRequiredDetailVersion":
-    "ren server erfordert einen neueren iOS-Client (v{version}).",
-  "platform.updates.iosServerUpdateDetail": "Führe {command} auf {host} aus und prüfe dann erneut.",
+  "platform.updates.iosRequiredDetail":
+    "Dieser Host benötigt eine neuere App. In Safari kannst du ren sofort nutzen.",
+  "platform.updates.iosRequiredTitle": "Neuere iOS-App erforderlich",
   "platform.updates.macAvailableDetail": "Beende und öffne ren erneut zum Aktualisieren.",
   "platform.updates.macAvailableDetailVersion":
     "Beende und öffne ren erneut zum Aktualisieren, oder lade v{version} herunter.",
@@ -1001,7 +999,6 @@ export const catalog: CompiledCatalog = {
   "platform.updates.restartFailed": "ren konnte nicht neu gestartet werden.",
   "platform.updates.serverUpdateTitle": "ren server-Update",
   "platform.updates.serverVersionTitle": "ren server v{version}",
-  "platform.updates.testFlightTitle": "In TestFlight aktualisieren",
   "platform.updates.updateClientTitle": "ren client aktualisieren",
   "platform.updates.updaterUnavailable":
     "App-Updater ist nicht verfügbar. Lade die Version unter Releases herunter.",
@@ -1263,6 +1260,7 @@ export const catalog: CompiledCatalog = {
   "schedules.weekday.recurring.tuesday": "Dienstags",
   "schedules.weekday.recurring.wednesday": "Mittwochs",
   "schedules.zone.cityTime": "Ortszeit {city}",
+  "settings.about.appUpToDate": "App ist aktuell",
   "settings.about.checkForUpdates": "Nach Updates suchen",
   "settings.about.earlierReleases":
     "Auf der Suche nach früheren Versionen? <changelog>Vollständiges Änderungsprotokoll</changelog>",
@@ -1576,6 +1574,7 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.restartTooltip":
     "Startet ren server neu. Aktive Durchgänge werden gestoppt; Terminals laufen weiter.",
   "settings.hosts.section.remote": "Entfernte Hosts",
+  "settings.hosts.serverUpdate": "Führe <cmd>{command}</cmd> auf <name>{host}</name> aus",
   "settings.hosts.sidebar.active":
     "Primärer Host verwaltet Seitenleisten-Ordner für Remote-Threads",
   "settings.hosts.sidebar.inbound": "Von einem Remote-Host verwaltet",

@@ -167,6 +167,7 @@ export function HostsSpecimen() {
               onClose={() => {}}
             />
             <HostsSettings
+              serverUpdateVersion="0.29.0"
               data={hostsData}
               primaryClient={null}
               current={bundleManifest}

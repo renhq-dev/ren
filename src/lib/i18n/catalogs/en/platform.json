@@ -263,10 +263,6 @@
       }
     }
   },
-  "platform.updates.actionCheckAgain": {
-    "message": "Check again",
-    "description": "Secondary action button to re-check for server updates"
-  },
   "platform.updates.actionCopyCommand": {
     "message": "Copy command",
     "description": "Primary action button to copy the ren server update command"
@@ -275,9 +271,13 @@
     "message": "Install & restart",
     "description": "Primary action button to download, install, and restart the native client"
   },
+  "platform.updates.actionOpenSafari": {
+    "message": "Open in Safari",
+    "description": "Open the host in Safari"
+  },
   "platform.updates.actionOpenTestFlight": {
     "message": "Open TestFlight",
-    "description": "Primary action button to open TestFlight on iOS"
+    "description": "Manual TestFlight link in About on iOS"
   },
   "platform.updates.actionReleases": {
     "message": "Open Releases ↗",
@@ -286,6 +286,10 @@
   "platform.updates.actionRestartApp": {
     "message": "Restart app",
     "description": "Primary action button to relaunch the native app after update"
+  },
+  "platform.updates.actionTestFlight": {
+    "message": "TestFlight",
+    "description": "Link to the TestFlight beta"
   },
   "platform.updates.actionWhatsNew": {
     "message": "What's new",
@@ -353,10 +357,6 @@
       }
     }
   },
-  "platform.updates.defaultHostName": {
-    "message": "your host",
-    "description": "Fallback host label when no specific host name is available"
-  },
   "platform.updates.installFailed": {
     "message": "Couldn't install the app update.",
     "description": "Fallback error when installing a native client update fails"
@@ -369,37 +369,13 @@
     "message": "Invalid release check",
     "description": "Error when the host returns a malformed release check response"
   },
-  "platform.updates.iosAvailableDetail": {
-    "message": "Update in TestFlight to match ren server.",
-    "description": "Update card detail when a newer iOS client is available in TestFlight"
-  },
   "platform.updates.iosRequiredDetail": {
-    "message": "ren server requires a newer iOS client.",
-    "description": "Update card detail when the host requires a newer iOS client"
+    "message": "ren server needs a newer app. You can use ren in Safari now.",
+    "description": "Immediate alternative when the iOS app is incompatible"
   },
-  "platform.updates.iosRequiredDetailVersion": {
-    "message": "ren server requires a newer iOS client (v{version}).",
-    "description": "Update card detail when the host requires a newer iOS client version",
-    "placeholders": {
-      "version": {
-        "type": "string",
-        "description": "Required host version"
-      }
-    }
-  },
-  "platform.updates.iosServerUpdateDetail": {
-    "message": "Run {command} on {host}, then check again.",
-    "description": "Update card detail on iOS explaining how to update ren server on the host",
-    "placeholders": {
-      "command": {
-        "type": "string",
-        "description": "Untranslated update shell command"
-      },
-      "host": {
-        "type": "string",
-        "description": "Host name or fallback label"
-      }
-    }
+  "platform.updates.iosRequiredTitle": {
+    "message": "Newer iOS app needed",
+    "description": "Warning when the host requires a newer iOS app"
   },
   "platform.updates.macAvailableDetail": {
     "message": "Quit and reopen ren to update.",
@@ -440,10 +416,6 @@
         "description": "Available ren server version"
       }
     }
-  },
-  "platform.updates.testFlightTitle": {
-    "message": "Update in TestFlight",
-    "description": "Update card title prompting iOS users to update via TestFlight"
   },
   "platform.updates.updateClientTitle": {
     "message": "Update ren client",

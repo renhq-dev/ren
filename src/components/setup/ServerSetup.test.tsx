@@ -2,7 +2,12 @@ import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../../lib/i18n/runtime";
 import { SERVER_URL_KEY } from "../../lib/platform/platform";
-import { isTransientSetupError, SetupCommandError } from "../../lib/platform/shellBridge";
+import { RELEASES_URL, TESTFLIGHT_URL } from "../../lib/platform/appUpdateState";
+import {
+  decodeSetupError,
+  isTransientSetupError,
+  SetupCommandError,
+} from "../../lib/platform/shellBridge";
 import type * as ShellBridge from "../../lib/platform/shellBridge";
 
 const probe = vi.hoisted(() => vi.fn<(url: string) => Promise<void>>());
@@ -183,6 +188,42 @@ describe("ServerSetup", () => {
     expect(probe).toHaveBeenCalledTimes(2);
     expect(root.querySelector("#server-setup-error")!.textContent).toContain("Couldn't reach");
     expect(root.querySelector<HTMLInputElement>("input")!.value).toBe(saved);
+  });
+
+  it("opens only the probed origin when a saved host requires a newer app", async () => {
+    vi.useFakeTimers();
+    const saved = "https://studio.local:5181";
+    localStorage.setItem(SERVER_URL_KEY, saved);
+    const error = decodeSetupError({
+      code: "native_update_required",
+      params: { url: "javascript:alert(1)" },
+    });
+    expect(isTransientSetupError(error)).toBe(false);
+    probe.mockRejectedValue(error);
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const { root } = mount();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(probe).toHaveBeenCalledExactlyOnceWith(saved);
+    const action = (name: string) =>
+      [...root.querySelectorAll("button")].find((el) => el.textContent === name)!;
+    expect(document.activeElement).toBe(action("Open in Safari"));
+    action("Open in Safari").click();
+    expect(open).toHaveBeenLastCalledWith(saved + "/", "_blank", "noopener,noreferrer");
+    action("TestFlight").click();
+    expect(open).toHaveBeenLastCalledWith(TESTFLIGHT_URL, "_blank", "noopener,noreferrer");
+    action("Change host").click();
+    expect(document.activeElement).toBe(root.querySelector("input"));
+    expect(localStorage.getItem(SERVER_URL_KEY)).toBe(saved);
+  });
+
+  it("offers Releases instead of a connection retry on an incompatible Mac", async () => {
+    attachLocal.mockRejectedValue(decodeSetupError({ code: "native_update_required" }));
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    dispose = render(() => <ServerSetup screen="local" />, document.body);
+    await vi.waitFor(() => expect(document.activeElement?.tagName).toBe("BUTTON"));
+    document.querySelector("button")!.click();
+    expect(open).toHaveBeenCalledWith(RELEASES_URL, "_blank", "noopener,noreferrer");
+    expect(attachLocal).toHaveBeenCalledOnce();
   });
 
   it("skips the cold-launch retry for non-transient server errors", async () => {

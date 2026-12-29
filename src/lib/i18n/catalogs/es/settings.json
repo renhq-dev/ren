@@ -1,4 +1,5 @@
 {
+  "settings.about.appUpToDate": "App al día",
   "settings.about.checkForUpdates": "Buscar actualizaciones",
   "settings.about.earlierReleases": {
     "rich": true,
@@ -297,6 +298,10 @@
   "settings.hosts.restartServiceTooltip": "Reinicia ren server y su servicio en segundo plano. Detiene los turnos activos; los terminales siguen ejecutándose.",
   "settings.hosts.restartTooltip": "Reinicia ren server. Detiene los turnos activos; los terminales siguen ejecutándose.",
   "settings.hosts.section.remote": "Hosts remotos",
+  "settings.hosts.serverUpdate": {
+    "rich": true,
+    "message": "Ejecuta <cmd>{command}</cmd> en <name>{host}</name>"
+  },
   "settings.hosts.sidebar.active": "El host principal administra las carpetas de la barra lateral para hilos remotos",
   "settings.hosts.sidebar.inbound": "Administrado por un host remoto",
   "settings.hosts.sidebar.inboundOffline": "El host administrador está desconectado",
