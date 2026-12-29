@@ -8777,7 +8777,7 @@ describe("agent snapshot MCP serialization", () => {
     const content = String(response.structuredContent.content);
     const lines = content.split("\n");
     expect(lines[0]).toBe(
-      `Showing ${expectedCount} of ${total} activities`,
+      `Showing ${expectedCount} of ${total} activities (limited to ${expectedCount})`,
     );
     expect(lines.slice(2)).toEqual(
       Array.from(

@@ -31,7 +31,7 @@ vi.mock("ws", () => ({
   WebSocketServer: wsModuleMock.MockWebSocketServer,
 }));
 
-import { createTestServerResources } from "./test-utils/session-stubs.js";
+import { createTestServerAuth, createTestServerResources } from "./test-utils/session-stubs.js";
 import { VoiceAssistantWebSocketServer } from "./websocket-server.js";
 import { SuspendGapDetector } from "../utils/suspend-gap-detector.js";
 
@@ -89,6 +89,7 @@ function createSlowRequestHarness(options?: {
     onChange: vi.fn(() => () => {}),
   };
 
+  const serverResources = createTestServerResources();
   const server = new VoiceAssistantWebSocketServer(
     createStub<HTTPServer>({}),
     logger,
@@ -100,7 +101,7 @@ function createSlowRequestHarness(options?: {
     null,
     {
       allowedOrigins: new Set(),
-      ...createTestServerResources(),
+      ...serverResources,
       ...(options?.monotonicNow ? { monotonicNow: options.monotonicNow } : {}),
       ...(options?.suspendGapDetector ? { suspendGapDetector: options.suspendGapDetector } : {}),
     } as never,
@@ -109,7 +110,7 @@ function createSlowRequestHarness(options?: {
       scheduleForDirectory: () => {},
     }),
     createWorkspaceRuntimeStore(),
-    undefined,
+    createTestServerAuth({ database: serverResources.database }),
     undefined,
     undefined,
     undefined,

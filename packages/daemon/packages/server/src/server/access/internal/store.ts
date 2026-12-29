@@ -86,8 +86,18 @@ interface ReplacedCredential {
   accountId: string;
 }
 
+/** The input needed to sign in the acting device when a host change requires one. */
+export interface EnrollCallerDeviceInput {
+  accountId: string;
+  alg: "ed25519";
+  publicKeyB64: string;
+  label: string;
+  clientType: string;
+}
+
 interface UpsertedCredential {
   credential: AccessCredentialSummary;
+  created: boolean;
   replaced: ReplacedCredential | null;
 }
 
@@ -370,13 +380,7 @@ export class AccessStore {
 
   setPolicy(input: {
     mode?: AccessMode;
-    enrollCallerDevice?: {
-      accountId: string;
-      alg: "ed25519";
-      publicKeyB64: string;
-      label: string;
-      clientType: string;
-    };
+    enrollCallerDevice?: EnrollCallerDeviceInput;
   }): {
     policy: AccessPolicy;
     enrolledCredential: AccessCredentialSummary | null;
@@ -403,22 +407,11 @@ export class AccessStore {
 
       let enrolledCredential: AccessCredentialSummary | null = null;
       if (input.enrollCallerDevice) {
-        const account = sql.get<AccountRow>(
-          `${SELECT_ACCOUNTS} WHERE id = ? AND revoked_at IS NULL`,
-          input.enrollCallerDevice.accountId,
-        );
-        if (!account) {
-          throw new AccessError("account_revoked", "Account is revoked or missing");
-        }
-        ({ credential: enrolledCredential } = this.upsertDeviceCredentialInTx(sql, {
-          accountId: account.id,
-          alg: input.enrollCallerDevice.alg,
-          publicKeyB64: input.enrollCallerDevice.publicKeyB64,
-          label: input.enrollCallerDevice.label,
-          clientType: input.enrollCallerDevice.clientType,
+        ({ credential: enrolledCredential } = this.enrollCallerDeviceInTx(
+          sql,
+          input.enrollCallerDevice,
           nowIso,
-          allowReassignAccount: false,
-        }));
+        ));
       }
 
       return {
@@ -429,6 +422,38 @@ export class AccessStore {
         enrolledCredential,
       };
     });
+  }
+
+  enrollCallerDevice(input: EnrollCallerDeviceInput): {
+    credential: AccessCredentialSummary;
+    created: boolean;
+  } {
+    const nowIso = this.now().toISOString();
+    return this.database.write((sql) => this.enrollCallerDeviceInTx(sql, input, nowIso));
+  }
+
+  private enrollCallerDeviceInTx(
+    sql: WriteSql,
+    input: EnrollCallerDeviceInput,
+    nowIso: string,
+  ): { credential: AccessCredentialSummary; created: boolean } {
+    const account = sql.get<AccountRow>(
+      `${SELECT_ACCOUNTS} WHERE id = ? AND revoked_at IS NULL`,
+      input.accountId,
+    );
+    if (!account) {
+      throw new AccessError("account_revoked", "Account is revoked or missing");
+    }
+    const { credential, created } = this.upsertDeviceCredentialInTx(sql, {
+      accountId: account.id,
+      alg: input.alg,
+      publicKeyB64: input.publicKeyB64,
+      label: input.label,
+      clientType: input.clientType,
+      nowIso,
+      allowReassignAccount: false,
+    });
+    return { credential, created };
   }
 
   listAccounts(options: { includeSensitive: boolean; selfAccountId: string | undefined }): {
@@ -910,7 +935,7 @@ export class AccessStore {
       if (!ownerRow || ownerRow.revoked_at !== null) {
         throw new AccessError("account_revoked", "Owner account is unavailable");
       }
-      const { credential, replaced } = this.upsertDeviceCredentialInTx(sql, {
+      const { credential, created, replaced } = this.upsertDeviceCredentialInTx(sql, {
         accountId: "owner",
         alg: input.alg,
         publicKeyB64: input.publicKeyB64,
@@ -919,7 +944,7 @@ export class AccessStore {
         nowIso,
         allowReassignAccount: true,
       });
-      return { account: toResolvedAccount(ownerRow), credential, replaced };
+      return { account: toResolvedAccount(ownerRow), credential, created, replaced };
     });
   }
 
@@ -1121,6 +1146,7 @@ export class AccessStore {
             clientType: input.clientType,
             lastUsedAt: input.nowIso,
           },
+          created: false,
           replaced: null,
         };
       }
@@ -1167,6 +1193,7 @@ export class AccessStore {
         lastUsedAt: input.nowIso,
         revokedAt: null,
       },
+      created: true,
       replaced,
     };
   }
