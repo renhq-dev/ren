@@ -642,7 +642,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
       <Show when={props.mode === "popover" && props.grouped && props.browseChoice}>
         <SectionHeader
           class={`${styles.groupHeader} ${styles.placesHeader}`}
-          meta={<HostTag compact label={props.hostLabel} />}
+          meta={<HostTag label={props.hostLabel} />}
         >
           <span translate="no" data-tooltip={props.locationsTitle} data-tooltip-overflow="true">
             {props.locationsTitle}

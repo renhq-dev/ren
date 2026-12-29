@@ -1329,29 +1329,44 @@ describe("TerminalDialog phone switcher", () => {
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
   });
 
-  it("shows the visible terminal focus-exit cue on coarse pointers whenever entered or used by keyboard while focused", () => {
-    stubMatchMedia((query) => query === "(pointer: coarse)");
-    const { dialog } = openDialog(false, "t1", {
-      isMobile: true,
-      local: [term("t1", { title: "dev" })],
-    });
-    const cue = () => dialog.querySelector<HTMLElement>("[data-terminal-exit-hint]");
+  it.each([true, false])(
+    "keeps the mobile exit hint unmounted during keyboard focus (coarse pointer: %s)",
+    (coarse) => {
+      stubMatchMedia((query) => coarse && query === "(pointer: coarse)");
+      const { dialog } = openDialog(false, "t1", { isMobile: true, local: [term("t1")] });
+      const cue = () => dialog.querySelector("[data-terminal-exit-hint]");
+      expect(cue()).toBeNull();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      paneProps.at(-1)!.onFocusChange?.(true);
+      expect(cue()).toBeNull();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+      expect(cue()).toBeNull();
+    },
+  );
 
-    document.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
-    paneProps.at(-1)!.onFocusChange?.(true);
-    expect(cue()).toBeNull();
+  it.each([false, true])(
+    "shows the coarse-pointer exit cue outside sheets (sign-in: %s)",
+    (signIn) => {
+      stubMatchMedia((query) => query === "(pointer: coarse)");
+      const { dialog } = openDialog(signIn, "t1", { local: [term("t1")] });
+      const cue = () => dialog.querySelector<HTMLElement>("[data-terminal-exit-hint]");
 
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
-    expect(cue()?.getAttribute("data-visible")).toBe("true");
-    expect(cue()?.getAttribute("data-always-visible")).toBe("true");
+      document.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      paneProps.at(-1)!.onFocusChange?.(true);
+      expect(cue()).toBeNull();
 
-    paneProps.at(-1)!.onFocusChange?.(false);
-    expect(cue()).toBeNull();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+      expect(cue()?.getAttribute("data-visible")).toBe("true");
+      expect(cue()?.getAttribute("data-always-visible")).toBe("true");
 
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
-    paneProps.at(-1)!.onFocusChange?.(true);
-    expect(cue()?.getAttribute("data-visible")).toBe("true");
-  });
+      paneProps.at(-1)!.onFocusChange?.(false);
+      expect(cue()).toBeNull();
+
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      paneProps.at(-1)!.onFocusChange?.(true);
+      expect(cue()?.getAttribute("data-visible")).toBe("true");
+    },
+  );
 
   it("hands focus to terminal controls and exits via presence when NoticeDismiss closes a focused action error notice", async () => {
     vi.useFakeTimers();

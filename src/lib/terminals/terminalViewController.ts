@@ -245,9 +245,9 @@ export function createTerminalViewController<TSignIn>(
 
   const exitHintLabel = () =>
     isMac() ? t("terminals.exitHint.mac") : t("terminals.exitHint.other");
-  const showExitHint = () => terminalFocused() && (!isCoarsePointer() || keyboardExitCue());
   const shouldMountExitHint = () =>
-    Boolean(store.active()) && (!isCoarsePointer() || keyboardExitCue());
+    !options.isMobile() && Boolean(store.active()) && (!isCoarsePointer() || keyboardExitCue());
+  const showExitHint = () => shouldMountExitHint() && terminalFocused();
 
   const noteKeyboard = (byKeyboard: boolean) => {
     if (byKeyboard) lastInputWasKeyboard = true;

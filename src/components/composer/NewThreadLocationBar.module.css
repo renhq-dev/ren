@@ -494,6 +494,10 @@
   flex-shrink: 0;
 }
 
+.placesHeader [data-host-tag] {
+  max-width: 160px;
+}
+
 .columns .placesHeader + .column {
   padding-top: var(--gap-list);
 }
@@ -533,5 +537,20 @@
   .hostHeader,
   .hostRow {
     min-height: 44px;
+  }
+
+  .rowWrap .rowAction[aria-pressed] {
+    --icon-hit-w: 44px;
+    width: var(--icon-hit-w);
+    height: var(--icon-hit-w);
+  }
+
+  .rowWrap:has(.rowAction) .drill {
+    margin-inline-start: 44px;
+  }
+
+  .rowWrap:has(.drill) .rowAction {
+    position: absolute;
+    inset-inline-end: var(--space-8);
   }
 }
