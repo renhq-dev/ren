@@ -12,9 +12,8 @@ struct DockChoice: View {
             .lineLimit(1)
             .foregroundStyle(palette.textSecondary)
             .padding(.horizontal, 10)
-            .frame(minWidth: 44, minHeight: 34)
+            .frame(minWidth: RenLayout.minTouchTarget, minHeight: RenLayout.minTouchTarget)
             .background(palette.bgControl, in: Capsule())
-            .frame(minHeight: 44)
     }
 }
 
@@ -63,18 +62,24 @@ struct ComposerPickers: View {
     }
 
     @ViewBuilder private var models: some View {
-        Picker("Harness", selection: Binding(get: { agent.provider }, set: { changeHarness($0) })) {
+        Picker("Harness", selection: Binding(get: { agent.provider }, set: {
+            if $0 != agent.provider { changeHarness($0) }
+        })) {
             if entry == nil { Text(agent.provider).tag(agent.provider) }
             ForEach(providers, id: \.provider) { Text($0.displayName).tag($0.provider) }
         }
-        Picker("Model", selection: Binding(get: { agent.model }, set: { set(.model($0)) })) {
+        Picker("Model", selection: Binding(get: { agent.model }, set: {
+            if $0 != agent.model { set(.model($0)) }
+        })) {
             Text("Default").tag(String?.none)
             ForEach(entry?.choices ?? [], id: \.id) { Text($0.label).tag(Optional($0.id)) }
         }
     }
 
     private var reasoning: some View {
-        Picker("Reasoning", selection: Binding(get: { agent.thinkingOptionId }, set: { set(.thinking($0)) })) {
+        Picker("Reasoning", selection: Binding(get: { agent.thinkingOptionId }, set: {
+            if $0 != agent.thinkingOptionId { set(.thinking($0)) }
+        })) {
             Text("Default").tag(String?.none)
             ForEach(model?.thinkingOptions ?? [], id: \.id) { Text($0.label).tag(Optional($0.id)) }
         }
@@ -82,7 +87,7 @@ struct ComposerPickers: View {
 
     private var permissions: some View {
         Picker("Permissions", selection: Binding(get: { agent.currentModeId }, set: { mode in
-            if let mode { set(.mode(mode)) }
+            if let mode, mode != agent.currentModeId { set(.mode(mode)) }
         })) {
             ForEach(modes, id: \.id) { Text($0.label).tag(Optional($0.id)) }
         }

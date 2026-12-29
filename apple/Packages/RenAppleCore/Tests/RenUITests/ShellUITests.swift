@@ -124,3 +124,11 @@ import SwiftUI
     #expect(editor.string == "\n" && sends == 2)
 }
 #endif
+
+@Test func profilesAreReadableButCreationNeedsWriteAccess() async throws {
+    let client = try DaemonClient(urlString: "localhost:5173", appVersion: "1", readOnly: true)
+    await #expect(throws: DaemonClientError.disconnected) { try await client.listProfiles() }
+    await #expect(throws: DaemonClientError.readOnlyBlocked) {
+        try await client.createAgent(provider: "p", cwd: "/project", newBranch: "draft")
+    }
+}

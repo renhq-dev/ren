@@ -219,7 +219,7 @@ public actor DaemonClient {
     func request<T: Decodable & Sendable>(_ type: String, _ fields: JSONObject = [:],
                                           response: String? = nil, upload: Data? = nil) async throws -> T {
         switch type {
-        case "fetch_agents_request", "fetch_workspaces_request", "project.list.request",
+        case "fetch_agents_request", "fetch_workspaces_request", "project.list.request", "get_daemon_config_request",
              "agent.timeline.set_subscription.request", "fetch_agent_timeline_request",
              "get_providers_snapshot_request", "list_provider_models_request", "list_provider_modes_request",
              "list_terminals_request", "subscribe_terminal_request", "subscription.release.request",

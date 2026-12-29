@@ -22,7 +22,6 @@ struct ComposerDock: View {
         case send = "send the message"
         case upload = "upload the file"
         case setting = "change the settings"
-        case unlock = "unlock the connection"
     }
 
     private var working: Bool {
@@ -41,20 +40,6 @@ struct ComposerDock: View {
                     RenCallout(failure, tone: .error)
                     RenButton("Dismiss", icon: .dismiss) { self.failure = nil }
                 }
-            }
-            if connection.readOnly && connection.isConnected {
-                HStack {
-                    Label("Read-Only", systemImage: "lock.fill").font(RenTypography.button)
-                    Spacer()
-                    if activity == .unlock { ProgressView() }
-                    RenButton("Unlock", style: .secondary) {
-                        perform(.unlock) { try await connection.unlock() }
-                    }
-                    .disabled(activity != nil)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 4)
-                .background(palette.bgRaised, in: RoundedRectangle(cornerRadius: 16))
             }
             if let prompt = composer.activePrompt {
                 PermissionPromptCard(prompt: prompt, composer: composer)
@@ -137,9 +122,8 @@ struct ComposerDock: View {
                 Button("Files", systemImage: "folder") { pickingFile = true }
             } label: {
                 RenIcon(.add, size: 16)
-                    .frame(width: 36, height: 36)
+                    .frame(width: RenLayout.minTouchTarget, height: RenLayout.minTouchTarget)
                     .background(palette.bgControl, in: Circle())
-                    .frame(width: 44, height: 44)
             }
             .accessibilityLabel("Attach")
             .disabled(activity != nil)
@@ -150,7 +134,7 @@ struct ComposerDock: View {
             }
             .disabled(activity != nil || composer.pendingHarness != nil)
             Spacer(minLength: 0)
-            if stopping || (activity != nil && activity != .unlock) {
+            if stopping || activity != nil {
                 ProgressView().controlSize(.small)
             }
             if working {

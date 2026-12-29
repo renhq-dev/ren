@@ -33,7 +33,9 @@ struct StageTopChrome: ViewModifier {
                     }
                 }
                 .overlay(alignment: .top) {
-                    RenProgressiveTopFade().frame(height: 22).ignoresSafeArea(edges: .top)
+                    Color.clear.frame(height: 22)
+                        .background { RenProgressiveTopFade().ignoresSafeArea(edges: .top) }
+                        .allowsHitTesting(false)
                 }
         } else {
             wide(content)
@@ -69,7 +71,7 @@ struct StageTopChrome: ViewModifier {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .background(alignment: .top) {
-                    RenProgressiveTopFade().frame(height: 92).ignoresSafeArea(edges: .top)
+                    RenProgressiveTopFade().ignoresSafeArea(edges: .top).frame(height: 92)
                 }
             }
     }
