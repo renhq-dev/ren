@@ -1,6 +1,7 @@
 import type { CaptureTerminalLinesResult } from "./terminal-capture.js";
 import type { TerminalsChangedListener } from "./terminal-manager.js";
 import type { TerminalSession } from "./terminal.js";
+import { TerminalIdInUseError } from "./terminal-id-in-use-error.js";
 import type { WorkerCreateTerminalOptions } from "./terminal-worker-protocol.js";
 import type { DaemonTerminalManager } from "./worker-terminal-manager.js";
 
@@ -179,6 +180,10 @@ export function createTerminalWorkerPool(
       createOptions: WorkerCreateTerminalOptions,
     ): Promise<TerminalSession> {
       assertAvailable();
+      // The current worker's manager cannot see a draining worker's terminals.
+      if (createOptions.id !== undefined && ownerOf(createOptions.id)) {
+        throw new TerminalIdInUseError();
+      }
       const manager = await currentManager();
       return manager.createTerminal(createOptions);
     },

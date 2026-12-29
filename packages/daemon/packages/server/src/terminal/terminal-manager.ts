@@ -9,8 +9,9 @@ import {
   type LocalTerminalSession,
   type TerminalSession,
 } from "./terminal.js";
+import { createTerminalId } from "@ren/protocol/terminal-id";
+import { TerminalIdInUseError } from "./terminal-id-in-use-error.js";
 import { type CaptureTerminalLinesResult } from "./terminal-capture.js";
-import { randomUUID } from "node:crypto";
 import { resolve, sep } from "node:path";
 import { assertAbsolutePath, isSameOrDescendantPath } from "../server/path-utils.js";
 import type { TerminalDefaultColors } from "@ren/protocol/messages";
@@ -158,6 +159,8 @@ export function createTerminalManager(): LocalTerminalManager {
     return bestMatchRoot ? defaultEnvByRootCwd.get(bestMatchRoot) : undefined;
   }
 
+  const pendingIds = new Set<string>();
+
   function registerSession(session: LocalTerminalSession): LocalTerminalSession {
     terminalsById.set(session.id, session);
     const unsubscribeExit = session.onExit(() => {
@@ -251,30 +254,38 @@ export function createTerminalManager(): LocalTerminalManager {
       const inheritedEnv = resolveDefaultEnvForCwd(options.cwd);
       const mergedEnv =
         inheritedEnv || options.env ? { ...inheritedEnv, ...options.env } : undefined;
-      const terminalId = options.id ?? randomUUID();
-      const session = registerSession(
-        await createTerminal({
-          id: terminalId,
-          cwd: options.cwd,
-          workspaceId: options.workspaceId,
-          defaultColors: options.defaultColors,
-          name: options.name ?? defaultName,
-          ...(options.title ? { title: options.title } : {}),
-          ...(options.command ? { command: options.command } : {}),
-          ...(options.args ? { args: options.args } : {}),
-          ...(options.rows !== undefined ? { rows: options.rows } : {}),
-          ...(options.cols !== undefined ? { cols: options.cols } : {}),
-          env: { ...mergedEnv, REN_DAEMON_TERMINAL_ID: terminalId },
-          ...(options.baseEnv ? { baseEnv: options.baseEnv } : {}),
-          ...(options.renCliPath === undefined ? {} : { renCliPath: options.renCliPath }),
-        }),
-      );
+      const terminalId = options.id ?? createTerminalId();
+      if (terminalsById.has(terminalId) || pendingIds.has(terminalId)) {
+        throw new TerminalIdInUseError();
+      }
+      pendingIds.add(terminalId);
+      try {
+        const session = registerSession(
+          await createTerminal({
+            id: terminalId,
+            cwd: options.cwd,
+            workspaceId: options.workspaceId,
+            defaultColors: options.defaultColors,
+            name: options.name ?? defaultName,
+            ...(options.title ? { title: options.title } : {}),
+            ...(options.command ? { command: options.command } : {}),
+            ...(options.args ? { args: options.args } : {}),
+            ...(options.rows !== undefined ? { rows: options.rows } : {}),
+            ...(options.cols !== undefined ? { cols: options.cols } : {}),
+            env: { ...mergedEnv, REN_DAEMON_TERMINAL_ID: terminalId },
+            ...(options.baseEnv ? { baseEnv: options.baseEnv } : {}),
+            ...(options.renCliPath === undefined ? {} : { renCliPath: options.renCliPath }),
+          }),
+        );
 
-      terminals.push(session);
-      terminalsByCwd.set(options.cwd, terminals);
-      emitTerminalsChanged({ cwd: options.cwd });
+        terminals.push(session);
+        terminalsByCwd.set(options.cwd, terminals);
+        emitTerminalsChanged({ cwd: options.cwd });
 
-      return session;
+        return session;
+      } finally {
+        pendingIds.delete(terminalId);
+      }
     },
 
     registerCwdEnv(options: { cwd: string; env: Record<string, string> }): void {

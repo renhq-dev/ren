@@ -3320,6 +3320,8 @@ export class VoiceAssistantWebSocketServer {
           ? { frameCodecs: this.frameCodecs.map((codec) => codec.id) }
           : {}),
         workspaceRequestReceipts: true,
+        // COMPAT(terminalCreateWithId): added in v0.23.0, remove gate after 2027-06-26.
+        terminalCreateWithId: true,
         // COMPAT(toolPolicyEvaluation): added in v0.21.0; remove gate after 2027-06-08.
         toolPolicyEvaluation: true,
         backgroundWorkspaces: true,
