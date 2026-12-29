@@ -43,6 +43,7 @@ export type RenProviderSubagentEvent =
       readonly item: ProviderSubagentTimelineUpdate["item"];
       readonly timestamp: string;
       readonly seq: number;
+      readonly seqStart?: number;
       readonly epoch: string;
     }
   | { readonly type: "remove"; readonly subagentId: string }
@@ -136,6 +137,15 @@ function toEvent(
   }
   if (update.parentAgentId !== parentAgentId) return null;
   if (update.kind === "remove") return { type: "remove", subagentId: update.subagentId };
-  const { subagentId, provider, item, timestamp, seq, epoch } = update;
-  return { type: "timeline", subagentId, provider, item, timestamp, seq, epoch };
+  const { subagentId, provider, item, timestamp, seq, seqStart, epoch } = update;
+  return {
+    type: "timeline",
+    subagentId,
+    provider,
+    item,
+    timestamp,
+    seq,
+    ...(seqStart !== undefined ? { seqStart } : {}),
+    epoch,
+  };
 }

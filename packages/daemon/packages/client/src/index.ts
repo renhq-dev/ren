@@ -531,6 +531,7 @@ export interface RenAgentTimelineSearchOptions extends RenRequestOptions {
 export interface RenAgentTimelineSearchLocation {
   /** Timeline position of the matching message. */
   readonly seq: number;
+  readonly seqStart?: number;
   readonly role: "user" | "assistant";
   /** Estimated number of matches in the message. Absent on hosts older than v0.9.0. */
   readonly count?: number;

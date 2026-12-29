@@ -3458,7 +3458,8 @@ export class DaemonClientCore {
   }
 
   supportsBackgroundWorkspaces(): boolean {
-    return this.hostFeatures()?.backgroundWorkspaces === true;
+    this.assertOpen();
+    return this.lastServerInfoMessage?.features?.backgroundWorkspaces === true;
   }
 
   // Background on a request that creates its workspace predates background agents: older hosts
@@ -4181,8 +4182,7 @@ export class DaemonClientCore {
         type: "agent.timeline.set_subscription.request",
         agentIds,
         // COMPAT(timelineFreshnessCheck): added after v0.15.3, remove after 2027-05-09.
-        ...(options?.cursors &&
-        this.hostFeatures()?.timelineFreshnessCheck === true
+        ...(options?.cursors && this.lastServerInfoMessage?.features?.timelineFreshnessCheck === true
           ? { cursors: options.cursors }
           : {}),
       },

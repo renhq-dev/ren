@@ -2881,7 +2881,7 @@ test("agent timeline search pages through matches without the wire envelope", as
     agentId: "agent_sdk",
     query: "ECONNREFUSED",
   });
-  const location = { seq: 7, role: "assistant", count: 2 };
+  const location = { seq: 7, seqStart: 5, role: "assistant", count: 2 };
   answer(ws, "agent.timeline.search.response", {
     agentId: "agent_sdk",
     epoch: "epoch-1",
@@ -3187,7 +3187,8 @@ test("agent handle delivers live events for its own provider subagents", async (
     provider: "claude",
     item: { type: "assistant_message", text: "Findings" },
     timestamp: "2026-05-16T00:00:00.000Z",
-    seq: 1,
+    seq: 4,
+    seqStart: 1,
     epoch: "epoch-1",
   };
   push({ kind: "upsert", subagent: { ...SUBAGENT, parentAgentId: "agent_other" } });

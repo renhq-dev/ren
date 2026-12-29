@@ -140,6 +140,22 @@ it("asks for whole turns when history is requested before the connection opens",
   expect(fetch).toMatchObject({ type: "fetch_agent_timeline_request", wholeTurns: true });
 });
 
+it("registers timeline demand before optional host features are known", async () => {
+  const { client, mock } = createClient();
+  const cursors = { agent: { epoch: "epoch-1", seq: 9 } };
+  const observation = client.observeTimeline(["agent"], { cursors });
+  void observation.ready.catch(() => {});
+  expect(client.supportsBackgroundWorkspaces()).toBe(false);
+  await open(client, mock, { ownedSubscriptions: true, backgroundWorkspaces: true });
+  expect(client.supportsBackgroundWorkspaces()).toBe(true);
+  const request = requiredAt(mock.sent, 0);
+  expect(request).toMatchObject({
+    type: "agent.timeline.set_subscription.request",
+    agentIds: ["agent"],
+  });
+  expect(request).not.toHaveProperty("cursors");
+});
+
 it("background work observed before the connection opens subscribes once it does", async () => {
   const { client, mock } = createClient();
   const observation = client.observeAgentBackgroundWork();
