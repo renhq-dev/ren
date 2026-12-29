@@ -1,7 +1,7 @@
 import { normalizePosixPath, resolvePosixPath } from "../links";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
-import type { AlternateAccount } from "../daemon/hostRouting";
+import type { AlternateAccount as HostAccount } from "../daemon/hostRouting";
 import {
   buildParentHarnessByAccountId,
   hostDisabledBaseHarnesses,
@@ -21,32 +21,50 @@ import {
 } from "./models";
 import { isRecord, asRecord } from "@ren/protocol/ren/records";
 
-export type { AlternateAccount };
+export interface AlternateAccount extends HostAccount {
+  managed?: { shareStaticConfig: boolean };
+}
 
 export interface AccountHarnessSpec {
   parentHarnessId: "claude" | "codex";
   envKey: "CLAUDE_CONFIG_DIR" | "CODEX_HOME";
+  dirKey: "configDir" | "codexHome";
+  instructionsFile: string;
   defaultDir: string;
   dirPrefix: string;
   loginCommand: "claude auth login" | "codex login";
+}
+
+function defaultAccountPaths(instructionsPath: string) {
+  const slash = instructionsPath.lastIndexOf("/");
+  const defaultDir = instructionsPath.slice(0, slash);
+  return {
+    defaultDir,
+    dirPrefix: `${defaultDir}-`,
+    instructionsFile: instructionsPath.slice(slash + 1),
+  };
 }
 
 const ACCOUNT_HARNESS_SPECS: Readonly<Record<string, AccountHarnessSpec>> = {
   claude: {
     parentHarnessId: "claude",
     envKey: "CLAUDE_CONFIG_DIR",
-    defaultDir: "~/.claude",
-    dirPrefix: "~/.claude-",
+    dirKey: "configDir",
+    ...defaultAccountPaths("~/.claude/CLAUDE.md"),
     loginCommand: "claude auth login",
   },
   codex: {
     parentHarnessId: "codex",
     envKey: "CODEX_HOME",
-    defaultDir: "~/.codex",
-    dirPrefix: "~/.codex-",
+    dirKey: "codexHome",
+    ...defaultAccountPaths("~/.codex/AGENTS.md"),
     loginCommand: "codex login",
   },
 };
+
+export function isDirectoryKey(key: string) {
+  return Object.values(ACCOUNT_HARNESS_SPECS).some((spec) => spec.envKey === key);
+}
 
 export function getAccountHarnessSpec(
   harnessId: string | null | undefined,
@@ -57,9 +75,24 @@ export function getAccountHarnessSpec(
 
 export const HARNESS_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 
-function readEnvString(env: unknown, key: string): string | null {
-  const val = asRecord(env)?.[key];
+function readString(record: unknown, key: string): string | null {
+  const val = asRecord(record)?.[key];
   return typeof val === "string" && val.trim() ? val.trim() : null;
+}
+
+function accountDirectory(entry: Record<string, unknown>, spec: AccountHarnessSpec) {
+  const settings = asRecord(entry.instanceSettings) ?? asRecord(entry.settings);
+  const directory = asRecord(settings?.[spec.dirKey]);
+  const legacy = readString(entry.env, spec.envKey);
+  if (!legacy && directory?.mode === "managed") {
+    return {
+      configDir: null,
+      managed: { shareStaticConfig: settings?.shareStaticConfig === true },
+    };
+  }
+  return {
+    configDir: legacy ?? (directory?.mode === "custom" ? readString(directory, "path") : null),
+  };
 }
 
 export function parseAlternateAccounts(
@@ -75,16 +108,16 @@ export function parseAlternateAccounts(
     if (!ext || ext === id.toLowerCase() || ext === "acp") continue;
     const rawLabel = typeof entry.label === "string" ? entry.label.trim() : "";
     const spec = getAccountHarnessSpec(ext);
-    const configDir = spec
-      ? readEnvString(entry.env, spec.envKey)
-      : (readEnvString(entry.env, "CLAUDE_CONFIG_DIR") ??
-        readEnvString(entry.env, "CODEX_HOME") ??
-        null);
     accounts.push({
       id,
       parentHarnessId: ext,
       label: formatAccountLabel(id, rawLabel, ext),
-      configDir,
+      ...(spec
+        ? accountDirectory(entry, spec)
+        : {
+            configDir:
+              readString(entry.env, "CLAUDE_CONFIG_DIR") ?? readString(entry.env, "CODEX_HOME"),
+          }),
       enabled: entry.enabled !== false,
     });
   }
@@ -118,7 +151,8 @@ export function parseParentConfigDirs(
   const map = new Map<string, string>();
   if (!isRecord(harnessConfigs)) return map;
   for (const [parent, spec] of Object.entries(ACCOUNT_HARNESS_SPECS)) {
-    const dir = readEnvString(asRecord(harnessConfigs[parent])?.env, spec.envKey);
+    const entry = asRecord(harnessConfigs[parent]);
+    const dir = entry && accountDirectory(entry, spec).configDir;
     if (dir) map.set(parent, dir);
   }
   return map;

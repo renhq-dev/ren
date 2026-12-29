@@ -18,7 +18,14 @@ type HarnessUpdateCheck = NonNullable<
 
 export interface Harness extends Pick<
   HarnessEntry,
-  "provider" | "status" | "authStatus" | "enabled" | "description" | "docsUrl" | "iconSvg"
+  | "provider"
+  | "status"
+  | "authStatus"
+  | "enabled"
+  | "description"
+  | "docsUrl"
+  | "iconSvg"
+  | "signInCommand"
 > {
   label: string;
   error: string | null;
@@ -56,6 +63,7 @@ export function normalizeHarnesses(
         modelCount: entry.models?.length ?? (checking ? prev.modelCount : 0),
         ...(entry.description?.trim() ? { description: entry.description.trim() } : {}),
         ...(entry.docsUrl?.trim() ? { docsUrl: entry.docsUrl.trim() } : {}),
+        ...(entry.signInCommand ? { signInCommand: entry.signInCommand } : {}),
         ...(entry.iconSvg ? { iconSvg: entry.iconSvg } : {}),
       };
     })
@@ -72,6 +80,7 @@ export function sameHarness(a: Harness, b: Harness): boolean {
     a.modelCount === b.modelCount &&
     a.description === b.description &&
     a.docsUrl === b.docsUrl &&
+    a.signInCommand === b.signInCommand &&
     a.iconSvg === b.iconSvg
   );
 }

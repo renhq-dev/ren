@@ -146,3 +146,48 @@
   color: inherit;
   text-decoration: none;
 }
+
+.advanced {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-height: 34px;
+  color: var(--text-secondary);
+  text-align: left;
+}
+
+.advanced svg {
+  flex-shrink: 0;
+}
+
+.environment {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-section);
+}
+
+.variable {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.addVariable {
+  align-self: flex-start;
+}
+
+@media (max-width: 480px) {
+  .variable {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .variable > button {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+
+  .variable + .variable {
+    margin-top: var(--space-2);
+  }
+}

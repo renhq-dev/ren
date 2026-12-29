@@ -272,8 +272,10 @@
   "settings.harnessFields.chooseHarness": "Choose a harness",
   "settings.harnessFields.harnessDefault": "Harness default",
   "settings.harnessFields.modelDefault": "Model default",
-  "settings.harnesses.accounts.addEllipsis": "Add account…",
-  "settings.harnesses.accounts.addTitle": "Add account",
+  "settings.harnesses.accounts.addEllipsis": "Add alternate account…",
+  "settings.harnesses.accounts.addTitle": "Add alternate account",
+  "settings.harnesses.accounts.addVariable": "Add variable",
+  "settings.harnesses.accounts.advanced": "Base URL and environment variables",
   "settings.harnesses.accounts.antigravityRule1": {
     "rich": true,
     "message": "Antigravity terms prohibit pooling quota across accounts, and <cmd>{command}</cmd> keeps a single sign-in slot per machine.",
@@ -347,8 +349,39 @@
   },
   "settings.harnesses.accounts.checkingSignIn": "Checking sign-in…",
   "settings.harnesses.accounts.configDir": "Config directory",
-  "settings.harnesses.accounts.default": "Default",
+  "settings.harnesses.accounts.custom": "Custom path",
+  "settings.harnesses.accounts.default": "Default account",
+  "settings.harnesses.accounts.duplicate": "Enter each key only once.",
+  "settings.harnesses.accounts.edit": {
+    "message": "Edit {account}",
+    "description": "Accessible label for editing account settings",
+    "placeholders": {
+      "account": {
+        "type": "string",
+        "description": "Account name"
+      }
+    }
+  },
   "settings.harnesses.accounts.heading": "Accounts",
+  "settings.harnesses.accounts.invalidKey": "Start keys with a letter or underscore and use only letters, numbers, and underscores.",
+  "settings.harnesses.accounts.invalidUrl": "Enter an HTTP or HTTPS URL.",
+  "settings.harnesses.accounts.invalidValue": "Enter a valid value for each variable.",
+  "settings.harnesses.accounts.key": "Key",
+  "settings.harnesses.accounts.links": {
+    "message": "Link {file}, skills, and rules from {directory}",
+    "description": "Shared files in the default directory",
+    "placeholders": {
+      "file": {
+        "type": "string",
+        "description": "Instructions filename"
+      },
+      "directory": {
+        "type": "string",
+        "description": "Default config directory"
+      }
+    }
+  },
+  "settings.harnesses.accounts.managed": "Managed",
   "settings.harnesses.accounts.namePlaceholder": "Alternate",
   "settings.harnesses.accounts.notSignedIn": "Not signed in",
   "settings.harnesses.accounts.notSignedInYet": "Not signed in yet",
@@ -363,7 +396,10 @@
     }
   },
   "settings.harnesses.accounts.removeTooltip": "Remove account",
+  "settings.harnesses.accounts.reserved": "Use Config directory to set the account path.",
   "settings.harnesses.accounts.settingUp": "Setting up…",
+  "settings.harnesses.accounts.share": "Share instructions and skills",
+  "settings.harnesses.accounts.shared": "Managed, sharing instructions and skills",
   "settings.harnesses.accounts.signInAgain": "Sign in again",
   "settings.harnesses.accounts.signInAgainAria": {
     "message": "Sign in again for {account}",
@@ -377,6 +413,9 @@
   },
   "settings.harnesses.accounts.signedIn": "Signed in",
   "settings.harnesses.accounts.singleAccount": "Single account",
+  "settings.harnesses.accounts.url": "Base URL",
+  "settings.harnesses.accounts.value": "Value",
+  "settings.harnesses.accounts.variables": "Environment variables",
   "settings.harnesses.accounts.whyOneAccount": "Why only one account",
   "settings.harnesses.addAria": {
     "message": "Add {title}",

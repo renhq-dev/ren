@@ -96,8 +96,8 @@ function setup(opts: { harnessConfigs?: Record<string, Record<string, unknown>> 
         removeProviders?: string[];
       }) => {
         if (patch.providers) {
-          Object.assign(harnessConfigs, patch.providers);
           for (const [provider, entry] of Object.entries(patch.providers)) {
+            harnessConfigs[provider] = { ...harnessConfigs[provider], ...entry };
             if (typeof entry.enabled === "boolean") state.enabled[provider] = entry.enabled;
           }
         }
@@ -130,6 +130,96 @@ function setup(opts: { harnessConfigs?: Record<string, Record<string, unknown>> 
 }
 
 describe("createHarnessesStore", () => {
+  it("writes isolated directories, parses both modes and keeps custom paths unique", async () => {
+    const { store, config } = setup();
+    store.open();
+    await settle();
+    const env = { REGION: "west" };
+    const baseUrl = "https://example.org/v1";
+    expect(
+      (
+        await store.addAccount("codex", {
+          name: "Work",
+          configDir: null,
+          shareStaticConfig: true,
+          baseUrl,
+          env,
+        })
+      ).ok,
+    ).toBe(true);
+    expect(config.patch).toHaveBeenCalledWith({
+      providers: {
+        "codex-work": {
+          extends: "codex",
+          label: "Work",
+          env,
+          instanceSettings: { codexHome: { mode: "managed" }, shareStaticConfig: true, baseUrl },
+        },
+      },
+    });
+    expect(store.accounts()[0]).toMatchObject({
+      configDir: null,
+      managed: { shareStaticConfig: true },
+    });
+    expect(
+      (
+        await store.addAccount("claude", {
+          name: "Lab",
+          configDir: "~/lab",
+          shareStaticConfig: true,
+        })
+      ).ok,
+    ).toBe(true);
+    expect(config.patch).toHaveBeenLastCalledWith({
+      providers: {
+        "claude-lab": {
+          extends: "claude",
+          label: "Lab",
+          instanceSettings: { configDir: { mode: "custom", path: "/Users/me/lab" } },
+        },
+      },
+    });
+    expect(store.accounts()[0]?.configDir).toBe("/Users/me/lab");
+    expect(
+      await store.addAccount("claude", { name: "Duplicate", configDir: "~/lab" }),
+    ).toMatchObject({ ok: false, field: "configDir" });
+  });
+
+  it("edits whole maps while retaining legacy paths, unrelated variables and instance settings", async () => {
+    const env = { CODEX_HOME: "/me/work", KEEP: "  original  ", REMOVE: "1", CHANGE: "old" };
+    const { store, config, harnessConfigs } = setup({
+      harnessConfigs: {
+        work: {
+          extends: "codex",
+          label: "Work",
+          env,
+          instanceSettings: { credentialSource: "cli_login", baseUrl: "https://old.example.org" },
+        },
+      },
+    });
+    store.open();
+    await settle();
+    const initial = store.environment("work");
+    expect(initial.env).toEqual({ KEEP: env.KEEP, REMOVE: "1", CHANGE: "old" });
+    harnessConfigs.work!.env = { ...env, ADDED: "later" };
+    expect(
+      await store.saveEnvironment("work", initial, {
+        baseUrl: "",
+        env: { KEEP: env.KEEP, CHANGE: "new" },
+      }),
+    ).toEqual({ ok: true });
+    expect(config.patch).toHaveBeenCalledWith({
+      providers: {
+        work: {
+          instanceSettings: { credentialSource: "cli_login" },
+          env: { CODEX_HOME: env.CODEX_HOME, KEEP: env.KEEP, ADDED: "later", CHANGE: "new" },
+        },
+      },
+    });
+    expect(store.accounts()[0]?.configDir).toBe(env.CODEX_HOME);
+    expect(store.environment("work").baseUrl).toBe("");
+  });
+
   it("keeps other harnesses when one fails to inspect, gates first render on all checks, and preserves rows on reload error", async () => {
     const { store, admin, providers } = setup();
     const inspect = admin.inspectProviderInstallation.getMockImplementation()!;

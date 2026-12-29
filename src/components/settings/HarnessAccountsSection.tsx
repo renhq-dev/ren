@@ -1,6 +1,7 @@
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { createMemo, createUniqueId, Match, Show, Switch, type JSX } from "solid-js";
 import LogIn from "lucide-solid/icons/log-in";
+import Pencil from "lucide-solid/icons/pencil";
 import Trash from "lucide-solid/icons/trash";
 import { ANTIGRAVITY_HARNESS_ID } from "../../lib/usage/apiKeyFallback";
 import { t } from "../../lib/i18n/runtime";
@@ -41,6 +42,7 @@ interface HarnessAccountsSectionProps {
   onSignInAccount?: ((input: SignInAccountRequest) => void) | undefined;
   onAccountsChanged?: (() => void | Promise<void>) | undefined;
   onAddAccount: () => void;
+  onEdit: (id: string, label: string) => void;
 }
 
 function AntigravityAccountsSection(props: { hasApiKey: boolean }) {
@@ -136,26 +138,44 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
     return accountSpec()?.defaultDir ?? "";
   };
 
-  const handleSignIn = (account: AlternateAccount) => {
-    if (!account.configDir) return;
-    const command = buildAccountSignInCommand(props.harnessId, account.configDir);
-    if (!command) return;
-    props.onSignInAccount?.({
-      parentHarnessId: props.harnessId,
-      accountId: account.id,
-      label: account.label,
-      command,
-      homeDir: props.store.homeDir(),
-    });
-  };
+  const harnessId = createMemo(() => props.harnessId);
+  const signIn = createMemo(() => props.onSignInAccount);
+  const edit = createMemo(() => props.onEdit);
+  const homeDir = createMemo(() => props.store.homeDir());
+  const editButton = (id: () => string, label: () => string, disabled?: () => boolean) => (
+    <Button
+      variant="ghost"
+      size="xs"
+      icon
+      disabled={!props.connected || !props.store.accountsSynced() || disabled?.()}
+      aria-label={t("settings.harnesses.accounts.edit", { account: label() })}
+      data-tooltip={
+        accountSpec() ? t("settings.harnesses.accounts.advanced") : t("settings.actions.edit")
+      }
+      data-edit-environment={id()}
+      onClick={() => edit()(id(), label())}
+    >
+      <Pencil size={14} strokeWidth={1.85} aria-hidden="true" />
+    </Button>
+  );
 
   return (
     <Show
       when={accountSpec()}
       fallback={
-        <Show when={props.harnessId.trim().toLowerCase() === ANTIGRAVITY_HARNESS_ID}>
-          <AntigravityAccountsSection hasApiKey={Boolean(props.hasGeminiApiKey)} />
-        </Show>
+        <>
+          <Show when={props.harnessId.trim().toLowerCase() === ANTIGRAVITY_HARNESS_ID}>
+            <AntigravityAccountsSection hasApiKey={Boolean(props.hasGeminiApiKey)} />
+          </Show>
+          <div class={list.groupCard}>
+            <div class={list.row}>
+              <span class={list.body}>
+                <span class={list.title}>{t("settings.harnesses.accounts.variables")}</span>
+              </span>
+              {editButton(harnessId, () => t("settings.harnesses.accounts.variables"))}
+            </div>
+          </div>
+        </>
       }
     >
       <>
@@ -168,9 +188,27 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                 {defaultDisplayDir()}
               </span>
             </span>
+            {editButton(harnessId, () => t("settings.harnesses.accounts.default"))}
           </div>
           <Keyed each={alternateAccounts()} by={(account) => account.id}>
             {(account) => {
+              const command = createMemo(() => {
+                const { id, configDir } = account();
+                const line = props.store.harnesses()?.find((h) => h.provider === id)?.signInCommand;
+                if (line && line !== accountSpec()?.loginCommand) return line;
+                return configDir ? buildAccountSignInCommand(harnessId(), configDir) : null;
+              });
+              const handleSignIn = () => {
+                const login = command();
+                if (!login) return;
+                signIn()?.({
+                  parentHarnessId: harnessId(),
+                  accountId: account().id,
+                  label: account().label,
+                  command: login,
+                  homeDir: homeDir(),
+                });
+              };
               const displayDir = () => {
                 const configDir = account().configDir;
                 return configDir ? formatHomePath(configDir) : null;
@@ -290,6 +328,15 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                         )}
                       </Show>
                     </span>
+                    <Show when={account().managed}>
+                      {(managed) => (
+                        <span class={list.subtitle}>
+                          {managed().shareStaticConfig
+                            ? t("settings.harnesses.accounts.shared")
+                            : t("settings.harnesses.accounts.managed")}
+                        </span>
+                      )}
+                    </Show>
                     <Switch
                       fallback={
                         <Show when={displayDir()}>
@@ -360,19 +407,24 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                     </Switch>
                   </span>
                   <div class={styles.accountTrail}>
-                    <Show when={account().configDir && props.onSignInAccount}>
+                    <Show when={command() && signIn()}>
                       <Button
                         {...signInButtonProps()}
                         disabled={!props.connected || removing() || signInAction().disabled}
                         aria-describedby={accountError() ? errorId : undefined}
                         data-account-signin={account().id}
-                        onClick={() => handleSignIn(account())}
+                        onClick={handleSignIn}
                       >
                         <Show when={signInAction().again} fallback={signInAction().label}>
                           <LogIn size={14} strokeWidth={1.85} aria-hidden="true" />
                         </Show>
                       </Button>
                     </Show>
+                    {editButton(
+                      () => account().id,
+                      () => account().label,
+                      removing,
+                    )}
                     <ArmedButton
                       class={styles.accountRemove}
                       icon={<Trash size={14} strokeWidth={1.85} aria-hidden="true" />}

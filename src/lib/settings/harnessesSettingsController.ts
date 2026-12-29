@@ -3,8 +3,12 @@ import { createAction } from "../actionStatus";
 import { createCopyFeedback } from "../copyFeedback";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
-import type { HostAddHarness } from "../harnesses/acpHarnesses";
-import { groupHarnessesByParent, type AlternateAccount } from "../harnesses/harnessAccounts";
+import { safeHttpUrl, type HostAddHarness } from "../harnesses/acpHarnesses";
+import {
+  groupHarnessesByParent,
+  isDirectoryKey,
+  type AlternateAccount,
+} from "../harnesses/harnessAccounts";
 import {
   canUpdateHarness,
   describeHarnessProblems,
@@ -16,7 +20,7 @@ import {
   reconcilePinnedHarnesses,
   type Harness,
 } from "../harnesses/harnessesAdmin";
-import type { HarnessesStore } from "../harnesses/harnessesStore";
+import type { HarnessEnvironment, HarnessesStore } from "../harnesses/harnessesStore";
 import { createSettledToggles } from "../harnesses/harnessToggles";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import { createArmConfirm } from "../interaction/confirm";
@@ -33,6 +37,35 @@ type HarnessesPage =
   | { kind: "list" }
   | { kind: "add" }
   | { kind: "harness"; harnessId: string; fromAdd?: boolean };
+
+export type AccountEditor =
+  | { kind: "add" }
+  | { kind: "edit"; id: string; label: string; initial: HarnessEnvironment };
+
+export function validateEnvironment(
+  baseUrl: string,
+  rows: readonly [string, string][],
+  initial: HarnessEnvironment,
+) {
+  if (
+    baseUrl &&
+    baseUrl !== initial.baseUrl &&
+    (!/^https?:\/\//i.test(baseUrl) || !safeHttpUrl(baseUrl))
+  ) {
+    return t("settings.harnesses.accounts.invalidUrl");
+  }
+  const seen = new Set<string>();
+  for (const [key, value] of rows) {
+    if (isDirectoryKey(key)) return t("settings.harnesses.accounts.reserved");
+    if (seen.has(key)) return t("settings.harnesses.accounts.duplicate");
+    if (!Object.hasOwn(initial.env, key) && !/^[a-zA-Z_][a-zA-Z_0-9]*$/.test(key))
+      return t("settings.harnesses.accounts.invalidKey");
+    if (value !== initial.env[key] && (!value.length || value.includes("\0")))
+      return t("settings.harnesses.accounts.invalidValue");
+    seen.add(key);
+  }
+  return null;
+}
 
 type AddAccountInput = Parameters<HarnessesStore["addAccount"]>[1];
 type AccountVerifyContext = NonNullable<Parameters<HarnessesStore["verifyAccountSignIn"]>[2]>;
@@ -66,7 +99,7 @@ export function createHarnessDetailController(options: HarnessDetailControllerOp
     () => describeHarnessProblems(options.harness(), detail()).join("\n") || null,
   );
   const [copyError, setCopyError] = createSignal<string | null>(null);
-  const [addingAccount, setAddingAccount] = createSignal(false);
+  const [editor, setEditor] = createSignal<AccountEditor | null>(null);
   let detailMounted = true;
 
   const instructions = useInstructions();
@@ -134,9 +167,15 @@ export function createHarnessDetailController(options: HarnessDetailControllerOp
       isActive: () => detailMounted,
     });
 
-  const closeAddAccount = () => {
-    setAddingAccount(false);
-    drilldown.focusSelector("[data-add-account]", { reveal: true });
+  const closeEditor = () => {
+    const current = editor();
+    setEditor(null);
+    drilldown.focusSelector(
+      current?.kind === "edit"
+        ? `[data-edit-environment="${CSS.escape(current.id)}"]`
+        : "[data-add-account]",
+      { reveal: true },
+    );
   };
 
   onCleanup(() => {
@@ -154,8 +193,10 @@ export function createHarnessDetailController(options: HarnessDetailControllerOp
     problems,
     copyError,
     clearCopyError: () => setCopyError(null),
-    addingAccount,
-    setAddingAccount,
+    editor,
+    openAddAccount: () => setEditor({ kind: "add" }),
+    editEnvironment: (id: string, label: string) =>
+      setEditor({ kind: "edit", id, label, initial: store.environment(id) }),
     instructions,
     instructionsSummary,
     removable,
@@ -167,7 +208,7 @@ export function createHarnessDetailController(options: HarnessDetailControllerOp
     copy,
     takenDirs,
     addAccount,
-    closeAddAccount,
+    closeEditor,
     setViewEl: (el: HTMLDivElement | undefined) => {
       viewEl = el;
     },

@@ -55,12 +55,12 @@ function defaultEvaluateAccountAuth(input: AccountAuthInput): AccountAuthOutcome
 }
 
 type ValidatedAddAccountDraft =
-  | { ok: true; spec: AccountHarnessSpec; label: string; configDir: string }
+  | { ok: true; spec: AccountHarnessSpec; label: string; configDir: string | null }
   | { ok: false; error: string; field?: "name" | "configDir" };
 
 export function validateAddAccountDraft(
   parentHarnessId: string,
-  input: { name: string; configDir: string },
+  input: { name: string; configDir: string | null },
   homeDir: string | null,
   translator: Translator = i18n(),
 ): ValidatedAddAccountDraft {
@@ -74,6 +74,7 @@ export function validateAddAccountDraft(
       field: "name",
     };
   }
+  if (input.configDir === null) return { ok: true, spec, label, configDir: null };
   const expanded = expandAccountConfigDir(input.configDir.trim(), homeDir, translator);
   if (expanded.path === null) {
     return { ok: false, error: expanded.error, field: "configDir" };
@@ -88,7 +89,7 @@ type ResolvedAddAccountTarget =
 export function resolveAddAccountTarget(input: {
   spec: AccountHarnessSpec;
   label: string;
-  configDir: string;
+  configDir: string | null;
   homeDir: string | null;
   existingConfig: Record<string, unknown> | undefined;
   fallbackAccounts: readonly AlternateAccount[];
@@ -103,14 +104,16 @@ export function resolveAddAccountTarget(input: {
   const parentDirs = input.existingConfig
     ? parseParentConfigDirs(input.existingConfig)
     : input.fallbackConfigDirs;
-  const conflict = findAccountConfigDirConflict(
-    input.configDir,
-    input.spec.parentHarnessId,
-    existingAccounts,
-    input.homeDir,
-    parentDirs.get(input.spec.parentHarnessId) ?? null,
-    active,
-  );
+  const conflict =
+    input.configDir &&
+    findAccountConfigDirConflict(
+      input.configDir,
+      input.spec.parentHarnessId,
+      existingAccounts,
+      input.homeDir,
+      parentDirs.get(input.spec.parentHarnessId) ?? null,
+      active,
+    );
   if (conflict) return { ok: false, error: conflict, field: "configDir" };
 
   const existingIds = new Set<string>([

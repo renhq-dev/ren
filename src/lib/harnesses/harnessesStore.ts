@@ -11,6 +11,7 @@ import { errorText } from "../errorText";
 import { i18n } from "../i18n/runtime";
 import { asRecord } from "@ren/protocol/ren/records";
 import {
+  isDirectoryKey,
   parseDisabledBaseHarnesses,
   parseAlternateAccounts,
   parseParentConfigDirs,
@@ -32,6 +33,11 @@ import {
   type AccountProbeOptions,
 } from "./harnessAccountFlow";
 import { createHarnessDiscovery } from "./harnessDiscovery";
+
+export interface HarnessEnvironment {
+  baseUrl: string;
+  env: Record<string, string>;
+}
 
 interface HarnessesStoreOptions {
   syncGlobalRegistry?: boolean | undefined;
@@ -341,12 +347,55 @@ export function createHarnessesStore(
         });
       }
     },
+    environment: (id: string): HarnessEnvironment => {
+      const entry = hostConfig.config()?.providers[id];
+      const baseUrl = entry?.instanceSettings?.baseUrl;
+      return {
+        baseUrl: typeof baseUrl === "string" ? baseUrl : "",
+        env: Object.fromEntries(
+          Object.entries(entry?.env ?? {}).filter(([key]) => !isDirectoryKey(key)),
+        ),
+      };
+    },
+    saveEnvironment: async (id: string, initial: HarnessEnvironment, next: HarnessEnvironment) => {
+      try {
+        await readHarnessConfigs();
+        const entry = hostConfig.config()?.providers[id];
+        const env = { ...entry?.env };
+        for (const key of Object.keys(initial.env)) {
+          if (!Object.hasOwn(next.env, key)) delete env[key];
+        }
+        for (const [key, value] of Object.entries(next.env)) {
+          if (initial.env[key] !== value && !isDirectoryKey(key)) env[key] = value;
+        }
+        const instanceSettings = { ...entry?.instanceSettings };
+        if (next.baseUrl) instanceSettings.baseUrl = next.baseUrl;
+        else delete instanceSettings.baseUrl;
+        await patchHarnessConfigs({
+          providers: {
+            [id]: {
+              env,
+              ...(next.baseUrl !== initial.baseUrl ? { instanceSettings } : {}),
+            },
+          },
+        });
+        return { ok: true } as const;
+      } catch (err) {
+        return { ok: false, error: errorText(err) } as const;
+      }
+    },
     addAccount: async (
       parentHarnessId: string,
-      input: { name: string; configDir: string },
+      input: {
+        name: string;
+        configDir: string | null;
+        shareStaticConfig?: boolean;
+        baseUrl?: string;
+        env?: Record<string, string>;
+      },
       options?: AccountProbeOptions,
     ): Promise<
-      | { ok: true; id: string; configDir: string }
+      | { ok: true; id: string; configDir: string | null }
       | { ok: false; error: string; field?: "name" | "configDir" }
     > => {
       const homeDir = hostHomeDir(client);
@@ -372,7 +421,16 @@ export function createHarnessesStore(
             [target.id]: {
               extends: draft.spec.parentHarnessId,
               label: draft.label,
-              env: { [draft.spec.envKey]: draft.configDir },
+              instanceSettings: {
+                ...(draft.configDir === null
+                  ? {
+                      [draft.spec.dirKey]: { mode: "managed" },
+                      shareStaticConfig: input.shareStaticConfig ?? false,
+                    }
+                  : { [draft.spec.dirKey]: { mode: "custom", path: draft.configDir } }),
+                ...(input.baseUrl ? { baseUrl: input.baseUrl } : {}),
+              },
+              ...(input.env && Object.keys(input.env).length ? { env: input.env } : {}),
             },
           },
         });

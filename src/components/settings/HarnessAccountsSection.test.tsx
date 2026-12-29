@@ -5,6 +5,7 @@ import type {
   AccountVerificationState,
   AlternateAccount,
 } from "../../lib/harnesses/harnessAccounts";
+import type { Harness } from "../../lib/harnesses/harnessesAdmin";
 import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
 import { stubMatchMedia } from "../../test/domStubs";
 import { HarnessAccountsSection } from "./HarnessAccountsSection";
@@ -37,8 +38,12 @@ describe("HarnessAccountsSection live announcements", () => {
     const [accountStates, setAccountStates] = createSignal(
       new Map<string, AccountVerificationState>([["claude-work", { kind: "setting_up" }]]),
     );
+    const [harnesses, setHarnesses] = createSignal<Harness[]>([]);
+    const [accounts, setAccounts] = createSignal([account]);
+    const signIn = vi.fn();
     const store = {
-      harnesses: () => [],
+      harnesses,
+      accountsSynced: () => true,
       accountStates,
       removingAccounts: () => new Set<string>(),
       defaultConfigDirs: () => new Map<string, string>(),
@@ -50,12 +55,13 @@ describe("HarnessAccountsSection live announcements", () => {
       () => (
         <HarnessAccountsSection
           harnessId="claude"
-          accounts={[account]}
+          accounts={accounts()}
           usageReports={[]}
           store={store}
           connected
-          onSignInAccount={() => {}}
+          onSignInAccount={signIn}
           onAddAccount={() => {}}
+          onEdit={() => {}}
         />
       ),
       host,
@@ -84,5 +90,37 @@ describe("HarnessAccountsSection live announcements", () => {
     setAccountStates(new Map([["claude-work", { kind: "signed_in", highlight: true }]]));
     expect(status()?.textContent).toBe("Signed in");
     expect(signInBtn().getAttribute("aria-describedby")).toBeNull();
+    signInBtn().click();
+    expect(signIn).toHaveBeenCalledWith(
+      expect.objectContaining({ command: expect.stringContaining(account.configDir!) }),
+    );
+    const command = "CLAUDE_CONFIG_DIR=/managed claude auth login";
+    setHarnesses([
+      {
+        provider: account.id,
+        label: account.label,
+        enabled: true,
+        status: "ready",
+        error: null,
+        modelCount: 1,
+        signInCommand: "claude auth login",
+      },
+    ]);
+    signInBtn().click();
+    expect(signIn).toHaveBeenLastCalledWith(
+      expect.objectContaining({ command: expect.stringContaining(account.configDir!) }),
+    );
+    setHarnesses((prev) => prev.map((h) => ({ ...h, signInCommand: command })));
+    signInBtn().click();
+    expect(signIn).toHaveBeenLastCalledWith(expect.objectContaining({ command }));
+    const edit = host.querySelector<HTMLButtonElement>('[data-edit-environment="claude-work"]')!;
+    edit.focus();
+    setAccounts([{ ...account, configDir: null, managed: { shareStaticConfig: true } }]);
+    expect(document.activeElement).toBe(edit);
+    signIn.mockClear();
+    signInBtn().click();
+    expect(signIn).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: account.id, command }),
+    );
   });
 });

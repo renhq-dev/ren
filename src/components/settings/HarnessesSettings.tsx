@@ -180,17 +180,23 @@ function HarnessDetail(props: HarnessDetailProps) {
   return (
     <div ref={ctrl.setViewEl} class={parts.view}>
       <Show
-        when={!ctrl.addingAccount()}
+        when={!ctrl.editor()}
         fallback={
-          <AddAccountForm
-            harnessId={ctrl.harnessId()}
-            takenDirs={ctrl.takenDirs()}
-            connected={props.connected}
-            onAdd={ctrl.addAccount}
-            onDone={ctrl.closeAddAccount}
-            onDiscardClose={props.onDiscardClose}
-            onRegisterCloseGuard={props.onRegisterCloseGuard}
-          />
+          <Show when={ctrl.editor()}>
+            {(editor) => (
+              <AddAccountForm
+                editor={editor()}
+                onSave={props.store.saveEnvironment}
+                harnessId={ctrl.harnessId()}
+                takenDirs={ctrl.takenDirs()}
+                connected={props.connected}
+                onAdd={ctrl.addAccount}
+                onDone={ctrl.closeEditor}
+                onDiscardClose={props.onDiscardClose}
+                onRegisterCloseGuard={props.onRegisterCloseGuard}
+              />
+            )}
+          </Show>
         }
       >
         <>
@@ -375,7 +381,8 @@ function HarnessDetail(props: HarnessDetailProps) {
                 hasGeminiApiKey={Boolean(props.apiKeys)}
                 onSignInAccount={props.onSignInAccount}
                 onAccountsChanged={props.onAccountsChanged}
-                onAddAccount={() => ctrl.setAddingAccount(true)}
+                onAddAccount={ctrl.openAddAccount}
+                onEdit={ctrl.editEnvironment}
               />
               <Show when={props.apiKeys?.[ctrl.harnessId() as ApiKeyHarness]}>
                 {(store) => (

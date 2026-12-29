@@ -43,7 +43,10 @@ const addAccount = vi.fn(
     ok: true,
   }),
 );
+const saveEnvironment = vi.fn(async () => ({ ok: true }));
 const harnessStore = fakeStore({
+  environment: () => ({ baseUrl: "", env: { REGION: "west" } }),
+  saveEnvironment,
   harnesses: harnessList,
   accounts: storeAccounts,
   accountsSynced: () => true,
@@ -216,6 +219,71 @@ describe("HarnessesSettings", () => {
     expect(addAccount).not.toHaveBeenCalled();
   });
 
+  it("guards environment edits, rejects invalid entries, and saves the replacement map", async () => {
+    const s = mount();
+    s.click('[data-harness="claude"]');
+    s.click('[data-edit-environment="claude"]');
+    const fill = (selector: string, value: string) => {
+      const field = s.container.querySelector<HTMLInputElement>(selector)!;
+      field.value = value;
+      field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    };
+    expect(s.requestClose()).toBe(false);
+    fill('[inputmode="url"]', "file:///tmp");
+    expect(s.requestClose()).toBe(true);
+    s.escape();
+    s.click('form [type="submit"]');
+    expect(saveEnvironment).not.toHaveBeenCalled();
+    fill('[inputmode="url"]', "");
+    expect(s.requestClose()).toBe(false);
+    for (const key of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "1invalid"]) {
+      fill("[data-env-key]", key);
+      s.click('form [type="submit"]');
+      expect(saveEnvironment).not.toHaveBeenCalled();
+    }
+    expect(s.requestClose()).toBe(true);
+    s.escape();
+    fill("[data-env-key]", "AREA");
+    s.click('form [type="submit"]');
+    await vi.waitFor(() =>
+      expect(saveEnvironment).toHaveBeenCalledWith(
+        "claude",
+        { baseUrl: "", env: { REGION: "west" } },
+        { baseUrl: "", env: { AREA: "west" } },
+      ),
+    );
+  });
+
+  it("guards directory mode and sharing independently, and submits managed settings without a path", async () => {
+    const s = mount();
+    s.click('[data-harness="claude"]');
+    s.click("[data-add-account]");
+    expect(s.container.querySelector("[data-account-dir-input]")).toBeNull();
+    s.click('[role="radio"][aria-checked="false"]');
+    expect(s.requestClose()).toBe(true);
+    s.escape();
+    s.click('[role="radio"][aria-checked="false"]');
+    expect(s.requestClose()).toBe(false);
+    s.click('form [role="switch"]');
+    expect(s.requestClose()).toBe(true);
+    s.escape();
+    const name = s.container.querySelector<HTMLInputElement>("[data-account-name-input]")!;
+    name.value = "Work";
+    name.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    s.click('form [type="submit"]');
+    await vi.waitFor(() =>
+      expect(addAccount).toHaveBeenCalledWith(
+        "claude",
+        expect.objectContaining({
+          name: "Work",
+          configDir: null,
+          shareStaticConfig: true,
+        }),
+        expect.anything(),
+      ),
+    );
+  });
+
   it("guards dirty Add account form across Escape, Back, Discard, and submit without showing usage %", async () => {
     setStoreAccounts([
       {
@@ -232,7 +300,7 @@ describe("HarnessesSettings", () => {
       expect(row.textContent).not.toMatch(/\d+\s*%/);
 
     s.click("[data-add-account]");
-    expect([s.title(), s.depth()]).toEqual(["Add account", 2]);
+    expect(s.depth()).toBe(2);
     expect(s.requestClose()).toBe(false);
     expect(s.escape()).toBe(true);
     expect(s.container.querySelector("[data-add-account-form]")).toBeNull();
@@ -258,6 +326,8 @@ describe("HarnessesSettings", () => {
     s.click('[data-harness="claude"]');
     s.click("[data-add-account]");
     const n2 = s.container.querySelector<HTMLInputElement>("[data-account-name-input]")!;
+    expect(s.container.querySelector("[data-account-dir-input]")).toBeNull();
+    s.click('[role="radio"][aria-checked="false"]');
     const d2 = s.container.querySelector<HTMLInputElement>("[data-account-dir-input]")!;
     s.container
       .querySelector<HTMLFormElement>("[data-add-account-form]")!
