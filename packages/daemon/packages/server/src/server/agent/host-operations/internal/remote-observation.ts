@@ -43,7 +43,7 @@ function reportsMoreThanIdle(
     return true;
   }
   if (!previous) return false;
-  const waitsCleared = previous.status === "idle" && remoteWaitingOn(previous) > 0;
+  const waitsCleared = previous.status === "idle" && isRemoteSnapshotActive(previous);
   return (
     waitsCleared ||
     previous.labels["ren.parent-agent-id"] !== next.labels["ren.parent-agent-id"] ||
@@ -55,7 +55,16 @@ function reportsMoreThanIdle(
 function isIncludedIn(current: AgentSnapshotPayload, snapshot: AgentSnapshotPayload): boolean {
   if (snapshot.updatedAt !== current.updatedAt) return snapshot.updatedAt < current.updatedAt;
   return (
-    snapshot.status === current.status && snapshot.lastSettledTurnId === current.lastSettledTurnId
+    snapshot.status === current.status &&
+    snapshot.lastSettledTurnId === current.lastSettledTurnId &&
+    snapshot.archivedAt === current.archivedAt &&
+    snapshot.labels["ren.parent-agent-id"] === current.labels["ren.parent-agent-id"] &&
+    snapshot.labels["ren.parent-server-id"] === current.labels["ren.parent-server-id"] &&
+    remoteWaitingOn(snapshot) === remoteWaitingOn(current) &&
+    snapshot.pendingPermissions.length === current.pendingPermissions.length &&
+    snapshot.pendingPermissions.every(
+      (request, i) => request.id === current.pendingPermissions[i]?.id,
+    )
   );
 }
 

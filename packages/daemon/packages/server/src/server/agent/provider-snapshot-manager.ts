@@ -649,12 +649,9 @@ export class ProviderSnapshotManager {
       },
     );
     if (!usage) return {};
-    return {
-      hostProvider: this.describeHostProvider(provider, definition, usage.runtimeSettings),
-      environment: this.configuresLaunch(definition)
-        ? await this.describeUsageEnvironment(provider, definition, usage)
-        : null,
-    };
+    const hostProvider = this.describeHostProvider(provider, definition, usage.runtimeSettings);
+    if (hostProvider) return { hostProvider };
+    return { environment: await this.describeUsageEnvironment(provider, definition, usage) };
   }
 
   /** A provider that launches with nothing of its own runs on the host's logins. */
@@ -663,8 +660,7 @@ export class ProviderSnapshotManager {
     definition: ProviderDefinition,
     settings: ProviderRuntimeSettings | undefined,
   ): HostUsageProvider | null {
-    if (definition.instancePort?.directory) return null;
-    if (settings?.command || Object.keys(settings?.env ?? {}).length > 0) return null;
+    if (this.configuresLaunch(definition, settings)) return null;
     return {
       id: provider,
       label: definition.label,
@@ -673,9 +669,16 @@ export class ProviderSnapshotManager {
   }
 
   /** Whether the user gave this provider its own env, command or instance settings. */
-  private configuresLaunch(definition: ProviderDefinition): boolean {
-    const settings = definition.configuration?.runtimeSettings;
-    return Boolean(settings?.env || settings?.command || definition.configuration?.instance);
+  private configuresLaunch(
+    definition: ProviderDefinition,
+    settings: ProviderRuntimeSettings | undefined,
+  ): boolean {
+    return Boolean(
+      definition.instancePort?.directory ||
+        settings?.command ||
+        settings?.unsetEnv?.length ||
+        Object.keys(settings?.env ?? {}).length,
+    );
   }
 
   /**
@@ -1985,12 +1988,12 @@ export class ProviderSnapshotManager {
             return { kind: "error" as const, message: availability.message };
           }
 
-          const { derivedFromProviderId, configuration } = definition;
-          if (derivedFromProviderId) {
-            const authStatus = await context.runActivity("account-auth", () =>
+          const { derivedFromProviderId } = definition;
+          if (derivedFromProviderId === "claude" || derivedFromProviderId === "codex") {
+            const authStatus = await context.runActivity("account-auth", async () =>
               readProviderAccountAuth({
                 baseProvider: derivedFromProviderId,
-                runtimeSettings: configuration?.runtimeSettings,
+                runtimeSettings: await definition.launchRuntimeSettings(),
                 signal: context.signal,
               }),
             );

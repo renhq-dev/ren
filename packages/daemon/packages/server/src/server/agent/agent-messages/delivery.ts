@@ -1278,7 +1278,10 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     const [first] = prefix;
     if (!first) return false;
     // Only releasing the switch itself replaces the running turn with it.
-    if (first.providerSwitch && !isUrgent(first)) return false;
+    if (first.providerSwitch && !isUrgent(first)) {
+      await clearUrgency(recipientId, prefix.filter(isUrgent));
+      return false;
+    }
     // Do not jump over a queued provider switch ahead of urgent items.
     const segment = first.providerSwitch ? prefix : beforeSwitch(prefix);
     const behavior: QueuedMessageUrgency = prefix.some((message) => message.urgency === "interrupt")

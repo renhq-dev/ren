@@ -2642,7 +2642,10 @@ test("an agent's steer behind a queued switch does not cut the running turn to s
   expect(recipient.sent).toEqual([]);
 
   await recipient.endTurn();
+  await recipient.tick();
   expect(recipient.sent.map(({ ids }) => ids)).toEqual([["switch"]]);
+  await recipient.endTurn();
+  expect(recipient.sent.map(({ ids }) => ids)).toEqual([["switch"], ["nudge"]]);
   await recipient.delivery.close();
 });
 

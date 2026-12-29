@@ -246,10 +246,12 @@ export class OpenCodeServerManager implements OpenCodeServerManagerLike {
   async acquireCurrent(signal?: AbortSignal): Promise<OpenCodeServerAcquisition> {
     signal?.throwIfAborted();
     // Claim an idle server before yielding, so a concurrent rotation cannot stop it unheld.
-    const idle = this.reusableServer();
-    if (idle?.idleTimer) return this.acquireServer(idle);
+    const current = this.reusableServer();
+    if (current && (current.idleTimer || current.refCount > 0)) return this.acquireServer(current);
     const server = await waitForServerAcquisition(this.getCurrentServer(), signal);
     signal?.throwIfAborted();
+    if (server.retired || !this.isServerLive(server))
+      throw new Error("OpenCode server stopped during acquisition");
     return this.acquireServer(server);
   }
 
@@ -257,6 +259,8 @@ export class OpenCodeServerManager implements OpenCodeServerManagerLike {
     signal?.throwIfAborted();
     const server = await waitForServerAcquisition(this.getNewServer(), signal);
     signal?.throwIfAborted();
+    if (server.retired || !this.isServerLive(server))
+      throw new Error("OpenCode server stopped during acquisition");
     return this.acquireServer(server);
   }
 
@@ -379,7 +383,8 @@ export class OpenCodeServerManager implements OpenCodeServerManagerLike {
   /** The current server a new caller may join. A refresh under way replaces it first. */
   private reusableServer(): OpenCodeServerGeneration | null {
     const server = this.currentServer;
-    if (this.newServerPromise || !server || !this.isServerLive(server)) return null;
+    if (this.newServerPromise || !server || server.retired || !this.isServerLive(server))
+      return null;
     return server;
   }
 
@@ -574,6 +579,9 @@ export class OpenCodeServerManager implements OpenCodeServerManagerLike {
           started = true;
           settled = true;
           clearTimeout(timeout);
+          if (!options.launch && !server.retired && server.refCount === 0) {
+            this.startIdleTimer(server);
+          }
           resolveListening();
         }
       });

@@ -199,26 +199,38 @@ describe("OpenCodeServerManager generations", () => {
     expect(await runtime.managedProcesses.list()).toEqual([]);
   });
 
-  test("aborted acquisition transfers no reference and leaves startup reusable", async () => {
-    vi.useFakeTimers();
-    const { manager, runtime } = createTestManager([4477], { autoAnnounce: false });
-    const controller = new AbortController();
+  test.each(["acquireCurrent", "acquireNew"] as const)(
+    "aborted acquisition transfers no reference and leaves startup reusable (%s)",
+    async (method) => {
+      vi.useFakeTimers();
+      const { manager, runtime } = createTestManager([4477, 4478], { autoAnnounce: false });
+      const controller = new AbortController();
 
-    const abortedAcquisition = manager.acquireCurrent(controller.signal);
-    await runtime.settle();
-    controller.abort(new Error("catalog refresh expired"));
+      const abortedAcquisition = manager.acquireCurrent(controller.signal);
+      await runtime.settle();
+      controller.abort(new Error("catalog refresh expired"));
 
-    await expect(abortedAcquisition).rejects.toThrow("catalog refresh expired");
-    runtime.processForPort(4477).announceListening();
+      await expect(abortedAcquisition).rejects.toThrow("catalog refresh expired");
+      runtime.processForPort(4477).announceListening();
 
-    const nextAcquisition = await manager.acquireCurrent();
-    expect(nextAcquisition.server.url).toBe("http://127.0.0.1:4477");
-    expect(runtime.launchedPorts).toEqual([4477]);
+      const nextAcquisition = await manager.acquireCurrent();
+      expect(nextAcquisition.server.url).toBe("http://127.0.0.1:4477");
+      expect(runtime.launchedPorts).toEqual([4477]);
 
-    await nextAcquisition.release();
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(runtime.terminatedPorts).toEqual([4477]);
-  });
+      await nextAcquisition.release();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(runtime.terminatedPorts).toEqual([4477]);
+
+      const timeout = new AbortController();
+      const pending = manager[method](timeout.signal);
+      await runtime.settle();
+      timeout.abort(new Error("timed out"));
+      await expect(pending).rejects.toThrow("timed out");
+      runtime.processForPort(4478).announceListening();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(runtime.terminatedPorts).toEqual([4477, 4478]);
+    },
+  );
 
   test("shutdown kills a server that is still starting", async () => {
     const { manager, runtime } = createTestManager([4472], { autoAnnounce: false });
@@ -411,17 +423,25 @@ describe("OpenCodeServerManager idle grace period", () => {
     expect(runtime.terminatedPorts).toEqual([4721]);
   });
 
-  test("a probe that claims the idle server keeps it through a simultaneous refresh", async () => {
-    const { manager, runtime } = createTestManager([4731, 4732]);
-    await probeOnce(manager);
+  test.each([false, true])(
+    "a probe that claims the idle server keeps it through a simultaneous refresh (other holder: %s)",
+    async (held) => {
+      const { manager, runtime } = createTestManager([4731, 4732]);
+      await probeOnce(manager);
 
-    const [warm] = await Promise.all([manager.acquireCurrent(), manager.acquireNew()]);
+      const holder = held ? await manager.acquireCurrent() : null;
+      const [warm] = await Promise.all([
+        manager.acquireCurrent(),
+        holder?.release(),
+        manager.acquireNew(),
+      ]);
 
-    expect(warm.server.url).toBe("http://127.0.0.1:4731");
-    expect(runtime.terminatedPorts).toEqual([]);
-    await warm.release();
-    expect(runtime.terminatedPorts).toEqual([4731]);
-  });
+      expect(warm.server.url).toBe("http://127.0.0.1:4731");
+      expect(runtime.terminatedPorts).toEqual([]);
+      await warm.release();
+      expect(runtime.terminatedPorts).toEqual([4731]);
+    },
+  );
 
   test("shutdown stops the idle server and leaves no timer behind", async () => {
     vi.useFakeTimers();

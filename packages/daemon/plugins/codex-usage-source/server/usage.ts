@@ -158,7 +158,7 @@ export async function discoverWithStatus(
       : lookup;
   const env = effectiveLookup.env ?? process.env;
   const home = effectiveLookup.home ?? homedir();
-  const codexEnv = scope.launch ? { ...env, ...scope.launch.env } : env;
+  const codexEnv = scope.launch?.env ?? env;
   const codexHome = scope.launch ? codexEnv.HOME || codexEnv.USERPROFILE || home : home;
   const suppression = classifyLocalCodexSuppression(codexEnv, scope.launch);
   if (suppression) {
@@ -306,7 +306,7 @@ function keyringReport(reading: KeyringUsage): UsageReport {
 function globalRoutes(scope: Extract<UsageScope, { kind: "global" }>, lookup: StoreLookup): Routes {
   const env = lookup.env ?? process.env;
   const home = lookup.home ?? homedir();
-  const codexEnv = scope.launch ? { ...lookup.env, ...scope.launch.env } : env;
+  const codexEnv = scope.launch?.env ?? env;
   const userHome = scope.launch ? codexEnv.HOME || codexEnv.USERPROFILE || home : home;
   const routes: CodexUsageInput[] = [];
   let codexHome: string | undefined;
@@ -348,7 +348,7 @@ function sessionRoutes(
   const env = scope.env;
   const home = lookup.home ?? homedir();
   if (scope.provider === "codex") {
-    const codexEnv = scope.launch ? { ...env, ...scope.launch.env } : env;
+    const codexEnv = scope.launch?.env ?? env;
     const userHome = scope.launch ? codexEnv.HOME || codexEnv.USERPROFILE || home : home;
     if (shouldSuppressLocalCodexAuth(codexEnv, scope.launch)) return { routes: [] };
     const codexHome = codexEnv.CODEX_HOME || join(userHome, ".codex");
@@ -383,6 +383,14 @@ function classifyLocalCodexSuppression(
   env: NodeJS.ProcessEnv,
   launch: UsageScope["launch"] | undefined,
 ): "wrapper_launch" | "api_key" | "custom_endpoint" | null {
+  if (
+    launch?.args.some(
+      (arg) =>
+        arg.startsWith("model_providers.paseo:") && arg.endsWith('.env_key="OPENAI_API_KEY"'),
+    )
+  ) {
+    return hasNonEmpty(env.OPENAI_BASE_URL) ? "custom_endpoint" : "api_key";
+  }
   if (
     isWrapperLaunch({
       launch,
