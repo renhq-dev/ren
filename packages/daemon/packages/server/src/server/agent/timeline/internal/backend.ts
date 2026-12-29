@@ -159,10 +159,14 @@ export interface DeliveryEvidence {
   lastPrompt: Extract<AgentTimelineItem, { type: "user_message" }> | null;
 }
 
+export interface TimelineAppendedRow {
+  row: AgentTimelineRow;
+  /** Canonical stored row anchor (`timeline_rows.seq_start`) that absorbed `row`. */
+  seqStart: number;
+}
+
 export interface TimelineBackendAppendResult {
-  rows: AgentTimelineRow[];
-  /** For each of `rows`, the `seqStart` of the projected row it landed in. */
-  anchors: number[];
+  committed: TimelineAppendedRow[];
   head: TimelineHead;
 }
 

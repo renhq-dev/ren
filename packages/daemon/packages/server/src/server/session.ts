@@ -1612,6 +1612,14 @@ export class Session {
       this.emit(message);
   }
 
+  // COMPAT(boundedTimelinePages): added in v0.23.0, remove after 2027-06-27 once client floor >= v0.23.0.
+  // The only place that decides which clients get pages without a row or byte budget.
+  private usesLegacyTimelinePages(source?: object): boolean {
+    return source
+      ? !this.supportsForSource(CLIENT_CAPS.boundedTimelinePages, source)
+      : !this.supports(CLIENT_CAPS.boundedTimelinePages);
+  }
+
   supports(capability: ClientCapability): boolean {
     const source = this.delivery.currentSource;
     return source
@@ -2389,9 +2397,7 @@ export class Session {
       event: serializedEvent,
       timestamp: event.timestamp ?? new Date().toISOString(),
       ...(typeof event.seq === "number" ? { seq: event.seq } : {}),
-      ...(event.seqStart !== undefined && event.seqStart !== event.seq
-        ? { seqStart: event.seqStart }
-        : {}),
+      ...(typeof event.seqStart === "number" ? { seqStart: event.seqStart } : {}),
       ...(typeof event.epoch === "string" ? { epoch: event.epoch } : {}),
     };
   }
@@ -8094,6 +8100,7 @@ export class Session {
         limit: msg.limit,
         wholeTurns: msg.wholeTurns,
         mergeWindow: msg.mergeWindow,
+        legacyPages: this.usesLegacyTimelinePages(source),
       });
       const record =
         historySource.kind === "stored"
@@ -8168,6 +8175,9 @@ export class Session {
           error: null,
         },
       };
+      // COMPAT(boundedTimelinePages): added in v0.23.0, remove after 2027-06-27 and call emitForSource.
+      // A legacy page has no byte budget, so it can exceed the transport limit. The client then gets
+      // an error for its request instead of no reply.
       if (source && this.onMessageToSource) {
         try {
           const authorized = this.delivery.authorizeReply(response, source);
@@ -8624,13 +8634,16 @@ export class Session {
       const supportsProjection = source
         ? this.supportsForSource(CLIENT_CAPS.projectedSubagentTimeline, source)
         : this.supports(CLIENT_CAPS.projectedSubagentTimeline);
+      const legacyPages = this.usesLegacyTimelinePages(source);
       const timeline = await this.agentManager.fetchProviderSubagentTimeline(
         msg.parentAgentId,
         msg.subagentId,
         {
           direction,
           cursor: msg.cursor,
-          limit: msg.limit ?? (direction === "after" ? 0 : 200),
+          // COMPAT(boundedTimelinePages): added in v0.23.0, remove the default after 2027-06-27.
+          limit: msg.limit ?? (legacyPages && direction === "after" ? 0 : undefined),
+          legacyPages,
         },
       );
       const rows = timeline.rows.filter((row) => this.supportsTimelineItem(row.item, source));

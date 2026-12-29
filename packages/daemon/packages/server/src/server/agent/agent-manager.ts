@@ -614,7 +614,7 @@ export type AgentManagerEvent =
       agentId: string;
       event: AgentStreamEvent;
       seq?: number;
-      /** The `seqStart` of the projected row this event landed in; present with `seq`. */
+      /** Canonical stored row anchor (`timeline_rows.seq_start`); present for committed timeline rows. */
       seqStart?: number;
       epoch?: string;
       /** Retirements of the history when this row committed; present with `seq`. */
@@ -9563,7 +9563,7 @@ export class AgentManager {
   private publishTimelineEvent(agentId: string, event: AgentStreamEvent, commit: TimelineCommit) {
     this.dispatchStream(agentId, event, {
       seq: commit.row.seq,
-      seqStart: commit.anchor,
+      seqStart: commit.seqStart,
       epoch: commit.epoch,
       retirementCount: commit.retirementCount,
       timestamp: commit.row.timestamp,

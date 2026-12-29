@@ -102,14 +102,14 @@ export class ProviderSubagentStore {
         { item: event.item, provider, timestamp: event.timestamp },
       ]);
       if (!commits) return null;
-      const [{ row, anchor, epoch }] = commits;
+      const [{ row, seqStart, epoch }] = commits;
       return {
         type: "timeline",
         parentAgentId,
         subagentId: event.id,
         provider,
         row,
-        seqStart: anchor,
+        seqStart,
         epoch,
       };
     }
@@ -153,13 +153,13 @@ export class ProviderSubagentStore {
       items.map((entry) => ({ item: entry.item, provider, timestamp: entry.timestamp })),
     );
     if (!commits) return [];
-    return commits.map(({ row, anchor, epoch }) => ({
+    return commits.map(({ row, seqStart, epoch }) => ({
       type: "timeline" as const,
       parentAgentId,
       subagentId,
       provider,
       row,
-      seqStart: anchor,
+      seqStart,
       epoch,
     }));
   }
