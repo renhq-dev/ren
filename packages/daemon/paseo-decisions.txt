@@ -774,3 +774,5 @@ a0bd4ed64118cbd2419a21229595cb3959cd98e5	take	test(cli): [ci-cut 3/14] delete E2
 5b8ee9ab51419e44fe7cdf179c1ec2bab2695d01	skip	ci(server): [ci-cut 1/14] skip OS-independent integration tests on Windows (#14846)	ren has its own integration suite and no Windows CI workflow or workflow tests.
 aed8dd6ccb7e0cd411a09e63c4433f1197d000c4	adapt	[ci-cut 3b/14] Trim flag-only cases from CLI daemon suites (#14856)	Cover flags on retained commands and leave worktree commands out.
 51e8c22bf26be3284fe4260394586329da7202a2	adapt	[ci-cut 8/14] Cut Git process launches in checkout-git tests (#14861)	Seed repositories directly in the retained read-only checkout suite.
+7d9befabbec4e168ff1f80d3c7ada79726f11b77	adapt	test(server): [ci-cut 6/14] trim the terminal worker tests (#14864)	Consolidate worker coverage without activity tokens and retain ren worker protocol tests.
+60d1e9bc652bf015063e1fa3b4fb63944b5e0ded	take	fix(server): clear the parent wait when a remote child resumes without a turn (#14842)	Settle remote parent waits when a child resumes without a turn.
