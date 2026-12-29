@@ -45,6 +45,7 @@ trap 'exit 143' TERM HUP
 
 password="$(openssl rand -base64 24)"
 security create-keychain -p "$password" "$keychain"
+security set-keychain-settings -lut 21600 "$keychain"
 security unlock-keychain -p "$password" "$keychain"
 security import "$signing/apple-dist.p12" -k "$keychain" -P "$(cat "$signing/apple-dist.pass")" \
   -f pkcs12 -T /usr/bin/codesign -T /usr/bin/security >/dev/null
@@ -67,4 +68,7 @@ restore_keychains
 
 mkdir "$work/public"
 mv "$work/export/RenIOS.ipa" "$work/public/"
-python3 scripts/serve-ota.py "$work/public"
+timeout -k 5s 930 python3 scripts/serve-ota.py "$work/public" &
+server=$!
+trap 'kill -TERM "$server" 2>/dev/null || true; wait "$server" || true; exit 143' INT TERM HUP
+wait "$server"

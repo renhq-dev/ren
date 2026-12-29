@@ -1,5 +1,6 @@
 import json
 import plistlib
+import signal
 import subprocess
 import sys
 from functools import partial
@@ -52,17 +53,22 @@ def serve(directory):
         write_install_page(directory, base)
         Thread(target=server.serve_forever, daemon=True).start()
         print(f"Open {base}/ in Safari. Press Ctrl-C to stop, or wait 15 minutes.", flush=True)
-        try:
-            subprocess.run(
-                ["tailscale", "serve", f"--https={port}", f"http://127.0.0.1:{port}"],
-                check=True,
-                timeout=900,
-            )
-        except (KeyboardInterrupt, subprocess.TimeoutExpired):
-            pass
-        finally:
-            server.shutdown()
+        command = ["tailscale", "serve", f"--https={port}", f"http://127.0.0.1:{port}"]
+        with subprocess.Popen(command) as proxy:
+            try:
+                sys.exit(proxy.wait(timeout=900))
+            except (KeyboardInterrupt, subprocess.TimeoutExpired):
+                pass
+            finally:
+                proxy.terminate()
+                server.shutdown()
+
+
+def stop(signum, frame):
+    sys.exit(128 + signum)
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGHUP, stop)
     serve(Path(sys.argv[1]))
