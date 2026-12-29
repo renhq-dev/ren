@@ -1,10 +1,11 @@
 import { MAX_HOST_CHANNEL_FRAME_BYTES } from "@ren/protocol/binary-frames/host-route";
 import { safeRandomId } from "../daemon-client-transport-utils.js";
-import { DaemonClient, SDK_CLIENT_CAPABILITIES } from "../daemon-client.js";
+import { DaemonClient } from "../daemon-client.js";
 import { reconnectWithOrigin } from "../ren/reconnect-with-origin.js";
 export { reconnectWithOrigin };
 import type { DaemonTransportFactory } from "../daemon-client-transport-types.js";
 import {
+  SDK_CLIENT_CAPABILITIES,
   closable,
   observationResource,
   type Own,

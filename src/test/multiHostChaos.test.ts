@@ -386,7 +386,7 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
       ?.children.map((row) => row.thread.id);
   app.setSelectedId(key);
   expect(nested()).toEqual([child.id]);
-  const subscriptions = vi.spyOn(channel()!.daemon, "subscribeAgentTimeline");
+  const subscriptions = vi.spyOn(channel()!.daemon, "observeTimeline");
   const { scope, timeline } = openTimeline(app);
   await expect.poll(timeline.ready, peerWait).toBe(true);
   expect(subscriptions).toHaveBeenCalledTimes(1);

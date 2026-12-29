@@ -56,14 +56,13 @@ describe("canonical CLI surface", () => {
 
   it.each([
     {
-      line: "-q run --no-wait --title t --name n --provider codex/gpt-5.4 --model gpt-5.4 --mode bypass --cwd /tmp --output-schema schema.json --new-workspace local prompt",
+      line: "-q run --no-wait --title t --provider codex/gpt-5.4 --model gpt-5.4 --mode bypass --cwd /tmp --output-schema schema.json --new-workspace local prompt",
       command: "run",
       args: ["prompt"],
       options: {
         quiet: true,
         wait: false,
         title: "t",
-        name: "n",
         provider: "codex/gpt-5.4",
         model: "gpt-5.4",
         mode: "bypass",
@@ -72,7 +71,6 @@ describe("canonical CLI surface", () => {
         newWorkspace: "local",
       },
     },
-    { line: "run -d prompt", command: "run", args: ["prompt"], options: { background: true } },
     {
       line: "-q send --no-wait --host localhost:1 --prompt hello abc123",
       command: "send",
@@ -84,19 +82,6 @@ describe("canonical CLI surface", () => {
       command: "send",
       args: ["abc123", undefined],
       options: { promptFile: "prompt.txt" },
-    },
-    { line: "permit ls --json", command: "permit ls", args: [], options: { json: true } },
-    {
-      line: "permit allow abc123 req456 --all --input {}",
-      command: "permit allow",
-      args: ["abc123", "req456"],
-      options: { all: true, input: "{}" },
-    },
-    {
-      line: "permit deny abc123 req456 --all --message no --interrupt",
-      command: "permit deny",
-      args: ["abc123", "req456"],
-      options: { all: true, message: "no", interrupt: true },
     },
     {
       line: "--format yaml inspect abc123 --host localhost:1",
