@@ -165,13 +165,13 @@ struct RenDesignSpecimenView: View {
                 .padding(.top, 4)
             HStack(spacing: 4) {
                 RenButton("Attach", icon: .add) {}
-                    .background(palette.bgControl, in: Circle())
+                    .background(Circle().fill(palette.bgControl).frame(width: 36, height: 36))
                 ForEach(["Sonnet 4", "High", "Full"], id: \.self) { choice in
                     Text(choice)
                         .font(RenTypography.button)
                         .foregroundStyle(palette.textSecondary)
                         .padding(.horizontal, 10)
-                        .frame(minWidth: RenLayout.minTouchTarget, minHeight: 30)
+                        .frame(minWidth: RenLayout.minTouchTarget, minHeight: 36)
                         .background(palette.bgControl, in: Capsule())
                         .frame(minHeight: RenLayout.minTouchTarget)
                 }

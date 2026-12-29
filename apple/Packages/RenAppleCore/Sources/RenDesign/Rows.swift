@@ -24,10 +24,13 @@ public struct RenStatusGlyph: View {
                     .foregroundStyle(palette.textSecondary)
                     .overlay(alignment: .bottomTrailing) {
                         if state != .idle {
-                            mark
-                                .frame(width: 12, height: 12)
-                                .background(palette.bgShell, in: Circle())
-                                .offset(x: 4, y: 4)
+                            badgeSlot { Circle().blendMode(.destinationOut) }
+                        }
+                    }
+                    .compositingGroup()
+                    .overlay(alignment: .bottomTrailing) {
+                        if state != .idle {
+                            badgeSlot { mark }
                         }
                     }
             } else {
@@ -37,6 +40,10 @@ public struct RenStatusGlyph: View {
         .frame(width: 24, height: 24)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
+    }
+
+    private func badgeSlot(@ViewBuilder content: () -> some View) -> some View {
+        content().frame(width: 12, height: 12).offset(x: 4, y: 4)
     }
 
     @ViewBuilder private var mark: some View {

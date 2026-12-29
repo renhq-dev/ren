@@ -155,13 +155,17 @@ public struct RenProgressiveTopFade: View {
         ZStack {
             if palette.theme.usesGlass(reduceTransparency: reduced) {
                 Rectangle().fill(.ultraThinMaterial)
-                    .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
                 Rectangle().fill(.regularMaterial)
-                    .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.7)))
+                    .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
+                palette.bgCanvas.opacity(0.86)
             } else {
                 palette.bgCanvas
             }
         }
+        .mask(LinearGradient(
+            colors: [.black, .black, .clear],
+            startPoint: .top, endPoint: .bottom
+        ))
         .environment(\.colorScheme, .dark)
         .allowsHitTesting(false)
         .accessibilityHidden(true)

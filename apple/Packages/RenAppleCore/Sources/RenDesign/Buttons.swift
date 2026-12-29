@@ -77,8 +77,8 @@ private struct ControlStyle: ButtonStyle {
             .background {
                 shape.fill(fill)
                 if enabled && (configuration.isPressed || hovered) {
-                    shape.fill((style == .ghost && !danger ? palette.bgCanvas : fill)
-                        .mix(with: ink, by: configuration.isPressed ? 0.16 : 0.08))
+                    let base = style == .ghost && !danger ? palette.bgActive : fill
+                    shape.fill(base.mix(with: ink, by: configuration.isPressed ? 0.16 : 0.08))
                 }
                 if style == .secondary && palette.theme == .slate {
                     shape.strokeBorder(palette.borderControl, lineWidth: 1)
