@@ -320,7 +320,7 @@ describe("daemon set-password command", () => {
     },
   );
 
-  const INVITE_ONLY = "Invite required: only people you invite can connect.";
+  const INVITE_ONLY = "Invite required: only invited accounts can connect.";
   const ANYONE = "No sign-in required: anyone who can reach this host can connect.";
 
   const removals = [

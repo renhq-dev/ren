@@ -409,7 +409,7 @@ try {
         daemon.renHome,
       ]);
       assert.strictEqual(removed.exitCode, 0, removed.stderr);
-      assert.match(removed.stdout, /Invite required: only people you invite can connect\./);
+      assert.match(removed.stdout, /Invite required: only invited accounts can connect\./);
     } finally {
       await ownerClient.setDaemonPassword({ password: null });
       assert.strictEqual(parseJson<PolicyView>(await owner("disable", "--json")).mode, "open");
