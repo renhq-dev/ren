@@ -42,7 +42,7 @@ export interface WorkerCreateTerminalOptions {
 // across versions: the frame format, `hello`/`helloAck`, the `listTerminals` info fields, and
 // `shutdown`. A daemon drives a worker of its own version, drains one a version older (no new
 // terminals; it exits after its last terminal), shuts down anything older, and leaves a newer
-// worker running untouched. See docs/terminal-worker.md.
+// worker running untouched. See docs/terminal.md.
 export const TERMINAL_WORKER_PROTOCOL_VERSION = 8;
 
 export const REN_TERMINAL_WORKER_PROTOCOL_VERSION = 1;
