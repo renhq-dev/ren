@@ -122,6 +122,25 @@ import RenProtocol
         return try decoder.decode(AgentStream.self, from: Data(json.utf8))
     }
 
+    let empty = """
+    {"agentId":"a","direction":"tail","epoch":"e","reset":false,"staleCursor":false,"gap":false,
+    "window":{"minSeq":0,"maxSeq":0,"nextSeq":1},"hasOlder":false,"hasNewer":false,
+    "startCursor":null,"endCursor":null,"entries":[]}
+    """
+    var growing = TimelineReducer(agentId: AgentId("a"))
+    growing.apply(try decoder.decode(TimelinePage.self, from: Data(empty.utf8)))
+    for seq in 1...3 { growing.apply(try event(seq, anchor: seq)) }
+    growing.apply(try page("tail", seq: 3, anchor: 3))
+    var restored = growing
+    growing.apply(try event(4, anchor: 1))
+    restored.apply(try page("after", seq: 4, anchor: 1))
+    for reducer in [growing, restored] {
+        #expect(reducer.entries.map(\.seqEnd) == [4, 2, 3])
+        #expect(reducer.startCursor?.seq == 1)
+        #expect(!reducer.hasOlder)
+        #expect(!reducer.hasGap)
+    }
+
     var live = TimelineReducer(agentId: AgentId("a"))
     live.apply(try page("tail", seq: 30, anchor: 30))
     var catchUp = live

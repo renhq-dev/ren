@@ -273,6 +273,9 @@ public struct TimelineReducer: Sendable {
             }
             covered = seq
         }
+        if startCursor == nil, let first = entries.first {
+            startCursor = TimelineCursor(epoch: epoch, seq: first.seqStart)
+        }
         endCursor = TimelineCursor(epoch: epoch, seq: covered)
     }
 
