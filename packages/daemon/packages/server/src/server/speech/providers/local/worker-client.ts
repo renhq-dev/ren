@@ -557,7 +557,7 @@ class WorkerBackedTranscriptionSession
   }
 
   async connect(): Promise<void> {
-    if (this.connectedSessionId) {
+    if (this.closed || this.connectedSessionId) {
       return;
     }
     if (!this.connecting) {
