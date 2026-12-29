@@ -776,3 +776,4 @@ aed8dd6ccb7e0cd411a09e63c4433f1197d000c4	adapt	[ci-cut 3b/14] Trim flag-only cas
 51e8c22bf26be3284fe4260394586329da7202a2	adapt	[ci-cut 8/14] Cut Git process launches in checkout-git tests (#14861)	Seed repositories directly in the retained read-only checkout suite.
 7d9befabbec4e168ff1f80d3c7ada79726f11b77	adapt	test(server): [ci-cut 6/14] trim the terminal worker tests (#14864)	Consolidate worker coverage without activity tokens and retain ren worker protocol tests.
 60d1e9bc652bf015063e1fa3b4fb63944b5e0ded	take	fix(server): clear the parent wait when a remote child resumes without a turn (#14842)	Settle remote parent waits when a child resumes without a turn.
+1322c9b244852c46d6b9a8f29af668d05001e9de	adapt	test(server): [ci-cut 14/14] delete server tests that repeat another test (#14869)	Remove duplicate terminal cases without restoring AppImage tests.
