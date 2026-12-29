@@ -34,8 +34,11 @@ private func graphViolations(_ source: String) throws -> [String] {
     process.waitUntilExit()
     try #require(process.terminationStatus == 0, "Package.swift:1 Fix the SwiftPM manifest before checking dependencies.")
     let manifest = try JSONDecoder().decode(Manifest.self, from: data)
+    try #require(!manifest.targets.isEmpty, "Package.swift:1 Dependency graph: declare the SwiftPM targets.")
+    var libraries = Set<String>()
     var graph: [String: Set<String>] = [:]
-    for target in manifest.targets where target.type != "test" {
+    for target in manifest.targets {
+        if target.type != "test" { libraries.insert(target.name) }
         graph[target.name] = try Set(target.dependencies.map { dependency in
             let values = try #require(dependency.values.first)
             let name = try #require(values.first ?? nil)
@@ -51,7 +54,7 @@ private func graphViolations(_ source: String) throws -> [String] {
     for name in Set(graph.keys).union(allowed.keys).sorted() {
         let line = lines.firstIndex { $0.contains("name: \"\(name)\"") && !$0.contains(".library") } ?? 0
         let location = "Package.swift:\(line + 1) \(name)"
-        if graph[name] != allowed[name] {
+        if (libraries.contains(name) || allowed[name] != nil) && graph[name] != allowed[name] {
             let fix = allowed[name].map { "declare exactly \($0.sorted())" } ?? "remove this extra library"
             failures.append("\(location) Dependency boundary: \(fix).")
         }
@@ -72,6 +75,7 @@ private func graphViolations(_ source: String) throws -> [String] {
 
 @Test func libraryBoundaries() throws {
     let source = try String(contentsOf: packageRoot.appendingPathComponent("Package.swift"), encoding: .utf8)
+    try #require(!source.isEmpty, "Package.swift:1 Dependency graph: restore the manifest.")
     for failure in try graphViolations(source) {
         Issue.record(Comment(rawValue: failure))
     }

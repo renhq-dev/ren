@@ -96,7 +96,7 @@ private final class TimelineCollectionCell: UICollectionViewCell {
     }
 
     func display(_ cell: TimelineCell) {
-        contentConfiguration = UIHostingConfiguration { cell }.margins(.all, 0).minSize(width: 0, height: 0)
+        contentConfiguration = UIHostingConfiguration { cell.ignoresSafeArea() }.margins(.all, 0).minSize(width: 0, height: 0)
     }
 }
 
@@ -108,7 +108,8 @@ extension NativeTimeline: UIViewRepresentable {
         let view = UICollectionView(frame: CGRect(origin: .zero, size: size), collectionViewLayout: coordinator.layout)
         view.backgroundColor = .clear
         view.contentInsetAdjustmentBehavior = .never
-        view.contentInset.bottom = 24
+        view.automaticallyAdjustsScrollIndicatorInsets = false
+        if #available(iOS 26, *) { view.topEdgeEffect.isHidden = true }
         view.alwaysBounceVertical = true
         view.dataSource = coordinator
         view.delegate = coordinator
@@ -148,7 +149,12 @@ extension NativeTimeline: UIViewRepresentable {
 
         func apply(_ input: NativeTimeline, _ view: UICollectionView) {
             guard input.size.width > 0, input.size.height > 0 else { return }
-            let resized = size != input.size
+            let insets = UIEdgeInsets(top: input.top, left: 0, bottom: input.bottom, right: 0)
+            let resized = size != input.size || view.contentInset != insets
+            if view.contentInset != insets {
+                view.contentInset = insets
+                view.verticalScrollIndicatorInsets = insets
+            }
             if view.bounds.size != input.size { view.bounds.size = input.size }
             size = input.size
             layout.resize(to: size.width)
@@ -158,7 +164,7 @@ extension NativeTimeline: UIViewRepresentable {
             let anchor = rows.rows.indices.contains(first) ? rows.rows[first].id : nil
             let distance = anchor == nil ? 0 : view.contentOffset.y - layout.offset(at: first)
             guard let changes = rows.apply(input.state, containerWidth: size.width, theme: input.theme) else {
-                if resized || reduced { follow(view, immediate: true) }
+                if resized || reduced || !chase.isRunning { follow(view, immediate: true) }
                 return
             }
             UIView.performWithoutAnimation {
@@ -263,7 +269,7 @@ extension NativeTimeline: UIViewRepresentable {
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { sync(scrollView) }
 
         private func sync(_ view: UIScrollView) {
-            rows.scrolled(toBottom: bottom(view) - view.contentOffset.y < 24, nearTop: view.contentOffset.y < 80)
+            rows.scrolled(toBottom: bottom(view) - view.contentOffset.y < 24, nearTop: view.contentOffset.y + view.adjustedContentInset.top < 80)
         }
     }
 }

@@ -1,7 +1,5 @@
 import Foundation
-import Observation
 import RenProtocol
-import Synchronization
 import Testing
 @testable import RenState
 
@@ -46,43 +44,6 @@ private func stream(_ seq: Int, anchor: Int = 1, type: String = "assistant_messa
         {"agentId":"a","epoch":"e","timestamp":"t","seqStart":\(anchor),"seq":\(seq),
         "event":{"type":"timeline","provider":"p","item":{"type":"\(type)","text":\(encoded)}}}
         """)
-}
-
-@MainActor
-@Test func isolatedObservation() throws {
-    let app = try fixture()
-    let sidebar = Mutex(0), connection = Mutex(0)
-    let info: TerminalInfo = try decode(#"{"id":"t","name":"session"}"#)
-    let sub: TerminalSubscription = try decode(#"{"terminalId":"t","slot":1,"subscriptionId":"s"}"#)
-    app.terminal.select(.daemon(info))
-    app.terminal.attach(sub)
-    app.timeline.apply(try page())
-    withObservationTracking {
-        _ = (app.sidebar.orderedThreads, app.sidebar.attentionCount, app.sidebar.projects,
-             app.sidebar.workspaces, app.sidebar.settings, app.sidebar.searchQuery)
-    } onChange: { sidebar.withLock { $0 += 1 } }
-    withObservationTracking {
-        _ = (app.connection.status, app.connection.epoch, app.connection.serverURL,
-             app.connection.readOnly, app.connection.staged)
-    } onChange: { connection.withLock { $0 += 1 } }
-    for i in 1...128 {
-        app.receive(.stream(try stream(i)))
-        app.timeline.followBottom(i.isMultiple(of: 2), for: a)
-        app.receive(.terminal(sub, .init(opcode: .output, slot: 1, payload: Data([1, 2]))))
-        _ = app.terminal.setGrid(cols: i, rows: 24)
-    }
-    let state = app.timeline.state(for: a)
-    #expect(state.timeline.entries.first?.item.text == String(repeating: "word", count: 128))
-    #expect(state.revision >= 128)
-    #expect(app.terminal.bytesReceived == 256)
-    #expect(app.terminal.gridCols == 128)
-    #expect(!app.terminal.statusText.isEmpty)
-    #expect(sidebar.withLock { $0 } == 0)
-    #expect(connection.withLock { $0 } == 0)
-    app.sidebar.searchQuery = "a"
-    app.connection.staged.readOnly = true
-    #expect(sidebar.withLock { $0 } == 1)
-    #expect(connection.withLock { $0 } == 1)
 }
 
 @MainActor

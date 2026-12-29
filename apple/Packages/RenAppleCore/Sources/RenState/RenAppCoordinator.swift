@@ -16,7 +16,7 @@ public final class RenAppCoordinator {
 
     public init(config: StagedConnectionDraft, appVersion: String,
                 preferences: any PreferencesStore = UserDefaultsPreferencesStore()) throws {
-        connection = try ConnectionStore(config: config, appVersion: appVersion)
+        connection = try ConnectionStore(config: config, appVersion: appVersion, preferences: preferences)
         sidebar = SidebarStore(connection: connection)
         composer = ComposerStore(preferences: preferences, connection: connection, stage: stage)
         terminal = TerminalStore(connection: connection)

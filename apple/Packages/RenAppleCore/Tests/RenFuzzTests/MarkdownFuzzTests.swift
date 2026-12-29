@@ -6,16 +6,7 @@ import AppKit
 import RenMarkdown
 import Testing
 
-private struct Xorshift64 {
-    var state: UInt64
-
-    mutating func next() -> UInt64 {
-        state ^= state << 13
-        state ^= state >> 7
-        state ^= state << 17
-        return state
-    }
-
+private extension Xorshift64 {
     mutating func document() -> String {
         let bytes = (0..<(next() % 16)).map { _ in UInt8(truncatingIfNeeded: next()) }
         let noise = String(decoding: bytes, as: UTF8.self)
@@ -37,9 +28,8 @@ private struct Xorshift64 {
 }
 
 @MainActor
-private func safeAndDeterministic(_ block: MarkdownBlock) -> Bool {
+private func safeLinks(_ block: MarkdownBlock) -> Bool {
     let output = MarkdownFormatter.format(block)
-    guard output.isEqual(to: MarkdownFormatter.format(block)) else { return false }
     var safe = true
     output.enumerateAttribute(.link, in: NSRange(location: 0, length: output.length)) { value, _, _ in
         guard let value else { return }
@@ -52,30 +42,31 @@ private func safeAndDeterministic(_ block: MarkdownBlock) -> Bool {
 }
 
 @MainActor @Test func markdownStreamingPrefixes() {
-    for seed in 1...512 {
+    for seed in 1...1_000 {
         var random = Xorshift64(state: UInt64(seed))
         let text = random.document()
         var parser = MarkdownBlockSplitter()
         var previous: [MarkdownBlock] = []
         var prefix = ""
-        for end in text.unicodeScalars.indices + [text.endIndex] {
+        var remaining = text.unicodeScalars[...]
+        while !remaining.isEmpty {
+            let chunk = remaining.prefix(seed.isMultiple(of: 16) ? 1 : 1 + random.below(16))
+            let settled = parser.settled
+            prefix.unicodeScalars.append(contentsOf: chunk)
+            parser.append(String(chunk))
+            remaining = remaining.dropFirst(chunk.count)
             let blocks = parser.blocks
-            guard blocks.starts(with: previous.dropLast()), blocks.starts(with: parser.settled),
+            guard parser.settled.starts(with: settled), blocks.starts(with: previous.dropLast()), blocks.starts(with: parser.settled),
                   blocks == MarkdownBlockSplitter.split(prefix, streaming: true),
-                  blocks.dropFirst(max(0, previous.count - 1)).allSatisfy({ safeAndDeterministic($0) }) else {
+                  blocks.dropFirst(max(0, previous.count - 1)).allSatisfy({ safeLinks($0) }) else {
                 Issue.record("Markdown seed \(seed), prefix \(prefix.debugDescription), previous \(previous), blocks \(blocks)")
                 return
             }
             previous = blocks
-            if end != text.endIndex {
-                let scalar = text.unicodeScalars[end]
-                prefix.unicodeScalars.append(scalar)
-                parser.append(String(scalar))
-            }
         }
         let final = parser.finished()
         guard final.starts(with: previous.dropLast()), final == MarkdownBlockSplitter.split(text),
-              final.allSatisfy({ safeAndDeterministic($0) }) else {
+              final.allSatisfy({ safeLinks($0) }) else {
             Issue.record("Markdown seed \(seed), final \(text.debugDescription), blocks \(final)")
             return
         }

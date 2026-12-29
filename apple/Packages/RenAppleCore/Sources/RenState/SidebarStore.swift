@@ -35,9 +35,9 @@ public enum SidebarAction: Sendable {
     case sort(SidebarSortMode)
 
     func changes(from state: SidebarState) -> SidebarChanges {
-        func setting(_ ids: [String], _ id: AgentId, _ enabled: Bool) -> [String] {
-            if enabled { return ids.contains(id.rawValue) ? ids : ids + [id.rawValue] }
-            return ids.filter { $0 != id.rawValue }
+        func setting(_ ids: [AgentId], _ id: AgentId, _ enabled: Bool) -> [AgentId] {
+            if enabled { return ids.contains(id) ? ids : ids + [id] }
+            return ids.filter { $0 != id }
         }
         var changes = SidebarChanges(rev: state.rev)
         changes.folders = state.folders
@@ -59,7 +59,7 @@ public enum SidebarAction: Sendable {
         case .pin(let id, let value): changes.pinnedIds = setting(state.pinnedIds, id, value)
         case .unread(let id, let value): changes.unreadIds = setting(state.unreadIds, id, value)
         case .move(let id, let folder):
-            changes.agentFolders?[id.rawValue] = folder
+            changes.agentFolders?[id] = folder
         case .folders(let folders): changes.folders = folders
         case .sort(let mode): changes.sortMode = mode
         }
@@ -79,7 +79,7 @@ public final class SidebarStore {
     init(connection: ConnectionStore) { self.connection = connection }
 
     public func status(of agent: AgentSnapshot) -> ThreadStatus {
-        ThreadStatus(agent, unread: settings?.unreadIds.contains(agent.id.rawValue) == true)
+        ThreadStatus(agent, unread: settings?.unreadIds.contains(agent.id) == true)
     }
 
     public var attentionCount: Int {
@@ -92,8 +92,8 @@ public final class SidebarStore {
         let folders = settings?.folders.map(\.id) ?? []
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         func section(_ agent: AgentSnapshot) -> Int {
-            if let index = pins.firstIndex(of: agent.id.rawValue) { return index }
-            let folder = settings?.agentFolders[agent.id.rawValue]
+            if let index = pins.firstIndex(of: agent.id) { return index }
+            let folder = settings?.agentFolders[agent.id]
             return pins.count + (folders.firstIndex { $0 == folder } ?? folders.count)
         }
         let visible = agents.values.filter {

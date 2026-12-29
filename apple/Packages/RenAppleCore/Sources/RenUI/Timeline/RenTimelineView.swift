@@ -6,13 +6,13 @@ import SwiftUI
 public struct RenTimelineView: View {
     let coordinator: RenAppCoordinator
     let agentId: AgentId
-    let onThread: (String) -> Void
+    let onThread: (HostKey) -> Void
     @Binding private var searching: Bool
     @Environment(\.renTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     public init(coordinator: RenAppCoordinator, agentId: AgentId, searching: Binding<Bool>,
-                onThread: @escaping (String) -> Void) {
+                onThread: @escaping (HostKey) -> Void) {
         self.coordinator = coordinator
         self.agentId = agentId
         self.onThread = onThread
@@ -48,20 +48,27 @@ public struct RenTimelineView: View {
     public var body: some View {
         let state = store.state(for: agentId)
         @Bindable var stage = coordinator.stage
-        GeometryReader { geometry in
-            NativeTimeline(state: state, actions: actions, size: geometry.size, theme: theme, reduced: reduced)
-                .frame(width: geometry.size.width, height: geometry.size.height)
-                .id(Identity(agent: agentId, server: serverURL, epoch: state.timeline.epoch, theme: theme))
-                .overlay(alignment: .bottom) {
-                    if !state.isFollowingBottom {
-                        JumpToLatestPill {
-                            store.search("", for: agentId)
-                            searching = false
-                            store.jumpToBottom(for: agentId)
-                        }
-                        .padding(.bottom, 12)
+        GeometryReader { readingArea in
+            GeometryReader { viewport in
+                let frame = viewport.frame(in: .named("readingArea"))
+                NativeTimeline(state: state, actions: actions, size: viewport.size,
+                               top: max(0, -frame.minY), bottom: max(0, frame.maxY - readingArea.size.height) + 24,
+                               theme: theme, reduced: reduced)
+                    .frame(width: viewport.size.width, height: viewport.size.height)
+                    .id(Identity(agent: agentId, server: serverURL, epoch: state.timeline.epoch, theme: theme))
+            }
+            .ignoresSafeArea(.container, edges: .vertical)
+            .coordinateSpace(name: "readingArea")
+            .overlay(alignment: .bottom) {
+                if !state.isFollowingBottom {
+                    JumpToLatestPill {
+                        store.search("", for: agentId)
+                        searching = false
+                        store.jumpToBottom(for: agentId)
                     }
+                    .padding(.bottom, 12)
                 }
+            }
         }
         .padding(.top, searching ? RenLayout.minTouchTarget + 24 : 0)
         .background(theme.palette.bgCanvas)
@@ -98,6 +105,8 @@ struct NativeTimeline {
     let state: TimelineState
     let actions: TimelineActions
     let size: CGSize
+    let top: CGFloat
+    let bottom: CGFloat
     let theme: RenTheme
     let reduced: Bool
 }

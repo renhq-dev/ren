@@ -20,10 +20,8 @@ struct ConnectionForm {
 
     @MainActor func connect(_ connection: ConnectionStore) async throws {
         _ = try RenURLHelper.webSocketURL(from: draftURL)
-        connection.staged = .init(serverURL: draftURL, readOnly: draftReadOnly)
-        try await connection.commitAndConnect(password: draftPassword.isEmpty ? nil : draftPassword)
-        UserDefaults.standard.set(draftURL, forKey: LaunchConnection.savedKey)
-        UserDefaults.standard.set(draftReadOnly, forKey: LaunchConnection.readOnlyKey)
+        let draft = StagedConnectionDraft(serverURL: draftURL, readOnly: draftReadOnly)
+        try await connection.connectAndSave(draft, password: draftPassword.isEmpty ? nil : draftPassword)
     }
 }
 
@@ -70,41 +68,39 @@ struct ShellForm<Fields: View>: View {
 
     @Environment(\.renPalette) private var palette
     @Environment(\.dismiss) private var dismiss
-    @State private var saving = false
-    @State private var failed = false
+    private enum Phase { case editing, saving, failed }
+    @State private var phase = Phase.editing
 
     var body: some View {
         NavigationStack {
             Form {
                 fields()
-                if failed { RenCallout(failure, tone: .error) }
+                if phase == .failed { RenCallout(failure, tone: .error) }
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
             .background(palette.bgCanvas)
-            .disabled(saving)
+            .disabled(phase == .saving)
             .navigationTitle(title)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.disabled(saving)
+                    Button("Cancel") { dismiss() }.disabled(phase == .saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    if saving {
+                    if phase == .saving {
                         ProgressView()
                     } else {
                         Button(action) {
-                            saving = true
-                            failed = false
+                            phase = .saving
                             Task {
-                                defer { saving = false }
                                 do {
                                     try await save()
                                     dismiss()
                                 } catch {
-                                    failed = true
+                                    phase = .failed
                                 }
                             }
                         }
@@ -113,7 +109,7 @@ struct ShellForm<Fields: View>: View {
                 }
             }
         }
-        .interactiveDismissDisabled(saving)
+        .interactiveDismissDisabled(phase == .saving)
         #if os(macOS)
         .frame(width: 440, height: 400)
         #endif

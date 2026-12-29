@@ -196,7 +196,10 @@ private func stream(_ seq: Int, _ item: String) throws -> AgentStream {
     let block = try #require(MarkdownBlockSplitter.split("[Thread](thread://peer:agent)").first)
     let text = TextPresentation(block, width: 320, palette: RenTheme.slate.palette).text
     let url = try #require(text.attribute(.link, at: 0, effectiveRange: nil) as? URL)
-    var destination = ""
+    var destination: HostKey?
     TextInteraction { destination = $0 }.open(url)
-    #expect(destination == "thread://peer:agent")
+    #expect(destination == HostKey(hostId: HostId("peer"), rawId: "agent"))
+    let local = try #require(URL(string: "thread://agent/"))
+    TextInteraction { destination = $0 }.open(local)
+    #expect(destination == HostKey(hostId: nil, rawId: "agent"))
 }

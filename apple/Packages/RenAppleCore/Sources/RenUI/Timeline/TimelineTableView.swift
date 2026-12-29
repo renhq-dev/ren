@@ -3,15 +3,25 @@ import AppKit
 import SwiftUI
 
 private final class TimelineTableCell: NSTableCellView {
+    private var pending: TimelineCell?
     private var host: NSHostingView<TimelineCell>?
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        pending = nil
         host?.removeFromSuperview()
         host = nil
     }
 
     func display(_ cell: TimelineCell) {
+        pending = cell
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        guard let cell = pending else { return }
+        pending = nil
         if let host {
             host.rootView = cell
         } else {
@@ -48,7 +58,6 @@ extension NativeTimeline: NSViewRepresentable {
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.automaticallyAdjustsContentInsets = false
-        scroll.contentInsets.bottom = 24
         scroll.documentView = table
         context.coordinator.attach(scroll)
         return scroll
@@ -129,14 +138,17 @@ extension NativeTimeline: NSViewRepresentable {
         @objc private func sync() {
             guard let scroll else { return }
             let y = scroll.contentView.bounds.minY
-            rows.scrolled(toBottom: bottom(scroll) - y < 24, nearTop: y < 80)
+            rows.scrolled(toBottom: bottom(scroll) - y < 24, nearTop: y + scroll.contentInsets.top < 80)
         }
 
         func apply(_ input: NativeTimeline, _ scroll: NSScrollView) {
             guard input.size.width > 0, input.size.height > 0 else { return }
             updating = true
             defer { finishUpdate(scroll) }
-            let resized = size != input.size
+            let resized = size != input.size || scroll.contentInsets.top != input.top || scroll.contentInsets.bottom != input.bottom
+            if resized {
+                scroll.contentInsets = NSEdgeInsets(top: input.top, left: 0, bottom: input.bottom, right: 0)
+            }
             size = input.size
             reduced = input.reduced
             rows.actions = input.actions
@@ -168,8 +180,8 @@ extension NativeTimeline: NSViewRepresentable {
             }
             if let index = changes.target {
                 chase.cancel()
-                let center = table.rect(ofRow: index).midY - scroll.contentView.bounds.height / 2
-                move(scroll, to: min(bottom(scroll), max(0, center)))
+                let center = table.rect(ofRow: index).midY - (scroll.contentView.bounds.height + input.top - input.bottom) / 2
+                move(scroll, to: min(bottom(scroll), max(-input.top, center)))
                 Task { @MainActor [weak self] in self?.rows.scrolled(toBottom: false, nearTop: false) }
             } else {
                 follow(scroll, immediate: changes.reset || changes.jump || resized)

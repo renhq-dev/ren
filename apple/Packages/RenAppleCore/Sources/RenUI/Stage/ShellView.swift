@@ -20,7 +20,7 @@ struct ShellView<Content: View>: View {
         let theme: RenTheme = app.stage.surface == .black ? .black : .slate
         navigation
             #if os(macOS)
-            .background(WindowAppearance(slate: theme == .slate, shortcut: shortcut))
+            .background(WindowAppearance(theme: theme, shortcut: shortcut))
             #endif
             .sheet(item: $sheet) { item in
                 switch item {
@@ -142,6 +142,7 @@ struct ShellView<Content: View>: View {
             .background {
                 LinearGradient(colors: [.clear, palette.bgCanvas, palette.bgCanvas],
                                startPoint: .top, endPoint: .bottom)
+                    .padding(.top, app.terminal.isOpen ? 0 : -RenLayout.minTouchTarget)
                     .ignoresSafeArea(edges: .bottom)
                     .allowsHitTesting(false)
             }

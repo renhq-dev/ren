@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import RenProtocol
+@testable import RenProtocol
 
 @Test func urlsAndEdgeRoutes() throws {
     #expect(try RenURLHelper.webSocketURL(from: " localhost:8080 ").absoluteString == "ws://localhost:8080/ws")
@@ -155,4 +155,31 @@ import RenProtocol
         #expect(reducer.hasOlder)
         #expect(!reducer.hasGap)
     }
+}
+
+@Test func resourceRedirectsStayOnOrigin() async throws {
+    let delegate = RenResourceLoader.Redirects()
+    let session = URLSession(configuration: .ephemeral)
+    defer { session.invalidateAndCancel() }
+    let url = try #require(URL(string: "https://one.invalid/start"))
+    let task = session.dataTask(with: url)
+    let response = try #require(HTTPURLResponse(url: url, statusCode: 302, httpVersion: nil, headerFields: nil))
+    for (target, allowed) in [
+        ("https://one.invalid/next", true), ("https://ONE.invalid:443/path", true),
+        ("http://one.invalid/path", false), ("https://two.invalid/path", false),
+        ("https://one.invalid:8080/path", false), ("https://user@" + "one.invalid/path", false),
+    ] {
+        let request = URLRequest(url: try #require(URL(string: target)))
+        let result = await delegate.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: request)
+        #expect(result?.url == (allowed ? request.url : nil), "Redirect \(target)")
+    }
+}
+
+@Test func mediaRoutesEncodeLocalPathsOnce() throws {
+    let edge = try RenEdgeURLBuilder(urlString: "ws://example.invalid")
+    for source in ["file:///tmp/a%20b%2B.mov", "sandbox:/tmp/a%20b%2B.mov", "/tmp/a%20b+.mov"] {
+        #expect(try edge.media(source: source, video: true) == edge.video(path: "/tmp/a b+.mov"))
+    }
+    #expect(throws: DaemonClientError.invalidURL) { try edge.media(source: "file://peer/file", video: false) }
+    #expect(throws: DaemonClientError.invalidURL) { try edge.media(source: "relative.png", video: false) }
 }

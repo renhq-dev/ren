@@ -3,17 +3,6 @@ import RenProtocol
 import Testing
 @testable import RenState
 
-private struct StateRandom {
-    var seed: UInt64
-
-    mutating func pick(_ count: Int) -> Int {
-        seed ^= seed << 13
-        seed ^= seed >> 7
-        seed ^= seed << 17
-        return Int(seed % UInt64(count))
-    }
-}
-
 private func fixture<T: Decodable>(_ json: String) throws -> T {
     try JSONDecoder().decode(T.self, from: Data(json.utf8))
 }
@@ -46,12 +35,12 @@ private struct ThreadFixture {
 }
 
 @MainActor
-@Test func stateMachineFuzz() throws {
+@Test func stateMachineFuzz() async throws {
     let threads = try ["a", "b", "c"].map(ThreadFixture.init)
     let server: ServerInfo = try fixture(#"{"serverId":"server"}"#)
     let resolution: PermissionResolution = try fixture(#"{"behavior":"allow"}"#)
-    for seed in 1...512 {
-        var random = StateRandom(seed: UInt64(seed))
+    for seed in 1...1_000 {
+        var random = Xorshift64(state: UInt64(seed))
         let app = try RenAppCoordinator(config: .init(serverURL: "example.invalid", readOnly: false),
                                         appVersion: "1", preferences: InMemoryPreferencesStore())
         app.connection.transition(to: .connected(server, epoch: 1))
@@ -67,16 +56,16 @@ private struct ThreadFixture {
         app.stage.select(threads[active].id)
         app.stage.ready(threads[active].id)
         for step in 0..<64 {
-            let index = random.pick(threads.count)
+            let index = random.below(threads.count)
             let thread = threads[index]
-            let action = random.pick(12)
+            let action = random.below(13)
             trace.append("\(action)/\(index)")
             switch action {
             case 0:
                 app.stage.select(thread.id)
                 target = index
             case 1:
-                let next = random.pick(2) == 0 ? target ?? index : index
+                let next = random.below(2) == 0 ? target ?? index : index
                 app.stage.ready(threads[next].id)
                 if target == next {
                     active = next
@@ -118,6 +107,19 @@ private struct ThreadFixture {
                     app.terminal.select(.daemon(thread.terminal))
                     app.terminal.attach(thread.subscription)
                     terminal = index
+                }
+            case 11:
+                let canReply = target == nil && index == active && prompts.contains(active)
+                let expected: DaemonClientError = !connected || canReply ? .disconnected : .invalidMessage
+                do {
+                    try await app.composer.reply(to: thread.request.id, with: random.below(2) == 0 ? .allow() : .deny)
+                    Issue.record("seed \(seed), reply succeeded without transport after \(trace)")
+                    return
+                } catch {
+                    guard error as? DaemonClientError == expected else {
+                        Issue.record("seed \(seed), unexpected reply failure \(error) after \(trace)")
+                        return
+                    }
                 }
             default:
                 app.terminal.select(.localDemo)

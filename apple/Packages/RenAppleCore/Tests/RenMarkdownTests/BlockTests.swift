@@ -105,10 +105,10 @@ func stepCode(_ source: String, _ code: String) throws {
     ].joined(separator: "\n")
     #expect(MarkdownBlockSplitter.split(text).map(\.kind) == [
         .image(alt: "Title", src: "/tmp/a.png"),
-        .video(caption: "Demo", src: "/local-video?path=%2Ftmp%2Fclip.MOV"),
-        .video(caption: "", src: "/local-video?path=%2Ftmp%2Fclip.mp4"),
+        .video(caption: "Demo", src: "/tmp/clip.MOV"),
+        .video(caption: "", src: "file:///tmp/clip.mp4"),
         .video(caption: "", src: "https://example.test/a.webm?q=1"),
-        .video(caption: "Play", src: "/local-video?path=%2Ftmp%2Fv.ogv"),
+        .video(caption: "Play", src: "sandbox:/tmp/v.ogv"),
         .paragraph,
     ])
 }

@@ -8,9 +8,14 @@ public enum TerminalMode: Sendable {
 
 @MainActor @Observable
 public final class TerminalStore {
-    public private(set) var isOpen = false
-    public private(set) var hasMountedSurface = false
-    public var isExpanded = false
+    private enum Drawer { case unmounted, hidden, open, expanded }
+    private var drawer = Drawer.unmounted
+    public var isOpen: Bool { drawer == .open || drawer == .expanded }
+    public var hasMountedSurface: Bool { drawer != .unmounted }
+    public var isExpanded: Bool {
+        get { drawer == .expanded }
+        set { if isOpen { drawer = newValue ? .expanded : .open } }
+    }
     public private(set) var mode: TerminalMode = .localDemo
     public private(set) var discovered: [TerminalInfo] = []
 
@@ -42,13 +47,11 @@ public final class TerminalStore {
     init(connection: ConnectionStore) { self.connection = connection }
 
     public func open() {
-        isOpen = true
-        hasMountedSurface = true
+        if !isOpen { drawer = .open }
     }
 
     public func close() {
-        isOpen = false
-        isExpanded = false
+        if isOpen { drawer = .hidden }
     }
 
     public func discover(cwd: String? = nil, workspace: WorkspaceId? = nil) async throws {

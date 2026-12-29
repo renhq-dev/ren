@@ -4,8 +4,6 @@ import RenState
 import SwiftUI
 
 struct LaunchConnection {
-    static let savedKey = "serverURL"
-    static let readOnlyKey = "serverReadOnly"
     let address: String?
     let readOnly: Bool
 
@@ -33,8 +31,8 @@ public struct RenRootView: View {
                 ShellView(app: app) { searching in
                     if let id = app.stage.presented {
                         RenTimelineView(coordinator: app, agentId: id, searching: searching) { link in
-                            let target = AgentId(String(link.dropFirst("thread://".count)))
-                            guard app.sidebar.agents[target] != nil else {
+                            let target = AgentId(link.rawId)
+                            guard link.hostId == nil, app.sidebar.agents[target] != nil else {
                                 app.stage.notify("Thread unavailable on this host.")
                                 return
                             }
@@ -71,20 +69,23 @@ public struct RenRootView: View {
     }
 
     private func start() async {
+        let preferences = UserDefaultsPreferencesStore()
+        let saved = preferences.savedConnection
         let launch = LaunchConnection(arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment,
-                                      saved: UserDefaults.standard.string(forKey: LaunchConnection.savedKey),
+                                      saved: saved?.serverURL,
                                       bundled: Bundle.main.object(forInfoDictionaryKey: "RenDefaultWSURL") as? String,
-                                      savedReadOnly: UserDefaults.standard.bool(forKey: LaunchConnection.readOnlyKey))
+                                      savedReadOnly: saved?.readOnly ?? false)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1"
         let url = launch.address ?? ConnectionForm.local.draftURL
         let config = StagedConnectionDraft(serverURL: url, readOnly: launch.readOnly)
         do {
-            let coordinator = try RenAppCoordinator(config: config, appVersion: version)
+            let coordinator = try RenAppCoordinator(config: config, appVersion: version, preferences: preferences)
             app = coordinator
             if launch.address != nil { try await coordinator.connection.commitAndConnect() }
         } catch {
             if app == nil {
-                app = try? RenAppCoordinator(config: .init(serverURL: ConnectionForm.local.draftURL), appVersion: version)
+                app = try? RenAppCoordinator(config: .init(serverURL: ConnectionForm.local.draftURL),
+                                             appVersion: version, preferences: preferences)
             }
             app?.stage.notify("Couldn’t connect. Check the server address.")
         }
@@ -93,7 +94,7 @@ public struct RenRootView: View {
 
 #if os(macOS)
 struct WindowAppearance: NSViewRepresentable {
-    let slate: Bool
+    let theme: RenTheme
     let shortcut: (String) -> Bool
     @Environment(\.accessibilityReduceTransparency) private var reduced
 
@@ -134,7 +135,7 @@ struct WindowAppearance: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Anchor { Anchor() }
     func updateNSView(_ view: Anchor, context: Context) {
-        view.translucent = slate && !reduced
+        view.translucent = theme.usesVibrancy(reduceTransparency: reduced, windowed: true)
         view.shortcut = shortcut
     }
 }

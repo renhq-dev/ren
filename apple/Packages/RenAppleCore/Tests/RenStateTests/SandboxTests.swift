@@ -21,10 +21,12 @@ func stateSandbox() async throws {
     let url = try RenURLHelper.webSocketURL(from: address)
     try #require(url.host == "127.0.0.1" || url.host == "localhost")
     try #require((url.port ?? 0) > 1024 && url.port != 5174 && !RenURLHelper.shouldDefaultToReadOnly(urlString: address))
+    let preferences = InMemoryPreferencesStore()
     let app = try RenAppCoordinator(config: .init(serverURL: address), appVersion: "1",
-                                    preferences: InMemoryPreferencesStore())
-    app.connection.staged.readOnly = false
-    try await app.connection.commitAndConnect()
+                                    preferences: preferences)
+    let draft = StagedConnectionDraft(serverURL: address, readOnly: false)
+    try await app.connection.connectAndSave(draft, password: nil)
+    #expect(preferences.savedConnection == draft)
     do {
         guard case .connected(let info, _) = app.connection.status, info.serverId == HostId(server) else {
             throw DaemonClientError.invalidURL
@@ -35,8 +37,8 @@ func stateSandbox() async throws {
         try await app.sidebar.rename(agent.id, to: "fixture")
         try await app.sidebar.save(.pin(agent.id, true))
         try await app.sidebar.save(.unread(agent.id, true))
-        #expect(app.sidebar.settings?.pinnedIds.contains(agent.id.rawValue) == true)
-        #expect(app.sidebar.settings?.unreadIds.contains(agent.id.rawValue) == true)
+        #expect(app.sidebar.settings?.pinnedIds.contains(agent.id) == true)
+        #expect(app.sidebar.settings?.unreadIds.contains(agent.id) == true)
         try await app.select(agent.id)
         #expect(app.stage.presented == agent.id)
         try await waitFor { app.composer.modeId != nil }

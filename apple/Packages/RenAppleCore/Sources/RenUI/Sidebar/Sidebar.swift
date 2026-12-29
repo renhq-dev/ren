@@ -22,7 +22,7 @@ struct SidebarGroup: Identifiable {
         let folders = settings?.folders ?? []
         let known = Set(folders.map(\.id))
         let grouped = Dictionary(grouping: store.orderedThreads) { agent -> ID in
-            let key = agent.id.rawValue
+            let key = agent.id
             if pinned.contains(key) { return .pinned }
             if let folder = settings?.agentFolders[key], known.contains(folder) { return .folder(folder) }
             return .inbox
@@ -235,8 +235,8 @@ struct ThreadActions: View {
     let rename: () -> Void
     let archive: () -> Void
 
-    var unread: Bool { settings?.unreadIds.contains(agent.id.rawValue) == true }
-    private var pinned: Bool { settings?.pinnedIds.contains(agent.id.rawValue) == true }
+    var unread: Bool { settings?.unreadIds.contains(agent.id) == true }
+    private var pinned: Bool { settings?.pinnedIds.contains(agent.id) == true }
 
     var body: some View {
         organize

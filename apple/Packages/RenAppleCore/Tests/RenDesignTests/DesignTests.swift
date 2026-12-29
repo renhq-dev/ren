@@ -2,54 +2,6 @@ import SwiftUI
 import Testing
 @testable import RenDesign
 
-private func luminance(_ color: Color) -> Double {
-    let rgb = color.resolve(in: EnvironmentValues())
-    func linear(_ channel: Float) -> Double {
-        let value = Double(channel)
-        return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
-    }
-    return 0.2126 * linear(rgb.red) + 0.7152 * linear(rgb.green) + 0.0722 * linear(rgb.blue)
-}
-
-private func contrast(_ foreground: Color, _ background: Color) -> Double {
-    let a = luminance(foreground)
-    let b = luminance(background)
-    return (max(a, b) + 0.05) / (min(a, b) + 0.05)
-}
-
-@Test(arguments: RenTheme.allCases)
-func surfaceContracts(theme: RenTheme) {
-    let p = theme.palette
-    let surfaces = [
-        "shell": p.bgShell, "canvas": p.bgCanvas, "surface": p.bgSurface, "raised": p.bgRaised,
-        "control": p.bgControl, "hover": p.bgHover, "active": p.bgActive, "bubble": p.bgUserBubble,
-        "warning": p.softFill(p.warn), "error": p.softFill(p.danger),
-    ]
-    for (name, background) in surfaces {
-        #expect(background.resolve(in: EnvironmentValues()).opacity == 1, "\(theme) \(name) must be opaque")
-        for (role, ink) in ["primary": p.textPrimary, "secondary": p.textSecondary] {
-            #expect(contrast(ink, background) >= 4.5, "\(theme) \(role) on \(name) needs AA body contrast")
-        }
-        for (role, ink) in ["muted": p.textMuted, "accent": p.accent, "border": p.borderControl] {
-            #expect(contrast(ink, background) >= 3, "\(theme) \(role) on \(name) needs 3:1 contrast")
-        }
-    }
-    #expect(contrast(p.textOnAccent, p.accent) >= 4.5)
-    #expect(contrast(p.danger, p.softFill(p.danger)) >= 4.5)
-}
-
-@Test(arguments: RenTheme.allCases, [true, false])
-func materialPolicy(theme: RenTheme, reduceTransparency: Bool) {
-    let glass = theme == .slate && !reduceTransparency
-    #expect(theme.usesGlass(reduceTransparency: reduceTransparency) == glass)
-    #expect(!theme.usesVibrancy(reduceTransparency: reduceTransparency, windowed: false))
-    #if os(macOS)
-    #expect(theme.usesVibrancy(reduceTransparency: reduceTransparency, windowed: true) == glass)
-    #else
-    #expect(!theme.usesVibrancy(reduceTransparency: reduceTransparency, windowed: true))
-    #endif
-}
-
 @Test func confirmingConsumesTheArmAndLatePressRearms() {
     let now = ContinuousClock.now
     var confirmation = ArmConfirmation()

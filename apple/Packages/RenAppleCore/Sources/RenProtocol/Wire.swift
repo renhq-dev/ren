@@ -1,6 +1,6 @@
 import Foundation
 
-public struct ID<Tag>: RawRepresentable, Sendable, Hashable, Codable {
+public struct ID<Tag>: RawRepresentable, CodingKeyRepresentable, Sendable, Hashable, Codable {
     public let rawValue: String
 
     public init(rawValue: String) { self.rawValue = rawValue }
@@ -80,29 +80,6 @@ public enum RenURLHelper {
         parts.query = nil
         guard let origin = parts.url else { throw DaemonClientError.invalidURL }
         return origin
-    }
-}
-
-public struct RenEdgeURLBuilder: Sendable {
-    private let origin: URL
-
-    public init(urlString: String) throws {
-        origin = try RenURLHelper.httpOrigin(from: urlString)
-    }
-
-    public func image(path: String) throws -> URL { try resource("/local-image", path) }
-    public func video(path: String) throws -> URL { try resource("/local-video", path) }
-    public func visual(path: String, token: String) throws -> URL { try resource("/local-visual", path, token) }
-
-    private func resource(_ route: String, _ path: String, _ token: String? = nil) throws -> URL {
-        guard var parts = URLComponents(url: origin, resolvingAgainstBaseURL: false)
-        else { throw DaemonClientError.invalidURL }
-        parts.path = route
-        parts.queryItems = [URLQueryItem(name: "path", value: path)]
-        if let token { parts.queryItems?.append(URLQueryItem(name: "token", value: token)) }
-        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        guard let url = parts.url else { throw DaemonClientError.invalidURL }
-        return url
     }
 }
 

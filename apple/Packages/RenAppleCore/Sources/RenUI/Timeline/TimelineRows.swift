@@ -51,7 +51,7 @@ extension TimelineDisplayItem {
 @MainActor
 struct TimelineActions {
     let serverURL: String
-    let thread: (String) -> Void
+    let thread: (HostKey) -> Void
     let toggle: (Int) -> Void
     let visual: (VisualDescriptor) -> Void
     let draft: (String) -> Void

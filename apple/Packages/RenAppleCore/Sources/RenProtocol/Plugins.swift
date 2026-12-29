@@ -21,9 +21,9 @@ public struct SidebarState: Decodable, Sendable {
     public let version: Int
     public let rev: Int
     public let folders: [SidebarFolder]
-    public let agentFolders: [String: String]
-    public let pinnedIds: [String]
-    public let unreadIds: [String]
+    public let agentFolders: [AgentId: String]
+    public let pinnedIds: [AgentId]
+    public let unreadIds: [AgentId]
     public let sortMode: SidebarSortMode
     public let recentDestinations: [JSONObject]
     public let lastProvider: String?
@@ -40,9 +40,9 @@ public struct SidebarState: Decodable, Sendable {
 public struct SidebarChanges: Encodable, Sendable {
     public let rev: Int
     public var folders: [SidebarFolder]?
-    public var agentFolders: [String: String]?
-    public var pinnedIds: [String]?
-    public var unreadIds: [String]?
+    public var agentFolders: [AgentId: String]?
+    public var pinnedIds: [AgentId]?
+    public var unreadIds: [AgentId]?
     public var sortMode: SidebarSortMode?
     public var recentDestinations: [JSONObject]?
     public var lastProvider: String?
@@ -67,7 +67,7 @@ public struct DelegationStatus: Decodable, Sendable {
     public let inboundControllerId: HostId?
     public let inboundConnected: Bool
     public let controlledPeers: [HostId]
-    public let peerPolicies: [String: Bool]
+    public let peerPolicies: [HostId: Bool]
 }
 
 public struct PromptPrediction: Decodable, Sendable {
@@ -86,11 +86,9 @@ public enum PromptPredictionsEvent: Decodable, Sendable {
         let values = try decoder.container(keyedBy: Keys.self)
         switch try values.decode(String.self, forKey: .type) {
         case "snapshot":
-            let entries = try values.decode([String: PromptPrediction].self, forKey: .entries)
-            self = .snapshot(Dictionary(uniqueKeysWithValues: entries.map { (AgentId($0.key), $0.value) }))
+            self = .snapshot(try values.decode([AgentId: PromptPrediction].self, forKey: .entries))
         case "update":
-            let changes = try values.decode([String: PromptPrediction?].self, forKey: .changes)
-            self = .update(Dictionary(uniqueKeysWithValues: changes.map { (AgentId($0.key), $0.value) }))
+            self = .update(try values.decode([AgentId: PromptPrediction?].self, forKey: .changes))
         default: throw DaemonClientError.invalidMessage
         }
     }

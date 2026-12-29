@@ -3,33 +3,85 @@ import Testing
 
 let packageRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+let appleRoot = packageRoot.deletingLastPathComponent().deletingLastPathComponent()
 
-private func violations(in source: String, file: String) -> [String] {
-    let personal = [
-        #"/Users\/"#,
-        #"(?i)tail[0-9a-f]{5,}|[\w.-]+\.ts\.net\b"#,
-        #"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}"#,
-        #"(?i)\b[0-9a-f]{8}-(?:[0-9a-f]{16}|[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b"#,
-        #"DEVELOPMENT_TEAM["']?\s*[:=]\s*["']?[A-Z0-9]{10}\b"#,
-    ]
-    let legacyDevice = #"(?i)\b[0-9a-f]{40}\b"#
+private let pii = try! NSRegularExpression(pattern: [
+    #"/Users\/|/home/[\w.-]+/"#,
+    #"(?i:tail[0-9a-f]{5,}|[\w.-]+\.ts\.net\b|\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+\b)"#,
+    #"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}"#,
+    #"(?i:\b[0-9a-f]{8}-(?:[0-9a-f]{16}|[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b)"#,
+    #"(?:DEVELOPMENT_TEAM|APPLE_API_KEY|teamID)["']?\s*[:=]\s*["']?[A-Z0-9]{10}\b"#,
+].joined(separator: "|"))
+
+private let device = try! NSRegularExpression(pattern: #"(?i)\b[0-9a-f]{40}\b"#)
+
+private struct Boundary {
+    let pattern: NSRegularExpression
+    let owner: String
+    let fix: String
+
+    init(_ pattern: String, _ owner: String, _ fix: String) {
+        self.pattern = try! NSRegularExpression(pattern: pattern)
+        self.owner = "Packages/RenAppleCore/Sources/" + owner
+        self.fix = fix
+    }
+}
+
+private let boundaries = [
+    Boundary(#"\bURLSession\s*\.\s*shared\b"#, "RenProtocol/DaemonClient.swift", "use RenResourceLoader or DaemonClient"),
+    Boundary(#"\bWKWebView\b"#, "RenUI/Visuals/VisualWebView.swift", "use VisualDocumentView"),
+    Boundary(#"\bUserDefaults\b"#, "RenState/PreferencesStore.swift", "inject PreferencesStore"),
+    Boundary(#""/local-"#, "RenProtocol/RenEdgeURLBuilder.swift", "call RenEdgeURLBuilder"),
+    Boundary(#"\b(?:CADisplayLink|Timer)\b"#, "RenUI/Timeline/TimelineMotion.swift", "use BottomChase"),
+]
+
+private func violations(in source: String, file: String, owners: inout Set<String>) -> [String] {
     var failures: [String] = []
+    let range = NSRange(location: 0, length: source.utf16.count)
+    func report(_ match: NSTextCheckingResult, _ message: String) {
+        let line = (source as NSString).substring(to: match.range.location).utf8.count { $0 == 10 } + 1
+        failures.append("\(file):\(line) \(message)")
+    }
+    for match in pii.matches(in: source, range: range) {
+        report(match, "Zero PII: use CLI arguments, environment variables or runtime discovery.")
+    }
+    for match in device.matches(in: source, range: range) {
+        if file.hasSuffix("Package.resolved") {
+            let text = source as NSString
+            let line = text.substring(with: text.lineRange(for: match.range))
+            if line.contains(#/^\s*"revision"\s*:\s*"[0-9a-f]{40}",?\s*$/#) { continue }
+        }
+        report(match, "Zero PII: discover device identifiers at runtime.")
+    }
+    if file.hasSuffix(".swift"), !file.hasPrefix("Packages/RenAppleCore/Tests/") {
+        for rule in boundaries {
+            for match in rule.pattern.matches(in: source, range: range) {
+                if file == rule.owner {
+                    owners.insert(file)
+                } else {
+                    report(match, "Single owner \(rule.owner): \(rule.fix).")
+                }
+            }
+        }
+        if let match = source.firstMatch(of: #/@unchecked\s+Sendable/#) {
+            let line = source[..<match.range.lowerBound].utf8.count { $0 == 10 } + 1
+            failures.append("\(file):\(line) Swift concurrency: use checked Sendable or actor isolation.")
+        }
+    }
+    let ext = (file as NSString).pathExtension
+    let script = ["sh", "bash", "zsh", "py"].contains(ext) || source.hasPrefix("#!")
     for (index, line) in source.components(separatedBy: "\n").enumerated() {
         let location = "\(file):\(index + 1)"
-        let revision = file.hasSuffix("Package.resolved") && line.contains(#""revision""#)
-        if personal.contains(where: { line.range(of: $0, options: .regularExpression) != nil })
-            || (!revision && line.range(of: legacyDevice, options: .regularExpression) != nil) {
-            failures.append("\(location) Zero PII: use CLI arguments, environment variables or runtime discovery.")
-        }
-        if file.hasSuffix(".swift") {
+        if ext == "swift" {
             if file.hasSuffix("Package.swift"), index == 0, line == "// swift-tools-version: 6.2" { continue }
-            let code = line.replacingOccurrences(of: #""(?:\\.|[^"\\])*""#, with: "", options: .regularExpression)
+            guard line.contains("//") || line.contains("/*") else { continue }
+            let code = line.replacing(#/"(?:\\.|[^"\\])*"/#, with: "")
             if code.contains("//") || code.contains("/*") {
                 failures.append("\(location) Zero comments: remove the Swift comment and use descriptive names.")
             }
-        } else if file.hasSuffix(".sh") || file.hasSuffix(".yml") || file.hasSuffix(".py") {
-            if file.hasSuffix(".sh"), index == 0, line == "#!/usr/bin/env bash" { continue }
-            if line.range(of: #"(?:^|\s)#"#, options: .regularExpression) != nil {
+        } else if script || ext == "yml" || ext == "yaml" {
+            if index == 0 && line.hasPrefix("#!") { continue }
+            if line.contains(#/(?:^|\s)#/#) {
                 failures.append("\(location) Zero comments: remove the script or YAML comment.")
             }
         }
@@ -38,52 +90,66 @@ private func violations(in source: String, file: String) -> [String] {
 }
 
 @Test func appleSourcesAreGeneric() throws {
-    let root = packageRoot.deletingLastPathComponent().deletingLastPathComponent()
-    let files = try #require(FileManager.default.enumerator(atPath: root.path))
-    var scanned: [String] = []
-    for case let file as String in files {
-        let url = root.appendingPathComponent(file)
-        if [".build", ".swiftpm", "DerivedData"].contains(url.lastPathComponent) || file.hasSuffix(".xcodeproj") {
-            files.skipDescendants()
-            continue
-        }
-        guard ["swift", "yml", "plist", "xcstrings", "resolved", "sh", "py"].contains(url.pathExtension) else { continue }
-        scanned.append(file)
-        for failure in violations(in: try String(contentsOf: url, encoding: .utf8), file: file) {
+    let process = Process()
+    let output = Pipe()
+    process.executableURL = URL(filePath: "/usr/bin/git")
+    process.currentDirectoryURL = appleRoot
+    process.arguments = ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."]
+    process.standardOutput = output
+    try process.run()
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    try #require(process.terminationStatus == 0, "apple/:1 Source coverage: run inside a Git checkout.")
+    let files = String(decoding: data, as: UTF8.self).split(separator: "\0").map(String.init)
+    try #require(!files.isEmpty, "apple/:1 Source coverage: restore tracked files.")
+    var owners = Set<String>()
+    for file in files {
+        let source = try String(contentsOf: appleRoot.appending(path: file), encoding: .utf8)
+        for failure in violations(in: source, file: file, owners: &owners) {
             Issue.record(Comment(rawValue: failure))
         }
     }
-    for directory in ["App/", "Packages/RenAppleCore/Sources/", "Packages/RenAppleCore/Tests/"] {
-        #expect(scanned.contains { $0.hasPrefix(directory) && $0.hasSuffix(".swift") }, "Restore Swift coverage in \(directory)")
+    for owner in boundaries.map(\.owner) {
+        #expect(owners.contains(owner), "\(owner):1 Single owner: remove the stale exception or restore the owner.")
     }
-    #expect(scanned.contains("project.yml"), "Restore the XcodeGen project in apple/project.yml")
-    #expect(scanned.contains { $0.hasPrefix("scripts/") && $0.hasSuffix(".sh") }, "Restore the apple/scripts scan")
+    for directory in ["App/", "Packages/RenAppleCore/Sources/", "Packages/RenAppleCore/Tests/"] {
+        #expect(files.contains { $0.hasPrefix(directory) && $0.hasSuffix(".swift") }, "\(directory):1 Restore Swift coverage.")
+    }
+    for file in ["project.yml", "AGENTS.md", "App/Info-iOS.plist", "Packages/RenAppleCore/Sources/RenUI/Resources/Localizable.xcstrings"] {
+        #expect(files.contains(file), "\(file):1 Source coverage: restore this tracked file.")
+    }
+    #expect(files.contains { $0.hasPrefix("scripts/") && $0.hasSuffix(".sh") }, "scripts/:1 Restore the shell scan.")
 }
 
-private let personalSamples: [String] = [
-    "/" + "Users/example",
-    "tail" + "abcde",
-    "example@" + "example.invalid",
-    "DEVELOPMENT_TEAM: " + String(repeating: "X", count: 10),
-    "DEVELOPMENT_TEAM: '" + String(repeating: "0", count: 10) + "'",
-    String(repeating: "0", count: 8) + "-" + String(repeating: "0", count: 16),
-    String(repeating: "0", count: 40),
-    UUID().uuidString,
-]
-
-@Test(arguments: personalSamples)
-func rejectsPersonalData(_ text: String) {
-    let result = violations(in: "\n\(text)", file: "project.yml")
-    #expect(result.first?.hasPrefix("project.yml:2 Zero PII") == true)
+private func rejects(_ source: String, file: String, rule: String) {
+    var owners = Set<String>()
+    let result = violations(in: "\n\(source)", file: file, owners: &owners)
+    #expect(result.contains { $0.hasPrefix("\(file):2 \(rule)") }, "\(file):2 Restore detection for \(rule).")
 }
 
-@Test(arguments: [
-    ("App.swift", "let a = 1 // trailing"),
-    ("Test.swift", "/* block */"),
-    ("dev.sh", "# note"),
-    ("project.yml", "name: ren # note"),
-])
-func rejectsComments(file: String, text: String) {
-    let result = violations(in: "\n\(text)", file: file)
-    #expect(result.first?.hasPrefix("\(file):2 Zero comments") == true)
+@Test func rejectsPersonalData() {
+    let samples = [
+        "/" + "Users/example", "tail" + "abcde", "example@" + "example.invalid",
+        "100." + "64.1.2", "DEVELOPMENT_TEAM: " + String(repeating: "X", count: 10),
+        "DEVELOPMENT_TEAM: '" + String(repeating: "0", count: 10) + "'",
+        String(repeating: "0", count: 8) + "-" + String(repeating: "0", count: 16),
+        String(repeating: "0", count: 40), UUID().uuidString,
+    ]
+    for sample in samples {
+        for file in ["project.yml", "AGENTS.md", "file.plist", "catalog.xcstrings", "asset.json", "dev.sh", "App.swift"] {
+            rejects(sample, file: file, rule: "Zero PII")
+        }
+    }
+}
+
+@Test func rejectsCommentsAndBoundaryLeaks() {
+    for (file, text) in [("App.swift", "let a = 1 // trailing"), ("Test.swift", "/* block */"),
+                         ("dev.sh", "# note"), ("project.yml", "name: ren # note"), ("extra.yaml", "# note")] {
+        rejects(text, file: file, rule: "Zero comments")
+    }
+    for text in ["URLSession.shared", "URLSession\n .shared", "WKWebView()", "UserDefaults.standard",
+                 "\"/local-image\"", "CADisplayLink()", "Timer.scheduledTimer"] {
+        rejects(text, file: "App/Feature.swift", rule: "Single owner")
+    }
+    rejects("@unchecked Sendable", file: "App/Feature.swift", rule: "Swift concurrency")
 }

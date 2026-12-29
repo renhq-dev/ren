@@ -2,7 +2,7 @@ import Foundation
 import RenProtocol
 import Testing
 
-private struct Xorshift64: RandomNumberGenerator {
+struct Xorshift64: RandomNumberGenerator {
     var state: UInt64
 
     mutating func next() -> UInt64 {
@@ -19,8 +19,8 @@ private struct Xorshift64: RandomNumberGenerator {
     }
 }
 
-@Test func terminalFrameFuzz() {
-    for seed in 1...750 {
+@Test func binaryFrameFuzz() throws {
+    for seed in 1...1_000 {
         var random = Xorshift64(state: UInt64(seed))
         var received: [UInt8: Data] = [:]
         var expected: [UInt8: Data] = [:]
@@ -32,6 +32,23 @@ private struct Xorshift64: RandomNumberGenerator {
         let valid = count >= 2 && (1...8).contains(bytes.first ?? 0)
         #expect((decoded != nil) == valid, "seed \(seed)")
         if let decoded { #expect(decoded.encode() == bytes, "seed \(seed)") }
+        if let file = FileTransferFrame.decode(bytes) {
+            #expect(try FileTransferFrame.decode(file.encode()) == file, "file seed \(seed)")
+        }
+        let id = RequestId("file-🌙-\(seed)")
+        let metadata = FileBeginMetadata(mime: "text/plain", size: count, modifiedAt: "t")
+        for frame in [FileTransferFrame.begin(id, metadata), .chunk(id, bytes), .end(id)] {
+            let encoded = try frame.encode()
+            let sliced = (random.bytes(prefix) + encoded).dropFirst(prefix)
+            #expect(FileTransferFrame.decode(sliced) == frame, "file seed \(seed)")
+            let cut = random.below(encoded.count)
+            let partial = FileTransferFrame.decode(sliced.prefix(cut))
+            if case .chunk = frame, cut >= 2 + id.rawValue.utf8.count {
+                #expect(partial == .chunk(id, Data(bytes.prefix(cut - 2 - id.rawValue.utf8.count))), "seed \(seed)")
+            } else {
+                #expect(partial == nil, "seed \(seed)")
+            }
+        }
         var nextOpcode: [UInt8: UInt8] = [1: 6, 2: 6]
         while !nextOpcode.isEmpty {
             let slots = nextOpcode.keys.sorted()
@@ -62,13 +79,33 @@ private struct Xorshift64: RandomNumberGenerator {
     }
 }
 
+private func matchesReference(_ reducer: TimelineReducer, epoch: Int, anchor: Int, seen: Set<Int>) -> Bool {
+    let starts = seen.filter { $0 <= anchor }.sorted()
+    var end = seen.contains(anchor) ? anchor : 0
+    if end > 0 {
+        while seen.contains(end + 1) { end += 1 }
+    }
+    let gap = end == 0 || seen.contains { $0 > end }
+    guard reducer.epoch == String(epoch), reducer.hasGap == gap,
+          reducer.endCursor?.seq == (end == 0 ? nil : end),
+          reducer.entries.map(\.seqStart) == starts else { return false }
+    for (entry, start) in zip(reducer.entries, starts) {
+        let last = start == anchor ? end : start
+        let text = (start...last).map { "\($0)." }.joined()
+        guard entry.seqEnd == last, entry.item.text == text else { return false }
+    }
+    return true
+}
+
 @Test func timelineReducerFuzz() {
-    for seed in 1...550 {
+    for seed in 1...1_000 {
         var random = Xorshift64(state: UInt64(seed))
         var reducer = TimelineReducer(agentId: AgentId("a"))
         do {
+            var late: AgentStream?
             for epoch in 1...2 {
                 reducer.replace(epoch: String(epoch))
+                if let late { reducer.apply(late) }
                 let anchor = random.below(5) + 2
                 let count = random.below(8) + 2
                 var operations = Array(1...(anchor + count))
@@ -93,19 +130,15 @@ private struct Xorshift64: RandomNumberGenerator {
                         {"agentId":"a","epoch":"\(epoch)","timestamp":"t","seqStart":\(anchor),"seq":\(seq),
                         "event":{"type":"timeline","provider":"p","item":{"type":"reasoning","text":"\(seq)."}}}
                         """
-                        reducer.apply(try decoder.decode(AgentStream.self, from: Data(stream.utf8)))
+                        let delta = try decoder.decode(AgentStream.self, from: Data(stream.utf8))
+                        reducer.apply(delta)
+                        late = delta
                     }
-                    let ids = reducer.entries.map(\.id)
-                    let starts = reducer.entries.map(\.seqStart)
-                    let ordered = zip(starts, starts.dropFirst()).allSatisfy(<)
-                    guard ordered, Set(ids).count == ids.count, starts == processed.filter({ $0 <= anchor }).sorted() else {
-                        Issue.record("seed \(seed), epoch \(epoch), sequence \(operations), at \(seq), got \(starts)")
+                    guard matchesReference(reducer, epoch: epoch, anchor: anchor, seen: processed) else {
+                        Issue.record("seed \(seed), epoch \(epoch), sequence \(operations), at \(seq), got \(reducer.entries)")
                         return
                     }
                 }
-                let expected = (anchor...(anchor + count)).map { "\($0)." }.joined()
-                #expect(reducer.entries.last?.item.text == expected, "seed \(seed), epoch \(epoch), sequence \(operations)")
-                #expect(!reducer.hasGap, "seed \(seed), epoch \(epoch), sequence \(operations)")
             }
         } catch {
             Issue.record("seed \(seed) failed with \(error)")

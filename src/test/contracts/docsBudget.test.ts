@@ -7,6 +7,7 @@ import { nextHeadingSlug } from "../../lib/media/headingSlug";
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const DOC_BYTE_CEILINGS = {
   "AGENTS.md": 3_584,
+  "apple/AGENTS.md": 3_584,
   "src-tauri/AGENTS.md": 5_000,
   "packages/daemon/AGENTS.md": 1_792,
   "docs/DESIGN_SYSTEM.md": 5_500,

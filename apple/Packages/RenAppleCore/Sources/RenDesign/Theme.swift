@@ -9,7 +9,7 @@ public enum RenTheme: String, CaseIterable, Sendable {
         self == .slate && !reduceTransparency
     }
 
-    func usesVibrancy(reduceTransparency: Bool, windowed: Bool) -> Bool {
+    public func usesVibrancy(reduceTransparency: Bool, windowed: Bool) -> Bool {
         #if os(macOS)
         usesGlass(reduceTransparency: reduceTransparency) && windowed
         #else
@@ -43,7 +43,7 @@ public struct RenPalette: Sendable {
     public let textPrimary = Color(rgb: 0xEEF0F5)
     public let textSecondary = Color(rgb: 0xB4BBCA)
     public let textMuted = Color(rgb: 0x8F97A6)
-    public let textPlaceholder = Color(rgb: 0x7E8695)
+    public var textPlaceholder: Color { textMuted }
     public let textOnAccent = Color(rgb: 0x0E1218)
     public let borderControl = Color(rgb: 0x6E7A8E)
     public let accent = Color(rgb: 0x7DB1F2)

@@ -1,5 +1,6 @@
 import RenDesign
 import RenMarkdown
+import RenProtocol
 import SwiftUI
 
 @MainActor
@@ -49,15 +50,22 @@ struct TextPresentation {
 @MainActor
 final class TextInteraction: NSObject {
     let veils = WordVeils()
-    var onThread: (String) -> Void
+    var onThread: (HostKey) -> Void
 
-    init(onThread: @escaping (String) -> Void) {
+    init(onThread: @escaping (HostKey) -> Void) {
         self.onThread = onThread
     }
 
     func open(_ url: URL) {
         let raw = url.absoluteString
-        onThread(raw.hasPrefix("thread://") ? raw : "thread://" + raw.dropFirst(7))
+        let prefix = raw.lowercased().hasPrefix("thread://") ? "thread://" : "thread:"
+        let target = raw.dropFirst(prefix.count).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if let separator = target.firstIndex(of: ":") {
+            let host = HostId(String(target[..<separator]))
+            onThread(HostKey(hostId: host, rawId: String(target[target.index(after: separator)...])))
+        } else {
+            onThread(HostKey(hostId: nil, rawId: target))
+        }
     }
 }
 
@@ -66,7 +74,7 @@ struct TextBlockCell {
     let presentation: TextPresentation
     let background: Color
     let streaming: Bool
-    let onThread: (String) -> Void
+    let onThread: (HostKey) -> Void
     @Environment(\.renPalette) var palette
     @Environment(\.accessibilityReduceMotion) var reducedMotion
 

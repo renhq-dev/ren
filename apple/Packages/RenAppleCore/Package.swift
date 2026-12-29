@@ -33,7 +33,7 @@ let package = Package(
         .testTarget(name: "RenStateTests", dependencies: ["RenState", "RenProtocol"]),
         .testTarget(name: "RenDesignTests", dependencies: ["RenDesign"]),
         .testTarget(name: "RenUITests", dependencies: ["RenUI"]),
-        .testTarget(name: "RenContractsTests"),
+        .testTarget(name: "RenContractsTests", dependencies: ["RenDesign", "RenState", "RenProtocol"]),
         .testTarget(name: "RenFuzzTests", dependencies: ["RenProtocol", "RenMarkdown", "RenState", "RenUI"]),
     ]
 )

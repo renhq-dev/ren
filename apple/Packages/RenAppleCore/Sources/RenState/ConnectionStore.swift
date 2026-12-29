@@ -28,12 +28,14 @@ public final class ConnectionStore {
         return false
     }
 
+    private let preferences: any PreferencesStore
     private let appVersion: String
     @ObservationIgnored private var password: String?
     @ObservationIgnored private var listener: Task<Void, Never>?
     @ObservationIgnored weak var coordinator: RenAppCoordinator?
 
-    init(config: StagedConnectionDraft, appVersion: String) throws {
+    init(config: StagedConnectionDraft, appVersion: String, preferences: any PreferencesStore) throws {
+        self.preferences = preferences
         self.appVersion = appVersion
         staged = config
         serverURL = config.serverURL
@@ -50,6 +52,13 @@ public final class ConnectionStore {
         guard isConnected, readOnly else { return }
         staged = StagedConnectionDraft(serverURL: serverURL, readOnly: false)
         try await commitAndConnect(password: password)
+    }
+
+    public func connectAndSave(_ draft: StagedConnectionDraft, password: String?) async throws {
+        staged = draft
+        try await commitAndConnect(password: password)
+        guard isConnected, serverURL == draft.serverURL, readOnly == draft.readOnly else { throw CancellationError() }
+        preferences.savedConnection = draft
     }
 
     public func commitAndConnect(password: String? = nil) async throws {

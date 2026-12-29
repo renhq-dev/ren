@@ -33,7 +33,7 @@ struct StageTopChrome: ViewModifier {
                     }
                 }
                 .overlay(alignment: .top) {
-                    Color.clear.frame(height: 22)
+                    Color.clear.frame(height: RenLayout.minTouchTarget)
                         .background { RenProgressiveTopFade().ignoresSafeArea(edges: .top) }
                         .allowsHitTesting(false)
                 }

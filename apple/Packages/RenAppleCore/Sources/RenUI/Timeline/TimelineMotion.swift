@@ -33,6 +33,7 @@ struct SpringChase {
 final class BottomChase {
     private var spring = SpringChase()
     private var link: CADisplayLink?
+    var isRunning: Bool { link != nil }
     private var tick: ((inout SpringChase, TimeInterval) -> Bool)?
 
     func start(in view: TimelinePlatformView, tick: @escaping (inout SpringChase, TimeInterval) -> Bool) {

@@ -45,12 +45,6 @@ extension MarkdownBlockKind {
         guard path.lowercased().contains(#/\.(mp4|webm|mov|m4v|ogv)$/#) else { return nil }
         let title = label.trimmingCharacters(in: .whitespaces)
         let redundant = title == href || (url.scheme != nil && local && title == url.lastPathComponent)
-        var src = href
-        if local {
-            let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.!~*'()")
-            guard let encoded = path.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
-            src = "/local-video?path=" + encoded
-        }
-        return .video(caption: redundant ? "" : title, src: src)
+        return .video(caption: redundant ? "" : title, src: href)
     }
 }

@@ -11,29 +11,7 @@ struct TimelineMedia: Equatable {
     let video: Bool
 
     func url(serverURL: String) throws -> URL {
-        let builder = try RenEdgeURLBuilder(urlString: serverURL)
-        guard let parts = URLComponents(string: source) else { throw DaemonClientError.invalidURL }
-        let path: String
-        switch parts.scheme?.lowercased() {
-        case "https", "http":
-            guard let url = parts.url, url.host != nil else { throw DaemonClientError.invalidURL }
-            return url
-        case "file", "sandbox", nil:
-            guard parts.host == nil || parts.host == "" || parts.host == "localhost" else {
-                throw DaemonClientError.invalidURL
-            }
-            if parts.path == "/local-image" || parts.path == "/local-video" {
-                guard let value = parts.queryItems?.first(where: { $0.name == "path" })?.value else {
-                    throw DaemonClientError.invalidURL
-                }
-                path = value
-            } else {
-                path = parts.path
-            }
-        default: throw DaemonClientError.invalidURL
-        }
-        guard path.hasPrefix("/") else { throw DaemonClientError.invalidURL }
-        return try video ? builder.video(path: path) : builder.image(path: path)
+        try RenEdgeURLBuilder(urlString: serverURL).media(source: source, video: video)
     }
 }
 
@@ -43,11 +21,26 @@ struct MediaCell: View {
     let width: CGFloat
     let resize: (CGFloat) -> Void
     @Environment(\.renPalette) private var palette
+
+    private enum Phase {
+        case loading
+        case ready(URL, CGImage?)
+        case failed
+    }
+
+    @State private var phase = Phase.loading
     @State private var preview: URL?
-    @State private var loaded: URL?
-    @State private var image: CGImage?
-    @State private var failed = false
     @State private var playing = false
+
+    private var loaded: URL? {
+        if case .ready(let url, _) = phase { return url }
+        return nil
+    }
+
+    private var image: CGImage? {
+        if case .ready(_, let image) = phase { return image }
+        return nil
+    }
 
     var body: some View {
         Button {
@@ -56,7 +49,7 @@ struct MediaCell: View {
             ZStack {
                 if let image {
                     Image(decorative: image, scale: 1).resizable().scaledToFit()
-                } else if failed {
+                } else if case .failed = phase {
                     Label("Media unavailable", systemImage: "exclamationmark.triangle")
                         .font(RenTypography.chrome)
                 } else if loaded == nil {
@@ -65,7 +58,7 @@ struct MediaCell: View {
                 if media.video && loaded != nil {
                     Image(systemName: "play.fill")
                         .padding(16)
-                        .background(.ultraThinMaterial, in: Circle())
+                        .background(palette.bgRaised, in: Circle())
                 }
             }
             .frame(maxWidth: image == nil ? .infinity : nil, maxHeight: image == nil ? .infinity : nil)
@@ -96,7 +89,7 @@ struct MediaCell: View {
         .task(id: width) { await load() }
         .onDisappear {
             if !media.video, let loaded { try? FileManager.default.removeItem(at: loaded) }
-            loaded = nil
+            phase = .loading
         }
     }
 
@@ -104,16 +97,18 @@ struct MediaCell: View {
         do {
             let url = try media.url(serverURL: serverURL)
             if media.video {
-                loaded = url
+                phase = .ready(url, nil)
                 let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
                 generator.appliesPreferredTrackTransform = true
                 generator.maximumSize = CGSize(width: 1440, height: 1440)
-                image = try? await generator.image(at: .zero).image
-            } else {
-                let (file, response) = try await URLSession.shared.download(from: url)
+                let poster = try? await generator.image(at: .zero).image
                 try Task.checkCancellation()
-                guard (response as? HTTPURLResponse)?.statusCode == 200,
-                      let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+                phase = .ready(url, poster)
+            } else {
+                let file = try await RenResourceLoader.download(URLRequest(url: url))
+                defer { try? FileManager.default.removeItem(at: file) }
+                try Task.checkCancellation()
+                guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
                       let type = CGImageSourceGetType(source) as String?,
                       let ext = UTType(type)?.preferredFilenameExtension,
                       let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
@@ -125,14 +120,13 @@ struct MediaCell: View {
                     .appendingPathExtension(ext)
                 try FileManager.default.moveItem(at: file, to: saved)
                 if let loaded { try? FileManager.default.removeItem(at: loaded) }
-                loaded = saved
-                image = thumbnail
+                phase = .ready(saved, thumbnail)
             }
             if let image, !Task.isCancelled {
                 resize(min(480, ceil(width * CGFloat(image.height) / CGFloat(image.width))))
             }
         } catch {
-            if !Task.isCancelled { failed = true }
+            if !Task.isCancelled && loaded == nil { phase = .failed }
         }
     }
 }

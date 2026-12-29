@@ -37,11 +37,13 @@ actor VisualDocumentStore {
 
         let edge = try RenEdgeURLBuilder(urlString: serverURL)
         let url = try edge.visual(path: path, token: UUID().uuidString.lowercased())
-        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 10))
+        let file = try await RenResourceLoader.download(URLRequest(url: url, timeoutInterval: 10))
+        defer { try? FileManager.default.removeItem(at: file) }
         try Task.checkCancellation()
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-              data.count <= 2 * 1024 * 1024, let html = String(data: data, encoding: .utf8)
-        else { throw URLError(.cannotDecodeContentData) }
+        guard let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 2 * 1024 * 1024 else {
+            throw URLError(.dataLengthExceedsMaximum)
+        }
+        let html = try String(contentsOf: file, encoding: .utf8)
         bytes -= cache.updateValue(html, forKey: key)?.utf8.count ?? 0
         bytes += html.utf8.count
         touch(key)

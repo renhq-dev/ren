@@ -25,7 +25,7 @@ private struct VisualGenerator: RandomNumberGenerator {
 
 @Test func visualMarkupFuzz() {
     var generator = VisualGenerator()
-    for _ in 0..<512 {
+    for _ in 0..<1_000 {
         let seed = generator.seed
         let prefix = ["", "<!DOCTYPE HTML>", "<!doctype", "<!DoCtYpE html [", "<!doctype bogus>",
                       "<!-- x --!><html><head>", "<!doctype html PUBLIC '>'>"].randomElement(using: &generator)!
@@ -35,7 +35,11 @@ private struct VisualGenerator: RandomNumberGenerator {
         let refresh = generator.mix("refresh")
         let attribute = generator.mix("http-equiv") + separator + "=" + separator
         let splitter = ["<!--x-->", "<meta>", "</script>", "<script/>"].randomElement(using: &generator)!
+        let scheme = [generator.mix("javascript"), "java&#x73;cript", "java\tscript", "data"].randomElement(using: &generator)!
         let payload = [
+            "<meta http-equiv='Content-Security-Policy' content='default-src *'>",
+            "<svg><script href='\(scheme):example'></script></svg>",
+            "<meta http-equiv='refresh' content='0;url=\(scheme):example'>",
             "<\(opening)\(separator)nonce='>'>leaked()</\(closing)\(separator)>",
             "<\(generator.mix("base"))/href='/'>",
             "<\(generator.mix("meta"))\(separator)content='0'\(separator)\(attribute)'\(refresh)'>",
@@ -51,6 +55,7 @@ private struct VisualGenerator: RandomNumberGenerator {
         let policy = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
         #expect(html.hasPrefix("<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\" content=\"\(policy)\">"), "seed \(seed)")
         #expect(!html.contains(#/(?i)<\s*\/?\s*(script|base)|<meta(?! name="viewport"| http-equiv="Content-Security-Policy")|leaked\(/#), "seed \(seed)")
+        #expect(!html.contains(":example") && !html.contains("default-src *"), "seed \(seed)")
         #expect(html.contains("<p>safe</p>"), "seed \(seed)")
     }
 }
