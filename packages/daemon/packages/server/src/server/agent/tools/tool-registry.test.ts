@@ -8,7 +8,10 @@ import type { ProviderSnapshotManager } from "../provider-snapshot-manager.js";
 import { createTestProjectConfigStore } from "../../../test-utils/project-config-store.js";
 import { BUILTIN_TOOL_METADATA, isToolAllowedInScope } from "./tool-metadata.js";
 import { createRenToolCatalog, type RenToolHostDependencies } from "./ren-tools.js";
-import { serializeRenToolOutputSchema } from "./ren-tool-serialization.js";
+import {
+  serializeRenToolInputParameters,
+  serializeRenToolOutputSchema,
+} from "./ren-tool-serialization.js";
 
 function createMinimalDeps(
   overrides: Partial<RenToolHostDependencies> = {},
@@ -56,6 +59,35 @@ function createMinimalDeps(
 }
 
 describe("ren Tool Registry grouping, scope, and permission metadata", () => {
+  test("create_agent describes only agent-scoped creation for agent callers", () => {
+    const catalog = createRenToolCatalog(createMinimalDeps({ callerAgentId: "agent-1" }));
+    const tool = catalog.getTool("create_agent")!;
+    expect(tool.description).toContain("defaults to your workspace");
+    expect(tool.description).toContain("detached=true");
+    expect(tool.description).not.toContain("Top-level creation");
+    expect(tool.description).not.toContain("new local workspace");
+    expect(serializeRenToolInputParameters(tool)).toMatchObject({
+      properties: {
+        workspaceId: { description: "Existing workspace id. Defaults to your workspace." },
+      },
+    });
+  });
+
+  test("create_agent describes only top-level creation for top-level callers", () => {
+    const catalog = createRenToolCatalog(createMinimalDeps());
+    const tool = catalog.getTool("create_agent")!;
+    expect(tool.description).toContain("without workspaceId creates a new local workspace");
+    expect(tool.description).not.toContain("Agent-scoped creation");
+    expect(tool.description).not.toContain("detached=true");
+    expect(serializeRenToolInputParameters(tool)).toMatchObject({
+      properties: {
+        workspaceId: {
+          description: "Existing workspace id. Creates a new local workspace when omitted.",
+        },
+      },
+    });
+  });
+
   test("every registered tool declares a valid group, scope, and semantic permission", () => {
     const validPermissions = new Set<string>(DAEMON_PERMISSIONS);
     const catalog = createRenToolCatalog(
