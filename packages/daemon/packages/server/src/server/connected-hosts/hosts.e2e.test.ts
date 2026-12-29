@@ -227,6 +227,32 @@ test("ordinary routed APIs isolate scopes and enforce one-hop, disable and origi
 import { CLIENT_CAPS } from "@ren/protocol/client-capabilities";
 import { DaemonClient as LocalDaemonClient } from "../test-utils/daemon-client.js";
 
+test("a routed API reports why its origin client closed", async () => {
+  const b = await daemon();
+  const wire = await hostWire(b);
+  const a = await daemon();
+  const origin = createHostClient(`127.0.0.1:${a.port}`, {
+    clientId: crypto.randomUUID(),
+    reconnect: { enabled: false },
+    closedMessage: "The call that owned this client has ended.",
+  });
+  cleanup.push(() => origin.close());
+  await origin.connect();
+  const ren = createRenApi(origin);
+  await ren.hosts.add({ connection: wire.connection, label: "B" });
+  const remote = await ren.hosts.client((await online(ren)).hosts[0]!.serverId!);
+
+  await ren.dispose();
+  await origin.close();
+
+  await expect(async () => remote.config.get()).rejects.toThrow(
+    "The call that owned this client has ended.",
+  );
+  await expect(async () => remote.hosts.list()).rejects.toThrow(
+    "The call that owned this client has ended.",
+  );
+});
+
 test("routed APIs receive archive warnings, so a non-forced archive keeps a non-empty directory", async () => {
   const b = await daemon();
   const wire = await hostWire(b);
@@ -1183,10 +1209,10 @@ test("losing a sent mutation result retains ordinary errors, identifies the dest
     source: { kind: "directory" as const, path: "/tmp" },
     workspaceId: "offline-never-created",
   };
-  const creationFailure = (await direct.ren.workspaces
-    .create(creation)
-    .catch((error: unknown) => error)) as Error;
-  await expect(remote.workspaces.create(creation)).rejects.toThrow(creationFailure.message);
+  // Lost, not closed: with no server info the creation gate still answers for the host.
+  await expect(remote.workspaces.create(creation)).rejects.toThrow(
+    "Update the host to use caller-selected creation IDs.",
+  );
   await remote.dispose();
 });
 

@@ -2,10 +2,9 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import pino from "pino";
 import { afterEach, expect, it } from "vitest";
 import { runGitCommand } from "../../utils/run-git-command.js";
-import { PluginService } from "./index.js";
+import type { PluginService } from "./index.js";
 import { ManagedPluginSources } from "./managed-source.js";
 import { bindTestSessionHost, createPluginTestStore } from "./test-fixtures/plugin-service-harness.js";
 
@@ -38,6 +37,7 @@ async function host(version = "0.8.0", pluginPath?: string) {
   );
   const service = bindTestSessionHost(
     new PluginService(pino({ level: "silent" }), store, version, {
+      dataDirectory: path.join(home, "plugin-data"),
       managedSources: new ManagedPluginSources(home),
     }),
   );

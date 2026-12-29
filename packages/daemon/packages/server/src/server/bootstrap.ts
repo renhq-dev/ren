@@ -593,6 +593,7 @@ async function assembleRenDaemon({
     nativePlugins: renFeatures?.plugins,
     isReservedPluginId: renFeatures ? isNativeRenPluginId : undefined,
     settingsDirectory: path.join(config.renHome, "plugin-settings"),
+    dataDirectory: path.join(config.renHome, "plugin-data"),
     onRequiredPluginFailure: ({ pluginId, reason }) => {
       const message = `Required plugin "${pluginId}" stopped unexpectedly (${reason}). Stopping daemon to fail closed. Fix the plugin, or clear the required flag with "ren-daemon plugin unrequire ${pluginId} --offline" or in config.json.`;
       logger.fatal({ pluginId, reason }, message);

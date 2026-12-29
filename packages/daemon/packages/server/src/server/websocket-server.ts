@@ -148,6 +148,7 @@ import {
 } from "./plugins/access-audit.js";
 import { EMPTY_PLUGIN_ORIGIN, SYSTEM_PLUGIN_ACCOUNT } from "./authorization/index.js";
 import type { PluginRpcCaller, PluginScopedSessionIdentity } from "./plugins/runtime.js";
+import type { PluginServerHost } from "@ren/plugin/server";
 import { createPluginClientId, isPluginClientId } from "./plugins/plugin-session-identity.js";
 import type { WorkspaceAutoName } from "./workspace-auto-name.js";
 import type { SpeechReadinessState, SpeechService } from "./speech/speech-runtime.js";
@@ -763,6 +764,7 @@ export class VoiceAssistantWebSocketServer {
   private readonly pluginSockets = new WeakMap<WebSocketLike, PluginSocketRegistration>();
   private readonly pluginSocketCleanup = new WeakMap<WebSocketLike, () => void>();
   private readonly serverId: string;
+  private readonly hostLabel: string;
   private readonly daemonVersion: string;
   private readonly daemonRuntimeConfig: DaemonRuntimeConfig | undefined;
   private readonly agentManager: AgentManager;
@@ -1060,6 +1062,7 @@ export class VoiceAssistantWebSocketServer {
     this.workspaceAutoName = workspaceAutoName;
     this.renHome = renHome;
     this.reverseHosts = new ReverseHosts(serverId);
+    this.hostLabel = getHostName();
     this.connectedHosts = new ConnectedHosts({
       admitReverse: (socket, permissions) =>
         this.attachSocket(socket, undefined, false, {
@@ -1068,7 +1071,7 @@ export class VoiceAssistantWebSocketServer {
         }),
       sidebar: wsConfig.sidebar,
       home: renHome,
-      self: { serverId, label: getHostName(), version: this.daemonVersion },
+      self: { serverId, label: this.hostLabel, version: this.daemonVersion },
       logger: logger.child({ module: "connected-hosts" }),
     });
     this.passwordStore = this.resolvePasswordStore(auth, daemonConfigStore);
@@ -1397,6 +1400,10 @@ export class VoiceAssistantWebSocketServer {
     }
     this.serverCapabilities = next;
     this.broadcastCapabilitiesUpdate();
+  }
+
+  public describeHost(): PluginServerHost {
+    return { id: this.serverId, label: this.hostLabel };
   }
 
   public async attachPluginSocket(

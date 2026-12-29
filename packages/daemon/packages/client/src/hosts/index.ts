@@ -197,6 +197,7 @@ export async function openRoutedHostClient(
   const client = new DaemonClient({
     url: "ws://routed-host/ws",
     clientId: scopeId,
+    closedMessage: origin.getClosedMessage(),
     // The routed API's archive returns warnings and takes `force`, like the origin SDK.
     capabilities: { [CLIENT_CAPS.workspaceArchiveWarnings]: true },
     ...(frameCodecs.length > 0 ? { frameCodecs } : {}),
@@ -239,13 +240,12 @@ export function createHostActions(
   origin: DaemonClient,
   owner: {
     own<T extends { release(): Promise<void> }>(create: () => T): T;
+    assertActive(): void;
     signal: AbortSignal;
     api: typeof createRenApi;
   },
 ): RenHostActions {
-  const assertActive = () => {
-    if (owner.signal.aborted) throw new Error("ren API is disposed");
-  };
+  const { assertActive } = owner;
   return {
     list: () => {
       assertActive();
