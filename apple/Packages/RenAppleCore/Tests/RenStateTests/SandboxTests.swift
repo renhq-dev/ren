@@ -56,8 +56,8 @@ func stateSandbox() async throws {
             #expect(app.terminal.claimedResizeTerminalId == terminal.id)
             try await app.terminal.resize(cols: 98, rows: 42)
             try await client.sendTerminalInput(terminal.id, data: "echo output\r")
-            try await waitFor { app.terminal.bytesReceived > 0 }
-            #expect(replay.contains(.replayBegin) && replay.contains(.replayEnd))
+            try await waitFor { replay.contains(.replayEnd) && replay.contains(.output) }
+            #expect(replay.first == .replayBegin && app.terminal.bytesReceived > 0)
             let original = try #require(app.terminal.subscription)
             try await app.sidebar.archive(agent.id)
             try await client.deleteAgent(agent.id)

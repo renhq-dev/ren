@@ -22,6 +22,8 @@ struct ConnectionForm {
         _ = try RenURLHelper.webSocketURL(from: draftURL)
         connection.staged = .init(serverURL: draftURL, readOnly: draftReadOnly)
         try await connection.commitAndConnect(password: draftPassword.isEmpty ? nil : draftPassword)
+        UserDefaults.standard.set(draftURL, forKey: LaunchConnection.savedKey)
+        UserDefaults.standard.set(draftReadOnly, forKey: LaunchConnection.readOnlyKey)
     }
 }
 

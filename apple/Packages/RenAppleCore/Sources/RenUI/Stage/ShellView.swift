@@ -19,6 +19,9 @@ struct ShellView<Content: View>: View {
     var body: some View {
         let theme: RenTheme = app.stage.surface == .black ? .black : .slate
         navigation
+            #if os(macOS)
+            .background(WindowAppearance(slate: theme == .slate, shortcut: shortcut))
+            #endif
             .sheet(item: $sheet) { item in
                 switch item {
                 case .connection:
@@ -88,20 +91,19 @@ struct ShellView<Content: View>: View {
     private func stage(compact: Bool) -> some View {
         let agent = app.stage.presented.flatMap { app.sidebar.agents[$0] }
         let palette = (app.stage.surface == .black ? RenTheme.black : .slate).palette
-        return ZStack {
-            palette.bgCanvas.ignoresSafeArea()
-            if app.stage.presented != nil {
-                content($showingSearch)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if app.stage.isSwitching {
-                ProgressView()
-            } else if !unlocking && (!app.connection.isConnected || !app.connection.readOnly) {
-                RenButton(app.connection.isConnected ? "New thread" : "Connect", style: .secondary) {
-                    sheet = app.connection.isConnected ? .newThread : .connection
+        return GeometryReader { geometry in
+            let height = geometry.size.height
+            let drawer = app.terminal.isExpanded ? height : min(height, max(272, height * 0.48))
+            stageContent(palette)
+                .padding(.bottom, app.terminal.isOpen ? drawer : 0)
+                .overlay(alignment: .bottom) {
+                    if app.terminal.hasMountedSurface {
+                        TerminalPanelHost(app: app)
+                            .frame(height: drawer)
+                    }
                 }
-            }
         }
-        .safeAreaInset(edge: .bottom, spacing: 8) {
+        .safeAreaInset(edge: .bottom, spacing: app.terminal.isOpen ? 0 : 8) {
             VStack(spacing: 8) {
                 if let notice = app.stage.notices.first {
                     HStack {
@@ -109,7 +111,7 @@ struct ShellView<Content: View>: View {
                         RenButton("Dismiss", icon: .dismiss, action: app.stage.dismissNotice)
                     }
                 }
-                if unlocking || (app.connection.readOnly && app.connection.isConnected) {
+                if !app.terminal.isOpen && (unlocking || (app.connection.readOnly && app.connection.isConnected)) {
                     HStack {
                         Label("Read-Only", systemImage: "lock.fill").font(RenTypography.button)
                         Spacer()
@@ -128,14 +130,14 @@ struct ShellView<Content: View>: View {
                     .padding(.vertical, 4)
                     .background(palette.bgRaised, in: RoundedRectangle(cornerRadius: 16))
                 }
-                if app.stage.presented != nil {
+                if app.stage.presented != nil && !app.terminal.isOpen {
                     ComposerDock(composer: app.composer, connection: app.connection)
                         .id(app.stage.presented)
                 }
             }
             .frame(maxWidth: RenLayout.readingColumnMaxWidth)
             .padding(.horizontal, compact ? 12 : 20)
-            .padding(.bottom, 12)
+            .padding(.bottom, app.terminal.isOpen ? 0 : 12)
             .frame(maxWidth: .infinity)
             .background {
                 LinearGradient(colors: [.clear, palette.bgCanvas, palette.bgCanvas],
@@ -147,6 +149,40 @@ struct ShellView<Content: View>: View {
         .modifier(StageTopChrome(compact: compact, agent: agent, stage: app.stage,
                                  terminal: app.terminal, showingSearch: $showingSearch, actions: actions))
     }
+
+    private func stageContent(_ palette: RenPalette) -> some View {
+        ZStack {
+            palette.bgCanvas.ignoresSafeArea()
+            if app.stage.presented != nil {
+                content($showingSearch)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if app.stage.isSwitching {
+                ProgressView()
+            } else if !unlocking && (!app.connection.isConnected || !app.connection.readOnly) {
+                RenButton(app.connection.isConnected ? "New thread" : "Connect", style: .secondary) {
+                    sheet = app.connection.isConnected ? .newThread : .connection
+                }
+            }
+        }
+    }
+
+    #if os(macOS)
+    private func shortcut(_ key: String) -> Bool {
+        guard sheet == nil, archiveTarget == nil, app.stage.visual == nil else { return false }
+        switch key {
+        case "j":
+            if app.terminal.isOpen { app.terminal.close() } else { app.terminal.open() }
+        case "f" where app.stage.presented != nil:
+            app.terminal.close()
+            showingSearch.toggle()
+        case "n" where app.connection.isConnected && !app.connection.readOnly:
+            sheet = .newThread
+        case ",": sheet = .connection
+        default: return false
+        }
+        return true
+    }
+    #endif
 
     private func select(_ id: AgentId) {
         preferredCompactColumn = .detail

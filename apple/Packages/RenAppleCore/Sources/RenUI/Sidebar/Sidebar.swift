@@ -109,7 +109,7 @@ struct Sidebar: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .environment(\.defaultMinListRowHeight, 0)
+            .environment(\.defaultMinListRowHeight, RenLayout.minTouchTarget)
             .overlay {
                 if groups.isEmpty {
                     Text(store.searchQuery.isEmpty ? "No threads yet" : "No matches for “\(store.searchQuery)”")

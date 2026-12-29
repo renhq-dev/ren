@@ -105,7 +105,10 @@ struct StageTopChrome: ViewModifier {
     }
 
     private var searchButton: some View {
-        Button { showingSearch.toggle() } label: {
+        Button {
+            terminal.close()
+            showingSearch.toggle()
+        } label: {
             Label("Search", systemImage: "magnifyingglass")
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())

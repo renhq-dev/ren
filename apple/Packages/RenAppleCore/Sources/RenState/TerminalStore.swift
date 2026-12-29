@@ -34,6 +34,7 @@ public final class TerminalStore {
     public private(set) var bytesReceived = 0
     public private(set) var statusText = ""
     public private(set) var errorText: String?
+    @ObservationIgnored public var onSelect: ((TerminalMode) -> Void)?
     @ObservationIgnored public var onFrame: ((TerminalStreamFrame) -> Void)?
     @ObservationIgnored private var generation = 0
     private let connection: ConnectionStore
@@ -59,6 +60,7 @@ public final class TerminalStore {
     func select(_ target: TerminalMode) {
         generation += 1
         mode = target
+        onSelect?(target)
         buffered.removeAll()
         feed = .inactive
         claimedResizeTerminalId = nil
@@ -85,7 +87,7 @@ public final class TerminalStore {
         do {
             if let prior { try await client.release(prior.subscriptionId) }
             guard ticket == generation, case .daemon(let info) = target else { return }
-            let sub = try await client.subscribeTerminal(info.id)
+            let sub = try await client.subscribeTerminal(info.id, answersQueries: !client.readOnly)
             guard generation == ticket else {
                 try await client.release(sub.subscriptionId)
                 return
