@@ -91,6 +91,7 @@ import {
   type DiagnosticEntry,
 } from "./providers/diagnostic-utils.js";
 import { LaunchWrapUnsupportedError } from "./provider-options.js";
+import { composeAgentSystemPrompt } from "./system-prompt.js";
 import { preapprovedMcpTools } from "./tool-policy.js";
 import type { RegisteredProviderDefinition } from "./provider-registry.js";
 import { runProviderTurn } from "./providers/provider-runner.js";
@@ -2517,11 +2518,7 @@ function mapSessionConfig(
   return {
     cwd: config.cwd,
     env: sanitizeProviderEnvOverlay(launchContext?.env),
-    systemPrompt: combineSystemPrompts(
-      config.systemPrompt,
-      config.daemonAppendSystemPrompt,
-      ...(config.pluginAppendSystemPrompt ?? []),
-    ),
+    systemPrompt: composeAgentSystemPrompt(config),
     mcpServers: { ...config.mcpServers },
     toolPolicy: providerToolPolicy(config),
     model: config.model,
@@ -2535,17 +2532,6 @@ function mapSessionConfig(
     ...(launchContext?.wrap ? { wrap: launchContext.wrap } : {}),
     ...(launchContext?.args ? { args: launchContext.args } : {}),
   };
-}
-
-function combineSystemPrompts(
-  systemPrompt: string | undefined,
-  daemonPrompt: string | undefined,
-  ...pluginPrompts: string[]
-): string | undefined {
-  const parts = [systemPrompt, daemonPrompt, ...pluginPrompts].filter(
-    (value): value is string => typeof value === "string" && value.trim().length > 0,
-  );
-  return parts.length > 0 ? parts.join("\n\n") : undefined;
 }
 
 function mapPromptInput(

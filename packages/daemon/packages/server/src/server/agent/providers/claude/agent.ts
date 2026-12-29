@@ -204,7 +204,7 @@ import {
 import { withTimeout } from "../../../../utils/promise-timeout.js";
 import { terminateWithTreeKill } from "../../../../utils/tree-kill.js";
 import { execCommand } from "../../../../utils/spawn.js";
-import { composeSystemPromptParts } from "../../system-prompt.js";
+import { composeAgentSystemPrompt } from "../../system-prompt.js";
 import { createRenMcpServer } from "../../mcp-server.js";
 import { REN_MCP_SERVER_NAME } from "../../runtime-mcp-config.js";
 import type { RenToolCatalog } from "../../tools/types.js";
@@ -4642,13 +4642,7 @@ class ClaudeAgentSession implements AgentSession {
   }
 
   private buildAppendedSystemPrompt(): string {
-    return (
-      composeSystemPromptParts(
-        this.config.systemPrompt,
-        this.config.daemonAppendSystemPrompt,
-        ...(this.config.pluginAppendSystemPrompt ?? []),
-      ) ?? ""
-    );
+    return composeAgentSystemPrompt(this.config) ?? "";
   }
 
   /**

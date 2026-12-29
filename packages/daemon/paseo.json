@@ -392,6 +392,7 @@
     "packages/server/src/server/daemon-e2e/codex-steer-starting.real.e2e.test.ts",
     "packages/server/src/server/daemon-e2e/connection-offer.e2e.test.ts",
     "packages/server/src/server/daemon-e2e/daemon-restart-resume.e2e.test.ts",
+    "packages/server/src/server/daemon-e2e/default-system-prompt.e2e.test.ts",
     "packages/server/src/server/daemon-e2e/empty-project-persists.e2e.test.ts",
     "packages/server/src/server/daemon-e2e/file-download.e2e.test.ts",
     "packages/server/src/server/daemon-e2e/fork-background-work.e2e.test.ts",

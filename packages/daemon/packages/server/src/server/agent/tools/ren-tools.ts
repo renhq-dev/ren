@@ -44,12 +44,7 @@ import {
 } from "@ren/protocol/messages";
 import type { DaemonConfigStore } from "../../daemon-config-store.js";
 import { normalizeDaemonToolGroups, type ResolvedDaemonToolsConfig } from "../../tools-config.js";
-import {
-  BUILTIN_TOOL_METADATA,
-  isBuiltInToolGroup,
-  isToolAllowedInScope,
-  type BuiltInToolName,
-} from "./tool-metadata.js";
+import { BUILTIN_TOOL_METADATA, type BuiltInToolName } from "./tool-metadata.js";
 import { featuresFromControls } from "@ren/protocol/option-controls";
 import {
   AgentFeatureSchema,
@@ -154,7 +149,7 @@ import {
   type RenToolResult,
 } from "./types.js";
 import type { ProviderRenToolsPolicy } from "@ren/protocol/provider-config";
-import { isRenToolEnabled } from "../ren-tool-policy.js";
+import { offersBuiltinTool } from "../ren-tool-policy.js";
 import { createAgentCallerPolicy } from "../agent-caller-policy.js";
 
 export interface RenToolHostDependencies {
@@ -876,16 +871,7 @@ function createToolCatalog(
   ) => {
     builtinNames.add(name);
     const metadata = BUILTIN_TOOL_METADATA[name];
-    if (!isToolAllowedInScope(metadata.scope, scope)) {
-      return;
-    }
-    if (scope === "agent" && !toolsConfig.enabled) {
-      return;
-    }
-    if (isBuiltInToolGroup(metadata.group) && !toolsConfig.groups[metadata.group]) {
-      return;
-    }
-    if (!isRenToolEnabled(options.renToolPolicy, name)) {
+    if (!offersBuiltinTool(name, { scope, toolsConfig, policy: options.renToolPolicy })) {
       return;
     }
     const operation = hostTools.get(name as Parameters<typeof hostTools.get>[0]);

@@ -405,7 +405,6 @@ async function resolveResumePurpose(
 
 interface PreparedSessionConfig {
   storedConfig: AgentSessionConfig;
-  launchConfig: AgentSessionConfig;
   renToolPolicy: ProviderRenToolsPolicy | undefined;
 }
 
@@ -3003,7 +3002,7 @@ export class AgentManager {
     config = await this.withInheritedToolPolicy(config, options.labels);
     if (origin.kind === "reopened") this.discardRuntimeState(resolvedAgentId);
     else await this.deleteAgentState(resolvedAgentId);
-    const { storedConfig, launchConfig, renToolPolicy } = await this.prepareSessionConfig(
+    const { storedConfig, renToolPolicy } = await this.prepareSessionConfig(
       config,
       { env: options?.env, resolveDefaultModel: origin.kind === "created" },
     );
@@ -3012,7 +3011,7 @@ export class AgentManager {
       provider: storedConfig.provider,
     });
     this.renToolPolicies.set(resolvedAgentId, renToolPolicy);
-    const { launchContext, renToolsDelivery } = await this.buildLaunchContext(
+    const { launchContext, toolSupport } = await this.buildLaunchContext(
       resolvedAgentId,
       client,
       storedConfig,
@@ -3033,9 +3032,9 @@ export class AgentManager {
       },
     );
     const providerLaunchConfig = this.resolveProviderLaunchConfig(
-      launchConfig,
+      storedConfig,
       launchContext,
-      renToolsDelivery,
+      toolSupport,
     );
     const createOptions = this.buildCreateSessionOptions(options);
     const launchedOptions = this.launchOptionsFor({ client, own: storedConfig.providerOptions });
@@ -3219,16 +3218,17 @@ export class AgentManager {
 
     const launchEnv = record?.launchEnv;
     const workspaceId = resolveResumeWorkspaceId({ options, record });
-    const { storedConfig, launchConfig, renToolPolicy } = await this.prepareSessionConfig(
-      mergedConfig,
-      { purpose, env: launchEnv, resolveDefaultModel: !authoritativeConfig },
-    );
+    const { storedConfig, renToolPolicy } = await this.prepareSessionConfig(mergedConfig, {
+      purpose,
+      env: launchEnv,
+      resolveDefaultModel: !authoritativeConfig,
+    });
     const client = this.requireClient(handle.provider);
     await this.requireProviderAvailableForSession(handle.provider, {
       recheckIfUnavailable: true,
     });
     this.renToolPolicies.set(resolvedAgentId, renToolPolicy);
-    const { launchContext, renToolsDelivery } = await this.buildLaunchContext(
+    const { launchContext, toolSupport } = await this.buildLaunchContext(
       resolvedAgentId,
       client,
       storedConfig,
@@ -3248,9 +3248,9 @@ export class AgentManager {
       },
     );
     const providerLaunchConfig = this.resolveProviderLaunchConfig(
-      launchConfig,
+      storedConfig,
       launchContext,
-      renToolsDelivery,
+      toolSupport,
     );
     const launchedOptions = this.launchOptionsFor({ client, own: storedConfig.providerOptions });
     const session = await client.resumeSession(
@@ -3303,7 +3303,7 @@ export class AgentManager {
       throw new Error(`Provider '${input.provider}' does not support importing sessions`);
     }
 
-    const { storedConfig, launchConfig, renToolPolicy } = await this.prepareSessionConfig(
+    const { storedConfig, renToolPolicy } = await this.prepareSessionConfig(
       {
         provider: input.provider,
         cwd: input.cwd,
@@ -3314,7 +3314,7 @@ export class AgentManager {
     let unregisteredSession: AgentSession | undefined;
     this.renToolPolicies.set(resolvedAgentId, renToolPolicy);
     try {
-      const { launchContext, renToolsDelivery } = await this.buildLaunchContext(
+      const { launchContext, toolSupport } = await this.buildLaunchContext(
         resolvedAgentId,
         client,
         storedConfig,
@@ -3330,9 +3330,9 @@ export class AgentManager {
         },
       );
       const providerLaunchConfig = this.resolveProviderLaunchConfig(
-        launchConfig,
+        storedConfig,
         launchContext,
-        renToolsDelivery,
+        toolSupport,
       );
       const launchedOptions = this.launchOptionsFor({ client, own: storedConfig.providerOptions });
       const imported = await client.importSession(
@@ -3766,10 +3766,9 @@ export class AgentManager {
     const targetConfig = buildSwitchTargetSessionConfig(input, source);
     const hadPreviousRenToolPolicy = this.renToolPolicies.has(agentId);
     const previousRenToolPolicy = this.renToolPolicies.get(agentId);
-    const { storedConfig, launchConfig, renToolPolicy } = await this.prepareSessionConfig(
-      targetConfig,
-      { env: source.launchEnv },
-    );
+    const { storedConfig, renToolPolicy } = await this.prepareSessionConfig(targetConfig, {
+      env: source.launchEnv,
+    });
 
     let targetSession: AgentSession | undefined;
     let intent: TimelineProviderSwitchIntent | null = null;
@@ -3780,7 +3779,7 @@ export class AgentManager {
 
     try {
       this.renToolPolicies.set(agentId, renToolPolicy);
-      const { launchContext, renToolsDelivery } = await this.buildLaunchContext(
+      const { launchContext, toolSupport } = await this.buildLaunchContext(
         agentId,
         targetClient,
         storedConfig,
@@ -3801,9 +3800,9 @@ export class AgentManager {
         },
       );
       const providerLaunchConfig = this.resolveProviderLaunchConfig(
-        launchConfig,
+        storedConfig,
         launchContext,
-        renToolsDelivery,
+        toolSupport,
       );
       const launchedOptions = this.launchOptionsFor({
         client: targetClient,
@@ -4003,13 +4002,13 @@ export class AgentManager {
       ...overrides,
       provider,
     } as AgentSessionConfig;
-    const { storedConfig, launchConfig, renToolPolicy } = await this.prepareSessionConfig(
+    const { storedConfig, renToolPolicy } = await this.prepareSessionConfig(
       refreshConfig,
       { env: existing.launchEnv, resolveDefaultModel: false },
     );
     const hadPreviousRenToolPolicy = this.renToolPolicies.has(agentId);
     const previousRenToolPolicy = this.renToolPolicies.get(agentId);
-    const { launchContext, renToolsDelivery } = await this.buildLaunchContext(
+    const { launchContext, toolSupport } = await this.buildLaunchContext(
       agentId,
       client,
       storedConfig,
@@ -4031,9 +4030,9 @@ export class AgentManager {
     );
     const providerLaunchConfig = this.resolveReloadLaunchConfig(
       existing,
-      launchConfig,
+      storedConfig,
       launchContext,
-      renToolsDelivery,
+      toolSupport,
     );
 
     let session: AgentSession | undefined;
@@ -4177,14 +4176,14 @@ export class AgentManager {
   /** Validates a reload's launch before it closes the running session. */
   private resolveReloadLaunchConfig(
     existing: ActiveManagedAgent,
-    launchConfig: AgentSessionConfig,
+    storedConfig: AgentSessionConfig,
     launchContext: AgentLaunchContext,
-    renToolsDelivery: RenToolsDelivery,
+    toolSupport: SessionToolSupport,
   ): AgentSessionConfig {
     const providerLaunchConfig = this.resolveProviderLaunchConfig(
-      launchConfig,
+      storedConfig,
       launchContext,
-      renToolsDelivery,
+      toolSupport,
     );
     const mcpServers = stripInternalRenMcpServer(providerLaunchConfig).mcpServers ?? {};
     if (
@@ -10177,8 +10176,7 @@ export class AgentManager {
     const renToolPolicy = this.renToolsEnabled
       ? this.resolveRenToolPolicy(storedConfig.provider)
       : { enabled: false };
-    const launchConfig = this.applyDaemonAppendSystemPrompt(storedConfig);
-    return { storedConfig, launchConfig, renToolPolicy };
+    return { storedConfig, renToolPolicy };
   }
 
   private isGeneralRenToolsEnabled(
@@ -10193,12 +10191,7 @@ export class AgentManager {
     purpose: PluginSessionOpenRequest["purpose"];
     internal?: boolean;
     hasCustomRenMcpServer?: boolean;
-  }): {
-    isInteractive: boolean;
-    generalEnabled: boolean;
-    delivery: RenToolsDelivery;
-    capabilities: PluginSessionOpenCapabilities;
-  } {
+  }): SessionToolSupport {
     const {
       clientCapabilities,
       renToolPolicy,
@@ -10223,16 +10216,15 @@ export class AgentManager {
         delivery = "http";
       }
     }
+    const tools =
+      isInteractive && !isInternal && generalEnabled && (deliversViaNative || deliversViaHttpMcp);
     return {
       isInteractive,
+      isInternal,
       generalEnabled,
       delivery,
       capabilities: {
-        tools:
-          isInteractive &&
-          !isInternal &&
-          generalEnabled &&
-          (deliversViaNative || deliversViaHttpMcp),
+        tools,
         disabledTools: Object.freeze([...(renToolPolicy?.disabledTools ?? [])]),
         appendSystemPrompt:
           isInteractive && clientCapabilities.supportsAppendSystemPrompt !== false,
@@ -10241,17 +10233,13 @@ export class AgentManager {
     };
   }
 
-  private applyDaemonAppendSystemPrompt(config: AgentSessionConfig): AgentSessionConfig {
-    const daemonAppendSystemPrompt = this.appendSystemPrompt.trim();
-    const next = { ...config };
-    delete next.daemonAppendSystemPrompt;
-
-    return daemonAppendSystemPrompt
-      ? {
-          ...next,
-          daemonAppendSystemPrompt,
-        }
-      : next;
+  /**
+   * The daemon's share of a launch's system prompt. Only an interactive agent a user works with
+   * gets one: history opens run no turns, and internal agents answer the daemon itself.
+   */
+  private daemonSystemPromptFor(toolSupport: SessionToolSupport): string | undefined {
+    if (!toolSupport.isInteractive || toolSupport.isInternal) return undefined;
+    return this.appendSystemPrompt.trim() || undefined;
   }
 
   private async buildLaunchContext(
@@ -10273,7 +10261,7 @@ export class AgentManager {
       internal?: boolean;
       caller?: DaemonCaller;
     },
-  ): Promise<{ launchContext: AgentLaunchContext; renToolsDelivery: RenToolsDelivery }> {
+  ): Promise<{ launchContext: AgentLaunchContext; toolSupport: SessionToolSupport }> {
     const { cwd } = storedConfig;
     let appendSystemPrompt: string[] | undefined;
     let mcpServers: AgentSessionConfig["mcpServers"];
@@ -10343,7 +10331,7 @@ export class AgentManager {
       toolSupport,
     });
     await this.attachProjectResourceApproval(launchContext, cwd, opening);
-    return { launchContext, renToolsDelivery: toolSupport.delivery };
+    return { launchContext, toolSupport };
   }
 
   private async attachProjectResourceApproval(
@@ -10371,7 +10359,7 @@ export class AgentManager {
     context: AgentLaunchContext;
     agentId: string;
     renToolPolicy: ProviderRenToolsPolicy | undefined;
-    toolSupport: ReturnType<AgentManager["resolveSessionToolSupport"]>;
+    toolSupport: SessionToolSupport;
   }): Promise<void> {
     const { context, agentId, renToolPolicy, toolSupport } = options;
     const useNativeTools = toolSupport.delivery === "native";
@@ -10389,12 +10377,12 @@ export class AgentManager {
   }
 
   private resolveProviderLaunchConfig(
-    launchConfig: AgentSessionConfig,
+    storedConfig: AgentSessionConfig,
     launchContext: AgentLaunchContext,
-    renToolsDelivery: RenToolsDelivery,
+    toolSupport: SessionToolSupport,
   ): AgentSessionConfig {
     const savedServerNames = new Set(
-      Object.keys(stripInternalRenMcpServer(launchConfig).mcpServers ?? {}),
+      Object.keys(stripInternalRenMcpServer(storedConfig).mcpServers ?? {}),
     );
     for (const name of Object.keys(launchContext.mcpServers ?? {})) {
       const owner = launchContext.mcpServerOwners?.[name];
@@ -10405,7 +10393,12 @@ export class AgentManager {
         throw new Error(`MCP server '${name}' from plugin ${owner} collides with ${existingOwner}`);
       }
     }
-    launchConfig = { ...launchConfig, pluginAppendSystemPrompt: launchContext.appendSystemPrompt };
+    // Both prompt additions are set on every launch, so a resume handle can't carry old ones in.
+    let launchConfig: AgentSessionConfig = {
+      ...storedConfig,
+      daemonAppendSystemPrompt: this.daemonSystemPromptFor(toolSupport),
+      pluginAppendSystemPrompt: launchContext.appendSystemPrompt,
+    };
     if (this.handoffsDir && this.adapterOf(launchConfig.provider) === "claude") {
       try {
         mkdirSync(this.handoffsDir, { recursive: true, mode: 0o700 });
@@ -10445,7 +10438,7 @@ export class AgentManager {
             mcpServers: { ...launchConfig.mcpServers, ...launchContext.mcpServers },
           }
         : launchConfig;
-    if (renToolsDelivery === "http" && this.mcpBaseUrl && launchContext.agentId) {
+    if (toolSupport.delivery === "http" && this.mcpBaseUrl && launchContext.agentId) {
       const mcpAuthToken = this.mcpTokenRegistry.issue(launchContext.agentId);
       return withRuntimeRenMcpServer({
         config: merged,
@@ -10631,6 +10624,14 @@ export function commandMayHaveChangedExternalState(command: string): boolean {
 }
 
 type RenToolsDelivery = "native" | "http" | "none";
+
+interface SessionToolSupport {
+  isInteractive: boolean;
+  isInternal: boolean;
+  generalEnabled: boolean;
+  delivery: RenToolsDelivery;
+  capabilities: PluginSessionOpenCapabilities;
+}
 
 function supportsHttpMcpServers(capabilities: AgentCapabilityFlags): boolean {
   return capabilities.supportsMcpServers === true && capabilities.supportsHttpMcpServers !== false;

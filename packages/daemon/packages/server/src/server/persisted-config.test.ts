@@ -62,6 +62,7 @@ describe("PersistedConfigSchema daemon append system prompt config", () => {
 describe("PersistedConfigSchema retired keys", () => {
   test.each([
     { app: { baseUrl: "https://ui.example.com" } },
+    { daemon: { defaultSystemPrompt: true } },
     { daemon: { relay: { enabled: false } } },
     { daemon: { browserTools: { enabled: true } } },
     { daemon: { tools: { groups: { changeRequests: false } } } },
