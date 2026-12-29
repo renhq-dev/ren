@@ -165,8 +165,13 @@ export class MemoryTimelineBackend implements AgentTimelineBackend {
 
   promptPage(scope: TimelineScope, beforeSeq: number, limit: number) {
     const state = this.requireState(scope);
-    const rows = state.projection.getRows().filter((row) => row.seqStart < beforeSeq).reverse();
-    return collectPromptPage(state.epoch, rows, (row) => row, limit);
+    const source = state.projection.pageSource();
+    return collectPromptPage(
+      state.epoch,
+      source.shapesAtOrBefore(beforeSeq - 1),
+      ({ seqStart }) => source.readRowAt(seqStart),
+      limit,
+    );
   }
 
   promptRows(scope: TimelineScope): PromptTimelineRow[] {

@@ -22,7 +22,7 @@ import {
 } from "@ren/client/internal/daemon-client";
 import { createTestRenDaemon, type TestRenDaemon } from "./test-utils/ren-daemon.js";
 import { DatabaseSync } from "node:sqlite";
-import { createTestCreationService } from "./test-utils/session-stubs.js";
+import { asLiveHeartbeats, createTestCreationService } from "./test-utils/session-stubs.js";
 import { closeAfterTest, openTestReceiptDatabase } from "./test-utils/receipt-stores.js";
 import { ProjectConfigStore } from "../utils/ren-config-file.js";
 import { createStub } from "./test-utils/class-mocks.js";
@@ -109,6 +109,7 @@ function createSessionHarness(options: {
       },
     });
   const session = new Session({
+    liveHeartbeats: asLiveHeartbeats(),
     workspaceRuntimeStore: createWorkspaceRuntimeStore(),
     messageReceipts: options.messageReceipts ?? createReceipts(options.receiptDir),
     agentMessages,

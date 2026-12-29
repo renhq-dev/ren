@@ -19,6 +19,7 @@ export { buildUnifiedForkHandoff } from "./fork-handoff.js";
 export {
   applyInlineHandoffToPrompt,
   HandoffDeliveryCache,
+  pendingSegmentCommands,
   prepareCachedProviderSwitchHandoff,
   prepareProviderSwitchHandoff,
   resolveKnownCommands,

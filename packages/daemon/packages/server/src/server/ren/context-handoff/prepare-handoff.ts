@@ -20,6 +20,7 @@ import {
   type TimelineRevision,
 } from "./curate-source.js";
 import {
+  classifySlashPrompt,
   isSlashCommandPrompt,
   quoteSlashCommands,
   type TextAgentAttachment,
@@ -170,6 +171,19 @@ export class HandoffDeliveryCache {
       }
     }
   }
+}
+
+export async function pendingSegmentCommands(rows: HandoffRows, segmentStart: number) {
+  const ambiguous = new Set<string>();
+  for await (const row of rows) {
+    if (row.seqStart <= segmentStart) break;
+    if (row.item.type !== "user_message" || (row.rejected && row.providerMessageId === undefined))
+      continue;
+    const prompt = classifySlashPrompt(row.item.text);
+    if (prompt.kind === "ordinary") return null;
+    if (prompt.kind === "ambiguous") ambiguous.add(prompt.token);
+  }
+  return ambiguous;
 }
 
 export async function resolveKnownCommands(input: {

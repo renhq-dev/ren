@@ -1,3 +1,4 @@
+import { ProjectAddError } from "@ren/client/internal/daemon-client";
 import { describe, expect, it, vi } from "vitest";
 import type { RenProject, RenWorkspace } from "@ren/client";
 import { buildNewThreadCatalog } from "./locationCatalog";
@@ -136,14 +137,16 @@ describe("addLocalProject", () => {
   });
 
   it("says when the directory is missing and passes other errors through", async () => {
-    const reply = (payload: object) => {
-      const rpc = async () => ({ project: null, error: null, ...payload });
+    const reply = (reason: string | null, errorCode: ProjectAddError["errorCode"] = null) => {
+      const rpc = async () => {
+        throw new ProjectAddError({ reason, errorCode });
+      };
       return asLocalDaemon({ addProject: rpc });
     };
-    const missing = reply({ error: "ENOENT", errorCode: "directory_not_found" });
+    const missing = reply("ENOENT", "directory_not_found");
     await expect(addLocalProject(missing, "/nope")).rejects.toThrow("No directory at /nope.");
-    await expect(addLocalProject(reply({ error: "Denied" }), "/x")).rejects.toThrow("Denied");
-    await expect(addLocalProject(reply({}), "/x")).rejects.toThrow("Couldn't add the project.");
+    await expect(addLocalProject(reply("Denied"), "/x")).rejects.toThrow("Denied");
+    await expect(addLocalProject(reply(null), "/x")).rejects.toThrow("Couldn't add the project.");
   });
 });
 

@@ -468,7 +468,8 @@ export function handoffRows(
 }
 
 export function scopedHandoffRows(rows: HandoffRows, maxSeq?: number | null): HandoffRows {
-  if (!(Symbol.asyncIterator in rows)) return scopeTimelineRowsForCutoff(rows, { maxSeq });
+  if (!(Symbol.asyncIterator in rows))
+    return scopeTimelineRowsForCutoff(rows, { maxSeq: maxSeq ?? null });
   return {
     async *[Symbol.asyncIterator]() {
       for await (const row of rows) {
@@ -543,7 +544,9 @@ export async function curateHandoffSource(input: {
     length += entry.text.length + (kept.length ? 2 : 0);
     kept.push(entry);
     while (length > maxInputChars && kept.length > 1) {
-      length -= kept.shift()!.text.length + 2;
+      const dropped = kept.shift();
+      if (!dropped) break;
+      length -= dropped.text.length + 2;
       truncatedForInput = true;
     }
     if (length > maxInputChars) {

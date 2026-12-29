@@ -107,6 +107,7 @@ import {
   HandoffDeliveryCache,
   handoffRows,
   isSlashCommandPrompt,
+  pendingSegmentCommands,
   prepareCachedProviderSwitchHandoff,
   removeHandoffBundlesForAgent,
   resolveKnownCommands,
@@ -6084,26 +6085,13 @@ export class AgentManager {
     const scope: TimelineScope = { agentId: agent.id };
     const head = await this.timeline.describe(scope);
     if (!head || head.activeSegmentStartSeq <= 0) return prompt;
-    const { rows: promptRows } = await this.timeline.readPrompts(scope);
-    const segmentPrompts = promptRows.filter(
-      (row) =>
-        row.seqStart > head.activeSegmentStartSeq &&
-        (!row.rejected || row.providerMessageId !== undefined),
+    const pendingCommands = await pendingSegmentCommands(
+      this.timeline.walkBack(scope, { batchSize: HANDOFF_TAIL_LIMIT, expected: head }),
+      head.activeSegmentStartSeq,
     );
-    const hasDefiniteOrdinaryPrompt = segmentPrompts.some(
-      (row) =>
-        row.item.type === "user_message" && classifySlashPrompt(row.item.text).kind === "ordinary",
-    );
-    if (hasDefiniteOrdinaryPrompt) return prompt;
-
+    if (!pendingCommands) return prompt;
     const targetClient = this.clients.get(agent.provider);
-    const needsCommandLookup =
-      promptClass.kind === "ambiguous" ||
-      segmentPrompts.some(
-        (row) =>
-          row.item.type === "user_message" &&
-          classifySlashPrompt(row.item.text).kind === "ambiguous",
-      );
+    const needsCommandLookup = promptClass.kind === "ambiguous" || pendingCommands.size > 0;
     const knownCommands = needsCommandLookup
       ? await resolveKnownCommands({
           ...(targetClient ? { targetClient } : {}),
@@ -6112,11 +6100,9 @@ export class AgentManager {
         })
       : undefined;
     if (isSlashCommandPrompt(prompt, knownCommands)) return prompt;
-    const hasAcceptedSegmentPrompt = segmentPrompts.some(
-      (row) =>
-        row.item.type === "user_message" && !isSlashCommandPrompt(row.item.text, knownCommands),
-    );
-    if (hasAcceptedSegmentPrompt) return prompt;
+    for (const token of pendingCommands) {
+      if (!isSlashCommandPrompt(token, knownCommands)) return prompt;
+    }
 
     const stored = this.registry ? await this.registry.get(agent.id) : null;
     const preparedHandoff = await this.prepareSwitchHandoffForSegment({

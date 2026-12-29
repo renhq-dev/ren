@@ -3,17 +3,16 @@ import { v4 as uuidv4 } from "uuid";
 
 import type { StreamingTranscriptionSession } from "../speech/speech-provider.js";
 import { computePeakGain, pcm16leToFloat32 } from "../speech/audio.js";
-import { SherpaOfflineRecognizerEngine } from "../speech/providers/local/sherpa/sherpa-offline-recognizer.js";
+import type { SherpaOfflineRecognizerEngine } from "../speech/providers/local/sherpa/sherpa-offline-recognizer.js";
 
 export class DictationSession extends EventEmitter implements StreamingTranscriptionSession {
   private readonly engine: SherpaOfflineRecognizerEngine;
-  private connected = false;
 
   public readonly requiredSampleRate: number;
   private currentSegmentId: string | null = null;
   private previousSegmentId: string | null = null;
 
-  private pcm16: Buffer = Buffer.alloc(0);
+  private chunks: Buffer[] = [];
 
   constructor(params: { engine: SherpaOfflineRecognizerEngine }) {
     super();
@@ -22,65 +21,57 @@ export class DictationSession extends EventEmitter implements StreamingTranscrip
   }
 
   async connect(): Promise<void> {
-    if (this.connected) {
+    if (this.currentSegmentId) {
       return;
     }
     this.currentSegmentId = uuidv4();
-    this.connected = true;
   }
 
   appendPcm16(chunk: Buffer): void {
-    if (!this.connected || !this.currentSegmentId) {
+    if (!this.currentSegmentId) {
       this.emit("error", new Error("Parakeet realtime session not connected"));
       return;
     }
 
-    try {
-      this.pcm16 = this.pcm16.length === 0 ? chunk : Buffer.concat([this.pcm16, chunk]);
-    } catch (err) {
-      this.emit("error", err instanceof Error ? err : new Error(String(err)));
-    }
+    this.chunks.push(chunk);
   }
 
   commit(): void {
-    if (!this.connected || !this.currentSegmentId) {
+    if (!this.currentSegmentId) {
       this.emit("error", new Error("Parakeet realtime session not connected"));
       return;
     }
 
     const segmentId = this.currentSegmentId;
     const previousSegmentId = this.previousSegmentId;
-    const committedPcm16 = this.pcm16;
+    const chunks = this.chunks;
     this.previousSegmentId = segmentId;
     this.currentSegmentId = uuidv4();
-    this.pcm16 = Buffer.alloc(0);
+    this.chunks = [];
     this.emit("committed", { segmentId, previousSegmentId });
 
-    void (async () => {
-      try {
-        const finalText = await this.decodePcm16(committedPcm16);
-        this.emit("transcript", { segmentId, transcript: finalText, isFinal: true });
-      } catch (err) {
-        this.emit("error", err instanceof Error ? err : new Error(String(err)));
-      }
-    })();
+    try {
+      const transcript = this.decodePcm16(Buffer.concat(chunks));
+      this.emit("transcript", { segmentId, transcript, isFinal: true });
+    } catch (err) {
+      this.emit("error", err instanceof Error ? err : new Error(String(err)));
+    }
   }
 
   clear(): void {
-    if (!this.connected) {
+    if (!this.currentSegmentId) {
       return;
     }
-    this.pcm16 = Buffer.alloc(0);
+    this.chunks = [];
     this.currentSegmentId = uuidv4();
   }
 
   close(): void {
-    this.connected = false;
     this.currentSegmentId = null;
-    this.pcm16 = Buffer.alloc(0);
+    this.chunks = [];
   }
 
-  private async decodePcm16(pcm16: Buffer): Promise<string> {
+  private decodePcm16(pcm16: Buffer): string {
     if (pcm16.length === 0) {
       return "";
     }
@@ -93,15 +84,9 @@ export class DictationSession extends EventEmitter implements StreamingTranscrip
       this.engine.acceptWaveform(stream, this.engine.sampleRate, floatSamples);
       this.engine.recognizer.decode(stream);
       const result = this.engine.recognizer.getResult(stream);
-      return String(
-        (typeof result === "object" && result && "text" in result ? result.text : undefined) ??
-          result ??
-          "",
-      ).trim();
+      return (typeof result === "string" ? result : (result?.text ?? "")).trim();
     } finally {
-      try {
-        stream.free?.();
-      } catch {}
+      stream.free?.();
     }
   }
 }

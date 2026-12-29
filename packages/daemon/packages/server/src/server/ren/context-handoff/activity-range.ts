@@ -1,4 +1,8 @@
-import { iterateAgentTimelinePages, type DaemonClient, type FetchAgentTimelinePayload } from "@ren/client/internal/daemon-client";
+import {
+  iterateAgentTimelinePages,
+  type DaemonClient,
+  type FetchAgentTimelinePayload,
+} from "@ren/client/internal/daemon-client";
 import type { AgentTimelineItem } from "../../agent/agent-sdk-types.js";
 import type { AgentManager } from "../../agent/agent-manager.js";
 import {
@@ -172,10 +176,12 @@ export function summarizeAgentActivityRange(
   }
 
   const body = blocks.length > 0 ? blocks.join("\n") : "No activity to display.";
-  const totalProjected = options.totalRows ?? (options.hasOlderHint || options.hasNewerHint ? undefined : safeRows.length);
+  const totalProjected =
+    options.totalRows ??
+    (options.hasOlderHint || options.hasNewerHint ? undefined : safeRows.length);
   const countHeader = formatActivityCountHeader({
     shownProjected: includedRows.length,
-    totalProjected,
+    ...(totalProjected !== undefined ? { totalProjected } : {}),
     hasOlder: Boolean(options.hasOlderHint),
     limit: positiveLimit || includedRows.length,
   });
@@ -203,7 +209,10 @@ export async function fetchLocalAgentActivity(
   const forward = afterSeq !== undefined;
   const source = forward
     ? manager.walkTimelineForward(agentId, { ...walk, afterSeq })
-    : manager.walkTimelineBack(agentId, { ...walk, beforeSeq });
+    : manager.walkTimelineBack(agentId, {
+        ...walk,
+        ...(beforeSeq !== undefined ? { beforeSeq } : {}),
+      });
   const rows: ActivityRangeRow[] = [];
   let hasOlderHint = forward && afterSeq > 0;
   let hasNewerHint = beforeSeq !== undefined && beforeSeq <= head.seq;
@@ -252,12 +261,14 @@ export async function fetchRemoteAgentActivity(
   let totalRows: number | undefined;
 
   if (!includeShellOutput) {
-    const pages = iterateAgentTimelinePages((request) => client.fetchAgentTimeline(agentId, request));
+    const pages = iterateAgentTimelinePages((request) =>
+      client.fetchAgentTimeline(agentId, request),
+    );
     let scanned = 0;
     for await (const page of pages) {
       totalRows ??= page.totalCount;
       hasOlderHint = page.hasOlder;
-      for (const entry of page.entries.toReversed()) {
+      for (const entry of [...page.entries].reverse()) {
         scanned++;
         if (!isRenderableActivityItem(entry.item, false)) continue;
         entries.push(entry);
@@ -330,7 +341,13 @@ export async function fetchRemoteAgentActivity(
       timestamp,
       item,
     })),
-    { ...options, limit: targetCount, totalRows, hasOlderHint, hasNewerHint },
+    {
+      ...options,
+      limit: targetCount,
+      ...(totalRows !== undefined ? { totalRows } : {}),
+      hasOlderHint,
+      hasNewerHint,
+    },
   );
   if (scannedSeq !== undefined) {
     if (forward && summary.lastSeq === null && summary.hasNewer) summary.lastSeq = scannedSeq;

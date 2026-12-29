@@ -29,6 +29,26 @@ it("prompt pages require workspace.read in both directions and bounded cursors",
 });
 
 describe.each(TIMELINE_CONTRACT_BACKENDS)("$name prompt pages", ({ create }) => {
+  it("continues across a long gap between prompts without counting reply rows", async () => {
+    const backend = create();
+    const scope = { agentId: "sparse" };
+    await backend.create(scope, {
+      epoch: "ep",
+      entries: [
+        { item: { type: "user_message", text: "first" } },
+        ...Array.from({ length: 400 }, () => ({
+          item: { type: "notification" as const, level: "info" as const, message: "ping" },
+        })),
+        { item: { type: "user_message", text: "last" } },
+      ],
+    });
+    const first = await backend.promptPage(scope, 403, 1);
+    expect(first.nextBeforeSeq).toBe(402);
+    const second = await backend.promptPage(scope, first.nextBeforeSeq!, 1);
+    expect(second.prompts).toEqual([{ seqStart: 1, text: "first" }]);
+    expect(second.hasOlder).toBe(false);
+  });
+
   it("walks active user rows by exclusive cursor and advances across a large paste", async () => {
     const backend = create();
     const scope = { agentId: "agent" };

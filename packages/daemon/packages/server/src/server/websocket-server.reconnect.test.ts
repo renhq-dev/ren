@@ -6,13 +6,14 @@ import type pino from "pino";
 import type { AgentManager } from "./agent/agent-manager.js";
 import type { AgentStorage } from "./agent/agent-storage.js";
 import type { DaemonConfigStore } from "./daemon-config-store.js";
-import type { ScheduleService } from "./schedule/service.js";
 import type { CheckoutDiffManager } from "./checkout-diff-manager.js";
 import type { WorkspaceAutoName } from "./workspace-auto-name.js";
 import { asInternals, createStub } from "./test-utils/class-mocks.js";
 import {
   createProviderSnapshotManagerStub,
-  createTestProjectConfigResources,
+  createTestServerResources,
+  asScheduleService,
+  createTestServerAuth,
 } from "./test-utils/session-stubs.js";
 import {
   asUint8Array,
@@ -263,6 +264,7 @@ function createServer(options?: {
     onChange: vi.fn(() => () => {}),
   };
   const logger = options?.logger ?? createLogger();
+  const resources = createTestServerResources();
   return new VoiceAssistantWebSocketServer(
     createStub<HTTPServer>({}),
     createStub<pino.Logger>(logger),
@@ -288,11 +290,11 @@ function createServer(options?: {
     {
       allowedOrigins: new Set(),
       startPaused: options?.startPaused,
-      ...createTestProjectConfigResources(),
+      ...resources,
     },
     createWorkspaceAutoNameStub(),
     createWorkspaceRuntimeStore(),
-    options?.auth,
+    createTestServerAuth({ ...options?.auth, database: resources.database }),
     speechReadiness
       ? {
           resolveDictationStt: () => null,
@@ -309,7 +311,7 @@ function createServer(options?: {
     undefined,
     undefined,
     undefined,
-    createStub<ScheduleService>({}),
+    asScheduleService(),
     createStub<CheckoutDiffManager>({
       getMetrics: vi.fn(() => ({
         checkoutDiffTargetCount: 0,

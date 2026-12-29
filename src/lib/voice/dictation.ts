@@ -155,7 +155,9 @@ function daemonDictationEngine(client: DictationClient): DictationEngine {
       chunkSamples: CHUNK_SAMPLES,
       open: () => client.startDictationStream(id, DICTATION_FORMAT),
       send: (pcm) => {
-        client.sendDictationStreamChunk(id, seq, encodePcm16Base64(pcm), DICTATION_FORMAT);
+        client
+          .sendDictationStreamChunk(id, seq, encodePcm16Base64(pcm), DICTATION_FORMAT)
+          .catch(events.onError);
         seq += 1;
       },
       finish: async () => (await client.finishDictationStream(id, seq - 1)).text,

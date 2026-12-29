@@ -373,7 +373,7 @@ describe("createDictation", () => {
     const onError = vi.fn();
     const client = {
       startDictationStream: vi.fn((_id?: string, _fmt?: unknown) => accepted.promise),
-      sendDictationStreamChunk: vi.fn(),
+      sendDictationStreamChunk: vi.fn(async (_id: string, _seq: number) => {}),
       finishDictationStream: vi.fn(() => final.promise),
       cancelDictationStream: vi.fn(() => {
         if (offline) throw new Error("Not connected");
@@ -426,6 +426,17 @@ describe("createDictation", () => {
       sentSeqs,
     };
   }
+
+  it("cancels the active session when sending an audio chunk fails", async () => {
+    const t = setup();
+    await t.record();
+    t.client.sendDictationStreamChunk.mockRejectedValueOnce(new Error("Send failed"));
+    t.speak(0.5);
+    await flush();
+    expect(t.onError).toHaveBeenCalledExactlyOnceWith("Send failed");
+    expect(t.client.cancelDictationStream).toHaveBeenCalledWith(t.streamId());
+    expect(t.dictation.phase()).toBe("idle");
+  });
 
   it("discards pending and active sessions on hide and disposal, then removes the guard", async () => {
     const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });

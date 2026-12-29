@@ -1,5 +1,5 @@
 import type { RenProject } from "@ren/client";
-import type { DaemonClient } from "@ren/client/internal/daemon-client";
+import { type DaemonClient, ProjectAddError } from "@ren/client/internal/daemon-client";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
@@ -40,36 +40,26 @@ function projectLocation(project: RenProject): OnboardedLocation {
   return { project, location };
 }
 
-function rejection(
-  payload: { error: string | null; errorCode?: string | null | undefined },
-  path: string,
-  fallback: string,
-  translator: Translator,
-): Error {
-  if (payload.errorCode === "directory_not_found") {
-    return new Error(
-      translator.t("locations.onboarding.error.noDirectoryAt", { path: shortDisplayPath(path) }),
-    );
-  }
-  return new Error(payload.error || fallback);
-}
-
 export async function addLocalProject(
   daemon: Pick<DaemonClient, "addProject">,
   rawPath: string,
   translator: Translator = i18n(),
 ): Promise<OnboardedLocation> {
   const path = parseDirectoryPath(rawPath, undefined, translator);
-  const res = await daemon.addProject(path);
-  if (res.error || !res.project) {
-    throw rejection(
-      res,
-      path,
-      translator.t("locations.onboarding.error.addProjectFailed"),
-      translator,
-    );
+  try {
+    return projectLocation((await daemon.addProject(path)).project);
+  } catch (error) {
+    if (!(error instanceof ProjectAddError)) throw error;
+    if (error.errorCode === "directory_not_found") {
+      throw new Error(
+        translator.t("locations.onboarding.error.noDirectoryAt", { path: shortDisplayPath(path) }),
+        { cause: error },
+      );
+    }
+    throw new Error(error.reason || translator.t("locations.onboarding.error.addProjectFailed"), {
+      cause: error,
+    });
   }
-  return projectLocation(res.project);
 }
 
 export async function cloneGithubRepo(

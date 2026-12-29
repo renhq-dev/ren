@@ -64,7 +64,7 @@ function setup({ host = true } = {}) {
   const daemon = {
     startDictationStream: vi.fn(async () => {}),
     sendDictationStreamChunk: vi.fn(
-      (_id: string, _seq: number, d: string) => void hostBytes.push(atob(d).length),
+      async (_id: string, _seq: number, d: string) => void hostBytes.push(atob(d).length),
     ),
     finishDictationStream: vi.fn(async () => ({ text: "Transcribed on the host." })),
     cancelDictationStream: vi.fn(),
