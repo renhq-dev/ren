@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 describe("DialogHeader title stack", () => {
-  it("updates the overflow tooltip for mixed subtitle text independently of its account tag", () => {
+  it("updates mixed subtitle tooltips without replacing the account tag or losing focus", () => {
     const [activity, setActivity] = createSignal("Working");
     dispose = render(
       () => (
@@ -22,6 +22,7 @@ describe("DialogHeader title stack", () => {
           subtitle={
             <>
               {activity()} <AccountTag label="Work" />
+              <button type="button">Copy path</button>
             </>
           }
           closeLabel="Close"
@@ -31,13 +32,23 @@ describe("DialogHeader title stack", () => {
       document.body,
     );
     const tag = document.querySelector("[data-account-tag]")!;
-    expect(tag.previousElementSibling?.getAttribute("data-tooltip")).toBe("Working");
+    const text = tag.previousElementSibling!;
+    const copy = tag.nextElementSibling as HTMLButtonElement;
+    copy.focus();
+    expect(text.getAttribute("data-tooltip")).toBe("Working");
     const next = "Reading the project instructions";
     setActivity(next);
     expect(tag.isConnected).toBe(true);
-    expect(tag.previousElementSibling?.textContent).toBe(next);
-    expect(tag.previousElementSibling?.getAttribute("data-tooltip")).toBe(next);
+    expect(tag.previousElementSibling).toBe(text);
+    expect(text.textContent).toBe(next);
+    expect(text.getAttribute("data-tooltip")).toBe(next);
+    expect(text.getAttribute("data-tooltip-overflow")).toBe("true");
     expect(tag.getAttribute("data-tooltip")).toBe("Work");
+    expect(document.activeElement).toBe(copy);
+
+    setActivity(" ");
+    expect(tag.previousElementSibling).toBeNull();
+    expect(document.activeElement).toBe(copy);
   });
 
   it("shows meta and a rich subtitle together, builds each slot once, and drops them with their content", () => {
