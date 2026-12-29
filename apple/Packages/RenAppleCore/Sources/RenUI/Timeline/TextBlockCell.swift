@@ -112,6 +112,9 @@ extension TextBlockCell: UIViewRepresentable {
         let view = UITextView(usingTextLayoutManager: false)
         view.isEditable = false
         view.isScrollEnabled = false
+        view.contentInsetAdjustmentBehavior = .never
+        view.automaticallyAdjustsScrollIndicatorInsets = false
+        view.insetsLayoutMarginsFromSafeArea = false
         view.backgroundColor = .clear
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0

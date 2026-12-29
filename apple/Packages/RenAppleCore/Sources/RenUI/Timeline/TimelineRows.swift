@@ -237,7 +237,7 @@ final class TimelineRows {
         canLoadOlder = state.timeline.hasOlder && !state.loadingOlder
         following = state.isFollowingBottom
         var changes = Changes()
-        changes.jump = jumpSignal != state.jumpToBottomSignal
+        changes.jump = revision != nil && state.isFollowingBottom && jumpSignal != state.jumpToBottomSignal
         let resized = width != nextWidth
         guard resized || revision != state.revision || changes.jump || match != state.currentMatch else { return nil }
         let oldMatch = match

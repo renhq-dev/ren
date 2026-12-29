@@ -203,3 +203,72 @@ private func stream(_ seq: Int, _ item: String) throws -> AgentStream {
     TextInteraction { destination = $0 }.open(local)
     #expect(destination == HostKey(hostId: nil, rawId: "agent"))
 }
+
+#if os(macOS)
+@Test @MainActor func jumpToLatestWorksDuringLiveScroll() throws {
+    let app = try RenAppCoordinator(config: .init(serverURL: "ws://localhost"), appVersion: "1")
+    let id = AgentId("a")
+    let page = """
+    {"agentId":"a","epoch":"e","direction":"tail","gap":false,"reset":false,"staleCursor":false,
+     "hasNewer":false,"hasOlder":false,"window":{"minSeq":1,"maxSeq":0,"nextSeq":1},"entries":[]}
+    """
+    app.timeline.apply(try JSONDecoder().decode(TimelinePage.self, from: Data(page.utf8)))
+    for seq in 1...40 {
+        let text = "Paragraph \(seq) " + String(repeating: "scroll ", count: 16) + "\\n\\n"
+        app.timeline.apply(try stream(seq, #"{"type":"assistant_message","text":"\#(text)"}"#))
+    }
+    let actions = TimelineActions(serverURL: "", thread: { _ in }, toggle: { _ in }, visual: { _ in },
+                                  draft: { _ in }, follow: { app.timeline.followBottom($0, for: id) }, older: {})
+    let size = CGSize(width: 420, height: 320)
+    func makeInput() -> NativeTimeline {
+        NativeTimeline(state: app.timeline.state(for: id), actions: actions, size: size,
+                       top: 40, bottom: 60, theme: .slate, reduced: true)
+    }
+    let coordinator = NativeTimeline.Coordinator(actions: actions)
+    let scroll = NSScrollView(frame: CGRect(origin: .zero, size: size))
+    let table = coordinator.table
+    let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Timeline"))
+    column.width = size.width
+    table.addTableColumn(column)
+    table.usesAutomaticRowHeights = false
+    table.dataSource = coordinator
+    table.delegate = coordinator
+    scroll.automaticallyAdjustsContentInsets = false
+    scroll.documentView = table
+    coordinator.attach(scroll)
+    coordinator.apply(makeInput(), scroll)
+    let bottomY = SpringChase.bottomOffset(contentHeight: table.bounds.height, viewport: scroll.contentView.bounds.height,
+                                           top: 40, bottom: 60)
+    #expect(bottomY > 200)
+    NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+    scroll.contentView.scroll(to: CGPoint(x: 0, y: 0))
+    scroll.reflectScrolledClipView(scroll.contentView)
+    NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
+    #expect(!app.timeline.state(for: id).isFollowingBottom)
+    app.timeline.jumpToBottom(for: id)
+    coordinator.apply(makeInput(), scroll)
+    #expect(app.timeline.state(for: id).isFollowingBottom)
+    #expect(abs(scroll.contentView.bounds.minY - bottomY) < 1)
+    scroll.contentView.scroll(to: CGPoint(x: 0, y: 0))
+    scroll.reflectScrolledClipView(scroll.contentView)
+    NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
+    #expect(!app.timeline.state(for: id).isFollowingBottom)
+    NotificationCenter.default.removeObserver(coordinator)
+    let recreated = NativeTimeline.Coordinator(actions: actions)
+    let reopened = NSScrollView(frame: CGRect(origin: .zero, size: size))
+    let reopenedTable = recreated.table
+    let reopenedColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Timeline"))
+    reopenedColumn.width = size.width
+    reopenedTable.addTableColumn(reopenedColumn)
+    reopenedTable.usesAutomaticRowHeights = false
+    reopenedTable.dataSource = recreated
+    reopenedTable.delegate = recreated
+    reopened.automaticallyAdjustsContentInsets = false
+    reopened.documentView = reopenedTable
+    recreated.attach(reopened)
+    recreated.apply(makeInput(), reopened)
+    #expect(!app.timeline.state(for: id).isFollowingBottom)
+    #expect(reopened.contentView.bounds.minY < bottomY)
+    NotificationCenter.default.removeObserver(recreated)
+}
+#endif

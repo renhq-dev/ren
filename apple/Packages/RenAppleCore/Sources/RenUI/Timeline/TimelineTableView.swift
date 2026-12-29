@@ -136,7 +136,7 @@ extension NativeTimeline: NSViewRepresentable {
         }
 
         @objc private func sync() {
-            guard let scroll else { return }
+            guard !updating, let scroll else { return }
             let y = scroll.contentView.bounds.minY
             rows.scrolled(toBottom: bottom(scroll) - y < 24, nearTop: y + scroll.contentInsets.top < 80)
         }
@@ -183,8 +183,11 @@ extension NativeTimeline: NSViewRepresentable {
                 let center = table.rect(ofRow: index).midY - (scroll.contentView.bounds.height + input.top - input.bottom) / 2
                 move(scroll, to: min(bottom(scroll), max(-input.top, center)))
                 Task { @MainActor [weak self] in self?.rows.scrolled(toBottom: false, nearTop: false) }
+            } else if changes.jump, rows.following {
+                chase.cancel()
+                move(scroll, to: bottom(scroll))
             } else {
-                follow(scroll, immediate: changes.reset || changes.jump || resized)
+                follow(scroll, immediate: changes.reset || resized)
             }
         }
 

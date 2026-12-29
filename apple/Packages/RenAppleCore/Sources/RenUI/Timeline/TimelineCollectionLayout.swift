@@ -85,7 +85,21 @@ final class TimelineCollectionLayout: UICollectionViewLayout {
     }
 }
 
+private final class TimelineCollectionView: UICollectionView {
+    override var safeAreaInsets: UIEdgeInsets { .zero }
+}
+
 private final class TimelineCollectionCell: UICollectionViewCell {
+    override var safeAreaInsets: UIEdgeInsets { .zero }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        insetsLayoutMarginsFromSafeArea = false
+        contentView.insetsLayoutMarginsFromSafeArea = false
+    }
+
+    required init?(coder: NSCoder) { nil }
+
     override func preferredLayoutAttributesFitting(_ attributes: UICollectionViewLayoutAttributes) -> UICollectionViewLayoutAttributes {
         attributes
     }
@@ -96,7 +110,9 @@ private final class TimelineCollectionCell: UICollectionViewCell {
     }
 
     func display(_ cell: TimelineCell) {
-        contentConfiguration = UIHostingConfiguration { cell.ignoresSafeArea() }.margins(.all, 0).minSize(width: 0, height: 0)
+        contentConfiguration = UIHostingConfiguration {
+            cell.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).ignoresSafeArea()
+        }.margins(.all, 0).minSize(width: 0, height: 0)
     }
 }
 
@@ -105,10 +121,12 @@ extension NativeTimeline: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UICollectionView {
         let coordinator = context.coordinator
-        let view = UICollectionView(frame: CGRect(origin: .zero, size: size), collectionViewLayout: coordinator.layout)
+        let view = TimelineCollectionView(frame: CGRect(origin: .zero, size: size), collectionViewLayout: coordinator.layout)
         view.backgroundColor = .clear
         view.contentInsetAdjustmentBehavior = .never
         view.automaticallyAdjustsScrollIndicatorInsets = false
+        view.insetsLayoutMarginsFromSafeArea = false
+        view.keyboardDismissMode = .onDrag
         if #available(iOS 26, *) { view.topEdgeEffect.isHidden = true }
         view.alwaysBounceVertical = true
         view.dataSource = coordinator
@@ -133,6 +151,7 @@ extension NativeTimeline: UIViewRepresentable {
         let rows: TimelineRows
         let chase = BottomChase()
         weak var view: UICollectionView?
+        private var programmaticScroll = false
         private var reduced = false
         private var size = CGSize.zero
 
@@ -181,12 +200,18 @@ extension NativeTimeline: UIViewRepresentable {
                     applyChanges(changes, view)
                 }
             }
-            if let index = changes.target, !interacting(view) {
+            if let index = changes.target {
                 chase.cancel()
+                programmaticScroll = true
+                view.setContentOffset(view.contentOffset, animated: false)
                 view.scrollToItem(at: IndexPath(item: index, section: 0), at: .centeredVertically, animated: false)
+                programmaticScroll = false
                 Task { @MainActor [weak self] in self?.rows.scrolled(toBottom: false, nearTop: false) }
+            } else if changes.jump, rows.following {
+                chase.cancel()
+                move(view, to: bottom(view))
             } else {
-                follow(view, immediate: changes.reset || resized || changes.jump)
+                follow(view, immediate: changes.reset || resized)
             }
         }
 
@@ -232,17 +257,23 @@ extension NativeTimeline: UIViewRepresentable {
                                      top: view.adjustedContentInset.top, bottom: view.adjustedContentInset.bottom)
         }
 
+        private func move(_ view: UICollectionView, to y: CGFloat) {
+            programmaticScroll = true
+            defer { programmaticScroll = false }
+            view.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+        }
+
         private func follow(_ view: UICollectionView, immediate: Bool = false) {
             guard rows.following, !interacting(view) else { chase.cancel(); return }
             if immediate || reduced {
                 chase.cancel()
-                view.setContentOffset(CGPoint(x: 0, y: bottom(view)), animated: false)
+                move(view, to: bottom(view))
             } else if abs(bottom(view) - view.contentOffset.y) > 0.1 {
                 chase.start(in: view) { [weak self, weak view] spring, dt in
                     guard let self, let view, self.rows.following, !self.interacting(view) else { return false }
                     let target = self.bottom(view)
                     let next = spring.advance(from: view.contentOffset.y, to: target, seconds: dt)
-                    view.setContentOffset(CGPoint(x: 0, y: next), animated: false)
+                    self.move(view, to: next)
                     return next != target
                 }
             }
@@ -269,6 +300,7 @@ extension NativeTimeline: UIViewRepresentable {
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { sync(scrollView) }
 
         private func sync(_ view: UIScrollView) {
+            guard !programmaticScroll else { return }
             rows.scrolled(toBottom: bottom(view) - view.contentOffset.y < 24, nearTop: view.contentOffset.y + view.adjustedContentInset.top < 80)
         }
     }
