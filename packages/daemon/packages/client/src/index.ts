@@ -17,6 +17,19 @@ export type {
   RenWorkspaceArchivedListResult,
   RenWorkspaceRecoveryState,
 } from "./workspace-recovery/index.js";
+import {
+  importAgentSession,
+  listRecentProviderSessions,
+  type RenAgentImportOptions,
+  type RenRecentProviderSessionsOptions,
+  type RenRecentProviderSessionsResult,
+} from "./agent-import/index.js";
+export type {
+  RenAgentImportOptions,
+  RenRecentProviderSession,
+  RenRecentProviderSessionsOptions,
+  RenRecentProviderSessionsResult,
+} from "./agent-import/index.js";
 import { parseProviderModel } from "./provider-model/index.js";
 import { createScheduleActions, type RenScheduleActions } from "./schedules/index.js";
 export type {
@@ -858,6 +871,12 @@ export interface RenAgentActions {
   list(options?: RenAgentListOptions): Promise<RenAgentListResult>;
   ref(agent: string | RenAgent): RenAgentHandle;
   create(options: RenAgentCreateOptions): Promise<RenAgentHandle>;
+  /** Lists provider sessions that no agent holds and `import` can bring in. */
+  listRecentProviderSessions(
+    options?: RenRecentProviderSessionsOptions,
+  ): Promise<RenRecentProviderSessionsResult>;
+  /** Imports a provider session as an agent. */
+  import(options: RenAgentImportOptions): Promise<RenAgentHandle>;
   /**
    * Local event subscription over the low-level driver's agent_update stream.
    * The returned function only removes this SDK listener.
@@ -1298,6 +1317,8 @@ export function createRenApi(
       list: listAgents,
       ref: (agent) => createAgentHandle(agent),
       create: (options) => createAgent(options),
+      listRecentProviderSessions: (options) => listRecentProviderSessions(daemonClient, options),
+      import: async (options) => createAgentHandle(await importAgentSession(daemonClient, options)),
       subscribe: listenAgents,
     },
     authentication: {

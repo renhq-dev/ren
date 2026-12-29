@@ -67,6 +67,19 @@ describe("SessionAuthorization", () => {
     expect(manage.allowsOutbound(outboundMessage("authentication.attempt.update"))).toBe(true);
   });
 
+  test("whoever may resume or import an agent receives the reply", () => {
+    const resumed = {
+      type: "status",
+      payload: { status: "agent_resumed", requestId: "test" },
+    } as SessionOutboundMessage;
+    const writer = new SessionAuthorization(["workspace.write"]);
+
+    expect(writer.allowsInbound(inboundMessage("resume_agent_request"))).toBe(true);
+    expect(writer.allowsInbound(inboundMessage("import_agent_request"))).toBe(true);
+    expect(writer.allowsOutbound(resumed)).toBe(true);
+    expect(new SessionAuthorization(["workspace.read"]).allowsOutbound(resumed)).toBe(false);
+  });
+
   test("correlated authorization errors can always be emitted", () => {
     const authorization = new SessionAuthorization([]);
 
