@@ -210,7 +210,8 @@ final class TimelineRows {
         self.actions = actions
     }
 
-    func scrolled(toBottom: Bool, nearTop: Bool) {
+    @discardableResult
+    func scrolled(toBottom: Bool, nearTop: Bool) -> Bool {
         if following != toBottom {
             following = toBottom
             actions.follow(toBottom)
@@ -218,7 +219,9 @@ final class TimelineRows {
         if nearTop && canLoadOlder {
             canLoadOlder = false
             actions.older()
+            return true
         }
+        return false
     }
 
     func cell(_ index: Int) -> TimelineCell {

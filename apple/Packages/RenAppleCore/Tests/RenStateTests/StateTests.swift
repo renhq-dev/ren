@@ -284,3 +284,121 @@ private func stream(_ seq: Int, anchor: Int = 1, type: String = "assistant_messa
     terminal.attach(sub)
     #expect(terminal.subscription == nil && terminal.bytesReceived == 0)
 }
+
+@MainActor
+@Test func loadOlderBatchesVisibleMessagesAtomically() async throws {
+    let store = try fixture().timeline
+    func makePage(direction: String, seqs: ClosedRange<Int>, type: String, hasOlder: Bool) throws -> TimelinePage {
+        let entries = seqs.map { seq in
+            """
+            {"seqStart":\(seq),"seqEnd":\(seq),"provider":"p","timestamp":"t",
+             "item":{"type":"\(type)","text":"m\(seq)"}}
+            """
+        }.joined(separator: ",")
+        return try decode("""
+            {"agentId":"a","epoch":"e","direction":"\(direction)","gap":false,"reset":false,"staleCursor":false,
+            "hasNewer":false,"hasOlder":\(hasOlder ? "true" : "false"),
+            "startCursor":{"epoch":"e","seq":\(seqs.lowerBound)},
+            "endCursor":{"epoch":"e","seq":\(seqs.upperBound)},
+            "window":{"minSeq":1,"maxSeq":200,"nextSeq":201},
+            "entries":[\(entries)]}
+            """)
+    }
+    store.apply(try makePage(direction: "tail", seqs: 191...200, type: "assistant_message", hasOlder: true))
+    let beforeRev = store.state(for: a).revision
+    var cursors: [Int] = []
+    let queued = [
+        try makePage(direction: "before", seqs: 171...190, type: "tool_call", hasOlder: true),
+        try makePage(direction: "before", seqs: 161...170, type: "assistant_message", hasOlder: true),
+        try makePage(direction: "before", seqs: 146...160, type: "assistant_message", hasOlder: true),
+        try makePage(direction: "before", seqs: 130...145, type: "assistant_message", hasOlder: false),
+    ]
+    var index = 0
+    try await store.loadOlder(for: a) { cursor in
+        cursors.append(cursor.seq)
+        defer { index += 1 }
+        return queued[index]
+    }
+    #expect(cursors == [191, 171, 161])
+    #expect(store.state(for: a).revision == beforeRev + 1)
+    #expect(store.state(for: a).timeline.startCursor?.seq == 146)
+    #expect(store.state(for: a).timeline.hasOlder)
+}
+
+@MainActor
+@Test func loadOlderResetMidBatchDiscardsSupersededEpochAndPreservesCompletedStream() async throws {
+    let app = try fixture()
+    let store = app.timeline
+    let tail: TimelinePage = try decode("""
+        {"agentId":"a","epoch":"e1","direction":"tail","gap":false,"reset":false,"staleCursor":false,
+        "hasNewer":false,"hasOlder":true,"startCursor":{"epoch":"e1","seq":50},"endCursor":{"epoch":"e1","seq":50},
+        "window":{"minSeq":1,"maxSeq":50,"nextSeq":51},
+        "entries":[{"seqStart":50,"seqEnd":50,"provider":"p","timestamp":"t",
+        "item":{"type":"assistant_message","text":"tail"}}]}
+        """)
+    store.apply(tail)
+    let firstOld: TimelinePage = try decode("""
+        {"agentId":"a","epoch":"e1","direction":"before","gap":false,"reset":false,"staleCursor":false,
+        "hasNewer":false,"hasOlder":true,"startCursor":{"epoch":"e1","seq":40},"endCursor":{"epoch":"e1","seq":49},
+        "window":{"minSeq":1,"maxSeq":50,"nextSeq":51},
+        "entries":[{"seqStart":40,"seqEnd":40,"provider":"p","timestamp":"t",
+        "item":{"type":"tool_call","text":"tool"}}]}
+        """)
+    let resetTail: TimelinePage = try decode("""
+        {"agentId":"a","epoch":"e2","direction":"tail","gap":false,"reset":true,"staleCursor":true,
+        "hasNewer":false,"hasOlder":false,"startCursor":{"epoch":"e2","seq":1},"endCursor":{"epoch":"e2","seq":1},
+        "window":{"minSeq":1,"maxSeq":1,"nextSeq":2},
+        "entries":[{"seqStart":1,"seqEnd":1,"provider":"p","timestamp":"t",
+        "item":{"type":"assistant_message","text":"fresh"}}]}
+        """)
+    var step = 0
+    try await store.loadOlder(for: a) { _ in
+        defer { step += 1 }
+        if step == 0 {
+            let delta: AgentStream = try decode("""
+                {"agentId":"a","epoch":"e1","timestamp":"t","seqStart":51,"seq":51,
+                "event":{"type":"timeline","provider":"p","item":{"type":"assistant_message","text":"live"}}}
+                """)
+            let done: AgentStream = try decode("""
+                {"agentId":"a","epoch":"e1","timestamp":"t",
+                "event":{"type":"turn_completed","provider":"p"}}
+                """)
+            store.apply(delta)
+            store.apply(done)
+            #expect(store.state(for: a).streamingEntryId == nil)
+            return firstOld
+        }
+        return resetTail
+    }
+    #expect(store.state(for: a).timeline.epoch == "e2")
+    #expect(store.state(for: a).timeline.entries.map(\.item.text) == ["fresh"])
+    #expect(store.state(for: a).streamingEntryId == nil)
+}
+
+@MainActor
+@Test func reopenedCachedThreadCountsMergedVisibleMessages() throws {
+    let store = try fixture().timeline
+    let cachedEntries = (40...55).map { seq in
+        """
+        {"seqStart":\(seq),"seqEnd":\(seq),"provider":"p","timestamp":"t",
+         "item":{"type":"assistant_message","text":"m\(seq)"}}
+        """
+    }.joined(separator: ",")
+    let cached: TimelinePage = try decode("""
+        {"agentId":"a","epoch":"e","direction":"tail","gap":false,"reset":false,"staleCursor":false,
+        "hasNewer":false,"hasOlder":true,"startCursor":{"epoch":"e","seq":40},"endCursor":{"epoch":"e","seq":55},
+        "window":{"minSeq":1,"maxSeq":55,"nextSeq":56},"entries":[\(cachedEntries)]}
+        """)
+    store.apply(cached)
+    let smallTail: TimelinePage = try decode("""
+        {"agentId":"a","epoch":"e","direction":"tail","gap":false,"reset":false,"staleCursor":false,
+        "hasNewer":false,"hasOlder":true,"startCursor":{"epoch":"e","seq":54},"endCursor":{"epoch":"e","seq":56},
+        "window":{"minSeq":1,"maxSeq":56,"nextSeq":57},
+        "entries":[{"seqStart":54,"seqEnd":54,"provider":"p","timestamp":"t","item":{"type":"tool_call","text":"t"}},
+        {"seqStart":55,"seqEnd":55,"provider":"p","timestamp":"t","item":{"type":"assistant_message","text":"m55"}},
+        {"seqStart":56,"seqEnd":56,"provider":"p","timestamp":"t","item":{"type":"assistant_message","text":"m56"}}]}
+        """)
+    store.apply(smallTail)
+    #expect(store.visibleMessageCount(for: a) >= TimelineStore.initialTargetMessages)
+    #expect(store.state(for: a).timeline.startCursor?.seq == 40)
+}

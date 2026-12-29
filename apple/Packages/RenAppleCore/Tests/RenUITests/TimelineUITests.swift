@@ -271,4 +271,83 @@ private func stream(_ seq: Int, _ item: String) throws -> AgentStream {
     #expect(reopened.contentView.bounds.minY < bottomY)
     NotificationCenter.default.removeObserver(recreated)
 }
+
+@Test @MainActor func paginationLoadsAtMostOncePerScrollGesture() throws {
+    let app = try RenAppCoordinator(config: .init(serverURL: "ws://localhost"), appVersion: "1")
+    let id = AgentId("a")
+    let entries = (1...24).map { seq in
+        let text = "Paragraph \(seq) " + String(repeating: "history ", count: 16)
+        return """
+        {"seqStart":\(seq + 100),"seqEnd":\(seq + 100),"provider":"p","timestamp":"t",
+         "item":{"type":"assistant_message","text":"\(text)"}}
+        """
+    }.joined(separator: ",")
+    let page = """
+    {"agentId":"a","epoch":"e","direction":"tail","gap":false,"reset":false,"staleCursor":false,
+     "hasNewer":false,"hasOlder":true,"startCursor":{"epoch":"e","seq":101},"endCursor":{"epoch":"e","seq":124},
+     "window":{"minSeq":1,"maxSeq":124,"nextSeq":125},"entries":[\(entries)]}
+    """
+    app.timeline.apply(try JSONDecoder().decode(TimelinePage.self, from: Data(page.utf8)))
+    var loads = 0
+    let actions = TimelineActions(serverURL: "", thread: { _ in }, toggle: { _ in }, visual: { _ in },
+                                  draft: { _ in }, follow: { app.timeline.followBottom($0, for: id) },
+                                  older: { loads += 1 })
+    let size = CGSize(width: 420, height: 320)
+    func makeInput() -> NativeTimeline {
+        NativeTimeline(state: app.timeline.state(for: id), actions: actions, size: size,
+                       top: 40, bottom: 60, theme: .slate, reduced: true)
+    }
+    let coordinator = NativeTimeline.Coordinator(actions: actions)
+    let scroll = NSScrollView(frame: CGRect(origin: .zero, size: size))
+    let table = coordinator.table
+    let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Timeline"))
+    column.width = size.width
+    table.addTableColumn(column)
+    table.usesAutomaticRowHeights = false
+    table.dataSource = coordinator
+    table.delegate = coordinator
+    scroll.automaticallyAdjustsContentInsets = false
+    scroll.documentView = table
+    coordinator.attach(scroll)
+    coordinator.apply(makeInput(), scroll)
+    NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+    for y in [CGFloat(200), 100, 20, 0, -20, -40] {
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: y))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
+    }
+    #expect(loads == 1)
+    let prependedEntries = (77...100).map { seq in
+        let text = "Older \(seq) " + String(repeating: "history ", count: 16)
+        return """
+        {"seqStart":\(seq),"seqEnd":\(seq),"provider":"p","timestamp":"t",
+         "item":{"type":"assistant_message","text":"\(text)"}}
+        """
+    }.joined(separator: ",")
+    let olderPage = """
+    {"agentId":"a","epoch":"e","direction":"before","gap":false,"reset":false,"staleCursor":false,
+     "hasNewer":false,"hasOlder":true,"startCursor":{"epoch":"e","seq":77},"endCursor":{"epoch":"e","seq":100},
+     "window":{"minSeq":1,"maxSeq":124,"nextSeq":125},"entries":[\(prependedEntries)]}
+    """
+    app.timeline.apply(try JSONDecoder().decode(TimelinePage.self, from: Data(olderPage.utf8)))
+    coordinator.apply(makeInput(), scroll)
+    #expect(scroll.contentView.bounds.minY + 40 > 200)
+    for y in [scroll.contentView.bounds.minY - 50, CGFloat(250), 100, 10, -20] {
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: y))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
+    }
+    #expect(loads == 1)
+    NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+    NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+    scroll.contentView.scroll(to: CGPoint(x: 0, y: 10))
+    scroll.reflectScrolledClipView(scroll.contentView)
+    NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
+    #expect(loads == 1)
+    scroll.contentView.scroll(to: CGPoint(x: 0, y: -10))
+    scroll.reflectScrolledClipView(scroll.contentView)
+    NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
+    #expect(loads == 2)
+    NotificationCenter.default.removeObserver(coordinator)
+}
 #endif

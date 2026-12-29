@@ -8,6 +8,7 @@ private final class Socket: DaemonSocket {
     private let inbound = AsyncStream<Message>.makeStream()
     private let writes = Mutex<[String]>([])
     private let rejection: String?
+    private let features: String?
     private let pingResponses: Mutex<[Bool]>
     private let defaultReplyToPing: Bool
     private let deferHandshake: Bool
@@ -16,15 +17,19 @@ private final class Socket: DaemonSocket {
     let pings = AsyncStream<Void>.makeStream()
     let handshakes = AsyncStream<Void>.makeStream()
 
-    init(rejection: String? = nil, replyToPing: Bool = true, pingResponses: [Bool] = [], deferHandshake: Bool = false) {
+    init(rejection: String? = nil, features: String? = nil, replyToPing: Bool = true, pingResponses: [Bool] = [], deferHandshake: Bool = false) {
         self.rejection = rejection
+        self.features = features
         self.defaultReplyToPing = replyToPing
         self.pingResponses = Mutex(pingResponses)
         self.deferHandshake = deferHandshake
     }
     var sent: [String] { writes.withLock { $0 } }
     func close() { inbound.continuation.finish() }
-    func completeHandshake() { emit("status", #"{"status":"server_info","serverId":"host"}"#) }
+    func completeHandshake() {
+        let extra = features.map { ",\"features\":\($0)" } ?? ""
+        emit("status", #"{"status":"server_info","serverId":"host"\#(extra)}"#)
+    }
 
     func send(_ message: Message) async throws {
         guard case .string(let text) = message else {
@@ -72,6 +77,12 @@ private final class Socket: DaemonSocket {
         case "plugin.rpc.subscribe.request":
             emit("plugin.rpc.subscribe.response", #"{"requestId":"\#(request)","subscriptionId":"predictions"}"#)
             emit("plugin.rpc.event", #"{"subscriptionId":"predictions","event":{"type":"update","changes":{"a":null}}}"#)
+        case "fetch_agent_timeline_request":
+            emit("fetch_agent_timeline_response", """
+                {"requestId":"\(request)","agentId":"a","epoch":"e","direction":"tail","reset":false,
+                "staleCursor":false,"gap":false,"hasOlder":false,"hasNewer":false,
+                "window":{"minSeq":1,"maxSeq":0,"nextSeq":1},"entries":[]}
+                """)
         default:
             if !request.isEmpty {
                 emit("rpc_error", #"{"requestId":"\#(request)","error":"unexpected"}"#)
@@ -353,4 +364,19 @@ private final class Socket: DaemonSocket {
     var releases = socket.releases.stream.makeAsyncIterator()
     #expect(await releases.next() == SubscriptionId("late"))
     await client.disconnect()
+}
+
+@Test func wholeTurnsTimelineFlagRespectsServerFeatures() async throws {
+    for supported in [false, true] {
+        let socket = Socket(features: supported ? #"{"wholeTurnTimeline":true}"# : "{}")
+        let client = try DaemonClient(appVersion: "1", readOnly: true) { socket }
+        try await client.connect()
+        _ = try await client.fetchAgentTimeline(AgentId("a"), limit: 150, wholeTurns: true)
+        let text = try #require(socket.sent.last)
+        let envelope = try JSONDecoder().decode(JSONObject.self, from: Data(text.utf8))
+        let body: JSONObject = try envelope.decode("message")
+        #expect(body["limit"] == .number(150))
+        #expect(body["wholeTurns"] == (supported ? .bool(true) : nil))
+        await client.disconnect()
+    }
 }

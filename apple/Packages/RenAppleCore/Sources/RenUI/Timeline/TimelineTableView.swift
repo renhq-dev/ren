@@ -79,7 +79,9 @@ extension NativeTimeline: NSViewRepresentable {
         private weak var scroll: NSScrollView?
         private var scrolling = false
         private var updating = false
+        private var olderArmed = true
         private var lastOrigin: CGFloat = 0
+        private var lastScrollY: CGFloat?
         private var reduced = false
         private var size = CGSize.zero
 
@@ -122,11 +124,14 @@ extension NativeTimeline: NSViewRepresentable {
 
         private func finishUpdate(_ scroll: NSScrollView) {
             lastOrigin = scroll.contentView.bounds.minY
+            lastScrollY = lastOrigin
             updating = false
         }
 
         @objc private func begin() {
             scrolling = true
+            olderArmed = true
+            lastScrollY = scroll?.contentView.bounds.minY
             chase.cancel()
         }
 
@@ -138,7 +143,13 @@ extension NativeTimeline: NSViewRepresentable {
         @objc private func sync() {
             guard !updating, let scroll else { return }
             let y = scroll.contentView.bounds.minY
-            rows.scrolled(toBottom: bottom(scroll) - y < 24, nearTop: y + scroll.contentInsets.top < 80)
+            let topOffset = y + scroll.contentInsets.top
+            let movingUp = lastScrollY.map { y < $0 } ?? false
+            lastScrollY = y
+            let nearTop = olderArmed && topOffset < 80 && (movingUp || topOffset <= 0)
+            if rows.scrolled(toBottom: bottom(scroll) - y < 24, nearTop: nearTop) {
+                olderArmed = false
+            }
         }
 
         func apply(_ input: NativeTimeline, _ scroll: NSScrollView) {
@@ -166,6 +177,7 @@ extension NativeTimeline: NSViewRepresentable {
                 if !rows.following, let anchor, let index = rows.rows.firstIndex(where: { $0.id == anchor }) {
                     move(scroll, to: table.rect(ofRow: index).minY + offset)
                 }
+                if !scrolling { olderArmed = true }
             } else {
                 if !changes.delete.isEmpty { table.removeRows(at: changes.delete, withAnimation: []) }
                 if !changes.insert.isEmpty { table.insertRows(at: changes.insert, withAnimation: []) }
@@ -214,6 +226,7 @@ extension NativeTimeline: NSViewRepresentable {
             updating = true
             defer {
                 lastOrigin = scroll.contentView.bounds.minY
+                lastScrollY = lastOrigin
                 updating = previous
             }
             scroll.contentView.scroll(to: CGPoint(x: 0, y: y))

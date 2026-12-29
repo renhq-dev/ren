@@ -152,6 +152,8 @@ extension NativeTimeline: UIViewRepresentable {
         let chase = BottomChase()
         weak var view: UICollectionView?
         private var programmaticScroll = false
+        private var olderArmed = true
+        private var lastScrollY: CGFloat?
         private var reduced = false
         private var size = CGSize.zero
 
@@ -179,7 +181,8 @@ extension NativeTimeline: UIViewRepresentable {
             layout.resize(to: size.width)
             reduced = input.reduced
             rows.actions = input.actions
-            let first = layout.firstVisible(at: view.contentOffset.y)
+            let topEdge = view.contentOffset.y + view.adjustedContentInset.top
+            let first = layout.firstVisible(at: max(0, topEdge))
             let anchor = rows.rows.indices.contains(first) ? rows.rows[first].id : nil
             let distance = anchor == nil ? 0 : view.contentOffset.y - layout.offset(at: first)
             guard let changes = rows.apply(input.state, containerWidth: size.width, theme: input.theme) else {
@@ -192,9 +195,15 @@ extension NativeTimeline: UIViewRepresentable {
                     view.reloadData()
                     view.layoutIfNeeded()
                     if !rows.following, let anchor, let index = rows.rows.firstIndex(where: { $0.id == anchor }) {
-                        let context = UICollectionViewLayoutInvalidationContext()
-                        context.contentOffsetAdjustment.y = layout.offset(at: index) + distance - view.contentOffset.y
-                        layout.invalidateLayout(with: context)
+                        let targetY = max(-view.adjustedContentInset.top, layout.offset(at: index) + distance)
+                        if view.isDragging {
+                            programmaticScroll = true
+                            view.contentOffset = CGPoint(x: 0, y: targetY)
+                            programmaticScroll = false
+                            lastScrollY = view.contentOffset.y
+                        } else {
+                            move(view, to: targetY)
+                        }
                     }
                 } else {
                     applyChanges(changes, view)
@@ -259,7 +268,10 @@ extension NativeTimeline: UIViewRepresentable {
 
         private func move(_ view: UICollectionView, to y: CGFloat) {
             programmaticScroll = true
-            defer { programmaticScroll = false }
+            defer {
+                lastScrollY = view.contentOffset.y
+                programmaticScroll = false
+            }
             view.setContentOffset(CGPoint(x: 0, y: y), animated: false)
         }
 
@@ -285,9 +297,13 @@ extension NativeTimeline: UIViewRepresentable {
             return true
         }
 
-        func scrollViewDidScrollToTop(_ scrollView: UIScrollView) { sync(scrollView) }
+        func scrollViewDidScrollToTop(_ scrollView: UIScrollView) { sync(scrollView, allowOlder: false) }
 
-        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { chase.cancel() }
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            chase.cancel()
+            olderArmed = true
+            lastScrollY = scrollView.contentOffset.y
+        }
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             if interacting(scrollView) { sync(scrollView) }
@@ -299,9 +315,16 @@ extension NativeTimeline: UIViewRepresentable {
 
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { sync(scrollView) }
 
-        private func sync(_ view: UIScrollView) {
+        private func sync(_ view: UIScrollView, allowOlder: Bool = true) {
             guard !programmaticScroll else { return }
-            rows.scrolled(toBottom: bottom(view) - view.contentOffset.y < 24, nearTop: view.contentOffset.y + view.adjustedContentInset.top < 80)
+            let y = view.contentOffset.y
+            let topOffset = y + view.adjustedContentInset.top
+            let movingUp = lastScrollY.map { y < $0 } ?? false
+            lastScrollY = y
+            let nearTop = allowOlder && olderArmed && topOffset < 80 && (movingUp || topOffset <= 0)
+            if rows.scrolled(toBottom: bottom(view) - y < 24, nearTop: nearTop) {
+                olderArmed = false
+            }
         }
     }
 }

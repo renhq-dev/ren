@@ -133,11 +133,14 @@ extension DaemonClient {
     }
 
     public func fetchAgentTimeline(_ id: AgentId, direction: TimelineDirection = .tail,
-                                   limit: Int = 100) async throws -> TimelinePage {
+                                   limit: Int = 100, wholeTurns: Bool = false) async throws -> TimelinePage {
         guard limit > 0 else { throw DaemonClientError.invalidMessage }
         var fields: JSONObject = [
             "agentId": id.wire, "projection": .string("projected"), "limit": .number(Double(limit)),
         ]
+        if wholeTurns, case .connected(let info, _) = state, info.features?["wholeTurnTimeline"] == .bool(true) {
+            fields["wholeTurns"] = .bool(true)
+        }
         switch direction {
         case .tail: fields["direction"] = .string("tail")
         case .before(let cursor):

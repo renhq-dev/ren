@@ -37,6 +37,16 @@ public enum TimelineDisplayItem: Identifiable, Sendable {
     }
 }
 
+private extension TimelineEntry {
+    var countsAsMessage: Bool {
+        switch item.type {
+        case .user, .error: true
+        case .assistant: item.text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        default: false
+        }
+    }
+}
+
 private extension TimelineItem {
     func matches(_ query: String) -> Bool {
         fields.contains { $0.key != "type" && $0.value.string?.localizedCaseInsensitiveContains(query) == true }
@@ -131,16 +141,27 @@ public struct TimelineState: Sendable {
     }
 
     fileprivate mutating func apply(_ page: TimelinePage) {
+        apply([page])
+    }
+
+    fileprivate mutating func apply(_ pages: [TimelinePage]) {
+        guard let first = pages.first else { return }
         let old = timeline.epoch
         let covered = timeline.endCursor?.seq ?? 0
-        timeline.apply(page)
-        guard timeline.epoch == page.epoch else { return }
-        let reset = old != page.epoch || page.reset || page.staleCursor || page.gap
-        let buffered = (timeline.endCursor?.seq ?? 0) > (page.endCursor?.seq ?? page.window.maxSeq)
+        var reset = false
+        var pageMaxSeq = 0
+        for page in pages {
+            let pageReset = old != page.epoch || page.reset || page.staleCursor || page.gap
+            reset = reset || pageReset
+            timeline.apply(page)
+            pageMaxSeq = max(pageMaxSeq, page.endCursor?.seq ?? page.window.maxSeq)
+        }
+        guard timeline.epoch == first.epoch else { return }
+        let buffered = (timeline.endCursor?.seq ?? 0) > pageMaxSeq
         let live = buffered && (timeline.endCursor?.seq ?? 0) > covered
         rebuild(streaming: live ? timeline.entries.last?.id : reset ? nil : streamingEntryId, reset: reset)
         if live {
-            liveArrivalIds.formUnion(timeline.entries.lazy.filter { $0.id > (page.endCursor?.seq ?? 0) }.map(\.id))
+            liveArrivalIds.formUnion(timeline.entries.lazy.filter { $0.id > pageMaxSeq }.map(\.id))
         }
     }
 
@@ -194,6 +215,12 @@ public struct TimelineState: Sendable {
 
 @MainActor @Observable
 public final class TimelineStore {
+    static let pageLimit = 150
+    static let initialTargetMessages = 12
+    static let initialMaxPages = 3
+    static let olderTargetMessages = 20
+    static let olderMaxPages = 6
+
     private var states: [AgentId: TimelineState] = [:]
 
     public func state(for id: AgentId) -> TimelineState {
@@ -202,6 +229,11 @@ public final class TimelineStore {
 
     public func apply(_ page: TimelinePage) {
         states[page.agentId, default: TimelineState(page.agentId)].apply(page)
+    }
+
+    func apply(_ pages: [TimelinePage]) {
+        guard let id = pages.first?.agentId else { return }
+        states[id, default: TimelineState(id)].apply(pages)
     }
 
     public func apply(_ stream: AgentStream) {
@@ -247,12 +279,55 @@ public final class TimelineStore {
         states[id]?.currentMatch = matches[(index + (backward ? matches.count - 1 : 1)) % matches.count]
     }
 
-    func loadOlder(for id: AgentId, client: DaemonClient) async throws {
-        guard states[id]?.loadingOlder == false, states[id]?.timeline.hasOlder == true,
-              let cursor = states[id]?.timeline.startCursor else { return }
+    func loadOlder(for id: AgentId, client: DaemonClient,
+                   targetMessages: Int = olderTargetMessages,
+                   maxPages: Int = olderMaxPages) async throws {
+        try await loadOlder(for: id, targetMessages: targetMessages, maxPages: maxPages) { cursor in
+            try await client.fetchAgentTimeline(id, direction: .before(cursor), limit: Self.pageLimit, wholeTurns: true)
+        }
+    }
+
+    func loadOlder(for id: AgentId, targetMessages: Int = olderTargetMessages,
+                   maxPages: Int = olderMaxPages,
+                   fetch: (TimelineCursor) async throws -> TimelinePage) async throws {
+        guard maxPages > 0, targetMessages > 0,
+              states[id]?.loadingOlder == false, states[id]?.timeline.hasOlder == true,
+              let initialCursor = states[id]?.timeline.startCursor,
+              let initialEpoch = states[id]?.timeline.epoch else { return }
         states[id]?.loadingOlder = true
         defer { states[id]?.loadingOlder = false }
-        let page = try await client.fetchAgentTimeline(id, direction: .before(cursor))
-        if states[id]?.timeline.startCursor == cursor { apply(page) }
+        let pages = try await Self.fetchOlderBatch(from: initialCursor, epoch: initialEpoch,
+                                                   targetMessages: targetMessages,
+                                                   maxPages: maxPages, fetch: fetch)
+        guard !pages.isEmpty,
+              states[id]?.timeline.startCursor == initialCursor,
+              states[id]?.timeline.epoch == initialEpoch else { return }
+        apply(pages)
+    }
+
+    func visibleMessageCount(for id: AgentId) -> Int {
+        state(for: id).timeline.entries.count { $0.countsAsMessage }
+    }
+
+    private static func fetchOlderBatch(from initialCursor: TimelineCursor, epoch: String,
+                                        targetMessages: Int, maxPages: Int,
+                                        fetch: (TimelineCursor) async throws -> TimelinePage) async throws -> [TimelinePage] {
+        guard maxPages > 0 else { return [] }
+        var pages: [TimelinePage] = []
+        var cursor = initialCursor
+        var visible = 0
+        while pages.count < maxPages {
+            let page = try await fetch(cursor)
+            if page.reset || page.staleCursor || page.epoch != epoch {
+                return [page]
+            }
+            pages.append(page)
+            visible += page.entries.count { $0.countsAsMessage }
+            guard visible < targetMessages, page.hasOlder, !page.entries.isEmpty,
+                  let next = page.startCursor,
+                  next.epoch != cursor.epoch || next.seq < cursor.seq else { break }
+            cursor = next
+        }
+        return pages
     }
 }

@@ -131,10 +131,21 @@ public final class RenAppCoordinator {
         do {
             next = try await client.setTimelineSubscription([id])
             guard selection == ticket else { throw CancellationError() }
-            let page = try await client.fetchAgentTimeline(id)
+            let tail = try await client.fetchAgentTimeline(id, limit: TimelineStore.pageLimit, wholeTurns: true)
             guard selection == ticket else { throw CancellationError() }
-            timeline.apply(page)
-            if let agent = page.agent { composer.confirm(agent) }
+            timeline.apply(tail)
+            if let agent = tail.agent { composer.confirm(agent) }
+            let visible = timeline.visibleMessageCount(for: id)
+            if visible < TimelineStore.initialTargetMessages, timeline.state(for: id).timeline.hasOlder,
+               !tail.reset, !tail.staleCursor {
+                try await timeline.loadOlder(for: id, targetMessages: TimelineStore.initialTargetMessages - visible,
+                                             maxPages: TimelineStore.initialMaxPages - 1) { cursor in
+                    guard self.selection == ticket else { throw CancellationError() }
+                    return try await client.fetchAgentTimeline(id, direction: .before(cursor),
+                                                               limit: TimelineStore.pageLimit, wholeTurns: true)
+                }
+                guard selection == ticket else { throw CancellationError() }
+            }
             subscription = next
             stage.ready(id)
         } catch {
