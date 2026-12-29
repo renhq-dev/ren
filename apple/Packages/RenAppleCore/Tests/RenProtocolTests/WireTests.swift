@@ -1,0 +1,103 @@
+import Foundation
+import Testing
+import RenProtocol
+
+@Test func urlsAndEdgeRoutes() throws {
+    #expect(try RenURLHelper.webSocketURL(from: " localhost:8080 ").absoluteString == "ws://localhost:8080/ws")
+    #expect(try RenURLHelper.webSocketURL(from: "https://example.invalid/").absoluteString == "wss://example.invalid/ws")
+    #expect(try RenURLHelper.httpOrigin(from: "ws://[::1]:8080/ws?q=1").absoluteString == "http://[::1]:8080")
+    #expect(throws: DaemonClientError.invalidURL) { try RenURLHelper.webSocketURL(from: "file:///private") }
+    #expect(RenURLHelper.shouldDefaultToReadOnly(urlString: "localhost:5173"))
+    #expect(RenURLHelper.shouldDefaultToReadOnly(urlString: "ws://localhost:6768/ws"))
+    #expect(!RenURLHelper.shouldDefaultToReadOnly(urlString: "http://localhost:8080"))
+    let builder = try RenEdgeURLBuilder(urlString: "wss://example.invalid/ws?q=1")
+    #expect(try builder.image(path: "/file").path == "/local-image")
+    #expect(try builder.video(path: "/file").path == "/local-video")
+    let url = try builder.visual(path: "/file +&?.html", token: "a+b")
+    #expect(url.path == "/local-visual")
+    #expect(url.scheme == "https")
+    #expect(!url.absoluteString.contains("+"))
+    #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems == [
+        URLQueryItem(name: "path", value: "/file +&?.html"), URLQueryItem(name: "token", value: "a+b"),
+    ])
+    #expect(URLRequest(url: url).value(forHTTPHeaderField: "Origin") == nil)
+}
+
+@Test func typedIdentifiers() throws {
+    func roundTrip<T: Codable & Equatable>(_ id: T) throws {
+        let data = try JSONEncoder().encode(id)
+        #expect(try JSONDecoder().decode(T.self, from: data) == id)
+    }
+    try roundTrip(HostId("host"))
+    try roundTrip(AgentId("agent"))
+    try roundTrip(WorkspaceId("workspace"))
+    try roundTrip(TerminalId("terminal"))
+    try roundTrip(SubscriptionId("subscription"))
+    try roundTrip(RequestId("request"))
+    let peer = HostKey(hostId: HostId("host"), rawId: "a")
+    try roundTrip(peer)
+    #expect(peer != HostKey(hostId: nil, rawId: "a"))
+    #expect(try JSONEncoder().encode(AgentId("a")) == Data(#""a""#.utf8))
+}
+
+@Test func frames() throws {
+    for opcode in TerminalStreamOpcode.allCases {
+        let frame = TerminalStreamFrame(opcode: opcode, slot: 255, payload: Data([0, 255, 4]))
+        #expect(TerminalStreamFrame.decode(frame.encode()) == frame)
+    }
+    #expect(TerminalStreamFrame.decode(Data([7, 42, 65]))?.opcode == .replayData)
+    let id = RequestId("文")
+    let metadata = FileBeginMetadata(mime: "text/plain", size: 1, encoding: .utf8, modifiedAt: "now")
+    let frames: [FileTransferFrame] = [.begin(id, metadata), .chunk(id, Data([65])), .end(id)]
+    for frame in frames {
+        let data = try frame.encode()
+        #expect(FileTransferFrame.decode((Data([0]) + data).dropFirst()) == frame)
+    }
+    #expect(try frames[1].encode() == Data([0x11, 3, 0xe6, 0x96, 0x87, 65]))
+    #expect(FileTransferFrame.decode(try frames[0].encode().dropLast()) == nil)
+    #expect(FileTransferFrame.decode(Data([0x12, 1, 65, 0])) == nil)
+    #expect(throws: DaemonClientError.invalidMessage) {
+        try FileTransferFrame.end(RequestId(String(repeating: "a", count: 256))).encode()
+    }
+}
+
+@Test func timelineReconciliation() throws {
+    func page(_ epoch: String, _ seq: Int, direction: String = "tail", gap: Bool = false) throws -> TimelinePage {
+        let json = """
+        {"agentId":"a","direction":"\(direction)","epoch":"\(epoch)","reset":\(gap),"staleCursor":false,"gap":\(gap),
+        "window":{"minSeq":1,"maxSeq":\(seq),"nextSeq":\(seq+1)},"hasOlder":true,"hasNewer":false,
+        "startCursor":{"epoch":"\(epoch)","seq":\(seq)},"endCursor":{"epoch":"\(epoch)","seq":\(seq)},
+        "entries":[{"seqStart":\(seq),"seqEnd":\(seq),"timestamp":"t","provider":"p",
+        "item":{"type":"assistant_message","text":"a"}}]}
+        """
+        return try JSONDecoder().decode(TimelinePage.self, from: Data(json.utf8))
+    }
+    func delta(_ seq: Int, _ text: String) throws -> AgentStream {
+        let json = """
+        {"agentId":"a","seq":\(seq),"seqStart":2,"epoch":"first","timestamp":"t","event":{
+        "type":"timeline","provider":"p","item":{"type":"assistant_message","text":"\(text)"}}}
+        """
+        return try JSONDecoder().decode(AgentStream.self, from: Data(json.utf8))
+    }
+    var reducer = TimelineReducer(agentId: AgentId("a"))
+    reducer.apply(try delta(4, "c"))
+    reducer.apply(try page("first", 2))
+    #expect(reducer.hasGap)
+    reducer.apply(try delta(3, "b"))
+    reducer.apply(try delta(3, "b"))
+    reducer.apply(try page("first", 1, direction: "before"))
+    reducer.apply(try page("first", 2))
+    #expect(reducer.entries.map(\.id) == [1, 2])
+    #expect(reducer.entries.last?.item.text == "abc")
+    #expect(reducer.endCursor?.seq == 4)
+    #expect(!reducer.hasGap)
+    reducer.apply(.replacement(agentId: AgentId("a"), epoch: "second"))
+    reducer.apply(try page("first", 3))
+    reducer.apply(try delta(5, "d"))
+    #expect(reducer.entries.isEmpty)
+    #expect(reducer.needsTail)
+    reducer.apply(try page("second", 1))
+    reducer.apply(try page("second", 9, direction: "after", gap: true))
+    #expect(reducer.entries.map(\.id) == [9])
+    #expect(!reducer.hasGap)
+}
