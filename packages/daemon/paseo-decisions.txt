@@ -739,3 +739,4 @@ a104cda3a9c2cc3885dcc842a060137929333e52	take	fix(server): scope create_agent de
 6de7255c6edc0fae0cf61a1e425be701e70c9995	take	fix(server): let overlapping launches share a provider instance's new directory (#14663)	Serialize ownership checks and allocation for concurrent provider launches.
 c595292d22b99d2a0d9887d947e62ff65ed38e38	adapt	perf(client): stop UTF-8 encoding incoming JSON messages (#14676)	Skip encoding incoming JSON while retaining binary dispatch and omitting trace and conditional file fixtures.
 c6859da52a82b4ba9168646bf8109a8afaa5d929	take	fix(server): let older daemons start after workspace migration (#14669)	Move workspace SQLite markers out of the legacy JSON path.
+550a67330fba03d339e65c28dcdba73c5b09b8ed	adapt	Keep canceled turns from sending finished notifications (#12394)	Publish cancellation with the idle transition, keeping unread state tests without removed attention broadcasts.
