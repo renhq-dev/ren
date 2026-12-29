@@ -2,7 +2,9 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toTimelineItem, type TimelineItem } from "../../lib/timeline/timeline";
-import { makeToolCall } from "../../test/builders";
+import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
+import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
+import { makeModel, makeToolCall } from "../../test/builders";
 import { createStepsGroupOpenState } from "../../lib/timeline/stepsGroupOpen";
 import { setLocale } from "../../lib/i18n/runtime";
 import { StepsGroup } from "./StepsGroup";
@@ -429,6 +431,56 @@ describe("StepsGroup", () => {
     expect(actions).toHaveLength(1);
     must(actions[0], "subagent action").click();
     expect(opened).toEqual(["sub-a"]);
+  });
+
+  it("updates the create_agent model from the destination catalog alongside the subscription", () => {
+    const catalog = (label: string) => [
+      { provider: "claude", label: "Claude Code", modes: [], models: [makeModel("m", label)] },
+    ];
+    const [peer, setPeer] = createSignal(catalog("Peer model"));
+    const step = (serverId?: string) =>
+      toTimelineItem(
+        makeToolCall("create", {
+          name: "mcp__ren__create_agent",
+          detail: {
+            type: "unknown",
+            input: {
+              title: "review",
+              provider: "claude/m",
+              serverId,
+              detached: true,
+              subscribe: true,
+            },
+          },
+        }),
+        "create",
+      );
+    const [item, setItem] = createSignal(step("srv_peer"));
+    dispose = render(
+      () => (
+        <InvokedSubagentContext.Provider
+          value={{
+            forThread: () => [],
+            open: vi.fn(),
+            catalogForHost: (id) => (id === "srv_peer" ? peer() : []),
+          }}
+        >
+          <HarnessScopeContext.Provider value={{ catalog: () => catalog("Local model") }}>
+            <StepsGroup items={[item()]} cwd={null} onToggle={() => {}} />
+          </HarnessScopeContext.Provider>
+        </InvokedSubagentContext.Provider>
+      ),
+      host,
+    );
+    const tags = () =>
+      [...host.querySelectorAll("[data-account-tag]")].map((tag) => tag.textContent);
+    expect(tags()).toEqual(["Peer model", "Subscribed"]);
+    setPeer(catalog("Updated model"));
+    expect(tags()).toEqual(["Updated model", "Subscribed"]);
+    setItem(step("srv_offline"));
+    expect(tags()).toEqual(["m", "Subscribed"]);
+    setItem(step());
+    expect(tags()).toEqual(["Local model", "Subscribed"]);
   });
 
   it("shows native subagent model tag on step rows without colliding with existing tool tags", () => {

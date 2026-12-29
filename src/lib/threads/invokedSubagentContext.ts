@@ -1,8 +1,10 @@
 import { createContext, type Accessor } from "solid-js";
 import type { HarnessSubagentInfo } from "../daemon/daemon";
+import type { HostId } from "../daemon/hostRef";
 import type { HarnessScope } from "../harnesses/harnessScopeContext";
 
 export interface InvokedSubagents extends Partial<HarnessScope> {
+  catalogForHost?: (hostId: HostId | null) => ReturnType<HarnessScope["catalog"]>;
   forThread: (threadId: string) => readonly HarnessSubagentInfo[];
   open: (
     subagentId: string,

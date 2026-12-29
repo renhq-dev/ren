@@ -1,12 +1,16 @@
+import { parseProviderModel } from "@ren/protocol/provider-model";
+import { shouldShowHarnessPrefix, type HarnessCatalogEntry } from "../harnesses/models";
 import { t } from "../i18n/runtime";
 import { fileBaseName } from "../links";
 import { asRecord } from "@ren/protocol/ren/records";
+import { resolveModelLabel } from "./turnCards";
 import { isUuid, type TimelineItem } from "./timeline";
 import {
   cleanText,
   describeToolSpec,
   firstLine,
   humanizeName,
+  inputLine,
   readMcpTool,
   readText,
   singleVerb,
@@ -91,14 +95,54 @@ function createWorktreeTarget(input: Detail | null): string | ToolTarget {
   return candidate;
 }
 
+function createThreadModel(input: Detail | null): string {
+  return inputLine(input, "model") || inputLine(asRecord(input?.settings), "model");
+}
+
 function createThreadTarget(input: Detail | null): string {
-  const settings = asRecord(input?.settings);
-  return firstLine(
-    readText(input?.title) ||
-      readText(input?.model) ||
-      readText(settings?.model) ||
-      readText(input?.provider),
+  return inputLine(input, "title") || createThreadModel(input) || inputLine(input, "provider");
+}
+
+export function createAgentModelLabel(
+  item: TimelineItem,
+  catalogFor: (serverId: string) => readonly HarnessCatalogEntry[],
+): string | null {
+  if (item.type !== "tool_call" || readDaemonTool(item, readMcpTool(item)) !== "create_agent") {
+    return null;
+  }
+  const input = asRecord(item.detail?.input);
+  if (!inputLine(input, "title")) return null;
+  const provider = inputLine(input, "provider");
+  const separateModel = createThreadModel(input);
+  if (!provider && !separateModel) return null;
+  const catalog = catalogFor(inputLine(input, "serverId"));
+  const parsed = parseProviderModel(provider || separateModel);
+  const combinedModel =
+    !provider &&
+    parsed?.model &&
+    catalog.some((entry) => entry.provider === parsed.provider) &&
+    !catalog.some((entry) => entry.models.some((candidate) => candidate.id === separateModel));
+  const target = provider || combinedModel ? parsed : null;
+  const harness = target?.provider;
+  const model = target?.model || separateModel;
+  const parentHarnessByAccountId = new Map<string, string>();
+  for (const entry of catalog) {
+    if (entry.parentProvider) parentHarnessByAccountId.set(entry.provider, entry.parentProvider);
+  }
+  const matches = catalog.filter((entry) =>
+    entry.models.some((candidate) => candidate.id === model),
   );
+  const bases = new Set(
+    matches.map((entry) => (entry.parentProvider || entry.provider).trim().toLowerCase()),
+  );
+  const id = harness ?? (bases.size === 1 ? matches[0]?.provider : null);
+  if (!id) return model || null;
+  const label = resolveModelLabel(catalog, id, model || null, { parentHarnessByAccountId });
+  if (!harness || !model) return label;
+  const ambiguous =
+    bases.size > 1 || shouldShowHarnessPrefix(model, harness, parentHarnessByAccountId, catalog);
+  if (!ambiguous) return label;
+  return [resolveModelLabel(catalog, harness, null, { parentHarnessByAccountId }), label].join(" ");
 }
 
 function createsDetachedThread(input: Detail | null): boolean {

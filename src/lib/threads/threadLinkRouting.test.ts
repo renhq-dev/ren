@@ -2,7 +2,7 @@ import { fakeHostPool } from "../../test/fakeDaemon";
 import { asHostId, type HostId } from "../daemon/hostRef";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RoutedRenDaemonClient } from "../daemon/daemon";
+import type { RenDaemonClient } from "../daemon/daemon";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import { RESOLVED_THREAD, threadLinkSource } from "./threadLinks";
 import { createThreadLinkRouting } from "./threadLinkRouting";
@@ -38,7 +38,7 @@ const catalogNaming = (label: string): HarnessCatalogEntry[] => [
 ];
 
 function setup() {
-  const clients = new Map<string, RoutedRenDaemonClient>();
+  const clients = new Map<string, RenDaemonClient>();
   const looked = new Map<string, RenAgent | null>();
   const spies = {
     peek: vi.fn(),
@@ -65,7 +65,7 @@ function setup() {
         isPrimary: hostId === null,
         alternateAccounts: [],
       }),
-      getClientForThread: (id: string) => clients.get(id) ?? null,
+      getClientForHost: (id: string) => clients.get(id) ?? null,
     } as unknown as Options["daemon"],
     navigation: {
       sidebarNodeMap: () => new Map(),
@@ -216,8 +216,8 @@ describe("createThreadLinkRouting", () => {
     expect(ctx.summarizeThread(thread(LOCAL)).modelLabel).toBe("Primary");
     expect(label()).toBe("m");
 
-    const client = {} as RoutedRenDaemonClient;
-    ctx.clients.set(id, client);
+    const client = {} as RenDaemonClient;
+    ctx.clients.set("gpu", client);
     cached.set(client, catalogNaming("Cached"));
     expect(label()).toBe("Cached");
 

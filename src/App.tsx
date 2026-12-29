@@ -956,7 +956,10 @@ export default function App() {
     onOpenPeekedThread: threadLinks.openThread,
   };
 
-  const invokedSubagents = invokedSubagentsForStage(appContext);
+  const invokedSubagents = {
+    ...invokedSubagentsForStage(appContext),
+    catalogForHost: threadLinks.catalogForHost,
+  };
 
   return (
     <HostProvider>

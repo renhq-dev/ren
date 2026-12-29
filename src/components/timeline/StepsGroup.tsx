@@ -7,6 +7,7 @@ import {
   onMount,
   Show,
   untrack,
+  useContext,
   type Component,
 } from "solid-js";
 import { Dynamic } from "solid-js/web";
@@ -33,6 +34,10 @@ import Sparkles from "lucide-solid/icons/sparkles";
 import SquareTerminal from "lucide-solid/icons/square-terminal";
 import SquarePen from "lucide-solid/icons/square-pen";
 import Workflow from "lucide-solid/icons/workflow";
+import { PrimaryHostContext, relativeHost } from "../../lib/daemon/hostRef";
+import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
+import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
+import { createAgentModelLabel } from "../../lib/timeline/daemonTools";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
@@ -355,6 +360,18 @@ function StepRow(props: StepRowProps) {
   });
   const timerText = () => (live() ? liveClock.text() : staticDuration());
   const openSubagent = createMemo(() => props.subagentOpener?.(props.item()) ?? null);
+  const invoked = useContext(InvokedSubagentContext);
+  const scope = useContext(HarnessScopeContext);
+  const primaryHost = useContext(PrimaryHostContext);
+  const agentModel = createMemo(() =>
+    createAgentModelLabel(props.item(), (serverId) => {
+      const host = serverId
+        ? relativeHost(serverId, primaryHost())
+        : relativeHost(props.hostId ?? null);
+      if (host === (props.hostId ?? null) && scope) return scope.catalog();
+      return invoked?.catalogForHost?.(host) ?? [];
+    }),
+  );
   const stepTag = createMemo(
     () => description().tag ?? props.subagentModel?.(props.item()) ?? null,
   );
@@ -437,7 +454,14 @@ function StepRow(props: StepRowProps) {
                   mirror={copy}
                 />
               </Show>
-              <Show when={stepTag()}>{(tag) => <AccountTag label={tag()} />}</Show>
+              <Show when={agentModel()} fallback={<AccountTag label={stepTag()} />}>
+                {(model) => (
+                  <span class={styles.agentTags} translate="no">
+                    <AccountTag label={model()} tone="accent" class={styles.agentModel} />
+                    <AccountTag label={description().tag ?? null} />
+                  </span>
+                )}
+              </Show>
               <Show when={description().result}>
                 {(result) => <StepResult result={result()} arriving={rowMounted} />}
               </Show>

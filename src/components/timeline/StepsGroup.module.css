@@ -243,6 +243,29 @@
   --shimmer-inset: calc(15px + var(--gap-inline));
 }
 
+:is(.stepContent, [data-shimmer-copy]):has(> .agentTags) {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
+.target:has(+ .agentTags) {
+  flex: 1 0 3em;
+  max-width: max-content;
+}
+
+.agentTags {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-template-columns: minmax(0, auto);
+  gap: var(--gap-inline);
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.agentModel {
+  max-width: 15em;
+}
+
 .verb,
 .target {
   position: relative;
@@ -461,6 +484,10 @@
 
   .list .stepBtn {
     padding-block: 0;
+  }
+
+  .list .stepBtn:has(.agentTags) {
+    padding-block: var(--space-2);
   }
 
   .singleStepBtn {

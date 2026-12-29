@@ -4,7 +4,7 @@ import { isFullThreadId, threadRefKey, resolveThreadRef } from "../daemon/thread
 import { formatOfflineHostNotice } from "../daemon/hostsAdmin";
 import { getThreadStatusKind } from "../daemon/threads";
 import { hostHarnessCatalog } from "../harnesses/harnesses";
-import { hostIdFromKey, relativeHost } from "../daemon/hostRef";
+import { hostIdFromKey, relativeHost, type HostId } from "../daemon/hostRef";
 import type { HostScope } from "../harnesses/hostScope";
 import { focusOpenedThread } from "./mainFocus";
 import { formatMentionContext } from "../composer/mentions";
@@ -24,7 +24,7 @@ import {
 interface ThreadLinkRoutingOptions {
   daemon: Pick<
     DaemonStore,
-    "connState" | "threads" | "selectedId" | "hostPool" | "getHostContext" | "getClientForThread"
+    "connState" | "threads" | "selectedId" | "hostPool" | "getHostContext" | "getClientForHost"
   >;
   navigation: Pick<
     ThreadNavigation,
@@ -44,12 +44,11 @@ interface ThreadLinkRoutingOptions {
 export function createThreadLinkRouting(options: ThreadLinkRoutingOptions) {
   const { daemon, navigation, peek, threadLookup } = options;
 
-  const catalogFor = (threadId: string): readonly HarnessCatalogEntry[] => {
-    const hostId = hostIdFromKey(threadId);
+  const catalogForHost = (hostId: HostId | null): readonly HarnessCatalogEntry[] => {
     if (daemon.getHostContext(hostId).isPrimary) return options.primaryCatalog();
     const scope = options.loadedScopes.find((candidate) => candidate.hostId() === hostId);
     if (scope) return scope.catalog();
-    const client = daemon.getClientForThread(threadId);
+    const client = daemon.getClientForHost(hostId);
     return client ? hostHarnessCatalog(client).getCached() : [];
   };
 
@@ -59,7 +58,8 @@ export function createThreadLinkRouting(options: ThreadLinkRoutingOptions) {
       node?.location ??
       options.visibleLocations().find((candidate) => candidate.id === thread.workspaceId) ??
       null;
-    const host = daemon.getHostContext(hostIdFromKey(thread.id));
+    const hostId = hostIdFromKey(thread.id);
+    const host = daemon.getHostContext(hostId);
     return {
       statusKind:
         node?.ownStatus ?? getThreadStatusKind(thread, options.unreadThreadIds().has(thread.id)),
@@ -68,7 +68,7 @@ export function createThreadLinkRouting(options: ThreadLinkRoutingOptions) {
         harnessId: thread.provider,
         modelId: thread.model,
         isPrimary: host.isPrimary,
-        catalog: catalogFor(thread.id),
+        catalog: catalogForHost(hostId),
         alternateAccounts: host.alternateAccounts,
       }),
     };
@@ -146,5 +146,5 @@ export function createThreadLinkRouting(options: ThreadLinkRoutingOptions) {
     },
   };
 
-  return { linkHandler, openThread, summarizeThread };
+  return { linkHandler, openThread, summarizeThread, catalogForHost };
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { describeDaemonTool } from "./daemonTools";
+import { makeModel } from "../../test/builders";
+import { createAgentModelLabel, describeDaemonTool } from "./daemonTools";
 import type { TimelineItem } from "./timeline";
 
 const THREAD_ID = "f84e0ba7-38ff-460e-b5e6-c3814fab8bd3";
@@ -87,6 +88,56 @@ describe("ren_ underscore names", () => {
       icon: "thread",
       tag: "Subscribed",
     });
+  });
+
+  it("resolves combined and separate create_agent models without splitting nested model IDs", () => {
+    const catalog = [
+      { provider: "pi", label: "Pi", modes: [], models: [makeModel("vendor/one", "One")] },
+    ];
+    const label = (input: Record<string, unknown>) =>
+      createAgentModelLabel(
+        call("mcp__ren__create_agent", { title: "review", ...input }),
+        () => catalog,
+      );
+
+    expect(label({ provider: "pi/vendor/one" })).toBe("One");
+    expect(label({ provider: "pi", model: "vendor/one" })).toBe("One");
+    expect(label({ provider: "pi", settings: { model: "vendor/one" } })).toBe("One");
+    expect(label({ model: "pi/vendor/one" })).toBe("One");
+    expect(label({ model: "vendor/one" })).toBe("One");
+    expect(label({ settings: { model: "vendor/one" } })).toBe("One");
+    expect(label({ model: "vendor/unlisted" })).toBe("vendor/unlisted");
+    expect(label({ provider: "claude" })).toBe("Claude Code");
+    expect(label({ model: "uncatalogued" })).toBe("uncatalogued");
+    expect(label({})).toBeNull();
+    catalog.push({
+      provider: "other",
+      label: "Other",
+      modes: [],
+      models: [makeModel("vendor/one")],
+    });
+    expect(label({ provider: "pi/vendor/one" })).toBe("Pi One");
+  });
+
+  it("counts alternate accounts as one harness for model-only and explicit targets", () => {
+    const models = [makeModel("claude-opus", "Claude Opus")];
+    const catalog = [
+      { provider: "claude", label: "Claude Code", modes: [], models },
+      { provider: "work", parentProvider: "claude", label: "Work", modes: [], models },
+    ];
+    for (const provider of ["claude", "work", undefined]) {
+      const item = call("ren_create_agent", { title: "review", provider, model: "claude-opus" });
+      expect(createAgentModelLabel(item, () => catalog)).toBe("Claude Opus");
+    }
+  });
+
+  it("keeps untitled fallback targets and unrelated MCP calls free of duplicate model pills", () => {
+    const input = { provider: "codex/gpt-5.4" };
+    const untitled = call("ren_create_agent", input);
+    expect(describeDaemonTool(untitled)?.target).toBe(input.provider);
+    expect(createAgentModelLabel(untitled, () => [])).toBeNull();
+    const other = call("mcp__other__create_agent", { ...input, title: "review" });
+    expect(createAgentModelLabel(other, () => [])).toBeNull();
   });
 
   it("claims no unknown, inherited, or other server's name", () => {
