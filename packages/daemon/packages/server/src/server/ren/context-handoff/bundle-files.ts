@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   lstatSync,
@@ -14,12 +15,12 @@ import {
 import path from "node:path";
 import { isRecord } from "@ren/protocol/ren/records";
 import type { ToolCallTimelineItem } from "../../agent/agent-sdk-types.js";
-import type { ProjectedTimelineRow } from "../../agent/timeline-projection.js";
 import {
   extractInlineDeliveredMessage,
   extractToolOutputText,
   formatToolErrorSummary,
-  scopeTimelineRowsForCutoff,
+  scopedHandoffRows,
+  type HandoffRows,
   type BundleHeaderDescriptor,
   type HandoffHeaderInput,
   type HandoffSurface,
@@ -57,7 +58,7 @@ interface MaterializeHandoffBundleInput extends Pick<
   "agentId" | "surface" | "epoch" | "maxSeq" | "agentTitle" | "cwd"
 > {
   readonly handoffsDir: string;
-  readonly rows: readonly ProjectedTimelineRow[];
+  readonly rows: HandoffRows;
   readonly prescoped?: boolean;
   readonly onWarn?: (obj: Record<string, unknown>, message: string) => void;
 }
@@ -392,15 +393,13 @@ function removeBundleDirSafe(dirPath: string, expectedParentReal?: string): bool
   }
 }
 
-export function materializeHandoffBundle(
+export async function materializeHandoffBundle(
   input: MaterializeHandoffBundleInput,
-): HandoffBundleRef | null {
+): Promise<HandoffBundleRef | null> {
   const baseDir = path.resolve(input.handoffsDir);
   const maxSeq = input.maxSeq ?? null;
-  const scopedRows = input.prescoped
-    ? input.rows
-    : scopeTimelineRowsForCutoff(input.rows, { maxSeq });
-  if (scopedRows.length === 0) return null;
+  const scopedRows = input.prescoped ? input.rows : scopedHandoffRows(input.rows, maxSeq);
+  if (!(Symbol.asyncIterator in scopedRows) && scopedRows.length === 0) return null;
 
   const bundleName = `${sanitizeSlug(input.agentId, 24)}-${Date.now()}-${randomBytes(4).toString("hex")}`;
   const stagingDir = path.join(baseDir, `.staging-${randomBytes(6).toString("hex")}`);
@@ -454,7 +453,21 @@ export function materializeHandoffBundle(
     let dialogueTurnCount = 0;
     let bundleTruncated = false;
 
-    for (const row of scopedRows) {
+    const stagingConversation = path.join(stagingDir, "conversation.md");
+    const stagingIndex = path.join(stagingDir, "index.md");
+    let conversationChars = 0;
+    const flush = () => {
+      const separator = conversationChars ? "\n" : "";
+      const chunk = separator + conversationLines.join("\n");
+      appendFileSync(stagingConversation, chunk, { mode: 0o600 });
+      appendFileSync(stagingIndex, separator + indexLines.join("\n"), { mode: 0o600 });
+      conversationChars += chunk.length;
+      conversationLines.length = 0;
+      indexLines.length = 0;
+    };
+
+    for await (const row of scopedRows) {
+      if (indexLines.length >= 32) flush();
       const seq = row.seqStart;
       const item = row.item;
       if (item.type === "user_message") {
@@ -555,8 +568,7 @@ export function materializeHandoffBundle(
       }
     }
 
-    const conversationText = conversationLines.join("\n");
-    const indexText = indexLines.join("\n");
+    if (conversationLines.length) flush();
     const meta: BundleMeta = {
       kind: "ren-handoff-bundle",
       version: 1,
@@ -568,12 +580,8 @@ export function materializeHandoffBundle(
       createdAtMs: Date.now(),
     };
 
-    const stagingConversation = path.join(stagingDir, "conversation.md");
-    const stagingIndex = path.join(stagingDir, "index.md");
     const stagingMeta = path.join(stagingDir, "meta.json");
 
-    writeFileSync(stagingConversation, conversationText, { encoding: "utf8", mode: 0o400 });
-    writeFileSync(stagingIndex, indexText, { encoding: "utf8", mode: 0o400 });
     writeFileSync(stagingMeta, JSON.stringify(meta, null, 2), { encoding: "utf8", mode: 0o400 });
 
     chmodSync(stagingConversation, 0o400);
@@ -593,7 +601,7 @@ export function materializeHandoffBundle(
       indexPath: path.join(finalDir, "index.md"),
       outputsDir: outputsDirCreated ? finalOutputsDir : null,
       outputFileCount,
-      conversationChars: conversationText.length,
+      conversationChars,
       dialogueTurnCount,
       outputPathBySeq,
       truncated: bundleTruncated,

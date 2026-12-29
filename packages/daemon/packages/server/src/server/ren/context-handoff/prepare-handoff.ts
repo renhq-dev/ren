@@ -7,13 +7,13 @@ import type {
   AgentSessionConfig,
   ProviderSwitchContextSummary,
 } from "../../agent/agent-sdk-types.js";
-import type { ProjectedTimelineRow } from "../../agent/timeline-projection.js";
 import { prependHandoffAttachment } from "../../agent/provider-switch/handoff-context.js";
 import { withTimeout } from "../../../utils/promise-timeout.js";
 import { materializeHandoffBundle, type HandoffBundleRef } from "./bundle-files.js";
 import {
   curateHandoffSource,
-  scopeTimelineRowsForCutoff,
+  scopedHandoffRows,
+  type HandoffRows,
   VERBATIM_HANDOFF_TOKEN_THRESHOLD,
   wrapHandoffContext,
   type HandoffSurface,
@@ -68,7 +68,7 @@ type PreparedProviderSwitchHandoff =
 
 interface PrepareProviderSwitchHandoffInput {
   readonly agentId: string;
-  readonly rows: readonly ProjectedTimelineRow[];
+  readonly rows: HandoffRows;
   readonly hasOlder: boolean;
   readonly fromProvider: AgentProvider;
   readonly toProvider: AgentProvider;
@@ -279,7 +279,7 @@ export async function prepareProviderSwitchHandoff(
   }
 
   const maxSeq = input.maxSeq ?? null;
-  const scopedRows = scopeTimelineRowsForCutoff(input.rows, { maxSeq });
+  const scopedRows = scopedHandoffRows(input.rows, maxSeq);
 
   let workspace: WorkspaceGrounding | null = null;
   if (input.workspace !== undefined) {
@@ -289,7 +289,7 @@ export async function prepareProviderSwitchHandoff(
   }
   const workspaceGrounded = isWorkspaceGrounded(workspace);
 
-  const curated = curateHandoffSource({ rows: scopedRows, prescoped: true });
+  const curated = await curateHandoffSource({ rows: scopedRows, prescoped: true });
   if (curated.itemCount === 0 && !input.hasOlder) {
     return {
       text: null,
@@ -306,8 +306,8 @@ export async function prepareProviderSwitchHandoff(
     };
   }
 
-  const materializeBundle = (): HandoffBundleRef | null => {
-    if (!input.handoffsDir || scopedRows.length === 0) return null;
+  const materializeBundle = async (): Promise<HandoffBundleRef | null> => {
+    if (!input.handoffsDir) return null;
     return materializeHandoffBundle({
       handoffsDir: input.handoffsDir,
       agentId: input.agentId,
@@ -370,8 +370,8 @@ export async function prepareProviderSwitchHandoff(
     }
   }
 
-  const bundle = materializeBundle();
-  const rendered = renderUniformHandoff({
+  const bundle = await materializeBundle();
+  const rendered = await renderUniformHandoff({
     agentId: input.agentId,
     surface,
     rows: scopedRows,

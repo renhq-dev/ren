@@ -14,7 +14,7 @@ import { TestAgentStorage as AgentStorage } from "../test-utils/agent-storage.js
 import { createTestEnsureAgentInitialized } from "./test-utils/agent-loading.js";
 import { ProviderSnapshotManager } from "./provider-snapshot-manager.js";
 import { createStoredAgentTimeline } from "./timeline/index.js";
-import { openTestTimelineDatabase } from "./timeline/testing.js";
+import { openTestTimelineDatabase, readAllAgentTimelineItems } from "./timeline/testing.js";
 import type { FetchRecentProviderSessionsRequestMessage } from "@ren/protocol/messages";
 import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
 import type {
@@ -1479,7 +1479,7 @@ test("importProviderSession reconciles newer external CLI turns when re-importin
     clientMessageId: "ren-client-1",
   })) {
   }
-  expect(await env.manager.getTimeline(agent.id)).toMatchObject([
+  expect(await readAllAgentTimelineItems(env.manager, agent.id)).toMatchObject([
     { type: "user_message", text: "Turn 1 from ren" },
     { type: "assistant_message", text: "Reply to: Turn 1 from ren" },
   ]);
@@ -1523,7 +1523,7 @@ test("importProviderSession reconciles newer external CLI turns when re-importin
 
   expect(result.snapshot.id).toBe(agent.id);
   expect(result.timelineSize).toBe(4);
-  expect(await env.manager.getTimeline(agent.id)).toMatchObject([
+  expect(await readAllAgentTimelineItems(env.manager, agent.id)).toMatchObject([
     { type: "user_message", text: "Turn 1 from ren" },
     { type: "assistant_message", text: "Reply to: Turn 1 from ren" },
     { type: "user_message", text: "Turn 2 from external CLI", messageId: "cli-user-2" },
@@ -1575,7 +1575,7 @@ test("importProviderSession keeps the archived timeline when the provider cannot
 
   expect(result.snapshot.id).toBe(agent.id);
   expect(result.timelineSize).toBe(2);
-  expect(await env.manager.getTimeline(agent.id)).toMatchObject([
+  expect(await readAllAgentTimelineItems(env.manager, agent.id)).toMatchObject([
     { type: "user_message", text: "Turn 1 from ren" },
     { type: "assistant_message", text: "Reply to: Turn 1 from ren" },
   ]);
@@ -1602,7 +1602,7 @@ test("importProviderSession preserves a rewound timeline when re-importing an ar
   })) {
   }
   await env.manager.rewind(agent.id, "ren-client-2", "conversation");
-  expect(await env.manager.getTimeline(agent.id)).toMatchObject([
+  expect(await readAllAgentTimelineItems(env.manager, agent.id)).toMatchObject([
     { type: "user_message", text: "Turn 1" },
     { type: "assistant_message", text: "Reply to: Turn 1" },
   ]);
@@ -1623,7 +1623,7 @@ test("importProviderSession preserves a rewound timeline when re-importing an ar
   });
 
   expect(result.timelineSize).toBe(2);
-  expect(await env.manager.getTimeline(agent.id)).toMatchObject([
+  expect(await readAllAgentTimelineItems(env.manager, agent.id)).toMatchObject([
     { type: "user_message", text: "Turn 1" },
     { type: "assistant_message", text: "Reply to: Turn 1" },
   ]);
@@ -1670,7 +1670,7 @@ test("importProviderSession imports history once for an archived agent without s
 
   expect(env.client.streamHistoryCalls).toBe(1);
   expect(result.timelineSize).toBe(2);
-  expect(await env.manager.getTimeline(agentId)).toMatchObject([
+  expect(await readAllAgentTimelineItems(env.manager, agentId)).toMatchObject([
     { type: "user_message", text: "Pre-existing turn", messageId: "disk-user-1" },
     { type: "assistant_message", text: "Pre-existing reply", messageId: "disk-assistant-1" },
   ]);
@@ -2262,7 +2262,9 @@ test.each([false, true])(
     expect(env.manager.getRenToolPolicy(id)).toBeUndefined();
     expect(await env.manager.hasStoredHistory(id)).toBe(existing);
     if (existing)
-      expect(await env.manager.getTimeline(id)).toMatchObject([{ text: "Earlier conversation" }]);
+      expect(await readAllAgentTimelineItems(env.manager, id)).toMatchObject([
+        { text: "Earlier conversation" },
+      ]);
     expect(env.manager.listAgents()).toHaveLength(0);
     expect(await env.storage.listActive()).toHaveLength(0);
   },

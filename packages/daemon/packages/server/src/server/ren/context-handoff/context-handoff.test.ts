@@ -259,7 +259,7 @@ describe("curateHandoffSource", () => {
     expect(scopeTimelineRowsForCutoff(rows)).toEqual(rows.slice(0, 3));
   });
 
-  it("tail-truncates long shell command output and annotates seq numbers", () => {
+  it("tail-truncates long shell command output and annotates seq numbers", async () => {
     const bigStdout = `${"a".repeat(3_500)}FINAL_TEST_VERDICT_PASS`;
     const rows = [
       makeRow(1, { type: "user_message", text: "Run tests" }),
@@ -277,7 +277,7 @@ describe("curateHandoffSource", () => {
         },
       }),
     ];
-    const curated = curateHandoffSource({ rows });
+    const curated = await curateHandoffSource({ rows });
     expect(curated.itemCount).toBe(2);
     expect(curated.firstSeq).toBe(1);
     expect(curated.lastSeq).toBe(2);
@@ -289,11 +289,11 @@ describe("curateHandoffSource", () => {
     expect(curated.text.length).toBeLessThan(3_000);
   });
 
-  it("bounds oversized transcripts to maxInputChars and reports omittedBeforeSeq", () => {
+  it("bounds oversized transcripts to maxInputChars and reports omittedBeforeSeq", async () => {
     const rows = Array.from({ length: 10 }, (_, idx) =>
       makeRow(idx + 1, { type: "assistant_message", text: `msg-${idx + 1}-${"x".repeat(400)}` }),
     );
-    const curated = curateHandoffSource({ rows, maxInputChars: 1_000 });
+    const curated = await curateHandoffSource({ rows, maxInputChars: 1_000 });
     expect(curated.truncatedForInput).toBe(true);
     expect(curated.omittedBeforeSeq).toBeGreaterThan(1);
     expect(curated.text).toContain("msg-10");
@@ -368,7 +368,7 @@ describe("workspace-grounding", () => {
 });
 
 describe("bundle-files", () => {
-  it("materializes read-only bundles, captures plain_text/plan outputs, and isolates forks at maxSeq", () => {
+  it("materializes read-only bundles, captures plain_text/plan outputs, and isolates forks at maxSeq", async () => {
     const root = makeTempDir("ren-bundle-iso-");
     const handoffsDir = path.join(root, "handoffs");
     const rows: ProjectedTimelineRow[] = [
@@ -404,7 +404,7 @@ describe("bundle-files", () => {
       makeRow(7, { type: "user_message", text: "SECRET_POST_FORK_USER_TURN" }),
     ];
 
-    const bundle = materializeHandoffBundle({
+    const bundle = await materializeHandoffBundle({
       handoffsDir,
       agentId: "agent-fork",
       surface: "fork",
@@ -431,17 +431,17 @@ describe("bundle-files", () => {
     expect(bundle!.outputPathBySeq.get(4)).toBeUndefined();
   });
 
-  it("prunes only verified bundles and sentinel-tagged staging dirs, never unrelated directories", () => {
+  it("prunes only verified bundles and sentinel-tagged staging dirs, never unrelated directories", async () => {
     const root = makeTempDir("ren-bundle-gc-");
     const handoffsDir = path.join(root, "handoffs");
 
-    const bundleA = materializeHandoffBundle({
+    const bundleA = await materializeHandoffBundle({
       handoffsDir,
       agentId: "agent-a",
       surface: "provider_switch",
       rows: [makeRow(1, { type: "user_message", text: "hello A" })],
     });
-    const bundleB = materializeHandoffBundle({
+    const bundleB = await materializeHandoffBundle({
       handoffsDir,
       agentId: "agent-b",
       surface: "provider_switch",
@@ -485,7 +485,7 @@ describe("bundle-files", () => {
 });
 
 describe("renderUniformHandoff", () => {
-  it("drops inline tool stubs before truncating dialogue and preserves mid-thread instructions equally", () => {
+  it("drops inline tool stubs before truncating dialogue and preserves mid-thread instructions equally", async () => {
     const rows: ProjectedTimelineRow[] = [
       makeRow(1, { type: "user_message", text: "Turn 1 opening goal: migrate auth cleanly." }),
       makeRow(2, { type: "assistant_message", text: "Starting auth audit." }),
@@ -544,7 +544,7 @@ describe("renderUniformHandoff", () => {
       }),
     );
 
-    const rendered = renderUniformHandoff({
+    const rendered = await renderUniformHandoff({
       agentId: "agent-uniform",
       surface: "provider_switch",
       fromProvider: "claude",
@@ -563,7 +563,7 @@ describe("renderUniformHandoff", () => {
     expect(rendered.omittedReasons).toContain("char_budget");
   });
 
-  it("narrows assistant messages uniformly before touching user turns, then caps all turns equally", () => {
+  it("narrows assistant messages uniformly before touching user turns, then caps all turns equally", async () => {
     const rows: ProjectedTimelineRow[] = [];
     let seq = 1;
     for (let i = 1; i <= 10; i += 1) {
@@ -581,7 +581,7 @@ describe("renderUniformHandoff", () => {
       );
     }
 
-    const rendered = renderUniformHandoff({
+    const rendered = await renderUniformHandoff({
       agentId: "agent-uniform-2",
       surface: "provider_switch",
       rows,
@@ -597,7 +597,7 @@ describe("renderUniformHandoff", () => {
     expect(rendered.text).toMatch(/\[truncated \d+ chars\]/);
   });
 
-  it("stride-samples evenly across start, middle, and end under extreme budget pressure", () => {
+  it("stride-samples evenly across start, middle, and end under extreme budget pressure", async () => {
     const rows = Array.from({ length: 60 }, (_, idx) =>
       makeRow(idx + 1, {
         type: idx % 2 === 0 ? "user_message" : "assistant_message",
@@ -605,7 +605,7 @@ describe("renderUniformHandoff", () => {
       }),
     );
 
-    const rendered = renderUniformHandoff({
+    const rendered = await renderUniformHandoff({
       agentId: "agent-stride",
       surface: "provider_switch",
       rows,
@@ -757,7 +757,7 @@ describe("buildUnifiedForkHandoff", () => {
     expect(withoutBundle.attachment.text).not.toContain("/secret/post-cutoff-credentials.env");
     expect(withoutBundle.attachment.text).not.toContain("get_agent_activity");
 
-    const renderedWithoutBundle = renderUniformHandoff({
+    const renderedWithoutBundle = await renderUniformHandoff({
       agentId: "agent-span",
       surface: "fork",
       rows,
@@ -1110,10 +1110,10 @@ describe("buildUnifiedForkHandoff", () => {
 });
 
 describe("bundle pruning symlink & extra-file safety, webResults, and non-shell truncation", () => {
-  it("refuses to delete symlinked roots, symlinked metadata/dirs, or dirs with extra files in both pruners", () => {
+  it("refuses to delete symlinked roots, symlinked metadata/dirs, or dirs with extra files in both pruners", async () => {
     const root = makeTempDir("ren-bundle-symlink-");
     const handoffsDir = path.join(root, "handoffs");
-    const realBundle = materializeHandoffBundle({
+    const realBundle = await materializeHandoffBundle({
       handoffsDir,
       agentId: "agent-owned",
       surface: "provider_switch",
@@ -1225,7 +1225,7 @@ describe("bundle pruning symlink & extra-file safety, webResults, and non-shell 
     expect(forkNoBundle.mode).toBe("verbatim");
     expect(forkNoBundle.attachment.text).toContain("Use release branch");
 
-    const renderedMasked = renderUniformHandoff({
+    const renderedMasked = await renderUniformHandoff({
       agentId: "agent-msg",
       surface: "fork",
       rows: deliveredRows,
@@ -1373,7 +1373,7 @@ describe("bundle pruning symlink & extra-file safety, webResults, and non-shell 
         },
       }),
     ];
-    const searchBundle = materializeHandoffBundle({
+    const searchBundle = await materializeHandoffBundle({
       handoffsDir,
       agentId: "agent-search",
       surface: "provider_switch",

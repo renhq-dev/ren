@@ -1,3 +1,5 @@
+import type { AgentManager } from "../../agent/agent-manager.js";
+import type { TimelineHead } from "../../agent/timeline/index.js";
 import { HandoffTimelineItemSchema } from "@ren/protocol/ren/handoff";
 import { isRecord } from "@ren/protocol/ren/records";
 import { isTimelineTurnTrigger } from "@ren/protocol/timeline-turn";
@@ -85,6 +87,7 @@ const SOURCE_KINDS: readonly AgentTimelineItem["type"][] = [
 ];
 
 interface CuratedHandoffSource {
+  readonly userTurns: number;
   readonly text: string;
   readonly estimatedTokens: number;
   readonly itemCount: number;
@@ -443,20 +446,37 @@ export function normalizeProjectedTimelineRows(
   }));
 }
 
-export function filterScopedRowsByMaxSeq(
-  rows: readonly ProjectedTimelineRow[],
-  maxSeq: number,
-): ProjectedTimelineRow[] {
-  const scoped: ProjectedTimelineRow[] = [];
-  for (const row of rows) {
-    const seqEnd =
-      typeof row.seqEnd === "number" && Number.isSafeInteger(row.seqEnd)
-        ? row.seqEnd
-        : row.seqStart;
-    if (row.seqStart > maxSeq || seqEnd > maxSeq) continue;
-    scoped.push(row);
-  }
-  return scoped;
+export type HandoffRows = readonly ProjectedTimelineRow[] | AsyncIterable<ProjectedTimelineRow>;
+
+export function handoffRows(
+  manager: AgentManager,
+  agentId: string,
+  head: TimelineHead,
+  maxSeq = head.seq,
+): AsyncIterable<ProjectedTimelineRow> {
+  return {
+    async *[Symbol.asyncIterator]() {
+      for await (const row of manager.walkTimelineForward(agentId, {
+        expected: head,
+        batchSize: 80,
+      })) {
+        if (row.seqStart > maxSeq) break;
+        if (row.seqEnd <= maxSeq) yield row;
+      }
+    },
+  };
+}
+
+export function scopedHandoffRows(rows: HandoffRows, maxSeq?: number | null): HandoffRows {
+  if (!(Symbol.asyncIterator in rows)) return scopeTimelineRowsForCutoff(rows, { maxSeq });
+  return {
+    async *[Symbol.asyncIterator]() {
+      for await (const row of rows) {
+        if (maxSeq != null && row.seqStart > maxSeq) break;
+        if (isValidProjectedRow(row) && (maxSeq == null || row.seqEnd <= maxSeq)) yield row;
+      }
+    },
+  };
 }
 
 function isValidProjectedRow(row: unknown): row is ProjectedTimelineRow {
@@ -503,77 +523,47 @@ export function scopeTimelineRowsForCutoff(
   return validRows;
 }
 
-export function curateHandoffSource(input: {
-  readonly rows: readonly ProjectedTimelineRow[];
+export async function curateHandoffSource(input: {
+  readonly rows: HandoffRows;
   readonly maxInputChars?: number;
   readonly prescoped?: boolean;
-}): CuratedHandoffSource {
+}): Promise<CuratedHandoffSource> {
   const maxInputChars = input.maxInputChars ?? MAX_COMPACTION_INPUT_CHARS;
-  const sortedRows = input.prescoped ? input.rows : scopeTimelineRowsForCutoff(input.rows);
-  const formattedRows: Array<{ seq: number; text: string; truncated: boolean }> = [];
-  for (const row of sortedRows) {
-    const formatted = formatRowForHandoff(row);
-    if (formatted) {
-      formattedRows.push(formatted);
-    }
-  }
-
-  if (formattedRows.length === 0) {
-    return {
-      text: "",
-      estimatedTokens: 0,
-      itemCount: 0,
-      firstSeq: null,
-      lastSeq: null,
-      truncatedForInput: false,
-      sourceTruncated: false,
-      omittedBeforeSeq: null,
-    };
-  }
-
-  const fullText = formattedRows.map((entry) => entry.text).join("\n\n");
-  const anyRowTruncated = formattedRows.some((entry) => entry.truncated);
-  if (fullText.length <= maxInputChars) {
-    return {
-      text: fullText,
-      estimatedTokens: estimateTextTokens(fullText),
-      itemCount: formattedRows.length,
-      firstSeq: formattedRows.at(0)?.seq ?? null,
-      lastSeq: formattedRows.at(-1)?.seq ?? null,
-      truncatedForInput: false,
-      sourceTruncated: anyRowTruncated,
-      omittedBeforeSeq: null,
-    };
-  }
-
+  const rows = input.prescoped ? input.rows : scopedHandoffRows(input.rows);
   const kept: Array<{ seq: number; text: string }> = [];
-  let remaining = maxInputChars;
-  for (let i = formattedRows.length - 1; i >= 0; i -= 1) {
-    const entry = formattedRows.at(i);
+  let userTurns = 0;
+  let length = 0;
+  let sourceTruncated = false;
+  let truncatedForInput = false;
+  for await (const row of rows) {
+    if (row.item.type === "user_message" && row.item.text.trim()) userTurns++;
+    const entry = formatRowForHandoff(row);
     if (!entry) continue;
-    const cost = entry.text.length + (kept.length > 0 ? 2 : 0);
-    if (cost > remaining) {
-      if (kept.length === 0 && remaining > 0) {
-        kept.push({ seq: entry.seq, text: tailTruncateText(entry.text, remaining) });
-      }
-      break;
-    }
+    sourceTruncated ||= entry.truncated;
+    length += entry.text.length + (kept.length ? 2 : 0);
     kept.push(entry);
-    remaining -= cost;
+    while (length > maxInputChars && kept.length > 1) {
+      length -= kept.shift()!.text.length + 2;
+      truncatedForInput = true;
+    }
+    if (length > maxInputChars) {
+      entry.text = tailTruncateText(entry.text, maxInputChars);
+      length = entry.text.length;
+      truncatedForInput = true;
+    }
   }
-  const ordered = [...kept].reverse();
-  const text = ordered.map((entry) => entry.text).join("\n\n");
-  const firstKept = ordered.at(0);
-  const lastKept = ordered.at(-1);
+  const text = kept.map((entry) => entry.text).join("\n\n");
+  const firstSeq = kept.at(0)?.seq ?? null;
   return {
     text,
     estimatedTokens: estimateTextTokens(text),
     itemCount: kept.length,
-    firstSeq: firstKept?.seq ?? null,
-    lastSeq: lastKept?.seq ?? null,
-    truncatedForInput: true,
-    sourceTruncated: true,
-    omittedBeforeSeq: firstKept?.seq ?? null,
+    userTurns,
+    firstSeq,
+    lastSeq: kept.at(-1)?.seq ?? null,
+    truncatedForInput,
+    sourceTruncated: sourceTruncated || truncatedForInput,
+    omittedBeforeSeq: truncatedForInput ? firstSeq : null,
   };
 }
 

@@ -1,4 +1,3 @@
-import type { ProjectedTimelineRow } from "../../agent/timeline-projection.js";
 import {
   describeToolCallLabel,
   extractToolOutputText,
@@ -11,7 +10,8 @@ import {
   formatCharSize,
   formatHandoffEnvelope,
   headTailTruncateText,
-  scopeTimelineRowsForCutoff,
+  scopedHandoffRows,
+  type HandoffRows,
   sliceSafeHead,
   type HandoffHeaderInput,
 } from "./curate-source.js";
@@ -22,7 +22,7 @@ interface RenderUniformHandoffInput extends Omit<
   HandoffHeaderInput,
   "firstSeq" | "lastSeq" | "bundle"
 > {
-  readonly rows: readonly ProjectedTimelineRow[];
+  readonly rows: HandoffRows;
   readonly prescoped?: boolean;
   readonly workspace?: WorkspaceGrounding | null;
   readonly bundle?: HandoffBundleRef | null;
@@ -48,17 +48,18 @@ interface TimelineEntry {
   readonly body: string;
 }
 
-function buildEntries(
-  rows: readonly ProjectedTimelineRow[],
+async function buildEntries(
+  rows: HandoffRows,
   bundle: HandoffBundleRef | null,
-): {
+  budget: number,
+): Promise<{
   readonly entries: TimelineEntry[];
   readonly latestTodos: readonly { readonly text: string; readonly completed: boolean }[];
   readonly toolCount: number;
   readonly dialogueCount: number;
   readonly externalizedToolOutput: boolean;
   readonly unbackedToolOutput: boolean;
-} {
+}> {
   const entries: TimelineEntry[] = [];
   let latestTodos: Array<{ readonly text: string; readonly completed: boolean }> = [];
   let toolCount = 0;
@@ -66,27 +67,50 @@ function buildEntries(
   let externalizedToolOutput = false;
   let unbackedToolOutput = false;
 
-  for (const row of rows) {
+  const group = () => ({ cap: Math.max(60, budget * 2), size: 0 });
+  const assistants = group();
+  const others = group();
+  const tools = group();
+  const bucket = (entry: TimelineEntry) =>
+    entry.kind === "assistant" ? assistants : entry.kind === "tool" ? tools : others;
+  const add = (entry: TimelineEntry) => {
+    const state = bucket(entry);
+    const body = headTailTruncateText(entry.body, state.cap).text;
+    entries.push({ ...entry, body });
+    state.size += body.length;
+    while (state.size > budget * 2 && state.cap > 60) {
+      state.cap = Math.max(60, Math.ceil(state.cap / 2));
+      state.size = 0;
+      for (const [index, current] of entries.entries()) {
+        if (bucket(current) !== state) continue;
+        const clipped = headTailTruncateText(current.body, state.cap).text;
+        entries[index] = { ...current, body: clipped };
+        state.size += clipped.length;
+      }
+    }
+  };
+
+  for await (const row of rows) {
     const seq = row.seqStart;
     const item = row.item;
     if (item.type === "user_message") {
       const text = item.text.trim();
       if (!text) continue;
       dialogueCount += 1;
-      entries.push({ seq, kind: "user", prefix: `[seq ${seq}] [User] `, body: text });
+      add({ seq, kind: "user", prefix: `[seq ${seq}] [User] `, body: text });
       continue;
     }
     if (item.type === "assistant_message") {
       const text = item.text.trim();
       if (!text) continue;
       dialogueCount += 1;
-      entries.push({ seq, kind: "assistant", prefix: `[seq ${seq}] [Assistant] `, body: text });
+      add({ seq, kind: "assistant", prefix: `[seq ${seq}] [Assistant] `, body: text });
       continue;
     }
     if (item.type === "error") {
       const msg = item.message.trim();
       if (!msg) continue;
-      entries.push({ seq, kind: "event", prefix: `[seq ${seq}] [Error] `, body: msg });
+      add({ seq, kind: "event", prefix: `[seq ${seq}] [Error] `, body: msg });
       continue;
     }
     if (item.type === "todo") {
@@ -96,7 +120,7 @@ function buildEntries(
       continue;
     }
     if (item.type === "provider_switch") {
-      entries.push({
+      add({
         seq,
         kind: "event",
         prefix: `[seq ${seq}] `,
@@ -105,7 +129,7 @@ function buildEntries(
       continue;
     }
     if (item.type === "compaction") {
-      entries.push({
+      add({
         seq,
         kind: "event",
         prefix: `[seq ${seq}] `,
@@ -117,7 +141,7 @@ function buildEntries(
       const inlineDelivered = extractInlineDeliveredMessage(item);
       if (inlineDelivered) {
         dialogueCount += 1;
-        entries.push({
+        add({
           seq,
           kind: "user",
           prefix: `[seq ${seq}] ${inlineDelivered.label} `,
@@ -149,7 +173,7 @@ function buildEntries(
         item.status === "failed" || errText
           ? ` [FAILED${errText ? `: ${sliceSafeHead(errText.replace(/\s+/gu, " "), 160)}` : ""}]`
           : "";
-      entries.push({
+      add({
         seq,
         kind: "tool",
         prefix: `[seq ${seq}] `,
@@ -253,7 +277,9 @@ function wrapAndEscape(
   };
 }
 
-export function renderUniformHandoff(input: RenderUniformHandoffInput): RenderedUniformHandoff {
+export async function renderUniformHandoff(
+  input: RenderUniformHandoffInput,
+): Promise<RenderedUniformHandoff> {
   const budgetChars =
     typeof input.budgetChars === "number" &&
     Number.isFinite(input.budgetChars) &&
@@ -261,11 +287,7 @@ export function renderUniformHandoff(input: RenderUniformHandoffInput): Rendered
       ? Math.floor(input.budgetChars)
       : 0;
   const bundle = input.bundle ?? null;
-  const scopedRows = input.prescoped
-    ? input.rows
-    : scopeTimelineRowsForCutoff(input.rows, {
-        maxSeq: input.maxSeq ?? null,
-      });
+  const scopedRows = input.prescoped ? input.rows : scopedHandoffRows(input.rows, input.maxSeq);
 
   const {
     entries,
@@ -274,7 +296,7 @@ export function renderUniformHandoff(input: RenderUniformHandoffInput): Rendered
     dialogueCount,
     externalizedToolOutput,
     unbackedToolOutput,
-  } = buildEntries(scopedRows, bundle);
+  } = await buildEntries(scopedRows, bundle, budgetChars);
   const firstSeq = entries.at(0)?.seq ?? null;
   const lastSeq = entries.at(-1)?.seq ?? null;
   const headerLines = buildHandoffHeaderLines({

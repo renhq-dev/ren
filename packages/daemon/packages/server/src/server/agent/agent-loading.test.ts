@@ -32,6 +32,7 @@ import {
   createPersistedWorkspaceRecord,
   FileBackedProjectRegistry,
 } from "../workspace-registry.js";
+import { readAllAgentTimelineItems } from "./timeline/testing.js";
 
 test("loads archived records for history and active records with the interactive default", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "agent-loading-purpose-"));
@@ -387,7 +388,7 @@ test("reads stored history without starting or requiring the provider, and impor
       workspaceId: "workspace-a",
     });
     await manager.runAgent(agent.id, "hello");
-    const transcript = await manager.getTimeline(agent.id);
+    const transcript = await readAllAgentTimelineItems(manager, agent.id);
     expect(transcript.map((item) => item.type)).toContain("assistant_message");
     await manager.closeAgent(agent.id);
     await manager.flush();
@@ -399,7 +400,7 @@ test("reads stored history without starting or requiring the provider, and impor
       logger,
     });
     expect(stored).toMatchObject({ kind: "stored", record: { id: agentId } });
-    expect(await manager.getTimeline(agentId)).toEqual(transcript);
+    expect(await readAllAgentTimelineItems(manager, agentId)).toEqual(transcript);
     expect(manager.getAgent(agentId)).toBeNull();
     // Stored history needs no provider, so it still reads once the provider is removed.
     const withoutProvider = startDaemon({}, sharedTimeline);
@@ -430,7 +431,7 @@ test("reads stored history without starting or requiring the provider, and impor
     });
     expect(loaded).toMatchObject({ kind: "live", agent: { id: agentId } });
     expect(resumes).toBe(1);
-    expect((await restarted.getTimeline(agentId)).map((item) => item.type)).toEqual(
+    expect((await readAllAgentTimelineItems(restarted, agentId)).map((item) => item.type)).toEqual(
       transcript.map((item) => item.type),
     );
 
@@ -497,7 +498,7 @@ test.each([false, true])(
       expect(loaded.id).toBe(agentId);
       // The manager kept the transcript when the agent closed, so the reply the agent gave
       // before the worktree went away is still readable.
-      const replies = (await manager.getTimeline(agentId)).filter(
+      const replies = (await readAllAgentTimelineItems(manager, agentId)).filter(
         (item) => item.type === "assistant_message",
       );
       expect(replies.length).toBeGreaterThan(0);

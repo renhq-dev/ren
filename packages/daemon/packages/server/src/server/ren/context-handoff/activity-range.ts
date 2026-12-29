@@ -1,7 +1,10 @@
 import type { DaemonClient, FetchAgentTimelinePayload } from "@ren/client/internal/daemon-client";
 import type { AgentTimelineItem } from "../../agent/agent-sdk-types.js";
 import type { AgentManager } from "../../agent/agent-manager.js";
-import { DEFAULT_AGENT_ACTIVITY_LIMIT, curateProjectedActivityEntries } from "../../agent/activity-curator.js";
+import {
+  DEFAULT_AGENT_ACTIVITY_LIMIT,
+  curateProjectedActivityEntries,
+} from "../../agent/activity-curator.js";
 import {
   formatShellToolCallWithOutput,
   isValidTimelineItem,
@@ -193,7 +196,8 @@ export async function fetchLocalAgentActivity(
 ): Promise<ActivityRangeSummary> {
   const head = await manager.describeTimeline(agentId);
   const { afterSeq, beforeSeq } = options;
-  const limit = options.limit && options.limit >= 1 ? Math.floor(options.limit) : DEFAULT_AGENT_ACTIVITY_LIMIT;
+  const limit =
+    options.limit && options.limit >= 1 ? Math.floor(options.limit) : DEFAULT_AGENT_ACTIVITY_LIMIT;
   const walk = { expected: head, batchSize: Math.min(limit, DEFAULT_AGENT_ACTIVITY_LIMIT) };
   const forward = afterSeq !== undefined;
   const source = forward
@@ -215,7 +219,11 @@ export async function fetchLocalAgentActivity(
     }
   }
   return summarizeAgentActivityRange(rows, {
-    ...options, limit, hasOlderHint, hasNewerHint, totalRows: head.size,
+    ...options,
+    limit,
+    hasOlderHint,
+    hasNewerHint,
+    totalRows: head.size,
   });
 }
 

@@ -1,10 +1,14 @@
-export { fetchLocalAgentActivity, fetchRemoteAgentActivity, summarizeAgentActivityRange } from "./activity-range.js";
+export {
+  fetchLocalAgentActivity,
+  fetchRemoteAgentActivity,
+  summarizeAgentActivityRange,
+} from "./activity-range.js";
 export {
   materializeHandoffBundle,
   pruneExpiredHandoffBundles,
   removeHandoffBundlesForAgent,
 } from "./bundle-files.js";
-export { curateHandoffSource, formatTimelineRevision } from "./curate-source.js";
+export { curateHandoffSource, formatTimelineRevision, handoffRows } from "./curate-source.js";
 export {
   classifySlashPrompt,
   formatInlineHandoffAttachment,

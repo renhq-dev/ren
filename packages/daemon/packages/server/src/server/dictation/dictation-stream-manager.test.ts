@@ -20,7 +20,6 @@ class FakeRealtimeSession extends EventEmitter implements StreamingTranscription
   clearCalls = 0;
   closed = false;
   requiredSampleRate = 24000;
-  preferredAutoCommitSeconds?: number;
 
   async connect(): Promise<void> {
     this.connected = true;

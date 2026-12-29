@@ -105,6 +105,7 @@ import {
   classifySlashPrompt,
   formatTimelineRevision,
   HandoffDeliveryCache,
+  handoffRows,
   isSlashCommandPrompt,
   prepareCachedProviderSwitchHandoff,
   removeHandoffBundlesForAgent,
@@ -140,7 +141,6 @@ import {
 import type {
   AgentTimelineFetchOptions,
   AgentTimelineFetchResult,
-  AgentTimelineRow,
 } from "./agent-timeline-store-types.js";
 import {
   AgentTimeline,
@@ -2736,27 +2736,8 @@ export class AgentManager {
     await this.inFlightAgentCloses?.get(agentId)?.catch(() => undefined);
   }
 
-  async getTimeline(id: string): Promise<AgentTimelineItem[]> {
-    await this.requireHistory(id);
-    const rows = await this.timeline.readRows({ agentId: id });
-    return rows.map((row) => row.item);
-  }
-
   getHandoffsDir(): string | null {
     return this.handoffsDir;
-  }
-
-  async getTimelineSnapshot(id: string): Promise<{
-    head: TimelineHead;
-    rows: ProjectedTimelineRow[];
-  }> {
-    await this.requireHistory(id);
-    return await this.timeline.readSnapshot({ agentId: id });
-  }
-
-  async getTimelineRows(id: string): Promise<AgentTimelineRow[]> {
-    await this.requireHistory(id);
-    return await this.timeline.readRows({ agentId: id });
   }
 
   /** The agent's timeline head, including its displayed row count, without reading any row. */
@@ -3732,17 +3713,6 @@ export class AgentManager {
       return null;
     }
     const agent = await this.ensureSwitchedAgentLiveForRetry(agentId, existingLive, storedRecord);
-    const markerRow = await this.timeline.walkBack(scope, {
-      beforeSeq: activeHead.activeSegmentStartSeq + 1,
-      batchSize: 1,
-      expected: activeHead,
-    }).next().then(({ value }) => value);
-    const markerItem = markerRow?.item.type === "provider_switch" ? markerRow.item : null;
-    const fromProvider = markerItem ? markerItem.fromProvider : source.fromProvider;
-    const retrySnapshot = await this.timeline.readSnapshot(scope);
-    const preSegmentRows = retrySnapshot.rows.filter(
-      (row) => row.seqEnd < retrySnapshot.head.activeSegmentStartSeq,
-    );
     const targetClient = this.clients.get(input.toProvider);
     const liveSession = this.agents.get(agentId)?.session;
     const knownCommands =
@@ -3755,10 +3725,9 @@ export class AgentManager {
         : undefined;
     const preparedHandoff = await this.prepareSwitchHandoffForSegment({
       agentId,
-      rows: preSegmentRows,
-      epoch: retrySnapshot.head.epoch,
-      retirementCount: retrySnapshot.head.retirementCount,
-      fromProvider,
+      head: activeHead,
+      beforeMarker: true,
+      fromProvider: source.fromProvider,
       toProvider: input.toProvider,
       agentTitle: source.persistedTitle,
       cwd: source.cwd,
@@ -3823,9 +3792,8 @@ export class AgentManager {
 
   private async prepareSwitchHandoffForSegment(input: {
     agentId: string;
-    rows: readonly ProjectedTimelineRow[];
-    epoch: string;
-    retirementCount?: number;
+    head: TimelineHead | null;
+    beforeMarker?: boolean;
     fromProvider: AgentProvider;
     toProvider: AgentProvider;
     agentTitle: string | null;
@@ -3835,16 +3803,25 @@ export class AgentManager {
     targetConfig: AgentSessionConfig;
     knownCommands?: ReadonlySet<string>;
   }) {
-    const revision = formatTimelineRevision(input.epoch, input.retirementCount);
+    const { agentId, head } = input;
+    const revision = formatTimelineRevision(head?.epoch, head?.retirementCount);
+    const boundarySeq = head ? (input.beforeMarker ? head.activeSegmentStartSeq - 1 : head.seq) : 0;
+    let fromProvider = input.fromProvider;
+    if (head && input.beforeMarker) {
+      for await (const row of this.walkTimelineBack(agentId, {
+        beforeSeq: head.activeSegmentStartSeq + 1, batchSize: 1, expected: head,
+      })) {
+        if (row.seqStart === head.activeSegmentStartSeq && row.item.type === "provider_switch") {
+          fromProvider = row.item.fromProvider;
+        }
+        break;
+      }
+    }
     const receiverHasRetrievalTools = this.resolveReceiverHasRetrievalTools({
       agentId: input.agentId,
       ...(input.targetClient ? { targetClient: input.targetClient } : {}),
       targetConfig: input.targetConfig,
     });
-    const boundarySeq = input.rows.reduce(
-      (max, row) => Math.max(max, row.seqEnd, row.seqStart, row.seq),
-      0,
-    );
     return await prepareCachedProviderSwitchHandoff(
       this.handoffDeliveryCache,
       {
@@ -3857,9 +3834,9 @@ export class AgentManager {
       },
       {
         agentId: input.agentId,
-        rows: input.rows,
+        rows: head ? handoffRows(this, agentId, head, boundarySeq) : [],
         hasOlder: false,
-        fromProvider: input.fromProvider,
+        fromProvider,
         toProvider: input.toProvider,
         epoch: revision,
         agentTitle: input.agentTitle,
@@ -4020,19 +3997,10 @@ export class AgentManager {
           }
         }
       }
-      const hasTimelineBeforeHandoff = (await this.timeline.describe(scope)) !== null;
-      const snapshotBeforeHandoff = hasTimelineBeforeHandoff
-        ? await this.timeline.readSnapshot(scope)
-        : null;
-      const headBeforeHandoff = snapshotBeforeHandoff?.head ?? null;
-      const historyRows = snapshotBeforeHandoff?.rows ?? [];
+      const headBeforeHandoff = await this.timeline.describe(scope);
       const preparedHandoff = await this.prepareSwitchHandoffForSegment({
         agentId,
-        rows: historyRows,
-        epoch: headBeforeHandoff?.epoch ?? "",
-        ...(headBeforeHandoff !== null
-          ? { retirementCount: headBeforeHandoff.retirementCount }
-          : {}),
+        head: headBeforeHandoff,
         fromProvider: source.fromProvider,
         toProvider: input.toProvider,
         agentTitle: source.persistedTitle,
@@ -6150,24 +6118,12 @@ export class AgentManager {
     );
     if (hasAcceptedSegmentPrompt) return prompt;
 
-    const snapshot = await this.timeline.readSnapshot(scope);
-    const markerRow = snapshot.rows.find(
-      (row) =>
-        row.seqStart === snapshot.head.activeSegmentStartSeq &&
-        row.item.type === "provider_switch",
-    );
-    const fromProvider =
-      markerRow?.item.type === "provider_switch" ? markerRow.item.fromProvider : agent.provider;
-    const preSegmentRows = snapshot.rows.filter(
-      (row) => row.seqEnd < snapshot.head.activeSegmentStartSeq,
-    );
     const stored = this.registry ? await this.registry.get(agent.id) : null;
     const preparedHandoff = await this.prepareSwitchHandoffForSegment({
       agentId: agent.id,
-      rows: preSegmentRows,
-      epoch: snapshot.head.epoch,
-      retirementCount: snapshot.head.retirementCount,
-      fromProvider,
+      head,
+      beforeMarker: true,
+      fromProvider: agent.provider,
       toProvider: agent.provider,
       agentTitle: stored?.title ?? agent.config.title ?? null,
       cwd: agent.cwd,

@@ -408,7 +408,7 @@ describe("LocalSpeechWorkerClient (serial dispatch, coalescing, purge, and timeo
     emitter.on("error", (err: Error) => errors.push(err));
 
     // session.create gets a 60s default timeout
-    const createPromise = client.createSession("dictationStt", emitter);
+    const createPromise = client.createSession(emitter);
     expect(workers).toHaveLength(1);
     expect(workers[0].sent).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(59_999);
@@ -509,11 +509,11 @@ describe("LocalSpeechWorkerClient (serial dispatch, coalescing, purge, and timeo
 
   it("does not coalesce adjacent session.append requests across different sessions", async () => {
     const { client, workers } = createClient();
-    const s1Promise = client.createSession("dictationStt", new EventEmitter());
+    const s1Promise = client.createSession(new EventEmitter());
     workers[0].respond(workers[0].sent[0], { requiredSampleRate: 16000 });
     const { sessionId: s1 } = await s1Promise;
 
-    const s2Promise = client.createSession("voiceStt", new EventEmitter());
+    const s2Promise = client.createSession(new EventEmitter());
     workers[0].respond(workers[0].sent[1], { requiredSampleRate: 16000 });
     const { sessionId: s2 } = await s2Promise;
 
@@ -554,11 +554,11 @@ describe("LocalSpeechWorkerClient (serial dispatch, coalescing, purge, and timeo
     const errorsA: Error[] = [];
     emitterA.on("error", (err: Error) => errorsA.push(err));
 
-    const sAPromise = client.createSession("dictationStt", emitterA);
+    const sAPromise = client.createSession(emitterA);
     workers[0].respond(workers[0].sent[0], { requiredSampleRate: 16000 });
     const { sessionId: sessionA } = await sAPromise;
 
-    const sBPromise = client.createSession("voiceStt", new EventEmitter());
+    const sBPromise = client.createSession(new EventEmitter());
     workers[0].respond(workers[0].sent[1], { requiredSampleRate: 16000 });
     const { sessionId: sessionB } = await sBPromise;
 
@@ -572,8 +572,6 @@ describe("LocalSpeechWorkerClient (serial dispatch, coalescing, purge, and timeo
       client.commitSession(sessionA);
     }
     client.clearSession(sessionA);
-    client.flushSession(sessionA);
-    client.resetSession(sessionA);
     client.appendSessionAudio(sessionB, Buffer.from([42, 43]));
 
     // Close session A -> all unsent session A requests must be purged immediately
@@ -604,7 +602,7 @@ describe("LocalSpeechWorkerClient (serial dispatch, coalescing, purge, and timeo
     const errorsA: Error[] = [];
     emitterA.on("error", (err: Error) => errorsA.push(err));
 
-    const createA = client.createSession("dictationStt", emitterA);
+    const createA = client.createSession(emitterA);
     workers[0].respond(workers[0].sent[0], { requiredSampleRate: 16000 });
     const { sessionId: sessionA } = await createA;
 
@@ -640,7 +638,7 @@ describe("LocalSpeechWorkerClient (serial dispatch, coalescing, purge, and timeo
     // Next session spawns a fresh worker cleanly; a late close from the old worker
     // arriving while createB is in flight must not disturb the replacement worker
     const emitterB = new EventEmitter();
-    const createB = client.createSession("dictationStt", emitterB);
+    const createB = client.createSession(emitterB);
     expect(workers).toHaveLength(2);
     workers[0].emit("close", null, "SIGKILL");
     workers[1].respond(workers[1].sent[0], { requiredSampleRate: 16000 });

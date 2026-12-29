@@ -5,10 +5,7 @@ import type { StreamingTranscriptionSession } from "../speech/speech-provider.js
 import { computePeakGain, pcm16leToFloat32 } from "../speech/audio.js";
 import { SherpaOfflineRecognizerEngine } from "../speech/providers/local/sherpa/sherpa-offline-recognizer.js";
 
-export class DictationSession
-  extends EventEmitter
-  implements StreamingTranscriptionSession
-{
+export class DictationSession extends EventEmitter implements StreamingTranscriptionSession {
   private readonly engine: SherpaOfflineRecognizerEngine;
   private connected = false;
 
@@ -83,7 +80,6 @@ export class DictationSession
     this.pcm16 = Buffer.alloc(0);
   }
 
-
   private async decodePcm16(pcm16: Buffer): Promise<string> {
     if (pcm16.length === 0) {
       return "";
@@ -105,8 +101,7 @@ export class DictationSession
     } finally {
       try {
         stream.free?.();
-      } catch {
-      }
+      } catch {}
     }
   }
 }

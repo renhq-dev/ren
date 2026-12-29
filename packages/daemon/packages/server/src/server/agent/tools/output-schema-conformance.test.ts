@@ -214,7 +214,6 @@ function createConformanceDeps(options?: { archiveBlocked?: boolean }): RenToolH
   const agentManager = {
     getAgent: (id) => agents.get(id) ?? null,
     listAgents: () => [...agents.values()],
-    getTimeline: async () => [],
     describeTimeline: async () => ({
       epoch: "epoch-conformance",
       seq: 0,
@@ -262,7 +261,6 @@ function createConformanceDeps(options?: { archiveBlocked?: boolean }): RenToolH
     AgentManager,
     | "getAgent"
     | "listAgents"
-    | "getTimeline"
     | "describeTimeline"
     | "walkTimelineBack"
     | "getPluginTools"

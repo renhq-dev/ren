@@ -184,9 +184,7 @@ describe("LocalSpeechWorkerRuntime", () => {
     try {
       const config: LocalSpeechWorkerConfig = {
         modelsDir,
-        voiceSttModel: "parakeet-tdt-0.6b-v2-int8",
         dictationSttModel: "parakeet-tdt-0.6b-v2-int8",
-        voiceTtsModel: "kokoro-en-v0_19",
       };
 
       await runtime.handleRequest({
@@ -194,7 +192,6 @@ describe("LocalSpeechWorkerRuntime", () => {
         requestId: "req-create",
         config,
         sessionId: "s-dictation",
-        kind: "dictationStt",
       });
 
       const speechChunk = Buffer.from(new Int16Array([4000, -4000, 4000, -4000]).buffer);

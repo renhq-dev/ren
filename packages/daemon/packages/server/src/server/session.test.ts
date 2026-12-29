@@ -6442,9 +6442,9 @@ describe("session agent_update and agent_stream ordering", () => {
         hasStoredHistory: async () => true,
         getAgent: () => null,
         getHandoffsDir: () => handoffsDir,
-        getTimelineSnapshot: async () => ({
-          head: { epoch: "ep-1", seq: 4, retirementCount: 0 },
-          rows: [
+        describeTimeline: async () => ({ epoch: "ep-1", seq: 4, retirementCount: 0 }),
+        async *walkTimelineForward() {
+          yield* [
             {
               seq: 1,
               seqStart: 1,
@@ -6493,8 +6493,8 @@ describe("session agent_update and agent_stream ordering", () => {
               collapsed: [],
               item: { type: "user_message", text: "Second turn", messageId: "u-2" },
             },
-          ],
-        }),
+          ];
+        },
         getAgentBackgroundWorkSummary: () => [],
         getAgentWaitingOn: () => [],
         getAgentLocalWaitingOn: () => [],

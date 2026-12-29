@@ -18,7 +18,6 @@ import type {
   LocalSpeechWorkerToParentMessage,
 } from "./worker-protocol.js";
 import {
-  bufferToWorkerBytes,
   type LocalSpeechWorkerBytes,
 } from "./worker-bytes.js";
 

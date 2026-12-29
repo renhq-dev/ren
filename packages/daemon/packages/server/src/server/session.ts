@@ -174,7 +174,7 @@ import {
   projectStoredAttention,
   toAgentPayload,
 } from "./agent/agent-projections.js";
-import { buildUnifiedForkHandoff } from "./ren/context-handoff/index.js";
+import { buildUnifiedForkHandoff, handoffRows } from "./ren/context-handoff/index.js";
 import {
   buildAgentPrompt,
   resolveAgentPrompt,
@@ -8564,31 +8564,16 @@ export class Session {
   ): Promise<void> {
     try {
       const agentPayload = await this.loadAgentHistoryPayload(msg.agentId);
-      const snapshotResult =
-        typeof this.agentManager.getTimelineSnapshot === "function"
-          ? await this.agentManager.getTimelineSnapshot(msg.agentId)
-          : null;
-      const timelineFallback = snapshotResult
-        ? null
-        : await this.agentManager.fetchTimeline(msg.agentId, {
-            direction: "tail",
-            limit: 0,
-          });
-      const rows = snapshotResult ? snapshotResult.rows : timelineFallback!.rows;
-      const epoch = snapshotResult ? snapshotResult.head.epoch : timelineFallback!.epoch;
-      const retirementCount = snapshotResult ? snapshotResult.head.retirementCount : undefined;
-      const handoffsDir =
-        typeof this.agentManager.getHandoffsDir === "function"
-          ? this.agentManager.getHandoffsDir()
-          : null;
+      const head = await this.agentManager.describeTimeline(msg.agentId);
+      const handoffsDir = this.agentManager.getHandoffsDir();
       const forkContext = await buildUnifiedForkHandoff({
         agentId: msg.agentId,
-        rows,
-        epoch,
-        ...(retirementCount !== undefined ? { retirementCount } : {}),
+        rows: handoffRows(this.agentManager, msg.agentId, head),
+        epoch: head.epoch,
+        retirementCount: head.retirementCount,
         cursorBoundary: msg.boundaryCursor
           ? {
-              timelineEpoch: epoch,
+              timelineEpoch: head.epoch,
               cursor: msg.boundaryCursor,
             }
           : null,

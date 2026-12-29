@@ -432,7 +432,6 @@ async function readContext(
     const page = await ref.timeline.refetch({
       direction: "tail",
       limit: TIMELINE_PAGE_LIMIT,
-      wholeTurns: true,
     });
     const context = extractPredictionContext(page, turnId);
     if (!context) continue;
@@ -443,7 +442,6 @@ async function readContext(
         direction: "before",
         cursor: { epoch: page.epoch, seq: first.seqStart },
         limit: TIMELINE_PAGE_LIMIT,
-        wholeTurns: true,
       })
       .catch(() => null);
     if (!older || older.epoch !== page.epoch) return context;

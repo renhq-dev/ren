@@ -13,7 +13,7 @@ import {
   createStoredAgentTimeline,
   TimelineRewindSegmentBoundaryError,
 } from "../timeline/index.js";
-import { openTestTimelineDatabase } from "../timeline/testing.js";
+import { openTestTimelineDatabase, readAllTimelineRows } from "../timeline/testing.js";
 import type {
   AgentClient,
   AgentPersistenceHandle,
@@ -349,7 +349,7 @@ describe("AgentManager provider switching", () => {
     expect(claude.createdSessions[0]!.closed).toBe(true);
 
     // Marker persisted with toSessionId: null (since codex had null persistence before turn 1)
-    const rowsBeforeTurn1 = await timeline.readRows({ agentId });
+    const rowsBeforeTurn1 = await readAllTimelineRows(timeline, { agentId });
     const marker = rowsBeforeTurn1.find((r) => r.item.type === "provider_switch");
     expect(marker?.item).toMatchObject({
       type: "provider_switch",
@@ -368,7 +368,7 @@ describe("AgentManager provider switching", () => {
     expect(renderProviderPromptText(codexPrompt1)).toContain("Analyze auth.ts");
 
     // Stored timeline rows: earlier rows keep provider "claude", switch prompt keeps clean item.text!
-    const allRows = await timeline.readRows({ agentId });
+    const allRows = await readAllTimelineRows(timeline, { agentId });
     const claudePrompt = allRows.find(
       (r) => r.item.type === "user_message" && r.item.messageId === "msg-c1",
     );
@@ -751,7 +751,7 @@ describe("AgentManager provider switching", () => {
     expect(retryDelivered).toContain("Claude context turn");
 
     // Early echo race MUST NOT leak <chat-history-summary> into item.text!
-    const rowsAfterRetry = await timeline.readRows({ agentId: created.id });
+    const rowsAfterRetry = await readAllTimelineRows(timeline, { agentId: created.id });
     const retryRow = rowsAfterRetry.find(
       (r) => r.item.type === "user_message" && r.item.messageId === "msg-sw2",
     );
@@ -763,7 +763,7 @@ describe("AgentManager provider switching", () => {
 
     // Now rewind Attempt 2 (first accepted post-switch turn) -> pre-switch history & marker stay!
     await manager.rewind(created.id, "msg-sw2", "conversation");
-    const rowsAfterRewind = await timeline.readRows({ agentId: created.id });
+    const rowsAfterRewind = await readAllTimelineRows(timeline, { agentId: created.id });
     expect(rowsAfterRewind.some((r) => r.item.type === "provider_switch")).toBe(true);
     expect(
       rowsAfterRewind.some((r) => r.item.type === "user_message" && r.item.messageId === "msg-c1"),
@@ -919,17 +919,17 @@ describe("AgentManager provider switching", () => {
     expect(done.status).toBe("idle");
   });
 
-  it("preserves all 80 pre-switch rows without wholeTurns or full prompt scans on retry and normal handoffs", async () => {
+  it("pages all pre-switch rows without wholeTurns or full prompt scans on retry and normal handoffs", async () => {
     const { cwd, manager, timeline, codex } = createHarness();
     const created = await manager.createAgent({ provider: "claude", cwd }, randomUUID(), {});
     const scope = { agentId: created.id };
     const expectedEntries = Array.from(
-      { length: 80 },
-      (_, index) => `[User] pre-switch-${index + 21}`,
+      { length: 100 },
+      (_, index) => `[seq ${index + 1}] [User] pre-switch-${index + 1}`,
     );
 
     const extractPreSwitchEntries = (text: string): string[] =>
-      text.split("\n").filter((line) => line.startsWith("[User] pre-switch-"));
+      text.split("\n").filter((line) => line.includes("[User] pre-switch-"));
 
     // Build a single long turn (>80 rows) before switching so wholeTurns would pull extra rows.
     const preSwitchEntries = Array.from({ length: 100 }, (_, index) => ({
@@ -943,15 +943,12 @@ describe("AgentManager provider switching", () => {
     }));
     await timeline.append(scope, preSwitchEntries);
 
-    const fetchResults: number[] = [];
-    const fetchWholeTurns: Array<boolean | undefined> = [];
-    const originalFetch = timeline.fetch.bind(timeline);
-    timeline.fetch = (async (fetchScope, options) => {
-      fetchWholeTurns.push(options?.wholeTurns);
-      const result = await originalFetch(fetchScope, options);
-      fetchResults.push(result.rows.length);
-      return result;
-    }) as typeof timeline.fetch;
+    const batchSizes: Array<number | undefined> = [];
+    const originalWalk = timeline.walkForward.bind(timeline);
+    timeline.walkForward = (walkScope, options) => {
+      batchSizes.push(options?.batchSize);
+      return originalWalk(walkScope, options);
+    };
 
     let readPromptsCalls = 0;
     const originalReadPrompts = timeline.readPrompts.bind(timeline);
@@ -978,12 +975,9 @@ describe("AgentManager provider switching", () => {
     expect(extractPreSwitchEntries(renderProviderPromptText(firstSwitch.handoffPrompt))).toEqual(
       expectedEntries,
     );
-    expect(Math.max(...fetchResults)).toBe(80);
-    expect(fetchWholeTurns.every((flag) => flag === undefined)).toBe(true);
+    expect(batchSizes).toEqual([80]);
 
     // Retry switch on the empty committed segment (tryResumeCommittedEmptySegmentSwitch).
-    fetchResults.length = 0;
-    fetchWholeTurns.length = 0;
     readPromptsCalls = 0;
     walkedRows = 0;
     const retrySwitch = await manager.switchAgentProvider(created.id, {
@@ -995,20 +989,15 @@ describe("AgentManager provider switching", () => {
       expectedEntries,
     );
     expect(readPromptsCalls).toBe(0);
-    expect(walkedRows).toBe(1);
-    expect(fetchResults.reduce((sum, count) => sum + count, 0)).toBeLessThanOrEqual(81);
-    expect(fetchWholeTurns.every((flag) => flag === undefined)).toBe(true);
+    expect(walkedRows).toBe(2);
+    expect(batchSizes).toEqual([80]);
 
-    // Also verify maybeAttachEmptySegmentHandoff preserves all 80 ordered entries without wholeTurns.
-    fetchResults.length = 0;
-    fetchWholeTurns.length = 0;
     await runAndWaitIdle(manager, created.id, "Prompt without handoff attachment", "msg-sw3");
     const delivered = renderProviderPromptText(
       codex.createdSessions[0]!.receivedPrompts[0]!.prompt,
     );
     expect(extractPreSwitchEntries(delivered)).toEqual(expectedEntries);
-    expect(fetchResults.reduce((sum, count) => sum + count, 0)).toBeLessThanOrEqual(81);
-    expect(fetchWholeTurns.every((flag) => flag === undefined)).toBe(true);
+    expect(batchSizes).toEqual([80]);
   });
 });
 
