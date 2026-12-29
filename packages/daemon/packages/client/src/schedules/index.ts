@@ -99,10 +99,6 @@ export interface RenScheduleActions {
   pause(scheduleId: string, options?: RenRequestOptions): Promise<RenScheduleSummary>;
   resume(scheduleId: string, options?: RenRequestOptions): Promise<RenScheduleSummary>;
   delete(scheduleId: string, options?: RenRequestOptions): Promise<void>;
-  /**
-   * Runs the schedule now and resolves when that run ends. Waits without a deadline unless
-   * `timeoutMs` is set. A failed run resolves; read its `status` and `error` from `runs`.
-   */
   runOnce(scheduleId: string, options?: RenRequestOptions): Promise<RenSchedule>;
 }
 
@@ -148,13 +144,7 @@ export function createScheduleActions(client: DaemonClient): RenScheduleActions 
       accepted(await client.scheduleDelete(target(scheduleId, options)));
     },
     runOnce: async (scheduleId, options) =>
-      returnedSchedule(
-        await client.scheduleRunOnce({
-          ...target(scheduleId, options),
-          // The host answers when the run ends, which can take far longer than other requests.
-          timeout: options?.timeoutMs ?? 0,
-        }),
-      ),
+      returnedSchedule(await client.scheduleRunOnce(target(scheduleId, options))),
   };
 }
 

@@ -289,6 +289,7 @@ function makeObserve() {
   const observeDiff = vi.fn<RenDaemonClient["observeDiff"]>(() => ({
     subscriptionId: "sub",
     ready: new Promise<never>(() => {}),
+    closed: new Promise<never>(() => {}),
     subscribe: (obs) => {
       observers.push(obs);
       return () => {};

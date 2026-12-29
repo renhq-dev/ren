@@ -33,6 +33,7 @@ it.each([0x7373, 0x782189, 0x734abc])(
         return {
           subscriptionId: cwd,
           ready: Promise.resolve(snapshot),
+          closed: new Promise<never>(() => {}),
           release: async () => undefined,
           subscribe(observer) {
             observer.snapshot(snapshot);

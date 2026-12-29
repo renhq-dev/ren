@@ -250,6 +250,7 @@ function link() {
   vi.spyOn(client, "observePluginRpc").mockReturnValue({
     subscriptionId,
     ready: Promise.resolve({ requestId: randomUUID(), subscriptionId }),
+    closed: new Promise<never>(() => {}),
     subscribe,
     release,
   });

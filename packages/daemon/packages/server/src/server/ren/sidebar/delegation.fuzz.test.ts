@@ -179,6 +179,7 @@ it("releases replaced connections exactly once despite stale disconnects and eve
     observe.mockReturnValueOnce({
       subscriptionId,
       ready: Promise.resolve({ requestId: subscriptionId, subscriptionId }),
+      closed: new Promise<never>(() => {}),
       release,
       subscribe,
     });

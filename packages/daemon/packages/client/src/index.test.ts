@@ -3876,7 +3876,7 @@ test("schedules read and control a schedule without the wire envelope", async ()
 
   const ran = client.schedules.runOnce("schedule-1");
   expect(lastSent(ws)).toMatchObject({ type: "schedule/run-once", scheduleId: "schedule-1" });
-  answer(ws, "schedule/run-once/response", { schedule: STORED_SCHEDULE, error: null });
+  answer(ws, "schedule/run-once/response", { schedule: STORED_SCHEDULE, runId: "run-1", error: null });
   await expect(ran).resolves.toStrictEqual(STORED_SCHEDULE);
 
   const deleted = client.schedules.delete("schedule-1");
@@ -3910,20 +3910,6 @@ test.each(Object.entries(failedScheduleResponses))(
     await client.close();
   },
 );
-
-test("schedules run once waits for the whole run unless timeoutMs is set", async () => {
-  const { client, ws } = await connectClient({});
-  vi.useFakeTimers();
-  try {
-    const ran = client.schedules.runOnce("schedule-1", { requestId: "run-once-1" });
-    await vi.advanceTimersByTimeAsync(60 * 60_000);
-    answer(ws, "schedule/run-once/response", { schedule: STORED_SCHEDULE, error: null });
-    await expect(ran).resolves.toStrictEqual(STORED_SCHEDULE);
-  } finally {
-    vi.useRealTimers();
-  }
-  await client.close();
-});
 
 const RECENT_PROVIDER_SESSION = {
   providerId: "codex",

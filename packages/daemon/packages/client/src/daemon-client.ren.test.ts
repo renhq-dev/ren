@@ -521,7 +521,11 @@ it("generates a messageId for empty input, snapshots mutable options, and waits 
 
 it("forwards portable option on buildAgentForkContext and preserves forkSource metadata", async () => {
   const { client, mock } = createClient();
-  await open(client, mock, { ownedSubscriptions: true, agentForkContext: true, agentForkContextPortable: true });
+  await open(client, mock, {
+    ownedSubscriptions: true,
+    agentForkContext: true,
+    agentForkContextPortable: true,
+  });
 
   const portablePromise = client.buildAgentForkContext("agent-1", {
     portable: true,

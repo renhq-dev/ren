@@ -19,6 +19,7 @@ async function connect() {
   vi.spyOn(client, "observePluginRpc").mockReturnValue({
     subscriptionId,
     ready: Promise.resolve({ subscriptionId, requestId: "open" }),
+    closed: new Promise<never>(() => {}),
     subscribe,
     release,
   });
