@@ -77,6 +77,7 @@ import {
   asSessionLogger,
   asAgentManager,
   asAgentStorage,
+  asLiveHeartbeats,
   asScheduleService,
   asCheckoutDiffManager,
   asDaemonConfigStore,
@@ -728,6 +729,7 @@ function createSessionForWorkspaceTests(options: WorkspaceSessionOptions = {}): 
       workspaceRegistry,
       filesystem: { isDirectory: async () => true, ensureDirectory: async () => {} },
       scheduleService: asScheduleService(),
+      liveHeartbeats: asLiveHeartbeats(),
       checkoutDiffManager: asCheckoutDiffManager({
         onWorkspaceStateMayHaveChanged: () => {},
         invalidateForge: () => {},
@@ -957,6 +959,7 @@ test("agent.create.request keeps requested child cwd when grouped under an exist
         projectRegistry,
         workspaceRegistry,
         scheduleService: asScheduleService(),
+        liveHeartbeats: asLiveHeartbeats(),
         checkoutDiffManager: asCheckoutDiffManager({
           onWorkspaceStateMayHaveChanged: () => {},
           invalidateForge: () => {},
@@ -1103,6 +1106,7 @@ test("agent.create.request launches from an exact subdirectory in a created work
       projectRegistry,
       workspaceRegistry,
       scheduleService: asScheduleService(),
+      liveHeartbeats: asLiveHeartbeats(),
       checkoutDiffManager: asCheckoutDiffManager({
         onWorkspaceStateMayHaveChanged: () => {},
         getMetrics: () => ({
@@ -1231,6 +1235,7 @@ test("agent.create.request does not title an existing workspace from the agent p
         projectRegistry,
         workspaceRegistry,
         scheduleService: asScheduleService(),
+        liveHeartbeats: asLiveHeartbeats(),
         checkoutDiffManager: asCheckoutDiffManager({
           onWorkspaceStateMayHaveChanged: () => {},
           invalidateForge: () => {},
@@ -1354,6 +1359,7 @@ test("agent.create.request does not publish the pre-prompt snapshot after the pr
         projectRegistry,
         workspaceRegistry,
         scheduleService: asScheduleService(),
+        liveHeartbeats: asLiveHeartbeats(),
         checkoutDiffManager: asCheckoutDiffManager({
           onWorkspaceStateMayHaveChanged: () => {},
           invalidateForge: () => {},
@@ -1713,6 +1719,7 @@ test("archive emits an authoritative agent_update upsert for subscribed clients"
         };
       })(),
       scheduleService: asScheduleService(),
+      liveHeartbeats: asLiveHeartbeats(),
       checkoutDiffManager: asCheckoutDiffManager({
         onWorkspaceStateMayHaveChanged: () => {},
         invalidateForge: () => {},
@@ -3280,6 +3287,7 @@ test("workspace update stream keeps persisted workspace visible after agents sto
         remove: async () => {},
       },
       scheduleService: asScheduleService(),
+      liveHeartbeats: asLiveHeartbeats(),
       checkoutDiffManager: asCheckoutDiffManager({
         onWorkspaceStateMayHaveChanged: () => {},
         invalidateForge: () => {},

@@ -63,6 +63,7 @@ import {
   asSessionInternals as asSessionInternalsHelper,
   asAgentManager,
   asAgentStorage,
+  asLiveHeartbeats,
   asScheduleService,
   asCheckoutDiffManager,
   asGitHubService,
@@ -373,6 +374,7 @@ function createSessionForTest(options: SessionForTestOptions = {}): Session {
     filesystem: options.filesystem,
     scheduleService: asScheduleService(),
     checkoutDiffManager: asCheckoutDiffManager({}),
+    liveHeartbeats: asLiveHeartbeats(),
     github: asGitHubService(github),
     workspaceGitService: asWorkspaceGitService(workspaceGitService),
     daemonConfigStore: asDaemonConfigStore({

@@ -4,6 +4,7 @@ export * from "./ren/wire.js";
 import { safeParseSkippingUnknownVariants } from "./validation/unknown-variants.js";
 import {
   AgentQueueCollection,
+  LiveHeartbeatCollection,
 } from "./sync/resources.js";
 import {
   DAEMON_PERMISSIONS,
@@ -122,7 +123,7 @@ import {
   ProviderProfileModelSchema,
 } from "./provider-config.js";
 import { TOOL_CALL_ICON_NAMES } from "./agent-types.js";
-import { ScheduleCadenceSchema } from "./schedule/types.js";
+import { ScheduleCadenceSchema, ScheduleSummarySchema } from "./schedule/types.js";
 import { EntityMetadataSchema } from "./entity-metadata.js";
 import {
   ScheduleCreateRequestSchema,
@@ -2356,8 +2357,18 @@ export const ArchivedWorkspacePayloadSchema = z.object({
   agents: z.array(z.object({ id: z.string(), title: z.string().nullable(), provider: z.string() })),
 });
 
-// A head row carries every titled agent of the workspace, last used first, cut at 50, so the app
-// matches a query on the same fields the host does. The agent used last is first, titled or not.
+export { LiveHeartbeatCollection };
+
+const LiveHeartbeatSyncSchemas = defineSyncCollectionSchemas({
+  resource: LiveHeartbeatCollection,
+  args: z.object({}),
+  item: ScheduleSummarySchema,
+});
+
+export const LiveHeartbeatSyncRequestMessageSchema = LiveHeartbeatSyncSchemas.request;
+export const LiveHeartbeatSyncResponseMessageSchema = LiveHeartbeatSyncSchemas.response;
+export const LiveHeartbeatUpdateMessageSchema = LiveHeartbeatSyncSchemas.update;
+
 export const WorkspaceArchiveListResponseSchema = z.object({
   type: z.literal("workspace.archive.list.response"),
   payload: z.object({
@@ -3081,6 +3092,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   AgentBackgroundWorkListRequestMessageSchema,
   AgentBackgroundWorkStopRequestMessageSchema,
   AgentQueueSyncRequestMessageSchema,
+  LiveHeartbeatSyncRequestMessageSchema,
   AgentQueueWithdrawRequestMessageSchema,
   AgentQueuePromoteRequestMessageSchema,
   ProviderSubagentTimelineRequestMessageSchema,
@@ -3456,6 +3468,8 @@ export const ServerInfoStatusPayloadSchema = z
         stableProjectIdentity: z.boolean().optional(),
         // COMPAT(syncErrorCodes): added in v0.23.0, remove gate after 2027-06-26.
         syncErrorCodes: z.boolean().optional(),
+        // COMPAT(liveHeartbeats): added in v0.23.0, remove gate after 2027-06-26.
+        liveHeartbeats: z.boolean().optional(),
         checkoutDiffAll: z.boolean().optional(),
         // COMPAT(agentProfiles): added in v0.3.2, remove gate after 2027-02-11.
         // An older daemon parses its persisted config strictly, so writing
@@ -5761,6 +5775,8 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   AgentQueueWithdrawResponseMessageSchema,
   AgentQueuePromoteResponseMessageSchema,
   AgentQueueUpdateMessageSchema,
+  LiveHeartbeatSyncResponseMessageSchema,
+  LiveHeartbeatUpdateMessageSchema,
   SetAgentTimelineSubscriptionResponseMessageSchema,
   AgentForkContextResponseMessageSchema,
   CancelAgentResponseMessageSchema,

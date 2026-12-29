@@ -514,6 +514,7 @@ export const INBOUND_SCOPE_CHECKERS: {
   file_explorer_request: fsSingle,
   get_daemon_config_request: "unrestricted",
   get_providers_snapshot_request: "unrestricted",
+  "heartbeat.live.sync.request": "unrestricted",
   import_agent_request: (msg, ctx) => checkTypedLocation(msg, ctx, true),
   kill_terminal_request: loc,
   list_commands_request: (msg, ctx) =>
@@ -850,6 +851,8 @@ const OUTBOUND_FILTERS: {
   "hosts.route.frame": "unrestricted",
   "hosts.route.open.response": "unrestricted",
   "hosts.update.response": "unrestricted",
+  "heartbeat.live.sync.response": "handled_elsewhere",
+  "heartbeat.live.update": "handled_elsewhere",
   kill_terminal_response: "unrestricted",
   list_commands_response: "unrestricted",
   list_provider_models_response: "unrestricted",

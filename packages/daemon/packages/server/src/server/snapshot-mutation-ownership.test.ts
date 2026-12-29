@@ -2,6 +2,7 @@ import { DiffSubscriptions } from "./diff/index.js";
 import { createWorkspaceRuntimeStore } from "./workspace-runtime-store/index.js";
 import { createAgentMessageDeliveryStub } from "./test-utils/session-stubs.js";
 import {
+  asLiveHeartbeats,
   createMessageReceiptsStub,
   createTestCreationService,
   createTestProjectConfigResources,
@@ -196,6 +197,7 @@ describe("snapshot mutation ownership boundary", () => {
         permissions: OWNER_PERMISSIONS,
         onMessage,
         logger: createStub<SessionOptions["logger"]>(logger),
+        liveHeartbeats: asLiveHeartbeats(),
         renHome: "/tmp/ren-test",
         agentManager: createStub<SessionOptions["agentManager"]>({
           subscribe: () => () => {},

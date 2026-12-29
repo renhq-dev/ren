@@ -203,6 +203,7 @@ export type {
 } from "@ren/protocol/access";
 export {
   AgentQueueCollection,
+  LiveHeartbeatCollection,
 } from "@ren/protocol/sync/resources";
 export type {
   SyncCollectionDescriptor,

@@ -1,6 +1,7 @@
 import { createWorkspaceRuntimeStore } from "./workspace-runtime-store/index.js";
 import { createAgentMessageDeliveryStub } from "./test-utils/session-stubs.js";
 import {
+  asLiveHeartbeats,
   createMessageReceiptsStub,
   createTestCreationService,
   createTestProjectConfigResources,
@@ -202,6 +203,7 @@ function createSessionForWorkspaceGitWatchTests(options?: {
     permissions: OWNER_PERMISSIONS,
     onMessage: (message) => emitted.push(message as { type: string; payload: unknown }),
     logger: createStub<pino.Logger>(logger),
+    liveHeartbeats: asLiveHeartbeats(),
     renHome: "/tmp/ren-test",
     agentManager: createStub<SessionOptions["agentManager"]>({
       subscribe: () => () => {},
