@@ -16,6 +16,7 @@ import type {
   WSHelloMessage,
   AccessAccountUpdateRequest,
 } from "@ren/protocol/messages";
+import { WS_CLOSE_DAEMON_AUTH_FAILED } from "@ren/protocol/websocket-close-codes";
 import type { DaemonPasswordStore } from "../auth/daemon-password-store.js";
 import {
   assertPermissionsWithinCeiling,
@@ -479,7 +480,7 @@ export class AccessService {
       if (this.policy.mode === "protected") {
         return {
           kind: "rejected",
-          closeCode: 4401,
+          closeCode: WS_CLOSE_DAEMON_AUTH_FAILED,
           reason: "Authentication failed",
           throttled: false,
         };
@@ -492,7 +493,7 @@ export class AccessService {
     if (!verification.ok) {
       return {
         kind: "rejected",
-        closeCode: verification.throttled ? 4408 : 4401,
+        closeCode: verification.throttled ? 4408 : WS_CLOSE_DAEMON_AUTH_FAILED,
         reason: verification.throttled ? "Too many password attempts" : "Incorrect password",
         throttled: verification.throttled,
       };
@@ -500,7 +501,7 @@ export class AccessService {
     if (passwordStore.getVersion() !== versionBefore && passwordStore.getPasswordHash()) {
       return {
         kind: "rejected",
-        closeCode: 4401,
+        closeCode: WS_CLOSE_DAEMON_AUTH_FAILED,
         reason: "Incorrect password",
         throttled: false,
       };

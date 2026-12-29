@@ -102,6 +102,7 @@ import {
   PluginFrameOpcode,
 } from "@ren/protocol/binary-frames/index";
 import { MAX_WEBSOCKET_MESSAGE_BYTES } from "@ren/protocol/websocket-message-limit";
+import { WS_CLOSE_DAEMON_AUTH_FAILED } from "@ren/protocol/websocket-close-codes";
 import {
   safeParseSkippingUnknownVariants,
   type WirePath,
@@ -208,7 +209,6 @@ import {
   sendBoundedPhysicalFrame,
 } from "./websocket/physical-socket.js";
 
-const WS_CLOSE_DAEMON_AUTH_FAILED = 4401;
 const WS_CLOSE_TRY_AGAIN_LATER = 1013;
 const WS_CLOSE_INTERNAL_ERROR = 1011;
 // Give clients intermediate messages that count as progress during large transfers.
