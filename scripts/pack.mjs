@@ -55,7 +55,7 @@ const sorted = (record) =>
 const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
 const isInternal = (name) => name.startsWith("@ren/");
 
-export function planDependencies(manifests, vendored = [], extensions = {}) {
+export function planDependencies(manifests, vendored = []) {
   const vendoredNames = new Set(vendored.map((manifest) => manifest.name));
   const top = {};
   const nested = [];
@@ -79,13 +79,6 @@ export function planDependencies(manifests, vendored = [], extensions = {}) {
   for (const manifest of vendored) {
     for (const [name, range] of Object.entries(manifest.dependencies ?? {}))
       claim(manifest.name, name, range, false);
-  }
-  for (const [key, extension] of Object.entries(extensions)) {
-    const at = key.lastIndexOf("@");
-    if (at > 0 && top[key.slice(0, at)] === key.slice(at + 1)) {
-      for (const [name, range] of Object.entries(extension.dependencies ?? {}))
-        claim(key, name, range, false);
-    }
   }
   return { dependencies: sorted(top), nested };
 }
@@ -141,8 +134,8 @@ export function daemonManifest({ version, dependencies, bundled }) {
   };
 }
 
-export function daemonPackage({ version, manifests, vendored, extensions = {} }) {
-  const plan = planDependencies(manifests, vendored, extensions);
+export function daemonPackage({ version, manifests, vendored }) {
+  const plan = planDependencies(manifests, vendored);
   const bundled = Object.fromEntries(
     [...manifests, ...vendored].map((manifest) => [manifest.name, manifest.version]),
   );
@@ -314,7 +307,6 @@ export async function stageDaemon(dir, version) {
     version,
     manifests,
     vendored: [...vendored, ...esbuilt],
-    extensions: pnpmConfig("packageExtensions"),
   });
 
   manifests.forEach((manifest, i) => {

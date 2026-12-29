@@ -188,7 +188,7 @@ overrides:
   '@ren/protocol': workspace:*
   '@ren/server': workspace:*
 
-packageExtensionsChecksum: sha256-sJVe6A+rcsrZfpbgorZc3+79KOFmnXD3VpPKWU1K+Q4=
+packageExtensionsChecksum: sha256-IIMSyzcNRm2NXLe79TfbD0a5HhsIBPpSInVez7ebQNA=
 
 patchedDependencies:
   '@opencode-ai/sdk@1.14.46': 17b1bfa6f17f099e1ca2612e28a88aea5fd97ed8f7c2c5df46fb58cd190962aa
@@ -505,15 +505,6 @@ importers:
       '@silvia-odwyer/photon-node':
         specifier: 0.3.4
         version: 0.3.4
-      '@xterm/addon-serialize':
-        specifier: 0.14.0
-        version: 0.14.0
-      '@xterm/addon-unicode-graphemes':
-        specifier: 0.5.0-beta.330
-        version: 0.5.0-beta.330(@xterm/xterm@6.0.0)
-      '@xterm/headless':
-        specifier: 6.1.0-beta.334
-        version: 6.1.0-beta.334
       ajv:
         specifier: 8.20.0
         version: 8.20.0
@@ -614,6 +605,12 @@ importers:
       '@types/ws':
         specifier: 8.18.1
         version: 8.18.1
+      '@xterm/addon-unicode-graphemes':
+        specifier: 0.5.0-beta.330
+        version: 0.5.0-beta.330(@xterm/xterm@6.0.0)
+      '@xterm/headless':
+        specifier: 6.1.0-beta.334
+        version: 6.1.0-beta.334
       ai:
         specifier: 5.0.78
         version: 5.0.78(zod@4.6.7)
@@ -2280,9 +2277,6 @@ packages:
   '@xterm/addon-fit@0.11.0':
     resolution: {integrity: sha512-jYcgT6xtVYhnhgxh3QgYDnnNMYTcf8ElbxxFzX0IZo+vabQqSPAjC3c1wJrKB5E19VwQei89QCiZZP86DCPF7g==}
 
-  '@xterm/addon-serialize@0.14.0':
-    resolution: {integrity: sha512-uteyTU1EkrQa2Ux6P/uFl2fzmXI46jy5uoQMKEOM0fKTyiW7cSn0WrFenHm5vO5uEXX/GpwW/FgILvv3r0WbkA==}
-
   '@xterm/addon-unicode-graphemes@0.5.0-beta.330':
     resolution: {integrity: sha512-Zoiv/8tmku4LcU7bEL6zer+DNN6p6F8VCkyviSmbDxpA/W9zSnWDiD/ZpwFDQqegwjSptGzBNMhW2Os1sa+lUw==}
     peerDependencies:
@@ -2296,9 +2290,6 @@ packages:
 
   '@xterm/xterm@6.0.0':
     resolution: {integrity: sha512-TQwDdQGtwwDt+2cgKDLn0IRaSxYu1tSUjgKarSDkUM0ZNiSRXFpjxEsvc/Zgc5kq5omJ+V0a8/kIM2WD3sMOYg==}
-
-  '@xterm/xterm@6.1.0-beta.336':
-    resolution: {integrity: sha512-QrvZZsffXsLW4Z3sba9GqimLvVwlb8b3W1NwZ+l6DdRnpH5pg5cFGWg2ceIburmfaGQ07YJHNekwxxlTcHZ3BA==}
 
   accepts@1.3.9:
     resolution: {integrity: sha512-rE953YTErUDjIGLSJLf0OXT8AsdAFY8mI6ghNtJxWLNz5LqNYWCIJ8QfIZlDQI+QtmVUOGB59UrxMVdZ1Kni9Q==}
@@ -5021,10 +5012,6 @@ snapshots:
 
   '@xterm/addon-fit@0.11.0': {}
 
-  '@xterm/addon-serialize@0.14.0':
-    dependencies:
-      '@xterm/xterm': 6.1.0-beta.336
-
   '@xterm/addon-unicode-graphemes@0.5.0-beta.330(@xterm/xterm@6.0.0)':
     dependencies:
       '@xterm/xterm': 6.0.0
@@ -5034,8 +5021,6 @@ snapshots:
   '@xterm/headless@6.1.0-beta.334': {}
 
   '@xterm/xterm@6.0.0': {}
-
-  '@xterm/xterm@6.1.0-beta.336': {}
 
   accepts@1.3.9:
     dependencies:

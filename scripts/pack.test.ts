@@ -61,7 +61,6 @@ describe("scripts/pack.mjs", () => {
           dependencies: {
             "@agentclientprotocol/sdk": "0.17.1",
             "@opencode-ai/sdk": "1.14.46",
-            "@xterm/addon-serialize": "0.14.0",
             zod: "4.6.7",
           },
         },
@@ -71,17 +70,9 @@ describe("scripts/pack.mjs", () => {
         },
       ],
       [{ name: "@opencode-ai/sdk", dependencies: { "cross-spawn": "7.0.6" } }],
-      {
-        "@xterm/addon-serialize@0.14.0": { dependencies: { "@xterm/xterm": "6.1.0-beta.336" } },
-        "@xterm/addon-unicode-graphemes@0.5.0-beta.330": {
-          dependencies: { "@xterm/xterm": "6.1.0-beta.336" },
-        },
-      },
     );
     expect(plan.dependencies).toEqual({
       "@agentclientprotocol/sdk": "0.17.1",
-      "@xterm/addon-serialize": "0.14.0",
-      "@xterm/xterm": "6.1.0-beta.336",
       "cross-spawn": "7.0.6",
       zod: "4.6.7",
     });
@@ -95,7 +86,7 @@ describe("scripts/pack.mjs", () => {
     ).toEqual({ commander: "12.1.0" });
   });
 
-  it("refuses a vendored package or extension whose pin conflicts with the daemon's", () => {
+  it("refuses a vendored package whose pin conflicts with the daemon's", () => {
     expect(() =>
       planDependencies(
         [{ name: "@ren/server", dependencies: { "cross-spawn": "7.0.5" } }],
@@ -281,6 +272,7 @@ describe("scripts/pack.mjs", () => {
       const dependencies = JSON.parse(
         readFileSync(path.join(root, "package.json"), "utf8"),
       ).dependencies;
+      expect(Object.keys(dependencies).filter((name) => name.startsWith("@xterm/"))).toEqual([]);
       const bundled = ["@clack/prompts", "chalk", "commander", "mime-types"];
       for (const name of bundled) expect(dependencies).not.toHaveProperty(name);
       const { metafile } = await build({

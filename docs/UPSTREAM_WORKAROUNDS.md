@@ -153,13 +153,13 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Guard:** none
 - **Removable when:** Both generated abort handlers in the unpatched SDK handle the promise returned by `reader.cancel()`.
 
-### `@xterm` addons without their `@xterm/xterm` types
-- **Symptom:** `@xterm/addon-serialize@0.14.0` uses `@xterm/xterm` types without declaring the dependency, and `@xterm/addon-unicode-graphemes@0.5.0-beta.330` declares `@xterm/xterm` only as a peer dependency that `@ren/server` (which depends on `@xterm/headless`) does not install, so they don't resolve under pnpm or npm packaging. Paseo gets them through npm hoisting.
+### `@xterm/addon-unicode-graphemes` missing its peer in server tests
+- **Symptom:** `@xterm/addon-unicode-graphemes@0.5.0-beta.330` expects `@xterm/xterm` as a peer. Server tests use `@xterm/headless` and lack the peer types under pnpm.
 - **Upstream:** none linked
-- **Workaround:** `packageExtensions` adds `@xterm/xterm` to both addons, and `scripts/pack.mjs` hoists `@xterm/xterm` from `packageExtensions` into `@renhq/daemon`.
-- **Files:** `pnpm-workspace.yaml`, `scripts/pack.mjs`
+- **Workaround:** `packageExtensions` supplies `@xterm/xterm` for the test addon. The daemon uses libghostty-vt at runtime.
+- **Files:** `pnpm-workspace.yaml`
 - **Guard:** `scripts/pack.test.ts`
-- **Removable when:** `@xterm/addon-serialize` declares `@xterm/xterm` and both addons resolve without `packageExtensions` alongside `@xterm/headless` under pnpm and `scripts/pack.mjs`.
+- **Removable when:** The server tests resolve the addon types under pnpm without the extension or stop using the addon.
 
 ### Claude Agent SDK without its platform binary
 - **Symptom:** `@anthropic-ai/claude-agent-sdk` version `0.3.354` pulls a platform-specific `claude` binary through `optionalDependencies`, but `ren` passes the resolved user installation to `pathToClaudeCodeExecutable`.
