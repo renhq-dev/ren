@@ -8,6 +8,7 @@ import type {
   AgentPromptInput,
   AgentTimelineItem,
 } from "../agent-sdk-types.js";
+import type { DeliveryKeys } from "../timeline/index.js";
 
 const agentIdSchema = z.string().min(1);
 const agentMessageSourceSchema = z.object({
@@ -308,6 +309,10 @@ export function projectAgentMessages(item: AgentTimelineItem): AgentTimelineItem
 
 const AGENT_MESSAGE_CALL = "ren-agent-message:";
 
+export function deliveryKeys(messageIds: readonly string[]): DeliveryKeys {
+  return { messageIds, callIds: messageIds.map((id) => `${AGENT_MESSAGE_CALL}${id}`) };
+}
+
 /** The delivery ids a timeline item stands for, as the projection below names them. */
 export function projectedMessageIds(item: AgentTimelineItem): string[] {
   if (item.type === "user_message")
@@ -365,7 +370,7 @@ function projectAgentMessage(
     case "agent-message":
       return {
         type: "tool_call",
-        callId: `${AGENT_MESSAGE_CALL}${message.id}`,
+        callId: `${DELIVERY_CALL_PREFIX.agentMessage}${message.id}`,
         // The wire has no sender on a user message, so clients render this as a "Sent by"
         // bubble. Older clients that predate the bubble expand the plain-text body.
         agentMessage: {
