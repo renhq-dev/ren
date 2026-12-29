@@ -20,6 +20,7 @@ class FakeRealtimeSession extends EventEmitter implements StreamingTranscription
   clearCalls = 0;
   closed = false;
   requiredSampleRate = 24000;
+  preferredAutoCommitSeconds?: number;
 
   async connect(): Promise<void> {
     this.connected = true;
@@ -301,7 +302,8 @@ describe("DictationStreamManager", () => {
 
     const finishAccepted = emitted.find((msg) => msg.type === "dictation_stream_finish_accepted");
     expect(finishAccepted).toBeDefined();
-    expect((finishAccepted?.payload as { timeoutMs?: number } | undefined)?.timeoutMs).toBe(20_000);
+    // 5000 base + 15000 (1 pending committed segment) + 1500 (0.1s rounded up to 1s)
+    expect((finishAccepted?.payload as { timeoutMs?: number } | undefined)?.timeoutMs).toBe(21_500);
   });
 
   it("drops dangling uncommitted non-final transcripts when finishing after silence tail clear", async () => {

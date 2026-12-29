@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { v4 as uuidv4 } from "uuid";
 
 import type { StreamingTranscriptionSession } from "../speech/speech-provider.js";
-import { pcm16lePeakAbs, pcm16leToFloat32 } from "../speech/audio.js";
+import { computePeakGain, pcm16leToFloat32 } from "../speech/audio.js";
 import { SherpaOfflineRecognizerEngine } from "../speech/providers/local/sherpa/sherpa-offline-recognizer.js";
 
 export class DictationSession
@@ -98,12 +98,7 @@ export class DictationSession
       return "";
     }
 
-    const peak = pcm16lePeakAbs(pcm16);
-    const peakFloat = peak / 32768.0;
-    const targetPeak = 0.6;
-    const maxGain = 50;
-    const gain =
-      peakFloat > 0 && peakFloat < targetPeak ? Math.min(maxGain, targetPeak / peakFloat) : 1;
+    const gain = computePeakGain(pcm16);
 
     const stream = this.engine.createStream();
     try {
