@@ -9,8 +9,8 @@ vi.mock("./TerminalView", () => {
 });
 
 vi.mock("./terminalPaneLoader", () => ({
-  preloadTerminalPane: () => {},
-  TerminalPane: () => null,
+  preloadTerminalCanvas: () => {},
+  TerminalCanvas: () => null,
 }));
 
 let dispose: (() => void) | null = null;

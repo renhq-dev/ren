@@ -19,7 +19,10 @@ import styles from "./TerminalDialog.module.css";
 import { preloadTerminalCanvas } from "./terminalPaneLoader";
 
 const loadPanel = () => import("./TerminalView");
-const TerminalView = lazy(loadPanel);
+const TerminalView = lazy(async () => {
+  const [view] = await Promise.all([loadPanel(), preloadTerminalCanvas()]);
+  return view;
+});
 
 interface TerminalNoticeAction {
   id: string;

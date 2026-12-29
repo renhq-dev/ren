@@ -30,6 +30,7 @@
   "terminals.error.renameFailed": "Impossible de renommer le terminal.",
   "terminals.error.renameThisFailed": "Impossible de renommer ce terminal.",
   "terminals.error.startFailed": "Impossible de démarrer un terminal.",
+  "terminals.error.startTitle": "Impossible de démarrer le terminal",
   "terminals.error.stopFailed": "Impossible d’arrêter ce terminal.",
   "terminals.exitHint.mac": "⌃⇧Échap ou F6 pour quitter",
   "terminals.exitHint.other": "Ctrl+Maj+Échap ou F6 pour quitter",
@@ -53,6 +54,14 @@
   "terminals.loading.list": "Chargement des terminaux",
   "terminals.loading.single": "Chargement du terminal",
   "terminals.loading.starting": "Démarrage du terminal",
+  "terminals.loading.startingLabel": "Démarrage",
+  "terminals.loading.queued": {
+    "plural": {
+      "one": "{count} frappe en attente",
+      "many": "{count} de frappes en attente",
+      "other": "{count} frappes en attente"
+    }
+  },
   "terminals.locationMenu.empty": "Aucun emplacement",
   "terminals.locationMenu.host": "Hôte",
   "terminals.locationMenu.thisThread": "Ce fil",

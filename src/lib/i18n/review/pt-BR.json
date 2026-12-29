@@ -95,8 +95,8 @@
     },
     "terminals": {
       "status": "draft",
-      "sourceDigest": "ff830325c56602cddd9319dcee12186d0004ec42765e153331db019a736b35bc",
-      "translationDigest": "0b78eda5d5f9f74ca34700024c90fee39b89f7ccbb17c6bb62940f50da096ee9",
+      "sourceDigest": "c36c11b9e330c3bd853ca8fcc5c01402b98b762135f02e352ca5ec41cf962812",
+      "translationDigest": "75478e43007f17af658c6ea800b3686c0a7bf9a5f813422efcd982be3ab39c76",
       "glossaryRevision": "6987c038604e734396e2baadb4ad3ceb23e458315e2beed44edef66419e00cb7"
     },
     "thread": {

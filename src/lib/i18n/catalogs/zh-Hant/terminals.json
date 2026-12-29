@@ -30,6 +30,7 @@
   "terminals.error.renameFailed": "無法重新命名終端機。",
   "terminals.error.renameThisFailed": "無法重新命名此終端機。",
   "terminals.error.startFailed": "無法啟動終端機。",
+  "terminals.error.startTitle": "無法啟動終端機",
   "terminals.error.stopFailed": "無法停止此終端機。",
   "terminals.exitHint.mac": "按 ⌃⇧Esc 或 F6 離開",
   "terminals.exitHint.other": "按 Ctrl+Shift+Esc 或 F6 離開",
@@ -53,6 +54,12 @@
   "terminals.loading.list": "正在載入終端機",
   "terminals.loading.single": "正在載入終端機",
   "terminals.loading.starting": "正在啟動終端機",
+  "terminals.loading.startingLabel": "正在啟動",
+  "terminals.loading.queued": {
+    "plural": {
+      "other": "{count} 次按鍵等待傳送"
+    }
+  },
   "terminals.locationMenu.empty": "沒有位置",
   "terminals.locationMenu.host": "主機",
   "terminals.locationMenu.thisThread": "此討論串",

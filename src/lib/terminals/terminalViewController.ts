@@ -138,6 +138,14 @@ export function createTerminalViewController<TSignIn>(
     const cur = actions.contextMenu();
     return cur ? (cur.byKeyboard ? "none" : undefined) : prev;
   });
+  const startup = createMemo(() => store.active()?.startup);
+  const failure = createMemo(() => {
+    const terminal = store.active();
+    return terminal?.startup?.kind === "failed"
+      ? { terminal, message: terminal.startup.message }
+      : null;
+  });
+  const starting = createMemo(() => Boolean(startup() && !failure()));
   const activeTitle = createMemo(() => {
     const active = store.active();
     return active ? terminalShortLabel(active) : t("terminals.title");
@@ -277,10 +285,11 @@ export function createTerminalViewController<TSignIn>(
   };
 
   const pressItemClose = (terminal: TerminalInfo, inMenu: boolean, byKeyboard: boolean) => {
-    const confirming = actions.rowStopConfirm.isArmed(terminal.id);
-    if (confirming && byKeyboard) ignoreHeldKey("Enter");
-    actions.rowStopConfirm.press(terminal.id);
-    if (inMenu && confirming) setSwitcher(null);
+    const closing = terminal.startup || actions.rowStopConfirm.isArmed(terminal.id);
+    if (closing && byKeyboard) ignoreHeldKey("Enter");
+    if (terminal.startup) void actions.stop(terminal.id);
+    else actions.rowStopConfirm.press(terminal.id);
+    if (inMenu && closing) setSwitcher(null);
   };
 
   const startItemRename = (terminal: TerminalInfo, inMenu: boolean) => {
@@ -353,6 +362,9 @@ export function createTerminalViewController<TSignIn>(
     switcherFocus,
     switcherMotion,
     contextMenuMotion,
+    startup,
+    failure,
+    starting,
     activeTitle,
     paneTitle,
     activeHostLabel,

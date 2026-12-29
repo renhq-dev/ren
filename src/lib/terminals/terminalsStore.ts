@@ -8,6 +8,7 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
+import { createTerminalId } from "@ren/protocol/terminal-id";
 import { errorText } from "../errorText";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
@@ -35,7 +36,14 @@ import {
 } from "../locations/locationCatalog";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
-import { activeTerminalColors, type TerminalInfo, type TerminalList } from "./terminalProtocol";
+import {
+  activeTerminalColors,
+  createTerminalInputQueue,
+  type TerminalStatus,
+  type TerminalStartup,
+  type TerminalInfo,
+  type TerminalList,
+} from "./terminalProtocol";
 import {
   buildTerminalLocations,
   summarizeTerminalLocation,
@@ -127,6 +135,8 @@ export function reduceTerminalSession(
       return prev;
   }
 }
+
+type TerminalStart = (TerminalInfo & { startup: TerminalStartup }) | "closed";
 
 type TerminalCreateState =
   | { kind: "idle" }
@@ -305,6 +315,14 @@ export function createTerminalsStore(options: {
   >({});
   const [sessionState, setSessionState] = createSignal<TerminalSessionState>({ kind: "closed" });
   const [createState, setCreateState] = createSignal<TerminalCreateState>({ kind: "idle" });
+  const [starts, setStarts] = createSignal<ReadonlyMap<string, TerminalStart>>(new Map());
+  const setStart = (id: string, terminal: TerminalStart | undefined) =>
+    setStarts((prev) => {
+      const next = new Map(prev);
+      if (terminal === undefined) next.delete(id);
+      else next.set(id, terminal);
+      return next;
+    });
   const [listPhase, setListPhase] = createSignal<TerminalListPhase>({ kind: "pending" });
   const [listAttempt, setListAttempt] = createSignal(0);
   const [stoppingIds, setStoppingIds] = createSignal<ReadonlySet<string>>(new Set<string>());
@@ -368,8 +386,14 @@ export function createTerminalsStore(options: {
   const terminals = createMemo<readonly TerminalInfo[]>(() => {
     const live = liveTerminals();
     const retained = retainedRemote();
-    if (!retained || live.some((t) => t.id === retained.id)) return live;
-    return [...live, retained];
+    const listed = retained && !live.some((t) => t.id === retained.id) ? [...live, retained] : live;
+    const pending = starts();
+    if (!pending.size) return listed;
+    const merged = listed.filter((t) => !pending.has(t.id));
+    for (const terminal of pending.values()) {
+      if (terminal !== "closed") merged.push(terminal);
+    }
+    return merged;
   });
   const scopeCwd = createMemo(() => normalizeFsPath(options.scope()?.cwd) || null);
   const groups = createMemo(() => partitionTerminals(terminals(), options.scope()));
@@ -414,6 +438,36 @@ export function createTerminalsStore(options: {
 
   const clientForTerminal = (terminalKey: string): RenDaemonClient | null =>
     clientForHost(hostIdFromKey(terminalKey));
+
+  createEffect(() => {
+    for (const [id, terminal] of starts()) {
+      if (terminal === "closed" || clientForTerminal(id)) continue;
+      const { startup } = terminal;
+      if (startup.kind === "failed" || !startup.input) continue;
+      setStart(
+        id,
+        startup.kind === "creating"
+          ? { ...terminal, startup: { kind: "creating", input: null } }
+          : undefined,
+      );
+    }
+  });
+
+  createEffect(
+    on(liveTerminals, (list, previous) => {
+      if (!previous) return;
+      for (const [id, terminal] of starts()) {
+        if (terminal === "closed" || terminal.startup.kind === "failed" || !clientForTerminal(id))
+          continue;
+        if (previous.some((item) => item.id === id) && !list.some((item) => item.id === id)) {
+          setStart(id, {
+            ...terminal,
+            startup: { kind: "failed", message: i18n().t("terminals.canvas.processExited") },
+          });
+        }
+      }
+    }),
+  );
 
   const isTerminalOnline = (terminalKey: string): boolean =>
     clientForTerminal(terminalKey) !== null;
@@ -636,6 +690,42 @@ export function createTerminalsStore(options: {
     }));
   };
 
+  const killClosed = async (id: string, host: RenDaemonClient) => {
+    try {
+      const result = await host.killTerminal(rawIdFromKey(id));
+      if (!result.success) throw new Error(i18n().t("terminals.error.stopFailed"));
+      patchHostTerminals(hostIdFromKey(id), (list) => list.filter((t) => t.id !== id));
+    } catch (err) {
+      failWith(err);
+    } finally {
+      setStart(id, undefined);
+    }
+  };
+
+  const finishStartup = (id: string, status: TerminalStatus) => {
+    const terminal = starts().get(id);
+    if (
+      !terminal ||
+      terminal === "closed" ||
+      terminal.startup.kind !== "attaching" ||
+      status.kind === "attaching"
+    )
+      return;
+    if (
+      status.kind === "exited" ||
+      (status.kind === "error" && /^terminal not found\.?$/i.test(status.message))
+    ) {
+      const message =
+        status.kind === "error" ? status.message : i18n().t("terminals.canvas.processExited");
+      batch(() => {
+        setStart(id, { ...terminal, startup: { kind: "failed", message } });
+        patchHostTerminals(hostIdFromKey(id), (list) => list.filter((t) => t.id !== id));
+      });
+      return;
+    }
+    setStart(id, undefined);
+  };
+
   const create = async (
     scope: TerminalScope,
     createOptions?: { name?: string; initialInput?: string; dedicated?: boolean },
@@ -645,11 +735,31 @@ export function createTerminalsStore(options: {
     if (creating()) return;
     const request = ++pendingCreate;
     const isDedicated = Boolean(createOptions?.dedicated);
-    const held = isDedicated ? null : untrack(activeId);
+    const rawId =
+      !isDedicated && host?.admin.getLastServerInfoMessage()?.features?.terminalCreateWithId
+        ? createTerminalId()
+        : null;
+    const id = rawId && toHostKey(targetHostId, rawId, options.primaryHostId());
     batch(() => {
       setActionError(null);
-      dispatchSession({ type: "clear-cascade" });
-      setCreateState({ kind: "creating", heldId: held, dedicated: isDedicated });
+      if (id) {
+        setStart(id, {
+          id,
+          name:
+            createOptions?.name ?? (pathBasename(scope.cwd) || i18n().t("terminals.singleTitle")),
+          cwd: scope.cwd,
+          workspaceId: scope.locationId ?? undefined,
+          startup: { kind: "creating", input: createTerminalInputQueue() },
+        });
+        dispatchSession({ type: "created", terminalId: id, dedicated: false });
+      } else {
+        dispatchSession({ type: "clear-cascade" });
+        setCreateState({
+          kind: "creating",
+          heldId: isDedicated ? null : untrack(activeId),
+          dedicated: isDedicated,
+        });
+      }
     });
     try {
       if (!host) {
@@ -658,11 +768,18 @@ export function createTerminalsStore(options: {
         );
       }
       const res = await host.createTerminal(scope.cwd, createOptions?.name, undefined, {
+        ...(rawId ? { terminalId: rawId } : {}),
         ...(scope.locationId ? { workspaceId: rawIdFromKey(scope.locationId) } : {}),
         defaultColors: activeTerminalColors(),
       });
       const { terminal: rawTerminal } = res;
       if (!rawTerminal) throw new Error(res.error ?? i18n().t("terminals.error.startFailed"));
+      const pending = id ? starts().get(id) : undefined;
+      if (pending === "closed") {
+        await killClosed(toHostKey(targetHostId, rawTerminal.id, options.primaryHostId()), host);
+        return;
+      }
+      if (id && pending?.startup.kind !== "creating") return;
       if (createOptions?.initialInput) {
         try {
           host.sendTerminalInput(rawTerminal.id, {
@@ -681,11 +798,31 @@ export function createTerminalsStore(options: {
         patchHostTerminals(targetHostId, (prev) =>
           prev.some((t) => t.id === terminal.id) ? prev : [...prev, terminal],
         );
+        if (id) {
+          const startup = pending?.startup;
+          setStart(
+            id,
+            startup?.kind === "creating" && startup.input
+              ? { ...terminal, startup: { kind: "attaching", input: startup.input } }
+              : undefined,
+          );
+          return;
+        }
         if (request !== pendingCreate) return;
         setCreateState({ kind: "idle" });
         dispatchSession({ type: "created", terminalId: terminal.id, dedicated: isDedicated });
       });
     } catch (err) {
+      if (id) {
+        const row = starts().get(id);
+        setStart(
+          id,
+          row && row !== "closed"
+            ? { ...row, startup: { kind: "failed", message: errorText(err) } }
+            : undefined,
+        );
+        return;
+      }
       if (request !== pendingCreate) return;
       batch(() => {
         setCreateState({ kind: "idle" });
@@ -727,6 +864,20 @@ export function createTerminalsStore(options: {
     const host = clientForHost(targetHostId);
     if (stoppingIds().has(terminalId)) return;
     const fallbackNeighbor = neighborOf(terminalId, untrack(ordered));
+    const start = starts().get(terminalId);
+    if (start === "closed") return;
+    if (start) {
+      const { startup } = start;
+      batch(() => {
+        setStart(terminalId, startup.kind === "failed" ? undefined : "closed");
+        lastUsedAt.delete(terminalId);
+        if (lastActiveId === terminalId) lastActiveId = fallbackNeighbor;
+        if (openTargetId() === terminalId)
+          dispatchSession({ type: "select", terminalId: fallbackNeighbor });
+      });
+      if (startup.kind === "attaching" && host) await killClosed(terminalId, host);
+      return;
+    }
     batch(() => {
       setActionError(null);
       dispatchSession({ type: "clear-cascade" });
@@ -862,6 +1013,25 @@ export function createTerminalsStore(options: {
         dispatchSession({ type: "select", terminalId });
       }),
     create,
+    finishStartup,
+    retryCreate: (terminal: TerminalInfo) => {
+      const { cwd } = terminal;
+      if (
+        !cwd ||
+        terminal.startup?.kind !== "failed" ||
+        !clientForTerminal(terminal.id) ||
+        creating()
+      )
+        return;
+      batch(() => {
+        void stop(terminal.id);
+        void create({
+          cwd,
+          locationId: terminal.workspaceId ?? null,
+          hostId: hostIdFromKey(terminal.id),
+        });
+      });
+    },
     runInTerminal,
     openDedicatedFailure,
     stop,

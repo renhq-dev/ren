@@ -5,7 +5,11 @@ import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { bindSurface, setSurface } from "../../lib/surface";
 import { createKeybarState } from "../../lib/terminals/terminalKeybar";
 import type * as TerminalProtocol from "../../lib/terminals/terminalProtocol";
-import type { TerminalPaneNotice } from "../../lib/terminals/terminalProtocol";
+import {
+  createTerminalInputQueue,
+  type TerminalStartup,
+  type TerminalPaneNotice,
+} from "../../lib/terminals/terminalProtocol";
 import { TerminalKeybar } from "./TerminalKeybar";
 import type { TerminalRenderer } from "../../lib/terminals/terminalRenderer";
 import { stubFrames } from "../../test/domStubs";
@@ -16,10 +20,11 @@ const focusMock = vi.fn();
 const attachMock = vi.fn();
 const paletteMock = vi.fn();
 const observers: Array<{ callback: ResizeObserverCallback; el: Element }> = [];
+let typeData: (data: string) => void;
 let keyHandler: ((e: KeyboardEvent) => boolean) | null = null;
 let lastTextarea: HTMLTextAreaElement | null = null;
 const [mockStatus, setMockStatus] = createSignal<
-  { kind: "live" } | { kind: "exited" } | { kind: "error"; message: string }
+  { kind: "attaching" } | { kind: "live" } | { kind: "exited" } | { kind: "error"; message: string }
 >({
   kind: "live",
 });
@@ -43,7 +48,9 @@ vi.mock("../../lib/terminals/terminalRenderer", () => ({
         attachCustomKeyEventHandler(fn: (e: KeyboardEvent) => boolean) {
           keyHandler = fn;
         },
-        onData() {},
+        onData(fn: (data: string) => void) {
+          typeData = fn;
+        },
         write(_data: string, cb?: () => void) {
           cb?.();
         },
@@ -51,6 +58,7 @@ vi.mock("../../lib/terminals/terminalRenderer", () => ({
         input() {},
         paste() {},
       },
+      isQueryReply: () => false,
       fit: {
         fit: fitMock,
       },
@@ -140,6 +148,56 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     dispose = null;
     host.remove();
     vi.unstubAllGlobals();
+  });
+
+  it("buffers up to 512 inputs through create and attach, then flushes in order once on the same screen", async () => {
+    const { default: TerminalCanvas } = await (
+      await import("./TerminalCanvas")
+    ).loadTerminalCanvas();
+    const sendTerminalInput = vi.fn();
+    const client = { sendTerminalInput } as unknown as RenDaemonClient;
+    const input = createTerminalInputQueue();
+    const [startup, setStartup] = createSignal<TerminalStartup | undefined>({
+      kind: "creating",
+      input,
+    });
+    setMockStatus({ kind: "attaching" });
+    dispose = render(
+      () => (
+        <TerminalCanvas
+          open
+          client={client}
+          startup={startup()}
+          onStartupStatus={() => setStartup(undefined)}
+          terminalId="trm_1"
+          label="dev"
+          keybar={false}
+          autofocus
+        />
+      ),
+      host,
+    );
+    const textarea = lastTextarea;
+    expect(attachMock).not.toHaveBeenCalled();
+    typeData("first");
+    setStartup({ kind: "attaching", input });
+    expect(attachMock).toHaveBeenCalledOnce();
+    for (let i = 1; i <= 512; i++) typeData(String(i));
+    expect(sendTerminalInput).not.toHaveBeenCalled();
+    expect(input.count()).toBe(512);
+    setMockStatus({ kind: "live" });
+    expect(lastTextarea).toBe(textarea);
+    expect(input.count()).toBe(0);
+    setMockStatus({ kind: "attaching" });
+    typeData("ignored");
+    setMockStatus({ kind: "live" });
+    typeData("last");
+    expect(sendTerminalInput.mock.calls.map(([, msg]) => msg.data)).toEqual([
+      "first",
+      ...Array.from({ length: 511 }, (_, i) => String(i + 1)),
+      "last",
+    ]);
+    expect(attachMock).toHaveBeenCalledOnce();
   });
 
   it("fits only once when glide-settle and ResizeObserver both fire for the same settled dimensions", async () => {

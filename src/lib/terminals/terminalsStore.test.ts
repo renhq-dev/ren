@@ -216,13 +216,14 @@ describe("createTerminalsStore", () => {
     vi.unstubAllGlobals();
   });
 
-  const makeApi = (created: TerminalInfo = local("new")) => {
+  const makeApi = (created: TerminalInfo = local("new"), withId = false) => {
     let obs: Observer | undefined;
     const release = vi.fn(async () => {});
     let ready = true;
     let notify: ((state: { status: string }) => void) | undefined;
     const admin = {
-      getLastServerInfoMessage: () => (ready ? { homeDir: "/home/me" } : null),
+      getLastServerInfoMessage: () =>
+        ready ? { homeDir: "/home/me", features: { terminalCreateWithId: withId } } : null,
       subscribeConnectionStatus: (listener: (state: { status: string }) => void) => {
         notify = listener;
         listener({ status: ready ? "connected" : "connecting" });
@@ -267,11 +268,12 @@ describe("createTerminalsStore", () => {
     peerInit: TerminalRemoteHost[] = [],
     extra: {
       multiHost?: () => boolean;
+      withId?: boolean;
       primaryHostId?: () => string | null;
       remoteHostLabel?: (hostId: string) => string;
     } = {},
   ) => {
-    const api = makeApi();
+    const api = makeApi(local("new"), extra.withId);
     const [client, setClient] = createSignal(api as unknown as RenDaemonClient);
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
     const [scope, setScope] = createSignal<TerminalScope | null>(SCOPE);
@@ -721,6 +723,126 @@ describe("createTerminalsStore", () => {
     hostLabel: hostId,
     client: api as unknown as RenDaemonClient,
     locationSources: () => places,
+  });
+
+  it("selects the optimistic tab synchronously and keeps one row across list echoes and attach", async () => {
+    const { store, api, snapshot, update } = setup([], { withId: true });
+    snapshot([local("old")]);
+    store.open();
+    const reply = Promise.withResolvers<Awaited<ReturnType<typeof api.createTerminal>>>();
+    api.createTerminal.mockReturnValueOnce(reply.promise);
+    const creating = store.create(SCOPE);
+    const id = must(store.activeId() ?? undefined);
+    expect(id).toMatch(/^trm_[a-f0-9]{16}$/);
+    expect(api.createTerminal).toHaveBeenCalledWith(
+      TREE,
+      undefined,
+      undefined,
+      expect.objectContaining({ terminalId: id, workspaceId: "wks_tree" }),
+    );
+    const start = store.active()?.startup;
+    if (start?.kind !== "creating") throw new Error("expected an optimistic tab");
+    start.input?.push("a");
+    update([local("old")]);
+    expect(store.activeId()).toBe(id);
+    update([local("old"), local(id)]);
+    expect(ids(store.list())).toEqual(["old", id]);
+    reply.resolve({ terminal: local(id), error: null });
+    await creating;
+    expect(store.active()?.startup).toEqual({ kind: "attaching", input: start.input });
+    store.finishStartup(id, { kind: "live" });
+    expect(store.active()).toEqual(local(id));
+  });
+
+  it("hides a closed pending remote tab through broadcast and kills only the late peer terminal", async () => {
+    const peer = makeApi(local("peer"), true);
+    const { store, api, snapshot } = setup([remote("srv_gpu", peer)]);
+    snapshot([local("old")]);
+    peer.emitSnapshot([]);
+    store.open();
+    const reply = Promise.withResolvers<Awaited<ReturnType<typeof peer.createTerminal>>>();
+    peer.createTerminal.mockReturnValueOnce(reply.promise);
+    const creating = store.create({
+      cwd: "/app",
+      hostId: "srv_gpu",
+      locationId: "srv_gpu:wks_gpu",
+    });
+    const id = must(store.activeId() ?? undefined);
+    expect(id).toMatch(/^srv_gpu:trm_/);
+    const raw = id.slice("srv_gpu:".length);
+    expect(peer.createTerminal).toHaveBeenCalledWith(
+      "/app",
+      undefined,
+      undefined,
+      expect.objectContaining({ terminalId: raw, workspaceId: "wks_gpu" }),
+    );
+    await store.stop(id);
+    peer.emitUpdate([terminal(raw)]);
+    expect(ids(store.list())).toEqual(["old"]);
+    expect(store.activeId()).toBe("old");
+    reply.resolve({ terminal: terminal(raw), error: null });
+    await creating;
+    expect(peer.killTerminal).toHaveBeenCalledWith(raw);
+    expect(api.killTerminal).not.toHaveBeenCalled();
+    expect(ids(store.list())).toEqual(["old"]);
+  });
+
+  it("retains a failed tab, retries with a fresh id and closes failures without killing an existing terminal", async () => {
+    const { store, api, snapshot } = setup([], { withId: true });
+    snapshot([]);
+    store.open();
+    api.createTerminal.mockResolvedValueOnce({ terminal: null, error: "terminal_id_in_use" });
+    await store.create(SCOPE);
+    const failed = must(store.active() ?? undefined);
+    expect(failed.startup).toMatchObject({ kind: "failed", message: "terminal_id_in_use" });
+    expect(store.error()).toBeNull();
+    api.createTerminal.mockRejectedValueOnce(new Error("Missing path"));
+    store.retryCreate(failed);
+    const next = must(store.activeId() ?? undefined);
+    expect(next).not.toBe(failed.id);
+    expect(ids(store.list())).toEqual([next]);
+    await Promise.resolve();
+    expect(store.active()?.startup).toEqual({ kind: "failed", message: "Missing path" });
+    await store.stop(next);
+    expect(store.activeId()).toBeNull();
+    expect(api.killTerminal).not.toHaveBeenCalled();
+  });
+
+  it("keeps a missing directory failure when the terminal disappears before its create reply", async () => {
+    const { store, api, snapshot, update } = setup([], { withId: true });
+    snapshot([]);
+    store.open();
+    const reply = Promise.withResolvers<Awaited<ReturnType<typeof api.createTerminal>>>();
+    api.createTerminal.mockReturnValueOnce(reply.promise);
+    const creating = store.create(SCOPE);
+    const id = must(store.activeId() ?? undefined);
+    update([local(id)]);
+    update([]);
+    reply.resolve({ terminal: local(id), error: null });
+    await creating;
+    expect(store.active()?.startup?.kind).toBe("failed");
+    await store.stop(id);
+    expect(store.list()).toEqual([]);
+    expect(api.killTerminal).not.toHaveBeenCalled();
+  });
+
+  it("discards early input across a disconnect even when creation succeeds after reconnect", async () => {
+    const { store, api, snapshot, setConnState } = setup([], { withId: true });
+    snapshot([]);
+    store.open();
+    const reply = Promise.withResolvers<Awaited<ReturnType<typeof api.createTerminal>>>();
+    api.createTerminal.mockReturnValueOnce(reply.promise);
+    const creating = store.create(SCOPE);
+    const id = must(store.activeId() ?? undefined);
+    const start = store.active()?.startup;
+    if (start?.kind !== "creating") throw new Error("expected an optimistic tab");
+    start.input?.push("pwd");
+    setConnState("reconnecting");
+    setConnState("connected");
+    expect(store.active()?.startup).toEqual({ kind: "creating", input: null });
+    reply.resolve({ terminal: local(id), error: null });
+    await creating;
+    expect(store.active()?.startup).toBeUndefined();
   });
 
   it.each(["snapshot", "manual", "offline", "failure"])(

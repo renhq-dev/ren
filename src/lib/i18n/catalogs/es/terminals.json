@@ -30,6 +30,7 @@
   "terminals.error.renameFailed": "No se pudo renombrar el terminal.",
   "terminals.error.renameThisFailed": "No se pudo renombrar este terminal.",
   "terminals.error.startFailed": "No se pudo iniciar un terminal.",
+  "terminals.error.startTitle": "No se pudo iniciar el terminal",
   "terminals.error.stopFailed": "No se pudo detener este terminal.",
   "terminals.exitHint.mac": "⌃⇧Esc o F6 para salir",
   "terminals.exitHint.other": "Ctrl+Shift+Esc o F6 para salir",
@@ -53,6 +54,14 @@
   "terminals.loading.list": "Cargando terminales",
   "terminals.loading.single": "Cargando terminal",
   "terminals.loading.starting": "Iniciando terminal",
+  "terminals.loading.startingLabel": "Iniciando",
+  "terminals.loading.queued": {
+    "plural": {
+      "one": "{count} pulsación en cola",
+      "many": "{count} de pulsaciones en cola",
+      "other": "{count} pulsaciones en cola"
+    }
+  },
   "terminals.locationMenu.empty": "Sin ubicaciones",
   "terminals.locationMenu.host": "Host",
   "terminals.locationMenu.thisThread": "Este hilo",

@@ -39,6 +39,7 @@
   "terminals.error.renameFailed": "Couldn't rename terminal.",
   "terminals.error.renameThisFailed": "Couldn't rename this terminal.",
   "terminals.error.startFailed": "Couldn't start a terminal.",
+  "terminals.error.startTitle": "Couldn't start terminal",
   "terminals.error.stopFailed": "Couldn't stop this terminal.",
   "terminals.exitHint.mac": "⌃⇧Esc or F6 to leave",
   "terminals.exitHint.other": "Ctrl+Shift+Esc or F6 to leave",
@@ -102,6 +103,14 @@
   "terminals.loading.list": "Loading terminals",
   "terminals.loading.single": "Loading terminal",
   "terminals.loading.starting": "Starting terminal",
+  "terminals.loading.startingLabel": "Starting",
+  "terminals.loading.queued": {
+    "plural": {
+      "one": "{count} keystroke queued",
+      "other": "{count} keystrokes queued"
+    },
+    "description": "Number of inputs waiting for the terminal to start"
+  },
   "terminals.locationMenu.empty": "No locations",
   "terminals.locationMenu.host": "Host",
   "terminals.locationMenu.thisThread": "This thread",

@@ -215,7 +215,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   };
 
   const openContextMenu = (terminal: TerminalInfo, e: MouseEvent) => {
-    if (!store.isTerminalOnline(terminal.id)) return;
+    if (terminal.startup || !store.isTerminalOnline(terminal.id)) return;
     e.preventDefault();
     rowStopConfirm.disarm();
     const byKeyboard = e.clientX === 0 && e.clientY === 0;
@@ -228,7 +228,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   };
 
   const startRename = (terminal: TerminalInfo) => {
-    if (!store.isTerminalOnline(terminal.id)) return;
+    if (terminal.startup || !store.isTerminalOnline(terminal.id)) return;
     const currentLabel = terminalLabel(terminal);
     const active = document.activeElement;
     const fromShadow = Boolean(active?.hasAttribute(SHADOW_FOCUS_HOST));
@@ -353,6 +353,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     setPicker,
     pickerHost,
     setPickerHost,
+    stop,
     rowStopConfirm,
     menuStopConfirm,
     soleLocation,

@@ -30,6 +30,7 @@
   "terminals.error.renameFailed": "无法重命名终端。",
   "terminals.error.renameThisFailed": "无法重命名此终端。",
   "terminals.error.startFailed": "无法启动终端。",
+  "terminals.error.startTitle": "无法启动终端",
   "terminals.error.stopFailed": "无法停止此终端。",
   "terminals.exitHint.mac": "按 ⌃⇧Esc 或 F6 离开",
   "terminals.exitHint.other": "按 Ctrl+Shift+Esc 或 F6 离开",
@@ -53,6 +54,12 @@
   "terminals.loading.list": "正在加载终端",
   "terminals.loading.single": "正在加载终端",
   "terminals.loading.starting": "正在启动终端",
+  "terminals.loading.startingLabel": "正在启动",
+  "terminals.loading.queued": {
+    "plural": {
+      "other": "{count} 次按键等待发送"
+    }
+  },
   "terminals.locationMenu.empty": "没有位置",
   "terminals.locationMenu.host": "主机",
   "terminals.locationMenu.thisThread": "此线程",

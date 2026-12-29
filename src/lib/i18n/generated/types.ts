@@ -1844,6 +1844,7 @@ export interface PlainMessageArgs {
   "terminals.error.renameFailed": never;
   "terminals.error.renameThisFailed": never;
   "terminals.error.startFailed": never;
+  "terminals.error.startTitle": never;
   "terminals.error.stopFailed": never;
   "terminals.exitHint.mac": never;
   "terminals.exitHint.other": never;
@@ -1865,8 +1866,10 @@ export interface PlainMessageArgs {
   "terminals.keybar.toolbarAria": never;
   "terminals.keybar.upAria": never;
   "terminals.loading.list": never;
+  "terminals.loading.queued": { readonly count: number };
   "terminals.loading.single": never;
   "terminals.loading.starting": never;
+  "terminals.loading.startingLabel": never;
   "terminals.locationMenu.empty": never;
   "terminals.locationMenu.host": never;
   "terminals.locationMenu.thisThread": never;

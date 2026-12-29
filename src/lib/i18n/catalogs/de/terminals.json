@@ -30,6 +30,7 @@
   "terminals.error.renameFailed": "Terminal konnte nicht umbenannt werden.",
   "terminals.error.renameThisFailed": "Dieses Terminal konnte nicht umbenannt werden.",
   "terminals.error.startFailed": "Terminal konnte nicht gestartet werden.",
+  "terminals.error.startTitle": "Terminal konnte nicht gestartet werden",
   "terminals.error.stopFailed": "Dieses Terminal konnte nicht gestoppt werden.",
   "terminals.exitHint.mac": "⌃⇧Esc oder F6 zum Verlassen",
   "terminals.exitHint.other": "Strg+Umschalt+Esc oder F6 zum Verlassen",
@@ -53,6 +54,13 @@
   "terminals.loading.list": "Terminals werden geladen",
   "terminals.loading.single": "Terminal wird geladen",
   "terminals.loading.starting": "Terminal wird gestartet",
+  "terminals.loading.startingLabel": "Startet",
+  "terminals.loading.queued": {
+    "plural": {
+      "one": "{count} Tastendruck ausstehend",
+      "other": "{count} Tastendrücke ausstehend"
+    }
+  },
   "terminals.locationMenu.empty": "Keine Speicherorte",
   "terminals.locationMenu.host": "Host",
   "terminals.locationMenu.thisThread": "Dieser Thread",

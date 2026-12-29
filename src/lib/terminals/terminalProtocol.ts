@@ -9,7 +9,26 @@ export type TerminalList = Pick<
   "terminals"
 >;
 
-export type TerminalInfo = TerminalList["terminals"][number];
+export function createTerminalInputQueue() {
+  const entries: string[] = [];
+  const [count, setCount] = createSignal(0);
+  return {
+    count,
+    push(data: string) {
+      if (entries.length < 512) setCount(entries.push(data));
+    },
+    drain() {
+      setCount(0);
+      return entries.splice(0);
+    },
+  };
+}
+
+export type TerminalStartup =
+  | { kind: "creating" | "attaching"; input: ReturnType<typeof createTerminalInputQueue> | null }
+  | { kind: "failed"; message: string };
+
+export type TerminalInfo = TerminalList["terminals"][number] & { startup?: TerminalStartup };
 
 export interface TerminalSignInSession {
   parentHarnessId: string;

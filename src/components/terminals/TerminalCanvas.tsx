@@ -27,12 +27,14 @@ import {
   type TerminalKey,
   type TerminalPaneNotice,
   type TerminalStatus,
+  type TerminalStartup,
 } from "../../lib/terminals/terminalProtocol";
 import {
   bindTouchScroll,
   loadTerminalRenderer,
   type TerminalRenderer,
 } from "../../lib/terminals/terminalRenderer";
+import { Pill } from "../ui/Pill";
 import { LoadingPane } from "../ui/States";
 import { TerminalKeybar } from "./TerminalKeybar";
 import styles from "./TerminalDialog.module.css";
@@ -42,6 +44,8 @@ interface TerminalCanvasProps {
   client: RenDaemonClient | null;
   terminalId: RawIdInput;
   label: string;
+  startup?: TerminalStartup | undefined;
+  onStartupStatus?: (status: TerminalStatus) => void;
   keybar: boolean;
   autofocus: boolean;
   autofocusOrigin?: Element | null;
@@ -78,9 +82,18 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   const hintId = createUniqueId();
   let hostEl!: HTMLDivElement;
   let hintEl: HTMLSpanElement | undefined;
+  const terminalId = createMemo(() => props.terminalId);
+  const startup = createMemo(() => props.startup);
+  const onStartupStatus = createMemo(() => props.onStartupStatus);
+  const client = createMemo(() => (startup()?.kind === "creating" ? null : props.client));
+  const inputQueue = createMemo(() => {
+    const start = startup();
+    return props.open && props.client && start && start.kind !== "failed" ? start.input : null;
+  });
+  const queued = createMemo(() => inputQueue()?.count() ?? 0);
   const send = (message: Parameters<RenDaemonClient["sendTerminalInput"]>[1]) => {
     try {
-      props.client?.sendTerminalInput(props.terminalId, message);
+      client()?.sendTerminalInput(terminalId(), message);
     } catch {
       return;
     }
@@ -88,13 +101,13 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   const ownership = createTerminalOwnership(send);
   const stream = createTerminalStream({
     open: () => props.open,
-    client: () => props.client,
+    client,
     screen: () => renderer()?.term,
     attempt,
     attach: (client, term, onStatus) => {
       ownership.attach({ rows: term.rows, cols: term.cols }, { foreground: document.hasFocus() });
       const offSurface = onSurfaceChange(() => ownership.palette());
-      const detach = attachTerminal({
+      const initialDetach = attachTerminal({
         client: {
           observeTerminal: (terminalId, receive, options) =>
             client.observeTerminal(
@@ -106,18 +119,29 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
               options,
             ),
         },
-        terminalId: props.terminalId,
+        terminalId: terminalId(),
         screen: term,
         onStatus,
       });
       return () => {
         offSurface();
-        detach();
+        initialDetach();
       };
     },
   });
   const status = stream.status;
   const isLive = stream.live;
+  const acceptsInput = () => isLive() || inputQueue() !== null;
+  bindObserver(status, (current) => {
+    if (startup()?.kind !== "attaching" || current.kind === "attaching") return;
+    if (isLive()) {
+      for (const data of inputQueue()?.drain() ?? []) {
+        ownership.input();
+        send({ type: "input", data });
+      }
+    }
+    onStartupStatus()?.(current);
+  });
 
   const paneNotice = createMemo<TerminalPaneNotice | null>(() => {
     if (!props.client) return null;
@@ -165,6 +189,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     const created = props.createRenderer(hostEl);
     const { term } = created;
     setRenderer(created);
+    if (startup()) setRevealed(true);
 
     term.attachCustomKeyEventHandler((e) => {
       if (isImeKeyEvent(e)) return true;
@@ -187,17 +212,21 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
       ) {
         return false;
       }
-      return isLive() || (e.key !== "Escape" && e.key !== "Tab");
+      return acceptsInput() || (e.key !== "Escape" && e.key !== "Tab");
     });
     term.onData((typed) => {
-      if (!isLive()) return;
+      if (!acceptsInput()) return;
       if (created.isQueryReply()) {
-        send({ type: "query_reply", data: typed });
+        if (isLive()) send({ type: "query_reply", data: typed });
         return;
       }
-      const controlled = keys.consumeCtrl(typed);
+      const data = keys.consumeCtrl(typed) ? toControlInput(typed) : typed;
+      if (!isLive()) {
+        inputQueue()?.push(data);
+        return;
+      }
       ownership.input();
-      send({ type: "input", data: controlled ? toControlInput(typed) : typed });
+      send({ type: "input", data });
     });
     const onTermFocus = () => {
       ownership.focus();
@@ -223,7 +252,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     resizeObserver.observe(hostEl);
     const unbindTouchScroll = bindTouchScroll(term, hostEl);
 
-    const focusFrame = requestAnimationFrame(() => {
+    const focus = () => {
       if (!autofocus()) return;
       const active = document.activeElement;
       const dialog = hostEl.closest('[role="dialog"]');
@@ -235,7 +264,9 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
         hostEl.contains(active) ||
         (origin !== null && active === origin);
       if (canSteal) term.focus();
-    });
+    };
+    if (startup()) focus();
+    const focusFrame = requestAnimationFrame(focus);
 
     onCleanup(() => {
       cancelAnimationFrame(focusFrame);
@@ -277,7 +308,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
 
   createEffect(() => {
     const term = renderer()?.term;
-    if (term) term.options.disableStdin = !isLive();
+    if (term) term.options.disableStdin = !acceptsInput();
   });
 
   bindObserver(
@@ -308,9 +339,16 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
           }}
           class={`${styles.xterm} ${revealed() ? "" : styles.xtermPending}`}
           data-selectable="true"
-          data-terminal-keys={isLive() ? "" : undefined}
+          data-terminal-keys={acceptsInput() ? "" : undefined}
           {...{ [SHADOW_FOCUS_HOST]: "" }}
         />
+        <Show when={queued()}>
+          {(count) => (
+            <Pill tone="accent" class={styles.queued}>
+              {t("terminals.loading.queued", { count: count() })}
+            </Pill>
+          )}
+        </Show>
         <Show when={!revealed()}>
           <LoadingPane class={styles.replay} label={t("terminals.loading.single")} />
         </Show>
@@ -318,7 +356,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
       <Show when={props.keybar}>
         <TerminalKeybar
           state={keys}
-          disabled={!isLive()}
+          disabled={!acceptsInput()}
           onKey={pressKey}
           onPaste={(text) => renderer()?.term.paste(text)}
           onDone={() => renderer()?.term.focus()}

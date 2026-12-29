@@ -30,6 +30,7 @@
   "terminals.error.renameFailed": "ターミナルの名前を変更できませんでした。",
   "terminals.error.renameThisFailed": "このターミナルの名前を変更できませんでした。",
   "terminals.error.startFailed": "ターミナルを開始できませんでした。",
+  "terminals.error.startTitle": "ターミナルを起動できませんでした",
   "terminals.error.stopFailed": "このターミナルを停止できませんでした。",
   "terminals.exitHint.mac": "⌃⇧Esc または F6 で抜ける",
   "terminals.exitHint.other": "Ctrl+Shift+Esc または F6 で抜ける",
@@ -53,6 +54,12 @@
   "terminals.loading.list": "ターミナルを読み込み中",
   "terminals.loading.single": "ターミナルを読み込み中",
   "terminals.loading.starting": "ターミナルを開始中",
+  "terminals.loading.startingLabel": "起動中",
+  "terminals.loading.queued": {
+    "plural": {
+      "other": "入力待ちのキー {count} 件"
+    }
+  },
   "terminals.locationMenu.empty": "場所なし",
   "terminals.locationMenu.host": "ホスト",
   "terminals.locationMenu.thisThread": "このスレッド",

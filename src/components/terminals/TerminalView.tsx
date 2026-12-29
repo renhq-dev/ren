@@ -5,7 +5,7 @@ import Pencil from "lucide-solid/icons/pencil";
 import Square from "lucide-solid/icons/square";
 import TerminalIcon from "lucide-solid/icons/terminal";
 import { hostValue } from "../../lib/daemon/hostOptions";
-import { rawIdFromKey } from "../../lib/daemon/hostRef";
+import { hostIdFromKey, rawIdFromKey } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
 import {
   dismissFloatingNotice,
@@ -53,7 +53,15 @@ import rows from "../ui/MenuRows.module.css";
 import { Pill } from "../ui/Pill";
 import { Popover } from "../ui/Popover";
 import split from "../ui/SplitDialog.module.css";
-import { BusyLabel, FloatingNotice, InlineEmpty, LoadingPane, NoticeAction } from "../ui/States";
+import {
+  BusyLabel,
+  FloatingNotice,
+  InlineEmpty,
+  LoadingPane,
+  MessagePane,
+  NoticeAction,
+  PaneAction,
+} from "../ui/States";
 import { StatusDot } from "../ui/StatusDot";
 import { StopButton } from "../ui/StopButton";
 import type { TerminalDialogProps, TerminalNoticeDescriptor } from "./TerminalDialog";
@@ -137,6 +145,7 @@ function TerminalListItem(props: TerminalListItemProps) {
       role={inMenu() ? "none" : undefined}
       data-active={selected() ? "true" : undefined}
       data-terminal-row={props.terminal.id}
+      data-host-id={hostIdFromKey(props.terminal.id) ?? ""}
       onContextMenu={(e) => onContextMenu()?.(e)}
     >
       <BaseButton
@@ -178,7 +187,17 @@ function TerminalListItem(props: TerminalListItemProps) {
           onStartRename()();
         }}
       >
-        <TerminalIcon size={14} strokeWidth={1.85} aria-hidden="true" />
+        <Show
+          when={props.terminal.startup}
+          fallback={<TerminalIcon size={14} strokeWidth={1.85} aria-hidden="true" />}
+        >
+          {(start) => (
+            <StatusDot
+              class={styles.startDot}
+              tone={start().kind === "failed" ? "danger" : "accent"}
+            />
+          )}
+        </Show>
         <span class={styles.railRowName} translate="no">
           {label()}
         </span>
@@ -197,7 +216,7 @@ function TerminalListItem(props: TerminalListItemProps) {
           tabIndex={-1}
           class={`${styles.railClose} ${props.armed || props.stopping ? styles.railCloseArmed : ""}`}
           data-arm={props.terminal.id}
-          disabled={props.stopping || !props.connected}
+          disabled={props.stopping || (!props.connected && !props.terminal.startup)}
           aria-label={stopAriaLabel()}
           data-tooltip={props.stopping || props.armed ? undefined : t("terminals.actions.stop")}
           onClick={(e) => onClosePress()(isKeyboardActivation(e))}
@@ -420,6 +439,12 @@ export default function TerminalView(props: TerminalViewProps) {
     </Show>
   );
 
+  const starting = () => (
+    <Pill tone="accent" role="status">
+      {t("terminals.loading.startingLabel")}
+    </Pill>
+  );
+
   const createButton = (variant?: "ghost") => (
     <TerminalCreateButton
       variant={variant}
@@ -494,6 +519,28 @@ export default function TerminalView(props: TerminalViewProps) {
         <Match when={store.creating() && !store.activeId()}>
           <LoadingPane label={t("terminals.loading.starting")} />
         </Match>
+        <Match when={ctrl.failure()}>
+          {(failure) => (
+            <MessagePane error title={t("terminals.error.startTitle")} detail={failure().message}>
+              <div class={styles.failureActions}>
+                <PaneAction
+                  onClick={(e) =>
+                    ctrl.pressItemClose(failure().terminal, false, isKeyboardActivation(e))
+                  }
+                >
+                  {t("common.actions.close")}
+                </PaneAction>
+                <PaneAction
+                  primary
+                  disabled={ctrl.pickDisabled() || !store.isTerminalOnline(failure().terminal.id)}
+                  onClick={() => store.retryCreate(failure().terminal)}
+                >
+                  {t("terminals.actions.retry")}
+                </PaneAction>
+              </div>
+            </MessagePane>
+          )}
+        </Match>
         <Match when={store.activeId()} keyed>
           {(id) => {
             const client = createMemo(() => store.clientForTerminal(id));
@@ -506,6 +553,8 @@ export default function TerminalView(props: TerminalViewProps) {
                   open={store.isOpen()}
                   client={client()}
                   terminalId={rawIdFromKey(id)}
+                  startup={ctrl.startup()}
+                  onStartupStatus={(status) => store.finishStartup(id, status)}
                   label={ctrl.label()}
                   keybar={ctrl.keybar()}
                   autofocus={ctrl.actions.paneAutofocus(id)}
@@ -577,7 +626,9 @@ export default function TerminalView(props: TerminalViewProps) {
                       onKeyDown={ctrl.onSwitcherKeyDown}
                     >
                       <Show when={store.active()}>
-                        <StatusDot tone="neutral" />
+                        <StatusDot
+                          tone={ctrl.failure() ? "danger" : ctrl.startup() ? "accent" : "neutral"}
+                        />
                       </Show>
                       <span class={styles.switcherTitle}>{ctrl.activeTitle()}</span>
                       <HostTag compact label={ctrl.activeHostLabel()} />
@@ -603,7 +654,9 @@ export default function TerminalView(props: TerminalViewProps) {
               }
               action={
                 <>
-                  {exitHint()}
+                  <Show when={ctrl.starting()} fallback={exitHint()}>
+                    {starting()}
+                  </Show>
                   <Show when={!ctrl.signInSession()}>{createButton("ghost")}</Show>
                 </>
               }
@@ -720,7 +773,12 @@ export default function TerminalView(props: TerminalViewProps) {
                 )
               }
               meta={<HostTag class={styles.paneHostTag} label={ctrl.activeHostLabel()} />}
-              action={exitHint()}
+              action={
+                <>
+                  <Show when={ctrl.starting()}>{starting()}</Show>
+                  {exitHint()}
+                </>
+              }
               closeLabel={t("terminals.close")}
               onClose={() => onClose()()}
             />
