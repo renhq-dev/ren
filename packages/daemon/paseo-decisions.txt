@@ -713,3 +713,4 @@ e81d0ce04cd36f54915aa848b1e79806fbceca5c	adapt	feat(access): make password stric
 530b0b96598747afd8a40798916a26ea79be86aa	adapt	fix(server): wait for background Git reads before the daemon finishes stopping (#14515)	Wait for Git reads on stop and failed start using the existing project registry and ren teardown.
 a6e7a615b551f08f43b6d60047af5f386876bc00	adapt	fix(server): keep the daemon running while a terminal worker exits on Windows (#14507)	Handle Windows record contention and retain the ren terminal protocol marker in worker fixtures.
 d85797a37107e9fdd5b788f6e7af3730e3f1d513	adapt	test(server): skip four Git launches in filename diff setup (#14524)	Set Git author identity inline for retained filename-diff tests, without the removed checkoutRefresh fixture.
+74b33f8074c450daae3551d515dc681ce268fe19	take	feat(app): add provider instance and config Settings UI [multi-account 6/8] (#14496)	Expose provider instance and config metadata in the daemon and protocol.
