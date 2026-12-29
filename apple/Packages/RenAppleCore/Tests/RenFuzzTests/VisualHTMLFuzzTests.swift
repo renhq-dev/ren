@@ -62,3 +62,22 @@ private struct VisualGenerator: RandomNumberGenerator {
     #expect(!html.contains("<base"))
     #expect(!html.contains("refresh"))
 }
+
+@Test func visualRawTextBoundaries() {
+    let script = """
+    <script>if (x < base && y > 0) show("<html><head><meta></head></html>");</script>
+    """
+    let markup = """
+    <!-- <script> note --><svg><script/></svg><div title="<script>">Visible</div>
+    \(script)<base href="/"><meta http-equiv="refresh" content="0"><p>End</p>
+    """
+    let interactive = VisualDocumentStore.prepareHTML(markup, mode: .interactive)
+    #expect(interactive.contains(script))
+    #expect(!interactive.contains("href="))
+    #expect(!interactive.contains("refresh"))
+    let card = VisualDocumentStore.prepareHTML(markup, mode: .inline)
+    #expect(!card.contains("<script"))
+    #expect(!card.contains("show("))
+    #expect(card.contains("Visible"))
+    #expect(card.contains("<p>End</p>"))
+}

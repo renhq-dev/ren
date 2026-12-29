@@ -103,7 +103,15 @@ private func stream(_ seq: Int, _ item: String) throws -> AgentStream {
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 300, height: 600), configuration: bridge.configuration())
         let raw = """
         <body style="height:180px"><button data-ren-draft="test">go</button>
-        <script>document.title="interactive";document.querySelector("button").click()</script>
+        <!-- <script> --><svg style="display:none"><script/></svg>
+        <base href="/"><meta http-equiv="refresh" content="0">
+        <script>
+        document.querySelector("button").click();
+        const x=2, base=3, y=1;
+        if (x < base && y > 0) {
+            fetch("data:text/plain,probe").then(() => document.title="allowed", () => document.title="blocked");
+        }
+        </script>
         """
         bridge.load(VisualDocumentStore.prepareHTML(raw, mode: mode), in: view)
         for _ in 0..<200 where view.isLoading || (mode == .inline && heights.isEmpty) {
@@ -112,13 +120,18 @@ private func stream(_ seq: Int, _ item: String) throws -> AgentStream {
         let page = try await view.evaluateJavaScript("typeof window.webkit?.messageHandlers?.renVisual") as? String
         #expect(page == "undefined")
         #expect(drafts.isEmpty)
+        let forbidden = try await view.evaluateJavaScript("document.querySelectorAll('base,meta[http-equiv=refresh]').length") as? Int
+        #expect(forbidden == 0)
         if mode == .inline {
+            let scripts = try await view.evaluateJavaScript("document.scripts.length") as? Int
+            #expect(scripts == 0)
             #expect(heights.last == 180)
             _ = try await view.evaluateJavaScript("document.body.style.height='60px'")
             for _ in 0..<100 where heights.last != 60 { try await Task.sleep(for: .milliseconds(20)) }
             #expect(heights.last == 60)
         } else {
-            #expect(view.title == "interactive")
+            for _ in 0..<100 where view.title != "blocked" { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(view.title == "blocked")
         }
         bridge.prepareForReuse(view)
         #expect(!bridge.isDocumentLoaded)

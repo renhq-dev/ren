@@ -68,6 +68,7 @@ struct MediaCell: View {
                         .background(.ultraThinMaterial, in: Circle())
                 }
             }
+            .frame(maxWidth: image == nil ? .infinity : nil, maxHeight: image == nil ? .infinity : nil)
             .background(palette.bgSurface)
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(palette.textPrimary.opacity(0.16)))

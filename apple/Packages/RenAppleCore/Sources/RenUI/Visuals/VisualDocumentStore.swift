@@ -62,29 +62,8 @@ actor VisualDocumentStore {
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <style>html{color-scheme:dark;background:transparent}body{margin:0;display:flow-root;font:15px -apple-system;color:#eef0f5}</style>
         """
-        var result = prefix
-        var rest = html[...]
-        let tag = #/(?i)<\s*\/?\s*(script|base|meta|html|head|!doctype)(?=[\s/>]|$)[^<>]*+(?:>|(?=<)|$)/#
-        while let match = rest.firstMatch(of: tag) {
-            result += rest[..<match.range.lowerBound]
-            rest = rest[match.range.upperBound...]
-            let name = match.1.lowercased()
-            if name == "script" {
-                if mode == .interactive && !match.0.lowercased().contains("ren-visual-bridge") {
-                    result += match.0
-                    continue
-                }
-                if !match.0.hasPrefix("</") {
-                    guard let close = rest.firstMatch(of: #/(?i)<\/\s*script(?=[\s/>]|$)[^<>]*+(?:>|(?=<)|$)/#) else {
-                        rest = rest[rest.endIndex...]
-                        break
-                    }
-                    rest = rest[close.range.upperBound...]
-                }
-            }
-            result += " "
-        }
-        result += rest
+        var markup = VisualMarkup(html[...])
+        var result = prefix + markup.filtered(mode)
         if theme == .black {
             result += """
             <style>html:root{--bg:#111419;--surface:#191e26;--surface-subtle:#20262f;--hairline:#333944;
@@ -93,5 +72,77 @@ actor VisualDocumentStore {
             """
         }
         return result
+    }
+}
+
+private struct VisualMarkup {
+    private var rest: Substring
+
+    init(_ html: Substring) {
+        rest = html
+    }
+
+    mutating func filtered(_ mode: VisualMode) -> String {
+        var output = ""
+        while let start = rest.firstIndex(of: "<") {
+            output += rest[..<start]
+            rest = rest[start...]
+            if rest.hasPrefix("<!--") {
+                guard let end = rest.dropFirst(4).firstMatch(of: #/--!?>/#) else { return output }
+                rest = rest[end.range.upperBound...]
+                output += " "
+                continue
+            }
+            guard let match = rest.prefixMatch(of: #/(?i)<\s*(\/?)\s*([a-z][a-z0-9:._-]*|!doctype)(?=[\s/>]|$)/#) else {
+                output += "&lt;"
+                rest.removeFirst()
+                continue
+            }
+            let name = match.2.lowercased()
+            let tag = readTag(from: match.range.upperBound)
+            switch name {
+            case "base", "meta", "html", "head", "!doctype":
+                output += " "
+            case "script":
+                guard match.1.isEmpty, !tag.hasSuffix("/>") else { continue }
+                let script = readScript()
+                if mode == .interactive && !tag.lowercased().contains("ren-visual-bridge") {
+                    output += tag
+                    output += script
+                } else {
+                    output += " "
+                }
+            default:
+                output += "<" + tag.dropFirst().replacingOccurrences(of: "<", with: "&lt;")
+            }
+        }
+        output += rest
+        return output
+    }
+
+    private mutating func readTag(from start: String.Index) -> Substring {
+        var end = start
+        var quote: Character?
+        while end < rest.endIndex {
+            let character = rest[end]
+            if quote == nil && character == "<" { break }
+            rest.formIndex(after: &end)
+            if let delimiter = quote {
+                if character == delimiter { quote = nil }
+            } else if character == "'" || character == "\"" {
+                quote = character
+            } else if character == ">" {
+                break
+            }
+        }
+        defer { rest = rest[end...] }
+        return rest[..<end]
+    }
+
+    private mutating func readScript() -> Substring {
+        let close = rest.firstMatch(of: #/(?i)<\/script(?=[\s/>]|$)[^>]*+(?:>|$)/#)
+        let end = close?.range.upperBound ?? rest.endIndex
+        defer { rest = rest[end...] }
+        return rest[..<end]
     }
 }

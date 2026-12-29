@@ -52,7 +52,6 @@ public struct RenTimelineView: View {
             NativeTimeline(state: state, actions: actions, size: geometry.size, theme: theme, reduced: reduced)
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .id(Identity(agent: agentId, server: serverURL, epoch: state.timeline.epoch, theme: theme))
-                .background(theme.palette.bgCanvas)
                 .overlay(alignment: .bottom) {
                     if !state.isFollowingBottom {
                         JumpToLatestPill {
@@ -63,16 +62,18 @@ public struct RenTimelineView: View {
                         .padding(.bottom, 12)
                     }
                 }
-                .overlay(alignment: .top) {
-                    if searching {
-                        TimelineSearchBar(state: state, query: { store.search($0, for: agentId) },
-                                          move: { store.moveMatch(backward: $0, for: agentId) },
-                                          close: { searching = false })
-                            .padding(12)
-                    } else if state.loadingOlder {
-                        ProgressView().padding(12)
-                    }
-                }
+        }
+        .padding(.top, searching ? RenLayout.minTouchTarget + 24 : 0)
+        .background(theme.palette.bgCanvas)
+        .overlay(alignment: .top) {
+            if searching {
+                TimelineSearchBar(state: state, query: { store.search($0, for: agentId) },
+                                  move: { store.moveMatch(backward: $0, for: agentId) },
+                                  close: { searching = false })
+                    .padding(12)
+            } else if state.loadingOlder {
+                ProgressView().padding(12)
+            }
         }
         .onChange(of: searching) { _, active in
             if !active { store.search("", for: agentId) }

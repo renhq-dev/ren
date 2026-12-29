@@ -16,6 +16,15 @@ final class TimelineCollectionLayout: UICollectionViewLayout {
         append(rows[...])
     }
 
+    func resize(to newWidth: CGFloat) {
+        guard newWidth != width else { return }
+        let context = UICollectionViewLayoutInvalidationContext()
+        context.contentSizeAdjustment.width = newWidth - width
+        width = newWidth
+        context.invalidateItems(at: collectionView?.indexPathsForVisibleItems ?? [])
+        invalidateLayout(with: context)
+    }
+
     func append(_ rows: ArraySlice<TimelineRow>) {
         for row in rows {
             frames.append(CGRect(x: 0, y: frames.last?.maxY ?? 0, width: width, height: row.height))
@@ -57,7 +66,9 @@ final class TimelineCollectionLayout: UICollectionViewLayout {
     override func layoutAttributesForItem(at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
         guard frames.indices.contains(indexPath.item) else { return nil }
         let attributes = UICollectionViewLayoutAttributes(forCellWith: indexPath)
-        attributes.frame = frames[indexPath.item]
+        var frame = frames[indexPath.item]
+        frame.size.width = width
+        attributes.frame = frame
         return attributes
     }
 
@@ -140,6 +151,7 @@ extension NativeTimeline: UIViewRepresentable {
             let resized = size != input.size
             if view.bounds.size != input.size { view.bounds.size = input.size }
             size = input.size
+            layout.resize(to: size.width)
             reduced = input.reduced
             rows.actions = input.actions
             let first = layout.firstVisible(at: view.contentOffset.y)
@@ -229,6 +241,14 @@ extension NativeTimeline: UIViewRepresentable {
                 }
             }
         }
+
+        func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+            chase.cancel()
+            rows.scrolled(toBottom: false, nearTop: false)
+            return true
+        }
+
+        func scrollViewDidScrollToTop(_ scrollView: UIScrollView) { sync(scrollView) }
 
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { chase.cancel() }
 

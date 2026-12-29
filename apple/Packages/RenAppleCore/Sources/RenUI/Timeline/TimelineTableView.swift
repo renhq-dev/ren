@@ -69,6 +69,8 @@ extension NativeTimeline: NSViewRepresentable {
         let chase = BottomChase()
         private weak var scroll: NSScrollView?
         private var scrolling = false
+        private var updating = false
+        private var lastOrigin: CGFloat = 0
         private var reduced = false
         private var size = CGSize.zero
 
@@ -77,6 +79,8 @@ extension NativeTimeline: NSViewRepresentable {
             super.init()
             rows.resize = { [weak self] index, height in
                 guard let self, let scroll = self.scroll else { return }
+                self.updating = true
+                defer { self.finishUpdate(scroll) }
                 let rect = self.table.rect(ofRow: index)
                 let y = scroll.contentView.bounds.minY
                 self.changeHeights(IndexSet(integer: index))
@@ -91,10 +95,25 @@ extension NativeTimeline: NSViewRepresentable {
 
         func attach(_ scroll: NSScrollView) {
             self.scroll = scroll
+            scroll.contentView.postsBoundsChangedNotifications = true
             let center = NotificationCenter.default
+            center.addObserver(self, selector: #selector(boundsChanged), name: NSView.boundsDidChangeNotification,
+                               object: scroll.contentView)
             center.addObserver(self, selector: #selector(begin), name: NSScrollView.willStartLiveScrollNotification, object: scroll)
             center.addObserver(self, selector: #selector(sync), name: NSScrollView.didLiveScrollNotification, object: scroll)
             center.addObserver(self, selector: #selector(end), name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+        }
+
+        @objc private func boundsChanged() {
+            guard let scroll, !updating, !scrolling, lastOrigin != scroll.contentView.bounds.minY else { return }
+            lastOrigin = scroll.contentView.bounds.minY
+            chase.cancel()
+            sync()
+        }
+
+        private func finishUpdate(_ scroll: NSScrollView) {
+            lastOrigin = scroll.contentView.bounds.minY
+            updating = false
         }
 
         @objc private func begin() {
@@ -115,6 +134,8 @@ extension NativeTimeline: NSViewRepresentable {
 
         func apply(_ input: NativeTimeline, _ scroll: NSScrollView) {
             guard input.size.width > 0, input.size.height > 0 else { return }
+            updating = true
+            defer { finishUpdate(scroll) }
             let resized = size != input.size
             size = input.size
             reduced = input.reduced
@@ -174,6 +195,12 @@ extension NativeTimeline: NSViewRepresentable {
         }
 
         private func move(_ scroll: NSScrollView, to y: CGFloat) {
+            let previous = updating
+            updating = true
+            defer {
+                lastOrigin = scroll.contentView.bounds.minY
+                updating = previous
+            }
             scroll.contentView.scroll(to: CGPoint(x: 0, y: y))
             scroll.reflectScrolledClipView(scroll.contentView)
         }
