@@ -59,7 +59,6 @@ import {
   isDaemonBackgroundWorkItem,
   type AgentBackgroundWorkItem,
 } from "./agent/background-work/index.js";
-import equal from "fast-deep-equal";
 import { WorkspaceSetupObservation } from "./workspace-setup-observation.js";
 import { ensureDirectory } from "./ensure-directory.js";
 import { SessionDelivery, type OwnedSubscription } from "./session/owned-subscriptions/index.js";
@@ -209,7 +208,6 @@ import {
   resolveWorkspaceName,
   type PersistedProjectRecord,
   type PersistedWorkspaceRecord,
-  type ProjectMutation,
   type ProjectRegistry,
   type WorkspaceMutation,
   type WorkspaceRegistry,
@@ -221,6 +219,10 @@ import {
   createWorkspaceObservationCoordinator,
   type WorkspaceObservationCoordinator,
 } from "./session/workspace-git-observer/workspace-observation-coordinator.js";
+import {
+  createWorkspaceUpdatesService,
+  type WorkspaceUpdatesService,
+} from "./session/workspace-updates/workspace-updates-service.js";
 import { ScheduleSession } from "./session/schedule/schedule-session.js";
 import { ProviderCatalogSession } from "./session/provider/provider-catalog-session.js";
 import { UsageSession } from "./session/usage/usage-session.js";
@@ -291,14 +293,8 @@ import {
   projectWorkspaceDescriptorRecord,
   resolveWorkspaceDescriptorName,
   summarizeFetchWorkspacesEntries,
-  workspaceIdsOnCheckout,
   WorkspaceDirectory,
-  type WorkspaceUpdatesFilter,
 } from "./workspace-directory.js";
-import {
-  shouldEmitPendingBootstrapUpdate,
-  type BootstrapUpdateSnapshot,
-} from "./workspace-bootstrap-dedupe.js";
 import {
   createRenWorktree,
   type CreateRenWorktreeInput,
@@ -461,11 +457,6 @@ interface ResolvedSessionCreateAgentIntent {
   createdDirectoryWorkspace: boolean;
 }
 
-type FetchWorkspacesRequestMessage = Extract<
-  SessionInboundMessage,
-  { type: "fetch_workspaces_request" }
->;
-type FetchWorkspacesRequestFilter = NonNullable<FetchWorkspacesRequestMessage["filter"]>;
 type FetchWorkspacesResponsePayload = Extract<
   SessionOutboundMessage,
   { type: "fetch_workspaces_response" }
@@ -477,36 +468,11 @@ type WorkspaceGithubSearchRepositoriesResponsePayload = Extract<
   SessionOutboundMessage,
   { type: "workspace.github.search_repositories.response" }
 >["payload"];
-type WorkspaceUpdatePayload = Extract<
-  SessionOutboundMessage,
-  { type: "workspace_update" }
->["payload"];
-interface PendingWorkspaceFlush {
-  optionsByWorkspaceId: Map<string, WorkspaceUpdateOptions | undefined>;
-  promise: Promise<void>;
-  resolve: () => void;
-  reject: (error: unknown) => void;
-}
-
 interface TimelineSubscription {
   owner: OwnedSubscription;
   agentIds: ReadonlySet<string>;
   /** The chats this subscription has sent a message about. */
   sentAgentIds: Set<string>;
-}
-
-interface WorkspaceUpdatesSubscriptionState {
-  subscriptionId: string;
-  owner: OwnedSubscription;
-  filter?: WorkspaceUpdatesFilter;
-  isBootstrapping: boolean;
-  pendingUpdatesByWorkspaceId: Map<string, WorkspaceUpdatePayload>;
-  lastEmittedByWorkspaceId: Map<string, WorkspaceUpdatePayload>;
-  visibleEmptyProjectIds?: Set<string>;
-  activeFlush: Promise<void> | null;
-  queuedFlush: PendingWorkspaceFlush | null;
-  outboundPacedByWorkspaceId: Map<string, WorkspaceUpdatePayload>;
-  outboundPump: Promise<void> | null;
 }
 
 class SessionRequestError extends Error {
@@ -738,11 +704,6 @@ interface ArchivedRecordSnapshot {
   archivedAt?: string | null;
 }
 
-interface WorkspaceUpdateOptions {
-  removedProjectId?: string;
-  optimisticStatus?: WorkspaceDescriptorPayload["status"];
-}
-
 function describeRegistryTransition(record: ArchivedRecordSnapshot | null): RegistryTransition {
   if (!record) {
     return "created";
@@ -906,10 +867,6 @@ export class Session {
     }
   >();
   private readonly agentUpdates: AgentUpdatesService;
-  private readonly workspaceUpdatesSubscriptions = new Map<
-    string,
-    WorkspaceUpdatesSubscriptionState
-  >();
   private readonly eventSubscriptions = new Map<
     string,
     { owner: OwnedSubscription; events: Set<SessionEventSubscription> }
@@ -928,6 +885,7 @@ export class Session {
   private readonly workspaceObservation: WorkspaceObservationCoordinator;
   private readonly workspaceDirectory: WorkspaceDirectory;
   private readonly dictationSessions: DictationSessions;
+  private readonly workspaceUpdates: WorkspaceUpdatesService;
   private readonly checkoutSession: CheckoutSession;
   private readonly diffSession: DiffSession;
   private readonly scheduleSession: ScheduleSession;
@@ -1155,7 +1113,7 @@ export class Session {
     });
     const workspaceGitObserver = createWorkspaceGitObserverService({
       workspaceGitService: this.workspaceGitService,
-      emitWorkspaceUpdateForCwd: (cwd) => this.emitWorkspaceUpdateForCwd(cwd),
+      emitWorkspaceUpdateForCwd: (cwd) => this.workspaceUpdates.emitForCwd(cwd),
       onSnapshot: (cwd) => this.workspaceObservation.onLiveSnapshot(cwd),
       onBranchChanged,
       logger: this.sessionLogger,
@@ -1163,13 +1121,8 @@ export class Session {
     this.workspaceObservation = createWorkspaceObservationCoordinator({
       observer: workspaceGitObserver,
       logger: this.sessionLogger,
-      hasWorkspaceSubscriptions: () => this.workspaceUpdatesSubscriptions.size > 0,
-      listSubscriptionDescriptors: () =>
-        Array.from(this.workspaceUpdatesSubscriptions.values()).flatMap((subscription) =>
-          Array.from(subscription.lastEmittedByWorkspaceId.values()).flatMap((update) =>
-            update.kind === "upsert" ? [update.workspace] : [],
-          ),
-        ),
+      hasWorkspaceSubscriptions: () => this.workspaceUpdates.hasSubscriptions(),
+      listSubscriptionDescriptors: () => this.workspaceUpdates.listSubscribedWorkspaces(),
       listObservationStatusByWorkspaceId: (workspaceIds) =>
         this.workspaceDirectory.listObservationStatusByWorkspaceId(workspaceIds),
       listSubscribedTimelineAgentIds: () =>
@@ -1204,7 +1157,7 @@ export class Session {
         return this.workspaceGitService.getSnapshot(cwd, snapshotOptions);
       },
       onOneShotSnapshot: async (cwd) => {
-        await this.emitWorkspaceUpdateForCwd(cwd);
+        await this.workspaceUpdates.emitForCwd(cwd);
       },
     });
     this.scheduleSession = new ScheduleSession({
@@ -1425,6 +1378,18 @@ export class Session {
         workspace.branch ??
         null,
       buildWorkspaceDescriptor: (input) => this.buildWorkspaceDescriptor(input),
+    });
+    this.workspaceUpdates = createWorkspaceUpdatesService({
+      workspaceRegistry: this.workspaceRegistry,
+      workspaceDirectory: this.workspaceDirectory,
+      describeWorkspaces: (workspaceIds) =>
+        this.buildWorkspaceDescriptorMap({ workspaceIds, includeGitData: true }),
+      observation: this.workspaceObservation,
+      supportsProjectless: (source) =>
+        this.supportsForSource(CLIENT_CAPS.projectlessWorkspaces, source),
+      runForSource: (source, run) => this.delivery.forSource(source, run),
+      emit: (message) => this.emit(message),
+      logger: this.sessionLogger,
     });
 
     this.dictationSessions = new DictationSessions(
@@ -1658,44 +1623,21 @@ export class Session {
   }
 
   async emitWorkspaceUpdateForWorkspaceId(workspaceId: string): Promise<void> {
-    await this.emitWorkspaceUpdatesForWorkspaceIds([workspaceId]);
-  }
-
-  private async emitCreatedWorkspaceUpdate(
-    workspace: WorkspaceDescriptorPayload,
-    optimisticStatus?: WorkspaceDescriptorPayload["status"],
-  ): Promise<void> {
-    if (this.workspaceUpdatesSubscriptions.size > 0) {
-      await this.emitWorkspaceUpdatesForWorkspaceIds(
-        [workspace.id],
-        optimisticStatus ? { optimisticStatus } : undefined,
-      );
-      return;
-    }
-    // COMPAT(workspaceCreateCausalUpdate): added in v0.1.106, remove after 2027-01-12.
-    // Older clients create before subscribing and require the causal update beside the response.
-    if (workspace.background) return;
-    this.emit({
-      type: "workspace_update",
-      payload: {
-        kind: "upsert",
-        workspace: optimisticStatus ? { ...workspace, status: optimisticStatus } : workspace,
-      },
-    });
+    await this.workspaceUpdates.emitForWorkspaceIds([workspaceId]);
   }
 
   private readonly publishWorkspaceArchiveUpdates = (
     workspaceIds: Iterable<string>,
   ): Promise<void> =>
     this.onWorkspaceArchiveUpdate?.(workspaceIds) ??
-    this.emitWorkspaceUpdatesForWorkspaceIds(workspaceIds);
+    this.workspaceUpdates.emitForWorkspaceIds(workspaceIds);
 
   async emitExternalStoredAgentRecord(record: StoredAgentRecord): Promise<void> {
     if (this.agentUpdates.hasSubscription()) await this.agentUpdates.emitStoredRecord(record);
   }
 
   async emitWorkspaceUpdatesForExternalWorkspaceIds(workspaceIds: Iterable<string>): Promise<void> {
-    await this.emitWorkspaceUpdatesForWorkspaceIds(workspaceIds);
+    await this.workspaceUpdates.emitForWorkspaceIds(workspaceIds);
   }
 
   async syncWorkspaceGitObserversForExternalWorkspaceIds(): Promise<void> {
@@ -1886,7 +1828,7 @@ export class Session {
   private subscribeWorkspaceProducers(): void {
     this.unsubscribeProjectMutations ??=
       this.projectRegistry.subscribeToMutations?.((mutation) =>
-        this.enqueueRegistryMutation(() => this.handleProjectMutation(mutation)),
+        this.enqueueRegistryMutation(() => this.workspaceUpdates.applyProjectMutation(mutation)),
       ) ?? null;
     this.unsubscribeWorkspaceMutations ??=
       this.workspaceRegistry.subscribeToMutations?.((mutation) =>
@@ -1953,7 +1895,7 @@ export class Session {
         return;
       }
       await this.agentUpdates.flushPendingUpdates();
-      await this.emitWorkspaceUpdatesForWorkspaceIds(
+      await this.workspaceUpdates.emitForWorkspaceIds(
         [mutation.workspaceId],
         mutation.expectsInitialAgent ? { optimisticStatus: "running" } : undefined,
       );
@@ -1967,78 +1909,6 @@ export class Session {
       this.sessionLogger.warn(
         { err: error, workspaceId: mutation.workspaceId, mutationKind: mutation.kind },
         "Failed to apply workspace mutation to session",
-      );
-    }
-  }
-
-  private async handleProjectMutation(mutation: ProjectMutation): Promise<void> {
-    for (const subscription of this.workspaceUpdatesSubscriptions.values()) {
-      await this.handleProjectMutationForSubscription(mutation, subscription);
-    }
-  }
-
-  private async handleProjectMutationForSubscription(
-    mutation: ProjectMutation,
-    subscription: WorkspaceUpdatesSubscriptionState,
-  ): Promise<void> {
-    try {
-      if (this.isCleanedUp) {
-        return;
-      }
-      const projectWorkspaceIds = (await this.workspaceRegistry.listActive())
-        .filter(
-          (workspace) =>
-            workspace.projectId === mutation.projectId &&
-            !this.workspaceRegistry.isBroadcastDeferred?.(workspace.workspaceId),
-        )
-        .map((workspace) => workspace.workspaceId);
-
-      if (mutation.kind === "remove") {
-        // Archived workspaces can still represent an empty project in this subscription.
-        for (const [workspaceId, update] of subscription.lastEmittedByWorkspaceId) {
-          const projectId =
-            update.kind === "upsert" ? update.workspace.projectId : update.emptyProject?.projectId;
-          if (projectId === mutation.projectId && !projectWorkspaceIds.includes(workspaceId)) {
-            projectWorkspaceIds.push(workspaceId);
-          }
-        }
-        const visibleWorkspaceIds = projectWorkspaceIds.filter((workspaceId) => {
-          const lastEmitted = subscription.lastEmittedByWorkspaceId.get(workspaceId);
-          return (
-            lastEmitted?.kind === "upsert" ||
-            (lastEmitted?.kind === "remove" &&
-              lastEmitted.emptyProject?.projectId === mutation.projectId)
-          );
-        });
-        let updateIds = visibleWorkspaceIds;
-        if (
-          updateIds.length === 0 &&
-          subscription.visibleEmptyProjectIds?.has(mutation.projectId)
-        ) {
-          updateIds = [mutation.projectId];
-        }
-        if (updateIds.length === 0) {
-          return;
-        }
-        for (const workspaceId of projectWorkspaceIds) {
-          this.workspaceObservation.forgetWorkspace(workspaceId);
-        }
-        await this.enqueueWorkspaceUpdates(new Set(updateIds), subscription, {
-          removedProjectId: mutation.projectId,
-        });
-        return;
-      }
-
-      if (mutation.kind === "archive" || mutation.project?.archivedAt) {
-        for (const workspaceId of projectWorkspaceIds) {
-          this.workspaceObservation.forgetWorkspace(workspaceId);
-        }
-      }
-      await this.enqueueWorkspaceUpdates(new Set(projectWorkspaceIds), subscription, undefined);
-    } catch (error) {
-      this.sessionLogger.warn(
-        { err: error, projectId: mutation.projectId, mutationKind: mutation.kind },
-        "Failed to apply project mutation to session",
       );
     }
   }
@@ -3911,7 +3781,7 @@ export class Session {
           agentManager: this.agentManager,
           agentStorage: this.agentStorage,
           publishStoredRecord: (record) => this.agentUpdates.emitStoredRecord(record),
-          publishWorkspaceUpdates: (ids) => this.emitWorkspaceUpdatesForWorkspaceIds(ids),
+          publishWorkspaceUpdates: (ids) => this.workspaceUpdates.emitForWorkspaceIds(ids),
         },
         agentId,
       );
@@ -4063,7 +3933,7 @@ export class Session {
         .filter((workspace) => workspace.projectId === existing.projectId)
         .map((workspace) => workspace.workspaceId);
       if (affectedWorkspaceIds.length > 0) {
-        await this.emitWorkspaceUpdatesForWorkspaceIds(affectedWorkspaceIds);
+        await this.workspaceUpdates.emitForWorkspaceIds(affectedWorkspaceIds);
       }
     } catch (error) {
       this.sessionLogger.error(
@@ -4201,7 +4071,7 @@ export class Session {
       removedWorkspaceIds.length > 0
         ? removedWorkspaceIds
         : [projectWorkspaces[0]?.workspaceId ?? projectId];
-    await this.emitWorkspaceUpdatesForWorkspaceIds(updateIds, { removedProjectId: projectId });
+    await this.workspaceUpdates.emitForWorkspaceIds(updateIds, { removedProjectId: projectId });
   }
 
   private async handleWorkspaceTitleSetRequest(
@@ -4328,7 +4198,7 @@ export class Session {
           error: null,
         },
       });
-      await this.emitWorkspaceUpdatesForWorkspaceIds([workspaceId]);
+      await this.workspaceUpdates.emitForWorkspaceIds([workspaceId]);
     } catch (error) {
       this.sessionLogger.error(
         { err: error, workspaceId, requestId },
@@ -6228,13 +6098,6 @@ export class Session {
     return this.workspaceDirectory.buildDescriptorMap(options);
   }
 
-  private matchesWorkspaceFilter(input: {
-    workspace: WorkspaceDescriptorPayload;
-    filter: FetchWorkspacesRequestFilter | undefined;
-  }): boolean {
-    return this.workspaceDirectory.matchesFilter(input);
-  }
-
   private async listFetchWorkspacesEntries(
     request: Extract<SessionInboundMessage, { type: "fetch_workspaces_request" }>,
     options?: { includeProjectless?: boolean },
@@ -6263,155 +6126,6 @@ export class Session {
       }
       throw error;
     }
-  }
-
-  private recordWorkspaceUpdateVisibility(
-    subscription: WorkspaceUpdatesSubscriptionState,
-    payload: WorkspaceUpdatePayload,
-  ): void {
-    if (payload.kind === "upsert") {
-      if (payload.workspace.projectId) {
-        subscription.visibleEmptyProjectIds?.delete(payload.workspace.projectId);
-      }
-    } else {
-      if (payload.emptyProject) {
-        subscription.visibleEmptyProjectIds?.add(payload.emptyProject.projectId);
-      }
-      if (payload.removedProjectId) {
-        subscription.visibleEmptyProjectIds?.delete(payload.removedProjectId);
-      }
-    }
-  }
-
-  private enqueueOutboundWorkspacePayloads(
-    subscription: WorkspaceUpdatesSubscriptionState,
-    payloads: readonly WorkspaceUpdatePayload[],
-  ): void {
-    if (
-      payloads.length === 0 ||
-      this.workspaceUpdatesSubscriptions.get(subscription.subscriptionId) !== subscription
-    ) {
-      return;
-    }
-    if (payloads.length === 1) {
-      const payload = payloads[0];
-      const workspaceId = payload.kind === "upsert" ? payload.workspace.id : payload.id;
-      // Supersede any older unsent burst frame for this workspace before emitting immediately
-      // so interactive RPC handlers (create/open/detach) never wait behind or get overwritten
-      // by a draining multi-workspace burst.
-      subscription.outboundPacedByWorkspaceId.delete(workspaceId);
-      this.recordWorkspaceUpdateVisibility(subscription, payload);
-      subscription.lastEmittedByWorkspaceId.set(workspaceId, payload);
-      subscription.owner.emit({ type: "workspace_update", payload });
-      return;
-    }
-    // Queue multi-workspace bursts for paced one-at-a-time draining without holding
-    // `activeFlush` or blocking unrelated interactive RPC replies. Latest-wins per
-    // workspace ID prevents stale queued frames from overwriting newer state.
-    for (const payload of payloads) {
-      const workspaceId = payload.kind === "upsert" ? payload.workspace.id : payload.id;
-      this.recordWorkspaceUpdateVisibility(subscription, payload);
-      subscription.lastEmittedByWorkspaceId.set(workspaceId, payload);
-      subscription.outboundPacedByWorkspaceId.set(workspaceId, payload);
-    }
-    if (!subscription.outboundPump) {
-      this.pumpOutboundWorkspaceUpdates(subscription);
-    }
-  }
-
-  private pumpOutboundWorkspaceUpdates(subscription: WorkspaceUpdatesSubscriptionState): void {
-    const pump = (async () => {
-      while (subscription.outboundPacedByWorkspaceId.size > 0) {
-        if (
-          this.workspaceUpdatesSubscriptions.get(subscription.subscriptionId) !== subscription ||
-          subscription.owner.signal.aborted
-        ) {
-          subscription.outboundPacedByWorkspaceId.clear();
-          return;
-        }
-        const nextEntry = subscription.outboundPacedByWorkspaceId.entries().next().value;
-        if (!nextEntry) {
-          return;
-        }
-        const [workspaceId, payload] = nextEntry;
-        subscription.outboundPacedByWorkspaceId.delete(workspaceId);
-        try {
-          await subscription.owner.emitAndWait({ type: "workspace_update", payload });
-        } catch (error) {
-          subscription.outboundPacedByWorkspaceId.clear();
-          if (!subscription.owner.signal.aborted) {
-            this.sessionLogger.debug(
-              { err: error, subscriptionId: subscription.subscriptionId },
-              "Stopping workspace_update burst after send failure",
-            );
-          }
-          return;
-        }
-      }
-    })().finally(() => {
-      if (subscription.outboundPump === pump) {
-        subscription.outboundPump = null;
-      }
-      if (
-        subscription.outboundPacedByWorkspaceId.size > 0 &&
-        this.workspaceUpdatesSubscriptions.get(subscription.subscriptionId) === subscription &&
-        !subscription.owner.signal.aborted
-      ) {
-        this.pumpOutboundWorkspaceUpdates(subscription);
-      }
-    });
-    subscription.outboundPump = pump;
-  }
-
-  private flushBootstrappedWorkspaceUpdates(
-    subscription: WorkspaceUpdatesSubscriptionState,
-    options?: {
-      snapshotByWorkspaceId?: Map<string, BootstrapUpdateSnapshot>;
-    },
-  ): void {
-    if (
-      this.workspaceUpdatesSubscriptions.get(subscription.subscriptionId) !== subscription ||
-      !subscription.isBootstrapping
-    ) {
-      return;
-    }
-
-    subscription.isBootstrapping = false;
-    const pending = Array.from(subscription.pendingUpdatesByWorkspaceId.values());
-    subscription.pendingUpdatesByWorkspaceId.clear();
-
-    const payloadsToEmit: WorkspaceUpdatePayload[] = [];
-    for (const payload of pending) {
-      if (payload.kind === "upsert") {
-        const snapshot = options?.snapshotByWorkspaceId?.get(payload.workspace.id);
-        const updateActivityAtMs = payload.workspace.activityAt
-          ? Date.parse(payload.workspace.activityAt)
-          : null;
-        const shouldEmit = shouldEmitPendingBootstrapUpdate({
-          snapshot: snapshot
-            ? {
-                status: snapshot.status,
-                statusEnteredAt: snapshot.statusEnteredAt,
-                activityAtMs: snapshot.activityAtMs,
-                waitingOn: snapshot.waitingOn,
-                heartbeatCount: snapshot.heartbeatCount,
-              }
-            : null,
-          update: {
-            status: payload.workspace.status,
-            statusEnteredAt: payload.workspace.statusEnteredAt ?? null,
-            activityAtMs: Number.isNaN(updateActivityAtMs) ? null : updateActivityAtMs,
-            waitingOn: payload.workspace.waitingOn,
-            heartbeatCount: payload.workspace.heartbeatCount,
-          },
-        });
-        if (!shouldEmit) {
-          continue;
-        }
-      }
-      payloadsToEmit.push(payload);
-    }
-    this.enqueueOutboundWorkspacePayloads(subscription, payloadsToEmit);
   }
 
   private async buildProjectDescriptor(
@@ -6568,268 +6282,6 @@ export class Session {
     this.workspaceObservation.forgetWorkspace(existingWorkspace.workspaceId);
   }
 
-  private async emitWorkspaceUpdatesForWorkspaceIds(
-    workspaceIds: Iterable<string>,
-    options?: WorkspaceUpdateOptions,
-  ): Promise<void> {
-    const immediateWorkspaceIds = new Set<string>();
-    for (const workspaceId of workspaceIds) {
-      if (this.workspaceRegistry.isBroadcastDeferred?.(workspaceId)) continue;
-      immediateWorkspaceIds.add(workspaceId);
-    }
-    if (immediateWorkspaceIds.size === 0) return;
-    await Promise.all(
-      [...this.workspaceUpdatesSubscriptions.values()].map((subscription) =>
-        this.enqueueWorkspaceUpdates(immediateWorkspaceIds, subscription, options),
-      ),
-    );
-  }
-
-  private mergeWorkspaceUpdateOptions(
-    existing: WorkspaceUpdateOptions | undefined,
-    incoming: WorkspaceUpdateOptions | undefined,
-  ): WorkspaceUpdateOptions | undefined {
-    if (!existing) return incoming;
-    if (!incoming) return existing;
-    return {
-      optimisticStatus: incoming.optimisticStatus ?? existing.optimisticStatus,
-      removedProjectId: incoming.removedProjectId ?? existing.removedProjectId,
-    };
-  }
-
-  private enqueueWorkspaceUpdates(
-    workspaceIds: ReadonlySet<string>,
-    subscription: WorkspaceUpdatesSubscriptionState,
-    options: WorkspaceUpdateOptions | undefined,
-  ): Promise<void> {
-    if (this.workspaceUpdatesSubscriptions.get(subscription.subscriptionId) !== subscription) {
-      return Promise.resolve();
-    }
-    if (!subscription.queuedFlush) {
-      let resolveFlush!: () => void;
-      let rejectFlush!: (error: unknown) => void;
-      const promise = new Promise<void>((res, rej) => {
-        resolveFlush = res;
-        rejectFlush = rej;
-      });
-      subscription.queuedFlush = {
-        optionsByWorkspaceId: new Map(),
-        promise,
-        resolve: resolveFlush,
-        reject: rejectFlush,
-      };
-    }
-    for (const workspaceId of workspaceIds) {
-      const previousOptions = subscription.queuedFlush.optionsByWorkspaceId.get(workspaceId);
-      subscription.queuedFlush.optionsByWorkspaceId.set(
-        workspaceId,
-        this.mergeWorkspaceUpdateOptions(previousOptions, options),
-      );
-    }
-    const waiter = subscription.queuedFlush.promise;
-    if (!subscription.activeFlush) {
-      this.drainWorkspaceUpdateQueue(subscription);
-    }
-    return waiter;
-  }
-
-  private drainWorkspaceUpdateQueue(subscription: WorkspaceUpdatesSubscriptionState): void {
-    const run = (async () => {
-      while (subscription.queuedFlush) {
-        const batch = subscription.queuedFlush;
-        subscription.queuedFlush = null;
-        if (this.workspaceUpdatesSubscriptions.get(subscription.subscriptionId) !== subscription) {
-          batch.resolve();
-          return;
-        }
-        try {
-          await this.delivery.forSource(subscription.owner.source, () =>
-            this.emitWorkspaceUpdateBatch(batch.optionsByWorkspaceId, subscription),
-          );
-          batch.resolve();
-        } catch (error) {
-          batch.reject(error);
-        }
-      }
-    })().finally(() => {
-      if (subscription.activeFlush === run) {
-        subscription.activeFlush = null;
-      }
-      if (subscription.queuedFlush) {
-        this.drainWorkspaceUpdateQueue(subscription);
-      }
-    });
-    subscription.activeFlush = run;
-  }
-
-  private collectWorkspaceUpdatePayload(
-    subscription: WorkspaceUpdatesSubscriptionState,
-    workspaceId: string,
-    payload: WorkspaceUpdatePayload,
-    payloadsToEmit: WorkspaceUpdatePayload[],
-  ): void {
-    if (subscription.isBootstrapping) {
-      this.recordWorkspaceUpdateVisibility(subscription, payload);
-      subscription.pendingUpdatesByWorkspaceId.set(workspaceId, payload);
-      return;
-    }
-    payloadsToEmit.push(payload);
-  }
-
-  private async emitWorkspaceUpdateBatch(
-    optionsByWorkspaceId: ReadonlyMap<string, WorkspaceUpdateOptions | undefined>,
-    subscription: WorkspaceUpdatesSubscriptionState,
-  ): Promise<void> {
-    if (this.workspaceUpdatesSubscriptions.get(subscription.subscriptionId) !== subscription) {
-      return;
-    }
-
-    const descriptorsByWorkspaceId = await this.buildWorkspaceDescriptorMap({
-      workspaceIds: optionsByWorkspaceId.keys(),
-      includeGitData: true,
-    });
-
-    const supportsProjectless = this.supportsForSource(
-      CLIENT_CAPS.projectlessWorkspaces,
-      subscription.owner.source,
-    );
-    const payloadsToEmit: WorkspaceUpdatePayload[] = [];
-    const observationNotifications: Array<() => void> = [];
-    for (const [workspaceId, options] of optionsByWorkspaceId) {
-      if (this.workspaceUpdatesSubscriptions.get(subscription.subscriptionId) !== subscription) {
-        return;
-      }
-      const workspace = descriptorsByWorkspaceId.get(workspaceId);
-      const filteredWorkspace = this.selectVisibleWorkspaceForSubscription(
-        workspace,
-        subscription.filter,
-        supportsProjectless,
-      );
-      const nextWorkspace = this.applyOptimisticWorkspaceStatus(
-        filteredWorkspace,
-        options?.optimisticStatus,
-      );
-      const lastEmitted = subscription.lastEmittedByWorkspaceId.get(workspaceId);
-      this.workspaceObservation.recordDescriptorState(workspaceId, nextWorkspace);
-      if (!nextWorkspace) {
-        if (this.shouldSkipWorkspaceRemoval(lastEmitted, options?.removedProjectId)) {
-          continue;
-        }
-        if (this.workspaceUpdatesSubscriptions.get(subscription.subscriptionId) !== subscription) {
-          return;
-        }
-        subscription.lastEmittedByWorkspaceId.delete(workspaceId);
-        observationNotifications.push(() => this.workspaceObservation.onDescriptorRemoved());
-        const removePayload = await this.buildWorkspaceRemoveUpdatePayload(
-          workspaceId,
-          options?.removedProjectId,
-        );
-        this.collectWorkspaceUpdatePayload(
-          subscription,
-          workspaceId,
-          removePayload,
-          payloadsToEmit,
-        );
-        continue;
-      }
-
-      const nextPayload: WorkspaceUpdatePayload = { kind: "upsert", workspace: nextWorkspace };
-
-      if (
-        lastEmitted &&
-        lastEmitted.kind === "upsert" &&
-        equal(lastEmitted.workspace, nextWorkspace)
-      ) {
-        continue;
-      }
-
-      const previousWorkspace = lastEmitted?.kind === "upsert" ? lastEmitted.workspace : null;
-      observationNotifications.push(() =>
-        this.workspaceObservation.onDescriptorUpsert(previousWorkspace, nextWorkspace),
-      );
-      this.collectWorkspaceUpdatePayload(subscription, workspaceId, nextPayload, payloadsToEmit);
-    }
-
-    this.enqueueOutboundWorkspacePayloads(subscription, payloadsToEmit);
-    for (const notify of observationNotifications) {
-      notify();
-    }
-  }
-
-  private selectVisibleWorkspaceForSubscription(
-    workspace: WorkspaceDescriptorPayload | undefined,
-    filter: WorkspaceUpdatesSubscriptionState["filter"],
-    supportsProjectless: boolean,
-  ): WorkspaceDescriptorPayload | null {
-    if (!workspace) return null;
-    if (!supportsProjectless && workspace.projectId === null) return null;
-    return this.matchesWorkspaceFilter({ workspace, filter }) ? workspace : null;
-  }
-
-  private applyOptimisticWorkspaceStatus(
-    workspace: WorkspaceDescriptorPayload | null,
-    optimisticStatus: WorkspaceDescriptorPayload["status"] | undefined,
-  ): WorkspaceDescriptorPayload | null {
-    if (!workspace || !optimisticStatus) {
-      return workspace;
-    }
-    return { ...workspace, status: optimisticStatus };
-  }
-
-  private shouldSkipWorkspaceRemoval(
-    lastEmitted: WorkspaceUpdatePayload | undefined,
-    removedProjectId: string | undefined,
-  ): boolean {
-    if (lastEmitted?.kind === "remove") {
-      return !removedProjectId || lastEmitted.removedProjectId === removedProjectId;
-    }
-    return !lastEmitted && !removedProjectId;
-  }
-
-  private async buildWorkspaceRemoveUpdatePayload(
-    workspaceId: string,
-    removedProjectId?: string,
-  ): Promise<WorkspaceUpdatePayload> {
-    if (removedProjectId) {
-      return { kind: "remove", id: workspaceId, removedProjectId };
-    }
-    return {
-      kind: "remove",
-      id: workspaceId,
-      ...(await this.resolveProjectWithoutActiveWorkspacesForArchivedWorkspace(workspaceId)),
-    };
-  }
-
-  // When a workspace is archived its project may have no active workspaces left.
-  // Resolve that project parent so the `remove` update can carry it, keeping the
-  // sidebar in sync without a full re-hydration.
-  private async resolveProjectWithoutActiveWorkspacesForArchivedWorkspace(
-    workspaceId: string,
-  ): Promise<{ emptyProject: WorkspaceProjectDescriptorPayload } | null> {
-    const archivedWorkspace = await this.workspaceRegistry.get(workspaceId);
-    if (!archivedWorkspace || archivedWorkspace.projectId === null) {
-      return null;
-    }
-    const projectWithoutActiveWorkspaces = (await this.workspaceDirectory.listEmptyProjects()).find(
-      (project) => project.projectId === archivedWorkspace.projectId,
-    );
-    return projectWithoutActiveWorkspaces ? { emptyProject: projectWithoutActiveWorkspaces } : null;
-  }
-
-  // A git fact (branch, diff, dirty, PR) changed at `cwd`. Every workspace whose
-  // OWN cwd is this folder re-derives its git facts from that folder (id → cwd)
-  // and emits its own per-id descriptor. This is a deliberate same-folder fan,
-  // not a cwd → id ownership lookup: git never resolves which workspace owns a
-  // path. See `workspaceIdsOnCheckout`.
-  private async emitWorkspaceUpdateForCwd(cwd: string, options?: {}): Promise<void> {
-    if (this.workspaceUpdatesSubscriptions.size === 0) return;
-    const workspaceIds = workspaceIdsOnCheckout(await this.workspaceRegistry.listActive(), cwd);
-    if (workspaceIds.length === 0) {
-      return;
-    }
-    await this.emitWorkspaceUpdatesForWorkspaceIds(workspaceIds, options);
-  }
-
   private async handleFetchAgents(
     request: Extract<SessionInboundMessage, { type: "fetch_agents_request" }>,
   ): Promise<void> {
@@ -6983,33 +6435,22 @@ export class Session {
   ): Promise<void> {
     const owner = request.subscribe
       ? this.delivery.begin("workspaces", request.subscribe.subscriptionId, async (id) => {
-          this.workspaceUpdatesSubscriptions.get(id)?.outboundPacedByWorkspaceId.clear();
-          this.workspaceUpdatesSubscriptions.delete(id);
+          this.workspaceUpdates.unsubscribe(id);
           this.refreshObservationProducers();
           await this.workspaceObservation.reconcileNow();
         })
       : null;
     const subscriptionId = owner?.responseId;
-    const subscription: WorkspaceUpdatesSubscriptionState | null = owner
-      ? {
-          subscriptionId: owner.id,
+    const subscription = owner
+      ? this.workspaceUpdates.subscribe({
           owner,
           filter: {
             ...request.filter,
             ...(request.includeBackground ? { includeBackground: true } : {}),
           },
-          isBootstrapping: true,
-          pendingUpdatesByWorkspaceId: new Map(),
-          lastEmittedByWorkspaceId: new Map(),
-          visibleEmptyProjectIds: new Set(),
-          activeFlush: null,
-          queuedFlush: null,
-          outboundPacedByWorkspaceId: new Map(),
-          outboundPump: null,
-        }
+        })
       : null;
     if (subscription) {
-      this.workspaceUpdatesSubscriptions.set(subscription.subscriptionId, subscription);
       this.refreshObservationProducers();
     }
     try {
@@ -7035,14 +6476,10 @@ export class Session {
         },
         "fetch_workspaces_response_ready",
       );
-      const snapshot = this.buildBootstrapSnapshot(clientWorkspaces);
-      if (subscription) {
-        this.seedWorkspaceSubscriptionSnapshot(
-          subscription,
-          clientWorkspaces,
-          payload.emptyProjects,
-        );
-      }
+      subscription?.seed({
+        workspaces: clientWorkspaces,
+        emptyProjects: payload.emptyProjects,
+      });
 
       this.emit({
         type: "fetch_workspaces_response",
@@ -7055,7 +6492,7 @@ export class Session {
 
       if (subscription) {
         await this.workspaceObservation.reconcileNow();
-        this.flushBootstrappedWorkspaceUpdates(subscription, snapshot);
+        subscription.goLive();
       }
     } catch (error) {
       await owner?.release();
@@ -7142,47 +6579,6 @@ export class Session {
           code: "project_list_failed",
         },
       });
-    }
-  }
-
-  // Build the bootstrap snapshot used by `flushBootstrappedWorkspaceUpdates`
-  // to decide which pending updates to drop. Captures the status,
-  // statusEnteredAt, and activityAt (parsed to ms) for each workspace entry
-  // so a status-only change (e.g. the unmask case), a statusEnteredAt-only
-  // change (e.g. a fresh unmask time), AND a fresher activity all still
-  // ship to the client.
-  private buildBootstrapSnapshot(entries: FetchWorkspacesResponseEntry[]): {
-    snapshotByWorkspaceId: Map<string, BootstrapUpdateSnapshot>;
-  } {
-    const snapshotByWorkspaceId = new Map<string, BootstrapUpdateSnapshot>();
-    for (const entry of entries) {
-      const parsedActivity = entry.activityAt ? Date.parse(entry.activityAt) : null;
-      snapshotByWorkspaceId.set(entry.id, {
-        status: entry.status,
-        statusEnteredAt: entry.statusEnteredAt ?? null,
-        activityAtMs: Number.isNaN(parsedActivity) ? null : parsedActivity,
-        waitingOn: entry.waitingOn,
-        heartbeatCount: entry.heartbeatCount,
-      });
-    }
-    return { snapshotByWorkspaceId };
-  }
-
-  private seedWorkspaceSubscriptionSnapshot(
-    subscription: WorkspaceUpdatesSubscriptionState,
-    entries: FetchWorkspacesResponseEntry[],
-    emptyProjects: WorkspaceProjectDescriptorPayload[],
-  ): void {
-    if (this.workspaceUpdatesSubscriptions.get(subscription.subscriptionId) !== subscription)
-      return;
-    for (const entry of entries) {
-      subscription.lastEmittedByWorkspaceId.set(entry.id, {
-        kind: "upsert",
-        workspace: entry,
-      });
-    }
-    for (const project of emptyProjects) {
-      subscription.visibleEmptyProjectIds?.add(project.projectId);
     }
   }
 
@@ -7312,7 +6708,7 @@ export class Session {
       this.workspaceObservation.touchWorkspace(workspace.workspaceId);
     }
     const descriptor = await this.describeWorkspaceRecord(workspace);
-    await this.emitCreatedWorkspaceUpdate(
+    await this.workspaceUpdates.emitCreated(
       descriptor,
       request.firstAgentContext ? "running" : undefined,
     );
@@ -7386,7 +6782,7 @@ export class Session {
       this.workspaceObservation.touchWorkspace(workspace.workspaceId);
     }
     const descriptor = await this.describeWorkspaceRecord(workspace);
-    await this.emitCreatedWorkspaceUpdate(
+    await this.workspaceUpdates.emitCreated(
       descriptor,
       request.firstAgentContext ? "running" : undefined,
     );
@@ -7454,7 +6850,7 @@ export class Session {
     });
 
     const descriptor = await this.describeCreatedWorktreeWorkspace(result);
-    await this.emitCreatedWorkspaceUpdate(
+    await this.workspaceUpdates.emitCreated(
       descriptor,
       request.firstAgentContext ? "running" : undefined,
     );
