@@ -626,11 +626,13 @@ describe("Provider disk round-trip resume conformance", () => {
           createClaudeTurn("claude-session-1"),
           createClaudeTurn("claude-session-1"),
         ]);
-        const client = new ClaudeAgentClient({
-          logger,
-          queryFactory,
-          resolveBinary: async () => "/test/claude/bin",
-        });
+        const client = withAvailableClient(
+          new ClaudeAgentClient({
+            logger,
+            queryFactory,
+            resolveBinary: async () => "/test/claude/bin",
+          }),
+        );
         const manager = new AgentManager({
           clients: { claude: client },
           registry: storage,
