@@ -882,3 +882,4 @@ dcb116770b2497ba28736e1e6959a0fc6d67d4ca	skip	feat(protocol,server,client): [git
 395c12982a856f06505a6889620e5f302562ee71	adapt	feat(server): [default-system-prompt 1/2] let a host tell its agents they run in Paseo (#15320)	Compose agent, host and plugin instructions once, omit host additions on internal and history launches, share tool eligibility. No defaultSystemPrompt setting, browser or Mermaid prompt.
 366723fb2ec7013064a005bd5fd247245c161fae	skip	fix(server): block pushes from a detached rebase HEAD (#15128)	No checkout push action for detached heads.
 aef6184b0d95a6563af990794c9bf18f3fc74f38	skip	fix(cli): find Windows desktop app installed in Program Files (#15109) (#15247)	No desktop open command.
+f5ac2dfa462561e320b91ee27620d2008f8961fa	adapt	chore(release): cut 0.23.0	Use paseo take v0.23.0 for all seven private manifests with workspace overrides, excluding app and removed packages.
