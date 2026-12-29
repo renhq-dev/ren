@@ -7,7 +7,12 @@
     <key>RenDefaultWSURL</key>
     <string>$(REN_WS_URL)</string>
     <key>UILaunchScreen</key>
-    <dict/>
+    <dict>
+        <key>UIColorName</key>
+        <string>Boot</string>
+    </dict>
+    <key>UIUserInterfaceStyle</key>
+    <string>Dark</string>
     <key>UISupportedInterfaceOrientations</key>
     <array>
         <string>UIInterfaceOrientationPortrait</string>

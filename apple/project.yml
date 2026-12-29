@@ -27,13 +27,14 @@ targets:
   RenIOS:
     type: application
     platform: iOS
-    sources: [App/RenApp.swift]
+    sources: [App/RenApp.swift, App/Launch.xcassets]
     dependencies:
       - package: RenAppleCore
         product: RenUI
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.renhq.apple.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
         INFOPLIST_FILE: App/Info-iOS.plist
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         TARGETED_DEVICE_FAMILY: "1,2"
