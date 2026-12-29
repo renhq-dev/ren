@@ -131,6 +131,7 @@ import {
   type RenToolHostDependencies,
 } from "./agent/tools/ren-tools.js";
 import type { RenToolRuntimeContext } from "./agent/tools/types.js";
+import { providerInstancesSchema } from "./agent/provider-instances/index.js";
 import { createAgentProviderRuntime } from "./agent/provider-runtime.js";
 import { PROVIDER_BACKGROUND_REFRESH_INTERVAL_MS } from "./agent/provider-refresh-schedule.js";
 import { pinWorktreeBranchIdentities } from "./worktree-branch-identities.js";
@@ -483,6 +484,7 @@ export async function createRenDaemon(
         creationStoreSchema,
         messageReceiptsSchema,
         agentStorageSchema,
+        providerInstancesSchema,
       ],
       logger: rootLogger.child({ module: "database" }),
     });
@@ -910,6 +912,7 @@ async function assembleRenDaemon({
   });
   const agentProviderRuntime = await createAgentProviderRuntime({
     renHome: config.renHome,
+    database,
     logger,
     snapshotManager: {
       refreshTimeoutMs: config.providerCatalogRefreshTimeoutMs,

@@ -1,3 +1,4 @@
+import { openProviderInstanceTestDatabase } from "../test-utils/provider-instance.js";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -21,6 +22,7 @@ fi
   );
   const runtime = await createAgentProviderRuntime({
     renHome,
+    database: openProviderInstanceTestDatabase(),
     logger: createTestLogger(),
     snapshotManager: {
       providerOverrides: {

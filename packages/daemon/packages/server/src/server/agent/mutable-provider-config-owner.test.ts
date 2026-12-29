@@ -1,3 +1,4 @@
+import { openProviderInstanceTestDatabase } from "../test-utils/provider-instance.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -218,7 +219,8 @@ describe("mutable provider config owner", () => {
     const renHome = mkdtempSync(path.join(tmpdir(), "ren-provider-config-owner-"));
     tempDirs.push(renHome);
     const store = new DaemonConfigStore(renHome, mutableConfig({ version: 1 }));
-    const instanceStorage = createProviderInstanceStorage({ renHome });
+    const database = openProviderInstanceTestDatabase();
+    const instanceStorage = createProviderInstanceStorage({ renHome, database });
     const state = instanceStorage.forInstance("offline", "offline");
     await state.setSecrets({ key: "test" });
     const manager = new ProviderSnapshotManager({ logger: createTestLogger(), instanceStorage });
@@ -231,7 +233,7 @@ describe("mutable provider config owner", () => {
       await store.patch({ removeProviders: ["offline"] });
       await expect
         .poll(() =>
-          createProviderInstanceStorage({ renHome })
+          createProviderInstanceStorage({ renHome, database })
             .forInstance("offline", "offline")
             .secretStatus(["key"]),
         )
