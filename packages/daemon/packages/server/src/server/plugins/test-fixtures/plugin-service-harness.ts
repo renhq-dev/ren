@@ -2,12 +2,10 @@ import path from "node:path";
 import pino from "pino";
 import { DaemonConfigStore } from "../../daemon-config-store.js";
 import { DEFAULT_REN_CONFIG } from "../../ren/config.js";
+import { DaemonConfigStore, type MutableDaemonConfig } from "../../daemon-config-store.js";
 import { PluginService } from "../index.js";
 
-export type DirectoryPluginConfigs = Record<
-  string,
-  { source: "directory"; path: string; enabled?: boolean }
->;
+export type DirectoryPluginConfigs = NonNullable<MutableDaemonConfig["plugins"]>;
 
 /**
  * Creates a DaemonConfigStore with plugin-test defaults in `home`.
