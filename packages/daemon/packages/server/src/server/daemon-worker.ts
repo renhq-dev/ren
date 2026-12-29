@@ -7,6 +7,7 @@ import { resolveRenHome } from "./ren-home.js";
 import { createRootLogger } from "./logger.js";
 import type { DaemonLifecycleIntent } from "./bootstrap.js";
 import { getProcessDiagnostics } from "./process-diagnostics.js";
+import { startThreadpoolAndDropDefaultSize } from "./daemon-threadpool.js";
 
 process.title = "ren Daemon";
 
@@ -111,6 +112,8 @@ function applyCliFlagOverrides(config: ReturnType<typeof loadConfig>): void {
 }
 
 async function main() {
+  // First, so nothing spawns or copies process.env while ren's size is still in it.
+  await startThreadpoolAndDropDefaultSize();
   const { renHome, logger, config } = bootstrapFromEnvironment();
   for (const variable of initializeEnvironmentProxy()) {
     writeWorkerLifecycleLog(renHome, "Ignoring invalid or unsupported HTTP proxy variable", {
