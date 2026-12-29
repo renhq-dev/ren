@@ -17,6 +17,18 @@ export type {
   RenWorkspaceArchivedListResult,
   RenWorkspaceRecoveryState,
 } from "./workspace-recovery/index.js";
+import { parseProviderModel } from "./provider-model/index.js";
+import { createScheduleActions, type RenScheduleActions } from "./schedules/index.js";
+export type {
+  RenSchedule,
+  RenScheduleActions,
+  RenScheduleCadence,
+  RenScheduleCreateOptions,
+  RenScheduleRun,
+  RenScheduleSummary,
+  RenScheduleTarget,
+  RenScheduleUpdateOptions,
+} from "./schedules/index.js";
 import {
   createProviderSubagentsHandle,
   type RenAgentProviderSubagentsHandle,
@@ -988,6 +1000,8 @@ export interface RenApi {
   readonly projects: RenProjectActions;
   readonly agents: RenAgentActions;
   readonly providers: RenProviderActions;
+  /** Prompts the host runs on a cron cadence. Needs the `automation.manage` permission. */
+  readonly schedules: RenScheduleActions;
   readonly config: RenConfigActions;
 }
 
@@ -1328,6 +1342,7 @@ export function createRenApi(
         });
       },
     },
+    schedules: createScheduleActions(daemonClient),
     config: {
       get: (requestId) => daemonClient.getDaemonConfig(requestId),
       patch: (patch, requestId) => daemonClient.patchDaemonConfig(patch, requestId),
@@ -1958,17 +1973,6 @@ function encodeParent(
   return address.serverId === serverId
     ? { callerAgentId: address.agentId, labels: parentAddressLabels(address) }
     : { labels: parentAddressLabels(address) };
-}
-
-function parseProviderModel(selection: string): { provider: string; model: string } {
-  const separator = selection.indexOf("/");
-  if (separator <= 0 || separator === selection.length - 1) {
-    throw new Error('Expected config.provider in "provider/model" format');
-  }
-  return {
-    provider: selection.slice(0, separator),
-    model: selection.slice(separator + 1),
-  };
 }
 
 async function waitForProvidersReady(
