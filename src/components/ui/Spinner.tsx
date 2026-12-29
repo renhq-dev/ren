@@ -22,6 +22,7 @@ export function Spinner(props: SpinnerProps) {
     `M${center()} ${stroke() / 2}A${radius()} ${radius()} 0 0 1 ${arcEnd().x} ${arcEnd().y}`;
   return (
     <svg
+      data-spinner=""
       class={`${styles.spinner} ${props.inheritColor ? "" : styles.accent} ${props.fade ? styles.fade : ""}`}
       width={size()}
       height={size()}

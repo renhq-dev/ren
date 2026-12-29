@@ -322,6 +322,7 @@ describe("createSkills & createSkillCache", () => {
     await must(first.requests[0]).settle([skill("commit")]);
     first.openThread("peer:a1");
     await must(first.requests[1]).settle([skill("compact")]);
+    threads.flush();
     dispose();
     const { type, names, requests, skills, openThread } = setup(
       claude,

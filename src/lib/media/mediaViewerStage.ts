@@ -259,15 +259,27 @@ export function createMediaViewerStage(deps: MediaViewerStageDeps) {
     trackEl: () => trackEl,
     setOverlayEl: (el: HTMLDivElement) => {
       overlayEl = el;
+      onCleanup(() => {
+        if (overlayEl === el) overlayEl = undefined;
+      });
     },
     setBackdropEl: (el: HTMLDivElement) => {
       backdropEl = el;
+      onCleanup(() => {
+        if (backdropEl === el) backdropEl = undefined;
+      });
     },
     setStageEl: (el: HTMLDivElement) => {
       stageEl = el;
+      onCleanup(() => {
+        if (stageEl === el) stageEl = undefined;
+      });
     },
     setTrackEl: (el: HTMLDivElement) => {
       trackEl = el;
+      onCleanup(() => {
+        if (trackEl === el) trackEl = undefined;
+      });
     },
     activeImgEl,
     activeVideoEl,

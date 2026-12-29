@@ -32,6 +32,14 @@
   inset: 0;
   visibility: hidden;
   pointer-events: none;
+
+  & :is([data-spinner], [data-status-dot], [data-shimmer-window], [data-shimmer-copy]),
+  & [data-live-dot],
+  & [data-live-dot]::before,
+  & [data-live-dot]::after {
+    animation-play-state: paused;
+    will-change: auto;
+  }
 }
 
 .overlayLayer {

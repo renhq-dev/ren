@@ -153,9 +153,8 @@ export function createOptimisticStore() {
   const [sendingNowMaskByThread, setSendingNowMaskByThread] = createSignal<
     Partial<Record<string, ReadonlySet<string>>>
   >({});
-  const [confirmedByThread, setConfirmedByThread] = createSignal<
-    Partial<Record<string, ReadonlySet<string>>>
-  >({});
+  const confirmedByThread = createByteLru<ReadonlySet<string>>({ maxEntries: 32 });
+  const [confirmedRevision, setConfirmedRevision] = createSignal(0);
 
   const sendNowEntries = new Map<string, SendNowEntry>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -264,7 +263,10 @@ export function createOptimisticStore() {
       const ids = new Set(prev[entry.threadId]);
       if (masked) ids.add(entry.id);
       else ids.delete(entry.id);
-      return { ...prev, [entry.threadId]: ids };
+      const next = { ...prev };
+      if (ids.size) next[entry.threadId] = ids;
+      else delete next[entry.threadId];
+      return next;
     });
   };
 
@@ -309,20 +311,21 @@ export function createOptimisticStore() {
   const recordConfirmedIds = (threadId: string, ids: readonly string[]) => {
     if (ids.length === 0) return;
     batch(() => {
-      setConfirmedByThread((prev) => {
-        const existing = prev[threadId];
-        let hasNew = false;
-        for (const id of ids) {
-          if (!existing?.has(id)) {
-            hasNew = true;
-            break;
-          }
-        }
-        if (!hasNew) return prev;
+      const existing = confirmedByThread.get(threadId);
+      const recent = ids.length > MAX_OBSERVED_QUEUE_IDS ? ids.slice(-MAX_OBSERVED_QUEUE_IDS) : ids;
+      if (recent.some((id) => !existing?.has(id))) {
         const next = new Set(existing);
-        for (const id of ids) next.add(id);
-        return { ...prev, [threadId]: next };
-      });
+        for (const id of recent) {
+          next.delete(id);
+          next.add(id);
+        }
+        for (const id of next) {
+          if (next.size <= 2 * MAX_OBSERVED_QUEUE_IDS) break;
+          next.delete(id);
+        }
+        confirmedByThread.set(threadId, next);
+        setConfirmedRevision((n) => n + 1);
+      }
       removeQueueIds(threadId, new Set(ids));
     });
   };
@@ -454,7 +457,8 @@ export function createOptimisticStore() {
     recordConfirmedIds,
     confirmedIdsFor(threadId: string | null): ReadonlySet<string> {
       if (!threadId) return EMPTY_MASK;
-      return confirmedByThread()[threadId] ?? EMPTY_MASK;
+      confirmedRevision();
+      return confirmedByThread.peek(threadId) ?? EMPTY_MASK;
     },
     clearStarting(threadId: string) {
       setMessagesByThread((prev) => {
@@ -469,7 +473,7 @@ export function createOptimisticStore() {
     startQueue({ id, threadId, text, images, attachments, providerSwitch }: StartQueueOptions) {
       const allPreviewImages = [...(images ?? []), ...extractUploadedImageRefs(attachments)];
       rememberImages(id, allPreviewImages);
-      if (confirmedByThread()[threadId]?.has(id)) return;
+      if (confirmedByThread.peek(threadId)?.has(id)) return;
       const optimisticAttachments = buildOptimisticQueueAttachments(images, attachments);
       const item: RenAgentQueueItem = {
         id,
@@ -489,7 +493,7 @@ export function createOptimisticStore() {
     },
     imagePreviewsFor: (id: string) => sentImagesById.get(id),
     ackQueue(threadId: string, id: string) {
-      if (observedQueueIds.has(id) || confirmedByThread()[threadId]?.has(id)) {
+      if (observedQueueIds.has(id) || confirmedByThread.peek(threadId)?.has(id)) {
         removeQueueIds(threadId, new Set([id]));
         return;
       }
@@ -531,7 +535,8 @@ export function createOptimisticStore() {
       timers.clear();
       sendNowEntries.clear();
       setSendingNowMaskByThread({});
-      setConfirmedByThread({});
+      confirmedByThread.clear();
+      setConfirmedRevision((n) => n + 1);
       sentImagesById.clear();
     },
   };

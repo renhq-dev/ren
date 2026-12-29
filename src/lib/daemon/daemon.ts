@@ -608,6 +608,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   };
 
   const dispose = () => {
+    threadCache.flush();
     batch(() => {
       bootCommitted = false;
       auxSettled = false;

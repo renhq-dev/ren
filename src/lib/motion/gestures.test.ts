@@ -421,6 +421,20 @@ describe("gestures", () => {
     return { aside, main, toggle };
   };
 
+  it.each(["dispose", "cancel"])("lands a connected drawer on %s", (action) => {
+    const { aside, toggle } = mountDrawer();
+    const bindings = FakeMO.active.size;
+    const animation = toggle();
+    expect(aside.dataset.gliding).toBe("true");
+    expect(FakeMO.active.size).toBeGreaterThan(bindings);
+    if (action === "dispose") unbind();
+    else animation.cancel();
+    expect(FakeMO.active.size).toBe(action === "dispose" ? 0 : bindings);
+    expect(FakeElement.activeAnimations.size).toBe(0);
+    expect(aside.dataset.gliding).toBeUndefined();
+    expect(aside.style.transition).toBe("");
+  });
+
   it("reuses drawer geometry across glides and resting swipes until the drawer or window resizes", () => {
     let resize!: () => void;
     const observe = vi.fn();

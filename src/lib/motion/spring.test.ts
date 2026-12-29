@@ -201,6 +201,28 @@ describe("animateSpring", () => {
     transform: `translate3d(${values[0]}px, 0, 0)`,
   });
 
+  it("settles all layers once on external cancellation and stays silent on stop", () => {
+    const panel = new FakeAnimatable();
+    const scrim = new FakeAnimatable();
+    const onRest = vi.fn();
+    const start = () =>
+      animateSpring({
+        channels: [{ from: 0, to: 120 }],
+        layers: [panel, scrim].map((el) => ({ el, pose: translate })),
+        reducedMotion: () => false,
+        onRest,
+      });
+    const handle = start();
+    const staleFinish = panel.last()!.onfinish;
+    panel.last()!.cancel();
+    staleFinish?.();
+    expect(scrim.last()!.cancelled).toBe(true);
+    expect(handle.isRunning()).toBe(false);
+    expect(onRest).toHaveBeenCalledTimes(1);
+    start().stop();
+    expect(onRest).toHaveBeenCalledTimes(1);
+  });
+
   it("samples the curve into keyframes instead of a linear() easing", () => {
     const el = new FakeAnimatable();
     animateSpring({

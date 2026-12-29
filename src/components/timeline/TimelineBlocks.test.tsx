@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { toTimelineItem } from "../../lib/timeline/timeline";
-import { makeToolCall } from "../../test/builders";
+import * as accounts from "../../lib/harnesses/harnessAccounts";
+import * as mentions from "../../lib/composer/mentions";
+import { makeThread, makeToolCall } from "../../test/builders";
 import { groupTimelineBlocks, type TimelineBlock } from "../../lib/timeline/turns";
 import { TimelineBlocks } from "./TimelineBlocks";
 
@@ -14,6 +16,7 @@ afterEach(() => {
   dispose?.();
   dispose = null;
   document.body.replaceChildren();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -37,6 +40,71 @@ const baseProps = {
 };
 
 describe("TimelineBlocks", () => {
+  it("keeps earlier identities and mentions stable during a stream and thread updates", () => {
+    const resolve = vi.spyOn(accounts, "resolveHarnessIdentity");
+    const parse = vi.spyOn(mentions, "parseUserMessageMentions");
+    const thread = makeThread("current", { provider: "codex" });
+    const other = makeThread("abcdef01-2345-4000-8000-000000000001");
+    const [threads, setThreads] = createSignal([thread, other]);
+    const history = Array.from({ length: 20 }, (_, i): TimelineBlock => ({
+      kind: "item",
+      key: String(i),
+      isTurnStart: true,
+      isTurnEnd: false,
+      item: {
+        key: String(i),
+        type: "user_message",
+        text: `/review [@Other](thread://${other.id.slice(0, 13)})`,
+      },
+    }));
+    const [tail, setTail] = createSignal("first");
+    const blocks = (): TimelineBlock[] => [
+      ...history,
+      {
+        kind: "item",
+        key: "tail",
+        isTurnStart: false,
+        isTurnEnd: true,
+        item: { key: "tail", type: "assistant_message", text: tail() },
+      },
+    ];
+    dispose = render(
+      () => (
+        <TimelineBlocks
+          {...baseProps}
+          blocks={blocks()}
+          threads={threads()}
+          renderedId={thread.id}
+          working
+          streamingKey="tail"
+          clientThreadId={thread.id}
+          hydrating
+        />
+      ),
+      document.body,
+    );
+    expect(parse).toHaveBeenCalledTimes(history.length);
+    expect(resolve).toHaveBeenCalled();
+    resolve.mockClear();
+    parse.mockClear();
+    setTail("first chunk");
+    expect(document.body.textContent).toContain("first chunk");
+    expect(resolve).not.toHaveBeenCalled();
+    setThreads([
+      { ...other, title: "renamed" },
+      { ...thread, status: "running" },
+    ]);
+    expect(resolve).not.toHaveBeenCalled();
+    expect(parse).not.toHaveBeenCalled();
+    const mention = () =>
+      document.querySelector("[data-thread-id]")?.getAttribute("data-thread-id");
+    expect(mention()).toBe(other.id);
+    setThreads([thread]);
+    expect(mention()).toBe(other.id.slice(0, 13));
+    setThreads([{ ...thread, provider: "claude" }, other]);
+    expect(resolve.mock.calls.some(([id]) => id === "claude")).toBe(true);
+  });
+
   it("completes open markdown only while streamingKey matches the row", () => {
     const reply = toTimelineItem(
       { type: "assistant_message", text: "Here is **bold text", messageId: "m1" },

@@ -653,8 +653,7 @@ export function bindAxisDrag({
         release(drag, false, 0, true);
       }
       drag = null;
-      if (flight && !panelEl.isConnected) land();
-      else if (flight) retarget(restingAlong(flight), SPRING_UI);
+      if (flight) land();
       else if (!panelEl.style.transform) finishRelease?.();
     },
     glide: (gliding: AxisDrag, from: number, to: number, includeScrim = true) => {

@@ -26,5 +26,12 @@ export function StatusDot(props: StatusDotProps) {
       .join(" "),
   );
 
-  return <span class={classes()} aria-hidden={local["aria-hidden"] ?? true} {...rest} />;
+  return (
+    <span
+      data-status-dot=""
+      class={classes()}
+      aria-hidden={local["aria-hidden"] ?? true}
+      {...rest}
+    />
+  );
 }

@@ -417,6 +417,23 @@ describe("send now", () => {
     expect(optimistic.confirmedIdsFor("t1").size).toBe(0);
   });
 
+  it("bounds confirmations while keeping recent sends and queue receipts across timeline replays", () => {
+    const { optimistic } = setup();
+    for (let i = 0; i < 100; i++) optimistic.recordConfirmedIds(String(i), ["old"]);
+    expect(optimistic.confirmedIdsFor("0").size).toBe(0);
+    expect(optimistic.confirmedIdsFor("99").has("old")).toBe(true);
+    const ids = Array.from({ length: 800 }, (_, i) => String(i));
+    for (const id of ids) optimistic.recordConfirmedIds("t1", [id]);
+    optimistic.confirmQueueIds("t1", ["queued"]);
+    const recent = optimistic.confirmedIdsFor("t1");
+    expect(recent.size).toBeLessThanOrEqual(400);
+    expect(recent.has("0")).toBe(false);
+    optimistic.recordConfirmedIds("t1", ids);
+    expect(optimistic.confirmedIdsFor("t1")).toBe(recent);
+    for (const id of ["queued", "799"]) optimistic.startQueue({ threadId: "t1", id, text: "late" });
+    expect(optimistic.queueFor("t1")).toEqual([]);
+  });
+
   it("drops and refuses ghost optimistic queue rows for ids already confirmed on the timeline", () => {
     const { optimistic } = setup();
     optimistic.startQueue({ id: "q-live", threadId: "t1", text: "already echoed" });
@@ -444,7 +461,7 @@ describe("send now", () => {
     expect(rows()).toEqual([]);
     expect(optimistic.sendingNowMaskFor("t1").has("m1")).toBe(true);
     push();
-    expect(optimistic.sendingNowMaskFor("t1").has("m1")).toBe(false);
+    expect(optimistic.sendingNowMaskFor("t1")).toBe(optimistic.sendingNowMaskFor(null));
 
     push(queueItem("m2"));
     const handoff2 = promote(queueItem("m2"));

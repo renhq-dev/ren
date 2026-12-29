@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { deflateRawSync } from "node:zlib";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_FRAME_COMPRESSION_MIN_BYTES,
   FRAME_CODEC_DEFLATE_RAW,
@@ -726,6 +726,51 @@ describe("createNodeDeflateRawCodec sync/async threshold", () => {
     await completion;
     expect(delivered).toHaveLength(2);
     expect(delivered[1]).toBe(new TextDecoder().decode(raw));
+  });
+
+  it.each(["success", "read", "write"])("releases Web encoder locks after %s", async (mode) => {
+    const streams: TransformStream<Uint8Array, Uint8Array>[] = [];
+    const abort = vi.fn();
+    class Encoder {
+      readonly readable: ReadableStream<Uint8Array>;
+      readonly writable: WritableStream<Uint8Array>;
+      constructor() {
+        if (mode === "read" && streams.length > 0) {
+          this.readable = new ReadableStream({
+            pull(controller) {
+              controller.error(new Error("read failed"));
+            },
+          });
+          this.writable = new WritableStream({
+            write(_, controller) {
+              return new Promise<void>((resolve) => {
+                controller.signal.addEventListener("abort", () => resolve());
+              });
+            },
+            abort,
+          });
+        } else {
+          const stream = new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, controller) {
+              if (mode === "write") throw new Error("write failed");
+              controller.enqueue(chunk);
+            },
+          });
+          this.readable = stream.readable;
+          this.writable = stream.writable;
+        }
+        streams.push(this);
+      }
+    }
+    const codec = createWebDeflateRawCodec({ CompressionStream: Encoder })!;
+    const input = new Uint8Array([1, 2, 3]);
+    if (mode === "success") expect(await codec.encode(input)).toEqual(input);
+    else await expect(codec.encode(input)).rejects.toThrow(`${mode} failed`);
+    const [probe, encoder] = streams;
+    if (mode === "read") expect(abort).toHaveBeenCalledOnce();
+    await expect(probe!.readable.pipeTo(new WritableStream())).resolves.toBeUndefined();
+    expect(encoder!.readable.locked).toBe(false);
+    expect(encoder!.writable.locked).toBe(false);
   });
 
   it("slices Web DecompressionStream input into <= 1 KiB chunks and rejects oversized payloads", async () => {

@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as mediaStage from "../../lib/media/mediaViewerStage";
 import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
 import type { MediaViewerItem } from "../../lib/media/mediaViewerGallery";
 import {
@@ -65,6 +66,7 @@ describe("MediaViewer loading", () => {
   });
 
   it("opens an image clicked before the media viewer loaded once it arrives, then closes it", async () => {
+    const createStage = vi.spyOn(mediaStage, "createMediaViewerStage");
     const source = thumbnail();
     const [image, setImage] = createSignal<MediaViewerItem | null>({
       src: source.src,
@@ -82,10 +84,23 @@ describe("MediaViewer loading", () => {
       return el!;
     });
     expect(source.style.visibility).toBe("hidden");
+    const stage = must(createStage.mock.results[0]).value;
+    expect(stage.overlayEl()).toBe(dialog);
+    expect(stage.backdropEl()?.isConnected).toBe(true);
+    expect(stage.trackEl()?.isConnected).toBe(true);
+    const measure = vi.spyOn(HTMLDivElement.prototype, "getBoundingClientRect");
+    stage.targetRect();
+    expect(measure).toHaveBeenCalled();
 
     setImage(null);
     await vi.waitFor(() => expect(dialog.isConnected).toBe(false));
     expect(source.style.visibility).toBe("");
+    expect(stage.overlayEl()).toBeUndefined();
+    expect(stage.backdropEl()).toBeUndefined();
+    expect(stage.trackEl()).toBeUndefined();
+    measure.mockClear();
+    stage.targetRect();
+    expect(measure).not.toHaveBeenCalled();
   });
 
   it("pins gallery remote image blob URLs while open so row unmount and trim cannot revoke them", async () => {

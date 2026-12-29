@@ -2,6 +2,7 @@ import type { SpringAnimatable, SpringAnimation } from "../lib/motion/spring";
 
 export class FakeAnimation implements SpringAnimation {
   currentTime: number | null = 0;
+  oncancel: ((...args: never[]) => unknown) | null = null;
   onfinish: ((...args: never[]) => unknown) | null = null;
   cancelled = false;
   finished = false;
@@ -24,6 +25,7 @@ export class FakeAnimation implements SpringAnimation {
     this.cancelled = true;
     this.currentTime = null;
     this.el.running.delete(this);
+    this.oncancel?.();
   }
 
   seek(ms: number): void {

@@ -312,6 +312,11 @@
 }
 
 .leftSidebar.isDrawer:not(.isOpen, [data-swiping="true"], [data-gliding="true"]) {
+  & :is([data-spinner], [data-status-dot], [data-shimmer-window], [data-shimmer-copy]) {
+    animation-play-state: paused;
+    will-change: auto;
+  }
+
   & :is([data-live-dot], .brandBloom),
   & [data-live-dot]::before,
   & :is([data-live-dot], .brandMark)::after {

@@ -1,3 +1,4 @@
+import { createComputed, createRoot } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { makeThread } from "../../test/builders";
 import { createThreadCache, threadCacheKey } from "./threadCache";
@@ -25,15 +26,17 @@ const key = threadCacheKey("remote", row.id, row.provider);
 const skills = [{ name: "commit", description: "Commit changes", argumentHint: "" }];
 let stored: string;
 beforeEach(() => {
+  vi.useFakeTimers();
   stored = "";
   vi.stubGlobal("localStorage", {
     getItem: () => stored,
-    setItem: (_: string, item: string) => {
+    setItem: vi.fn((_: string, item: string) => {
       stored = item;
-    },
+    }),
   });
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -41,6 +44,7 @@ it("hydrates compact rows by host and harness and replaces all settings on a fre
   const cache = createThreadCache();
   cache.sync("remote", [full], row.id);
   cache.setSkills(key, skills);
+  cache.flush();
   const reload = createThreadCache();
   expect(reload.hydrate("primary", row)).toBe(row);
   expect(reload.hydrate("remote", { ...row, provider: "codex" }).controls).toBeUndefined();
@@ -58,6 +62,7 @@ it("hydrates compact rows by host and harness and replaces all settings on a fre
   };
   expect(reload.hydrate("remote", next)).toBe(next);
   reload.sync("remote", [next], null);
+  reload.flush();
   expect(createThreadCache().hydrate("remote", row)).toEqual(next);
 });
 
@@ -70,6 +75,7 @@ it.each(
   cache.sync("remote", [full], row.id);
   cache.setSkills(key, skills);
   cache.sync("remote", threads, row.id);
+  cache.flush();
   const reload = createThreadCache();
   expect(reload.hydrate("remote", row)).toBe(row);
   expect(reload.skills(key)).toBeUndefined();
@@ -80,7 +86,10 @@ it("evicts the least recently visited thread across reloads", () => {
   const threads = Array.from({ length: 33 }, (_, i) => ({ ...full, id: String(i) }));
   for (const thread of threads.slice(0, 32)) cache.sync("local", threads, thread.id);
   cache.sync("local", threads, "0");
-  createThreadCache().sync("local", threads, "32");
+  cache.flush();
+  const reopened = createThreadCache();
+  reopened.sync("local", threads, "32");
+  reopened.flush();
   const reload = createThreadCache();
   expect(reload.hydrate("local", makeThread("0")).currentModeId).toBe("plan");
   expect(reload.hydrate("local", makeThread("1")).currentModeId).toBeUndefined();
@@ -91,6 +100,7 @@ it("ignores corrupt nested data and keeps working when storage is blocked", () =
   const cache = createThreadCache();
   cache.sync("remote", [full], row.id);
   cache.setSkills(key, skills);
+  cache.flush();
   const original = stored;
   stored = original.replace('"Fast"', "[]");
   expect(createThreadCache().hydrate("remote", row)).toBe(row);
@@ -102,5 +112,52 @@ it("ignores corrupt nested data and keeps working when storage is blocked", () =
   vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked });
   const memory = createThreadCache();
   memory.sync("remote", [full], row.id);
+  memory.flush();
   expect(memory.hydrate("remote", row)).toEqual(full);
+});
+
+it("coalesces visits and settings without invalidating skills until they change or disappear", () => {
+  const cache = createThreadCache();
+  const other = { ...full, id: "other" };
+  const threads = [full, other];
+  const read = vi.fn();
+  const dispose = createRoot((stop) => {
+    createComputed(() => read(cache.skills(key)));
+    return stop;
+  });
+  cache.sync("remote", threads, row.id);
+  cache.setSkills(key, skills);
+  cache.setSkills(key, [...skills]);
+  vi.advanceTimersByTime(200);
+  cache.sync("remote", threads, other.id);
+  cache.sync("remote", [{ ...full, currentModeId: "edit" }, other], row.id);
+  expect(cache.hydrate("remote", row).currentModeId).toBe("edit");
+  expect(read).toHaveBeenCalledTimes(2);
+  vi.advanceTimersByTime(249);
+  expect(localStorage.setItem).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(localStorage.setItem).toHaveBeenCalledTimes(1);
+  cache.sync("remote", [other], null);
+  expect(read).toHaveBeenLastCalledWith(undefined);
+  dispose();
+});
+
+it("flushes pending writes once on hide and pagehide and ignores status-only updates", () => {
+  const doc = Object.assign(new EventTarget(), { hidden: false });
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", new EventTarget());
+  const cache = createThreadCache();
+  cache.sync("remote", [full], row.id);
+  doc.dispatchEvent(new Event("visibilitychange"));
+  expect(stored).toBe("");
+  doc.hidden = true;
+  doc.dispatchEvent(new Event("visibilitychange"));
+  expect(createThreadCache().hydrate("remote", row)).toEqual(full);
+  doc.hidden = false;
+  cache.setSkills(key, skills);
+  window.dispatchEvent(new Event("pagehide"));
+  expect(createThreadCache().skills(key)).toEqual(skills);
+  cache.sync("remote", [{ ...full, title: "new title" }], row.id);
+  vi.runAllTimers();
+  expect(localStorage.setItem).toHaveBeenCalledTimes(2);
 });

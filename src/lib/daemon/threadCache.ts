@@ -2,6 +2,8 @@ import { createSignal } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { isRecord } from "@ren/protocol/ren/records";
 import { readStoredJson, writeStoredJson } from "../platform/browserStorage";
+import { onVisibilityChange } from "../platform/wake";
+import { sameValue } from "../sameValue";
 import type { SkillEntry } from "./client";
 
 const STORAGE_KEY = "ren.threadSettings.v1";
@@ -121,15 +123,34 @@ export function threadCacheKey(hostId: string | null, threadId: string, harnessI
 export function createThreadCache() {
   const entries = new Map<string, Entry>();
   const [revision, setRevision] = createSignal(0);
-  const seen = new WeakMap<Entry, RenAgent>();
+  let newest: Entry | undefined;
   const stored = readStoredJson(STORAGE_KEY);
   if (Array.isArray(stored)) {
-    for (const entry of stored.slice(-LIMIT).filter(validEntry))
+    for (const entry of stored.slice(-LIMIT).filter(validEntry)) {
       entries.set(threadCacheKey(entry.hostId, entry.threadId, entry.harnessId), entry);
+      newest = entry;
+    }
   }
-  const save = () => {
+  const page = typeof document === "undefined" ? null : window;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopVisibility: (() => void) | undefined;
+  const flush = () => {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timer = undefined;
+    stopVisibility?.();
+    stopVisibility = undefined;
+    page?.removeEventListener("pagehide", flush);
     writeStoredJson(STORAGE_KEY, [...entries.values()]);
-    setRevision((n) => n + 1);
+  };
+  const save = () => {
+    if (timer === undefined) {
+      stopVisibility = onVisibilityChange((hidden) => {
+        if (hidden) flush();
+      });
+      page?.addEventListener("pagehide", flush);
+    } else clearTimeout(timer);
+    timer = setTimeout(flush, 250);
   };
 
   const hydrate = (hostId: string | null, thread: RenAgent) => {
@@ -139,48 +160,71 @@ export function createThreadCache() {
   };
 
   const sync = (hostId: string, threads: readonly RenAgent[], selectedId: string | null) => {
-    const current = new Map(threads.map((t) => [t.id, t]));
+    const current = new Map<string, RenAgent | undefined>();
+    for (const entry of entries.values()) {
+      if (entry.hostId === hostId) current.set(entry.threadId, undefined);
+    }
+    if (selectedId) current.set(selectedId, undefined);
+    if (!current.size) return;
+    for (const thread of threads) {
+      if (current.has(thread.id)) current.set(thread.id, thread);
+    }
     let changed = false;
+    const remove = (key: string, entry: Entry) => {
+      entries.delete(key);
+      if (newest === entry) newest = undefined;
+      if (entry.skills) setRevision((n) => n + 1);
+      changed = true;
+    };
     for (const [key, entry] of entries) {
       if (entry.hostId !== hostId) continue;
       const thread = current.get(entry.threadId);
       if (!thread || thread.archivedAt || thread.provider !== entry.harnessId) {
-        entries.delete(key);
-        changed = true;
-      } else if (hasSettings(thread) && seen.get(entry) !== thread) {
-        seen.set(entry, thread);
+        remove(key, entry);
+      } else if (hasSettings(thread)) {
+        const prev = entry.settings;
+        if (
+          prev &&
+          prev.capabilities === thread.capabilities &&
+          prev.availableModes === thread.availableModes &&
+          prev.currentModeId === thread.currentModeId &&
+          prev.controls === thread.controls &&
+          prev.options === thread.options &&
+          prev.runtimeInfo === thread.runtimeInfo
+        )
+          continue;
         const next = settingsOf(thread);
-        if (JSON.stringify(next) !== JSON.stringify(entry.settings)) {
-          entry.settings = next;
-          changed = true;
-        }
+        if (!sameValue(prev, next)) changed = true;
+        entry.settings = next;
       }
     }
     const selected = selectedId && current.get(selectedId);
-    if (selected && !selected.archivedAt) {
+    if (
+      selected &&
+      !selected.archivedAt &&
+      (newest?.hostId !== hostId || newest.threadId !== selected.id)
+    ) {
       const key = threadCacheKey(hostId, selected.id, selected.provider);
-      const entry = entries.get(key);
-      if (!entry || entry !== [...entries.values()].at(-1)) {
-        entries.delete(key);
-        entries.set(
-          key,
-          entry ?? {
-            hostId,
-            threadId: selected.id,
-            harnessId: selected.provider,
-            ...(hasSettings(selected) && { settings: settingsOf(selected) }),
-          },
-        );
-        const oldest = entries.keys().next().value;
-        if (entries.size > LIMIT && oldest !== undefined) entries.delete(oldest);
-        changed = true;
+      newest = entries.get(key) ?? {
+        hostId,
+        threadId: selected.id,
+        harnessId: selected.provider,
+        ...(hasSettings(selected) && { settings: settingsOf(selected) }),
+      };
+      entries.delete(key);
+      entries.set(key, newest);
+      if (entries.size > LIMIT) {
+        const oldest = entries.entries().next().value;
+        if (oldest) remove(...oldest);
       }
+      changed = true;
     }
     if (changed) save();
   };
 
   return {
     hydrate,
+    flush,
     sync,
     skills(key: string) {
       revision();
@@ -189,7 +233,9 @@ export function createThreadCache() {
     setSkills(key: string, skills: readonly SkillEntry[]) {
       const entry = entries.get(key);
       if (!entry) return false;
+      if (sameValue(entry.skills, skills)) return true;
       entry.skills = skills;
+      setRevision((n) => n + 1);
       save();
       return true;
     },

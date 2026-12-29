@@ -89,6 +89,7 @@ export interface TimelineRowProps {
   arrival?: ArrivalMotion | null;
   client?: RoutedRenDaemonClient | null;
   threads?: readonly RenAgent[] | undefined;
+  mentionThreads?: readonly Pick<RenAgent, "id">[];
   skills?: readonly SkillEntry[] | null;
   isTurnStart?: boolean;
   isTurnEnd?: boolean;
@@ -160,10 +161,15 @@ function UserMessageRow(props: MessageRowProps) {
     }
     return reconcileUserMessageSegments(
       prev,
-      parseUserMessageMentions(raw, props.row.threads ?? [], props.row.skills ?? null, {
-        primaryHostId: primaryHostId(),
-        sourceHostId: item().draftThreadLinks ? "" : (props.row.hostId ?? ""),
-      }),
+      parseUserMessageMentions(
+        raw,
+        props.row.mentionThreads ?? props.row.threads ?? [],
+        props.row.skills ?? null,
+        {
+          primaryHostId: primaryHostId(),
+          sourceHostId: item().draftThreadLinks ? "" : (props.row.hostId ?? ""),
+        },
+      ),
     );
   }, []);
   const messageText = createMemo(() => formatUserMessageSegmentsText(userSegments()));
@@ -385,12 +391,13 @@ export function TimelineRow(props: TimelineRowProps) {
   };
   const forkAction = createMemo(() => (forkBoundary() ? runFork : undefined));
   const harnessScope = useContext(HarnessScopeContext);
-  const currentThread = createMemo(() =>
-    props.threadId ? (props.threads?.find((t) => t.id === props.threadId) ?? null) : null,
-  );
+  const harnessId = createMemo(() => {
+    if (props.harnessId !== undefined) return props.harnessId;
+    return props.threadId ? props.threads?.find((t) => t.id === props.threadId)?.provider : null;
+  });
   const harnessIdentity = createMemo(() =>
     resolveHarnessIdentity(
-      props.harnessId ?? currentThread()?.provider,
+      harnessId(),
       harnessScope?.catalog(),
       harnessScope?.alternateAccounts?.(),
     ),

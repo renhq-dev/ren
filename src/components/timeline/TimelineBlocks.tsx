@@ -131,11 +131,18 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
   const threadNames = createMemo(() => buildThreadNameMap(props.threads), undefined, {
     equals: sameThreadNames,
   });
-  const currentThread = createMemo(() =>
-    renderedId() ? (props.threads?.find((t) => t.id === renderedId()) ?? null) : null,
+  const mentionThreads = createMemo<readonly { id: string }[]>((prev) => {
+    const names = threadNames();
+    if (prev.length === names.size && prev.every(({ id }) => names.has(id))) return prev;
+    return Array.from(names.keys(), (id) => ({ id }));
+  }, []);
+  const provider = createMemo(() =>
+    renderedId() ? (props.threads?.find((t) => t.id === renderedId())?.provider ?? null) : null,
   );
-  const rowHarnessIds = createMemo(() =>
-    resolveBlockHarnessIds(props.blocks, currentThread()?.provider),
+  const rowHarnessIds = createMemo(
+    () => resolveBlockHarnessIds(props.blocks, provider()),
+    undefined,
+    { equals: sameThreadNames },
   );
 
   const waitingBackground = createMemo(() => Boolean(props.waitingActivity) && !props.working);
@@ -175,14 +182,13 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
                     item={b().item}
                     threadId={renderedId()}
                     draftThreadId={props.draftThreadId ?? null}
-                    harnessId={
-                      rowHarnessIds().get(b().item.key) ?? currentThread()?.provider ?? null
-                    }
+                    harnessId={rowHarnessIds().get(b().item.key) ?? provider()}
                     hostId={hostId()}
                     connected={connected()}
                     holdPosition={holdPosition}
                     arrival={arrival}
                     client={rowClient()}
+                    mentionThreads={mentionThreads()}
                     threads={props.threads}
                     skills={props.skills}
                     isTurnStart={b().isTurnStart}

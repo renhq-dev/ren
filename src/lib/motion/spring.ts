@@ -220,6 +220,7 @@ const FRAME_SEC = 1 / 120;
 
 export interface SpringAnimation {
   currentTime: CSSNumberish | null;
+  oncancel: ((...args: never[]) => unknown) | null;
   onfinish: ((...args: never[]) => unknown) | null;
   cancel(): void;
 }
@@ -321,6 +322,7 @@ export function animateSpring(options: WaapiSpringOptions): WaapiSpringHandle {
     animations = [];
     for (const animation of running) {
       animation.onfinish = null;
+      animation.oncancel = null;
       animation.cancel();
     }
   };
@@ -361,11 +363,13 @@ export function animateSpring(options: WaapiSpringOptions): WaapiSpringHandle {
   );
   const firstAnim = animations[0];
   if (firstAnim) {
-    firstAnim.onfinish = () => {
+    const settle = () => {
       if (animations.length === 0) return;
       release();
       options.onRest?.();
     };
+    firstAnim.onfinish = settle;
+    firstAnim.oncancel = settle;
   }
   return handle;
 }

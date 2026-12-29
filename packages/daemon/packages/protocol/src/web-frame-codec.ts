@@ -35,9 +35,10 @@ function getWebStreamConstructors(options?: WebDeflateRawCodecOptions): {
   }
   try {
     // Verify the runtime supports "deflate-raw" specifically (not only gzip/deflate).
-    const probeEncode = new CompressionStreamImpl("deflate-raw");
-    const probeDecode = new DecompressionStreamImpl("deflate-raw");
-    if (!probeEncode || !probeDecode) return null;
+    for (const Stream of [CompressionStreamImpl, DecompressionStreamImpl]) {
+      const probe = new Stream("deflate-raw");
+      void Promise.allSettled([probe.readable.cancel(), probe.writable.abort()]);
+    }
     return {
       CompressionStream: CompressionStreamImpl,
       DecompressionStream: DecompressionStreamImpl,
@@ -73,33 +74,29 @@ export function createWebDeflateRawCodec(options?: WebDeflateRawCodecOptions): F
       const stream = new ctors.CompressionStream("deflate-raw");
       const writer = stream.writable.getWriter();
       const reader = stream.readable.getReader();
-      let writeError: unknown;
-      const writeDone = writer
-        .write(input)
-        .then(() => writer.close())
-        .catch((err) => {
-          writeError = err;
-        });
-
-      const chunks: Uint8Array[] = [];
-      let total = 0;
-      try {
+      const writeDone = writer.write(input).then(() => writer.close());
+      const readDone = async () => {
+        const chunks: Uint8Array[] = [];
+        let total = 0;
         while (true) {
           const { value, done } = await reader.read();
-          if (done) break;
+          if (done) return concatChunks(chunks, total);
           chunks.push(value);
           total += value.byteLength;
         }
+      };
+      try {
+        const [output] = await Promise.all([readDone(), writeDone]);
+        return output;
+      } catch (err) {
+        await Promise.allSettled([reader.cancel(err), writer.abort(err), writeDone]);
+        throw err instanceof Error && err.message
+          ? err
+          : new Error("Failed to encode deflate-raw payload");
       } finally {
         reader.releaseLock();
+        writer.releaseLock();
       }
-      await writeDone;
-      if (writeError !== undefined) {
-        throw writeError instanceof Error && writeError.message
-          ? writeError
-          : new Error("Failed to encode deflate-raw payload");
-      }
-      return concatChunks(chunks, total);
     },
 
     async decode(input: Uint8Array, maxOutputBytes: number): Promise<Uint8Array> {
