@@ -1,6 +1,5 @@
 import { type ChildProcess, execFile, fork, type ForkOptions } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -295,14 +294,12 @@ process.on("message", (message) => {
     return { compiler, workers };
   }
 
-  async function clientTask() {
+  async function serverTask() {
     const entries = await createSplitPlugin();
-    return { kind: "entries" as const, entries: { client: entries.client, server: null } };
+    return { kind: "entry" as const, entryPath: entries.server };
   }
 
-  const compiled = expect.objectContaining({
-    clientBundle: expect.stringContaining("Client contribution"),
-  });
+  const compiled = expect.stringContaining("Server contribution");
 
   function hasExited(worker: ChildProcess): boolean {
     return worker.exitCode !== null || worker.signalCode !== null;
@@ -332,7 +329,7 @@ process.on("message", (message) => {
 
   it("reuses one worker for tasks that do not overlap", async () => {
     const observed = observeCompiler({ poolSize: 3 });
-    const task = await clientTask();
+    const task = await serverTask();
     try {
       expect(await observed.compiler.run(task)).toEqual(compiled);
       expect(await observed.compiler.run(task)).toEqual(compiled);
@@ -365,7 +362,7 @@ process.on("message", (message) => {
 
   it("finishes accepted tasks and leaves no worker running once closed", async () => {
     const observed = observeCompiler();
-    const task = await clientTask();
+    const task = await serverTask();
     const results = Promise.all(Array.from({ length: 3 }, () => observed.compiler.run(task)));
 
     await observed.compiler.close();

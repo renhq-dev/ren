@@ -27,7 +27,7 @@ import {
 } from "vitest";
 import { PluginService, type PluginRpcCaller } from "./index.js";
 import { OWNER_PERMISSIONS } from "../authorization/index.js";
-import type { PluginRpcCaller } from "./runtime.js";
+import { DEFAULT_REN_CONFIG } from "../ren/config.js";
 import {
   bindTestSessionHost,
   createPluginTestService as createService,
@@ -35,7 +35,6 @@ import {
   createPluginTestStore as createStore,
 } from "./test-fixtures/plugin-service-harness.js";
 import { PluginAgentClientRegistry } from "../agent/plugin-provider.js";
-import { TunnelManager } from "../tunnels/manager.js";
 import { BuiltinPluginLoader } from "./builtin/index.js";
 import { ManagedPluginSources } from "./managed-source.js";
 import type { PluginProviderMetadata } from "./plugin-process-protocol.js";
@@ -170,7 +169,7 @@ function createPluginSelectivePausedRuntime(pausedPluginId: string) {
 // Like the real runtime, a start becomes running only once its publish turn has come.
 function createGatedRuntime(
   providers: Record<string, readonly PluginProviderMetadata[]> = {},
-  shared: { usageSources?: string[]; tunnelProviders?: string[] } = {},
+  shared: { usageSources?: string[] } = {},
 ) {
   const gates = new Map<string, PromiseWithResolvers<void>>();
   const gate = (pluginId: string) => {
@@ -205,10 +204,6 @@ function createGatedRuntime(
     getUsageSourceRegistrations: (pluginId) =>
       running.has(pluginId) && shared.usageSources?.includes(pluginId)
         ? [{ id: "shared-usage", label: pluginId }]
-        : [],
-    getTunnelProviderRegistrations: (pluginId) =>
-      running.has(pluginId) && shared.tunnelProviders?.includes(pluginId)
-        ? [{ id: "shared-tunnel", label: pluginId }]
         : [],
     startPlugin: (pluginId, source, _canPublish, publishTurn) =>
       start(pluginId, source, publishTurn),
@@ -2946,16 +2941,16 @@ describe("startup fan-out", () => {
     await service.stopAllPlugins();
   });
 
-  it("keeps duplicate usage sources and tunnel providers with the plugin listed first", async () => {
-    const ids = ["usage-first", "usage-second", "tunnel-first", "tunnel-second"];
+  it("keeps duplicate usage sources with the plugin listed first", async () => {
+    const ids = ["usage-first", "usage-second"];
     const gated = createGatedRuntime(
       {},
-      { usageSources: ids.slice(0, 2), tunnelProviders: ids.slice(2) },
+      { usageSources: ids },
     );
     const service = createService(
       await createHome(),
       Object.fromEntries(ids.map((id) => [id, directory(id)])),
-      { runtime: gated.runtime, tunnelManager: new TunnelManager() },
+      { runtime: gated.runtime },
     );
     const starting = service.start();
 
@@ -2964,12 +2959,6 @@ describe("startup fan-out", () => {
     await starting;
 
     expect(await service.listPlugins()).toMatchObject([
-      { id: "tunnel-first", status: "running" },
-      {
-        id: "tunnel-second",
-        status: "failed",
-        error: 'Tunnel provider "shared-tunnel" is already registered',
-      },
       { id: "usage-first", status: "running" },
       { id: "usage-second", status: "failed", error: "Duplicate usage source: shared-usage" },
     ]);

@@ -76,7 +76,6 @@ import { fork } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { createHash, randomUUID } from "node:crypto";
 import pLimit, { type LimitFunction } from "p-limit";
 import type pino from "pino";
 import {
@@ -271,9 +270,8 @@ interface LoadedPlugin {
   pending: Map<string, PendingInvocation>;
   providerConnections: Map<string, RemoteProviderConnection>;
   providerConnectionTombstones: Set<string>;
-  tunnelExposures: Map<string, RemoteTunnelExposure>;
-  sessionSocket: PluginSessionSocket | null;
-  sessionClosed: Promise<void> | null;
+  sessionSocket: PluginSessionSocket;
+  sessionClosed: Promise<void>;
   processExited: boolean;
 }
 
@@ -1660,49 +1658,14 @@ export class PluginRuntime {
     const directory = path.resolve(configuredPath);
     const { manifest, serverBundle } = await compileDirectoryPlugin(directory, this.daemonVersion);
     if (!canPublish()) throw new Error(`Plugin start cancelled: ${pluginId}`);
-    const serverBundle = bundles.serverBundle;
-    if (!serverBundle) {
-      const clientBundle = bundles.clientBundle ?? "";
-      return {
-        id: pluginId,
-        name: manifest.name ?? pluginId,
-        instanceId: randomUUID(),
-        clientBundle,
-        clientBundleHash: hashClientBundle(clientBundle),
-        requirements: manifest.requirements,
-        methodPermissions: new Map(),
-        subscriptionPermissions: new Map(),
-        callScopes: new Map(),
-        subscriptions: new Map(),
-        hooks: [],
-        worktreeManager: null,
-        accessAuthenticators: [],
-        providers: [],
-        usageSources: [],
-        tunnelProviders: [],
-        authenticationSources: [],
-        authenticationBridge: null,
-        child: null,
-        outputCapture: null,
-        pending: new Map(),
-        providerConnections: new Map(),
-        providerConnectionTombstones: new Set(),
-        tunnelExposures: new Map(),
-        sessionSocket: null,
-        sessionClosed: null,
-        processExited: false,
-      };
-    }
     return this.launchSlots(async () => {
       if (!canPublish()) throw new Error(`Plugin start cancelled: ${pluginId}`);
       return this.launchPlugin({
         pluginId,
         name: manifest.name ?? pluginId,
         pluginDirectory: directory,
-        requirements: manifest.requirements,
         child: this.spawnChild(),
         bundle: serverBundle,
-        clientBundle: bundles.clientBundle ?? "",
       });
     });
   }
@@ -2332,7 +2295,7 @@ export class PluginRuntime {
 
   private async handleChildClose(loaded: LoadedPlugin): Promise<void> {
     loaded.processExited = true;
-    loaded.sessionSocket?.peerClosed();
+    loaded.sessionSocket.peerClosed();
     const wasPublished = this.plugins.get(loaded.id) === loaded;
     loaded.authenticationBridge?.close();
     if (wasPublished) this.plugins.delete(loaded.id);
@@ -2364,10 +2327,6 @@ export class PluginRuntime {
       );
     }
     const { child, sessionSocket, sessionClosed } = loaded;
-    if (!child || !sessionSocket || !sessionClosed) {
-      this.appendLog(loaded.id, "stdout", "[ren] Plugin stopped");
-      return;
-    }
     // A child that is already gone emits no further "close" to wait for.
     if (child.killed || loaded.processExited) {
       sessionSocket.peerClosed();
