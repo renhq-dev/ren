@@ -755,3 +755,4 @@ d58ac423596144d84ff0008357caf21434583459	adapt	fix(server): find nested file lin
 dbfb2c51369e6f2d9e1b3ddfcfcb031e9b81e092	adapt	feat(app): show the provider and model on Create agent rows (#14694)	Share the provider/model parser between MCP and Create agent presentation without legacy notification helpers or app UI.
 838247715f860cbc8dd002f1517e413482128b6c	take	test(server): share one fake Claude across the session tests (#14691)	Share the fake Claude query across session suites.
 f124705e86aeb4417326569e7ad7f841c47d7159	adapt	fix(server): stop Claude messages from being lost or answered in the wrong turn (#14686)	Route startup, overlapping and autonomous Claude messages by turn. Keep fake query coverage and omit the signed-in real CLI suite.
+056fcc03ecc1583716833669709495b6d5bb82d3	take	fix(server): [luoph-fixes 2/4] stop showing subagents as running after a daemon crash (#14758)	Mark interrupted provider children canceled when opening a stored timeline.
