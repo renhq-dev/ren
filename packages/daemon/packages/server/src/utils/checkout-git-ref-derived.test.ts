@@ -52,6 +52,7 @@ async function seedFeatureCheckout(): Promise<{
       comparisonBaseRef: "origin/main",
       branchRemoteName: "origin",
       branchMergeRef: "refs/heads/main",
+      fetchRemotes: ["origin"],
       upstreamStatus: {
         state: "tracked",
         ref: "refs/remotes/origin/main",
@@ -89,6 +90,7 @@ async function seedMainCheckout(): Promise<{
       comparisonBaseRef: null,
       branchRemoteName: "origin",
       branchMergeRef: "refs/heads/main",
+      fetchRemotes: ["origin"],
       upstreamStatus: {
         state: "tracked",
         ref: "refs/remotes/origin/main",
@@ -154,6 +156,7 @@ test("an origin move refreshes an untracked main checkout shortstat", async () =
     ...seeded.facts,
     branchRemoteName: null,
     branchMergeRef: null,
+    fetchRemotes: [],
     upstreamStatus: { state: "none" as const },
   };
   git(seeded.cwd, [

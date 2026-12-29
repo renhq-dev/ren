@@ -55,6 +55,7 @@ import {
   readGitWorktreeDirtyState,
 } from "./git-status-v2.js";
 import { runGitCommand, runGitWithLiteralPaths, type RunGitCommand } from "./run-git-command.js";
+import { runGitRepositoryOperation } from "./git-repository-queue.js";
 import {
   isRenOwnedWorktreeCwd,
   readWorktreeRegistration,
@@ -568,6 +569,8 @@ export type CheckoutSnapshotFacts =
       metadataStatStamp?: string;
       branchRemoteName: string | null;
       branchMergeRef: string | null;
+      /** Configured remotes this checkout reads from: its upstream's and its base's. */
+      fetchRemotes: readonly string[];
       upstreamStatus: UpstreamStatus;
       // Where Push sends the current branch. Null when Push has nowhere to send it.
       pushTarget: PushTarget | null;
@@ -841,7 +844,15 @@ export async function localBranchExists(cwd: string, branchName: string): Promis
   return doesGitRefExist(cwd, `refs/heads/${branchName}`);
 }
 
-export async function renameCurrentBranch(
+export function renameCurrentBranch(
+  cwd: string,
+  newName: string,
+  context?: CheckoutContext,
+): Promise<{ previousBranch: string | null; currentBranch: string | null }> {
+  return runGitRepositoryOperation(cwd, () => renameCurrentBranchUnqueued(cwd, newName, context));
+}
+
+async function renameCurrentBranchUnqueued(
   cwd: string,
   newName: string,
   context?: CheckoutContext,
@@ -1835,6 +1846,21 @@ async function readCheckoutRefs(input: {
   };
 }
 
+function resolveFetchRemotes(input: {
+  branchRemoteName: string | null;
+  branchMergeRef: string | null;
+  configuredRemotes: readonly string[];
+  baseRemotes: readonly string[];
+}): string[] {
+  const { branchRemoteName, branchMergeRef, configuredRemotes, baseRemotes } = input;
+  const remotes = new Set(baseRemotes);
+  // A local-branch upstream is "." and a URL upstream has no tracking refs; neither is configured.
+  if (branchRemoteName && branchMergeRef && configuredRemotes.includes(branchRemoteName)) {
+    remotes.add(branchRemoteName);
+  }
+  return [...remotes];
+}
+
 async function collectCheckoutSnapshotFacts(
   cwd: string,
   context: CheckoutContext,
@@ -1926,6 +1952,7 @@ async function collectCheckoutSnapshotFacts(
   }
 
   const { defaultBaseRef, baseRef: resolvedBaseRef, baseRefBranch } = baseResolution;
+  const { configuredRemotes, baseRemotes } = baseResolution;
 
   let comparisonBaseRef = baseResolution.comparisonBaseRef;
   let comparisonBaseOid = baseResolution.comparisonBaseOid;
@@ -1990,6 +2017,12 @@ async function collectCheckoutSnapshotFacts(
     metadataStatStamp,
     branchRemoteName,
     branchMergeRef,
+    fetchRemotes: resolveFetchRemotes({
+      branchRemoteName,
+      branchMergeRef,
+      configuredRemotes,
+      baseRemotes,
+    }),
     upstreamStatus,
     pushTarget: pushTargetOrNull(await pushTargetPromise),
   };

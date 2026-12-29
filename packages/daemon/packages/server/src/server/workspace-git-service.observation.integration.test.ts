@@ -41,6 +41,7 @@ function createFacts(cwd: string): CheckoutSnapshotFacts {
     comparisonBaseRef: null,
     branchRemoteName: null,
     branchMergeRef: null,
+    fetchRemotes: [],
     upstreamStatus: { state: "none" },
     pushTarget: null,
   };
@@ -1011,7 +1012,7 @@ test("a branch switch made before the Git metadata watcher starts still reaches 
     logger: pino({ enabled: false }),
     renHome: path.join(root, "home"),
     deps: {
-      runGitFetch: async () => ({ changes: [], error: null }),
+      runGitFetch: async () => ({ changes: [], failures: [] }),
       subscribe: async (directory, callback, options) => {
         if (directory !== repo) await metadataWatchGate.promise;
         return observer.subscribe(directory, callback, options);
@@ -1056,7 +1057,7 @@ test("adding an origin remote before the Git metadata watcher starts still reach
     logger: pino({ enabled: false }),
     renHome: path.join(root, "home"),
     deps: {
-      runGitFetch: async () => ({ changes: [], error: null }),
+      runGitFetch: async () => ({ changes: [], failures: [] }),
       subscribe: async (directory, callback, options) => {
         if (directory !== repo) await metadataWatchGate.promise;
         return observer.subscribe(directory, callback, options);
@@ -1105,7 +1106,7 @@ test("committing on the same branch before the Git metadata watcher starts updat
     logger: pino({ enabled: false }),
     renHome: path.join(root, "home"),
     deps: {
-      runGitFetch: async () => ({ changes: [], error: null }),
+      runGitFetch: async () => ({ changes: [], failures: [] }),
       subscribe: async (directory, callback, options) => {
         if (directory !== repo) await metadataWatchGate.promise;
         return observer.subscribe(directory, callback, options);
@@ -1356,7 +1357,7 @@ test("git push -u and repeat git push refresh only the pushed worktree even befo
     deps: {
       runGitFetch: async () => ({
         changes: null,
-        error: new Error("authentication failed"),
+        failures: [{ remote: "origin", error: new Error("authentication failed") }],
       }),
     },
   });

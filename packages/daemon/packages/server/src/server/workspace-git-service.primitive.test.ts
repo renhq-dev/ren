@@ -81,6 +81,7 @@ function createCheckoutFacts(
     comparisonBaseRef: null,
     branchRemoteName: null,
     branchMergeRef: null,
+    fetchRemotes: [],
     upstreamStatus: { state: "none" },
     pushTarget: null,
     ...overrides,
@@ -246,7 +247,7 @@ function buildDefaultServiceDeps() {
     hasOriginRemote: vi.fn(async () => false),
     runGitFetch: vi.fn(async () => {
       await createDeferred<void>().promise;
-      return { changes: [], error: null };
+      return { changes: [], failures: [] };
     }),
     runGitCommand: vi.fn(async () => ({
       stdout: `${REPO_CWD}\n`,
