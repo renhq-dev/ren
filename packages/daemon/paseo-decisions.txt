@@ -817,3 +817,4 @@ d00e0c5b6498c36a27ef895ff6e7436dae338815	adapt	feat(client): [plugin-sdk-parity 
 f15216d0c902dc10969fedbefe17998b82292a25	adapt	fix(server): stop telling a chat it is current when a new row was missed (#14969)	Track early stream messages and rewinds on ren subscriptions without the removed timeline replacement fallback.
 fe8ba9f23466a4daac672a3c3f0d15b04b53bc45	adapt	[timeline-paging 1/5] Enforce real byte bounds on timeline write (#14970)	Enforce serialized byte limits and retain the SQLite append anchors for live timeline delivery.
 45efd8d704b04690d1e4858ba4332ef26532c8fc	take	feat(client): [plugin-sdk-parity 16/16] Add projects.add(), rename(), and remove() SDK (#14978)	Expose project creation, renaming and warning-aware removal through the SDK.
+7a6d96c7f1c343779c265dd2c00f9a1ed9f44404	take	fix(app): [settings-providers 4f/13] A refused save reads cleanly in every theme (#14980)	Keep RPC diagnostic fields in stacks and use the host sentence for the message.
