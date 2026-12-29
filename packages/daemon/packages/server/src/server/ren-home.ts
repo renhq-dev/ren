@@ -12,7 +12,7 @@ function expandHomeDir(input: string): string {
 }
 
 export function resolveRenHome(env: NodeJS.ProcessEnv = process.env): string {
-  const raw = env.REN_DAEMON_HOME ?? "~/.ren-daemon";
-  const resolved = path.resolve(expandHomeDir(raw));
-  return resolved;
+  // A blank value counts as unset: path.resolve("") is the working directory.
+  const configured = env.REN_DAEMON_HOME?.trim() ? env.REN_DAEMON_HOME : "~/.ren-daemon";
+  return path.resolve(expandHomeDir(configured));
 }

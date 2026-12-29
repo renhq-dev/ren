@@ -172,15 +172,7 @@ async function probeDaemonReady(
 ): Promise<boolean> {
   try {
     const { exitCode } = await runRenCli(
-      {
-        port,
-        wsUrl: `ws://${TEST_DAEMON_HOST}:${port}`,
-        renHome,
-        workDir: "",
-        process: null,
-        isReady: false,
-        stop: async () => {},
-      },
+      { renHome, workDir: "" },
       viaHome
         ? ["agent", "ls", "--home", renHome]
         : ["agent", "ls", "--host", `${TEST_DAEMON_HOST}:${port}`],
@@ -347,7 +339,7 @@ export async function startTestDaemon(options?: {
  * to point at the test daemon.
  */
 export async function runRenCli(
-  ctx: TestDaemonContext,
+  ctx: Pick<TestDaemonContext, "renHome" | "workDir">,
   args: string[],
   options?: {
     timeout?: number;
