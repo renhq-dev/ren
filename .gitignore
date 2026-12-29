@@ -9,3 +9,8 @@ packages/daemon/.tmp/
 .DS_Store
 *.local
 packages/daemon/packages/cli/cli-client-id
+apple/*.xcodeproj
+apple/.build
+apple/DerivedData
+apple/Packages/*/.build
+apple/Packages/*/.swiftpm
