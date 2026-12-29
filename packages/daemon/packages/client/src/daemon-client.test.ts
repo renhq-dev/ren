@@ -6465,7 +6465,7 @@ test("does not reject a request for an invalid correlated event", async () => {
   clients.push(client);
 
   const connectPromise = client.connect();
-  mock.triggerOpen();
+  mock.triggerOpen({ features: { agentConfigApply: true } });
   await connectPromise;
 
   const response = client.setAgentOptions("agent-1", { sandbox_mode: "x" });
@@ -8675,7 +8675,9 @@ describe("provider options", () => {
   }
 
   test("a current daemon takes option writes as one options patch", async () => {
-    const { client, sentMessages, mock } = await connect({});
+    const { client, sentMessages, mock } = await connect({
+      agentConfigApply: true,
+    });
     const write = client.setAgentOptions("agent-1", { service_tier: null, sandbox_mode: "x" });
     const [request] = sentMessages();
     expect(request).toMatchObject({

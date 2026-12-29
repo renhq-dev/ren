@@ -26,7 +26,11 @@ import type { OwnedSubscription } from "./connection/index.js";
 export type { OwnedSubscription, SubscriptionObserver } from "./connection/index.js";
 import type { DaemonClientConfig } from "./daemon-client.js";
 export type { FrameCodec } from "@ren/protocol/frame-transport";
-import type { AgentPermissionResponse, JsonValue } from "@ren/protocol/agent-types";
+import type {
+  AgentPermissionResponse,
+  AgentProviderNotice,
+  JsonValue,
+} from "@ren/protocol/agent-types";
 import type {
   ActiveTurnBehavior,
   AgentSnapshotPayload,
@@ -66,14 +70,18 @@ import type {
   SessionScope,
 } from "@ren/protocol/access";
 import {
+  AgentProviderSwitchError,
   attachAccessAccountsListener,
   DaemonClient,
   type AccessAccountsSnapshot,
   type AccessSessionEvictTarget,
   type CreateAgentRequestOptions,
+  type DaemonRequestOptions,
 } from "./daemon-client.js";
 export {
+  AgentProviderSwitchError,
   DaemonRpcError,
+  HostFeatureUnsupportedError,
   buildDeviceAuthTranscript,
   createMemoryDeviceKeyStore,
   DEVICE_AUTH_TRANSCRIPT_PREFIX,
@@ -167,6 +175,7 @@ import type {
   FetchAgentsEntry,
   FetchAgentsOptions,
   FetchAgentsPageInfo,
+  AgentForkContextPayload,
   FetchAgentTimelineCursor,
   FetchAgentTimelineDirection,
   FetchAgentTimelinePayload,
@@ -423,6 +432,13 @@ export interface RenAgentRefetchResult {
   project: ProjectPlacementPayload | null;
 }
 
+/** Request controls for one call to the host. */
+export interface RenRequestOptions {
+  requestId?: string;
+  /** How long to wait for the host to answer. */
+  timeoutMs?: number;
+}
+
 export interface RenAgentTimelineRefetchOptions {
   direction?: FetchAgentTimelineDirection;
   cursor?: FetchAgentTimelineCursor;
@@ -434,6 +450,29 @@ export interface RenAgentTimelineRefetchOptions {
    */
   wholeTurns?: boolean;
   requestId?: string;
+  /** How long to wait for the host to answer. */
+  timeoutMs?: number;
+}
+
+export interface RenAgentTimelineSearchOptions extends RenRequestOptions {
+  /** `nextCursor` of the previous page. Omit for the first page. */
+  cursor?: number;
+}
+
+export interface RenAgentTimelineSearchLocation {
+  /** Timeline position of the matching message. */
+  readonly seq: number;
+  readonly role: "user" | "assistant";
+  /** Estimated number of matches in the message. Absent on hosts older than v0.9.0. */
+  readonly count?: number;
+}
+
+export interface RenAgentTimelineSearchResult {
+  /** Timeline epoch the `seq` values belong to. */
+  readonly epoch: string;
+  readonly locations: readonly RenAgentTimelineSearchLocation[];
+  /** `null` on the last page. */
+  readonly nextCursor: number | null;
 }
 
 export type RenAgentSendOptions = SendMessageOptions;
@@ -448,6 +487,86 @@ export type RenAgentPermissionResponse = AgentPermissionResponse;
 export interface RenAgentRespondToPermissionOptions {
   requestId: string;
   response: RenAgentPermissionResponse;
+  /** Resolve once the host confirms the response instead of once it is sent. */
+  wait?: boolean;
+  /** How long to wait for that confirmation when `wait` is true. Defaults to 15 seconds. */
+  timeoutMs?: number;
+}
+
+export interface RenAgentUpdatePatch {
+  /** New title. A blank title is ignored. */
+  title?: string;
+  /** Labels merged onto the agent; keys you leave out are kept. */
+  labels?: Record<string, string>;
+}
+
+export interface RenAgentConfigPatch {
+  /** Model ID, or `null` to return to the provider default. */
+  model?: string | null;
+  modeId?: string;
+  /** Thinking option ID, or `null` to return to the provider default. */
+  thinkingOptionId?: string | null;
+  /** Provider options: top-level keys replace, `null` removes the key. */
+  options?: Record<string, unknown>;
+}
+
+export interface RenAgentApplyConfigOptions extends RenRequestOptions {
+  /** Reject the change if the agent no longer runs on this provider. */
+  expectedProvider?: RenAgentProvider;
+}
+
+export type RenAgentProviderNotice = AgentProviderNotice;
+
+export interface RenAgentApplyConfigResult {
+  /** A message from the provider about how the change takes effect. */
+  readonly notice: RenAgentProviderNotice | null;
+}
+
+export type RenAgentRewindMode = "conversation" | "files" | "both";
+
+export interface RenAgentRewindOptions extends RenRequestOptions {
+  /** The user message to rewind to. */
+  messageId: string;
+  /** `capabilities.supportsRewind*` says which modes the agent supports. */
+  mode: RenAgentRewindMode;
+}
+
+export interface RenAgentForkContextOptions extends RenRequestOptions {
+  /** Take history up to this timeline position. */
+  boundaryCursor?: FetchAgentTimelineCursor;
+  /** Take history up to this message. */
+  boundaryMessageId?: string;
+}
+
+export interface RenAgentForkContextResult {
+  /** Pass this in `attachments` when creating the new agent. `null` when there is no history. */
+  readonly attachment: AgentForkContextPayload["attachment"];
+  readonly itemCount: number;
+  readonly boundaryMessageId: string | null;
+  readonly boundaryCursor: FetchAgentTimelineCursor | null;
+}
+
+export interface RenAgentSwitchProviderOptions extends RenRequestOptions {
+  provider: RenAgentProvider;
+  /** Model ID. `null` or omitted uses the provider default. */
+  model?: string | null;
+  modeId?: string | null;
+  thinkingOptionId?: string | null;
+  /** Provider options for the new session. */
+  options?: Record<string, unknown>;
+  /** The prompt the new provider receives. */
+  text: string;
+  messageId?: string;
+  images?: RenAgentSendOptions["images"];
+  attachments?: RenAgentSendOptions["attachments"];
+  /** Switch after the running turn ends instead of right away. */
+  activeTurnBehavior?: "queue";
+}
+
+export interface RenAgentSwitchProviderResult {
+  /** `"queued"` means the switch has not happened yet. */
+  readonly deliveryStatus: "switched" | "queued";
+  readonly agent?: RenAgent;
 }
 
 export interface RenAgentCommandsOptions {
@@ -503,6 +622,14 @@ export interface RenAgentTimelineHandle {
    * work that must be observed. It rejects if establishment fails.
    */
   subscribe(handler: (event: RenAgentTimelineEvent) => void): RenAgentTimelineSubscription;
+  /**
+   * Searches the agent's whole history, one page at a time. Rejects when the history changes
+   * between pages; search again from the first page.
+   */
+  search(
+    query: string,
+    options?: RenAgentTimelineSearchOptions,
+  ): Promise<RenAgentTimelineSearchResult>;
 }
 
 export type RenAgentBackgroundWorkItem = AgentBackgroundWorkItem;
@@ -566,7 +693,7 @@ export interface RenAgentHandle {
   readonly id: string;
   readonly address: AgentAddress;
   /**
-   * `workspaceId` through `archivedAt` mirror the last snapshot this handle
+   * `workspaceId` through `background` mirror the last snapshot this handle
    * observed. A handle from `ref()` reads `null` for all of them until
    * `refresh()`, `run()`, `waitForFinish()`, a timeline refetch, or
    * `subscribe()` delivers a snapshot. Optional snapshot values also read as
@@ -591,6 +718,24 @@ export interface RenAgentHandle {
   readonly metadata: NonNullable<RenAgent["metadata"]> | null;
   readonly runtimeInfo: NonNullable<RenAgent["runtimeInfo"]> | null;
   readonly archivedAt: NonNullable<RenAgent["archivedAt"]> | null;
+  readonly provider: RenAgent["provider"] | null;
+  readonly title: string | null;
+  readonly labels: Readonly<RenAgent["labels"]> | null;
+  readonly model: string | null;
+  readonly currentModeId: string | null;
+  /** The configured thinking option; `null` also means the provider default. */
+  readonly thinkingOptionId: string | null;
+  /** The thinking option in use, including a provider default. */
+  readonly effectiveThinkingOptionId: string | null;
+  readonly requiresAttention: boolean | null;
+  readonly attentionReason: NonNullable<RenAgent["attentionReason"]> | null;
+  readonly attentionTimestamp: string | null;
+  readonly sessionMetrics: NonNullable<RenAgent["sessionMetrics"]> | null;
+  readonly createdAt: string | null;
+  readonly updatedAt: string | null;
+  readonly lastUserMessageAt: string | null;
+  /** Hidden from default lists, tabs and notifications. */
+  readonly background: boolean | null;
   readonly timeline: RenAgentTimelineHandle;
   readonly backgroundWork: RenAgentBackgroundWorkHandle;
   readonly queue: RenAgentQueueHandle;
@@ -602,6 +747,29 @@ export interface RenAgentHandle {
    */
   reload(options?: { requestId?: string }): Promise<RenAgentRefetchResult | null>;
   send(text: string, options?: RenAgentSendOptions): Promise<void>;
+  /** Stops the running turn. */
+  cancel(options?: RenRequestOptions): Promise<void>;
+  /** Permanently deletes the agent and its history. Use `archive()` to keep them. */
+  delete(options?: RenRequestOptions): Promise<void>;
+  clearAttention(options?: RenRequestOptions): Promise<void>;
+  update(patch: RenAgentUpdatePatch, options?: RenRequestOptions): Promise<void>;
+  /**
+   * Changes model, mode, thinking and provider options in one request, so nothing else can
+   * interleave between them. A provider rejection can still leave some of them applied.
+   */
+  applyConfig(
+    patch: RenAgentConfigPatch,
+    options?: RenAgentApplyConfigOptions,
+  ): Promise<RenAgentApplyConfigResult>;
+  /** Returns the conversation, the files, or both to an earlier user message. */
+  rewind(options: RenAgentRewindOptions): Promise<void>;
+  /** Packages the agent's history as an attachment for a new agent. */
+  buildForkContext(options?: RenAgentForkContextOptions): Promise<RenAgentForkContextResult>;
+  /**
+   * Moves the chat to another provider and sends it `text`. Throws `AgentProviderSwitchError`
+   * when the host rejects the switch.
+   */
+  switchProvider(options: RenAgentSwitchProviderOptions): Promise<RenAgentSwitchProviderResult>;
   respondToPermission(options: RenAgentRespondToPermissionOptions): Promise<void>;
   /**
    * Changes the agent's own options: top-level keys replace, `null` removes the key so the
@@ -1316,6 +1484,17 @@ function createAgentHandleFactory(
     const id = typeof agent === "string" ? agent : agent.id;
     let current = typeof agent === "string" ? null : agent;
 
+    // The host decides what an update or config change resolves to, so read it back.
+    const readBackSnapshot = async (options: RenRequestOptions | undefined) => {
+      if (!current) return;
+      try {
+        const result = await daemonClient.fetchAgent({ agentId: id, timeout: options?.timeoutMs });
+        current = result?.agent ?? null;
+      } catch {
+        // The change already happened; rejecting would report it as failed.
+      }
+    };
+
     let serverId = daemonClient.getLastServerInfoMessage()?.serverId;
     const handle: RenAgentHandle = {
       id,
@@ -1325,8 +1504,11 @@ function createAgentHandleFactory(
         return { serverId, agentId: id };
       },
       timeline: {
-        refetch: async (options) => {
-          const result = await daemonClient.fetchAgentTimeline(id, options);
+        refetch: async ({ requestId, timeoutMs, ...options } = {}) => {
+          const result = await daemonClient.fetchAgentTimeline(id, {
+            ...options,
+            ...toRequestOptions({ requestId, timeoutMs }),
+          });
           if (result.agent) {
             current = result.agent;
           }
@@ -1365,6 +1547,15 @@ function createAgentHandleFactory(
                 });
             }
           }),
+        search: async (query, options) => {
+          const { epoch, locations, nextCursor } = await daemonClient.searchAgentTimeline({
+            agentId: id,
+            query,
+            cursor: options?.cursor,
+            ...toRequestOptions(options),
+          });
+          return { epoch, locations, nextCursor };
+        },
       },
       backgroundWork: {
         stop: (item, options) => daemonClient.stopAgentBackgroundWork(id, item, options),
@@ -1463,6 +1654,51 @@ function createAgentHandleFactory(
       get archivedAt() {
         return current?.archivedAt ?? null;
       },
+      get provider() {
+        return current?.provider ?? null;
+      },
+      get title() {
+        return current?.title ?? null;
+      },
+      get labels() {
+        return current?.labels ?? null;
+      },
+      get model() {
+        return current?.model ?? null;
+      },
+      get currentModeId() {
+        return current?.currentModeId ?? null;
+      },
+      get thinkingOptionId() {
+        return current?.thinkingOptionId ?? null;
+      },
+      get effectiveThinkingOptionId() {
+        return current?.effectiveThinkingOptionId ?? null;
+      },
+      get requiresAttention() {
+        return current ? (current.requiresAttention ?? false) : null;
+      },
+      get attentionReason() {
+        return current?.attentionReason ?? null;
+      },
+      get attentionTimestamp() {
+        return current?.attentionTimestamp ?? null;
+      },
+      get sessionMetrics() {
+        return current?.sessionMetrics ?? null;
+      },
+      get createdAt() {
+        return current?.createdAt ?? null;
+      },
+      get updatedAt() {
+        return current?.updatedAt ?? null;
+      },
+      get lastUserMessageAt() {
+        return current?.lastUserMessageAt ?? null;
+      },
+      get background() {
+        return current ? (current.background ?? false) : null;
+      },
       current: () => current,
       refresh: async (requestId) => {
         const result = await daemonClient.fetchAgent({ agentId: id, requestId });
@@ -1485,8 +1721,81 @@ function createAgentHandleFactory(
         const metadata = await daemonClient.setAgentMetadata(id, patch);
         if (current) current = { ...current, metadata };
       },
-      respondToPermission: async ({ requestId, response }) => {
-        await daemonClient.respondToPermission(id, requestId, response);
+      respondToPermission: async ({ requestId, response, wait, timeoutMs }) => {
+        if (!wait) {
+          await daemonClient.respondToPermission(id, requestId, response);
+          return;
+        }
+        daemonClient.assertPermissionConfirmationSupported();
+        await daemonClient.respondToPermissionAndWait(id, requestId, response, timeoutMs);
+      },
+      cancel: async (options) => {
+        const result = await daemonClient.cancelAgentRun(id, toRequestOptions(options));
+        if (result.agent) current = result.agent;
+      },
+      delete: async (options) => {
+        await daemonClient.deleteAgent(id, toRequestOptions(options));
+        current = null;
+      },
+      clearAttention: async (options) => {
+        const { agents } = await daemonClient.clearAgentAttentionWithSnapshots(
+          id,
+          toRequestOptions(options),
+        );
+        const cleared = agents.find((snapshot) => snapshot.id === id);
+        if (cleared) {
+          current = cleared;
+        } else if (current) {
+          current = {
+            ...current,
+            requiresAttention: false,
+            attentionReason: null,
+            attentionTimestamp: null,
+          };
+        }
+      },
+      update: async ({ title, labels }, options) => {
+        await daemonClient.updateAgent(id, { name: title, labels }, toRequestOptions(options));
+        await readBackSnapshot(options);
+      },
+      applyConfig: async ({ model, ...patch }, options) => {
+        const notice = await daemonClient.applyAgentConfig(
+          id,
+          { ...patch, ...(model !== undefined ? { modelId: model } : {}) },
+          { ...toRequestOptions(options), expectedProvider: options?.expectedProvider },
+        );
+        await readBackSnapshot(options);
+        return { notice };
+      },
+      rewind: async ({ messageId, mode, ...options }) => {
+        await daemonClient.rewindAgent(id, messageId, mode, toRequestOptions(options));
+      },
+      buildForkContext: async ({ boundaryCursor, boundaryMessageId, ...options } = {}) => {
+        const result = await daemonClient.buildAgentForkContext(id, {
+          boundaryCursor,
+          boundaryMessageId,
+          ...toRequestOptions(options),
+        });
+        return {
+          attachment: result.attachment,
+          itemCount: result.itemCount,
+          boundaryMessageId: result.boundaryMessageId,
+          boundaryCursor: result.boundaryCursor ?? null,
+        };
+      },
+      switchProvider: async ({ options: providerOptions, requestId, timeoutMs, ...input }) => {
+        try {
+          const result = await daemonClient.switchAgentProvider(
+            id,
+            { ...input, providerOptions },
+            toRequestOptions({ requestId, timeoutMs }),
+          );
+          if (result.agent) current = result.agent;
+          return { ...result, deliveryStatus: result.deliveryStatus ?? "switched" };
+        } catch (error) {
+          if (error instanceof AgentProviderSwitchError && error.agent) current = error.agent;
+          throw error;
+        }
       },
       run: async (text, options) => {
         const { timeoutMs, ...sendOptions } = options ?? {};
@@ -1535,6 +1844,10 @@ function createAgentHandleFactory(
 
     return handle;
   };
+}
+
+function toRequestOptions(options: RenRequestOptions | undefined): DaemonRequestOptions {
+  return { requestId: options?.requestId, timeout: options?.timeoutMs };
 }
 
 async function openWorkspace(
