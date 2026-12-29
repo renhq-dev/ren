@@ -94,7 +94,7 @@ private struct VisualMarkup {
                 continue
             }
             guard let match = rest.prefixMatch(of: #/(?i)<\s*(\/?)\s*([a-z][a-z0-9:._-]*|!doctype)(?=[\s/>]|$)/#) else {
-                output += "&lt;"
+                output += "<"
                 rest.removeFirst()
                 continue
             }

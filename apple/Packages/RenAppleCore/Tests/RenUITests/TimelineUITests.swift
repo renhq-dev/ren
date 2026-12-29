@@ -102,7 +102,8 @@ private func stream(_ seq: Int, _ item: String) throws -> AgentStream {
         let bridge = VisualBridge(mode: mode, height: { heights.append($0) }, draft: { drafts.append($0) })
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 300, height: 600), configuration: bridge.configuration())
         let raw = """
-        <body style="height:180px"><button data-ren-draft="test">go</button>
+        <style>@media (width < 600px) { body { height: 180px } }</style>
+        <body><button data-ren-draft="test">go</button>
         <!-- <script> --><svg style="display:none"><script/></svg>
         <base href="/"><meta http-equiv="refresh" content="0">
         <script>
