@@ -1081,7 +1081,8 @@ test("prompt recency reads archived records without projecting agents or exposin
       workspaces: { get: async () => null },
       projectLive: unexpectedProjection,
       projectStored: unexpectedProjection,
-      isStoredProviderAvailable: () => false,
+      isProviderVisible: () => false,
+      registeredProviders: () => [],
     });
     expect(await directory.workspaceLastUserMessageTimes()).toEqual(
       new Map([["w", "2026-03-04T00:00:00.000Z"]]),
@@ -1161,7 +1162,8 @@ test("scoped descriptor builds allocate independently of archived history", asyn
         throw new Error("Unexpected live projection");
       },
       projectStored: (record) => projectTestStoredAgent(record, { validProviders: ["codex"] }),
-      isStoredProviderAvailable: () => true,
+      isProviderVisible: () => true,
+      registeredProviders: () => ["codex"],
     });
     const directory = new WorkspaceDirectory({
       getArchivingAt: () => null,

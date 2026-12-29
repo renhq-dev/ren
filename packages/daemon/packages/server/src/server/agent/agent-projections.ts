@@ -312,19 +312,19 @@ function buildStoredOptionControls(
   };
 }
 
-type StoredActivity = Pick<
-  AgentSnapshotPayload,
-  "backgroundWork" | "waitingOn" | "localWaitingOn" | "waitingPeers" | "subscribedTo"
->;
+type StoredActivity = Pick<AgentSnapshotPayload, "backgroundWork" | "waitingOn" | "localWaitingOn" | "waitingPeers" | "subscribedTo">;
 
-/** Internal and archived records report no live activity. */
-function visibleStoredActivity(
-  record: StoredAgentRecord,
-  activity: StoredActivity,
-): StoredActivity {
-  if (record.internal || record.archivedAt) return {};
-  const { backgroundWork, waitingOn, localWaitingOn, waitingPeers, subscribedTo } = activity;
+/** Archived and internal records need no live activity lookup, even for sorting. */
+export function projectStoredStatus(record: StoredAgentRecord, readActivity: () => StoredActivity) {
+  const status = {
+    status: record.lastStatus,
+    pendingPermissions: [],
+    ...projectStoredAttention(record),
+  };
+  if (record.internal || record.archivedAt) return status;
+  const { backgroundWork, waitingOn, localWaitingOn, waitingPeers, subscribedTo } = readActivity();
   return {
+    ...status,
     ...(backgroundWork ? { backgroundWork } : {}),
     ...(waitingOn === undefined ? {} : { waitingOn }),
     ...(localWaitingOn === undefined ? {} : { localWaitingOn }),
@@ -361,6 +361,8 @@ export interface AgentProjectorDeps {
 
 export interface ProjectStoredAgentOptions {
   waitingOn?: number;
+  /** Provider membership already read by a caller projecting many records. */
+  registeredProviders?: ReadonlySet<string>;
 }
 
 /** Projects stored agent records into wire payloads with resolved provider capabilities and modes. */
@@ -371,9 +373,9 @@ export class AgentProjector {
     record: StoredAgentRecord,
     options?: ProjectStoredAgentOptions,
   ): AgentSnapshotPayload {
-    const registeredProviders = new Set(
-      this.deps.providerSnapshotManager.listRegisteredProviderIds(),
-    );
+    const registeredProviders =
+      options?.registeredProviders ??
+      new Set(this.deps.providerSnapshotManager.listRegisteredProviderIds());
     const providerAvailable = isStoredAgentProviderAvailable(record, registeredProviders);
     const ownOptions = record.config?.providerOptions ?? undefined;
     const effectiveOptions = this.deps.agentManager.effectiveOptionsFor(
@@ -403,11 +405,13 @@ export class AgentProjector {
       capabilities,
       availableModes,
       persistence,
-      backgroundWork: this.deps.agentManager.getAgentBackgroundWorkSummary(record.id),
-      waitingOn: options?.waitingOn ?? this.deps.agentManager.getAgentWaitingOn(record.id),
-      localWaitingOn: this.deps.agentManager.getAgentLocalWaitingOn(record.id),
-      waitingPeers: this.deps.agentManager.getAgentWaitingPeers(record.id),
-      subscribedTo: this.deps.agentManager.getAgentSubscribedTo(record.id),
+      readActivity: () => ({
+        backgroundWork: this.deps.agentManager.getAgentBackgroundWorkSummary(record.id),
+        waitingOn: options?.waitingOn ?? this.deps.agentManager.getAgentWaitingOn(record.id),
+        localWaitingOn: this.deps.agentManager.getAgentLocalWaitingOn(record.id),
+        waitingPeers: this.deps.agentManager.getAgentWaitingPeers(record.id),
+        subscribedTo: this.deps.agentManager.getAgentSubscribedTo(record.id),
+      }),
     });
   }
 }
@@ -459,11 +463,7 @@ function buildStoredAgentPayload(
     capabilities: AgentCapabilityFlags;
     availableModes: AgentMode[];
     persistence: AgentPersistenceHandle | null;
-    backgroundWork: AgentSnapshotPayload["backgroundWork"] | undefined;
-    waitingOn: number | undefined;
-    localWaitingOn: number | undefined;
-    waitingPeers: AgentSnapshotPayload["waitingPeers"];
-    subscribedTo: AgentSnapshotPayload["subscribedTo"];
+    readActivity: () => StoredActivity;
   },
 ): AgentSnapshotPayload {
   const createdAt = new Date(record.createdAt);
@@ -491,17 +491,14 @@ function buildStoredAgentPayload(
     createdAt: createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
     lastUserMessageAt: lastUserMessageAt ? lastUserMessageAt.toISOString() : null,
-    status: record.lastStatus,
+    ...projectStoredStatus(record, resolved.readActivity),
     lastSettledTurnId: record.lastSettledTurnId ?? null,
-    ...visibleStoredActivity(record, resolved),
     capabilities: { ...resolved.capabilities },
     currentModeId: record.lastModeId ?? null,
     availableModes: resolved.availableModes,
     ...optionControls,
-    pendingPermissions: [],
     persistence,
     title: record.title ?? null,
-    ...projectStoredAttention(record),
     archivedAt: record.archivedAt ?? null,
     ...visibilityFlags(record),
     labels: normalizeLabels(record.labels),
