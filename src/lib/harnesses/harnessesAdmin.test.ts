@@ -346,7 +346,7 @@ describe("multi-account harnesses", () => {
   it("loads the managed account's timeline command and keeps config fallback on snapshot failure", async () => {
     const providers = {
       "codex-work": { extends: "codex", instanceSettings: { codexHome: { mode: "managed" } } },
-      "codex-extra": { extends: "codex", env: { CODEX_HOME: "/extra" } },
+      "codex-extra": { extends: "codex", env: { CODEX_HOME: "~/extra" } },
     };
     const command = "CODEX_HOME=/managed codex login";
     const snapshot = vi.fn(async () => ({
@@ -371,9 +371,47 @@ describe("multi-account harnesses", () => {
     await expect(
       loadTimelineSignInRequest(client, "codex-extra", "/home/me"),
     ).resolves.toMatchObject({
-      command: "mkdir -p '/extra' && CODEX_HOME='/extra' codex login",
+      command: "mkdir -p '/home/me/extra' && CODEX_HOME='/home/me/extra' codex login",
     });
     await expect(loadTimelineSignInRequest(client, "codex-work", "/home/me")).resolves.toBeNull();
+  });
+
+  it("only uses the default login for an unconfigured base directory", () => {
+    const base = { harnessId: "codex", homeDir: "/home/me", harnessConfigs: {} };
+    expect(resolveHarnessSignInRequest(base)?.command).toBe("codex login");
+    const managed = {
+      ...base,
+      harnessConfigs: { codex: { instanceSettings: { codexHome: { mode: "managed" } } } },
+    };
+    expect(resolveHarnessSignInRequest(managed)).toBeNull();
+    const command = "CODEX_HOME=/managed codex login";
+    expect(
+      resolveHarnessSignInRequest({
+        ...managed,
+        harnesses: [{ provider: "codex", signInCommand: command }],
+      })?.command,
+    ).toBe(command);
+  });
+
+  it("never quotes a literal tilde when the host home is unknown", () => {
+    const input = {
+      harnessId: "claude-work",
+      harnessConfigs: {
+        "claude-work": {
+          extends: "claude",
+          instanceSettings: { configDir: { mode: "custom", path: "~/work" } },
+        },
+      },
+      homeDir: null,
+    };
+    expect(resolveHarnessSignInRequest(input)).toBeNull();
+    const command = "CLAUDE_CONFIG_DIR=/home/me/work claude auth login";
+    expect(
+      resolveHarnessSignInRequest({
+        ...input,
+        harnesses: [{ provider: input.harnessId, signInCommand: command }],
+      })?.command,
+    ).toBe(command);
   });
 
   it.each(["claude", "claude-work"])(

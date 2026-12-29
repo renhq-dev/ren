@@ -388,12 +388,14 @@ export function resolveAccountSignInCommand(
   const command = harnesses
     ?.find((entry) => entry.provider.trim().toLowerCase() === id)
     ?.signInCommand?.trim();
-  if (!command || command === spec.loginCommand) {
-    return configDir ? buildAccountSignInCommand(parentHarnessId, configDir) : null;
+  const isolated = command && command !== spec.loginCommand ? command : undefined;
+  let dir = configDir?.trim();
+  if (!dir) return isolated ?? null;
+  if (dir === "~" || dir.startsWith("~/")) {
+    if (!homeDir) return isolated ?? null;
+    dir = homeDir + dir.slice(1);
   }
-  if (!configDir) return command;
-  const dir = homeDir ? configDir.trim().replace(/^~(?=\/|$)/, () => homeDir) : configDir;
-  return buildAccountSignInCommand(parentHarnessId, dir, command);
+  return buildAccountSignInCommand(parentHarnessId, dir, isolated);
 }
 
 export function canResolveHarnessSignIn(
@@ -446,11 +448,11 @@ export function resolveHarnessSignInRequest(input: {
     id: spec.parentHarnessId,
     parentHarnessId: spec.parentHarnessId,
     label: formatHarnessLabel(spec.parentHarnessId),
-    configDir: parseParentConfigDirs(input.harnessConfigs).get(spec.parentHarnessId) ?? null,
+    ...accountDirectory(asRecord(input.harnessConfigs?.[spec.parentHarnessId]) ?? {}, spec),
   };
   const command =
     resolveAccountSignInCommand(account, input.harnesses, input.homeDir) ??
-    (!alternate && !account.configDir ? spec.loginCommand : null);
+    (!alternate && !account.configDir && !account.managed ? spec.loginCommand : null);
   if (!command) return null;
   return {
     parentHarnessId: account.parentHarnessId,
