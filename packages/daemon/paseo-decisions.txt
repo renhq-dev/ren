@@ -772,3 +772,5 @@ ab5b57b2eb9e8f822b7bf1a2529d57d044b251f8	adapt	fix(plugins): let Collaborators s
 a0bd4ed64118cbd2419a21229595cb3959cd98e5	take	test(cli): [ci-cut 3/14] delete E2E tests that only check help text and flags (#14845)	Check CLI flags in process.
 874206230098991a9a9881b6ed2b0e2df321c6b0	adapt	docs(plugins): [plugin-sdk-parity 1/15] Fix plugin hook and reference docs (#14854)	Correct the server decision hook contract and scope without voice mode.
 5b8ee9ab51419e44fe7cdf179c1ec2bab2695d01	skip	ci(server): [ci-cut 1/14] skip OS-independent integration tests on Windows (#14846)	ren has its own integration suite and no Windows CI workflow or workflow tests.
+aed8dd6ccb7e0cd411a09e63c4433f1197d000c4	adapt	[ci-cut 3b/14] Trim flag-only cases from CLI daemon suites (#14856)	Cover flags on retained commands and leave worktree commands out.
+51e8c22bf26be3284fe4260394586329da7202a2	adapt	[ci-cut 8/14] Cut Git process launches in checkout-git tests (#14861)	Seed repositories directly in the retained read-only checkout suite.
