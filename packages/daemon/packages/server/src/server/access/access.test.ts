@@ -419,7 +419,7 @@ describe("AccessService", () => {
         clientType: "browser",
       },
     });
-    expect(replay).toMatchObject({ kind: "rejected", reason: "invalid_invite" });
+    expect(replay).toMatchObject({ kind: "rejected", reason: "invite_used" });
 
     // Expired invite fails cleanly
     const { token: expToken } = service.createInvitation(ownerCaller, {
@@ -906,7 +906,7 @@ describe("AccessService", () => {
     expect(service.listInvitations(ownerCaller)).toEqual([]);
     expect(await redeem(fromRevoked.token, "guest-a")).toMatchObject({
       kind: "rejected",
-      reason: "invalid_invite",
+      reason: "invite_used",
     });
 
     const downgraded = await admitNewAccount(service, "Downgraded Issuer", [

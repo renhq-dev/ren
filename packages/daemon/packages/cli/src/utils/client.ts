@@ -1,6 +1,6 @@
 import { hostname } from "node:os";
 import { createFileDeviceKeyStore, createHostClient, parseHostTarget } from "@ren/client/node";
-import type { DaemonClient } from "@ren/client/internal/daemon-client";
+import { getDaemonHelloRejection, type DaemonClient } from "@ren/client/internal/daemon-client";
 import type { HelloClientInfo, HelloClientPlatform } from "@ren/protocol/daemon-clients";
 import { CLIENT_CAPS } from "@ren/protocol/client-capabilities";
 import {
@@ -37,8 +37,9 @@ export function buildDaemonConnectionCommandError(options: ConnectOptions & { er
   if (options.target.kind === "endpoint")
     message = message.replaceAll(options.target.host, describeDaemonTarget(options.target));
   let code = "DAEMON_UNREACHABLE";
+  const rejection = getDaemonHelloRejection(error);
   if (typeof error === "object" && error !== null && "code" in error) code = String(error.code);
-  else if (Object.hasOwn(HELLO_REJECTION_CODES, message)) code = HELLO_REJECTION_CODES[message]!;
+  else if (rejection) code = HELLO_REJECTION_CODES[rejection.reason] ?? code;
   return {
     code,
     message: message.startsWith("Cannot connect to daemon at ")
@@ -48,15 +49,17 @@ export function buildDaemonConnectionCommandError(options: ConnectOptions & { er
   };
 }
 
-// The client words each hello rejection; these are the ones a CLI user can act on.
+// The hello rejection reasons a CLI user can act on.
 const HELLO_REJECTION_CODES: Readonly<Record<string, string>> = {
-  "Password required": "AUTH_REQUIRED",
-  "Incorrect password": "AUTH_FAILED",
-  "Authentication required": "PAIRING_REQUIRED",
-  "Device credential rejected": "PAIRING_REQUIRED",
-  "Invalid invite": "INVITE_REJECTED",
-  "Invite expired": "INVITE_REJECTED",
-  "Account revoked": "ACCOUNT_REVOKED",
+  password_required: "AUTH_REQUIRED",
+  incorrect_password: "AUTH_FAILED",
+  auth_required: "PAIRING_REQUIRED",
+  invalid_credential: "PAIRING_REQUIRED",
+  credential_revoked: "PAIRING_REQUIRED",
+  invalid_invite: "INVITE_REJECTED",
+  invite_expired: "INVITE_REJECTED",
+  invite_used: "INVITE_REJECTED",
+  account_revoked: "ACCOUNT_REVOKED",
 };
 
 function describeConnectionRemedy(code: string, target: DaemonTarget, message: string): string {
