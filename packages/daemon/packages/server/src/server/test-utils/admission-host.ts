@@ -65,7 +65,7 @@ export function createCountingPassword(
     password: passwordStore.getPasswordHash(),
     passwordStore,
     getPasswordHash: () => passwordStore.getPasswordHash(),
-    verifyPassword: (candidate) => passwordStore.verify(candidate),
+    verifyPassword: (candidate, verifyOptions) => passwordStore.verify(candidate, verifyOptions),
   };
   return { auth, counted };
 }

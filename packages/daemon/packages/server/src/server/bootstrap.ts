@@ -201,11 +201,12 @@ import { withTimeout } from "../utils/promise-timeout.js";
 import { isHostnameAllowed, type HostnamesConfig } from "./hostnames.js";
 import {
   createRequireBearerMiddleware,
+  passwordSourceKeyForHttpRequest,
   resolveAgentMcpCaller,
   type DaemonAuthConfig,
 } from "./auth.js";
 import { AgentMcpTokenRegistry } from "./agent/mcp-token-registry.js";
-import { DaemonPasswordStore } from "./auth/daemon-password-store.js";
+import { resolveDaemonPasswordStore } from "./auth/daemon-password-store.js";
 import {
   isOwnerSocket,
   isUnixOwnerEndpoint,
@@ -711,13 +712,9 @@ async function assembleRenDaemon({
   });
 
   let ownerListener: OwnerListener | null = null;
-  const passwordStore =
-    config.auth?.passwordStore ??
-    new DaemonPasswordStore({
-      initialHash: config.auth?.password,
-      managedByEnv: config.auth?.managedByEnv === true,
-      persistHash: (hash) => daemonConfigStore.persistAuthPasswordHash(hash),
-    });
+  const passwordStore = resolveDaemonPasswordStore(config.auth, (hash) =>
+    daemonConfigStore.persistAuthPasswordHash(hash),
+  );
   daemonConfigStore.attachPasswordOwner(passwordStore);
   const accessService = new AccessService({
     database,
@@ -729,7 +726,7 @@ async function assembleRenDaemon({
   });
   const daemonAuth: DaemonAuthConfig = {
     getPasswordHash: () => passwordStore.getPasswordHash(),
-    verifyPassword: (token) => passwordStore.verify(token),
+    verifyPassword: (token, options) => passwordStore.verify(token, options),
     managedByEnv: passwordStore.getStatus().managedByEnv,
     passwordStore,
     accessService,
@@ -1618,8 +1615,9 @@ async function assembleRenDaemon({
         queryCallerAgentId: parseQueryCallerAgentId(req.query.callerAgentId),
         resolveAgentToken: (token) => agentMcpTokens.resolve(token),
         localIpc: isOwnerSocket(req.socket),
+        sourceKey: passwordSourceKeyForHttpRequest(req),
         passwordHash: passwordStore.getPasswordHash(),
-        verifyPassword: (token) => passwordStore.verify(token),
+        verifyPassword: (token, options) => passwordStore.verify(token, options),
         accessService,
       });
       if (caller.kind === "unauthorized") {

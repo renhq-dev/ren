@@ -19,7 +19,7 @@ import type {
 import { ProviderOverrideSchema } from "./agent/provider-launch-config.js";
 import { AgentProviderSchema } from "@ren/protocol/provider-manifest";
 import { resolveRenConfig } from "./ren/config.js";
-import { hashDaemonPassword } from "./auth.js";
+import { createEnvironmentPasswordSeed } from "./auth/daemon-password-store.js";
 import { resolveSpeechConfig } from "./speech/speech-config-resolver.js";
 import { readSpeechSettings } from "./speech/speech-settings.js";
 import { mergeHostnames, parseHostnamesEnv, type HostnamesConfig } from "./hostnames.js";
@@ -294,7 +294,8 @@ function resolveAuthConfig(
 ): RenDaemonConfig["auth"] {
   const envPassword = parsePasswordEnv(env.REN_DAEMON_PASSWORD);
   if (envPassword) {
-    return { password: hashDaemonPassword(envPassword), managedByEnv: true };
+    const envSeed = createEnvironmentPasswordSeed(envPassword);
+    return { password: envSeed.hash, managedByEnv: true, envSeed };
   }
   return persisted.daemon?.auth?.password
     ? { password: persisted.daemon.auth.password, managedByEnv: false }
