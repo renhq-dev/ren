@@ -127,6 +127,7 @@
       "jsx:span:jsx-text": 1
     },
     "src/components/settings/AddAccountForm.tsx": {
+      "jsx:input:jsx-attr:placeholder:literal": 1,
       "jsx:input:jsx-attr:placeholder:template": 1
     },
     "src/components/settings/AddHarnessList.tsx": {

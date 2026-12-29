@@ -91,8 +91,8 @@
 }
 
 .accountRemove {
-  min-width: 26px;
-  height: 26px;
+  min-width: 28px;
+  height: 28px;
 }
 
 .accountHeading {
@@ -149,15 +149,28 @@
 
 .advanced {
   display: flex;
+  align-self: flex-start;
   align-items: center;
   gap: var(--gap-inline);
   min-height: 34px;
+  margin-inline-start: calc(-1 * var(--gap-inline));
+  padding-inline: var(--gap-inline);
+  border-radius: var(--radius-xs);
   color: var(--text-secondary);
   text-align: left;
+  transition: color var(--dur-press) var(--ease-out);
 }
 
-.advanced svg {
-  flex-shrink: 0;
+@media (any-hover: hover) {
+  .advanced:hover:not(:disabled, [aria-disabled="true"]) {
+    color: var(--text-primary);
+    transition-duration: 0ms;
+  }
+}
+
+.advanced:active:not(:disabled, [aria-disabled="true"]) {
+  color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
 }
 
 .environment {
@@ -175,6 +188,7 @@
 
 .addVariable {
   align-self: flex-start;
+  margin-inline-start: calc(-1 * var(--button-pad-x, 12px));
 }
 
 @media (max-width: 480px) {

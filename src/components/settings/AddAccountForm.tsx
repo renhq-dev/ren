@@ -1,6 +1,4 @@
 import { createMemo, createSignal, createUniqueId, Index, Show, untrack } from "solid-js";
-import ChevronDown from "lucide-solid/icons/chevron-down";
-import ChevronRight from "lucide-solid/icons/chevron-right";
 import Plus from "lucide-solid/icons/plus";
 import Trash from "lucide-solid/icons/trash";
 import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
@@ -27,6 +25,7 @@ import styles from "./HarnessesSettings.module.css";
 import { Button } from "../ui/Button";
 import { DialogFooter } from "../ui/DialogFooter";
 import { useTrailStep } from "../ui/DialogTrail";
+import { DisclosureChevron } from "../ui/DisclosureChevron";
 import formControls from "../ui/FormControls.module.css";
 import { ErrorBanner } from "../ui/States";
 import { SettingsScroll } from "./SettingsParts";
@@ -292,9 +291,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
             disabled={saving()}
             onClick={() => setExpanded((prev) => !prev)}
           >
-            <Show when={expanded()} fallback={<ChevronRight size={16} aria-hidden="true" />}>
-              <ChevronDown size={16} aria-hidden="true" />
-            </Show>
+            <DisclosureChevron open={expanded()} />
             {t("settings.harnesses.accounts.advanced")}
           </BaseButton>
         </Show>
@@ -309,6 +306,8 @@ export function AddAccountForm(props: AddAccountFormProps) {
                   id={urlId}
                   class={formControls.input}
                   inputmode="url"
+                  placeholder="https://api.example.com/v1"
+                  translate="no"
                   autocomplete="off"
                   autocorrect="off"
                   autocapitalize="off"

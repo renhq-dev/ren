@@ -145,7 +145,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
   const editButton = (id: () => string, label: () => string, disabled?: () => boolean) => (
     <Button
       variant="ghost"
-      size="xs"
+      size="sm"
       icon
       disabled={!props.connected || !props.store.accountsSynced() || disabled?.()}
       aria-label={t("settings.harnesses.accounts.edit", { account: label() })}
@@ -275,7 +275,6 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                 signInAction().again
                   ? ({
                       variant: "ghost",
-                      size: "xs",
                       icon: true,
                       class: undefined,
                       "aria-label": t("settings.harnesses.accounts.signInAgainAria", {
@@ -285,7 +284,6 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                     } as const)
                   : ({
                       variant: "secondary",
-                      size: "sm",
                       icon: false,
                       class: parts.action,
                       "aria-label": undefined,
@@ -407,6 +405,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                     <Show when={command() && signIn()}>
                       <Button
                         {...signInButtonProps()}
+                        size="sm"
                         disabled={!props.connected || removing() || signInAction().disabled}
                         aria-describedby={accountError() ? errorId : undefined}
                         data-account-signin={account().id}
