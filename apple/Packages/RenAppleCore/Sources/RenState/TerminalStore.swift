@@ -13,7 +13,21 @@ public final class TerminalStore {
     public var isExpanded = false
     public private(set) var mode: TerminalMode = .localDemo
     public private(set) var discovered: [TerminalInfo] = []
-    public private(set) var subscription: TerminalSubscription?
+
+    private enum Feed {
+        case inactive
+        case subscribing
+        case attached(TerminalSubscription)
+    }
+
+    private var feed: Feed = .inactive
+    @ObservationIgnored private var buffered: [DaemonEvent] = []
+
+    public var subscription: TerminalSubscription? {
+        if case .attached(let sub) = feed { return sub }
+        return nil
+    }
+
     public private(set) var claimedResizeTerminalId: TerminalId?
     public private(set) var gridCols = 80
     public private(set) var gridRows = 24
@@ -45,14 +59,22 @@ public final class TerminalStore {
     func select(_ target: TerminalMode) {
         generation += 1
         mode = target
-        subscription = nil
+        buffered.removeAll()
+        feed = .inactive
         claimedResizeTerminalId = nil
         bytesReceived = 0
         errorText = nil
         switch target {
         case .localDemo: statusText = ""
-        case .daemon(let info): statusText = info.name
+        case .daemon(let info):
+            feed = .subscribing
+            statusText = info.name
         }
+    }
+
+    func restore() async throws {
+        guard case .inactive = feed, case .daemon = mode else { return }
+        try await switchTo(mode)
     }
 
     public func switchTo(_ target: TerminalMode) async throws {
@@ -60,9 +82,9 @@ public final class TerminalStore {
         let prior = subscription
         select(target)
         let ticket = generation
-        if let prior { try await client.release(prior.subscriptionId) }
-        guard ticket == generation, case .daemon(let info) = target else { return }
         do {
+            if let prior { try await client.release(prior.subscriptionId) }
+            guard ticket == generation, case .daemon(let info) = target else { return }
             let sub = try await client.subscribeTerminal(info.id)
             guard generation == ticket else {
                 try await client.release(sub.subscriptionId)
@@ -71,39 +93,54 @@ public final class TerminalStore {
             attach(sub)
             if !client.readOnly { try await resize(cols: gridCols, rows: gridRows) }
         } catch {
-            if generation == ticket { errorText = String(describing: error) }
+            if generation == ticket {
+                if case .subscribing = feed {
+                    buffered.removeAll()
+                    feed = .inactive
+                }
+                errorText = String(describing: error)
+            }
             throw error
         }
     }
 
     func attach(_ sub: TerminalSubscription) {
-        guard case .daemon(let info) = mode, info.id == sub.terminalId else { return }
-        subscription = sub
-        claimedResizeTerminalId = nil
+        guard case .subscribing = feed, case .daemon(let info) = mode, info.id == sub.terminalId else { return }
+        feed = .attached(sub)
         statusText = info.title ?? info.name
+        let events = buffered
+        buffered.removeAll()
+        for event in events { receive(event) }
     }
 
-    func receive(_ frame: TerminalStreamFrame, from sub: TerminalSubscription) {
-        guard subscription?.subscriptionId == sub.subscriptionId, subscription?.terminalId == sub.terminalId,
-              frame.slot == subscription?.slot else { return }
-        if frame.opcode == .output || frame.opcode == .replayData {
-            bytesReceived += frame.payload.count
+    func receive(_ event: DaemonEvent) {
+        guard case .daemon(let info) = mode else { return }
+        switch event {
+        case .terminal(let sub, let frame) where sub.terminalId == info.id:
+            if case .subscribing = feed {
+                buffered.append(event)
+                return
+            }
+            guard subscription?.subscriptionId == sub.subscriptionId, frame.slot == subscription?.slot else { return }
+            if frame.opcode == .output || frame.opcode == .replayData { bytesReceived += frame.payload.count }
+            statusText = String(describing: frame.opcode)
+            onFrame?(frame)
+        case .terminalExit(let id, let sub, let error) where id == info.id:
+            if case .subscribing = feed {
+                buffered.append(event)
+                return
+            }
+            guard let subscription, sub == nil || sub == subscription.subscriptionId else { return }
+            markDisconnected()
+            errorText = error
+        default: break
         }
-        statusText = String(describing: frame.opcode)
-        onFrame?(frame)
-    }
-
-    func exit(_ id: TerminalId, subscriptionId: SubscriptionId?, error: String?) {
-        guard subscription?.terminalId == id, subscriptionId == nil || subscriptionId == subscription?.subscriptionId else {
-            return
-        }
-        markDisconnected()
-        errorText = error
     }
 
     public func markDisconnected() {
         generation += 1
-        subscription = nil
+        buffered.removeAll()
+        feed = .inactive
         claimedResizeTerminalId = nil
         discovered.removeAll()
         statusText = ""

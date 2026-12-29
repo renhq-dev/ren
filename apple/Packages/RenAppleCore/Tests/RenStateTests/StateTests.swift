@@ -244,6 +244,7 @@ private func stream(_ seq: Int, anchor: Int = 1, type: String = "assistant_messa
     #expect(terminal.setGrid(cols: 91, rows: 32) == nil)
     let next: TerminalSubscription = try decode(#"{"terminalId":"t","slot":1,"subscriptionId":"second"}"#)
     app.connection.transition(to: .connected(try decode(#"{"serverId":"primary"}"#), epoch: 2))
+    terminal.select(.daemon(info))
     terminal.attach(next)
     app.receive(.terminal(sub, .init(opcode: .output, slot: 1, payload: Data([1]))))
     app.receive(.terminalExit(info.id, sub.subscriptionId, error: "late"))
@@ -276,4 +277,32 @@ private func stream(_ seq: Int, anchor: Int = 1, type: String = "assistant_messa
     }
     #expect(group.isExpanded && group.entries.first?.item.text == "done")
     #expect(first.text == "first second" && last.text == "third")
+}
+
+@MainActor
+@Test func replayAndExitBeforeAttach() throws {
+    let app = try fixture()
+    let terminal = app.terminal
+    let info: TerminalInfo = try decode(#"{"id":"t","name":"shell"}"#)
+    let old: TerminalSubscription = try decode(#"{"terminalId":"t","slot":1,"subscriptionId":"old"}"#)
+    let sub: TerminalSubscription = try decode(#"{"terminalId":"t","slot":1,"subscriptionId":"new"}"#)
+    var output: [TerminalStreamOpcode] = []
+    terminal.onFrame = { output.append($0.opcode) }
+    terminal.select(.daemon(info))
+    app.receive(.terminal(old, .init(opcode: .output, slot: 1, payload: Data([1]))))
+    app.receive(.terminalExit(info.id, old.subscriptionId, error: "stale"))
+    for opcode in [TerminalStreamOpcode.replayBegin, .replayData, .replayEnd] {
+        app.receive(.terminal(sub, .init(opcode: opcode, slot: 1, payload: Data([2, 3]))))
+    }
+    app.receive(.terminalExit(info.id, sub.subscriptionId, error: "exit"))
+    #expect(output.isEmpty)
+    terminal.attach(sub)
+    #expect(output == [.replayBegin, .replayData, .replayEnd])
+    #expect(terminal.bytesReceived == 2)
+    #expect(terminal.subscription == nil && terminal.errorText == "exit")
+    terminal.select(.daemon(info))
+    app.receive(.terminal(sub, .init(opcode: .output, slot: 1, payload: Data([4]))))
+    terminal.markDisconnected()
+    terminal.attach(sub)
+    #expect(terminal.subscription == nil && terminal.bytesReceived == 0)
 }

@@ -58,13 +58,21 @@ func stateSandbox() async throws {
             try await client.sendTerminalInput(terminal.id, data: "echo output\r")
             try await waitFor { app.terminal.bytesReceived > 0 }
             #expect(replay.contains(.replayBegin) && replay.contains(.replayEnd))
+            let original = try #require(app.terminal.subscription)
+            try await app.sidebar.archive(agent.id)
+            try await client.deleteAgent(agent.id)
+            await app.connection.handleSystemWake()
+            try await waitFor {
+                app.connection.epoch == 2 && app.stage.selected == nil &&
+                app.terminal.claimedResizeTerminalId == terminal.id
+            }
+            let restored = try #require(app.terminal.subscription)
+            #expect(restored.subscriptionId != original.subscriptionId)
             try await app.terminal.switchTo(.localDemo)
             try await client.killTerminal(terminal.id)
+        } else {
+            try await app.sidebar.archive(agent.id)
         }
-        try await app.sidebar.archive(agent.id)
-        try await app.select(nil)
-        await app.connection.handleSystemWake()
-        try await waitFor { app.connection.epoch == 2 && app.sidebar.settings != nil }
     } catch {
         await app.connection.disconnect()
         throw error

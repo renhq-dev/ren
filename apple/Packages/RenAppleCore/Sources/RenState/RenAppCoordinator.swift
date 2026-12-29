@@ -67,8 +67,15 @@ public final class RenAppCoordinator {
                 workspaces = try await client.fetchWorkspaces(cursor: cursor)
                 try Task.checkCancellation()
             }
-            if let id = stage.selected, subscription == nil, !stage.isSwitching { try await select(id) }
-            if case .daemon = terminal.mode { try await terminal.switchTo(terminal.mode) }
+            if let id = stage.selected, subscription == nil, !stage.isSwitching {
+                try await select(sidebar.agents[id] == nil ? nil : id)
+            }
+        } catch {
+            if !Task.isCancelled { stage.notify(String(describing: error)) }
+        }
+        guard !Task.isCancelled else { return }
+        do {
+            try await terminal.restore()
         } catch {
             if !Task.isCancelled { stage.notify(String(describing: error)) }
         }
@@ -99,8 +106,7 @@ public final class RenAppCoordinator {
         case .replacement(let id, let epoch):
             timeline.replace(id, epoch: epoch)
             recover(id)
-        case .terminal(let sub, let frame): terminal.receive(frame, from: sub)
-        case .terminalExit(let id, let sub, let error): terminal.exit(id, subscriptionId: sub, error: error)
+        case .terminal, .terminalExit: terminal.receive(event)
         case .pluginClosed(_, let error):
             if let error { stage.notify(error) }
         case .malformed(let type): stage.notify(type)
