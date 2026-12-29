@@ -44,6 +44,8 @@ import {
   type SteerResult,
   type AgentSlashCommand,
   type AgentStreamEvent,
+  type HistoryReply,
+  type TurnTerminalEvent,
   type AgentTimelineItem,
   type ToolCallTimelineItem,
   type AgentUsage,
@@ -88,6 +90,7 @@ import {
   normalizeCollabAgentChildStatus,
   splitCodexMcpToolResultImages,
 } from "./codex/tool-call-mapper.js";
+import { normalizeCodexThreadItemType } from "./codex/thread-item-type.js";
 import { mapCodexSleepItem } from "./codex/sleep-item.js";
 import { normalizeCodexFilePath } from "./codex/tool-call-detail-parser.js";
 import {
@@ -611,6 +614,7 @@ interface PersistedTimelineEntry {
   item: AgentTimelineItem;
   timestamp?: string;
   providerTurnId?: string;
+  historyOutcome?: TurnTerminalEvent | "non_final" | "unsuccessful";
 }
 
 interface CodexThreadHistory {
@@ -1656,40 +1660,6 @@ function extractPatchLikeText(value: unknown): string | undefined {
   return undefined;
 }
 
-function normalizeCodexThreadItemType(rawType: string | undefined): string | undefined {
-  if (!rawType) {
-    return rawType;
-  }
-  switch (rawType) {
-    case "UserMessage":
-      return "userMessage";
-    case "AgentMessage":
-      return "agentMessage";
-    case "Reasoning":
-      return "reasoning";
-    case "Plan":
-      return "plan";
-    case "CommandExecution":
-      return "commandExecution";
-    case "FileChange":
-      return "fileChange";
-    case "McpToolCall":
-      return "mcpToolCall";
-    case "WebSearch":
-      return "webSearch";
-    case "CollabAgentToolCall":
-      return "collabAgentToolCall";
-    case "SubAgentActivity":
-      return "subAgentActivity";
-    case "ImageView":
-      return "imageView";
-    case "ImageGeneration":
-      return "imageGeneration";
-    default:
-      return rawType;
-  }
-}
-
 function normalizeCodexCommandValue(value: unknown): string | string[] | null {
   if (typeof value === "string") {
     const trimmed = value.trim();
@@ -2116,9 +2086,7 @@ function readCodexSubAgentActivity(item: unknown): CodexSubAgentActivity | null 
   if (!record) {
     return null;
   }
-  const normalizedType = normalizeCodexThreadItemType(
-    typeof record.type === "string" ? record.type : undefined,
-  );
+  const normalizedType = normalizeCodexThreadItemType(record.type);
   if (
     normalizedType !== "subAgentActivity" ||
     typeof record.agentThreadId !== "string" ||
@@ -2180,8 +2148,7 @@ function readCodexCollabAgentControl(item: unknown): CodexCollabAgentControl | n
   const record = toObjectRecord(item);
   if (
     !record ||
-    normalizeCodexThreadItemType(typeof record.type === "string" ? record.type : undefined) !==
-      "collabAgentToolCall" ||
+    normalizeCodexThreadItemType(record.type) !== "collabAgentToolCall" ||
     record.tool === "spawnAgent"
   ) {
     return null;
@@ -2294,9 +2261,7 @@ function readCodexSpawnedSubAgentThreadIds(item: unknown): string[] {
     return activity.kind === "started" ? [activity.agentThreadId] : [];
   }
   const record = toObjectRecord(item);
-  const normalizedType = normalizeCodexThreadItemType(
-    typeof record?.type === "string" ? record.type : undefined,
-  );
+  const normalizedType = normalizeCodexThreadItemType(record?.type);
   if (
     normalizedType !== "collabAgentToolCall" ||
     record?.tool !== "spawnAgent" ||
@@ -2399,9 +2364,7 @@ export async function threadItemToTimeline(
   if (!itemRecord) return null;
   const includeUserMessage = options?.includeUserMessage ?? true;
   const cwd = options?.cwd ?? null;
-  const normalizedType = normalizeCodexThreadItemType(
-    typeof itemRecord.type === "string" ? itemRecord.type : undefined,
-  );
+  const normalizedType = normalizeCodexThreadItemType(itemRecord.type);
   const normalizedItem: Record<string, unknown> =
     normalizedType && normalizedType !== itemRecord.type
       ? { ...itemRecord, type: normalizedType }
@@ -2441,9 +2404,7 @@ async function mcpToolResultImagesToTimeline(item: unknown): Promise<AgentTimeli
   if (!itemRecord) {
     return [];
   }
-  const normalizedType = normalizeCodexThreadItemType(
-    typeof itemRecord.type === "string" ? itemRecord.type : undefined,
-  );
+  const normalizedType = normalizeCodexThreadItemType(itemRecord.type);
   if (normalizedType !== "mcpToolCall") {
     return [];
   }
@@ -2512,6 +2473,7 @@ async function loadCodexThreadHistoryTimeline(params: {
   threadId: string;
   cwd: string | null;
   readLatestTurn?: boolean;
+  verifyReply?: boolean;
 }): Promise<CodexThreadHistoryProjection> {
   const timeline: PersistedTimelineEntry[] = [];
   const subAgentsByThreadId = new Map<string, HistoricalCodexSubAgent>();
@@ -2521,6 +2483,7 @@ async function loadCodexThreadHistoryTimeline(params: {
   try {
     const history = await readCodexThreadHistory(params.client, params.threadId, {
       readLatestTurn: params.readLatestTurn,
+      verifyReply: params.verifyReply,
     });
     status = history.status;
     model = history.model;
@@ -2556,6 +2519,116 @@ async function loadCodexThreadHistoryTimeline(params: {
   return { timeline, subAgentRoutes, status, model, reasoningEffort };
 }
 
+function replyTurnId(
+  row: CodexHistoryRow,
+  timelineItem: AgentTimelineItem,
+  previous: PersistedTimelineEntry | undefined,
+): string | undefined {
+  const item = toObjectRecord(row.item);
+  if (
+    item &&
+    normalizeCodexThreadItemType(item.type) === "agentMessage" &&
+    (item.phase == null || item.phase === "final_answer") &&
+    timelineItem.type === "assistant_message" &&
+    previous?.item.type === "user_message" &&
+    row.turnId?.trim() &&
+    previous.providerTurnId === row.turnId
+  ) {
+    return row.turnId;
+  }
+  return undefined;
+}
+
+// Replay outcomes are consumed by streamHistory only, never sent to live subscribers.
+function historyOutcome(
+  turnId: string,
+  status?: CodexHistoryStatus | null,
+): TurnTerminalEvent | undefined {
+  const fields = { provider: CODEX_PROVIDER, turnId };
+  if (status === "completed") return { ...fields, type: "turn_completed" };
+  if (status === "failed") return { ...fields, type: "turn_failed", error: "Codex turn failed" };
+  if (status === "canceled")
+    return { ...fields, type: "turn_canceled", reason: "Codex turn interrupted" };
+  return undefined;
+}
+
+function historyReply(entry: PersistedTimelineEntry): HistoryReply | undefined {
+  const { item, historyOutcome: outcome } = entry;
+  if (!outcome || item.type !== "assistant_message" || !item.messageId) return undefined;
+  if (typeof outcome === "string") return { messageId: item.messageId, status: outcome };
+  return {
+    messageId: item.messageId,
+    status: outcome.type === "turn_completed" ? "completed" : "unsuccessful",
+  };
+}
+
+function createReplyVerifier(timeline: PersistedTimelineEntry[]) {
+  let previous: { index: number; row: number; id: string } | undefined;
+  return (row: CodexHistoryRow, item: AgentTimelineItem, rowIndex: number) => {
+    // A prompt alone may be all that survives an interrupted next turn.
+    // Never move past the previous answer until both outcomes are known.
+    if (
+      item.type === "user_message" &&
+      row.verifyLatestTurn &&
+      row.turnId &&
+      previous &&
+      previous.index === timeline.length - 1 &&
+      previous.row === rowIndex - 1 &&
+      previous.id !== row.turnId
+    ) {
+      const prior = previous;
+      return row.verifyLatestTurn(prior.id).then((verified) => {
+        if (verified?.latest && verified.latest !== "running" && verified.previous) {
+          timeline[prior.index].historyOutcome = historyOutcome(prior.id, verified.previous);
+        }
+        return undefined;
+      });
+    }
+    const id = replyTurnId(row, item, timeline.at(-1));
+    if (!id) {
+      const raw = toObjectRecord(row.item);
+      if (item.type === "assistant_message" && raw?.phase === "commentary") {
+        if (row.verifyLatestTurn) {
+          return row
+            .verifyLatestTurn()
+            .then((verified) =>
+              verified?.latest && verified.latest !== "running"
+                ? { historyOutcome: "non_final" as const }
+                : undefined,
+            );
+        }
+        return { historyOutcome: "non_final" as const };
+      }
+      return undefined;
+    }
+    if (!row.verifyLatestTurn) {
+      // Only the status probe can certify this candidate, regardless of item timestamps.
+      previous = { index: timeline.length, row: rowIndex, id };
+      return undefined;
+    }
+
+    // Verify the two adjacent answers together, even across an item page boundary.
+    const prior =
+      previous &&
+      previous.index === timeline.length - 2 &&
+      previous.row === rowIndex - 2 &&
+      previous.id !== id
+        ? previous
+        : undefined;
+    return row.verifyLatestTurn(prior?.id).then((verified) => {
+      if (prior && verified?.latest === "completed" && verified.previous)
+        timeline[prior.index].historyOutcome = historyOutcome(prior.id, verified.previous);
+      // Standalone failures carry evidence without adding new replay terminal events.
+      if (!prior && (verified?.latest === "failed" || verified?.latest === "canceled")) {
+        return { historyOutcome: "unsuccessful" as const };
+      }
+      return {
+        historyOutcome: historyOutcome(id, verified?.latest),
+      };
+    });
+  };
+}
+
 async function projectCodexThreadHistory(
   params: { rows: Iterable<CodexHistoryRow> | AsyncIterable<CodexHistoryRow>; cwd: string | null },
   projection: {
@@ -2564,7 +2637,10 @@ async function projectCodexThreadHistory(
   },
 ): Promise<void> {
   const { timeline, subAgentsByThreadId } = projection;
+  const verifyReply = createReplyVerifier(timeline);
+  let rowIndex = 0;
   for await (const row of params.rows) {
+    rowIndex++;
     const { item } = row;
     if (updateHistoricalCollabAgentCalls(timeline, subAgentsByThreadId, item)) {
       continue;
@@ -2599,6 +2675,10 @@ async function projectCodexThreadHistory(
         historicalSubAgentActivity && timelineItem.type === "tool_call"
           ? settleHistoricalSubAgentActivity(timelineItem, historicalSubAgentActivity.kind)
           : timelineItem;
+      const verification =
+        timelineItem.type === "assistant_message" || timelineItem.type === "user_message"
+          ? verifyReply(row, timelineItem, rowIndex)
+          : undefined;
       timeline.push({
         // Cap each item as it is projected so a large history is never held uncapped.
         item: limitAgentTimelineItemContent(settledTimelineItem),
@@ -2606,6 +2686,7 @@ async function projectCodexThreadHistory(
         ...(timelineItem.type === "user_message" && row.turnId !== undefined
           ? { providerTurnId: row.turnId }
           : {}),
+        ...(verification && (await verification)),
       });
       const modelInfo = readCodexItemSubagentModelInfo(item);
       for (const childThreadId of readCodexSpawnedSubAgentThreadIds(item)) {
@@ -4776,7 +4857,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       signal: this.startupAbort.signal,
     });
     try {
-      return await this.readThreadHistory(client);
+      return await this.readThreadHistory(client, true);
     } finally {
       await client.dispose();
     }
@@ -4786,6 +4867,7 @@ export class CodexAppServerAgentSession implements AgentSession {
   // sub-agent routes. The caller owns the returned history; nothing retains it.
   private async readThreadHistory(
     client: CodexAppServerClientLike | null,
+    verifyReply = false,
   ): Promise<CodexThreadHistory> {
     const threadId = this.savedCurrentThreadId();
     if (!client || !threadId) {
@@ -4795,6 +4877,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       client,
       threadId,
       cwd: this.config.cwd ?? null,
+      verifyReply,
     });
     this.subAgentCallsByCallId.clear();
     this.subAgentCallIdByChildThreadId.clear();
@@ -5586,18 +5669,21 @@ export class CodexAppServerAgentSession implements AgentSession {
   }
 
   async *streamHistory(): AsyncGenerator<AgentStreamEvent> {
-    const history = this.stagedHistory ?? (await this.readThreadHistory(this.client));
+    const history = this.stagedHistory ?? (await this.readThreadHistory(this.client, true));
     this.stagedHistory = null;
     for (const event of history.providerSubagentEvents) {
       yield event;
     }
     for (const entry of history.timeline) {
+      const reply = historyReply(entry);
       yield {
         type: "timeline",
         provider: CODEX_PROVIDER,
         item: entry.item,
         timestamp: entry.timestamp,
+        ...(reply ? { historyReply: reply } : {}),
       };
+      if (typeof entry.historyOutcome === "object") yield entry.historyOutcome;
     }
   }
 
@@ -6381,9 +6467,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       parsed.threadId !== this.currentThreadId ||
       typeof processId !== "string" ||
       !processId ||
-      normalizeCodexThreadItemType(
-        typeof parsed.item.type === "string" ? parsed.item.type : undefined,
-      ) !== "commandExecution"
+      normalizeCodexThreadItemType(parsed.item.type) !== "commandExecution"
     ) {
       return;
     }
@@ -8127,17 +8211,11 @@ export class CodexAppServerAgentSession implements AgentSession {
   }
 
   private isContextCompactionItem(item: { type?: string; [key: string]: unknown }): boolean {
-    return (
-      normalizeCodexThreadItemType(typeof item.type === "string" ? item.type : undefined) ===
-      CODEX_CONTEXT_COMPACTION_TYPE
-    );
+    return normalizeCodexThreadItemType(item.type) === CODEX_CONTEXT_COMPACTION_TYPE;
   }
 
   private isUserMessageItem(item: { type?: string; [key: string]: unknown }): boolean {
-    return (
-      normalizeCodexThreadItemType(typeof item.type === "string" ? item.type : undefined) ===
-      "userMessage"
-    );
+    return normalizeCodexThreadItemType(item.type) === "userMessage";
   }
 
   private handleThreadRolledBackNotification(
@@ -8401,9 +8479,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       await this.replayPendingSubAgentNotifications(registeredChildThreadIds);
       return;
     }
-    const normalizedItemType = normalizeCodexThreadItemType(
-      typeof parsed.item.type === "string" ? parsed.item.type : undefined,
-    );
+    const normalizedItemType = normalizeCodexThreadItemType(parsed.item.type);
     const itemId = parsed.item.id;
     if (this.shouldSkipCompletedThreadItem(timelineItem, normalizedItemType, itemId)) {
       await this.replayPendingSubAgentNotifications(registeredChildThreadIds);
@@ -8580,9 +8656,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       await this.replayPendingSubAgentNotifications(registeredChildThreadIds);
       return;
     }
-    const normalizedItemType = normalizeCodexThreadItemType(
-      typeof parsed.item.type === "string" ? parsed.item.type : undefined,
-    );
+    const normalizedItemType = normalizeCodexThreadItemType(parsed.item.type);
     const itemId = parsed.item.id;
     if (normalizedItemType === "commandExecution") {
       this.rememberTerminalProcessForItem(parsed.item);
