@@ -54,6 +54,7 @@ import type {
   AcpVendorUpdate,
   RunAcpProviderOptions,
 } from "../acp.js";
+import { nextSteer, type AcceptedPrompt } from "../ren/steering.js";
 import { AcpFormElicitation } from "./elicitation.js";
 import { ObserverSessionTree } from "./observer-session-tree.js";
 import { standardToolCallDetail } from "./tool-call-detail.js";
@@ -625,14 +626,13 @@ interface ActivePrompt {
   settled: Promise<void>;
   cancelling: boolean;
   retired: boolean;
-  clientMessageId: string;
   wirePromptsInFlight: number;
   unansweredPrompts: number;
   wireUnansweredPrompts: number;
   steerSequence: number;
   compactSteer?: string;
   latestSteerReply: { sequence: number; outcome: DeferredTurnOutcome | null } | null;
-  waitingSteers: Array<{ prompt: ContentBlock[]; clientMessageId: string }>;
+  waitingSteers: AcceptedPrompt[];
   onDrained?: () => void;
   lastPromptResponseWireSeq: number | null;
   postResponseMessageSeq: number | null;
@@ -1202,7 +1202,6 @@ class AcpRuntime {
       settled: Promise.resolve(),
       cancelling: false,
       retired: false,
-      clientMessageId: input.prompt.clientMessageId,
       wirePromptsInFlight: 0,
       unansweredPrompts: 0,
       wireUnansweredPrompts: 0,
@@ -2812,8 +2811,12 @@ class AcpRuntime {
     this.emitTurnEnd(turnId, state, error);
   }
 
-  private acceptPrompt(input: ProviderPrompt, turnId: string): ContentBlock[] {
+  private acceptPrompt(input: ProviderPrompt, turnId: string): AcceptedPrompt {
     const prompt = toAcpPrompt(input);
+    const text = prompt
+      .filter((part) => part.type === "text")
+      .map((part) => part.text)
+      .join("\n");
     const { clientMessageId } = input;
     this.replayWindow = null;
     this.fallbackChunkIds.clear();
@@ -2823,10 +2826,7 @@ class AcpRuntime {
       item: {
         type: "user_message",
         id: clientMessageId,
-        text: prompt
-          .filter((part) => part.type === "text")
-          .map((part) => part.text)
-          .join("\n"),
+        text,
         clientMessageId,
       },
     });
@@ -2836,7 +2836,7 @@ class AcpRuntime {
       clientMessageId,
       result: { type: input.delivery === "steer" ? "steer" : "turn", turnId },
     });
-    return prompt;
+    return { prompt, text, clientMessageId };
   }
 
   private get steerPendingPrompt(): boolean {
@@ -2868,7 +2868,7 @@ class AcpRuntime {
     }
     if (input.clearPendingPermissions) this.finishTurnPermissions(active.turnId);
     const prompt = this.acceptPrompt(input, active.turnId);
-    active.waitingSteers.push({ prompt, clientMessageId: input.clientMessageId });
+    active.waitingSteers.push(prompt);
     this.dispatchSteers(active);
   }
 
@@ -2886,29 +2886,22 @@ class AcpRuntime {
     // agy hands off by answering the older request. Sending several new prompts
     // together can reorder them in its history, even though the SDK writes in order.
     const limit = this.steerPendingPrompt ? 2 : 1;
-    while (!active.compactSteer && active.wirePromptsInFlight < limit) {
-      const next = active.waitingSteers.shift();
+    while (active.wirePromptsInFlight < limit) {
+      const next = nextSteer(active, this.options.options.acpOptions?.deferTurnOnRunningTools?.isCompaction);
       if (!next) return;
-      void this.sendPrompt(active, next.prompt, next.clientMessageId);
+      void this.sendPrompt(active, next, next.clientMessageId);
     }
   }
 
   private async sendPrompt(
     active: ActivePrompt,
-    prompt: ContentBlock[],
+    { prompt, text, clientMessageId }: AcceptedPrompt,
     steerId?: string,
   ): Promise<void> {
     const sequence = steerId === undefined ? 0 : ++active.steerSequence;
     active.wirePromptsInFlight += 1;
-    const text = prompt
-      .filter((part) => part.type === "text")
-      .map((part) => part.text)
-      .join("\n");
     this.observerCompletedCompactionsInTurn = 0;
     if (steerId !== undefined && this.observers.length > 0) {
-      if (this.options.options.acpOptions?.deferTurnOnRunningTools?.isCompaction?.(text)) {
-        active.compactSteer = steerId;
-      }
       this.scheduleDeferredSettle();
       await this.flushObserversBeforeTimelineOutput();
       if (active.retired || active.cancelling || this.closing || this.processFailed || active.outcome) {
@@ -2921,7 +2914,7 @@ class AcpRuntime {
       this.runObserverSync("onPromptStart", () =>
         observer.onPromptStart?.({
           turnId: active.turnId,
-          clientMessageId: steerId ?? active.clientMessageId,
+          clientMessageId,
           delivery: steerId === undefined ? "auto" : "steer",
           text,
         }),
@@ -2962,8 +2955,8 @@ class AcpRuntime {
         await this.runObserverAsync("onSteerEnd", [...this.observers], (observer) =>
           observer.onSteerEnd?.({ turnId: active.turnId, clientMessageId: steerId, state: steerState }),
         );
-        if (active.compactSteer === steerId) active.compactSteer = undefined;
       }
+      if (active.compactSteer === steerId) active.compactSteer = undefined;
       this.releasePrompt(active);
     }
   }
@@ -3025,7 +3018,7 @@ class AcpRuntime {
     active.postResponseMessageSeq = active.lastPromptResponseWireSeq;
   }
 
-  private async runTurn(active: ActivePrompt, prompt: ContentBlock[]): Promise<void> {
+  private async runTurn(active: ActivePrompt, prompt: AcceptedPrompt): Promise<void> {
     await new Promise<void>((resolve) => {
       active.onDrained = resolve;
       void this.sendPrompt(active, prompt);
