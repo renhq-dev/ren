@@ -162,7 +162,7 @@ test("a built-in without a server entry fails the build as it fails to start", a
   const plugin = await prebuiltFixture();
   await rm(path.join(plugin.directory, "index.server.ts"));
   const { runtime } = countingRuntime(plugin);
-  const needsServerEntry = /Built-in plugin prebuilt needs a server entry/;
+  const needsServerEntry = /Plugin entry point is missing/;
 
   await expect(prebuildBuiltinPlugin(plugin, "0.9.2")).rejects.toThrow(needsServerEntry);
   await expect(runtime.startBuiltinPlugin(plugin)).rejects.toThrow(needsServerEntry);

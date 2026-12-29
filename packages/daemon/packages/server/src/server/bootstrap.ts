@@ -118,6 +118,8 @@ import {
   type AgentTimeline,
 } from "./agent/timeline/index.js";
 import { openDaemonDatabase, type DaemonDatabase } from "./database/index.js";
+import { creationStoreSchema } from "./creation/index.js";
+import { messageReceiptsSchema } from "./message-receipts/index.js";
 import { AgentStorage } from "./agent/agent-storage.js";
 import { AccessService, accessSchema } from "./access/index.js";
 import { pruneExpiredHandoffBundles } from "./ren/context-handoff/index.js";
@@ -476,6 +478,8 @@ export async function createRenDaemon(
         agentSubscriptionsSchema,
         accessSchema,
         workspaceRegistrySchema,
+        creationStoreSchema,
+        messageReceiptsSchema,
       ],
       logger: rootLogger.child({ module: "database" }),
     });
@@ -1804,6 +1808,7 @@ async function assembleRenDaemon({
                 projectConfigStore,
                 mainCheckoutAutoUpdate,
                 sidebar: renFeatures?.sidebar,
+                database,
               },
               workspaceAutoName,
               workspaceRuntimeStore,
@@ -1841,6 +1846,7 @@ async function assembleRenDaemon({
               agentMessageQueueStore,
               workspaceArchiveFactory,
             );
+            await wsServer.initializeReceiptStores();
             pluginRuntime.bindRenSessionHost(wsServer);
             await pluginRuntime.start();
             // Scheduled runs open agents, so dispatch waits until plugins have started.
@@ -1896,6 +1902,7 @@ async function assembleRenDaemon({
         await new Promise<void>((resolve) => httpServer.close(() => resolve()));
       }
       await wsServer?.agentMessages.close().catch(() => undefined);
+      wsServer?.closeReceiptStores();
       try {
         await timeline.close();
         database.close();
@@ -2008,6 +2015,7 @@ async function assembleRenDaemon({
     } finally {
       await ownerListener?.close().catch(() => undefined);
       ownerListener = null;
+      wsServer?.closeReceiptStores();
       // A failed shutdown step must not leave ren.db open or leak the launcher lease.
       try {
         await timeline.close();

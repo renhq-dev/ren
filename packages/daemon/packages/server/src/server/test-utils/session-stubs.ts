@@ -4,11 +4,11 @@ import {
 } from "../agent/agent-messages/index.js";
 import pino from "pino";
 import { randomUUID } from "node:crypto";
-import { afterEach, vi } from "vitest";
-import { rm } from "node:fs/promises";
+import { vi } from "vitest";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CreationService } from "../creation/index.js";
+import { closeAfterTest, openTestReceiptDatabase } from "./receipt-stores.js";
 import { ProjectConfigStore } from "../../utils/ren-config-file.js";
 
 import {
@@ -347,24 +347,25 @@ export function createProviderSnapshot(
   };
 }
 
-const creationDirectories: string[] = [];
-afterEach(async () => {
-  await Promise.all(
-    creationDirectories
-      .splice(0)
-      .map((directory) => rm(directory, { recursive: true, force: true })),
-  );
-});
-
 export function createTestProjectConfigResources(): {
   projectConfigStore: ProjectConfigStore;
 } {
   return { projectConfigStore: new ProjectConfigStore() };
 }
 export function createTestCreationService(): SessionOptions["creationService"] {
-  const directory = join(tmpdir(), `session-creation-${randomUUID()}`);
-  creationDirectories.push(directory);
-  return new CreationService(directory, pino({ level: "silent" }));
+  return closeAfterTest(
+    new CreationService({
+      database: openTestReceiptDatabase(),
+      // Never created: a fresh home has no JSON receipts to import.
+      legacyDirectory: join(tmpdir(), `session-creation-${randomUUID()}`),
+      logger: pino({ level: "silent" }),
+    }),
+  );
+}
+
+/** The host resources `VoiceAssistantWebSocketServer` takes in its config. */
+export function createTestServerResources() {
+  return { ...createTestProjectConfigResources(), database: openTestReceiptDatabase() };
 }
 
 /** Session fixtures without agent-originated sends still own the delivery lifetime. */

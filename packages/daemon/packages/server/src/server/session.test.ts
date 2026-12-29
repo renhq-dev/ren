@@ -38,7 +38,7 @@ import {
   createAgentMessageDelivery,
   createMemoryAgentMessageQueueStore,
 } from "./agent/agent-messages/index.js";
-import { MessageReceipts } from "./message-receipts/index.js";
+import { createTestMessageReceipts } from "./test-utils/receipt-stores.js";
 import {
   terminalCleanupRecordPath,
   terminalWorkerDirectory,
@@ -4811,7 +4811,7 @@ describe("non-agent activeTurnBehavior queue in Session", () => {
     const session = createSessionForTest({
       messages,
       agentMessages,
-      messageReceipts: new MessageReceipts(receiptDir),
+      messageReceipts: createTestMessageReceipts(receiptDir),
       renHome: receiptDir,
       agentManager: {
         waitForAgentClose: async () => undefined,
@@ -4925,7 +4925,7 @@ describe("agent.queue RPCs and live updates in Session", () => {
     const session = createSessionForTest({
       messages,
       agentMessages,
-      messageReceipts: new MessageReceipts(receiptDir),
+      messageReceipts: createTestMessageReceipts(receiptDir),
       renHome: receiptDir,
       agentManager: {
         getAgent: (id: string) => {
@@ -5085,7 +5085,7 @@ describe("agent.queue RPCs and live updates in Session", () => {
     const session = createSessionForTest({
       messages,
       agentMessages,
-      messageReceipts: new MessageReceipts(receiptDir),
+      messageReceipts: createTestMessageReceipts(receiptDir),
       renHome: receiptDir,
       agentManager: {
         waitForAgentClose: async () => undefined,
@@ -5211,7 +5211,7 @@ describe("agent.queue RPCs and live updates in Session", () => {
     const session = createSessionForTest({
       messages,
       agentMessages,
-      messageReceipts: new MessageReceipts(receiptDir),
+      messageReceipts: createTestMessageReceipts(receiptDir),
       renHome: receiptDir,
       agentManager: {
         getAgent: (id: string) =>
@@ -5673,11 +5673,11 @@ describe("session agent_update and agent_stream ordering", () => {
       recipientId: string;
       id: string;
       fingerprint?: string;
-      messageReceipts: MessageReceipts;
+      messageReceipts: SessionOptions["messageReceipts"];
     }) => Promise<void>;
   }) {
     const receiptDir = mkdtempSync(join(tmpdir(), options.prefix));
-    const messageReceipts = new MessageReceipts(receiptDir);
+    const messageReceipts = createTestMessageReceipts(receiptDir);
     const records = new Map<string, StoredAgentRecord>([
       [
         "agent-1",
@@ -5887,7 +5887,7 @@ describe("session agent_update and agent_stream ordering", () => {
       agentMessages.onEnqueued(({ source }) => sources.push(source));
       const session = createSessionForTest({
         agentMessages,
-        messageReceipts: new MessageReceipts(receiptDir),
+        messageReceipts: createTestMessageReceipts(receiptDir),
         renHome: receiptDir,
         agentManager: {
           getAgent: (id: string) =>

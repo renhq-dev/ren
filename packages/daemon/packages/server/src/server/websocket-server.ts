@@ -58,6 +58,8 @@ import type {
 } from "@ren/plugin/server";
 import type { ProjectConfigStore } from "../utils/ren-config-file.js";
 import { CreationService } from "./creation/index.js";
+import type { DaemonDatabase } from "./database/index.js";
+import { messageReceiptDirectory } from "./ren/message-receipt-directory.js";
 import { MessageReceipts } from "./message-receipts/index.js";
 import { WebSocket, WebSocketServer } from "ws";
 import type { IncomingMessage, Server as HTTPServer } from "http";
@@ -292,6 +294,8 @@ interface WebSocketServerConfig {
   suspendGapDetector?: SuspendGapDetector;
   projectConfigStore: ProjectConfigStore;
   mainCheckoutAutoUpdate?: SessionOptions["mainCheckoutAutoUpdate"];
+  /** Holds the creation and message receipts. Close it only after `closeReceiptStores`. */
+  database: DaemonDatabase;
 }
 
 interface InflightRequestTracker {
@@ -1035,12 +1039,17 @@ export class VoiceAssistantWebSocketServer {
       onError: (err, { agentId }) =>
         this.logger.error({ err, agentId }, "Failed to emit agent queue update"),
     });
-    this.messageReceipts = new MessageReceipts(join(renHome, "agent-requests"));
-    this.creationService = new CreationService(
-      join(renHome, "creations"),
-      this.logger.child({ module: "creation" }),
-      (snapshot) => this.validateCompletedCreation(snapshot),
-    );
+    this.messageReceipts = new MessageReceipts({
+      database: wsConfig.database,
+      legacyDirectory: messageReceiptDirectory(renHome),
+      logger: this.logger,
+    });
+    this.creationService = new CreationService({
+      database: wsConfig.database,
+      legacyDirectory: join(renHome, "creations"),
+      logger: this.logger.child({ module: "creation" }),
+      validateCompleted: (snapshot) => this.validateCompletedCreation(snapshot),
+    });
     this.projectRegistry = projectRegistry ?? createNoopProjectRegistry();
     this.workspaceRegistry = workspaceRegistry ?? createNoopWorkspaceRegistry();
     this.unsubscribeWorkspaceMutations = this.forgetSetupOfInactiveWorkspaces();
@@ -1540,6 +1549,18 @@ export class VoiceAssistantWebSocketServer {
     );
   }
 
+  /** Imports receipts older daemons kept in JSON, before anything can create or send. */
+  public async initializeReceiptStores(): Promise<void> {
+    await this.messageReceipts.initialize();
+    await this.creationService.initialize();
+  }
+
+  /** Stops receipt pruning. Must run before the database closes. */
+  public closeReceiptStores(): void {
+    this.messageReceipts.close();
+    this.creationService.close();
+  }
+
   public async close(): Promise<void> {
     this.prepareForShutdown();
     this.agentQueue.close();
@@ -1597,6 +1618,7 @@ export class VoiceAssistantWebSocketServer {
     }
 
     await Promise.all(cleanupPromises);
+    this.closeReceiptStores();
     this.providerSnapshotManager.destroy();
     await this.checkoutDiffManager.dispose();
     await this.workspaceGitService.dispose();

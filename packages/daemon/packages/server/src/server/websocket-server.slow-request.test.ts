@@ -29,7 +29,7 @@ vi.mock("ws", () => ({
   WebSocketServer: wsModuleMock.MockWebSocketServer,
 }));
 
-import { createTestProjectConfigResources } from "./test-utils/session-stubs.js";
+import { createTestServerResources } from "./test-utils/session-stubs.js";
 import { VoiceAssistantWebSocketServer } from "./websocket-server.js";
 import { SuspendGapDetector } from "../utils/suspend-gap-detector.js";
 
@@ -98,7 +98,7 @@ function createSlowRequestHarness(options?: {
     null,
     {
       allowedOrigins: new Set(),
-      ...createTestProjectConfigResources(),
+      ...createTestServerResources(),
       ...(options?.monotonicNow ? { monotonicNow: options.monotonicNow } : {}),
       ...(options?.suspendGapDetector ? { suspendGapDetector: options.suspendGapDetector } : {}),
     } as never,

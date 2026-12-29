@@ -88,12 +88,8 @@ interface BuiltinSource {
   compileSource: typeof compileDirectoryPlugin;
 }
 
-/** A directory plugin may be client-only. A built-in always has a server entry. */
-async function compileBuiltin({ plugin, version, compileSource }: BuiltinSource) {
-  const compiled = await compileSource(plugin.directory, version, plugin.id);
-  const { serverBundle } = compiled;
-  if (!serverBundle) throw new Error(`Built-in plugin ${plugin.id} needs a server entry`);
-  return { ...compiled, serverBundle };
+function compileBuiltin({ plugin, version, compileSource }: BuiltinSource) {
+  return compileSource(plugin.directory, version, plugin.id);
 }
 
 /** Built output carries prebuilt bundles. A source checkout does not, so it compiles. */

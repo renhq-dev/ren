@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pino from "pino";
@@ -21,7 +21,9 @@ import {
   type WebSocketLike,
 } from "@ren/client/internal/daemon-client";
 import { createTestRenDaemon, type TestRenDaemon } from "./test-utils/ren-daemon.js";
-import { CreationService } from "./creation/index.js";
+import { DatabaseSync } from "node:sqlite";
+import { createTestCreationService } from "./test-utils/session-stubs.js";
+import { closeAfterTest, openTestReceiptDatabase } from "./test-utils/receipt-stores.js";
 import { ProjectConfigStore } from "../utils/ren-config-file.js";
 import { createStub } from "./test-utils/class-mocks.js";
 
@@ -108,12 +110,9 @@ function createSessionHarness(options: {
     });
   const session = new Session({
     workspaceRuntimeStore: createWorkspaceRuntimeStore(),
-    messageReceipts: options.messageReceipts ?? new MessageReceipts(options.receiptDir),
+    messageReceipts: options.messageReceipts ?? createReceipts(options.receiptDir),
     agentMessages,
-    creationService: new CreationService(
-      makeTempDir("session-creation-"),
-      pino({ level: "silent" }),
-    ),
+    creationService: createTestCreationService(),
     projectConfigStore: new ProjectConfigStore(),
     clientId: options.clientId ?? "test-send-recovery",
     onMessage: (message) => {
@@ -203,16 +202,21 @@ function createSessionHarness(options: {
   return { session, messages, targeted };
 }
 
-function readReceiptStates(receiptDir: string): Array<{ state: string; agentId: string }> {
-  return readdirSync(receiptDir)
-    .filter((name) => name.endsWith(".json"))
-    .map((name) => {
-      const parsed = JSON.parse(readFileSync(join(receiptDir, name), "utf8")) as {
-        state: string;
-        agentId: string;
-      };
-      return { state: parsed.state, agentId: parsed.agentId };
-    });
+function createReceipts(home: string) {
+  return closeAfterTest(new MessageReceipts({
+    database: openTestReceiptDatabase(join(home, "ren.db")),
+    legacyDirectory: join(home, "agent-requests"),
+    logger: pino({ level: "silent" }),
+  }));
+}
+
+function readReceiptStates(home: string) {
+  const database = new DatabaseSync(join(home, "ren.db"), { readOnly: true });
+  try {
+    return database.prepare("SELECT state, agent_id AS agentId FROM message_receipts").all();
+  } finally {
+    database.close();
+  }
 }
 
 function pendingStream(finish: Promise<void>) {
@@ -526,7 +530,7 @@ describe("send reconnect recovery (daemon server)", () => {
     const listeners = new Set<(id: string) => void>();
     let running = true;
     const dispatched: string[] = [];
-    const receipts = new MessageReceipts(receiptDir);
+    const receipts = createReceipts(receiptDir);
     const agentMessages = createAgentMessageDelivery({
       store: createMemoryAgentMessageQueueStore(),
       renHome: receiptDir,
@@ -608,7 +612,7 @@ describe("send reconnect recovery (daemon server)", () => {
     const listeners = new Set<(id: string) => void>();
     let running = true;
     const dispatched: string[] = [];
-    const receipts = new MessageReceipts(receiptDir);
+    const receipts = createReceipts(receiptDir);
     const agentMessages = createAgentMessageDelivery({
       store: createMemoryAgentMessageQueueStore(),
       renHome: receiptDir,
@@ -701,7 +705,7 @@ describe("send reconnect recovery (daemon server)", () => {
 
   it("avoids deadlock and resurrection when archive clearRecipient races with user and agent retries", async () => {
     const receiptDir = makeTempDir("ren-archive-race-");
-    const receipts = new MessageReceipts(receiptDir);
+    const receipts = createReceipts(receiptDir);
     const firstReceiptWrite = Promise.withResolvers<void>();
     const releaseFirstReceipt = Promise.withResolvers<void>();
     const archiveDone = Promise.withResolvers<void>();
@@ -800,7 +804,7 @@ describe("send reconnect recovery (daemon server)", () => {
     const listeners = new Set<(id: string) => void>();
     let running = true;
     const dispatched: string[] = [];
-    const receipts = new MessageReceipts(receiptDir);
+    const receipts = createReceipts(receiptDir);
     const retryInPrepare = Promise.withResolvers<void>();
     const releaseRetryPrepare = Promise.withResolvers<void>();
     let holdPrepare = false;
@@ -947,7 +951,7 @@ describe("send reconnect recovery (daemon server)", () => {
         expect(sockets.length).toBeGreaterThanOrEqual(2);
         expect(turnStarts).toBe(1);
 
-        const receiptDir = join(renHomeRoot, ".ren-daemon", "agent-requests");
+        const receiptDir = join(renHomeRoot, ".ren-daemon");
         expect(readReceiptStates(receiptDir)).toEqual([
           expect.objectContaining({ state: "completed", agentId: created.id }),
         ]);
