@@ -32,6 +32,21 @@ function sha256(bytes: Buffer): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
+function expectedFileUri(filePath: string): string {
+  const normalized = filePath.replace(/\\/g, "/");
+  if (/^[A-Za-z]:\//.test(normalized)) {
+    return `file:///${normalized.slice(0, 2)}${normalized
+      .slice(2)
+      .split("/")
+      .map((segment) => encodeURIComponent(segment))
+      .join("/")}`;
+  }
+  return `file://${normalized
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/")}`;
+}
+
 function createCodexSession(cwd: string) {
   const config: AgentSessionConfig = {
     provider: "codex",
@@ -64,7 +79,7 @@ describe("codex imageView pairing and snapshotting", () => {
   let prevRenDaemonHome: string | undefined;
 
   beforeEach(async () => {
-    rootDir = await fs.mkdtemp(path.join(os.tmpdir(), "ren-codex-image-view-"));
+    rootDir = await fs.mkdtemp(path.join(os.tmpdir(), "ren-codex+image-view-"));
     renHome = path.join(rootDir, "daemon-home");
     worktreeDir = path.join(renHome, "worktrees", "wt-1");
     await fs.mkdir(worktreeDir, { recursive: true });
@@ -143,7 +158,7 @@ describe("codex imageView pairing and snapshotting", () => {
         item: {
           type: "assistant_message",
           messageId: "tool-image:exec-view-1:0",
-          text: `\n\n![Image](${pathToFileURL(expectedA).href})\n\n`,
+          text: `\n\n![Image](${expectedFileUri(expectedA)})\n\n`,
         },
       },
       {
@@ -169,7 +184,7 @@ describe("codex imageView pairing and snapshotting", () => {
         item: {
           type: "assistant_message",
           messageId: "tool-image:exec-view-2:0",
-          text: `\n\n![Image](${pathToFileURL(expectedB).href})\n\n`,
+          text: `\n\n![Image](${expectedFileUri(expectedB)})\n\n`,
         },
       },
     ]);
@@ -251,7 +266,7 @@ describe("codex imageView pairing and snapshotting", () => {
         item: {
           type: "assistant_message",
           messageId: "tool-image:hist-view-1:0",
-          text: `\n\n![Image](${pathToFileURL(viewPath).href})\n\n`,
+          text: `\n\n![Image](${expectedFileUri(viewPath)})\n\n`,
         },
         timestamp: undefined,
       },
