@@ -9,14 +9,24 @@ struct TimelineMedia: Equatable {
     let source: String
     let caption: String
     let video: Bool
+    var localPath = false
 
     func url(serverURL: String) throws -> URL {
-        try RenEdgeURLBuilder(urlString: serverURL).media(source: source, video: video)
+        let builder = try RenEdgeURLBuilder(urlString: serverURL)
+        if localPath {
+            return try video ? builder.video(path: source) : builder.image(path: source)
+        }
+        return try builder.media(source: source, video: video)
     }
 }
 
 @MainActor
 final class TimelineMediaCache {
+    enum Variant: String {
+        case full
+        case thumbnail
+    }
+
     struct CachedEntry {
         let url: URL
         let image: CGImage?
@@ -43,9 +53,9 @@ final class TimelineMediaCache {
         self.maxBytes = maxBytes
     }
 
-    static func key(serverURL: String, source: String) -> String {
+    static func key(serverURL: String, source: String, localPath: Bool = false, variant: Variant = .full) -> String {
         let origin = (try? RenURLHelper.httpOrigin(from: serverURL).absoluteString) ?? serverURL
-        return "\(origin)\0\(source)"
+        return "\(variant.rawValue)\0\(localPath ? "path" : "url")\0\(origin)\0\(source)"
     }
 
     static func fittedHeight(imageWidth: Int, imageHeight: Int, columnWidth: CGFloat) -> CGFloat {
@@ -94,17 +104,12 @@ final class TimelineMediaCache {
         }
     }
 
-    func peekEntry(serverURL: String, source: String) -> CachedEntry? {
-        let cacheKey = Self.key(serverURL: serverURL, source: source)
-        guard let existing = entries[cacheKey] else { return nil }
-        if existing.url.isFileURL && !FileManager.default.fileExists(atPath: existing.url.path) {
-            return nil
-        }
-        return existing
+    func peekEntry(serverURL: String, source: String, localPath: Bool = false, variant: Variant = .full) -> CachedEntry? {
+        entries[Self.key(serverURL: serverURL, source: source, localPath: localPath, variant: variant)]
     }
 
-    func entry(serverURL: String, source: String) -> CachedEntry? {
-        let cacheKey = Self.key(serverURL: serverURL, source: source)
+    func entry(serverURL: String, source: String, localPath: Bool = false, variant: Variant = .full) -> CachedEntry? {
+        let cacheKey = Self.key(serverURL: serverURL, source: source, localPath: localPath, variant: variant)
         guard let existing = entries[cacheKey] else { return nil }
         if existing.url.isFileURL && !FileManager.default.fileExists(atPath: existing.url.path) {
             removeEntry(forKey: cacheKey)
@@ -115,9 +120,10 @@ final class TimelineMediaCache {
         return existing
     }
 
-    func store(serverURL: String, source: String, url: URL, image: CGImage?) {
-        let cacheKey = Self.key(serverURL: serverURL, source: source)
-        if let image, image.width > 0, image.height > 0 {
+    func store(serverURL: String, source: String, url: URL, image: CGImage?,
+               localPath: Bool = false, variant: Variant = .full) {
+        let cacheKey = Self.key(serverURL: serverURL, source: source, localPath: localPath, variant: variant)
+        if variant == .full && !localPath, let image, image.width > 0, image.height > 0 {
             storeDims(serverURL: serverURL, source: source, width: image.width, height: image.height)
         }
         let imageBytes = image.map { $0.bytesPerRow * $0.height } ?? 0
@@ -173,6 +179,28 @@ final class TimelineMediaCache {
     }
 }
 
+enum MediaDecoder {
+    @concurrent static func decodeThumbnail(from file: URL, maxPixelSize: Int,
+                                            persistFile: Bool) async throws -> (URL?, CGImage) {
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Task.checkCancellation()
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+              let type = CGImageSourceGetType(source) as String?,
+              let ext = UTType(type)?.preferredFilenameExtension,
+              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+              ] as CFDictionary) else { throw URLError(.cannotDecodeContentData) }
+        try Task.checkCancellation()
+        guard persistFile else { return (nil, thumbnail) }
+        let saved = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension(ext)
+        try FileManager.default.moveItem(at: file, to: saved)
+        return (saved, thumbnail)
+    }
+}
+
 @MainActor
 private final class MediaFileLease {
     private var file: URL?
@@ -223,12 +251,13 @@ struct MediaCell: View {
     @State private var lease = MediaFileLease()
 
     private var cacheKey: String {
-        TimelineMediaCache.key(serverURL: serverURL, source: media.source)
+        TimelineMediaCache.key(serverURL: serverURL, source: media.source, localPath: media.localPath)
     }
 
     private var resolvedPhase: Phase {
         if case .ready(let key, _, _) = phase, key == cacheKey { return phase }
-        if let cached = TimelineMediaCache.shared.peekEntry(serverURL: serverURL, source: media.source) {
+        if let cached = TimelineMediaCache.shared.peekEntry(serverURL: serverURL, source: media.source,
+                                                            localPath: media.localPath) {
             return .ready(cacheKey, cached.url, cached.image)
         }
         if case .failed(let key) = phase, key == cacheKey { return phase }
@@ -254,7 +283,8 @@ struct MediaCell: View {
         Button {
             if media.video {
                 playing = true
-            } else if let current = TimelineMediaCache.shared.entry(serverURL: serverURL, source: media.source)?.url {
+            } else if let current = TimelineMediaCache.shared.entry(serverURL: serverURL, source: media.source,
+                                                                    localPath: media.localPath)?.url {
                 preview = current
             } else if let loaded, FileManager.default.fileExists(atPath: loaded.path) {
                 preview = loaded
@@ -322,7 +352,8 @@ struct MediaCell: View {
 
     private func load(openPreview: Bool = false) async {
         let key = cacheKey
-        if let cached = TimelineMediaCache.shared.entry(serverURL: serverURL, source: media.source) {
+        if let cached = TimelineMediaCache.shared.entry(serverURL: serverURL, source: media.source,
+                                                        localPath: media.localPath) {
             phase = .ready(key, cached.url, cached.image)
             if openPreview && !media.video { preview = cached.url }
             return
@@ -338,26 +369,23 @@ struct MediaCell: View {
                 let poster = try? await generator.image(at: .zero).image
                 try Task.checkCancellation()
                 if let poster {
-                    TimelineMediaCache.shared.store(serverURL: serverURL, source: media.source, url: url, image: poster)
+                    TimelineMediaCache.shared.store(serverURL: serverURL, source: media.source, url: url, image: poster,
+                                                    localPath: media.localPath)
                 }
                 phase = .ready(key, url, poster)
             } else {
                 let file = try await RenResourceLoader.download(URLRequest(url: url))
-                defer { try? FileManager.default.removeItem(at: file) }
-                try Task.checkCancellation()
-                guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
-                      let type = CGImageSourceGetType(source) as String?,
-                      let ext = UTType(type)?.preferredFilenameExtension,
-                      let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                          kCGImageSourceCreateThumbnailFromImageAlways: true,
-                          kCGImageSourceCreateThumbnailWithTransform: true,
-                          kCGImageSourceThumbnailMaxPixelSize: 1600,
-                      ] as CFDictionary) else { throw URLError(.cannotDecodeContentData) }
-                let saved = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-                    .appendingPathExtension(ext)
-                try FileManager.default.moveItem(at: file, to: saved)
+                let (saved, thumbnail) = try await MediaDecoder.decodeThumbnail(
+                    from: file, maxPixelSize: 1600, persistFile: true
+                )
+                guard let saved else { throw URLError(.cannotDecodeContentData) }
+                if Task.isCancelled {
+                    try? FileManager.default.removeItem(at: saved)
+                    return
+                }
                 lease.setFile(saved)
-                TimelineMediaCache.shared.store(serverURL: serverURL, source: media.source, url: saved, image: thumbnail)
+                TimelineMediaCache.shared.store(serverURL: serverURL, source: media.source, url: saved,
+                                                image: thumbnail, localPath: media.localPath)
                 phase = .ready(key, saved, thumbnail)
                 if openPreview {
                     lease.setPreview(saved)
@@ -366,6 +394,206 @@ struct MediaCell: View {
             }
         } catch {
             if !Task.isCancelled && loaded == nil { phase = .failed(key) }
+        }
+    }
+}
+
+struct UserMediaTile: View {
+    let media: TimelineMedia
+    let serverURL: String
+    @Environment(\.renPalette) private var palette
+
+    private enum Phase {
+        case loading
+        case ready(String, URL, CGImage?)
+        case failed(String)
+    }
+
+    @State private var phase = Phase.loading
+    @State private var preview: URL?
+    @State private var playing = false
+    @State private var openingPreview = false
+    @State private var previewFailed = false
+    @State private var previewTask: Task<Void, Never>?
+    @State private var lease = MediaFileLease()
+
+    private var cacheKey: String {
+        TimelineMediaCache.key(serverURL: serverURL, source: media.source, localPath: media.localPath,
+                               variant: .thumbnail)
+    }
+
+    private var resolvedPhase: Phase {
+        if case .ready(let key, _, _) = phase, key == cacheKey { return phase }
+        if let cached = TimelineMediaCache.shared.peekEntry(serverURL: serverURL, source: media.source,
+                                                            localPath: media.localPath, variant: .thumbnail)
+            ?? TimelineMediaCache.shared.peekEntry(serverURL: serverURL, source: media.source,
+                                                   localPath: media.localPath, variant: .full) {
+            return .ready(cacheKey, cached.url, cached.image)
+        }
+        if case .failed(let key) = phase, key == cacheKey { return phase }
+        return .loading
+    }
+
+    private var loaded: URL? {
+        if case .ready(_, let url, _) = resolvedPhase { return url }
+        return nil
+    }
+
+    private var image: CGImage? {
+        if case .ready(_, _, let image) = resolvedPhase { return image }
+        return nil
+    }
+
+    var body: some View {
+        Button {
+            if media.video {
+                playing = true
+            } else if let current = TimelineMediaCache.shared.entry(serverURL: serverURL, source: media.source,
+                                                                    localPath: media.localPath, variant: .full)?.url {
+                lease.setPreview(current)
+                preview = current
+            } else {
+                previewTask?.cancel()
+                previewTask = Task { await openImagePreview() }
+            }
+        } label: {
+            ZStack {
+                if let image {
+                    Image(decorative: image, scale: 1)
+                        .resizable()
+                        .scaledToFill()
+                } else if case .failed = resolvedPhase {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(palette.textMuted)
+                } else if loaded == nil {
+                    ProgressView().controlSize(.mini)
+                }
+                if media.video && loaded != nil {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(palette.textPrimary)
+                        .frame(width: 24, height: 24)
+                        .background(palette.bgRaised.opacity(0.86), in: Circle())
+                }
+                if openingPreview {
+                    ProgressView().controlSize(.small)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(palette.bgCanvas.opacity(0.5))
+                } else if previewFailed {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(palette.warn)
+                        .frame(width: 24, height: 24)
+                        .background(palette.bgCanvas.opacity(0.78), in: Circle())
+                }
+            }
+            .frame(width: 56, height: 56)
+            .background(palette.bgRaised)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.textPrimary.opacity(0.16)))
+        }
+        .buttonStyle(.plain)
+        .disabled((media.video && loaded == nil) || openingPreview)
+        .accessibilityLabel(media.caption.isEmpty ? (media.video ? "Play video" : "Inspect image") : media.caption)
+        .quickLookPreview($preview)
+        #if os(iOS)
+        .fullScreenCover(isPresented: $playing) {
+            if let loaded {
+                VideoInspector(url: loaded)
+                    .ignoresSafeArea()
+                    .overlay(alignment: .topTrailing) {
+                        RenGlassPill { RenButton("Close", icon: .dismiss) { playing = false } }
+                            .padding(12)
+                    }
+            }
+        }
+        #else
+        .sheet(isPresented: $playing) {
+            if let loaded { VideoInspector(url: loaded).frame(minWidth: 720, minHeight: 480) }
+        }
+        #endif
+        .task(id: cacheKey) { await loadThumbnail() }
+        .onChange(of: cacheKey) {
+            previewTask?.cancel()
+            previewTask = nil
+            previewFailed = false
+        }
+        .onChange(of: preview) { _, next in
+            lease.setPreview(next)
+        }
+        .onDisappear {
+            previewTask?.cancel()
+            previewTask = nil
+            if preview == nil { lease.setPreview(nil) }
+        }
+    }
+
+    private func loadThumbnail() async {
+        let key = cacheKey
+        if let cached = TimelineMediaCache.shared.entry(serverURL: serverURL, source: media.source,
+                                                        localPath: media.localPath, variant: .thumbnail)
+            ?? TimelineMediaCache.shared.entry(serverURL: serverURL, source: media.source,
+                                               localPath: media.localPath, variant: .full) {
+            phase = .ready(key, cached.url, cached.image)
+            return
+        }
+        phase = .loading
+        do {
+            let url = try media.url(serverURL: serverURL)
+            if media.video {
+                phase = .ready(key, url, nil)
+                let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+                generator.appliesPreferredTrackTransform = true
+                generator.maximumSize = CGSize(width: 240, height: 240)
+                let poster = try? await generator.image(at: .zero).image
+                try Task.checkCancellation()
+                if let poster {
+                    TimelineMediaCache.shared.store(serverURL: serverURL, source: media.source, url: url,
+                                                    image: poster, localPath: media.localPath, variant: .thumbnail)
+                }
+                phase = .ready(key, url, poster)
+            } else {
+                let file = try await RenResourceLoader.download(URLRequest(url: url))
+                let (_, thumbnail) = try await MediaDecoder.decodeThumbnail(
+                    from: file, maxPixelSize: 240, persistFile: false
+                )
+                try Task.checkCancellation()
+                TimelineMediaCache.shared.store(serverURL: serverURL, source: media.source, url: url,
+                                                image: thumbnail, localPath: media.localPath, variant: .thumbnail)
+                phase = .ready(key, url, thumbnail)
+            }
+        } catch {
+            if !Task.isCancelled && loaded == nil { phase = .failed(key) }
+        }
+    }
+
+    private func openImagePreview() async {
+        guard !openingPreview else { return }
+        let key = cacheKey
+        openingPreview = true
+        previewFailed = false
+        defer { openingPreview = false }
+        do {
+            let url = try media.url(serverURL: serverURL)
+            let file = try await RenResourceLoader.download(URLRequest(url: url))
+            let (saved, thumbnail) = try await MediaDecoder.decodeThumbnail(
+                from: file, maxPixelSize: 1600, persistFile: true
+            )
+            guard let saved else {
+                if !Task.isCancelled && cacheKey == key { previewFailed = true }
+                return
+            }
+            if Task.isCancelled || cacheKey != key {
+                try? FileManager.default.removeItem(at: saved)
+                return
+            }
+            lease.setPreview(saved)
+            TimelineMediaCache.shared.store(serverURL: serverURL, source: media.source, url: saved,
+                                            image: thumbnail, localPath: media.localPath, variant: .full)
+            preview = saved
+        } catch {
+            if !Task.isCancelled && cacheKey == key { previewFailed = true }
         }
     }
 }

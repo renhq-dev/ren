@@ -1,9 +1,11 @@
 import Foundation
+import ImageIO
 import RenDesign
 import RenMarkdown
 import RenProtocol
 @testable import RenState
 import Testing
+import UniformTypeIdentifiers
 import WebKit
 @testable import RenUI
 
@@ -717,6 +719,23 @@ private func stream(_ seq: Int, _ item: String) throws -> AgentStream {
         + (table.rect(ofRow: secondStepsIndex).height - secondBefore)
     #expect(totalGrowth > 0)
     #expect(abs(scroll.contentView.bounds.minY - (yBeforeStream + totalGrowth)) < 1)
+    let aboveRow = table.rect(ofRow: 0)
+    let insideRow = table.rect(ofRow: codeIndex)
+    let currentTop = scroll.contentView.bounds.minY + 40
+    #expect(TimelineAnchor.shouldAnchorResize(kind: .steps, frame: aboveRow, topEdge: currentTop))
+    #expect(!TimelineAnchor.shouldAnchorResize(kind: .code, frame: insideRow, topEdge: currentTop))
+    let aboveBefore = table.rect(ofRow: 0).height
+    app.timeline.toggleSteps(1, for: id)
+    let delta2 = """
+    {"agentId":"a","epoch":"e","timestamp":"t","seqStart":4,"seq":6,
+     "event":{"type":"timeline","provider":"p","item":{"type":"assistant_message","text":"let extra4 = 4\\nlet extra5 = 5\\nlet extra6 = 6\\n"}}}
+    """
+    app.timeline.apply(try JSONDecoder().decode(AgentStream.self, from: Data(delta2.utf8)))
+    let yBeforeMixed = scroll.contentView.bounds.minY
+    coordinator.apply(makeInput(), scroll)
+    let aboveDelta = table.rect(ofRow: 0).height - aboveBefore
+    #expect(aboveDelta < 0)
+    #expect(abs(scroll.contentView.bounds.minY - (yBeforeMixed + aboveDelta)) < 1)
     NotificationCenter.default.removeObserver(coordinator)
 }
 #endif
@@ -733,6 +752,11 @@ private func stream(_ seq: Int, _ item: String) throws -> AgentStream {
     #expect(TimelineAnchor.adjustedOffset(originalY: 500, delta: -120, topInset: 40, bottomOffset: 380) == 380)
     #expect(TimelineAnchor.adjustedOffset(originalY: 500, delta: -120, topInset: 40, bottomOffset: 420) == 380)
     #expect(TimelineAnchor.adjustedOffset(originalY: 20, delta: -120, topInset: 40, bottomOffset: 420) == -40)
+    let batched = TimelineAnchor.batchAnchorDelta([
+        (kind: .steps, frame: CGRect(x: 0, y: 100, width: 640, height: 100), newHeight: 300),
+        (kind: .code, frame: CGRect(x: 0, y: 520, width: 640, height: 130), newHeight: 210),
+    ], topEdge: 500)
+    #expect(batched == 200)
 }
 
 @Test @MainActor func mediaCacheDefersDeleteWhileFileIsRetained() throws {
@@ -762,3 +786,203 @@ private func stream(_ seq: Int, _ item: String) throws -> AgentStream {
     bounded.releaseFile(oversized)
     #expect(!FileManager.default.fileExists(atPath: oversized.path))
 }
+
+@Test @MainActor func thumbnailCacheVariantDoesNotCorruptFullImageDims() throws {
+    let cache = TimelineMediaCache()
+    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    let context = try #require(CGContext(data: nil, width: 240, height: 180, bitsPerComponent: 8,
+                                         bytesPerRow: 240 * 4, space: colorSpace,
+                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    let thumb = try #require(context.makeImage())
+    let remote = try #require(URL(string: "http://one.test/local-image?path=shot.png"))
+    cache.store(serverURL: "ws://one.test/ws", source: "/shot.png", url: remote, image: thumb,
+                localPath: true, variant: .thumbnail)
+    #expect(cache.peekEntry(serverURL: "ws://one.test/ws", source: "/shot.png", localPath: true,
+                            variant: .thumbnail)?.image != nil)
+    #expect(cache.peekEntry(serverURL: "ws://one.test/ws", source: "/shot.png", localPath: true,
+                            variant: .full) == nil)
+    #expect(cache.cachedHeight(serverURL: "ws://one.test/ws", source: "/shot.png", width: 640) == nil)
+    let encodedSource = "/tmp/a%20b.png"
+    let mdURL = try #require(URL(string: "http://one.test/local-image?path=%2Ftmp%2Fa%20b.png"))
+    let attURL = try #require(URL(string: "http://one.test/local-image?path=%2Ftmp%2Fa%2520b.png"))
+    cache.store(serverURL: "ws://one.test/ws", source: encodedSource, url: mdURL, image: thumb,
+                localPath: false, variant: .full)
+    cache.store(serverURL: "ws://one.test/ws", source: encodedSource, url: attURL, image: thumb,
+                localPath: true, variant: .full)
+    #expect(cache.peekEntry(serverURL: "ws://one.test/ws", source: encodedSource, localPath: false,
+                            variant: .full)?.url == mdURL)
+    #expect(cache.peekEntry(serverURL: "ws://one.test/ws", source: encodedSource, localPath: true,
+                            variant: .full)?.url == attURL)
+    #expect(cache.peekEntry(serverURL: "ws://one.test/ws", source: encodedSource, localPath: true,
+                            variant: .thumbnail) == nil)
+}
+
+@Test func mediaDecoderResizesAndCleansSource() async throws {
+    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    let context = try #require(CGContext(data: nil, width: 320, height: 240, bitsPerComponent: 8,
+                                         bytesPerRow: 320 * 4, space: colorSpace,
+                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    let image = try #require(context.makeImage())
+    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("ren-decode-\(UUID().uuidString).png")
+    let destination = try #require(CGImageDestinationCreateWithURL(temp as CFURL, UTType.png.identifier as CFString, 1, nil))
+    CGImageDestinationAddImage(destination, image, nil)
+    #expect(CGImageDestinationFinalize(destination))
+    let (saved, thumb) = try await MediaDecoder.decodeThumbnail(from: temp, maxPixelSize: 120, persistFile: false)
+    #expect(saved == nil)
+    #expect(thumb.width == 120)
+    #expect(!FileManager.default.fileExists(atPath: temp.path))
+    let temp2 = FileManager.default.temporaryDirectory.appendingPathComponent("ren-decode2-\(UUID().uuidString).png")
+    let dest2 = try #require(CGImageDestinationCreateWithURL(temp2 as CFURL, UTType.png.identifier as CFString, 1, nil))
+    CGImageDestinationAddImage(dest2, image, nil)
+    #expect(CGImageDestinationFinalize(dest2))
+    let (persisted, full) = try await MediaDecoder.decodeThumbnail(from: temp2, maxPixelSize: 1600, persistFile: true)
+    let persistedURL = try #require(persisted)
+    defer { try? FileManager.default.removeItem(at: persistedURL) }
+    #expect(full.width == 320)
+    #expect(!FileManager.default.fileExists(atPath: temp2.path))
+    #expect(FileManager.default.fileExists(atPath: persistedURL.path))
+}
+
+@Test @MainActor func userMessageAttachmentsParseImagesVideosAndFilesSafely() throws {
+    let raw = """
+    {"type":"user_message","text":"Check these","images":[
+      {"id":"i1","path":"/tmp/one.png","fileName":"one.png","mimeType":"image/png","size":10},
+      {"id":"i2","path":"/tmp/two.png","fileName":"two.png","mimeType":"image/png","size":10},
+      {"id":"bad","path":"//evil.example/x.png","fileName":"bad.png","mimeType":"image/png","size":10}
+    ],"attachments":[
+      {"type":"uploaded_file","id":"i1","path":"/tmp/one.png","fileName":"one.png","mimeType":"image/png","size":10,"role":"image"},
+      {"type":"uploaded_file","id":"i3","path":"/tmp/three.png","fileName":"three.png","mimeType":"image/png","size":10,"role":"image"},
+      {"type":"uploaded_file","id":"v1","path":"/tmp/demo.mp4","fileName":"demo.mp4","mimeType":"video/mp4","size":20},
+      {"type":"uploaded_file","id":"f1","path":"/tmp/notes.pdf","fileName":"notes.pdf","mimeType":"application/pdf","size":30},
+      {"type":"text","title":"Snippet","text":"hi"},
+      {"type":"text","title":"Fork","contextKind":"chat_history","text":"ignored"}
+    ]}
+    """
+    let item = try JSONDecoder().decode(TimelineItem.self, from: Data(raw.utf8))
+    #expect(item.userMedia.map(\.media.source) == ["/tmp/one.png", "/tmp/two.png", "/tmp/three.png", "/tmp/demo.mp4"])
+    #expect(item.userMedia.map(\.media.video) == [false, false, false, true])
+    #expect(item.userFiles.map(\.name) == ["notes.pdf", "Snippet"])
+    let special = """
+    {"type":"user_message","text":"Special","images":[
+      {"id":"s1","path":"/tmp/screen#2%20shot.png","fileName":"screen#2%20shot.png","mimeType":"image/png","size":10}
+    ],"attachments":[
+      {"type":"uploaded_file","id":"v2","path":"/tmp/clip#1%25.mp4","fileName":"clip#1%25.mp4","mimeType":"video/mp4","size":20}
+    ]}
+    """
+    let specialItem = try JSONDecoder().decode(TimelineItem.self, from: Data(special.utf8))
+    let imgMedia = try #require(specialItem.userMedia.first?.media)
+    let vidMedia = try #require(specialItem.userMedia.last?.media)
+    let imgURL = try imgMedia.url(serverURL: "ws://one.test/ws")
+    let vidURL = try vidMedia.url(serverURL: "ws://one.test/ws")
+    #expect(URLComponents(url: imgURL, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "path" })?.value == "/tmp/screen#2%20shot.png")
+    #expect(URLComponents(url: vidURL, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "path" })?.value == "/tmp/clip#1%25.mp4")
+
+    let app = try RenAppCoordinator(config: .init(serverURL: "ws://one.test/ws"), appVersion: "1")
+    let id = AgentId("u")
+    let many = (0..<10).map { i in
+        """
+        {"id":"m\(i)","path":"/tmp/shot\(i).png","fileName":"shot\(i).png","mimeType":"image/png","size":10}
+        """
+    }.joined(separator: ",")
+    let page = """
+    {"agentId":"u","epoch":"e","direction":"tail","gap":false,"reset":false,"staleCursor":false,
+     "hasNewer":false,"hasOlder":false,"startCursor":{"epoch":"e","seq":1},"endCursor":{"epoch":"e","seq":2},
+     "window":{"minSeq":1,"maxSeq":2,"nextSeq":3},"entries":[
+       {"seqStart":1,"seqEnd":1,"provider":"p","timestamp":"t",
+        "item":{"type":"user_message","text":"One","images":[{"id":"s0","path":"/tmp/s0.png","fileName":"s0.png","mimeType":"image/png","size":10}]}},
+       {"seqStart":2,"seqEnd":2,"provider":"p","timestamp":"t",
+        "item":{"type":"user_message","text":"Ten","images":[\(many)]}}
+     ]}
+    """
+    app.timeline.apply(try JSONDecoder().decode(TimelinePage.self, from: Data(page.utf8)))
+    let actions = TimelineActions(serverURL: "ws://one.test/ws", thread: { _ in }, toggle: { _ in }, visual: { _ in },
+                                  draft: { _ in }, follow: { _ in }, older: { $0() })
+    let rows = TimelineRows(actions: actions)
+    _ = rows.apply(app.timeline.state(for: id), containerWidth: 390, theme: .slate)
+    #expect(rows.rows.count == 2)
+    #expect(rows.rows[1].bodyHeight > rows.rows[0].bodyHeight + 50)
+}
+
+@Test @MainActor func prependReusesUnchangedRowsWithoutRebuildingText() throws {
+    let app = try RenAppCoordinator(config: .init(serverURL: "ws://one.test/ws"), appVersion: "1")
+    let id = AgentId("a")
+    let tail = """
+    {"agentId":"a","epoch":"e","direction":"tail","gap":false,"reset":false,"staleCursor":false,
+     "hasNewer":false,"hasOlder":true,"startCursor":{"epoch":"e","seq":20},"endCursor":{"epoch":"e","seq":21},
+     "window":{"minSeq":1,"maxSeq":21,"nextSeq":22},"entries":[
+       {"seqStart":20,"seqEnd":20,"provider":"p","timestamp":"t","item":{"type":"assistant_message","text":"Keep me"}},
+       {"seqStart":21,"seqEnd":21,"provider":"p","timestamp":"t","item":{"type":"assistant_message","text":"Tail end"}}
+     ]}
+    """
+    app.timeline.apply(try JSONDecoder().decode(TimelinePage.self, from: Data(tail.utf8)))
+    let actions = TimelineActions(serverURL: "ws://one.test/ws", thread: { _ in }, toggle: { _ in }, visual: { _ in },
+                                  draft: { _ in }, follow: { _ in }, older: { $0() })
+    let rows = TimelineRows(actions: actions)
+    _ = rows.apply(app.timeline.state(for: id), containerWidth: 640, theme: .slate)
+    let firstAttrBefore = try #require(rows.rows[0].presentation?.text)
+    let older = """
+    {"agentId":"a","epoch":"e","direction":"before","gap":false,"reset":false,"staleCursor":false,
+     "hasNewer":false,"hasOlder":false,"startCursor":{"epoch":"e","seq":10},"endCursor":{"epoch":"e","seq":19},
+     "window":{"minSeq":1,"maxSeq":21,"nextSeq":22},"entries":[
+       {"seqStart":10,"seqEnd":10,"provider":"p","timestamp":"t","item":{"type":"assistant_message","text":"Earlier"}}
+     ]}
+    """
+    app.timeline.apply(try JSONDecoder().decode(TimelinePage.self, from: Data(older.utf8)))
+    let changes = rows.apply(app.timeline.state(for: id), containerWidth: 640, theme: .slate)
+    #expect(changes?.reset == true)
+    let reused = try #require(rows.rows.first { $0.id == .block(20, 0) })
+    let firstAttrAfter = try #require(reused.presentation?.text)
+    #expect(firstAttrAfter === firstAttrBefore)
+}
+
+#if os(macOS)
+@Test @MainActor func themeChangePreservesScrollAnchorOnReset() throws {
+    let app = try RenAppCoordinator(config: .init(serverURL: "ws://localhost"), appVersion: "1")
+    let id = AgentId("a")
+    let entries = (1...24).map { seq in
+        let text = "Line \(seq) " + String(repeating: "anchor ", count: 16)
+        return """
+        {"seqStart":\(seq),"seqEnd":\(seq),"provider":"p","timestamp":"t",
+         "item":{"type":"assistant_message","text":"\(text)"}}
+        """
+    }.joined(separator: ",")
+    let tail = """
+    {"agentId":"a","epoch":"e","direction":"tail","gap":false,"reset":false,"staleCursor":false,
+     "hasNewer":false,"hasOlder":false,"startCursor":{"epoch":"e","seq":1},"endCursor":{"epoch":"e","seq":24},
+     "window":{"minSeq":1,"maxSeq":24,"nextSeq":25},"entries":[\(entries)]}
+    """
+    app.timeline.apply(try JSONDecoder().decode(TimelinePage.self, from: Data(tail.utf8)))
+    let actions = TimelineActions(serverURL: "ws://localhost", thread: { _ in }, toggle: { _ in }, visual: { _ in },
+                                  draft: { _ in }, follow: { app.timeline.followBottom($0, for: id) }, older: { $0() })
+    let size = CGSize(width: 480, height: 320)
+    func makeInput(_ theme: RenTheme) -> NativeTimeline {
+        NativeTimeline(state: app.timeline.state(for: id), actions: actions, size: size,
+                       top: 40, bottom: 60, theme: theme, reduced: true)
+    }
+    let coordinator = NativeTimeline.Coordinator(actions: actions)
+    let scroll = NSScrollView(frame: CGRect(origin: .zero, size: size))
+    let table = coordinator.table
+    let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Timeline"))
+    column.width = size.width
+    table.addTableColumn(column)
+    table.usesAutomaticRowHeights = false
+    table.dataSource = coordinator
+    table.delegate = coordinator
+    scroll.automaticallyAdjustsContentInsets = false
+    scroll.documentView = table
+    coordinator.attach(scroll)
+    coordinator.apply(makeInput(.slate), scroll)
+    NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+    let midY = table.rect(ofRow: 12).minY
+    scroll.contentView.scroll(to: CGPoint(x: 0, y: midY))
+    scroll.reflectScrolledClipView(scroll.contentView)
+    NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
+    NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+    #expect(!app.timeline.state(for: id).isFollowingBottom)
+    #expect(coordinator.rows.willReset(for: app.timeline.state(for: id), containerWidth: size.width, theme: .black))
+    coordinator.apply(makeInput(.black), scroll)
+    #expect(abs(scroll.contentView.bounds.minY - midY) < 1)
+    #expect(coordinator.rows.rows.first?.theme == .black)
+    NotificationCenter.default.removeObserver(coordinator)
+}
+#endif

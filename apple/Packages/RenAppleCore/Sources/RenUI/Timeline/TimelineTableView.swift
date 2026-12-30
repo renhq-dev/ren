@@ -100,7 +100,6 @@ extension NativeTimeline: NSViewRepresentable {
                 let anchorAbove = !self.rows.following
                     && TimelineAnchor.shouldAnchorResize(kind: self.rows.rows[index].item.kind, frame: rect, topEdge: topEdge)
                 self.changeHeights(IndexSet(integer: index))
-                self.refresh(index)
                 if anchorAbove {
                     let targetY = TimelineAnchor.adjustedOffset(originalY: y, delta: delta,
                                                                 topInset: scroll.contentInsets.top,
@@ -173,7 +172,8 @@ extension NativeTimeline: NSViewRepresentable {
             reduced = input.reduced
             rows.actions = input.actions
             let anchor: TimelineAnchor?
-            if !input.state.isFollowingBottom && rows.willReset(for: input.state, containerWidth: size.width) {
+            if !input.state.isFollowingBottom && rows.willReset(for: input.state, containerWidth: size.width,
+                                                                theme: input.theme) {
                 let y = scroll.contentView.bounds.minY
                 let first = table.rows(in: scroll.documentVisibleRect).location
                 anchor = TimelineAnchor(rows: rows.rows, startingAt: first, scrollY: y) { table.rect(ofRow: $0).minY }
@@ -205,15 +205,10 @@ extension NativeTimeline: NSViewRepresentable {
                 }
                 let yBefore = scroll.contentView.bounds.minY
                 let topEdge = yBefore + scroll.contentInsets.top
-                var anchorDelta: CGFloat = 0
-                if !rows.following {
-                    for index in resizedRows.sorted() {
-                        let rect = table.rect(ofRow: index)
-                        if TimelineAnchor.shouldAnchorResize(kind: rows.rows[index].item.kind, frame: rect, topEdge: topEdge) {
-                            anchorDelta += rows.rows[index].height - rect.height
-                        }
-                    }
+                let batch = resizedRows.sorted().map { index in
+                    (rows.rows[index].item.kind, table.rect(ofRow: index), rows.rows[index].height)
                 }
+                let anchorDelta = rows.following ? 0 : TimelineAnchor.batchAnchorDelta(batch, topEdge: topEdge)
                 changeHeights(IndexSet(resizedRows))
                 for index in changes.update { refresh(index) }
                 if anchorDelta != 0 {

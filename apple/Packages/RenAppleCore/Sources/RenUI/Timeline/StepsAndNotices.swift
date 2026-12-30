@@ -23,6 +23,94 @@ private extension TimelineItem {
     }
 }
 
+extension TimelineItem {
+    var userMedia: [UserAttachmentMedia] {
+        var result: [UserAttachmentMedia] = []
+        var imageIds: Set<String> = []
+        var imagePaths: Set<String> = []
+        if case .array(let images) = fields["images"] {
+            for (index, entry) in images.enumerated() {
+                guard case .object(let object) = entry,
+                      let path = object["path"]?.string, Self.isSafeMediaSource(path) else { continue }
+                let id = object["id"]?.string ?? "img-\(index)-\(path)"
+                let caption = object["fileName"]?.string ?? ""
+                imageIds.insert(id)
+                imagePaths.insert(path)
+                result.append(UserAttachmentMedia(id: "\(id)#\(index)",
+                                                  media: TimelineMedia(source: path, caption: caption, video: false,
+                                                                       localPath: Self.isSafeLocalPath(path))))
+            }
+        }
+        if case .array(let attachments) = fields["attachments"] {
+            for (index, entry) in attachments.enumerated() {
+                guard case .object(let object) = entry, object["type"]?.string == "uploaded_file",
+                      let path = object["path"]?.string, Self.isSafeLocalPath(path) else { continue }
+                let id = object["id"]?.string ?? "att-\(index)-\(path)"
+                let mime = (object["mimeType"]?.string ?? "").lowercased()
+                let isImage = object["role"]?.string == "image" || mime.hasPrefix("image/")
+                let caption = object["fileName"]?.string ?? ""
+                if isImage {
+                    guard !imageIds.contains(id) && !imagePaths.contains(path) else { continue }
+                    result.append(UserAttachmentMedia(id: "\(id)#\(index)",
+                                                      media: TimelineMedia(source: path, caption: caption, video: false,
+                                                                           localPath: true)))
+                } else if Self.isVideoPath(path) {
+                    result.append(UserAttachmentMedia(id: "\(id)#\(index)",
+                                                      media: TimelineMedia(source: path, caption: caption, video: true,
+                                                                           localPath: true)))
+                }
+            }
+        }
+        return result
+    }
+
+    var userFiles: [UserAttachmentFile] {
+        guard case .array(let attachments) = fields["attachments"] else { return [] }
+        var result: [UserAttachmentFile] = []
+        for (index, entry) in attachments.enumerated() {
+            guard case .object(let object) = entry, let kind = object["type"]?.string else { continue }
+            if kind == "uploaded_file" {
+                guard let path = object["path"]?.string, Self.isSafeLocalPath(path) else { continue }
+                let mime = (object["mimeType"]?.string ?? "").lowercased()
+                let isImage = object["role"]?.string == "image" || mime.hasPrefix("image/")
+                guard !isImage && !Self.isVideoPath(path) else { continue }
+                let name = (object["fileName"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let id = object["id"]?.string ?? "file-\(index)"
+                result.append(UserAttachmentFile(id: "\(id)#\(index)", name: name.isEmpty ? "Attached file" : name))
+            } else if kind == "text" {
+                guard object["contextKind"]?.string != "chat_history" else { continue }
+                let title = (object["title"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                result.append(UserAttachmentFile(id: "text-\(index)", name: title.isEmpty ? "Pasted text" : title))
+            }
+        }
+        return result
+    }
+
+    private static func isSafeLocalPath(_ path: String) -> Bool {
+        path.hasPrefix("/") && !path.hasPrefix("//")
+    }
+
+    private static func isSafeMediaSource(_ path: String) -> Bool {
+        if isSafeLocalPath(path) { return true }
+        let lower = path.lowercased()
+        return lower.hasPrefix("http://") || lower.hasPrefix("https://")
+    }
+
+    private static func isVideoPath(_ path: String) -> Bool {
+        path.lowercased().contains(#/\.(mp4|webm|mov|m4v|ogv)$/#)
+    }
+}
+
+struct UserAttachmentMedia: Identifiable, Equatable {
+    let id: String
+    let media: TimelineMedia
+}
+
+struct UserAttachmentFile: Identifiable, Equatable {
+    let id: String
+    let name: String
+}
+
 struct StepsGroupCell: View {
     let group: StepsGroup
     let toggle: () -> Void
@@ -70,6 +158,8 @@ struct StepsGroupCell: View {
 
 struct ChecklistAndNoticeCells: View {
     let item: TimelineItem
+    var serverURL = ""
+    var width: CGFloat = RenLayout.readingColumnMaxWidth
     @Environment(\.renPalette) private var palette
 
     private var message: String {
@@ -80,15 +170,7 @@ struct ChecklistAndNoticeCells: View {
         Group {
             switch item.type {
             case .user:
-                HStack(spacing: 0) {
-                    Spacer(minLength: 24)
-                    Text(item.text ?? "")
-                        .textSelection(.enabled)
-                        .lineSpacing(4)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .background(palette.bgUserBubble, in: RoundedRectangle(cornerRadius: RenLayout.bubbleCornerRadius))
-                }
+                userBubble
             case .todo:
                 checklist
             case .error:
@@ -129,6 +211,62 @@ struct ChecklistAndNoticeCells: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var userBubble: some View {
+        let media = item.userMedia
+        let files = item.userFiles
+        let rawText = item.text ?? ""
+        let hasText = !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let mediaOnly = (!media.isEmpty || !files.isEmpty) && !hasText
+        let horizontalPadding: CGFloat = mediaOnly ? 10 : 16
+        let verticalPadding: CGFloat = mediaOnly ? 10 : 12
+        let maxBubbleWidth = max(120, width - 24)
+        let columns = max(1, Int((maxBubbleWidth - horizontalPadding * 2 + 8) / 64))
+        let rows = stride(from: 0, to: media.count, by: columns).map { start in
+            Array(media[start..<min(start + columns, media.count)])
+        }
+        return HStack(spacing: 0) {
+            Spacer(minLength: 24)
+            VStack(alignment: .leading, spacing: 8) {
+                if !rows.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(rows.indices, id: \.self) { rowIndex in
+                            HStack(spacing: 8) {
+                                ForEach(rows[rowIndex]) { attachment in
+                                    UserMediaTile(media: attachment.media, serverURL: serverURL)
+                                }
+                            }
+                        }
+                    }
+                }
+                if !files.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(files) { file in
+                            HStack(spacing: 6) {
+                                RenIcon(.file, size: 13)
+                                Text(file.name)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            .font(RenTypography.chrome)
+                            .foregroundStyle(palette.textSecondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(palette.bgControl, in: Capsule())
+                        }
+                    }
+                }
+                if hasText || (media.isEmpty && files.isEmpty) {
+                    Text(rawText)
+                        .textSelection(.enabled)
+                        .lineSpacing(4)
+                }
+            }
+            .padding(.horizontal, horizontalPadding)
+            .padding(.vertical, verticalPadding)
+            .background(palette.bgUserBubble, in: RoundedRectangle(cornerRadius: RenLayout.bubbleCornerRadius))
+        }
     }
 
     private var rule: some View {

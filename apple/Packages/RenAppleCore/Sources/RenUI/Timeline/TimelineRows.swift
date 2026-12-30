@@ -127,7 +127,7 @@ struct TimelineCell: View {
         case .steps(let group):
             StepsGroupCell(group: group) { actions.toggle(group.id) }
         case .entry(let entry):
-            ChecklistAndNoticeCells(item: entry.item)
+            ChecklistAndNoticeCells(item: entry.item, serverURL: actions.serverURL, width: row.width)
         case .markdown(_, let block, let settled):
             switch block.kind {
             case .visual(let title, let path):
@@ -135,7 +135,8 @@ struct TimelineCell: View {
             case .image(let caption, let src), .video(let caption, let src):
                 let media = TimelineMedia(source: src, caption: caption, video: isVideo(block))
                 MediaCell(media: media, serverURL: actions.serverURL, width: row.width, resize: resize)
-                    .frame(width: row.width, height: row.bodyHeight, alignment: .leading)
+                    .frame(width: row.width, alignment: .leading)
+                    .frame(maxHeight: .infinity, alignment: .top)
                     .id(src)
             default:
                 if let presentation = row.presentation {
@@ -167,6 +168,11 @@ struct TimelineCell: View {
         return false
     }
 
+    private struct VisualKey: Hashable {
+        let path: String
+        let theme: RenTheme
+    }
+
     private func visual(_ descriptor: VisualDescriptor) -> some View {
         VStack(spacing: 0) {
             Button { actions.visual(descriptor) } label: {
@@ -185,9 +191,10 @@ struct TimelineCell: View {
             .buttonStyle(.plain)
             VisualDocumentView(serverURL: actions.serverURL, descriptor: descriptor, mode: .inline,
                                height: { resize($0 + RenLayout.minTouchTarget) }, draft: actions.draft)
-                .frame(height: max(1, row.bodyHeight - RenLayout.minTouchTarget))
-                .id(descriptor.path)
+                .frame(maxHeight: .infinity)
+                .id(VisualKey(path: descriptor.path, theme: row.theme))
         }
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(palette.bgRaised)
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(palette.textMuted.opacity(0.14)))
@@ -271,6 +278,17 @@ struct TimelineAnchor {
         }
     }
 
+    static func batchAnchorDelta(_ changes: [(kind: TimelineCellKind, frame: CGRect, newHeight: CGFloat)],
+                                 topEdge: CGFloat) -> CGFloat {
+        changes.reduce(0) { total, item in
+            let delta = item.newHeight - item.frame.height
+            guard delta != 0, shouldAnchorResize(kind: item.kind, frame: item.frame, topEdge: topEdge) else {
+                return total
+            }
+            return total + delta
+        }
+    }
+
     static func adjustedOffset(originalY: CGFloat, delta: CGFloat, topInset: CGFloat, bottomOffset: CGFloat) -> CGFloat {
         min(bottomOffset, max(-topInset, originalY + delta))
     }
@@ -294,6 +312,7 @@ final class TimelineRows {
     private var revision: Int?
     private var jumpSignal = 0
     private var width: CGFloat = 0
+    private var theme: RenTheme?
     private var hasOlder = false
     private var loadingOlder = false
     private var pendingOlder = false
@@ -306,10 +325,10 @@ final class TimelineRows {
         self.actions = actions
     }
 
-    func willReset(for state: TimelineState, containerWidth: CGFloat) -> Bool {
+    func willReset(for state: TimelineState, containerWidth: CGFloat, theme: RenTheme) -> Bool {
         let nextWidth = max(1, min(containerWidth - 28, RenLayout.readingColumnMaxWidth))
         let count = min(rows.count, state.items.count)
-        return width != nextWidth || rows.isEmpty || (count > 0 && rows[0].id != state.items[0].id)
+        return width != nextWidth || self.theme != theme || rows.isEmpty || (count > 0 && rows[0].id != state.items[0].id)
     }
 
     @discardableResult
@@ -353,7 +372,8 @@ final class TimelineRows {
         var changes = Changes()
         changes.jump = revision != nil && state.isFollowingBottom && jumpSignal != state.jumpToBottomSignal
         let resized = width != nextWidth
-        guard resized || revision != state.revision || changes.jump || match != state.currentMatch else { return nil }
+        let themeChanged = self.theme != theme
+        guard resized || themeChanged || revision != state.revision || changes.jump || match != state.currentMatch else { return nil }
         let oldMatch = match
         match = state.currentMatch
         if match != oldMatch, let match {
@@ -362,10 +382,15 @@ final class TimelineRows {
         jumpSignal = state.jumpToBottomSignal
         revision = state.revision
         width = nextWidth
+        self.theme = theme
 
         let count = min(rows.count, state.items.count)
-        changes.reset = resized || rows.isEmpty || (count > 0 && rows[0].id != state.items[0].id)
+        changes.reset = resized || themeChanged || rows.isEmpty || (count > 0 && rows[0].id != state.items[0].id)
+        var reusable: [TimelineDisplayItem.ID: TimelineRow] = [:]
         if changes.reset {
+            if !resized && !themeChanged {
+                reusable = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+            }
             rows.removeAll(keepingCapacity: true)
         } else {
             for index in 0..<count {
@@ -388,7 +413,13 @@ final class TimelineRows {
             }
         }
         changes.insert = IndexSet(rows.count..<state.items.count)
-        for item in state.items.dropFirst(rows.count) { rows.append(make(item, theme)) }
+        for item in state.items.dropFirst(rows.count) {
+            if item.kind != .media, let existing = reusable[item.id], existing.item.sameContent(as: item) {
+                rows.append(existing)
+            } else {
+                rows.append(make(item, theme))
+            }
+        }
         if !measuredHeights.isEmpty {
             let liveIds = Set(rows.map(\.id))
             measuredHeights = measuredHeights.filter { liveIds.contains($0.key) }

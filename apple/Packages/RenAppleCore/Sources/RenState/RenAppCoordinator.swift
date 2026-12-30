@@ -116,6 +116,7 @@ public final class RenAppCoordinator {
 
     public func select(_ id: AgentId?) async throws {
         let client = connection.client
+        let switching = stage.presented != id
         selection += 1
         let ticket = selection
         catchUp?.cancel()
@@ -146,6 +147,7 @@ public final class RenAppCoordinator {
                 }
                 guard selection == ticket else { throw CancellationError() }
             }
+            if switching { timeline.followBottom(true, for: id) }
             subscription = next
             stage.ready(id)
         } catch {

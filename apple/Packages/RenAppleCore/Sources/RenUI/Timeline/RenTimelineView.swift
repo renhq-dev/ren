@@ -73,7 +73,7 @@ public struct RenTimelineView: View {
                                bottom: max(0, frame.maxY - readingArea.size.height) + 24,
                                theme: theme, reduced: reduced)
                     .frame(width: viewport.size.width, height: viewport.size.height)
-                    .id(Identity(agent: agentId, server: serverURL, epoch: state.timeline.epoch, theme: theme))
+                    .id(Identity(agent: agentId, server: serverURL, epoch: state.timeline.epoch))
                     #if os(macOS)
                     .overlay(alignment: .top) {
                         RenTopEdgeFade().frame(height: 64)
@@ -119,7 +119,6 @@ public struct RenTimelineView: View {
         let agent: AgentId
         let server: String
         let epoch: String?
-        let theme: RenTheme
     }
 }
 
