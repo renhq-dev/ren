@@ -137,10 +137,10 @@
     }
   },
   "whatsNew": {
-    "0.5.0": {
+    "0.6.0": {
       "status": "draft",
-      "sourceDigest": "7eb7a470a684ef447a82b9968e84c3afad79c102aa39cf97055f5e3aa1b8e8df",
-      "translationDigest": "dbb0422d4383e12731274d5c8ad23120189177118829adae597d72583a3c64fc",
+      "sourceDigest": "6aff3428dcd534c5c7cf2ab3e7c66a14c3fb5658d6cf15bfdb0df63f13020118",
+      "translationDigest": "afb30e02c4a66528677be1da512ae243d3adcd7813af2ea224419b83e1771940",
       "glossaryRevision": "b8b4a657dd3d0b485eef44ba70f207480efa039b24307a1eb98dbf8e8c328e1e"
     }
   },

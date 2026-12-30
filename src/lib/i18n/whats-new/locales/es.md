@@ -1,28 +1,29 @@
 ---
-version: 0.5.0
+version: 0.6.0
 locale: es
-sourceDigest: 7eb7a470a684ef447a82b9968e84c3afad79c102aa39cf97055f5e3aa1b8e8df
+sourceDigest: 6aff3428dcd534c5c7cf2ab3e7c66a14c3fb5658d6cf15bfdb0df63f13020118
 ---
 
 ### Añadido
 
-- **Contexto multihost y exploración de ubicaciones entre hosts:** muestra el contexto del host en hilos, Ajustes, Git, terminales y vistas previas de archivos, distingue los hosts de las cuentas con un editor simplificado y explora y busca ubicaciones entre hosts conectados antes de elegir.
-- **Valores predeterminados de proyecto y checkout:** define valores predeterminados por host para nuevos hilos en proyectos y checkouts (limitados a perfiles guardados) y resuelve un único proyecto destacado global por borrador.
-- **Estado de enlace y control de delegación de la barra lateral:** inspecciona el estado de enlace de hosts remotos con diagnósticos saneados, gestiona la delegación de la barra lateral separada del enrutamiento de hosts y reproduce ediciones de carpetas sin conexión con alias secuenciados y límites de lote.
-- **Resaltado de tokens cambiados y filtro de espacios en Git:** resalta los tokens modificados dentro de las filas de diferencias de Edición y Git, y muestra los cambios de espacios en blanco de forma predeterminada con un filtro persistente.
-- **Controles de latidos en la Barra lateral derecha:** inspecciona y ejecuta los latidos de un hilo directamente desde Segundo plano en la Barra lateral derecha.
-- **Recuperación de mensajes anteriores y elevación de mensajes entrantes:** recupera solicitudes anteriores en el editor sin paginar la línea temporal y eleva los mensajes entrantes del hilo al llegar.
-- **Adjuntos MCP remotos y enrutamiento de herramientas por host:** adjunta archivos del llamante a solicitudes MCP de hilos locales y remotos, y enruta las herramientas `archive` y `cancel` a los hosts remotos conectados.
+- **Cuentas alternativas de harness:** añade, configura e inicia sesión en cuentas alternativas de harness con directorios gestionados, entornos personalizados, formularios de guardado explícito y atribución de uso por cuenta en Ajustes.
+- **Pestañas de terminal instantáneas:** abre nuevas pestañas de terminal al instante y encola lo que escribes mientras se conecta, con Reintentar en línea si falla.
+- **Hilos archivados y worktrees entre hosts en el Selector rápido:** explora y busca hilos archivados y worktrees unificados entre todos los hosts conectados.
+- **Renombrado del host primario:** renombra el host primario desde Ajustes y sincroniza su nombre visible en todos los clientes.
+- **Enrutamiento bidireccional de herramientas de host:** enruta herramientas de agente de vuelta por enlaces de host autenticados con contexto bidireccional entre equipos conectados.
+- **Restauración de hilos inactivos y modelos de destino:** restaura la configuración guardada del editor en hilos inactivos con habilidades precargadas y muestra el modelo de destino en los pasos `create_agent`.
+- **Detección dinámica de harnesses y seguimiento de cuotas:** descubre modelos y opciones de razonamiento de Claude Code directamente desde la CLI activa, comprueba y actualiza la CLI de Antigravity, consulta la cuota de Antigravity con `agy usage` e informa cuando se agota la cuota premium de GitHub Copilot.
 
 ### Cambiado
 
-- **Inicio más rápido, línea temporal virtualizada y paquetes más ligeros:** difiere paneles secundarios, resultados del selector y visualizaciones, divide la Barra lateral derecha, acota las cachés de sesión, mantiene estables las filas virtuales de la línea temporal entre actualizaciones, deja inactivos los cajones móviles cerrados en iOS, transmite informes de uso remotos y recorta el empaquetado del daemon (excluyendo la galería de diseño en producción).
-- **Límites de fallos reforzados y autorización nativa de comandos:** refuerza los límites ante fallos en analizadores, visualizaciones, servidor y shell mediante fuzzing, verifica la autorización nativa de comandos con un visitante AST de `syn` y ofrece diagnósticos de fallo copiables junto a Recargar cuando falla el arranque.
-- **Arrastre más preciso y árboles de subagentes más limpios:** asienta los hilos arrastrados en la sangría de la fila con resaltado del grupo de origen e insignias de estado visibles, retira los hilos archivados del árbol de subagentes y normaliza alturas de encabezado de diálogos, márgenes de esquina, alineación de indicadores y espaciado móvil de pasos.
+- **Daemon sincronizado con Paseo `v0.23.0`:** cambia la emulación de terminal a Ghostty VT, migra espacios de trabajo, hilos, recibos y secretos de cuentas gestionadas a SQLite, pagina las líneas temporales con anclas acotadas en lugar de leer todo el historial, transmite colecciones de latidos en vivo y aplica registro, caducidad y revocación de dispositivos en hosts directos.
+- **Actualizaciones del host y compatibilidad de iOS separadas:** separa los avisos de versión del host de las comprobaciones nativas de compatibilidad en iOS (`minNativeApi`) y saca las compilaciones de TestFlight de los lanzamientos por etiqueta.
+- **Revisión integral de textos y configuración:** unifica terminología y redacción en los nueve idiomas, agrupa las acciones de recuperación en la configuración inicial y pule la bienvenida, rutas de diálogo, formularios de Ajustes y diagnósticos en paneles estrechos.
+- **Streaming, teclado de iOS y animaciones más fluidos:** agrupa las apariciones de palabras durante el streaming, libera animaciones interrumpidas o fuera de pantalla, almacena en caché la geometría del visor y los cajones, coordina el movimiento del teclado en iOS desde su posición en reposo y reduce el trabajo en el hilo principal durante sesiones largas.
 
 ### Corregido
 
-- **Recuperación multihost, enrutamiento y reproducción sin conexión:** mantiene estables hilos remotos, avisos, controles del editor, destinos, terminales y catálogos de borradores ante reconexiones tras reposo, recuperación de rutas y reinicios de hosts; traduce menciones remotas, historial del editor y enlaces de mensajes al marco del host primario; y preserva la identidad de carpetas y ediciones sin conexión ante reproducciones interrumpidas.
-- **Foco de teclado y accesibilidad:** preserva el foco al cambiar de hilo, eliminar filas, cerrar superposiciones apiladas, menús y toques, respeta la pérdida deliberada de foco cuando cambian los elementos navegables, vincula controles con sus paneles y mantiene legibles acciones y estados traducidos en pantallas estrechas.
-- **Fiabilidad del editor, Git, línea temporal, voz y Ajustes:** aísla borradores, recuperación de mensajes, acciones de cola y cargas de checkout de Git entre cambios; mantiene fuera del historial activo y paginado los mensajes rebobinados; libera el dictado interrumpido y refuerza la recuperación del Visor de medios; desarma confirmaciones de habilidades ocultas y preserva horarios de programaciones y borradores de cuentas.
-- **Resiliencia del daemon, servidor y capa nativa:** conserva anclajes de servidor válidos y archivos multimedia guardados cuando falla una operación nativa, cierra túneles bloqueados y limpia comandos agotados en el servidor, cancela trabajos retirados de seguimiento e hilos, valida envíos MCP de archivos con detección MIME de imágenes rasterizadas y aísla resultados de limpieza local y búsquedas de padres al desvincular.
+- **Vistas de imagen de Codex y medios locales:** integra los elementos `imageView` de Codex en pasos de lectura con instantáneas en vivo indexadas por hash de contenido, respeta rutas `worktrees.root` personalizadas, sirve `paseo-attachments` como medios locales y recupera respuestas finales perdidas de Codex al recargar.
+- **Estabilidad del teclado y del editor en iOS:** mantiene firme el editor cuando aparecen o desaparecen sugerencias de pegado reciente, publica el estado del teclado antes de redimensionar y mantiene alineadas las barras inferiores que se expanden.
+- **Resiliencia multihost y caídas de pares:** retiene limpiamente los subagentes durante caídas de hosts remotos, conserva avisos anidados, aísla clientes enrutados y subidas, y garantiza la procedencia del host y la vigencia de rutas tras reconexiones.
+- **Fiabilidad de harnesses, dictado e interfaz:** conserva directorios de cuenta durante la recuperación de inicio de sesión, restaura las descargas locales de dictado Parakeet v3 con supervisores de worker serializados, mantiene inmóvil el último mensaje ante avisos superiores y cambios de tamaño de superposiciones, ajusta al instante las filas seleccionadas y protege mediciones de desplazamiento y hojas con pruebas de fuzzing.

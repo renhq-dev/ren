@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-30
+
+### Added
+
+- **Alternate harness accounts:** add, configure, and sign into alternate harness accounts with managed account directories, custom environments, explicit save forms, and per-account usage attribution in Settings.
+- **Instant terminal tabs:** open new terminal tabs immediately and queue typed input while the terminal attaches, with inline Retry on failure.
+- **Cross-host archived threads and worktrees in Quick switcher:** browse and search archived threads and worktrees merged across connected hosts.
+- **Primary host renaming:** rename the primary host from Settings and sync its display label across clients.
+- **Two-way host tool routing:** route agent tools back over authenticated host links with two-way host context across connected machines.
+- **Asleep thread restore and target models:** restore saved composer settings on asleep threads with prefetched skills, and display target models on `create_agent` steps.
+- **Dynamic harness discovery and quota tracking:** discover Claude Code models and reasoning options directly from the active CLI, check and update the Antigravity CLI, read Antigravity quota via `agy usage`, and report exhausted GitHub Copilot premium quota.
+
+### Changed
+
+- **Daemon synced to Paseo `v0.23.0`:** switch terminal emulation to Ghostty VT, move workspaces, threads, receipts, and managed account secrets to SQLite, page timelines with bounded row anchors instead of full-history reads, stream live heartbeat collections, and enforce direct host device enrollment, expiry, and revocation.
+- **Separate host updates and iOS compatibility:** separate host release notices from native iOS compatibility checks (`minNativeApi`) and move TestFlight builds out of tag releases.
+- **Full-app microcopy and setup polish:** align terminology and phrasing across all nine locales, group setup recovery actions, and refine onboarding, dialog trails, Settings forms, and narrow-pane diagnostics.
+- **Smoother streaming, iOS keyboard, and motion performance:** batch streaming word fades, release interrupted and off-screen animations, cache lightbox and drawer geometry, coalesce iOS keyboard flights from resting bounds, and reduce main-thread work across long sessions.
+
+### Fixed
+
+- **Codex image views and local media:** fold Codex `imageView` items into read steps with content-hashed live snapshots, honor custom `worktrees.root` paths, serve `paseo-attachments` over local media, and recover missing final Codex replies on reload.
+- **iOS keyboard and composer stability:** keep the composer steady when recent paste suggestions appear or disappear, publish keyboard state before resize, and keep expanding docks aligned.
+- **Multi-host resilience and peer outages:** hold subagents cleanly during peer outages, preserve nested attention, isolate routed clients and uploads, and enforce host provenance and route lifetimes across reconnects.
+- **Harnesses, dictation, and UI reliability:** preserve account directories during sign-in fallback, restore local Parakeet v3 dictation downloads with serialized worker watchdogs, keep the last message stationary under top notices and overlay resizes, snap active selection rows, and guard scroll and sheet measurements under fuzz testing.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added
@@ -132,7 +158,8 @@ Initial public release of `ren`: a local-first web, PWA, macOS, and iOS workspac
 - **Voice dictation:** Gemini Live real time transcription with fallback to a local host model.
 - **Mac, iPad, iPhone, and browser:** 120 FPS ProMotion web app and PWA, native macOS app (`brew install --cask renhq-dev/tap/ren`), and iOS/iPadOS TestFlight public beta.
 
-[Unreleased]: https://github.com/renhq-dev/ren/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/renhq-dev/ren/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/renhq-dev/ren/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/renhq-dev/ren/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/renhq-dev/ren/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/renhq-dev/ren/compare/v0.2.0...v0.3.0
