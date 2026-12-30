@@ -262,6 +262,36 @@ describe("timeline turn grouping & footer holds", () => {
     expect(
       trailingAssistantProse([user("1"), tool("2"), user("3", "steer"), image("4", "c2")]),
     ).toBeNull();
+
+    const viewCall = (key: string, callId: string) =>
+      toTimelineItem(
+        makeToolCall(callId, {
+          name: "view_image",
+          detail: { type: "read", filePath: "DerivedData/qa/view.png" },
+        }),
+        key,
+      );
+    const viewBlocks = groupTimelineBlocks([
+      user("u1"),
+      tool("t1"),
+      viewCall("v1", "exec-1"),
+      image("i1", "exec-1", "\n\n![Image](file:///tmp/paseo-attachments/hash1.png)\n\n"),
+      tool("t2"),
+      viewCall("v2", "exec-2"),
+      image("i2", "exec-2", "\n\n![Image](file:///tmp/paseo-attachments/hash2.png)\n\n"),
+      image("g1", "gen-1", "\n\n![Image](file:///tmp/generated.png)\n\n"),
+    ]);
+    expect(
+      viewBlocks.map((b) => (b.kind === "steps" ? `steps:${b.items.length}` : b.item.key)),
+    ).toEqual(["u1", "steps:4", "g1"]);
+    expect(viewBlocks[1]?.kind === "steps" ? viewBlocks[1].toolImages?.length : 0).toBe(2);
+    expect(
+      trailingAssistantProse([
+        user("u1"),
+        viewCall("v1", "exec-1"),
+        image("i1", "exec-1", "\n\n![Image](file:///tmp/paseo-attachments/hash1.png)\n\n"),
+      ]),
+    ).toBeNull();
   });
 
   it("pulls incoming agent messages out of steps as turn starters", () => {

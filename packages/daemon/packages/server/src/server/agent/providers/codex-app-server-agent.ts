@@ -144,6 +144,10 @@ import {
   renderProviderImageOutputAsAssistantMarkdown,
   type ProviderImageOutput,
 } from "./provider-image-output.js";
+import {
+  codexImageViewImagesToTimeline,
+  mapCodexImageViewToolCall,
+} from "../../ren/codex-image-view.js";
 import { normalizeProviderReplayTimestamp } from "../provider-history-timestamps.js";
 import { limitAgentTimelineItemContent } from "../agent-timeline-content.js";
 import {
@@ -2370,6 +2374,10 @@ export async function threadItemToTimeline(
       ? { ...itemRecord, type: normalizedType }
       : itemRecord;
 
+  if (normalizedType === "imageView") {
+    const toolCall = mapCodexImageViewToolCall(normalizedItem, { cwd });
+    if (toolCall) return toolCall;
+  }
   if (normalizedType === "imageView" || normalizedType === "imageGeneration") {
     return await mapCodexThreadImageItem(normalizedType, normalizedItem);
   }
@@ -2431,7 +2439,14 @@ async function threadItemToTimelineEntries(
   if (!timelineItem) {
     return [];
   }
-  return [timelineItem, ...(await mcpToolResultImagesToTimeline(item))];
+  return [
+    timelineItem,
+    ...(await mcpToolResultImagesToTimeline(item)),
+    ...(await codexImageViewImagesToTimeline(item, {
+      cwd: options?.cwd ?? null,
+      snapshot: false,
+    })),
+  ];
 }
 
 function updateHistoricalCollabAgentCalls(
@@ -8460,7 +8475,19 @@ export class CodexAppServerAgentSession implements AgentSession {
     if (!timelineItem) {
       return;
     }
-    const imageItems = await mcpToolResultImagesToTimeline(parsed.item);
+    const imageItems = [
+      ...(await mcpToolResultImagesToTimeline(parsed.item)),
+      ...(await codexImageViewImagesToTimeline(parsed.item, {
+        cwd: this.config.cwd ?? null,
+        snapshot:
+          Boolean(childSubAgentCallId) ||
+          !this.shouldSkipCompletedThreadItem(
+            timelineItem,
+            normalizeCodexThreadItemType(parsed.item.type),
+            parsed.item.id,
+          ),
+      })),
+    ];
     if (!this.ownsNotificationTurn(foregroundTurnId)) return;
     const registeredChildThreadIds =
       timelineItem.type === "tool_call"
@@ -8632,6 +8659,9 @@ export class CodexAppServerAgentSession implements AgentSession {
       return;
     }
     if (this.handleRegisteredSubAgentActivity(parsed.item)) {
+      return;
+    }
+    if (normalizeCodexThreadItemType(parsed.item.type) === "imageView") {
       return;
     }
     const timelineItem = await threadItemToTimeline(parsed.item, {

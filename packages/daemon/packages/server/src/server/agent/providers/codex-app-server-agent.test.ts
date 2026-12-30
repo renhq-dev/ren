@@ -10568,7 +10568,7 @@ process.stdin.on("data", (chunk) => {
     expect(session.getPendingPermissions()).toEqual([]);
   });
 
-  test("emits imageView paths with spaces as valid assistant markdown images", async () => {
+  test("emits imageView paths with spaces as paired read tool calls and assistant markdown images", async () => {
     const session = createSession();
     const events: AgentStreamEvent[] = [];
     session.subscribe((event) => events.push(event));
@@ -10582,6 +10582,22 @@ process.stdin.on("data", (chunk) => {
     });
 
     expect(events).toEqual([
+      {
+        type: "timeline",
+        provider: "codex",
+        turnId: "test-turn",
+        item: {
+          type: "tool_call",
+          callId: "image-view-1",
+          name: "view_image",
+          status: "completed",
+          error: null,
+          detail: {
+            type: "read",
+            filePath: "/tmp/ren image.png",
+          },
+        },
+      },
       {
         type: "timeline",
         provider: "codex",
