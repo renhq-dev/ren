@@ -42,6 +42,7 @@ const REQUIRED_DOC_PATHS = [
 
 const LINKED_DOCS = [
   "AGENTS.md",
+  "apple/README.md",
   ...REQUIRED_DOC_PATHS.filter((relPath) => relPath.endsWith(".md")),
   ...DESIGN_SYSTEM_GUIDES,
   "docs/SETUP.md",
