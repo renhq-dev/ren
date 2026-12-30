@@ -30,8 +30,8 @@ Never put a builder in your own workspace: two writers in one checkout collide. 
 
 The worker starts with zero context, so the brief must stand on its own — never write "as discussed above" or assume shared taste.
 
-- **Lead with the goal, the finish line, and context the worker can't discover itself** (the user's intent, quality bar, exact paths/tokens/values, and why the work exists). Describe what success looks like and how to check it, not a step-by-step method — let the worker plan the implementation unless a protocol or ordering is a real invariant.
-- **Pass the user's words, not only your summary.** Quote the user's request and limits verbatim (or point to them), and label your own findings or hypotheses as yours. Test before sending: using only this brief, could the worker disagree with your reading of what the user wants?
+- **Lead with the goal, governing principles, and primary references** (the user's intent, quality bar, exact paths to reference code/docs/captures the worker must inspect directly, and why the work exists). Point to primary sources instead of translating them into prescriptive checklists, and describe what success looks like and how to check it rather than a step-by-step recipe unless a protocol or ordering is a real invariant.
+- **Transmit the user's words, not only your summary.** Quote the user's request and limits verbatim (or point to them), tag your own findings, hypotheses, or derived notes separately from user-locked requirements, and tell the worker that `user intent and principles > live reference and code reality > brief prose` — if a brief line contradicts the user's intent or the live reference, the worker should challenge or drop it instead of obeying blindly. Test before sending: using only this brief, could the worker disagree with your reading of what the user wants?
 - **Give every constraint its scope, reason, and exception** in one sentence so literal models don't over-apply a narrow caution to routine work.
 - **Keep only the sections the task needs** — the layout below is optional scaffolding, not a form to fill out:
 
