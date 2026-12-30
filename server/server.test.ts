@@ -713,6 +713,23 @@ describe("standalone ren server", () => {
     );
     expect(image.status).toBe(200);
 
+    const attachmentDir = path.join(stateDir, "daemon", "paseo-attachments");
+    await fsp.mkdir(attachmentDir, { recursive: true });
+    const attachment = path.join(attachmentDir, `${"a".repeat(64)}.png`);
+    await fsp.writeFile(attachment, Buffer.alloc(8, 1));
+    expect(
+      (await httpRequest(port, `/local-image?path=${encodeURIComponent(attachment)}`)).status,
+    ).toBe(200);
+    expect(
+      (
+        await httpRequest(port, "/api/open-local", {
+          method: "POST",
+          headers: { Origin: `http://127.0.0.1:${port}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ path: attachment }),
+        })
+      ).status,
+    ).toBe(403);
+
     const outside = path.join(stateDir, "daemon", "clip.mp4");
     await fsp.writeFile(outside, Buffer.alloc(8, 1));
     expect(

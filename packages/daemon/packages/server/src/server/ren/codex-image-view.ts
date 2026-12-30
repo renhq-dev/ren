@@ -17,6 +17,7 @@ import {
   providerImagesRoot,
 } from "../attachment-files.js";
 import { DaemonStateGuard } from "../daemon-state-guard.js";
+import { loadPersistedConfigAsync } from "../persisted-config.js";
 import { resolveRenHome } from "../ren-home.js";
 
 const PRIVATE_ATTACHMENT_DIR_MODE = 0o700;
@@ -106,6 +107,25 @@ async function readInitialChunk(handle: fs.FileHandle): Promise<Buffer> {
   return buffer.subarray(0, filled);
 }
 
+async function isProtectedDaemonState(renHome: string, realPath: string): Promise<boolean> {
+  const defaultGuard = new DaemonStateGuard({ renHome });
+  if (!defaultGuard.reachesDaemonState({ cwd: realPath, relativePath: "." })) {
+    return false;
+  }
+  let configuredWorktreesRoot: string | undefined;
+  try {
+    configuredWorktreesRoot = (await loadPersistedConfigAsync(renHome)).worktrees?.root?.trim();
+  } catch {
+    return true;
+  }
+  if (!configuredWorktreesRoot) return true;
+  const configuredGuard = new DaemonStateGuard({
+    renHome,
+    worktreesRoot: configuredWorktreesRoot,
+  });
+  return configuredGuard.reachesDaemonState({ cwd: realPath, relativePath: "." });
+}
+
 export async function snapshotLocalImageFile(
   rawPath: string,
   options?: {
@@ -130,8 +150,7 @@ export async function snapshotLocalImageFile(
   ) {
     return path.join(providerImagesRoot(renHome), path.basename(realPath));
   }
-  const guard = new DaemonStateGuard({ renHome });
-  if (guard.reachesDaemonState({ cwd: realPath, relativePath: "." })) {
+  if (await isProtectedDaemonState(renHome, realPath)) {
     return null;
   }
 

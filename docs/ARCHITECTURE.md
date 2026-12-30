@@ -20,7 +20,7 @@ The daemon (`:6768`) owns threads, terminals, worktrees and credentials. The edg
 ### Edge server
 
 - Allowed `Host` required. `/ws`, `/api/*` reject foreign origins (`hasAllowedOrigin`); voice keys, file open, dictation need `hasStrictOrigin` (same-scheme `Origin`).
-- `/local-image`, `/local-video`, `/local-visual` resolve real paths first; regular files in allowed roots only (blocks symlink escape; media: home/temp/daemon uploads; visuals: `.html` in `<stateDir>/visuals/`).
+- `/local-image`, `/local-video`, `/local-visual` resolve real paths first; regular files in allowed roots only (blocks symlink escape; media: home/temp/daemon uploads & attachments; visuals: `.html` in `<stateDir>/visuals/`).
 - Send `nosniff` and sandbox local SVGs. Main HTML (including SPA fallback, static HTML, HEAD and 304) forbids framing, objects, base URLs and referrer leakage via CSP, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`. Keep `VISUAL_CSP` separate and omit document policies on non-HTML.
 - `/api/open-local` reveals in Finder or opens regular non-executable files without launcher extensions.
 - `/api/remote-access` (`tailscale`/`launchctl`): `GET` allows same-origin reads; `POST` requires `hasStrictOrigin` + `isLocalRequest` (loopback peer + `Host`, no forwarding headers; `tailscale serve` peers from `127.0.0.1`); installs LaunchAgent if absent.

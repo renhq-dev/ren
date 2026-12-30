@@ -341,6 +341,29 @@ describe("codex imageView pairing and snapshotting", () => {
     );
   });
 
+  it("allows snapshotting images from a custom worktrees.root inside renHome while still blocking daemon secrets", async () => {
+    const customWorktree = path.join(renHome, "custom-wt", "wt-custom");
+    await fs.mkdir(customWorktree, { recursive: true });
+    await fs.writeFile(
+      path.join(renHome, "config.json"),
+      JSON.stringify({ version: 1, worktrees: { root: "custom-wt" } }),
+    );
+    const shotPath = path.join(customWorktree, "view.png");
+    const secretPath = path.join(renHome, "hosts.json");
+    const otherDaemonPath = path.join(renHome, "other.png");
+    await fs.writeFile(shotPath, PNG_A);
+    await fs.writeFile(secretPath, PNG_B);
+    await fs.writeFile(otherDaemonPath, PNG_B);
+
+    expect(await snapshotLocalImageFile(shotPath, { cwd: customWorktree, renHome })).toBe(
+      path.join(providerImagesRoot(renHome), `${sha256(PNG_A)}.png`),
+    );
+    expect(await snapshotLocalImageFile(secretPath, { cwd: customWorktree, renHome })).toBeNull();
+    expect(
+      await snapshotLocalImageFile(otherDaemonPath, { cwd: customWorktree, renHome }),
+    ).toBeNull();
+  });
+
   it("reuses an existing paseo-attachments file without duplicating it", async () => {
     const first = path.join(worktreeDir, "first.png");
     await fs.writeFile(first, PNG_A);

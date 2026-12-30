@@ -88,7 +88,11 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
   ).map(canonicalPath);
   const mediaCtx = {
     allowedImageRoots,
-    mediaRoots: [...allowedImageRoots, canonicalPath(path.join(stateDir, "daemon", "uploads"))],
+    mediaRoots: [
+      ...allowedImageRoots,
+      canonicalPath(path.join(stateDir, "daemon", "uploads")),
+      canonicalPath(path.join(stateDir, "daemon", "paseo-attachments")),
+    ],
     visualsRoot: path.join(stateDir, "visuals"),
     openLocal:
       options.openLocal !== undefined
