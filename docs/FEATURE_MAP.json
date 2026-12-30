@@ -458,6 +458,7 @@
     "mobile": [
       "clipboard_read",
       "clipboard_write",
+      "focus_composer",
       "haptic_tap",
       "save_media"
     ],
@@ -465,6 +466,7 @@
       "check_native_update",
       "clipboard_read",
       "clipboard_write",
+      "focus_composer",
       "haptic_tap",
       "native_update_status",
       "pick_directory",

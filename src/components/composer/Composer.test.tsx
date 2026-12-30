@@ -492,6 +492,44 @@ describe("Composer", () => {
     expect(handles).toEqual([handle, null]);
   });
 
+  it("uses native refocus after appending and restoring while keeping the requested selection", () => {
+    const frames = stubFrames();
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const invoke = vi.fn(async () => {});
+    vi.stubGlobal("__REN_SHELL__", {
+      platform: "ios",
+      home: "tauri://localhost",
+      commands: ["focus_composer"],
+    });
+    vi.stubGlobal("__TAURI_INTERNALS__", { invoke });
+    let handle!: ComposerHandle;
+    const el = mountComposer({
+      thread: {
+        id: "restore-ios",
+        provider: "claude",
+        status: "idle",
+        pendingPermissions: [],
+        labels: {},
+      } as unknown as RenAgent,
+      handleRef: (value) => {
+        if (value) handle = value;
+      },
+    });
+    const input = el.querySelector("textarea")!;
+    expect(handle.appendDraft("restore-ios", "Existing")).toBe(true);
+    frames.flush();
+    expect(invoke).toHaveBeenCalledWith("focus_composer", {});
+    expect([input.selectionStart, input.selectionEnd]).toEqual([8, 8]);
+    input.blur();
+    invoke.mockClear();
+    handle.restoreMessage("restore-ios", { text: "Recover this" });
+    frames.flush();
+    expect(invoke).toHaveBeenCalledWith("focus_composer", {});
+    expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe("Recover this");
+  });
+
   it("does not refocus a different thread on the frame after restoring a queue edit", () => {
     const frames = stubFrames();
     onTestFinished(() => {

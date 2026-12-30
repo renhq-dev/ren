@@ -1,3 +1,4 @@
+import { evaluateSpring } from "./springPhysics";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addFlightPart,
@@ -18,6 +19,7 @@ interface FakeAnimation {
   to: number;
   duration: number;
   easing: string;
+  currentTime?: number;
   cancelled: boolean;
   finished: Promise<void>;
   finish: () => void;
@@ -28,7 +30,8 @@ function fakeElement(translate: { value: string }) {
   const animations: FakeAnimation[] = [];
   const el = {
     translate,
-    style: { willChange: "" },
+    isConnected: true,
+    style: { willChange: "", translate: "" },
     animations,
     animate: vi.fn((frames: { translate: string }[], timing: KeyframeAnimationOptions) => {
       let resolve = () => {};
@@ -39,7 +42,7 @@ function fakeElement(translate: { value: string }) {
       });
       const animation: FakeAnimation = {
         from: readTranslateY(must(frames[0]).translate),
-        to: readTranslateY(must(frames[1]).translate),
+        to: readTranslateY(must(frames.at(-1)).translate),
         duration: Number(timing.duration),
         easing: String(timing.easing),
         cancelled: false,
@@ -156,6 +159,120 @@ describe("createKeyboardFlight", () => {
     for (const cleanup of cleanups.splice(0)) cleanup();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+
+  const spring = { mass: 1, stiffness: 400, damping: 40, settlingDuration: 0.4 };
+
+  it("seats the dock until the keyboard clears the safe area and carries velocity into a revision", () => {
+    const t = setup();
+    t.composer.dockDrop = () => 34;
+    t.flight.to(301, 383, EASE, spring);
+    const frames = must(t.composerEl.animate.mock.calls[0])[0];
+    expect(t.last()).toMatchObject({ duration: 400, easing: "linear", to: -267 });
+    expect(frames).toHaveLength(49);
+    for (let i = 0; i < 48; i++) {
+      const progress = 1 - evaluateSpring(spring, 1, 0, i / 120)[0];
+      expect(readTranslateY(must(frames[i]).translate)).toBeCloseTo(
+        Math.min(0, 34 - 301 * progress),
+        7,
+      );
+    }
+    t.last().currentTime = 43;
+    t.flight.to(328, 383, EASE, spring);
+    const [x, v] = evaluateSpring(spring, 301, 0, 0.043);
+    const revised = must(t.composerEl.animate.mock.calls[1])[0];
+    expect(t.last().currentTime).toBe(16);
+    expect(t.last().from).toBeCloseTo(x - 267);
+    expect(readTranslateY(must(revised[1]).translate)).toBeCloseTo(
+      evaluateSpring(spring, x + 27, v, 1 / 120)[0] - 294,
+    );
+  });
+
+  it("keeps centered travel and instant paste jumps independent of opening clamp", () => {
+    const t = setup();
+    t.composer.dockDrop = () => 34;
+    t.composer.centeredTravel = (distance) => distance / 2;
+    t.flight.to(328, 383, EASE, spring);
+    const frames = must(t.composerEl.animate.mock.calls[0])[0];
+    expect(readTranslateY(must(frames[1]).translate)).toBeCloseTo(
+      evaluateSpring(spring, 147, 0, 1 / 120)[0] - 147,
+    );
+    t.flight.to(301, 0, EASE, spring);
+    expect(t.state.inset).toBe(301);
+    expect(t.last().cancelled).toBe(true);
+  });
+
+  it("tracks the thumb until the dock rests, respects stuck content and clears on cancel or commit", () => {
+    const t = setup();
+    const stuck = fakeElement({ value: "" });
+    mountPart({ el: () => stuck as unknown as HTMLElement, y: () => 0, maxOffset: () => 0 });
+    t.composer.dockDrop = () => -34;
+    t.flight.set(328);
+    t.flight.trackInteractive(268);
+    expect(t.composerEl.style.translate).toBe("0 60px");
+    expect(stuck.style.translate).toBe("");
+    t.flight.trackInteractive(327.5);
+    expect(t.composerEl.style).toEqual({ translate: "", willChange: "" });
+    t.flight.trackInteractive(0);
+    expect(t.composerEl.style.translate).toBe("0 294px");
+    expect(t.writes).toEqual([328]);
+    t.flight.set(0);
+    expect(t.composerEl.style).toEqual({ translate: "", willChange: "" });
+    expect(t.flips).toEqual([true, false, true, false]);
+  });
+
+  it("drops missing and disconnected jump elements before cancelling a drag", () => {
+    const t = setup();
+    const jump = fakeElement({ value: "" });
+    let mounted = true;
+    mountPart({ el: () => (mounted ? (jump as unknown as HTMLElement) : null), y: () => 0 });
+    t.flight.set(328);
+    t.flight.trackInteractive(210);
+    expect(jump.style.translate).toBe("0 118px");
+    jump.isConnected = false;
+    t.flight.trackInteractive(200);
+    expect(jump.style.translate).toBe("");
+    jump.isConnected = true;
+    t.flight.trackInteractive(150);
+    mounted = false;
+    t.flight.trackInteractive(328);
+    expect(jump.style).toEqual({ translate: "", willChange: "" });
+    expect(t.flight.isInteractive()).toBe(false);
+    expect(t.flips).toEqual([true, false]);
+  });
+
+  it("uses closing travel for the centered canvas and its scaled parts", () => {
+    const t = setup();
+    const header = fakeElement({ value: "" });
+    const center = vi.fn((distance: number) => distance / 2);
+    mountPart({
+      el: () => header as unknown as HTMLElement,
+      y: () => 0,
+      centeredTravel: center,
+      travel: (distance) => distance * 0.47,
+    });
+    t.flight.set(328);
+    t.flight.trackInteractive(228);
+    expect(center).toHaveBeenCalledWith(-100);
+    expect(t.composerEl.style.translate).toBe("0 50px");
+    expect(header.style.translate).toBe("0 23.5px");
+    t.flight.trackInteractive(328);
+    expect(header.style.translate).toBe("");
+  });
+
+  it("glides from the current interactive offset even on a second immediate reopen", async () => {
+    const t = setup();
+    t.flight.set(328);
+    for (const live of [100, 200]) {
+      t.flight.trackInteractive(live);
+      t.flight.to(328, 383, EASE, spring);
+      expect(t.last()).toMatchObject({ from: 328 - live, to: 0 });
+      expect(t.composerEl.style.translate).toBe("");
+    }
+    t.last().finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.flips).toEqual([true, false]);
+    expect(t.state.inset).toBe(328);
   });
 
   it("keeps the layout while the keyboard opens and commits it once when the glide lands", async () => {

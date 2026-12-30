@@ -1,10 +1,9 @@
+import { dampingRatio, evaluateSpring } from "../platform/springPhysics";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeAnimatable } from "../../test/waapi";
 import {
   animateSpring,
   createSpringSlot,
-  dampingRatio,
-  evaluateSpring,
   launchVelocity,
   playOverlaySpring,
   projectMomentum,

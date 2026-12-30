@@ -31,6 +31,7 @@ pub const SHELL_COMMANDS: &[&str] = &[
 pub const SHELL_COMMANDS: &[&str] = &[
     "clipboard_read",
     "clipboard_write",
+    "focus_composer",
     "haptic_tap",
     "save_media",
 ];
@@ -79,6 +80,16 @@ pub enum HapticStyle {
 }
 
 #[tauri::command]
+pub async fn focus_composer<R: Runtime>(webview: Webview<R>) -> Result<(), String> {
+    authorize(&webview)?;
+    #[cfg(target_os = "ios")]
+    webview
+        .with_webview(crate::keyboard::focus_composer)
+        .map_err(|err| err.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn haptic_tap<R: Runtime>(webview: Webview<R>, style: HapticStyle) -> Result<(), String> {
     authorize(&webview)?;
     #[cfg(target_os = "ios")]
@@ -104,8 +115,8 @@ pub(crate) mod test_support {
     use tauri::{App, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
     use super::{
-        NativeUpdateState, clipboard_read, clipboard_write, haptic_tap, media, pick_directory,
-        updater,
+        NativeUpdateState, clipboard_read, clipboard_write, focus_composer, haptic_tap, media,
+        pick_directory, updater,
     };
 
     pub(crate) fn url(raw: &str) -> Url {
@@ -122,6 +133,7 @@ pub(crate) mod test_support {
                 pick_directory,
                 clipboard_read,
                 clipboard_write,
+                focus_composer,
                 haptic_tap,
                 media::save_media,
                 updater::native_update_status,
@@ -274,6 +286,7 @@ mod tests {
             ("pick_directory", json!({})),
             ("clipboard_read", json!({})),
             ("clipboard_write", json!({ "text": "hello" })),
+            ("focus_composer", json!({})),
             ("haptic_tap", tap()),
             ("save_media", save("/local-video?path=/tmp/a.mp4")),
             ("native_update_status", json!({})),

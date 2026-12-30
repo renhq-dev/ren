@@ -235,6 +235,7 @@ const NATIVE_COMMAND_MAP = {
     typeof value === "string" ? value : null,
   ),
   clipboard_write: nativeCommandSpec<{ text: string }, void>(() => undefined),
+  focus_composer: nativeCommandSpec<Record<string, never>, void>(() => undefined),
   haptic_tap: nativeCommandSpec<{ style: HapticStyle }, void>(() => undefined),
   save_media: nativeCommandSpec<NativeMediaSave, { saved: boolean }>((value) => ({
     saved: isRecord(value) && value.saved === true,
@@ -344,6 +345,18 @@ export async function writeNativeClipboard(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export function canFocusNativeComposer(): boolean {
+  return nativeShell()?.platform === "ios" && hasNativeCommand("focus_composer");
+}
+
+export function focusNativeComposer(fallback: () => void): void {
+  if (!canFocusNativeComposer()) {
+    fallback();
+    return;
+  }
+  void invokeNative("focus_composer", {}).catch(fallback);
 }
 
 export function haptic(moment: Haptic): void {

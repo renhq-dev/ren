@@ -6,6 +6,7 @@ import {
   chromeDragRegion,
   forgetServerUrl,
   getNativeUpdateStatus,
+  focusNativeComposer,
   haptic,
   hasNativeMediaSave,
   hasNativeUpdater,
@@ -66,6 +67,19 @@ const shell = (
 afterEach(() => vi.unstubAllGlobals());
 
 describe("platform", () => {
+  it("uses fixed iOS focus when advertised and falls back synchronously elsewhere", () => {
+    const fallback = vi.fn();
+    for (const platform of [null, "macos", "ios"] as const) {
+      shell(platform, "localhost", async () => {}, platform === "ios" ? [] : ["focus_composer"]);
+      focusNativeComposer(fallback);
+    }
+    expect(fallback).toHaveBeenCalledTimes(3);
+    const invoke = shell("ios", "localhost", async () => {}, ["focus_composer"]);
+    focusNativeComposer(fallback);
+    expect(invoke).toHaveBeenCalledWith("focus_composer", {});
+    expect(fallback).toHaveBeenCalledTimes(3);
+  });
+
   it("validates injected shell, nativeApi, commands allowlist, previewShell, and launch/setup routing", () => {
     vi.stubGlobal("window", { __REN_SHELL__: IOS });
     expect(nativeShell()).toEqual(IOS);

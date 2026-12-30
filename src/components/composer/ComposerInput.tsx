@@ -21,6 +21,7 @@ import {
   type SuggestionAnnouncement,
 } from "../../lib/composer/suggestionList";
 import { bindComposerInputLifecycle } from "../../lib/composer/composerInputLifecycle";
+import { focusNativeComposer } from "../../lib/platform/platform";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import type { DraftContent } from "../../lib/composer/composerDrafts";
 import type { DeliveryMode } from "../../lib/composer/composerDelivery";
@@ -268,6 +269,8 @@ export function ComposerInput(props: ComposerInputProps) {
     lastSelection = { start, end };
   };
 
+  const refocus = () => focusNativeComposer(() => textareaEl?.focus({ preventScroll: true }));
+
   const focusRange = (start: number, end: number) => {
     if (!textareaEl) return;
     textareaEl.focus({ preventScroll: true });
@@ -317,7 +320,7 @@ export function ComposerInput(props: ComposerInputProps) {
     frames.replace(() => {
       sizing.sync();
       if (textareaEl) {
-        textareaEl.focus({ preventScroll: true });
+        refocus();
         textareaEl.setSelectionRange(applied.caret, applied.caret);
         sizing.followCaret();
       }
@@ -501,7 +504,7 @@ export function ComposerInput(props: ComposerInputProps) {
       refocus: (toEnd, selectFrom) => {
         sizing.sync();
         if (!textareaEl) return;
-        textareaEl.focus({ preventScroll: true });
+        refocus();
         if (toEnd) {
           const pos = textareaEl.value.length;
           textareaEl.setSelectionRange(selectFrom ?? pos, pos);

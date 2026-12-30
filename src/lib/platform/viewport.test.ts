@@ -27,14 +27,15 @@ const shellKeyboardScript = readFileSync(
   new URL("../../../src-tauri/src/keyboard.js", import.meta.url),
   "utf8",
 );
-const runShellKeyboard = (inset: number, duration = 383) =>
+const runShellKeyboard = (inset: number, duration = 383, spring?: unknown) =>
   (
     new Function(`return (${shellKeyboardScript})`)() as (
       inset: number,
       duration: number,
       ease: string,
+      spring?: unknown,
     ) => void
-  )(inset, duration, "ease");
+  )(inset, duration, "ease", spring);
 
 function createViewportHarness(initial?: {
   innerHeight?: number;
@@ -446,6 +447,74 @@ describe("bindVisualViewport & keyboard.js", () => {
     runShellKeyboard(301, 0);
     expect(getVisualViewportBounds().height).toBe(543);
     expect(h.rootProps.get("--vv-height")).toBe("max(120px, calc(100dvh - 301px))");
+    unbind();
+  });
+
+  it("samples shell springs above the safe area and keeps live drag offsets out of layout", () => {
+    const h = createViewportHarness({ innerHeight: 874, vvHeight: 874 });
+    Object.assign(window, {
+      matchMedia: (query: string) => ({ matches: !query.includes("reduced-motion") }),
+    });
+    const unbind = bindVisualViewport();
+    const animate = vi.fn(
+      (_frames: { translate: string }[], _timing: KeyframeAnimationOptions) => ({
+        finished: new Promise<void>(() => {}),
+        cancel: vi.fn(),
+      }),
+    );
+    const el = { isConnected: true, style: { translate: "" }, animate } as unknown as HTMLElement;
+    const remove = addFlightPart({
+      el: () => el,
+      y: () => 0,
+      dockDrop: (from, to) => (to > from ? 34 : -34),
+    });
+    const spring = { mass: 1, stiffness: 400, damping: 40, settlingDuration: 0.4 };
+    runShellKeyboard(328, 383, spring);
+    const [frames, timing] = must(animate.mock.calls[0]);
+    expect(timing.easing).toBe("linear");
+    expect(frames).toHaveLength(49);
+    expect(readTranslateY(must(frames[1]).translate)).toBe(0);
+    expect(readTranslateY(must(frames[6]).translate)).toBeCloseTo(34 - 328 * (1 - 2 / Math.E));
+    runShellKeyboard(301, 0, spring);
+    nativeKeyboard(h.winTarget, { liveInset: 200 });
+    expect(el.style.translate).toBe("0 101px");
+    expect(getVisualViewportBounds().height).toBe(573);
+    runShellKeyboard(0, 0);
+    expect(el.style.translate).toBe("");
+    expect(getVisualViewportBounds().height).toBe(874);
+    expect(
+      readNativeKeyboard({ inset: 328, spring: { ...spring, mass: 0 } })?.spring,
+    ).toBeUndefined();
+    remove();
+    unbind();
+  });
+
+  it("accepts a matching native inset after interactive movement and clears flying state", async () => {
+    const h = createViewportHarness();
+    Object.assign(window, {
+      matchMedia: (query: string) => ({ matches: !query.includes("reduced-motion") }),
+    });
+    const unbind = bindVisualViewport();
+    const animate = vi.fn((_frames: { translate: string }[]) => ({
+      finished: Promise.resolve(),
+      cancel: vi.fn(),
+    }));
+    const el = { isConnected: true, style: { translate: "" }, animate } as unknown as HTMLElement;
+    const remove = addFlightPart({ el: () => el, y: () => 0 });
+    runShellKeyboard(328, 0);
+    nativeKeyboard(h.winTarget, { liveInset: 100 });
+    expect(h.rootDataset.keyboardFlying).toBe("true");
+    runShellKeyboard(328, 383);
+    expect(animate).toHaveBeenCalledOnce();
+    expect(must(animate.mock.calls[0])[0]).toEqual([
+      { translate: "0 228px" },
+      { translate: "0 0px" },
+    ]);
+    await Promise.resolve();
+    expect(el.style.translate).toBe("");
+    expect(h.rootDataset.keyboardFlying).toBeUndefined();
+    expect(h.rootDataset.keyboardOpen).toBe("true");
+    remove();
     unbind();
   });
 

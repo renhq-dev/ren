@@ -57,6 +57,7 @@ const MAX_JS_SAFE_INT: f64 = 9_007_199_254_740_991.0;
 
 #[derive(Default)]
 struct KeyboardObserver {
+    spring: std::cell::RefCell<Option<String>>,
     last: std::cell::Cell<Option<(i64, i64, i64)>>,
 }
 
@@ -68,7 +69,11 @@ impl KeyboardObserver {
         } else {
             0
         };
-        let duration_ms = duration_secs.max(0.0) * 1000.0;
+        let duration_ms = if duration_secs > 0.001 {
+            duration_secs * 1000.0
+        } else {
+            0.0
+        };
         let duration = if duration_secs.is_finite() && duration_ms.is_finite() {
             duration_ms.min(MAX_JS_SAFE_INT).round() as i64
         } else {
@@ -79,114 +84,511 @@ impl KeyboardObserver {
             return None;
         }
         let ease = curve_easing(curve);
+        let spring = self.spring.borrow();
+        let extra = spring
+            .as_ref()
+            .filter(|_| duration > 0)
+            .map_or_else(String::new, |value| format!(",{value}"));
         Some(format!(
-            "({})({inset},{duration},{ease:?})",
+            "({})({inset},{duration},{ease:?}{extra})",
             KEYBOARD_SCRIPT.trim()
         ))
     }
 }
 
-#[cfg(target_os = "ios")]
-pub(crate) fn observe(webview: tauri::webview::PlatformWebview) {
-    use std::ptr::NonNull;
+fn rotation_glitch(
+    begin: f64,
+    end: f64,
+    height: f64,
+    duration: f64,
+    previous: f64,
+    focused: impl FnOnce() -> bool,
+) -> bool {
+    duration <= 0.001
+        && (end > height * 0.72 || (begin < 1.0 && end < 1.0 && previous > 40.0 && focused()))
+}
 
-    use block2::{DynBlock, RcBlock};
-    use objc2::Message;
-    use objc2::rc::Retained;
-    use objc2::runtime::AnyObject;
-    use objc2_foundation::{
-        NSError, NSNotification, NSNotificationCenter, NSNumber, NSOperationQueue, NSString,
-        NSValue,
-    };
-    use objc2_ui_kit::{
-        NSValueUIGeometryExtensions, UICoordinateSpace, UIKeyboardAnimationCurveUserInfoKey,
-        UIKeyboardAnimationDurationUserInfoKey, UIKeyboardDidChangeFrameNotification,
-        UIKeyboardDidHideNotification, UIKeyboardDidShowNotification,
-        UIKeyboardFrameEndUserInfoKey, UIKeyboardWillChangeFrameNotification,
-        UIKeyboardWillHideNotification, UIKeyboardWillShowNotification, UIView,
-    };
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Drag {
+    Waiting,
+    Armed,
+    Tracking(f64),
+    Finishing {
+        last: f64,
+        deadline: std::time::Instant,
+    },
+}
 
-    let Some(view) = (unsafe { webview.inner().cast::<UIView>().as_ref() }) else {
-        return;
-    };
-    let view: Retained<UIView> = view.retain();
-    let center = NSNotificationCenter::defaultCenter();
-    let ours = [unsafe { UIKeyboardWillChangeFrameNotification }, unsafe {
-        UIKeyboardWillHideNotification
-    }];
-    for name in [
-        unsafe { UIKeyboardWillChangeFrameNotification },
-        unsafe { UIKeyboardDidChangeFrameNotification },
-        unsafe { UIKeyboardWillShowNotification },
-        unsafe { UIKeyboardDidShowNotification },
-        unsafe { UIKeyboardWillHideNotification },
-        unsafe { UIKeyboardDidHideNotification },
-    ] {
-        unsafe { center.removeObserver_name_object(&view, Some(name), None) };
+#[derive(Debug, PartialEq)]
+enum Sample {
+    Hold,
+    Send(f64),
+    Close,
+}
+
+impl Drag {
+    fn transition(self, committed: f64, inset: f64) -> Option<Self> {
+        match self {
+            Self::Tracking(last) if inset == 0.0 => Some(Self::Finishing {
+                last,
+                deadline: std::time::Instant::now() + std::time::Duration::from_millis(500),
+            }),
+            Self::Finishing { .. } if inset == 0.0 => Some(self),
+            Self::Tracking(_) if (inset - committed).abs() < 0.5 => Some(self),
+            _ => None,
+        }
     }
 
-    let target = view;
-    let observer = KeyboardObserver::default();
-    let block = RcBlock::new(move |note: NonNull<NSNotification>| {
-        let note = unsafe { note.as_ref() };
-        let Some(info) = note.userInfo() else {
-            return;
-        };
-        let number = |key: &NSString| {
-            info.objectForKey(key)
-                .and_then(|value| value.downcast::<NSNumber>().ok())
-        };
-        let duration = number(unsafe { UIKeyboardAnimationDurationUserInfoKey })
-            .map_or(0.0, |n| n.doubleValue());
-        let curve = number(unsafe { UIKeyboardAnimationCurveUserInfoKey })
-            .map_or(7, |n| n.integerValue() as i64);
-        let hiding = &*note.name() == unsafe { UIKeyboardWillHideNotification };
-        let frame = if hiding {
-            None
-        } else {
-            info.objectForKey(unsafe { UIKeyboardFrameEndUserInfoKey })
-                .and_then(|value| value.downcast::<NSValue>().ok())
-                .and_then(|value| {
-                    let space = target.window()?.screen().coordinateSpace();
-                    let rect = target
-                        .convertRect_fromCoordinateSpace(unsafe { value.CGRectValue() }, &space);
-                    Some(KeyboardFrame {
-                        x: rect.origin.x,
-                        y: rect.origin.y,
-                        width: rect.size.width,
-                        height: rect.size.height,
-                    })
-                })
-        };
-        let size = target.bounds().size;
-        let inset = keyboard_inset(size.width, size.height, frame);
-        let Some(script) = observer.script(inset, duration, curve) else {
-            return;
-        };
-        let script = NSString::from_str(&script);
+    fn sample(
+        &mut self,
+        committed: f64,
+        live: f64,
+        settled: bool,
+        focused: impl FnOnce() -> bool,
+    ) -> Sample {
+        match *self {
+            Self::Waiting | Self::Armed => {
+                if !settled || committed <= 40.0 {
+                    return Sample::Hold;
+                }
+                if live <= 40.0 {
+                    return if *self == Self::Armed || !focused() {
+                        Sample::Close
+                    } else {
+                        Sample::Hold
+                    };
+                }
+                if (live - committed).abs() < 0.5 {
+                    *self = Self::Armed;
+                }
+                if *self == Self::Waiting || live >= committed - 0.5 {
+                    return Sample::Hold;
+                }
+                *self = Self::Tracking(live);
+            }
+            Self::Tracking(_) if live >= committed - 0.5 => {
+                *self = Self::Armed;
+                return Sample::Send(committed.round());
+            }
+            Self::Finishing { .. } if settled && live <= 40.0 => return Sample::Close,
+            Self::Tracking(ref mut last) | Self::Finishing { ref mut last, .. } => {
+                if (*last - live).abs() < 0.01 {
+                    return Sample::Hold;
+                }
+                *last = live;
+            }
+        }
+        Sample::Send(live)
+    }
+}
+
+impl KeyboardObserver {
+    fn publish(&self, previous: Drag, inset: f64, duration: f64, curve: i64) -> Option<String> {
+        if matches!(previous, Drag::Tracking(_) | Drag::Finishing { .. }) {
+            self.last.set(None);
+        }
+        self.script(inset, duration, curve)
+    }
+}
+
+#[cfg(target_os = "ios")]
+pub(crate) use ios::{focus_composer, observe};
+
+#[cfg(target_os = "ios")]
+mod ios {
+    use super::{
+        Drag, KEYBOARD_SCRIPT, KeyboardFrame, KeyboardObserver, Sample, keyboard_inset,
+        rotation_glitch,
+    };
+    use block2::{DynBlock, RcBlock};
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol};
+    use objc2::{DefinedClass, MainThreadOnly, Message, define_class, msg_send, sel};
+    use objc2_foundation::{
+        NSError, NSNotification, NSNotificationCenter, NSNumber, NSOperationQueue, NSRunLoop,
+        NSRunLoopCommonModes, NSString, NSValue,
+    };
+    use objc2_quartz_core::{CADisplayLink, CASpringAnimation};
+    use objc2_ui_kit::{
+        NSValueUIGeometryExtensions, UICoordinateSpace, UIKeyboardAnimationCurveUserInfoKey,
+        UIKeyboardAnimationDurationUserInfoKey, UIKeyboardDidHideNotification,
+        UIKeyboardFrameBeginUserInfoKey, UIKeyboardFrameEndUserInfoKey,
+        UIKeyboardWillChangeFrameNotification, UIKeyboardWillHideNotification,
+        UIKeyboardWillShowNotification, UIScrollView, UIScrollViewKeyboardDismissMode, UIView,
+        UIViewAnimationOptions,
+    };
+    use std::{cell::Cell, ptr::NonNull, time::Instant};
+
+    fn configure_scroll_views(view: &UIView) {
+        if let Some(scroll) = view.downcast_ref::<UIScrollView>() {
+            scroll.setKeyboardDismissMode(UIScrollViewKeyboardDismissMode::Interactive);
+        }
+        for child in view.subviews().to_vec() {
+            configure_scroll_views(&child);
+        }
+    }
+
+    fn focused_descendant(view: &UIView) -> bool {
+        view.subviews()
+            .to_vec()
+            .iter()
+            .any(|child| child.isFirstResponder() || focused_descendant(child))
+    }
+
+    fn send(view: &UIView, script: &str) {
+        let script = NSString::from_str(script);
         let done: Option<&DynBlock<dyn Fn(*mut AnyObject, *mut NSError)>> = None;
         unsafe {
-            let (): () =
-                objc2::msg_send![&*target, evaluateJavaScript: &*script, completionHandler: done];
+            let (): () = msg_send![view, evaluateJavaScript: &*script, completionHandler: done];
         }
-    });
-    let queue = NSOperationQueue::mainQueue();
-    for name in ours {
-        let token = unsafe {
-            center.addObserverForName_object_queue_usingBlock(
-                Some(name),
-                None,
-                Some(&queue),
-                &block,
-            )
+    }
+
+    pub(crate) fn focus_composer(webview: tauri::webview::PlatformWebview) {
+        let Some(view) = (unsafe { webview.inner().cast::<UIView>().as_ref() }) else {
+            return;
         };
-        std::mem::forget(token);
+        if !view.isFirstResponder() && !focused_descendant(view) {
+            view.becomeFirstResponder();
+        }
+        send(
+            view,
+            "document.querySelector('[data-composer-input]')?.focus({preventScroll:true})",
+        );
+    }
+
+    fn probe_spring(view: &UIView, duration: f64) -> Option<String> {
+        let dummy = view.retain();
+        let move_probe = RcBlock::new(move || {
+            let mut center = dummy.center();
+            center.x = 1.0 - center.x;
+            dummy.setCenter(center);
+        });
+        let layer = view.layer();
+        layer.removeAllAnimations();
+        UIView::animateWithDuration_delay_options_animations_completion(
+            duration,
+            0.0,
+            UIViewAnimationOptions::empty(),
+            &move_probe,
+            None,
+            view.mtm(),
+        );
+        let animation = unsafe { layer.animationForKey(&NSString::from_str("position")) };
+        layer.removeAllAnimations();
+        let animation = animation?;
+        if !animation.respondsToSelector(sel!(stiffness)) {
+            return None;
+        }
+        let spring = animation.downcast_ref::<CASpringAnimation>()?;
+        Some(serde_json::json!({
+            "mass":spring.mass(), "stiffness":spring.stiffness(), "damping":spring.damping(), "settlingDuration":spring.settlingDuration()
+        }).to_string())
+    }
+
+    struct State {
+        view: Retained<UIView>,
+        probe: Retained<UIView>,
+        dummy: Retained<UIView>,
+        observer: KeyboardObserver,
+        inset: Cell<f64>,
+        drag: Cell<Drag>,
+    }
+
+    define_class!(
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[ivars = State]
+        struct KeyboardTarget;
+
+        unsafe impl NSObjectProtocol for KeyboardTarget {}
+
+        impl KeyboardTarget {
+            #[unsafe(method(tick:))]
+            fn tick(&self, link: &CADisplayLink) {
+                self.ivars().sample(link);
+            }
+        }
+    );
+
+    impl State {
+        fn publish(&self, inset: f64, duration: f64, curve: i64) {
+            self.inset.set(inset);
+            let previous = self.drag.replace(Drag::Waiting);
+            if duration > 0.001
+                && let Some(spring) = probe_spring(&self.dummy, duration)
+            {
+                self.observer.spring.replace(Some(spring));
+            }
+            if let Some(script) = self.observer.publish(previous, inset, duration, curve) {
+                send(&self.view, &script);
+            }
+        }
+
+        fn finish(&self, link: &CADisplayLink) {
+            self.publish(0.0, 0.0, 7);
+            link.setPaused(true);
+        }
+
+        fn sample(&self, link: &CADisplayLink) {
+            let mut drag = self.drag.get();
+            if let Drag::Finishing { deadline, .. } = drag
+                && Instant::now() >= deadline
+            {
+                self.finish(link);
+                return;
+            }
+            let layer = self.probe.layer();
+            let Some(presentation) = (unsafe { layer.presentationLayer() }) else {
+                return;
+            };
+            let top = presentation.frame().origin.y;
+            let settled = (top - layer.frame().origin.y).abs() < 0.5;
+            let committed = self.inset.get();
+            let live = (self.view.frame().origin.y + self.view.frame().size.height - top).max(0.0);
+            let action = drag.sample(committed, live, settled, || focused_descendant(&self.view));
+            self.drag.set(drag);
+            match action {
+                Sample::Hold => {}
+                Sample::Close => self.finish(link),
+                Sample::Send(value) => send(
+                    &self.view,
+                    &format!("({})({value})", KEYBOARD_SCRIPT.trim()),
+                ),
+            }
+        }
+
+        fn notify(&self, note: &NSNotification, link: &CADisplayLink) {
+            let name = note.name();
+            if &*name == unsafe { UIKeyboardDidHideNotification } {
+                if let Some(next) = self.drag.get().transition(self.inset.get(), 0.0) {
+                    self.drag.set(next);
+                } else if self.inset.get() == 0.0 {
+                    link.setPaused(true);
+                }
+                return;
+            }
+            let Some(info) = note.userInfo() else { return };
+            let number = |key: &NSString| {
+                info.objectForKey(key)
+                    .and_then(|value| value.downcast::<NSNumber>().ok())
+            };
+            let duration = number(unsafe { UIKeyboardAnimationDurationUserInfoKey })
+                .map_or(0.0, |n| n.doubleValue());
+            let curve = number(unsafe { UIKeyboardAnimationCurveUserInfoKey })
+                .map_or(7, |n| n.integerValue() as i64);
+            let size = self.view.bounds().size;
+            let measure = |key: &NSString| {
+                let frame = info
+                    .objectForKey(key)
+                    .and_then(|value| value.downcast::<NSValue>().ok())
+                    .and_then(|value| {
+                        let space = self.view.window()?.screen().coordinateSpace();
+                        let rect = self.view.convertRect_fromCoordinateSpace(
+                            unsafe { value.CGRectValue() },
+                            &space,
+                        );
+                        Some(KeyboardFrame {
+                            x: rect.origin.x,
+                            y: rect.origin.y,
+                            width: rect.size.width,
+                            height: rect.size.height,
+                        })
+                    });
+                keyboard_inset(size.width, size.height, frame)
+            };
+            let inset = if &*name == unsafe { UIKeyboardWillHideNotification } {
+                0.0
+            } else {
+                measure(unsafe { UIKeyboardFrameEndUserInfoKey })
+            };
+            if &*name == unsafe { UIKeyboardWillShowNotification } {
+                configure_scroll_views(&self.view);
+                if inset > 0.0 {
+                    link.setPaused(false);
+                }
+                return;
+            }
+            if let Some(next) = self.drag.get().transition(self.inset.get(), inset) {
+                self.drag.set(next);
+                return;
+            }
+            if rotation_glitch(
+                measure(unsafe { UIKeyboardFrameBeginUserInfoKey }),
+                inset,
+                size.height,
+                duration,
+                self.inset.get(),
+                || focused_descendant(&self.view),
+            ) {
+                return;
+            }
+            link.setPaused(inset == 0.0);
+            self.publish(inset, duration, curve);
+        }
+    }
+
+    pub(crate) fn observe(webview: tauri::webview::PlatformWebview) {
+        let Some(view) = (unsafe { webview.inner().cast::<UIView>().as_ref() }) else {
+            return;
+        };
+        let Some(parent) = view.superview() else {
+            return;
+        };
+        let mtm = view.mtm();
+        configure_scroll_views(view);
+        let guide = parent.keyboardLayoutGuide();
+        if guide.respondsToSelector(sel!(setKeyboardDismissPadding:)) {
+            guide.setKeyboardDismissPadding(112.0);
+        }
+        let probe = UIView::new(mtm);
+        probe.setHidden(true);
+        probe.setTranslatesAutoresizingMaskIntoConstraints(false);
+        parent.addSubview(&probe);
+        probe
+            .topAnchor()
+            .constraintEqualToAnchor(&guide.topAnchor())
+            .setActive(true);
+        probe
+            .leadingAnchor()
+            .constraintEqualToAnchor(&parent.leadingAnchor())
+            .setActive(true);
+        probe
+            .widthAnchor()
+            .constraintEqualToConstant(1.0)
+            .setActive(true);
+        probe
+            .heightAnchor()
+            .constraintEqualToConstant(1.0)
+            .setActive(true);
+        let dummy = UIView::new(mtm);
+        dummy.setHidden(true);
+        parent.addSubview(&dummy);
+        let state = State {
+            view: view.retain(),
+            probe,
+            dummy,
+            observer: KeyboardObserver::default(),
+            inset: Cell::new(0.0),
+            drag: Cell::new(Drag::Waiting),
+        };
+        let allocated = KeyboardTarget::alloc(mtm).set_ivars(state);
+        let target: Retained<KeyboardTarget> = unsafe { msg_send![super(allocated), init] };
+        let link = unsafe { CADisplayLink::displayLinkWithTarget_selector(&target, sel!(tick:)) };
+        link.setPaused(true);
+        let modes = unsafe { NSRunLoopCommonModes };
+        unsafe { link.addToRunLoop_forMode(&NSRunLoop::mainRunLoop(), modes) };
+        let block = RcBlock::new(move |note: NonNull<NSNotification>| {
+            target.ivars().notify(unsafe { note.as_ref() }, &link);
+        });
+        let center = NSNotificationCenter::defaultCenter();
+        let queue = NSOperationQueue::mainQueue();
+        for name in [
+            unsafe { UIKeyboardWillChangeFrameNotification },
+            unsafe { UIKeyboardWillHideNotification },
+            unsafe { UIKeyboardWillShowNotification },
+            unsafe { UIKeyboardDidHideNotification },
+        ] {
+            let token = unsafe {
+                center.addObserverForName_object_queue_usingBlock(
+                    Some(name),
+                    None,
+                    Some(&queue),
+                    &block,
+                )
+            };
+            std::mem::forget(token);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tracks_through_cancel_and_early_hide_notifications() {
+        let tracking = Drag::Tracking(231.);
+        assert_eq!(tracking.transition(301., 301.), Some(tracking));
+        assert_eq!(tracking.transition(301., 328.), None);
+        let finishing = tracking.transition(301., 0.).unwrap();
+        assert!(matches!(finishing, Drag::Finishing { .. }));
+        assert_eq!(finishing.transition(301., 0.), Some(finishing));
+        assert_eq!(finishing.transition(301., 301.), None);
+        assert_eq!(Drag::Waiting.transition(301., 0.), None);
+    }
+
+    #[test]
+    fn arms_only_at_the_open_height_and_never_tracks_a_closed_guide() {
+        let mut drag = Drag::Waiting;
+        assert_eq!(drag.sample(328., 34., true, || true), Sample::Hold);
+        assert_eq!(drag.sample(328., 34., true, || false), Sample::Close);
+        assert_eq!(drag.sample(328., 301., true, || true), Sample::Hold);
+        assert_eq!(drag.sample(328., 328., false, || true), Sample::Hold);
+        assert_eq!(drag, Drag::Waiting);
+        assert_eq!(drag.sample(328., 328., true, || true), Sample::Hold);
+        assert_eq!(drag, Drag::Armed);
+        assert_eq!(drag.sample(328., 34., true, || true), Sample::Close);
+    }
+
+    #[test]
+    fn cancels_at_the_rounded_web_inset_and_deduplicates_fling_samples() {
+        let mut drag = Drag::Armed;
+        assert_eq!(drag.sample(327.6, 200., true, || true), Sample::Send(200.));
+        assert_eq!(
+            drag.sample(327.6, 327.1, false, || true),
+            Sample::Send(328.)
+        );
+        assert_eq!(drag, Drag::Armed);
+        let mut finishing = Drag::Tracking(120.).transition(328., 0.).unwrap();
+        assert_eq!(finishing.sample(328., 120., false, || true), Sample::Hold);
+        assert_eq!(finishing.sample(328., 0., false, || true), Sample::Send(0.));
+        assert_eq!(finishing.sample(328., 0., false, || true), Sample::Hold);
+        assert_eq!(finishing.sample(328., 0., true, || true), Sample::Close);
+    }
+
+    #[test]
+    fn publishes_identical_reopens_when_leaving_a_drag() {
+        let observer = KeyboardObserver::default();
+        let tracking = Drag::Tracking(100.);
+        for previous in [
+            Drag::Waiting,
+            tracking,
+            tracking.transition(328., 0.).unwrap(),
+        ] {
+            assert!(observer.publish(previous, 328., 0.383, 7).is_some());
+            assert!(observer.publish(Drag::Armed, 328., 0.383, 7).is_none());
+        }
+    }
+
+    #[test]
+    fn filters_only_instant_rotation_artifacts() {
+        assert!(rotation_glitch(0., 0., 402., 0.001, 328., || true));
+        assert!(!rotation_glitch(0., 0., 402., 0., 328., || false));
+        assert!(!rotation_glitch(328., 0., 402., 0., 328., || true));
+        assert!(!rotation_glitch(0., 0., 402., 0.25, 328., || true));
+        assert!(!rotation_glitch(0., 0., 402., 0., 40., || true));
+        assert!(rotation_glitch(0., 487., 402., 0., 0., || false));
+        assert!(!rotation_glitch(0., 487., 402., 0.25, 0., || false));
+        assert!(!rotation_glitch(0., 301., 874., 0., 328., || true));
+    }
+
+    #[test]
+    fn reuses_spring_only_for_animated_revisions() {
+        let observer = KeyboardObserver::default();
+        observer.spring.replace(Some(r#"{"mass":1}"#.into()));
+        for inset in [301., 328.] {
+            assert!(
+                observer
+                    .script(inset, 0.3, 7)
+                    .unwrap()
+                    .ends_with(r#",{"mass":1})"#)
+            );
+        }
+        assert_eq!(
+            observer.script(301., 0.001, 7).unwrap(),
+            keyboard_script(301., 0., 7)
+        );
+    }
 
     fn keyboard_script(inset: f64, duration: f64, curve: i64) -> String {
         KeyboardObserver::default()

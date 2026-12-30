@@ -98,13 +98,18 @@ fn prepare_webview(webview: tauri::webview::PlatformWebview) {
     use objc2::rc::Retained;
     use objc2::runtime::{AnyObject, NSObjectProtocol};
     use objc2::{msg_send, sel};
-    use objc2_ui_kit::{UIColor, UIScrollView, UIScrollViewContentInsetAdjustmentBehavior, UIView};
+    use objc2_ui_kit::{
+        UIColor, UIScrollView, UIScrollViewContentInsetAdjustmentBehavior, UIUserInterfaceStyle,
+        UIView,
+    };
     let Some(view) = (unsafe { webview.inner().cast::<UIView>().as_ref() }) else {
         return;
     };
     let (red, green, blue) = crate::LAUNCH_BG_RGB;
     let bg = UIColor::colorWithRed_green_blue_alpha(red, green, blue, 1.0);
+    view.setOverrideUserInterfaceStyle(UIUserInterfaceStyle::Dark);
     if let Some(window) = view.window() {
+        window.setOverrideUserInterfaceStyle(UIUserInterfaceStyle::Dark);
         window.setBackgroundColor(Some(&bg));
     }
     if view.respondsToSelector(sel!(setUnderPageBackgroundColor:)) {

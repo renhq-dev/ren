@@ -12,6 +12,7 @@ pub const SERVER_PERMISSIONS: &[&str] = &[
     "allow-pick-directory",
     "allow-clipboard-read",
     "allow-clipboard-write",
+    "allow-focus-composer",
     "allow-haptic-tap",
     "allow-save-media",
     "allow-native-update-status",

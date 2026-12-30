@@ -29,7 +29,7 @@ import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { DraftProjectDefault, DraftTargetIssue } from "../../lib/threads/newThreadStore";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
 import { isCoarsePointer } from "../../lib/platform/media";
-import { haptic } from "../../lib/platform/platform";
+import { canFocusNativeComposer, focusNativeComposer, haptic } from "../../lib/platform/platform";
 import type { DaemonConnState, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import type { Profile } from "../../lib/harnesses/profiles";
 import { predictionFor, type LatestReply } from "../../lib/settings/promptPredictions";
@@ -132,6 +132,7 @@ export function Composer(props: ComposerProps) {
   let toolbarEl: HTMLDivElement | undefined;
   let dictationBarEl: HTMLElement | undefined;
   let field: ComposerInputHandle | undefined;
+  const focusInput = () => focusNativeComposer(() => field?.focus());
   let returnFocusToInput = false;
 
   const client = createMemo(() => props.client);
@@ -178,7 +179,7 @@ export function Composer(props: ComposerProps) {
     errorBanner: () => errorBannerEl,
     card: () => cardEl,
     textarea: () => field?.element(),
-    focusInput: () => field?.focus(),
+    focusInput,
     resizeInput: () => field?.resize(),
   });
 
@@ -507,7 +508,7 @@ export function Composer(props: ComposerProps) {
       }
       frames.schedule(() => {
         const el = field?.element();
-        if (el && document.activeElement !== el) field?.refocus(true);
+        if (el && (document.activeElement !== el || canFocusNativeComposer())) field?.refocus(true);
       });
     } else {
       drafts.update(targetId, () => next);
@@ -556,7 +557,7 @@ export function Composer(props: ComposerProps) {
     isMenuOpen,
     shouldReturnFocusToInput: () => returnFocusToInput,
     getTextarea: () => field?.element(),
-    focusInput: () => field?.focus(),
+    focusInput,
   });
 
   untrack(() =>

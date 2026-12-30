@@ -368,6 +368,7 @@ pub fn run() {
             native::pick_directory,
             native::clipboard_read,
             native::clipboard_write,
+            native::focus_composer,
             native::haptic_tap,
             native::media::save_media,
             native::updater::native_update_status,

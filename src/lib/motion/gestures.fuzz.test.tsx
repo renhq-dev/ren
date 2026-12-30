@@ -1,15 +1,9 @@
+import { evaluateSpring } from "../platform/springPhysics";
 import { expect, it, vi } from "vitest";
 import { runSeeded } from "../../test/prng";
 import { FakeAnimatable } from "../../test/waapi";
 import { bindFloatingNoticeDrag } from "./gestures";
-import {
-  evaluateSpring,
-  REST_PX,
-  SPRING_CONTROL,
-  SPRING_FLICK,
-  SPRING_UI,
-  VelocityTracker,
-} from "./spring";
+import { REST_PX, SPRING_CONTROL, SPRING_FLICK, SPRING_UI, VelocityTracker } from "./spring";
 
 it("does not let invalid samples poison the next release", () => {
   const tracker = new VelocityTracker();

@@ -50,6 +50,7 @@ targets:
       path: ren_iOS/Info.plist
       properties:
         LSRequiresIPhoneOS: true
+        UIUserInterfaceStyle: Dark
         UILaunchStoryboardName: LaunchScreen
         UIRequiredDeviceCapabilities: [arm64, metal]
         UISupportedInterfaceOrientations:

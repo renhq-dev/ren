@@ -1,8 +1,9 @@
-(inset, duration, ease) => {
+(inset, duration, ease, spring) => {
   const root = document.documentElement;
-  root.style.setProperty("--kb-inset", `${inset}px`);
-  root.dataset.nativeKeyboard = "true";
-  window.dispatchEvent(
-    new CustomEvent("ren-native-keyboard", { detail: { inset, duration, ease } }),
-  );
+  if (duration !== undefined) {
+    root.style.setProperty("--kb-inset", `${inset}px`);
+    root.dataset.nativeKeyboard = "true";
+  }
+  const detail = duration === undefined ? { liveInset: inset } : { inset, duration, ease, spring };
+  window.dispatchEvent(new CustomEvent("ren-native-keyboard", { detail }));
 }

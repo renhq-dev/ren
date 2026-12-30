@@ -4,6 +4,7 @@ const COMMANDS: &[&str] = &[
     "pick_directory",
     "clipboard_read",
     "clipboard_write",
+    "focus_composer",
     "haptic_tap",
     "save_media",
     "native_update_status",

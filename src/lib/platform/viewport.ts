@@ -1,6 +1,7 @@
+import { isRecord } from "@ren/protocol/ren/records";
 import type { Rect } from "./geometry";
 import { createSignal } from "solid-js";
-import { createKeyboardFlight, readFlightEasing } from "./keyboardFlight";
+import { createKeyboardFlight, readFlightEasing, type KeyboardSpring } from "./keyboardFlight";
 import { isCoarsePointer, prefersReducedMotion } from "./media";
 
 interface VisualViewportInput {
@@ -136,6 +137,18 @@ interface NativeKeyboard {
   inset: number;
   duration: number;
   ease?: string;
+  spring?: KeyboardSpring;
+}
+
+function isKeyboardSpring(value: unknown): value is KeyboardSpring {
+  return (
+    isRecord(value) &&
+    [value.mass, value.stiffness, value.damping, value.settlingDuration].every(
+      (n) => typeof n === "number" && Number.isFinite(n) && n > 0,
+    ) &&
+    typeof value.settlingDuration === "number" &&
+    value.settlingDuration <= 2
+  );
 }
 
 function finiteNonNegative(value: unknown): number | null {
@@ -144,12 +157,13 @@ function finiteNonNegative(value: unknown): number | null {
 
 export function readNativeKeyboard(detail: unknown): NativeKeyboard | null {
   if (!detail || typeof detail !== "object") return null;
-  const { inset, duration, ease } = detail as Record<string, unknown>;
+  const { inset, duration, ease, spring } = detail as Record<string, unknown>;
   const px = finiteNonNegative(inset);
   if (px === null) return null;
   return {
     inset: px,
     duration: finiteNonNegative(duration) ?? 0,
+    ...(isKeyboardSpring(spring) && { spring }),
     ...(typeof ease === "string" && { ease }),
   };
 }
@@ -481,15 +495,21 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
   };
 
   const onNativeKeyboard = (e: Event) => {
-    const next = readNativeKeyboard((e as CustomEvent<unknown>).detail);
-    if (!next || next.inset === nativeInset) return;
+    const { detail } = e as CustomEvent<unknown>;
+    if (isRecord(detail) && typeof detail.liveInset === "number") {
+      flight.trackInteractive(detail.liveInset);
+      return;
+    }
+    const next = readNativeKeyboard(detail);
+    if (!next || (next.inset === nativeInset && !flight.isInteractive())) return;
     if (nativeInset === null) writeAppRoot(0);
     nativeInset = next.inset;
     clearSettle();
     clearResync();
     apply();
     const easing = readFlightEasing(next.ease ?? root.style.getPropertyValue("--kb-ease"));
-    flight.to(next.inset, next.duration, easing);
+    if (next.duration === 0) flight.set(next.inset);
+    else flight.to(next.inset, next.duration, easing, next.spring);
   };
 
   activeStateReader = readState;

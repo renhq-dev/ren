@@ -1,7 +1,8 @@
+import { evaluateSpring } from "../platform/springPhysics";
 import { prefersReducedMotion } from "../platform/media";
 import { isEditableTarget } from "../platform/viewport";
 import { onVisibilityChange } from "../platform/wake";
-import { evaluateSpring, type SpringPreset, type SpringRest } from "./spring";
+import type { SpringPreset, SpringRest } from "./spring";
 
 type ScrollMode = "follow" | "reading";
 
