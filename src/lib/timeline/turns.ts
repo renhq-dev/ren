@@ -10,7 +10,7 @@ import {
 } from "./timeline";
 
 export type TimelineBlock =
-  | { kind: "steps"; key: string; items: StepItem[]; toolImages?: TimelineItem[] }
+  | { kind: "steps"; key: string; items: StepItem[]; toolImages: TimelineItem[] }
   | {
       kind: "item";
       key: string;
@@ -321,28 +321,25 @@ export function groupTimelineBlocks(items: readonly TimelineItem[]): TimelineBlo
 
   let lastUserTs: number | null = null;
   for (const [i, b] of blocks.entries()) {
-    if (b.kind === "item" && isTurnTriggerItem(b.item) && b.item.timestamp) {
-      const parsed = Date.parse(b.item.timestamp);
+    if (b.kind !== "item") continue;
+    const { item } = b;
+    if (isTurnTriggerItem(item) && item.timestamp) {
+      const parsed = Date.parse(item.timestamp);
       if (Number.isFinite(parsed)) lastUserTs = parsed;
     }
-    if (b.kind === "item" && b.item.type === "assistant_message") {
-      let n = i + 1;
+    if (item.type !== "assistant_message") continue;
+    let n = i + 1;
+    while (isMarkerBlock(blocks[n])) n++;
+    if (isOverlappedStepsBlock(blocks[n], item)) {
+      n++;
       while (isMarkerBlock(blocks[n])) n++;
-      if (isOverlappedStepsBlock(blocks[n], b.item)) {
-        n++;
-        while (isMarkerBlock(blocks[n])) n++;
-      }
-      const next = blocks.at(n);
-      if (!next || (next.kind === "item" && isTurnTriggerItem(next.item))) {
-        b.isTurnEnd = true;
-        if (lastUserTs !== null && b.item.timestamp) {
-          const endTs = Date.parse(b.item.timestamp);
-          if (Number.isFinite(endTs) && endTs >= lastUserTs) {
-            b.turnDurationMs = endTs - lastUserTs;
-          }
-        }
-      }
     }
+    const next = blocks[n];
+    if (next && !(next.kind === "item" && isTurnTriggerItem(next.item))) continue;
+    b.isTurnEnd = true;
+    if (lastUserTs === null || !item.timestamp) continue;
+    const end = Date.parse(item.timestamp);
+    if (end >= lastUserTs) b.turnDurationMs = end - lastUserTs;
   }
 
   return blocks;
@@ -352,24 +349,20 @@ function sameItems(a: readonly TimelineItem[], b: readonly TimelineItem[]): bool
   return a.length === b.length && a.every((item, i) => item === b[i]);
 }
 
+function blockIdentity(block: TimelineBlock): TimelineItem | string {
+  return block.kind === "item" ? block.item : block.key;
+}
+
 function sameBlock(a: TimelineBlock, b: TimelineBlock): boolean {
-  if (a.kind !== b.kind) return false;
-  if (a.kind === "item" && b.kind === "item") {
+  if (a.kind === "item") {
     return (
-      a.item === b.item &&
+      b.kind === "item" &&
       a.isTurnStart === b.isTurnStart &&
       a.isTurnEnd === b.isTurnEnd &&
       a.turnDurationMs === b.turnDurationMs
     );
   }
-  if (a.kind === "steps" && b.kind === "steps") {
-    return (
-      a.key === b.key &&
-      sameItems(a.items, b.items) &&
-      sameItems(a.toolImages ?? [], b.toolImages ?? [])
-    );
-  }
-  return false;
+  return b.kind === "steps" && sameItems(a.items, b.items) && sameItems(a.toolImages, b.toolImages);
 }
 
 export function reconcileTimelineBlocks<T extends readonly TimelineBlock[]>(
@@ -377,24 +370,14 @@ export function reconcileTimelineBlocks<T extends readonly TimelineBlock[]>(
   next: TimelineBlock[],
 ): T | TimelineBlock[] {
   if (prev.length === 0) return next;
-  const prevByKey = new Map<string, TimelineBlock>();
-  const prevByItem = new Map<TimelineItem, TimelineBlock>();
-  for (const b of prev) {
-    prevByKey.set(b.key, b);
-    if (b.kind === "item") prevByItem.set(b.item, b);
-  }
-
+  const previous = new Map<TimelineItem | string, TimelineBlock>();
+  for (const block of prev) previous.set(blockIdentity(block), block);
   let changed = prev.length !== next.length;
-  const out = next.map((b, i) => {
-    const candidate =
-      (b.kind === "item" ? prevByItem.get(b.item) : undefined) ?? prevByKey.get(b.key);
-    if (candidate && sameBlock(candidate, b)) {
-      if (prev[i] !== candidate) changed = true;
-      return candidate;
-    }
-    changed = true;
-    return b;
+  const out = next.map((block, index) => {
+    const candidate = previous.get(blockIdentity(block));
+    const current = candidate && sameBlock(candidate, block) ? candidate : block;
+    if (prev[index] !== current) changed = true;
+    return current;
   });
-
   return changed ? out : prev;
 }

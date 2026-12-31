@@ -24,6 +24,7 @@ function rhythmBlocks(now: number): TimelineBlock[] {
     },
     {
       kind: "steps",
+      toolImages: [],
       key: "rhythm-steps-1",
       items: [
         {
@@ -82,6 +83,7 @@ function rhythmBlocks(now: number): TimelineBlock[] {
     },
     {
       kind: "steps",
+      toolImages: [],
       key: "rhythm-steps-2",
       items: [
         {
