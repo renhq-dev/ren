@@ -1,5 +1,5 @@
 import type { OpenHeartbeat } from "../../lib/threads/heartbeatDialog";
-import { createEffect, createMemo, createSignal, Show, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, Show, type Accessor } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
@@ -368,21 +368,31 @@ function WorkflowWaitingRow(props: {
   const armed = () => confirm().isArmed(key());
   const confirming = () => armed() || props.stopping;
   const reveal = createMemo(() => props.onReveal);
-  let labelEl!: HTMLSpanElement;
-  let detailEl!: HTMLSpanElement;
+  let labelEl: HTMLSpanElement | undefined;
+  let detailEl: HTMLSpanElement | undefined;
   const [clipped, setClipped] = createSignal(false);
   const checkOverflow = () =>
-    setClipped(isElementOverflowing(labelEl) || isElementOverflowing(detailEl));
+    setClipped(
+      Boolean(
+        (labelEl && isElementOverflowing(labelEl)) || (detailEl && isElementOverflowing(detailEl)),
+      ),
+    );
   return (
     <div class={`${styles.bgCard} ${styles.bgPrCard}`} role={props.role ? "none" : undefined}>
       <Show when={live()}>
         <BaseButton
+          ref={(el) => {
+            el.addEventListener("pointerover", checkOverflow);
+            el.addEventListener("focusin", checkOverflow);
+            onCleanup(() => {
+              el.removeEventListener("pointerover", checkOverflow);
+              el.removeEventListener("focusin", checkOverflow);
+            });
+          }}
           class={styles.bgPrLink}
           role={props.role}
           aria-label={title()}
           aria-description={detail()}
-          onPointerOver={checkOverflow}
-          onFocus={checkOverflow}
           data-tooltip={clipped() ? title() : undefined}
           data-tooltip-detail={clipped() ? detail() : undefined}
           onClick={() => reveal()()}

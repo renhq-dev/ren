@@ -1,5 +1,5 @@
 import { asHostKey } from "../../lib/daemon/hostRef";
-import { TOOLTIP_FOCUS_DELAY_MS } from "../../lib/interaction/tooltip";
+import * as tooltip from "../../lib/interaction/tooltip";
 import { TooltipHost } from "../ui/TooltipHost";
 import { HostLabelContext } from "../ui/HostTag";
 import { createSignal } from "solid-js";
@@ -39,6 +39,7 @@ afterEach(() => {
   dispose?.();
   dispose = null;
   document.body.replaceChildren();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -460,6 +461,28 @@ describe("WaitingMenu stability", () => {
     cachedCallCount: 0,
   };
 
+  it("shows a clipped second workflow on its first hover without moving keyboard focus", async () => {
+    vi.useFakeTimers();
+    stubMatchMedia((query) => query === "(any-hover: hover)");
+    const { menu, setRuns } = await openTasks([
+      workflowTask,
+      { ...workflowTask, id: "daemon:workflow:b" },
+    ]);
+    const second = { ...run, id: "b", title: "Refresh the list" };
+    setRuns([run, second]);
+    const [first, next] = menu()!.querySelectorAll<HTMLButtonElement>(
+      'button[role="menuitem"]:not([data-arm])',
+    );
+    first!.focus();
+    vi.spyOn(tooltip, "isElementOverflowing").mockImplementation(
+      (el) => el.textContent === second.title,
+    );
+    next!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    await vi.advanceTimersByTimeAsync(tooltip.TOOLTIP_HOVER_DELAY_MS + 50);
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(second.title);
+    expect(document.activeElement).toBe(first);
+  });
+
   it("closes on the first Escape after focusing a fully visible workflow", async () => {
     vi.useFakeTimers();
     const { menu, setRuns } = await openTasks([workflowTask]);
@@ -467,7 +490,7 @@ describe("WaitingMenu stability", () => {
     setRuns([run]);
     const jump = menu()!.querySelector<HTMLButtonElement>('[role="menuitem"]')!;
     jump.focus();
-    await vi.advanceTimersByTimeAsync(TOOLTIP_FOCUS_DELAY_MS + 50);
+    await vi.advanceTimersByTimeAsync(tooltip.TOOLTIP_FOCUS_DELAY_MS + 50);
     expect(document.activeElement).toBe(jump);
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
     jump.dispatchEvent(
