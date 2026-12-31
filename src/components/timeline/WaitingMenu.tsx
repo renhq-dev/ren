@@ -11,6 +11,7 @@ import {
 } from "solid-js";
 import SquareTerminal from "lucide-solid/icons/square-terminal";
 import {
+  workflowWorkItemId,
   selectWaitingThreads,
   settleWaitingThread,
   waitingPopupRole,
@@ -24,6 +25,7 @@ import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegist
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { createInterval } from "../../lib/platform/clock";
+import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { prWatchWorkItemId, withoutPrWatchWork } from "../../lib/prWatch/prWatchDetails";
@@ -132,6 +134,11 @@ export default function WaitingMenu(props: WaitingMenuProps) {
   const waitingWork = createMemo(() => props.activity.bgItems().filter((b) => bgIds().has(b.id)));
   const hostLabelFor = useContext(HostLabelContext);
   const prWatch = useContext(PrWatchContext);
+  const workflow = useContext(WorkflowContext);
+  const workflowRuns = createMemo(() => {
+    const runs = workflow.store()?.runsFor(props.threadId) ?? [];
+    return new Map(runs.map((run) => [workflowWorkItemId(run.id), run]));
+  });
   const invokedSubagents = useContext(InvokedSubagentContext);
   const subagentCatalog = createMemo(
     () => invokedSubagents?.catalog?.() ?? primaryHarnessCatalog.getCached(),
@@ -241,6 +248,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
         threadsSection.items,
         harnessSection.items,
         tasksSection.items,
+        workflowRuns,
         prSection.items,
         commandsSection.items,
         popupRole,
@@ -375,6 +383,11 @@ export default function WaitingMenu(props: WaitingMenuProps) {
             threadId={props.threadId}
             role={asMenu() ? "menuitem" : undefined}
             endedIds={tasksSection.settledKeys()}
+            workflows={workflowRuns()}
+            onRevealWorkflow={(thread, runId) => {
+              close()();
+              workflow.reveal(thread, runId);
+            }}
             hideError
           />
           <Show when={prSection.items().length > 0 && props.threadId}>

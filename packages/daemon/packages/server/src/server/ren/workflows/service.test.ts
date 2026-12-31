@@ -449,15 +449,24 @@ function fixture() {
 }
 
 it("names only cross-workspace runs automatically and lets a resume override the saved title", async () => {
-  const { service, roots, start, finish } = fixture();
+  const { service, deps, roots, start, finish } = fixture();
   const script = header + 'throw new Error("retry");';
   expect((await finish(await start({ script }))).title).toBeUndefined();
+  expect(deps.setBackgroundWork).toHaveBeenLastCalledWith(
+    expect.objectContaining({ description: "check" }),
+  );
   const id = await start({ script, workspaceId: "nested" });
+  expect(deps.setBackgroundWork).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id, description: "Nested work" }),
+  );
   expect((await finish(id)).title).toBe("Nested work");
   const resumed = await service.resume(id);
   expect(resumed.title).toBe("Nested work");
   await finish(resumed.runId);
   const override = await start({ resumeRunId: resumed.runId, title: "Retry fixes" });
+  expect(deps.setBackgroundWork).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id: override, description: "Retry fixes" }),
+  );
   expect((await finish(override)).title).toBe("Retry fixes");
   const unnamed = await start({ script, workspaceId: "other" });
   expect((await finish(unnamed)).title).toBe(basename(roots.get("other")!));

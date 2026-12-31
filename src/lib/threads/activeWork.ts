@@ -65,15 +65,19 @@ function isHeartbeatItem(item: Pick<RenAgentBackgroundWorkItem, "kind">): boolea
   return k === "heartbeat" || k === "schedule" || k === "cron";
 }
 
+const WORKFLOW_KIND = "workflow";
+const WORKFLOW_PREFIX = `daemon:${WORKFLOW_KIND}:`;
+export const workflowWorkItemId = (runId: string) => WORKFLOW_PREFIX + runId;
+export const isWorkflowItem = (item: { id: string }) => item.id.startsWith(WORKFLOW_PREFIX);
+
 export function backgroundWorkIconKind(
-  item: Pick<RenAgentBackgroundWorkItem, "kind" | "command">,
-): "heartbeat" | "terminal" | "wait" {
+  item: Pick<RenAgentBackgroundWorkItem, "id" | "kind" | "command">,
+): "workflow" | "heartbeat" | "terminal" | "wait" {
+  if (isWorkflowItem(item)) return WORKFLOW_KIND;
   if (isHeartbeatItem(item)) return "heartbeat";
   if (item.kind.toLowerCase() === "shell" || item.command?.trim()) return "terminal";
   return "wait";
 }
-
-export const isWorkflowItem = (item: { id: string }) => item.id.startsWith("daemon:workflow:");
 
 const PR_WATCH_PREFIX = "daemon:change-request-watch:";
 const PR_NUMBER = /\/(?:pull|pulls|merge_requests)\/(\d+)/;

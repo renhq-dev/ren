@@ -2,6 +2,9 @@ import type { OpenHeartbeat } from "../../lib/threads/heartbeatDialog";
 import { createEffect, createMemo, createSignal, Show, type Accessor } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
+import type { WorkflowRun } from "@ren/protocol/ren/workflows";
+import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
+import ListTree from "lucide-solid/icons/list-tree";
 import Activity from "lucide-solid/icons/activity";
 import BellOff from "lucide-solid/icons/bell-off";
 import ChevronRight from "lucide-solid/icons/chevron-right";
@@ -19,6 +22,7 @@ import {
   harnessSubagentKind,
   stopConfirmKey,
 } from "../../lib/threads/activeWork";
+import { workflowWaitingDetail } from "../../lib/workflows/workflow";
 import { describeRepeats } from "../../lib/settings/scheduleCron";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { bindObserver, snapSelection } from "../../lib/interaction/reactive";
@@ -50,7 +54,7 @@ import { StopButton } from "../ui/StopButton";
 import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
 import styles from "./RightSidebar.module.css";
 
-export const ACTIVITY_ROW_SELECTOR = `.${styles.navRow}:not(:disabled, [aria-disabled="true"])`;
+export const ACTIVITY_ROW_SELECTOR = `.${styles.navRow}:not(:disabled, [aria-disabled="true"]), [data-waiting-menu] .${styles.bgCard}:has(:enabled, a[href])`;
 
 type RowRole = "menuitem" | undefined;
 
@@ -262,6 +266,8 @@ interface BackgroundRowsProps {
   role?: RowRole;
   onOpenHeartbeat?: OpenHeartbeat | undefined;
   hideError?: boolean | undefined;
+  workflows?: ReadonlyMap<string, WorkflowRun>;
+  onRevealWorkflow?: (thread: string, runId: string) => void;
 }
 
 export function BackgroundRows(props: BackgroundRowsProps) {
@@ -270,6 +276,7 @@ export function BackgroundRows(props: BackgroundRowsProps) {
   const hasLiveItems = createMemo(() => props.items.some((item) => !isEnded(item.id)));
   const threadId = createMemo(() => props.threadId);
   const items = createMemo(() => props.items);
+  const reveal = createMemo(() => props.onRevealWorkflow);
   const activity = createMemo(() => props.activity);
 
   createInterval(() => setNowMs(Date.now()), 1000, { when: hasLiveItems, immediate: true });
@@ -301,24 +308,127 @@ export function BackgroundRows(props: BackgroundRowsProps) {
       </Show>
 
       <Keyed each={props.items} by={(b) => b.id}>
-        {(it) => (
-          <BackgroundRow
-            item={it}
-            threadId={threadId()}
-            onOpenHeartbeat={props.onOpenHeartbeat}
-            ended={() => isEnded(it().id)}
-            activity={props.activity}
-            role={props.role}
-            nowMs={nowMs}
-            confirm={stopConfirm}
-          />
-        )}
+        {(it) => {
+          const run = createMemo(() => props.workflows?.get(it().id));
+          const ended = () => isEnded(it().id);
+          return (
+            <Show
+              when={run()}
+              fallback={
+                <BackgroundRow
+                  item={it}
+                  threadId={threadId()}
+                  onOpenHeartbeat={props.onOpenHeartbeat}
+                  ended={ended}
+                  activity={props.activity}
+                  role={props.role}
+                  nowMs={nowMs}
+                  confirm={stopConfirm}
+                />
+              }
+            >
+              {(current) => (
+                <WorkflowWaitingRow
+                  run={current()}
+                  item={it()}
+                  ended={ended()}
+                  role={props.role}
+                  nowMs={nowMs()}
+                  confirm={stopConfirm}
+                  stopping={props.activity.stoppingIds()[it().id] ?? false}
+                  onReveal={() => {
+                    const owner = threadId();
+                    if (owner) reveal()?.(owner, current().id);
+                  }}
+                />
+              )}
+            </Show>
+          );
+        }}
       </Keyed>
     </>
   );
 }
 
-const BG_ICONS = { heartbeat: Activity, terminal: Terminal, wait: Clock };
+function WorkflowWaitingRow(props: {
+  run: WorkflowRun;
+  item: RenAgentBackgroundWorkItem;
+  ended: boolean;
+  role: RowRole;
+  nowMs: number;
+  confirm: ReturnType<typeof createArmConfirm>;
+  stopping: boolean;
+  onReveal: () => void;
+}) {
+  const title = createMemo(() => props.run.title || props.run.name);
+  const detail = createMemo(() => workflowWaitingDetail(props.run));
+  const live = createMemo(() => !props.ended && props.run.status === "running");
+  const key = createMemo(() => stopConfirmKey(props.item));
+  const confirm = createMemo(() => props.confirm);
+  const armed = () => confirm().isArmed(key());
+  const confirming = () => armed() || props.stopping;
+  const reveal = createMemo(() => props.onReveal);
+  return (
+    <div class={`${styles.bgCard} ${styles.bgPrCard}`} role={props.role ? "none" : undefined}>
+      <Show when={live()}>
+        <BaseButton
+          class={styles.bgPrLink}
+          role={props.role}
+          aria-label={title()}
+          aria-description={detail()}
+          data-tooltip={title()}
+          data-tooltip-detail={detail()}
+          onClick={() => reveal()()}
+        />
+      </Show>
+      <span class={styles.bgIcon} aria-hidden="true">
+        <ListTree size={14} strokeWidth={1.85} />
+      </span>
+      <div class={styles.bgTop}>
+        <span class={styles.bgLabel} translate="no">
+          {title()}
+        </span>
+        <Show when={live() && !confirming()}>
+          <ArrowUpRight
+            size={13}
+            strokeWidth={1.85}
+            class={`${styles.navArrow} ${styles.workflowJump}`}
+            aria-hidden="true"
+          />
+        </Show>
+        <Show when={live() && props.item.canStop}>
+          <StopButton
+            class={`${styles.bgStop} ${styles.bgPrStop} ${confirming() ? styles.bgStopArmed : ""}`}
+            role={props.role}
+            data-arm={key()}
+            armed={armed()}
+            stopping={props.stopping}
+            aria-label={
+              props.stopping
+                ? t("rightSidebar.activity.stopping", { label: title() })
+                : armed()
+                  ? t("timeline.waiting.stopConfirm", { label: title() })
+                  : t("rightSidebar.activity.stopTarget", { label: title() })
+            }
+            data-tooltip={confirming() ? undefined : t("rightSidebar.activity.stop")}
+            onClick={() => confirm().press(key())}
+            onBlur={() => confirm().blur()}
+          />
+        </Show>
+      </div>
+      <div class={styles.bgMeta}>
+        <Show when={live()} fallback={t("timeline.waiting.status.finished")}>
+          <span class={styles.bgDetail} translate="no">
+            {detail()}
+          </span>
+          <span class={styles.bgAge}>{formatBgWorkAge(props.run.startedAt, props.nowMs)}</span>
+        </Show>
+      </div>
+    </div>
+  );
+}
+
+const BG_ICONS = { workflow: ListTree, heartbeat: Activity, terminal: Terminal, wait: Clock };
 const MAX_CONCISE_COMMAND_TOOLTIP = 180;
 
 interface BackgroundRowProps {

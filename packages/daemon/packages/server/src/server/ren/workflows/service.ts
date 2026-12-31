@@ -177,7 +177,7 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
     host.setBackgroundWork({
       ...key(run),
       kind: "monitor",
-      description: run.name,
+      description: run.title ?? run.name,
       startedAt: run.startedAt,
       countsAsRunning: true,
       stop: async () => {

@@ -452,13 +452,14 @@ describe("activeWork", () => {
     ]).toEqual([null, "working", "Awaiting input"]);
   });
 
-  it("picks the background work icon from heartbeat, shell, command, then wait", () => {
+  it("distinguishes workflow monitors from other background work", () => {
     const kinds = [
       task("hb", "patrol", undefined, "Heartbeat"),
       task("cron", "nightly", undefined, "cron"),
       task("sh", "pnpm test", undefined, "Shell"),
       { ...task("cmd", "tail logs", undefined, "custom"), command: "tail -f app.log" },
       { ...task("blank", "watch", undefined, "custom"), command: "   " },
+      task("daemon:workflow:one", "Review changes", undefined, "monitor"),
       task("mon", "Watch deploy", undefined, "monitor"),
       task("timer", "Sleep 5m", undefined, "timer"),
     ].map((item) => backgroundWorkIconKind(item));
@@ -468,6 +469,7 @@ describe("activeWork", () => {
       "terminal",
       "terminal",
       "wait",
+      "workflow",
       "wait",
       "wait",
     ]);

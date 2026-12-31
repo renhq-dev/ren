@@ -395,6 +395,36 @@
   }
 }
 
+[data-waiting-menu] .bgCard {
+  flex-shrink: 0;
+  margin: 0;
+  padding-block: 6px;
+  border: none;
+  background: transparent;
+}
+
+[data-waiting-menu] .bgPrLink {
+  inset: calc(var(--gap-list) / -2) 0;
+}
+
+.workflowJump {
+  opacity: 0;
+}
+
+.bgPrLink:focus-visible ~ .bgTop .workflowJump {
+  opacity: 1;
+}
+
+@media (any-hover: hover) {
+  .bgPrLink:hover ~ .bgTop .workflowJump {
+    opacity: 1;
+  }
+
+  [data-waiting-menu] .bgCard:has(:enabled, a[href]):hover:where(:not([data-hover-glide] *)) {
+    background: var(--bg-hover);
+  }
+}
+
 .bgTop {
   grid-column: 2;
   grid-row: 1;
@@ -808,7 +838,7 @@
 }
 
 @media (any-hover: hover) {
-  .bgPrCard:has(.bgPrLink:hover) {
+  .bgPrCard:has(.bgPrLink:hover):where(:not([data-waiting-menu] *)) {
     background: var(--bg-hover);
     border-color: var(--border-default);
     transition-duration: 0ms;

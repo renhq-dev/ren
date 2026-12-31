@@ -428,6 +428,8 @@
   "timeline.waiting.watchingPr": "Beobachtet einen PR…",
   "timeline.waiting.watchingPrNumber": "Beobachtet #{number}…",
   "timeline.waiting.watchingPrs": "Beobachtet {count} PRs…",
+  "timeline.workflow.stageTrail": "{name} › {stage}",
+  "timeline.workflow.withWorker": "{trail} ({worker})",
   "timeline.workflow.stages": "Phasen",
   "timeline.workflow.subagents": "Subagenten",
   "timeline.workflow.title": "Workflows",

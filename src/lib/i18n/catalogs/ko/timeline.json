@@ -419,6 +419,8 @@
   "timeline.waiting.watchingPr": "PR 감시 중…",
   "timeline.waiting.watchingPrNumber": "#{number} 감시 중…",
   "timeline.waiting.watchingPrs": "PR {count}개 감시 중…",
+  "timeline.workflow.stageTrail": "{name} › {stage}",
+  "timeline.workflow.withWorker": "{trail} ({worker})",
   "timeline.workflow.stages": "단계",
   "timeline.workflow.subagents": "서브에이전트",
   "timeline.workflow.title": "워크플로",

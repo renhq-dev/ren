@@ -15,6 +15,21 @@ export function workflowTitle(run: Pick<WorkflowRun, "title" | "name">) {
   return run.title !== run.name ? run.title : undefined;
 }
 
+export function workflowWaitingDetail(run: WorkflowRun) {
+  const call = run.calls.find((entry) => entry.status === "running");
+  const stage =
+    run.phase || run.phases.find((phase) => phase.status === "running")?.title || call?.phase;
+  const worker = call && (call.profileId || call.label || call.model || call.provider);
+  const template = workflowTitle(run) ? run.name : "";
+  const distinctStage = stage?.toLowerCase() !== run.name.toLowerCase() ? stage : "";
+  const trail =
+    template && distinctStage
+      ? t("timeline.workflow.stageTrail", { name: template, stage: distinctStage })
+      : template || distinctStage;
+  if (!worker || worker === stage) return trail || workflowStatus(run.status);
+  return trail ? t("timeline.workflow.withWorker", { trail, worker }) : worker;
+}
+
 export function workflowPreview(run: WorkflowRun) {
   return run.display?.summary || run.errorSummary;
 }

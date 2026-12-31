@@ -930,6 +930,34 @@
       }
     }
   },
+  "timeline.workflow.stageTrail": {
+    "message": "{name} › {stage}",
+    "description": "Workflow template and current stage in the waiting menu",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Workflow template name"
+      },
+      "stage": {
+        "type": "string",
+        "description": "Active stage title"
+      }
+    }
+  },
+  "timeline.workflow.withWorker": {
+    "message": "{trail} ({worker})",
+    "description": "Workflow progress with its active subagent in the waiting menu",
+    "placeholders": {
+      "trail": {
+        "type": "string",
+        "description": "Workflow template or stage, or both"
+      },
+      "worker": {
+        "type": "string",
+        "description": "Active subagent profile or label"
+      }
+    }
+  },
   "timeline.workflow.stages": "Stages",
   "timeline.workflow.subagents": "Subagents",
   "timeline.workflow.title": "Workflows",

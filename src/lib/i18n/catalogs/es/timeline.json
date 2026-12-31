@@ -437,6 +437,8 @@
   "timeline.waiting.watchingPr": "Supervisando una PR…",
   "timeline.waiting.watchingPrNumber": "Supervisando #{number}…",
   "timeline.waiting.watchingPrs": "Supervisando {count} PRs…",
+  "timeline.workflow.stageTrail": "{name} › {stage}",
+  "timeline.workflow.withWorker": "{trail} ({worker})",
   "timeline.workflow.stages": "Etapas",
   "timeline.workflow.subagents": "Subagentes",
   "timeline.workflow.title": "Flujos de trabajo",

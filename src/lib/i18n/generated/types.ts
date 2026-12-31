@@ -2478,12 +2478,14 @@ export interface PlainMessageArgs {
   "timeline.workflow.saved": { readonly count: number; readonly saved: number };
   "timeline.workflow.single": never;
   "timeline.workflow.stages": never;
+  "timeline.workflow.stageTrail": { readonly name: string; readonly stage: string };
   "timeline.workflow.started": never;
   "timeline.workflow.stopped": never;
   "timeline.workflow.subagents": never;
   "timeline.workflow.succeeded": never;
   "timeline.workflow.title": never;
   "timeline.workflow.unavailable": never;
+  "timeline.workflow.withWorker": { readonly trail: string; readonly worker: string };
   "ui.actions.dismiss": never;
   "ui.actions.done": never;
   "ui.actions.edit": never;

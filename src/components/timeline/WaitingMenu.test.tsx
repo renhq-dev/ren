@@ -11,6 +11,9 @@ import {
   type WaitingTargets,
 } from "../../lib/threads/activeWork";
 import type { HarnessSubagentInfo } from "../../lib/daemon/daemon";
+import type { WorkflowRun } from "@ren/protocol/ren/workflows";
+import { WorkflowContext } from "../../lib/workflows/workflowContext";
+import type { WorkflowStore } from "../../lib/workflows/workflowStore";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import { prWatchWorkItemId, type PrWatchRow } from "../../lib/prWatch/prWatchDetails";
 import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
@@ -383,27 +386,13 @@ describe("WaitingMenu stability", () => {
     expect(checklist.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("recovers keyboard focus inside WaitingMenu when a focused stop button finishes, and keeps Tab dismissal working at zero enabled actions", async () => {
-    const task1: RenAgentBackgroundWorkItem = {
-      id: "bg1",
-      kind: "terminal",
-      description: "Build task 1",
-      canStop: true,
-      startedAt: new Date(Date.now() - 5000).toISOString(),
-    };
-    const task2: RenAgentBackgroundWorkItem = {
-      id: "bg2",
-      kind: "terminal",
-      description: "Build task 2",
-      canStop: true,
-      startedAt: new Date(Date.now() - 3000).toISOString(),
-    };
+  async function openTasks(tasks: RenAgentBackgroundWorkItem[]) {
     const [open, setOpen] = createSignal(true);
-    const [bgItems, setBgItems] = createSignal<RenAgentBackgroundWorkItem[]>([task1, task2]);
+    const [bgItems, setBgItems] = createSignal(tasks);
     const [targets, setTargets] = createSignal<WaitingTargets>({
       threadIds: [],
       harnessSubagentIds: [],
-      bgItemIds: ["bg1", "bg2"],
+      bgItemIds: tasks.map((task) => task.id),
       commands: [],
     });
     const activity: ThreadActivityStore = {
@@ -422,25 +411,114 @@ describe("WaitingMenu stability", () => {
     const anchor = document.createElement("button");
     host.append(anchor);
 
+    const [runs, setRuns] = createSignal<WorkflowRun[]>([]);
+    const store = { runsFor: (thread: string) => (thread === "p" ? runs() : []) } as WorkflowStore;
+    const reveal = vi.fn();
     dispose = render(
       () => (
-        <WaitingMenu
-          open={open()}
-          byKeyboard
-          anchor={() => anchor}
-          onClose={() => setOpen(false)}
-          threadId="p"
-          targets={targets()}
-          activity={activity}
-          onPeek={vi.fn()}
-          onOpenSubagent={vi.fn()}
-        />
+        <WorkflowContext.Provider
+          value={{ store: () => store, reveal, target: () => null, clear: vi.fn() }}
+        >
+          <WaitingMenu
+            open={open()}
+            byKeyboard
+            anchor={() => anchor}
+            onClose={() => setOpen(false)}
+            threadId="p"
+            targets={targets()}
+            activity={activity}
+            onPeek={vi.fn()}
+            onOpenSubagent={vi.fn()}
+          />
+        </WorkflowContext.Provider>
       ),
       host,
     );
 
     const menu = () => document.querySelector<HTMLElement>("[data-waiting-menu]");
     await vi.waitFor(() => expect(menu()).not.toBeNull());
+    return { menu, setBgItems, setTargets, setRuns, reveal, stop: activity.stopWork };
+  }
+
+  it("upgrades workflow monitors in place, keeps focus through progress and separates stop from reveal", async () => {
+    const first = { ...makeTask("daemon:workflow:a", "build"), kind: "monitor" };
+    const second = { ...first, id: "daemon:workflow:b" };
+    const { menu, setRuns, setBgItems, reveal, stop } = await openTasks([first, second]);
+    const actions = () => [...menu()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    expect(actions()).toHaveLength(2);
+    const run: WorkflowRun = {
+      id: "a",
+      originAgentId: "p",
+      name: "build",
+      title: "Fix the cache",
+      description: "",
+      startedAt: first.startedAt,
+      status: "running",
+      phases: [],
+      calls: [],
+      totalCalls: 0,
+      completedCalls: 0,
+      cachedCallCount: 0,
+    };
+    const worker = {
+      id: "c",
+      callIndex: 0,
+      startedAt: run.startedAt,
+      status: "running" as const,
+      profileId: "neon",
+      provider: "codex",
+    };
+    const other = {
+      ...run,
+      id: "b",
+      title: "Refresh the list",
+      name: "review",
+      phase: "Review",
+      calls: [{ ...worker, profileId: "astra" }],
+    };
+    setRuns([other, run]);
+    const [jump, stopButton, next] = actions();
+    expect(actions()).toHaveLength(4);
+    expect(jump?.getAttribute("aria-label")).toBe(run.title);
+    jump!.focus();
+    expect(menu()!.textContent).toContain("review (astra)");
+    setRuns([other, { ...run, phase: "Review", calls: [worker] }]);
+    expect(document.activeElement).toBe(jump);
+    expect(menu()!.textContent).toContain("build › Review (neon)");
+    jump!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(stopButton);
+    stopButton!.click();
+    expect(stop).not.toHaveBeenCalled();
+    stopButton!.click();
+    expect(stop).toHaveBeenCalledExactlyOnceWith("p", first);
+    expect(reveal).not.toHaveBeenCalled();
+    setBgItems([second]);
+    expect(menu()!.textContent).toContain(run.title);
+    expect(actions()).toHaveLength(2);
+    expect(document.activeElement).toBe(next);
+    next!.click();
+    expect(reveal).toHaveBeenCalledExactlyOnceWith("p", "b");
+    await vi.waitFor(() => expect(menu()).toBeNull());
+  });
+
+  it("recovers keyboard focus inside WaitingMenu when a focused stop button finishes, and keeps Tab dismissal working at zero enabled actions", async () => {
+    const task1: RenAgentBackgroundWorkItem = {
+      id: "bg1",
+      kind: "terminal",
+      description: "Build task 1",
+      canStop: true,
+      startedAt: new Date(Date.now() - 5000).toISOString(),
+    };
+    const task2: RenAgentBackgroundWorkItem = {
+      id: "bg2",
+      kind: "terminal",
+      description: "Build task 2",
+      canStop: true,
+      startedAt: new Date(Date.now() - 3000).toISOString(),
+    };
+    const { menu, setBgItems, setTargets } = await openTasks([task1, task2]);
     const stop1 = menu()!.querySelector<HTMLButtonElement>('button[data-arm*="bg1"]')!;
     const stop2 = menu()!.querySelector<HTMLButtonElement>('button[data-arm*="bg2"]')!;
     stop1.focus();
