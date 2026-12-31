@@ -174,10 +174,9 @@ export function WorkflowAction(props: WorkflowProps & { initialArmed?: boolean }
         <StopButton
           armed={armed()}
           stopping={pending()}
-          aria-label={
-            armed()
-              ? t("timeline.waiting.stopConfirm", { label: run().name })
-              : t("ui.actions.stop")
+          aria-label={t("ui.actions.stop")}
+          aria-description={
+            armed() ? t("timeline.waiting.stopConfirm", { label: run().name }) : run().name
           }
           data-tooltip={armed() ? undefined : t("ui.actions.stop")}
           disabled={!available()}
