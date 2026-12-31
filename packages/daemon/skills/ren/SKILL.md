@@ -1,6 +1,6 @@
 ---
 name: ren
-description: ren reference for managing hosts, projects, workspaces, agents, schedules, and heartbeats.
+description: ren reference for managing hosts, projects, workspaces, agents, workflows, schedules, and heartbeats.
 ---
 
 ren is a remote daemon that manages coding agents and terminals. Control it through MCP tools or the CLI. The tools describe their own parameters; this guide covers what spans them.
@@ -101,6 +101,12 @@ If no profiles are configured, or the user asks for a provider or model no profi
 The full list from `list_models` can be large. Use it only when you need model IDs or thinking options.
 
 Only set feature IDs returned by `inspect_provider`. For Codex fast mode, look for `service_tier` and pass `settings: { features: { "service_tier": "fast" } }` to `create_agent` or `update_agent`.
+
+## Workflows
+
+Workflow tools run on the calling daemon only. Call `list_workflows({ includeTemplates: true })` for runs and templates. Check a template with `run_workflow({ name, args, validateOnly: true })`. Omit `validateOnly` to launch and save the returned `runId`. A terminal message wakes the launching thread.
+
+From that thread use `workflow_status({ runId })` for progress and results, `workflow_history({ runId })` for logs and omitted results, and `stop_workflow({ runId })` to cancel. Use **ren-workflow** to write or debug QuickJS scripts and recover interrupted runs.
 
 ## Schedules and heartbeats
 

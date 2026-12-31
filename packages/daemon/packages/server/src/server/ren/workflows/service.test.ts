@@ -4,6 +4,8 @@ import { join, relative } from "node:path";
 import { createRenApi, type RenApi, type RenAgentCreateOptions } from "@ren/client";
 import { parseWakeMessageId, wakeMessageId, type WorkflowRun } from "@ren/protocol/ren/workflows";
 import { afterEach, expect, it, vi } from "vitest";
+import { resolveBundledSkillsDir } from "../../orchestration-skills/internal/paths.js";
+import { readBundledSkills } from "../skills/catalog.js";
 import { createService } from "./service.js";
 import { WorkflowStore } from "./store.js";
 import { templates, source } from "./scripts.js";
@@ -392,6 +394,24 @@ function fixture() {
   }
   return { service, deps, roots, client, start, finish };
 }
+
+it("runs the bundled ren-workflow example and fails closed on a missing reply", async () => {
+  const skills = await readBundledSkills(resolveBundledSkillsDir());
+  const skill = skills.get("ren-workflow");
+  expect(skill?.userInvocable).toBe(true);
+  const script = skill?.body.match(/```js\r?\n([\s\S]*?)\r?\n```/)?.[1];
+  if (!script) throw new Error("Missing workflow example");
+  const { client, start, finish } = fixture();
+  const input = { script, args: { text: "Open the project and run the tests." } };
+  client.waitForFinish.mockResolvedValue({ status: "idle", lastMessage: '{"issue":""}' });
+  expect(await finish(await start(input))).toMatchObject({
+    status: "succeeded",
+    display: { verdict: { tone: "ok" } },
+    calls: [{ summaryBadge: { tone: "ok" } }, { summaryBadge: { tone: "ok" } }],
+  });
+  client.waitForFinish.mockRejectedValueOnce(new Error("Worker stopped"));
+  expect(await finish(await start(input))).toMatchObject({ status: "failed" });
+});
 
 it("uses the target's repo template, checks providers there and places overrides independently", async () => {
   const { roots, service, client, deps, start, finish } = fixture();
