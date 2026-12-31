@@ -1,6 +1,6 @@
 ---
 name: ren-panel
-description: Get a read-only judgment from other models — a code review of a diff, or one or two advisors on a design, plan, recommendation, or stuck diagnosis. Use when the user says "review", "second opinion", "advisor", "committee", or "what does X think", or when you are stuck or looping. Not for handing work to another agent (use ren-delegate).
+description: Get a read-only judgment from other models — a code review of a diff, or one or two advisors on a design, plan, recommendation, or stuck diagnosis. Use for consults, multi-round disagreement, remote-host reviews, or when no saved review workflow fits (check ren-workflow first for local diff reviews). Not for handing work to another agent (use ren-delegate).
 user-invocable: true
 argument-hint: "[--profile <name>] [review | <question>]"
 ---
@@ -35,6 +35,8 @@ When a seat asks for permission, allow read-only tools and commands and writes t
 Seats start with zero context. Give them the user's words verbatim, the problem, real constraints (with their reasons), and raw evidence (paths, logs, commands, screenshots) — not your conclusion, your preferred option, or a summary of your diff. A seat handed your framing tends to confirm it; test before sending whether the seat could disagree with your reading of what the user wants using only your brief. Label your own hypotheses as yours if they must be included.
 
 ### Review a diff
+
+For a local diff review on the calling host, check `list_workflows({ includeTemplates: true })` for a saved review workflow first (see **ren-workflow**); use **ren-panel** directly for interactive or remote-host reviews, multi-round seat disagreements, consults, or explicit panel requests.
 
 - Open with: "You can pass the review if the code is good. Default to `PASS`, and only report findings that warrant changing the code."
 - Pass the three-dot diff (`git diff BASE...HEAD`), the branch and expected SHA, the intent or acceptance criteria verbatim, the checks already passing at that SHA, evidence paths, and a one- or two-line scope note naming intentional choices and inherited constraints with their reasons.

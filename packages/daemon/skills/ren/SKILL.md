@@ -62,7 +62,7 @@ Agent-scoped `create_agent` defaults `subscribe` to `true` when attached (`detac
 
 ### Agent delegation
 
-Use **ren-panel** for read-only reviews and second opinions from other models, and **ren-delegate** to hand work to another agent.
+Use **ren-workflow** for scripted or saved multi-step build and review workflows on the calling host, **ren-delegate** for interactive single-agent delegation, remote-host builds, or detached handoffs, and **ren-panel** for read-only consults, remote reviews, and ad-hoc panels.
 
 - Create a managed child from its intended ren parent using agent-scoped `create_agent`. Use `workspaceId` to place the child in another workspace. If a provider-native child cannot confirm its ren caller scope, have the intended parent make the call.
 - Before delegating with the CLI, verify that `REN_DAEMON_AGENT_ID` identifies the intended parent on the target daemon. If the ID is missing or differs, have the intended parent make an agent-scoped call. User-initiated top-level launches can run without a caller.
@@ -104,7 +104,7 @@ Only set feature IDs returned by `inspect_provider`. For Codex fast mode, look f
 
 ## Workflows
 
-Workflow tools run on the calling daemon only. Call `list_workflows({ includeTemplates: true })` for runs and templates. Check a template with `run_workflow({ name, args, validateOnly: true })`. Omit `validateOnly` to launch and save the returned `runId`. A terminal message wakes the launching thread.
+Workflow tools run on the calling daemon only. Call `list_workflows({ includeTemplates: true })` for runs and templates. Check a template with `run_workflow({ name, title, args, validateOnly: true })` (set a short `title` to distinguish parallel runs in the sidebar and waiting menu). Omit `validateOnly` to launch and save the returned `runId`. A terminal message wakes the launching thread.
 
 From that thread use `workflow_status({ runId })` for progress and results, `workflow_history({ runId })` for logs and omitted results, and `stop_workflow({ runId })` to cancel. Use **ren-workflow** to write or debug QuickJS scripts and recover interrupted runs.
 

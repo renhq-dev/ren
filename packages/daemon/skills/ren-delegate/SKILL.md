@@ -1,6 +1,6 @@
 ---
 name: ren-delegate
-description: Delegate a build to another agent in its own nested worktree, then verify and integrate what it returns, or hand the task off entirely. Use when the user says "delegate", "hand off", "hand this to", or "have X build it", or when independent slices can run in parallel. Not for read-only reviews or second opinions (use ren-panel).
+description: Delegate an interactive build to another agent in its own nested worktree, then verify and integrate what it returns, or hand the task off entirely. Use for interactive steering, remote-host builds, detached handoffs, or when no saved workflow fits. For repeatable multi-step build/review loops on this host, check ren-workflow first; for read-only reviews or second opinions, use ren-panel.
 user-invocable: true
 argument-hint: "[--profile <name>] <task>"
 ---
@@ -12,6 +12,8 @@ Another agent does the writing. By default you stay responsible: the worker buil
 Use the user's request and current conversation as input, including any arguments supplied with the skill invocation.
 
 ## Decide what to delegate
+
+When a repeatable build-and-review loop fits on the calling host, call `list_workflows({ includeTemplates: true })` first and prefer a saved workflow (see **ren-workflow**). Use **ren-delegate** when you need interactive mid-flight steering, back-and-forth Q&A, a remote host, or a detached handoff.
 
 Delegate independent, branchable work with clear acceptance criteria, and split parallel slices so no two workers edit the same files. Keep tightly coupled work, open design questions, turn-by-turn steering, and tiny edits yourself.
 
@@ -48,7 +50,7 @@ The worker starts with zero context, so the brief must stand on its own — neve
 - [Exact commands or checks that prove it.]
 
 ## Review
-[By default, run ren-panel on your own diff and settle every finding before reporting, then report the verdict and how each finding was settled. Or: "The parent reviews", when batching several tiny slices into one review.]
+[By default, run a contrasting review (a saved review workflow if present, or ren-panel) on your own diff and settle every finding before reporting, then report the verdict and how each finding was settled. Or: "The parent reviews", when batching several tiny slices into one review.]
 
 ## Constraints
 [Real limits with scope, reason, and exception — non-goals, files not to touch, and delivery boundary: local commits only, push, open a PR, or nothing.]
