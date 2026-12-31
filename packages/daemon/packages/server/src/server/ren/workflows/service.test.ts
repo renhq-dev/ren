@@ -649,3 +649,37 @@ it("cancels an in-flight fix and keeps the cached builder available for resume",
   expect(replay).toMatchObject({ status: "succeeded", cachedCallCount: 1, result: "done" });
   expect(replay.calls[1]?.childThreadId).toBe(thread);
 });
+
+it("retries a failed creation and keeps the real session after a failed turn", async () => {
+  const { client, deps, start, finish } = fixture();
+  client.createAgent.mockRejectedValueOnce(new Error("creation failed"));
+  client.waitForFinish.mockRejectedValueOnce(new Error("turn failed"));
+  deps.isThreadActive.mockImplementation(
+    async (id) => id !== client.createAgent.mock.calls[0]?.[0].agentId,
+  );
+  const run = await finish(
+    await start({
+      script:
+        header +
+        `
+    const opts = {session:"builder"};
+    const first = await agent("build", opts).catch(e=>String(e));
+    const second = await agent("retry", opts).catch(e=>String(e));
+    return [first, second, await agent("continue", opts)];
+  `,
+    }),
+  );
+  expect(run.result).toEqual([
+    expect.stringContaining("creation failed"),
+    expect.stringContaining("turn failed"),
+    "done",
+  ]);
+  expect(client.createAgent).toHaveBeenCalledTimes(2);
+  const [failed, created, continued] = run.calls;
+  expect(created?.childThreadId).not.toBe(failed?.childThreadId);
+  expect(continued?.childThreadId).toBe(created?.childThreadId);
+  expect(client.sendAgentMessage.mock.calls[0]?.slice(0, 2)).toEqual([
+    created?.childThreadId,
+    "continue",
+  ]);
+});

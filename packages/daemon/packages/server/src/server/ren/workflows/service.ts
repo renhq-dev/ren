@@ -263,6 +263,8 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
           call.finishedAt = now();
           run.completedCalls++;
           record();
+          if (session && !prior && !(await host.isThreadActive(childThreadId)))
+            sessions.delete(session);
         }
         throw error;
       }
