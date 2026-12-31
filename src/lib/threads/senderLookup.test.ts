@@ -1,3 +1,4 @@
+import { makeToolItem } from "../../test/builders";
 import { flush, createEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSenderLookup, createSenderModel, type SenderLookupClient } from "./senderLookup";
@@ -190,7 +191,7 @@ describe("createSenderLookup", () => {
     const reply = Promise.withResolvers<Agent>();
     const { api, fetchAgent } = client(() => reply.promise);
     const item = (senderId: string, senderServerId?: string) => ({
-      type: "tool_call",
+      ...makeToolItem(senderId),
       key: senderId,
       threadMessage: {
         senderId,

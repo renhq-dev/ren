@@ -36,7 +36,6 @@ const draft = {
   text: "Sea",
   images: [],
   attachments: [],
-  uploads: [],
   error: null,
   issue: null,
   canSubmit: true,

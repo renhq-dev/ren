@@ -53,7 +53,7 @@ import {
   bindScrollFadeRefresh,
   type ScrollFadeHandle,
 } from "../../lib/motion/scrollFade";
-import type { TimelineItem } from "../../lib/timeline/timeline";
+import type { TimelineItem, StepItem } from "../../lib/timeline/timeline";
 import {
   describeStep,
   describeStepSections,
@@ -278,7 +278,7 @@ function StepsGroupHeaderContent(props: {
 }
 
 function StepsGroupHeaderRow(props: {
-  items: readonly TimelineItem[];
+  items: readonly StepItem[];
   open: boolean;
   controlsId?: string;
   paused: boolean;
@@ -325,7 +325,7 @@ interface StepContext extends Pick<
 }
 
 interface StepRowProps extends StepContext {
-  item: () => TimelineItem;
+  item: () => StepItem;
   open: boolean;
   standalone?: boolean;
   onCleanupFocused?: () => void;
@@ -377,7 +377,8 @@ function StepRow(props: StepRowProps) {
     () => description().tag ?? props.subagentModel?.(props.item()) ?? null,
   );
   const images = createMemo(() => {
-    const callId = props.item().callId;
+    const item = props.item();
+    const callId = item.type === "tool_call" && item.callId;
     return (callId && props.imagesByCall().get(callId)) || NO_TOOL_IMAGES;
   });
   const detailSections = createMemo(() => {
@@ -527,7 +528,7 @@ function StepRow(props: StepRowProps) {
           </Show>
           <Show when={detailSections()}>
             {(sections) => (
-              <ToolDetail sections={sections()} startAtEnd={props.item().status === "failed"} />
+              <ToolDetail sections={sections()} startAtEnd={slot().status === "failed"} />
             )}
           </Show>
         </div>
@@ -537,7 +538,7 @@ function StepRow(props: StepRowProps) {
 }
 
 interface StepsListProps extends StepContext {
-  items: readonly TimelineItem[];
+  items: readonly StepItem[];
   expandedKeys: Record<string, boolean>;
   onToggleItem: (key: string) => void;
 }
@@ -651,7 +652,7 @@ function StepsList(props: StepsListProps) {
 }
 
 interface StepsGroupProps {
-  items: readonly TimelineItem[];
+  items: readonly StepItem[];
   toolImages?: readonly TimelineItem[] | undefined;
   hostId?: string | null;
   readFile?: RenDaemonClient["readFile"] | null;

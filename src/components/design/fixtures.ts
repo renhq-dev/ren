@@ -18,6 +18,7 @@ import {
   type ForkOrigin,
   type HarnessSwitch,
   type TimelineItem,
+  type StepItem,
 } from "../../lib/timeline/timeline";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import designClip from "./design-clip.mp4";
@@ -486,10 +487,18 @@ export function userAttachmentMessage(key: string, text: string, stress: boolean
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
+const messageCall = {
+  type: "tool_call",
+  name: "message",
+  status: "completed",
+  detail: { type: "unknown", input: null, output: null },
+} as const;
+
 export function threadMessage(text: string, senderTitle: string): TimelineItem {
   return {
+    ...messageCall,
     key: "design-thread-message",
-    type: "tool_call",
+    callId: "design-thread-message",
     timestamp: minutesAgo(3),
     threadMessage: { event: "message", senderId: SENDER_ID, senderTitle, text },
   };
@@ -497,16 +506,18 @@ export function threadMessage(text: string, senderTitle: string): TimelineItem {
 
 export function threadMessageFinished(senderTitle: string): TimelineItem {
   return {
+    ...messageCall,
     key: "design-thread-message-peek",
-    type: "tool_call",
+    callId: "design-thread-message-peek",
     timestamp: minutesAgo(2),
     threadMessage: { event: "finished", senderId: SENDER_ID, senderTitle, text: "" },
   };
 }
 
 export const THREAD_MESSAGE_FINISHED: TimelineItem = {
+  ...messageCall,
   key: "design-thread-message-finished",
-  type: "tool_call",
+  callId: "design-thread-message-finished",
   timestamp: minutesAgo(1),
   threadMessage: { event: "errored", senderId: null, senderTitle: "Release checklist", text: "" },
 };
@@ -598,7 +609,7 @@ export function queueItems(senderTitle: string, stress: boolean): RenAgentQueueI
   ];
 }
 
-export function stepItems(path: string): TimelineItem[] {
+export function stepItems(path: string): StepItem[] {
   return [
     {
       key: "design-step-thought",
@@ -800,8 +811,8 @@ export function stepItems(path: string): TimelineItem[] {
 }
 
 export function singleStepItems(now = Date.now()): {
-  running: TimelineItem[];
-  failed: TimelineItem[];
+  running: StepItem[];
+  failed: StepItem[];
 } {
   return {
     running: [
@@ -840,7 +851,7 @@ export function singleStepItems(now = Date.now()): {
   };
 }
 
-export const LIVE_STEP_ITEMS: TimelineItem[] = [
+export const LIVE_STEP_ITEMS: StepItem[] = [
   {
     key: "design-live-thought",
     type: "reasoning",
@@ -885,7 +896,7 @@ export const LIVE_STEP_ITEMS: TimelineItem[] = [
 
 export type StepSwapPhase = "started" | "running" | "done";
 
-export function stepSwapItems(phase: StepSwapPhase): TimelineItem[] {
+export function stepSwapItems(phase: StepSwapPhase): StepItem[] {
   const status = phase === "done" ? "completed" : "running";
   return [
     {
@@ -931,7 +942,7 @@ export function stepSwapItems(phase: StepSwapPhase): TimelineItem[] {
   ];
 }
 
-export const DONE_STEP_ITEMS: TimelineItem[] = [
+export const DONE_STEP_ITEMS: StepItem[] = [
   {
     key: "design-done-thought",
     type: "reasoning",

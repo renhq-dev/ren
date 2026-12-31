@@ -883,8 +883,7 @@ describe("createDaemonStore", () => {
 
     const onLocationCreated = vi.fn();
     await store.createThread({
-      mode: "worktree",
-      projectId: "p1",
+      destination: { kind: "worktree", projectId: "p1" },
       worktreeOptions: { mode: "checkout-pr", prNumber: 42 },
       rawThreadId: "a-new",
       harnessModel: "claude/opus",
@@ -1295,9 +1294,8 @@ describe("createDaemonStore", () => {
       ]) {
         await expect(
           store.createThread({
-            mode: "reuse",
+            destination: { kind: "workspace", workspaceId: locationId },
             hostId: serverId ?? "srv_mac",
-            locationId,
             rawThreadId: "new",
             harnessModel: "claude/opus",
             clientMessageId: "m1",
@@ -1314,8 +1312,7 @@ describe("createDaemonStore", () => {
       const prompt = "[@home](thread://a1) [@peer](thread://srv_linux:a2) `[@code](thread://a1)`";
       mockState.createAgent.mockResolvedValueOnce({ id: "new", current: () => null });
       await store.createThread({
-        mode: "reuse",
-        locationId: key("ws-1"),
+        destination: { kind: "workspace", workspaceId: key("ws-1") },
         rawThreadId: "new",
         harnessModel: "claude/opus",
         clientMessageId: "m1",
@@ -1329,6 +1326,33 @@ describe("createDaemonStore", () => {
             ? "[@home](thread://srv_mac:a1) [@peer](thread://a2) `[@code](thread://a1)`"
             : prompt,
         }),
+      );
+      store.dispose();
+    });
+
+    it("creates a directory on its own host and scopes the returned workspace", async () => {
+      const { store } = await boot();
+      mockState.createWorkspace.mockResolvedValueOnce({ id: "directory", current: () => null });
+      mockState.createAgent.mockResolvedValueOnce({ id: "new", current: () => null });
+      const onLocationCreated = vi.fn();
+      await store.createThread({
+        destination: {
+          kind: "directory",
+          directoryPath: "/repo",
+          ...(serverId ? { serverId } : {}),
+        },
+        rawThreadId: "new",
+        harnessModel: "claude/opus",
+        clientMessageId: "m1",
+        onLocationCreated,
+      });
+      expect(mockState.createWorkspace).toHaveBeenCalledWith({
+        source: { kind: "directory", path: "/repo" },
+      });
+      expect(onLocationCreated).toHaveBeenCalledWith(key("directory"));
+      expect(mockState.createAgent).toHaveBeenCalledWith(
+        "directory",
+        expect.objectContaining({ agentId: "new", clientMessageId: "m1" }),
       );
       store.dispose();
     });
@@ -1357,8 +1381,7 @@ describe("createDaemonStore", () => {
       const listedOnCreate: boolean[] = [];
       holdLists();
       await store.createThread({
-        mode: "worktree",
-        projectId: "p1",
+        destination: { kind: "worktree", projectId: "p1" },
         rawThreadId: "a-new",
         harnessModel: "claude/opus",
         clientMessageId: "m1",
@@ -1595,12 +1618,12 @@ describe("createDaemonStore", () => {
           { id: "a1", current: () => stale },
           (s) =>
             s.createThread({
-              mode: "reuse",
-              locationId: key("ws-1"),
+              destination: { kind: "workspace", workspaceId: key("ws-1") },
               rawThreadId: "a1",
               harnessModel: "claude/m",
               clientMessageId: "m1",
-            } as never),
+              onLocationCreated: vi.fn(),
+            }),
         ],
       ])("ignores %s", async (_, rpc, answer, act) => {
         const { store, thread, before } = await replaceConnection(rpc, answer, act);

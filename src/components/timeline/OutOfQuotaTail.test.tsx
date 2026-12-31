@@ -1,3 +1,4 @@
+import { makeToolItem } from "../../test/builders";
 import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import type { RenAgent } from "@ren/client";
@@ -419,8 +420,7 @@ describe("out-of-quota tail (personal Claude)", () => {
       timestamp: "2026-12-18T11:59:30.000Z",
     };
     const trailingCall1: TimelineItem = {
-      key: "call:bg-1",
-      type: "tool_call",
+      ...makeToolItem("bg-1"),
       name: "Task",
       timestamp: "2026-12-18T11:59:32.000Z",
     };
@@ -444,7 +444,7 @@ describe("out-of-quota tail (personal Claude)", () => {
 
     waited.setItems((prev) => [
       ...prev,
-      { key: "call:bg-3", type: "tool_call", name: "Task", timestamp: "2026-12-18T11:59:35.000Z" },
+      { ...makeToolItem("bg-3"), name: "Task", timestamp: "2026-12-18T11:59:35.000Z" },
     ]);
     flushSync();
     expect(waited.shown()).toBeNull();

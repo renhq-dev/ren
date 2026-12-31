@@ -23,8 +23,6 @@ export type HostConfigStore = ReturnType<typeof createHostConfigStore>;
 
 type ConfigClientLike = { config?: RenDaemonClient["config"] };
 
-const configApiOf = (client: ConfigClientLike) => client.config;
-
 function isDaemonConfig(value: unknown): value is DaemonConfig {
   return isRecord(value);
 }
@@ -70,7 +68,7 @@ export function createHostConfigStore(client: ConfigClientLike) {
         };
       }
     }
-    const api = configApiOf(client);
+    const api = client.config;
     const request = active ?? {
       seq: ++seq,
       promise: api
@@ -117,7 +115,7 @@ export function createHostConfigStore(client: ConfigClientLike) {
   };
 
   const patch = async (change: DaemonConfigPatch): Promise<DaemonConfig> => {
-    const api = configApiOf(client);
+    const api = client.config;
     if (!api) throw new Error(i18n().t("locations.host.error.settingsUnavailable"));
     const writeId = ++patchSeq;
     seq++;
@@ -143,8 +141,8 @@ export function createHostConfigStore(client: ConfigClientLike) {
     api: Pick<RenApi, "observeEvents">,
   ) =>
     subscribeRenewedEvent(
-      daemon as DaemonClient,
-      api as RenApi,
+      daemon,
+      api,
       "status.daemon_config_changed",
       (msg) => {
         if (msg.type !== "status") return;
@@ -197,7 +195,7 @@ export function createHostConfigStore(client: ConfigClientLike) {
 const stores = new WeakMap<object, HostConfigStore>();
 
 export function getHostConfigStore(client: ConfigClientLike): HostConfigStore {
-  const key: object = configApiOf(client) ?? client;
+  const key: object = client.config ?? client;
   const existing = stores.get(key);
   if (existing) return existing;
   const store = createHostConfigStore(client);

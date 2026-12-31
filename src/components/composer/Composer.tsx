@@ -281,7 +281,6 @@ export function Composer(props: ComposerProps) {
     () =>
       drafts.images().length > 0 ||
       drafts.attachments().length > 0 ||
-      drafts.uploads().length > 0 ||
       Boolean(newThread()?.systemPrompt),
   );
   const promptDisabled = createMemo(() => isOffline() || !client() || isSending());
@@ -398,9 +397,9 @@ export function Composer(props: ComposerProps) {
   const bannerMessage = () =>
     drafts.error() ||
     dictation.notice() ||
-    (drafts.failedSend() ? t("composer.error.previousSendFailed") : settings.optionsError());
+    (drafts.hasFailedSend() ? t("composer.error.previousSendFailed") : settings.optionsError());
   const restoreAction = createMemo(() =>
-    drafts.failedSend() && (drafts.error() || !dictation.notice())
+    drafts.hasFailedSend() && (drafts.error() || !dictation.notice())
       ? t("composer.actions.restore")
       : undefined,
   );
@@ -718,16 +717,13 @@ export function Composer(props: ComposerProps) {
                     remote={Boolean(props.hostId)}
                     hideForkTranscript={Boolean(newThread()?.hasForkContext)}
                     images={drafts.images()}
-                    imageAttachments={drafts.imageAttachments()}
-                    fileAttachments={drafts.fileAttachments()}
-                    uploads={drafts.uploads()}
+                    attachments={drafts.attachments()}
                     systemPrompt={newThread()?.systemPrompt}
                     systemPromptSource={newThread()?.systemPromptSource}
                     instructions={draftInstructions()}
                     removable={!inputLocked()}
                     onRemoveImage={drafts.dropImage}
                     onRemoveAttachment={drafts.dropAttachment}
-                    onCancelUpload={drafts.dropUpload}
                     onClearSystemPrompt={() => newThread()?.onClearSystemPrompt()}
                   />
                 </ComposerInput>

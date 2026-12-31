@@ -51,6 +51,7 @@ import {
   FORK_ORIGIN_TYPE,
   userVideoSrc,
   type TimelineItem,
+  type UserItem,
   type UserFileRef,
 } from "../../lib/timeline/timeline";
 import {
@@ -103,7 +104,7 @@ export interface TimelineRowProps {
   searchActive?: boolean;
   rewindModes?: readonly RewindMode[];
   rewindBlocked?: string | null;
-  onRewind?: ((item: TimelineItem, preview: string) => void) | undefined;
+  onRewind?: ((item: UserItem, preview: string) => void) | undefined;
   forkBlocked?: string | null;
   onFork?: ((boundary: ForkBoundary) => Promise<void>) | undefined;
   onOpenHarnesses?: ((harnessId: string | null, opener: HTMLElement) => void) | undefined;
@@ -119,16 +120,17 @@ type MessageMenuBuilder = (
 
 const userImageKey = (entry: { key: string }) => entry.key;
 
-interface MessageRowProps {
+interface MessageRowProps<T> {
+  item: T;
   row: TimelineRowProps;
   fork: ReturnType<typeof createForkRun>;
   forkAction: () => (() => Promise<void>) | undefined;
   messageMenu: MessageMenuBuilder;
 }
 
-function UserMessageRow(props: MessageRowProps) {
+function UserMessageRow(props: MessageRowProps<UserItem>) {
   const primaryHostId = useContext(PrimaryHostContext);
-  const item = () => props.row.item;
+  const item = createMemo(() => props.item);
   const images = createMemo(() => {
     const list = item().images;
     if (!list?.length) return [];
@@ -153,10 +155,10 @@ function UserMessageRow(props: MessageRowProps) {
     return (item().files ?? []).filter((file) => !playable.has(file));
   });
   const hasFiles = () => (item().files?.length ?? 0) > 0;
-  const hasText = () => Boolean(item().text?.trim());
+  const hasText = () => Boolean(item().text.trim());
   const isEmpty = () => !hasText() && !hasImages() && !hasFiles();
   const userSegments = createMemo<UserMessageSegment[]>((prev = []) => {
-    const raw = item().text ?? "";
+    const raw = item().text;
     if (!raw) return prev.length === 0 ? prev : [];
     if (!hasPotentialRichUserText(raw)) {
       return reconcileUserMessageSegments(prev, [{ kind: "text", text: raw }]);
@@ -278,10 +280,12 @@ function UserMessageRow(props: MessageRowProps) {
   );
 }
 
-function AssistantMessageRow(props: MessageRowProps) {
-  const item = () => props.row.item;
+function AssistantMessageRow(
+  props: MessageRowProps<Extract<TimelineItem, { type: "assistant_message" }>>,
+) {
+  const item = createMemo(() => props.item);
   const wasHeld = createMemo<boolean>((held = false) => held || Boolean(props.row.footerHeld));
-  const assistantText = createMemo(() => item().text ?? "");
+  const assistantText = createMemo(() => item().text);
   const segmentsState = createMemo<{
     items: MessageSegment[];
     hasRendered: boolean;
@@ -364,17 +368,17 @@ function AssistantMessageRow(props: MessageRowProps) {
   );
 }
 
-function ErrorBox(props: {
-  itemKey: string;
-  arrival?: ArrivalMotion | null | undefined;
-  text: string | undefined;
-}) {
-  const card = createMemo(() => resolveErrorBoxCard(props.text));
-  return <TimelineErrorCard itemKey={props.itemKey} arrival={props.arrival} card={card()} />;
+function ErrorBox(props: Pick<TimelineRowProps, "item" | "arrival">) {
+  const card = createMemo(() =>
+    resolveErrorBoxCard(props.item.type === "error" ? props.item.text : undefined),
+  );
+  return <TimelineErrorCard itemKey={props.item.key} arrival={props.arrival} card={card()} />;
 }
 
 export function TimelineRow(props: TimelineRowProps) {
   const item = () => props.item;
+  const user = createMemo(() => props.item.type === "user_message" && props.item);
+  const assistant = createMemo(() => props.item.type === "assistant_message" && props.item);
   const forkBoundary = createMemo(() => (props.onFork ? resolveForkBoundary(item()) : null));
   const runFork = () => {
     const onFork = props.onFork;
@@ -397,7 +401,7 @@ export function TimelineRow(props: TimelineRowProps) {
   const parentHarnessByAccountId = createMemo(() => harnessIdentity().parentHarnessByAccountId);
   const fork = createForkRun();
   const failure = createMemo(() =>
-    item().type === "assistant_message" ? parseTurnFailure(item().text) : null,
+    props.item.type === "assistant_message" ? parseTurnFailure(props.item.text) : null,
   );
   const recoveryFailure = createMemo(() => {
     const failed = failure();
@@ -430,7 +434,7 @@ export function TimelineRow(props: TimelineRowProps) {
   });
   const launch = createMemo(() => workflowLaunch(item()));
   const workflowId = createMemo(() =>
-    item().type === "user_message" ? workflowWakeId(item().messageId) : launch()?.runId,
+    props.item.type === "user_message" ? workflowWakeId(props.item.messageId) : launch()?.runId,
   );
   const messageMenu: MessageMenuBuilder = (text, canFork, rewind) => {
     const forkNow = canFork && !fork.forking() ? forkAction() : undefined;
@@ -449,8 +453,9 @@ export function TimelineRow(props: TimelineRowProps) {
     });
   };
 
+  const messageProps = { row: props, fork, forkAction, messageMenu };
   return (
-    <Switch fallback={<ErrorBox itemKey={item().key} arrival={props.arrival} text={item().text} />}>
+    <Switch fallback={<ErrorBox {...props} />}>
       <Match when={workflowId()}>
         {(id) => (
           <Errored fallback={null}>
@@ -470,23 +475,23 @@ export function TimelineRow(props: TimelineRowProps) {
           </Errored>
         )}
       </Match>
-      <Match when={isPrWakeMessage(item())}>
-        <Errored fallback={null}>
-          <Loading>
-            <PrTimelineRow
-              item={item()}
-              hostId={props.hostId}
-              isTurnStart={props.isTurnStart}
-              searchActive={props.searchActive}
-              arrival={props.arrival}
-              holdPosition={props.holdPosition}
-            />
-          </Loading>
-        </Errored>
+      <Match when={isPrWakeMessage(item()) && user()}>
+        {(wake) => (
+          <Errored fallback={null}>
+            <Loading>
+              <PrTimelineRow
+                item={wake()}
+                hostId={props.hostId}
+                isTurnStart={props.isTurnStart}
+                searchActive={props.searchActive}
+                arrival={props.arrival}
+                holdPosition={props.holdPosition}
+              />
+            </Loading>
+          </Errored>
+        )}
       </Match>
-      <Match when={item().type === "user_message"}>
-        <UserMessageRow row={props} fork={fork} forkAction={forkAction} messageMenu={messageMenu} />
-      </Match>
+      <Match when={user()}>{(row) => <UserMessageRow item={row()} {...messageProps} />}</Match>
       <Match when={recoveryFailure()}>
         {(entry) => (
           <TimelineSignInCard
@@ -514,15 +519,10 @@ export function TimelineRow(props: TimelineRowProps) {
           />
         )}
       </Match>
-      <Match when={item().type === "assistant_message"}>
-        <AssistantMessageRow
-          row={props}
-          fork={fork}
-          forkAction={forkAction}
-          messageMenu={messageMenu}
-        />
+      <Match when={assistant()}>
+        {(row) => <AssistantMessageRow item={row()} {...messageProps} />}
       </Match>
-      <Match when={item().type === "tool_call" ? item().threadMessage : undefined}>
+      <Match when={props.item.type === "tool_call" && props.item.threadMessage}>
         {(message) => (
           <ThreadMessageCard
             itemKey={item().key}
@@ -541,7 +541,7 @@ export function TimelineRow(props: TimelineRowProps) {
           />
         )}
       </Match>
-      <Match when={item().type === "provider_switch" ? item().harnessSwitch : undefined}>
+      <Match when={props.item.type === "provider_switch" && props.item.harnessSwitch}>
         {(change) => (
           <HarnessSwitchRule
             itemKey={item().key}
@@ -552,13 +552,15 @@ export function TimelineRow(props: TimelineRowProps) {
           />
         )}
       </Match>
-      <Match when={item().type === "compaction"}>
-        <CompactionRule itemKey={item().key} arrival={props.arrival} preTokens={item().preTokens} />
+      <Match when={props.item.type === "compaction" && props.item}>
+        {(row) => (
+          <CompactionRule itemKey={row().key} arrival={props.arrival} preTokens={row().preTokens} />
+        )}
       </Match>
-      <Match when={item().type === API_KEY_SWITCH_TYPE}>
-        <ApiKeyRule itemKey={item().key} arrival={props.arrival} text={item().text ?? ""} />
+      <Match when={props.item.type === API_KEY_SWITCH_TYPE && props.item}>
+        {(row) => <ApiKeyRule itemKey={row().key} arrival={props.arrival} text={row().text} />}
       </Match>
-      <Match when={item().type === FORK_ORIGIN_TYPE ? item().forkOrigin : undefined}>
+      <Match when={props.item.type === FORK_ORIGIN_TYPE && props.item.forkOrigin}>
         {(origin) => (
           <ForkChapterRule
             itemKey={item().key}
@@ -570,13 +572,15 @@ export function TimelineRow(props: TimelineRowProps) {
           />
         )}
       </Match>
-      <Match when={item().type === "notification"}>
-        <TimelineNotice
-          itemKey={item().key}
-          arrival={props.arrival}
-          level={item().level}
-          text={item().text ?? ""}
-        />
+      <Match when={props.item.type === "notification" && props.item}>
+        {(row) => (
+          <TimelineNotice
+            itemKey={row().key}
+            arrival={props.arrival}
+            level={row().level}
+            text={row().text}
+          />
+        )}
       </Match>
     </Switch>
   );

@@ -8,7 +8,7 @@ const VISUAL_PRELOAD_MS = 500;
 export function visualPaths(items: readonly TimelineItem[]): string[] {
   const paths = new Set<string>();
   for (const item of items) {
-    if (item.type !== "assistant_message" || !item.text?.includes('"visual")')) continue;
+    if (item.type !== "assistant_message" || !item.text.includes('"visual")')) continue;
     for (const segment of parseMessageSegments(item.text)) {
       if (segment.kind === "visual") paths.add(segment.path);
     }

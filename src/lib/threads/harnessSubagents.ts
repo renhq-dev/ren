@@ -125,11 +125,6 @@ export function sortHarnessSubagents(subs: readonly HarnessSubagentInfo[]): Harn
   );
 }
 
-function detailText(item: TimelineItem, key: string): string {
-  const value = item.detail?.[key];
-  return typeof value === "string" ? value.trim() : "";
-}
-
 export function formatHarnessSubagentModelLabel(
   subagent: Pick<HarnessSubagentInfo, "model" | "provider">,
   catalog: readonly HarnessCatalogEntry[],
@@ -149,10 +144,11 @@ export function findInvokedSubagent(
 ): HarnessSubagentInfo | null {
   if (
     item.type !== "tool_call" ||
-    (item.name !== "invoke_subagent" && item.detail?.type !== "sub_agent")
+    (item.name !== "invoke_subagent" && item.detail.type !== "sub_agent")
   )
     return null;
-  const nativeSubagentId = detailText(item, "childSessionId");
+  const nativeSubagentId =
+    item.detail.type === "sub_agent" ? item.detail.childSessionId?.trim() : undefined;
   const byNativeId = nativeSubagentId ? subs.find((sub) => sub.id === nativeSubagentId) : undefined;
   if (byNativeId) return byNativeId;
   return (item.callId ? subs.find((sub) => sub.toolCallId === item.callId) : undefined) ?? null;

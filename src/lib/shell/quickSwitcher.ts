@@ -2,7 +2,6 @@ import { shortDisplayPath } from "../links";
 import { isRemoteHostKey, type HostKeyInput } from "../daemon/hostRef";
 import type { HarnessSubagentInfo } from "../daemon/daemon";
 import { isInsideSurrogatePair } from "@ren/protocol/ren/records";
-import type { PlainMessageKey } from "../i18n/generated/types.ts";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { sortHarnessSubagents } from "../threads/harnessSubagents";
@@ -22,22 +21,7 @@ import type { TerminalLocationSummary } from "../terminals/terminalLocations";
 import type { TerminalInfo } from "../terminals/terminalProtocol";
 import { terminalAlias, terminalLabel, terminalLocationTag } from "../terminals/terminalsStore";
 
-export type QuickSwitcherAction =
-  | "newThread"
-  | "nextAttention"
-  | "focusThreads"
-  | "focusTimeline"
-  | "focusComposer"
-  | "focusRightSidebar"
-  | "toggleLeftSidebar"
-  | "toggleRightSidebar"
-  | "openGitChanges"
-  | "openTerminals"
-  | "openSchedules"
-  | "openShortcuts"
-  | "openWhatsNew"
-  | "checkForUpdates"
-  | "openSettings";
+export type QuickSwitcherAction = (typeof ACTIONS)[number][0];
 
 interface ItemBase {
   key: string;
@@ -199,29 +183,31 @@ function mergeKeywords(
   return out;
 }
 
-type SwitcherZeroArgKey = Extract<PlainMessageKey, `switcher.${string}`>;
-
 const SUBAGENT_ENGLISH_ALIASES = ["subagent", "in"] as const;
 const CHILD_SUBAGENT_ENGLISH_ALIASES = ["subagent", "of"] as const;
 const TERMINAL_ENGLISH_ALIASES = ["terminal"] as const;
 
-const ACTION_ENGLISH_ALIASES: Readonly<Record<QuickSwitcherAction, readonly string[]>> = {
-  newThread: ["new", "thread"],
-  nextAttention: ["jump", "to", "next", "finished", "or", "needs", "input", "unread"],
-  focusThreads: ["focus", "threads", "left", "sidebar", "list"],
-  focusTimeline: ["focus", "timeline", "messages", "reading"],
-  focusComposer: ["focus", "composer", "message", "reply", "input"],
-  focusRightSidebar: ["focus", "right", "sidebar", "details", "inspector"],
-  toggleLeftSidebar: ["toggle", "left", "sidebar"],
-  toggleRightSidebar: ["toggle", "right", "sidebar"],
-  openGitChanges: ["git", "changes", "diff", "uncommitted", "branch", "commits"],
-  openTerminals: ["terminals", "terminal"],
-  openSchedules: ["schedules", "scheduled", "threads", "recurring", "cron"],
-  openShortcuts: ["shortcuts", "keyboard", "keys", "hotkeys"],
-  openWhatsNew: ["what's", "new", "whats", "changelog", "release", "notes", "version"],
-  checkForUpdates: ["check", "for", "updates", "update", "version", "upgrade", "restart"],
-  openSettings: ["settings", "profile"],
-};
+const ACTIONS = [
+  ["newThread", "newThread", ["new", "thread"]],
+  [
+    "nextAttention",
+    "nextAttention",
+    ["jump", "to", "next", "finished", "or", "needs", "input", "unread"],
+  ],
+  ["focusThreads", null, ["focus", "threads", "left", "sidebar", "list"]],
+  ["focusTimeline", null, ["focus", "timeline", "messages", "reading"]],
+  ["focusComposer", "focusComposer", ["focus", "composer", "message", "reply", "input"]],
+  ["focusRightSidebar", null, ["focus", "right", "sidebar", "details", "inspector"]],
+  ["toggleLeftSidebar", "toggleLeftSidebar", ["toggle", "left", "sidebar"]],
+  ["toggleRightSidebar", "toggleRightSidebar", ["toggle", "right", "sidebar"]],
+  ["openGitChanges", null, ["git", "changes", "diff", "uncommitted", "branch", "commits"]],
+  ["openTerminals", "toggleTerminals", ["terminals", "terminal"]],
+  ["openSchedules", null, ["schedules", "scheduled", "threads", "recurring", "cron"]],
+  ["openShortcuts", null, ["shortcuts", "keyboard", "keys", "hotkeys"]],
+  ["openWhatsNew", null, ["what's", "new", "whats", "changelog", "release", "notes", "version"]],
+  ["checkForUpdates", null, ["check", "for", "updates", "update", "version", "upgrade", "restart"]],
+  ["openSettings", "toggleSettings", ["settings", "profile"]],
+] as const satisfies readonly [string, ShortcutId | null, readonly string[]][];
 
 function describeThread(
   node: SidebarNode,
@@ -381,116 +367,35 @@ function buildActionItems(
   translator: Translator,
 ): QuickSwitcherActionItem[] {
   const mac = input.mac ?? isMac();
-  const hasAttention = findNextAttentionTarget(input.sections, null, new Map()) !== null;
-  const actions: [
-    QuickSwitcherAction,
-    SwitcherZeroArgKey,
-    ShortcutId | null,
-    boolean,
-    SwitcherZeroArgKey?,
-  ][] = [
-    ["newThread", "switcher.action.newThread.title", "newThread", true],
-    [
-      "nextAttention",
-      "switcher.action.nextAttention.title",
-      "nextAttention",
-      hasAttention,
-      "switcher.action.nextAttention.keywords",
-    ],
-    [
-      "focusThreads",
-      "switcher.action.focusThreads.title",
-      null,
-      true,
-      "switcher.action.focusThreads.keywords",
-    ],
-    [
-      "focusTimeline",
-      "switcher.action.focusTimeline.title",
-      null,
-      input.hasThread ?? true,
-      "switcher.action.focusTimeline.keywords",
-    ],
-    [
-      "focusComposer",
-      "switcher.action.focusComposer.title",
-      "focusComposer",
-      input.canFocusComposer ?? true,
-      "switcher.action.focusComposer.keywords",
-    ],
-    [
-      "focusRightSidebar",
-      "switcher.action.focusRightSidebar.title",
-      null,
-      input.hasRightSidebarContent,
-      "switcher.action.focusRightSidebar.keywords",
-    ],
-    ["toggleLeftSidebar", "switcher.action.toggleLeftSidebar.title", "toggleLeftSidebar", true],
-    [
-      "toggleRightSidebar",
-      "switcher.action.toggleRightSidebar.title",
-      "toggleRightSidebar",
-      input.canToggleRightSidebar ?? input.hasRightSidebarContent,
-    ],
-    [
-      "openGitChanges",
-      "switcher.action.openGitChanges.title",
-      null,
-      input.hasGit,
-      "switcher.action.openGitChanges.keywords",
-    ],
-    ["openTerminals", "switcher.action.openTerminals.title", "toggleTerminals", true],
-    [
-      "openSchedules",
-      "switcher.action.openSchedules.title",
-      null,
-      true,
-      "switcher.action.openSchedules.keywords",
-    ],
-    [
-      "openShortcuts",
-      "switcher.action.openShortcuts.title",
-      null,
-      true,
-      "switcher.action.openShortcuts.keywords",
-    ],
-    [
-      "openWhatsNew",
-      "switcher.action.openWhatsNew.title",
-      null,
-      Boolean(input.hasWhatsNew),
-      "switcher.action.openWhatsNew.keywords",
-    ],
-    [
-      "checkForUpdates",
-      "switcher.action.checkForUpdates.title",
-      null,
-      true,
-      "switcher.action.checkForUpdates.keywords",
-    ],
-    [
-      "openSettings",
-      "switcher.action.openSettings.title",
-      "toggleSettings",
-      true,
-      "switcher.action.openSettings.keywords",
-    ],
-  ];
-  return actions
-    .filter(([, , , available]) => available)
-    .map(([action, titleKey, shortcutId, , keywordsKey]) => {
-      const keys = shortcutId ? shortcutKeysFor(shortcutId, mac) : [];
-      const localizedKeywords = keywordsKey ? splitKeywords(translator.formatKey(keywordsKey)) : [];
+  const available: Partial<Record<QuickSwitcherAction, boolean>> = {
+    nextAttention: findNextAttentionTarget(input.sections, null, new Map()) !== null,
+    focusTimeline: input.hasThread ?? true,
+    focusComposer: input.canFocusComposer ?? true,
+    focusRightSidebar: input.hasRightSidebarContent,
+    toggleRightSidebar: input.canToggleRightSidebar ?? input.hasRightSidebarContent,
+    openGitChanges: input.hasGit,
+    openWhatsNew: Boolean(input.hasWhatsNew),
+  };
+  return ACTIONS.filter(([action]) => available[action] !== false).map(
+    ([action, shortcut, aliases]) => {
+      const localized =
+        action === "newThread" ||
+        action === "toggleLeftSidebar" ||
+        action === "toggleRightSidebar" ||
+        action === "openTerminals"
+          ? []
+          : splitKeywords(translator.t(`switcher.action.${action}.keywords`));
       return {
         kind: "action",
         key: `action:${action}`,
-        title: translator.formatKey(titleKey),
+        title: translator.t(`switcher.action.${action}.title`),
         detail: null,
-        keywords: mergeKeywords(localizedKeywords, ACTION_ENGLISH_ALIASES[action]),
+        keywords: mergeKeywords(localized, aliases),
         action,
-        shortcut: keys.length > 0 ? keys : null,
+        shortcut: shortcut ? shortcutKeysFor(shortcut, mac) : null,
       };
-    });
+    },
+  );
 }
 
 function shortIdsByKey<T extends ItemBase>(items: readonly T[], idOf: (item: T) => string) {
@@ -820,22 +725,18 @@ function resolveThreadCompactDetails(
   return compactSharedPrefixes(raw, fallbackByKey);
 }
 
-function resolveGenericCompactDetails(
-  items: readonly QuickSwitcherItem[],
-  kind: QuickSwitcherItem["kind"],
-): Map<string, string> {
+function resolveGenericCompactDetails(items: readonly QuickSwitcherItem[]): Map<string, string> {
   const counts = new Map<string, number>();
   for (const item of items) {
     if (!item.detail) continue;
     const norm = item.detail.trim().toLowerCase();
     counts.set(norm, (counts.get(norm) ?? 0) + 1);
   }
-  const fallbackByKey =
-    kind === "terminal"
-      ? shortIdsByKey(items as QuickSwitcherTerminalItem[], (item) => item.terminalId)
-      : kind === "harnessSubagent"
-        ? shortIdsByKey(items as QuickSwitcherHarnessSubagentItem[], (item) => item.subagentId)
-        : undefined;
+  const fallbackByKey = items.every((item) => item.kind === "terminal")
+    ? shortIdsByKey(items, (item) => item.terminalId)
+    : items.every((item) => item.kind === "harnessSubagent")
+      ? shortIdsByKey(items, (item) => item.subagentId)
+      : undefined;
   const raw = new Map<string, string>();
   for (const item of items) {
     const detail = item.detail?.trim() || null;
@@ -860,12 +761,10 @@ export function disambiguateVisibleForPhone(groups: QuickSwitcherGroup[]): Quick
   }
   const compactByKey = new Map<string, string>();
   for (const bucket of byTitle.values()) {
-    const first = bucket[0];
-    if (!first || bucket.length < 2) continue;
-    const resolved =
-      first.kind === "thread"
-        ? resolveThreadCompactDetails(bucket as QuickSwitcherThreadItem[])
-        : resolveGenericCompactDetails(bucket, first.kind);
+    if (bucket.length < 2) continue;
+    const resolved = bucket.every((item) => item.kind === "thread")
+      ? resolveThreadCompactDetails(bucket)
+      : resolveGenericCompactDetails(bucket);
     for (const [key, value] of resolved) compactByKey.set(key, value);
   }
   if (compactByKey.size === 0) return groups;

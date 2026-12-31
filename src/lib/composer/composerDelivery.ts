@@ -1,10 +1,15 @@
 import { createSignal, useContext } from "solid-js";
 import { hostIdFromKey, PrimaryHostContext } from "../daemon/hostRef";
 import { rebaseThreadLinksForHost } from "../daemon/threadLinks";
-import { restoreRejectedSend, trimWithMentions, type ThreadDraft } from "./composerDrafts";
+import {
+  EMPTY_DRAFT,
+  restoreRejectedSend,
+  trimWithMentions,
+  type ThreadDraft,
+} from "./composerDrafts";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
-import { hasPendingUploads } from "./fileAttachments";
+import { readyFiles, type ReadyFiles } from "./fileAttachments";
 import { imagePreviewRefs, messageSendOptions } from "./images";
 import { serializeMentionsForWire } from "./mentions";
 import type { HarnessSelection } from "../harnesses/models";
@@ -77,12 +82,10 @@ export function createComposerDelivery(ops: DeliveryOps) {
     client: DeliveryRequest["client"],
     targetId: string,
     text: string,
-    options?: {
+    options?: ReadyFiles & {
       mode: DeliveryMode;
       running: boolean;
       steersPrompt: boolean;
-      images: ThreadDraft["images"];
-      attachments: ThreadDraft["attachments"];
       switchPayload: ReturnType<typeof buildSwitchPayload> | undefined;
     },
   ) => {
@@ -182,12 +185,11 @@ export function createComposerDelivery(ops: DeliveryOps) {
   const deliver = async (req: DeliveryRequest): Promise<void> => {
     const { client, threadId: targetId, draft: snapshot } = req;
     if (sendState(targetId) !== "idle" || req.reading) return;
-    if (hasPendingUploads(snapshot)) return;
+    const files = readyFiles(snapshot);
+    if (!files) return;
     const shown = trimWithMentions(snapshot.text, snapshot.mentions);
     const text = serializeMentionsForWire(shown.text, shown.mentions).trim();
-    const attached = snapshot.images;
-    const attachedFiles = snapshot.attachments;
-    if (!text && attached.length === 0 && attachedFiles.length === 0) return;
+    if (!text && !files.images.length && !files.attachments.length) return;
 
     const pending = req.prompts;
     const steersPrompt = pending.length > 0;
@@ -207,13 +209,8 @@ export function createComposerDelivery(ops: DeliveryOps) {
     ops.onAccepted(targetId);
     setSendingByThread((prev) => ({ ...prev, [targetId]: switchPayload ? "switch" : "ordinary" }));
     ops.updateDraft(targetId, (cur) => ({
-      ...cur,
-      text: "",
-      mentions: [],
-      images: [],
-      attachments: [],
-      error: null,
-      rejectedSend: null,
+      ...EMPTY_DRAFT,
+      failedSends: cur.failedSends,
     }));
 
     try {
@@ -221,8 +218,7 @@ export function createComposerDelivery(ops: DeliveryOps) {
         mode,
         running: req.running,
         steersPrompt,
-        images: attached,
-        attachments: attachedFiles,
+        ...files,
         switchPayload,
       });
       if (failure) {
@@ -236,10 +232,8 @@ export function createComposerDelivery(ops: DeliveryOps) {
           ops.clearPendingHarnessSwitch(targetId, pendingHarnessSwitch);
         }
         const sent = {
-          text: shown.text,
-          mentions: shown.mentions,
-          images: attached,
-          attachments: attachedFiles,
+          ...shown,
+          ...files,
           ...(isDaemonConnectionError(err) ? { messageId } : {}),
         };
         ops.updateDraft(targetId, (cur) => restoreRejectedSend(cur, sent, message));

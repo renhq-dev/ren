@@ -5,7 +5,7 @@ import { DaemonConnectionError } from "@ren/client/internal/daemon-client";
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import type { DaemonConnState } from "../daemon/daemon";
 import { runSeeded } from "../../test/prng";
-import { toTimelineItem, type TimelineItem } from "../timeline/timeline";
+import { toTimelineItem, type UserItem } from "../timeline/timeline";
 import { confirmTimelineOptimistic } from "../timeline/timelineEffects";
 import { mergeOptimisticItems } from "../timeline/timelineReconcile";
 import { createComposerDelivery } from "./composerDelivery";
@@ -51,7 +51,7 @@ function makeQueueItem(
   };
 }
 
-function makeUserEcho(id: string, seq: number, threadId: string): TimelineItem {
+function makeUserEcho(id: string, seq: number, threadId: string): UserItem {
   return toTimelineItem(
     {
       type: "user_message",
@@ -118,7 +118,7 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
         const observedServerQueue = new Map<string, RenAgentQueueItem[]>(
           threads.map((t) => [t, []]),
         );
-        const serverTimeline = new Map<string, TimelineItem[]>(threads.map((t) => [t, []]));
+        const serverTimeline = new Map<string, UserItem[]>(threads.map((t) => [t, []]));
         const listeners = new Map<string, (state: { items: RenAgentQueueItem[] }) => void>();
         const sendRpcs: PendingSendRpc[] = [];
         const promoteRpcs: PendingPromoteRpc[] = [];
@@ -396,7 +396,7 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
               const merged = mergeOptimisticItems(srvTimeline, msgs);
               const seenClientIds = new Set<string>();
               for (const item of merged) {
-                const cid = item.clientMessageId;
+                const cid = item.type === "user_message" && item.clientMessageId;
                 if (!cid) continue;
                 assertInvariant(
                   !seenClientIds.has(cid),

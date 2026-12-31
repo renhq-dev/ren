@@ -1,13 +1,10 @@
 import { flush as flushSync, createEffect, createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
-import type { TimelineItem } from "./timeline";
+
 import { createTimelineStatusArrival } from "./timelineEffects";
 import {
   computeTimelineTail,
-  phaseIsLeaving,
-  phaseIsLoading,
   phaseIsReady,
-  phaseIsSwitching,
   phaseLoadError,
   phaseRenderedThreadId,
   reduceTimelinePhase,
@@ -24,41 +21,22 @@ describe("timelineState reducers", () => {
     expect(reduceTimelinePhase(phase, { type: "set-error", error: "boom" })).toBe(phase);
 
     phase = reduceTimelinePhase(phase, { type: "start-loading", threadId: "t1" });
-    expect([
-      phase.kind,
-      phaseIsLoading(phase),
-      phaseIsReady(phase),
-      phaseIsSwitching(phase),
-    ]).toEqual(["loading", true, false, false]);
-
+    expect(phase.kind).toBe("loading");
+    expect(phaseIsReady(phase)).toBe(false);
     phase = reduceTimelinePhase(phase, { type: "stop-loading" });
-    expect([
-      phase.kind,
-      phaseIsLoading(phase),
-      phaseIsReady(phase),
-      phaseRenderedThreadId(phase),
-    ]).toEqual(["loading", false, false, "t1"]);
-
+    expect(phase.kind).toBe("pending");
+    expect(phaseIsReady(phase)).toBe(false);
+    expect(phaseRenderedThreadId(phase)).toBe("t1");
     phase = reduceTimelinePhase(phase, { type: "mark-ready", threadId: "t1" });
     expect([phase.kind, phaseIsReady(phase), phaseLoadError(phase)]).toEqual(["ready", true, null]);
     expect(reduceTimelinePhase(phase, { type: "mark-ready", threadId: "t1" })).toBe(phase);
-
     phase = reduceTimelinePhase(phase, { type: "start-switching" });
-    expect([phaseIsSwitching(phase), phaseIsLeaving(phase), phaseIsReady(phase)]).toEqual([
-      true,
-      false,
-      true,
-    ]);
+    expect(phase).toMatchObject({ kind: "switching", leaving: false });
+    expect(phaseIsReady(phase)).toBe(true);
     phase = reduceTimelinePhase(phase, { type: "start-leaving" });
-    expect([phaseIsSwitching(phase), phaseIsLeaving(phase)]).toEqual([true, true]);
-
+    expect(phase).toMatchObject({ kind: "switching", leaving: true });
     phase = reduceTimelinePhase(phase, { type: "cancel-switching" });
-    expect([
-      phase.kind,
-      phaseIsSwitching(phase),
-      phaseIsLeaving(phase),
-      phaseIsReady(phase),
-    ]).toEqual(["ready", false, false, true]);
+    expect(phase).toEqual({ kind: "ready", renderedThreadId: "t1" });
 
     phase = reduceTimelinePhase(phase, { type: "set-error", error: "Lost stream" });
     expect([phase.kind, phaseIsReady(phase), phaseLoadError(phase)]).toEqual([
@@ -70,7 +48,7 @@ describe("timelineState reducers", () => {
     phase = reduceTimelinePhase(phase, { type: "set-error", error: null });
     expect([phase.kind, phaseIsReady(phase), phaseLoadError(phase)]).toEqual(["ready", true, null]);
 
-    phase = reduceTimelinePhase(phase, { type: "reset" });
+    phase = reduceTimelinePhase(phase, { type: "show-thread", threadId: null, error: null });
     expect(phase).toEqual({ kind: "idle" });
   });
 
@@ -133,7 +111,11 @@ describe("timelineState reducers", () => {
 });
 
 describe("computeTimelineTail", () => {
-  const row = (seq: number, type = "user_message", epoch = "e1"): TimelineItem => ({
+  const row = (
+    seq: number,
+    type: "assistant_message" | "user_message" = "user_message",
+    epoch = "e1",
+  ) => ({
     key: `${epoch}:${seq}`,
     type,
     epoch,

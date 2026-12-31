@@ -3,14 +3,12 @@ import { setLocale } from "../i18n/runtime";
 import {
   attachFiles,
   attachImages,
-  cancelUpload,
   describeFileRejection,
   dragCarriesFiles,
-  hasPendingUploads,
+  readyFiles,
   isFileNameListing,
   isUploadPending,
   MAX_UPLOAD_FILE_BYTES,
-  orderFileEntries,
   partitionFiles,
   readPastedFiles,
   removeAttachment,
@@ -43,8 +41,7 @@ const started = () => new Promise((r) => setTimeout(r, 0));
 
 function setup() {
   const drafts: Record<string, FileDraft> = {};
-  const read = (id: string) =>
-    drafts[id] ?? { images: [], attachments: [], uploads: [], error: null };
+  const read = (id: string) => drafts[id] ?? { images: [], attachments: [], error: null };
   const target = (id: string) => ({
     update: (fn: (d: FileDraft) => FileDraft) => {
       drafts[id] = fn(read(id));
@@ -106,7 +103,7 @@ describe("fileAttachments", () => {
         arrayBuffer: () => new Promise<ArrayBuffer>((r) => slowReads.push(r)),
       });
     const d1 = attachFiles(client, [slow("a.log"), slow("b.log")], target("a"));
-    target("a").update((d) => cancelUpload(d, must(read("a").uploads[0]).id));
+    target("a").update((d) => removeAttachment(d, must(d.attachments[0])));
     slowReads.forEach((r) => r(new ArrayBuffer(1)));
     await started();
     expect(calls.map((c) => c.input.fileName)).toEqual(["b.log"]);
@@ -125,7 +122,7 @@ describe("fileAttachments", () => {
     must(calls[1]).reject(new Error("boom"));
     must(calls[2]).resolve({ requestId: "r", file: null, error: "Disk full" });
     await d2;
-    expect(hasPendingUploads(read("a"))).toBe(false);
+    expect(readyFiles(read("a"))).toEqual({ images: [], attachments: [] });
     expect(read("a").error?.split("; ").sort()).toEqual([
       "Couldn't upload x.log: boom",
       "Couldn't upload y.log: Disk full",
@@ -184,13 +181,14 @@ describe("fileAttachments", () => {
       const switched = await setLocale("en-XA");
       expect(switched.ok).toBe(true);
       const pending = attachFiles(client, [file("", "text/plain", "hello")], target("unnamed"));
-      expect(read("unnamed").uploads[0]?.fileName).toBe("");
+      expect(read("unnamed").attachments[0]).toMatchObject({ type: "upload", fileName: "" });
       await started();
       expect(calls[0]?.input.fileName).toBe("attachment");
       must(calls[0]).resolve(uploaded("u-empty", "attachment"));
       await pending;
       const settled = must(read("unnamed").attachments[0]);
-      expect(settled.type === "uploaded_file" ? settled.fileName : null).toBe("");
+      if (settled.type !== "uploaded_file") throw new Error("Expected uploaded file");
+      expect(settled.fileName).toBe("");
       const pseudoLabel = describeQueueAttachment(settled).label;
       expect(pseudoLabel).not.toBe("attachment");
       expect(pseudoLabel).not.toBe("Attached file");
@@ -210,12 +208,10 @@ describe("fileAttachments", () => {
     must(calls[1]).resolve(uploaded("u2", "second.txt"));
     await started();
 
-    const mid = orderFileEntries(read("t").attachments, read("t").uploads).map((entry) =>
-      entry.kind === "upload"
-        ? `upload:${entry.upload.fileName}`
-        : `att:${entry.attachment.type === "uploaded_file" ? entry.attachment.fileName : ""}`,
-    );
-    expect(mid).toEqual(["upload:first.txt", "att:second.txt"]);
+    expect(read("t").attachments).toMatchObject([
+      { type: "upload", fileName: "first.txt" },
+      { type: "uploaded_file", fileName: "second.txt" },
+    ]);
 
     must(calls[0]).resolve(uploaded("u1", "first.txt"));
     await pending;

@@ -8,7 +8,7 @@ interface PrWatchToolItem {
   type: string;
   name?: string | null;
   mcp?: { server?: string; tool?: string } | null;
-  detail?: { input?: unknown; output?: unknown } | null;
+  detail?: { type?: string; input?: unknown; output?: unknown } | null;
 }
 
 function isWatchPullRequestTool(item: PrWatchToolItem): boolean {

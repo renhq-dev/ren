@@ -27,6 +27,7 @@ import {
   type RawIdInput,
 } from "./hostRef";
 import type { ProjectsHost } from "./projects";
+import type { ThreadList } from "./threadList";
 import {
   observeWorktreeSetup,
   subscribeBackgroundWorkForDaemon,
@@ -161,16 +162,7 @@ interface DaemonClientApi<Id extends string, Routed extends boolean> extends His
   agents: {
     ref(thread: AgentRefInput<Id>): RenThreadHandle;
   };
-  providers: Pick<
-    RenApi["providers"],
-    | "snapshot"
-    | "refresh"
-    | "diagnostic"
-    | "listModels"
-    | "listModes"
-    | "listControls"
-    | "waitForReady"
-  > & {
+  providers: Omit<RenApi["providers"], "subscribe"> & {
     subscribe(
       handler: Parameters<RenApi["providers"]["subscribe"]>[0],
       options?: { onRestored?: () => void },
@@ -255,18 +247,11 @@ interface DaemonClientApi<Id extends string, Routed extends boolean> extends His
   sendTerminalInput: WithFirstId<DaemonClient["sendTerminalInput"], RawIdInput>;
 }
 
-interface ClientDeps extends HostConnection {
+interface ClientDeps
+  extends
+    HostConnection,
+    Pick<ThreadList, "confirmLocalThread" | "mergeLocalOptions" | "upsertLocalThread"> {
   projectsHost: ProjectsHost;
-  confirmLocalThread: (
-    threadId: string,
-    send: () => Promise<unknown>,
-    patch: () => Partial<RenAgent>,
-  ) => Promise<void>;
-  mergeLocalOptions: (
-    threadId: string,
-    patch: Record<string, unknown>,
-  ) => { options: Record<string, unknown> };
-  upsertLocalThread: (thread: RenAgent) => void;
 }
 
 export function isDaemonConnectionError(err: unknown): err is DaemonConnectionError {
@@ -305,12 +290,7 @@ export function createRenDaemonClient({
     schedules: daemon,
     agents: { ref: (...args) => narrowThreadHandle(api.agents.ref(...args)) },
     providers: {
-      snapshot: (...args) => api.providers.snapshot(...args),
-      refresh: (...args) => api.providers.refresh(...args),
-      diagnostic: (...args) => api.providers.diagnostic(...args),
-      listModels: (...args) => api.providers.listModels(...args),
-      listModes: (...args) => api.providers.listModes(...args),
-      listControls: (...args) => api.providers.listControls(...args),
+      ...api.providers,
       subscribe: (handler, options) =>
         subscribeRenewedEvent(
           daemon,
@@ -321,7 +301,6 @@ export function createRenDaemonClient({
           },
           { onRestored: options?.onRestored, restoreOnInitialConnect: true },
         ).release,
-      waitForReady: (...args) => api.providers.waitForReady(...args),
     },
     respondToPermission: async (threadId, requestId, response) => {
       await daemon.respondToPermissionAndWait(threadId, requestId, response);
@@ -329,8 +308,7 @@ export function createRenDaemonClient({
     cancelAgent: async (threadId) => {
       await daemon.cancelAgent(threadId);
     },
-    sendAgentMessage: (threadId, text, sendOptions) =>
-      daemon.sendAgentMessage(threadId, text, sendOptions),
+    sendAgentMessage: (...args) => daemon.sendAgentMessage(...args),
     listSkills: async (source) => {
       const { harnessId, ...target } = source;
       const res = await daemon.listCommands(
@@ -347,8 +325,7 @@ export function createRenDaemonClient({
     },
     subscribeProviderSubagents: (handler, onTimeline, lifecycle) =>
       subscribeProviderSubagentsForDaemon(daemon, api, handler, onTimeline, lifecycle),
-    fetchProviderSubagentTimeline: (parentThreadId, subagentId, fetchOptions) =>
-      daemon.fetchProviderSubagentTimeline(parentThreadId, subagentId, fetchOptions),
+    fetchProviderSubagentTimeline: (...args) => daemon.fetchProviderSubagentTimeline(...args),
     setAgentModel: (threadId, modelId) =>
       confirmLocalThread(
         threadId,
@@ -449,55 +426,39 @@ interface RoutedClientDeps {
   listPeerClients: () => ReadonlyArray<{ serverId: HostId; client: RenDaemonClient }>;
 }
 
-type RoutedIdFirstMethod =
-  | "cancelAgent"
-  | "respondToPermission"
-  | "sendAgentMessage"
-  | "listProviderSubagents"
-  | "fetchProviderSubagentTimeline"
-  | "setAgentModel"
-  | "setAgentThinkingOption"
-  | "setAgentMode"
-  | "setAgentOptions"
-  | "applyAgentConfig"
-  | "switchAgentProvider"
-  | "subscribeBackgroundWork"
-  | "observeWorkspaceSetup"
-  | "runWorkspaceSetup";
+function routeById<K extends string, Args extends unknown[], Result>(
+  route: (id: HostKeyInput) => {
+    rawId: RawId;
+    client: NoInfer<Record<K, (id: RawId, ...args: Args) => Result>>;
+  },
+  method: K,
+): (key: HostKeyInput, ...args: Args) => Result {
+  return (key, ...args) => {
+    const { rawId, client } = route(key);
+    return client[method](rawId, ...args);
+  };
+}
 
 export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDaemonClient {
   const base = deps.defaultClient ?? deps.primary;
   const { route } = deps;
-  const routed = <K extends RoutedIdFirstMethod>(method: K) =>
-    ((id: HostKeyInput, ...args: unknown[]) => {
-      const { rawId, client } = route(id);
-      return (client[method] as (id: RawId, ...args: unknown[]) => unknown)(rawId, ...args);
-    }) as RoutedRenDaemonClient[K];
-
   return {
     ...base,
     routed: true,
     agents: {
       ref: (thread) => {
-        if (typeof thread === "string") {
-          const { rawId, client } = route(thread);
-          return client.agents.ref(rawId);
-        }
-        const { rawId, client } = route(thread.id);
-        return client.agents.ref({ ...thread, id: rawId });
+        const { rawId, client } = route(typeof thread === "string" ? thread : thread.id);
+        return client.agents.ref(typeof thread === "string" ? rawId : { ...thread, id: rawId });
       },
     },
     fetchAgent: async (fetchOptions) => {
       const { hostId, rawId, client } = route(fetchOptions.agentId);
       const res = await client.fetchAgent({ agentId: rawId });
-      if (!res) return null;
-      return {
-        agent: scopeRemoteThread(res.agent, hostId),
-      };
+      return res && { agent: scopeRemoteThread(res.agent, hostId) };
     },
-    cancelAgent: routed("cancelAgent"),
-    respondToPermission: routed("respondToPermission"),
-    sendAgentMessage: routed("sendAgentMessage"),
+    cancelAgent: routeById(route, "cancelAgent"),
+    respondToPermission: routeById(route, "respondToPermission"),
+    sendAgentMessage: routeById(route, "sendAgentMessage"),
     listSkills: (source) => {
       if ("threadId" in source) {
         const { rawId, client } = route(source.threadId);
@@ -505,30 +466,24 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
       }
       return base.listSkills(source);
     },
-    listProviderSubagents: routed("listProviderSubagents"),
+    listProviderSubagents: routeById(route, "listProviderSubagents"),
     subscribeProviderSubagents: (handler, onTimeline, lifecycle) => {
       const primarySub = deps.primary.subscribeProviderSubagents(handler, onTimeline, lifecycle);
       const primaryId = deps.resolvePrimaryHostId();
-      const peerSubs = deps.listPeerClients().map(({ serverId, client }) =>
-        client.subscribeProviderSubagents(
-          (update) => {
-            handler({
-              ...update,
-              parentAgentId: toHostKey(serverId, update.parentAgentId, primaryId),
-            });
-          },
-          (event) => {
-            onTimeline({
-              ...event,
-              parentAgentId: toHostKey(serverId, event.parentAgentId, primaryId),
-            });
-          },
+      const peerSubs = deps.listPeerClients().map(({ serverId, client }) => {
+        const scoped = <T extends { parentAgentId: string }>(event: T) => ({
+          ...event,
+          parentAgentId: toHostKey(serverId, event.parentAgentId, primaryId),
+        });
+        return client.subscribeProviderSubagents(
+          (update) => handler(scoped(update)),
+          (event) => onTimeline(scoped(event)),
           lifecycle && {
             onRestored: () => lifecycle.onRestored(serverId),
             onFailed: () => lifecycle.onFailed(serverId),
           },
-        ),
-      );
+        );
+      });
       const allReady =
         peerSubs.length === 0
           ? primarySub.ready
@@ -544,33 +499,25 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
         },
       };
     },
-    fetchProviderSubagentTimeline: routed("fetchProviderSubagentTimeline"),
-    setAgentModel: routed("setAgentModel"),
-    setAgentThinkingOption: routed("setAgentThinkingOption"),
-    setAgentMode: routed("setAgentMode"),
-    setAgentOptions: routed("setAgentOptions"),
-    applyAgentConfig: routed("applyAgentConfig"),
+    fetchProviderSubagentTimeline: routeById(route, "fetchProviderSubagentTimeline"),
+    setAgentModel: routeById(route, "setAgentModel"),
+    setAgentThinkingOption: routeById(route, "setAgentThinkingOption"),
+    setAgentMode: routeById(route, "setAgentMode"),
+    setAgentOptions: routeById(route, "setAgentOptions"),
+    applyAgentConfig: routeById(route, "applyAgentConfig"),
     switchAgentProvider: async (threadId, switchOptions) => {
       const { hostId, rawId, client } = route(threadId);
       try {
         const res = await client.switchAgentProvider(rawId, switchOptions);
-        if (res.agent) {
-          return {
-            ...res,
-            agent: scopeRemoteThread(res.agent, hostId),
-          };
-        }
-        return res;
+        return res.agent ? { ...res, agent: scopeRemoteThread(res.agent, hostId) } : res;
       } catch (err) {
         if (isAgentProviderSwitchError(err) && err.agent) {
-          Object.assign(err as { agent?: RenAgent }, {
-            agent: scopeRemoteThread(err.agent, hostId),
-          });
+          Object.assign(err, { agent: scopeRemoteThread(err.agent, hostId) });
         }
         throw err;
       }
     },
-    subscribeBackgroundWork: routed("subscribeBackgroundWork"),
+    subscribeBackgroundWork: routeById(route, "subscribeBackgroundWork"),
     fetchAgentPrompts: async (options) => {
       const { rawId, client } = route(options.agentId);
       return client.fetchAgentPrompts({ ...options, agentId: rawId });
@@ -579,15 +526,12 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
       const { rawId, client } = route(searchOptions.agentId);
       return client.searchAgentTimeline({ ...searchOptions, agentId: rawId });
     },
-    startDictationStream: (dictationId, format) =>
-      deps.primary.startDictationStream(dictationId, format),
-    sendDictationStreamChunk: (dictationId, seq, audio, format) =>
-      deps.primary.sendDictationStreamChunk(dictationId, seq, audio, format),
-    finishDictationStream: (dictationId, finalSeq) =>
-      deps.primary.finishDictationStream(dictationId, finalSeq),
-    cancelDictationStream: (dictationId) => deps.primary.cancelDictationStream(dictationId),
+    startDictationStream: deps.primary.startDictationStream,
+    sendDictationStreamChunk: deps.primary.sendDictationStreamChunk,
+    finishDictationStream: deps.primary.finishDictationStream,
+    cancelDictationStream: deps.primary.cancelDictationStream,
     subscribeDictationEvents: (handlers) => deps.primary.subscribeDictationEvents(handlers),
-    observeWorkspaceSetup: routed("observeWorkspaceSetup"),
-    runWorkspaceSetup: routed("runWorkspaceSetup"),
+    observeWorkspaceSetup: routeById(route, "observeWorkspaceSetup"),
+    runWorkspaceSetup: routeById(route, "runWorkspaceSetup"),
   };
 }

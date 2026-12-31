@@ -25,12 +25,10 @@ import {
   type RenDaemonClient,
   type RoutedRenDaemonClient,
 } from "./client";
-import { getHostConfigStore } from "./hostConfigStore";
 import { createHostRouting, type AlternateAccount, type ResolvedThreadTarget } from "./hostRouting";
-import { createHostSession, type HostSessionConnection } from "./hostSession";
+import { createHostSession } from "./hostSession";
 import { createMergedList } from "./mergedList";
 import { createThreadCache } from "./threadCache";
-import { applyThreadDelta, applyLocationDelta } from "./threadList";
 import { normalizeThreadTitle, sortThreads } from "./threads";
 
 export type {
@@ -157,11 +155,6 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   let unsubStatus: (() => void) | null = null;
   let connectSeq = 0;
 
-  let bootCommitted = false;
-  let auxSettled = false;
-  let pendingThreads: RenAgent[] | null = null;
-  let pendingLocations: RenWorkspace[] | null = null;
-
   const isCurrent = (seq: number, conn: DaemonConnection) =>
     seq === connectSeq && activeConn() === conn;
 
@@ -191,6 +184,14 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     connection: activeConn,
     admitThread,
     onThreadsApplied: notifyListed,
+    onThreadsListed: options.onThreadsListed,
+    onBoot: () => setInitialLoaded(true),
+    onBootError: (err) => {
+      if (err instanceof DaemonRpcError) {
+        setError(errorText(err, { fallback: i18n().t("locations.daemon.error.couldNotConnect") }));
+        setConnState("error");
+      }
+    },
     refreshThreads: () => refreshThreads(),
     parseAlternateAccounts: options.parseAlternateAccounts,
     onHarnessConfigs: options.onPrimaryHarnessConfigs,
@@ -325,21 +326,6 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     },
   );
 
-  const maybeCommitBoot = () => {
-    if (bootCommitted || !auxSettled || pendingThreads === null || pendingLocations === null) {
-      return;
-    }
-    const nextLocations = pendingLocations;
-    const nextThreads = pendingThreads;
-    pendingLocations = null;
-    pendingThreads = null;
-    bootCommitted = true;
-    threadList.applyLocations(nextLocations);
-    threadList.applyThreads(nextThreads);
-    setInitialLoaded(true);
-    options.onThreadsListed?.(nextThreads);
-  };
-
   const resolveThreadTarget = (key: HostKeyInput) => targetForKey(key, activeConn(), threadList);
 
   const isCurrentTarget = ({ hostId, daemon }: ResolvedThreadTarget) =>
@@ -370,21 +356,6 @@ export function createDaemonStore(options: DaemonStoreOptions) {
       void peer.threadList.refreshThreads();
     }
     await threadList.refreshThreads();
-  };
-
-  const sessionConnectionOf = (conn: DaemonConnection): HostSessionConnection => ({
-    daemon: conn.daemon,
-    api: conn.api,
-    client: conn.primaryClient,
-  });
-
-  const refreshAuxSnapshots = async (seq: number, conn: DaemonConnection) => {
-    await primarySession.refreshAux(sessionConnectionOf(conn), () => isCurrent(seq, conn));
-    if (!isCurrent(seq, conn)) return;
-    if (!auxSettled) {
-      auxSettled = true;
-      maybeCommitBoot();
-    }
   };
 
   const renameThread = async (threadId: HostKeyInput, name: string) => {
@@ -459,53 +430,11 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     return all;
   };
 
-  const handleBootSubError = (err: unknown) => {
-    if (!bootCommitted && err instanceof DaemonRpcError) {
-      setError(errorText(err, { fallback: i18n().t("locations.daemon.error.couldNotConnect") }));
-      setConnState("error");
-    }
-  };
-
-  const ensureSubscriptions = (seq: number, conn: DaemonConnection) => {
-    primarySession.ensureObservers(sessionConnectionOf(conn), {
-      isCurrent: () => isCurrent(seq, conn),
-      onLocationsSnapshot: (entries) => {
-        if (!bootCommitted) {
-          pendingLocations = entries;
-          maybeCommitBoot();
-          return;
-        }
-        threadList.applyLocations(entries);
-      },
-      onLocationsUpdate: (payload) => {
-        if (!bootCommitted) {
-          if (pendingLocations === null) return;
-          pendingLocations = applyLocationDelta(pendingLocations, payload);
-          return;
-        }
-        threadList.applyLocationUpdate(payload);
-      },
-      onLocationsError: handleBootSubError,
-      onThreadsSnapshot: (sorted) => {
-        if (!bootCommitted) {
-          pendingThreads = sorted;
-          maybeCommitBoot();
-          return;
-        }
-        threadList.applyThreads(sorted);
-        options.onThreadsListed?.(sorted);
-      },
-      onThreadsUpdate: (payload) => {
-        if (!bootCommitted) {
-          if (pendingThreads === null) return;
-          pendingThreads = applyThreadDelta(pendingThreads, payload, admitThread);
-          return;
-        }
-        threadList.applyThreadUpdate(payload);
-      },
-      onThreadsError: handleBootSubError,
-    });
+  const refreshSession = (seq: number, conn: DaemonConnection) => {
+    const current = () => isCurrent(seq, conn);
+    primarySession.ensureObservers(conn, current);
     hostPool.ensureAttached(conn);
+    return primarySession.refreshAux(conn, current);
   };
 
   const epochForHost = (hostId: HostIdInput | null): number =>
@@ -570,8 +499,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
           if (sawDisconnect) {
             sawDisconnect = false;
             options.onReconnected?.(conn.client);
-            ensureSubscriptions(mySeq, conn);
-            void refreshAuxSnapshots(mySeq, conn);
+            void refreshSession(mySeq, conn);
           }
         } else if (state.status === "connecting") {
           setConnState(
@@ -579,13 +507,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
           );
         } else if (state.status === "disconnected") {
           sawDisconnect = true;
-          if (!bootCommitted) {
-            pendingThreads = null;
-            pendingLocations = null;
-          }
-          primarySession.projectSnapshot.invalidate();
-          profileStore.markStale();
-          getHostConfigStore(conn.primaryClient).cancelPending();
+          primarySession.disconnect(conn);
           setConnState(state.nextRetryAt ? "reconnecting" : "error");
           if (!state.nextRetryAt && state.reason) {
             setError(state.reason);
@@ -598,8 +520,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
       sawConnected = true;
       setConnState("connected");
 
-      ensureSubscriptions(mySeq, conn);
-      await refreshAuxSnapshots(mySeq, conn);
+      await refreshSession(mySeq, conn);
     } catch (err) {
       if (mySeq !== connectSeq) return;
       failConnection(err);
@@ -617,10 +538,6 @@ export function createDaemonStore(options: DaemonStoreOptions) {
 
   const dispose = () => {
     threadCache.flush();
-    bootCommitted = false;
-    auxSettled = false;
-    pendingThreads = null;
-    pendingLocations = null;
     if (unsubStatus) {
       unsubStatus();
       unsubStatus = null;

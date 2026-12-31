@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_DRAFT, mergeSentMessage, type ThreadDraft } from "../composer/composerDrafts";
+import { readyFiles } from "../composer/fileAttachments";
 import { messageSendOptions } from "../composer/images";
 import type { QueueAttachment } from "../composer/queue";
 import { rewoundMessage } from "./threadActions";
@@ -62,10 +63,10 @@ describe("rewind restore", () => {
       expect.objectContaining({ start: 4, end: 10, label: "Alpha", threadId: "agent-alpha" }),
     ]);
     expect(restored?.draft.attachments).toEqual(sent);
-    expect(
-      messageSendOptions("resend", false, restored!.draft.images, restored!.draft.attachments)
-        .attachments,
-    ).toEqual(sent);
+    const files = restored && readyFiles(restored.draft);
+    if (!files) throw new Error("Rewound files must be ready to send");
+    const { images, attachments } = files;
+    expect(messageSendOptions("resend", false, images, attachments).attachments).toEqual(sent);
   });
 
   it("restores the same message for thread-and-files rewinds", () => {

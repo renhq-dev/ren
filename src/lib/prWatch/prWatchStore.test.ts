@@ -1,7 +1,8 @@
 import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakePluginClient } from "../../test/fakePluginClient";
-import { createPrWatchStore, type PrWatchHost } from "./prWatchStore";
+import type { PluginHost } from "../daemon/pluginHosts";
+import { createPrWatchStore } from "./prWatchStore";
 import { must } from "../../test/assert";
 
 const snap = (agentId: string) => ({
@@ -24,9 +25,9 @@ describe("prWatchStore contract", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  async function mount(initialHosts: PrWatchHost[]) {
+  async function mount(initialHosts: PluginHost[]) {
     const m = createRoot((dispose) => {
-      const [hosts, setHosts] = createSignal<PrWatchHost[]>(initialHosts);
+      const [hosts, setHosts] = createSignal<PluginHost[]>(initialHosts);
       return {
         store: createPrWatchStore({ hosts, primaryHostId: () => "srv_self" }),
         setHosts,

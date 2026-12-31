@@ -1,4 +1,5 @@
 import type { RenAgentQueueItem } from "@ren/client";
+import type { FileAttachmentEntry } from "./fileAttachments";
 import { i18n, t } from "../i18n/runtime";
 import { isVideoPath } from "../links";
 import { resolveImageSrc } from "../media/imageLoad";
@@ -31,7 +32,9 @@ export function isImageQueueAttachment(att: QueueAttachment): boolean {
   );
 }
 
-export function isVideoQueueAttachment(att: QueueAttachment): boolean {
+export function isVideoQueueAttachment(att: FileAttachmentEntry): boolean {
+  if (att.type === "upload")
+    return att.mimeType.toLowerCase().startsWith("video/") || isVideoPath(att.fileName);
   return (
     att.type === "uploaded_file" &&
     !isImageQueueAttachment(att) &&
@@ -41,7 +44,7 @@ export function isVideoQueueAttachment(att: QueueAttachment): boolean {
   );
 }
 
-export function isForkTranscript(att: QueueAttachment): boolean {
+export function isForkTranscript(att: FileAttachmentEntry): boolean {
   return att.type === "text" && att.contextKind === "chat_history";
 }
 
@@ -140,84 +143,58 @@ export function describeQueueAttachment(
   att: QueueAttachment,
   remote = false,
 ): QueueAttachmentDisplay {
-  switch (att.type) {
-    case "uploaded_file": {
-      const label = att.fileName.trim() || t("composer.attachments.attachedFile");
-      const isImage = isImageQueueAttachment(att);
-      const isVideo = !isImage && isVideoQueueAttachment(att);
-      const sizeLabel = (isImage || isVideo) && att.size === 0 ? undefined : formatBytes(att.size);
-      const title = sizeLabel
-        ? t("composer.attachments.withSize", { label, size: sizeLabel })
-        : label;
-      if (isImage) {
-        const imageSrc = resolveImageSrc(att.path, remote);
-        return {
-          kind: "image",
-          label,
-          title,
-          ...(imageSrc ? { imageSrc } : {}),
-        };
-      }
-      if (isVideo) {
-        const rawSrc = userVideoSrc({ fileName: label, path: att.path, kind: "video" });
-        const videoSrc = rawSrc && (!remote || !isLocalVideoUrl(rawSrc)) ? rawSrc : undefined;
-        return {
-          kind: "video",
-          label,
-          title,
-          sizeLabel,
-          ...(videoSrc ? { videoSrc } : {}),
-        };
-      }
-      return {
-        kind: "file",
-        label,
-        title,
-        sizeLabel,
-      };
-    }
-    case "text": {
-      if (isForkTranscript(att)) {
-        const sizeLabel = formatBytes(new TextEncoder().encode(att.text).length);
-        return {
-          kind: "text",
-          label: t("composer.attachments.transcript"),
-          title: sizeLabel
-            ? t("composer.attachments.transcriptWithSize", { size: sizeLabel })
-            : t("composer.attachments.transcript"),
-          sizeLabel,
-        };
-      }
-      const label = att.title?.trim() || t("composer.attachments.pastedText");
-      return {
-        kind: "text",
-        label,
-        title: label,
-      };
-    }
-    default: {
-      const label = t("composer.attachments.attachment");
-      return { kind: "file", label, title: label };
-    }
+  if (att.type === "text") {
+    const transcript = isForkTranscript(att);
+    const label = transcript
+      ? t("composer.attachments.transcript")
+      : att.title?.trim() || t("composer.attachments.pastedText");
+    if (!transcript) return { kind: "text", label, title: label };
+    const sizeLabel = formatBytes(new TextEncoder().encode(att.text).length);
+    return {
+      kind: "text",
+      label,
+      sizeLabel,
+      title: sizeLabel ? t("composer.attachments.transcriptWithSize", { size: sizeLabel }) : label,
+    };
   }
+  if (att.type !== "uploaded_file") {
+    const label = t("composer.attachments.attachment");
+    return { kind: "file", label, title: label };
+  }
+  const label = att.fileName.trim() || t("composer.attachments.attachedFile");
+  const isImage = isImageQueueAttachment(att);
+  const isVideo = !isImage && isVideoQueueAttachment(att);
+  const sizeLabel = (isImage || isVideo) && att.size === 0 ? undefined : formatBytes(att.size);
+  const title = sizeLabel ? t("composer.attachments.withSize", { label, size: sizeLabel }) : label;
+  if (isImage) {
+    const imageSrc = resolveImageSrc(att.path, remote);
+    return { kind: "image", label, title, ...(imageSrc ? { imageSrc } : {}) };
+  }
+  if (isVideo) {
+    const rawSrc = userVideoSrc({ fileName: label, path: att.path, kind: "video" });
+    const videoSrc = rawSrc && (!remote || !isLocalVideoUrl(rawSrc)) ? rawSrc : undefined;
+    return { kind: "video", label, title, sizeLabel, ...(videoSrc ? { videoSrc } : {}) };
+  }
+  return { kind: "file", label, title, sizeLabel };
 }
 
-export function mergeQueueAttachments(
-  existing: readonly QueueAttachment[],
-  incoming: readonly QueueAttachment[],
-): QueueAttachment[] {
+export function mergeQueueAttachments<T extends FileAttachmentEntry>(
+  existing: readonly T[],
+  incoming: readonly T[],
+): T[] {
   if (incoming.length === 0) return [...existing];
   const seenFileIds = new Set<string>();
   for (const att of existing) {
     if (att.type === "uploaded_file" && att.id) seenFileIds.add(att.id);
   }
-  const out = [...existing];
-  for (const att of incoming) {
-    if (att.type === "uploaded_file" && att.id && seenFileIds.has(att.id)) continue;
-    if (att.type === "uploaded_file" && att.id) seenFileIds.add(att.id);
-    out.push(att);
-  }
-  return out;
+  const added = incoming.filter((att) => {
+    if (att.type !== "uploaded_file" || !att.id) return true;
+    if (seenFileIds.has(att.id)) return false;
+    seenFileIds.add(att.id);
+    return true;
+  });
+  const afterSettled = existing.findLastIndex((entry) => entry.type !== "upload") + 1;
+  return existing.toSpliced(afterSettled, 0, ...added);
 }
 
 export function buildOptimisticQueueAttachments(

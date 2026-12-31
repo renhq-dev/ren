@@ -89,7 +89,7 @@ export interface OutOfQuotaInput extends UsageApiKeyContext {
   model: string | null | undefined;
   running: boolean;
   lastError: string | null | undefined;
-  lastItem: Pick<TimelineItem, "key" | "type" | "text"> | null | undefined;
+  lastItem: (Pick<TimelineItem, "key" | "type"> & { text?: string }) | null | undefined;
   reports: readonly UsageReportEntry[];
   nowMs: number;
   onKey: boolean;

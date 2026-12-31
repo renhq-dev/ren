@@ -144,8 +144,8 @@ export function UsageMenu(props: UsageMenuProps) {
   const parentHarnessByAccountId = createMemo(() =>
     buildParentHarnessByAccountId(props.alternateAccounts ?? []),
   );
-  const hiddenKeys = createMemo(() => new Set(props.hidden ?? []));
-  const unpinnedKeys = createMemo(() => new Set(props.unpinned ?? []));
+  const hiddenKeys = createMemo(() => new Set(props.hidden));
+  const unpinnedKeys = createMemo(() => new Set(props.unpinned));
   const hasAntigravityKey = createMemo(() => Boolean(props.antigravityKeyView?.hasKey));
   const hasClaudeKey = createMemo(() => Boolean(props.claudeKeyView?.hasKey));
   const pinnedKeys = createMemo(

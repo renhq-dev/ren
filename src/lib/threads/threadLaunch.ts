@@ -1,26 +1,14 @@
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
-import type { FileDraft } from "../composer/fileAttachments";
+import type { ReadyFiles } from "../composer/fileAttachments";
 import { imagePreviewRefs, outgoingAttachments } from "../composer/images";
 import { optimisticUserItem, type OptimisticStore } from "../composer/optimistic";
 import type { QueueAttachment } from "../composer/queue";
 import type { DaemonStore } from "../daemon/daemon";
-import type {
-  HostId,
-  HostIdInput,
-  HostKey,
-  HostKeyInput,
-  RawId,
-  RawIdInput,
-} from "../daemon/hostRef";
+import type { HostId, HostIdInput, HostKey, RawId, RawIdInput } from "../daemon/hostRef";
 import { errorText } from "../errorText";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import { i18n } from "../i18n/runtime";
-import {
-  resolveCreateLocation,
-  resolvePendingLocation,
-  type CreateLocationTarget,
-  type NewThreadCatalog,
-} from "../locations/locationCatalog";
+import { resolvePendingLocation, type NewThreadCatalog } from "../locations/locationCatalog";
 import { resolveDraftDetails } from "../locations/newThreadSidebar";
 import type { NewWorktreeOptions } from "../locations/worktreeOptions";
 import type { SidebarStore } from "../sidebar/sidebarStore";
@@ -34,10 +22,11 @@ import {
   type PendingThreadInput,
 } from "./pendingThreads";
 
-export interface CreateThreadOptions extends CreateLocationTarget {
+export interface CreateThreadOptions {
   rawThreadId: RawIdInput;
   hostId?: HostIdInput;
-  locationId?: HostKeyInput;
+  destination: NewThreadLocation;
+  worktreeOptions?: NewWorktreeOptions | null;
   harnessModel: string;
   permissionId?: string | null;
   thinkingOptionId?: string | null;
@@ -58,7 +47,7 @@ interface ThreadLaunch {
   submitted: NewThreadDraft;
   harnessId: string;
   pref: { modelId: string; thinkingOptionId: string | null; modeId: string | null };
-  files: Pick<FileDraft, "images" | "attachments">;
+  files: ReadyFiles;
   chosen: NewThreadLocation;
   chosenOptions: NewWorktreeOptions | null;
   currentCatalog: NewThreadCatalog;
@@ -141,7 +130,11 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
       ...(chosen.label !== undefined ? { label: chosen.label } : {}),
     };
     patchIfPending(threadId, { destination: target, createdWorkspaceId: locationId });
-    pendingThreads.patchPending(threadId, { phase: "starting", input: { ...input, locationId } });
+    pendingThreads.patchPending(threadId, {
+      phase: "starting",
+      error: null,
+      input: { ...input, locationId },
+    });
   };
 
   const finalize = () => {
@@ -183,7 +176,8 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
         throw new Error(i18n().t("threads.draft.selectedLocationUnavailable"));
       }
       await daemon.createThread({
-        ...resolveCreateLocation(target, chosenOptions),
+        destination: target,
+        worktreeOptions: chosenOptions,
         ...(hostId ? { hostId } : {}),
         rawThreadId: rawId,
         harnessModel: `${harnessId}/${pref.modelId}`,

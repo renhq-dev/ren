@@ -137,7 +137,7 @@ export function resolveEffectiveUsagePins(
   unpinned: readonly string[] | undefined,
   options: UsageApiKeyOptions = {},
 ): string[] {
-  const unpinnedSet = new Set(unpinned ?? []);
+  const unpinnedSet = new Set(unpinned);
   if (pins === undefined) {
     return defaultUsagePins(reports, options).filter((key) => !unpinnedSet.has(key));
   }

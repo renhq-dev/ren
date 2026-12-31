@@ -4,23 +4,16 @@ import { isChapterItem, isNoticeItem, type TimelineBlock } from "./turns";
 
 export type ArrivalMotion = "lift" | "handoff" | "settle" | "materialize";
 
-type ArrivalItem = Pick<
-  TimelineItem,
-  "key" | "type" | "clientMessageId" | "messageId" | "threadMessage"
->;
-
 const FRESH_SEND_MS = 1_000;
 
-export function arrivalMotion(
-  item: Pick<TimelineItem, "type" | "messageId" | "threadMessage">,
-): ArrivalMotion | null {
+export function arrivalMotion(item: TimelineItem): ArrivalMotion | null {
   if (isPluginWake(item)) return "settle";
   if (item.type === "user_message") return "lift";
   if (item.type === "tool_call" && item.threadMessage) return "lift";
   return null;
 }
 
-function isUserSend(item: Pick<TimelineItem, "type" | "messageId">): boolean {
+function isUserSend(item: TimelineItem): boolean {
   return item.type === "user_message" && !isPluginWake(item);
 }
 
@@ -43,7 +36,7 @@ export function createLiveCommit() {
   };
 }
 
-function identities(item: ArrivalItem): string[] {
+function identities(item: TimelineItem): string[] {
   const ids = [item.key];
   if (item.type !== "user_message") return ids;
   for (const id of [item.clientMessageId, item.messageId]) {
@@ -52,8 +45,8 @@ function identities(item: ArrivalItem): string[] {
   return ids;
 }
 
-export function findArrivals<T extends ArrivalItem>(
-  known: Iterable<ArrivalItem>,
+export function findArrivals<T extends TimelineItem>(
+  known: Iterable<TimelineItem>,
   incoming: readonly T[],
 ): T[] {
   if (!incoming.some((item) => arrivalMotion(item))) return [];
@@ -77,7 +70,7 @@ interface PromotedLanding<T> {
   replacedKeys: ReadonlySet<string>;
 }
 
-export function planLiveLanding<T extends ArrivalItem>(
+export function planLiveLanding<T extends TimelineItem>(
   arrivals: readonly T[],
   view: { atLatest: boolean; stuck: boolean },
   matchPromoted: (sent: readonly T[]) => PromotedLanding<T> | null,

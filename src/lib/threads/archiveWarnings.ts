@@ -97,7 +97,7 @@ function describeWarning(warning: RenArchiveWarning, translator: Translator): st
       if (entries === null) break;
       return translator.t("threads.archiveWarning.directoryNotEmpty", { count: entries });
     }
-    default:
+    case undefined:
       break;
   }
   return warning.message.trim();

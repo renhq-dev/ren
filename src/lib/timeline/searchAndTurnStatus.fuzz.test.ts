@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeToolCall } from "../../test/builders";
 import { runSeeded, type SeededPrng } from "../../test/prng";
-import { isToolRunning, toTimelineItem, type TimelineItem } from "./timeline";
+import { toTimelineItem, type TimelineItem } from "./timeline";
 import {
   applyRenderedCounts,
   buildSearchPattern,
@@ -19,7 +19,7 @@ import { describeTool } from "./toolDescription";
 import {
   deriveWorkingStatus,
   hasLoadingCompactionInTurn,
-  isStreamingAssistantProse,
+  streamingAssistantProse,
   runningTurnCommands,
   stepsGroupSummary,
   trailingAssistantProse,
@@ -587,7 +587,7 @@ describe("turnStatus fuzz", () => {
                       startedAtMs: Date.UTC(2026, 11, 26, 10, 0, rng.int(Math.max(1, len + 2))),
                     };
 
-          const ctx = `seed=${seed} trial=${trial} len=${len} boundary=${JSON.stringify(boundary)} types=${items.map((i) => `${i.type}:${i.status ?? ""}`).join(",")}`;
+          const ctx = `seed=${seed} trial=${trial} len=${len} boundary=${JSON.stringify(boundary)} types=${items.map((i) => `${i.type}:${"status" in i ? i.status : ""}`).join(",")}`;
 
           const compacting = hasLoadingCompactionInTurn(items, boundary);
           const commands = runningTurnCommands(items, boundary);
@@ -611,7 +611,7 @@ describe("turnStatus fuzz", () => {
             assertInvariant(
               src!.type === "tool_call" &&
                 !src!.threadMessage &&
-                isToolRunning(src!.status) &&
+                src!.status === "running" &&
                 describeTool(src!).action === "command",
               ctx,
               `runningTurnCommands reported non-running or non-command item ${cmd.key}`,
@@ -650,10 +650,10 @@ describe("turnStatus fuzz", () => {
               `trailingAssistantProse returned non-prose item ${prose.key}`,
             );
             assertInvariant(
-              isStreamingAssistantProse(items, prose.key, boundary) &&
-                !isStreamingAssistantProse(items, null, boundary),
+              streamingAssistantProse(items, prose.key, boundary) === prose &&
+                !streamingAssistantProse(items, null, boundary),
               ctx,
-              `isStreamingAssistantProse inconsistent with trailingAssistantProse`,
+              `streamingAssistantProse inconsistent with trailingAssistantProse`,
             );
             const img = readToolImage(prose);
             if (img) {

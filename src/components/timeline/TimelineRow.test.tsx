@@ -235,7 +235,7 @@ it("keeps primary draft links distinct from peer-authored links in a remote time
   const store = createOptimisticStore();
   const item = {
     key: "user:m",
-    type: "user_message",
+    type: "user_message" as const,
     text: "[@Home](thread://abc) [@Peer](thread://gpu:abc)",
   };
   const threadId = "gpu:owner";
@@ -259,7 +259,11 @@ it("preserves explicit primary, peer and absent origins on authored links", () =
   const release = setThreadLinkHandler({ follow, describe: vi.fn(), resolve: (ref) => ref });
   const unbind = bindThreadLinks(host);
   try {
-    const item = { key: "authored", type: "assistant_message", text: "[@Peer](thread://abc)" };
+    const item = {
+      key: "authored",
+      type: "assistant_message" as const,
+      text: "[@Peer](thread://abc)",
+    };
     dispose = render(() => <TimelineRow item={item} />, host);
     const link = host.querySelector<HTMLButtonElement>("[data-thread-id]")!;
     link.click();
@@ -372,7 +376,7 @@ describe("ForkChapterRule and forked Turn 1", () => {
         "e1:2",
       );
       const crossHostItem = insertForkOriginDividers([turn])[0]!;
-      expect(crossHostItem.forkOrigin?.sourceAgentId).toBe("srv_mac:src-live");
+      expect(crossHostItem).toMatchObject({ forkOrigin: { sourceAgentId: "srv_mac:src-live" } });
       threads.push(makeThread("srv_gpu:src-live"));
       dispose = render(
         () => (

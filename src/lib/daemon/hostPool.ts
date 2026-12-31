@@ -35,7 +35,8 @@ import { observeWithRenewal } from "./subscriptionRenewal";
 import { getHostConfigStore } from "./hostConfigStore";
 import { i18n } from "../i18n/runtime";
 import { primaryHostLabel } from "./hostOptions";
-import { createHostSession, type HostSessionConnection } from "./hostSession";
+import type { RenDaemonClient } from "./client";
+import { createHostSession } from "./hostSession";
 import type { HostProfiles } from "./profiles";
 import type { ThreadList } from "./threadList";
 
@@ -43,7 +44,8 @@ export type RoutedHostChannel = RoutedHostClient;
 
 export type HostPoolOrigin = HostConnection;
 
-export interface PeerChannel extends HostSessionConnection {
+export interface PeerChannel extends HostConnection {
+  client: RenDaemonClient;
   hostId: HostId;
   threadList: ThreadList;
   threads: Accessor<RenAgent[]>;
@@ -117,41 +119,20 @@ function createPeerChannel(
     locationsAuthoritative();
   let alive = true;
 
-  let currentConn: HostSessionConnection | null = null;
   const session = createHostSession({
     hostId,
-    connection: () => (alive && isOnline ? currentConn : null),
+    connection: () => (alive && isOnline ? routed : null),
     admitThread: (thread) => (admitPeerThread ? admitPeerThread(hostId, thread, daemon) : thread),
+    onThreads: setThreadsState,
+    onLocations: setLocationsState,
+    onThreadsListed: (threads) => onPeerThreadsListed?.(hostId, threads),
     parseAlternateAccounts,
   });
   const client = session.createClient(daemon, api);
-  const conn: HostSessionConnection = { daemon, api, client };
-  currentConn = conn;
-  const hostConfig = getHostConfigStore(client);
-
-  const observerHooks = {
-    isCurrent: () => alive,
-    onLocationsSnapshot: (entries: RenWorkspace[]) => {
-      session.threadList.applyLocations(entries);
-      setLocationsState("ready");
-    },
-    onLocationsError: () => {
-      setLocationsState("stale");
-    },
-    onThreadsSnapshot: (listed: RenAgent[]) => {
-      session.threadList.applyThreads(listed);
-      setThreadsState("ready");
-      onPeerThreadsListed?.(hostId, listed);
-    },
-    onThreadsError: () => {
-      setThreadsState("stale");
-    },
-  };
-
   const refresh = () => {
     const current = sessionGeneration;
-    session.ensureObservers(conn, observerHooks);
-    void session.refreshAux(conn, () => alive && isOnline && sessionGeneration === current);
+    session.ensureObservers(routed, () => alive);
+    void session.refreshAux(routed, () => alive && isOnline && sessionGeneration === current);
   };
   refresh();
   const offStatus = daemon.subscribeConnectionStatus((state) => {
@@ -165,9 +146,7 @@ function createPeerChannel(
     } else {
       if (untrack(threadsAuthoritative)) setThreadsState("stale");
       if (untrack(locationsAuthoritative)) setLocationsState("stale");
-      session.projectSnapshot.invalidate();
-      session.profiles.markStale();
-      hostConfig.cancelPending();
+      session.disconnect(routed);
     }
     onConnectivityChange(online);
   });
@@ -176,7 +155,7 @@ function createPeerChannel(
     if (!alive) return;
     alive = false;
     setConnected(false);
-    hostConfig.cancelPending();
+    getHostConfigStore(api).cancelPending();
     offStatus();
     session.releaseObservers();
     await routed.dispose().catch(() => {});

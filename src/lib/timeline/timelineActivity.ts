@@ -11,7 +11,7 @@ import {
   deriveWorkingStatus,
   formatWorkingStatus,
   hasLoadingCompactionInTurn,
-  isStreamingAssistantProse,
+  streamingAssistantProse,
   runningTurnCommands,
   sameNullableWorkingStatus,
   type WorkingStatus,
@@ -220,10 +220,12 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
   );
 
   const streamingReply = createMemo<string | null>(() => {
-    const list = options.displayedItems();
-    if (!isStreamingAssistantProse(list, options.streamingItemKey(), turnBoundary())) return null;
-    const tail = list[list.length - 1];
-    return tail ? `${tail.key}:${tail.text?.length ?? 0}` : null;
+    const tail = streamingAssistantProse(
+      options.displayedItems(),
+      options.streamingItemKey(),
+      turnBoundary(),
+    );
+    return tail ? `${tail.key}:${tail.text.length}` : null;
   });
   const [settledReply, setSettledReply] = createSignal<string | null>(null);
   createEffect(streamingReply, (reply) => {

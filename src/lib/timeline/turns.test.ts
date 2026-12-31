@@ -34,7 +34,7 @@ import {
   formatStepsGroupHeader,
   formatWorkingStatus,
   isStepsGroupOpen,
-  isStreamingAssistantProse,
+  streamingAssistantProse,
   runningTurnCommands,
   sameStepsGroupHeader,
   stepsGroupSummary,
@@ -52,7 +52,7 @@ const tool = (
   status = "completed",
   detail?: Record<string, unknown>,
   name = "read_file",
-) => toTimelineItem(makeToolCall(`c${key}`, { name, status, detail }), key);
+) => toTimelineItem(makeToolCall(`c${key}`, { name, status, ...(detail && { detail }) }), key);
 
 describe("timeline turn grouping & footer holds", () => {
   it("groups steps, skips unrendered markers without splitting steps, and anchors keys cleanly", () => {
@@ -310,7 +310,11 @@ describe("timeline turn grouping & footer holds", () => {
     ]);
     expect(
       blocks.map((b) =>
-        b.kind === "steps" ? `steps:${b.items.length}` : (b.item.name ?? b.item.type),
+        b.kind === "steps"
+          ? `steps:${b.items.length}`
+          : b.item.type === "tool_call"
+            ? b.item.name
+            : b.item.type,
       ),
     ).toEqual(["user_message", "steps:1", "agent_message", "steps:1", "assistant_message"]);
     expect(blocks[2]).toMatchObject({ isTurnStart: true });
@@ -408,12 +412,12 @@ describe("working status and holds", () => {
     );
     expect(statusText([u, todo, doneTool, todoDone, a])).toBe("Thinking…");
 
-    expect(isStreamingAssistantProse([u, a], "8")).toBe(true);
-    expect(isStreamingAssistantProse([u, a], null)).toBe(false);
-    expect(isStreamingAssistantProse([u, runningTool, a], "8")).toBe(true);
-    expect(isStreamingAssistantProse([u, a, compactStart], "8")).toBe(false);
-    expect(isStreamingAssistantProse([u, compactStart, a], "8")).toBe(true);
-    expect(isStreamingAssistantProse([u, reply("9", " \n ")], "9")).toBe(false);
+    expect(streamingAssistantProse([u, a], "8")).toBe(a);
+    expect(streamingAssistantProse([u, a], null)).toBeNull();
+    expect(streamingAssistantProse([u, runningTool, a], "8")).toBe(a);
+    expect(streamingAssistantProse([u, a, compactStart], "8")).toBeNull();
+    expect(streamingAssistantProse([u, compactStart, a], "8")).toBe(a);
+    expect(streamingAssistantProse([u, reply("9", " \n ")], "9")).toBeNull();
 
     const runningCmd = {
       ...tool(
@@ -498,7 +502,7 @@ describe("working status and holds", () => {
       toTimelineItem({ type: "assistant_message", text: "\n\n", messageId: "a1" }, "e:3"),
     ];
     expect(groupTimelineBlocks(items).map((b) => b.kind)).toEqual(["item", "steps"]);
-    expect(isStreamingAssistantProse(items, "e:3")).toBe(false);
+    expect(streamingAssistantProse(items, "e:3")).toBeNull();
     expect(formatWorkingStatus(deriveWorkingStatus(items))).toBe("Thinking…");
   });
 });

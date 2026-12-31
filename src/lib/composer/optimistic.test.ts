@@ -121,8 +121,9 @@ describe("optimistic store", () => {
       "e:5",
     );
     const [row] = mergeOptimisticItems([echo], [], store.imagePreviewsFor);
-    expect(must(row).images?.map((i) => i.path)).toEqual([shot.previewUrl]);
-    expect(must(row).files?.map((f) => f.fileName)).toEqual(["spec.pdf"]);
+    if (row?.type !== "user_message") throw new Error("Missing echo");
+    expect(row.images?.map((i) => i.path)).toEqual([shot.previewUrl]);
+    expect(row.files?.map((f) => f.fileName)).toEqual(["spec.pdf"]);
 
     const previewImages = imagePreviewRefs([shot]);
     store.startSend({

@@ -83,12 +83,8 @@ export function AppMainStage(props: AppMainStageProps) {
   const [stageEl, setStageEl] = createSignal<HTMLDivElement>();
 
   const activityThreadId = () => app.readyThreadId() ?? null;
-  const presentedPending = createMemo(() => app.newThread.pendingFor(app.presentedId()));
-  const presentedReadyThread = createMemo(() =>
-    presentedPending() ? null : app.presentedThread(),
-  );
   const presentedPendingThread = createMemo(() => {
-    const pending = presentedPending();
+    const pending = app.presentedPending();
     return pending && pending.phase !== "failed" ? app.presentedThread() : null;
   });
   const threadHost = createMemo(() => {
@@ -172,7 +168,7 @@ export function AppMainStage(props: AppMainStageProps) {
     }
   };
 
-  const composerCreating = createMemo(() => Boolean(presentedPending()));
+  const composerCreating = createMemo(() => Boolean(app.presentedPending()));
   const upcomingThread = createMemo(() => {
     const { kind, threadId } = app.stage.target();
     if (!app.stage.holding() || kind !== "thread") return null;
@@ -359,7 +355,7 @@ export function AppMainStage(props: AppMainStageProps) {
                 hasDraft={app.newThread.hasContent()}
                 hasRightSidebarContent={app.hasRightSidebarContent()}
                 harnessBlocked={app.harnessBlocked()}
-                thread={presentedReadyThread()}
+                thread={app.presentedReadyThread()}
                 pendingThread={presentedPendingThread()}
                 isSubagent={Boolean(app.presentedNode()?.parentId)}
                 parentTitle={presentedParentTitle()}
@@ -476,10 +472,10 @@ export function AppMainStage(props: AppMainStageProps) {
                     }
                     creating={Boolean(app.newThread.selectedPending())}
                     creatingStatus={creatingStatus()}
-                    creatingError={presentedPending()?.error ?? null}
-                    onRetryCreate={() => presentedPending()?.onRetry?.()}
+                    creatingError={app.presentedPending()?.error ?? null}
+                    onRetryCreate={() => app.presentedPending()?.onRetry?.()}
                     onDismissCreate={() => {
-                      const id = presentedPending()?.threadId;
+                      const id = app.presentedPending()?.threadId;
                       if (id) app.newThread.dismissFailed(id);
                     }}
                     searchOpen={searchOpen()}

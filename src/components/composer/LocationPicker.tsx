@@ -14,7 +14,7 @@ import {
 } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
 import { preloadSoon } from "../../lib/idle";
-import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
+import { canHandlePlainKey } from "../../lib/interaction/inputGuards";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
 import { bindDeferredFocus, bindEvent, bindObserver } from "../../lib/interaction/reactive";
@@ -125,16 +125,7 @@ export default function LocationPicker(
   const preloadForm = () => LocationFormView.preload();
   preloadSoon(preloadForm);
 
-  const moveInColumn = createRovingFocus({ items: COLUMN_ROWS, reveal: true });
-  const onColumnKeyDown = (e: KeyboardEvent) => {
-    if (
-      (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") &&
-      (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
-    ) {
-      return;
-    }
-    moveInColumn(e);
-  };
+  const onColumnKeyDown = createRovingFocus({ items: COLUMN_ROWS, reveal: true });
   let projectsEl: HTMLDivElement | undefined;
   let locationsEl: HTMLDivElement | undefined;
   let lastProjectEl: HTMLElement | null = null;
@@ -454,14 +445,13 @@ export default function LocationPicker(
   };
 
   const crossColumn = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || isImeKeyEvent(e) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
-      return;
+    if (!canHandlePlainKey(e)) return;
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     const target =
       e.key === "ArrowRight"
         ? columnFocusTarget(locationsEl, lastLocationEl())
         : columnFocusTarget(projectsEl, lastProjectEl);
-    if (!target || target.contains(e.target as Node)) return;
+    if (!target || (e.target instanceof Node && target.contains(e.target))) return;
     e.preventDefault();
     target.focus({ preventScroll: true });
     if (typeof target.scrollIntoView === "function") {

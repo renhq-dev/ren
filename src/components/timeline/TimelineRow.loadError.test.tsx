@@ -50,7 +50,12 @@ describe("TimelineRow lazy plugin failure", () => {
             <TimelineRow item={wakeItem} />
             <TimelineRow
               threadId="a"
-              item={{ type: "user_message", key: "wake-2", messageId: "workflow:r:terminal" }}
+              item={{
+                type: "user_message",
+                key: "wake-2",
+                text: "",
+                messageId: "workflow:r:terminal",
+              }}
             />
             <TimelineRow item={siblingItem} />
           </div>

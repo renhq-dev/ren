@@ -18,7 +18,7 @@ export function observeHosts<Entry extends { key: string; client: object }>(
 
   const owner = getOwner();
   createEffect(
-    () => new Map(entries().map((entry) => [entry.key, { entry, client: entry.client }])),
+    () => new Map(entries().map((entry) => [entry.key, entry])),
     (wanted) => {
       if (stopped) return;
       for (const [key, opening] of active) {
@@ -26,7 +26,7 @@ export function observeHosts<Entry extends { key: string; client: object }>(
         active.delete(key);
         opening.close();
       }
-      for (const [key, { entry, client }] of wanted) {
+      for (const [key, entry] of wanted) {
         if (active.has(key)) continue;
         const { scope, dispose } = runWithOwner(owner, () =>
           createRoot((dispose) => ({ scope: getOwner(), dispose })),
@@ -38,7 +38,7 @@ export function observeHosts<Entry extends { key: string; client: object }>(
             (bind) => runWithOwner(scope, bind),
           );
           active.set(key, {
-            client,
+            client: entry.client,
             close() {
               dispose();
               release();

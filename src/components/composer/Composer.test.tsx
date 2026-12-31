@@ -28,7 +28,6 @@ const newThreadDraft = (onSubmit: () => Promise<void>) =>
     text: "Sea",
     images: [],
     attachments: [],
-    uploads: [],
     error: null,
     issue: null,
     canSubmit: true,

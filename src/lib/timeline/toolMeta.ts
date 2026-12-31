@@ -1,6 +1,7 @@
 import type { PlainMessageArgs, PlainMessageKey } from "../i18n/generated/types.ts";
 import { t } from "../i18n/runtime";
-import type { TimelineItem } from "./timeline";
+import { asRecord } from "@ren/protocol/ren/records";
+import type { ToolItem } from "./timeline";
 
 export type Detail = Record<string, unknown>;
 
@@ -167,8 +168,12 @@ export function cleanCommand(line: string): string {
   return trimmed.replace(COMMAND_CLUTTER, "").trim() || trimmed;
 }
 
-export function readMcpTool(item: Pick<TimelineItem, "name" | "mcp">): McpToolRef | null {
-  const match = MCP_NAME.exec(item.name ?? "");
+export function toolInput({ detail }: ToolItem) {
+  return detail.type === "unknown" ? asRecord(detail.input) : null;
+}
+
+export function readMcpTool(item: Pick<ToolItem, "name" | "mcp">): McpToolRef | null {
+  const match = MCP_NAME.exec(item.name);
   const namedServer = match?.at(1);
   const namedTool = match?.at(2);
   const server = item.mcp?.server ?? namedServer;

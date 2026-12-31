@@ -55,7 +55,11 @@ import {
   type RewindMode,
 } from "../../lib/threads/threadActions";
 import type { StageGate } from "../../lib/timeline/stageSwitch";
-import { insertForkOriginDividers, type TimelineItem } from "../../lib/timeline/timeline";
+import {
+  insertForkOriginDividers,
+  type TimelineItem,
+  type UserItem,
+} from "../../lib/timeline/timeline";
 import { readCachedTimeline } from "../../lib/timeline/timelineCache";
 import { mergeOptimisticItems } from "../../lib/timeline/timelineReconcile";
 import { createTimelineActivity } from "../../lib/timeline/timelineActivity";
@@ -291,7 +295,7 @@ export function Timeline(props: TimelineProps) {
   const rewindBlockedAt = (state: DaemonConnState) =>
     rewindBlockedReason(state, activity.working(), loadError() !== null);
 
-  const openRewind = (item: TimelineItem, preview: string) => {
+  const openRewind = (item: UserItem, preview: string) => {
     const threadId = renderedThreadId();
     const messageId = item.messageId;
     if (!threadId || !messageId || !isActiveView()) return;

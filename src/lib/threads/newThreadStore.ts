@@ -6,7 +6,7 @@ import { createDraftLocation } from "./draftLocation";
 import type { NewThreadLocation, ProjectDefault } from "@ren/protocol/ren/sidebar";
 import * as draftStorage from "./draftStorage";
 import { launchThread, type CreateThreadOptions } from "./threadLaunch";
-import { hasPendingUploads, isUploadPending, type FileDraft } from "../composer/fileAttachments";
+import { isUploadPending, readyFiles, type FileDraft } from "../composer/fileAttachments";
 import { NO_PROJECT_REASON, UNSET_PROJECT_REASON } from "../composer/firstRun";
 import {
   hasPotentialWireMention,
@@ -187,8 +187,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     dismissFailed,
   } = pendingThreads;
 
-  const attachedCount = () =>
-    files().images.length + files().attachments.length + files().uploads.length;
+  const attachedCount = () => files().images.length + files().attachments.length;
   const {
     activeHostId,
     newThreadHostId,
@@ -590,20 +589,18 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     bumpSessionId();
     setFiles((prev) => ({
       images: [],
-      uploads: [],
       attachments: prev.attachments.filter(
-        (att) => att.type !== "uploaded_file" && !isForkTranscript(att),
+        (att) => att.type !== "upload" && att.type !== "uploaded_file" && !isForkTranscript(att),
       ),
     }));
   };
 
   const clearForkContext = () => {
     clearForkState();
-    const prevFiles = files();
-    const nextAttachments = prevFiles.attachments.filter((att) => !isForkTranscript(att));
-    if (nextAttachments.length !== prevFiles.attachments.length) {
-      setFiles({ ...prevFiles, attachments: nextAttachments });
-    }
+    setFiles((prev) => ({
+      ...prev,
+      attachments: prev.attachments.filter((att) => !isForkTranscript(att)),
+    }));
     setError(null);
     if (draft().pendingAgentId) editDraft();
     focusComposer();
@@ -654,7 +651,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   };
 
   const submission = createMemo(() => {
-    if (!draftHostOnline() || !hasContent() || hasPendingUploads(files()) || forkPending()) {
+    const attached = readyFiles(files());
+    if (!draftHostOnline() || !hasContent() || !attached || forkPending()) {
       return null;
     }
     if (!catalog().loaded && !locationValid()) return null;
@@ -675,7 +673,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     if (!chosen || !locationValid()) {
       return i18n().t("threads.draft.selectedLocationUnavailable");
     }
-    return { entry, model, chosen };
+    return { entry, model, chosen, attached };
   });
 
   const submit = async (): Promise<void> => {
@@ -685,7 +683,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       setError(ready);
       return;
     }
-    const { entry, model, chosen } = ready;
+    const { entry, model, chosen, attached } = ready;
     const chosenOptions = worktreeOptions();
     const currentShown = shownDraft();
     const submitted = {
@@ -693,7 +691,6 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       providerOptions: verifiedOptions(currentShown),
       carriesOptions: false,
     };
-    const attached = files();
     const content = draftContent();
     const text = serializeMentionsForWire(content.text, content.mentions).trim();
     const harnessId = entry.provider;
@@ -780,9 +777,6 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     get attachments() {
       return files().attachments;
     },
-    get uploads() {
-      return files().uploads;
-    },
     get error() {
       return error();
     },
@@ -847,17 +841,19 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     onUpdateFiles: (updater: (draft: FileDraft) => FileDraft, forSessionId: number) => {
       if (forSessionId !== sessionId()) return;
       const previous = files();
+      const settledCount = (draft: typeof previous) =>
+        draft.attachments.filter((att) => att.type !== "upload").length;
       let nextError = error();
       const updated = setFiles((prevFiles) => {
         const next = updater({ ...prevFiles, error: nextError });
 
         nextError = next.error;
-        return { images: next.images, attachments: next.attachments, uploads: next.uploads };
+        return { images: next.images, attachments: next.attachments };
       });
       setError(nextError);
       if (
-        (updated.attachments !== previous.attachments || updated.images !== previous.images) &&
-        draft().pendingAgentId
+        draft().pendingAgentId &&
+        (updated.images !== previous.images || settledCount(updated) !== settledCount(previous))
       )
         editDraft();
     },
@@ -965,8 +961,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     creatingThreadIds,
     pendingThreadIds,
     selectedPending,
-    pendingFor: (threadId: string | null) =>
-      threadId ? (pendingThreads.pendingCreations()[threadId] ?? null) : null,
+    pendingFor: pendingThreads.pendingFor,
     openDraft,
     openInboxDraft,
     startForkDraft,

@@ -1,70 +1,20 @@
-import { untrack, createSignal, type Accessor } from "solid-js";
-import type { createDaemonStore } from "../daemon/daemon";
 import {
   parseWakeMessageId,
   PR_WATCH_PLUGIN_ID,
   type WakeView,
   type WatchedStatus,
-  type WatchSnapshot,
   type WatchView,
 } from "@ren/protocol/ren/pr-watch";
 import { invokeRenRpc } from "../daemon/daemonRpc";
 import { parseHostKey } from "../daemon/hostRef";
-import { observeHosts } from "../daemon/observeHosts";
-import { createPluginHosts, type PluginHost } from "../daemon/pluginHosts";
-import { subscribePlugin } from "../daemon/pluginSubscription";
+import { createPluginSnapshots, type PluginHosts } from "../daemon/pluginHosts";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import type { PrWatchStepState } from "./prWatchCore";
 import { prWatchRows, type PrWatchRow } from "./prWatchDetails";
 
-export type PrWatchHost = PluginHost;
-
-interface PrWatchHostState {
-  snapshot: WatchSnapshot | null;
-  available: boolean;
-}
-
-function subscribeHost(host: PrWatchHost, onState: (state: PrWatchHostState) => void): () => void {
-  let last: WatchSnapshot | null = null;
-  return subscribePlugin(host.client, PR_WATCH_PLUGIN_ID, {
-    onEvent: (event) => {
-      last = event as WatchSnapshot;
-      onState({ snapshot: last, available: true });
-    },
-    onUnavailable: () => onState({ snapshot: last, available: false }),
-  });
-}
-
-export function createPrWatchStore(options: {
-  hosts: Accessor<readonly PrWatchHost[]>;
-  primaryHostId: Accessor<string | null>;
-}) {
-  const [states, setStates] = createSignal<Record<string, PrWatchHostState>>({});
-
-  observeHosts(
-    () => options.hosts().map((host) => ({ key: host.serverId, ...host })),
-    (host, current) => {
-      const release = subscribeHost(host, (state) => {
-        if (current()) setStates((prev) => ({ ...prev, [host.serverId]: state }));
-      });
-      return () => {
-        release();
-        if (untrack(options.hosts).some((next) => next.serverId === host.serverId)) return;
-        setStates((prev) => {
-          const next = { ...prev };
-          delete next[host.serverId];
-          return next;
-        });
-      };
-    },
-  );
-
-  const resolveHost = (hostId: string | null | undefined) =>
-    hostId || options.primaryHostId() || "";
-
-  const hostState = (hostId: string | null | undefined): PrWatchHostState | null =>
-    states()[resolveHost(hostId)] ?? null;
+export function createPrWatchStore(options: PluginHosts) {
+  const { hostState, clientFor } = createPluginSnapshots(options, PR_WATCH_PLUGIN_ID);
 
   const watchById = (
     hostId: string | null | undefined,
@@ -126,8 +76,7 @@ export function createPrWatchStore(options: {
   };
 
   const stop = async (hostId: string | null | undefined, watchId: string, pr?: string) => {
-    const serverId = resolveHost(hostId);
-    const client = options.hosts().find((host) => host.serverId === serverId)?.client;
+    const client = clientFor(hostId);
     if (!client) throw new Error(i18n().t("rightSidebar.prWatch.hostOffline"));
     await invokeRenRpc(client, PR_WATCH_PLUGIN_ID, "stop", pr ? { watchId, pr } : { watchId });
   };
@@ -136,11 +85,3 @@ export function createPrWatchStore(options: {
 }
 
 export type PrWatchStore = ReturnType<typeof createPrWatchStore>;
-
-export function createAppPrWatchStore(
-  daemon: Pick<ReturnType<typeof createDaemonStore>, "getClientForHost" | "hostPool">,
-  primaryHostId: Accessor<string | null>,
-): PrWatchStore {
-  const hosts = createPluginHosts(daemon, primaryHostId);
-  return createPrWatchStore({ hosts, primaryHostId });
-}

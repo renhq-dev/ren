@@ -1,5 +1,5 @@
 import type { StoreAccessors } from "../storeAccessors";
-import type { RenAgent, RenWorkspaceHandle } from "@ren/client";
+import type { RenAgent } from "@ren/client";
 import { reportActionFailure } from "../actionFailure";
 import {
   createDaemonStore,
@@ -22,6 +22,7 @@ import { rebaseThreadLinksForHost } from "../daemon/threadLinks";
 import { setRegisteredAlternateAccounts } from "../harnesses/accountRegistry";
 import { i18n } from "../i18n/runtime";
 import { parseAlternateAccounts, parseDisabledBaseHarnesses } from "../harnesses/harnessAccounts";
+import { locationHostId } from "../locations/locationCatalog";
 import { buildWorktreeSource } from "../locations/worktreeOptions";
 import { requestArchiveConfirm } from "../threads/archiveConfirm";
 import {
@@ -117,14 +118,12 @@ export function createAppDaemon(options: AppDaemonOptions) {
   const createThread = async (threadOptions: CreateThreadOptions): Promise<void> => {
     const conn = base.activeConnection();
     if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
-    const locationRef = threadOptions.locationId ? parseHostKey(threadOptions.locationId) : null;
-    const workspaceHost = base.remoteHostId(locationRef?.hostId ?? null);
-    const targetHostId = threadOptions.hostId
-      ? base.remoteHostId(threadOptions.hostId)
-      : workspaceHost;
+    const { destination, hostId } = threadOptions;
+    const locationHost = base.remoteHostId(locationHostId(destination));
+    const targetHostId = hostId ? base.remoteHostId(hostId) : locationHost;
     if (
-      threadOptions.locationId &&
-      (isPendingWorkspace(threadOptions.locationId) || workspaceHost !== targetHostId)
+      destination.kind === "workspace" &&
+      (isPendingWorkspace(destination.workspaceId) || locationHost !== targetHostId)
     ) {
       throw new Error(i18n().t("threads.draft.selectedLocationUnavailable"));
     }
@@ -150,39 +149,31 @@ export function createAppDaemon(options: AppDaemonOptions) {
         : {}),
     };
 
-    let rawLocationId: RawId | undefined = locationRef?.rawId;
-    const scopeLocationId = (id: RawId): HostKey =>
-      toHostKey(targetHostId, id, base.primaryHostId());
-
-    const adoptCreatedLocation = (location: RenWorkspaceHandle) => {
-      const createdId = asRawId(location.id);
-      rawLocationId = createdId;
+    let rawLocationId: RawId;
+    if (destination.kind === "workspace") {
+      rawLocationId = parseHostKey(destination.workspaceId).rawId;
+    } else {
+      const { projectId } = destination;
+      if (destination.kind === "worktree" && !projectId)
+        throw new Error(i18n().t("threads.create.chooseProject"));
+      if (destination.kind === "directory" && !destination.directoryPath)
+        throw new Error(i18n().t("threads.create.chooseDirectory"));
+      const location = await targetApi.workspaces.create({
+        source:
+          destination.kind === "worktree"
+            ? buildWorktreeSource(destination.projectId, threadOptions.worktreeOptions)
+            : {
+                kind: "directory",
+                path: destination.directoryPath,
+                ...(projectId ? { projectId } : {}),
+              },
+      });
+      rawLocationId = asRawId(location.id);
       const snap = location.current();
       if (snap && peer) peer.threadList.upsertLocalLocation(snap);
       else if (snap) base.upsertPrimaryLocation(conn.daemon, snap);
-      threadOptions.onLocationCreated(scopeLocationId(createdId));
-    };
-
-    if (threadOptions.mode === "worktree") {
-      if (!threadOptions.projectId) throw new Error(i18n().t("threads.create.chooseProject"));
-      adoptCreatedLocation(
-        await targetApi.workspaces.create({
-          source: buildWorktreeSource(threadOptions.projectId, threadOptions.worktreeOptions),
-        }),
-      );
-    } else if (threadOptions.mode === "directory") {
-      if (!threadOptions.directoryPath) throw new Error(i18n().t("threads.create.chooseDirectory"));
-      adoptCreatedLocation(
-        await targetApi.workspaces.create({
-          source: {
-            kind: "directory",
-            path: threadOptions.directoryPath,
-            ...(threadOptions.projectId ? { projectId: threadOptions.projectId } : {}),
-          },
-        }),
-      );
+      threadOptions.onLocationCreated(toHostKey(targetHostId, rawLocationId, base.primaryHostId()));
     }
-
     if (!rawLocationId) throw new Error(i18n().t("threads.create.chooseLocation"));
     const created = await targetApi.workspaces.ref(rawLocationId).agents.create({
       agentId: threadOptions.rawThreadId,

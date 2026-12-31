@@ -162,7 +162,12 @@ function appendPrompt(prompts: SentPrompt[], next: SentPrompt) {
 }
 
 export function collectSentPrompts(
-  items: readonly Pick<TimelineItem, "type" | "text" | "messageId" | "seqStart">[],
+  items: readonly {
+    type: TimelineItem["type"];
+    text?: string;
+    messageId?: string;
+    seqStart?: number;
+  }[],
   origin: ThreadLinkOrigin = { primaryHostId: null, sourceHostId: "" },
 ): SentPrompt[] {
   const prompts: SentPrompt[] = [];

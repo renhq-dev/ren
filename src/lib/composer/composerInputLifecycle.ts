@@ -1,3 +1,4 @@
+import type { ThreadDraft } from "./composerDrafts";
 import { createEffect, onFlush, untrack, type Accessor } from "solid-js";
 import { focusFirstAvailable, isFocusableTarget, isFocusLost } from "../interaction/focusHandoff";
 import { announcePolite } from "../interaction/liveAnnouncement";
@@ -112,10 +113,7 @@ export function bindComposerInputLifecycle(options: ComposerInputLifecycleOption
 interface ConfirmedSendReconciliationOptions {
   threadId: Accessor<string | null>;
   optimistic: () => OptimisticStore;
-  snapshot: (id: string) => {
-    rejectedSend?: { restoredIntoDraft: boolean; messageId: string } | null | undefined;
-    failedSend?: { messageId?: string | null | undefined } | null | undefined;
-  };
+  snapshot: (id: string) => Pick<ThreadDraft, "rejectedSend" | "failedSends">;
   reconcileConfirmed: (id: string, confirmed: ReadonlySet<string>) => boolean;
   bannerMessage: () => string | null | undefined;
   errorBanner: () => HTMLDivElement | undefined;
@@ -132,7 +130,7 @@ export function bindConfirmedSendReconciliation(options: ConfirmedSendReconcilia
       const id = options.threadId();
       if (!id) return null;
       const cur = options.snapshot(id);
-      if (!cur.rejectedSend && !cur.failedSend?.messageId) return null;
+      if (!cur.rejectedSend && !cur.failedSends.some((send) => send.messageId)) return null;
       const confirmed = options.optimistic().confirmedIdsFor(id);
       if (confirmed.size === 0) return null;
       const clearedDraft = Boolean(

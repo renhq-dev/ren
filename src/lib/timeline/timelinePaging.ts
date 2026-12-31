@@ -9,7 +9,7 @@ import {
   type TimelineRetirement,
 } from "./timeline";
 
-interface FetchTimelineMessagePageOptions {
+interface FetchTimelineMessagePageInput<TThread> {
   direction: "tail" | "before";
   cursor?: TimelineCursor | undefined;
   minMessages?: number | undefined;
@@ -18,9 +18,6 @@ interface FetchTimelineMessagePageOptions {
   bridgeToSeq?: number | undefined;
   untilSeq?: number | undefined;
   shouldContinue?: (() => boolean) | undefined;
-}
-
-interface FetchTimelineMessagePageInput<TThread> extends FetchTimelineMessagePageOptions {
   firstPage?: Promise<RawTimelinePageResult<TThread>> | undefined;
 }
 
@@ -59,11 +56,11 @@ export function sameTimelineCursor(
 }
 
 export function isVisibleMessageItem(item: TimelineItem): boolean {
-  if (isTurnTriggerItem(item) || item.type === "error") return true;
-  if (item.type === "assistant_message") {
-    return Boolean(item.text?.trim());
-  }
-  return false;
+  return (
+    isTurnTriggerItem(item) ||
+    item.type === "error" ||
+    (item.type === "assistant_message" && !!item.text.trim())
+  );
 }
 
 function splitsSteeredReply(items: readonly TimelineItem[], cut: number): boolean {
@@ -99,9 +96,8 @@ export function sliceCachedTimelineTail(
     const item = items[i];
     if (!item || !isVisibleMessageItem(item)) continue;
     visibleCount++;
-    if (visibleCount === targetMessages) {
-      minCut = i;
-    }
+    if (visibleCount === targetMessages) minCut = i;
+    if (visibleCount > targetMessages) break;
   }
 
   if (visibleCount <= targetMessages) {
@@ -170,7 +166,7 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
   const chunks: TimelineItem[][] = [firstMapped.items];
   const retirements: TimelineRetirement[] = first.retirements ? [...first.retirements] : [];
 
-  const abortedResult = (): TimelineMessagePage<TThread> => ({
+  const result = (): TimelineMessagePage<TThread> => ({
     items: [],
     agent: first.agent,
     epoch,
@@ -183,28 +179,19 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
     startCursor,
     hasOlder,
     retirements,
-    aborted: true,
+    aborted: false,
   });
 
-  if (!shouldContinue()) {
-    return abortedResult();
-  }
+  if (!shouldContinue()) return { ...result(), aborted: true };
 
   if (options.direction === "before" && (first.staleCursor || first.reset)) {
     return {
-      items: [],
-      agent: first.agent,
-      epoch,
-      reset: first.reset,
+      ...result(),
       staleCursor: first.staleCursor,
-      gapReset: false,
-      minEntrySeq: Number.POSITIVE_INFINITY,
+      minEntrySeq: Infinity,
       maxEntrySeq: -1,
-      windowMaxSeq,
       startCursor: null,
       hasOlder: false,
-      retirements,
-      aborted: false,
     };
   }
 
@@ -217,39 +204,27 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
       ? options.bridgeToSeq
       : null;
 
-  let pages = 1;
-  const needsMore = () => {
-    if (!hasOlder || !startCursor) return false;
-    if (bridgeToSeq !== null) {
-      return Number.isFinite(minEntrySeq) && minEntrySeq > bridgeToSeq + 1;
-    }
-    return visibleCount < minMessages || minEntrySeq > untilSeq;
-  };
-
+  const gap = () =>
+    bridgeToSeq !== null && Number.isFinite(minEntrySeq) && minEntrySeq > bridgeToSeq + 1;
   let staleMidLoop = false;
-  while (pages < TIMELINE_MAX_PAGES && needsMore()) {
+  for (let pages = 1; pages < TIMELINE_MAX_PAGES && hasOlder && startCursor; pages++) {
+    if (bridgeToSeq !== null ? !gap() : visibleCount >= minMessages && minEntrySeq <= untilSeq)
+      break;
     const prevCursor = startCursor;
-    if (!prevCursor) break;
     const next = await fetchPage({
       direction: "before",
       cursor: prevCursor,
       limit,
       wholeTurns: true,
     });
-    pages++;
-
-    if (!shouldContinue()) {
-      return abortedResult();
-    }
+    if (!shouldContinue()) return { ...result(), aborted: true };
 
     if (next.reset || next.staleCursor || next.epoch !== epoch) {
       staleMidLoop = true;
       break;
     }
 
-    if (next.retirements && next.retirements.length > 0) {
-      retirements.push(...next.retirements);
-    }
+    if (next.retirements) retirements.push(...next.retirements);
 
     if (next.entries.length === 0) {
       hasOlder = false;
@@ -275,26 +250,10 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
     startCursor = nextCursor;
   }
 
-  const items = chunks.length === 1 ? (chunks[0] ?? []) : chunks.reverse().flat();
-  const gapReset =
-    bridgeToSeq !== null &&
-    Number.isFinite(minEntrySeq) &&
-    minEntrySeq > bridgeToSeq + 1 &&
-    hasOlder;
-
   return {
-    items,
-    agent: first.agent,
-    epoch,
-    reset: first.reset,
+    ...result(),
+    items: chunks.length === 1 ? firstMapped.items : chunks.reverse().flat(),
     staleCursor: staleMidLoop,
-    gapReset,
-    minEntrySeq,
-    maxEntrySeq,
-    windowMaxSeq,
-    startCursor,
-    hasOlder,
-    retirements,
-    aborted: false,
+    gapReset: hasOlder && gap(),
   };
 }

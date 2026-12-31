@@ -1,28 +1,22 @@
+import { makeToolItem } from "../../test/builders";
 import { describe, expect, it } from "vitest";
-import type { TimelineItem } from "./timeline";
+import type { ToolItem } from "./timeline";
 import { describeStep, stepIconKind } from "./toolCalls";
 import { formatStepsGroupHeader, stepsGroupSummary } from "./turnStatus";
 import { describeTool } from "./toolDescription";
 
 const call = (
-  name: string | undefined,
-  detail?: Record<string, unknown>,
-  rest: Partial<TimelineItem> = {},
-): TimelineItem => ({
-  key: "k",
-  type: "tool_call",
-  ...(name !== undefined ? { name } : {}),
-  status: "completed",
-  ...(detail !== undefined ? { detail } : {}),
-  ...rest,
-});
+  name = "",
+  detail: ToolItem["detail"] = { type: "unknown", input: null, output: null },
+  rest: Partial<ToolItem> = {},
+) => makeToolItem("k", { name, detail, ...rest });
 const unknown = (name: string, input: Record<string, unknown> = {}) =>
   call(name, { type: "unknown", input, output: null });
 const linear = { mcp: { server: "linear", tool: "get_issue" } };
 
 type Expected = [row: string, running: string, summary: string];
 
-const TOOLS: [label: string, item: TimelineItem, expected: Expected][] = [
+const TOOLS: [label: string, item: ToolItem, expected: Expected][] = [
   [
     "shell",
     call("Bash", { type: "shell", command: "cd /w && git status\nls" }),
@@ -161,7 +155,14 @@ const TOOLS: [label: string, item: TimelineItem, expected: Expected][] = [
   ],
   [
     "worktree setup",
-    call("setup", { type: "worktree_setup", branchName: "fix" }),
+    call("setup", {
+      type: "worktree_setup",
+      branchName: "fix",
+      worktreePath: "/w",
+      log: "",
+      commands: [],
+      truncated: false,
+    }),
     ["Set up worktree|fix", "Setting up worktree|fix", "1 tool call"],
   ],
   [
@@ -196,7 +197,7 @@ describe("tool descriptions", () => {
   it.each(TOOLS)(
     "derives the row, icon, and summary of %s from one description",
     (_label, item, expected) => {
-      const running = { ...item, status: "running" };
+      const running: ToolItem = { ...item, status: "running" };
       const row = (step: { verb: string; target: string }) => `${step.verb}|${step.target}`;
       const description = describeTool(item);
       expect([

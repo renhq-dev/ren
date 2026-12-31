@@ -1,23 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { makeModel } from "../../test/builders";
+import { makeToolItem, makeModel } from "../../test/builders";
 import { createAgentModelLabel, describeDaemonTool } from "./daemonTools";
-import type { TimelineItem } from "./timeline";
+import type { ToolItem } from "./timeline";
 
 const THREAD_ID = "f84e0ba7-38ff-460e-b5e6-c3814fab8bd3";
 const threadNames = new Map([[THREAD_ID, "captain"]]);
 
-const call = (
-  name: string,
-  input: Record<string, unknown> = {},
-  rest: Partial<TimelineItem> = {},
-): TimelineItem => ({
-  key: "k",
-  type: "tool_call",
-  name,
-  status: "completed",
-  detail: { type: "unknown", input, output: null },
-  ...rest,
-});
+const call = (name: string, input: Record<string, unknown> = {}, rest: Partial<ToolItem> = {}) =>
+  makeToolItem("k", { name, detail: { type: "unknown", input, output: null }, ...rest });
 
 describe("ren_ underscore names", () => {
   it("describes known tools exactly like their MCP names", () => {

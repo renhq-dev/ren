@@ -27,11 +27,13 @@ import { QueuedWorkflow } from "./WorkflowRow";
 vi.mock("../../lib/platform/clipboard", () => ({ copyText: vi.fn(async () => true) }));
 const launch: TimelineItem = {
   key: "tool",
+  callId: "tool",
   type: "tool_call",
   name: "mcp__ren__run_workflow",
   status: "completed",
   detail: {
     type: "unknown",
+    input: null,
     output: {
       structuredContent: {
         runId: "r",
@@ -139,7 +141,7 @@ it("keeps a historical launch outside Steps and readable through settlement and 
   const validated = {
     ...launch,
     key: "check",
-    detail: { type: "unknown" as const, output: { valid: true } },
+    detail: { type: "unknown" as const, input: null, output: { valid: true } },
   };
   expect(groupTimelineBlocks([validated, launch]).map((b) => b.kind)).toEqual(["steps", "item"]);
   const { reveal, update, peer } = mount("launch");
@@ -178,7 +180,7 @@ it("keeps a historical launch outside Steps and readable through settlement and 
 
 it("recognizes a text-only MCP launch without promoting validation or another server", () => {
   const output = { content: [{ type: "text", text: 'phases_count=0\n\n{"runId":"r"}' }] };
-  const textLaunch = { ...launch, detail: { type: "unknown" as const, output } };
+  const textLaunch = { ...launch, detail: { type: "unknown" as const, input: null, output } };
   const steps = [
     { ...textLaunch, key: "other", name: "mcp__other__run_workflow" },
     {

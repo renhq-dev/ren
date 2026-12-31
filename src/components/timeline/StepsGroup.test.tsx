@@ -1,7 +1,7 @@
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { toTimelineItem, type TimelineItem } from "../../lib/timeline/timeline";
+import { toTimelineItem, type StepItem, type ToolItem } from "../../lib/timeline/timeline";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { makeModel, makeToolCall } from "../../test/builders";
@@ -19,7 +19,7 @@ const shell = (
   output: string,
   exitCode?: number,
   times?: { startTimestamp?: string; timestamp?: string },
-): TimelineItem => ({
+): ToolItem => ({
   ...toTimelineItem(
     makeToolCall(key, {
       name: "shell",
@@ -31,10 +31,7 @@ const shell = (
   ),
   ...(times?.startTimestamp ? { startTimestamp: times.startTimestamp } : {}),
 });
-const read = (
-  key: string,
-  times?: { startTimestamp?: string; timestamp?: string },
-): TimelineItem => ({
+const read = (key: string, times?: { startTimestamp?: string; timestamp?: string }): ToolItem => ({
   ...toTimelineItem(
     makeToolCall(key, {
       name: "read_file",
@@ -65,8 +62,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mountGroup(initial: TimelineItem[], initialOpen = false) {
-  const [items, setItems] = createSignal<readonly TimelineItem[]>(initial);
+function mountGroup(initial: StepItem[], initialOpen = false) {
+  const [items, setItems] = createSignal<readonly StepItem[]>(initial);
   const [paused, setPaused] = createSignal(false);
   const groups = createStepsGroupOpenState();
   if (initialOpen) groups.toggle("g");
@@ -303,9 +300,11 @@ describe("StepsGroup", () => {
   });
 
   it("keeps the same step button and current action when a result changes kind", () => {
-    const edit: TimelineItem = {
+    const edit: ToolItem = {
       key: "call:edit",
       type: "tool_call",
+      name: "Edit",
+      callId: "edit",
       status: "completed",
       detail: { type: "edit", filePath: "a.ts", oldString: "a", newString: "b" },
     };
@@ -427,7 +426,7 @@ describe("StepsGroup", () => {
           open
           onToggle={() => {}}
           subagentOpener={(item) =>
-            item.name === "invoke_subagent" && item.callId === "a"
+            item.type === "tool_call" && item.name === "invoke_subagent" && item.callId === "a"
               ? () => opened.push("sub-a")
               : null
           }
@@ -531,8 +530,8 @@ describe("StepsGroup", () => {
           open
           onToggle={() => {}}
           subagentModel={(item) => {
-            if (item.callId === "s1") return "Haiku 4.5";
-            if (item.callId === "m1") return "Should not override";
+            if (item.type === "tool_call" && item.callId === "s1") return "Haiku 4.5";
+            if (item.type === "tool_call" && item.callId === "m1") return "Should not override";
             return null;
           }}
         />

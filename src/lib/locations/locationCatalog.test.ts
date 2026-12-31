@@ -5,7 +5,6 @@ import {
   formatLocationLabel,
   isLocationValid,
   isSameOrDescendantPath,
-  resolveCreateLocation,
   resolveDefaultLocation,
 } from "./locationCatalog";
 import { locationKey } from "@ren/protocol/ren/sidebar";
@@ -261,12 +260,6 @@ describe("locationCatalog", () => {
       isLocationValid(remoteWt, primary),
       isLocationValid(remoteWt, remote),
     ]).toEqual([true, false, true]);
-    expect(resolveCreateLocation(remoteWt)).toEqual({
-      mode: "worktree",
-      projectId: "p1",
-      hostId: "srv_linux",
-    });
-
     expect(formatLocationLabel(null, primary)).toBe("Choose location");
   });
 });

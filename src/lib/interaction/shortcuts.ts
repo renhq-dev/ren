@@ -1,6 +1,6 @@
 import { isEditableTarget } from "../platform/viewport";
 import { isImeKeyEvent, isModKey } from "./inputGuards";
-import { isMac, type SingleShortcutAction } from "./keyboardShortcuts";
+import { isMac, MOD_KEYS, type SingleShortcutAction } from "./keyboardShortcuts";
 
 export type ShortcutAction =
   | SingleShortcutAction
@@ -12,51 +12,23 @@ export type ShortcutAction =
   | "historyBack"
   | "historyForward";
 
-type ShortcutEvent = Pick<
-  KeyboardEvent,
-  | "key"
-  | "code"
-  | "metaKey"
-  | "ctrlKey"
-  | "altKey"
-  | "shiftKey"
-  | "repeat"
-  | "isComposing"
-  | "defaultPrevented"
-  | "target"
-> & { keyCode?: number; composedPath?: () => EventTarget[] };
+type Chord = Pick<KeyboardEvent, "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;
+type ShortcutEvent = Chord &
+  Pick<KeyboardEvent, "key" | "repeat" | "isComposing" | "defaultPrevented" | "target"> & {
+    keyCode?: number;
+    composedPath?: () => EventTarget[];
+  };
 
 const PRINTABLE_ASCII = /^[\x20-\x7e]$/;
 
-function needsPhysicalFallback(key: string): boolean {
-  return !PRINTABLE_ASCII.test(key);
-}
-
-function matchesKey(
-  e: Pick<KeyboardEvent, "key" | "code">,
-  expected: string,
-  code: string,
-): boolean {
-  const key = e.key.toLowerCase();
-  if (key === expected) return true;
-  return needsPhysicalFallback(e.key) && e.code === code;
-}
-
-export function isTerminalShortcut(
-  e: Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"> & {
-    key?: string;
-  },
-): boolean {
+export function isTerminalShortcut(e: Chord & { key?: string }): boolean {
   return (
-    (e.code === "Backquote" || e.key === "`") && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
+    (e.code === "Backquote" || e.key === "`") && isModKey(e, false) && !e.altKey && !e.shiftKey
   );
 }
 
 export function isTerminalFocusExitShortcut(
-  e: Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"> & {
-    isComposing?: boolean;
-    keyCode?: number;
-  },
+  e: Chord & { key: string; isComposing?: boolean; keyCode?: number },
 ): boolean {
   if (isImeKeyEvent({ isComposing: Boolean(e.isComposing), keyCode: e.keyCode })) return false;
   if (e.metaKey || e.altKey) return false;
@@ -64,116 +36,95 @@ export function isTerminalFocusExitShortcut(
   return (e.key === "Escape" || e.code === "Escape") && e.ctrlKey && e.shiftKey;
 }
 
-export function resolveShortcut(
-  e: ShortcutEvent,
-  {
-    overlayOpen,
-    otherModalOpen,
-    modalOpen = otherModalOpen,
-    settingsTopModal = false,
-    subagentPeekTopModal = false,
-    mac = isMac(),
-  }: {
-    overlayOpen: boolean;
-    otherModalOpen: boolean;
-    modalOpen?: boolean;
-    settingsTopModal?: boolean;
-    subagentPeekTopModal?: boolean;
-    mac?: boolean;
-  },
-): ShortcutAction | null {
-  if (e.defaultPrevented || isImeKeyEvent(e)) return null;
-  if (e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-    return e.repeat ? null : "escape";
-  }
+interface ShortcutContext {
+  overlayOpen: boolean;
+  otherModalOpen: boolean;
+  modalOpen?: boolean;
+  settingsTopModal?: boolean;
+  subagentPeekTopModal?: boolean;
+  mac?: boolean;
+}
 
-  if (isTerminalShortcut(e)) return e.repeat ? null : "toggleTerminals";
+type ModScope = "normal" | "once" | "settings" | "main" | "mac" | "history";
+type ModBinding = [id: keyof typeof MOD_KEYS, scope: ModScope, code: string | null];
 
-  const key = e.key.toLowerCase();
-  const anyModalOpen = modalOpen || otherModalOpen;
-  const mod = isModKey(e, mac);
-  if (mod) {
-    if (matchesKey(e, "k", "KeyK") && !e.shiftKey && !e.altKey) {
-      return otherModalOpen || e.repeat ? null : "quickSwitcher";
-    }
-    if (matchesKey(e, "f", "KeyF") && !e.shiftKey && !e.altKey) {
-      return otherModalOpen ? null : "findInThread";
-    }
-    if (matchesKey(e, "n", "KeyN") && mac && !e.shiftKey && !e.altKey) {
-      return otherModalOpen ? null : "newThread";
-    }
-    if ((e.code === "KeyB" || key === "b" || e.key === "∫") && e.altKey && !e.shiftKey) {
-      return otherModalOpen ? null : "toggleRightSidebar";
-    }
-    if (matchesKey(e, "b", "KeyB") && !e.shiftKey && !e.altKey) {
-      return otherModalOpen ? null : "toggleLeftSidebar";
-    }
-    if (matchesKey(e, "o", "KeyO") && e.shiftKey && !e.altKey) {
-      return otherModalOpen ? null : "newThread";
-    }
-    if (matchesKey(e, ",", "Comma") && !e.shiftKey && !e.altKey) {
-      return otherModalOpen && !settingsTopModal ? null : "toggleSettings";
-    }
-    if (matchesKey(e, "e", "KeyE") && e.shiftKey && !e.altKey) {
-      return anyModalOpen || e.repeat ? null : "archiveThread";
-    }
-    if (
-      !e.altKey &&
-      (e.key === "/" || (!e.shiftKey && needsPhysicalFallback(e.key) && e.code === "Slash"))
-    ) {
-      return anyModalOpen || e.repeat ? null : "focusComposer";
-    }
-    if (matchesKey(e, ".", "Period") && !e.shiftKey && !e.altKey) {
-      return anyModalOpen || e.repeat ? null : "stopTurn";
-    }
-    if (mac && !e.shiftKey && !e.altKey) {
-      if (matchesKey(e, "[", "BracketLeft")) {
-        return anyModalOpen || e.repeat ? null : "historyBack";
-      }
-      if (matchesKey(e, "]", "BracketRight")) {
-        return anyModalOpen || e.repeat ? null : "historyForward";
-      }
-    }
-  }
+const plain: ModBinding[] = [
+  ["quickSwitcher", "once", "KeyK"],
+  ["toggleSettings", "settings", "Comma"],
+  ["macNewThread", "mac", "KeyN"],
+  ["findInThread", "normal", "KeyF"],
+  ["toggleLeftSidebar", "normal", "KeyB"],
+  ["focusComposer", "main", "Slash"],
+  ["stopTurn", "main", "Period"],
+  ["historyBack", "history", "BracketLeft"],
+  ["historyForward", "history", "BracketRight"],
+];
+const shifted: ModBinding[] = [
+  ["newThread", "normal", "KeyO"],
+  ["focusComposer", "main", null],
+  ["archiveThread", "main", "KeyE"],
+];
 
-  if (
-    (e.code === "Space" || e.key === " " || e.key === "\u00a0") &&
-    e.altKey &&
-    !e.metaKey &&
-    !e.ctrlKey &&
-    !e.shiftKey
-  ) {
-    return otherModalOpen || e.repeat ? null : "toggleDictation";
-  }
+function optionKey({ code, key }: ShortcutEvent, physical: string, ...keys: string[]) {
+  return code === physical || keys.includes(key.toLowerCase());
+}
 
-  if (
-    subagentPeekTopModal &&
-    !e.repeat &&
-    e.altKey &&
-    e.shiftKey &&
-    !e.metaKey &&
-    !e.ctrlKey &&
-    !isEditableTarget(e.composedPath?.()[0] ?? e.target)
-  ) {
-    if (e.key === "ArrowUp") return "previousSubagent";
-    if (e.key === "ArrowDown") return "nextSubagent";
-  }
+function resolveMod(e: ShortcutEvent, ctx: ShortcutContext, mac: boolean): ShortcutAction | null {
+  const normal = !ctx.otherModalOpen;
+  if (e.altKey)
+    return normal && !e.shiftKey && optionKey(e, "KeyB", "b", "∫") ? "toggleRightSidebar" : null;
 
-  if (overlayOpen || anyModalOpen || e.repeat) return null;
-  if (!e.altKey || e.metaKey || e.ctrlKey || isEditableTarget(e.composedPath?.()[0] ?? e.target)) {
-    return null;
-  }
-  if (e.shiftKey) {
-    if (e.code === "KeyU" || key === "u" || e.key === "¨") return "nextAttention";
-    if (e.key === "ArrowUp") return "previousSubagent";
-    if (e.key === "ArrowDown") return "nextSubagent";
-    return null;
-  }
-  if (e.key === "ArrowUp") return "previousThread";
-  if (e.key === "ArrowDown") return "nextThread";
-  if (!mac) {
-    if (e.key === "ArrowLeft") return "historyBack";
-    if (e.key === "ArrowRight") return "historyForward";
+  const once = normal && !e.repeat;
+  const main = once && !ctx.modalOpen;
+  const allowed = {
+    normal,
+    once,
+    main,
+    settings: normal || ctx.settingsTopModal,
+    mac: normal && mac,
+    history: main && mac,
+  };
+  const logical = e.key.toLowerCase();
+  const fallback = !PRINTABLE_ASCII.test(e.key);
+  for (const [id, scope, code] of e.shiftKey ? shifted : plain) {
+    if (logical !== MOD_KEYS[id].toLowerCase() && !(fallback && e.code === code)) continue;
+    if (!allowed[scope]) return null;
+    return id === "macNewThread" ? "newThread" : id;
   }
   return null;
+}
+
+const threads = new Map<string, ShortcutAction>([
+  ["ArrowUp", "previousThread"],
+  ["ArrowDown", "nextThread"],
+]);
+const subagents = new Map<string, ShortcutAction>([
+  ["ArrowUp", "previousSubagent"],
+  ["ArrowDown", "nextSubagent"],
+]);
+const nonMacNavigation = new Map<string, ShortcutAction>([
+  ...threads,
+  ["ArrowLeft", "historyBack"],
+  ["ArrowRight", "historyForward"],
+]);
+
+function resolveAlt(e: ShortcutEvent, ctx: ShortcutContext, mac: boolean): ShortcutAction | null {
+  if (!e.shiftKey && optionKey(e, "Space", " ", "\u00a0"))
+    return ctx.otherModalOpen ? null : "toggleDictation";
+  if (isEditableTarget(e.composedPath?.()[0] ?? e.target)) return null;
+  const subagent = subagents.get(e.key);
+  if (e.shiftKey && ctx.subagentPeekTopModal && subagent) return subagent;
+  if (ctx.overlayOpen || ctx.modalOpen || ctx.otherModalOpen) return null;
+  if (e.shiftKey) return optionKey(e, "KeyU", "u", "¨") ? "nextAttention" : (subagent ?? null);
+  return (mac ? threads : nonMacNavigation).get(e.key) ?? null;
+}
+
+export function resolveShortcut(e: ShortcutEvent, ctx: ShortcutContext): ShortcutAction | null {
+  if (e.defaultPrevented || isImeKeyEvent(e)) return null;
+  if (isTerminalShortcut(e)) return e.repeat ? null : "toggleTerminals";
+  const mac = ctx.mac ?? isMac();
+  if (isModKey(e, mac)) return resolveMod(e, ctx, mac);
+  if (e.metaKey || e.ctrlKey || e.repeat) return null;
+  if (e.altKey) return resolveAlt(e, ctx, mac);
+  return e.key === "Escape" && !e.shiftKey ? "escape" : null;
 }

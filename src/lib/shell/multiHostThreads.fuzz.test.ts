@@ -161,7 +161,6 @@ it("accepts only the newest fork response through portable switches, errors and 
     const [files, setFiles] = createSignal<Omit<FileDraft, "error">>({
       images: [],
       attachments: [],
-      uploads: [],
     });
     const [error, setError] = createSignal<string | null>(null);
     const requests: PromiseWithResolvers<ForkContextAttachment>[] = [];

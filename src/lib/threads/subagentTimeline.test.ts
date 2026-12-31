@@ -1,3 +1,4 @@
+import { rowText } from "../../test/builders";
 import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -100,7 +101,8 @@ function setup() {
     requests,
     answer,
     state: () => state,
-    texts: () => state.items.map((i) => i.text ?? `${i.callId}:${i.status}`),
+    texts: () =>
+      state.items.map((i) => (i.type === "tool_call" ? `${i.callId}:${i.status}` : rowText(i))),
   };
 }
 
@@ -260,7 +262,8 @@ describe("subagentTimeline loader & helpers", () => {
       seqEnd: r.seqEnd,
     })) as SubagentTimelineState["items"];
     const settled = settleSubagentItems([], items, "canceled");
-    expect([settled[0] === items[0], must(settled[1]).status]).toEqual([true, "canceled"]);
+    expect(settled[0]).toBe(items[0]);
+    expect(settled[1]).toMatchObject({ status: "canceled" });
 
     const s1 = trackSubagentStreamingKey(
       INITIAL_SUBAGENT_STREAM,
@@ -310,11 +313,7 @@ describe("subagentTimeline loader & helpers", () => {
       settlers.get("p/a")!(page([reply(1, "stale")]));
       settlers.get("p/b")!(page([reply(1, "fresh")]));
       await vi.advanceTimersByTimeAsync(0);
-      expect(
-        timeline()
-          ?.state()
-          .items.map((i) => i.text),
-      ).toEqual(["fresh"]);
+      expect(timeline()?.state().items.map(rowText)).toEqual(["fresh"]);
 
       for (const handler of handlers) {
         handler({
@@ -329,11 +328,7 @@ describe("subagentTimeline loader & helpers", () => {
         });
       }
       await vi.advanceTimersByTimeAsync(0);
-      expect(
-        timeline()
-          ?.state()
-          .items.map((i) => i.text),
-      ).toEqual(["fresh", "streamed"]);
+      expect(timeline()?.state().items.map(rowText)).toEqual(["fresh", "streamed"]);
 
       setSubscription("pending");
       flush();
@@ -342,12 +337,10 @@ describe("subagentTimeline loader & helpers", () => {
       expect(fetch).toHaveBeenCalledTimes(3);
       setSubagentId(null);
       flush();
-      expect([
-        timeline()
-          ?.state()
-          .items.map((i) => i.text),
-        handlers.size,
-      ]).toEqual([["fresh", "streamed"], 0]);
+      expect([timeline()?.state().items.map(rowText), handlers.size]).toEqual([
+        ["fresh", "streamed"],
+        0,
+      ]);
       dispose();
     });
   });
@@ -375,17 +368,13 @@ describe("subagentTimeline loader & helpers", () => {
       settlers.get("p1/a")!(page([reply(1, "hello")]));
       await vi.advanceTimersByTimeAsync(0);
       const openHandle = timeline();
-      expect(openHandle?.state().items.map((i) => i.text)).toEqual(["hello"]);
+      expect(openHandle?.state().items.map(rowText)).toEqual(["hello"]);
 
       setSubagentId(null);
       flush();
       expect(timeline()).toBe(openHandle);
       expect(handlers.size).toBe(0);
-      expect(
-        timeline()
-          ?.state()
-          .items.map((i) => i.text),
-      ).toEqual(["hello"]);
+      expect(timeline()?.state().items.map(rowText)).toEqual(["hello"]);
 
       setSubscription("failed");
       expect(timeline()?.state().error).toBeNull();
@@ -404,11 +393,7 @@ describe("subagentTimeline loader & helpers", () => {
       expect(timeline()).not.toBe(openHandle);
       settlers.get("p2/a")!(page([reply(1, "reopened")]));
       await vi.advanceTimersByTimeAsync(0);
-      expect(
-        timeline()
-          ?.state()
-          .items.map((i) => i.text),
-      ).toEqual(["reopened"]);
+      expect(timeline()?.state().items.map(rowText)).toEqual(["reopened"]);
 
       const switchingHandle = timeline();
       setParentThreadId("p3");
@@ -416,11 +401,7 @@ describe("subagentTimeline loader & helpers", () => {
       flush();
 
       expect(timeline()).toBe(switchingHandle);
-      expect(
-        timeline()
-          ?.state()
-          .items.map((i) => i.text),
-      ).toEqual(["reopened"]);
+      expect(timeline()?.state().items.map(rowText)).toEqual(["reopened"]);
       expect(handlers.size).toBe(0);
 
       setParentThreadId("p4");

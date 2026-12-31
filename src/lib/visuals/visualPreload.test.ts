@@ -3,9 +3,9 @@ import type { TimelineItem } from "../timeline/timeline";
 import type { VisualDoc } from "./visualStore";
 import { preloadVisuals, visualPaths } from "./visualPreload";
 
-const assistant = (key: string, ...paths: string[]): TimelineItem => ({
+const assistant = (key: string, ...paths: string[]) => ({
   key,
-  type: "assistant_message",
+  type: "assistant_message" as const,
   text: ["Intro", ...paths.map((p) => `[Figure](file://${p} "visual")`), "Outro"].join("\n\n"),
 });
 

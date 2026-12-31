@@ -35,17 +35,9 @@ function formatWeekdayAbbrev(weekday: number, formatLocale: string): string {
 
 function formatOrdinal(day: number, translator: Translator): string {
   const category = translator.format.plural(day, { type: "ordinal" });
-  const formattedDay = translator.format.number(day);
-  switch (category) {
-    case "one":
-      return translator.t("schedules.ordinal.one", { day: formattedDay });
-    case "two":
-      return translator.t("schedules.ordinal.two", { day: formattedDay });
-    case "few":
-      return translator.t("schedules.ordinal.few", { day: formattedDay });
-    default:
-      return translator.t("schedules.ordinal.other", { day: formattedDay });
-  }
+  const suffix =
+    category === "one" || category === "two" || category === "few" ? category : "other";
+  return translator.t(`schedules.ordinal.${suffix}`, { day: translator.format.number(day) });
 }
 
 const CRON_FIELD_KEYS = [

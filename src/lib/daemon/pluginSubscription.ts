@@ -1,4 +1,12 @@
 import { DaemonRpcError, type DaemonClient } from "@ren/client/internal/daemon-client";
+import { isRecord } from "@ren/protocol/ren/records";
+import type { PR_WATCH_PLUGIN_ID, WatchSnapshot } from "@ren/protocol/ren/pr-watch";
+import type { WORKFLOWS_PLUGIN_ID, WorkflowSnapshot } from "@ren/protocol/ren/workflows";
+import type {
+  PROMPT_PREDICTIONS_PLUGIN_ID,
+  PromptPredictionsEvent,
+} from "@ren/protocol/ren/prompt-predictions";
+import type { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
 import { subscribeWithRenewal } from "./subscriptionRenewal";
 
 export type PluginRpcClient = Pick<
@@ -12,25 +20,50 @@ export function isDaemonRejection(err: unknown): boolean {
 
 const RETRY_MS = [5_000, 15_000, 60_000];
 
-export function subscribePlugin(
+export interface PluginEvents {
+  [PR_WATCH_PLUGIN_ID]: WatchSnapshot;
+  [WORKFLOWS_PLUGIN_ID]: WorkflowSnapshot;
+  [PROMPT_PREDICTIONS_PLUGIN_ID]: PromptPredictionsEvent;
+  [SIDEBAR_PLUGIN_ID]: unknown;
+}
+
+function isPluginEvent<P extends keyof PluginEvents>(
+  plugin: P,
+  event: unknown,
+): event is PluginEvents[P] {
+  switch (plugin) {
+    case "ren-sidebar":
+      return true;
+    case "ren-pr-watch":
+      return isRecord(event) && Array.isArray(event.watches);
+    case "ren-workflows":
+      return isRecord(event) && Array.isArray(event.runs);
+    case "ren-prompt-predictions":
+      return (
+        isRecord(event) &&
+        ((event.type === "snapshot" && isRecord(event.entries)) ||
+          (event.type === "update" && isRecord(event.changes)))
+      );
+    default:
+      return false;
+  }
+}
+
+export function subscribePlugin<P extends keyof PluginEvents>(
   client: PluginRpcClient,
-  pluginId: string,
-  handlers: { onEvent: (event: unknown) => void; onUnavailable?: () => void },
+  pluginId: P,
+  handlers: { onEvent: (event: PluginEvents[P]) => void; onUnavailable?: () => void },
 ): () => void {
   return subscribeWithRenewal(
     client,
     (lost, _renewed, resetBackoff) => {
       let active = true;
-      let released = false;
       let sub: ReturnType<PluginRpcClient["observePluginRpc"]>;
       try {
         sub = client.observePluginRpc(pluginId, "state", {});
       } catch {
-        active = false;
         lost();
-        return () => {
-          released = true;
-        };
+        return () => {};
       }
       const fail = () => {
         if (!active) return;
@@ -43,7 +76,8 @@ export function subscribePlugin(
           if (!active) return;
           if (message.type === "plugin.rpc.event") {
             resetBackoff();
-            handlers.onEvent((message.payload as { event?: unknown }).event);
+            const { event } = message.payload;
+            if (isPluginEvent(pluginId, event)) handlers.onEvent(event);
           } else if (message.type === "plugin.rpc.closed") {
             fail();
           }
@@ -52,8 +86,6 @@ export function subscribePlugin(
       });
       sub.ready.catch(fail);
       return () => {
-        if (released) return;
-        released = true;
         active = false;
         stop();
         void sub.release().catch(() => undefined);

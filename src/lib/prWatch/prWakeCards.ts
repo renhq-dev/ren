@@ -252,6 +252,9 @@ function topPreview(top: WakeEvent, events: readonly WakeEvent[], translator: Tr
     }
     case "watch_error":
       return top.message;
+    case "conflicts":
+    case "merged_or_closed":
+    case "ready_to_merge":
     default:
       return "";
   }

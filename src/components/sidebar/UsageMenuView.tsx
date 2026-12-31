@@ -109,7 +109,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
   const effectiveHidden = createMemo(() =>
     freezeOpen() ? (manualHidden() ?? openHidden()) : props.hidden,
   );
-  const effectiveHiddenKeys = createMemo(() => new Set(effectiveHidden() ?? []));
+  const effectiveHiddenKeys = createMemo(() => new Set(effectiveHidden()));
   const openSnapshot = createOpenSnapshot(() => {
     const visible = liveVisibleReports();
     const active = filterHiddenUsageReports(visible, props.hidden, {

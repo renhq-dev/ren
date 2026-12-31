@@ -1,6 +1,7 @@
+import { makeToolItem } from "../../test/builders";
 import { describe, expect, it } from "vitest";
 import { arrivalMotion, createFreshKeys, findArrivals, planLiveLanding } from "./arrivals";
-import type { ThreadMessage, TimelineItem } from "./timeline";
+import type { TimelineItem } from "./timeline";
 import { must } from "../../test/assert";
 
 const userItem = (
@@ -14,9 +15,9 @@ const userItem = (
 });
 const reply = (key: string): TimelineItem => ({ key, type: "assistant_message", text: key });
 const threadMessage = (key: string): TimelineItem => ({
+  ...makeToolItem(key),
   key,
-  type: "tool_call",
-  threadMessage: { event: "finished", text: "done", senderId: "a1" } as unknown as ThreadMessage,
+  threadMessage: { event: "finished", text: "done", senderId: "a1", senderTitle: null },
 });
 
 describe("arrivalMotion", () => {
@@ -25,7 +26,7 @@ describe("arrivalMotion", () => {
     expect(arrivalMotion(userItem("w", { messageId: "pr-watch:pw_a:1" }))).toBe("settle");
     expect(arrivalMotion(threadMessage("t"))).toBe("lift");
     expect(arrivalMotion(reply("r"))).toBeNull();
-    expect(arrivalMotion({ type: "tool_call" })).toBeNull();
+    expect(arrivalMotion(makeToolItem("1"))).toBeNull();
   });
 });
 
@@ -62,9 +63,7 @@ describe("findArrivals", () => {
   it("never reads the history for a streaming delta with nothing that can arrive", () => {
     const { history, reads } = counted(Array.from({ length: 5000 }, (_, i) => reply(`r${i}`)));
     expect(findArrivals(history, [reply("r5000")])).toEqual([]);
-    expect(findArrivals(history, [reply("r5001"), { key: "call:1", type: "tool_call" }])).toEqual(
-      [],
-    );
+    expect(findArrivals(history, [reply("r5001"), makeToolItem("1")])).toEqual([]);
     expect(reads()).toBe(0);
   });
 

@@ -56,21 +56,15 @@ export type VoiceLiveErrorReason = (typeof VOICE_LIVE_ERROR_REASONS)[number];
 
 export type EdgeErrorParams = Readonly<Record<string, string | number>>;
 
-const EDGE_ERROR_CODE_SET: ReadonlySet<string> = new Set(EDGE_ERROR_CODES);
-const VOICE_LIVE_ERROR_REASON_SET: ReadonlySet<string> = new Set(VOICE_LIVE_ERROR_REASONS);
 const MAX_ERROR_PARAM_ENTRIES = 8;
 const MAX_ERROR_PARAM_STRING_LENGTH = 300;
 
 export function parseEdgeErrorCode(value: unknown): EdgeErrorCode | null {
-  return typeof value === "string" && EDGE_ERROR_CODE_SET.has(value)
-    ? (value as EdgeErrorCode)
-    : null;
+  return EDGE_ERROR_CODES.find((code) => code === value) ?? null;
 }
 
 export function parseVoiceLiveErrorReason(value: unknown): VoiceLiveErrorReason | null {
-  return typeof value === "string" && VOICE_LIVE_ERROR_REASON_SET.has(value)
-    ? (value as VoiceLiveErrorReason)
-    : null;
+  return VOICE_LIVE_ERROR_REASONS.find((reason) => reason === value) ?? null;
 }
 
 export function parseEdgeErrorParams(value: unknown): EdgeErrorParams | undefined {
@@ -183,77 +177,23 @@ interface RemoteAccessActionRequest {
   action: RemoteAccessAction;
 }
 
+interface JsonRoute<Response, Body = undefined, Query = undefined> {
+  response: Response;
+  body: Body;
+  query: Query;
+}
+
 export interface EdgeJsonRouteMap {
-  daemon: {
-    path: typeof EDGE_ROUTES.daemon.path;
-    method: typeof EDGE_ROUTES.daemon.method;
-    query: undefined;
-    body: undefined;
-    response: DaemonInfoResponse;
-  };
-  localRestart: {
-    path: typeof EDGE_ROUTES.localRestart.path;
-    method: typeof EDGE_ROUTES.localRestart.method;
-    query: undefined;
-    body: undefined;
-    response: LocalRestartResponse;
-  };
-  bundleManifest: {
-    path: typeof EDGE_ROUTES.bundleManifest.path;
-    method: typeof EDGE_ROUTES.bundleManifest.method;
-    query: undefined;
-    body: undefined;
-    response: BundleManifest;
-  };
-  releaseCheck: {
-    path: typeof EDGE_ROUTES.releaseCheck.path;
-    method: typeof EDGE_ROUTES.releaseCheck.method;
-    query: ReleaseCheckQuery;
-    body: undefined;
-    response: ReleaseCheck;
-  };
-  remoteAccessStatus: {
-    path: typeof EDGE_ROUTES.remoteAccessStatus.path;
-    method: typeof EDGE_ROUTES.remoteAccessStatus.method;
-    query: undefined;
-    body: undefined;
-    response: RemoteAccessStatus;
-  };
-  remoteAccessAction: {
-    path: typeof EDGE_ROUTES.remoteAccessAction.path;
-    method: typeof EDGE_ROUTES.remoteAccessAction.method;
-    query: undefined;
-    body: RemoteAccessActionRequest;
-    response: RemoteAccessResult;
-  };
-  voiceConfigGet: {
-    path: typeof EDGE_ROUTES.voiceConfigGet.path;
-    method: typeof EDGE_ROUTES.voiceConfigGet.method;
-    query: undefined;
-    body: undefined;
-    response: VoiceConfigView;
-  };
-  voiceConfigPut: {
-    path: typeof EDGE_ROUTES.voiceConfigPut.path;
-    method: typeof EDGE_ROUTES.voiceConfigPut.method;
-    query: undefined;
-    body: VoiceConfigUpdate;
-    response: VoiceConfigView;
-  };
-  voiceConfigTest: {
-    path: typeof EDGE_ROUTES.voiceConfigTest.path;
-    method: typeof EDGE_ROUTES.voiceConfigTest.method;
-    query: undefined;
-    body: VoiceTestRequest;
-    response: VoiceTestResult;
-  };
-  openLocal: {
-    path: typeof EDGE_ROUTES.openLocal.path;
-    method: typeof EDGE_ROUTES.openLocal.method;
-    query: undefined;
-    body: OpenLocalRequest;
-    response: OpenLocalResponse;
-  };
+  daemon: JsonRoute<DaemonInfoResponse>;
+  localRestart: JsonRoute<LocalRestartResponse>;
+  bundleManifest: JsonRoute<BundleManifest>;
+  releaseCheck: JsonRoute<ReleaseCheck, undefined, ReleaseCheckQuery>;
+  remoteAccessStatus: JsonRoute<RemoteAccessStatus>;
+  remoteAccessAction: JsonRoute<RemoteAccessResult, RemoteAccessActionRequest>;
+  voiceConfigGet: JsonRoute<VoiceConfigView>;
+  voiceConfigPut: JsonRoute<VoiceConfigView, VoiceConfigUpdate>;
+  voiceConfigTest: JsonRoute<VoiceTestResult, VoiceTestRequest>;
+  openLocal: JsonRoute<OpenLocalResponse, OpenLocalRequest>;
 }
 
 export type EdgeJsonRouteKey = keyof EdgeJsonRouteMap;

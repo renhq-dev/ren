@@ -6,7 +6,7 @@ import { prWakeCards, type PrWakeCard } from "../../lib/prWatch/prWakeCards";
 import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
 import { prNumberFromUrl } from "../../lib/prWatch/prWatch";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
-import type { TimelineItem } from "../../lib/timeline/timeline";
+import type { UserItem } from "../../lib/timeline/timeline";
 import { PrGlyphIcon } from "../ui/PrGlyphIcon";
 import { MessageCard, type MessageCardMotion, type MessageCardRowProps } from "./MessageCard";
 import { TurnFooter } from "./TurnFooter";
@@ -179,7 +179,7 @@ function fallbackNumber(text: string | undefined, pr: string | undefined): numbe
 
 export default function PrTimelineRow(
   props: Pick<PrWakeCardsProps, "arrival" | "holdPosition" | "isTurnStart" | "searchActive"> & {
-    item: TimelineItem;
+    item: UserItem;
     hostId: string | null | undefined;
   },
 ) {

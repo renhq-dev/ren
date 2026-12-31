@@ -10,9 +10,10 @@ import type {
   ForkContextAttachment,
   RewindMode,
 } from "../daemon/daemon";
-import { isForkTranscript, type QueueAttachment } from "../composer/queue";
+import type { FileAttachmentEntry } from "../composer/fileAttachments";
+import { isForkTranscript, mergeQueueAttachments, type QueueAttachment } from "../composer/queue";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
-import type { TimelineCursor, TimelineItem } from "../timeline/timeline";
+import type { TimelineCursor, TimelineItem, UserItem } from "../timeline/timeline";
 import { errorText } from "../errorText";
 import { i18n } from "../i18n/runtime";
 
@@ -139,11 +140,11 @@ export function rewindRevertsFiles(mode: RewindMode): boolean {
 }
 
 export function rewoundMessage(
-  item: TimelineItem,
+  item: UserItem,
   mode: RewindMode,
 ): { text: string; attachments: QueueAttachment[] } | null {
   if (mode === "files") return null;
-  return { text: item.text ?? "", attachments: item.attachments ?? [] };
+  return { text: item.text, attachments: item.attachments ?? [] };
 }
 
 export function rewindBlockedReason(
@@ -164,7 +165,9 @@ export function forkBlockedReason(connState: DaemonConnState, streaming: boolean
 export function resolveForkBoundary(item: TimelineItem): ForkBoundary | null {
   const cursor = confirmedCursor(item);
   if (!cursor) return null;
-  const messageId = item.messageId?.trim() || item.clientMessageId?.trim();
+  const messageId =
+    ("messageId" in item && item.messageId.trim()) ||
+    (item.type === "user_message" && item.clientMessageId?.trim());
   return messageId ? { boundaryMessageId: messageId } : { boundaryCursor: cursor };
 }
 
@@ -190,10 +193,13 @@ export function prepareForkAttachment(
 }
 
 export function replaceForkAttachment(
-  attachments: readonly QueueAttachment[],
+  attachments: readonly FileAttachmentEntry[],
   next: ForkContextAttachment,
-): QueueAttachment[] {
-  return [...attachments.filter((att) => !isForkTranscript(att)), next];
+): FileAttachmentEntry[] {
+  return mergeQueueAttachments(
+    attachments.filter((att) => !isForkTranscript(att)),
+    [next],
+  );
 }
 
 export function resolveForkLocation(

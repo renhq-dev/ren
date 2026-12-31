@@ -3,6 +3,7 @@ import {
   createMemo,
   createSignal,
   getOwner,
+  isDisposed,
   onCleanup,
   onSettled,
   runWithOwner,
@@ -21,7 +22,7 @@ import { preloadSoon } from "./lib/idle";
 import { t } from "./lib/i18n/runtime";
 import { LOCAL_FILE_ORIGIN, type FileOrigin } from "./lib/media/filePreview";
 import { createHostScope } from "./lib/harnesses/hostScope";
-import { popoverOpener, topModalPanel, topPopover } from "./lib/interaction/overlay";
+import { popoverOpener, topModalPanel } from "./lib/interaction/overlay";
 import { announcePolite } from "./lib/interaction/liveAnnouncement";
 import {
   focusablesInScope,
@@ -190,13 +191,13 @@ export default function App() {
   );
   const messageFileReader = (hostId: string | null) =>
     daemon.connState() === "connected" ? (daemon.getClientForHost(hostId)?.readFile ?? null) : null;
+  const pluginHosts = createPluginHosts(daemon, primaryHostId);
   const workflows = createWorkflowStore({
-    hosts: createPluginHosts(daemon, primaryHostId),
+    ...pluginHosts,
     registeredPeers: () =>
       daemon.hostPool
         .hosts()
         .flatMap((host) => (host.enabled && host.serverId ? [host.serverId] : [])),
-    primaryHostId,
     connected: () => daemon.connState() === "connected",
   });
   const [workflowTarget, setWorkflowTarget] = createSignal<{ thread: string; id: string } | null>(
@@ -204,20 +205,14 @@ export default function App() {
   );
   const [prWatch, setPrWatch] = createSignal<PrWatchStore | null>(null);
   const prWatchOwner = getOwner();
-  let prWatchDisposed = false;
-  onCleanup(() => {
-    prWatchDisposed = true;
-  });
   onSettled(() => {
     void Promise.all([
       import("./lib/prWatch/prWatchStore"),
       import("./components/rightSidebar/PrWatchBackgroundRows"),
     ])
-      .then(([{ createAppPrWatchStore }]) => {
-        if (!prWatchDisposed)
-          setPrWatch(
-            runWithOwner(prWatchOwner, () => createAppPrWatchStore(daemon, primaryHostId)),
-          );
+      .then(([{ createPrWatchStore }]) => {
+        if (prWatchOwner && !isDisposed(prWatchOwner))
+          setPrWatch(runWithOwner(prWatchOwner, () => createPrWatchStore(pluginHosts)));
       })
       .catch(() => {});
   });
@@ -341,11 +336,8 @@ export default function App() {
             newThread.catalog(),
             newThread.worktreeOptions(),
           ) !== null
-        : Boolean(
-            newThread.selectedPending() &&
-            newThread.selectedPending()?.phase !== "failed" &&
-            newThread.selectedPending()?.input.details,
-          ),
+        : newThread.selectedPending()?.phase !== "failed" &&
+          Boolean(newThread.selectedPending()?.input.details),
     hasEmptyDraft: () => newThread.newThreadOpen() && !harnessBlocked(),
     readyThreadId,
   });
@@ -548,10 +540,7 @@ export default function App() {
         isMobile: layout.isMobile(),
         leftSidebarVisible: layout.leftSidebarVisible(),
         rightSidebarSlot: layout.rightSidebarSlot(),
-        hasThread: Boolean(
-          presentedReadyThread() ??
-          (presentedPending() && presentedPending()?.phase !== "failed" ? presentedThread() : null),
-        ),
+        hasThread: presentedPending()?.phase !== "failed" && Boolean(presentedThread()),
         isSubagent: Boolean(presentedNode()?.parentId),
         hasReturn: Boolean(presentedReturnTarget()),
       }),
@@ -703,24 +692,13 @@ export default function App() {
     stopThread: (id) => void mainStage()?.stopThread(id),
     archiveThread: (id) => threadActions.handlers.runPower(id, "archive"),
     dismissFailedThread: (id) => threadActions.handlers.dismissFailed(id),
-    confirmArchiveRunningThread: (thread) => {
+    confirmArchiveRunningThread: (thread, returnFocus) => {
       if (threadActions.handlers.powerState(thread.id)?.pending) return Promise.resolve(false);
-      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      const opener =
-        (active ? popoverOpener(active) : undefined) ??
-        (!active || active === document.body ? topPopover()?.opener?.() : undefined) ??
-        active;
       return requestArchiveConfirm(
         runningThreadArchiveRequest({
           name: threadDisplayName(thread),
           archive: () => threadActions.handlers.runPower(thread.id, "archive"),
-          returnFocus: () =>
-            active &&
-            active !== document.body &&
-            active.isConnected &&
-            !active.closest('[data-popover-exiting="true"], [inert]')
-              ? active
-              : opener,
+          returnFocus,
         }),
       );
     },
@@ -944,6 +922,8 @@ export default function App() {
     draftPresented,
     presentedId,
     presentedThread,
+    presentedReadyThread,
+    presentedPending,
     presentedNode,
     presentedReturnTarget,
     harnessBlocked,

@@ -29,34 +29,37 @@ interface AppShortcutsOptions {
   canCloseDraft: () => boolean;
   closeDraft: () => void;
   readyThread: () => RenAgent | null;
-  failedPendingThreadId?: (() => string | null) | undefined;
+  failedPendingThreadId: () => string | null;
   holding: () => boolean;
   afterSwitch: (run: () => void) => void;
   connected: () => boolean;
   stopThread: (threadId: string) => void;
-  archiveThread: (threadId: string) => void | Promise<boolean>;
-  dismissFailedThread?: ((threadId: string) => void) | undefined;
-  confirmArchiveRunningThread: (thread: RenAgent) => void | Promise<boolean>;
+  archiveThread: (threadId: string) => Promise<boolean>;
+  dismissFailedThread: (threadId: string) => void;
+  confirmArchiveRunningThread: (
+    thread: RenAgent,
+    returnFocus: () => HTMLElement | null,
+  ) => Promise<boolean>;
   findInThread: () => void;
   canDictate: () => boolean;
   toggleDictation: () => void;
   mainEl: () => HTMLElement | undefined;
-  sidebarEl?: (() => HTMLElement | undefined) | undefined;
-  runWhenMainInteractive?: ((run: () => void) => void) | undefined;
+  sidebarEl: () => HTMLElement | undefined;
+  runWhenMainInteractive: (run: () => void) => void;
   focusDraftComposer: () => void;
   terminalOpen: () => boolean;
-  isTerminalTopModal?: (() => boolean) | undefined;
+  isTerminalTopModal: () => boolean;
   closeTerminal: () => void;
   openTerminal: (byKeyboard?: boolean) => void;
   newThread: () => void;
   toggleRightSidebar: () => void;
   toggleLeftSidebar: () => void;
-  isSettingsTopModal?: (() => boolean) | undefined;
-  isSubagentPeekTopModal?: (() => boolean) | undefined;
+  isSettingsTopModal: () => boolean;
+  isSubagentPeekTopModal: () => boolean;
   toggleSettings: (byKeyboard?: boolean) => void;
   nextAttentionThreadId: () => string | null;
   adjacentThreadId: (direction: "next" | "previous") => string | null;
-  stepSubagent?: ((direction: "next" | "previous") => void) | undefined;
+  stepSubagent: (direction: "next" | "previous") => void;
   selectThread: (threadId: string) => void;
 }
 
@@ -81,53 +84,46 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
   };
 
   const captureArchiveFocus = (threadId: string) => {
-    if (typeof document === "undefined") return () => {};
-    const active = document.activeElement as HTMLElement | null;
+    const active = document.activeElement;
     const popoverOrigin =
       (active ? popoverOpener(active) : undefined) ??
       (!active || active === document.body ? topPopover()?.opener?.() : undefined);
-    const sidebarEl = options.sidebarEl?.();
+    const sidebarEl = options.sidebarEl();
     const rowEl =
       sidebarEl?.querySelector<HTMLElement>(
         `[data-drag-key="thread:${escapeSelectorValue(threadId)}"]`,
       ) ?? null;
     const sidebarMenu = document.querySelector("[data-sidebar-menu]");
-    const inSidebarMenu = Boolean(
-      sidebarMenu &&
-      ((active && sidebarMenu.contains(active)) || !active || active === document.body),
-    );
-    const inArchivedRow = Boolean(
+    const inSidebarMenu =
+      sidebarMenu && (!active || active === document.body || sidebarMenu.contains(active));
+    const inArchivedRow =
       rowEl &&
-      ((active && rowEl.contains(active)) ||
-        (inSidebarMenu && popoverOrigin && rowEl.contains(popoverOrigin))),
-    );
+      (rowEl.contains(active) || (inSidebarMenu && popoverOrigin && rowEl.contains(popoverOrigin)));
     const sidebarFallback = inArchivedRow ? captureRowRemovalFallback(sidebarEl, rowEl) : [];
 
-    return () => {
+    const restore = () =>
       options.afterSwitch(() => {
         if (isModalOpen()) return;
-        const scheduleMainFallback = () => {
-          frames.schedule(() => {
-            if (isModalOpen() || !isFocusLost(rowEl)) return;
-            focusMainFallback();
-          });
-        };
-        if (inArchivedRow) {
-          restoreFocusAfterRemoval(sidebarEl, rowEl, sidebarFallback);
-          scheduleMainFallback();
-          return;
-        }
-        if (!options.newThreadOpen() && options.readyThread()) {
-          focusOpenedThread();
-        }
-        scheduleMainFallback();
+        if (inArchivedRow) restoreFocusAfterRemoval(sidebarEl, rowEl, sidebarFallback);
+        else if (!options.newThreadOpen() && options.readyThread()) focusOpenedThread();
+        frames.schedule(() => {
+          if (!isModalOpen() && isFocusLost(rowEl)) focusMainFallback();
+        });
       });
+    const returnFocus = () => {
+      if (!(active instanceof HTMLElement)) return popoverOrigin ?? null;
+      return active !== document.body &&
+        active.isConnected &&
+        !active.closest('[data-popover-exiting="true"], [inert]')
+        ? active
+        : (popoverOrigin ?? active);
     };
+    return { restore, returnFocus };
   };
 
   const focusComposer = () => {
     options.closeMobileLeftSidebar();
-    const run = () => {
+    options.runWhenMainInteractive(() => {
       const from = document.activeElement;
       if (options.newThreadOpen()) options.focusDraftComposer();
       focusField();
@@ -136,48 +132,135 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
         const { activeElement } = document;
         if (activeElement === document.body || activeElement === from) focusField();
       });
-    };
-    if (options.runWhenMainInteractive) options.runWhenMainInteractive(run);
-    else run();
+    });
   };
 
-  const runShortcut = (action: ShortcutAction) => {
-    if (action === "newThread") options.newThread();
-    else if (action === "toggleRightSidebar") options.toggleRightSidebar();
-    else if (action === "toggleLeftSidebar") options.toggleLeftSidebar();
-    else if (action === "toggleSettings") options.toggleSettings(true);
-    else if (action === "toggleTerminals") {
-      if (options.terminalOpen()) options.closeTerminal();
-      else {
-        options.closeMobileLeftSidebar();
-        options.openTerminal(true);
-      }
-    } else if (action === "focusComposer") {
-      dismissTransientPopovers();
-      focusComposer();
-    } else if (action === "historyBack") {
-      dismissTransientPopovers();
-      window.history.back();
-    } else if (action === "historyForward") {
-      dismissTransientPopovers();
-      window.history.forward();
-    } else if (action === "nextSubagent" || action === "previousSubagent") {
-      options.stepSubagent?.(action === "nextSubagent" ? "next" : "previous");
-    } else {
-      const nextId =
-        action === "nextAttention"
-          ? options.nextAttentionThreadId()
-          : options.adjacentThreadId(action === "nextThread" ? "next" : "previous");
-      if (nextId) {
-        const fromRow = document.activeElement?.closest("[data-thread-row]");
-        options.selectThread(nextId);
-        options.afterSwitch(() => focusOpenedThread(fromRow));
-      }
-    }
+  const select = (id: string | null) => {
+    if (!id) return;
+    const fromRow = document.activeElement?.closest("[data-thread-row]");
+    options.selectThread(id);
+    options.afterSwitch(() => focusOpenedThread(fromRow));
   };
 
   const mainBlocked = () =>
-    (options.isMobile() && options.mobileLeftSidebarOpen()) || Boolean(options.mainEl()?.inert);
+    options.holding() ||
+    (options.isMobile() && options.mobileLeftSidebarOpen()) ||
+    Boolean(options.mainEl()?.inert);
+
+  const afterSwitcher = (run: () => void) => (event: KeyboardEvent, switcherOpen: boolean) => {
+    event.preventDefault();
+    if (event.repeat) return;
+    if (!switcherOpen) {
+      run();
+      return;
+    }
+    switcherHandoff.cancel();
+    options.setQuickSwitcherOpen(false);
+    frames.schedule(run);
+  };
+
+  const toggleTerminalPanel = afterSwitcher(() => {
+    if (options.terminalOpen()) options.closeTerminal();
+    else {
+      options.closeMobileLeftSidebar();
+      options.openTerminal(true);
+    }
+  });
+
+  const actions: Record<
+    ShortcutAction,
+    (e: KeyboardEvent, switcherOpen: boolean, modalOpen: boolean) => void
+  > = {
+    escape() {
+      if (options.isMobile() && options.mobileLeftSidebarOpen()) {
+        options.closeMobileLeftSidebar({ restoreFocus: true, byKeyboard: true });
+      } else if (options.newThreadOpen() && !options.draftHasContent() && options.canCloseDraft()) {
+        options.closeDraft();
+      }
+    },
+    stopTurn(e) {
+      const thread = options.readyThread();
+      if (!thread || !isTurnActive(thread.status) || !options.connected() || mainBlocked()) return;
+      e.preventDefault();
+      dismissTransientPopovers();
+      options.stopThread(thread.id);
+    },
+    archiveThread(e) {
+      if (mainBlocked()) return;
+      const failedId = options.failedPendingThreadId();
+      if (failedId) {
+        e.preventDefault();
+        const { restore } = captureArchiveFocus(failedId);
+        options.dismissFailedThread(failedId);
+        dismissTransientPopovers();
+        restore();
+        return;
+      }
+      const thread = options.readyThread();
+      if (!thread || !options.connected()) return;
+      e.preventDefault();
+      const { restore, returnFocus } = captureArchiveFocus(thread.id);
+      const archived = isTurnActive(thread.status)
+        ? options.confirmArchiveRunningThread(thread, returnFocus)
+        : options.archiveThread(thread.id);
+      dismissTransientPopovers();
+      void archived.then((done) => {
+        if (done) restore();
+      });
+    },
+    findInThread(e, _switcherOpen, modalOpen) {
+      if (!options.readyThread() || modalOpen || mainBlocked()) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      options.findInThread();
+      dismissTransientPopovers();
+    },
+    toggleDictation(e, switcherOpen) {
+      if (!options.canDictate() || switcherOpen || mainBlocked()) return;
+      e.preventDefault();
+      options.toggleDictation();
+    },
+    toggleTerminals(e, switcherOpen, modalOpen) {
+      if (options.terminalOpen() ? !options.isTerminalTopModal() : modalOpen && !switcherOpen)
+        return;
+      toggleTerminalPanel(e, switcherOpen);
+    },
+    quickSwitcher(e, switcherOpen) {
+      e.preventDefault();
+      switcherHandoff.cancel();
+      options.setQuickSwitcherOpen(!switcherOpen, true);
+    },
+    newThread(e, switcherOpen) {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (switcherOpen)
+        switcherHandoff.handoff(options.newThread, () => {
+          options.setQuickSwitcherOpen(false);
+          options.focusDraftComposer();
+        });
+      else options.newThread();
+    },
+    toggleRightSidebar: afterSwitcher(options.toggleRightSidebar),
+    toggleLeftSidebar: afterSwitcher(options.toggleLeftSidebar),
+    toggleSettings: afterSwitcher(() => options.toggleSettings(true)),
+    focusComposer: afterSwitcher(() => {
+      dismissTransientPopovers();
+      focusComposer();
+    }),
+    historyBack: afterSwitcher(() => {
+      dismissTransientPopovers();
+      window.history.back();
+    }),
+    historyForward: afterSwitcher(() => {
+      dismissTransientPopovers();
+      window.history.forward();
+    }),
+    nextSubagent: afterSwitcher(() => options.stepSubagent("next")),
+    previousSubagent: afterSwitcher(() => options.stepSubagent("previous")),
+    nextThread: afterSwitcher(() => select(options.adjacentThreadId("next"))),
+    previousThread: afterSwitcher(() => select(options.adjacentThreadId("previous"))),
+    nextAttention: afterSwitcher(() => select(options.nextAttentionThreadId())),
+  };
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (!options.hasBooted()) return;
@@ -187,112 +270,10 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
       overlayOpen: isOverlayOpen(),
       otherModalOpen: modalOpen && !switcherOpen,
       modalOpen: modalOpen || switcherOpen,
-      settingsTopModal: options.isSettingsTopModal?.() ?? false,
-      subagentPeekTopModal: (options.isSubagentPeekTopModal?.() ?? false) && !hasPopover(),
+      settingsTopModal: options.isSettingsTopModal(),
+      subagentPeekTopModal: options.isSubagentPeekTopModal() && !hasPopover(),
     });
-    if (!action) return;
-    if (action === "escape") {
-      if (options.isMobile() && options.mobileLeftSidebarOpen()) {
-        options.closeMobileLeftSidebar({ restoreFocus: true, byKeyboard: true });
-      } else if (options.newThreadOpen() && !options.draftHasContent() && options.canCloseDraft()) {
-        options.closeDraft();
-      }
-      return;
-    }
-    if (action === "stopTurn") {
-      const thread = options.readyThread();
-      if (
-        !thread ||
-        options.holding() ||
-        !isTurnActive(thread.status) ||
-        !options.connected() ||
-        mainBlocked()
-      )
-        return;
-      e.preventDefault();
-      dismissTransientPopovers();
-      options.stopThread(thread.id);
-      return;
-    }
-    if (action === "archiveThread") {
-      if (options.holding() || mainBlocked()) return;
-      const failedId = options.failedPendingThreadId?.() ?? null;
-      if (failedId) {
-        e.preventDefault();
-        const restore = captureArchiveFocus(failedId);
-        if (options.dismissFailedThread) {
-          options.dismissFailedThread(failedId);
-          dismissTransientPopovers();
-          restore();
-        } else {
-          const result = options.archiveThread(failedId);
-          dismissTransientPopovers();
-          void Promise.resolve(result).then((done) => {
-            if (done !== false) restore();
-          });
-        }
-        return;
-      }
-      const thread = options.readyThread();
-      if (!thread || !options.connected()) return;
-      e.preventDefault();
-      const restore = captureArchiveFocus(thread.id);
-      const running = isTurnActive(thread.status);
-      const result = running
-        ? options.confirmArchiveRunningThread(thread)
-        : options.archiveThread(thread.id);
-      dismissTransientPopovers();
-      if (!running) {
-        void Promise.resolve(result).then((done) => {
-          if (done !== false) restore();
-        });
-      } else if (result && typeof result.then === "function") {
-        void result.then((confirmed) => {
-          if (confirmed) restore();
-        });
-      }
-      return;
-    }
-    if (action === "findInThread") {
-      if (!options.readyThread() || options.holding() || modalOpen || mainBlocked()) return;
-      e.preventDefault();
-      if (!e.repeat) {
-        options.findInThread();
-        dismissTransientPopovers();
-      }
-      return;
-    }
-    if (action === "toggleDictation") {
-      if (!options.canDictate() || options.holding() || switcherOpen || mainBlocked()) return;
-      e.preventDefault();
-      options.toggleDictation();
-      return;
-    }
-    if (action === "toggleTerminals") {
-      if (options.terminalOpen()) {
-        if (options.isTerminalTopModal && !options.isTerminalTopModal()) return;
-      } else if (modalOpen && !switcherOpen) {
-        return;
-      }
-    }
-    e.preventDefault();
-    if (e.repeat) return;
-    if (action === "quickSwitcher") {
-      switcherHandoff.cancel();
-      options.setQuickSwitcherOpen(!switcherOpen, true);
-    } else if (switcherOpen && action === "newThread") {
-      switcherHandoff.handoff(
-        () => options.newThread(),
-        () => {
-          options.setQuickSwitcherOpen(false);
-          options.focusDraftComposer();
-        },
-      );
-    } else if (switcherOpen) {
-      switcherHandoff.cancel();
-      options.setQuickSwitcherOpen(false);
-      frames.schedule(() => runShortcut(action));
-    } else runShortcut(action);
+    if (action) actions[action](e, switcherOpen, modalOpen);
   };
 
   onSettled(() => {

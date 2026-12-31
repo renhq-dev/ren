@@ -116,6 +116,8 @@ export function GlyphSlot(props: { kind: ThreadStatusKind; children: JSX.Element
         return <FailedGlyph size={BADGE_SIZE} />;
       case "needs_input":
         return <AlertGlyph size={BADGE_SIZE} strokeWidth={3.1} />;
+      case "finished":
+      case "idle":
       default:
         return null;
     }

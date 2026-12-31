@@ -318,7 +318,7 @@ export function TimelineSection() {
   const mediaOnly = createMemo(() =>
     userAttachmentMessage("design-user-media", "", copy(false, true)),
   );
-  const composerImageAttachments = createMemo<readonly QueueAttachment[]>(() => [
+  const composerAttachments = createMemo<readonly QueueAttachment[]>(() => [
     {
       type: "uploaded_file",
       id: "design-composer-img",
@@ -328,8 +328,6 @@ export function TimelineSection() {
       size: 12_400,
       role: "image",
     },
-  ]);
-  const composerFileAttachments = createMemo<readonly QueueAttachment[]>(() => [
     {
       type: "uploaded_file",
       id: "design-composer-video",
@@ -398,7 +396,7 @@ export function TimelineSection() {
       it.type === "tool_call" && it.status === "running"
         ? {
             ...it,
-            status: "completed",
+            status: "completed" as const,
             startTimestamp: new Date(now - 24_000).toISOString(),
             timestamp: new Date(now - 10_000).toISOString(),
           }
@@ -769,15 +767,12 @@ export function TimelineSection() {
                   <div class={composer.body}>
                     <ComposerAttachments
                       images={[]}
-                      imageAttachments={composerImageAttachments()}
-                      fileAttachments={composerFileAttachments()}
-                      uploads={[]}
+                      attachments={composerAttachments()}
                       systemPrompt={null}
                       systemPromptSource={null}
                       removable
                       onRemoveImage={() => {}}
                       onRemoveAttachment={() => {}}
-                      onCancelUpload={() => {}}
                       onClearSystemPrompt={() => {}}
                     />
                     <div class={composer.inputWrap}>

@@ -6,10 +6,11 @@ import {
   isTurnTriggerItem,
   type TimelineCursor,
   type TimelineItem,
+  type StepItem,
 } from "./timeline";
 
 export type TimelineBlock =
-  | { kind: "steps"; key: string; items: TimelineItem[]; toolImages?: TimelineItem[] }
+  | { kind: "steps"; key: string; items: StepItem[]; toolImages?: TimelineItem[] }
   | {
       kind: "item";
       key: string;
@@ -26,11 +27,7 @@ export function resolveBlockHarnessIds(
   const result = new Map<string, string>();
   let firstFrom: string | null = null;
   for (const block of blocks) {
-    if (
-      block.kind === "item" &&
-      block.item.type === "provider_switch" &&
-      block.item.harnessSwitch
-    ) {
+    if (block.kind === "item" && block.item.type === "provider_switch") {
       firstFrom = block.item.harnessSwitch.fromHarness;
       break;
     }
@@ -38,7 +35,7 @@ export function resolveBlockHarnessIds(
   let active = firstFrom ?? (currentHarnessId?.trim() || null);
   for (const block of blocks) {
     if (block.kind !== "item") continue;
-    if (block.item.type === "provider_switch" && block.item.harnessSwitch) {
+    if (block.item.type === "provider_switch") {
       active = block.item.harnessSwitch.toHarness;
       continue;
     }
@@ -67,34 +64,28 @@ export function readToolImage(item: TimelineItem): ToolImage | null {
   if (item.type !== "assistant_message") return null;
   const callId = TOOL_IMAGE_MESSAGE_ID.exec(item.messageId ?? "")?.[1];
   if (!callId) return null;
-  const segments = parseMessageSegments(item.text ?? "");
+  const segments = parseMessageSegments(item.text);
   const image = segments[0];
   if (segments.length !== 1 || image?.kind !== "image") return null;
   return { key: item.key, callId, src: image.src, alt: image.alt };
 }
 
-export function isStepItem(item: TimelineItem): boolean {
-  return (
-    item.type === "reasoning" ||
-    (item.type === "tool_call" && !item.threadMessage && !workflowLaunch(item))
-  );
-}
-
-function isMessageItem(item: TimelineItem): boolean {
-  return isTurnTriggerItem(item) || item.type === "assistant_message" || item.type === "error";
+export function timelineStep(item: TimelineItem): StepItem | null {
+  if (item.type === "reasoning") return item;
+  return item.type === "tool_call" && !item.threadMessage && !workflowLaunch(item) ? item : null;
 }
 
 export function isChapterItem(item: TimelineItem): boolean {
   return (
-    (item.type === "provider_switch" && Boolean(item.harnessSwitch)) ||
+    item.type === "provider_switch" ||
     (item.type === "compaction" && item.status === "completed") ||
     (item.type === API_KEY_SWITCH_TYPE && Boolean(item.text)) ||
-    (item.type === FORK_ORIGIN_TYPE && Boolean(item.forkOrigin))
+    item.type === FORK_ORIGIN_TYPE
   );
 }
 
 export function isNoticeItem(item: TimelineItem): boolean {
-  return item.type === "notification" && Boolean(item.text?.trim());
+  return item.type === "notification" && Boolean(item.text.trim());
 }
 
 function isMarkerItem(item: TimelineItem): boolean {
@@ -274,7 +265,7 @@ export function holdsTurnFooter(
 
 export function groupTimelineBlocks(items: readonly TimelineItem[]): TimelineBlock[] {
   const blocks: TimelineBlock[] = [];
-  let stepBuffer: TimelineItem[] = [];
+  let stepBuffer: StepItem[] = [];
   let stepImages: TimelineItem[] = [];
   const imagesByCall = new Map<string, TimelineItem[]>();
 
@@ -291,10 +282,11 @@ export function groupTimelineBlocks(items: readonly TimelineItem[]): TimelineBlo
   };
 
   for (const item of items) {
-    if (isStepItem(item)) {
-      if (item.type === "reasoning" && !item.text?.trim()) continue;
-      stepBuffer.push(item);
-      if (item.type === "tool_call" && item.callId) imagesByCall.set(item.callId, stepImages);
+    const step = timelineStep(item);
+    if (step) {
+      if (step.type === "reasoning" && !step.text.trim()) continue;
+      stepBuffer.push(step);
+      if (step.type === "tool_call" && step.callId) imagesByCall.set(step.callId, stepImages);
       continue;
     }
     const image = readToolImage(item);
@@ -303,8 +295,15 @@ export function groupTimelineBlocks(items: readonly TimelineItem[]): TimelineBlo
       callImages.push(item);
       continue;
     }
-    if (!isMessageItem(item) && !isMarkerItem(item) && !workflowLaunch(item)) continue;
-    if (item.type === "assistant_message" && !item.text?.trim()) continue;
+    if (
+      item.type !== "tool_call" &&
+      item.type !== "user_message" &&
+      item.type !== "assistant_message" &&
+      item.type !== "error" &&
+      !isMarkerItem(item)
+    )
+      continue;
+    if (item.type === "assistant_message" && !item.text.trim()) continue;
     flushSteps();
     const previous = blocks.at(-1);
     blocks.push({

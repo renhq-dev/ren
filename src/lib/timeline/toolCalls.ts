@@ -23,10 +23,10 @@ import {
   type PrWatchCall,
   type PrWatchLookup,
 } from "../prWatch/prWatchCore";
-import { isToolRunning, type TimelineItem } from "./timeline";
+import type { ToolItem, StepItem } from "./timeline";
 import { isInsideSurrogatePair, asRecord } from "@ren/protocol/ren/records";
 
-type StepSlotStatus = "running" | "failed" | "canceled" | "completed";
+type StepSlotStatus = ToolItem["status"];
 
 interface StepSlot {
   status: StepSlotStatus;
@@ -167,8 +167,8 @@ function splitExitCode(error: string): { exitCode: number | null; text: string }
     : { exitCode: null, text: error };
 }
 
-function readExitCode(item: TimelineItem): number | null {
-  if (item.detail?.type !== "shell") return null;
+function readExitCode(item: ToolItem): number | null {
+  if (item.detail.type !== "shell") return null;
   const { exitCode } = item.detail;
   return typeof exitCode === "number" && Number.isSafeInteger(exitCode)
     ? exitCode
@@ -191,7 +191,7 @@ function describeRange({ offset, limit }: Detail): string | null {
     : t("timeline.tool.fromLine", { start: String(start) });
 }
 
-function describeOutcome(item: TimelineItem): ToolStep["result"] {
+function describeOutcome(item: ToolItem): ToolStep["result"] {
   const exitCode = readExitCode(item);
   if (item.status === "failed") {
     const text = exitCode
@@ -209,18 +209,19 @@ function describeOutcome(item: TimelineItem): ToolStep["result"] {
 
 export const STEP_TIMER_MIN_MS = 5_000;
 
-export function stepStartMs(item: TimelineItem): number | null {
-  const raw = item.startTimestamp ?? item.timestamp;
+export function stepStartMs(item: StepItem): number | null {
+  const raw = item.type === "tool_call" ? (item.startTimestamp ?? item.timestamp) : item.timestamp;
   if (!raw) return null;
   const ms = Date.parse(raw);
   return Number.isFinite(ms) ? ms : null;
 }
 
 export function stepCompletedDurationMs(
-  item: TimelineItem,
+  item: StepItem,
   action: StepAction | undefined,
 ): number | null {
-  if (isToolRunning(item.status) || item.status === "canceled") return null;
+  if (item.type !== "tool_call" || item.status === "running" || item.status === "canceled")
+    return null;
   if (action !== "command" && action !== "subagent") return null;
   if (!item.startTimestamp || !item.timestamp) return null;
   const start = Date.parse(item.startTimestamp);
@@ -230,16 +231,15 @@ export function stepCompletedDurationMs(
   return duration >= STEP_TIMER_MIN_MS ? duration : null;
 }
 
-export function stepIconKind(item: TimelineItem): StepIconKind {
+export function stepIconKind(item: StepItem): StepIconKind {
   return item.type === "reasoning" ? "thought" : describeTool(item).icon;
 }
 
-export function stepSlot(item: TimelineItem): StepSlot {
-  const icon = stepIconKind(item);
-  if (isToolRunning(item.status)) return { status: "running", icon };
-  if (item.status === "failed") return { status: "failed", icon };
-  if (item.status === "canceled") return { status: "canceled", icon };
-  return { status: "completed", icon };
+export function stepSlot(item: StepItem): StepSlot {
+  return {
+    status: item.type === "reasoning" ? "completed" : item.status,
+    icon: stepIconKind(item),
+  };
 }
 
 export function sameStepSlot(a: StepSlot, b: StepSlot): boolean {
@@ -277,17 +277,17 @@ function describeChange(action: StepAction | undefined, detail: Detail): ToolSte
 }
 
 export function describeStep(
-  item: TimelineItem,
+  item: StepItem,
   threadNames?: ReadonlyMap<string, string>,
   prWatches?: PrWatchLookup,
 ): ToolStep {
   if (item.type === "reasoning") {
-    const raw = item.text ?? "";
+    const raw = item.text;
     const cut = raw.length > 300 && isInsideSurrogatePair(raw, 300) ? 299 : 300;
     const target = raw.slice(0, cut);
     return { verb: t("timeline.tool.thought"), target, targetKind: "text", result: null };
   }
-  const running = isToolRunning(item.status);
+  const running = item.status === "running";
   const { verbs, target, targetKind, action, tag } = describeTool(item, threadNames);
   const step: ToolStep = {
     action,
@@ -295,7 +295,7 @@ export function describeStep(
     target,
     targetKind,
     tag,
-    result: describeOutcome(item) ?? (running ? null : describeChange(action, item.detail ?? {})),
+    result: describeOutcome(item) ?? (running ? null : describeChange(action, item.detail)),
   };
   const watch = readPrWatchCall(item);
   if (!watch) return step;
@@ -355,7 +355,7 @@ function describeDetail(detail: Detail): ToolSection[] {
   }
 }
 
-function describeShell(item: TimelineItem, detail: Detail, cwd?: string | null): ToolSection[] {
+function describeShell(item: ToolItem, detail: Detail, cwd?: string | null): ToolSection[] {
   const { command, output, exitCode, cwd: folder, ...rest } = detail;
   const error = splitExitCode(readError(item.error));
   const exited = error.exitCode !== null;
@@ -389,7 +389,7 @@ function watchView(watch: PrWatchCall, prWatches?: PrWatchLookup) {
   };
 }
 
-function describeWatch(item: TimelineItem, prWatches?: PrWatchLookup): ToolSection[] | null {
+function describeWatch(item: ToolItem, prWatches?: PrWatchLookup): ToolSection[] | null {
   const watch = readPrWatchCall(item);
   if (!watch || item.status === "failed" || item.error) return null;
   const view = watchView(watch, prWatches);
@@ -437,12 +437,12 @@ export function stripImagePlaceholders(
 }
 
 export function describeStepSections(
-  item: TimelineItem,
+  item: StepItem,
   cwd?: string | null,
   prWatches?: PrWatchLookup,
 ): ToolSection[] {
   if (item.type === "reasoning") return describeText(item.text);
-  const detail = item.detail ?? {};
+  const detail = item.detail;
   if (detail.type === "shell") return describeShell(item, detail, cwd);
   const watch = describeWatch(item, prWatches);
   if (watch) return watch;

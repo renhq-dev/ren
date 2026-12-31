@@ -2,7 +2,7 @@ import { fileBaseName } from "../links";
 import { asRecord } from "@ren/protocol/ren/records";
 import { describeDaemonTool } from "./daemonTools";
 import { describeKnownTool } from "./knownTools";
-import { isUuid, type TimelineItem } from "./timeline";
+import { isUuid, type ToolItem } from "./timeline";
 import {
   cleanCommand,
   firstLine,
@@ -10,6 +10,7 @@ import {
   humanizeName,
   INLINE_URL,
   readMcpTool,
+  toolInput,
   readText,
   singleVerb,
   translateToolVerbs,
@@ -17,7 +18,6 @@ import {
   type StepAction,
   type StepIconKind,
   type ToolDescription,
-  type ToolVerbs,
 } from "./toolMeta";
 
 export type { StepAction, StepIconKind, ToolDescription };
@@ -33,30 +33,27 @@ const ACTION_BY_TOOL_NAME = new Map<string, StepAction>([
   ["subagent", "subagent"],
 ]);
 
-function describeDetail(item: TimelineItem): ToolDescription {
-  const detail = item.detail ?? {};
-  const raw = (key: string): string => {
-    const value = detail[key];
-    return typeof value === "string" ? value : "";
-  };
-  const file = (verbs: ToolVerbs, action: "edit" | "read"): ToolDescription => {
-    const path = raw("filePath");
-    return {
-      verbs,
-      target: fileBaseName(readText(path)),
-      targetKind: "path",
-      icon: action,
-      action,
-    };
-  };
+function describeDetail(item: ToolItem): ToolDescription {
+  const detail = item.detail;
+  const file = (
+    path: string,
+    kind: "edit" | "read" | "write",
+    action: "edit" | "read",
+  ): ToolDescription => ({
+    verbs: translateToolVerbs(verbPair(kind)),
+    target: fileBaseName(readText(path)),
+    targetKind: "path",
+    icon: action,
+    action,
+  });
   const named = (target: string): ToolDescription => {
-    const name = humanizeName(item.name ?? "");
+    const name = humanizeName(item.name);
     return {
       verbs: [name, name],
       target,
       targetKind: "text",
       icon: "mcp",
-      action: ACTION_BY_TOOL_NAME.get(item.name ?? ""),
+      action: ACTION_BY_TOOL_NAME.get(item.name),
     };
   };
 
@@ -82,28 +79,24 @@ function describeDetail(item: TimelineItem): ToolDescription {
       };
     }
     case "edit":
-      return file(translateToolVerbs(verbPair("edit")), "edit");
     case "write":
-      return file(translateToolVerbs(verbPair("write")), "edit");
     case "read":
-      return file(translateToolVerbs(verbPair("read")), "read");
+      return file(detail.filePath, detail.type, detail.type === "write" ? "edit" : detail.type);
     case "search": {
-      const query = raw("query");
       return {
         verbs: translateToolVerbs(
           detail.toolName === "glob" ? verbPair("findFiles") : verbPair("search"),
         ),
-        target: firstLine(readText(query)),
+        target: firstLine(readText(detail.query)),
         targetKind: "text",
         icon: "search",
         action: "search",
       };
     }
     case "fetch": {
-      const url = raw("url");
       return {
         verbs: translateToolVerbs(verbPair("fetch")),
-        target: readText(url),
+        target: readText(detail.url),
         targetKind: "text",
         icon: "web",
         action: "fetch",
@@ -120,7 +113,7 @@ function describeDetail(item: TimelineItem): ToolDescription {
     case "worktree_setup":
       return {
         verbs: translateToolVerbs(verbPair("setUpWorktree")),
-        target: readText(raw("branchName")),
+        target: readText(detail.branchName),
         targetKind: "text",
         icon: "worktree_setup",
       };
@@ -133,6 +126,7 @@ function describeDetail(item: TimelineItem): ToolDescription {
       };
     case "plain_text":
       return named(firstLine(readText(detail.label) || readText(detail.text)));
+    case "unknown":
     default: {
       const values = Object.values(asRecord(detail.input) ?? {});
       const argument = values.find((value) => typeof value === "string" && value.trim());
@@ -152,7 +146,7 @@ function mcpTarget(input: Record<string, unknown> | null): string {
 }
 
 export function describeTool(
-  item: TimelineItem,
+  item: ToolItem,
   threadNames?: ReadonlyMap<string, string>,
 ): ToolDescription {
   const mcp = readMcpTool(item);
@@ -162,13 +156,11 @@ export function describeTool(
     const name = humanizeName(mcp.tool);
     return {
       verbs: [name, name],
-      target: mcpTarget(asRecord(item.detail?.input)),
+      target: mcpTarget(toolInput(item)),
       targetKind: "text",
       icon: "mcp",
       tag: mcp.server,
     };
   }
-  const known = describeKnownTool(item, mcp);
-  if (known) return known;
-  return describeDetail(item);
+  return describeKnownTool(item, mcp) ?? describeDetail(item);
 }

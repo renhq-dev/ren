@@ -80,6 +80,8 @@ export interface AppContextValue {
   draftPresented: Accessor<boolean>;
   presentedId: Accessor<string | null>;
   presentedThread: Accessor<RenAgent | null>;
+  presentedReadyThread: Accessor<RenAgent | null>;
+  presentedPending: NewThreadStore["selectedPending"];
   presentedNode: Accessor<SidebarNode | null>;
   presentedReturnTarget: Accessor<ReturnTarget | null>;
   harnessBlocked: Accessor<boolean>;

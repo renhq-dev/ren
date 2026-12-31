@@ -1,82 +1,63 @@
 import { sameValue } from "../sameValue";
-import {
-  isToolRunning,
-  type OptimisticTimelineEntry,
-  type TimelineItem,
-  type TimelineRetirement,
-  type UserImageRef,
+import type {
+  OptimisticTimelineEntry,
+  TimelineItem,
+  ToolItem,
+  UserItem,
+  TimelineRetirement,
+  UserImageRef,
 } from "./timeline";
-
-function minSeq(a: number | undefined, b: number | undefined): number | undefined {
-  if (a === undefined) return b;
-  if (b === undefined) return a;
-  return Math.min(a, b);
-}
-
-function maxSeq(a: number | undefined, b: number | undefined): number | undefined {
-  if (a === undefined) return b;
-  if (b === undefined) return a;
-  return Math.max(a, b);
-}
 
 function sameTimelineEpoch(a: string | undefined, b: string | undefined): boolean {
   return !a || !b || a === b;
 }
 
-function toolCallSeqOverlap(a: TimelineItem, b: TimelineItem): boolean {
-  const aStart = a.seqStart ?? a.seqEnd;
-  const aEnd = a.seqEnd ?? a.seqStart;
-  const bStart = b.seqStart ?? b.seqEnd;
-  const bEnd = b.seqEnd ?? b.seqStart;
-  if (aStart === undefined || aEnd === undefined || bStart === undefined || bEnd === undefined) {
-    return true;
-  }
-  return aStart <= bEnd && bStart <= aEnd;
-}
-
-function currentProviderSegmentStart(items: readonly TimelineItem[]): number {
-  for (let i = items.length - 1; i >= 0; i--) {
-    if (items[i]?.type === "provider_switch") return i + 1;
-  }
-  return 0;
+function toolCallSeqOverlap(a: ToolItem, b: ToolItem): boolean {
+  return (
+    (a.seqStart ?? a.seqEnd ?? -Infinity) <= (b.seqEnd ?? b.seqStart ?? Infinity) &&
+    (b.seqStart ?? b.seqEnd ?? -Infinity) <= (a.seqEnd ?? a.seqStart ?? Infinity)
+  );
 }
 
 function uniqueTimelineKey(baseKey: string, index: number, usedKeys: ReadonlySet<string>): string {
   if (!usedKeys.has(baseKey)) return baseKey;
   let suffix = 1;
   let uniqueKey = `${baseKey}#${index}`;
-  while (usedKeys.has(uniqueKey)) {
-    suffix++;
-    uniqueKey = `${baseKey}#${index}:${suffix}`;
-  }
+  while (usedKeys.has(uniqueKey)) uniqueKey = `${baseKey}#${index}:${++suffix}`;
   return uniqueKey;
 }
 
-function sameToolCallLifecycle(existing: TimelineItem, incoming: TimelineItem): boolean {
-  if (existing.type !== "tool_call" || incoming.type !== "tool_call") return false;
-  if (!sameTimelineEpoch(existing.epoch, incoming.epoch)) return false;
-  if (isToolRunning(existing.status)) return true;
-  if (isToolRunning(incoming.status) || !existing.startTimestamp) return false;
-  if (!toolCallSeqOverlap(existing, incoming)) return false;
-  return existing.name === incoming.name;
-}
-
-function isStableReplacementKey(item: TimelineItem): boolean {
+function continuesCall(prev: ToolItem, next: ToolItem): boolean {
   return (
-    (item.type === "tool_call" && Boolean(item.callId)) ||
-    (item.type === "user_message" && item.key.startsWith("user:"))
+    prev.status === "running" ||
+    (next.status !== "running" &&
+      !!prev.startTimestamp &&
+      prev.name === next.name &&
+      toolCallSeqOverlap(prev, next))
   );
 }
 
-function appendStreamText(prev: TimelineItem, chunk: TimelineItem): TimelineItem {
-  const nextSeqEnd = maxSeq(prev.seqEnd ?? prev.seqStart, chunk.seqEnd ?? chunk.seqStart);
-  const nextTimestamp = chunk.timestamp ?? prev.timestamp;
-  return {
-    ...prev,
-    ...(nextSeqEnd !== undefined ? { seqEnd: nextSeqEnd } : {}),
-    ...(nextTimestamp !== undefined ? { timestamp: nextTimestamp } : {}),
-    text: (prev.text ?? "") + (chunk.text ?? ""),
-  };
+function callStart(prev: ToolItem, next: ToolItem) {
+  return (
+    prev.startTimestamp ??
+    (next.status !== "running" || next.timestamp !== prev.timestamp ? prev.timestamp : undefined)
+  );
+}
+
+function mergeCall(prev: ToolItem, next: ToolItem): ToolItem {
+  const merged = { ...next, key: prev.key };
+  if (next.detail.type === "unknown" && prev.detail.type !== "unknown") merged.detail = prev.detail;
+  if (!continuesCall(prev, next)) return merged;
+  const start = callStart(prev, next);
+  if (start) merged.startTimestamp = start;
+  if (prev.seqStart !== undefined)
+    merged.seqStart = Math.min(prev.seqStart, next.seqStart ?? Infinity);
+  const end = Math.max(
+    prev.seqEnd ?? prev.seqStart ?? -Infinity,
+    next.seqEnd ?? next.seqStart ?? -Infinity,
+  );
+  if (Number.isFinite(end)) merged.seqEnd = end;
+  return merged;
 }
 
 export function mergeTimelineItem(
@@ -85,231 +66,125 @@ export function mergeTimelineItem(
   allowStreamAppend = true,
 ): TimelineItem[] {
   if (incoming.type === "tool_call" && incoming.callId) {
-    const segStart = currentProviderSegmentStart(prev);
-    let idx = -1;
-    for (let i = prev.length - 1; i >= segStart; i--) {
-      const candidate = prev[i];
+    for (let i = prev.length - 1; i >= 0; i--) {
+      const item = prev[i];
+      if (item?.type === "provider_switch") break;
       if (
-        candidate?.type === "tool_call" &&
-        candidate.callId === incoming.callId &&
-        sameTimelineEpoch(candidate.epoch, incoming.epoch)
+        item?.type === "tool_call" &&
+        item.callId === incoming.callId &&
+        sameTimelineEpoch(item.epoch, incoming.epoch)
       ) {
-        idx = i;
-        break;
+        return prev.with(i, mergeCall(item, incoming));
       }
     }
-    const existing = idx !== -1 ? prev[idx] : undefined;
-    if (existing) {
-      let replacement =
-        incoming.key === existing.key ? incoming : { ...incoming, key: existing.key };
-      if (
-        incoming.detail?.type === "unknown" &&
-        existing.detail &&
-        existing.detail.type !== "unknown"
-      ) {
-        replacement = { ...replacement, detail: existing.detail };
-      }
-      if (sameToolCallLifecycle(existing, incoming)) {
-        const startTimestamp =
-          existing.startTimestamp ??
-          (isToolRunning(existing.status) &&
-          (!isToolRunning(incoming.status) || incoming.timestamp !== existing.timestamp)
-            ? existing.timestamp
-            : undefined);
-        if (startTimestamp && startTimestamp !== replacement.startTimestamp) {
-          replacement = { ...replacement, startTimestamp };
-        }
-        const seqStart = minSeq(existing.seqStart, incoming.seqStart);
-        const seqEnd = maxSeq(
-          existing.seqEnd ?? existing.seqStart,
-          incoming.seqEnd ?? incoming.seqStart,
-        );
-        if (seqStart !== replacement.seqStart || seqEnd !== replacement.seqEnd) {
-          replacement = {
-            ...replacement,
-            ...(seqStart !== undefined ? { seqStart } : {}),
-            ...(seqEnd !== undefined ? { seqEnd } : {}),
-          };
-        }
-      }
-      return prev.map((p, i) => (i === idx ? replacement : p));
-    }
-    if (prev.some((p) => p.key === incoming.key)) {
-      const usedKeys = new Set(prev.map((p) => p.key));
-      const key = uniqueTimelineKey(incoming.key, prev.length, usedKeys);
-      return [...prev, { ...incoming, key }];
-    }
-    return [...prev, incoming];
-  }
-
-  if (incoming.type === "user_message" && incoming.key.startsWith("user:")) {
+  } else if (incoming.type === "user_message" && incoming.key.startsWith("user:")) {
     const idx = prev.findIndex((p) => p.key === incoming.key);
-    if (idx !== -1) {
-      return prev.map((p, i) => (i === idx ? incoming : p));
-    }
-  }
-
-  if (incoming.type === "assistant_message" || incoming.type === "reasoning") {
+    if (idx !== -1) return prev.with(idx, incoming);
+  } else if (incoming.type === "assistant_message" || incoming.type === "reasoning") {
     const last = prev.at(-1);
     const sameStream =
       allowStreamAppend &&
-      last &&
-      last.type === incoming.type &&
-      (!incoming.messageId || !last.messageId || last.messageId === incoming.messageId);
+      last?.type === incoming.type &&
+      (incoming.type === "reasoning" ||
+        last.type === "reasoning" ||
+        !incoming.messageId ||
+        !last.messageId ||
+        last.messageId === incoming.messageId);
     const anchored = prev.findLastIndex((p) => p.key === incoming.key && p.type === incoming.type);
     const target = anchored === -1 && sameStream ? prev.length - 1 : anchored;
-    if (target !== -1) {
-      return prev.map((p, i) => (i === target ? appendStreamText(p, incoming) : p));
+    const item = prev[target];
+    if (item?.type === "assistant_message" || item?.type === "reasoning") {
+      const merged = { ...item, text: item.text + incoming.text };
+      const end = Math.max(
+        item.seqEnd ?? item.seqStart ?? -Infinity,
+        incoming.seqEnd ?? incoming.seqStart ?? -Infinity,
+      );
+      if (Number.isFinite(end)) merged.seqEnd = end;
+      if (incoming.timestamp !== undefined) merged.timestamp = incoming.timestamp;
+      return prev.with(target, merged);
     }
   }
 
-  if (prev.some((p) => p.key === incoming.key)) {
-    const usedKeys = new Set(prev.map((p) => p.key));
-    const key = uniqueTimelineKey(incoming.key, prev.length, usedKeys);
-    return [...prev, { ...incoming, key }];
-  }
-  return [...prev, incoming];
+  if (!prev.some((p) => p.key === incoming.key)) return [...prev, incoming];
+  const key = uniqueTimelineKey(incoming.key, prev.length, new Set(prev.map((p) => p.key)));
+  return [...prev, { ...incoming, key }];
 }
 
 function sameImages(a?: readonly UserImageRef[], b?: readonly UserImageRef[]): boolean {
-  if (a === b) return true;
-  if (!a || !b || a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    const ai = a[i];
-    const bi = b[i];
-    if (!ai || !bi || ai.id !== bi.id || ai.path !== bi.path) return false;
-  }
-  return true;
-}
-
-function sameItemContent(a: TimelineItem, b: TimelineItem): boolean {
   return (
-    a.type === b.type &&
-    a.epoch === b.epoch &&
-    a.seqStart === b.seqStart &&
-    a.seqEnd === b.seqEnd &&
-    a.callId === b.callId &&
-    a.messageId === b.messageId &&
-    a.clientMessageId === b.clientMessageId &&
-    a.rejected === b.rejected &&
-    a.text === b.text &&
-    a.status === b.status &&
-    a.name === b.name &&
-    a.timestamp === b.timestamp &&
-    a.startTimestamp === b.startTimestamp &&
-    a.activeTodo === b.activeTodo &&
-    sameValue(a.todoItems, b.todoItems) &&
-    a.level === b.level &&
-    a.preTokens === b.preTokens &&
-    sameValue(a.harnessSwitch, b.harnessSwitch) &&
-    sameValue(a.threadMessage, b.threadMessage) &&
-    sameValue(a.forkOrigin, b.forkOrigin) &&
-    sameValue(a.error, b.error) &&
-    sameValue(a.mcp, b.mcp) &&
-    sameImages(a.images, b.images) &&
-    sameValue(a.files, b.files) &&
-    sameValue(a.detail, b.detail)
+    a === b ||
+    (!!a &&
+      a.length === b?.length &&
+      a.every(({ id, path }, i) => id === b[i]?.id && path === b[i].path))
   );
 }
 
-function itemFallbackSignature(item: TimelineItem): string | null {
-  if (item.callId) return null;
-  return `${item.type}\0${item.messageId ?? ""}\0${item.text ?? ""}\0${item.name ?? ""}\0${item.status ?? ""}`;
+function sameItemContent(a: TimelineItem, b: TimelineItem): boolean {
+  if (a === b) return true;
+  if (a.type === "user_message" && b.type === "user_message") {
+    const { key: _a, images: left, attachments: _left, draftThreadLinks: _draftA, ...first } = a;
+    const { key: _b, images: right, attachments: _right, draftThreadLinks: _draftB, ...second } = b;
+    return sameImages(left, right) && sameValue(first, second);
+  }
+  if (a.key === b.key) return sameValue(a, b);
+  return sameValue({ ...a, key: b.key }, b);
+}
+
+function signature(item: TimelineItem): string {
+  const id = item.type === "tool_call" ? item.callId : "messageId" in item ? item.messageId : "";
+  return `${item.type}\0${id}\0${"text" in item ? item.text : ""}`;
 }
 
 export function reconcileTimelineItems(
   prev: readonly TimelineItem[],
   next: readonly TimelineItem[],
 ): TimelineItem[] {
-  const prevByKey = new Map<string, TimelineItem>();
-  const prevByCallId = new Map<string, TimelineItem[]>();
-  const prevBySig = new Map<string, TimelineItem[]>();
+  const byKey = new Map<string, TimelineItem>();
+  const bySignature = new Map<string, TimelineItem[]>();
   for (const item of prev) {
-    prevByKey.set(item.key, item);
-    if (item.type === "tool_call" && item.callId) {
-      const list = prevByCallId.get(item.callId);
-      if (list) list.push(item);
-      else prevByCallId.set(item.callId, [item]);
-    }
-    const sig = itemFallbackSignature(item);
-    if (sig) {
-      const list = prevBySig.get(sig);
-      if (list) list.push(item);
-      else prevBySig.set(sig, [item]);
-    }
+    byKey.set(item.key, item);
+    const sig = signature(item);
+    const list = bySignature.get(sig);
+    if (list) list.push(item);
+    else bySignature.set(sig, [item]);
   }
 
-  const usedItems = new Set<TimelineItem>();
-  const usedKeys = new Set<string>();
-
-  const ensureUniqueKey = (item: TimelineItem, index: number): TimelineItem => {
-    const key = uniqueTimelineKey(item.key, index, usedKeys);
-    usedKeys.add(key);
-    return key === item.key ? item : { ...item, key };
-  };
-
-  return next.map((item, index) => {
-    if (item.type === "tool_call" && item.callId) {
-      const candidates = prevByCallId.get(item.callId);
-      const match = candidates?.find(
-        (c) =>
-          !usedItems.has(c) &&
-          sameTimelineEpoch(c.epoch, item.epoch) &&
-          toolCallSeqOverlap(c, item),
-      );
-      if (match) {
-        usedItems.add(match);
-        const carriedStart =
-          item.startTimestamp ??
-          (sameToolCallLifecycle(match, item)
-            ? (match.startTimestamp ??
-              (isToolRunning(match.status) &&
-              (!isToolRunning(item.status) || item.timestamp !== match.timestamp)
-                ? match.timestamp
-                : undefined))
-            : undefined);
-        let merged =
-          carriedStart && carriedStart !== item.startTimestamp
-            ? { ...item, startTimestamp: carriedStart }
-            : item;
-        if (sameItemContent(match, merged) && !usedKeys.has(match.key)) {
-          usedKeys.add(match.key);
-          return match;
-        }
-        if (!usedKeys.has(match.key) && match.key !== merged.key) {
-          merged = { ...merged, key: match.key };
-        }
-        return ensureUniqueKey(merged, index);
-      }
-      return ensureUniqueKey(item, index);
-    }
-
-    const byKey = prevByKey.get(item.key);
-    if (byKey && !usedItems.has(byKey) && byKey.type === item.type) {
-      usedItems.add(byKey);
-      if (sameItemContent(byKey, item) && !usedKeys.has(byKey.key)) {
-        usedKeys.add(byKey.key);
-        return byKey;
-      }
-      return ensureUniqueKey(item, index);
-    }
-
-    const sig = itemFallbackSignature(item);
-    if (sig) {
-      const candidates = prevBySig.get(sig);
-      if (candidates) {
-        const match = candidates.find(
-          (c) => !usedItems.has(c) && !usedKeys.has(c.key) && sameItemContent(c, item),
+  const used = new Set<TimelineItem>();
+  const keys = new Set<string>();
+  return next.map((incoming, index) => {
+    let item = incoming;
+    let match = byKey.get(incoming.key);
+    if (incoming.type === "tool_call" && incoming.callId) {
+      match = bySignature
+        .get(signature(incoming))
+        ?.find(
+          (c): c is ToolItem =>
+            c.type === "tool_call" &&
+            !used.has(c) &&
+            sameTimelineEpoch(c.epoch, incoming.epoch) &&
+            toolCallSeqOverlap(c, incoming),
         );
-        if (match) {
-          usedItems.add(match);
-          usedKeys.add(match.key);
-          return match;
-        }
+      if (match) {
+        const start =
+          incoming.startTimestamp ??
+          (continuesCall(match, incoming) ? callStart(match, incoming) : undefined);
+        if (start && start !== incoming.startTimestamp)
+          item = { ...incoming, startTimestamp: start };
+        if (!keys.has(match.key) && match.key !== item.key) item = { ...item, key: match.key };
       }
+    } else if (!match || used.has(match) || match.type !== item.type) {
+      match = bySignature
+        .get(signature(incoming))
+        ?.find((c) => !used.has(c) && !keys.has(c.key) && sameItemContent(c, incoming));
+      if (match) item = match;
     }
-
-    return ensureUniqueKey(item, index);
+    if (match) {
+      used.add(match);
+      if (!keys.has(match.key) && sameItemContent(match, item)) item = match;
+    }
+    const key = uniqueTimelineKey(item.key, index, keys);
+    keys.add(key);
+    return key === item.key ? item : { ...item, key };
   });
 }
 
@@ -317,13 +192,10 @@ function isRetiredItem(
   item: TimelineItem,
   retirements: readonly TimelineRetirement[] | undefined,
 ): boolean {
-  if (!retirements || retirements.length === 0) return false;
-  const anchor = typeof item.seqStart === "number" ? item.seqStart : item.seqEnd;
-  if (typeof anchor !== "number") return false;
-  for (const r of retirements) {
-    if (anchor >= r.retireFromSeq && anchor < r.seq) return true;
-  }
-  return false;
+  const anchor = item.seqStart ?? item.seqEnd;
+  return (
+    anchor !== undefined && !!retirements?.some((r) => anchor >= r.retireFromSeq && anchor < r.seq)
+  );
 }
 
 export function pruneRetiredTimelineItems<T extends readonly TimelineItem[]>(
@@ -335,10 +207,10 @@ export function pruneRetiredTimelineItems<T extends readonly TimelineItem[]>(
   return kept.length === items.length ? items : kept;
 }
 
-function stripReplacedFrom<T extends readonly TimelineItem[]>(
+export function stripReplacedTimelineKeys<T extends readonly TimelineItem[]>(
   older: T,
   newer: readonly TimelineItem[],
-  includeToolCall?: (item: TimelineItem) => boolean,
+  includeToolCall?: (item: ToolItem) => boolean,
 ): T | TimelineItem[] {
   if (older.length === 0 || newer.length === 0) return older;
   const replaced = new Set<string>();
@@ -349,42 +221,27 @@ function stripReplacedFrom<T extends readonly TimelineItem[]>(
       sawSwitch = true;
       continue;
     }
-    if (!isStableReplacementKey(item)) continue;
     if (item.type === "tool_call") {
       if (sawSwitch || !item.callId || (includeToolCall && !includeToolCall(item))) continue;
       const epochs = replacedCalls.get(item.callId);
       if (epochs) epochs.add(item.epoch);
       else replacedCalls.set(item.callId, new Set([item.epoch]));
-    } else {
+    } else if (item.type === "user_message" && item.key.startsWith("user:")) {
       replaced.add(item.key);
     }
   }
   if (replaced.size === 0 && replacedCalls.size === 0) return older;
-  const olderSegStart = currentProviderSegmentStart(older);
-  const matchesReplacedCall = (item: TimelineItem): boolean => {
-    if (item.type !== "tool_call" || item.callId === undefined) return false;
+  const olderSegStart = older.findLastIndex((item) => item.type === "provider_switch") + 1;
+  const kept = older.filter((item, index) => {
+    if (item.type !== "tool_call") return !replaced.has(item.key);
+    if (index < olderSegStart) return true;
     const epochs = replacedCalls.get(item.callId);
-    if (!epochs) return false;
-    for (const epoch of epochs) {
-      if (sameTimelineEpoch(epoch, item.epoch)) return true;
+    for (const epoch of epochs ?? []) {
+      if (sameTimelineEpoch(epoch, item.epoch)) return false;
     }
-    return false;
-  };
-  const kept = older.filter(
-    (item, index) =>
-      !(
-        (replaced.has(item.key) || matchesReplacedCall(item)) &&
-        (item.type !== "tool_call" || index >= olderSegStart)
-      ),
-  );
+    return !replaced.has(item.key);
+  });
   return kept.length === older.length ? older : kept;
-}
-
-export function stripReplacedTimelineKeys<T extends readonly TimelineItem[]>(
-  older: T,
-  newer: readonly TimelineItem[],
-): T | TimelineItem[] {
-  return stripReplacedFrom(older, newer);
 }
 
 export function filterTimelineOlderPrefix<T extends readonly TimelineItem[]>(
@@ -406,7 +263,7 @@ export function filterTimelineOlderPrefix<T extends readonly TimelineItem[]>(
       !isRetiredItem(item, retirements),
   );
   if (candidates.length === 0) return [];
-  const kept = stripReplacedFrom(
+  const kept = stripReplacedTimelineKeys(
     candidates,
     incoming,
     (item) =>
@@ -438,10 +295,7 @@ export function mergeTimelineTailPage(
   );
 }
 
-export function isMessageEcho(
-  item: Pick<TimelineItem, "type" | "clientMessageId" | "messageId">,
-  id: string,
-): boolean {
+export function isMessageEcho(item: TimelineItem, id: string): boolean {
   return item.type === "user_message" && (item.clientMessageId === id || item.messageId === id);
 }
 
@@ -455,9 +309,10 @@ export function findMatchedOptimisticIds(
 }
 
 function isRejectedUserMessageFollowup(item: TimelineItem | undefined): boolean {
-  if (!item) return false;
-  if (item.type === "error") return true;
-  return item.type === "assistant_message" && Boolean(item.text?.startsWith("[System Error]"));
+  return (
+    item?.type === "error" ||
+    (item?.type === "assistant_message" && item.text.startsWith("[System Error]"))
+  );
 }
 
 export function collectConfirmedMessageIds(serverItems: readonly TimelineItem[]): string[] {
@@ -471,7 +326,7 @@ export function collectConfirmedMessageIds(serverItems: readonly TimelineItem[])
   return ids;
 }
 
-const previewedItemCache = new WeakMap<TimelineItem, TimelineItem>();
+const previewedItemCache = new WeakMap<UserItem, UserItem>();
 
 type ImagePreviews = (id: string) => readonly UserImageRef[] | undefined;
 
@@ -487,7 +342,7 @@ function withLocalPreviews(item: TimelineItem, previewsFor?: ImagePreviews): Tim
   if (sameImages(images, item.images)) return item;
   const cached = previewedItemCache.get(item);
   if (cached && sameImages(cached.images, images)) return cached;
-  const previewed: TimelineItem = { ...item, images };
+  const previewed: UserItem = { ...item, images };
   previewedItemCache.set(item, previewed);
   return previewed;
 }
@@ -503,12 +358,6 @@ export function mergeOptimisticItems<T extends readonly TimelineItem[]>(
     : serverItems;
   if (pending.length === 0) return baseServer;
   const matchedIds = new Set(findMatchedOptimisticIds(baseServer, pending));
-  const extra: TimelineItem[] = [];
-  for (const entry of pending) {
-    if (!matchedIds.has(entry.id)) {
-      extra.push(entry.item);
-    }
-  }
-  if (extra.length === 0) return baseServer;
-  return [...baseServer, ...extra];
+  const extra = pending.filter((entry) => !matchedIds.has(entry.id)).map((entry) => entry.item);
+  return extra.length ? [...baseServer, ...extra] : baseServer;
 }

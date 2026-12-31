@@ -445,8 +445,8 @@ describe("paintSearchHighlights and timelineSearchView efficiency", () => {
           scrollEl: () => scrollEl,
           columnEl: () => columnEl,
           items: () => [
-            { key: "m1", type: "assistant_message", epoch: "e1", seqStart: 1, seqEnd: 1 },
-            { key: "m2", type: "assistant_message", epoch: "e1", seqStart: 2, seqEnd: 2 },
+            { key: "m1", type: "assistant_message", text: "", epoch: "e1", seqStart: 1, seqEnd: 1 },
+            { key: "m2", type: "assistant_message", text: "", epoch: "e1", seqStart: 2, seqEnd: 2 },
           ],
           blocks: () => [],
           historyVersion: () => "v1",

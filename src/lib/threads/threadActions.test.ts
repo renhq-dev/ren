@@ -67,7 +67,9 @@ describe("threadActions contract", () => {
       true,
     );
     expect(
-      canRewindTurn({ key: "user:c1", type: "user_message", messageId: "c1" }, ["conversation"]),
+      canRewindTurn({ key: "user:c1", type: "user_message", text: "", messageId: "c1" }, [
+        "conversation",
+      ]),
     ).toBe(false);
     expect(canRewindTurn(row({ type: "assistant_message", messageId: "m2" }), ["files"])).toBe(
       false,
@@ -99,7 +101,7 @@ describe("threadActions contract", () => {
       resolveForkBoundary(row({ type: "assistant_message", text: "[System Error] offline" }, 4)),
     ).toEqual({ boundaryCursor: { epoch: "e1", seq: 4 } });
     expect(
-      resolveForkBoundary({ key: "user:c1", type: "user_message", messageId: "c1" }),
+      resolveForkBoundary({ key: "user:c1", type: "user_message", text: "", messageId: "c1" }),
     ).toBeNull();
     expect(forkBlockedReason("connected", true)).toMatch(/Wait/);
     expect(prepareForkAttachment(history({ title: " " }), "Sort").title).toBe("Forked from Sort");

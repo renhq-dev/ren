@@ -495,7 +495,7 @@ describe("createStageSwitch", () => {
         .forEach((r) => r.resolve(makePage("t2", 10)));
       await drain();
       expect(session.renderedThreadId()).toBe("t2");
-      expect(session.items().every((it) => it.text?.startsWith("t2:"))).toBe(true);
+      expect(session.items().every((it) => "text" in it && it.text.startsWith("t2:"))).toBe(true);
       expect(subs.filter((s) => !s.released).length).toBeLessThanOrEqual(1);
 
       setDraftOpen(true);
@@ -525,9 +525,10 @@ describe("createStageSwitch", () => {
           });
         await drain();
       }
-      expect([session.behind(), session.items().every((it) => it.text?.startsWith("t1:"))]).toEqual(
-        [false, true],
-      );
+      expect([
+        session.behind(),
+        session.items().every((it) => "text" in it && it.text.startsWith("t1:")),
+      ]).toEqual([false, true]);
     } finally {
       session.dispose();
       stop();

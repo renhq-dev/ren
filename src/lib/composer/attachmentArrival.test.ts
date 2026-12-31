@@ -127,9 +127,11 @@ describe("createAttachmentArrival", () => {
       path: "/tmp/notes.txt",
       ...upload,
     };
-    const draft = startUploads({ images: [], attachments: [], uploads: [], error: null }, [upload]);
-    const [settled] = settleUpload(draft, upload.id, { attachment }).attachments;
-    expect(arrival.shouldAnimate(settled)).toBe(false);
+    const draft = startUploads({ images: [], attachments: [], error: null }, [
+      { type: "upload", ...upload },
+    ]);
+    settleUpload(draft, upload.id, { attachment });
+    expect(arrival.shouldAnimate(attachment)).toBe(false);
     expect(arrival.shouldAnimate({ ...attachment })).toBe(true);
   });
 });

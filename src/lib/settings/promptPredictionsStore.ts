@@ -18,23 +18,17 @@ export function arePromptPredictionsEnabled(): boolean {
   return config ? arePromptPredictionsOn(config) : false;
 }
 
-function applyPredictionEvent(prev: PromptPredictions, raw: unknown): PromptPredictions {
-  if (!raw || typeof raw !== "object" || !("type" in raw)) return prev;
-  const { type } = raw;
-  if (type === "snapshot") {
-    const event = raw as Extract<PromptPredictionsEvent, { type: "snapshot" }>;
-    return { ...event.entries };
+function applyPredictionEvent(
+  prev: PromptPredictions,
+  event: PromptPredictionsEvent,
+): PromptPredictions {
+  if (event.type === "snapshot") return { ...event.entries };
+  const next = { ...prev };
+  for (const [id, value] of Object.entries(event.changes)) {
+    if (value === null) delete next[id];
+    else next[id] = value;
   }
-  if (type === "update") {
-    const event = raw as Extract<PromptPredictionsEvent, { type: "update" }>;
-    const next: PromptPredictions = { ...prev };
-    for (const [id, value] of Object.entries(event.changes)) {
-      if (value === null) delete next[id];
-      else next[id] = value;
-    }
-    return next;
-  }
-  return prev;
+  return next;
 }
 
 export function createPromptPredictionsStore(

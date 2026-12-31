@@ -86,6 +86,10 @@ describe("RenThreadHandle narrowing", () => {
     const peer = makeClientWithRef(peerRef);
     const readFile = vi.fn();
     peer.readFile = readFile;
+    const changeModel = vi.fn(async () => {});
+    const cancelDictation = vi.fn();
+    peer.setAgentModel = changeModel;
+    primary.cancelDictationStream = cancelDictation;
 
     let activeRouted: RoutedRenDaemonClient | null = null;
     const routing = createHostRouting({
@@ -138,6 +142,11 @@ describe("RenThreadHandle narrowing", () => {
 
     void peerThreadClient!.readFile("/work", "notes.txt");
     expect(readFile).toHaveBeenCalledWith("/work", "notes.txt");
+    void peerThreadClient!.setAgentModel("srv_gpu:remote_2", "next");
+    expect(changeModel).toHaveBeenCalledExactlyOnceWith("remote_2", "next");
+    expect(() => routedRef.setAgentModel("srv_offline:x", "next")).toThrow("Host is offline.");
+    peerThreadClient!.cancelDictationStream("speech");
+    expect(cancelDictation).toHaveBeenCalledExactlyOnceWith("speech");
     expect(peerThreadClient!.agents.ref("local_1").timeline).toBe(primarySdk.timeline);
     expect(peerThreadClient!.agents.ref("srv_mac:local_2").timeline).toBe(primarySdk.timeline);
     expect(primaryRef).toHaveBeenLastCalledWith("local_2");
@@ -476,7 +485,7 @@ describe("providers.subscribe renewal", () => {
       } as unknown as PluginRpcClient;
 
       const onUnavailable = vi.fn();
-      const disposePlugin = subscribePlugin(pluginClient, "sidebar", {
+      const disposePlugin = subscribePlugin(pluginClient, "ren-sidebar", {
         onEvent: vi.fn(),
         onUnavailable,
       });

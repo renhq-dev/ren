@@ -342,7 +342,12 @@ describe("apiKeyStore quota-window and out-of-quota fuzz", () => {
           ]);
           const running = rng.bool(0.25);
           const onKey = rng.bool(0.25);
-          const itemType = rng.pick(["error", "assistant_message", "user_message", "none"]);
+          const itemType = rng.pick([
+            "error",
+            "assistant_message",
+            "user_message",
+            "none",
+          ] as const);
           const errText = pickAny(rng, ERROR_TEXTS);
           const lastItem =
             itemType === "none"

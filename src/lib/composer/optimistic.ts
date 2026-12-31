@@ -8,7 +8,12 @@ import {
   extractUploadedImageRefs,
   type QueueAttachment,
 } from "./queue";
-import { parseUserFiles, type TimelineItem, type UserImageRef } from "../timeline/timeline";
+import {
+  parseUserFiles,
+  type TimelineItem,
+  type UserItem,
+  type UserImageRef,
+} from "../timeline/timeline";
 import { isMessageEcho } from "../timeline/timelineReconcile";
 
 export const PROMOTE_HANDOFF_DELAY_MS = 45;
@@ -42,7 +47,7 @@ interface SendNowEntry {
 
 interface PendingOptimisticMessage {
   id: string;
-  item: TimelineItem;
+  item: UserItem;
   state: "sending" | "sent";
   startWorking: boolean;
 }
@@ -105,10 +110,10 @@ export function optimisticUserItem({
   id: string;
   text: string;
   timestamp?: string;
-  images: TimelineItem["images"];
-  files: TimelineItem["files"];
-  forkOrigin?: TimelineItem["forkOrigin"];
-}): TimelineItem {
+  images: UserItem["images"];
+  files: UserItem["files"];
+  forkOrigin?: UserItem["forkOrigin"];
+}): UserItem {
   return {
     key: `user:${id}`,
     type: "user_message",
@@ -125,7 +130,7 @@ export function optimisticUserItem({
 function promotedTimelineItem(
   item: RenAgentQueueItem,
   previews: readonly UserImageRef[] | undefined,
-): TimelineItem {
+): UserItem {
   const uploaded = extractUploadedImageRefs(item.attachments);
   const images =
     uploaded.length > 0

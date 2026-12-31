@@ -1,6 +1,6 @@
 import { t } from "../i18n/runtime";
 import { asRecord } from "@ren/protocol/ren/records";
-import type { TimelineItem } from "./timeline";
+import type { ToolItem } from "./timeline";
 import {
   cleanCommand,
   describeToolSpec,
@@ -10,6 +10,7 @@ import {
   inputLine,
   MCP_NAME,
   readMcpTool,
+  toolInput,
   readText,
   singleVerb,
   translateToolVerbs,
@@ -200,9 +201,8 @@ const WEB_FETCH: ToolSpec<Detail> = {
   target: hostTarget,
 };
 
-function webSearchQuery(item: TimelineItem): string | null {
+function webSearchQuery(item: ToolItem): string | null {
   const { detail } = item;
-  if (!detail) return null;
   const isWebSearch = (name: unknown) => WEB_SEARCH_NAMES.has(readText(name).toLowerCase());
   if (detail.type === "search") {
     return isWebSearch(detail.toolName) || isWebSearch(item.name)
@@ -215,10 +215,10 @@ function webSearchQuery(item: TimelineItem): string | null {
 }
 
 export function describeKnownTool(
-  item: TimelineItem,
+  item: ToolItem,
   mcp: McpToolRef | null = readMcpTool(item),
 ): ToolDescription | null {
-  if (item.type !== "tool_call" || mcp) return null;
+  if (mcp) return null;
   const query = webSearchQuery(item);
   if (query !== null) {
     return {
@@ -229,13 +229,11 @@ export function describeKnownTool(
       action: "web",
     };
   }
-  const detail = item.detail ?? {};
-  const name = item.name ?? "";
-  const detailType = readText(detail.type);
-  if (detailType === "unknown" && name.toLowerCase() === "webfetch") {
+  const { detail, name } = item;
+  if (detail.type === "unknown" && name.toLowerCase() === "webfetch") {
     return describeToolSpec(WEB_FETCH, asRecord(detail.input), detail);
   }
   const native = Object.hasOwn(NATIVE_TOOLS, name) ? NATIVE_TOOLS[name] : null;
-  if (!native || (native.details && !native.details.includes(detailType))) return null;
-  return describeToolSpec(native, asRecord(detail.input), detail);
+  if (!native || (native.details && !native.details.includes(detail.type))) return null;
+  return describeToolSpec(native, toolInput(item), detail);
 }

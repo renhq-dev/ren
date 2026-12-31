@@ -1,3 +1,4 @@
+import { makeToolItem } from "../../test/builders";
 import { expect, it, vi } from "vitest";
 import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
 import { createTranslator } from "../i18n/messages.ts";
@@ -7,7 +8,7 @@ import {
   formatStepsSummaryLabel,
   summarizeFinishedSteps,
 } from "./stepsSummary";
-import type { TimelineItem } from "./timeline";
+import type { ToolItem } from "./timeline";
 import { describeStep } from "./toolCalls";
 import type * as ToolCallsModule from "./toolCalls";
 
@@ -22,11 +23,8 @@ vi.mock("./toolCalls", async (importOriginal) => {
   };
 });
 
-const call = (
-  name: string,
-  detail: Record<string, unknown>,
-  status = "completed",
-): TimelineItem => ({ key: name, type: "tool_call", name, status, detail });
+const call = (name: string, detail: ToolItem["detail"], status: ToolItem["status"] = "completed") =>
+  makeToolItem(name, { name, detail, status });
 
 it.each([
   ["Edited a.ts", call("Edit", { type: "edit", filePath: "/w/a.ts" })],
@@ -40,7 +38,10 @@ it.each([
   ["Searched the web", call("web_search", { type: "search", query: "solid" })],
   ["Fetched 1 page", call("WebFetch", { type: "fetch", url: "https://a.dev" })],
   ["Started 1 subagent", call("Task", { type: "sub_agent" })],
-  ["Started 1 subagent", call("mcp__ren__create_agent", { type: "unknown", input: {} })],
+  [
+    "Started 1 subagent",
+    call("mcp__ren__create_agent", { type: "unknown", input: {}, output: null }),
+  ],
 ])("summarizes %s whatever the row label says", (label, item) => {
   expect(describeStep(item).verb).toBe("Reworded");
   const summary = summarizeFinishedSteps([item]);
@@ -50,7 +51,7 @@ it.each([
 
 it("skips unfinished and canceled tools without reading their streaming detail", () => {
   const detail = {
-    get type() {
+    get type(): "plain_text" {
       throw new Error("unexpected detail read");
     },
   };

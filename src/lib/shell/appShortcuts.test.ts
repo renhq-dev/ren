@@ -79,6 +79,7 @@ describe("createAppShortcuts", () => {
     win = Object.assign(new EventTarget(), { history: { back: vi.fn(), forward: vi.fn() } });
     frames = stubFrames();
     vi.stubGlobal("window", win);
+    vi.stubGlobal("document", { activeElement: null, querySelector: () => null });
     vi.stubGlobal("navigator", {
       platform: "MacIntel",
       userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)",
@@ -96,8 +97,11 @@ describe("createAppShortcuts", () => {
 
   function setup(extra?: {
     sidebarEl?: () => HTMLElement | undefined;
-    archiveThread?: (id: string) => void | Promise<boolean>;
-    confirmArchiveRunningThread?: (t: RenAgent) => void | Promise<boolean>;
+    archiveThread?: (id: string) => Promise<boolean>;
+    confirmArchiveRunningThread?: (
+      t: RenAgent,
+      returnFocus: () => HTMLElement | null,
+    ) => Promise<boolean>;
     dismissFailedThread?: (id: string) => void;
   }) {
     const out = createRoot((dispose) => {
@@ -129,9 +133,11 @@ describe("createAppShortcuts", () => {
         setQuickSwitcherOpen: vi.fn((open: boolean) => setSwitcherOpen(open)),
         closeDraft: vi.fn(() => setDraftOpen(false)),
         stopThread: vi.fn(),
-        archiveThread: vi.fn(extra?.archiveThread ?? (() => {})),
+        archiveThread: vi.fn(extra?.archiveThread ?? (async () => true)),
         dismissFailedThread: vi.fn(extra?.dismissFailedThread ?? (() => {})),
-        confirmArchiveRunningThread: vi.fn(extra?.confirmArchiveRunningThread ?? (() => {})),
+        confirmArchiveRunningThread: vi.fn(
+          extra?.confirmArchiveRunningThread ?? (async () => false),
+        ),
         findInThread: vi.fn(),
         toggleDictation: vi.fn(),
         openTerminal: vi.fn(() => setTerminalOpen(true)),
@@ -191,7 +197,8 @@ describe("createAppShortcuts", () => {
         canDictate,
         toggleDictation: spies.toggleDictation,
         mainEl: () => main,
-        sidebarEl: extra?.sidebarEl,
+        sidebarEl: extra?.sidebarEl ?? (() => undefined),
+        runWhenMainInteractive: (run) => run(),
         focusDraftComposer: spies.focusDraftComposer,
         terminalOpen,
         isTerminalTopModal: () => terminalOpen() && terminalTopModal(),
@@ -485,7 +492,7 @@ describe("createAppShortcuts", () => {
     ctx.setReady(running);
     expect(press(CMD_SHIFT_E).defaultPrevented).toBe(true);
     expect(ctx.archiveThread).toHaveBeenCalledTimes(1);
-    expect(ctx.confirmArchiveRunningThread).toHaveBeenCalledWith(running);
+    expect(ctx.confirmArchiveRunningThread).toHaveBeenCalledWith(running, expect.any(Function));
     expect(overlays.dismissTransientPopovers).toHaveBeenCalledTimes(2);
 
     const initializing = thread("initializing");
@@ -496,7 +503,36 @@ describe("createAppShortcuts", () => {
       userAgent: "Mozilla/5.0 (X11; Linux x86_64)",
     });
     expect(press({ ...CMD_SHIFT_E, metaKey: false, ctrlKey: true }).defaultPrevented).toBe(true);
-    expect(ctx.confirmArchiveRunningThread).toHaveBeenCalledWith(initializing);
+    expect(ctx.confirmArchiveRunningThread).toHaveBeenCalledWith(
+      initializing,
+      expect.any(Function),
+    );
+    ctx.dispose();
+  });
+
+  it("returns archive confirmation focus to the opener once the originating popover exits", () => {
+    class Target {
+      isConnected = true;
+      exiting = false;
+      closest() {
+        return this.exiting ? this : null;
+      }
+    }
+    vi.stubGlobal("HTMLElement", Target);
+    const button = new Target();
+    const opener = new Target();
+    vi.stubGlobal("document", { activeElement: button, querySelector: () => null });
+    overlays.popoverOpenerEl = opener as unknown as HTMLElement;
+    const ctx = setup();
+    ctx.setReady(thread("running"));
+    press(CMD_SHIFT_E);
+    const focus = ctx.confirmArchiveRunningThread.mock.calls[0]?.[1];
+    expect(focus?.()).toBe(button);
+    button.exiting = true;
+    expect(focus?.()).toBe(opener);
+    button.exiting = false;
+    button.isConnected = false;
+    expect(focus?.()).toBe(opener);
     ctx.dispose();
   });
 

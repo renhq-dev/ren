@@ -182,7 +182,7 @@ export function toHarnessSubagentInfo(
 }
 
 export function subscribeScopedEvent(
-  api: RenApi,
+  api: Pick<RenApi, "observeEvents">,
   event: EventSubscriptionName,
   onUpdate: EventMessageHandler,
   onError?: () => void,
@@ -196,8 +196,8 @@ export function subscribeScopedEvent(
 }
 
 export function subscribeRenewedEvent(
-  daemon: DaemonClient,
-  api: RenApi,
+  daemon: Pick<DaemonClient, "subscribeConnectionStatus" | "isConnected">,
+  api: Pick<RenApi, "observeEvents">,
   event: EventSubscriptionName,
   onUpdate: EventMessageHandler,
   { onRestored, onFailed, restoreOnInitialConnect = false }: SubscriptionLifecycle,

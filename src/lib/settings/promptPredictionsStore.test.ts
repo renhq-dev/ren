@@ -62,6 +62,9 @@ it("listens only while predictions are on in primary HostConfigStore, replaces o
   flush();
   host.push({ type: "snapshot", entries: { t1: entry("Run tests"), t2: entry("Commit") } });
   host.push({ type: "update", changes: { t1: entry("Ship locally"), t2: null } });
+  host.push({ type: "update" });
+  host.push({ type: "snapshot", entries: null });
+  host.push({ type: "future" });
   flush();
   expect([store.forThread("t1"), store.forThread("t2"), store.forThread(null)]).toEqual([
     entry("Ship locally"),

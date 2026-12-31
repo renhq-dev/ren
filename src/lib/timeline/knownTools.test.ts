@@ -1,14 +1,15 @@
+import { makeToolItem } from "../../test/builders";
 import { describe, expect, it } from "vitest";
 import { describeKnownTool } from "./knownTools";
-import type { TimelineItem } from "./timeline";
+import type { ToolItem } from "./timeline";
 import { describeStep, describeStepSections, stepIconKind } from "./toolCalls";
 
 const UUID = "0b7c2f7e-3c55-4c0e-9a51-6f1f7f0f8a11";
 const call = (
-  name: string,
-  detail: Record<string, unknown>,
-  rest: Partial<TimelineItem> = {},
-): TimelineItem => ({ key: "k", type: "tool_call", name, status: "completed", detail, ...rest });
+  name = "",
+  detail: ToolItem["detail"] = { type: "unknown", input: null, output: null },
+  rest: Partial<ToolItem> = {},
+) => makeToolItem("k", { name, detail, ...rest });
 const unknown = (name: string, input: Record<string, unknown> = {}) =>
   call(name, { type: "unknown", input, output: null });
 const text = (name: string, detail: Record<string, unknown>) =>

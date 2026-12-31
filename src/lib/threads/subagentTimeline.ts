@@ -7,7 +7,6 @@ import type {
 import type { HarnessSubagentSubscription } from "./harnessSubagents";
 import { i18n } from "../i18n/runtime";
 import {
-  isToolRunning,
   toTimelineItem,
   type RawTimelinePageResult,
   type TimelineCursor,
@@ -101,7 +100,7 @@ export function trackSubagentStreamingKey(
   if (status !== "running") return INITIAL_SUBAGENT_STREAM;
   const last = items.at(-1);
   if (last?.type !== "assistant_message") return INITIAL_SUBAGENT_STREAM;
-  const text = last.text ?? "";
+  const text = last.text;
   if (prev.key !== last.key) return { key: last.key, text, streaming: false };
   return { key: last.key, text, streaming: prev.streaming || text.length > prev.text.length };
 }
@@ -111,11 +110,11 @@ export function settleSubagentItems(
   items: readonly TimelineItem[],
   status: string,
 ): readonly TimelineItem[] {
-  if (status === "running") return items;
+  if (status !== "completed" && status !== "failed" && status !== "canceled") return items;
   return reconcileTimelineItems(
     prev,
     items.map((item) =>
-      item.type === "tool_call" && isToolRunning(item.status) ? { ...item, status } : item,
+      item.type === "tool_call" && item.status === "running" ? { ...item, status } : item,
     ),
   );
 }

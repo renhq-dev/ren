@@ -269,6 +269,10 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     setChangesView(null);
   };
 
+  const pendingDraft = createMemo(() => {
+    const pending = options.newThread.selectedPending();
+    return pending?.phase === "failed" || options.readyThread() ? null : pending;
+  });
   const draftView = createMemo<DraftView>(() => {
     const { newThread } = options;
     if (newThread.newThreadOpen()) {
@@ -282,8 +286,8 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
         hostId: newThread.newThreadHostId(),
       };
     }
-    const pending = newThread.selectedPending();
-    if (!pending || pending.phase === "failed" || options.readyThread()) return NO_DRAFT;
+    const pending = pendingDraft();
+    if (!pending) return NO_DRAFT;
     return { details: pending.input.details ?? null, hostId: hostIdFromKey(pending.threadId) };
   });
   const draft = createMemo(() => draftView().details);
@@ -295,8 +299,8 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
         const composer = newThread.composerDraft();
         return composer?.provider ? { provider: composer.provider, model: composer.modelId } : null;
       }
-      const pending = newThread.selectedPending();
-      if (!pending || pending.phase === "failed" || options.readyThread()) return null;
+      const pending = pendingDraft();
+      if (!pending) return null;
       return { provider: pending.input.harnessId, model: pending.input.modelId };
     },
     {

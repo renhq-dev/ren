@@ -359,7 +359,7 @@ describe("createHarnessSubagentStore", () => {
   });
 
   it("matches native Antigravity subsessions by child session, then tool call, and nothing else", () => {
-    const native = (detail: Record<string, unknown>, callId?: string) =>
+    const native = (detail: Record<string, unknown>, callId: string) =>
       ({
         key: "k",
         type: "tool_call",
@@ -367,7 +367,7 @@ describe("createHarnessSubagentStore", () => {
         status: "running",
         callId,
         detail: { type: "sub_agent", log: "", ...detail },
-      }) as unknown as Parameters<typeof matchInvokedSubagent>[0];
+      }) satisfies Parameters<typeof matchInvokedSubagent>[0];
     const subs = [
       { ...sub("conv-1", "running"), title: "Check hello.txt", toolCallId: "call_inv_1" },
       { ...sub("conv-2", "completed"), title: "Check hello.txt", toolCallId: null },
@@ -411,7 +411,7 @@ describe("createHarnessSubagentStore", () => {
           description: "Audit lanes",
           ...detail,
         },
-      }) as unknown as Parameters<typeof matchInvokedSubagent>[0];
+      }) satisfies Parameters<typeof matchInvokedSubagent>[0];
     expect(matchInvokedSubagent(agentCall("call_inv_1"), subs)).toBe("conv-1");
     expect(matchInvokedSubagent(agentCall("toolu_x", { childSessionId: "conv-2" }), subs)).toBe(
       "conv-2",
@@ -424,7 +424,7 @@ describe("createHarnessSubagentStore", () => {
       status: "completed",
       callId: "call_unknown",
       detail: { type: "plain_text", label: "Auditor", text: "Role: Auditor\n\nAudit lanes" },
-    } as unknown as Parameters<typeof matchInvokedSubagent>[0];
+    } satisfies Parameters<typeof matchInvokedSubagent>[0];
     expect(matchInvokedSubagent(plain, subs)).toBeNull();
     expect(matchInvokedSubagent({ ...plain, callId: "call_inv_1" }, subs)).toBe("conv-1");
     expect(

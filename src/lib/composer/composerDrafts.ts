@@ -18,23 +18,23 @@ import { isInsideSurrogatePair, isRecord, isSafeRecordKey } from "@ren/protocol/
 import {
   attachFiles,
   attachImages,
-  cancelUpload,
-  hasPendingUploads,
   isUploadPending,
   partitionFiles,
+  readyFiles,
   removeAttachment,
   removeImage,
+  type FileAttachmentEntry,
   type FileDraft,
   type FileDraftTarget,
+  type ReadyFiles,
 } from "./fileAttachments";
-import type { ImageAttachment } from "./images";
 import {
   hydrateDraftFromWireText,
   serializeMentionsForWire,
   type DraftMentionBinding,
 } from "./mentions";
 import type { RoutedRenDaemonClient } from "../daemon/daemon";
-import { isImageQueueAttachment, mergeQueueAttachments, type QueueAttachment } from "./queue";
+import { mergeQueueAttachments, type QueueAttachment } from "./queue";
 
 const DRAFTS_STORAGE_KEY = "ren.drafts.v1";
 const DRAFT_PERSIST_DEBOUNCE_MS = 250;
@@ -93,9 +93,8 @@ export function normalizeDraftHost<T extends DraftContent>(draft: T, primary: st
   };
 }
 
-interface FailedSendSnapshot extends DraftContent, Pick<FileDraft, "images" | "attachments"> {
+interface FailedSendSnapshot extends DraftContent, ReadyFiles {
   messageId?: string;
-  entries?: readonly FailedSendSnapshot[];
 }
 
 interface RejectedSendReceipt {
@@ -104,8 +103,8 @@ interface RejectedSendReceipt {
 }
 
 export interface ThreadDraft extends FileDraft, DraftContent {
-  failedSend: FailedSendSnapshot | null;
-  rejectedSend?: RejectedSendReceipt | null | undefined;
+  failedSends: readonly FailedSendSnapshot[];
+  rejectedSend: RejectedSendReceipt | null;
 }
 
 export interface NewThreadDraftSource extends FileDraft {
@@ -122,7 +121,7 @@ interface ActiveDraft {
   key: string | number | null;
   content: () => DraftContent;
   files: () => FileDraft;
-  failedSend: () => FailedSendSnapshot | null;
+  hasFailedSend: () => boolean;
   commit: (text: string, mentions: DraftMentionBinding[]) => void;
   setError: (message: string | null) => void;
   dismissError: () => void;
@@ -134,9 +133,8 @@ export const EMPTY_DRAFT: ThreadDraft = {
   mentions: [],
   images: [],
   attachments: [],
-  uploads: [],
   error: null,
-  failedSend: null,
+  failedSends: [],
   rejectedSend: null,
 };
 
@@ -182,49 +180,17 @@ export function joinDrafts(
 }
 
 export function restoreFailedSend(cur: ThreadDraft): ThreadDraft {
-  const failed = cur.failedSend;
-  if (!failed) return cur;
-  const merged = joinDrafts(failed, cur);
-  return {
-    ...cur,
-    text: merged.text,
-    mentions: merged.mentions,
-    images: [...failed.images, ...cur.images],
-    attachments: mergeQueueAttachments(failed.attachments, cur.attachments),
-    error: null,
-    failedSend: null,
-    rejectedSend: null,
-  };
-}
-
-function leafFailedSends(failed: FailedSendSnapshot): readonly FailedSendSnapshot[] {
-  return failed.entries && failed.entries.length > 0 ? failed.entries : [failed];
-}
-
-function combineFailedSends(entries: readonly FailedSendSnapshot[]): FailedSendSnapshot | null {
-  const first = entries[0];
-  if (!first) return null;
-  if (entries.length === 1) return first;
-  let combined: DraftContent = {
-    text: first.text,
-    mentions: normalizeMentions(first.text, first.mentions),
-  };
-  const images: ImageAttachment[] = [...first.images];
-  let attachments: QueueAttachment[] = [...first.attachments];
-  for (const next of entries.slice(1)) {
-    combined = joinDrafts(combined, next);
+  const [first, ...rest] = cur.failedSends;
+  if (!first) return cur;
+  let merged: DraftContent = first;
+  let attachments: FileAttachmentEntry[] = first.attachments;
+  const images = [...first.images];
+  for (const next of [...rest, cur]) {
+    merged = joinDrafts(merged, next);
     images.push(...next.images);
     attachments = mergeQueueAttachments(attachments, next.attachments);
   }
-  const messageId = entries.find((entry) => entry.messageId !== undefined)?.messageId;
-  return {
-    text: combined.text,
-    mentions: combined.mentions,
-    images,
-    attachments,
-    ...(messageId !== undefined ? { messageId } : {}),
-    entries,
-  };
+  return { ...EMPTY_DRAFT, ...merged, images, attachments };
 }
 
 export function restoreRejectedSend(
@@ -232,66 +198,34 @@ export function restoreRejectedSend(
   sent: FailedSendSnapshot,
   error: string,
 ): ThreadDraft {
-  const draftIsEmpty =
-    !cur.text.trim() &&
-    cur.images.length === 0 &&
-    cur.attachments.length === 0 &&
-    !hasPendingUploads(cur);
-  const rejectedSend = sent.messageId
-    ? { messageId: sent.messageId, restoredIntoDraft: draftIsEmpty }
-    : null;
-  if (draftIsEmpty) {
-    return {
-      text: sent.text,
-      mentions: normalizeMentions(sent.text, sent.mentions),
-      images: sent.images,
-      attachments: sent.attachments,
-      uploads: [],
-      error,
-      failedSend: cur.failedSend,
-      rejectedSend,
-    };
+  const restoredIntoDraft = !cur.text.trim() && !cur.images.length && !cur.attachments.length;
+  const rejectedSend = sent.messageId ? { messageId: sent.messageId, restoredIntoDraft } : null;
+  if (!restoredIntoDraft) {
+    return { ...cur, error, rejectedSend, failedSends: [...cur.failedSends, sent] };
   }
-  const prevFailed = cur.failedSend;
-  const failedSend = prevFailed ? combineFailedSends([...leafFailedSends(prevFailed), sent]) : sent;
-  return { ...cur, error, failedSend, rejectedSend };
+  return {
+    ...cur,
+    text: sent.text,
+    mentions: normalizeMentions(sent.text, sent.mentions),
+    images: sent.images,
+    attachments: sent.attachments,
+    error,
+    rejectedSend,
+  };
 }
 
 export function reconcileConfirmedSend(
   cur: ThreadDraft,
   confirmedIds: ReadonlySet<string>,
 ): ThreadDraft {
-  if (confirmedIds.size === 0) return cur;
-  const rejectedSend = cur.rejectedSend;
-  const rejectedMatch =
-    rejectedSend !== null && rejectedSend !== undefined && confirmedIds.has(rejectedSend.messageId);
-  const prevFailedEntries = cur.failedSend ? leafFailedSends(cur.failedSend) : [];
-  const remainingFailedEntries = prevFailedEntries.filter(
-    (entry) => entry.messageId === undefined || !confirmedIds.has(entry.messageId),
+  const failedSends = cur.failedSends.filter(
+    (entry) => !entry.messageId || !confirmedIds.has(entry.messageId),
   );
-  const failedMatch = remainingFailedEntries.length !== prevFailedEntries.length;
-  if (!rejectedMatch && !failedMatch) return cur;
-  const nextFailedSend = failedMatch ? combineFailedSends(remainingFailedEntries) : cur.failedSend;
-
-  if (rejectedMatch && rejectedSend.restoredIntoDraft) {
-    return {
-      ...cur,
-      text: "",
-      mentions: [],
-      images: [],
-      attachments: [],
-      error: null,
-      failedSend: nextFailedSend,
-      rejectedSend: null,
-    };
+  if (cur.rejectedSend && confirmedIds.has(cur.rejectedSend.messageId)) {
+    const draft = cur.rejectedSend.restoredIntoDraft ? EMPTY_DRAFT : cur;
+    return { ...draft, failedSends, error: null, rejectedSend: null };
   }
-
-  return {
-    ...cur,
-    error: rejectedMatch ? null : cur.error,
-    failedSend: nextFailedSend,
-    rejectedSend: rejectedMatch ? null : cur.rejectedSend,
-  };
+  return failedSends.length === cur.failedSends.length ? cur : { ...cur, failedSends };
 }
 
 export interface SentMessage {
@@ -521,7 +455,7 @@ export function createComposerDrafts(input: {
     key: d.sessionId,
     content: () => ({ text: d.text, mentions: d.mentions ?? EMPTY_MENTIONS }),
     files: () => d,
-    failedSend: () => null,
+    hasFailedSend: () => false,
     commit: (text, mentions) => {
       d.onTextChange(text, mentions);
       d.onError(null);
@@ -546,31 +480,23 @@ export function createComposerDrafts(input: {
       key: id,
       content: read,
       files: read,
-      failedSend: () => read().failedSend,
+      hasFailedSend: () => read().failedSends.length > 0,
       commit: (text, mentions) =>
         patch(() => ({ text, mentions, error: null, rejectedSend: null })),
       setError: (error) => patch(() => ({ error, rejectedSend: null })),
-      dismissError: () => patch(() => ({ failedSend: null, error: null, rejectedSend: null })),
+      dismissError: () => patch(() => ({ failedSends: [], error: null, rejectedSend: null })),
       fileTarget: () =>
         id && !input.creating()
           ? {
               update: (updater) =>
                 patch((cur) => {
                   const next = updater(cur);
-                  if (!cur.rejectedSend) return next;
-                  if (next.error !== cur.error) {
-                    return { ...next, rejectedSend: null };
-                  }
-                  if (cur.rejectedSend.restoredIntoDraft) {
-                    return {
-                      ...next,
-                      rejectedSend: {
-                        messageId: cur.rejectedSend.messageId,
-                        restoredIntoDraft: false,
-                      },
-                    };
-                  }
-                  return next;
+                  const receipt = cur.rejectedSend;
+                  const rejectedSend =
+                    receipt && next.error === cur.error
+                      ? { messageId: receipt.messageId, restoredIntoDraft: false }
+                      : null;
+                  return { ...next, rejectedSend };
                 }),
               isPending: (uploadId) => isUploadPending(snapshot(id), uploadId),
             }
@@ -587,21 +513,16 @@ export function createComposerDrafts(input: {
   const mentions = () => active().content().mentions;
   const images = () => active().files().images;
   const attachments = () => active().files().attachments;
-  const uploads = () => active().files().uploads;
-  const uploading = () => hasPendingUploads(active().files());
-  const imageAttachments = createMemo(() => attachments().filter(isImageQueueAttachment));
-  const fileAttachments = createMemo(() =>
-    attachments().filter((att) => !isImageQueueAttachment(att)),
-  );
+  const uploading = () => !readyFiles(active().files());
   const draftError = () => active().files().error;
-  const failedSend = () => active().failedSend();
+  const hasFailedSend = () => active().hasFailedSend();
   const readingFor = (key: string | number) => readingByKey().has(key);
   const reading = () => {
     const { key } = active();
     return key !== null && readingFor(key);
   };
   const hasContent = () =>
-    text().trim().length > 0 || images().length > 0 || attachments().length > 0 || uploading();
+    text().trim().length > 0 || images().length > 0 || attachments().length > 0;
 
   const setError = (id: string, message: string | null) => {
     update(id, (cur) => ({ ...cur, error: message, rejectedSend: null }));
@@ -680,27 +601,21 @@ export function createComposerDrafts(input: {
       ?.update((draft) => removeImage(draft, imageId));
   };
 
-  const dropAttachment = (att: QueueAttachment) => {
+  const dropAttachment = (att: FileAttachmentEntry) => {
     active()
       .fileTarget()
       ?.update((draft) => removeAttachment(draft, att));
   };
 
-  const dropUpload = (uploadId: string) => {
-    active()
-      .fileTarget()
-      ?.update((draft) => cancelUpload(draft, uploadId));
-  };
-
   const restoreFailed = (): boolean => {
     const id = input.threadId();
-    if (!id || !failedSend()) return false;
+    if (!id || !hasFailedSend()) return false;
     update(id, restoreFailedSend);
     return true;
   };
 
   const dismissError = (): boolean => {
-    if (!draftError() && !failedSend()) return false;
+    if (!draftError() && !hasFailedSend()) return false;
     active().dismissError();
     return true;
   };
@@ -727,11 +642,8 @@ export function createComposerDrafts(input: {
     mentions,
     images,
     attachments,
-    uploads,
-    imageAttachments,
-    fileAttachments,
     error: draftError,
-    failedSend,
+    hasFailedSend,
     reading,
     readingFor,
     uploading,
@@ -747,7 +659,6 @@ export function createComposerDrafts(input: {
     addFiles,
     dropImage,
     dropAttachment,
-    dropUpload,
     restoreFailed,
     dismissError,
     restoreMessage,

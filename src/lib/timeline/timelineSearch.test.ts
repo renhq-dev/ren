@@ -1,3 +1,4 @@
+import { makeToolItem } from "../../test/builders";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEffect, createRoot, createSignal, flush as flushSync } from "solid-js";
 import { PRESENCE_EXIT_MS } from "../motion/presence";
@@ -44,13 +45,13 @@ const page = (
 });
 const item = (
   key: string,
-  type: string,
+  type: "assistant_message" | "user_message" | "tool_call",
   seqStart?: number,
   seqEnd = seqStart,
   epoch = "e1",
 ): TimelineItem => ({
+  ...(type === "tool_call" ? makeToolItem(key) : { type, text: key }),
   key,
-  type,
   epoch,
   ...(seqStart !== undefined ? { seqStart } : {}),
   ...(seqEnd !== undefined ? { seqEnd } : {}),

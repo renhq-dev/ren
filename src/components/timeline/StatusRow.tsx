@@ -24,6 +24,8 @@ import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import {
   createPressToggle,
   isImeKeyEvent,
+  isPlainKey,
+  canHandlePlainKey,
   isKeyboardActivation,
 } from "../../lib/interaction/inputGuards";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
@@ -79,7 +81,6 @@ export function StatusRow(props: StatusRowProps) {
   });
   let spacePressed = false;
   let suppressClick = false;
-  const isPlainKey = (e: KeyboardEvent) => !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
   const isShiftOnly = (e: KeyboardEvent) => e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
 
   const suppressNextClick = () => {
@@ -106,7 +107,7 @@ export function StatusRow(props: StatusRowProps) {
   const onKeyUp = (e: KeyboardEvent) => {
     if (!spacePressed || e.key !== " ") return;
     spacePressed = false;
-    if (!props.onClick || e.defaultPrevented || isImeKeyEvent(e) || !isPlainKey(e)) {
+    if (!props.onClick || !canHandlePlainKey(e)) {
       e.preventDefault();
       suppressNextClick();
       props.onSpaceCancel?.();

@@ -15,7 +15,6 @@ import { isTurnActive } from "../daemon/threads";
 import { OPEN_STAGE_GATE, type StageGate } from "./stageSwitch";
 import { arrivesWithMotion, threadArrivalStartOpacity, type ThreadWait } from "./threadArrival";
 import {
-  isToolRunning,
   shouldRefetchOnEvent,
   toTimelineItem,
   type TimelineCursor,
@@ -52,10 +51,7 @@ import {
   computeTimelineTail,
   dropRetired,
   peelBufferedOlder,
-  phaseIsLeaving,
-  phaseIsLoading,
   phaseIsReady,
-  phaseIsSwitching,
   phaseLoadError,
   phaseRenderedThreadId,
   reduceTimelinePhase,
@@ -121,9 +117,12 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     setPhase((prev) => reduceTimelinePhase(prev, event));
 
   const renderedThreadId = createMemo(() => phaseRenderedThreadId(phase()));
-  const loading = createMemo(() => phaseIsLoading(phase()));
-  const switching = createMemo(() => phaseIsSwitching(phase()));
-  const leaving = createMemo(() => phaseIsLeaving(phase()));
+  const loading = createMemo(() => phase().kind === "loading");
+  const switching = createMemo(() => phase().kind === "switching");
+  const leaving = createMemo(() => {
+    const current = phase();
+    return current.kind === "switching" && current.leaving;
+  });
   const ready = createMemo(() => phaseIsReady(phase()));
   const loadError = createMemo(() => phaseLoadError(phase()));
   const hasOlder = createMemo(() => olderPage().kind !== "exhausted");
@@ -179,17 +178,10 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     });
   };
 
-  const finishOlderLoad = () => {
+  const clearOlderState = (kind: "loading" | "error") => {
     const available = hasAnyOlder();
     setOlderPage((prev) =>
-      prev.kind !== "loading" ? prev : available ? { kind: "idle" } : { kind: "exhausted" },
-    );
-  };
-
-  const clearOlderError = () => {
-    const available = hasAnyOlder();
-    setOlderPage((prev) =>
-      prev.kind !== "error" ? prev : available ? { kind: "idle" } : { kind: "exhausted" },
+      prev.kind !== kind ? prev : available ? { kind: "idle" } : { kind: "exhausted" },
     );
   };
 
@@ -300,7 +292,6 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     if (!view.isStuck()) view.stick();
     setItems(visible);
     dispatchPhase({ type: "mark-ready", threadId });
-    dispatchPhase({ type: "stop-loading" });
     confirmOptimistic(threadId, visible);
 
     view.grace(450);
@@ -327,12 +318,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       if (untrack(renderedThreadId) !== threadId) setItems([]);
       showThread(threadId);
     }
-    const err = current?.error;
-    if (err != null) {
-      dispatchPhase({ type: "show-error", threadId, error: err });
-    } else {
-      dispatchPhase({ type: "mark-ready", threadId });
-    }
+    dispatchPhase({ type: "mark-ready", threadId });
     reportReady(
       fallback || options.connState() === "connected" || showsRows(threadId) ? threadId : null,
     );
@@ -649,7 +635,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       }
     } finally {
       if (session.isCurrent()) {
-        finishOlderLoad();
+        clearOlderState("loading");
       }
     }
   };
@@ -711,23 +697,19 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   };
 
   const load = async (client: RoutedRenDaemonClient, threadId: string) => {
-    const resuming = !current && untrack(renderedThreadId) === threadId;
+    const rendered = untrack(renderedThreadId) === threadId;
+    const resuming = !current && rendered;
     const sameThread = resuming || current?.threadId === threadId;
     const skippedPrevious = !sameThread && current?.subscribed === false;
-    const preservedBufferedOlder =
-      sameThread && untrack(renderedThreadId) === threadId ? bufferedOlder : [];
-    const preservedExpandedOlder =
-      sameThread && untrack(renderedThreadId) === threadId ? expandedOlder : false;
-    const wasBehind =
-      sameThread && current ? current.behind : (readCachedTimeline(threadId)?.behind ?? false);
+    const preservedBufferedOlder = sameThread && rendered ? bufferedOlder : [];
+    const preservedExpandedOlder = sameThread && rendered && expandedOlder;
+    const cached = readCachedTimeline(threadId);
+    const wasBehind = sameThread && current ? current.behind : (cached?.behind ?? false);
     const wasReady = untrack(ready);
-    const stillShown = !sameThread && untrack(renderedThreadId) === threadId;
+    const stillShown = !sameThread && rendered;
     const returning = stillShown && wasReady;
     const retryingEmpty =
-      sameThread &&
-      untrack(loadError) !== null &&
-      untrack(renderedThreadId) === threadId &&
-      untrack(items).length === 0;
+      sameThread && rendered && untrack(loadError) !== null && !untrack(items).length;
     const session = beginSession(threadId);
     retainThreadSession(threadId, session);
     cleanupSub(resuming);
@@ -736,12 +718,9 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     setSessionError(session, stillShown ? untrack(loadError) : null);
     if (!sameThread || !wasReady) setStreamingItemKey(null);
     olderTask = null;
-    if (threadId === untrack(renderedThreadId)) {
-      finishOlderLoad();
-    }
-    clearOlderError();
+    if (rendered) clearOlderState("loading");
+    clearOlderState("error");
 
-    const cached = readCachedTimeline(threadId);
     const showing = showsRows(threadId);
     const hasPending = untrack(
       () => (options.optimistic()?.messagesFor(threadId) ?? []).length > 0,
@@ -757,9 +736,8 @@ export function createTimelineSession(options: TimelineSessionOptions) {
         hasPending ||
         offline ||
         !(cached.stale || isTurnActive(untrack(options.threadStatus))));
-    const reloadingFallback = sameThread && showing && showingFallback;
-    showingFallback = reloadingFallback;
-    const bridgeInitial = usableCache && !reloadingFallback;
+    showingFallback = sameThread && showing && showingFallback;
+    const bridgeInitial = usableCache && !showingFallback;
     if (usableCache && sameThread && showing) {
       adoptCache(threadId, cached);
       bufferedOlder = preservedBufferedOlder;
@@ -868,11 +846,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       const epoch = page.epoch;
       const pageMinSeq = Number.isFinite(page.minEntrySeq) ? page.minEntrySeq : 0;
       const snapMaxSeq = Math.max(page.windowMaxSeq, page.maxEntrySeq);
-      const drainedRetirements = run.pendingRetirements.splice(0, run.pendingRetirements.length);
-      const allRetirements =
-        drainedRetirements.length > 0 || page.retirements.length > 0
-          ? [...drainedRetirements, ...page.retirements]
-          : undefined;
+      const allRetirements = run.pendingRetirements.splice(0).concat(page.retirements);
       const continuesShown =
         !canBridge &&
         !page.reset &&
@@ -885,8 +859,8 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       const isReset =
         !(canBridge || continuesShown) || page.reset || page.gapReset || !page.hasOlder;
 
-      const buffered = !run.initialDone ? run.earlyEvents.splice(0, run.earlyEvents.length) : [];
-      const queued = pendingLive.splice(0, pendingLive.length);
+      const buffered = !run.initialDone ? run.earlyEvents.splice(0) : [];
+      const queued = pendingLive.splice(0);
       cancelSwitchHold();
       cancelLiveFlush();
       const candidates = Array.from(new Set([...buffered, ...run.recentLive, ...queued]));
@@ -1078,14 +1052,9 @@ export function createTimelineSession(options: TimelineSessionOptions) {
             setTurnFloor(floor);
             setStreamingItemKey(null);
             setTurnCompletions((n) => n + 1);
+            setLiveTurnStartMs(nextPending ? Date.now() : null);
             if (!nextPending) {
-              setLiveTurnStartMs(null);
               setStreamBusy(false);
-            } else {
-              setLiveTurnStartMs(Date.now());
-            }
-
-            if (!nextPending) {
               clearStartingIfSettled(threadId);
               options.onTurnStatusChange(inner.type === "turn_failed" ? "error" : "idle");
             }
@@ -1168,15 +1137,16 @@ export function createTimelineSession(options: TimelineSessionOptions) {
         }
 
         if (inner.type === "timeline" && "timestamp" in ev) {
-          const { epoch, seq, seqStart = seq, timestamp } = ev;
+          const { epoch, seq, timestamp } = ev;
           if (epoch === undefined || seq === undefined) return;
+          const seqStart = ev.seqStart ?? seq;
           const nextItem = toTimelineItem(inner.item, `${epoch}:${seqStart}`, timestamp, {
             epoch,
             seqStart,
             seqEnd: seq,
             ...(inner.rejected ? { rejected: true } : {}),
           });
-          if (nextItem.type === "tool_call" && isToolRunning(nextItem.status)) {
+          if (nextItem.type === "tool_call" && nextItem.status === "running") {
             setStreamBusy(true);
           }
 
@@ -1321,14 +1291,13 @@ export function createTimelineSession(options: TimelineSessionOptions) {
         setHandoffId(null);
         cleanupSub(keepPage);
         if (keepPage) {
-          finishOlderLoad();
+          clearOlderState("loading");
           dispatchPhase({ type: "cancel-switching" });
           dispatchPhase({ type: "stop-loading" });
           return;
         }
         showThread(null);
         setItems([]);
-        dispatchPhase({ type: "reset" });
         reportReady(null);
         return;
       }

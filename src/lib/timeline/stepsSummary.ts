@@ -3,7 +3,7 @@ import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { readText } from "./toolMeta";
 import { fileBaseName } from "../links";
-import { isToolRunning, type TimelineItem } from "./timeline";
+import type { TimelineItem } from "./timeline";
 import { describeStep } from "./toolCalls";
 
 type StepsClause =
@@ -238,28 +238,30 @@ export function summarizeFinishedSteps(
   let removed = 0;
 
   for (const item of items) {
-    if (item.type !== "tool_call" || isToolRunning(item.status) || item.status === "canceled")
+    if (item.type !== "tool_call" || item.status === "running" || item.status === "canceled")
       continue;
     const step = describeStep(item);
     const { action } = step;
+    const { detail } = item;
     const failed = item.status === "failed";
     if (!action || (failed && action !== "command")) continue;
     if (action === "edit") {
-      const rawDiff = readText(item.detail?.unifiedDiff);
+      const rawDiff = detail.type === "edit" ? readText(detail.unifiedDiff) : "";
       const diffPaths = rawDiff ? unifiedDiffPaths(rawDiff) : [];
       if (diffPaths.length > 1) {
         for (const path of diffPaths) edited.add(path);
       } else {
-        edited.add(readText(item.detail?.filePath) || diffPaths[0] || "");
+        const path = "filePath" in detail ? readText(detail.filePath) : "";
+        edited.add(path || diffPaths[0] || "");
       }
       if (step.result?.kind === "diff") {
         added += step.result.added;
         removed += step.result.removed;
       }
     } else if (action === "read") {
-      read.add(readText(item.detail?.filePath));
+      read.add("filePath" in detail ? readText(detail.filePath) : "");
     } else if (action === "command") {
-      const commandText = readText(item.detail?.command) || step.target;
+      const commandText = (detail.type === "shell" && readText(detail.command)) || step.target;
       if ((failed ? LEADING_TEST_COMMAND : ANY_TEST_COMMAND).test(commandText)) {
         counts.tests += 1;
       } else {

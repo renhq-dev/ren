@@ -1,3 +1,4 @@
+import { rowText } from "./builders";
 import { createMemo, createRoot, flush } from "solid-js";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { normalizeSidebarState } from "@ren/protocol/ren/sidebar";
@@ -8,7 +9,8 @@ import { PEER_GRACE_MS } from "../lib/daemon/hostPool";
 import { asHostId, hostIdFromKey, rawIdFromKey, toHostKey } from "../lib/daemon/hostRef";
 import { rebaseThreadLinksForHost, resolveThreadRef } from "../lib/daemon/threadLinks";
 import { createHostScope } from "../lib/harnesses/hostScope";
-import { createAppPrWatchStore } from "../lib/prWatch/prWatchStore";
+import { createPluginHosts } from "../lib/daemon/pluginHosts";
+import { createPrWatchStore } from "../lib/prWatch/prWatchStore";
 import { createHarnessCatalogSync } from "../lib/settings/settingsController";
 import { createAppDaemon } from "../lib/shell/appDaemon";
 import { buildSidebarSections } from "../lib/sidebar/sidebar";
@@ -196,7 +198,7 @@ function stores() {
       isPeerExpected: pool.isPeerExpected,
     });
     onTestFinished(usage.dispose);
-    const watches = createAppPrWatchStore(app, app.primaryHostId);
+    const watches = createPrWatchStore(createPluginHosts(app, app.primaryHostId));
     return { app, pool, terminals, usage, watches };
   });
 }
@@ -395,7 +397,7 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
   await expect.poll(scope.remoteCatalogLoaded, peerWait).toBe(true);
   const catalog = scope.catalog();
   expect(catalog.length).toBeGreaterThan(0);
-  const messages = () => timeline.items().map((item) => item.text);
+  const messages = () => timeline.items().map(rowText);
   const before = messages();
   expect(before).toContain(wireText);
   const expectRetained = () => {

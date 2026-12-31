@@ -1,3 +1,5 @@
+import { makeToolCall } from "../../test/builders";
+import type { AgentTimelineItem } from "@ren/protocol/agent-types";
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { asHostKey } from "../../lib/daemon/hostRef";
 import type { RenAgent } from "@ren/client";
@@ -35,7 +37,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function makeClient(items: (threadId: string) => readonly Record<string, unknown>[]) {
+function makeClient(items: (threadId: string) => readonly AgentTimelineItem[]) {
   let listener: ((event: Record<string, unknown>) => void) | null = null;
   let seq = 0;
   const client = fakeRoutedClient({
@@ -73,7 +75,7 @@ function makeClient(items: (threadId: string) => readonly Record<string, unknown
       }),
     },
   });
-  const push = (item: Record<string, unknown>) => {
+  const push = (item: AgentTimelineItem) => {
     seq += 1;
     listener?.({
       type: "agent_stream",
@@ -541,7 +543,7 @@ describe("Timeline bottom space and node stability", () => {
     await vi.waitFor(() => expect(optimistic.messagesFor("t-1")).toHaveLength(0));
     expect(host.querySelector("[data-working-status]")).toBe(turnRow);
 
-    client.push({ type: "tool_call", callId: "c1", name: "Read", status: "running" });
+    client.push(makeToolCall("c1", { name: "Read", status: "running" }));
     await vi.waitFor(() => expect(host.querySelector("[data-single-step]")).not.toBeNull());
     expect(host.querySelector("[data-working-status]")).toBe(turnRow);
     expect(turnRow.querySelector("[class*='pill']")).toBe(pill);

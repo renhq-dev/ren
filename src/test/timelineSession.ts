@@ -1,3 +1,5 @@
+import type { AgentTimelineItem } from "@ren/protocol/agent-types";
+import { rowText } from "./builders";
 import { fakeRoutedClient } from "./fakeDaemon";
 import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, vi } from "vitest";
@@ -109,7 +111,16 @@ export function mount(
   const [route, setRoute] = createSignal<RoutedRenDaemonClient | null>(client);
 
   const optimistic: TimelineOptimisticStore = mountOptions.optimistic ?? {
-    messagesFor: (id: string) => (mountOptions.sending?.(id) ? [{ state: "sending" }] : []),
+    messagesFor: (id: string) =>
+      mountOptions.sending?.(id)
+        ? [
+            {
+              id: "pending",
+              item: { type: "user_message", key: "pending", text: "" },
+              state: "sending",
+            },
+          ]
+        : [],
     clearStarting,
   };
   const [threadId, setThreadId] = createSignal<string | null>(initialThread);
@@ -175,7 +186,7 @@ export function mount(
         holdReadingAnchor,
         landLive: (_threadId, items, snapshot) => {
           landedFrom.push(snapshot ? "snapshot" : "live");
-          landed.push(items.map((item) => [item.type, item.text].join(":")));
+          landed.push(items.map((item) => [item.type, rowText(item)].join(":")));
           return land;
         },
         reset: () => {},
@@ -192,11 +203,11 @@ export function mount(
       flush();
     }
   };
-  const live = (seq: number, item: Record<string, unknown>, seqStart?: number) =>
+  const live = (seq: number, item: AgentTimelineItem, seqStart?: number) =>
     subs
       .at(-1)!
       .emit({ type: "timeline", item }, { seq, ...(seqStart !== undefined ? { seqStart } : {}) });
-  const texts = () => session.items().map((item) => [item.seqStart, item.text].join(":"));
+  const texts = () => session.items().map((item) => [item.seqStart, rowText(item)].join(":"));
   return {
     session,
     stage: stage!,

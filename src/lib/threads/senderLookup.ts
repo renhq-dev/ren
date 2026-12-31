@@ -173,7 +173,8 @@ export function createSenderLookup(storage: Pick<Storage, "getItem" | "setItem">
     const owner = hostIdFromKey(threadId);
     const pending = scoped(client).inflight;
     for (let i = items.length - 1; i >= 0 && pending.size < MAX_PRELOADS; i--) {
-      const message = items[i]?.threadMessage;
+      const item = items[i];
+      const message = item?.type === "tool_call" && item.threadMessage;
       if (!message) continue;
       const key = senderThreadKey(message, owner, primaryHostId);
       if (key && !pending.has(key) && peek(client, key, threads) === undefined) {

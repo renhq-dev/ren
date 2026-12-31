@@ -7,10 +7,10 @@ import {
   toTimelineItem,
   type RawTimelinePageEntry,
   type RawTimelinePageResult,
-  type TimelineItem,
+  type UserItem,
   type TimelineOptimisticStore,
 } from "./timeline";
-import { makeTimelineEntry, makeTimelinePage, makeToolCall } from "../../test/builders";
+import { rowText, makeTimelineEntry, makeTimelinePage, makeToolCall } from "../../test/builders";
 import { RECONNECT_HOLD_MS, SWITCH_HOLD_MS, SWITCH_LEAVE_MS } from "./timelineSession";
 import { applyLiveBatch } from "./timelineState";
 import {
@@ -646,7 +646,7 @@ describe("createTimelineSession streaming & pagination", () => {
     ]);
 
     t.live(3, { type: "assistant_message", text: "Here is **bold", messageId: "m1" });
-    t.live(4, { type: "tool_call", callId: "c1", name: "shell", status: "running" });
+    t.live(4, makeToolCall("c1", { name: "shell", status: "running" }));
     t.flushFrames();
     expect(t.session.streamingItemKey()).toBeNull();
     t.live(5, { type: "assistant_message", text: " text**", messageId: "m1" }, 3);
@@ -877,7 +877,7 @@ describe("createTimelineSession streaming & pagination", () => {
     ]);
     expect([
       applied.items.length,
-      must(applied.items[1]).text,
+      rowText(must(applied.items[1])),
       must(applied.items[2]).key,
       applied.streamingKey,
     ]).toEqual([3, "Hello there", "call:c1", null]);
@@ -895,7 +895,7 @@ describe("createTimelineSession streaming & pagination", () => {
         allowAppend: true,
       },
     ]);
-    expect([must(grown.items[2]).text, grown.streamingKey]).toEqual(["Start more", "e:5"]);
+    expect([rowText(must(grown.items[2])), grown.streamingKey]).toEqual(["Start more", "e:5"]);
   });
 });
 
@@ -1364,7 +1364,10 @@ describe("stale cached thread switch", () => {
     t.requests.at(-1)!.respond(page(turnEntries(10, 29)));
     await drain();
     t.flushFrames();
-    expect([t.session.renderedThreadId(), t.session.items().at(-1)!.text]).toEqual([a, "reply 31"]);
+    expect([t.session.renderedThreadId(), rowText(t.session.items().at(-1)!)]).toEqual([
+      a,
+      "reply 31",
+    ]);
   });
 
   it("extends a hold once at most, however many pages arrive while a turn finishes", async () => {
@@ -2190,12 +2193,14 @@ describe("bounded cached timeline return", () => {
 
     t.setThreadId(a);
     await loadInitial(t, turnEntries(21, 30), { hasOlder: true });
-    t.live(121, { type: "tool_call", callId: "call-15", name: "retry", status: "running" });
+    t.live(121, makeToolCall("call-15", { name: "retry", status: "running" }));
     t.flushFrames();
     const live = t.session.items().find((it) => it.key === "call:call-15");
     await t.session.loadOlder();
     await t.session.loadOlder();
-    const matches = t.session.items().filter((it) => it.callId === "call-15");
+    const matches = t.session
+      .items()
+      .filter((it) => it.type === "tool_call" && it.callId === "call-15");
     expect([matches.length, matches[0] === live]).toEqual([1, true]);
 
     t.subs.at(-1)!.emit({ type: "rewind", retireFromSeq: 41, seq: 125 });
@@ -2233,7 +2238,9 @@ describe("bounded cached timeline return", () => {
       ts.session.ensureLoaded({ seq: 2, role: "assistant", count: 1 }, EPOCH, () => true),
     ).resolves.toBe(true);
     expect(
-      ts.session.items().some((it) => it.seqStart === 2 && it.text === "first needle second tail"),
+      ts.session
+        .items()
+        .some((it) => it.seqStart === 2 && rowText(it) === "first needle second tail"),
     ).toBe(true);
   });
 
@@ -2459,7 +2466,7 @@ describe("bounded cached timeline return", () => {
   it("continues one load through a short buffer and a network page with a replaced key", async () => {
     const t = mount(nextThread());
     await loadInitial(t, users(21, 60), { hasOlder: true });
-    t.live(61, { type: "tool_call", callId: "call-2", name: "retry", status: "running" });
+    t.live(61, makeToolCall("call-2", { name: "retry", status: "running" }));
     t.flushFrames();
     const live = t.session.items().at(-1);
     t.holdOffset.mockClear();
@@ -2472,7 +2479,9 @@ describe("bounded cached timeline return", () => {
     await pending;
     expect(t.holdOffset).toHaveBeenCalledTimes(2);
     expect(t.session.items()[0]?.seqStart).toBe(1);
-    expect(t.session.items().filter((row) => row.callId === "call-2")).toEqual([live]);
+    expect(
+      t.session.items().filter((row) => row.type === "tool_call" && row.callId === "call-2"),
+    ).toEqual([live]);
     expect(t.session.hasOlder()).toBe(false);
   });
 
@@ -2487,7 +2496,7 @@ describe("bounded cached timeline return", () => {
     expect(t.requests.at(-1)?.opts.direction).toBe("tail");
     t.requests.at(-1)!.respond(page([user(1, "replacement")], { reset: true }));
     await drain();
-    expect(t.session.items().map((row) => row.text)).toEqual(["replacement"]);
+    expect(t.session.items().map(rowText)).toEqual(["replacement"]);
   });
 
   it("bounds large network history prepends via peelBufferedOlder and drains the remainder from memory", async () => {
@@ -2597,8 +2606,8 @@ describe("bounded cached timeline return", () => {
       hasOlder: true,
       startCursor: { epoch: EPOCH, seq: 121 },
     });
-    t.live(161, { type: "tool_call", callId: "call-25", name: "retry", status: "running" });
-    t.live(162, { type: "tool_call", callId: "call-5", name: "retry", status: "running" });
+    t.live(161, makeToolCall("call-25", { name: "retry", status: "running" }));
+    t.live(162, makeToolCall("call-5", { name: "retry", status: "running" }));
     t.flushFrames();
 
     const older = t.session.loadOlder();
@@ -2614,7 +2623,9 @@ describe("bounded cached timeline return", () => {
       cached?.olderCursor,
       cached?.expandedOlder,
     ]).toEqual([160, true, { epoch: EPOCH, seq: 1 }, true]);
-    expect(t.session.items().filter((it) => it.callId === "call-25")).toHaveLength(1);
+    expect(
+      t.session.items().filter((it) => it.type === "tool_call" && it.callId === "call-25"),
+    ).toHaveLength(1);
 
     t.setThreadId(b);
     await loadInitial(t, [user(1, "other")]);
@@ -2639,8 +2650,8 @@ describe("bounded cached timeline return", () => {
       must(t.session.items()[0]).seqStart,
       t.session.items().length,
       t.session.hasOlder(),
-      t.session.items().filter((it) => it.callId === "call-25").length,
-      t.session.items().filter((it) => it.callId === "call-5").length,
+      t.session.items().filter((it) => it.type === "tool_call" && it.callId === "call-25").length,
+      t.session.items().filter((it) => it.type === "tool_call" && it.callId === "call-5").length,
     ]).toEqual([reqsBefore, 1, 160, true, 1, 1]);
 
     const nextNet = t.session.loadOlder();
@@ -2689,7 +2700,10 @@ describe("bounded cached timeline return", () => {
       await t.session.loadOlder();
       expect([
         t.session.items().length,
-        t.session.items().filter((it) => it.callId === `call-${switchAfterTurn}`).length,
+        t.session
+          .items()
+          .filter((it) => it.type === "tool_call" && it.callId === `call-${switchAfterTurn}`)
+          .length,
         t.session.hasOlder(),
       ]).toEqual([162, 2, false]);
     }
@@ -2698,7 +2712,7 @@ describe("bounded cached timeline return", () => {
   it("confirms late send-now mask and optimistic messages against already-committed timeline echoes", async () => {
     const id = nextThread();
     const [pending, setPending] = createSignal<
-      Array<{ id: string; item: TimelineItem; state: string }>
+      Array<{ id: string; item: UserItem; state: "sending" | "sent" }>
     >([]);
     const [masked, setMasked] = createSignal<ReadonlySet<string>>(new Set());
     const promoted: Array<{ threadId: string; count: number }> = [];

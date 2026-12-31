@@ -469,7 +469,7 @@ describe("composerDrafts property and stateful fuzz", () => {
         } else {
           assertInvariant(
             rejected.text === baseCur.text &&
-              rejected.failedSend === sentSnapshot &&
+              rejected.failedSends[0] === sentSnapshot &&
               rejected.rejectedSend?.restoredIntoDraft === false,
             ctx,
             `restoreRejectedSend overwrote non-empty draft`,
@@ -478,7 +478,11 @@ describe("composerDrafts property and stateful fuzz", () => {
 
         const restored = restoreFailedSend(rejected);
         assertValidMentions(restored.text, restored.mentions, `${ctx} restoreFailedSend`);
-        assertInvariant(restored.failedSend === null, ctx, `restoreFailedSend kept failedSend`);
+        assertInvariant(
+          restored.failedSends.length === 0,
+          ctx,
+          `restoreFailedSend kept failedSend`,
+        );
         if (!curWasEmpty && baseCur.text.trim() && sentSnapshot.text.trim()) {
           assertInvariant(
             restored.text === `${sentSnapshot.text.trim()}\n${baseCur.text.trim()}`,
@@ -503,7 +507,7 @@ describe("composerDrafts property and stateful fuzz", () => {
         } else {
           assertInvariant(
             reconciledHit.text === baseCur.text &&
-              reconciledHit.failedSend === null &&
+              reconciledHit.failedSends.length === 0 &&
               reconciledHit.rejectedSend === null,
             ctx,
             `reconcileConfirmedSend lost user draft text`,
@@ -553,7 +557,10 @@ describe("composerDrafts property and stateful fuzz", () => {
           const action = rng.int(6);
           const ctx = () => `seed=${seed} step=${step} trace=${trace.slice(-8).join(" -> ")}`;
           const prevText = draft.text.trim();
-          const prevFailedText = draft.failedSend?.text.trim() ?? "";
+          const prevFailedText = draft.failedSends
+            .map((send) => send.text.trim())
+            .filter(Boolean)
+            .join("\n");
 
           if (action === 0) {
             const next = generateValidDraftContent(rng);
@@ -582,7 +589,7 @@ describe("composerDrafts property and stateful fuzz", () => {
               "network error",
             );
             trace.push(`reject(${id})`);
-            const combined = `${draft.failedSend?.text ?? ""}\n${draft.text}`;
+            const combined = restoreFailedSend(draft).text;
             if (prevText) {
               assertInvariant(
                 draft.text.includes(prevText),
@@ -645,9 +652,7 @@ describe("composerDrafts property and stateful fuzz", () => {
           } else if (action === 4) {
             const ids = new Set<string>();
             const prevRejectedId = draft.rejectedSend?.messageId;
-            const prevLeaves = draft.failedSend
-              ? (draft.failedSend.entries ?? [draft.failedSend])
-              : [];
+            const prevLeaves = draft.failedSends;
             if (prevRejectedId && rng.bool(0.7)) ids.add(prevRejectedId);
             for (const leaf of prevLeaves) {
               if (leaf.messageId && rng.bool(0.6)) ids.add(leaf.messageId);
@@ -664,9 +669,7 @@ describe("composerDrafts property and stateful fuzz", () => {
                 `reconcileConfirmedSend lost unconfirmed user draft text`,
               );
             }
-            const nextLeaves = draft.failedSend
-              ? (draft.failedSend.entries ?? [draft.failedSend])
-              : [];
+            const nextLeaves = draft.failedSends;
             for (const leaf of prevLeaves) {
               if (leaf.messageId && ids.has(leaf.messageId)) {
                 assertInvariant(
@@ -676,18 +679,11 @@ describe("composerDrafts property and stateful fuzz", () => {
                 );
               } else if (leaf.text.trim()) {
                 assertInvariant(
-                  (draft.failedSend?.text ?? "").includes(leaf.text.trim()),
+                  nextLeaves.includes(leaf),
                   ctx(),
                   `reconcileConfirmedSend lost unconfirmed failedSend entry text`,
                 );
               }
-            }
-            if (nextLeaves.some((entry) => entry.messageId !== undefined)) {
-              assertInvariant(
-                Boolean(draft.failedSend?.messageId),
-                ctx(),
-                `merged failedSend with reconcilable entries lacked top-level messageId`,
-              );
             }
           } else {
             const trimmed = trimWithMentions(draft.text, draft.mentions);

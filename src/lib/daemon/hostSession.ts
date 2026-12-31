@@ -1,11 +1,5 @@
 import { createSignal } from "solid-js";
-import type {
-  RenAgent,
-  RenAgentUpdate,
-  RenApi,
-  RenWorkspace,
-  RenWorkspaceUpdate,
-} from "@ren/client";
+import type { RenAgent, RenApi, RenWorkspace } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { asRecord } from "@ren/protocol/ren/records";
 import { createRenDaemonClient, type RenDaemonClient } from "./client";
@@ -16,30 +10,17 @@ import { observePluginNotices } from "./pluginNotices";
 import { createProfilesStore } from "./profiles";
 import { createProjectsHost } from "./projects";
 import { observeWithRenewal } from "./subscriptionRenewal";
-import { createThreadList } from "./threadList";
+import { applyLocationDelta, applyThreadDelta, createThreadList } from "./threadList";
 
-export interface HostSessionConnection extends HostConnection {
-  client: RenDaemonClient;
+interface InitialLists {
+  threads?: RenAgent[];
+  locations?: RenWorkspace[];
+  auxReady?: true;
 }
 
-interface HostSessionObserverHooks {
-  isCurrent: () => boolean;
-  onThreadsSnapshot?: (threads: RenAgent[]) => void;
-  onThreadsUpdate?: (payload: RenAgentUpdate) => void;
-  onThreadsError?: (err: unknown) => void;
-  onLocationsSnapshot?: (locations: RenWorkspace[]) => void;
-  onLocationsUpdate?: (payload: RenWorkspaceUpdate) => void;
-  onLocationsError?: (err: unknown) => void;
-}
-
-interface HostSessionOptions {
-  hostId?: HostId | null;
-  connection: () =>
-    | (HostConnection & {
-        primaryClient?: RenDaemonClient;
-        client?: Pick<RenDaemonClient, "config">;
-      })
-    | null;
+type HostSessionOptions = {
+  connection: () => HostConnection | null;
+  onThreadsListed?: ((threads: readonly RenAgent[]) => void) | undefined;
   admitThread: (thread: RenAgent) => RenAgent;
   onThreadsApplied?: () => void;
   refreshThreads?: () => Promise<void>;
@@ -47,7 +28,14 @@ interface HostSessionOptions {
     | ((harnessConfigs: Record<string, unknown> | undefined) => AlternateAccount[])
     | undefined;
   onHarnessConfigs?: ((harnessConfigs: Record<string, unknown> | undefined) => void) | undefined;
-}
+} & (
+  | { hostId: null; onBoot: () => void; onBootError: (err: unknown) => void }
+  | {
+      hostId: HostId;
+      onThreads: (state: "ready" | "stale") => void;
+      onLocations: (state: "ready" | "stale") => void;
+    }
+);
 
 export function createHostSession(options: HostSessionOptions) {
   const [alternateAccounts, setAlternateAccounts] = createSignal<AlternateAccount[]>([]);
@@ -59,14 +47,11 @@ export function createHostSession(options: HostSessionOptions) {
 
   const activeHostConfig = (): HostConfigStore | null => {
     const conn = options.connection();
-    if (!conn) return null;
-    return getHostConfigStore(conn.primaryClient ?? conn.client ?? conn.api);
+    return conn ? getHostConfigStore(conn.api) : null;
   };
 
   const commitHarnessConfigs = (harnessConfigs: Record<string, unknown> | undefined) => {
-    const next = options.parseAlternateAccounts
-      ? options.parseAlternateAccounts(harnessConfigs)
-      : [];
+    const next = options.parseAlternateAccounts?.(harnessConfigs) ?? [];
     options.onHarnessConfigs?.(harnessConfigs);
     setAlternateAccounts(next);
   };
@@ -89,7 +74,7 @@ export function createHostSession(options: HostSessionOptions) {
   });
 
   const projectSnapshot = createProjectsHost({
-    ...(options.hostId !== undefined ? { hostId: options.hostId } : {}),
+    hostId: options.hostId,
     connection: options.connection,
     locations: threadList.locations,
     threads: threadList.threads,
@@ -115,54 +100,83 @@ export function createHostSession(options: HostSessionOptions) {
       upsertLocalThread,
     });
 
-  const ensureObservers = (conn: HostSessionConnection, hooks: HostSessionObserverHooks) => {
-    const { isCurrent } = hooks;
+  const primary = options.hostId === null ? options : null;
+  const peer = options.hostId === null ? null : options;
+  let boot: InitialLists | null = primary ? {} : null;
+
+  const commitBoot = () => {
+    if (!boot?.auxReady || !boot.locations || !boot.threads) return;
+    const { locations, threads } = boot;
+    boot = null;
+    threadList.applyLocations(locations);
+    threadList.applyThreads(threads);
+    primary?.onBoot();
+    options.onThreadsListed?.(threads);
+  };
+
+  const ensureObservers = (conn: HostConnection, isCurrent: () => boolean) => {
     locationsSub ??= observeWithRenewal(
       conn.daemon,
       () => conn.daemon.observeWorkspaces(),
       {
-        snapshot: (snap) => {
+        snapshot: ({ entries }) => {
           if (!isCurrent()) return;
-          if (hooks.onLocationsSnapshot) hooks.onLocationsSnapshot(snap.entries);
-          else threadList.applyLocations(snap.entries);
+          if (boot) {
+            boot.locations = entries;
+            commitBoot();
+            return;
+          }
+          threadList.applyLocations(entries);
+          peer?.onLocations("ready");
         },
         update: (msg) => {
           if (!isCurrent() || msg.type !== "workspace_update") return;
-          if (hooks.onLocationsUpdate) hooks.onLocationsUpdate(msg.payload);
-          else threadList.applyLocationUpdate(msg.payload);
+          if (!boot) threadList.applyLocationUpdate(msg.payload);
+          else if (boot.locations) boot.locations = applyLocationDelta(boot.locations, msg.payload);
         },
         error: (err) => {
-          if (isCurrent()) hooks.onLocationsError?.(err);
+          if (!isCurrent()) return;
+          if (boot) primary?.onBootError(err);
+          peer?.onLocations("stale");
         },
       },
-      Boolean(options.hostId),
+      Boolean(peer),
     );
 
     threadsSub ??= observeWithRenewal(
       conn.daemon,
       () => conn.daemon.observeAgents(),
       {
-        snapshot: (snap) => {
+        snapshot: ({ entries }) => {
           if (!isCurrent()) return;
-          const sorted = threadList.admitThreads(snap.entries.map((e) => e.agent));
-          if (hooks.onThreadsSnapshot) hooks.onThreadsSnapshot(sorted);
-          else threadList.applyThreads(sorted);
+          const threads = threadList.admitThreads(entries.map((e) => e.agent));
+          if (boot) {
+            boot.threads = threads;
+            commitBoot();
+            return;
+          }
+          threadList.applyThreads(threads);
+          peer?.onThreads("ready");
+          options.onThreadsListed?.(threads);
         },
         update: (msg) => {
           if (!isCurrent() || msg.type !== "agent_update") return;
-          if (hooks.onThreadsUpdate) hooks.onThreadsUpdate(msg.payload);
-          else threadList.applyThreadUpdate(msg.payload);
+          if (!boot) threadList.applyThreadUpdate(msg.payload);
+          else if (boot.threads)
+            boot.threads = applyThreadDelta(boot.threads, msg.payload, options.admitThread);
         },
         error: (err) => {
-          if (isCurrent()) hooks.onThreadsError?.(err);
+          if (!isCurrent()) return;
+          if (boot) primary?.onBootError(err);
+          peer?.onThreads("stale");
         },
       },
-      Boolean(options.hostId),
+      Boolean(peer),
     );
 
     projectSnapshot.observe(conn.api, isCurrent);
 
-    const hostConfig = getHostConfigStore(conn.client);
+    const hostConfig = getHostConfigStore(conn.api);
     releaseConfigListener ??= hostConfig.subscribe((cfg) => {
       if (isCurrent()) applyConfigHarness(cfg);
     });
@@ -170,16 +184,27 @@ export function createHostSession(options: HostSessionOptions) {
     releasePluginNotices ??= observePluginNotices(conn.daemon, conn.api);
   };
 
-  const refreshAux = async (conn: HostSessionConnection, isCurrent: () => boolean) => {
+  const refreshAux = async (conn: HostConnection, isCurrent: () => boolean) => {
     const projectsPromise = projectSnapshot.refreshProjects();
 
-    const configPromise = getHostConfigStore(conn.client)
+    const configPromise = getHostConfigStore(conn.api)
       .capture()
       .then((captured) => {
         if (isCurrent()) captured.commit();
       });
 
     await Promise.all([projectsPromise, configPromise]);
+    if (boot && isCurrent()) {
+      boot.auxReady = true;
+      commitBoot();
+    }
+  };
+
+  const disconnect = (conn: HostConnection) => {
+    if (boot) boot = boot.auxReady ? { auxReady: true } : {};
+    projectSnapshot.invalidate();
+    profiles.markStale();
+    getHostConfigStore(conn.api).cancelPending();
   };
 
   const releaseObservers = () => {
@@ -197,6 +222,7 @@ export function createHostSession(options: HostSessionOptions) {
   };
 
   const reset = () => {
+    boot = primary ? {} : null;
     releaseObservers();
     projectSnapshot.invalidate();
     profiles.reset();
@@ -214,6 +240,7 @@ export function createHostSession(options: HostSessionOptions) {
     createClient,
     ensureObservers,
     refreshAux,
+    disconnect,
     releaseObservers,
     reset,
   };

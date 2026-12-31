@@ -1,3 +1,4 @@
+import { makeToolItem } from "../../test/builders";
 import { describe, expect, it, vi } from "vitest";
 import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
 import { createTranslator } from "../i18n/messages.ts";
@@ -214,7 +215,7 @@ describe("apiKeyFallback contract", () => {
       type: "assistant_message",
       text: "[System Error] You've hit your individual spend limit · resets 10pm\n\ncode: rate_limit",
     };
-    const trailingTool: TimelineItem = { key: "call:1", type: "tool_call", name: "Task" };
+    const trailingTool: TimelineItem = makeToolItem("1", { name: "Task" });
     const trailingNotice: TimelineItem = {
       key: "note:1",
       type: "notification",
@@ -258,7 +259,17 @@ describe("apiKeyFallback contract", () => {
       { key: "u2", type: "user_message", text: "continue" },
       { key: "a2", type: "assistant_message", text: "Recovered." },
       keyOn,
-      { key: "p1", type: "provider_switch" },
+      {
+        key: "p1",
+        type: "provider_switch",
+        harnessSwitch: {
+          fromHarness: "claude",
+          toHarness: "codex",
+          fromModel: null,
+          toModel: null,
+          context: null,
+        },
+      },
     ] satisfies TimelineItem[]) {
       expect(findTrailingTurnFailure([failure, trailingTool, blocker, trailingTool])).toBeNull();
     }

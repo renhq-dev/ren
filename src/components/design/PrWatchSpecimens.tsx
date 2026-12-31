@@ -3,7 +3,7 @@ import { createMemo, createSignal, For } from "solid-js";
 import { prWakeCards } from "../../lib/prWatch/prWakeCards";
 import { watchSummary, type PrWatchStepState } from "../../lib/prWatch/prWatchCore";
 import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
-import type { TimelineItem } from "../../lib/timeline/timeline";
+import type { TimelineItem, ToolItem } from "../../lib/timeline/timeline";
 import { PrWatchRowCard } from "../rightSidebar/PrWatchBackgroundRows";
 import { PrWakeCards } from "../timeline/PrWatchRows";
 import { StepsGroup } from "../timeline/StepsGroup";
@@ -45,7 +45,7 @@ const WATCH: PrWatchStepState = {
   afterMerge: ["deploy"],
 };
 
-const WATCH_STEP: TimelineItem = {
+const WATCH_STEP: ToolItem = {
   key: "design-watch-step",
   type: "tool_call",
   callId: "w1",

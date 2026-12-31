@@ -1,6 +1,6 @@
 import { createSignal, flush } from "solid-js";
 import { expect, it, vi } from "vitest";
-import { makeTimelineEntry, makeTimelinePage } from "./builders";
+import { rowText, makeTimelineEntry, makeTimelinePage } from "./builders";
 import { runSeeded, type SeededPrng } from "./prng";
 import { disposers, drain, EPOCH, mount } from "./timelineSession";
 import { createOptimisticStore } from "../lib/composer/optimistic";
@@ -120,11 +120,14 @@ async function exercise(rng: SeededPrng) {
     expect(new Set(items.map((i) => i.key)).size, `unique keys at step ${step}`).toBe(items.length);
     expect(
       items.every(
-        (row, i) => row.text?.startsWith(id + "-") && (!i || row.seqStart! > items[i - 1]!.seqEnd!),
+        (row, i) =>
+          rowText(row)?.startsWith(id + "-") && (!i || row.seqStart! > items[i - 1]!.seqEnd!),
       ),
       `thread and sequence order at step ${step}`,
     ).toBe(true);
-    const echoes = new Set(items.map((item) => item.clientMessageId));
+    const echoes = new Set(
+      items.map((item) => item.type === "user_message" && item.clientMessageId),
+    );
     const pendingMessages =
       session.ready() && !session.switching() ? optimistic.messagesFor(id) : [];
     expect(
@@ -190,7 +193,7 @@ async function exercise(rng: SeededPrng) {
     session.behind(),
     session.loadingOlder(),
   ]).toEqual([current.id, true, false, false, false]);
-  expect(session.items().map((row) => [row.seqStart, row.seqEnd, row.type, row.text])).toEqual(
+  expect(session.items().map((row) => [row.seqStart, row.seqEnd, row.type, rowText(row)])).toEqual(
     current.rows.map(({ seqStart, seqEnd, item }) => [
       seqStart,
       seqEnd,

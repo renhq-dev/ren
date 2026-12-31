@@ -11,7 +11,7 @@ import {
   rewindRevertsFiles,
   type RewindMode,
 } from "../../lib/threads/threadActions";
-import type { TimelineItem } from "../../lib/timeline/timeline";
+import type { UserItem } from "../../lib/timeline/timeline";
 import { Button } from "../ui/Button";
 import { Callout } from "../ui/Callout";
 import { ChoiceRow } from "../ui/ChoiceRow";
@@ -24,7 +24,7 @@ import styles from "./RewindDialog.module.css";
 export interface RewindTarget {
   threadId: string;
   messageId: string;
-  item: TimelineItem;
+  item: UserItem;
   preview: string;
   modes: readonly RewindMode[];
 }

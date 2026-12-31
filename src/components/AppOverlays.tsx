@@ -13,7 +13,11 @@ import { fileReadHostId, type FileOrigin } from "../lib/media/filePreview";
 import { createPresenceValue } from "../lib/motion/presence";
 import { createAnimationFrames } from "../lib/platform/clock";
 import type { AppDaemonStore } from "../lib/shell/appDaemon";
-import type { QuickSwitcherInput, QuickSwitcherItem } from "../lib/shell/quickSwitcher";
+import type {
+  QuickSwitcherAction,
+  QuickSwitcherInput,
+  QuickSwitcherItem,
+} from "../lib/shell/quickSwitcher";
 import { useAppContext } from "./AppContext";
 import { GitDialog } from "./git/GitDialog";
 import { SettingsDialog } from "./settings/SettingsDialog";
@@ -158,6 +162,27 @@ export function AppOverlays() {
       });
     }
   };
+  const switcherActions: Record<QuickSwitcherAction, (byKeyboard: boolean) => void> = {
+    newThread: () => app.navigation.openNewThread(),
+    nextAttention: () => {
+      const nextId = app.navigation.nextAttentionThreadId();
+      if (nextId) app.navigation.selectThread(nextId, true);
+    },
+    focusThreads: focusThreadsPane,
+    focusTimeline: focusTimelinePane,
+    focusComposer: focusComposerPane,
+    focusRightSidebar,
+    toggleLeftSidebar: () => app.layout.toggleLeftSidebar(),
+    toggleRightSidebar: () => app.layout.toggleRightSidebar(),
+    openGitChanges: (keyboard) => app.locationGit.openGit("changes", null, keyboard),
+    openTerminals: (keyboard) => app.threadDialogs.openTerminal(null, null, keyboard),
+    openSchedules: (keyboard) => app.settings.openSettings("schedules", null, undefined, keyboard),
+    openShortcuts: (keyboard) => app.settings.openSettings("shortcuts", null, undefined, keyboard),
+    openWhatsNew: (keyboard) => app.onOpenWhatsNew(null, keyboard),
+    checkForUpdates: () => app.onCheckForUpdates(),
+    openSettings: (keyboard) => app.settings.openSettings(null, null, undefined, keyboard),
+  };
+
   const runSwitcherItem = (item: QuickSwitcherItem, byKeyboard = false) => {
     if (item.kind === "thread") {
       app.navigation.selectThread(item.threadId, true);
@@ -169,28 +194,7 @@ export function AppOverlays() {
     } else if (item.kind === "project") app.navigation.openLocation(item.location);
     else if (item.kind === "terminal")
       app.threadDialogs.openTerminal(item.terminalId, null, byKeyboard);
-    else if (item.action === "openTerminals")
-      app.threadDialogs.openTerminal(null, null, byKeyboard);
-    else if (item.action === "newThread") app.navigation.openNewThread();
-    else if (item.action === "focusThreads") focusThreadsPane();
-    else if (item.action === "focusTimeline") focusTimelinePane();
-    else if (item.action === "focusComposer") focusComposerPane();
-    else if (item.action === "focusRightSidebar") focusRightSidebar();
-    else if (item.action === "toggleLeftSidebar") app.layout.toggleLeftSidebar();
-    else if (item.action === "toggleRightSidebar") app.layout.toggleRightSidebar();
-    else if (item.action === "openGitChanges") app.locationGit.openGit("changes", null, byKeyboard);
-    else if (item.action === "openSchedules")
-      app.settings.openSettings("schedules", null, undefined, byKeyboard);
-    else if (item.action === "openShortcuts")
-      app.settings.openSettings("shortcuts", null, undefined, byKeyboard);
-    else if (item.action === "openWhatsNew") app.onOpenWhatsNew(null, byKeyboard);
-    else if (item.action === "checkForUpdates") app.onCheckForUpdates();
-    else if (item.action === "openSettings")
-      app.settings.openSettings(null, null, undefined, byKeyboard);
-    else {
-      const nextId = app.navigation.nextAttentionThreadId();
-      if (nextId) app.navigation.selectThread(nextId, true);
-    }
+    else switcherActions[item.action](byKeyboard);
   };
 
   const gitBranch = createMemo(() => app.locationGit.location()?.branch ?? null);

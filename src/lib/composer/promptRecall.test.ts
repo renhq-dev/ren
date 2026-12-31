@@ -129,7 +129,7 @@ describe("prompt history", () => {
   const local = () => ({
     epoch: "ep",
     version: "ep:10",
-    items: [{ key: "ten", type: "user_message", text: "recent", seqStart: 10 }],
+    items: [{ key: "ten", type: "user_message" as const, text: "recent", seqStart: 10 }],
     beforeSeq: 10,
     connection: "1:0",
     client: { fetchAgentPrompts: vi.fn() },
@@ -153,7 +153,7 @@ describe("prompt history", () => {
       hasOlder: false,
       nextBeforeSeq: null,
     });
-    const pending = { key: "sending", type: "user_message", text: `next ${draft}` };
+    const pending = { key: "sending", type: "user_message" as const, text: `next ${draft}` };
     let read!: ReturnType<typeof createPromptHistory>;
     createRoot((dispose) => {
       const mount = createComponent(PrimaryHostContext, {

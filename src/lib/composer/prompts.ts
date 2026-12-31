@@ -64,25 +64,16 @@ function readString(value: unknown): string | null {
 
 type Field = [key: string, value: unknown];
 
-type PromptOperationKind = "shell" | "edit" | "delete" | "write" | "read" | "fetch" | "search";
-
-interface PromptOperation {
-  kind: PromptOperationKind;
-  searchTool?: string | undefined;
+type PromptOperation = {
   target: string;
-  content?: string | undefined;
+  content: string | undefined;
   headline: Record<string, unknown>;
-}
+} & (
+  | { kind: "shell" | "edit" | "delete" | "write" | "read" | "fetch" }
+  | { kind: "search"; searchTool: Extract<PromptRequest["detail"], { type: "search" }>["toolName"] }
+);
 
 const ROUTINE_FLAGS = new Set(["replace_all", "run_in_background"]);
-const SEARCH_TITLE_KEYS: Record<
-  string,
-  "composer.prompt.op.grep" | "composer.prompt.op.glob" | "composer.prompt.op.webSearch"
-> = {
-  grep: "composer.prompt.op.grep",
-  glob: "composer.prompt.op.glob",
-  web_search: "composer.prompt.op.webSearch",
-};
 const HEADLINE_KEYS: Record<string, string> = {
   file_path: "filePath",
   path: "filePath",
@@ -131,8 +122,8 @@ function formatField([key, value]: Field): string {
 
 export function readPromptOperation(request: PromptRequest): PromptOperation | null {
   const detail = request.detail;
-  if (request.mcp) return null;
-  switch (detail?.type) {
+  if (request.mcp || !detail) return null;
+  switch (detail.type) {
     case "shell": {
       const { command, output } = detail;
       return {
@@ -180,32 +171,21 @@ export function readPromptOperation(request: PromptRequest): PromptOperation | n
         headline: { query, content, toolName },
       };
     }
+    case "plain_text":
+    case "plan":
+    case "sub_agent":
+    case "unknown":
+    case "worktree_setup":
     default:
       return null;
   }
 }
 
 export function formatPromptOperationTitle(operation: PromptOperation): string {
-  switch (operation.kind) {
-    case "shell":
-      return t("composer.prompt.op.shell");
-    case "delete":
-      return t("composer.prompt.op.delete");
-    case "edit":
-      return t("composer.prompt.op.edit");
-    case "write":
-      return t("composer.prompt.op.write");
-    case "read":
-      return t("composer.prompt.op.read");
-    case "fetch":
-      return t("composer.prompt.op.fetch");
-    case "search": {
-      const key = SEARCH_TITLE_KEYS[operation.searchTool ?? ""];
-      return key ? t(key) : t("composer.prompt.op.search");
-    }
-    default:
-      return operation.kind satisfies never;
-  }
+  if (operation.kind !== "search") return t(`composer.prompt.op.${operation.kind}`);
+  const tool = operation.searchTool;
+  if (tool === "web_search") return t("composer.prompt.op.webSearch");
+  return t(`composer.prompt.op.${tool === "grep" || tool === "glob" ? tool : "search"}`);
 }
 
 function readDetailArguments(detail: PromptRequest["detail"]): unknown {

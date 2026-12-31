@@ -2,7 +2,6 @@ import type { RenAgentTimelineHandle, RenAgentTimelineRefetchOptions } from "@re
 import type {
   AgentTaskItem,
   AgentTimelineItem,
-  McpToolIdentity,
   ProviderSwitchTimelineItem,
   ToolCallTimelineItem,
   UploadedImage,
@@ -28,13 +27,13 @@ export interface ForkOrigin {
 
 export interface OptimisticTimelineEntry {
   id: string;
-  item: TimelineItem;
+  item: UserItem;
 }
 
 export interface TimelineOptimisticStore {
   messagesFor: (
     threadId: string,
-  ) => readonly (Partial<OptimisticTimelineEntry> & { state: string })[];
+  ) => readonly (OptimisticTimelineEntry & { state: "sending" | "sent" })[];
   sendingNowMaskFor?: (threadId: string) => ReadonlySet<string>;
   clearStarting: (threadId: string) => void;
   confirmPromotedItems?: (threadId: string, items: readonly TimelineItem[]) => void;
@@ -102,40 +101,50 @@ export const MessageFileReaderContext = createContext<
   (hostId: HostId | null) => RenDaemonClient["readFile"] | null
 >(() => null);
 
-export interface TimelineItem {
+interface Row {
   key: string;
-  type: string;
   epoch?: string;
   seqStart?: number;
   seqEnd?: number;
   timestamp?: string;
-  startTimestamp?: string;
-  text?: string;
-  name?: string;
-  status?: string;
-  callId?: string;
-  messageId?: string;
-  clientMessageId?: string;
-  draftThreadLinks?: boolean;
   rejected?: boolean;
-  images?: UserImageRef[];
-  files?: UserFileRef[];
-  attachments?: SentAttachment[];
-  error?: unknown;
-  mcp?: McpToolIdentity;
-  detail?: Record<string, unknown>;
-  todoItems?: readonly AgentTaskItem[];
-  activeTodo?: string;
-  level?: NoticeLevel;
-  preTokens?: number;
-  harnessSwitch?: HarnessSwitch;
-  threadMessage?: ThreadMessage;
-  forkOrigin?: ForkOrigin;
 }
 
-type TimelineItemMeta = {
-  [K in "epoch" | "seqStart" | "seqEnd" | "rejected"]?: TimelineItem[K] | undefined;
-};
+type ProtocolItem<K extends AgentTimelineItem["type"]> = Extract<AgentTimelineItem, { type: K }>;
+
+export type UserItem = Row &
+  Omit<ProtocolItem<"user_message">, "images" | "author"> & {
+    draftThreadLinks?: boolean;
+    images?: UserImageRef[];
+    files?: UserFileRef[];
+    forkOrigin?: ForkOrigin;
+  };
+
+export type ToolItem = Row &
+  Pick<ToolCallTimelineItem, "type" | "name" | "callId" | "status" | "mcp" | "detail"> & {
+    error?: unknown;
+    startTimestamp?: string;
+    threadMessage?: ThreadMessage;
+  };
+
+export type StepItem = ToolItem | (Row & ProtocolItem<"reasoning">);
+
+type Marker =
+  | { type: "error"; text: string }
+  | { type: "notification"; level: NoticeLevel; text: string }
+  | Pick<ProtocolItem<"compaction">, "type" | "status" | "preTokens">
+  | { type: "todo"; todoItems: readonly AgentTaskItem[]; activeTodo?: string }
+  | { type: "plugin" }
+  | { type: "provider_switch"; harnessSwitch: HarnessSwitch }
+  | { type: typeof FORK_ORIGIN_TYPE; forkOrigin: ForkOrigin }
+  | { type: typeof API_KEY_SWITCH_TYPE; text: string };
+
+export type TimelineItem =
+  | UserItem
+  | StepItem
+  | (Row & (ProtocolItem<"assistant_message"> | Marker));
+
+type TimelineItemMeta = Omit<Row, "key" | "timestamp">;
 
 export type TimelineCursor = NonNullable<FetchedPage["startCursor"]>;
 export type TimelineRetirement = NonNullable<FetchedPage["retirements"]>[number];
@@ -394,32 +403,28 @@ export function isTurnTriggerItem(item: TimelineItem): boolean {
   return item.type === "user_message" || isThreadMessageItem(item);
 }
 
-export function isToolRunning(status: string | undefined): boolean {
-  return status === "running";
-}
-
+export function toTimelineItem<T extends AgentTimelineItem>(
+  raw: T,
+  fallbackKey: string,
+  timestamp?: string,
+  meta?: TimelineItemMeta,
+): Extract<TimelineItem, { type: T["type"] }>;
 export function toTimelineItem(
   raw: AgentTimelineItem,
   fallbackKey: string,
   timestamp?: string,
   meta?: TimelineItemMeta,
 ): TimelineItem {
-  const seqEnd = meta?.seqEnd ?? meta?.seqStart;
-  const item: TimelineItem = {
-    key: fallbackKey,
-    type: raw.type,
-    ...(meta?.epoch !== undefined ? { epoch: meta.epoch } : {}),
-    ...(meta?.seqStart !== undefined ? { seqStart: meta.seqStart } : {}),
-    ...(seqEnd !== undefined ? { seqEnd } : {}),
-    ...(meta?.rejected ? { rejected: true } : {}),
-    ...(timestamp !== undefined ? { timestamp } : {}),
-  };
+  const item: Row = { key: fallbackKey, ...meta };
+  if (timestamp !== undefined) item.timestamp = timestamp;
+  if (item.seqStart !== undefined) item.seqEnd ??= item.seqStart;
   switch (raw.type) {
     case "user_message": {
       const files = parseUserFiles(raw.attachments);
       const forkOrigin = parseForkOrigin(raw.attachments);
       return {
         ...item,
+        type: raw.type,
         key: raw.clientMessageId ? `user:${raw.clientMessageId}` : fallbackKey,
         text: raw.text,
         ...(raw.messageId !== undefined ? { messageId: raw.messageId } : {}),
@@ -431,22 +436,18 @@ export function toTimelineItem(
       };
     }
     case "assistant_message":
-      return {
-        ...item,
-        text: raw.text,
-        ...(raw.messageId !== undefined ? { messageId: raw.messageId } : {}),
-      };
     case "reasoning":
-      return { ...item, text: raw.text };
+      return { ...raw, ...item };
     case "tool_call": {
       const threadMessage = parseThreadMessage(raw);
       return {
         ...item,
+        type: raw.type,
         key: raw.callId ? `call:${raw.callId}` : fallbackKey,
         name: raw.name,
         status: raw.status,
         callId: raw.callId,
-        ...(raw.error !== undefined ? { error: raw.error } : {}),
+        error: raw.error,
         ...(raw.mcp !== undefined ? { mcp: raw.mcp } : {}),
         detail: raw.detail,
         ...(threadMessage !== undefined ? { threadMessage } : {}),
@@ -454,26 +455,33 @@ export function toTimelineItem(
     }
     case "todo": {
       const activeTodo = parseActiveTodo(raw.items);
-      return { ...item, todoItems: raw.items, ...(activeTodo !== undefined ? { activeTodo } : {}) };
+      return {
+        ...item,
+        type: raw.type,
+        todoItems: raw.items,
+        ...(activeTodo !== undefined ? { activeTodo } : {}),
+      };
     }
     case "error":
-      return { ...item, text: raw.message };
+      return { ...item, type: raw.type, text: raw.message };
     case "notification":
       return {
         ...item,
+        type: raw.type,
         text: raw.message,
         level: raw.level,
       };
     case "compaction":
       return {
         ...item,
+        type: raw.type,
         status: raw.status,
         ...(raw.preTokens ? { preTokens: raw.preTokens } : {}),
       };
     case "provider_switch":
-      return { ...item, harnessSwitch: toHarnessSwitch(raw) };
+      return { ...item, type: raw.type, harnessSwitch: toHarnessSwitch(raw) };
     case "plugin":
-      return item;
+      return { ...item, type: raw.type };
     default:
       return raw satisfies never;
   }

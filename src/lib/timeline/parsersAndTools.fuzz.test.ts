@@ -1,3 +1,4 @@
+import { makeToolCall } from "../../test/builders";
 import { describe, expect, it } from "vitest";
 import { parseFileHref, resolveVideoSrc } from "../links";
 import { runSeeded, type SeededPrng } from "../../test/prng";
@@ -18,7 +19,7 @@ import {
   reconcileSegments,
 } from "./segments";
 import { completeStreamingMarkdown } from "./streamingMarkdown";
-import type { TimelineItem } from "./timeline";
+import type { StepItem } from "./timeline";
 import {
   describeStep,
   describeStepSections,
@@ -246,12 +247,13 @@ describe("timeline parser, streaming, and tool-call fuzzing", () => {
   it("fuzzes toolCalls and toolDescription for recursion, circular values, surrogates, and ranges", async () => {
     let deep: unknown = "leaf";
     for (let i = 0; i < 15_000; i++) deep = { output: deep };
-    const deepItem: TimelineItem = {
+    const deepItem: StepItem = {
       key: "deep",
       type: "tool_call",
+      callId: "1",
       name: "unknown",
       status: "completed",
-      detail: { type: "unknown", output: deep },
+      detail: { type: "unknown", input: null, output: deep },
     };
     expect(describeStepSections(deepItem).length).toBeGreaterThan(0);
 
@@ -263,18 +265,20 @@ describe("timeline parser, streaming, and tool-call fuzzing", () => {
       describeStepSections({
         key: "cyc",
         type: "tool_call",
+        callId: "1",
         name: "unknown",
         status: "completed",
-        detail: { type: "unknown", output: circular, extra: 123n },
+        detail: { type: "unknown", input: { extra: 123n }, output: circular },
       }).length,
     ).toBeGreaterThan(0);
     expect(
       describeStepSections({
         key: "arr",
         type: "tool_call",
+        callId: "1",
         name: "unknown",
         status: "completed",
-        detail: { type: "unknown", output: deepArray },
+        detail: { type: "unknown", input: null, output: deepArray },
       }).length,
     ).toBeGreaterThan(0);
 
@@ -289,6 +293,7 @@ describe("timeline parser, streaming, and tool-call fuzzing", () => {
     const editErrSections = describeStepSections({
       key: "e1",
       type: "tool_call",
+      callId: "1",
       name: "edit",
       status: "failed",
       error: "edit",
@@ -299,6 +304,7 @@ describe("timeline parser, streaming, and tool-call fuzzing", () => {
     const badReadStep = describeStep({
       key: "rd1",
       type: "tool_call",
+      callId: "1",
       name: "read",
       status: "completed",
       detail: { type: "read", filePath: "/a.ts", offset: Number.NaN, limit: -5 },
@@ -308,6 +314,7 @@ describe("timeline parser, streaming, and tool-call fuzzing", () => {
     const badExitStep = describeStep({
       key: "sh1",
       type: "tool_call",
+      callId: "1",
       name: "shell",
       status: "failed",
       error: `Exit code ${"9".repeat(400)}\nboom`,
@@ -343,56 +350,55 @@ describe("timeline parser, streaming, and tool-call fuzzing", () => {
       for (let i = 0; i < 200; i++) {
         const name = rng.bool(0.7) ? rng.pick(names) : randomText(rng, 6);
         const text = randomText(rng, 18);
-        const item: TimelineItem = rng.bool(0.2)
+        const item: StepItem = rng.bool(0.2)
           ? { key: `r-${i}`, type: "reasoning", text }
           : {
               key: `t-${i}`,
-              type: "tool_call",
-              name,
-              status: rng.pick(statuses),
-              ...(rng.bool(0.4)
-                ? {
-                    error: rng.bool()
-                      ? text
-                      : {
-                          exit_code: rng.pick([0, 1, Number.NaN, Number.POSITIVE_INFINITY]),
-                          text,
-                        },
-                  }
-                : {}),
-              detail: {
-                type: rng.pick([
-                  "read",
-                  "edit",
-                  "write",
-                  "shell",
-                  "search",
-                  "fetch",
-                  "unknown",
-                  name,
-                ]),
-                filePath: text,
-                command: text,
-                query: text,
-                url: text,
-                output: rng.bool() ? text : { content: [{ type: "text", text }] },
-                oldString: text,
-                newString: randomText(rng, 10),
-                ...(rng.bool(0.2)
-                  ? {}
-                  : { offset: rng.pick([-1, 0, 5, Number.NaN, Number.POSITIVE_INFINITY]) }),
-                ...(rng.bool(0.2)
-                  ? {}
-                  : { limit: rng.pick([-2, 0, 10, Number.NaN, Number.POSITIVE_INFINITY]) }),
-              },
+              ...makeToolCall(String(i), {
+                name,
+                status: rng.pick(statuses),
+                ...(rng.bool(0.4)
+                  ? {
+                      error: rng.bool()
+                        ? text
+                        : {
+                            exit_code: rng.pick([0, 1, Number.NaN, Number.POSITIVE_INFINITY]),
+                            text,
+                          },
+                    }
+                  : {}),
+                detail: {
+                  type: rng.pick([
+                    "read",
+                    "edit",
+                    "write",
+                    "shell",
+                    "search",
+                    "fetch",
+                    "unknown",
+                    name,
+                  ]),
+                  filePath: text,
+                  command: text,
+                  query: text,
+                  url: text,
+                  output: rng.bool() ? text : { content: [{ type: "text", text }] },
+                  oldString: text,
+                  newString: randomText(rng, 10),
+                  ...(rng.bool(0.2)
+                    ? {}
+                    : { offset: rng.pick([-1, 0, 5, Number.NaN, Number.POSITIVE_INFINITY]) }),
+                  ...(rng.bool(0.2)
+                    ? {}
+                    : { limit: rng.pick([-2, 0, 10, Number.NaN, Number.POSITIVE_INFINITY]) }),
+                },
+              }),
             };
-        const desc = describeTool(item, threadNames);
-        expect(typeof desc.target).toBe("string");
+        const desc = item.type === "tool_call" ? describeTool(item, threadNames) : null;
         const step = describeStep(item, threadNames);
+        expect(typeof (desc ?? step).target).toBe("string");
         const wellFormedOk =
-          item.type !== "reasoning" ||
-          !(item.text ?? "").isWellFormed() ||
-          step.target.isWellFormed();
+          item.type !== "reasoning" || !item.text.isWellFormed() || step.target.isWellFormed();
         expect(wellFormedOk).toBe(true);
         const sections = describeStepSections(item, "/tmp");
         expect(toolSectionKeys(sections).length).toBe(sections.length);
@@ -401,7 +407,7 @@ describe("timeline parser, streaming, and tool-call fuzzing", () => {
         expect(sameStepSlot(slot, slot)).toBe(true);
         expect(typeof stepIconKind(item)).toBe("string");
         stepStartMs(item);
-        stepCompletedDurationMs(item, desc.action);
+        stepCompletedDurationMs(item, desc?.action);
       }
     });
   });

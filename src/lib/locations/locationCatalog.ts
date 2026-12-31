@@ -9,7 +9,6 @@ import type {
   ProjectLocationMode,
   SidebarState,
 } from "@ren/protocol/ren/sidebar";
-import type { NewWorktreeOptions } from "./worktreeOptions";
 
 export interface CatalogLocation {
   location: RenWorkspace;
@@ -148,7 +147,7 @@ export function buildNewThreadCatalog(
     const topLevelThreads = (threadsByLocation.get(w.id) ?? []).filter(
       (a) => readParentThreadId(a, w) === null,
     );
-    let latestAt = (w as { createdAt?: string }).createdAt ?? "";
+    let latestAt = w.createdAt ?? "";
     let latestTitle = "";
     let latestThreadAt = "";
     for (const a of topLevelThreads) {
@@ -264,36 +263,6 @@ export function isLocationValid(
   }
   if ((location.serverId ?? null) !== catalogHost) return false;
   return Boolean(location.directoryPath.trim());
-}
-
-export interface CreateLocationTarget {
-  mode: "reuse" | "worktree" | "directory";
-  hostId?: string;
-  locationId?: string;
-  projectId?: string;
-  directoryPath?: string;
-  worktreeOptions?: NewWorktreeOptions | null;
-}
-
-export function resolveCreateLocation(
-  location: NewThreadLocation,
-  worktreeOptions: NewWorktreeOptions | null = null,
-): CreateLocationTarget {
-  if (location.kind === "workspace") return { mode: "reuse", locationId: location.workspaceId };
-  if (location.kind === "worktree") {
-    return {
-      mode: "worktree",
-      projectId: location.projectId,
-      ...(worktreeOptions && { worktreeOptions }),
-      ...(location.serverId ? { hostId: location.serverId } : {}),
-    };
-  }
-  return {
-    mode: "directory",
-    ...(location.projectId ? { projectId: location.projectId } : {}),
-    directoryPath: location.directoryPath,
-    ...(location.serverId ? { hostId: location.serverId } : {}),
-  };
 }
 
 export function formatLocationLabel(

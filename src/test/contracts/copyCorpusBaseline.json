@@ -1,9 +1,6 @@
 {
   "version": 1,
   "files": {
-    "src/App.tsx": {
-      "literal": 1
-    },
     "src/components/composer/Composer.tsx": {
       "literal": 1,
       "template": 2
@@ -30,7 +27,7 @@
       "literal": 1
     },
     "src/components/composer/LocationPicker.tsx": {
-      "literal": 8,
+      "literal": 4,
       "template": 1
     },
     "src/components/composer/LocationPickerViews.tsx": {
@@ -448,7 +445,7 @@
       "literal": 6
     },
     "src/components/ui/ModelPickerBody.tsx": {
-      "literal": 13,
+      "literal": 10,
       "template": 1
     },
     "src/components/ui/Popover.tsx": {
@@ -516,7 +513,7 @@
       "prop:transform:template": 1
     },
     "src/lib/composer/fileAttachments.ts": {
-      "literal": 3,
+      "literal": 2,
       "prop:error:template": 1
     },
     "src/lib/composer/locationTrigger.ts": {
@@ -689,14 +686,18 @@
       "literal": 4
     },
     "src/lib/interaction/keyboardShortcuts.ts": {
-      "literal": 1,
+      "literal": 22,
       "prop:alt:literal": 2,
+      "prop:archiveThread:literal": 1,
       "prop:ctrl:literal": 1,
       "prop:enter:literal": 1,
-      "prop:keys:literal": 26,
-      "prop:macKeys:literal": 2,
+      "prop:findInThread:literal": 1,
+      "prop:macNewThread:literal": 1,
       "prop:mod:literal": 1,
-      "prop:shift:literal": 1
+      "prop:newThread:literal": 1,
+      "prop:quickSwitcher:literal": 1,
+      "prop:shift:literal": 1,
+      "prop:toggleLeftSidebar:literal": 1
     },
     "src/lib/interaction/linkPreview.ts": {
       "literal": 1,
@@ -728,8 +729,8 @@
       "return:literal": 5
     },
     "src/lib/interaction/shortcuts.ts": {
-      "literal": 27,
-      "return:literal": 24
+      "literal": 25,
+      "return:literal": 6
     },
     "src/lib/interaction/tabs.ts": {
       "literal": 2,
@@ -972,6 +973,9 @@
     "src/lib/shell/appNotices.ts": {
       "return:literal": 2
     },
+    "src/lib/shell/appShortcuts.ts": {
+      "literal": 1
+    },
     "src/lib/shell/mobileDrawer.ts": {
       "literal": 2
     },
@@ -1067,7 +1071,7 @@
       "template": 1
     },
     "src/lib/threads/pendingThreads.ts": {
-      "prop:status:literal": 3
+      "prop:status:literal": 4
     },
     "src/lib/threads/router.ts": {
       "return:template": 2
@@ -1148,7 +1152,7 @@
       "return:template": 1
     },
     "src/lib/timeline/toolCalls.ts": {
-      "prop:status:literal": 4,
+      "prop:status:literal": 1,
       "return:literal": 1,
       "return:template": 1,
       "template": 1

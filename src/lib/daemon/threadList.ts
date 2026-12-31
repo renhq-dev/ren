@@ -1,20 +1,18 @@
 import { createSignal } from "solid-js";
-import type { RenAgent, RenApi, RenWorkspace } from "@ren/client";
+import type {
+  RenAgent,
+  RenAgentUpdate,
+  RenApi,
+  RenWorkspace,
+  RenWorkspaceUpdate,
+} from "@ren/client";
 import { asRawId, type RawId, type RawIdInput } from "./hostRef";
 import { mergeOptionValues } from "./profileRecords";
 import { sortThreads, upsertThread } from "./threads";
 
-type ThreadUpdate = { kind: "upsert"; agent: RenAgent } | { kind: "remove"; agentId: string };
-
-interface LocationUpdate {
-  kind: "upsert" | "remove";
-  workspace?: RenWorkspace;
-  id?: string;
-}
-
 export function applyThreadDelta(
   prev: RenAgent[],
-  update: ThreadUpdate,
+  update: RenAgentUpdate,
   admitThread: (thread: RenAgent) => RenAgent,
 ): RenAgent[] {
   return update.kind === "upsert"
@@ -22,16 +20,14 @@ export function applyThreadDelta(
     : prev.filter((a) => a.id !== update.agentId);
 }
 
-export function applyLocationDelta(prev: RenWorkspace[], update: LocationUpdate): RenWorkspace[] {
-  if (update.kind === "upsert" && update.workspace) {
-    const location = update.workspace;
-    const idx = prev.findIndex((w) => w.id === location.id);
-    return idx === -1 ? [location, ...prev] : prev.map((w, i) => (i === idx ? location : w));
-  }
-  if (update.kind === "remove" && update.id) {
-    return prev.filter((w) => w.id !== update.id);
-  }
-  return prev;
+export function applyLocationDelta(
+  prev: RenWorkspace[],
+  update: RenWorkspaceUpdate,
+): RenWorkspace[] {
+  if (update.kind === "remove") return prev.filter((w) => w.id !== update.id);
+  const { workspace } = update;
+  const idx = prev.findIndex((w) => w.id === workspace.id);
+  return idx === -1 ? [workspace, ...prev] : prev.map((w, i) => (i === idx ? workspace : w));
 }
 
 function reuseUnchanged<T extends { id: string }>(prev: T[], next: readonly T[]): T[] {
@@ -78,13 +74,13 @@ export function createThreadList({ connection, admitThread, onThreadsApplied }: 
     commitLocations(next);
   };
 
-  const applyThreadUpdate = (update: ThreadUpdate) => {
+  const applyThreadUpdate = (update: RenAgentUpdate) => {
     threadEpoch++;
     setThreads((prev) => reuseUnchanged(prev, applyThreadDelta(prev, update, admitThread)));
     onThreadsApplied?.();
   };
 
-  const applyLocationUpdate = (update: LocationUpdate) => {
+  const applyLocationUpdate = (update: RenWorkspaceUpdate) => {
     locationEpoch++;
     setLocations((prev) => reuseUnchanged(prev, applyLocationDelta(prev, update)));
   };

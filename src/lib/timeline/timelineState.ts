@@ -8,35 +8,21 @@ import {
   mergeTimelineTailPage,
   stripReplacedTimelineKeys,
 } from "./timelineReconcile";
-import { isStepItem, type TimelineTurnFloor } from "./turns";
+import { timelineStep, type TimelineTurnFloor } from "./turns";
 
 export type TimelinePhase =
   | { kind: "idle" }
+  | { kind: "loading" | "pending" | "ready"; renderedThreadId: string }
+  | { kind: "error"; renderedThreadId: string; error: string; wasReady: boolean }
   | {
       kind: "switching";
-      leaving: boolean;
       renderedThreadId: string | null;
-      wasReady: boolean;
       error: string | null;
-    }
-  | {
-      kind: "loading";
-      renderedThreadId: string | null;
-      fetching: boolean;
-    }
-  | {
-      kind: "ready";
-      renderedThreadId: string;
-    }
-  | {
-      kind: "error";
-      renderedThreadId: string;
-      error: string;
       wasReady: boolean;
+      leaving: boolean;
     };
 
 export type TimelinePhaseEvent =
-  | { type: "reset" }
   | { type: "show-thread"; threadId: string | null; error: string | null }
   | { type: "start-loading"; threadId: string }
   | { type: "stop-loading" }
@@ -44,7 +30,6 @@ export type TimelinePhaseEvent =
   | { type: "start-switching" }
   | { type: "start-leaving" }
   | { type: "cancel-switching" }
-  | { type: "show-error"; threadId: string; error: string }
   | { type: "set-error"; error: string | null };
 
 export function phaseRenderedThreadId(phase: TimelinePhase): string | null {
@@ -52,92 +37,52 @@ export function phaseRenderedThreadId(phase: TimelinePhase): string | null {
 }
 
 export function phaseIsReady(phase: TimelinePhase): boolean {
-  if (phase.kind === "ready") return true;
-  if (phase.kind === "error" || phase.kind === "switching") return phase.wasReady;
-  return false;
-}
-
-export function phaseIsLoading(phase: TimelinePhase): boolean {
-  return phase.kind === "loading" && phase.fetching;
-}
-
-export function phaseIsSwitching(phase: TimelinePhase): boolean {
-  return phase.kind === "switching";
-}
-
-export function phaseIsLeaving(phase: TimelinePhase): boolean {
-  return phase.kind === "switching" && phase.leaving;
+  return "wasReady" in phase ? phase.wasReady : phase.kind === "ready";
 }
 
 export function phaseLoadError(phase: TimelinePhase): string | null {
-  if (phase.kind === "error" || phase.kind === "switching") return phase.error;
-  return null;
+  return "error" in phase ? phase.error : null;
+}
+
+function showThread(
+  prev: TimelinePhase,
+  renderedThreadId: string | null,
+  error: string | null,
+): TimelinePhase {
+  if (
+    prev.kind !== "switching" &&
+    phaseRenderedThreadId(prev) === renderedThreadId &&
+    phaseLoadError(prev) === error
+  )
+    return prev;
+  if (renderedThreadId === null) return prev.kind === "idle" ? prev : { kind: "idle" };
+  const wasReady = phaseIsReady(prev);
+  if (error !== null) return { kind: "error", renderedThreadId, error, wasReady };
+  return {
+    kind: wasReady ? "ready" : prev.kind === "loading" ? "loading" : "pending",
+    renderedThreadId,
+  };
 }
 
 export function reduceTimelinePhase(prev: TimelinePhase, event: TimelinePhaseEvent): TimelinePhase {
   switch (event.type) {
-    case "reset":
-      return prev.kind === "idle" ? prev : { kind: "idle" };
-    case "show-thread": {
-      if (event.threadId === null) return prev.kind === "idle" ? prev : { kind: "idle" };
-      const ready = phaseIsReady(prev);
-      if (event.error !== null) {
-        if (
-          prev.kind === "error" &&
-          prev.renderedThreadId === event.threadId &&
-          prev.error === event.error &&
-          prev.wasReady === ready
-        ) {
-          return prev;
-        }
-        return {
-          kind: "error",
-          renderedThreadId: event.threadId,
-          error: event.error,
-          wasReady: ready,
-        };
-      }
-      if (ready) {
-        if (prev.kind === "ready" && prev.renderedThreadId === event.threadId) return prev;
-        return { kind: "ready", renderedThreadId: event.threadId };
-      }
-      const fetching = prev.kind === "loading" ? prev.fetching : false;
-      if (
-        prev.kind === "loading" &&
-        prev.renderedThreadId === event.threadId &&
-        prev.fetching === fetching
-      ) {
-        return prev;
-      }
-      return {
-        kind: "loading",
-        renderedThreadId: event.threadId,
-        fetching,
-      };
-    }
+    case "show-thread":
+      return showThread(prev, event.threadId, event.error);
     case "start-loading":
-      if (prev.kind === "loading" && prev.renderedThreadId === event.threadId && prev.fetching) {
-        return prev;
-      }
-      return { kind: "loading", renderedThreadId: event.threadId, fetching: true };
+      return { kind: "loading", renderedThreadId: event.threadId };
     case "stop-loading":
-      return prev.kind === "loading" && prev.fetching ? { ...prev, fetching: false } : prev;
+      return prev.kind === "loading" ? { ...prev, kind: "pending" } : prev;
     case "mark-ready": {
+      const renderedThreadId = event.threadId;
       const error = phaseLoadError(prev);
-      if (error !== null && phaseRenderedThreadId(prev) === event.threadId) {
-        if (prev.kind === "error" && prev.wasReady) return prev;
-        return { kind: "error", renderedThreadId: event.threadId, error, wasReady: true };
-      }
-      if (prev.kind === "switching") {
-        return prev.wasReady ? prev : { ...prev, wasReady: true };
-      }
-      if (prev.kind === "ready" && prev.renderedThreadId === event.threadId) return prev;
-      return { kind: "ready", renderedThreadId: event.threadId };
+      if (error !== null && phaseRenderedThreadId(prev) === renderedThreadId)
+        return { kind: "error", renderedThreadId, error, wasReady: true };
+      if (prev.kind === "switching") return { ...prev, wasReady: true };
+      return prev.kind === "ready" && prev.renderedThreadId === renderedThreadId
+        ? prev
+        : { kind: "ready", renderedThreadId };
     }
     case "start-switching":
-      if (prev.kind === "switching") {
-        return prev.leaving ? { ...prev, leaving: false } : prev;
-      }
       return {
         kind: "switching",
         leaving: false,
@@ -146,58 +91,15 @@ export function reduceTimelinePhase(prev: TimelinePhase, event: TimelinePhaseEve
         error: phaseLoadError(prev),
       };
     case "start-leaving":
-      return prev.kind === "switching" && !prev.leaving ? { ...prev, leaving: true } : prev;
-    case "cancel-switching": {
-      if (prev.kind !== "switching") return prev;
-      if (prev.renderedThreadId === null) return { kind: "idle" };
-      if (prev.error !== null) {
-        return {
-          kind: "error",
-          renderedThreadId: prev.renderedThreadId,
-          error: prev.error,
-          wasReady: prev.wasReady,
-        };
-      }
-      return prev.wasReady
-        ? { kind: "ready", renderedThreadId: prev.renderedThreadId }
-        : { kind: "loading", renderedThreadId: prev.renderedThreadId, fetching: false };
-    }
-    case "show-error":
-      if (
-        prev.kind === "error" &&
-        prev.renderedThreadId === event.threadId &&
-        prev.error === event.error &&
-        prev.wasReady
-      ) {
-        return prev;
-      }
-      return {
-        kind: "error",
-        renderedThreadId: event.threadId,
-        error: event.error,
-        wasReady: true,
-      };
-    case "set-error": {
-      if (prev.kind === "idle") return prev;
-      if (prev.kind === "switching") {
-        return prev.error === event.error ? prev : { ...prev, error: event.error };
-      }
-      if (event.error !== null) {
-        if (prev.renderedThreadId === null) return prev;
-        return {
-          kind: "error",
-          renderedThreadId: prev.renderedThreadId,
-          error: event.error,
-          wasReady: phaseIsReady(prev),
-        };
-      }
-      if (prev.kind !== "error") return prev;
-      return prev.wasReady
-        ? { kind: "ready", renderedThreadId: prev.renderedThreadId }
-        : { kind: "loading", renderedThreadId: prev.renderedThreadId, fetching: false };
-    }
+      return prev.kind === "switching" ? { ...prev, leaving: true } : prev;
+    case "cancel-switching":
+      return prev.kind === "switching" ? showThread(prev, prev.renderedThreadId, prev.error) : prev;
+    case "set-error":
+      return prev.kind === "switching"
+        ? { ...prev, error: event.error }
+        : showThread(prev, phaseRenderedThreadId(prev), event.error);
     default:
-      return prev;
+      return event satisfies never;
   }
 }
 
@@ -273,10 +175,10 @@ function receivingKey(
 }
 
 export function applyLiveBatch(
-  prev: readonly TimelineItem[],
+  prev: TimelineItem[],
   entries: readonly PendingLiveEntry[],
 ): { items: TimelineItem[]; streamingKey: string | null | undefined } {
-  let acc: TimelineItem[] = prev as TimelineItem[];
+  let acc = prev;
   let streamingKey: string | null | undefined;
   for (const entry of entries) {
     const before = acc;
@@ -299,7 +201,7 @@ export function settledStreamingKey(
   if (index < 0 || items[index]?.type !== "assistant_message") return null;
   for (let i = index + 1; i < items.length; i++) {
     const item = items[i];
-    if (!item || !isStepItem(item)) return null;
+    if (!item || !timelineStep(item)) return null;
   }
   return key;
 }
@@ -396,34 +298,25 @@ export function dropRetired(entries: PendingLiveEntry[], retireFrom: number): vo
   }
 }
 
-function earliestSeq(items: readonly TimelineItem[]): number | null {
-  let min = Number.POSITIVE_INFINITY;
-  for (const item of items) {
-    const seq = typeof item.seqStart === "number" ? item.seqStart : item.seqEnd;
-    if (typeof seq === "number" && seq < min) min = seq;
-  }
-  return Number.isFinite(min) ? min : null;
-}
-
 export function peelBufferedOlder(
   items: TimelineItem[],
   untilSeq?: number,
 ): { remaining: TimelineItem[]; chunk: TimelineItem[]; reachedUntil: boolean } {
   let remaining = items;
   const parts: TimelineItem[][] = [];
-  let minSeq = Number.POSITIVE_INFINITY;
+  let reachedUntil = untilSeq === undefined;
   while (remaining.length > 0) {
     const step = sliceCachedTimelineTail(remaining);
     parts.push(step.visible);
     remaining = step.older;
-    const stepMin = earliestSeq(step.visible);
-    if (stepMin !== null && stepMin < minSeq) minSeq = stepMin;
-    if (untilSeq === undefined || (Number.isFinite(minSeq) && minSeq <= untilSeq)) break;
+    reachedUntil =
+      untilSeq === undefined ||
+      step.visible.some((item) => (item.seqStart ?? item.seqEnd ?? Infinity) <= untilSeq);
+    if (reachedUntil) break;
   }
-  const chunk = parts.length === 1 ? (parts[0] ?? []) : parts.reverse().flat();
   return {
     remaining,
-    chunk,
-    reachedUntil: untilSeq === undefined || (Number.isFinite(minSeq) && minSeq <= untilSeq),
+    chunk: parts.length === 1 ? (parts[0] ?? []) : parts.reverse().flat(),
+    reachedUntil,
   };
 }

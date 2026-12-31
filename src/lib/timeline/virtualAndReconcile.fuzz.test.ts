@@ -753,6 +753,7 @@ describe("timelineReconcile randomized fuzz", () => {
               type: "tool_call",
               callId: `c${i}`,
               name: "Bash",
+              detail: { type: "shell", command: "ls" },
               status: "completed",
             });
           }
@@ -771,7 +772,11 @@ describe("timelineReconcile randomized fuzz", () => {
           }));
         const previewMap = new Map<string, readonly UserImageRef[]>();
         for (const it of serverItems) {
-          if (it.images?.[0] && (it.clientMessageId || it.messageId)) {
+          if (
+            it.type === "user_message" &&
+            it.images?.[0] &&
+            (it.clientMessageId || it.messageId)
+          ) {
             const pid = (it.clientMessageId ?? it.messageId)!;
             previewMap.set(pid, [{ id: it.images[0].id, path: `blob:local-${pid}` }]);
           }
@@ -826,8 +831,7 @@ describe("timelineReconcile randomized fuzz", () => {
           const nextItem = serverItems[i + 1];
           const rejectedFollowup =
             nextItem?.type === "error" ||
-            (nextItem?.type === "assistant_message" &&
-              Boolean(nextItem.text?.startsWith("[System Error]")));
+            (nextItem?.type === "assistant_message" && nextItem.text.startsWith("[System Error]"));
           if (rejectedFollowup) continue;
           if (item.clientMessageId) expectedConfirmed.push(item.clientMessageId);
           if (item.messageId && item.messageId !== item.clientMessageId) {

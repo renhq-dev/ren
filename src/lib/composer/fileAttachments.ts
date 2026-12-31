@@ -1,33 +1,50 @@
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
-import { isVideoPath } from "../links";
 import { readImagePreview, type ImageAttachment, type UploadedFileAttachment } from "./images";
 import type { RenDaemonClient } from "../daemon/daemon";
-import type { QueueAttachment } from "./queue";
+import {
+  isForkTranscript,
+  isImageQueueAttachment,
+  isVideoQueueAttachment,
+  type QueueAttachment,
+} from "./queue";
 
 const MEGABYTE = 1024 * 1024;
 export const MAX_UPLOAD_FILE_BYTES = 25 * MEGABYTE;
 
 export interface PendingFileUpload {
+  type: "upload";
   id: string;
   fileName: string;
   mimeType: string;
   size: number;
-  order?: number;
 }
 
-export type FileAttachmentEntry =
-  | { kind: "attachment"; attachment: QueueAttachment }
-  | { kind: "upload"; upload: PendingFileUpload };
+export type FileAttachmentEntry = PendingFileUpload | QueueAttachment;
 
-export function isVideoUpload(upload: Pick<PendingFileUpload, "fileName" | "mimeType">): boolean {
-  return upload.mimeType.toLowerCase().startsWith("video/") || isVideoPath(upload.fileName);
+export interface ReadyFiles {
+  images: ImageAttachment[];
+  attachments: QueueAttachment[];
+}
+
+export function groupAttachments(
+  entries: readonly FileAttachmentEntry[],
+  hideForkTranscript = false,
+) {
+  const images: QueueAttachment[] = [];
+  const videos: FileAttachmentEntry[] = [];
+  const files: FileAttachmentEntry[] = [];
+  for (const entry of entries) {
+    if (entry.type !== "upload" && isImageQueueAttachment(entry)) images.push(entry);
+    else if (isVideoQueueAttachment(entry)) videos.push(entry);
+    else if (!hideForkTranscript || !isForkTranscript(entry)) files.push(entry);
+  }
+  return { images, videos, files };
 }
 
 export interface FileDraft {
   images: ImageAttachment[];
-  attachments: QueueAttachment[];
-  uploads: PendingFileUpload[];
+  attachments: FileAttachmentEntry[];
   error: string | null;
 }
 
@@ -53,16 +70,16 @@ export function describeFileRejection(file: Pick<File, "name" | "size">): string
   });
 }
 
-export function hasPendingUploads(draft: Pick<FileDraft, "uploads" | "images">): boolean {
-  return draft.uploads.length > 0 || draft.images.some((img) => img.uploaded === null);
+export function readyFiles({ images, attachments }: Omit<FileDraft, "error">): ReadyFiles | null {
+  return attachments.every((entry) => entry.type !== "upload") &&
+    images.every((img) => img.uploaded !== null)
+    ? { images, attachments }
+    : null;
 }
 
-export function isUploadPending(
-  draft: Pick<FileDraft, "uploads" | "images">,
-  uploadId: string,
-): boolean {
+export function isUploadPending(draft: Omit<FileDraft, "error">, uploadId: string): boolean {
   return (
-    draft.uploads.some((u) => u.id === uploadId) ||
+    draft.attachments.some((entry) => entry.type === "upload" && entry.id === uploadId) ||
     draft.images.some((img) => img.id === uploadId && img.uploaded === null)
   );
 }
@@ -71,22 +88,12 @@ function addDraftError(draft: FileDraft, message: string): FileDraft {
   return { ...draft, error: draft.error ? `${draft.error}; ${message}` : message };
 }
 
-let nextUploadOrder = 0;
-const attachmentOrder = new WeakMap<QueueAttachment, number>();
-
 export function startUploads(
   draft: FileDraft,
   uploads: readonly PendingFileUpload[],
   error: string | null = null,
 ): FileDraft {
-  const stamped = uploads.map((upload) =>
-    upload.order !== undefined ? upload : { ...upload, order: ++nextUploadOrder },
-  );
-  return { ...draft, uploads: [...draft.uploads, ...stamped], error };
-}
-
-export function cancelUpload(draft: FileDraft, uploadId: string): FileDraft {
-  return { ...draft, uploads: draft.uploads.filter((u) => u.id !== uploadId) };
+  return { ...draft, attachments: [...draft.attachments, ...uploads], error };
 }
 
 const settledUploads = new WeakSet<QueueAttachment>();
@@ -100,64 +107,18 @@ export function settleUpload(
   uploadId: string,
   result: { attachment: QueueAttachment } | { error: string },
 ): FileDraft {
-  const upload = draft.uploads.find((u) => u.id === uploadId);
-  if (!upload) return draft;
-  const next = cancelUpload(draft, uploadId);
-  if ("error" in result) return addDraftError(next, result.error);
+  const index = draft.attachments.findIndex(
+    (entry) => entry.type === "upload" && entry.id === uploadId,
+  );
+  if (index < 0) return draft;
+  if ("error" in result) {
+    return addDraftError(
+      { ...draft, attachments: draft.attachments.toSpliced(index, 1) },
+      result.error,
+    );
+  }
   settledUploads.add(result.attachment);
-  const order = upload.order;
-  if (order !== undefined) {
-    attachmentOrder.set(result.attachment, order);
-    const attachments = [...next.attachments];
-    const insertAt = attachments.findIndex((existing) => {
-      const existingOrder = attachmentOrder.get(existing);
-      return existingOrder !== undefined && existingOrder > order;
-    });
-    if (insertAt === -1) attachments.push(result.attachment);
-    else attachments.splice(insertAt, 0, result.attachment);
-    return { ...next, attachments };
-  }
-  return { ...next, attachments: [...next.attachments, result.attachment] };
-}
-
-export function fileAttachmentEntryKey(
-  entry: FileAttachmentEntry,
-  keyForAttachment: (attachment: QueueAttachment) => string,
-): string {
-  return entry.kind === "upload"
-    ? ["upload", entry.upload.id].join(":")
-    : keyForAttachment(entry.attachment);
-}
-
-export function orderFileEntries(
-  attachments: readonly QueueAttachment[],
-  uploads: readonly PendingFileUpload[],
-): FileAttachmentEntry[] {
-  if (uploads.length === 0) {
-    return attachments.map((attachment) => ({ kind: "attachment", attachment }));
-  }
-  if (attachments.length === 0) {
-    return uploads.map((upload) => ({ kind: "upload", upload }));
-  }
-  const tagged: Array<{
-    entry: FileAttachmentEntry;
-    order: number;
-    seq: number;
-  }> = [];
-  let seq = 0;
-  let highWater = 0;
-  for (const attachment of attachments) {
-    const recorded = attachmentOrder.get(attachment);
-    const order = recorded ?? highWater;
-    if (recorded !== undefined && recorded > highWater) highWater = recorded;
-    tagged.push({ entry: { kind: "attachment", attachment }, order, seq: seq++ });
-  }
-  for (const upload of uploads) {
-    const order = upload.order ?? Number.MAX_SAFE_INTEGER;
-    tagged.push({ entry: { kind: "upload", upload }, order, seq: seq++ });
-  }
-  tagged.sort((a, b) => a.order - b.order || a.seq - b.seq);
-  return tagged.map((item) => item.entry);
+  return { ...draft, attachments: draft.attachments.with(index, result.attachment) };
 }
 
 export function startImages(draft: FileDraft, images: readonly ImageAttachment[]): FileDraft {
@@ -183,97 +144,85 @@ export function settleImage(
   };
 }
 
-export function removeAttachment(draft: FileDraft, target: QueueAttachment): FileDraft {
+export function removeAttachment(draft: FileDraft, target: FileAttachmentEntry): FileDraft {
   return { ...draft, attachments: draft.attachments.filter((att) => att !== target) };
 }
 
+type UploadClient = Pick<RenDaemonClient, "uploadFile"> | null;
+
 async function uploadFile(
-  client: Pick<RenDaemonClient, "uploadFile"> | null,
+  client: UploadClient,
   file: File,
-  upload: Pick<PendingFileUpload, "id" | "fileName" | "mimeType">,
-  isPending: FileDraftTarget["isPending"],
-): Promise<UploadedFileAttachment | null> {
-  if (!client) throw new Error(t("errors.common.notConnected"));
-  const bytes = await file.arrayBuffer();
-  if (!isPending(upload.id)) return null;
-  const result = await client.uploadFile({
-    fileName: upload.fileName || "attachment",
-    mimeType: upload.mimeType,
-    bytes,
-    modifiedAt: new Date(file.lastModified).toISOString(),
-  });
-  if (result.error !== null || !result.file) {
-    throw new Error(result.error || t("composer.attachments.uploadNoFile"));
-  }
-  return upload.fileName ? result.file : { ...result.file, fileName: "" };
-}
-
-function failureReason(err: unknown): string {
-  return errorText(err);
-}
-
-export async function attachFiles(
-  client: Pick<RenDaemonClient, "uploadFile"> | null,
-  files: readonly File[],
+  item: PendingFileUpload | ImageAttachment,
   { update, isPending }: FileDraftTarget,
 ): Promise<void> {
-  const accepted: { file: File; upload: PendingFileUpload }[] = [];
+  const { id, mimeType } = item;
+  const [fileName, settle] =
+    "fileName" in item ? [item.fileName, settleUpload] : [item.name, settleImage];
+  try {
+    if (!client) throw new Error(t("errors.common.notConnected"));
+    const bytes = await file.arrayBuffer();
+    if (!isPending(id)) return;
+    const result = await client.uploadFile({
+      fileName: fileName || "attachment",
+      mimeType,
+      bytes,
+      modifiedAt: new Date(file.lastModified).toISOString(),
+    });
+    if (result.error !== null || !result.file) {
+      throw new Error(result.error || t("composer.attachments.uploadNoFile"));
+    }
+    const attachment = fileName ? result.file : { ...result.file, fileName: "" };
+    update((draft) => settle(draft, id, { attachment }));
+  } catch (err) {
+    const error = t("composer.attachments.uploadFailed", {
+      name: fileName || t("composer.attachments.attachedFile"),
+      reason: errorText(err),
+    });
+    update((draft) => settle(draft, id, { error }));
+  }
+}
+
+function validateFiles(files: readonly File[]) {
+  const accepted: File[] = [];
   const rejections: string[] = [];
   for (const file of files) {
     const rejection = describeFileRejection(file);
-    if (rejection) {
-      rejections.push(rejection);
-      continue;
-    }
-    accepted.push({
-      file,
-      upload: {
-        id: crypto.randomUUID(),
-        fileName: file.name,
-        mimeType: file.type || "application/octet-stream",
-        size: file.size,
-      },
-    });
+    if (rejection) rejections.push(rejection);
+    else accepted.push(file);
   }
+  return { accepted, error: rejections.join("; ") };
+}
 
-  update((draft) =>
-    startUploads(
-      draft,
-      accepted.map(({ upload }) => upload),
-      rejections.join("; ") || null,
-    ),
-  );
-
-  await Promise.all(
-    accepted.map(async ({ file, upload }) => {
-      try {
-        const attachment = await uploadFile(client, file, upload, isPending);
-        if (attachment) update((draft) => settleUpload(draft, upload.id, { attachment }));
-      } catch (err) {
-        update((draft) =>
-          settleUpload(draft, upload.id, {
-            error: t("composer.attachments.uploadFailed", {
-              name: upload.fileName || t("composer.attachments.attachedFile"),
-              reason: failureReason(err),
-            }),
-          }),
-        );
-      }
-    }),
-  );
+export async function attachFiles(
+  client: UploadClient,
+  files: readonly File[],
+  target: FileDraftTarget,
+): Promise<void> {
+  const { accepted, error } = validateFiles(files);
+  const entries = accepted.map((file) => ({
+    file,
+    upload: {
+      type: "upload" as const,
+      id: crypto.randomUUID(),
+      fileName: file.name,
+      mimeType: file.type || "application/octet-stream",
+      size: file.size,
+    },
+  }));
+  const uploads = entries.map(({ upload }) => upload);
+  target.update((draft) => startUploads(draft, uploads, error || null));
+  await Promise.all(entries.map(({ file, upload }) => uploadFile(client, file, upload, target)));
 }
 
 export async function attachImages(
-  client: Pick<RenDaemonClient, "uploadFile"> | null,
+  client: UploadClient,
   files: readonly File[],
-  { update, isPending }: FileDraftTarget,
+  target: FileDraftTarget,
   onPreviewed: () => void = () => {},
 ): Promise<void> {
-  const rejections = files.flatMap((file) => describeFileRejection(file) ?? []);
-  const accepted = files.filter((file) => !describeFileRejection(file));
-  if (rejections.length > 0) {
-    update((draft) => addDraftError(draft, rejections.join("; ")));
-  }
+  const { accepted, error } = validateFiles(files);
+  if (error) target.update((draft) => addDraftError(draft, error));
 
   const read = await Promise.all(
     accepted.map(async (file) => {
@@ -288,39 +237,19 @@ export async function attachImages(
         };
         return { file, image };
       } catch (err) {
-        update((draft) => addDraftError(draft, err instanceof Error ? err.message : String(err)));
+        target.update((draft) =>
+          addDraftError(draft, err instanceof Error ? err.message : String(err)),
+        );
         return null;
       }
     }),
   );
   const ready = read.flatMap((entry) => entry ?? []);
-  if (ready.length > 0)
-    update((draft) =>
-      startImages(
-        draft,
-        ready.map(({ image }) => image),
-      ),
-    );
+  const images = ready.map(({ image }) => image);
+  if (images.length) target.update((draft) => startImages(draft, images));
   onPreviewed();
 
-  await Promise.all(
-    ready.map(async ({ file, image }) => {
-      try {
-        const upload = { id: image.id, fileName: image.name, mimeType: image.mimeType };
-        const attachment = await uploadFile(client, file, upload, isPending);
-        if (attachment) update((draft) => settleImage(draft, image.id, { attachment }));
-      } catch (err) {
-        update((draft) =>
-          settleImage(draft, image.id, {
-            error: t("composer.attachments.uploadFailed", {
-              name: image.name,
-              reason: failureReason(err),
-            }),
-          }),
-        );
-      }
-    }),
-  );
+  await Promise.all(ready.map(({ file, image }) => uploadFile(client, file, image, target)));
 }
 
 export function dragCarriesFiles(

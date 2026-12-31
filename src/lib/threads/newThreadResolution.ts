@@ -60,7 +60,7 @@ export const NO_CHOICE = {
   systemPromptSource: null,
 } satisfies Partial<NewThreadDraft>;
 
-export const NO_FILES: Omit<FileDraft, "error"> = { images: [], attachments: [], uploads: [] };
+export const NO_FILES: Omit<FileDraft, "error"> = { images: [], attachments: [] };
 
 function savedModelId(
   entry: HarnessCatalogEntry | undefined,

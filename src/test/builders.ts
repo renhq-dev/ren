@@ -1,7 +1,12 @@
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import type { AgentTimelineItem, ToolCallTimelineItem } from "@ren/protocol/agent-types";
 import type { ModelOption } from "../lib/harnesses/models";
-import type { RawTimelinePageEntry, RawTimelinePageResult } from "../lib/timeline/timeline";
+import type {
+  RawTimelinePageEntry,
+  RawTimelinePageResult,
+  ToolItem,
+  TimelineItem,
+} from "../lib/timeline/timeline";
 
 const AT = "2026-12-14T10:00:00.000Z";
 
@@ -61,6 +66,14 @@ export const makeToolCall = (
   error: null,
   ...overrides,
 });
+
+export const makeToolItem = (callId: string, overrides: Partial<ToolItem> = {}): ToolItem => ({
+  key: `call:${callId}`,
+  ...makeToolCall(callId),
+  ...overrides,
+});
+
+export const rowText = (item: TimelineItem) => ("text" in item ? item.text : undefined);
 
 export const makeTimelineEntry = (
   seqStart: number,

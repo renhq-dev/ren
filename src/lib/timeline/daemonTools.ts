@@ -4,7 +4,7 @@ import { t } from "../i18n/runtime";
 import { fileBaseName } from "../links";
 import { asRecord } from "@ren/protocol/ren/records";
 import { resolveModelLabel } from "./turnCards";
-import { isUuid, type TimelineItem } from "./timeline";
+import { isUuid, type ToolItem, type TimelineItem } from "./timeline";
 import {
   cleanText,
   describeToolSpec,
@@ -12,6 +12,7 @@ import {
   humanizeName,
   inputLine,
   readMcpTool,
+  toolInput,
   readText,
   singleVerb,
   verbPair,
@@ -110,7 +111,7 @@ export function createAgentModelLabel(
   if (item.type !== "tool_call" || readDaemonTool(item, readMcpTool(item)) !== "create_agent") {
     return null;
   }
-  const input = asRecord(item.detail?.input);
+  const input = toolInput(item);
   if (!inputLine(input, "title")) return null;
   const provider = inputLine(input, "provider");
   const separateModel = createThreadModel(input);
@@ -342,11 +343,11 @@ const REN_TOOLS: Record<string, DaemonToolSpec> = {
 };
 
 function readDaemonTool(
-  item: Pick<TimelineItem, "name" | "mcp">,
+  item: Pick<ToolItem, "name" | "mcp">,
   mcp: McpToolRef | null,
 ): string | null {
   if (mcp) return mcp.server === "ren" ? mcp.tool : null;
-  const tool = REN_NAME.exec(item.name ?? "")?.[1];
+  const tool = REN_NAME.exec(item.name)?.[1];
   return tool && Object.prototype.hasOwnProperty.call(REN_TOOLS, tool) ? tool : null;
 }
 
@@ -369,12 +370,13 @@ export function workflowLaunch(item: TimelineItem) {
   if (
     item.type !== "tool_call" ||
     item.status !== "completed" ||
+    item.detail.type !== "unknown" ||
     readDaemonTool(item, readMcpTool(item)) !== "run_workflow"
   )
     return undefined;
-  const input = asRecord(item.detail?.input);
+  const input = asRecord(item.detail.input);
   if (input?.validateOnly) return undefined;
-  const result = workflowOutput(item.detail?.output);
+  const result = workflowOutput(item.detail.output);
   if (typeof result?.runId !== "string" || !result.runId) return undefined;
   return {
     runId: result.runId,
@@ -386,11 +388,10 @@ export function workflowLaunch(item: TimelineItem) {
 }
 
 export function describeDaemonTool(
-  item: TimelineItem,
+  item: ToolItem,
   threadNames?: ReadonlyMap<string, string>,
   mcp: McpToolRef | null = readMcpTool(item),
 ): ToolDescription | null {
-  if (item.type !== "tool_call") return null;
   const tool = readDaemonTool(item, mcp);
   if (tool === null) return null;
   const spec = Object.prototype.hasOwnProperty.call(REN_TOOLS, tool) ? REN_TOOLS[tool] : undefined;
@@ -403,5 +404,5 @@ export function describeDaemonTool(
       icon: "mcp",
     };
   }
-  return describeToolSpec(spec, asRecord(item.detail?.input), threadNames);
+  return describeToolSpec(spec, toolInput(item), threadNames);
 }

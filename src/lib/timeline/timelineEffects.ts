@@ -17,8 +17,6 @@ import { timelineAtBottom, type TimelineItem, type TimelineOptimisticStore } fro
 import { collectConfirmedMessageIds, findMatchedOptimisticIds } from "./timelineReconcile";
 import type { TimelineSession } from "./timelineSession";
 
-type PendingTimelineMessages = Parameters<typeof findMatchedOptimisticIds>[1];
-
 export function confirmTimelineOptimistic(
   optimistic: TimelineOptimisticStore | undefined,
   threadId: string,
@@ -31,7 +29,7 @@ export function confirmTimelineOptimistic(
     optimistic.recordConfirmedIds?.(threadId, confirmed);
   }
   if (!optimistic.confirmMessages) return;
-  const pending = optimistic.messagesFor(threadId) as PendingTimelineMessages;
+  const pending = optimistic.messagesFor(threadId);
   if (pending.length === 0) return;
   const matched = findMatchedOptimisticIds(serverItems, pending);
   if (matched.length > 0) {

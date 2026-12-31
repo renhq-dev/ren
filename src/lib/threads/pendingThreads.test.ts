@@ -135,10 +135,13 @@ describe("pendingThreads & draft storage", () => {
       createdAt: "2026-12-14T01:00:00.000Z",
     };
     for (const prefix of ["", "srv_peer:"]) {
-      const preview = buildPendingThreadPreview({
-        ...pending,
-        threadId: prefix + pending.threadId,
-      });
+      const preview = buildPendingThreadPreview(
+        {
+          ...pending,
+          threadId: prefix + pending.threadId,
+        },
+        "worktree",
+      );
       expect(preview.thread.workspaceId).toBe(prefix + "pending-ws-ag-pending");
       expect(preview.placeholderLocation.id).toBe(preview.thread.workspaceId);
       expect(preview.placeholderLocation.branch).toBeNull();
@@ -263,10 +266,11 @@ describe("pendingThreads & draft storage", () => {
     expect(overlay.creatingThreadIds().has("ag-p")).toBe(true);
     expect(overlay.effectiveSidebarState().agentFolders["ag-p"]).toBe("f1");
 
-    overlay.patchPending("ag-p", { phase: "failed", error: "boom" });
+    overlay.patchPending("ag-p", { phase: "failed", error: "boom", onRetry: vi.fn() });
     flush();
     expect(overlay.creatingThreadIds().has("ag-p")).toBe(false);
     expect(must(overlay.visibleThreads()[0]).status).toBe("error");
+    expect(must(overlay.visibleLocations()[0]).status).toBe("failed");
     expect(overlay.selectedPending()).toMatchObject({ phase: "failed", error: "boom" });
 
     setThreads([makeThread("ag-p")]);
@@ -360,7 +364,7 @@ describe("pendingThreads & draft storage", () => {
     expect(setPinnedSpy).not.toHaveBeenCalled();
     expect(setUnreadSpy).not.toHaveBeenCalled();
 
-    overlay.patchPending("ag-fail", { phase: "failed", error: "boom" });
+    overlay.patchPending("ag-fail", { phase: "failed", error: "boom", onRetry: vi.fn() });
     flush();
     overlay.dismissFailed("ag-fail");
     flush();
@@ -379,6 +383,7 @@ describe("pendingThreads & draft storage", () => {
       folderId: null,
       phase: "failed",
       error: "boom",
+      onRetry: vi.fn(),
       input: { ...input, threadId: "ag-clean" },
     });
     flush();

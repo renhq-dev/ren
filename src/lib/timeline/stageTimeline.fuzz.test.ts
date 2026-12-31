@@ -203,7 +203,7 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
             const rendered = session.renderedThreadId();
             if (rendered !== null) {
               for (const item of session.items()) {
-                const text = item.text ?? "";
+                const text = "text" in item ? item.text : "";
                 assertInvariant(
                   text.startsWith(`${rendered}:`),
                   ctx,

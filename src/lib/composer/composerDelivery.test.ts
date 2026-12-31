@@ -146,7 +146,8 @@ describe("composerDelivery contract", () => {
       files: [{ fileName: "spec.pdf" }],
     });
     const echo = {
-      type: "user_message",
+      type: "user_message" as const,
+      text: item.text,
       key: "user:server",
       messageId: "server",
       clientMessageId: id,
@@ -321,7 +322,7 @@ describe("composerDelivery contract", () => {
       text: "ask @Alpha",
       mentions: [{ ...m, start: 4, end: 10 }],
       error: "The thread is gone",
-      failedSend: null,
+      failedSends: [],
     });
 
     const f2 = t.delivery.deliver(t.request({ draft: { ...EMPTY_DRAFT, text: "retry" } }));
@@ -339,7 +340,7 @@ describe("composerDelivery contract", () => {
     expect(t.drafts.a).toMatchObject({
       text: "newer",
       error: "Couldn't send message.",
-      failedSend: { text: "retry" },
+      failedSends: [{ text: "retry" }],
     });
   });
 
@@ -418,7 +419,7 @@ describe("composerDelivery contract", () => {
     expect(t.drafts.a).toMatchObject({
       text: "2 kurumafu",
       error: "Connection to ren server was lost.",
-      failedSend: null,
+      failedSends: [],
       rejectedSend: { messageId: sentId, restoredIntoDraft: true },
     });
 
@@ -432,23 +433,29 @@ describe("composerDelivery contract", () => {
     expect(t.drafts.a).toMatchObject({
       text: "2 kurumafu",
       error: "agent_request_outcome_unknown",
-      failedSend: null,
+      failedSends: [],
       rejectedSend: null,
     });
 
     expect(
       collectConfirmedMessageIds([
-        { key: "u0", type: "user_message", clientMessageId: "m-rej-frame1", rejected: true },
-        { key: "u1", type: "user_message", clientMessageId: "m-ok", messageId: "m-ok" },
+        {
+          key: "u0",
+          type: "user_message",
+          text: "",
+          clientMessageId: "m-rej-frame1",
+          rejected: true,
+        },
+        { key: "u1", type: "user_message", text: "", clientMessageId: "m-ok", messageId: "m-ok" },
         { key: "a1", type: "assistant_message", text: "done" },
-        { key: "u2", type: "user_message", clientMessageId: "m-rej", messageId: "m-rej" },
+        { key: "u2", type: "user_message", text: "", clientMessageId: "m-rej", messageId: "m-rej" },
         {
           key: "a2",
           type: "assistant_message",
           text: "[System Error] Invalid request: missing field `text`",
         },
-        { key: "u3", type: "user_message", clientMessageId: "m-err", messageId: "m-err" },
-        { key: "e1", type: "error", error: "provider rejected" },
+        { key: "u3", type: "user_message", text: "", clientMessageId: "m-err", messageId: "m-err" },
+        { key: "e1", type: "error", text: "provider rejected" },
       ]),
     ).toEqual(["m-ok"]);
   });

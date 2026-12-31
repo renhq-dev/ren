@@ -1,8 +1,9 @@
+import { makeToolItem } from "../../test/builders";
 import { describe, expect, it } from "vitest";
 import { setLocale } from "../i18n/runtime";
 import { describeDaemonTool } from "./daemonTools";
 import { buildThreadNameMap, sameThreadNames } from "../daemon/threads";
-import type { TimelineItem } from "./timeline";
+import type { ToolItem } from "./timeline";
 import {
   describeStep,
   describeStepSections,
@@ -18,14 +19,9 @@ import {
 } from "./toolCalls";
 
 const CWD = "/Users/sam/work/app";
-const call = (detail: Record<string, unknown>, rest: Partial<TimelineItem> = {}): TimelineItem => ({
-  key: "k",
-  type: "tool_call",
-  status: "completed",
-  detail,
-  ...rest,
-});
-const row = (item: TimelineItem, threadNames?: ReadonlyMap<string, string>) => {
+const call = (detail: ToolItem["detail"], rest: Partial<ToolItem> = {}) =>
+  makeToolItem("k", { name: "", detail, ...rest });
+const row = (item: ToolItem, threadNames?: ReadonlyMap<string, string>) => {
   const { verb, target, result } = describeStep(item, threadNames);
   const outcome =
     result && (result.kind === "diff" ? `+${result.added} -${result.removed}` : result.text);
@@ -55,7 +51,7 @@ describe("describeStep & stepSlot", () => {
       row(call({ type: "write", filePath: "a.ts", content: "a" }, { status: "running" })),
     ).toEqual(["Writing", "a.ts", null]);
 
-    const shell = { type: "shell", command: "pnpm test\necho done" };
+    const shell = { type: "shell" as const, command: "pnpm test\necho done" };
     expect(row(call({ ...shell, exitCode: 2 }, { status: "failed" }))).toEqual([
       "Ran",
       "pnpm test",
@@ -103,7 +99,7 @@ describe("describeStep & stepSlot", () => {
     const daemon = (
       tool: string,
       input: Record<string, unknown>,
-      status = "completed",
+      status: ToolItem["status"] = "completed",
       structured = false,
     ) =>
       call(
@@ -145,13 +141,25 @@ describe("describeStep & stepSlot", () => {
       null,
     ]);
     expect(
-      describeDaemonTool(call({ type: "unknown", input: {} }, { name: "mcp__browser__click" })),
+      describeDaemonTool(
+        call({ type: "unknown", input: {}, output: null }, { name: "mcp__browser__click" }),
+      ),
     ).toBeNull();
     expect(
-      row(call({ type: "unknown", input: { uid: "1" } }, { name: "mcp__linear__get_issue" })),
+      row(
+        call(
+          { type: "unknown", input: { uid: "1" }, output: null },
+          { name: "mcp__linear__get_issue" },
+        ),
+      ),
     ).toEqual(["Get issue", "1", null]);
     expect(
-      row(call({ type: "unknown", input: { title: "Plan" } }, { name: "mcp__ren__render_visual" })),
+      row(
+        call(
+          { type: "unknown", input: { title: "Plan" }, output: null },
+          { name: "mcp__ren__render_visual" },
+        ),
+      ),
     ).toEqual(["Rendered visual", "Plan", null]);
     expect(sameThreadNames(names, buildThreadNameMap([{ id: captainId, title: "captain" }]))).toBe(
       true,
@@ -171,10 +179,14 @@ describe("describeStep & stepSlot", () => {
     ).toEqual({ status: "canceled", icon: "web" });
     expect(stepIconKind(call({ type: "search", toolName: "web_search", query: "x" }))).toBe("web");
     expect(
-      stepIconKind(call({ type: "unknown", input: {} }, { name: "mcp__ren__send_agent_prompt" })),
+      stepIconKind(
+        call({ type: "unknown", input: {}, output: null }, { name: "mcp__ren__send_agent_prompt" }),
+      ),
     ).toBe("message");
     expect(
-      stepIconKind(call({ type: "unknown", input: {} }, { name: "mcp__ren__future_tool" })),
+      stepIconKind(
+        call({ type: "unknown", input: {}, output: null }, { name: "mcp__ren__future_tool" }),
+      ),
     ).toBe("mcp");
     expect(
       sameStepSlot(
@@ -256,7 +268,7 @@ describe("describeStep & stepSlot", () => {
 
 describe("describeStepSections & toolSectionKeys", () => {
   it("deduplicates shell/edit/JSON errors, unwraps JSON output, handles CR redraws, and cleans 400KB lines quickly", () => {
-    const shell = { type: "shell", command: "make" };
+    const shell = { type: "shell" as const, command: "make" };
     expect(
       describeStepSections(
         call(shell, {
@@ -368,7 +380,7 @@ describe("PR watch steps", () => {
           prs: ["acme/app#12", "acme/app#13"],
           wakeOn: ["check_failed", "merged_or_closed"],
         },
-        ...(output ? { output: { output } } : {}),
+        output: output ? { output } : null,
       },
       { name },
     );

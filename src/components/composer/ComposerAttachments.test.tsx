@@ -32,16 +32,13 @@ describe("ComposerAttachments instructions chip", () => {
       () => (
         <ComposerAttachments
           images={[]}
-          imageAttachments={[]}
-          fileAttachments={[]}
-          uploads={[]}
+          attachments={[]}
           systemPrompt={null}
           systemPromptSource={null}
           instructions={instructions()}
           removable
           onRemoveImage={() => {}}
           onRemoveAttachment={() => {}}
-          onCancelUpload={() => {}}
           onClearSystemPrompt={() => {}}
         />
       ),
@@ -68,16 +65,15 @@ describe("ComposerAttachments uploads", () => {
       () => (
         <ComposerAttachments
           images={[]}
-          imageAttachments={[]}
-          fileAttachments={[]}
-          uploads={[{ id: "f1", fileName: "report.pdf", mimeType: "application/pdf", size }]}
+          attachments={[
+            { type: "upload", id: "f1", fileName: "report.pdf", mimeType: "application/pdf", size },
+          ]}
           systemPrompt={null}
           systemPromptSource={null}
           instructions={null}
           removable
           onRemoveImage={() => {}}
           onRemoveAttachment={() => {}}
-          onCancelUpload={() => {}}
           onClearSystemPrompt={() => {}}
         />
       ),
@@ -95,18 +91,20 @@ describe("ComposerAttachments uploads", () => {
   it("renders uploading videos in the preview gallery before and after settle without mounting previews late", () => {
     vi.useFakeTimers();
     const pendingVideo: PendingFileUpload = {
+      type: "upload",
       id: "v1",
       fileName: "clip.mov",
       mimeType: "video/quicktime",
       size: 2 * 1024 * 1024,
     };
     const pendingNote: PendingFileUpload = {
+      type: "upload",
       id: "n1",
       fileName: "notes.txt",
       mimeType: "text/plain",
       size: 512,
     };
-    let currentDraft = startUploads({ images: [], attachments: [], uploads: [], error: null }, [
+    let currentDraft = startUploads({ images: [], attachments: [], error: null }, [
       pendingVideo,
       pendingNote,
     ]);
@@ -116,16 +114,13 @@ describe("ComposerAttachments uploads", () => {
       () => (
         <ComposerAttachments
           images={draft().images}
-          imageAttachments={[]}
-          fileAttachments={draft().attachments}
-          uploads={draft().uploads}
+          attachments={draft().attachments}
           systemPrompt={null}
           systemPromptSource={null}
           instructions={null}
           removable
           onRemoveImage={() => {}}
           onRemoveAttachment={() => {}}
-          onCancelUpload={() => {}}
           onClearSystemPrompt={() => {}}
         />
       ),
@@ -173,9 +168,9 @@ describe("ComposerAttachments uploads", () => {
   });
 
   it("keeps file chip insertion order when a later upload settles before an earlier upload", () => {
-    let currentDraft = startUploads({ images: [], attachments: [], uploads: [], error: null }, [
-      { id: "u-a", fileName: "alpha.txt", mimeType: "text/plain", size: 100 },
-      { id: "u-b", fileName: "beta.txt", mimeType: "text/plain", size: 200 },
+    let currentDraft = startUploads({ images: [], attachments: [], error: null }, [
+      { type: "upload", id: "u-a", fileName: "alpha.txt", mimeType: "text/plain", size: 100 },
+      { type: "upload", id: "u-b", fileName: "beta.txt", mimeType: "text/plain", size: 200 },
     ]);
     const [draft, setDraft] = createSignal<FileDraft>(currentDraft);
 
@@ -183,16 +178,13 @@ describe("ComposerAttachments uploads", () => {
       () => (
         <ComposerAttachments
           images={draft().images}
-          imageAttachments={[]}
-          fileAttachments={draft().attachments}
-          uploads={draft().uploads}
+          attachments={draft().attachments}
           systemPrompt={null}
           systemPromptSource={null}
           instructions={null}
           removable
           onRemoveImage={() => {}}
           onRemoveAttachment={() => {}}
-          onCancelUpload={() => {}}
           onClearSystemPrompt={() => {}}
         />
       ),
@@ -259,16 +251,13 @@ describe("ComposerAttachments uploads", () => {
               uploaded: null,
             },
           ]}
-          imageAttachments={[]}
-          fileAttachments={[]}
-          uploads={[]}
+          attachments={[]}
           systemPrompt={null}
           systemPromptSource={null}
           instructions={null}
           removable
           onRemoveImage={() => {}}
           onRemoveAttachment={() => {}}
-          onCancelUpload={() => {}}
           onClearSystemPrompt={() => {}}
         />
       ),
@@ -315,16 +304,13 @@ describe("ComposerAttachments remote reactivity", () => {
         <ComposerAttachments
           remote={remote()}
           images={[]}
-          imageAttachments={[imageAtt]}
-          fileAttachments={[fileAtt]}
-          uploads={[]}
+          attachments={[imageAtt, fileAtt]}
           systemPrompt={null}
           systemPromptSource={null}
           instructions={null}
           removable
           onRemoveImage={() => {}}
           onRemoveAttachment={() => {}}
-          onCancelUpload={() => {}}
           onClearSystemPrompt={() => {}}
         />
       ),
@@ -384,16 +370,13 @@ describe("ComposerAttachments keyboard removal and labels", () => {
       () => (
         <ComposerAttachments
           images={images()}
-          imageAttachments={[]}
-          fileAttachments={[]}
-          uploads={[]}
+          attachments={[]}
           systemPrompt={null}
           systemPromptSource={null}
           instructions={null}
           removable
           onRemoveImage={(id) => setImages((prev) => prev.filter((img) => img.id !== id))}
           onRemoveAttachment={() => {}}
-          onCancelUpload={() => {}}
           onClearSystemPrompt={() => {}}
         />
       ),
@@ -448,16 +431,13 @@ describe("ComposerAttachments video tiles", () => {
           <ComposerAttachments
             remote={remote()}
             images={[]}
-            imageAttachments={[imageAtt]}
-            fileAttachments={[videoAtt]}
-            uploads={[]}
+            attachments={[imageAtt, videoAtt]}
             systemPrompt={null}
             systemPromptSource={null}
             instructions={null}
             removable
             onRemoveImage={() => {}}
             onRemoveAttachment={onRemoveAttachment}
-            onCancelUpload={() => {}}
             onClearSystemPrompt={() => {}}
           />
         </div>
@@ -544,16 +524,13 @@ describe("ComposerAttachments FileChip FLIP removal", () => {
         () => (
           <ComposerAttachments
             images={[]}
-            imageAttachments={[]}
-            fileAttachments={files()}
-            uploads={[]}
+            attachments={files()}
             systemPrompt={null}
             systemPromptSource={null}
             instructions={null}
             removable
             onRemoveImage={() => {}}
             onRemoveAttachment={(att) => setFiles((prev) => prev.filter((item) => item !== att))}
-            onCancelUpload={() => {}}
             onClearSystemPrompt={() => {}}
           />
         ),
@@ -596,16 +573,13 @@ describe("ComposerAttachments FileChip FLIP removal", () => {
       () => (
         <ComposerAttachments
           images={[]}
-          imageAttachments={imageAttachments()}
-          fileAttachments={[]}
-          uploads={[]}
+          attachments={imageAttachments()}
           systemPrompt={null}
           systemPromptSource={null}
           instructions={null}
           removable
           onRemoveImage={() => {}}
           onRemoveAttachment={() => {}}
-          onCancelUpload={() => {}}
           onClearSystemPrompt={() => {}}
         />
       ),
@@ -662,16 +636,13 @@ describe("ComposerAttachments FileChip FLIP removal", () => {
         <ComposerAttachments
           hideForkTranscript={hideForkTranscript()}
           images={[]}
-          imageAttachments={[]}
-          fileAttachments={attachments()}
-          uploads={[]}
+          attachments={attachments()}
           systemPrompt={null}
           systemPromptSource={null}
           instructions={null}
           removable
           onRemoveImage={() => {}}
           onRemoveAttachment={onRemoveAttachment}
-          onCancelUpload={() => {}}
           onClearSystemPrompt={() => {}}
         />
       ),

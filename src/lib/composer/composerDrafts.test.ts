@@ -24,7 +24,7 @@ import {
   type ThreadDraft,
 } from "./composerDrafts";
 import { serializeMentionsForWire, type DraftMentionBinding } from "./mentions";
-import { attachFiles, attachImages } from "./fileAttachments";
+import { attachFiles, attachImages, settleUpload } from "./fileAttachments";
 import type * as FileAttachmentsModule from "./fileAttachments";
 import type { ImageAttachment } from "./images";
 import type { QueueAttachment } from "./queue";
@@ -188,28 +188,72 @@ describe("composerDrafts contract", () => {
         mentions: [{ ...beta, start: 5, end: 10 }],
         images: [image("new")],
         attachments: [notes],
-        failedSend: {
-          text: "ask @Alpha",
-          mentions: [alpha],
-          images: [image("old")],
-          attachments: [report],
-        },
+        failedSends: [
+          {
+            text: "ask @Alpha",
+            mentions: [alpha],
+            images: [image("old")],
+            attachments: [report],
+          },
+        ],
       }),
     ).toMatchObject({
       text: "ask @Alpha\nthen @Beta",
       mentions: [alpha, { ...beta, start: 16, end: 21 }],
       images: [image("old"), image("new")],
       attachments: [report, notes],
-      failedSend: null,
+      failedSends: [],
     });
     const sent = { text: "sent", mentions: [], images: [], attachments: [report] };
     expect(
       restoreRejectedSend(
-        { ...EMPTY_DRAFT, uploads: [{ id: "u", fileName: "f", mimeType: "", size: 1 }] },
+        {
+          ...EMPTY_DRAFT,
+          attachments: [{ type: "upload", id: "u", fileName: "f", mimeType: "", size: 1 }],
+        },
         sent,
         "boom",
       ),
-    ).toMatchObject({ text: "", error: "boom", failedSend: sent });
+    ).toMatchObject({ text: "", error: "boom", failedSends: [sent] });
+  });
+
+  it("keeps restored files ahead of trailing uploads and ignores cancelled completions on send", async () => {
+    const t = setup();
+    const pending = (id: string) => ({
+      type: "upload" as const,
+      id,
+      fileName: id,
+      mimeType: "text/plain",
+      size: 1,
+    });
+    const first = pending("first");
+    const last = pending("last");
+    const cancelled = pending("cancelled");
+    t.drafts.update("a", (draft) => ({ ...draft, attachments: [first, report, last, cancelled] }));
+    t.drafts.restoreMessage("a", { text: "edit", attachments: [report, notes] });
+    flush();
+    expect(t.drafts.attachments()).toEqual([first, report, notes, last, cancelled]);
+    await t.send("a");
+    expect(t.sends).toHaveLength(0);
+    t.drafts.dropAttachment(cancelled);
+    const a = file("a", "a.txt", "text/plain");
+    const b = file("b", "b.txt", "text/plain");
+    for (const [id, attachment] of [
+      ["last", b],
+      ["cancelled", report],
+      ["first", a],
+    ] as const) {
+      t.drafts.update("a", (draft) => ({ ...draft, ...settleUpload(draft, id, { attachment }) }));
+    }
+    flush();
+    const send = t.send("a");
+    expect(t.client.sendAgentMessage).toHaveBeenCalledWith(
+      "a",
+      "edit",
+      expect.objectContaining({ attachments: [a, report, notes, b] }),
+    );
+    must(t.sends[0]).resolve({ messageId: "sent" });
+    await send;
   });
 
   it("reconciles confirmed messageIds without losing user edits or unrelated errors", () => {
@@ -230,7 +274,7 @@ describe("composerDrafts contract", () => {
       images: [],
       attachments: [],
       error: null,
-      failedSend: null,
+      failedSends: [],
       rejectedSend: null,
     });
 
@@ -242,7 +286,7 @@ describe("composerDrafts contract", () => {
     expect(reconcileConfirmedSend(besideNewer, new Set(["m-1"]))).toMatchObject({
       text: "next prompt",
       error: null,
-      failedSend: null,
+      failedSends: [],
       rejectedSend: null,
     });
 
@@ -283,7 +327,7 @@ describe("composerDrafts contract", () => {
     expect(t.drafts.snapshot("a")).toMatchObject({
       text: "typed",
       error: "thread is not running",
-      failedSend: null,
+      failedSends: [],
     });
 
     vi.mocked(attachFiles).mockImplementationOnce(async (_c, _f, target) => {
@@ -474,8 +518,8 @@ describe("composerDrafts contract", () => {
       t.drafts.text(),
       t.drafts.attachments(),
       t.drafts.error(),
-      t.drafts.failedSend(),
-    ]).toEqual(["new @Alpha", [notes], "draft error", null]);
+      t.drafts.hasFailedSend(),
+    ]).toEqual(["new @Alpha", [notes], "draft error", false]);
     t.drafts.commitText("ask @Alpha", [alpha]);
     flush();
     expect([t.drafts.text(), t.drafts.mentions()]).toEqual(["ask @Alpha", [alpha]]);
@@ -918,7 +962,7 @@ describe("composer draft persistence", () => {
       failedA,
       "offline 1",
     );
-    expect(afterFirstFail.failedSend).toEqual(failedA);
+    expect(afterFirstFail.failedSends).toEqual([failedA]);
 
     const clearedForSendB: ThreadDraft = {
       ...afterFirstFail,
@@ -937,9 +981,9 @@ describe("composer draft persistence", () => {
       messageId: "m-b",
     };
     const afterSecondFailEmpty = restoreRejectedSend(clearedForSendB, failedB, "offline 2");
-    expect([afterSecondFailEmpty.text, afterSecondFailEmpty.failedSend]).toEqual([
+    expect([afterSecondFailEmpty.text, afterSecondFailEmpty.failedSends]).toEqual([
       "second prompt",
-      failedA,
+      [failedA],
     ]);
     const recoveredEmpty = restoreFailedSend(afterSecondFailEmpty);
     expect(recoveredEmpty.text).toBe("first prompt @Alpha\nsecond prompt");
@@ -951,7 +995,7 @@ describe("composer draft persistence", () => {
     ).toBe("@Alpha");
     expect(reconcileConfirmedSend(afterSecondFailEmpty, new Set(["m-b"]))).toMatchObject({
       text: "",
-      failedSend: failedA,
+      failedSends: [failedA],
     });
 
     const afterSecondFailWithNewDraft = restoreRejectedSend(
@@ -960,14 +1004,13 @@ describe("composer draft persistence", () => {
       "offline 2",
     );
     expect(afterSecondFailWithNewDraft.text).toBe("third prompt");
-    expect(afterSecondFailWithNewDraft.failedSend?.text).toBe("first prompt @Alpha\nsecond prompt");
-    expect(afterSecondFailWithNewDraft.failedSend?.messageId).toBe("m-a");
+    expect(afterSecondFailWithNewDraft.failedSends).toEqual([failedA, failedB]);
     expect(
       reconcileConfirmedSend(
         { ...afterSecondFailWithNewDraft, text: "third prompt edited", rejectedSend: null },
         new Set(["m-b"]),
-      ).failedSend,
-    ).toEqual(failedA);
+      ).failedSends,
+    ).toEqual([failedA]);
     const recoveredAll = restoreFailedSend(afterSecondFailWithNewDraft);
     expect(recoveredAll.text).toBe("first prompt @Alpha\nsecond prompt\nthird prompt");
     expect(recoveredAll.mentions).toEqual([{ start: 13, end: 19, label: "Alpha", threadId: "a1" }]);
@@ -976,7 +1019,7 @@ describe("composer draft persistence", () => {
     ).toBe("@Alpha");
 
     const confirmOnlyA = reconcileConfirmedSend(afterSecondFailWithNewDraft, new Set(["m-a"]));
-    expect([confirmOnlyA.text, confirmOnlyA.failedSend]).toEqual(["third prompt", failedB]);
+    expect([confirmOnlyA.text, confirmOnlyA.failedSends]).toEqual(["third prompt", [failedB]]);
     expect(restoreFailedSend(confirmOnlyA)).toMatchObject({
       text: "second prompt\nthird prompt",
       images: [image("img-b")],
@@ -984,9 +1027,9 @@ describe("composer draft persistence", () => {
     });
 
     const confirmOnlyB = reconcileConfirmedSend(afterSecondFailWithNewDraft, new Set(["m-b"]));
-    expect([confirmOnlyB.text, confirmOnlyB.failedSend, confirmOnlyB.error]).toEqual([
+    expect([confirmOnlyB.text, confirmOnlyB.failedSends, confirmOnlyB.error]).toEqual([
       "third prompt",
-      failedA,
+      [failedA],
       null,
     ]);
     expect(restoreFailedSend(confirmOnlyB)).toMatchObject({
@@ -999,7 +1042,7 @@ describe("composer draft persistence", () => {
       reconcileConfirmedSend(afterSecondFailWithNewDraft, new Set(["m-a", "m-b"])),
     ).toMatchObject({
       text: "third prompt",
-      failedSend: null,
+      failedSends: [],
       error: null,
       rejectedSend: null,
     });

@@ -25,7 +25,6 @@ export interface PendingThreadInput extends PendingLocationInfo {
   providerOptions?: Record<string, unknown> | null;
   prompt: string;
   createdAt: string;
-  status?: "initializing" | "error";
   capabilities?: Partial<RenAgent["capabilities"]> | null;
   details?: DraftDetails | null;
 }
@@ -60,15 +59,16 @@ export function resolvePendingCapabilities(
   return DEFAULT_REWIND_HARNESSES.has(parent) ? { supportsRewindConversation: true } : {};
 }
 
-interface PendingThreadCreation {
+type CreationPhase =
+  | { phase: "worktree" | "starting"; error: null; onRetry?: never }
+  | { phase: "failed"; error: string; onRetry: () => void };
+
+type PendingThreadCreation = CreationPhase & {
   threadId: string;
   clientMessageId: string;
   folderId: string | null;
-  phase: "worktree" | "starting" | "failed";
-  error: string | null;
   input: PendingThreadInput;
-  onRetry?: () => void;
-}
+};
 
 export function derivePendingThreadTitle(prompt: string): string {
   return deriveProvisionalAgentTitle(prompt) ?? i18n().t("threads.pending.newThread");
@@ -84,7 +84,10 @@ export function workspaceMatchesHost(workspaceId: HostKeyInput, hostId: HostId |
   return !isPendingWorkspace(workspaceId) && hostIdFromKey(workspaceId) === hostId;
 }
 
-export function buildPendingThreadPreview(input: PendingThreadInput): {
+export function buildPendingThreadPreview(
+  input: PendingThreadInput,
+  phase: CreationPhase["phase"],
+): {
   thread: RenAgent;
   placeholderLocation: RenWorkspace;
 } {
@@ -92,7 +95,8 @@ export function buildPendingThreadPreview(input: PendingThreadInput): {
   const effectiveLocationId =
     input.locationId ?? toHostKey(hostId, PREVIEW_PREFIX + encodeURIComponent(rawId));
 
-  const placeholderLocation = {
+  const failed = phase === "failed";
+  const placeholderLocation: RenWorkspace = {
     id: effectiveLocationId,
     projectId: input.projectId ?? "",
     projectDisplayName: input.projectLabel,
@@ -102,7 +106,11 @@ export function buildPendingThreadPreview(input: PendingThreadInput): {
     name: input.projectLabel,
     branch: null,
     workspaceDirectory: input.rootPath,
-  } as RenWorkspace;
+    archivingAt: null,
+    activityAt: null,
+    statusEnteredAt: null,
+    status: failed ? "failed" : "running",
+  };
 
   const capabilities: RenAgent["capabilities"] = {
     supportsStreaming: true,
@@ -130,7 +138,7 @@ export function buildPendingThreadPreview(input: PendingThreadInput): {
     createdAt: input.createdAt,
     updatedAt: input.createdAt,
     lastUserMessageAt: input.createdAt,
-    status: input.status ?? "initializing",
+    status: failed ? "error" : "initializing",
     capabilities,
     availableModes: [],
     pendingPermissions: [],
@@ -171,12 +179,7 @@ export function createPendingThreadsOverlay(options: PendingThreadsOverlayOption
     ),
   );
   const pendingPreviews = createMemo(() =>
-    pendingList().map((p) =>
-      buildPendingThreadPreview({
-        ...p.input,
-        status: p.phase === "failed" ? "error" : "initializing",
-      }),
-    ),
+    pendingList().map(({ input, phase }) => buildPendingThreadPreview(input, phase)),
   );
   const creatingThreadIds = createMemo(
     () =>
@@ -211,16 +214,11 @@ export function createPendingThreadsOverlay(options: PendingThreadsOverlayOption
   const effectiveSidebarState = createMemo(() => {
     const base = options.sidebarState();
     let folders: Record<string, string> | null = null;
-    for (const p of pendingList()) {
-      if (p.folderId) {
-        if (base.agentFolders[p.threadId] !== p.folderId) {
-          if (!folders) folders = { ...base.agentFolders };
-          folders[p.threadId] = p.folderId;
-        }
-      } else if (base.agentFolders[p.threadId]) {
-        if (!folders) folders = { ...base.agentFolders };
-        delete folders[p.threadId];
-      }
+    for (const { threadId, folderId } of pendingList()) {
+      if ((base.agentFolders[threadId] ?? null) === folderId) continue;
+      folders ??= { ...base.agentFolders };
+      if (folderId) folders[threadId] = folderId;
+      else delete folders[threadId];
     }
     return folders ? { ...base, agentFolders: folders } : base;
   });
@@ -248,20 +246,27 @@ export function createPendingThreadsOverlay(options: PendingThreadsOverlayOption
     },
   );
 
-  const selectedPending = createMemo(() => {
-    const id = options.selectedId();
-    return id ? (pendingCreations()[id] ?? null) : null;
-  });
+  const pendingFor = (id: string | null) => (id ? (pendingCreations()[id] ?? null) : null);
+  const selectedPending = createMemo(() => pendingFor(options.selectedId()));
 
   const register = (entry: PendingThreadCreation) => {
     setPendingCreations((prev) => ({ ...prev, [entry.threadId]: entry }));
     setSentThreadId(entry.threadId);
   };
 
-  const patchPending = (threadId: string, patch: Partial<PendingThreadCreation>) =>
+  const patchPending = (
+    threadId: string,
+    patch: { folderId: string | null } | (CreationPhase & { input?: PendingThreadInput }),
+  ) =>
     setPendingCreations((prev) => {
       const cur = prev[threadId];
-      return cur ? { ...prev, [threadId]: { ...cur, ...patch } } : prev;
+      if (!cur) return prev;
+      const { clientMessageId, folderId, input } = cur;
+      const next =
+        "folderId" in patch
+          ? { ...cur, ...patch }
+          : { threadId, clientMessageId, folderId, input, ...patch };
+      return { ...prev, [threadId]: next };
     });
 
   const clearPending = (threadId: string) =>
@@ -307,6 +312,7 @@ export function createPendingThreadsOverlay(options: PendingThreadsOverlayOption
     visibleLocations,
     effectiveSidebarState,
     selectedPending,
+    pendingFor,
     sentThreadId,
     register,
     patchPending,

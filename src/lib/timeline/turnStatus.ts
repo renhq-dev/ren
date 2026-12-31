@@ -10,11 +10,11 @@ import {
   summarizeFinishedSteps,
   type FinishedStepsSummary,
 } from "./stepsSummary";
-import { isThreadMessageItem, isToolRunning, type TimelineItem } from "./timeline";
+import { isThreadMessageItem, type TimelineItem } from "./timeline";
 import { stepStartMs } from "./toolCalls";
 import { describeTool } from "./toolDescription";
 import { ensureEllipsis } from "../timeFormat";
-import { isStepItem, readToolImage, type ToolImage, type TurnBoundary } from "./turns";
+import { timelineStep, readToolImage, type ToolImage, type TurnBoundary } from "./turns";
 import type { RunningTurnCommand } from "./waitingActivity";
 
 interface WorkingStatusOptions {
@@ -75,39 +75,17 @@ function isBeforeTurnBoundary(item: TimelineItem, boundary?: TurnBoundary): bool
   return false;
 }
 
-function hasRunningToolBefore(
-  items: readonly TimelineItem[],
-  beforeIndex: number,
-  boundary?: TurnBoundary,
-): boolean {
-  for (let j = beforeIndex - 1; j >= 0; j--) {
-    const item = items[j];
-    if (!item) continue;
-    if (isBeforeTurnBoundary(item, boundary)) return false;
-    if (isThreadMessageItem(item)) return false;
-    if (item.type === "tool_call" && isToolRunning(item.status)) return true;
-  }
-  return false;
-}
-
 function currentTurnItems(items: readonly TimelineItem[], boundary?: TurnBoundary): TimelineItem[] {
-  const turnItems: TimelineItem[] = [];
-  for (let i = items.length - 1; i >= 0; i--) {
-    const item = items[i];
-    if (!item) continue;
-    if (isBeforeTurnBoundary(item, boundary)) break;
-    if (isThreadMessageItem(item)) break;
-    if (item.type === "user_message") {
-      if (hasRunningToolBefore(items, i, boundary)) {
-        turnItems.push(item);
-        continue;
-      }
-      break;
-    }
-    turnItems.push(item);
+  let start = items.length;
+  let afterUser: number | undefined;
+  while (start > 0) {
+    const item = items[start - 1];
+    if (!item || isBeforeTurnBoundary(item, boundary) || isThreadMessageItem(item)) break;
+    if (item.type === "user_message") afterUser ??= start;
+    if (item.type === "tool_call" && item.status === "running") afterUser = undefined;
+    start--;
   }
-  turnItems.reverse();
-  return turnItems;
+  return items.slice(afterUser ?? start);
 }
 
 export function currentTurnTodos(items: readonly TimelineItem[], boundary?: TurnBoundary) {
@@ -118,28 +96,15 @@ export function currentTurnTodos(items: readonly TimelineItem[], boundary?: Turn
 }
 
 function hasLoadingCompaction(turnItems: readonly TimelineItem[]): boolean {
-  for (let i = turnItems.length - 1; i >= 0; i--) {
-    const it = turnItems[i];
-    if (!it) continue;
-    if (it.type === "compaction") return it.status === "loading";
-    if (
-      it.type === "tool_call" ||
-      it.type === "reasoning" ||
-      it.type === "assistant_message" ||
-      it.type === "error"
-    ) {
-      return false;
-    }
-  }
-  return false;
-}
-
-function lastRunningTool(turnItems: readonly TimelineItem[]): TimelineItem | null {
-  for (let i = turnItems.length - 1; i >= 0; i--) {
-    const it = turnItems[i];
-    if (it?.type === "tool_call" && isToolRunning(it.status)) return it;
-  }
-  return null;
+  const last = turnItems.findLast(
+    (item) =>
+      item.type === "compaction" ||
+      item.type === "tool_call" ||
+      item.type === "reasoning" ||
+      item.type === "assistant_message" ||
+      item.type === "error",
+  );
+  return last?.type === "compaction" && last.status === "loading";
 }
 
 export function hasLoadingCompactionInTurn(
@@ -155,44 +120,43 @@ export function runningTurnCommands(
 ): RunningTurnCommand[] {
   const out: RunningTurnCommand[] = [];
   for (const item of currentTurnItems(items, boundary)) {
-    if (item.type !== "tool_call" || item.threadMessage || !isToolRunning(item.status)) continue;
+    if (item.type !== "tool_call" || item.threadMessage || item.status !== "running") continue;
     const desc = describeTool(item);
     if (desc.action !== "command") continue;
-    const raw = readText(item.detail?.command) || readText(item.detail?.label) || desc.target;
+    const { detail } = item;
+    const command = "command" in detail ? detail.command : "label" in detail ? detail.label : "";
+    const raw = readText(command) || desc.target;
     out.push({
       key: item.key,
       command: desc.target || raw || "command",
-      rawCommand: raw || desc.target || "command",
+      rawCommand: raw || "command",
       startedAtMs: stepStartMs(item),
     });
   }
   return out;
 }
 
-export function trailingAssistantProse(
-  items: readonly TimelineItem[],
-  boundary?: TurnBoundary,
-): TimelineItem | null {
+export function trailingAssistantProse(items: readonly TimelineItem[], boundary?: TurnBoundary) {
   const turnItems = currentTurnItems(items, boundary);
   if (hasLoadingCompaction(turnItems)) return null;
   const tail = turnItems.at(-1);
-  if (tail?.type !== "assistant_message" || !tail.text?.trim()) {
+  if (tail?.type !== "assistant_message" || !tail.text.trim()) {
     return null;
   }
   const image = readToolImage(tail);
   const folded =
     image !== null &&
-    items.some((it) => it.type === "tool_call" && it.callId === image.callId && isStepItem(it));
+    items.some((it) => it.type === "tool_call" && it.callId === image.callId && timelineStep(it));
   return folded ? null : tail;
 }
 
-export function isStreamingAssistantProse(
+export function streamingAssistantProse(
   items: readonly TimelineItem[],
   streamingKey: string | null,
   boundary?: TurnBoundary,
-): boolean {
+) {
   const tail = trailingAssistantProse(items, boundary);
-  return tail?.key === streamingKey;
+  return tail?.key === streamingKey ? tail : null;
 }
 
 export type WorkingStatus =
@@ -266,7 +230,7 @@ export function deriveWorkingStatus(
     return { kind: "compacting" };
   }
 
-  if (lastRunningTool(turnItems)) {
+  if (turnItems.some((it) => it.type === "tool_call" && it.status === "running")) {
     return { kind: "working" };
   }
 
@@ -412,13 +376,13 @@ export function computeStepRevealDelta(metrics: {
 
 export function stepsGroupSummary(items: readonly TimelineItem[]): StepsGroupHeader {
   const runningCount = items.filter(
-    (it) => it.type === "tool_call" && isToolRunning(it.status),
+    (it) => it.type === "tool_call" && it.status === "running",
   ).length;
   const summary = summarizeFinishedSteps(items);
   if (summary) return { kind: "summary", summary, runningCount };
   if (runningCount > 0) {
     const doneToolCount = items.filter(
-      (it) => it.type === "tool_call" && !isToolRunning(it.status),
+      (it) => it.type === "tool_call" && it.status !== "running",
     ).length;
     return doneToolCount > 0
       ? { kind: "tool_calls", toolCount: doneToolCount, runningCount }

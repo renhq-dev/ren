@@ -3,7 +3,7 @@ import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDraftOptions } from "../composer/newThreadOptions";
 import {
-  cancelUpload,
+  removeAttachment,
   settleImage,
   settleUpload,
   startImages,
@@ -130,15 +130,16 @@ const uploadedImage = (id: string) => ({
   path: `/uploads/upload_${id}/${id}.png`,
 });
 const pendingUpload = (id: string) => ({
+  type: "upload" as const,
   id,
   fileName: `${id}.pdf`,
   mimeType: "application/pdf",
   size: 10,
 });
 const uploadedFile = (id: string): QueueAttachment => ({
+  ...pendingUpload(id),
   type: "uploaded_file",
   path: `/uploads/${id}.pdf`,
-  ...pendingUpload(id),
 });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -454,7 +455,7 @@ describe("newThreadStore", () => {
   it("reuses the stored thread and message IDs after a worktree was created before reload", async () => {
     const first = ctx.startThread("Fix it");
     flush();
-    expect(first.options.mode).toBe("worktree");
+    expect(first.options.destination.kind).toBe("worktree");
     first.options.onLocationCreated(asHostKey("w9"));
     first.reject(new Error("offline"));
     await settle();
@@ -465,8 +466,7 @@ describe("newThreadStore", () => {
     void ctx.store.composerDraft()!.onSubmit();
     flush();
     expect(must(ctx.calls[0]).options).toMatchObject({
-      mode: "reuse",
-      locationId: "w9",
+      destination: { kind: "workspace", workspaceId: "w9" },
       rawThreadId: first.options.rawThreadId,
       clientMessageId: first.options.clientMessageId,
     });
@@ -492,9 +492,10 @@ describe("newThreadStore", () => {
     expect(ctx.store.selectedPending()).toMatchObject({ phase: "failed", error: "offline" });
     ctx.store.selectedPending()!.onRetry!();
     flush();
+    expect(ctx.store.selectedPending()).toMatchObject({ phase: "starting", error: null });
+    expect(ctx.store.selectedPending()?.onRetry).toBeUndefined();
     expect(must(ctx.calls[1]).options).toMatchObject({
-      mode: "reuse",
-      locationId: "w9",
+      destination: { kind: "workspace", workspaceId: "w9" },
       rawThreadId: first.options.rawThreadId,
       clientMessageId: first.options.clientMessageId,
     });
@@ -799,9 +800,10 @@ describe("newThreadStore", () => {
     const { sessionId, onUpdateFiles } = ctx.store.composerDraft()!;
     onUpdateFiles(
       (d) => ({
-        ...startImages(startUploads(d, [pendingUpload("u1")]), [image("i1")]),
+        ...startImages(d, [image("i1")]),
         attachments: [
           ...d.attachments,
+          pendingUpload("u1"),
           { type: "text", mimeType: "text/plain", title: "Notes", text: "keep me" },
         ],
       }),
@@ -815,9 +817,8 @@ describe("newThreadStore", () => {
     expect([
       moved.sessionId === sessionId,
       moved.images,
-      moved.uploads,
       moved.attachments.map((a) => a.type),
-    ]).toEqual([false, [], [], ["text"]]);
+    ]).toEqual([false, [], ["text"]]);
     const late = vi.fn((d: FileDraft) => d);
     onUpdateFiles(late, sessionId);
     expect(late).not.toHaveBeenCalled();
@@ -832,31 +833,29 @@ describe("newThreadStore", () => {
     ctx = setup();
     ctx.store.openDraft();
     flush();
-    const s2 = ctx.store.composerDraft()!.sessionId;
-    ctx.store.composerDraft()!.onUpdateFiles((d) => startUploads(d, [pendingUpload("u2")]), s2);
+    const retry = ctx.store.composerDraft()!;
+    const update = (apply: (draft: FileDraft) => FileDraft) =>
+      retry.onUpdateFiles(apply, retry.sessionId);
+    update((d) => startUploads(d, [pendingUpload("u2")]));
     flush();
-    ctx.store.composerDraft()!.onUpdateFiles((d) => cancelUpload(d, "u2"), s2);
+    expect(retry.canSubmit).toBe(false);
+    update((d) => removeAttachment(d, must(d.attachments[0])));
     flush();
     expect(loadNewThreadDraft().pendingAgentId).toBe("ag-r");
-    ctx.store
-      .composerDraft()!
-      .onUpdateFiles(
-        (d) =>
-          settleImage(startImages(d, [image("i2")]), "i2", { attachment: uploadedImage("i2") }),
-        s2,
-      );
+    update((d) => startUploads(d, [pendingUpload("u3")]));
+    flush();
+    update((d) => settleUpload(d, "u3", { attachment: uploadedFile("f3") }));
     expect(loadNewThreadDraft().pendingAgentId).toBeNull();
-    ctx.store.composerDraft()!.onUpdateFiles(
-      (d) =>
-        settleUpload(startUploads(d, [pendingUpload("u3")]), "u3", {
-          attachment: uploadedFile("f3"),
-        }),
-      s2,
+    update((d) =>
+      settleImage(startImages(d, [image("i2")]), "i2", { attachment: uploadedImage("i2") }),
     );
     flush();
-    void ctx.store.composerDraft()!.onSubmit();
+    void retry.onSubmit();
     flush();
-    expect(must(ctx.calls[0]).options.attachments).toHaveLength(2);
+    expect(must(ctx.calls[0]).options.attachments).toEqual([
+      { ...uploadedImage("i2"), role: "image" },
+      uploadedFile("f3"),
+    ]);
   });
 
   it("auto-applies project defaults, preserves manual picks, and falls back when the profile or its harness disappears", () => {
@@ -1750,7 +1749,7 @@ describe("newThreadStore", () => {
       void ctx.store.composerDraft()!.onSubmit();
       flush();
       expect(must(ctx.calls[0]).options).toMatchObject({
-        projectId: "p2",
+        destination: { projectId: "p2" },
         permissionId: "ask",
         systemPrompt: "Ask first.",
       });
@@ -1839,7 +1838,11 @@ describe("newThreadStore", () => {
     const first = must(ctx.calls[0]);
     const { rawThreadId, clientMessageId } = first.options;
     const key = toHostKey("srv_gpu", rawThreadId);
-    expect(first.options.mode).toBe("worktree");
+    expect(first.options.destination).toMatchObject({
+      kind: "worktree",
+      projectId: "p1",
+      serverId: "srv_gpu",
+    });
     first.options.onLocationCreated(asHostKey("srv_gpu:w1"));
     first.reject(new Error("lost response"));
     await settle();
@@ -1849,9 +1852,8 @@ describe("newThreadStore", () => {
     ctx.store.pendingFor(key)!.onRetry!();
     const retry = must(ctx.calls[1]);
     const expected = {
-      mode: "reuse",
+      destination: { kind: "workspace", workspaceId: "srv_gpu:w1" },
       hostId: "srv_gpu",
-      locationId: "srv_gpu:w1",
       rawThreadId,
       clientMessageId,
       prompt: "Peer task",
@@ -2617,7 +2619,12 @@ describe("newThreadStore", () => {
     const optimisticItems = ctx.optimistic.messagesFor(sentId);
     expect(optimisticItems).toHaveLength(1);
     const { clientMessageId } = must(ctx.calls[0]).options;
-    const echo = { type: "user_message", key: `user:${clientMessageId}`, clientMessageId };
+    const echo = {
+      type: "user_message" as const,
+      text: "Continue from here",
+      key: `user:${clientMessageId}`,
+      clientMessageId,
+    };
     expect(must(optimisticItems[0]).item).toMatchObject({
       ...echo,
       messageId: clientMessageId,
