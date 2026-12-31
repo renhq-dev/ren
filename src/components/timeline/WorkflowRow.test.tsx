@@ -13,6 +13,7 @@ import {
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { createWorkflowStore } from "../../lib/workflows/workflowStore";
 import { copyText } from "../../lib/platform/clipboard";
+import { formatElapsedSeconds } from "../../lib/timeFormat";
 import {
   PEER_RECONNECT_NOTICE_DELAY_MS,
   PENDING_MIN_VISIBLE_MS,
@@ -300,6 +301,7 @@ it("keeps the result header free of launch and phase data for JSON and empty out
 });
 
 it("follows the current stage independently of the worker name and preserves focus", () => {
+  vi.useFakeTimers();
   const { update, peer } = mount("sidebar");
   const stages = () => [...document.querySelectorAll<HTMLElement>("[data-workflow-id] li")];
   expect(stages()).toHaveLength(0);
@@ -326,6 +328,9 @@ it("follows the current stage independently of the worker name and preserves foc
   expect(second?.querySelector("[data-shimmer]")?.textContent).toContain("Review");
   expect(worker.textContent).toContain("Review");
   peer.close();
+  expect(worker.querySelector("[data-live-dot]")).toBeTruthy();
+  expect(second?.querySelector("[data-shimmer]")).toBeTruthy();
+  vi.advanceTimersByTime(PEER_RECONNECT_NOTICE_DELAY_MS);
   expect(worker.querySelector("[data-live-dot]")).toBeNull();
   expect(document.querySelector("[data-shimmer]")).toBeNull();
   expect(document.activeElement).toBe(second);
@@ -412,13 +417,23 @@ it.each([
   "buffers offline presentation for %s while guarding actions immediately",
   (thread, delay, hostTag) => {
     vi.useFakeTimers();
-    const { setConnected, peer } = mount("sidebar", {}, thread);
+    const { setConnected, peer } = mount(
+      "sidebar",
+      {
+        startedAt: new Date().toISOString(),
+        phases: [...base.phases, { title: "Verify", status: "pending" }],
+      },
+      thread,
+    );
     const section = document.querySelector("section")!;
-    const online = section.textContent;
+    const glyph = () =>
+      section.querySelector("[data-state-glyph]")?.getAttribute("data-state-glyph");
     setConnected(false);
     vi.advanceTimersByTime(delay - 1);
     expect(section.hasAttribute("data-offline")).toBe(false);
-    expect(section.textContent).toBe(online);
+    expect(glyph()).toBe("working");
+    expect(section.querySelector("[data-shimmer]")).toBeTruthy();
+    expect(section.textContent).toContain(formatElapsedSeconds(delay - 1));
     button("[data-arm]").click();
     button("[data-arm]").click();
     expect(peer.invoke).not.toHaveBeenCalled();
@@ -432,8 +447,12 @@ it.each([
     setConnected(true);
     vi.advanceTimersByTime(PENDING_MIN_VISIBLE_MS - 1);
     expect(section.hasAttribute("data-offline")).toBe(true);
+    expect(glyph()).toBe("idle");
+    expect(section.querySelector("[data-shimmer]")).toBeNull();
     vi.advanceTimersByTime(1);
     expect(section.hasAttribute("data-offline")).toBe(false);
+    expect(glyph()).toBe("working");
+    expect(section.querySelector("[data-shimmer]")).toBeTruthy();
   },
 );
 

@@ -5,6 +5,7 @@ import { stubMatchMedia } from "../../test/domStubs";
 import { ChromeSection } from "./ChromeSection";
 import { FoundationsSection } from "./FoundationsSection";
 import { SetupSpecimens } from "./SetupSpecimens";
+import { WorkflowSpecimens } from "./WorkflowSpecimens";
 import { specimenSettings } from "./Specimen";
 import DesignSystemPage from "./DesignSystemPage";
 
@@ -75,6 +76,13 @@ describe("design workbench sections and URL state", () => {
       host.querySelector<HTMLElement>('[data-nav="inputs"] span:last-child')?.textContent?.trim(),
     );
     expect(inputsCount).toBeGreaterThanOrEqual(10);
+  });
+
+  it("shows the offline workflow notice on first render for accessibility scans", () => {
+    dispose = render(() => <WorkflowSpecimens />, host);
+    expect(
+      host.querySelector('[data-specimen="workflows-offline"] [data-offline] [data-host-tag]'),
+    ).toBeTruthy();
   });
 
   it("renders synced ChromeSection specimens (flat stage, LeftSidebar + SortPicker, RightSidebar, live QuickSwitcher modal, unresolved Usage)", async () => {

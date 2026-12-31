@@ -335,7 +335,7 @@ export function WorkflowSpecimens() {
       </Specimen>
       <Specimen title="Workflows offline" source="WorkflowSection.tsx">
         <div class={styles.pane} data-host-id={hostIdFromKey(offline) ?? ""}>
-          <WorkflowSection thread={offline} />
+          <WorkflowSection thread={offline} offlineDelayMs={0} />
         </div>
       </Specimen>
     </WorkflowContext.Provider>

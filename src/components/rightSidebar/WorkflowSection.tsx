@@ -86,6 +86,7 @@ function Run(
 export default function WorkflowSection(props: {
   thread: string | null;
   armedId?: string;
+  offlineDelayMs?: number;
   frozen?: boolean;
   resetKey?: string;
 }) {
@@ -104,16 +105,14 @@ export default function WorkflowSection(props: {
   const notice = createMemo(() =>
     createDelayedPending(
       () => !available() && active().length > 0,
-      host() ? PEER_RECONNECT_NOTICE_DELAY_MS : RECONNECT_NOTICE_DELAY_MS,
+      props.offlineDelayMs ?? (host() ? PEER_RECONNECT_NOTICE_DELAY_MS : RECONNECT_NOTICE_DELAY_MS),
       undefined,
       { minVisibleMs: PENDING_MIN_VISIBLE_MS },
     ),
   );
   const offline = createMemo(() => notice()());
   const [now, setNow] = createSignal(Date.now());
-  const live = createMemo(() =>
-    Boolean(available() && active().some((r) => r.status === "running")),
-  );
+  const live = createMemo(() => !offline() && active().some((r) => r.status === "running"));
   createInterval(() => setNow(Date.now()), 1000, { when: live, immediate: true });
   return (
     <Show when={active().length}>
