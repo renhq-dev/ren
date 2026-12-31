@@ -51,11 +51,11 @@ export function focusFirstMenuItem(
     if (!root) return;
     for (const target of targets) {
       const el =
-        (root.querySelector(target) as FocusableMenuItem | null) ??
+        root.querySelector(target) ??
         (typeof HTMLElement !== "undefined" && root instanceof HTMLElement && root.matches(target)
           ? root
           : null);
-      if (!el) continue;
+      if (!el || !("focus" in el)) continue;
       el.focus({ preventScroll: true });
       el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
       return;

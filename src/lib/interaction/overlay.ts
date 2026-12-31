@@ -39,10 +39,6 @@ type OverlayEventTarget = Pick<
 
 type OverlayRoot = Pick<HTMLElement, "contains" | "inert" | "removeAttribute" | "setAttribute">;
 
-interface TopPopoverInfo extends Pick<PopoverLayer, "panel" | "opener"> {
-  close: PopoverLayer["onClose"];
-}
-
 const FOCUSABLE =
   "button, input, select, textarea, a[href], [tabindex], video[controls], audio[controls], iframe";
 export const SHADOW_FOCUS_HOST = "data-shadow-focus";
@@ -206,14 +202,24 @@ export function createOverlayRegistry(
   let hiddenRoot: OverlayRoot | null = null;
   let inertRoot: OverlayRoot | null = null;
 
-  const hasModal = () => layers.some((layer) => layer.modal);
+  const topModal = () => layers.findLast((layer) => layer.modal);
+  const topModalPanel = () => untrack(() => topModal()?.panel?.());
+  const topPopover = () => {
+    const layer = layers.at(-1);
+    return layer && !layer.modal ? layer : undefined;
+  };
 
-  const topModal = () => layers.filter((entry): entry is ModalLayer => entry.modal).at(-1);
+  const transientPopovers = () => layers.filter((layer) => !layer.modal && !layer.persistent);
+  const dismiss = (popovers: readonly OverlayLayer[]) => {
+    for (const layer of popovers) {
+      if (layers.includes(layer)) layer.onClose("dismiss");
+    }
+  };
 
   const opensInTopModal = (layer: PopoverLayer): boolean =>
     untrack(() => {
       const opener = layer.opener?.();
-      return Boolean(opener && topModal()?.panel?.()?.contains(opener));
+      return Boolean(opener && topModalPanel()?.contains(opener));
     });
 
   const hideRoot = (root: OverlayRoot) => {
@@ -253,7 +259,7 @@ export function createOverlayRegistry(
       hideRoot(root);
       return;
     }
-    const panel = topModal()?.panel?.();
+    const panel = topModalPanel();
     const previous = e.relatedTarget as HTMLElement | null;
     const back = previous && panel?.contains(previous) ? previous : panel;
     back?.focus({ preventScroll: true });
@@ -261,9 +267,9 @@ export function createOverlayRegistry(
   };
 
   const onPointerDown = (e: PointerEvent) => {
-    const layer = layers.at(-1);
-    if (!layer || layer.modal || layer.contains(e.target as Element)) return;
-    layer.onClose("dismiss", e.target as Element);
+    const popover = topPopover();
+    const target = e.target as Element;
+    if (popover && !popover.contains(target)) popover.onClose("dismiss", target);
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -275,37 +281,37 @@ export function createOverlayRegistry(
     }
     const layer = layers.at(-1);
     if (!layer || (layer.modal && layer.passKey?.(e))) return;
-    if (e.key === "Tab") {
-      const active = getTarget().activeElement;
-      const modalPanel = topModal()?.panel?.();
-      if (!layer.modal && active) {
-        const popoverPanel = layer.panel?.();
-        if (popoverPanel?.contains(active)) {
-          if (!modalPanel || !tabLeaves(popoverPanel, e.shiftKey, active)) return;
-          layer.onClose("dismiss");
-          const opener = layer.opener?.();
-          if (opener && modalPanel.contains(opener) && canTakeFocus(opener)) {
-            opener.focus({ preventScroll: true });
-            if (e.shiftKey && getTarget().activeElement === opener) {
-              e.preventDefault();
-              return;
-            }
-          }
-          trapTab(modalPanel, e, getTarget().activeElement);
-          return;
-        }
-      }
-      if (modalPanel) trapTab(modalPanel, e, active);
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (!e.repeat) layer.onClose("escape");
       return;
     }
-    if (e.key !== "Escape") return;
-    e.preventDefault();
-    if (!e.repeat) layer.onClose("escape");
+    if (e.key !== "Tab") return;
+    const modalPanel = topModalPanel();
+    if (!modalPanel) return;
+    let active = getTarget().activeElement;
+    if (!layer.modal && active) {
+      const panel = layer.panel?.();
+      if (panel?.contains(active)) {
+        if (!tabLeaves(panel, e.shiftKey, active)) return;
+        layer.onClose("dismiss");
+        const opener = layer.opener?.();
+        if (opener && modalPanel.contains(opener) && canTakeFocus(opener)) {
+          opener.focus({ preventScroll: true });
+          if (e.shiftKey && getTarget().activeElement === opener) {
+            e.preventDefault();
+            return;
+          }
+        }
+        active = getTarget().activeElement;
+      }
+    }
+    trapTab(modalPanel, e, active);
   };
 
   return {
     add(layer: OverlayLayer) {
-      if (!layer.modal && hasModal() && !opensInTopModal(layer)) {
+      if (!layer.modal && topModal() && !opensInTopModal(layer)) {
         untrack(() => layer.onClose("dismiss"));
         return () => {};
       }
@@ -315,13 +321,11 @@ export function createOverlayRegistry(
         getTarget().addEventListener("focusin", onFocusIn, true);
       }
       const entry = { ...layer };
-      const replaced = layers.filter((other) => !other.modal && !other.persistent);
+      const replaced = transientPopovers();
       layers.push(entry);
       untrack(() => {
         syncInert();
-        for (const other of replaced) {
-          if (layers.includes(other)) other.onClose("dismiss");
-        }
+        dismiss(replaced);
       });
 
       return () => {
@@ -338,33 +342,18 @@ export function createOverlayRegistry(
       };
     },
     dialogs,
-    hasModal,
+    hasModal: () => Boolean(topModal()),
     hasOpen: () => layers.length > 0,
-    hasPopover: () => layers.at(-1)?.modal === false,
+    hasPopover: () => Boolean(topPopover()),
+    topPopover,
+    topModalPanel,
     popoverOpener(this: void, target: Element) {
-      const layer = layers.at(-1);
-      return layer && !layer.modal && !layer.persistent && layer.contains(target)
+      const layer = topPopover();
+      return layer && !layer.persistent && layer.contains(target)
         ? untrack(() => layer.opener?.())
         : undefined;
     },
-    topPopover(this: void): TopPopoverInfo | undefined {
-      const layer = layers.at(-1);
-      if (!layer || layer.modal) return undefined;
-      return {
-        panel: layer.panel,
-        opener: layer.opener,
-        close: layer.onClose,
-      };
-    },
-    dismissTransientPopovers(this: void) {
-      const transient = layers.filter((other) => !other.modal && !other.persistent);
-      untrack(() => {
-        for (const other of transient) {
-          if (layers.includes(other)) other.onClose("dismiss");
-        }
-      });
-    },
-    topModalPanel: () => untrack(() => topModal()?.panel?.()),
+    dismissTransientPopovers: () => untrack(() => dismiss(transientPopovers())),
     onModalClosed(this: void, listener: () => void): () => void {
       modalsClosed.add(listener);
       return () => modalsClosed.delete(listener);
@@ -422,6 +411,12 @@ export function attachFocusTrap(options: FocusTrapOptions): () => void {
       if (typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest" });
     });
 
+  const focus = (element: HTMLElement | undefined) => {
+    if (!element) return;
+    element.focus({ preventScroll: true });
+    reveal(element);
+  };
+
   const onFocusIn = (e: FocusEvent) => {
     if (isModalOpen()) return;
     const target = e.target as Node | null;
@@ -429,13 +424,7 @@ export function attachFocusTrap(options: FocusTrapOptions): () => void {
     if (!target || !blockedEl?.contains(target)) return;
     if (target instanceof HTMLElement) target.blur();
     const allowedEl = options.allowed();
-    if (allowedEl && !allowedEl.inert) {
-      const first = tabbableIn(allowedEl).at(0);
-      if (first) {
-        first.focus({ preventScroll: true });
-        reveal(first);
-      }
-    }
+    if (allowedEl && !allowedEl.inert) focus(tabbableIn(allowedEl)[0]);
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -449,49 +438,27 @@ export function attachFocusTrap(options: FocusTrapOptions): () => void {
     if (!allowedEl || allowedEl.inert) return;
     const stops = tabbableIn(allowedEl);
     if (stops.length === 0) return;
-    const active = document.activeElement as HTMLElement | null;
+    const active = document.activeElement;
     const first = stops[0];
-    const last = stops[stops.length - 1];
-    if (
-      hasPopover() &&
-      active &&
-      !allowedEl.contains(active) &&
-      !options.blocked()?.contains(active)
-    ) {
-      const popover = topPopover();
-      const popoverPanel = popover?.panel?.();
-      if (
-        !popover ||
-        !popoverPanel ||
-        !popoverPanel.contains(active) ||
-        !tabLeaves(popoverPanel, e.shiftKey, active)
-      ) {
-        return;
-      }
+    const last = stops.at(-1);
+    const inside = allowedEl.contains(active);
+    const popover = topPopover();
+    if (popover && active && !inside && !options.blocked()?.contains(active)) {
+      const panel = popover.panel?.();
+      if (!panel || !tabLeaves(panel, e.shiftKey, active)) return;
       e.preventDefault();
       const opener = popover.opener?.();
-      popover.close("dismiss");
-      const openerIdx = opener && allowedEl.contains(opener) ? stops.indexOf(opener) : -1;
-      const next =
-        openerIdx >= 0
-          ? e.shiftKey
-            ? stops[openerIdx]
-            : stops[(openerIdx + 1) % stops.length]
-          : e.shiftKey
-            ? last
-            : first;
-      if (!next) return;
-      next.focus({ preventScroll: true });
-      reveal(next);
-      return;
-    }
-    if (!active || !allowedEl.contains(active) || active === (e.shiftKey ? first : last)) {
+      popover.onClose("dismiss");
+      const index = opener && allowedEl.contains(opener) ? stops.indexOf(opener) : -1;
+      if (index >= 0) {
+        focus(e.shiftKey ? opener : stops[(index + 1) % stops.length]);
+        return;
+      }
+    } else {
+      if (inside && active !== (e.shiftKey ? first : last)) return;
       e.preventDefault();
-      const next = e.shiftKey ? last : first;
-      if (!next) return;
-      next.focus({ preventScroll: true });
-      reveal(next);
     }
+    focus(e.shiftKey ? last : first);
   };
 
   document.addEventListener("focusin", onFocusIn, true);
