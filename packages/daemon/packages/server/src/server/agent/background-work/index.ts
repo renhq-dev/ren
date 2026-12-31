@@ -20,7 +20,7 @@ export interface AgentBackgroundWorkItem extends AgentBackgroundWorkInput, Sched
 
 export interface DaemonBackgroundWorkKey {
   agentId: string;
-  namespace: "heartbeat" | "change-request-watch";
+  namespace: "heartbeat" | "change-request-watch" | "workflow";
   id: string;
 }
 

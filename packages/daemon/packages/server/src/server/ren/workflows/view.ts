@@ -1,0 +1,104 @@
+import { isRecord } from "@ren/protocol/ren/records";
+import {
+  WorkflowBadgeSchema,
+  WorkflowDisplaySchema,
+  type WorkflowRun,
+  type WorkflowBadge,
+  type WorkflowDisplay,
+} from "@ren/protocol/ren/workflows";
+import { sliceSafeHead, stripControlChars } from "../utils.js";
+
+function text(value: unknown, max: number) {
+  if (typeof value !== "string") return undefined;
+  return sliceSafeHead(stripControlChars(value.replace(/<[^>]*>/g, "")).trim(), max) || undefined;
+}
+
+export function badge(value: unknown): WorkflowBadge | undefined {
+  if (!isRecord(value)) return undefined;
+  return WorkflowBadgeSchema.safeParse({ ...value, label: text(value.label, 80) }).data;
+}
+
+export function display(result: unknown): WorkflowDisplay | undefined {
+  if (!isRecord(result) || !isRecord(result.display)) return undefined;
+  const { verdict, summary, badge: copy, items } = result.display;
+  const data = WorkflowDisplaySchema.safeParse({
+    verdict: badge(verdict),
+    summary: text(summary, 1200),
+    badge:
+      isRecord(copy) && text(copy.text, 120)
+        ? {
+            text: text(copy.text, 120),
+            copy: text(copy.copy, 512),
+            mono: copy.mono === true,
+          }
+        : undefined,
+    items: Array.isArray(items)
+      ? items
+          .slice(0, 32)
+          .filter(isRecord)
+          .flatMap((item) => {
+            const title = text(item.title, 240);
+            return title
+              ? [
+                  {
+                    title,
+                    tag: badge(item.tag),
+                    titleMono: item.titleMono === true,
+                    meta: text(item.meta, 240),
+                    detail: text(item.detail, 1200),
+                  },
+                ]
+              : [];
+          })
+      : undefined,
+  }).data;
+  return data && (data.verdict || data.summary || data.badge || data.items?.length)
+    ? data
+    : undefined;
+}
+
+export function compact(run: WorkflowRun) {
+  const view = structuredClone(run);
+  const fits = () => Buffer.byteLength(JSON.stringify(view)) < 8192;
+  if (fits()) return view;
+  if (view.result !== undefined) {
+    delete view.result;
+    view.resultOmitted = true;
+  }
+  if (!fits() && view.display) delete view.display.items;
+  if (!fits() && view.error) view.error = sliceSafeHead(view.error, 256);
+  if (!fits()) view.phases = view.phases.map(({ title, status }) => ({ title, status }));
+  if (!fits())
+    view.calls = view.calls
+      .filter((c) => c.status === "running")
+      .concat(view.calls.filter((c) => c.status !== "running").reverse());
+  while (!fits() && view.calls.length) view.calls.pop();
+  if (!fits()) delete view.display;
+  while (!fits() && view.phases.length) view.phases.pop();
+  if (!fits()) view.description = sliceSafeHead(view.description, 80);
+  return view;
+}
+
+export function finish(
+  run: WorkflowRun,
+  status: Exclude<WorkflowRun["status"], "running">,
+  error?: string,
+) {
+  run.status = status;
+  run.finishedAt = new Date().toISOString();
+  if (error) {
+    run.error = sliceSafeHead(error, 4096);
+    run.errorSummary = text(error.split("\n")[0]?.replace(/^Error:\s*/, ""), 240);
+  }
+  for (const phase of run.phases) if (phase.status === "running") phase.status = status;
+  for (const call of run.calls)
+    if (call.status === "running") {
+      call.status = status === "succeeded" ? "stopped" : status;
+      call.finishedAt = run.finishedAt;
+    }
+  if (status === "interrupted" || status === "failed") {
+    run.cachedCallCount = run.calls.filter((c) => c.status === "succeeded").length;
+    run.resumeFromCallIndex =
+      run.calls.find((c) => c.status !== "succeeded")?.callIndex ?? run.totalCalls;
+  }
+}

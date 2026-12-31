@@ -4,12 +4,15 @@ import type { AgentStorage, StoredAgentRecord } from "../agent/agent-storage.js"
 import { updateAgentCommand } from "../agent/lifecycle-command.js";
 import type { DaemonConfigStore } from "../daemon-config-store.js";
 import { deleteAgentCommand, detachAgentAndPublish } from "./agent-lifecycle.js";
+import { isRenToolEnabled } from "../agent/ren-tool-policy.js";
 import type { RenHost } from "./features.js";
 
 export function createRenHost(input: {
   agentManager: () => AgentManager;
   agentStorage: () => AgentStorage;
   daemonConfigStore: DaemonConfigStore;
+  workflowProvider: RenHost["workflowProvider"];
+  toolsEnabled(): boolean;
   builtInSkills: RenHost["builtInSkills"];
   logger: Logger;
   publishStoredRecord(record: StoredAgentRecord): Promise<unknown>;
@@ -23,6 +26,34 @@ export function createRenHost(input: {
   return {
     config: () => daemonConfigStore.get().ren,
     builtInSkills,
+    profiles: () => daemonConfigStore.get().agentProfiles ?? [],
+    workflowProvider: input.workflowProvider,
+    canSubmit: (provider) => {
+      const providers = daemonConfigStore.get().providers;
+      const settings: Partial<typeof providers> = providers;
+      return (
+        input.toolsEnabled() &&
+        isRenToolEnabled(settings[provider]?.renTools, "submit_workflow_result")
+      );
+    },
+    workflowOrigin: async (id) => {
+      const agent = input.agentManager().getAgent(id) ?? (await input.agentStorage().get(id));
+      if (!agent) throw new Error("Unknown workflow origin");
+      const { config, runtimeInfo } = agent;
+      return {
+        cwd: agent.cwd,
+        workspaceId: agent.workspaceId,
+        denyTools: config?.toolPolicy?.unmatched === "deny",
+        config: {
+          provider: agent.provider,
+          model: runtimeInfo?.model ?? config?.model ?? undefined,
+          modeId: runtimeInfo?.modeId ?? config?.modeId ?? undefined,
+          thinkingOptionId: runtimeInfo?.thinkingOptionId ?? config?.thinkingOptionId ?? undefined,
+          options: config?.providerOptions ?? undefined,
+          systemPrompt: config?.systemPrompt ?? undefined,
+        },
+      };
+    },
     providers: () => daemonConfigStore.get().providers,
     isBackground: (threadId) => input.agentManager().isBackgroundAgent(threadId),
     threadCwd: (threadId) => input.agentManager().getAgent(threadId)?.cwd ?? null,

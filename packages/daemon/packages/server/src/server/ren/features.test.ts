@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
+import { WorkflowSnapshotSchema, type WorkflowSnapshot } from "@ren/protocol/ren/workflows";
 import { prWatchWorkId } from "@ren/protocol/ren/pr-watch";
 import type {
   AgentClient,
@@ -24,7 +25,14 @@ const PR_WATCH_TOOLS = [
   "stop_pull_request_watch",
   "watch_pull_request",
 ];
-const REN_TOOLS = [...SIDEBAR_TOOLS, ...VISUAL_TOOLS, ...PR_WATCH_TOOLS].sort();
+const WORKFLOW_TOOLS = [
+  "run_workflow",
+  "list_workflows",
+  "stop_workflow",
+  "workflow_history",
+  "workflow_status",
+];
+const REN_TOOLS = [...WORKFLOW_TOOLS, ...SIDEBAR_TOOLS, ...VISUAL_TOOLS, ...PR_WATCH_TOOLS].sort();
 const PR_URL = "https://github.com/acme/app/pull/7";
 const API_KEY = "test-key-00001234";
 
@@ -244,6 +252,95 @@ describe("native ren features", () => {
     await subscription.release();
   }, 60_000);
 
+  it("launches a workflow, subscribes, pages the ledger and replays successful workers", async () => {
+    await client.patchDaemonConfig({
+      ren: { threadTitles: { enabled: false }, promptPredictions: { enabled: false } },
+    });
+    const thread = await client.createAgent({ provider: "claude", cwd });
+    const states: WorkflowSnapshot[] = [];
+    const subscription = client.observePluginRpc("ren-workflows", "state", { agentId: thread.id });
+    const unsubscribe = subscription.subscribe({
+      snapshot: () => undefined,
+      update: (message) => {
+        if (message.type === "plugin.rpc.event")
+          states.push(WorkflowSnapshotSchema.parse(message.payload.event));
+      },
+    });
+    await subscription.ready;
+    const script = `export const meta={name:"review",description:"Check",phases:[{title:"Review"}]};
+      phase("Review"); log("begin");
+      const a=await agent("hi",{label:"first",summarize:()=>({label:"done",tone:"ok"})});
+      await agent("wait until interrupted",{schema:{type:"string"}});
+      return a;`;
+    const start = await callMcp(daemon, thread.id, "tools/call", {
+      name: "run_workflow",
+      arguments: { script },
+    });
+    expect(start.structuredContent).toMatchObject({ name: "review", status: "running" });
+    const { runId } = start.structuredContent as { runId: string };
+    const latest = () => states.at(-1)?.runs[0];
+    await expect.poll(() => latest()?.totalCalls, { timeout: 8000 }).toBe(2);
+    if (latest()?.error) throw new Error(latest()?.error);
+    expect(latest()).toMatchObject({
+      id: runId,
+      phase: "Review",
+      completedCalls: 1,
+      totalCalls: 2,
+      phases: [{ status: "running" }],
+      calls: [{ summaryBadge: { label: "done" } }, { status: "running" }],
+    });
+    const child = latest()?.calls.at(1)?.childThreadId;
+    if (!child) throw new Error("Missing child");
+    await expect.poll(() => latest()?.error ?? opens.has(child)).toBe(true);
+    const worker = daemon.daemon.agentManager.getAgent(child)!;
+    expect(worker.background).toBe(true);
+    expect(worker.workspaceId).toBe(daemon.daemon.agentManager.getAgent(thread.id)?.workspaceId);
+    expect((await callMcp(daemon, child, "tools/list")).tools).toEqual([
+      expect.objectContaining({ name: "submit_workflow_result" }),
+    ]);
+    const submit = (result: unknown) =>
+      callMcp(daemon, child, "tools/call", {
+        name: "submit_workflow_result",
+        arguments: { result },
+      });
+    expect((await submit(123)).isError).toBe(true);
+    expect((await submit("done")).isError).not.toBe(true);
+    expect(await client.listAgentBackgroundWork(thread.id)).toMatchObject([
+      { id: `daemon:workflow:${runId}` },
+    ]);
+    const stopped = await callMcp(daemon, thread.id, "tools/call", {
+      name: "stop_workflow",
+      arguments: { runId },
+    });
+    expect(stopped.structuredContent).toMatchObject({ status: "stopped" });
+    await expect
+      .poll(() => daemon.daemon.agentManager.getAgent(child)?.lifecycle)
+      .not.toBe("running");
+    const page = (await client.invokePluginRpc("ren-workflows", "get-history", {
+      runId,
+      limit: 1,
+    })) as { nextCursor: number };
+    expect(page).toMatchObject({ entries: [{ kind: "log", message: "begin" }] });
+    expect(
+      await client.invokePluginRpc("ren-workflows", "get-history", {
+        runId,
+        cursor: page.nextCursor,
+      }),
+    ).toMatchObject({ entries: [{ prompt: "hi", status: "succeeded" }, { status: "stopped" }] });
+    const resumed = (await client.invokePluginRpc("ren-workflows", "resume", { runId })) as {
+      runId: string;
+    };
+    await expect
+      .poll(() => latest(), { timeout: 8000 })
+      .toMatchObject({ id: resumed.runId, cachedCallCount: 1, totalCalls: 2 });
+    await client.archiveAgent(thread.id);
+    await expect.poll(() => latest()?.status).toBe("stopped");
+    await client.deleteAgent(thread.id);
+    await expect.poll(() => states.at(-1)?.runs).toEqual([]);
+    unsubscribe();
+    await subscription.release();
+  }, 30000);
+
   it("watches a pull request as the thread's own background work", async () => {
     const thread = await client.createAgent({ provider: "claude", cwd });
     const states: unknown[] = [];
@@ -411,7 +508,7 @@ describe("native ren features", () => {
     const thread = await client.createAgent({ provider: "claude", cwd });
     expect(opens.get(thread.id)?.appendSystemPrompt).toEqual([THREAD_LINK_NUDGE]);
     expect(await renToolNames(daemon, thread.id)).toEqual(
-      [...SIDEBAR_TOOLS, ...PR_WATCH_TOOLS].sort(),
+      [...SIDEBAR_TOOLS, ...PR_WATCH_TOOLS, ...WORKFLOW_TOOLS].sort(),
     );
 
     const { config } = await client.patchDaemonConfig({ ren: { visuals: { enabled: true } } });

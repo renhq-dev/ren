@@ -1,0 +1,124 @@
+import { join } from "node:path";
+import { defineSubscription } from "@ren/plugin";
+import type { PluginServerContext } from "@ren/plugin/server";
+import {
+  WORKFLOWS_PLUGIN_ID,
+  WorkflowFilterSchema,
+  WorkflowHistoryInputSchema,
+  WorkflowRunInputSchema,
+  WorkflowSnapshotSchema,
+} from "@ren/protocol/ren/workflows";
+import { z } from "zod";
+import type { PrWatchHost } from "../pr-watch/contribute.js";
+import { handleRenRpcs } from "../rpc.js";
+import { renStateDir } from "../state-dir.js";
+import { defineRenTool } from "../tools.js";
+import { compact } from "./view.js";
+import { LaunchInput } from "./scripts.js";
+import { createService } from "./service.js";
+import type { WorkerHost } from "./workers.js";
+
+const state = defineSubscription({
+  name: "state",
+  input: WorkflowFilterSchema,
+  event: WorkflowSnapshotSchema,
+});
+
+export function createWorkflows(host: WorkerHost & PrWatchHost) {
+  let service: ReturnType<typeof createService> | undefined;
+  function current() {
+    if (!service) throw new Error("Workflows are not running");
+    return service;
+  }
+  function contribute(server: PluginServerContext) {
+    const runs = createService(host, server.ren, join(renStateDir(), "workflows"));
+    service = runs;
+    const archive = server.addHook("agent.archive.after", async ({ agent }) =>
+      runs.stopFor(agent.id),
+    );
+    const deleted = host.onThreadDeleted((id) => runs.delete(id));
+    handleRenRpcs(server, WORKFLOWS_PLUGIN_ID, {
+      stop: ({ runId }) => runs.stop(runId),
+      resume: ({ runId }) => runs.resume(runId),
+      "get-history": (input) => runs.history(input),
+      "list-templates": ({ agentId }) => runs.templates(agentId),
+    });
+    server.handle(state, ({ agentId }, ctx) => {
+      const emit = () => void ctx.push({ runs: runs.list(agentId) }).catch(() => undefined);
+      emit();
+      return runs.subscribe(emit);
+    });
+    return () => {
+      archive();
+      deleted();
+      service = undefined;
+      runs.dispose();
+    };
+  }
+  const tools = [
+    defineRenTool({
+      name: "run_workflow",
+      title: "Run workflow",
+      input: LaunchInput,
+      description:
+        "Launch a saved workflow by name or scriptPath, an inline script, or resumeRunId. validateOnly checks without launching. Start with export const meta = {name,description,phases:[{title}]}; then use args, phase(title), log(message), await agent(prompt,{profileId or provider and model, readOnly, schema, tools: 'deny', label, phase, summarize}), parallel(thunks), pipeline(items,...stages). Return JSON with optional display. A terminal message wakes this thread.",
+      async execute(input, { agentId }) {
+        return { structuredContent: await current().launch(agentId, input) };
+      },
+    }),
+    defineRenTool({
+      name: "workflow_status",
+      title: "Workflow status",
+      input: WorkflowRunInputSchema,
+      description:
+        "Read compact progress, workers and result for this thread's run. Use workflow_history for omitted data.",
+      async execute({ runId }, { agentId }) {
+        return { structuredContent: current().status(runId, agentId) };
+      },
+    }),
+    defineRenTool({
+      name: "workflow_history",
+      title: "Workflow history",
+      input: WorkflowHistoryInputSchema,
+      description: "Page through workflow prompts, results and logs using nextCursor.",
+      async execute(input, { agentId }) {
+        return { structuredContent: current().history(input, agentId) };
+      },
+    }),
+    defineRenTool({
+      name: "stop_workflow",
+      title: "Stop workflow",
+      input: WorkflowRunInputSchema,
+      description: "Cancel this thread's run and its active workers.",
+      async execute({ runId }, { agentId }) {
+        return { structuredContent: compact(current().stop(runId, agentId)) };
+      },
+    }),
+    defineRenTool({
+      name: "list_workflows",
+      title: "List workflows",
+      input: WorkflowFilterSchema.extend({ includeTemplates: z.boolean().optional() }),
+      description: "List runs for a thread and optionally discover repository and user workflows.",
+      async execute(input, { agentId }) {
+        const id = input.agentId ?? agentId;
+        const runs = current()
+          .list(id)
+          .map(({ id, name, status, startedAt, finishedAt, phase }) => ({
+            id,
+            name,
+            status,
+            startedAt,
+            finishedAt,
+            phase,
+          }));
+        return {
+          structuredContent: {
+            runs,
+            ...(input.includeTemplates ? { templates: await current().templates(id) } : {}),
+          },
+        };
+      },
+    }),
+  ];
+  return { tools, contribute, workerTools: (id: string) => service?.workerTools(id) };
+}

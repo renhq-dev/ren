@@ -579,6 +579,9 @@ async function assembleRenDaemon({
           createRenHost({
             agentManager: () => agentManager,
             agentStorage: () => agentStorage,
+            workflowProvider: (provider, cwd) =>
+              providerSnapshotManager.getProvider({ provider, cwd, wait: true }),
+            toolsEnabled: () => mcpEnabled && getCurrentToolsConfig().enabled,
             daemonConfigStore,
             builtInSkills: orchestrationSkills,
             logger,
@@ -1540,6 +1543,9 @@ async function assembleRenDaemon({
     createRenWorktree: createAgentCommandDependencies.createRenWorktree,
     toolsConfig: getCurrentToolsConfig(),
     renToolPolicy: resolveCallerToolPolicy(runtime),
+    workflowWorker: runtime.callerAgentId
+      ? renFeatures?.isWorkflowWorker(runtime.callerAgentId)
+      : false,
     renTools: renFeatures?.tools({
       agentId: runtime.callerAgentId,
       policy: resolveCallerToolPolicy(runtime),

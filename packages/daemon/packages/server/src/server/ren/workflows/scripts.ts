@@ -1,0 +1,143 @@
+import { readdir, readFile, realpath, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join, resolve, sep } from "node:path";
+import { parse, type Expression, type Node } from "acorn";
+import { WorkflowMetaSchema, type WorkflowTemplate } from "@ren/protocol/ren/workflows";
+import { z } from "zod";
+
+export const LaunchInput = z.object({
+  name: z.string().min(1).optional(),
+  script: z.string().min(1).optional(),
+  scriptPath: z.string().min(1).optional(),
+  args: z.unknown().optional(),
+  resumeRunId: z.string().min(1).optional(),
+  validateOnly: z.boolean().optional(),
+});
+
+export class WorkflowError extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(`${code}: ${message}`);
+    this.code = code;
+  }
+}
+
+function literal(node: Expression | null): unknown {
+  if (node?.type === "Literal" && typeof node.value === "string") return node.value;
+  if (node?.type === "ArrayExpression")
+    return node.elements.map((element) => literal(element as Expression));
+  if (node?.type === "ObjectExpression") {
+    return Object.fromEntries(
+      node.properties.map((property) => {
+        if (property.type !== "Property" || property.computed || property.kind !== "init")
+          throw new Error("Expected literal meta fields");
+        const key = property.key.type === "Identifier" ? property.key.name : literal(property.key);
+        return [key, literal(property.value)];
+      }),
+    );
+  }
+  throw new Error("Workflow meta must be a literal object");
+}
+
+function inspect(node: Node, selections: Set<string>, providers: Set<string>) {
+  if (node.type.startsWith("Import") || node.type.startsWith("Export")) {
+    throw new Error("Workflow imports and additional exports are forbidden");
+  }
+  const call = node as Expression;
+  if (
+    call.type === "CallExpression" &&
+    call.callee.type === "Identifier" &&
+    call.callee.name === "agent" &&
+    call.arguments[1]?.type === "ObjectExpression"
+  ) {
+    for (const field of call.arguments[1].properties) {
+      if (field.type !== "Property" || field.computed || field.value.type !== "Literal") continue;
+      const key =
+        field.key.type === "Identifier"
+          ? field.key.name
+          : field.key.type === "Literal"
+            ? field.key.value
+            : null;
+      if (typeof field.value.value !== "string") continue;
+      if (key === "profileId") selections.add(field.value.value);
+      if (key === "provider") providers.add(field.value.value);
+    }
+  }
+  for (const value of Object.values(node) as unknown[]) {
+    for (const child of (Array.isArray(value) ? value : [value]) as unknown[]) {
+      if (child && typeof child === "object" && "type" in child && typeof child.type === "string")
+        inspect(child as Node, selections, providers);
+    }
+  }
+}
+
+const MAX_SCRIPT = 128 * 1024;
+
+export function parseScript(script: string) {
+  if (Buffer.byteLength(script) > MAX_SCRIPT) throw new Error("Workflow script too large");
+  const rest = parse(script, {
+    ecmaVersion: "latest",
+    sourceType: "module",
+    allowReturnOutsideFunction: true,
+  }).body;
+  const first = rest.shift();
+  const decl = first?.type === "ExportNamedDeclaration" ? first.declaration : null;
+  const item =
+    decl?.type === "VariableDeclaration" && decl.kind === "const" && decl.declarations.length === 1
+      ? decl.declarations[0]
+      : null;
+  if (!first || item?.id.type !== "Identifier" || item.id.name !== "meta") {
+    throw new Error("Expected export const meta = { name, description, phases }");
+  }
+  const meta = WorkflowMetaSchema.parse(literal(item.init ?? null));
+  const profiles = new Set<string>();
+  const providers = new Set<string>();
+  for (const node of rest) inspect(node, profiles, providers);
+  return { meta, profiles, providers, body: script.slice(first.end) };
+}
+
+async function readScript(file: string) {
+  const info = await stat(file);
+  if (!info.isFile() || info.size > MAX_SCRIPT || !file.endsWith(".js"))
+    throw new Error("Expected a workflow .js file up to 128 KiB");
+  return readFile(file, "utf8");
+}
+
+export async function templates(cwd: string) {
+  const result: WorkflowTemplate[] = [];
+  for (const scope of ["repo", "user"] as const) {
+    const root =
+      scope === "repo"
+        ? join(cwd, ".ren", "workflows")
+        : join(homedir(), ".config", "ren", "workflows");
+    const files = await readdir(root, { withFileTypes: true }).catch(() => []);
+    for (const file of files.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!file.isFile() || !file.name.endsWith(".js")) continue;
+      const scriptPath = join(root, file.name);
+      try {
+        const { meta } = parseScript(await readScript(scriptPath));
+        result.push({ ...meta, scriptPath, scope });
+      } catch {
+        continue;
+      }
+    }
+  }
+  return result;
+}
+
+export async function source(input: z.output<typeof LaunchInput>, cwd: string) {
+  if (input.script) return input.script;
+  if (input.scriptPath) {
+    const file = await realpath(resolve(cwd, input.scriptPath));
+    if (
+      !file.startsWith((await realpath(cwd)) + sep) &&
+      dirname(file) !== join(homedir(), ".config", "ren", "workflows")
+    ) {
+      throw new Error("Workflow path must be in the workspace or user workflows directory");
+    }
+    return readScript(file);
+  }
+  const found = (await templates(cwd)).find((t) => t.name === input.name);
+  if (!found) throw new WorkflowError("UNKNOWN_WORKFLOW", String(input.name));
+  return readScript(found.scriptPath);
+}

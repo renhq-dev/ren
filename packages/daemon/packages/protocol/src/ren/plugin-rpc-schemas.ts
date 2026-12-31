@@ -1,3 +1,11 @@
+import {
+  WorkflowHistoryInputSchema,
+  WorkflowHistorySchema,
+  WorkflowLaunchSchema,
+  WorkflowRunInputSchema,
+  WorkflowRunSchema,
+  WorkflowTemplateSchema,
+} from "./workflows.js";
 import { z } from "zod";
 import { API_KEY_HARNESSES, HARNESS_KEY_MODES } from "./credentials.js";
 import { isInstructionKey, MAX_INSTRUCTIONS } from "./instructions.js";
@@ -406,6 +414,15 @@ export const HostSkillsChangeSchema = z.object({
 });
 
 export const REN_PLUGIN_RPC_SCHEMAS = {
+  "ren-workflows": {
+    stop: { input: WorkflowRunInputSchema, output: WorkflowRunSchema },
+    resume: { input: WorkflowRunInputSchema, output: WorkflowLaunchSchema },
+    "get-history": { input: WorkflowHistoryInputSchema, output: WorkflowHistorySchema },
+    "list-templates": {
+      input: z.object({ agentId: z.string().min(1) }),
+      output: z.array(WorkflowTemplateSchema),
+    },
+  },
   "ren-pr-watch": {
     stop: {
       input: z.object({ watchId: z.string().min(1), pr: z.string().min(1).optional() }),

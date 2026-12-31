@@ -212,6 +212,7 @@ export interface RenToolHostDependencies {
     context?: { background?: boolean; callerWorkspaceId?: string },
   ) => Promise<string>;
   toolsConfig?: ResolvedDaemonToolsConfig;
+  workflowWorker?: boolean;
   renTools?: readonly RenTool[];
   renToolPolicy?: ProviderRenToolsPolicy;
   renHome?: string;
@@ -993,6 +994,14 @@ function createToolCatalog(
       return tool.handler(await parseToolInput(tool, input), context);
     },
   });
+
+  if (
+    options.workflowWorker ||
+    (callerAgentId && agentManager.getAgent(callerAgentId)?.metadata?.["ren.workflowWorker"] === true)
+  ) {
+    registerRenTools({ tools: options.renTools ?? [], callerAgentId, registerTool });
+    return toCatalog();
+  }
 
   const buildCronScheduleCadence = (input: {
     cron: string | undefined;

@@ -1,0 +1,135 @@
+import type { SandboxEvent } from "./sandbox.js";
+import { Worker } from "node:worker_threads";
+import type { WorkflowMeta } from "@ren/protocol/ren/workflows";
+import { errorText } from "../utils.js";
+
+export const budgets = {
+  maxAgentCalls: 64,
+  maxConcurrentAgents: 6,
+  totalRunTimeoutMs: 3_600_000,
+  cpuMs: 1000,
+};
+
+export interface Request {
+  index: number;
+  prompt: string;
+  options: Record<string, unknown>;
+}
+
+export interface RuntimeHost {
+  replayOrder?: number[];
+  agent(request: Request): Promise<unknown>;
+  log(message: string): void;
+  phase(title: string): void;
+  summary(index: number, badge: unknown): void;
+}
+
+export async function executeScript(
+  script: { body: string; meta: WorkflowMeta },
+  args: unknown,
+  host: RuntimeHost,
+  signal: AbortSignal,
+  limits = budgets,
+): Promise<unknown> {
+  signal.throwIfAborted();
+  const file = import.meta.url.endsWith(".ts") ? "./sandbox.ts" : "./sandbox.js";
+  const worker = new Worker(new URL(file, import.meta.url), {
+    workerData: { body: script.body, meta: script.meta, args, ...limits },
+    resourceLimits: { maxOldGenerationSizeMb: 64 },
+    execArgv: [],
+  });
+  const queue: Request[] = [];
+  let active = 0;
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
+  const timeout = AbortSignal.timeout(limits.totalRunTimeoutMs);
+  const stop = AbortSignal.any([signal, timeout]);
+  let abort: (() => void) | undefined;
+  try {
+    return await new Promise((resolve, reject) => {
+      abort = () => reject(new Error(errorText(stop.reason)));
+      stop.addEventListener("abort", abort, { once: true });
+      function arm() {
+        clearTimeout(watchdog);
+        watchdog = setTimeout(() => reject(new Error("Workflow CPU timeout")), limits.cpuMs + 2000);
+      }
+      let waiting = false;
+      const replies = new Map<number, object>();
+      const order = host.replayOrder?.slice() ?? [];
+      function flush() {
+        if (!waiting || replies.size === 0) return;
+        const expected = order.at(0);
+        if (expected !== undefined && !replies.has(expected) && active > 0) return;
+        const index =
+          expected !== undefined && replies.has(expected) ? expected : replies.keys().next().value;
+        if (index === undefined) return;
+        if (index === expected) order.shift();
+        else order.length = 0;
+        waiting = false;
+        arm();
+        worker.postMessage({ index, ...replies.get(index) }, []);
+        replies.delete(index);
+      }
+      function drain() {
+        while (queue.length && active < limits.maxConcurrentAgents && !stop.aborted) {
+          const request = queue.shift();
+          if (!request) return;
+          active++;
+          const reply = (data: object) => {
+            if (stop.aborted) return;
+            active--;
+            replies.set(request.index, data);
+            drain();
+            flush();
+          };
+          void host
+            .agent(request)
+            .then(
+              (value) => reply({ value }),
+              (error) => reply({ error: errorText(error) }),
+            )
+            .catch(reject);
+        }
+      }
+      arm();
+      worker.once("error", reject);
+      worker.once("exit", (code) => reject(new Error(`Workflow sandbox exited (${code})`)));
+      worker.on("message", ({ kind, value }: SandboxEvent) => {
+        try {
+          switch (kind) {
+            case "waiting":
+              clearTimeout(watchdog);
+              waiting = true;
+              flush();
+              break;
+            case "agent":
+              queue.push(value);
+              drain();
+              break;
+            case "log":
+              host.log(value);
+              break;
+            case "phase":
+              host.phase(value);
+              break;
+            case "summary":
+              host.summary(value.index, value.badge);
+              break;
+            case "result":
+              resolve(value);
+              break;
+            case "error":
+              reject(new Error(String(value)));
+              break;
+          }
+        } catch (error) {
+          reject(new Error(errorText(error)));
+        }
+      });
+    });
+  } finally {
+    clearTimeout(watchdog);
+    if (abort) stop.removeEventListener("abort", abort);
+    worker.removeAllListeners("message");
+    void worker.terminate();
+  }
+}

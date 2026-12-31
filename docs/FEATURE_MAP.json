@@ -16,7 +16,8 @@
       "ren-prompt-predictions",
       "ren-sidebar",
       "ren-skills",
-      "ren-thread-titles"
+      "ren-thread-titles",
+      "ren-workflows"
     ],
     "reservedIds": [
       "ren-auto-model",
@@ -28,7 +29,8 @@
       "ren-skills",
       "ren-thread-links",
       "ren-thread-titles",
-      "ren-visuals"
+      "ren-visuals",
+      "ren-workflows"
     ],
     "rpcMethods": {
       "ren-auto-model": [
@@ -59,6 +61,12 @@
         "list",
         "read",
         "set"
+      ],
+      "ren-workflows": [
+        "get-history",
+        "list-templates",
+        "resume",
+        "stop"
       ]
     }
   },

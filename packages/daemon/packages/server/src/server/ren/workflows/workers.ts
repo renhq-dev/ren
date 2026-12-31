@@ -1,0 +1,288 @@
+import type { RenAgentConfig, RenApi } from "@ren/client";
+import type { AgentProfile } from "@ren/protocol/agent-profile";
+import type { ProviderSnapshotEntry } from "@ren/protocol/agent-types";
+import { isRecord } from "@ren/protocol/ren/records";
+import { Ajv } from "ajv";
+import { z } from "zod";
+import { defineRenTool, type RenTool } from "../tools.js";
+import { errorText, raceAbort, sliceSafeHead } from "../utils.js";
+import { WorkflowError } from "./scripts.js";
+import { budgets } from "./runtime.js";
+
+const id = z.string().trim().min(1).max(256);
+const WorkerOptions = z.strictObject({
+  profileId: id.optional(),
+  provider: id.optional(),
+  model: id.optional(),
+  thinkingOptionId: id.optional(),
+  modeId: id.optional(),
+  options: z.record(z.string(), z.unknown()).optional(),
+  readOnly: z.boolean().optional(),
+  schema: z.record(z.string(), z.unknown()).optional(),
+  tools: z.enum(["allow", "deny"]).optional(),
+  label: id.max(120).optional(),
+  phase: id.max(120).optional(),
+});
+type Selection = Pick<
+  AgentProfile,
+  "provider" | "model" | "thinkingOptionId" | "modeId" | "options" | "systemPrompt"
+>;
+export interface Origin {
+  cwd: string;
+  workspaceId?: string | undefined;
+  config: Selection;
+  denyTools: boolean;
+}
+export interface WorkerHost {
+  workflowOrigin(agentId: string): Promise<Origin>;
+  profiles(): AgentProfile[];
+  workflowProvider(provider: string, cwd: string): Promise<ProviderSnapshotEntry>;
+  canSubmit(provider: string): boolean;
+}
+
+export function profile(host: WorkerHost, id: string) {
+  const found = host.profiles().find((p) => p.id === id);
+  if (!found) throw new WorkflowError("UNKNOWN_PROFILE", id);
+  return found;
+}
+
+export async function provider(host: WorkerHost, name: string, cwd: string) {
+  const entry = await host.workflowProvider(name, cwd).catch(() => null);
+  if (!entry?.enabled || entry.status !== "ready")
+    throw new WorkflowError("PROVIDER_UNAVAILABLE", name);
+  return entry;
+}
+
+const schemaKeys = new Set([
+  "type",
+  "title",
+  "description",
+  "properties",
+  "additionalProperties",
+  "required",
+  "items",
+  "enum",
+  "const",
+  "minimum",
+  "maximum",
+  "minLength",
+  "maxLength",
+  "minItems",
+  "maxItems",
+]);
+
+export function validator(schema: Record<string, unknown>) {
+  let count = 0;
+  function check(value: unknown, depth: number) {
+    if (
+      !isRecord(value) ||
+      ++count > 128 ||
+      depth > 10 ||
+      Object.keys(value).some((key) => !schemaKeys.has(key))
+    )
+      throw new Error("Unsupported workflow schema");
+    if (value.additionalProperties !== undefined && typeof value.additionalProperties !== "boolean")
+      throw new Error("Expected boolean additionalProperties");
+    if (isRecord(value.properties))
+      for (const child of Object.values(value.properties)) check(child, depth + 1);
+    if (value.items !== undefined) check(value.items, depth + 1);
+  }
+  if (JSON.stringify(schema).length > 16384) throw new Error("Workflow schema too large");
+  check(schema, 0);
+  return new Ajv({ strict: true, ownProperties: true }).compile(schema);
+}
+
+export async function resolveWorker(host: WorkerHost, origin: Origin, raw: unknown) {
+  const opts = WorkerOptions.parse(raw);
+  const explicit =
+    opts.provider || opts.model || opts.modeId || opts.thinkingOptionId || opts.options;
+  if (explicit && (opts.profileId || !opts.provider || !opts.model))
+    throw new WorkflowError("INVALID_SELECTION", "Choose profileId or provider and model");
+  const selected: Selection = opts.profileId
+    ? profile(host, opts.profileId)
+    : opts.provider
+      ? { ...opts, provider: opts.provider }
+      : origin.config;
+  const entry = await provider(host, selected.provider, origin.cwd);
+  const model = selected.model ?? entry.models?.find((m) => m.isDefault)?.id;
+  if (!model) throw new WorkflowError("MODEL_REQUIRED", selected.provider);
+  if (selected.provider.includes("/") || !id.safeParse(model).success)
+    throw new WorkflowError("INVALID_SELECTION", selected.provider);
+  const denied = origin.denyTools || opts.tools === "deny" || !host.canSubmit(selected.provider);
+  const config: RenAgentConfig = {
+    provider: `${selected.provider}/${model}`,
+    options: selected.options,
+    modeId: selected.modeId,
+    thinkingOptionId: selected.thinkingOptionId,
+    systemPrompt: selected.systemPrompt,
+  };
+  const submit = opts.schema && !denied;
+  if (denied || opts.readOnly || submit)
+    config.toolPolicy = {
+      preapproved: submit ? [{ kind: "mcp", server: "ren", tool: "submit_workflow_result" }] : [],
+      unmatched: denied || opts.readOnly ? "deny" : "ask",
+    };
+  if (opts.readOnly) {
+    const family = entry.extends ?? selected.provider;
+    if (family === "codex") {
+      config.modeId = "read-only";
+      config.options = { ...config.options, sandbox_mode: "read-only", approval_policy: "never" };
+    } else if (family === "claude") {
+      config.modeId = "plan";
+      config.options = {
+        ...config.options,
+        disallowedTools: [
+          ...(Array.isArray(config.options?.disallowedTools)
+            ? (config.options.disallowedTools as unknown[])
+            : []),
+          "Write",
+          "Edit",
+          "NotebookEdit",
+          "Bash",
+          "Agent",
+          "ExitPlanMode",
+        ],
+      };
+    } else if (family === "antigravity") {
+      config.modeId = "plan";
+    } else throw new WorkflowError("READ_ONLY_UNSUPPORTED", family);
+  }
+  return {
+    opts,
+    config,
+    provider: selected.provider,
+    model,
+    denied,
+    validate: opts.schema ? validator(opts.schema) : undefined,
+  };
+}
+
+export function bounded(value: unknown) {
+  const json = JSON.stringify(value);
+  if (value === undefined || Buffer.byteLength(json) > 128 * 1024)
+    throw new Error("Expected JSON result up to 128 KiB");
+  return value;
+}
+
+export function createWorkers() {
+  const active = new Map<string, RenTool[]>();
+  async function run(
+    ren: RenApi,
+    origin: Origin,
+    agentId: string,
+    prompt: string,
+    spec: Awaited<ReturnType<typeof resolveWorker>>,
+    signal: AbortSignal,
+  ) {
+    signal.throwIfAborted();
+    const { config, opts, denied, validate } = spec;
+    let submitted: unknown;
+    let failures = 0;
+    let diagnostic = "";
+    function accept(value: unknown) {
+      if (failures >= 3 || submitted !== undefined) throw new Error("Submission closed");
+      try {
+        bounded(value);
+        if (!validate?.(value)) throw new Error(new Ajv().errorsText(validate?.errors));
+        submitted = value;
+      } catch (error) {
+        failures++;
+        diagnostic = sliceSafeHead(errorText(error), 400);
+        throw new Error(diagnostic, { cause: error });
+      }
+    }
+    const submit = validate && !denied;
+    active.set(
+      agentId,
+      submit
+        ? [
+            defineRenTool({
+              name: "submit_workflow_result",
+              title: "Submit workflow result",
+              description:
+                "Submit the final schema-valid JSON as result. Correct any validation error and retry.",
+              input: z.object({ result: z.unknown() }),
+              async execute({ result }, context) {
+                if (context.agentId !== agentId || !active.has(agentId))
+                  throw new Error("Inactive workflow call");
+                try {
+                  accept(result);
+                  return { text: "Accepted" };
+                } catch (error) {
+                  return { isError: true, text: errorText(error) };
+                }
+              },
+            }),
+          ]
+        : [],
+    );
+    const instructions = [
+      opts.readOnly ? "Read only. Do not change files or take mutating actions." : "",
+      submit
+        ? `Call submit_workflow_result with result matching this JSON Schema. Correct validation errors up to twice. ${JSON.stringify(opts.schema)}`
+        : "",
+      prompt,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const request = {
+      agentId,
+      config,
+      background: true,
+      title: opts.label ?? "Workflow worker",
+      metadata: { "ren.workflowWorker": true },
+      prompt: instructions,
+      ...(denied && opts.schema ? { outputSchema: opts.schema } : {}),
+    };
+    const cancel = async () => {
+      const handle = ren.agents.ref(agentId);
+      await handle.cancel().catch(() => undefined);
+      await handle.archive().catch(() => undefined);
+    };
+    const abort = () => void cancel();
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      const handle = await (origin.workspaceId
+        ? ren.workspaces.ref(origin.workspaceId).agents.create(request)
+        : ren.agents.create({ ...request, cwd: origin.cwd }));
+      if (signal.aborted) {
+        await cancel();
+        signal.throwIfAborted();
+      }
+      let turn = await raceAbort(handle.waitForFinish(budgets.totalRunTimeoutMs), signal);
+      while (turn) {
+        if (turn.status !== "idle" || turn.error)
+          throw new Error(turn.error ?? `Worker ${turn.status}`);
+        if (!validate) return bounded(turn.lastMessage);
+        if (submitted !== undefined) return submitted;
+        if (denied) {
+          let value: unknown;
+          try {
+            value = JSON.parse(turn.lastMessage ?? "");
+          } catch {
+            value = undefined;
+          }
+          try {
+            accept(value);
+            return submitted;
+          } catch (error) {
+            diagnostic = errorText(error);
+          }
+        } else if (!diagnostic) {
+          failures++;
+          diagnostic = "Missing submit_workflow_result";
+        }
+        if (failures >= 3) throw new Error(`Invalid workflow result: ${diagnostic}`);
+        const retry = `Correct your workflow result: ${diagnostic}. ${submit ? "Use submit_workflow_result." : "Return valid JSON."}`;
+        diagnostic = "";
+        turn = await raceAbort(handle.run(retry, { timeoutMs: budgets.totalRunTimeoutMs }), signal);
+      }
+      signal.throwIfAborted();
+      throw new Error("Worker stopped");
+    } finally {
+      signal.removeEventListener("abort", abort);
+      active.delete(agentId);
+    }
+  }
+  return { run, tools: (id: string) => active.get(id) };
+}

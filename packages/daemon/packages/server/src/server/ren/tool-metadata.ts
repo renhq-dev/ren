@@ -1,6 +1,12 @@
 import type { RenToolMetadata } from "../agent/tools/tool-metadata.js";
 
 export const REN_TOOL_METADATA = {
+  run_workflow: { group: "ren", scope: "agent", permission: "workspace.write" },
+  workflow_status: { group: "ren", scope: "agent", permission: "workspace.write" },
+  workflow_history: { group: "ren", scope: "agent", permission: "workspace.write" },
+  list_workflows: { group: "ren", scope: "agent", permission: "workspace.write" },
+  stop_workflow: { group: "ren", scope: "agent", permission: "workspace.write" },
+  submit_workflow_result: { group: "ren", scope: "agent", permission: "workspace.write" },
   render_visual: { group: "ren", scope: "agent", permission: "workspace.write" },
   visual_guide: { group: "ren", scope: "agent", permission: "workspace.write" },
   get_sidebar: { group: "ren", scope: "agent", permission: "workspace.write" },

@@ -13,6 +13,14 @@ const off = { enabled: false };
 function stubHost(): RenHost {
   return {
     config: () => undefined,
+    profiles: () => [],
+    workflowProvider: async () => {
+      throw new Error("unused");
+    },
+    workflowOrigin: async () => {
+      throw new Error("unused");
+    },
+    canSubmit: () => false,
     isBackground: () => false,
     renameThread: async () => undefined,
     deleteThread: async () => undefined,

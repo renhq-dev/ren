@@ -2,6 +2,7 @@ import { AUTO_MODEL_PLUGIN_ID, THREAD_TITLES_PLUGIN_ID } from "@ren/protocol/ren
 import type { RenConfig, RenFeature } from "@ren/protocol/ren/config";
 import { CREDENTIALS_PLUGIN_ID } from "@ren/protocol/ren/credentials";
 import { INSTRUCTIONS_PLUGIN_ID } from "@ren/protocol/ren/instructions";
+import { WORKFLOWS_PLUGIN_ID } from "@ren/protocol/ren/workflows";
 import { PR_WATCH_PLUGIN_ID } from "@ren/protocol/ren/pr-watch";
 import { PROMPT_PREDICTIONS_PLUGIN_ID } from "@ren/protocol/ren/prompt-predictions";
 import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
@@ -26,8 +27,10 @@ import { createThreadTitles } from "./thread-titles/contribute.js";
 import type { RenTool } from "./tools.js";
 import { createVisualTools } from "./visuals/tools.js";
 import { createLimitSkips } from "./warm-helper/limits.js";
+import { createWorkflows } from "./workflows/contribute.js";
+import type { WorkerHost } from "./workflows/workers.js";
 
-export interface RenHost extends PrWatchHost, SkillsHost {
+export interface RenHost extends PrWatchHost, SkillsHost, WorkerHost {
   config(): RenConfig | undefined;
   isBackground(threadId: string): boolean;
   renameThread(threadId: string, title: string): Promise<void>;
@@ -40,6 +43,7 @@ export interface RenFeatures {
   plugins: readonly NativePlugin[];
   launchCredentials: LaunchCredentialSource;
   prWatchesRestored(): Promise<void>;
+  isWorkflowWorker(agentId: string): boolean;
   tools(caller: {
     agentId: string | undefined;
     policy: ProviderRenToolsPolicy | undefined;
@@ -49,6 +53,7 @@ export interface RenFeatures {
 export function createRenFeatures(host: RenHost): RenFeatures {
   const isOn = (feature: RenFeature) => resolveRenConfig(host.config())[feature].enabled;
   const limits = createLimitSkips();
+  const workflows = createWorkflows(host);
   const prWatch = createPrWatch(host);
   const visualTools = createVisualTools();
   const sidebar = createSidebarStore(defaultStateFile());
@@ -65,6 +70,7 @@ export function createRenFeatures(host: RenHost): RenFeatures {
         isVisualsEnabled: () => isOn("visuals"),
       }),
     },
+    [WORKFLOWS_PLUGIN_ID]: { contribute: workflows.contribute },
     [PR_WATCH_PLUGIN_ID]: { contribute: prWatch.contribute },
     [SIDEBAR_PLUGIN_ID]: { contribute: contributeSidebar(sidebar, delegation) },
     [SKILLS_PLUGIN_ID]: { contribute: contributeSkills(host) },
@@ -84,13 +90,17 @@ export function createRenFeatures(host: RenHost): RenFeatures {
     launchCredentials,
     prWatchesRestored: () => prWatch.restored(),
     plugins: NATIVE_REN_PLUGIN_IDS.map((id) => ({ id, ...pluginsById[id] })),
+    isWorkflowWorker: (id) => workflows.workerTools(id) !== undefined,
     tools({ agentId, policy }) {
+      const worker = agentId ? workflows.workerTools(agentId) : undefined;
+      if (worker) return worker;
       if (agentId && host.isBackground(agentId)) return [];
       const allowed = (tools: RenTool[]) =>
         tools.every((tool) => isRenToolEnabled(policy, tool.name)) ? tools : [];
       return [
         ...(isOn("visuals") ? allowed(visualTools) : []),
         ...allowed(prWatch.tools),
+        ...workflows.tools.filter((tool) => isRenToolEnabled(policy, tool.name)),
         ...sidebarTools,
       ];
     },

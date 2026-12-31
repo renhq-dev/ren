@@ -55,6 +55,8 @@ These keep their `paseo` names, because something outside this fork reads them o
 
 ## Workspace Differences from Upstream
 
+- **Native workflows:** `server/src/server/ren/workflows/` runs literal-metadata scripts in QuickJS on isolated worker threads. SQLite keeps interrupted runs, call replay, paged history and pending wakes. The native plugin exposes tools, state and control RPCs through `protocol/src/ren/workflows.ts`. `agent/background-work/index.ts` reserves the workflow namespace for counted monitors. `bootstrap.ts` supplies provider discovery and identifies workflow workers before launch so `agent/tools/ren-tools.ts` restricts their entire catalog to an active result submission tool, if any.
+
 - **Binary frames:** In `protocol/src/binary-frames/`, `demux.ts` returns null for malformed diff frames like the other codecs. The strict diff reader still throws for subscribers. In `client/src/diff/stream.ts`, subscribers index expected bodies by path so checking a large omitted revision stays linear. `host-route.ts`, `plugin.ts`, and `file-transfer-wire.ts` preserve a leading U+FEFF in opaque IDs so they round-trip without changing destinations.
 
 - **Vendored with renames only:** `LICENSE` (verbatim), `tsconfig.base.json`, `vitest.config.ts`, `scripts/clean-package-dist.mjs`, `scripts/test-support/npm-registry.mts`, `plugins/`, and the `protocol`, `plugin`, `client`, `server`, and `cli` packages, apart from the changes below.
