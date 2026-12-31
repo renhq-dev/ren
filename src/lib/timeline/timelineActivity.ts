@@ -7,6 +7,7 @@ import type { TimelineItem } from "./timeline";
 import { hasWaitingWork, withRunningCommands, type WaitingActivity } from "./waitingActivity";
 import type { TimelineTurnFloor, TurnBoundary } from "./turns";
 import {
+  currentTurnTodos,
   deriveWorkingStatus,
   formatWorkingStatus,
   hasLoadingCompactionInTurn,
@@ -247,8 +248,13 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     null,
   );
 
+  const todos = createHeldMemo(
+    () => (isWorking() ? currentTurnTodos(options.displayedItems(), turnBoundary()) : null),
+    null,
+  );
+
   const streamingProse = createHeldMemo<boolean>(
-    () => isWorking() && !options.creatingStatus() && replyStreaming(),
+    () => isWorking() && !options.creatingStatus() && !todos() && replyStreaming(),
     false,
   );
 
@@ -273,7 +279,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
       if (!isWorking()) return null;
       const creatingStatus = options.creatingStatus();
       if (creatingStatus) return creatingStatus;
-      if (replyStreaming()) return null;
+      if (streamingProse()) return null;
       if (options.handoffPending?.() && options.threadStatus() !== "running") {
         return { kind: "starting" };
       }
@@ -382,5 +388,6 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     showWorking,
     rowLabel,
     tailWaiting,
+    todos,
   };
 }

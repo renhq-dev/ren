@@ -29,7 +29,7 @@ import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext
 import { prWatchWorkItemId, withoutPrWatchWork } from "../../lib/prWatch/prWatchDetails";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
-import { createAnchoredPlacer, MENU_GAP, MENU_ORIGIN_INSET } from "../../lib/interaction/placement";
+import { placeStatusMenu } from "./statusPlacement";
 import { bindObserver } from "../../lib/interaction/reactive";
 import {
   attachRovingTabIndex,
@@ -60,18 +60,6 @@ const isDisabledEl = (el: Element): boolean =>
   el instanceof HTMLElement &&
   (el.matches(":disabled") || el.getAttribute("aria-disabled") === "true");
 const MAX_CONCISE_COMMAND_TOOLTIP = 180;
-const placeStatusMenu = createAnchoredPlacer({
-  side: "above-or-below",
-  align: "start",
-  bounds: "viewport",
-  gap: MENU_GAP,
-  maxHeight: 360,
-  minRoom: "panel",
-  verticalAnchor: "top",
-  respectClipTop: true,
-  origin: "start",
-  originInset: MENU_ORIGIN_INSET,
-});
 
 function conciseCommandTooltip(cmd: RunningTurnCommand): string | undefined {
   const raw = cmd.rawCommand.trim();

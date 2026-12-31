@@ -25,6 +25,7 @@ import {
   type TimelineBlock,
 } from "../../lib/timeline/turns";
 import {
+  currentTurnTodos,
   deriveWorkingStatus,
   formatWorkingStatus,
   sameNullableWorkingStatus,
@@ -73,8 +74,9 @@ function Transcript(props: TranscriptProps) {
   );
   const streamingKey = () => (streamState().streaming ? streamState().key : null);
   const blocks = createMemo<TimelineBlock[]>((prev) => groupSubagentBlocks(prev, items()), []);
-  const showWorking = () =>
-    loaded() && props.subagent.status === "running" && streamingKey() === null;
+  const working = () => loaded() && props.subagent.status === "running";
+  const todos = createMemo(() => (working() ? currentTurnTodos(items()) : null));
+  const showWorking = () => working() && (streamingKey() === null || Boolean(todos()));
   const workingStatus = createMemo(
     () => (showWorking() ? deriveWorkingStatus(items()) : null),
     undefined,
@@ -252,6 +254,8 @@ function Transcript(props: TranscriptProps) {
         <Show when={showWorking()}>
           <TurnStatusRow
             label={workingLabel()}
+            todos={todos()}
+            hostId={props.hostId}
             startedAtMs={startedAtMs()}
             resetKey={props.subagent.id}
           />

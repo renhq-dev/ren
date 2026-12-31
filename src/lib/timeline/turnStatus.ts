@@ -110,6 +110,13 @@ function currentTurnItems(items: readonly TimelineItem[], boundary?: TurnBoundar
   return turnItems;
 }
 
+export function currentTurnTodos(items: readonly TimelineItem[], boundary?: TurnBoundary) {
+  const tasks = currentTurnItems(items, boundary).findLast(
+    (item) => item.type === "todo",
+  )?.todoItems;
+  return tasks?.length ? tasks : null;
+}
+
 function hasLoadingCompaction(turnItems: readonly TimelineItem[]): boolean {
   for (let i = turnItems.length - 1; i >= 0; i--) {
     const it = turnItems[i];

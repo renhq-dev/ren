@@ -30,6 +30,20 @@
       }
     }
   },
+  "timeline.checklist.active": "In progress",
+  "timeline.checklist.completed": "Completed",
+  "timeline.checklist.pending": "Pending",
+  "timeline.checklist.progress": {
+    "description": "Accessible label for the live checklist disclosure in the status row",
+    "message": "Checklist, {progress} complete",
+    "placeholders": {
+      "progress": {
+        "description": "Completed/total ratio such as 3/5",
+        "type": "string"
+      }
+    }
+  },
+  "timeline.checklist.title": "Checklist",
   "timeline.code.copied": "Copied code",
   "timeline.code.copiedLang": {
     "message": "Copied {lang} code",

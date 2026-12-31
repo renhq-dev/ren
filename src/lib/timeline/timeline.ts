@@ -124,6 +124,7 @@ export interface TimelineItem {
   error?: unknown;
   mcp?: McpToolIdentity;
   detail?: Record<string, unknown>;
+  todoItems?: readonly AgentTaskItem[];
   activeTodo?: string;
   level?: NoticeLevel;
   preTokens?: number;
@@ -453,7 +454,7 @@ export function toTimelineItem(
     }
     case "todo": {
       const activeTodo = parseActiveTodo(raw.items);
-      return activeTodo !== undefined ? { ...item, activeTodo } : item;
+      return { ...item, todoItems: raw.items, ...(activeTodo !== undefined ? { activeTodo } : {}) };
     }
     case "error":
       return { ...item, text: raw.message };

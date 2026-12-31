@@ -1,4 +1,5 @@
 import { createMemo, Show, untrack, useContext } from "solid-js";
+import type { AgentTaskItem } from "@ren/protocol/agent-types";
 import type { WaitingActivity } from "../../lib/threads/activeWork";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { createKeyedSignal } from "../../lib/interaction/reactive";
@@ -58,6 +59,7 @@ interface TimelineBlocksProps
   promptStatus: string | null;
   turnStartMs: number | null;
   statusArrival?: () => ArrivalMotion | null;
+  todos?: readonly AgentTaskItem[] | null;
   waitingActivity?: WaitingActivity | null;
   waitingActions?: WaitingActions | undefined;
   isSearchActive: (key: string) => boolean;
@@ -242,6 +244,8 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
           promptStatus={props.working ? props.promptStatus : null}
           startedAtMs={statusStartMs()}
           resetKey={renderedId()}
+          todos={props.todos ?? null}
+          hostId={hostId()}
           waiting={props.waitingActivity ?? null}
           waitingBackground={waitingBackground()}
           waitingActions={props.waitingActions}

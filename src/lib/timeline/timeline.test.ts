@@ -78,6 +78,19 @@ const liveSwitch: AgentTimelineItem = {
 };
 
 describe("timeline reducer & reconciliation", () => {
+  it("reuses equivalent todo snapshots and replaces changes outside the active task", () => {
+    const tasks = [
+      { id: "a", text: "Test", activeForm: "Testing", status: "in_progress", completed: false },
+      { text: "Publish", completed: false },
+    ] as const;
+    const snapshot = mk({ type: "todo", items: [...tasks] }, 1);
+    const repeat = mk({ type: "todo", items: tasks.map((item) => ({ ...item })) }, 1);
+    const updated = mk({ type: "todo", items: [tasks[0], { ...tasks[1], completed: true }] }, 1);
+    expect(snapshot.todoItems).toEqual(tasks);
+    expect(reconcileTimelineItems([snapshot], [repeat])[0]).toBe(snapshot);
+    expect(reconcileTimelineItems([snapshot], [updated])[0]).toBe(updated);
+  });
+
   it("merges contiguous deltas, isolates noncontiguous blocks, updates tool_call by callId, and classifies events/visibility", () => {
     const a = toTimelineItem({ type: "assistant_message", text: "Hello ", messageId: "m1" }, "e:1");
     const b = toTimelineItem({ type: "assistant_message", text: "world", messageId: "m1" }, "e:2");

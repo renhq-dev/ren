@@ -198,6 +198,7 @@ function sameItemContent(a: TimelineItem, b: TimelineItem): boolean {
     a.timestamp === b.timestamp &&
     a.startTimestamp === b.startTimestamp &&
     a.activeTodo === b.activeTodo &&
+    sameValue(a.todoItems, b.todoItems) &&
     a.level === b.level &&
     a.preTokens === b.preTokens &&
     sameValue(a.harnessSwitch, b.harnessSwitch) &&

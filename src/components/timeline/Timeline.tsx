@@ -781,6 +781,7 @@ export function Timeline(props: TimelineProps) {
             promptStatus={activity.promptStatus()}
             turnStartMs={activity.turnStartMs()}
             statusArrival={statusArrival}
+            todos={activity.todos()}
             waitingActivity={activity.tailWaiting()}
             waitingActions={props.waitingActions}
             hydrating={session.hydratingSnapshot()}

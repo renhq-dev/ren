@@ -352,6 +352,7 @@ describe("WaitingMenu stability", () => {
         <TurnStatusRow
           label="Waiting…"
           resetKey="p"
+          todos={[{ text: "Finish", completed: false }]}
           waiting={resolveWaitingActivity(parentNode(), [], [], peers())}
           waitingActions={{ activity, threadId: "p", peek, openSubagent: vi.fn() }}
         />
@@ -362,6 +363,12 @@ describe("WaitingMenu stability", () => {
     const pill = () => host.querySelector<HTMLButtonElement>("button")!;
     const menu = () => document.querySelector<HTMLElement>("[data-waiting-menu]");
 
+    const checklist = host.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
+    expect(pill().contains(checklist)).toBe(false);
+    checklist.click();
+    expect(checklist.getAttribute("aria-expanded")).toBe("true");
+    expect(menu()).toBeNull();
+    checklist.click();
     pill().focus();
     pill().dispatchEvent(
       new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }),
@@ -372,6 +379,8 @@ describe("WaitingMenu stability", () => {
 
     await vi.waitFor(() => expect(menu()).not.toBeNull());
     expect(peek).not.toHaveBeenCalled();
+    expect(checklist.isConnected).toBe(true);
+    expect(checklist.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("recovers keyboard focus inside WaitingMenu when a focused stop button finishes, and keeps Tab dismissal working at zero enabled actions", async () => {

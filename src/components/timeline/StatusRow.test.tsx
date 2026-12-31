@@ -1,7 +1,7 @@
 import { batch, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { StatusRow } from "./StatusRow";
+import { StatusRow, TurnStatusRow } from "./StatusRow";
 import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -11,7 +11,15 @@ let dispose: (() => void) | null = null;
 beforeEach(() => {
   vi.useFakeTimers({
     now: 100_000,
-    toFake: ["Date", "setInterval", "clearInterval", "setTimeout", "clearTimeout"],
+    toFake: [
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+      "Date",
+      "setInterval",
+      "clearInterval",
+      "setTimeout",
+      "clearTimeout",
+    ],
   });
   stubMatchMedia();
   host = document.createElement("div");
@@ -247,4 +255,50 @@ describe("StatusRow header", () => {
     expect(host.querySelector('[role="button"]')).toBeNull();
     expect(host.textContent).toContain("Working…");
   });
+});
+
+it("keeps checklist focus through live snapshots, returns on Escape and dismisses on clear", () => {
+  const [items, setItems] = createSignal([
+    { text: "Read", completed: true },
+    { text: "Check", completed: false },
+  ]);
+  dispose = render(() => <TurnStatusRow label="Working" hostId="peer" todos={items()} />, host);
+  const button = host.querySelector("button")!;
+  const dialog = () => document.querySelector('[role="dialog"]');
+  const repeat = new KeyboardEvent("keydown", {
+    key: "Enter",
+    repeat: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  host.tabIndex = 0;
+  host.setAttribute("role", "region");
+  host.focus();
+  button.dispatchEvent(repeat);
+  expect(repeat.defaultPrevented).toBe(true);
+  button.click();
+  vi.advanceTimersToNextFrame();
+  const list = dialog()!.querySelector("ol")!;
+  expect(dialog()?.getAttribute("data-host-id")).toBe("peer");
+  expect(document.activeElement).toBe(list);
+  expect(button.textContent).toContain("1/2");
+  setItems([
+    { text: "Check", completed: true },
+    { text: "Ship", completed: true },
+  ]);
+  expect(list.textContent).toContain("Ship");
+  expect(button.textContent).toContain("2/2");
+  expect(document.activeElement).toBe(list);
+  list.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+  );
+  expect(document.activeElement).toBe(button);
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  button.click();
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  vi.advanceTimersToNextFrame();
+  setItems([]);
+  expect(dialog()).toBeNull();
+  expect(document.activeElement).toBe(host);
+  expect(button.isConnected).toBe(false);
 });

@@ -282,6 +282,43 @@ describe("createTimelineActivity", () => {
     ]).toEqual([true, "Waiting on 2 subagents…", 5, null]);
   });
 
+  it("keeps only the current turn's latest checklist through tools, reasoning and streaming replies", () => {
+    vi.useFakeTimers();
+    const t = mount();
+    const tasks = [
+      { text: "Read", completed: true },
+      { text: "Test", completed: false },
+    ];
+    const todo = toTimelineItem({ type: "todo", items: tasks }, "t", undefined, {
+      epoch: "e",
+      seqStart: 2,
+    });
+    const clear = toTimelineItem({ type: "todo", items: [] }, "c");
+    const reply = toTimelineItem({ type: "assistant_message", text: "Progress" }, "a");
+    const next = userAt("u2", "2026-12-16T10:00:00.000Z");
+    t.setThreadStatus("running");
+    t.setItems([todo, toTimelineItem(makeToolCall("cmd", { status: "running" }), "cmd")]);
+    expect(t.activity.todos()).toEqual(tasks);
+    t.setItems([todo, toTimelineItem({ type: "reasoning", text: "**Testing**" }, "r")]);
+    expect(t.activity.todos()).toEqual(tasks);
+    t.setItems([todo, reply]);
+    t.setStreamingKey("a");
+    vi.advanceTimersByTime(REPLY_HANDOFF_MS);
+    expect(t.activity.showWorking()).toBe(true);
+    expect(t.activity.todos()).toEqual(tasks);
+    t.setItems([todo, reply, clear]);
+    expect(t.activity.todos()).toBeNull();
+    t.setItems([todo, next]);
+    expect(t.activity.todos()).toBeNull();
+    t.setItems([todo]);
+    t.setTurnFloor({ epoch: "e", seq: 2 });
+    expect(t.activity.todos()).toBeNull();
+    t.setTurnFloor(null);
+    expect(t.activity.todos()).toEqual(tasks);
+    t.setThreadStatus("idle");
+    expect(t.activity.todos()).toBeNull();
+  });
+
   it("hands status row to streaming prose after REPLY_HANDOFF_MS, cancels on thread switch, and restores for compaction/prompts/tools/todos", () => {
     vi.useFakeTimers();
     const t = mount();

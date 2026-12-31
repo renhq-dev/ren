@@ -2080,6 +2080,11 @@ export interface PlainMessageArgs {
   "timeline.card.peek": never;
   "timeline.card.peekTarget": { readonly label: string };
   "timeline.card.showMessageFrom": { readonly sender: string };
+  "timeline.checklist.active": never;
+  "timeline.checklist.completed": never;
+  "timeline.checklist.pending": never;
+  "timeline.checklist.progress": { readonly progress: string };
+  "timeline.checklist.title": never;
   "timeline.code.copied": never;
   "timeline.code.copiedLang": { readonly lang: string };
   "timeline.code.copy": never;

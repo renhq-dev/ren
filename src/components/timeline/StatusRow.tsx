@@ -8,6 +8,7 @@ import {
   untrack,
   type JSX,
 } from "solid-js";
+import type { AgentTaskItem } from "@ren/protocol/agent-types";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
 import { t } from "../../lib/i18n/runtime";
@@ -30,6 +31,7 @@ import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { createElapsedClock, ElapsedTimer } from "./ElapsedTimer";
 import { Shimmer } from "../ui/Shimmer";
 import styles from "./StatusRow.module.css";
+import { TodoPopover } from "./TodoPopover";
 import { SwapLabel } from "./SwapLabel";
 
 const loadWaitingMenu = () => import("./WaitingMenu");
@@ -49,6 +51,7 @@ export interface WaitingActions {
 interface StatusRowProps {
   label: string;
   trailing?: JSX.Element;
+  children?: JSX.Element;
   running: boolean;
   shimmer?: boolean;
   tone?: "warn" | "wait" | undefined;
@@ -173,6 +176,7 @@ export function StatusRow(props: StatusRowProps) {
           <DisclosureChevron down={opensMenu()} open={Boolean(props.expanded)} />
         </BaseButton>
       </Show>
+      {props.children}
     </div>
   );
 }
@@ -183,6 +187,8 @@ interface TurnStatusRowProps {
   promptStatus?: string | null;
   startedAtMs?: number | null;
   resetKey?: string | null;
+  todos?: readonly AgentTaskItem[] | null;
+  hostId?: string | null;
   waiting?: WaitingActivity | null;
   waitingBackground?: boolean;
   waitingActions?: WaitingActions | undefined;
@@ -290,6 +296,7 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
     props.promptStatus ? props.promptStatus : (props.waiting?.label ?? props.label);
   const heldLabel = createOpenSnapshot(liveLabel, menuOpen, menuResetKey);
   const isRunning = () => props.running !== false;
+  const todos = createMemo(() => (isRunning() && props.todos?.length ? props.todos : null));
   const label = () => (menuOpen() && !isRunning() ? heldLabel() : liveLabel());
   const tone = () => (props.promptStatus ? "warn" : props.waitingBackground ? "wait" : undefined);
   const shimmer = () => isRunning() && !props.promptStatus && !props.waitingBackground;
@@ -335,7 +342,17 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
           pressedSpaceTarget = null;
         }}
         onClick={onClick()}
-      />
+      >
+        <Show when={todos()}>
+          {(items) => (
+            <TodoPopover
+              items={items()}
+              hostId={props.hostId ?? null}
+              resetKey={props.resetKey ?? null}
+            />
+          )}
+        </Show>
+      </StatusRow>
 
       <Show when={menuUsed() ? actions() : null}>
         {(currentActions) => (
