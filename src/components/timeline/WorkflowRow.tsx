@@ -43,8 +43,8 @@ function useRun(props: Reference) {
 export function QueuedWorkflow(props: Reference) {
   const run = useRun(props);
   return (
-    <div class={styles.line} data-host-id={hostIdFromKey(props.thread) ?? ""}>
-      <Show when={run()} fallback={t("timeline.workflow.title")}>
+    <div class={styles.queued} data-host-id={hostIdFromKey(props.thread) ?? ""}>
+      <Show when={run()} fallback={t("timeline.workflow.single")}>
         {(current) => <WorkflowHeading run={current()} />}
       </Show>
     </div>

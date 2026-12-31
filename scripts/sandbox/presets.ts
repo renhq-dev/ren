@@ -205,6 +205,7 @@ export function buildPresetHostPlans(
               "",
               `- Verified against [@cache review](thread://${tSub1}) and [@bench runner](thread://${tSub2}).`,
               "- Updated `LruCache` hit/miss counters in `src/cache/lru.ts`.",
+              `- Sent the results to [@release sync](thread://${tOrch}).`,
             ].join("\n"),
           ),
         ],

@@ -8,6 +8,10 @@ vi.mock("./PrWatchRows", () => {
   throw new Error("chunk failed");
 });
 
+vi.mock("./WorkflowRow", () => {
+  throw new Error("chunk failed");
+});
+
 let host: HTMLDivElement;
 let dispose: (() => void) | null = null;
 
@@ -17,7 +21,7 @@ afterEach(() => {
   host?.remove();
 });
 
-describe("TimelineRow lazy PrTimelineRow failure", () => {
+describe("TimelineRow lazy plugin failure", () => {
   it("contains a rejected lazy import without crashing surrounding timeline rows", async () => {
     host = document.createElement("div");
     document.body.append(host);
@@ -44,6 +48,10 @@ describe("TimelineRow lazy PrTimelineRow failure", () => {
         <ErrorBoundary fallback={<div data-outer-crash="" />}>
           <div data-timeline-root="">
             <TimelineRow item={wakeItem} />
+            <TimelineRow
+              threadId="a"
+              item={{ type: "user_message", key: "wake-2", messageId: "workflow:r:terminal" }}
+            />
             <TimelineRow item={siblingItem} />
           </div>
         </ErrorBoundary>
@@ -57,5 +65,6 @@ describe("TimelineRow lazy PrTimelineRow failure", () => {
     expect(host.querySelector("[data-outer-crash]")).toBeNull();
     expect(host.querySelector("[data-timeline-root]")?.textContent).toContain("Still intact");
     expect(host.querySelector('[data-timeline-key="wake-1"]')).toBeNull();
+    expect(host.querySelector('[data-timeline-key="wake-2"]')).toBeNull();
   });
 });

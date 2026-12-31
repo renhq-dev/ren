@@ -2752,6 +2752,9 @@ export const catalog: CompiledCatalog = {
   "timeline.waiting.watchingPr": "PR を監視中…",
   "timeline.waiting.watchingPrNumber": "#{number} を監視中…",
   "timeline.waiting.watchingPrs": "{count} 件の PR を監視中…",
+  "timeline.waiting.workflows": {
+    other: "{count} 件のワークフロー",
+  },
   "timeline.workflow.cached": "キャッシュ済みの呼び出し",
   "timeline.workflow.failed": "失敗",
   "timeline.workflow.interrupted": "中断",
@@ -2759,6 +2762,7 @@ export const catalog: CompiledCatalog = {
   "timeline.workflow.pending": "待機中",
   "timeline.workflow.resume": "再開",
   "timeline.workflow.running": "実行中",
+  "timeline.workflow.single": "ワークフロー",
   "timeline.workflow.stopped": "停止",
   "timeline.workflow.succeeded": "完了",
   "timeline.workflow.title": "ワークフロー",

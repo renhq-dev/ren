@@ -74,16 +74,17 @@ export function createThreadLinkRouting(options: ThreadLinkRoutingOptions) {
     };
   };
 
-  const openThread = (id: string) => {
+  const openThread = (id: string, onPresented?: () => void) => {
     const origin = navigation.routeThreadId();
     const held = document.activeElement !== null && document.activeElement !== document.body;
+    const land = onPresented ?? (held ? focusOpenedThread : undefined);
     peek.promote(
       () => {
         options.recordReturn(origin, id);
         navigation.selectThread(id, true);
         options.closeSettings();
       },
-      held ? () => options.afterSwitch(focusOpenedThread) : undefined,
+      land ? () => options.afterSwitch(land) : undefined,
     );
   };
 

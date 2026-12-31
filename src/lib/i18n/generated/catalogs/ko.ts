@@ -2707,6 +2707,9 @@ export const catalog: CompiledCatalog = {
   "timeline.waiting.watchingPr": "PR 감시 중…",
   "timeline.waiting.watchingPrNumber": "#{number} 감시 중…",
   "timeline.waiting.watchingPrs": "PR {count}개 감시 중…",
+  "timeline.waiting.workflows": {
+    other: "워크플로 {count}개",
+  },
   "timeline.workflow.cached": "캐시된 호출",
   "timeline.workflow.failed": "실패",
   "timeline.workflow.interrupted": "중단됨",
@@ -2714,6 +2717,7 @@ export const catalog: CompiledCatalog = {
   "timeline.workflow.pending": "대기 중",
   "timeline.workflow.resume": "재개",
   "timeline.workflow.running": "실행 중",
+  "timeline.workflow.single": "워크플로",
   "timeline.workflow.stopped": "정지됨",
   "timeline.workflow.succeeded": "완료",
   "timeline.workflow.title": "워크플로",

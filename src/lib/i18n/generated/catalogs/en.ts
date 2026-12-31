@@ -2765,6 +2765,10 @@ export const catalog: CompiledCatalog = {
   "timeline.waiting.watchingPr": "Watching a PR…",
   "timeline.waiting.watchingPrNumber": "Watching #{number}…",
   "timeline.waiting.watchingPrs": "Watching {count} PRs…",
+  "timeline.waiting.workflows": {
+    one: "a workflow",
+    other: "{count} workflows",
+  },
   "timeline.workflow.cached": "Cached calls",
   "timeline.workflow.failed": "Failed",
   "timeline.workflow.interrupted": "Interrupted",
@@ -2772,6 +2776,7 @@ export const catalog: CompiledCatalog = {
   "timeline.workflow.pending": "Pending",
   "timeline.workflow.resume": "Resume",
   "timeline.workflow.running": "Running",
+  "timeline.workflow.single": "Workflow",
   "timeline.workflow.stopped": "Stopped",
   "timeline.workflow.succeeded": "Completed",
   "timeline.workflow.title": "Workflows",

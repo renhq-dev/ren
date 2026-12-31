@@ -434,5 +434,12 @@
   "timeline.tool.verb.stopWorkflow.done": "워크플로 정지함",
   "timeline.tool.verb.stopWorkflow.running": "워크플로 정지 중",
   "timeline.tool.verb.listWorkflows.done": "워크플로 목록 조회함",
-  "timeline.tool.verb.listWorkflows.running": "워크플로 목록 조회 중"
+  "timeline.tool.verb.listWorkflows.running": "워크플로 목록 조회 중",
+  "timeline.workflow.single": "워크플로",
+  "timeline.waiting.workflows": {
+    "plural": {
+      "other": "워크플로 {count}개"
+    },
+    "allowMissingCount": true
+  }
 }

@@ -1,5 +1,6 @@
 import {
   createEffect,
+  ErrorBoundary,
   createMemo,
   createSignal,
   createUniqueId,
@@ -319,9 +320,11 @@ export function RightSidebar(props: RightSidebarProps) {
         </section>
       </Show>
 
-      <Suspense>
-        <WorkflowSection thread={threadId()} />
-      </Suspense>
+      <ErrorBoundary fallback={null}>
+        <Suspense>
+          <WorkflowSection thread={threadId()} />
+        </Suspense>
+      </ErrorBoundary>
       <Show when={hasBackground()}>
         <section class={styles.section} aria-label={t("rightSidebar.section.background")}>
           <SectionHeader>{t("rightSidebar.section.background")}</SectionHeader>

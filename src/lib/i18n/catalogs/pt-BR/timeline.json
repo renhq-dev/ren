@@ -452,5 +452,14 @@
   "timeline.tool.verb.stopWorkflow.done": "Fluxo parado",
   "timeline.tool.verb.stopWorkflow.running": "Parando fluxo",
   "timeline.tool.verb.listWorkflows.done": "Fluxos listados",
-  "timeline.tool.verb.listWorkflows.running": "Listando fluxos"
+  "timeline.tool.verb.listWorkflows.running": "Listando fluxos",
+  "timeline.workflow.single": "Fluxo de trabalho",
+  "timeline.waiting.workflows": {
+    "plural": {
+      "one": "um fluxo de trabalho",
+      "many": "{count} fluxos de trabalho",
+      "other": "{count} fluxos de trabalho"
+    },
+    "allowMissingCount": true
+  }
 }

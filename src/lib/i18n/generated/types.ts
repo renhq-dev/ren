@@ -2457,6 +2457,7 @@ export interface PlainMessageArgs {
   "timeline.waiting.watchingPr": never;
   "timeline.waiting.watchingPrNumber": { readonly number: string };
   "timeline.waiting.watchingPrs": { readonly count: number };
+  "timeline.waiting.workflows": { readonly count: number };
   "timeline.workflow.cached": never;
   "timeline.workflow.failed": never;
   "timeline.workflow.interrupted": never;
@@ -2464,6 +2465,7 @@ export interface PlainMessageArgs {
   "timeline.workflow.pending": never;
   "timeline.workflow.resume": never;
   "timeline.workflow.running": never;
+  "timeline.workflow.single": never;
   "timeline.workflow.stopped": never;
   "timeline.workflow.succeeded": never;
   "timeline.workflow.title": never;

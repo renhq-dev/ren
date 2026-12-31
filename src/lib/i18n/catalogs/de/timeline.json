@@ -443,5 +443,13 @@
   "timeline.tool.verb.stopWorkflow.done": "Workflow gestoppt",
   "timeline.tool.verb.stopWorkflow.running": "Workflow wird gestoppt",
   "timeline.tool.verb.listWorkflows.done": "Workflows aufgelistet",
-  "timeline.tool.verb.listWorkflows.running": "Workflows werden aufgelistet"
+  "timeline.tool.verb.listWorkflows.running": "Workflows werden aufgelistet",
+  "timeline.workflow.single": "Workflow",
+  "timeline.waiting.workflows": {
+    "plural": {
+      "one": "einen Workflow",
+      "other": "{count} Workflows"
+    },
+    "allowMissingCount": true
+  }
 }

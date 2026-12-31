@@ -978,11 +978,8 @@ export default function App() {
         layout.openRightSidebar();
         setWorkflowTarget({ thread, id });
       };
-      if (thread === presentedReadyThread()?.id) show();
-      else {
-        threadLinks.openThread(thread);
-        stage.afterSwitch(show);
-      }
+      if (thread === presentedReadyThread()?.id && !peek.open()) show();
+      else threadLinks.openThread(thread, show);
     },
   };
   const invokedSubagents = {

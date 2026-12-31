@@ -463,19 +463,21 @@ export function TimelineRow(props: TimelineRowProps) {
     <Switch fallback={<ErrorBox itemKey={item().key} arrival={props.arrival} text={item().text} />}>
       <Match when={workflowId()}>
         {(id) => (
-          <Suspense>
-            <WorkflowRow
-              thread={props.threadId ?? null}
-              id={id()}
-              launch={item().type === "tool_call"}
-              itemKey={item().key}
-              timestamp={item().timestamp}
-              isTurnStart={props.isTurnStart}
-              searchActive={props.searchActive}
-              arrival={props.arrival}
-              holdPosition={props.holdPosition}
-            />
-          </Suspense>
+          <ErrorBoundary fallback={null}>
+            <Suspense>
+              <WorkflowRow
+                thread={props.threadId ?? null}
+                id={id()}
+                launch={item().type === "tool_call"}
+                itemKey={item().key}
+                timestamp={item().timestamp}
+                isTurnStart={props.isTurnStart}
+                searchActive={props.searchActive}
+                arrival={props.arrival}
+                holdPosition={props.holdPosition}
+              />
+            </Suspense>
+          </ErrorBoundary>
         )}
       </Match>
       <Match when={isPrWakeMessage(item())}>

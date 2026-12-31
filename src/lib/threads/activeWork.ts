@@ -134,7 +134,7 @@ export function formatBgWorkLabel(item: RenAgentBackgroundWorkItem): string {
 }
 
 export function formatBgWorkDetail(item: RenAgentBackgroundWorkItem): string {
-  if (isWorkflowItem(item)) return t("timeline.workflow.title");
+  if (isWorkflowItem(item)) return t("timeline.workflow.single");
   const label = formatBgWorkLabel(item);
   const command = item.command?.trim() ?? "";
   const distinct = command && command !== label ? command : "";
@@ -172,7 +172,7 @@ function taskParts(tasks: readonly RenAgentBackgroundWorkItem[]): string[] {
   const flows = tasks.filter(isWorkflowItem).length;
   const others = tasks.length - prs - flows;
   return [
-    ...(flows > 0 ? [t("timeline.workflow.title")] : []),
+    ...(flows > 0 ? [t("timeline.waiting.workflows", { count: flows })] : []),
     ...(others > 0 ? [t("timeline.waiting.backgroundTasks", { count: others })] : []),
     ...(prs > 0 ? [t("timeline.waiting.prs", { count: prs })] : []),
   ];

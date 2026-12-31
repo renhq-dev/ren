@@ -329,9 +329,11 @@ export function QueueBar(props: QueueBarProps) {
                           </Show>
                           <Show when={workflow()}>
                             {(id) => (
-                              <Suspense>
-                                <QueuedWorkflow thread={props.threadId ?? null} id={id()} />
-                              </Suspense>
+                              <ErrorBoundary fallback={null}>
+                                <Suspense>
+                                  <QueuedWorkflow thread={props.threadId ?? null} id={id()} />
+                                </Suspense>
+                              </ErrorBoundary>
                             )}
                           </Show>
                           <Show when={prWake()}>

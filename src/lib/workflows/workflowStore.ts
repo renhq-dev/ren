@@ -41,7 +41,10 @@ export function createWorkflowStore(options: {
         close();
         setStates((prev) => {
           const next = new Map(prev);
-          next.delete(key);
+          const last = prev.get(key);
+          if (last && options.hosts().some((host) => host.serverId === key))
+            next.set(key, { ...last, available: false });
+          else next.delete(key);
           return next;
         });
       };

@@ -434,5 +434,12 @@
   "timeline.tool.verb.stopWorkflow.done": "ワークフローを停止",
   "timeline.tool.verb.stopWorkflow.running": "ワークフローを停止中",
   "timeline.tool.verb.listWorkflows.done": "ワークフローの一覧を取得",
-  "timeline.tool.verb.listWorkflows.running": "ワークフローの一覧を取得中"
+  "timeline.tool.verb.listWorkflows.running": "ワークフローの一覧を取得中",
+  "timeline.workflow.single": "ワークフロー",
+  "timeline.waiting.workflows": {
+    "plural": {
+      "other": "{count} 件のワークフロー"
+    },
+    "allowMissingCount": true
+  }
 }

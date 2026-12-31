@@ -38,7 +38,16 @@ it("routes identical thread and run IDs by host and drops retired streams", asyn
     expect(store.runsFor("peer:b")).toEqual([]);
     await store.stop("peer", "1");
     expect(remote.invoke).toHaveBeenCalledWith("ren-workflows", "stop", { runId: "1" });
-    remote.close();
+    const replacement = fakePluginClient();
+    setHosts([primary, { serverId: "peer", client: replacement.client }]);
+    remote.push(snap("retired"));
+    expect(store.runsFor("peer:a")[0]?.name).toBe("remote");
+    expect(store.available("peer")).toBe(false);
+    await expect(store.stop("peer", "1")).rejects.toThrow(Error);
+    replacement.push(snap("latest"));
+    expect(store.runsFor("peer:a")[0]?.name).toBe("latest");
+    expect(store.available("peer")).toBe(true);
+    replacement.close();
     expect(store.available("peer")).toBe(false);
     await expect(store.resume("peer", "1")).rejects.toThrow(Error);
     setHosts([primary]);

@@ -434,5 +434,12 @@
   "timeline.tool.verb.stopWorkflow.done": "已停止工作流",
   "timeline.tool.verb.stopWorkflow.running": "正在停止工作流",
   "timeline.tool.verb.listWorkflows.done": "已列出工作流",
-  "timeline.tool.verb.listWorkflows.running": "正在列出工作流"
+  "timeline.tool.verb.listWorkflows.running": "正在列出工作流",
+  "timeline.workflow.single": "工作流",
+  "timeline.waiting.workflows": {
+    "plural": {
+      "other": "{count} 个工作流"
+    },
+    "allowMissingCount": true
+  }
 }

@@ -2618,6 +2618,9 @@ export const catalog: CompiledCatalog = {
   "timeline.waiting.watchingPr": "正在追蹤 PR…",
   "timeline.waiting.watchingPrNumber": "正在追蹤 #{number}…",
   "timeline.waiting.watchingPrs": "正在追蹤 {count} 個 PR…",
+  "timeline.waiting.workflows": {
+    other: "{count} 個工作流程",
+  },
   "timeline.workflow.cached": "已快取呼叫",
   "timeline.workflow.failed": "失敗",
   "timeline.workflow.interrupted": "已中斷",
@@ -2625,6 +2628,7 @@ export const catalog: CompiledCatalog = {
   "timeline.workflow.pending": "待處理",
   "timeline.workflow.resume": "繼續",
   "timeline.workflow.running": "執行中",
+  "timeline.workflow.single": "工作流程",
   "timeline.workflow.stopped": "已停止",
   "timeline.workflow.succeeded": "已完成",
   "timeline.workflow.title": "工作流程",
