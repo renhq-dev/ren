@@ -309,7 +309,6 @@
   "settings.hosts.sidebar.active": "O host principal gerencia as pastas da barra lateral para threads remotas",
   "settings.hosts.sidebar.inbound": "Gerenciado por um host remoto",
   "settings.hosts.sidebar.inboundOffline": "Host gerenciador está offline",
-  "settings.hosts.sidebar.managed": "Barras laterais remotas gerenciadas: {count}",
   "settings.hosts.sidebar.off": "O host remoto mantém suas próprias pastas da barra lateral",
   "settings.hosts.sidebar.title": "Gerenciar pastas da barra lateral",
   "settings.hosts.sidebar.useLocal": "Usar barra lateral local",

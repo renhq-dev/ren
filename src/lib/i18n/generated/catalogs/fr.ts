@@ -1626,7 +1626,6 @@ export const catalog: CompiledCatalog = {
     "L’hôte principal gère les dossiers de la barre latérale pour les fils distants",
   "settings.hosts.sidebar.inbound": "Géré par un hôte distant",
   "settings.hosts.sidebar.inboundOffline": "L’hôte gestionnaire est hors ligne",
-  "settings.hosts.sidebar.managed": "Barres latérales distantes gérées : {count}",
   "settings.hosts.sidebar.off": "L’hôte distant conserve ses propres dossiers de barre latérale",
   "settings.hosts.sidebar.title": "Gérer les dossiers de la barre latérale",
   "settings.hosts.sidebar.useLocal": "Utiliser la barre latérale locale",

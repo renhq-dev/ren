@@ -148,7 +148,7 @@ export function peerHealth(host: HostSummary, snapshot?: PeerSnapshot): PeerHeal
 
 export type DelegationStatus = RenPluginRpcOutput<"ren-sidebar", "get-delegation-status">;
 
-export function hasSidebarDelegation(state: DelegationStatus | null, peerCount: number): boolean {
+function hasSidebarDelegation(state: DelegationStatus | null, peerCount: number): boolean {
   return peerCount > 0 || Boolean(state?.inboundControllerId || state?.controlledPeers.length);
 }
 

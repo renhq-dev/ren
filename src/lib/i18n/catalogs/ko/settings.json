@@ -303,7 +303,6 @@
   "settings.hosts.sidebar.active": "기본 호스트가 원격 스레드의 사이드바 폴더를 관리합니다",
   "settings.hosts.sidebar.inbound": "원격 호스트에서 관리 중",
   "settings.hosts.sidebar.inboundOffline": "관리 호스트 오프라인",
-  "settings.hosts.sidebar.managed": "관리 중인 원격 사이드바: {count}개",
   "settings.hosts.sidebar.off": "원격 호스트가 자체 사이드바 폴더를 유지합니다",
   "settings.hosts.sidebar.title": "사이드바 폴더 관리",
   "settings.hosts.sidebar.useLocal": "로컬 사이드바 사용",

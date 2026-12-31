@@ -798,16 +798,6 @@
   "settings.hosts.sidebar.active": "Primary host manages sidebar folders for remote threads",
   "settings.hosts.sidebar.inbound": "Managed by a remote host",
   "settings.hosts.sidebar.inboundOffline": "Managing host is offline",
-  "settings.hosts.sidebar.managed": {
-    "message": "Remote sidebars managed: {count}",
-    "description": "Number of remote sidebars managed by the primary host",
-    "placeholders": {
-      "count": {
-        "type": "number",
-        "description": "Number of remote sidebars managed by the primary host"
-      }
-    }
-  },
   "settings.hosts.sidebar.off": "Remote host keeps its own sidebar folders",
   "settings.hosts.sidebar.title": "Manage sidebar folders",
   "settings.hosts.sidebar.useLocal": "Use local sidebar",

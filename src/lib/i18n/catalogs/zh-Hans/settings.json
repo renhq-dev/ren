@@ -303,7 +303,6 @@
   "settings.hosts.sidebar.active": "主主机管理远程线程的侧边栏文件夹",
   "settings.hosts.sidebar.inbound": "由远程主机管理",
   "settings.hosts.sidebar.inboundOffline": "管理主机已离线",
-  "settings.hosts.sidebar.managed": "管理的远程侧边栏：{count}",
   "settings.hosts.sidebar.off": "远程主机保留各自的侧边栏文件夹",
   "settings.hosts.sidebar.title": "管理侧边栏文件夹",
   "settings.hosts.sidebar.useLocal": "使用本地侧边栏",

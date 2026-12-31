@@ -1339,7 +1339,6 @@ export interface PlainMessageArgs {
   "settings.hosts.sidebar.active": never;
   "settings.hosts.sidebar.inbound": never;
   "settings.hosts.sidebar.inboundOffline": never;
-  "settings.hosts.sidebar.managed": { readonly count: number };
   "settings.hosts.sidebar.off": never;
   "settings.hosts.sidebar.title": never;
   "settings.hosts.sidebar.useLocal": never;

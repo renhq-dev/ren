@@ -1432,7 +1432,6 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.active": "主要主機管理遠端討論串的側邊欄資料夾",
   "settings.hosts.sidebar.inbound": "由遠端主機管理",
   "settings.hosts.sidebar.inboundOffline": "管理主機離線",
-  "settings.hosts.sidebar.managed": "管理的遠端側邊欄：{count}",
   "settings.hosts.sidebar.off": "遠端主機保留各自的側邊欄資料夾",
   "settings.hosts.sidebar.title": "管理側邊欄資料夾",
   "settings.hosts.sidebar.useLocal": "使用本機側邊欄",

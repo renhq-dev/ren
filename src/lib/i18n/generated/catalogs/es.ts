@@ -1613,7 +1613,6 @@ export const catalog: CompiledCatalog = {
     "El host principal administra las carpetas de la barra lateral para hilos remotos",
   "settings.hosts.sidebar.inbound": "Administrado por un host remoto",
   "settings.hosts.sidebar.inboundOffline": "El host administrador está desconectado",
-  "settings.hosts.sidebar.managed": "Barras laterales remotas gestionadas: {count}",
   "settings.hosts.sidebar.off": "El host remoto conserva sus propias carpetas de la barra lateral",
   "settings.hosts.sidebar.title": "Gestionar carpetas de la barra lateral",
   "settings.hosts.sidebar.useLocal": "Usar barra lateral local",

@@ -13,7 +13,7 @@ import { switchPrimaryHost } from "../platform/platform";
 import { createAction } from "../actionStatus";
 import { reportActionFailure } from "../actionFailure";
 import { errorText } from "../errorText";
-import { i18n, t } from "../i18n/runtime";
+import { t } from "../i18n/runtime";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { isUnsupportedDaemonRequest } from "../daemon/client";
 import { invokeRenRpc } from "../daemon/daemonRpc";
@@ -26,7 +26,6 @@ import {
 import {
   buildHostDiagnostics,
   buildHostFacts,
-  hasSidebarDelegation,
   describeVersionDrift,
   type DelegationStatus,
   type HostRuntime,
@@ -459,15 +458,12 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
   const localSidebarAction = createMemo(() => (offlineController() ? useLocalSidebar : null));
   const sidebarSummary = createMemo(() => {
     const state = delegation();
-    if (!state || !hasSidebarDelegation(state, options.data().hosts.length)) return null;
-    const managed = t("settings.hosts.sidebar.managed", { count: state.controlledPeers.length });
-    if (!state.inboundControllerId) return managed;
-    const inbound = t(
+    if (!state?.inboundControllerId) return null;
+    return t(
       state.inboundConnected
         ? "settings.hosts.sidebar.inbound"
         : "settings.hosts.sidebar.inboundOffline",
     );
-    return i18n().format.list([managed, inbound], { type: "unit", style: "short" });
   });
   const report = (text: string, selectedId?: RegistrationIdInput) =>
     buildHostDiagnostics(

@@ -1581,7 +1581,6 @@ export const catalog: CompiledCatalog = {
     "Primärer Host verwaltet Seitenleisten-Ordner für Remote-Threads",
   "settings.hosts.sidebar.inbound": "Von einem Remote-Host verwaltet",
   "settings.hosts.sidebar.inboundOffline": "Verwaltender Host ist offline",
-  "settings.hosts.sidebar.managed": "Verwaltete Remote-Seitenleisten: {count}",
   "settings.hosts.sidebar.off": "Remote-Host behält seine eigenen Seitenleisten-Ordner",
   "settings.hosts.sidebar.title": "Ordner der Seitenleiste verwalten",
   "settings.hosts.sidebar.useLocal": "Lokale Seitenleiste verwenden",

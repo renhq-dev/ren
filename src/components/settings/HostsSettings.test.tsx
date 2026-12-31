@@ -500,6 +500,9 @@ describe("HostsSettings contract", () => {
     });
     await settle();
     expect(rpc).toHaveBeenCalledWith("ren-sidebar", "get-delegation-status", {});
+    const primaryCardText = container.querySelector("[data-self-host]")?.textContent ?? "";
+    expect(primaryCardText).not.toMatch(/sidebars managed|managed by a remote host/i);
+    expect(container.querySelector("[data-use-local-sidebar]")).toBeNull();
     expect(container.querySelector("[data-host-row]")?.textContent).toContain("abcdef01");
     hosts.click("[data-host-row] button:not([role=switch])");
     await settle();
@@ -556,12 +559,17 @@ describe("HostsSettings contract", () => {
     const { view: hosts } = mountHosts([], { primary: primary.client });
     await vi.advanceTimersByTimeAsync(0);
     const card = () => container.querySelector("[data-self-host]")!.textContent;
-    expect(card()).not.toContain("sidebars managed");
+    expect(card()).not.toMatch(
+      /managed by a remote host|managing host is offline|sidebars managed/i,
+    );
     await vi.advanceTimersByTimeAsync(5000);
     expect(rpc).toHaveBeenCalledTimes(2);
-    expect(card()).not.toContain("sidebars managed");
+    expect(card()).not.toMatch(
+      /managed by a remote host|managing host is offline|sidebars managed/i,
+    );
     await vi.advanceTimersByTimeAsync(5000);
     expect(card()).toMatch(/managing host is offline/i);
+    expect(card()).not.toMatch(/sidebars managed/i);
     hosts.click("[data-diagnostics]");
     await vi.advanceTimersByTimeAsync(100);
     const report = container.querySelector("pre")!.textContent;
@@ -593,14 +601,19 @@ describe("HostsSettings contract", () => {
     vi.useFakeTimers();
     const { view: hosts } = mountHosts([], { primary: primary.client });
     await vi.advanceTimersByTimeAsync(0);
+    const card = () => container.querySelector("[data-self-host]")!.textContent;
     const button = () => container.querySelector("[data-use-local-sidebar]");
+    expect(card()).toContain("Managed by a remote host");
+    expect(card()).not.toMatch(/sidebars managed/i);
     expect(button()).toBeNull();
     await vi.advanceTimersByTimeAsync(5000);
+    expect(card()).toContain("Managing host is offline");
     hosts.click("[data-use-local-sidebar]");
     await vi.advanceTimersByTimeAsync(0);
     expect(rpc).toHaveBeenCalledWith("ren-sidebar", "release-controller", {
       controllerId: "other",
     });
+    expect(card()).not.toMatch(/managed by a remote host|managing host is offline/i);
     expect(button()).toBeNull();
   });
 

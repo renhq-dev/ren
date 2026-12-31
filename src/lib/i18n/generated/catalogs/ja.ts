@@ -1513,7 +1513,6 @@ export const catalog: CompiledCatalog = {
     "プライマリホストがリモートスレッドのサイドバーフォルダを管理します",
   "settings.hosts.sidebar.inbound": "リモートホストが管理中",
   "settings.hosts.sidebar.inboundOffline": "管理中のホストがオフライン",
-  "settings.hosts.sidebar.managed": "管理中のリモートサイドバー: {count}",
   "settings.hosts.sidebar.off": "リモートホストが独自のサイドバーフォルダを保持します",
   "settings.hosts.sidebar.title": "サイドバーのフォルダを管理",
   "settings.hosts.sidebar.useLocal": "ローカルのサイドバーを使う",

@@ -1518,7 +1518,6 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.active": "Primary host manages sidebar folders for remote threads",
   "settings.hosts.sidebar.inbound": "Managed by a remote host",
   "settings.hosts.sidebar.inboundOffline": "Managing host is offline",
-  "settings.hosts.sidebar.managed": "Remote sidebars managed: {count}",
   "settings.hosts.sidebar.off": "Remote host keeps its own sidebar folders",
   "settings.hosts.sidebar.title": "Manage sidebar folders",
   "settings.hosts.sidebar.useLocal": "Use local sidebar",
