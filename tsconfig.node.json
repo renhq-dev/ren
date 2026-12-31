@@ -9,6 +9,7 @@
   },
   "files": [],
   "include": [
+    "oxlint.config.ts",
     "vite.config.ts",
     "vitest.config.ts",
     "server/**/*.ts",

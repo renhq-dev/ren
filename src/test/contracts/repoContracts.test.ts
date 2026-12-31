@@ -4,6 +4,7 @@ import path from "node:path";
 import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
 import featureMap from "../../../docs/FEATURE_MAP.json";
+import oxlint from "../../../oxlint.config.ts";
 import bridge from "../../../src-tauri/src/bridge.json";
 import { createBundleManifest } from "../../lib/platform/bundleManifest";
 import { checkFeatureMap } from "../../../scripts/feature-map.mjs";
@@ -2331,17 +2332,14 @@ describe("repoContracts", () => {
     }
   });
 
-  it("keeps .oxlintrc.json override file lists pruned to existing, non-duplicate paths", () => {
-    const config = JSON.parse(readFileSync(path.join(ROOT, ".oxlintrc.json"), "utf8")) as {
-      overrides?: { files?: string[] }[];
-    };
+  it("keeps oxlint.config.ts override file lists pruned to existing, non-duplicate paths", () => {
     const problems: string[] = [];
-    for (const [index, override] of (config.overrides ?? []).entries()) {
+    for (const [index, override] of oxlint.overrides.entries()) {
       const seen = new Set<string>();
-      const globPrefixes = (override.files ?? [])
+      const globPrefixes = override.files
         .filter((entry) => entry.endsWith("/**/*.{ts,tsx}"))
         .map((entry) => entry.slice(0, -"/**/*.{ts,tsx}".length) + "/");
-      for (const entry of override.files ?? []) {
+      for (const entry of override.files) {
         if (seen.has(entry)) problems.push(`override[${index}]: duplicate ${entry}`);
         seen.add(entry);
         if (entry.includes("*")) continue;
@@ -2356,20 +2354,17 @@ describe("repoContracts", () => {
     }
     expect(
       problems,
-      "Prune missing, duplicate, or glob-covered entries from overrides in .oxlintrc.json",
+      "Prune missing, duplicate, or glob-covered entries from overrides in oxlint.config.ts",
     ).toEqual([]);
   });
 
-  it("disallows solid/reactivity overrides in .oxlintrc.json", () => {
-    const config = JSON.parse(readFileSync(path.join(ROOT, ".oxlintrc.json"), "utf8")) as {
-      overrides?: { files?: string[]; rules?: Record<string, unknown> }[];
-    };
-    const reactivityOverrides = (config.overrides ?? []).filter(
+  it("disallows solid/reactivity overrides in oxlint.config.ts", () => {
+    const reactivityOverrides = oxlint.overrides.filter(
       (override) => override.rules?.["solid/reactivity"] === "off",
     );
     expect(
       reactivityOverrides,
-      "solid/reactivity overrides in .oxlintrc.json are ratcheted to 0 across shipped and test files",
+      "solid/reactivity overrides in oxlint.config.ts are ratcheted to 0 across shipped and test files",
     ).toEqual([]);
   });
 
