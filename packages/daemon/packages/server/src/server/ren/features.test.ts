@@ -322,7 +322,7 @@ describe("native ren features", () => {
     const script = `export const meta={name:"review",description:"Check",phases:[{title:"Review"}]};
       phase("Review"); log("begin");
       const a=await agent("hi",{label:"first",summarize:()=>({label:"done",tone:"ok"})});
-      await agent("wait until interrupted",{schema:{type:"string"}});
+      await agent("wait until interrupted",{provider:"codex",model:"test",readOnly:true,schema:{type:"string"}});
       return a;`;
     const start = await callMcp(daemon, thread.id, "tools/call", {
       name: "run_workflow",
@@ -345,6 +345,12 @@ describe("native ren features", () => {
     if (!child) throw new Error("Missing child");
     await expect.poll(() => latest()?.error ?? opens.has(child)).toBe(true);
     const worker = daemon.daemon.agentManager.getAgent(child)!;
+    expect(worker.config).toMatchObject({
+      provider: "codex",
+      modeId: "auto",
+      providerOptions: { sandbox_mode: "read-only", approval_policy: "never" },
+      toolPolicy: { unmatched: "deny" },
+    });
     expect(worker.background).toBe(true);
     expect(worker.workspaceId).toBe(daemon.daemon.agentManager.getAgent(thread.id)?.workspaceId);
     expect((await callMcp(daemon, child, "tools/list")).tools).toEqual([

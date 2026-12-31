@@ -2,8 +2,12 @@ import { mkdtempSync, mkdirSync, symlinkSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { createRenApi, type RenApi, type RenAgentCreateOptions } from "@ren/client";
+import { getAgentProviderDefinition } from "@ren/protocol/provider-manifest";
 import { parseWakeMessageId, wakeMessageId, type WorkflowRun } from "@ren/protocol/ren/workflows";
 import { afterEach, expect, it, vi } from "vitest";
+import { createTestLogger } from "../../../test-utils/test-logger.js";
+import { resolveAndValidateCreateAgentMode } from "../../agent/create-agent-mode.js";
+import { CodexAppServerAgentSession } from "../../agent/providers/codex-app-server-agent.js";
 import { resolveBundledSkillsDir } from "../../orchestration-skills/internal/paths.js";
 import { readBundledSkills } from "../skills/catalog.js";
 import { createService } from "./service.js";
@@ -49,6 +53,40 @@ const host: WorkerHost = {
 };
 const header = 'export const meta={name:"check",description:"goal"};';
 
+it.each([{ readOnly: true }, { tools: "deny" }])(
+  "passes agent creation mode validation for restricted workers with %o",
+  async (restriction) => {
+    const codex = new CodexAppServerAgentSession(
+      { provider: "codex", cwd: origin.cwd },
+      null,
+      createTestLogger(),
+      vi.fn(),
+    );
+    const modes = {
+      codex: (await codex.getAvailableModes()).map((mode) => mode.id),
+      claude: getAgentProviderDefinition("claude").modes.map((mode) => mode.id),
+      antigravity: ["default", "accept-edits", "auto", "plan", "full-access"],
+    };
+    for (const [provider, availableModes] of Object.entries(modes)) {
+      const { config } = await resolveWorker(host, origin, {
+        provider,
+        model: "test",
+        ...restriction,
+      });
+      expect(
+        resolveAndValidateCreateAgentMode({
+          requestedMode: config.modeId,
+          targetProvider: provider,
+          parent: null,
+          unattended: false,
+          availableModes,
+          targetUnattendedMode: undefined,
+        }),
+      ).toBeDefined();
+    }
+  },
+);
+
 it("resolves profiles, explicit and inherited settings with provider-level read only enforcement", async () => {
   expect((await resolveWorker(host, origin, { profileId: "fast" })).config).toEqual({
     provider: "codex/test",
@@ -61,7 +99,7 @@ it("resolves profiles, explicit and inherited settings with provider-level read 
     (await resolveWorker(host, origin, { provider: "codex", model: "x", readOnly: true })).config,
   ).toMatchObject({
     provider: "codex/x",
-    modeId: "read-only",
+    modeId: "auto",
     options: { sandbox_mode: "read-only", approval_policy: "never" },
     toolPolicy: { unmatched: "deny" },
   });
@@ -264,9 +302,15 @@ it("recovers stale calls, sends a stable terminal wake and resumes only matching
 it("overrides permissive modes on explicit and inherited denial, independently of result-tool availability", async () => {
   const codex = await resolveWorker(host, origin, { profileId: "fast", tools: "deny" });
   expect(codex.config).toMatchObject({
-    modeId: "read-only",
-    options: { service_tier: "priority", approval_policy: "never", sandbox_mode: "read-only" },
-    toolPolicy: { unmatched: "deny" },
+    modeId: "auto",
+    options: {
+      service_tier: "priority",
+      approval_policy: "never",
+      sandbox_mode: "read-only",
+      web_search: "disabled",
+      features: { multi_agent_v2: false },
+    },
+    toolPolicy: { unmatched: "deny", preapproved: [] },
   });
   const restrictive = { ...origin, denyTools: true };
   const claude = await resolveWorker(host, restrictive, {

@@ -140,7 +140,7 @@ export async function resolveWorker(host: WorkerHost, origin: Origin, raw: unkno
   if (opts.readOnly || denied) {
     const family = entry.extends ?? selected.provider;
     if (family === "codex") {
-      config.modeId = "read-only";
+      config.modeId = "auto";
       config.options = {
         ...config.options,
         sandbox_mode: "read-only",
