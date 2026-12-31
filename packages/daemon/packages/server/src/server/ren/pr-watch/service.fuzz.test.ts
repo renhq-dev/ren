@@ -135,6 +135,11 @@ function eventDedupKey(event: WakeEvent): string | null {
       return `terminal:${event.number}:${event.state}`;
     case "workflow_finished":
       return `workflow:${event.number}:${event.runId}`;
+    case "after_merge":
+    case "checks_finished":
+    case "conflicts":
+    case "ready_to_merge":
+    case "watch_error":
     default:
       return null;
   }

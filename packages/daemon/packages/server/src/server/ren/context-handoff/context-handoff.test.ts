@@ -772,6 +772,21 @@ describe("buildUnifiedForkHandoff", () => {
     expect(freshThread.attachment.text).toContain("app.ts");
   });
 
+  it("counts fresh thread turns while reading verbatim history once", async () => {
+    let reads = 0;
+    const rows = {
+      async *[Symbol.asyncIterator]() {
+        reads++;
+        yield makeRow(1, { type: "user_message", text: "first" });
+        yield makeRow(2, { type: "user_message", text: "discarded" }, { rejected: true });
+        yield makeRow(3, { type: "user_message", text: "last" });
+      },
+    };
+    const result = await buildUnifiedForkHandoff({ agentId: "fresh", rows });
+    expect(result.attachment.forkSource).toMatchObject({ turnNumber: null, totalTurns: 2 });
+    expect(reads).toBe(1);
+  });
+
   it("preserves Paseo boundary validation errors", async () => {
     const rows = [makeRow(1, { type: "user_message", text: "hi" })];
     await expect(
@@ -1496,6 +1511,35 @@ describe("prepareProviderSwitchHandoff, cache & applyInlineHandoffToPrompt", () 
     expect(existsSync(handoffsDir)).toBe(false);
     expect(prepared.attachment?.text).toContain("/\u2060plan");
     expect(prepared.text).toContain("Source thread: agent-short");
+  });
+
+  it("defers known commands before cache lookup and keeps history isolated by revision and retrieval access", async () => {
+    const cache = new HandoffDeliveryCache();
+    const key = { agentId: "switch", boundarySeq: 1, toProvider: "codex", toModel: null } as const;
+    const prepare = (turn: string, retirement = 0, receiverHasRetrievalTools = true) => {
+      const revision = formatTimelineRevision("epoch", retirement);
+      return prepareCachedProviderSwitchHandoff(
+        cache,
+        { ...key, revision },
+        {
+          ...key,
+          rows: [makeRow(1, { type: "user_message", text: "Earlier" })],
+          hasOlder: false,
+          fromProvider: "claude",
+          epoch: revision,
+          nextPrompt: turn,
+          knownCommands: new Set(["tmp"]),
+          receiverHasRetrievalTools,
+          verbatimTokenThreshold: 0,
+        },
+      );
+    };
+    expect((await prepare("continue")).text).toContain("get_agent_activity");
+    expect((await prepare("/tmp")).delivery).toBe("deferred");
+    expect((await prepare("/tmp/file")).cacheHit).toBe(true);
+    expect((await prepare("continue", 0, false)).text).not.toContain("get_agent_activity");
+    expect((await prepare("continue", 1)).cacheHit).toBeFalsy();
+    expect((await prepare("continue")).cacheHit).toBeFalsy();
   });
 
   it("materializes bundle on masked handoffs, hits cache, and rematerializes if bundle dir disappears", async () => {

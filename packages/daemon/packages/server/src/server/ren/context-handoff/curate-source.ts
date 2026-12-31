@@ -86,7 +86,7 @@ const SOURCE_KINDS: readonly AgentTimelineItem["type"][] = [
   "compaction",
 ];
 
-interface CuratedHandoffSource {
+export interface CuratedHandoffSource {
   readonly userTurns: number;
   readonly text: string;
   readonly estimatedTokens: number;
@@ -498,32 +498,17 @@ export function scopeTimelineRowsForCutoff(
     readonly maxSeq?: number | null;
   } = {},
 ): ProjectedTimelineRow[] {
-  const maxSeq = options.maxSeq ?? null;
-  if (!Array.isArray(rows) || rows.length === 0) return [];
-  const validRows: ProjectedTimelineRow[] = [];
-  for (const row of rows) {
-    if (!isValidProjectedRow(row)) continue;
-    if (maxSeq !== null) {
-      const seqEnd =
-        typeof row.seqEnd === "number" && Number.isSafeInteger(row.seqEnd)
-          ? row.seqEnd
-          : row.seqStart;
-      if (row.seqStart > maxSeq || seqEnd > maxSeq) continue;
-    }
-    validRows.push(row);
-  }
-  validRows.sort((left, right) => {
-    const leftEnd =
-      typeof left.seqEnd === "number" && Number.isSafeInteger(left.seqEnd)
-        ? left.seqEnd
-        : left.seqStart;
-    const rightEnd =
-      typeof right.seqEnd === "number" && Number.isSafeInteger(right.seqEnd)
-        ? right.seqEnd
-        : right.seqStart;
-    return left.seqStart - right.seqStart || leftEnd - rightEnd;
-  });
-  return validRows;
+  if (!Array.isArray(rows)) return [];
+  const { maxSeq } = options;
+  const end = (row: ProjectedTimelineRow) =>
+    Number.isSafeInteger(row.seqEnd) ? row.seqEnd : row.seqStart;
+  return rows
+    .filter(
+      (row): row is ProjectedTimelineRow =>
+        isValidProjectedRow(row) &&
+        (maxSeq == null || (row.seqStart <= maxSeq && end(row) <= maxSeq)),
+    )
+    .sort((a, b) => a.seqStart - b.seqStart || end(a) - end(b));
 }
 
 export async function curateHandoffSource(input: {
@@ -588,7 +573,7 @@ export function formatCharSize(chars: number): string {
 }
 
 function formatBundleHeaderLines(bundle: BundleHeaderDescriptor, maxSeq?: number | null): string[] {
-  const scopeNote = maxSeq !== undefined && maxSeq !== null ? `, seq <= ${maxSeq}` : "";
+  const scopeNote = maxSeq != null ? `, seq <= ${maxSeq}` : "";
   const lines = [
     `Full earlier context (read-only files${scopeNote}):`,
     `- Conversation (${bundle.dialogueTurnCount} ${bundle.dialogueTurnCount === 1 ? "turn" : "turns"}, ${formatCharSize(bundle.conversationChars)}): ${sanitizeHeaderValue(bundle.conversationPath)}`,
@@ -621,19 +606,15 @@ export function buildHandoffHeaderLines(input: HandoffHeaderInput): string[] {
   if (title) lines.push(`Conversation: ${title}`);
   if (cwd) lines.push(`Directory: ${cwd}`);
   if (input.epoch) lines.push(`Timeline epoch: ${sanitizeHeaderValue(input.epoch)}`);
-  if (input.maxSeq !== undefined && input.maxSeq !== null) {
+  if (input.maxSeq != null) {
     lines.push(`Checkpoint cutoff: seq <= ${input.maxSeq}`);
   }
-  const isHistoricalCutoff =
-    input.surface === "fork" || (input.maxSeq !== undefined && input.maxSeq !== null);
+  const isHistoricalCutoff = input.surface === "fork" || input.maxSeq != null;
   if (input.bundle) {
     lines.push(...formatBundleHeaderLines(input.bundle, input.maxSeq));
   } else if (input.includeRetrievalHint !== false && !isHistoricalCutoff) {
     const range =
-      input.firstSeq !== undefined &&
-      input.firstSeq !== null &&
-      input.lastSeq !== undefined &&
-      input.lastSeq !== null
+      input.firstSeq != null && input.lastSeq != null
         ? ` (seq ${input.firstSeq}–${input.lastSeq})`
         : "";
     lines.push(
@@ -647,24 +628,14 @@ export function formatHandoffEnvelope(headerLines: readonly string[], body: stri
   return `<chat-history-summary>\n${headerLines.join("\n")}\n\n${escapeEnvelopeTags(body)}\n</chat-history-summary>`;
 }
 
-export function wrapHandoffContext(input: {
-  readonly body: string;
-  readonly agentId: string;
-  readonly surface?: HandoffSurface;
-  readonly fromProvider?: AgentProvider;
-  readonly toProvider?: AgentProvider;
-  readonly agentTitle?: string | null;
-  readonly cwd?: string | null;
-  readonly epoch?: string | null;
-  readonly maxSeq?: number | null;
-  readonly firstSeq?: number | null;
-  readonly lastSeq?: number | null;
-  readonly includeRetrievalHint?: boolean;
-  readonly bundle?: BundleHeaderDescriptor | null;
-}): string {
+export function wrapHandoffContext(
+  input: Omit<HandoffHeaderInput, "surface"> & {
+    readonly body: string;
+  },
+): string {
   const headerLines = buildHandoffHeaderLines({
     ...input,
-    surface: input.surface ?? "provider_switch",
+    surface: "provider_switch",
     includeRetrievalHint: input.includeRetrievalHint === true,
   });
   return formatHandoffEnvelope(headerLines, input.body);

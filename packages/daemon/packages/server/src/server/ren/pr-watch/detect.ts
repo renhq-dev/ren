@@ -32,7 +32,7 @@ export interface DetectOptions {
 
 export type PrDone = "merged" | "closed" | "workflow_finished" | "after_merge" | null;
 
-interface DetectResult {
+export interface DetectResult {
   cursor: PrCursor;
   events: WakeEvent[];
   done: PrDone;
@@ -135,17 +135,22 @@ function isQuietReview(activity: PrActivity): boolean {
   );
 }
 
-function wantsWorkflow(options: DetectOptions): boolean {
-  return options.wakeOn.includes("workflow_finished") && Boolean(options.workflow);
-}
+type PostMergeCheck = { kind: "workflow_finished"; workflow: string } | { kind: "after_merge" };
 
-export function wantsAfterMerge(options: Pick<DetectOptions, "wakeOn">): boolean {
-  return options.wakeOn.includes("after_merge");
+export function postMergeChecks({
+  wakeOn,
+  workflow,
+}: Pick<DetectOptions, "wakeOn" | "workflow">): PostMergeCheck[] {
+  const checks: PostMergeCheck[] = [];
+  if (workflow && wakeOn.includes("workflow_finished"))
+    checks.push({ kind: "workflow_finished", workflow });
+  if (wakeOn.includes("after_merge")) checks.push({ kind: "after_merge" });
+  return checks;
 }
 
 function doneFor(state: PrState, options: DetectOptions): PrDone {
   if (state === "closed") return "closed";
-  if (state === "merged" && !wantsWorkflow(options) && !wantsAfterMerge(options)) return "merged";
+  if (state === "merged" && postMergeChecks(options).length === 0) return "merged";
   return null;
 }
 
@@ -316,21 +321,20 @@ export function detectWorkflow(
   ref: EventRef,
   runs: readonly WorkflowRun[],
   options: DetectOptions,
-): DetectResult {
-  const cursor: PrCursor = { ...previous };
+): DetectResult & { latestRun: WorkflowRun | null } {
+  const cursor = { ...previous };
   const workflow = options.workflow;
-  if (cursor.done || !workflow || cursor.state !== "merged" || !cursor.mergeCommitSha) {
-    return { cursor, events: [], done: null, error: null };
+  const idle = { cursor, events: [], done: null, error: null, latestRun: null };
+  if (cursor.done || !workflow || cursor.state !== "merged" || !cursor.mergeCommitSha) return idle;
+  let latest: WorkflowRun | null = null;
+  for (const run of runs) {
+    if (run.headSha === cursor.mergeCommitSha && (!latest || run.id > latest.id)) latest = run;
   }
-  const matching = runs
-    .filter((run) => run.headSha === cursor.mergeCommitSha)
-    .slice()
-    .sort((a, b) => b.id - a.id);
-  const latest = matching.at(0);
   if (latest?.status === "completed" && latest.id !== cursor.workflowRunId) {
     cursor.workflowRunId = latest.id;
     cursor.done = true;
     return {
+      latestRun: latest,
       cursor,
       events: [
         {
@@ -351,13 +355,11 @@ export function detectWorkflow(
   }
   if (!latest && cursor.mergedAt !== null && options.now - cursor.mergedAt > WORKFLOW_GRACE_MS) {
     return {
-      cursor,
-      events: [],
-      done: null,
+      ...idle,
       error: `No ${workflow} run started on ${cursor.mergeCommitSha.slice(0, 7)} within 30 minutes of the merge.`,
     };
   }
-  return { cursor, events: [], done: null, error: null };
+  return { ...idle, latestRun: latest };
 }
 
 function targetNames(targets: readonly CommitTarget[], ignore: readonly string[]): string[] {

@@ -336,6 +336,37 @@ describe("watch service", () => {
     });
   });
 
+  it("restores combined triggers and checks the workflow before falling back to base targets", async () => {
+    const first = await start();
+    await first.create({
+      agentId: "t1",
+      prs: [URL],
+      workflow: "deploy",
+      wakeOn: ["after_merge", "workflow_finished"],
+    });
+    await first.dispose();
+    const service = await start();
+    gh.snap = snapshot({ state: "merged", mergeCommitSha: "merge123" });
+    gh.runs = [
+      workflowRun(4),
+      workflowRun(7, { status: "in_progress", conclusion: null }),
+      workflowRun(9, { headSha: "other" }),
+    ];
+    gh.commits.merge123 = {
+      oid: "merge123",
+      statusCheckRollup: null,
+      deployments: { nodes: [] },
+      parents: { nodes: [] },
+    };
+    await service.pollNow(URL);
+    expect(service.snapshot().watches[0]).toMatchObject({
+      status: "ended",
+      endReason: "merged",
+      statuses: [{ workflowRun: { status: "in_progress" } }],
+    });
+    expect(gh.sends).toEqual([]);
+  });
+
   it("ends with an error wake when GitHub can't find the PR anymore", async () => {
     const service = await start();
     await service.create({

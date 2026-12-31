@@ -3,10 +3,10 @@ import path from "node:path";
 import type { ForkSourceMetadata } from "@ren/protocol/messages";
 import type { AgentTimelineRow } from "../../agent/agent-timeline-store-types.js";
 import type { ProjectedTimelineRow } from "../../agent/timeline-projection.js";
-import { materializeHandoffBundle, type HandoffBundleRef } from "./bundle-files.js";
+import type { HandoffBundleRef } from "./bundle-files.js";
 import {
   buildHandoffHeaderLines,
-  curateHandoffSource,
+  type HandoffHeaderInput,
   scopedHandoffRows,
   type HandoffRows,
   formatHandoffEnvelope,
@@ -14,16 +14,17 @@ import {
   headTailTruncateText,
   normalizeProjectedTimelineRows,
   sliceSafeHead,
-  VERBATIM_HANDOFF_TOKEN_THRESHOLD,
 } from "./curate-source.js";
-import { formatInlineHandoffAttachment, type TextAgentAttachment } from "./escape-inline.js";
-import { DEFAULT_HANDOFF_BUDGET_CHARS } from "./prepare-handoff.js";
-import { renderUniformHandoff } from "./render-uniform.js";
+import {
+  chatHistoryAttachment,
+  formatInlineHandoffAttachment,
+  type TextAgentAttachment,
+} from "./escape-inline.js";
+import { prepareHistory, type HandoffOptions } from "./prepare-handoff.js";
 import {
   captureWorkspaceGrounding,
   isWorkspaceGrounded,
   renderWorkspaceGroundingSection,
-  type WorkspaceGrounding,
 } from "./workspace-grounding.js";
 
 interface UnifiedForkCursorBoundary {
@@ -31,8 +32,7 @@ interface UnifiedForkCursorBoundary {
   readonly cursor: { readonly epoch: string; readonly seq: number };
 }
 
-interface BuildUnifiedForkHandoffInput {
-  readonly agentId: string;
+interface BuildUnifiedForkHandoffInput extends HandoffOptions {
   readonly rows:
     | readonly (AgentTimelineRow | ProjectedTimelineRow)[]
     | AsyncIterable<ProjectedTimelineRow>;
@@ -40,16 +40,7 @@ interface BuildUnifiedForkHandoffInput {
   readonly retirementCount?: number;
   readonly cursorBoundary?: UnifiedForkCursorBoundary | null;
   readonly boundaryMessageId?: string | null;
-  readonly agentTitle?: string | null;
-  readonly cwd?: string | null;
   readonly portable?: boolean;
-  readonly workspace?: WorkspaceGrounding | null;
-  readonly captureWorkspace?: boolean;
-  readonly handoffsDir?: string;
-  readonly budgetChars?: number;
-  readonly verbatimTokenThreshold?: number;
-  readonly includeRetrievalHint?: boolean;
-  readonly onWarn?: (obj: Record<string, unknown>, message: string) => void;
 }
 
 interface UnifiedForkHandoffBase {
@@ -82,21 +73,23 @@ async function resolveForkBoundarySelection(
   if (input.cursorBoundary && boundaryCursor?.epoch !== input.cursorBoundary.timelineEpoch) {
     throw new Error("Selected timeline position is no longer available.");
   }
+  if (!boundaryCursor && !boundaryMessageId) {
+    return { boundaryCursor, boundaryMessageId, boundarySeq: null, totalUserTurns: null };
+  }
   let boundarySeq: number | null = null;
   let totalUserTurns = 0;
-  for await (const { item, seqEnd } of rows) {
+  for await (const { item, seqEnd } of scopedHandoffRows(rows)) {
     if (item.type === "user_message" && item.text.trim()) totalUserTurns++;
     if (
       boundaryCursor
         ? seqEnd === boundaryCursor.seq
-        : boundaryMessageId &&
-          ((item.type === "assistant_message" && item.messageId === boundaryMessageId) ||
-            (item.type === "user_message" &&
-              (item.messageId === boundaryMessageId || item.clientMessageId === boundaryMessageId)))
+        : (item.type === "assistant_message" && item.messageId === boundaryMessageId) ||
+          (item.type === "user_message" &&
+            (item.messageId === boundaryMessageId || item.clientMessageId === boundaryMessageId))
     )
       boundarySeq = seqEnd;
   }
-  if ((boundaryCursor || boundaryMessageId) && boundarySeq === null) {
+  if (boundarySeq === null) {
     throw new Error(
       boundaryCursor
         ? "Selected timeline position is no longer available."
@@ -162,8 +155,7 @@ function buildPortableHandoffPathPattern(handoffsDir: string | undefined): RegEx
 }
 
 function scrubString(value: string, pattern: RegExp): string {
-  pattern.lastIndex = 0;
-  return pattern.test(value) ? value.replace(pattern, PORTABLE_HANDOFF_PATH_PLACEHOLDER) : value;
+  return value.replace(pattern, PORTABLE_HANDOFF_PATH_PLACEHOLDER);
 }
 
 function scrubStringValues(value: unknown, pattern: RegExp): unknown {
@@ -213,45 +205,24 @@ function scrubRowsForPortable(rows: HandoffRows, pattern: RegExp | null): Handof
   };
 }
 
-function renderVerbatimForkEnvelope(input: {
-  readonly agentId: string;
-  readonly surface: "fork" | "fresh_thread";
-  readonly agentTitle?: string | null;
-  readonly cwd?: string | null;
-  readonly epoch?: string | null;
-  readonly boundarySeq: number | null;
-  readonly workspaceSection: string | null;
-  readonly body: string;
-  readonly budgetChars: number;
-  readonly includeRetrievalHint: boolean;
-  readonly bundle: HandoffBundleRef | null;
-  readonly forkSource?: ForkSourceMetadata;
-}): TextAgentAttachment {
-  const headerLines = buildHandoffHeaderLines({
-    agentId: input.agentId,
-    surface: input.surface,
-    ...(input.agentTitle !== undefined ? { agentTitle: input.agentTitle } : {}),
-    ...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
-    ...(input.epoch !== undefined ? { epoch: input.epoch } : {}),
-    maxSeq: input.boundarySeq,
-    includeRetrievalHint: input.includeRetrievalHint,
-    bundle: input.bundle,
-  });
-
-  const fullBody = [input.workspaceSection, input.body || "No chat history to display."]
-    .filter(Boolean)
-    .join("\n\n");
-  const wrap = (body: string) => formatHandoffEnvelope(headerLines, body);
-
-  const attachmentOptions = input.forkSource ? { forkSource: input.forkSource } : undefined;
-  const initial = formatInlineHandoffAttachment(wrap(fullBody), attachmentOptions);
-  if (initial.text.length <= input.budgetChars) return initial;
-
-  const overhead = formatInlineHandoffAttachment(wrap("")).text.length;
-  const trimmed = headTailTruncateText(fullBody, Math.max(0, input.budgetChars - overhead)).text;
-  const fitted = formatInlineHandoffAttachment(wrap(trimmed), attachmentOptions);
-  if (fitted.text.length <= input.budgetChars) return fitted;
-  return { ...fitted, text: sliceSafeHead(fitted.text, input.budgetChars) };
+function renderVerbatimForkEnvelope(
+  header: HandoffHeaderInput,
+  fullBody: string,
+  budgetChars: number,
+  forkSource: ForkSourceMetadata,
+): TextAgentAttachment {
+  const headerLines = buildHandoffHeaderLines(header);
+  const wrap = (body: string) =>
+    formatInlineHandoffAttachment(formatHandoffEnvelope(headerLines, body), { forkSource });
+  const initial = wrap(fullBody);
+  if (initial.text.length <= budgetChars) return initial;
+  const trimmed = headTailTruncateText(
+    fullBody,
+    Math.max(0, budgetChars - wrap("").text.length),
+  ).text;
+  const fitted = wrap(trimmed);
+  if (fitted.text.length <= budgetChars) return fitted;
+  return { ...fitted, text: sliceSafeHead(fitted.text, budgetChars) };
 }
 
 export async function buildUnifiedForkHandoff(
@@ -259,140 +230,78 @@ export async function buildUnifiedForkHandoff(
 ): Promise<UnifiedForkHandoffResult> {
   const projected =
     Symbol.asyncIterator in input.rows ? input.rows : normalizeProjectedTimelineRows(input.rows);
-  const validProjectedRows = scopedHandoffRows(projected);
-  const selection = await resolveForkBoundarySelection(input, validProjectedRows);
-  const { boundarySeq, totalUserTurns } = selection;
-  const surface: "fork" | "fresh_thread" = boundarySeq !== null ? "fork" : "fresh_thread";
-  const revision = formatTimelineRevision(input.epoch, input.retirementCount);
-  const portable = input.portable === true;
-  const budgetChars = input.budgetChars ?? DEFAULT_HANDOFF_BUDGET_CHARS;
-  const threshold = input.verbatimTokenThreshold ?? VERBATIM_HANDOFF_TOKEN_THRESHOLD;
-  const includeRetrievalHint = !portable && input.includeRetrievalHint !== false;
-  const effectiveCwd = portable ? null : (input.cwd ?? null);
-
-  let workspace: WorkspaceGrounding | null = null;
-  if (!portable && boundarySeq === null) {
-    if (input.workspace !== undefined) {
-      workspace = input.workspace;
-    } else if (input.captureWorkspace !== false && input.cwd) {
-      workspace = await captureWorkspaceGrounding({ cwd: input.cwd });
-    }
-  }
-  const workspaceGrounded = isWorkspaceGrounded(workspace);
-
-  const scopedRows =
-    boundarySeq === null ? validProjectedRows : scopedHandoffRows(validProjectedRows, boundarySeq);
-  const portablePathPattern = portable ? buildPortableHandoffPathPattern(input.handoffsDir) : null;
-  const renderRows = scrubRowsForPortable(scopedRows, portablePathPattern);
-  const curated = await curateHandoffSource({ rows: renderRows, prescoped: true });
-
-  const rawTitle = typeof input.agentTitle === "string" ? input.agentTitle.trim() : "";
-  const effectiveTitle =
-    rawTitle.length > 0
-      ? portablePathPattern
-        ? scrubString(rawTitle, portablePathPattern)
-        : rawTitle
+  const { boundarySeq, boundaryCursor, boundaryMessageId, totalUserTurns } =
+    await resolveForkBoundarySelection(input, projected);
+  const { portable, handoffsDir, ...options } = input;
+  const pattern = portable ? buildPortableHandoffPathPattern(handoffsDir) : null;
+  const title = typeof input.agentTitle === "string" ? input.agentTitle.trim() || null : null;
+  const agentTitle = title && pattern ? scrubString(title, pattern) : title;
+  const cwd = portable ? null : (input.cwd ?? null);
+  const workspace =
+    boundarySeq === null && input.captureWorkspace !== false && cwd
+      ? await captureWorkspaceGrounding({ cwd })
       : null;
+  const boundary =
+    boundarySeq === null
+      ? ({
+          surface: "fresh_thread",
+          boundarySeq,
+          workspaceGrounded: isWorkspaceGrounded(workspace),
+        } as const)
+      : ({ surface: "fork", boundarySeq, workspaceGrounded: false } as const);
+  const header = {
+    agentId: input.agentId,
+    surface: boundary.surface,
+    agentTitle,
+    cwd,
+    epoch: formatTimelineRevision(input.epoch, input.retirementCount),
+    maxSeq: boundarySeq,
+    includeRetrievalHint: !portable,
+  };
+  const scopedRows = scopedHandoffRows(projected, boundarySeq);
+  const history = await prepareHistory({
+    ...options,
+    ...header,
+    workspace,
+    rows: scrubRowsForPortable(scopedRows, pattern),
+    ...(!portable && handoffsDir ? { handoffsDir } : {}),
+  });
+  const { curated, budgetChars } = history;
   const forkSource: ForkSourceMetadata = {
     agentId: input.agentId,
-    title: effectiveTitle,
-    turnNumber: boundarySeq !== null ? (curated.userTurns > 0 ? curated.userTurns : null) : null,
-    totalTurns: totalUserTurns > 0 ? totalUserTurns : null,
+    title: agentTitle,
+    turnNumber: boundarySeq !== null && curated.userTurns ? curated.userTurns : null,
+    totalTurns: (totalUserTurns ?? curated.userTurns) || null,
   };
+  const base = { ...boundary, boundaryCursor, boundaryMessageId };
 
-  const materializeBundle = async (): Promise<HandoffBundleRef | null> => {
-    if (portable || !input.handoffsDir) return null;
-    return materializeHandoffBundle({
-      handoffsDir: input.handoffsDir,
-      agentId: input.agentId,
-      surface,
-      rows: scopedRows,
-      epoch: revision,
-      maxSeq: boundarySeq,
-      prescoped: true,
-      agentTitle: input.agentTitle ?? null,
-      cwd: effectiveCwd,
-      ...(input.onWarn !== undefined ? { onWarn: input.onWarn } : {}),
-    });
-  };
-
-  const buildResult = (base: UnifiedForkHandoffBase): UnifiedForkHandoffResult =>
-    boundarySeq !== null
-      ? {
-          ...base,
-          surface: "fork",
-          boundarySeq,
-          workspaceGrounded: false,
-        }
-      : {
-          ...base,
-          surface: "fresh_thread",
-          boundarySeq: null,
-          workspaceGrounded,
-        };
-
-  if (
-    curated.estimatedTokens <= threshold &&
-    !curated.truncatedForInput &&
-    !curated.sourceTruncated
-  ) {
-    const workspaceSection = workspace ? renderWorkspaceGroundingSection(workspace) : null;
-    const wsLen = workspaceSection?.length ?? 0;
-    const fitsInlineWithoutBundle = curated.text.length + wsLen + 600 <= budgetChars;
-    const bundle = fitsInlineWithoutBundle ? null : await materializeBundle();
-    const attachment = renderVerbatimForkEnvelope({
-      agentId: input.agentId,
-      surface,
-      agentTitle: effectiveTitle,
-      cwd: effectiveCwd,
-      epoch: revision,
-      boundarySeq,
-      workspaceSection,
-      body: curated.text,
-      budgetChars,
-      includeRetrievalHint: includeRetrievalHint && !fitsInlineWithoutBundle,
-      bundle,
-      forkSource,
-    });
-    return buildResult({
-      attachment,
+  if (history.verbatim) {
+    const section = workspace && renderWorkspaceGroundingSection(workspace);
+    const fits = curated.text.length + (section?.length ?? 0) + 600 <= budgetChars;
+    const bundle = fits ? null : await history.materialize();
+    const body = [section, curated.text || "No chat history to display."]
+      .filter(Boolean)
+      .join("\n\n");
+    return {
+      ...base,
+      attachment: renderVerbatimForkEnvelope(
+        { ...header, includeRetrievalHint: !portable && !fits, bundle },
+        body,
+        budgetChars,
+        forkSource,
+      ),
       itemCount: curated.itemCount,
-      boundaryCursor: selection.boundaryCursor,
-      boundaryMessageId: selection.boundaryMessageId,
       mode: "verbatim",
       ...(bundle ? { bundle } : {}),
-    });
+    };
   }
 
-  const bundle = await materializeBundle();
-  const rendered = await renderUniformHandoff({
-    agentId: input.agentId,
-    surface,
-    rows: renderRows,
-    agentTitle: effectiveTitle,
-    cwd: effectiveCwd,
-    epoch: revision,
-    maxSeq: boundarySeq,
-    prescoped: true,
-    workspace,
-    bundle,
-    budgetChars,
-    includeRetrievalHint,
-  });
-
-  return buildResult({
-    attachment: {
-      type: "text",
-      mimeType: "text/plain",
-      contextKind: "chat_history",
-      title: "Chat history",
-      text: rendered.attachmentText,
-      forkSource,
-    },
+  const rendered = await history.masked();
+  return {
+    ...base,
+    attachment: chatHistoryAttachment(rendered.attachmentText, forkSource),
     itemCount: rendered.itemCount,
-    boundaryCursor: selection.boundaryCursor,
-    boundaryMessageId: selection.boundaryMessageId,
     mode: "masked",
-    ...(bundle ? { bundle } : {}),
-  });
+    ...(rendered.bundle ? { bundle: rendered.bundle } : {}),
+  };
 }

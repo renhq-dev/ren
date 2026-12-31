@@ -454,6 +454,15 @@ function serializeNode(node: CssNode): string {
       return `${serializeIdent(node.v)}(${serializeNodes(node.kids)})`;
     case "bad":
       return "";
+    case ":":
+    case ";":
+    case ",":
+    case "[":
+    case "]":
+    case "(":
+    case ")":
+    case "{":
+    case "}":
     default:
       return node.t;
   }

@@ -94,12 +94,19 @@ export function formatInlineHandoffAttachment(
   text: string,
   options?: { readonly forkSource?: ForkSourceMetadata },
 ): TextAgentAttachment {
+  return chatHistoryAttachment(quoteSlashCommands(escapeInlineEnvelope(text)), options?.forkSource);
+}
+
+export function chatHistoryAttachment(
+  text: string,
+  forkSource?: ForkSourceMetadata,
+): TextAgentAttachment {
   return {
     type: "text",
     mimeType: "text/plain",
     contextKind: "chat_history",
     title: "Chat history",
-    text: quoteSlashCommands(escapeInlineEnvelope(text)),
-    ...(options?.forkSource ? { forkSource: options.forkSource } : {}),
+    text,
+    ...(forkSource ? { forkSource } : {}),
   };
 }

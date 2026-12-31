@@ -92,20 +92,14 @@ export function describeToolCallLabel(item: ToolCallTimelineItem): {
       };
     }
     case "read":
-      return {
-        slug: sanitizeSlug(path.basename(detail.filePath), 36),
-        summary: `[Read] ${detail.filePath}`,
-      };
     case "edit":
+    case "write": {
+      const label = { read: "Read", edit: "Edit", write: "Write" }[detail.type];
       return {
         slug: sanitizeSlug(path.basename(detail.filePath), 36),
-        summary: `[Edit] ${detail.filePath}`,
+        summary: `[${label}] ${detail.filePath}`,
       };
-    case "write":
-      return {
-        slug: sanitizeSlug(path.basename(detail.filePath), 36),
-        summary: `[Write] ${detail.filePath}`,
-      };
+    }
     case "search":
       return {
         slug: sanitizeSlug(detail.query || item.name, 36),
@@ -116,6 +110,11 @@ export function describeToolCallLabel(item: ToolCallTimelineItem): {
         slug: sanitizeSlug(detail.url || item.name, 36),
         summary: `[Fetch] ${detail.url}`.trim(),
       };
+    case "plain_text":
+    case "plan":
+    case "sub_agent":
+    case "unknown":
+    case "worktree_setup":
     default:
       return {
         slug: sanitizeSlug(item.name, 36),

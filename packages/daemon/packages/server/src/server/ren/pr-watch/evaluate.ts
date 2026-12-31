@@ -6,14 +6,14 @@ import {
   detectWorkflow,
   emptyCursor,
   learnAfterMerge,
+  postMergeChecks,
   summarize,
-  wantsAfterMerge,
-  type DetectOptions,
+  type DetectResult,
   type PrDone,
 } from "./detect.js";
 import { fetchCommitTargets, fetchWorkflowRuns, GhError, type GhRunner } from "./gh.js";
 import { refFromUrl, samePr } from "./pr-ref.js";
-import type { CommitTargets, PrCursor, PrSnapshot, Watch, WorkflowRun } from "./types.js";
+import type { CommitTargets, PrSnapshot, Watch, WorkflowRun } from "./types.js";
 
 export interface SnapshotEvaluatorDeps {
   run: GhRunner;
@@ -97,28 +97,6 @@ function endingFor(watch: Watch, done: PrDone): EndReason | null {
 }
 
 export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
-  const optionsFor = (watch: Watch): DetectOptions => ({
-    wakeOn: watch.wakeOn,
-    ignore: watch.ignore,
-    workflow: watch.workflow,
-    now: deps.now(),
-  });
-
-  const workflowRunsFor = async (
-    snap: PrSnapshot,
-    workflow: string,
-    sha: string,
-    cache: Map<string, WorkflowRun[]>,
-    signal: AbortSignal,
-  ) => {
-    const key = `${snap.repo}\0${workflow}\0${sha}`;
-    const cached = cache.get(key);
-    if (cached) return cached;
-    const runs = await fetchWorkflowRuns(deps.run, snap.repo, workflow, sha, signal);
-    cache.set(key, runs);
-    return runs;
-  };
-
   const commitTargetsFor = async (
     repo: string,
     expression: string,
@@ -132,97 +110,73 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
     return commit;
   };
 
-  const isActive = (watch: Watch) => watch.status === "active";
+  const snapshotCache = () => ({
+    runs: new Map<string, WorkflowRun[]>(),
+    commits: new Map<string, CommitTargets | null>(),
+  });
 
   const evaluateWatch = async (
     url: string,
     snap: PrSnapshot,
     watch: Watch,
-    runCache: Map<string, WorkflowRun[]>,
-    commitCache: Map<string, CommitTargets | null>,
+    cache: ReturnType<typeof snapshotCache>,
     emit: boolean,
     signal: AbortSignal,
   ): Promise<{ done: PrDone; error: string | null } | null> => {
     signal.throwIfAborted();
-    if (!isActive(watch) || !watch.prs.includes(url) || ownEntry(watch.cursors, url)?.done)
-      return null;
-    const options = optionsFor(watch);
-    const previous = ownEntry(watch.cursors, url) ?? emptyCursor();
-    let result = detect(previous, snap, options);
-    let cursor: PrCursor = result.cursor;
-    const events = [...result.events];
-    let done: PrDone = result.done;
+    const active = () => watch.status === "active" && watch.prs.includes(url);
+    const previous = ownEntry(watch.cursors, url);
+    if (!active() || previous?.done) return null;
+    const { wakeOn, ignore, workflow } = watch;
+    const options = { wakeOn, ignore, workflow, now: deps.now() };
+    const { events, ...result } = detect(previous ?? emptyCursor(), snap, options);
+    const sha = result.cursor.mergeCommitSha;
     let latestRun: WorkflowRun | null = null;
-    let error: string | null = null;
-    if (
-      snap.state === "merged" &&
-      watch.workflow &&
-      watch.wakeOn.includes("workflow_finished") &&
-      cursor.mergeCommitSha
-    ) {
-      try {
-        const runs = await workflowRunsFor(
-          snap,
-          watch.workflow,
-          cursor.mergeCommitSha,
-          runCache,
-          signal,
-        );
-        latestRun =
-          runs
-            .filter((run) => run.headSha === cursor.mergeCommitSha)
-            .slice()
-            .sort((a, b) => b.id - a.id)[0] ?? null;
-        result = detectWorkflow(cursor, snap, runs, options);
-        cursor = result.cursor;
-        events.push(...result.events);
-        done = result.done ?? done;
-        error = result.error;
-      } catch (failure) {
-        signal.throwIfAborted();
-        const message = errorText(failure);
-        const kind = failure instanceof GhError ? failure.kind : "transient";
-        if (kind === "not_found") error = message;
-        else {
-          deps.log(`Couldn't read ${watch.workflow} runs for ${url}`, failure);
-          if (
-            (kind === "auth" || kind === "missing") &&
-            detectWorkflow(cursor, snap, [], options).error
-          ) {
-            error = `Couldn't read ${watch.workflow} runs. ${message}`;
+    if (snap.state === "merged" && sha) {
+      for (const check of postMergeChecks(options)) {
+        if (result.cursor.done) break;
+        try {
+          let next: DetectResult | undefined;
+          if (check.kind === "workflow_finished") {
+            const key = check.workflow + "\0" + sha;
+            const runs =
+              cache.runs.get(key) ??
+              (await fetchWorkflowRuns(deps.run, snap.repo, check.workflow, sha, signal));
+            cache.runs.set(key, runs);
+            const detected = detectWorkflow(result.cursor, snap, runs, options);
+            latestRun = detected.latestRun;
+            next = detected;
+          } else {
+            const commit = await commitTargetsFor(snap.repo, sha, cache.commits, signal);
+            if (commit) next = detectAfterMerge(result.cursor, snap, commit, options);
           }
+          if (next) {
+            result.cursor = next.cursor;
+            result.done = next.done;
+            result.error ??= next.error;
+            events.push(...next.events);
+          }
+        } catch (failure) {
+          signal.throwIfAborted();
+          const kind = failure instanceof GhError ? failure.kind : "transient";
+          if (check.kind === "after_merge") {
+            deps.log(`Couldn't read the runs after merge for ${url}`, failure);
+          } else if (kind !== "not_found") {
+            deps.log(`Couldn't read ${check.workflow} runs for ${url}`, failure);
+            if (
+              (kind === "auth" || kind === "missing") &&
+              detectWorkflow(result.cursor, snap, [], options).error
+            ) {
+              result.error = `Couldn't read ${check.workflow} runs. ${errorText(failure)}`;
+            }
+          }
+          if (kind === "not_found") result.error = errorText(failure);
         }
-      }
-      signal.throwIfAborted();
-      if (!isActive(watch) || !watch.prs.includes(url)) return null;
-    }
-    if (
-      snap.state === "merged" &&
-      wantsAfterMerge(watch) &&
-      cursor.mergeCommitSha &&
-      !cursor.done
-    ) {
-      try {
-        const commit = await commitTargetsFor(
-          snap.repo,
-          cursor.mergeCommitSha,
-          commitCache,
-          signal,
-        );
-        if (commit) {
-          result = detectAfterMerge(cursor, snap, commit, options);
-          cursor = result.cursor;
-          events.push(...result.events);
-          done = result.done ?? done;
-        }
-      } catch (failure) {
         signal.throwIfAborted();
-        deps.log(`Couldn't read the runs after merge for ${url}`, failure);
-        if (failure instanceof GhError && failure.kind === "not_found") error = failure.message;
+        if (!active()) return null;
       }
-      signal.throwIfAborted();
-      if (!isActive(watch) || !watch.prs.includes(url)) return null;
     }
+    const { cursor, done, error } = result;
     watch.cursors[url] = cursor;
     watch.statuses[url] = summarize(
       snap,
@@ -259,10 +213,9 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
     targets: readonly Watch[],
     signal: AbortSignal,
   ) => {
-    const runCache = new Map<string, WorkflowRun[]>();
-    const commitCache = new Map<string, CommitTargets | null>();
+    const cache = snapshotCache();
     for (const watch of targets) {
-      await evaluateWatch(url, snap, watch, runCache, commitCache, true, signal);
+      await evaluateWatch(url, snap, watch, cache, true, signal);
     }
   };
 
@@ -272,20 +225,12 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
     watch: Watch,
     signal: AbortSignal,
   ): Promise<{ done: PrDone; error: string | null }> => {
-    const outcome = await evaluateWatch(
-      url,
-      snap,
-      watch,
-      new Map<string, WorkflowRun[]>(),
-      new Map<string, CommitTargets | null>(),
-      false,
-      signal,
-    );
+    const outcome = await evaluateWatch(url, snap, watch, snapshotCache(), false, signal);
     return outcome ?? { done: null, error: null };
   };
 
   const learnBase = async (watch: Watch, snaps: readonly PrSnapshot[], signal: AbortSignal) => {
-    if (!wantsAfterMerge(watch)) return;
+    if (!watch.wakeOn.includes("after_merge")) return;
     const cache = new Map<string, CommitTargets | null>();
     for (const snap of snaps) {
       signal.throwIfAborted();
@@ -296,11 +241,7 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
         const commit = await commitTargetsFor(snap.repo, snap.baseRef, cache, signal);
         const fresh = ownEntry(watch.cursors, url);
         if (commit && fresh && !fresh.done) {
-          watch.cursors[url] = learnAfterMerge(
-            fresh,
-            { oid: commit.oid, targets: commit.targets },
-            watch.ignore,
-          );
+          watch.cursors[url] = learnAfterMerge(fresh, commit, watch.ignore);
         }
       } catch (failure) {
         signal.throwIfAborted();

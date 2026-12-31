@@ -94,18 +94,17 @@ async function buildEntries(
   for await (const row of rows) {
     const seq = row.seqStart;
     const item = row.item;
-    if (item.type === "user_message") {
-      const text = item.text.trim();
-      if (!text) continue;
+    if (item.type === "user_message" || item.type === "assistant_message") {
+      const body = item.text.trim();
+      if (!body) continue;
+      const user = item.type === "user_message";
       dialogueCount += 1;
-      add({ seq, kind: "user", prefix: `[seq ${seq}] [User] `, body: text });
-      continue;
-    }
-    if (item.type === "assistant_message") {
-      const text = item.text.trim();
-      if (!text) continue;
-      dialogueCount += 1;
-      add({ seq, kind: "assistant", prefix: `[seq ${seq}] [Assistant] `, body: text });
+      add({
+        seq,
+        kind: user ? "user" : "assistant",
+        prefix: `[seq ${seq}] [${user ? "User" : "Assistant"}] `,
+        body,
+      });
       continue;
     }
     if (item.type === "error") {
@@ -209,22 +208,7 @@ function renderTasksSection(
   return lines.join("\n");
 }
 
-function formatEntry(
-  entry: TimelineEntry,
-  options: { readonly assistantCap?: number; readonly allCap?: number },
-): string {
-  let limit: number | undefined;
-  if (entry.kind === "assistant" && options.assistantCap !== undefined) {
-    limit = options.assistantCap;
-  }
-  if (options.allCap !== undefined) {
-    limit = limit !== undefined ? Math.min(limit, options.allCap) : options.allCap;
-  }
-  if (limit === undefined || entry.body.length <= limit) {
-    return `${entry.prefix}${entry.body}`;
-  }
-  return `${entry.prefix}${headTailTruncateText(entry.body, limit, entry.originalLength).text}`;
-}
+type HistoryFit = { kind: "full" } | { kind: "assistant" | "all" | "sample"; cap: number };
 
 function findMaxFitting<T>(
   lo: number,
@@ -247,46 +231,22 @@ function findMaxFitting<T>(
   return best;
 }
 
-function strideSelect<T>(items: readonly T[], count: number): T[] {
-  if (count <= 0 || items.length === 0) return [];
-  if (count >= items.length) return [...items];
-  if (count === 1) {
-    const only = items.at(-1);
-    return only !== undefined ? [only] : [];
+function strideSelect(entries: readonly TimelineEntry[], count: number): TimelineEntry[] {
+  if (count === 1) return entries.slice(-1);
+  const step = (entries.length - 1) / (count - 1);
+  const selected: TimelineEntry[] = [];
+  for (let i = 0; i < count; i++) {
+    const entry = entries.at(Math.round(i * step));
+    if (entry) selected.push(entry);
   }
-  const out: T[] = [];
-  const step = (items.length - 1) / (count - 1);
-  let lastIdx = -1;
-  for (let i = 0; i < count; i += 1) {
-    const idx = Math.min(items.length - 1, Math.round(i * step));
-    if (idx === lastIdx) continue;
-    lastIdx = idx;
-    const item = items.at(idx);
-    if (item !== undefined) out.push(item);
-  }
-  return out;
-}
-
-function wrapAndEscape(
-  headerLines: readonly string[],
-  body: string,
-): { readonly text: string; readonly attachmentText: string } {
-  const text = formatHandoffEnvelope(headerLines, body);
-  return {
-    text,
-    attachmentText: quoteSlashCommands(text),
-  };
+  return selected;
 }
 
 export async function renderUniformHandoff(
   input: RenderUniformHandoffInput,
 ): Promise<RenderedUniformHandoff> {
   const budgetChars =
-    typeof input.budgetChars === "number" &&
-    Number.isFinite(input.budgetChars) &&
-    input.budgetChars > 0
-      ? Math.floor(input.budgetChars)
-      : 0;
+    Number.isFinite(input.budgetChars) && input.budgetChars > 0 ? Math.floor(input.budgetChars) : 0;
   const bundle = input.bundle ?? null;
   const scopedRows = input.prescoped ? input.rows : scopedHandoffRows(input.rows, input.maxSeq);
 
@@ -312,73 +272,48 @@ export async function renderUniformHandoff(
   if (bundle?.truncated === true) baseOmittedReasons.add("bundle_size_limit");
   const lostToolOutput = unbackedToolOutput || bundle?.truncated === true;
 
-  let wsWithDiff: string | null | undefined;
-  let wsWithoutDiff: string | null | undefined;
-  const getWorkspaceSection = (includeDiffExcerpt: boolean): string | null => {
-    if (!input.workspace) return null;
-    if (includeDiffExcerpt) {
-      wsWithDiff ??= renderWorkspaceGroundingSection(input.workspace, true);
-      return wsWithDiff;
-    }
-    wsWithoutDiff ??= renderWorkspaceGroundingSection(input.workspace, false);
-    return wsWithoutDiff;
-  };
-
-  const makeResult = (
-    wrapped: { readonly text: string; readonly attachmentText: string },
-    itemCount: number,
-    truncated: boolean,
-  ): RenderedUniformHandoff => ({
-    text: wrapped.text,
-    attachmentText: wrapped.attachmentText,
-    itemCount,
-    dialogueCount,
-    toolCount,
-    firstSeq,
-    lastSeq,
-    truncated,
-    omittedReasons: [...baseOmittedReasons],
-  });
-
-  const assemble = (opts: {
-    readonly selectedEntries: readonly TimelineEntry[];
-    readonly includeDiffExcerpt: boolean;
-    readonly includeTasks: boolean;
-    readonly note?: string | null;
-    readonly assistantCap?: number;
-    readonly allCap?: number;
-  }) => {
+  const workspace = input.workspace && renderWorkspaceGroundingSection(input.workspace);
+  let briefWorkspace: string | null | undefined;
+  const assemble = (
+    selected: readonly TimelineEntry[],
+    fit: HistoryFit,
+    note?: string | null,
+  ): RenderedUniformHandoff => {
     const sections: string[] = [];
-    const ws = getWorkspaceSection(opts.includeDiffExcerpt);
+    if (fit.kind !== "full" && input.workspace) {
+      briefWorkspace ??= renderWorkspaceGroundingSection(input.workspace, false);
+    }
+    const ws = fit.kind === "full" ? workspace : briefWorkspace;
     if (ws) sections.push(ws);
-    if (opts.includeTasks && tasksSection) {
-      sections.push(tasksSection);
+    if (fit.kind !== "sample" && tasksSection) sections.push(tasksSection);
+    sections.push("## History");
+    if (note) sections.push(note);
+    else if (!selected.length) sections.push("No chat history to display.");
+    for (const entry of selected) {
+      const body =
+        fit.kind === "full" || (fit.kind === "assistant" && entry.kind !== "assistant")
+          ? entry.body
+          : headTailTruncateText(entry.body, fit.cap, entry.originalLength).text;
+      sections.push(entry.prefix + body);
     }
-    const historyLines = ["## History"];
-    if (opts.note) historyLines.push(opts.note);
-    for (const entry of opts.selectedEntries) {
-      historyLines.push(
-        formatEntry(entry, {
-          ...(opts.assistantCap !== undefined ? { assistantCap: opts.assistantCap } : {}),
-          ...(opts.allCap !== undefined ? { allCap: opts.allCap } : {}),
-        }),
-      );
-    }
-    if (opts.selectedEntries.length === 0 && !opts.note) {
-      historyLines.push("No chat history to display.");
-    }
-    sections.push(historyLines.join("\n\n"));
-    return wrapAndEscape(headerLines, sections.join("\n\n"));
+    const text = formatHandoffEnvelope(headerLines, sections.join("\n\n"));
+    return {
+      text,
+      attachmentText: quoteSlashCommands(text),
+      itemCount: selected.length,
+      dialogueCount,
+      toolCount,
+      firstSeq,
+      lastSeq,
+      truncated: lostToolOutput || baseOmittedReasons.has("char_budget"),
+      omittedReasons: [...baseOmittedReasons],
+    };
   };
-
-  const full = assemble({
-    selectedEntries: entries,
-    includeDiffExcerpt: true,
-    includeTasks: true,
-  });
-  if (full.attachmentText.length <= budgetChars) {
-    return makeResult(full, entries.length, lostToolOutput);
-  }
+  const fitting = (result: RenderedUniformHandoff) =>
+    result.attachmentText.length <= budgetChars ? result : null;
+  const full = fitting(assemble(entries, { kind: "full" }));
+  if (full) return full;
+  baseOmittedReasons.add("char_budget");
 
   const nonToolEntries = entries.filter((entry) => entry.kind !== "tool");
   const droppedTools = entries.length - nonToolEntries.length;
@@ -389,52 +324,22 @@ export async function renderUniformHandoff(
         : `(${droppedTools} tool call${droppedTools === 1 ? "" : "s"} omitted inline)`
       : null;
 
-  if (droppedTools > 0) {
-    const dialogueOnly = assemble({
-      selectedEntries: nonToolEntries,
-      includeDiffExcerpt: true,
-      includeTasks: true,
-      note: droppedToolsNote,
-    });
-    if (dialogueOnly.attachmentText.length <= budgetChars) {
-      baseOmittedReasons.add("char_budget");
-      return makeResult(dialogueOnly, nonToolEntries.length, true);
-    }
+  if (droppedTools) {
+    const dialogue = fitting(assemble(nonToolEntries, { kind: "full" }, droppedToolsNote));
+    if (dialogue) return dialogue;
   }
-
-  baseOmittedReasons.add("char_budget");
-
-  const maxAssistantLen = nonToolEntries.reduce(
-    (max, entry) => (entry.kind === "assistant" ? Math.max(max, entry.body.length) : max),
-    0,
-  );
-  if (maxAssistantLen > 120) {
-    const best = findMaxFitting(120, maxAssistantLen, (assistantCap) => {
-      const attempt = assemble({
-        selectedEntries: nonToolEntries,
-        includeDiffExcerpt: false,
-        includeTasks: true,
-        note: droppedToolsNote,
-        assistantCap,
-      });
-      return attempt.attachmentText.length <= budgetChars ? attempt : null;
-    });
-    if (best) return makeResult(best, nonToolEntries.length, true);
-  }
-
-  const maxAnyLen = nonToolEntries.reduce((max, entry) => Math.max(max, entry.body.length), 0);
-  if (nonToolEntries.length > 0 && maxAnyLen > 60) {
-    const best = findMaxFitting(60, maxAnyLen, (allCap) => {
-      const attempt = assemble({
-        selectedEntries: nonToolEntries,
-        includeDiffExcerpt: false,
-        includeTasks: true,
-        note: droppedToolsNote,
-        allCap,
-      });
-      return attempt.attachmentText.length <= budgetChars ? attempt : null;
-    });
-    if (best) return makeResult(best, nonToolEntries.length, true);
+  for (const kind of ["assistant", "all"] as const) {
+    const min = kind === "assistant" ? 120 : 60;
+    const max = nonToolEntries.reduce(
+      (length, entry) =>
+        kind === "all" || entry.kind === "assistant" ? Math.max(length, entry.body.length) : length,
+      0,
+    );
+    if (max <= min) continue;
+    const best = findMaxFitting(min, max, (cap) =>
+      fitting(assemble(nonToolEntries, { kind, cap }, droppedToolsNote)),
+    );
+    if (best) return best;
   }
 
   if (nonToolEntries.length > 1) {
@@ -444,32 +349,20 @@ export async function renderUniformHandoff(
       const sampleNote = bundle
         ? `(Showing ${sampled.length} of ${nonToolEntries.length} dialogue turns evenly across seq ${firstSeq ?? 0}–${lastSeq ?? 0}; read ${bundle.conversationPath} for all turns)`
         : `(Showing ${sampled.length} of ${nonToolEntries.length} dialogue turns evenly; ${omittedTurns} omitted)`;
-      const attempt = assemble({
-        selectedEntries: sampled,
-        includeDiffExcerpt: false,
-        includeTasks: false,
-        note: sampleNote,
-        allCap: 60,
-      });
-      return attempt.attachmentText.length <= budgetChars
-        ? { ...attempt, count: sampled.length }
-        : null;
+      return fitting(assemble(sampled, { kind: "sample", cap: 60 }, sampleNote));
     });
-    if (best) return makeResult(best, best.count, true);
+    if (best) return best;
   }
 
-  const minimal = assemble({
-    selectedEntries: [],
-    includeDiffExcerpt: false,
-    includeTasks: false,
-    note: bundle
+  const minimal = assemble(
+    [],
+    { kind: "sample", cap: 60 },
+    bundle
       ? `(History omitted inline for budget; inspect ${bundle.conversationPath})`
       : "(History omitted inline for budget)",
-  });
-  if (minimal.attachmentText.length <= budgetChars) {
-    return makeResult(minimal, 0, true);
-  }
+  );
+  if (minimal.attachmentText.length <= budgetChars) return minimal;
 
   const clamped = sliceSafeHead(minimal.attachmentText, budgetChars);
-  return makeResult({ text: clamped, attachmentText: clamped }, 0, true);
+  return { ...minimal, text: clamped, attachmentText: clamped };
 }
