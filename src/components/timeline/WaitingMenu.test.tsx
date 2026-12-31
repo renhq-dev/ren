@@ -1,4 +1,6 @@
 import { asHostKey } from "../../lib/daemon/hostRef";
+import { TOOLTIP_FOCUS_DELAY_MS } from "../../lib/interaction/tooltip";
+import { TooltipHost } from "../ui/TooltipHost";
 import { HostLabelContext } from "../ui/HostTag";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
@@ -38,6 +40,7 @@ afterEach(() => {
   dispose = null;
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const makeChild = (
@@ -419,6 +422,7 @@ describe("WaitingMenu stability", () => {
         <WorkflowContext.Provider
           value={{ store: () => store, reveal, target: () => null, clear: vi.fn() }}
         >
+          <TooltipHost />
           <WaitingMenu
             open={open()}
             byKeyboard
@@ -440,26 +444,43 @@ describe("WaitingMenu stability", () => {
     return { menu, setBgItems, setTargets, setRuns, reveal, stop: activity.stopWork };
   }
 
+  const workflowTask = { ...makeTask("daemon:workflow:a", "build"), kind: "monitor" };
+  const run: WorkflowRun = {
+    id: "a",
+    originAgentId: "p",
+    name: "build",
+    title: "Fix the cache",
+    description: "",
+    startedAt: workflowTask.startedAt,
+    status: "running",
+    phases: [],
+    calls: [],
+    totalCalls: 0,
+    completedCalls: 0,
+    cachedCallCount: 0,
+  };
+
+  it("closes on the first Escape after focusing a fully visible workflow", async () => {
+    vi.useFakeTimers();
+    const { menu, setRuns } = await openTasks([workflowTask]);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    setRuns([run]);
+    const jump = menu()!.querySelector<HTMLButtonElement>('[role="menuitem"]')!;
+    jump.focus();
+    await vi.advanceTimersByTimeAsync(TOOLTIP_FOCUS_DELAY_MS + 50);
+    expect(document.activeElement).toBe(jump);
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    jump.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    await vi.waitFor(() => expect(menu()).toBeNull());
+  });
+
   it("upgrades workflow monitors in place, keeps focus through progress and separates stop from reveal", async () => {
-    const first = { ...makeTask("daemon:workflow:a", "build"), kind: "monitor" };
-    const second = { ...first, id: "daemon:workflow:b" };
-    const { menu, setRuns, setBgItems, reveal, stop } = await openTasks([first, second]);
+    const second = { ...workflowTask, id: "daemon:workflow:b" };
+    const { menu, setRuns, setBgItems, reveal, stop } = await openTasks([workflowTask, second]);
     const actions = () => [...menu()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
     expect(actions()).toHaveLength(2);
-    const run: WorkflowRun = {
-      id: "a",
-      originAgentId: "p",
-      name: "build",
-      title: "Fix the cache",
-      description: "",
-      startedAt: first.startedAt,
-      status: "running",
-      phases: [],
-      calls: [],
-      totalCalls: 0,
-      completedCalls: 0,
-      cachedCallCount: 0,
-    };
     const worker = {
       id: "c",
       callIndex: 0,
@@ -492,7 +513,7 @@ describe("WaitingMenu stability", () => {
     stopButton!.click();
     expect(stop).not.toHaveBeenCalled();
     stopButton!.click();
-    expect(stop).toHaveBeenCalledExactlyOnceWith("p", first);
+    expect(stop).toHaveBeenCalledExactlyOnceWith("p", workflowTask);
     expect(reveal).not.toHaveBeenCalled();
     setBgItems([second]);
     expect(menu()!.textContent).toContain(run.title);

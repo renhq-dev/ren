@@ -368,6 +368,11 @@ function WorkflowWaitingRow(props: {
   const armed = () => confirm().isArmed(key());
   const confirming = () => armed() || props.stopping;
   const reveal = createMemo(() => props.onReveal);
+  let labelEl!: HTMLSpanElement;
+  let detailEl!: HTMLSpanElement;
+  const [clipped, setClipped] = createSignal(false);
+  const checkOverflow = () =>
+    setClipped(isElementOverflowing(labelEl) || isElementOverflowing(detailEl));
   return (
     <div class={`${styles.bgCard} ${styles.bgPrCard}`} role={props.role ? "none" : undefined}>
       <Show when={live()}>
@@ -376,8 +381,10 @@ function WorkflowWaitingRow(props: {
           role={props.role}
           aria-label={title()}
           aria-description={detail()}
-          data-tooltip={title()}
-          data-tooltip-detail={detail()}
+          onPointerOver={checkOverflow}
+          onFocus={checkOverflow}
+          data-tooltip={clipped() ? title() : undefined}
+          data-tooltip-detail={clipped() ? detail() : undefined}
           onClick={() => reveal()()}
         />
       </Show>
@@ -385,7 +392,13 @@ function WorkflowWaitingRow(props: {
         <ListTree size={14} strokeWidth={1.85} />
       </span>
       <div class={styles.bgTop}>
-        <span class={styles.bgLabel} translate="no">
+        <span
+          ref={(el) => {
+            labelEl = el;
+          }}
+          class={styles.bgLabel}
+          translate="no"
+        >
           {title()}
         </span>
         <Show when={live() && !confirming()}>
@@ -418,7 +431,13 @@ function WorkflowWaitingRow(props: {
       </div>
       <div class={styles.bgMeta}>
         <Show when={live()} fallback={t("timeline.waiting.status.finished")}>
-          <span class={styles.bgDetail} translate="no">
+          <span
+            ref={(el) => {
+              detailEl = el;
+            }}
+            class={styles.bgDetail}
+            translate="no"
+          >
             {detail()}
           </span>
           <span class={styles.bgAge}>{formatBgWorkAge(props.run.startedAt, props.nowMs)}</span>
