@@ -2,6 +2,7 @@ import type { SandboxEvent } from "./sandbox.js";
 import { Worker } from "node:worker_threads";
 import type { WorkflowMeta } from "@ren/protocol/ren/workflows";
 import { errorText } from "../utils.js";
+import { WorkflowError } from "./scripts.js";
 
 export const budgets = {
   maxAgentCalls: 64,
@@ -55,6 +56,7 @@ export async function executeScript(
       }
       let waiting = false;
       const replies = new Map<number, object>();
+      const busy = new Map<number, string>();
       const order = host.replayOrder?.slice() ?? [];
       function flush() {
         if (!waiting || replies.size === 0) return;
@@ -67,6 +69,7 @@ export async function executeScript(
         else order.length = 0;
         waiting = false;
         arm();
+        busy.delete(index);
         host.delivered?.(index);
         worker.postMessage({ index, ...replies.get(index) }, []);
         replies.delete(index);
@@ -103,10 +106,23 @@ export async function executeScript(
               waiting = true;
               flush();
               break;
-            case "agent":
+            case "agent": {
+              const session = value.options.session;
+              if (typeof session === "string" && session.trim()) {
+                const name = session.trim();
+                if ([...busy.values()].includes(name)) {
+                  replies.set(value.index, {
+                    error: new WorkflowError("SESSION_BUSY", name).message,
+                  });
+                  flush();
+                  break;
+                }
+                busy.set(value.index, name);
+              }
               queue.push(value);
               drain();
               break;
+            }
             case "log":
               host.log(value);
               break;

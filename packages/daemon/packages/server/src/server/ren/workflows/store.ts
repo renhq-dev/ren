@@ -12,7 +12,12 @@ import {
 import { finish } from "./view.js";
 import { WorkflowError } from "./scripts.js";
 
-const ProgramSchema = z.object({ script: z.string(), hash: z.string(), args: z.unknown() });
+const ProgramSchema = z.object({
+  script: z.string(),
+  hash: z.string(),
+  args: z.unknown(),
+  workspaceId: z.string().optional(),
+});
 export type Program = z.output<typeof ProgramSchema>;
 
 export type CallEntry = Extract<WorkflowHistoryEntry, { kind: "call" }>;

@@ -579,6 +579,7 @@ async function assembleRenDaemon({
           createRenHost({
             agentManager: () => agentManager,
             agentStorage: () => agentStorage,
+            workflowWorkspace: async (id) => workspaceRegistry?.get(id) ?? null,
             workflowProvider: (provider, cwd) =>
               providerSnapshotManager.getProvider({ provider, cwd, wait: true }),
             toolsEnabled: () => mcpEnabled && getCurrentToolsConfig().enabled,

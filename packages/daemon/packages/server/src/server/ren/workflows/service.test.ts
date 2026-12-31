@@ -1,7 +1,7 @@
 import { mkdtempSync, mkdirSync, symlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import type { RenApi, RenAgentCreateOptions } from "@ren/client";
+import { join, relative } from "node:path";
+import { createRenApi, type RenApi, type RenAgentCreateOptions } from "@ren/client";
 import { parseWakeMessageId, wakeMessageId, type WorkflowRun } from "@ren/protocol/ren/workflows";
 import { afterEach, expect, it, vi } from "vitest";
 import { createService } from "./service.js";
@@ -11,18 +11,21 @@ import { compact, display } from "./view.js";
 import { createWorkers, resolveWorker, validator, type WorkerHost } from "./workers.js";
 
 const dirs: string[] = [];
+const services: ReturnType<typeof createService>[] = [];
 function temp() {
   const dir = mkdtempSync(join(tmpdir(), "test-workflows-"));
   dirs.push(dir);
   return dir;
 }
 afterEach(() => {
+  for (const service of services.splice(0)) service.dispose();
   vi.unstubAllEnvs();
   for (const dir of dirs.splice(0)) rmSync(dir, { force: true, recursive: true });
 });
 const origin = { cwd: "/repo", config: { provider: "claude", model: "test" }, denyTools: false };
 const host: WorkerHost = {
   workflowOrigin: async () => origin,
+  workflowWorkspace: async () => null,
   profiles: () => [
     {
       id: "fast",
@@ -111,7 +114,7 @@ it.each([true, false])(
       agents: { create: async () => ({ waitForFinish: turn, run: turn }) },
     } as unknown as RenApi;
     const spec = await resolveWorker(host, origin, { schema: { type: "integer" } });
-    const output = workers.run(ren, origin, "child", "prompt", spec, signal);
+    const output = workers.run(ren, "child", "prompt", spec, signal);
     expect(await output.catch((error: Error) => error.message)).toEqual(
       success ? 3 : "Invalid workflow result: data must be integer",
     );
@@ -130,9 +133,7 @@ it("uses native structured output with tools denied", async () => {
   });
   const ren = { agents: { create } } as unknown as RenApi;
   const spec = await resolveWorker(host, origin, { schema, tools: "deny" });
-  expect(
-    await workers.run(ren, origin, "child", "prompt", spec, new AbortController().signal),
-  ).toBe(42);
+  expect(await workers.run(ren, "child", "prompt", spec, new AbortController().signal)).toBe(42);
   expect(run).toHaveBeenCalledWith(
     expect.stringContaining(JSON.stringify(schema)),
     expect.anything(),
@@ -344,4 +345,307 @@ it("replays a successful branch before a blocked retry and records unique delive
     release();
     service.dispose();
   }
+});
+
+function fixture() {
+  const roots = new Map(["main", "nested", "other", "archived"].map((id) => [id, temp()]));
+  const deps = {
+    ...host,
+    workflowOrigin: async () => ({ ...origin, workspaceId: "main", cwd: roots.get("main")! }),
+    workflowWorkspace: async (id: string) => {
+      const cwd = roots.get(id);
+      return cwd ? { cwd, archivedAt: id === "archived" ? "yesterday" : null } : null;
+    },
+    workflowProvider: vi.fn(host.workflowProvider),
+    isThreadActive: vi.fn(async (_id: string) => true),
+    threadCwd: () => origin.cwd,
+    onThreadDeleted: () => vi.fn(),
+    setBackgroundWork: vi.fn(),
+    removeBackgroundWork: vi.fn(),
+  };
+  const client = {
+    getLastServerInfoMessage: () => null,
+    findWorkspace: async (id: string) => ({ id, workspaceDirectory: roots.get(id) }),
+    createAgent: vi.fn(async ({ agentId }: { agentId: string }) => ({ id: agentId })),
+    sendAgentMessage: vi.fn(async (_id: string, _message: string) => undefined),
+    waitForFinish: vi.fn(async (_id: string) => ({ status: "idle", lastMessage: "done" })),
+    cancelAgentRun: vi.fn(async (_id: string) => ({})),
+    archiveAgent: vi.fn(),
+  };
+  const ren = createRenApi(client as unknown as Parameters<typeof createRenApi>[0]);
+  const service = createService(deps, ren, temp());
+  services.push(service);
+  async function start(input: Parameters<typeof service.launch>[1]) {
+    const launch = await service.launch("caller", input);
+    if (!("runId" in launch)) throw new Error("Missing run");
+    return launch.runId;
+  }
+  async function finish(id: string) {
+    return vi.waitFor(
+      () => {
+        const run = service.status(id, "caller");
+        expect(run.status).not.toBe("running");
+        return run;
+      },
+      { timeout: 4000 },
+    );
+  }
+  return { service, deps, roots, client, start, finish };
+}
+
+it("uses the target's repo template, checks providers there and places overrides independently", async () => {
+  const { roots, service, client, deps, start, finish } = fixture();
+  const repo = join(roots.get("nested")!, ".ren/workflows");
+  mkdirSync(repo, { recursive: true });
+  writeFileSync(
+    join(repo, "build.js"),
+    header +
+      `
+    await agent("build", {profileId:"fast"});
+    await agent("review", {provider:"claude", model:"test", workspaceId:"other"});
+  `,
+  );
+  const input = { workspaceId: "nested", name: "check" };
+  await expect(service.launch("caller", { ...input, validateOnly: true })).resolves.toMatchObject({
+    valid: true,
+  });
+  expect(deps.workflowProvider.mock.calls).toEqual([
+    ["codex", roots.get("nested")],
+    ["claude", roots.get("other")],
+  ]);
+  expect(client.createAgent).not.toHaveBeenCalled();
+  expect(await finish(await start(input))).toMatchObject({ status: "succeeded" });
+  expect(client.createAgent.mock.calls).toMatchObject([
+    [{ workspaceId: "nested", config: { cwd: roots.get("nested") } }],
+    [{ workspaceId: "other", config: { cwd: roots.get("other") } }],
+  ]);
+  expect(deps.workflowProvider.mock.calls.slice(-2)).toEqual(
+    deps.workflowProvider.mock.calls.slice(0, 2),
+  );
+});
+
+it.each(["archived", "remote:unknown"])(
+  "rejects %s targets before launch or at dynamic dispatch",
+  async (workspaceId) => {
+    const { service, client, start, finish } = fixture();
+    await expect(
+      service.launch("caller", { workspaceId, script: header, validateOnly: true }),
+    ).rejects.toThrow("UNKNOWN_WORKSPACE");
+    await expect(start({ workspaceId, script: header })).rejects.toThrow("UNKNOWN_WORKSPACE");
+    await expect(
+      service.launch("caller", {
+        script: header + `await agent("x", { workspaceId:"${workspaceId}" })`,
+        validateOnly: true,
+      }),
+    ).rejects.toThrow("UNKNOWN_WORKSPACE");
+    const id = await start({
+      script: header + 'await agent("x", {workspaceId:args.id})',
+      args: { id: workspaceId },
+    });
+    expect((await finish(id)).error).toContain("UNKNOWN_WORKSPACE");
+    expect(client.createAgent).not.toHaveBeenCalled();
+  },
+);
+
+it("discovers and runs symlinked user templates, skipping broken, oversized and escaping repo links", async () => {
+  const { roots, service, start, finish } = fixture();
+  const home = temp(),
+    synced = temp(),
+    cwd = roots.get("main")!;
+  vi.stubEnv("HOME", home);
+  const user = join(home, ".config/ren/workflows"),
+    repo = join(cwd, ".ren/workflows");
+  mkdirSync(user, { recursive: true });
+  mkdirSync(repo, { recursive: true });
+  const file = join(synced, "build.js"),
+    scriptPath = join(user, "build.js");
+  writeFileSync(file, header + "return 42");
+  symlinkSync(file, scriptPath);
+  symlinkSync(file, join(repo, "escape.js"));
+  symlinkSync(synced, join(user, "dir.js"));
+  symlinkSync(join(synced, "missing.js"), join(user, "missing.js"));
+  writeFileSync(join(synced, "large.js"), header + " ".repeat(128 * 1024));
+  symlinkSync(join(synced, "large.js"), join(user, "large.js"));
+  expect(await service.templates("caller")).toMatchObject([
+    { name: "check", scope: "user", scriptPath },
+  ]);
+  for (const input of [{ name: "check" }, { scriptPath }]) {
+    expect(await finish(await start(input))).toMatchObject({ status: "succeeded", result: 42 });
+  }
+  await expect(start({ scriptPath: ".ren/workflows/escape.js" })).rejects.toThrow("Workflow path");
+  await expect(start({ scriptPath: relative(cwd, file) })).rejects.toThrow("Workflow path");
+});
+
+it("routes retained result tools to the current schema and resets the repair budget per turn", async () => {
+  const { service, client, start, finish } = fixture();
+  let tool: NonNullable<ReturnType<typeof service.workerTools>>[number] | undefined;
+  const submissions = ["bad", "bad", 7, 7, 7, "fixed"];
+  client.waitForFinish.mockImplementation(async (agentId) => {
+    tool ??= service.workerTools(agentId)?.[0];
+    const result = submissions.shift();
+    const reply = await tool?.execute(
+      { result },
+      { agentId, signal: new AbortController().signal },
+    );
+    expect(reply?.isError ?? false).toBe(submissions.length % 3 !== 0);
+    return { status: "idle", lastMessage: "ignored" };
+  });
+  const id = await start({
+    script:
+      header +
+      `
+    const build = await agent("build",{session:"builder", schema:{type:"integer"},readOnly:true});
+    return [build,await agent("fix "+build,{session:" builder ", schema:{type:"string"},readOnly:true})];
+  `,
+  });
+  const run = await finish(id);
+  expect(run).toMatchObject({ status: "succeeded", result: [7, "fixed"] });
+  const thread = run.calls.at(0)?.childThreadId;
+  if (!thread) throw new Error("Missing builder");
+  expect(run.calls.map((c) => c.childThreadId)).toEqual([thread, thread]);
+  expect(client.createAgent).toHaveBeenCalledTimes(1);
+  expect(client.createAgent.mock.calls[0]?.[0]).toMatchObject({
+    workspaceId: "main",
+    agentId: thread,
+  });
+  const messages = client.sendAgentMessage.mock.calls.filter(([id]) => id === thread);
+  expect(messages).toHaveLength(5);
+  expect(messages[2]?.[1]).toMatch(/Read only.*\n.*"string".*\nfix 7/);
+  expect(service.workerTools(thread)).toBeUndefined();
+});
+
+it("validates follow-up JSON and repairs on the same thread with tools denied", async () => {
+  const { client, start, finish } = fixture();
+  for (const lastMessage of ["first", "bad", "42"])
+    client.waitForFinish.mockResolvedValueOnce({ status: "idle", lastMessage });
+  const run = await finish(
+    await start({
+      script:
+        header +
+        `
+    const opts = {session:"b",tools:"deny"};
+    await agent("build",opts);
+    return agent("fix",{...opts,schema:{type:"integer"}});
+  `,
+    }),
+  );
+  expect(run).toMatchObject({ status: "succeeded", result: 42 });
+  const id = run.calls[0]?.childThreadId;
+  expect(client.sendAgentMessage.mock.calls.slice(0, 2)).toMatchObject([
+    [id, expect.stringMatching(/Do not use tools.*\nReturn only JSON.*\nfix/), expect.anything()],
+    [id, expect.stringContaining("Correct your workflow result"), expect.anything()],
+  ]);
+});
+
+it("rejects overlapping session calls even if the first finishes before delivery", async () => {
+  const { client, start, finish } = fixture();
+  const run = await finish(
+    await start({
+      script:
+        header +
+        `
+    const opts={session:"builder"};
+    const pair = await parallel([
+      ()=>agent("build",opts),
+      ()=>agent("overlap",opts).catch(e=>String(e))
+    ]);
+    return [...pair,await agent("fix",opts)];
+  `,
+    }),
+  );
+  expect(run.result).toEqual(["done", expect.stringContaining("SESSION_BUSY"), "done"]);
+  expect(client.createAgent).toHaveBeenCalledTimes(1);
+  expect(client.sendAgentMessage.mock.calls[0]?.[1]).toBe("fix");
+});
+
+it("rejects workspace, provider, model, permission and settings drift without replacing the session", async () => {
+  const { client, start, finish } = fixture();
+  const run = await finish(
+    await start({
+      script:
+        header +
+        `
+    const opts={session:"builder",provider:"claude",model:"test"};
+    await agent("build",opts);
+    const errors=[];
+    for (const changes of [{workspaceId:"other"},{provider:"codex"},{model:"other"},{readOnly:true},{tools:"deny"},{modeId:"plan"},{options:{x:true}},{thinkingOptionId:"high"}]) {
+      errors.push(await agent("fix",{...opts,...changes}).catch(e=>String(e)));
+    }
+    return errors;
+  `,
+    }),
+  );
+  expect(run.result).toEqual(Array(8).fill(expect.stringContaining("SESSION_MISMATCH")));
+  expect(client.createAgent).toHaveBeenCalledTimes(1);
+  expect(client.sendAgentMessage.mock.calls.every(([id]) => id === "caller")).toBe(true);
+});
+
+it("replays cached session turns in the saved workspace and refuses an unavailable builder", async () => {
+  const { service, client, deps, start, finish, roots } = fixture();
+  const script =
+    header +
+    `
+    const opts={session:"builder"};
+    await agent("build",opts);
+    await agent("edit",opts);
+    const review = await agent("review");
+    return agent("fix "+review,opts);
+  `;
+  client.waitForFinish
+    .mockResolvedValueOnce({ status: "idle", lastMessage: "built" })
+    .mockResolvedValueOnce({ status: "idle", lastMessage: "edited" })
+    .mockRejectedValueOnce(new Error("review failed"));
+  const first = await finish(await start({ workspaceId: "nested", script }));
+  expect(first.error).toContain("review failed");
+  const builder = first.calls.at(0)?.childThreadId;
+  if (!builder) throw new Error("Missing builder");
+  await expect(start({ resumeRunId: first.id, workspaceId: "main" })).rejects.toThrow(
+    "RESUME_MISMATCH",
+  );
+  client.createAgent.mockClear();
+  deps.workflowProvider.mockClear();
+  const resumed = await finish((await service.resume(first.id)).runId);
+  expect(resumed).toMatchObject({
+    status: "succeeded",
+    cachedCallCount: 2,
+    calls: [
+      { cached: true, childThreadId: builder },
+      { cached: true, childThreadId: builder },
+      { status: "succeeded" },
+      { childThreadId: builder },
+    ],
+  });
+  expect(client.createAgent.mock.calls).toMatchObject([
+    [{ workspaceId: "nested", initialPrompt: "review" }],
+  ]);
+  expect(deps.workflowProvider.mock.calls.map(([, cwd]) => cwd)).toEqual(
+    Array(4).fill(roots.get("nested")),
+  );
+  expect(
+    client.sendAgentMessage.mock.calls.filter(([id]) => id === builder).map(([, text]) => text),
+  ).toEqual(["edit", "fix done"]);
+  deps.isThreadActive.mockImplementation(async (id) => id !== builder);
+  const unavailable = await finish(await start({ resumeRunId: first.id }));
+  expect(unavailable.error).toContain("SESSION_UNAVAILABLE");
+  expect(unavailable.calls[3]).toMatchObject({ status: "failed", childThreadId: builder });
+  expect(client.waitForFinish.mock.calls.filter(([id]) => id === builder)).toHaveLength(3);
+});
+
+it("cancels an in-flight fix and keeps the cached builder available for resume", async () => {
+  const { service, client, start, finish } = fixture();
+  client.waitForFinish
+    .mockResolvedValueOnce({ status: "idle", lastMessage: "built" })
+    .mockImplementationOnce(() => new Promise(() => {}));
+  const id = await start({
+    script: header + 'await agent("build",{session:"b"});return agent("fix",{session:"b"})',
+  });
+  await vi.waitFor(() => expect(client.waitForFinish).toHaveBeenCalledTimes(2));
+  const thread = service.stop(id).calls.at(0)?.childThreadId;
+  if (!thread) throw new Error("Missing builder");
+  expect(client.cancelAgentRun.mock.calls[0]?.[0]).toBe(thread);
+  await vi.waitFor(() => expect(service.workerTools(thread)).toBeUndefined());
+  expect(client.archiveAgent).not.toHaveBeenCalled();
+  const replay = await finish((await service.resume(id)).runId);
+  expect(replay).toMatchObject({ status: "succeeded", cachedCallCount: 1, result: "done" });
+  expect(replay.calls[1]?.childThreadId).toBe(thread);
 });

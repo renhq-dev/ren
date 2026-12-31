@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { RenApi } from "@ren/client";
+import { isDeepStrictEqual } from "node:util";
+import type { RenAgentConfig, RenApi } from "@ren/client";
 import {
   wakeMessageId,
   WorkflowLaunchSchema,
@@ -20,6 +21,7 @@ import {
   profile,
   provider,
   resolveWorker,
+  workspace,
   type WorkerHost,
 } from "./workers.js";
 
@@ -105,11 +107,17 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
       throw new Error("Choose one of name, script or scriptPath, or supply resumeRunId");
     const origin = await host.workflowOrigin(agentId);
     const saved = previous ? store.program(previous.id) : null;
-    const script = count ? await source(input, origin.cwd) : saved?.script;
+    const workspaceId = saved?.workspaceId ?? origin.workspaceId;
+    if (saved && input.workspaceId && input.workspaceId !== workspaceId)
+      throw new WorkflowError("RESUME_MISMATCH", "Workspace changed");
+    const targetId = input.workspaceId ?? workspaceId;
+    const target = targetId ? { ...origin, ...(await workspace(host, targetId)) } : origin;
+    const script = count ? await source(input, target.cwd) : saved?.script;
     if (!script) throw new Error("Missing script");
     const program: Program = {
       script,
       hash: hash(script),
+      workspaceId: target.workspaceId,
       args: bounded(input.args === undefined ? (saved ? saved.args : {}) : input.args),
     };
     if (
@@ -118,9 +126,20 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
     )
       throw new WorkflowError("RESUME_MISMATCH", "Script or arguments changed");
     const parsed = parseScript(script);
-    const { meta, profiles, providers } = parsed;
-    for (const id of profiles) providers.add(profile(host, id).provider);
-    for (const name of providers) await provider(host, name, origin.cwd);
+    const { meta, selections } = parsed;
+    const checked = new Set<string>();
+    for (const selection of selections) {
+      const name = selection.profileId
+        ? profile(host, selection.profileId).provider
+        : selection.provider;
+      if (selection.workspaceId === null) continue;
+      const { cwd } =
+        selection.workspaceId === undefined ? target : await workspace(host, selection.workspaceId);
+      const key = JSON.stringify([name, cwd]);
+      if (!name || checked.has(key)) continue;
+      await provider(host, name, cwd);
+      checked.add(key);
+    }
     if (input.validateOnly) return { ...meta, valid: true };
     if (disposed || !(await host.isThreadActive(agentId)))
       throw new Error("Origin thread is inactive");
@@ -163,15 +182,44 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
       notify();
     }
 
+    const sessions = new Map<
+      string,
+      {
+        threadId: string;
+        fingerprint: {
+          workspaceId: string | undefined;
+          config: RenAgentConfig;
+          denied: boolean;
+          readOnly: boolean;
+        };
+        index: number;
+        cached: boolean;
+      }
+    >();
     async function agent({ index, prompt, options }: Request) {
       if (typeof prompt !== "string" || !prompt.trim()) throw new Error("Expected a worker prompt");
-      const spec = await resolveWorker(host, origin, options);
+      const spec = await resolveWorker(host, target, options);
       signal.throwIfAborted();
+      const { session } = spec.opts;
+      const prior = session ? sessions.get(session) : undefined;
+      const fingerprint = {
+        workspaceId: spec.target.workspaceId,
+        config: spec.config,
+        denied: spec.denied,
+        readOnly: spec.opts.readOnly ?? false,
+      };
+      if (session && prior && !isDeepStrictEqual(prior.fingerprint, fingerprint))
+        throw new WorkflowError("SESSION_MISMATCH", session);
       const cacheKey = hash(
-        JSON.stringify([program.hash, prompt, options, spec.config, spec.denied]),
+        JSON.stringify([program.hash, prompt, options, fingerprint, prior?.threadId, prior?.index]),
       );
-      const cached = previous ? store.cached(previous.id, index, cacheKey) : undefined;
-      const childThreadId = cached?.childThreadId ?? randomUUID();
+      const cached =
+        previous && (!prior || prior.cached)
+          ? store.cached(previous.id, index, cacheKey)
+          : undefined;
+      const childThreadId = prior?.threadId ?? cached?.childThreadId ?? randomUUID();
+      if (session)
+        sessions.set(session, { threadId: childThreadId, fingerprint, index, cached: !!cached });
       const call: WorkflowCall = {
         id: randomUUID(),
         callIndex: index,
@@ -193,9 +241,11 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
       }
       if (!cached) record();
       try {
+        if (prior && !cached && !(await host.isThreadActive(childThreadId)))
+          throw new WorkflowError("SESSION_UNAVAILABLE", childThreadId);
         const result = cached
           ? cached.result
-          : await workers.run(ren, origin, childThreadId, prompt, spec, signal);
+          : await workers.run(ren, childThreadId, prompt, spec, signal, !!prior);
         signal.throwIfAborted();
         if (cached) {
           call.cached = true;

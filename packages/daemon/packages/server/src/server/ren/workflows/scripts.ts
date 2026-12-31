@@ -6,6 +6,7 @@ import { WorkflowMetaSchema, type WorkflowTemplate } from "@ren/protocol/ren/wor
 import { z } from "zod";
 
 export const LaunchInput = z.object({
+  workspaceId: z.string().trim().min(1).max(256).optional(),
   name: z.string().min(1).optional(),
   script: z.string().min(1).optional(),
   scriptPath: z.string().min(1).optional(),
@@ -39,7 +40,13 @@ function literal(node: Expression | null): unknown {
   throw new Error("Workflow meta must be a literal object");
 }
 
-function inspect(node: Node, selections: Set<string>, providers: Set<string>) {
+interface Selection {
+  workspaceId?: string | null;
+  profileId?: string;
+  provider?: string;
+}
+
+function inspect(node: Node, selections: Selection[]) {
   if (node.type.startsWith("Import") || node.type.startsWith("Export")) {
     throw new Error("Workflow imports and additional exports are forbidden");
   }
@@ -50,23 +57,30 @@ function inspect(node: Node, selections: Set<string>, providers: Set<string>) {
     call.callee.name === "agent" &&
     call.arguments[1]?.type === "ObjectExpression"
   ) {
+    const selection: Selection = {};
     for (const field of call.arguments[1].properties) {
-      if (field.type !== "Property" || field.computed || field.value.type !== "Literal") continue;
+      if (field.type !== "Property" || field.computed) {
+        selection.workspaceId = null;
+        continue;
+      }
       const key =
         field.key.type === "Identifier"
           ? field.key.name
           : field.key.type === "Literal"
             ? field.key.value
             : null;
-      if (typeof field.value.value !== "string") continue;
-      if (key === "profileId") selections.add(field.value.value);
-      if (key === "provider") providers.add(field.value.value);
+      const value = field.value.type === "Literal" ? field.value.value : null;
+      if (key === "workspaceId")
+        selection.workspaceId = typeof value === "string" ? value.trim() : null;
+      if ((key === "profileId" || key === "provider") && typeof value === "string")
+        selection[key] = value.trim();
     }
+    selections.push(selection);
   }
   for (const value of Object.values(node) as unknown[]) {
     for (const child of (Array.isArray(value) ? value : [value]) as unknown[]) {
       if (child && typeof child === "object" && "type" in child && typeof child.type === "string")
-        inspect(child as Node, selections, providers);
+        inspect(child as Node, selections);
     }
   }
 }
@@ -90,13 +104,21 @@ export function parseScript(script: string) {
     throw new Error("Expected export const meta = { name, description, phases }");
   }
   const meta = WorkflowMetaSchema.parse(literal(item.init ?? null));
-  const profiles = new Set<string>();
-  const providers = new Set<string>();
-  for (const node of rest) inspect(node, profiles, providers);
-  return { meta, profiles, providers, body: script.slice(first.end) };
+  const selections: Selection[] = [];
+  for (const node of rest) inspect(node, selections);
+  return { meta, selections, body: script.slice(first.end) };
 }
 
-async function readScript(file: string) {
+const userWorkflows = () => join(homedir(), ".config", "ren", "workflows");
+
+async function readScript(path: string, cwd: string) {
+  const file = await realpath(path);
+  if (
+    (dirname(path) !== userWorkflows() || !path.endsWith(".js")) &&
+    !file.startsWith((await realpath(cwd)) + sep) &&
+    dirname(file) !== (await realpath(userWorkflows()).catch(() => null))
+  )
+    throw new Error("Workflow path must be in the workspace or user workflows directory");
   const info = await stat(file);
   if (!info.isFile() || info.size > MAX_SCRIPT || !file.endsWith(".js"))
     throw new Error("Expected a workflow .js file up to 128 KiB");
@@ -106,16 +128,13 @@ async function readScript(file: string) {
 export async function templates(cwd: string) {
   const result: WorkflowTemplate[] = [];
   for (const scope of ["repo", "user"] as const) {
-    const root =
-      scope === "repo"
-        ? join(cwd, ".ren", "workflows")
-        : join(homedir(), ".config", "ren", "workflows");
+    const root = scope === "repo" ? join(cwd, ".ren", "workflows") : userWorkflows();
     const files = await readdir(root, { withFileTypes: true }).catch(() => []);
     for (const file of files.sort((a, b) => a.name.localeCompare(b.name))) {
-      if (!file.isFile() || !file.name.endsWith(".js")) continue;
+      if ((!file.isFile() && !file.isSymbolicLink()) || !file.name.endsWith(".js")) continue;
       const scriptPath = join(root, file.name);
       try {
-        const { meta } = parseScript(await readScript(scriptPath));
+        const { meta } = parseScript(await readScript(scriptPath, cwd));
         result.push({ ...meta, scriptPath, scope });
       } catch {
         continue;
@@ -127,18 +146,8 @@ export async function templates(cwd: string) {
 
 export async function source(input: z.output<typeof LaunchInput>, cwd: string) {
   if (input.script) return input.script;
-  if (input.scriptPath) {
-    const file = await realpath(resolve(cwd, input.scriptPath));
-    if (
-      !file.startsWith((await realpath(cwd)) + sep) &&
-      dirname(file) !==
-        (await realpath(join(homedir(), ".config", "ren", "workflows")).catch(() => null))
-    ) {
-      throw new Error("Workflow path must be in the workspace or user workflows directory");
-    }
-    return readScript(file);
-  }
+  if (input.scriptPath) return readScript(resolve(cwd, input.scriptPath), cwd);
   const found = (await templates(cwd)).find((t) => t.name === input.name);
   if (!found) throw new WorkflowError("UNKNOWN_WORKFLOW", String(input.name));
-  return readScript(found.scriptPath);
+  return readScript(found.scriptPath, cwd);
 }

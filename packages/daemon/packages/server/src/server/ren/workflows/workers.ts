@@ -11,6 +11,8 @@ import { budgets } from "./runtime.js";
 
 const id = z.string().trim().min(1).max(256);
 const WorkerOptions = z.strictObject({
+  workspaceId: id.optional(),
+  session: id.max(120).optional(),
   profileId: id.optional(),
   provider: id.optional(),
   model: id.optional(),
@@ -35,9 +37,16 @@ export interface Origin {
 }
 export interface WorkerHost {
   workflowOrigin(agentId: string): Promise<Origin>;
+  workflowWorkspace(id: string): Promise<{ cwd: string; archivedAt: string | null } | null>;
   profiles(): AgentProfile[];
   workflowProvider(provider: string, cwd: string): Promise<ProviderSnapshotEntry>;
   canSubmit(provider: string): boolean;
+}
+
+export async function workspace(host: WorkerHost, workspaceId: string) {
+  const target = await host.workflowWorkspace(workspaceId);
+  if (!target || target.archivedAt) throw new WorkflowError("UNKNOWN_WORKSPACE", workspaceId);
+  return { workspaceId, cwd: target.cwd };
 }
 
 export function profile(host: WorkerHost, id: string) {
@@ -103,7 +112,9 @@ export async function resolveWorker(host: WorkerHost, origin: Origin, raw: unkno
     : opts.provider
       ? { ...opts, provider: opts.provider }
       : origin.config;
-  const entry = await provider(host, selected.provider, origin.cwd);
+  const workspaceId = opts.workspaceId ?? origin.workspaceId;
+  const target = workspaceId ? await workspace(host, workspaceId) : origin;
+  const entry = await provider(host, selected.provider, target.cwd);
   const model = selected.model ?? entry.models?.find((m) => m.isDefault)?.id;
   if (!model) throw new WorkflowError("MODEL_REQUIRED", selected.provider);
   if (selected.provider.includes("/") || !id.safeParse(model).success)
@@ -116,10 +127,14 @@ export async function resolveWorker(host: WorkerHost, origin: Origin, raw: unkno
     thinkingOptionId: selected.thinkingOptionId,
     systemPrompt: selected.systemPrompt,
   };
-  const submit = !!opts.schema && !denied && host.canSubmit(selected.provider);
-  if (denied || opts.readOnly || submit)
+  const resultTool =
+    !!(opts.schema || opts.session) && !denied && host.canSubmit(selected.provider);
+  const submit = !!opts.schema && resultTool;
+  if (denied || opts.readOnly || resultTool)
     config.toolPolicy = {
-      preapproved: submit ? [{ kind: "mcp", server: "ren", tool: "submit_workflow_result" }] : [],
+      preapproved: resultTool
+        ? [{ kind: "mcp", server: "ren", tool: "submit_workflow_result" }]
+        : [],
       unmatched: denied || opts.readOnly ? "deny" : "ask",
     };
   if (opts.readOnly || denied) {
@@ -163,6 +178,8 @@ export async function resolveWorker(host: WorkerHost, origin: Origin, raw: unkno
   return {
     opts,
     config,
+    target,
+    resultTool,
     provider: selected.provider,
     model,
     denied,
@@ -179,17 +196,35 @@ export function bounded(value: unknown) {
 }
 
 export function createWorkers() {
-  const active = new Map<string, RenTool[]>();
+  const active = new Map<string, { tools: RenTool[]; accept?: (value: unknown) => void }>();
+  const resultTool = defineRenTool({
+    name: "submit_workflow_result",
+    title: "Submit workflow result",
+    description:
+      "Submit the final schema-valid JSON as result when requested. Correct any validation error and retry.",
+    input: z.object({ result: z.unknown() }),
+    async execute({ result }, context) {
+      const accept = active.get(context.agentId)?.accept;
+      if (!accept) throw new Error("Inactive workflow call");
+      try {
+        accept(result);
+        return { text: "Accepted" };
+      } catch (error) {
+        return { isError: true, text: errorText(error) };
+      }
+    },
+  });
   async function run(
     ren: RenApi,
-    origin: Origin,
     agentId: string,
     prompt: string,
     spec: Awaited<ReturnType<typeof resolveWorker>>,
     signal: AbortSignal,
+    followUp = false,
   ) {
     signal.throwIfAborted();
-    const { config, opts, denied, submit, validate } = spec;
+    if (active.has(agentId)) throw new WorkflowError("SESSION_BUSY", agentId);
+    const { config, opts, target, denied, submit, validate } = spec;
     let submitted: unknown;
     let failures = 0;
     let diagnostic = "";
@@ -205,30 +240,10 @@ export function createWorkers() {
         throw new Error(diagnostic, { cause: error });
       }
     }
-    active.set(
-      agentId,
-      submit
-        ? [
-            defineRenTool({
-              name: "submit_workflow_result",
-              title: "Submit workflow result",
-              description:
-                "Submit the final schema-valid JSON as result. Correct any validation error and retry.",
-              input: z.object({ result: z.unknown() }),
-              async execute({ result }, context) {
-                if (context.agentId !== agentId || !active.has(agentId))
-                  throw new Error("Inactive workflow call");
-                try {
-                  accept(result);
-                  return { text: "Accepted" };
-                } catch (error) {
-                  return { isError: true, text: errorText(error) };
-                }
-              },
-            }),
-          ]
-        : [],
-    );
+    active.set(agentId, {
+      tools: spec.resultTool ? [resultTool] : [],
+      ...(submit ? { accept } : {}),
+    });
     const format = opts.schema
       ? `${submit ? "Call submit_workflow_result with result" : "Return only JSON"} matching this JSON Schema. Correct validation errors up to twice. ${JSON.stringify(opts.schema)}`
       : "";
@@ -255,19 +270,25 @@ export function createWorkers() {
     const cancel = async () => {
       const handle = ren.agents.ref(agentId);
       await handle.cancel().catch(() => undefined);
-      await handle.archive().catch(() => undefined);
+      if (!followUp) await handle.archive().catch(() => undefined);
     };
     const abort = () => void cancel();
     signal.addEventListener("abort", abort, { once: true });
     try {
-      const handle = await (origin.workspaceId
-        ? ren.workspaces.ref(origin.workspaceId).agents.create(request)
-        : ren.agents.create({ ...request, cwd: origin.cwd }));
+      const handle = followUp
+        ? ren.agents.ref(agentId)
+        : await (target.workspaceId
+            ? ren.workspaces.ref(target.workspaceId).agents.create(request)
+            : ren.agents.create({ ...request, cwd: target.cwd }));
       if (signal.aborted) {
         await cancel();
         signal.throwIfAborted();
       }
-      let turn = await raceAbort(handle.waitForFinish(budgets.totalRunTimeoutMs), signal);
+      const timeoutMs = budgets.totalRunTimeoutMs;
+      let turn = await raceAbort(
+        followUp ? handle.run(instructions, { timeoutMs }) : handle.waitForFinish(timeoutMs),
+        signal,
+      );
       while (turn) {
         if (turn.status !== "idle" || turn.error)
           throw new Error(turn.error ?? `Worker ${turn.status}`);
@@ -293,7 +314,7 @@ export function createWorkers() {
         if (failures >= 3) throw new Error(`Invalid workflow result: ${diagnostic}`);
         const retry = `Correct your workflow result: ${diagnostic}. ${format}`;
         diagnostic = "";
-        turn = await raceAbort(handle.run(retry, { timeoutMs: budgets.totalRunTimeoutMs }), signal);
+        turn = await raceAbort(handle.run(retry, { timeoutMs }), signal);
       }
       signal.throwIfAborted();
       throw new Error("Worker stopped");
@@ -302,5 +323,5 @@ export function createWorkers() {
       active.delete(agentId);
     }
   }
-  return { run, tools: (id: string) => active.get(id) };
+  return { run, tools: (id: string) => active.get(id)?.tools };
 }

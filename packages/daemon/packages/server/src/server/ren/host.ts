@@ -11,6 +11,7 @@ export function createRenHost(input: {
   agentManager: () => AgentManager;
   agentStorage: () => AgentStorage;
   daemonConfigStore: DaemonConfigStore;
+  workflowWorkspace: RenHost["workflowWorkspace"];
   workflowProvider: RenHost["workflowProvider"];
   toolsEnabled(): boolean;
   builtInSkills: RenHost["builtInSkills"];
@@ -27,6 +28,7 @@ export function createRenHost(input: {
     config: () => daemonConfigStore.get().ren,
     builtInSkills,
     profiles: () => daemonConfigStore.get().agentProfiles ?? [],
+    workflowWorkspace: input.workflowWorkspace,
     workflowProvider: input.workflowProvider,
     canSubmit: (provider) => {
       const providers = daemonConfigStore.get().providers;

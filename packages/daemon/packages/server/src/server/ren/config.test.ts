@@ -14,6 +14,7 @@ function stubHost(): RenHost {
   return {
     config: () => undefined,
     profiles: () => [],
+    workflowWorkspace: async () => null,
     workflowProvider: async () => {
       throw new Error("unused");
     },

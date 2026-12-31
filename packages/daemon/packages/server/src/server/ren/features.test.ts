@@ -1,4 +1,4 @@
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -251,6 +251,50 @@ describe("native ren features", () => {
     unsubscribe();
     await subscription.release();
   }, 60_000);
+
+  it("runs a linked user template on one worker in another workspace through MCP", async () => {
+    await client.patchDaemonConfig({
+      ren: { threadTitles: { enabled: false }, promptPredictions: { enabled: false } },
+    });
+    const origin = await client.createAgent({ provider: "claude", cwd });
+    const target = await client.createAgent({ provider: "claude", cwd: daemon.workDir });
+    const manager = daemon.daemon.agentManager;
+    const workspaceId = manager.getAgent(target.id)?.workspaceId;
+    expect(workspaceId).toBeTruthy();
+    expect(workspaceId).not.toBe(manager.getAgent(origin.id)?.workspaceId);
+    const user = path.join(stateDir, "home/.config/ren/workflows");
+    const file = path.join(stateDir, "build.js");
+    await mkdir(user, { recursive: true });
+    await writeFile(
+      file,
+      `export const meta={name:"build",description:"Build"};
+      const opts={session:"builder"};
+      const first=await agent("Respond with exactly: built",opts);
+      return agent("Respond with exactly: "+first+" and fixed",opts);`,
+    );
+    await symlink(file, path.join(user, "build.js"));
+    const call = async (name: string, args: object) =>
+      (await callMcp(daemon, origin.id, "tools/call", { name, arguments: args })).structuredContent;
+    expect(await call("list_workflows", { includeTemplates: true })).toMatchObject({
+      templates: [{ name: "build", scope: "user" }],
+    });
+    const { runId } = (await call("run_workflow", { name: "build", workspaceId })) as {
+      runId: string;
+    };
+    await expect
+      .poll(() => call("workflow_status", { runId }), { timeout: 8000 })
+      .toMatchObject({
+        status: "succeeded",
+        result: "built and fixed",
+      });
+    const { calls } = (await call("workflow_status", { runId })) as {
+      calls: { childThreadId: string }[];
+    };
+    const child = calls.at(0)?.childThreadId;
+    if (!child) throw new Error("Missing builder");
+    expect(calls.map((c) => c.childThreadId)).toEqual([child, child]);
+    expect(manager.getAgent(child)?.workspaceId).toBe(workspaceId);
+  }, 30000);
 
   it("launches a workflow, subscribes, pages the ledger and replays successful workers", async () => {
     await client.patchDaemonConfig({
