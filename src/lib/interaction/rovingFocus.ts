@@ -1,5 +1,5 @@
 import { getOwner, onCleanup } from "solid-js";
-import { isImeKeyEvent } from "./inputGuards";
+import { isImeKeyEvent, isPlainKey } from "./inputGuards";
 import { allEnabled, HORIZONTAL_LIST_KEYS, moveListIndex, VERTICAL_LIST_KEYS } from "./listNav";
 import { createTypeahead, isTypeaheadKey, matchTypeahead, type Typeahead } from "./typeahead";
 
@@ -26,7 +26,7 @@ export function rovingFocusIndex(
   options: RovingIndexOptions = {},
 ): number | null {
   const keys = options.axis === "horizontal" ? HORIZONTAL_LIST_KEYS : VERTICAL_LIST_KEYS;
-  const move = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey ? keys[e.key] : undefined;
+  const move = isPlainKey(e) ? keys[e.key] : undefined;
   if (move) {
     typeahead.reset();
     const next = moveListIndex(allEnabled(labels.length), current, move, true);
@@ -74,7 +74,8 @@ export function createRovingFocus(options: RovingFocusOptions): (e: KeyboardEven
     const list = e.currentTarget;
     if (!(list instanceof HTMLElement)) return;
     const rows = [...list.querySelectorAll<HTMLElement>(options.items)].filter(isVisibleItem);
-    const current = rows.indexOf(document.activeElement as HTMLElement);
+    const active = document.activeElement;
+    const current = rows.findIndex((row) => row === active);
     const next = rovingFocusIndex(e, rows.map(rowLabel), current, typeahead, options);
     if (next === null) return;
     e.preventDefault();
@@ -116,7 +117,7 @@ export function attachRovingTabIndex(
     const rows = [...container.querySelectorAll<HTMLElement>(options.items)].filter(isVisibleItem);
     const focused = document.activeElement;
     const previousIndex = focusedIndex;
-    focusedIndex = rows.indexOf(focused as HTMLElement);
+    focusedIndex = rows.findIndex((row) => row === focused);
     if (
       previousIndex >= 0 &&
       lastActive &&
@@ -130,7 +131,7 @@ export function attachRovingTabIndex(
     }
     if (rows.length === 0) return;
     let active: HTMLElement | undefined;
-    if (focused instanceof HTMLElement && rows.includes(focused)) {
+    if (focused instanceof HTMLElement && focusedIndex >= 0) {
       active = focused;
       lastActive = focused;
     } else if (lastActive && rows.includes(lastActive) && isEnabledItem(lastActive)) {

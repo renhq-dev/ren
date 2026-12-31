@@ -3,14 +3,14 @@ import {
   registeredDisabledBaseHarnesses,
   registeredAlternateAccounts,
 } from "../../lib/harnesses/accountRegistry";
-import { groupCatalogByParent } from "../../lib/harnesses/harnessAccounts";
 import {
   includeCurrentModel,
+  modelPickerCatalog,
   mergeSavedModelsIntoCatalog,
   MODEL_SEARCH_THRESHOLD,
   type SavedModelRef,
 } from "../../lib/harnesses/modelPicker";
-import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/inputGuards";
+import { canHandlePlainKey, isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { t } from "../../lib/i18n/runtime";
 import { SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
 import {
@@ -87,36 +87,21 @@ export function ModelField(props: ModelFieldProps) {
       ]),
   );
 
-  const combinedEntries = createMemo<readonly HarnessCatalogEntry[]>(() => {
-    if (props.mode !== "combined") return [];
-    const saved = [props.value, ...(props.saved ?? [])];
-    return mergeSavedModelsIntoCatalog(props.catalog, saved, disabledHarnessIds());
+  const catalog = createMemo(() => {
+    if (props.mode === "combined") {
+      const saved = [props.value, ...(props.saved ?? [])];
+      return modelPickerCatalog(
+        mergeSavedModelsIntoCatalog(props.catalog, saved, disabledHarnessIds()),
+      );
+    }
+    const entry = includeCurrentModel(props.entry, props.harnessId, props.value);
+    return modelPickerCatalog([entry]);
   });
-
-  const singleEntry = createMemo<HarnessCatalogEntry | null>(() => {
-    if (props.mode !== "single") return null;
-    return includeCurrentModel(props.entry, props.harnessId, props.value);
-  });
-
-  const entries = createMemo<readonly HarnessCatalogEntry[]>(() => {
-    if (props.mode === "combined") return combinedEntries();
-    const entry = singleEntry();
-    return entry ? [entry] : [];
-  });
-
-  const combinedParentGroups = createMemo(() =>
-    props.mode === "combined" ? groupCatalogByParent(combinedEntries()) : [],
-  );
 
   const showHarnessTabs = createMemo(() => {
     if (props.mode !== "combined") return false;
-    const groups = combinedParentGroups();
-    if (groups.length > 1) return true;
     const active = props.value?.provider.trim().toLowerCase();
-    const activeParent = active ? (resolveParentHarness(active) ?? active) : null;
-    return Boolean(
-      groups.length === 1 && activeParent && groups[0]?.parentHarnessId !== activeParent,
-    );
+    return catalog().showTabs(active ? (resolveParentHarness(active) ?? active) : null);
   });
 
   const singleDefaultModelId = createMemo(() =>
@@ -143,7 +128,9 @@ export function ModelField(props: ModelFieldProps) {
   });
 
   const isSingleSearchable = createMemo(
-    () => props.mode === "single" && (singleEntry()?.models.length ?? 0) > MODEL_SEARCH_THRESHOLD,
+    () =>
+      props.mode === "single" &&
+      (catalog().entries[0]?.models.length ?? 0) > MODEL_SEARCH_THRESHOLD,
   );
 
   const place = createMemo(() => {
@@ -173,8 +160,7 @@ export function ModelField(props: ModelFieldProps) {
   };
 
   const onTriggerKeyDown = (e: KeyboardEvent) => {
-    if (props.disabled || isImeKeyEvent(e) || e.defaultPrevented) return;
-    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (props.disabled || !canHandlePlainKey(e)) return;
     if (!open() && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
       show(true);
@@ -364,7 +350,7 @@ export function ModelField(props: ModelFieldProps) {
             style={{ "--model-field-w": `${width()}px` }}
           >
             <ModelPickerBody
-              entries={entries()}
+              catalog={catalog()}
               activeHarnessId={activeHarnessId()}
               activeModelId={activeModelId()}
               showHarnessTabs={showHarnessTabs()}

@@ -1,16 +1,11 @@
 import { partitionCollapsibleList, shouldCollapseList } from "../../lib/collapsibleList";
-import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createUniqueId, Show } from "solid-js";
-import {
-  getAccountHarnessSpec,
-  groupCatalogByParent,
-  type AlternateAccount,
-} from "../../lib/harnesses/harnessAccounts";
 import { Keyed } from "../../lib/keyed";
 import { t } from "../../lib/i18n/runtime";
 import {
   filterModelOptions,
+  type modelPickerCatalog,
   matchesSpecialOption,
   MODEL_SEARCH_THRESHOLD,
 } from "../../lib/harnesses/modelPicker";
@@ -18,12 +13,10 @@ import {
   resolveHarnessBrand,
   resolveModelBrand,
   resolveModelIconLabel,
-  resolveParentHarness,
   splitLegacyModels,
-  type HarnessCatalogEntry,
   type ModelOption,
 } from "../../lib/harnesses/models";
-import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
+import { isImeKeyEvent, isPlainKey, canHandlePlainKey } from "../../lib/interaction/inputGuards";
 import { createKeyedSignal } from "../../lib/interaction/reactive";
 import {
   attachRovingTabIndex,
@@ -54,8 +47,7 @@ export interface ModelPickerSpecialOption {
 }
 
 export interface ModelPickerBodyProps {
-  entries: readonly HarnessCatalogEntry[];
-  alternateAccounts?: readonly AlternateAccount[] | undefined;
+  catalog: ReturnType<typeof modelPickerCatalog>;
   activeHarnessId: string | null;
   activeModelId: string | null;
   showHarnessTabs: boolean;
@@ -69,7 +61,7 @@ export interface ModelPickerBodyProps {
 
 export function ModelPickerBody(props: ModelPickerBodyProps) {
   const isOpen = () => props.open ?? true;
-  const [pickedHarness, setPickedHarness] = createKeyedSignal(isOpen, () => null as string | null);
+  const [pickedHarness, setPickedHarness] = createKeyedSignal(isOpen, (): string | null => null);
   const [showLegacy, setShowLegacy] = createSignal(false);
   const [query, setQuery] = createSignal("");
   const pickerUid = createUniqueId();
@@ -78,71 +70,35 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   let specialWrapEl: HTMLDivElement | undefined;
   let searchInputEl: HTMLInputElement | undefined;
 
-  const parentHarnessByAccountId = createMemo(() =>
-    props.alternateAccounts ? buildParentHarnessByAccountId(props.alternateAccounts) : undefined,
-  );
-
-  const entryById = createMemo(
-    () => new Map(props.entries.map((entry) => [entry.provider, entry])),
-  );
-
+  const catalog = createMemo(() => props.catalog);
   const catalogFrozen = createMemo<boolean>((prev = false) => {
     if (!isOpen()) return false;
-    return prev || props.entries.length > 0;
+    return prev || catalog().entries.length > 0;
   });
 
-  const liveParentGroups = createMemo(() =>
-    groupCatalogByParent(props.entries, parentHarnessByAccountId(), props.alternateAccounts),
-  );
   const parentGroups = createStableOrder({
-    items: liveParentGroups,
+    items: () => catalog().groups,
     key: (group) => group.parentHarnessId,
     when: catalogFrozen,
     onAdd: "defer",
     onRemove: "keep",
   });
-  const parentGroupById = createMemo(
-    () => new Map(parentGroups().map((group) => [group.parentHarnessId, group])),
-  );
-  const harnessToGroupId = createMemo(() => {
-    const map = new Map<string, string>();
-    for (const group of parentGroups()) {
-      for (const account of group.accounts) {
-        map.set(account.harnessId.trim().toLowerCase(), group.parentHarnessId);
-      }
-    }
-    return map;
-  });
-
-  const resolveParentFor = (harnessId: string | null): string | null => {
-    if (!harnessId) return null;
-    const clean = harnessId.trim().toLowerCase();
-    const grouped = harnessToGroupId().get(clean);
-    if (grouped) return grouped;
-    const entry = entryById().get(harnessId);
-    const candidate =
-      entry?.parentProvider?.trim().toLowerCase() ??
-      resolveParentHarness(clean, parentHarnessByAccountId());
-    if (candidate && getAccountHarnessSpec(candidate)) return candidate;
-    return clean || null;
-  };
-
   const initialHarness = createOpenSnapshot(() => {
-    const entries = props.entries;
     const active = props.activeHarnessId;
-    if (entries.length === 0) return active;
-    if (active && entries.some((entry) => entry.provider === active)) return active;
-    return entries[0]?.provider ?? active;
+    const { byId, entries } = catalog();
+    return active && byId.has(active) ? active : (entries[0]?.provider ?? active);
   }, catalogFrozen);
 
   const browsedHarness = createMemo(() => pickedHarness() ?? initialHarness());
 
   const showHarnessTabs = createOpenSnapshot(() => props.showHarnessTabs, catalogFrozen);
 
-  const browsedParent = createMemo(() => resolveParentFor(browsedHarness()));
+  const browsedParent = createMemo(() => catalog().parentFor(browsedHarness(), parentGroups()));
   const browsedGroup = createMemo(() => {
     const parent = browsedParent();
-    return parent ? (parentGroupById().get(parent) ?? null) : null;
+    return parent
+      ? (parentGroups().find((group) => group.parentHarnessId === parent) ?? null)
+      : null;
   });
 
   const harnessTabs = createMemo((): TabItem<string>[] =>
@@ -152,7 +108,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
       noTranslate: true,
       icon: () => (
         <HarnessIcon
-          brand={resolveHarnessBrand(group.parentHarnessId, parentHarnessByAccountId())}
+          brand={resolveHarnessBrand(group.parentHarnessId, catalog().parents)}
           label={group.label}
           size={13}
           class={styles.brandIcon}
@@ -181,16 +137,14 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   });
 
   const handleParentTabChange = (nextParent: string) => {
-    const group = parentGroupById().get(nextParent);
+    const group = parentGroups().find((group) => group.parentHarnessId === nextParent);
     if (!group) return;
     const active = props.activeHarnessId;
     const nextHarnessId =
       active && group.accounts.some((acct) => acct.harnessId === active)
         ? active
         : (group.accounts[0]?.harnessId ?? nextParent);
-    setPickedHarness(nextHarnessId);
-    setShowLegacy(false);
-    setQuery("");
+    handleAccountTabChange(nextHarnessId);
   };
 
   const handleAccountTabChange = (nextHarnessId: string) => {
@@ -200,7 +154,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   };
 
   const liveBrowsedModels = createMemo<readonly ModelOption[]>(
-    () => entryById().get(browsedHarness() ?? "")?.models ?? [],
+    () => catalog().byId.get(browsedHarness() ?? "")?.models ?? [],
   );
   const liveModelIds = createMemo(() => new Set(liveBrowsedModels().map((model) => model.id)));
   const modelsFrozen = createMemo<{ key: string | null; frozen: boolean }>(
@@ -267,8 +221,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
       (el) => !el.closest("[hidden], [inert]"),
     );
 
-  const focusOption = (el: HTMLElement | undefined) => {
-    if (!el) return;
+  const focusOption = (el: HTMLElement) => {
     el.focus({ preventScroll: true });
     if (typeof el.scrollIntoView === "function") {
       el.scrollIntoView({ block: "nearest" });
@@ -285,65 +238,37 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
     }
   };
 
-  const onSearchKeyDown = (e: KeyboardEvent) => {
+  const enterModels = (e: KeyboardEvent, from: "search" | "special") => {
     if (isImeKeyEvent(e) || e.defaultPrevented) return;
-    if (
-      !e.metaKey &&
-      !e.ctrlKey &&
-      !e.altKey &&
-      !e.shiftKey &&
-      (e.key === "ArrowDown" || e.key === "ArrowUp")
-    ) {
-      const options = visibleListOptions();
-      const target = e.key === "ArrowDown" ? options[0] : options.at(-1);
-      if (!target) return;
+    if (from === "search" && e.key === "Enter" && !e.repeat) {
       e.preventDefault();
-      focusOption(target);
+      visibleListOptions().at(0)?.click();
       return;
     }
-    if (e.key === "Enter" && !e.repeat) {
-      e.preventDefault();
-      const first = visibleListOptions().at(0);
-      if (first) first.click();
-    }
-  };
-
-  const moveInModels = createRovingFocus({ items: LISTBOX_OPTIONS, reveal: true });
-
-  const onSpecialKeyDown = (e: KeyboardEvent) => {
-    if (isImeKeyEvent(e) || e.defaultPrevented) return;
-    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "End") return;
-    const options = visibleListOptions();
-    const target = e.key === "ArrowDown" ? options[0] : options.at(-1);
+    if (!isPlainKey(e)) return;
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && !(from === "special" && e.key === "End"))
+      return;
+    const target = visibleListOptions().at(e.key === "ArrowDown" ? 0 : -1);
     if (!target) return;
     e.preventDefault();
     focusOption(target);
   };
 
+  const moveInModels = createRovingFocus({ items: LISTBOX_OPTIONS, reveal: true });
+
   const onListKeyDown = (e: KeyboardEvent) => {
-    if (
-      !isImeKeyEvent(e) &&
-      !e.defaultPrevented &&
-      !e.metaKey &&
-      !e.ctrlKey &&
-      !e.altKey &&
-      !e.shiftKey &&
-      specialWrapEl
-    ) {
-      const specialBtn = specialWrapEl.querySelector<HTMLElement>(LISTBOX_OPTIONS);
-      if (specialBtn) {
-        const options = visibleListOptions();
-        const active = document.activeElement as HTMLElement | null;
-        if (
-          (e.key === "ArrowUp" && active === options[0]) ||
-          (e.key === "ArrowDown" && active === options.at(-1)) ||
-          e.key === "Home"
-        ) {
-          e.preventDefault();
-          focusOption(specialBtn);
-          return;
-        }
+    const special = specialWrapEl?.querySelector<HTMLElement>(LISTBOX_OPTIONS);
+    if (special && canHandlePlainKey(e)) {
+      const options = visibleListOptions();
+      const active = document.activeElement;
+      if (
+        (e.key === "ArrowUp" && active === options[0]) ||
+        (e.key === "ArrowDown" && active === options.at(-1)) ||
+        e.key === "Home"
+      ) {
+        e.preventDefault();
+        focusOption(special);
+        return;
       }
     }
     moveInModels(e);
@@ -372,12 +297,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
       return props.isModelDisabled?.(harness, getModel().id) ?? false;
     };
     const iconLabel = () =>
-      resolveModelIconLabel(
-        props.entries,
-        browsedHarness(),
-        getModel().id,
-        parentHarnessByAccountId(),
-      );
+      resolveModelIconLabel(catalog().entries, browsedHarness(), getModel().id, catalog().parents);
     return (
       <PickerOption
         class={disabled() ? styles.optionDisabled : ""}
@@ -393,7 +313,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
       >
         <div class={rows.rowLeft}>
           <ModelIcon
-            brand={resolveModelBrand(getModel().id, browsedHarness(), parentHarnessByAccountId())}
+            brand={resolveModelBrand(getModel().id, browsedHarness(), catalog().parents)}
             label={getModel().label || iconLabel()}
             size={16}
             class={styles.brandIcon}
@@ -451,7 +371,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
               class={styles.specialWrap}
               role="listbox"
               aria-label={special().label}
-              onKeyDown={onSpecialKeyDown}
+              onKeyDown={(e) => enterModels(e, "special")}
             >
               {renderSpecialRow(special(), true)}
             </div>
@@ -504,7 +424,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
               onQuery={setQuery}
               placeholder={t("ui.modelPicker.searchModels")}
               aria-label={t("ui.modelPicker.searchModels")}
-              onKeyDown={onSearchKeyDown}
+              onKeyDown={(e) => enterModels(e, "search")}
             />
           </div>
         </Show>

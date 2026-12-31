@@ -1,8 +1,46 @@
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
-import { formatHarnessLabel, type HarnessCatalogEntry, type ModelOption } from "./models";
+import {
+  formatHarnessLabel,
+  resolveParentHarness,
+  type HarnessCatalogEntry,
+  type ModelOption,
+} from "./models";
+import { buildParentHarnessByAccountId } from "./accountRegistry";
+import {
+  getAccountHarnessSpec,
+  groupCatalogByParent,
+  type AlternateAccount,
+  type GroupedHarnessParent,
+} from "./harnessAccounts";
 
 export const MODEL_SEARCH_THRESHOLD = 10;
+
+export function modelPickerCatalog(
+  entries: readonly HarnessCatalogEntry[],
+  accounts?: readonly AlternateAccount[],
+  parents: ReadonlyMap<string, string> | undefined = accounts
+    ? buildParentHarnessByAccountId(accounts)
+    : undefined,
+) {
+  const groups = groupCatalogByParent(entries, parents, accounts);
+  const byId = new Map(entries.map((entry) => [entry.provider, entry]));
+  const parentFor = (id: string | null, shown: readonly GroupedHarnessParent[] = groups) => {
+    if (!id) return null;
+    const clean = id.trim().toLowerCase();
+    const group = shown.findLast((group) =>
+      group.accounts.some((account) => account.harnessId.trim().toLowerCase() === clean),
+    );
+    if (group) return group.parentHarnessId;
+    const candidate =
+      byId.get(id)?.parentProvider?.trim().toLowerCase() ?? resolveParentHarness(clean, parents);
+    return candidate && getAccountHarnessSpec(candidate) ? candidate : clean || null;
+  };
+  const showTabs = (parent: string | null) =>
+    groups.length > 1 ||
+    Boolean(groups.length === 1 && parent && groups[0]?.parentHarnessId !== parent);
+  return { entries, groups, byId, parents, parentFor, showTabs };
+}
 
 const normalize = (text: string) => text.toLocaleLowerCase().normalize("NFKD");
 

@@ -4,7 +4,7 @@ import ExternalLink from "@lucide/solid/icons/external-link";
 import FolderOpen from "@lucide/solid/icons/folder-open";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { t } from "../../lib/i18n/runtime";
-import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/inputGuards";
+import { canHandlePlainKey, isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
 import { placeClippedMenu, type Place } from "../../lib/interaction/placement";
 import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
@@ -96,8 +96,7 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
   };
 
   const enterMenu = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || isImeKeyEvent(e) || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey)
-      return;
+    if (!canHandlePlainKey(e)) return;
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
     const edge = e.key === "ArrowUp" ? "last" : "first";

@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, createUniqueId, Show, untrack } from "solid-js";
+import { modelPickerCatalog } from "../../lib/harnesses/modelPicker";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { isElementOverflowing } from "../../lib/interaction/tooltip";
@@ -8,17 +9,11 @@ import {
   formatHarnessLabel,
   resolveModelBrand,
   resolveModelIconLabel,
-  resolveParentHarness,
   shouldShowHarnessPrefix,
   type ModelOption,
   type HarnessCatalogEntry,
 } from "../../lib/harnesses/models";
-import {
-  getAccountHarnessSpec,
-  groupCatalogByParent,
-  resolveHarnessIdentity,
-  type AlternateAccount,
-} from "../../lib/harnesses/harnessAccounts";
+import { resolveHarnessIdentity, type AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import {
   formatProfileDetail,
   formatProfileTarget,
@@ -104,45 +99,11 @@ export function ModelPicker(props: ModelPickerProps) {
   );
   const parentHarnessByAccountId = () => activeIdentity().parentHarnessByAccountId;
 
-  const tabById = createMemo(() => new Map(tabEntries().map((entry) => [entry.provider, entry])));
-
-  const parentGroups = createMemo(() =>
-    groupCatalogByParent(tabEntries(), parentHarnessByAccountId(), props.alternateAccounts),
+  const catalog = createMemo(() =>
+    modelPickerCatalog(tabEntries(), props.alternateAccounts, parentHarnessByAccountId()),
   );
-  const parentGroupById = createMemo(
-    () => new Map(parentGroups().map((group) => [group.parentHarnessId, group])),
-  );
-  const harnessToGroupId = createMemo(() => {
-    const map = new Map<string, string>();
-    for (const group of parentGroups()) {
-      for (const account of group.accounts) {
-        map.set(account.harnessId.trim().toLowerCase(), group.parentHarnessId);
-      }
-    }
-    return map;
-  });
-
-  const resolveParentFor = (harnessId: string | null): string | null => {
-    if (!harnessId) return null;
-    const clean = harnessId.trim().toLowerCase();
-    const grouped = harnessToGroupId().get(clean);
-    if (grouped) return grouped;
-    const entry = tabById().get(harnessId);
-    const candidate =
-      entry?.parentProvider?.trim().toLowerCase() ??
-      resolveParentHarness(clean, parentHarnessByAccountId());
-    if (candidate && getAccountHarnessSpec(candidate)) return candidate;
-    return clean || null;
-  };
-
-  const activeParent = createMemo(() => resolveParentFor(activeHarnessId()));
-
-  const showHarnessTabs = createMemo(() => {
-    const groups = parentGroups();
-    if (groups.length > 1) return true;
-    const parent = activeParent();
-    return Boolean(groups.length === 1 && parent && groups[0]?.parentHarnessId !== parent);
-  });
+  const activeParent = createMemo(() => catalog().parentFor(activeHarnessId()));
+  const showHarnessTabs = createMemo(() => catalog().showTabs(activeParent()));
 
   const canOpen = createMemo(() => liveHasProfiles() || tabEntries().length > 0 || props.pending);
   const disabled = createMemo(() => props.disabled || !canOpen());
@@ -190,7 +151,7 @@ export function ModelPicker(props: ModelPickerProps) {
     const parent = activeParent();
     if (!parent) return "";
     return (
-      parentGroupById().get(parent)?.label ??
+      catalog().groups.find((group) => group.parentHarnessId === parent)?.label ??
       formatHarnessLabel(parent, undefined, parentHarnessByAccountId())
     );
   };
@@ -198,16 +159,10 @@ export function ModelPicker(props: ModelPickerProps) {
   const harnessLabel = () => {
     const harnessId = activeHarnessId();
     if (!harnessId) return "";
+    const label = catalog().byId.get(harnessId)?.label;
+    const fallback = () => formatHarnessLabel(harnessId, undefined, parentHarnessByAccountId());
     const tag = activeAccountTag();
-    const base =
-      parentHarnessLabel() ||
-      tabById().get(harnessId)?.label ||
-      formatHarnessLabel(harnessId, undefined, parentHarnessByAccountId());
-    if (tag) return `${base} (${tag})`;
-    return (
-      tabById().get(harnessId)?.label ??
-      formatHarnessLabel(harnessId, undefined, parentHarnessByAccountId())
-    );
+    return tag ? `${parentHarnessLabel() || label || fallback()} (${tag})` : (label ?? fallback());
   };
 
   const project = createMemo(() => props.projectDefault);
@@ -314,8 +269,7 @@ export function ModelPicker(props: ModelPickerProps) {
 
   const modelBody = (harness: () => string | null) => (
     <ModelPickerBody
-      entries={tabEntries()}
-      alternateAccounts={props.alternateAccounts}
+      catalog={catalog()}
       activeHarnessId={harness()}
       activeModelId={harness() === activeHarnessId() ? activeModelId() : null}
       showHarnessTabs={openShowHarnessTabs()}

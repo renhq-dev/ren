@@ -245,8 +245,7 @@ export function permissionRank(permission: PermissionOption | null): number | nu
 
 export function strictestRank(permissions: readonly (PermissionOption | null)[]): number | null {
   const ranks = permissions.map(permissionRank);
-  if (ranks.length === 0 || ranks.includes(null)) return null;
-  return Math.min(...(ranks as number[]));
+  return ranks.length && ranks.every((rank) => rank !== null) ? Math.min(...ranks) : null;
 }
 
 export function selectPermissionsWithin(

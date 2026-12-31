@@ -3,6 +3,7 @@ import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import type { HarnessCatalogEntry, ModelOption } from "../../lib/harnesses/models";
+import { modelPickerCatalog } from "../../lib/harnesses/modelPicker";
 import { ModelPickerBody } from "./ModelPickerBody";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -57,16 +58,18 @@ describe("ModelPickerBody", () => {
     dispose = render(
       () => (
         <ModelPickerBody
-          entries={[CLAUDE, CLAUDE_WORK, CODEX]}
-          alternateAccounts={[
-            {
-              id: "claude-work",
-              parentHarnessId: "claude",
-              label: "Work",
-              configDir: null,
-              enabled: true,
-            },
-          ]}
+          catalog={modelPickerCatalog(
+            [CLAUDE, CLAUDE_WORK, CODEX],
+            [
+              {
+                id: "claude-work",
+                parentHarnessId: "claude",
+                label: "Work",
+                configDir: null,
+                enabled: true,
+              },
+            ],
+          )}
           activeHarnessId="claude"
           activeModelId="opus"
           showHarnessTabs
@@ -100,6 +103,16 @@ describe("ModelPickerBody", () => {
     ]);
     expect(document.querySelector("button[aria-expanded]")).toBeNull();
 
+    const auto = must(specialList.querySelectorAll<HTMLButtonElement>('[role="option"]')[0]);
+    const last = must([...list.querySelectorAll<HTMLButtonElement>('[role="option"]')].at(-1));
+    auto.focus();
+    auto.dispatchEvent(new KeyboardEvent("keydown", { key: "End", shiftKey: true, bubbles: true }));
+    expect(document.activeElement).toBe(auto);
+    auto.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    expect(document.activeElement).toBe(last);
+    last.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(document.activeElement).toBe(auto);
+
     const workTab = [
       ...document.querySelectorAll<HTMLElement>('[role="radiogroup"] [role="radio"]'),
     ].find((tab) => tab.textContent?.trim() === "Work")!;
@@ -127,7 +140,7 @@ describe("ModelPickerBody", () => {
     flush();
     expect(claudeHarnessTab.children.length).toBe(initialClaudeHarnessChildren);
 
-    specialList.querySelector<HTMLButtonElement>('[role="option"]')!.click();
+    auto.click();
     flush();
     expect(onSelectSpecial).toHaveBeenCalledTimes(1);
   });
@@ -146,7 +159,7 @@ describe("ModelPickerBody", () => {
     dispose = render(
       () => (
         <ModelPickerBody
-          entries={[many]}
+          catalog={modelPickerCatalog([many])}
           activeHarnessId="codex"
           activeModelId={null}
           showHarnessTabs={false}
@@ -189,9 +202,9 @@ describe("ModelPickerBody", () => {
     dispose = render(
       () => (
         <ModelPickerBody
-          entries={[
+          catalog={modelPickerCatalog([
             { ...CLAUDE, models: [model("old-sonnet", "Old Sonnet", true), ...CLAUDE.models] },
-          ]}
+          ])}
           activeHarnessId="claude"
           activeModelId="old-opus"
           showHarnessTabs={false}
@@ -227,7 +240,7 @@ describe("ModelPickerBody", () => {
       () => (
         <form onSubmit={onSubmit}>
           <ModelPickerBody
-            entries={[many]}
+            catalog={modelPickerCatalog([many])}
             activeHarnessId="codex"
             activeModelId={null}
             showHarnessTabs={false}
@@ -260,7 +273,7 @@ describe("ModelPickerBody", () => {
     dispose = render(
       () => (
         <ModelPickerBody
-          entries={[many]}
+          catalog={modelPickerCatalog([many])}
           activeHarnessId="codex"
           activeModelId={null}
           showHarnessTabs={false}
@@ -290,7 +303,7 @@ describe("ModelPickerBody", () => {
     dispose = render(
       () => (
         <ModelPickerBody
-          entries={entries()}
+          catalog={modelPickerCatalog(entries())}
           activeHarnessId="claude"
           activeModelId={activeModelId()}
           showHarnessTabs={showTabs()}
@@ -323,7 +336,7 @@ describe("ModelPickerBody", () => {
     dispose = render(
       () => (
         <ModelPickerBody
-          entries={claudeEntries()}
+          catalog={modelPickerCatalog(claudeEntries())}
           activeHarnessId="claude"
           activeModelId={activeModelId()}
           showHarnessTabs={false}
@@ -360,7 +373,7 @@ describe("ModelPickerBody", () => {
     dispose = render(
       () => (
         <ModelPickerBody
-          entries={entries()}
+          catalog={modelPickerCatalog(entries())}
           activeHarnessId={null}
           activeModelId={null}
           showHarnessTabs={false}

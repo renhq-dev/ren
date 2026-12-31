@@ -20,7 +20,7 @@ import {
   type LocationFlow,
   type ProjectSource,
 } from "../../lib/locations/locationFlow";
-import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
+import { isImeKeyEvent, isPlainKey } from "../../lib/interaction/inputGuards";
 import { allEnabled, moveListIndex, VERTICAL_LIST_KEYS } from "../../lib/interaction/listNav";
 import { shortRefName } from "../../lib/locations/location";
 import type { NewWorktreeMode } from "../../lib/locations/worktreeOptions";
@@ -213,27 +213,22 @@ function LocationFormView(props: LocationFormViewProps) {
       setActiveOption(null);
       return;
     }
+    if (!isPlainKey(e)) return;
     if (e.key === "Enter" && activeSuggestionKey() !== null) {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       e.preventDefault();
-      if (!e.repeat) {
-        const idx = activeSuggestion();
-        if (idx >= 0) {
-          pickAt(idx);
-        } else if (activeFillItem) {
-          const picked = activeFillItem;
-          setActiveOption(null);
-          flow.pick(picked);
-        } else {
-          setActiveOption(null);
-        }
+      if (e.repeat) return;
+      const idx = activeSuggestion();
+      if (idx >= 0) pickAt(idx);
+      else {
+        const picked = activeFillItem;
+        setActiveOption(null);
+        if (picked) flow.pick(picked);
       }
       return;
     }
     if (!hasSuggestions()) return;
     const count = totalSuggestions();
     if (count === 0) return;
-    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     const move = VERTICAL_LIST_KEYS[e.key];
     if (!move) return;
     if ((move === "first" || move === "last") && activeSuggestion() < 0) return;

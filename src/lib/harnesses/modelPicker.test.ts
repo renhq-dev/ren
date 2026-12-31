@@ -4,6 +4,7 @@ import {
   includeCurrentModel,
   matchesSpecialOption,
   mergeSavedModelsIntoCatalog,
+  modelPickerCatalog,
 } from "./modelPicker";
 import type { HarnessCatalogEntry, ModelOption } from "./models";
 import { must } from "../../test/assert";
@@ -24,6 +25,16 @@ const catalog: HarnessCatalogEntry[] = [
 ];
 
 describe("modelPicker helpers", () => {
+  it("keeps a visible account under its original parent until the open picker releases it", () => {
+    const entry = { ...must(catalog[0]), provider: "work", parentProvider: "claude" };
+    const open = modelPickerCatalog([entry]);
+    const live = modelPickerCatalog([{ ...entry, parentProvider: "codex" }]);
+    expect(live.parentFor(" WORK ", open.groups)).toBe("claude");
+    expect(live.parentFor("work")).toBe("codex");
+    expect(live.showTabs("codex")).toBe(false);
+    expect(live.showTabs("claude")).toBe(true);
+  });
+
   it("filters models across label, id, and description with multi-term queries", () => {
     expect(filterModelOptions(models, "")).toEqual(models);
     expect(filterModelOptions(models, "daily sonnet").map((m) => m.id)).toEqual([
