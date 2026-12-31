@@ -322,7 +322,11 @@ export function RightSidebar(props: RightSidebarProps) {
 
       <ErrorBoundary fallback={null}>
         <Suspense>
-          <WorkflowSection thread={threadId()} />
+          <WorkflowSection
+            thread={threadId()}
+            frozen={stabilizeDynamic()}
+            resetKey={orderResetKey()}
+          />
         </Suspense>
       </ErrorBoundary>
       <Show when={hasBackground()}>

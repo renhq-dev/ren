@@ -2458,16 +2458,15 @@ export interface PlainMessageArgs {
   "timeline.waiting.watchingPrNumber": { readonly number: string };
   "timeline.waiting.watchingPrs": { readonly count: number };
   "timeline.waiting.workflows": { readonly count: number };
-  "timeline.workflow.cached": never;
   "timeline.workflow.failed": never;
   "timeline.workflow.interrupted": never;
   "timeline.workflow.loading": never;
   "timeline.workflow.offline": never;
   "timeline.workflow.pending": never;
-  "timeline.workflow.recent": never;
   "timeline.workflow.resume": never;
   "timeline.workflow.resumed": never;
   "timeline.workflow.running": never;
+  "timeline.workflow.saved": { readonly count: number; readonly saved: number };
   "timeline.workflow.single": never;
   "timeline.workflow.started": never;
   "timeline.workflow.stopped": never;

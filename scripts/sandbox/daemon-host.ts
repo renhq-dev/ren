@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { DaemonClient } from "@ren/client/internal/daemon-client";
@@ -354,10 +355,10 @@ async function runHost(input: DaemonHostInput): Promise<void> {
     const { WorkflowStore } =
       await import("../../packages/daemon/packages/server/dist/server/server/ren/workflows/store.js");
     const store = new WorkflowStore(path.join(stateDir, "workflows"));
-    const { id, origin, worker } = config.workflow;
+    const { id, origin, worker, interruptedId, buildThread } = config.workflow;
     const timing = { startedAt: isoAgo(7), finishedAt: isoAgo(3), status: "succeeded" as const };
     const display = {
-      verdict: { label: "Ready", tone: "ok" as const },
+      verdict: { label: "ready", tone: "ok" as const },
       summary: "Cache invalidation verified",
       badge: { text: "a2179d3", mono: true },
       items: [{ title: "Stream cache", detail: "No stale entries after reconnect." }],
@@ -387,6 +388,46 @@ async function runHost(input: DaemonHostInput): Promise<void> {
         result: { display },
       },
       { script: "", hash: "", args: {} },
+    );
+    const meta = {
+      name: "build",
+      description: "Verify cache changes",
+      phases: [{ title: "Build" }, { title: "Verify" }],
+    };
+    const script = `export const meta = ${JSON.stringify(meta)};
+phase("Build");
+await agent("Hold queue turn for the cache build", {provider:"codex", model:"gpt-5.4",label:"Build"});
+phase("Verify");
+return {display:{summary:"Build verified"}};`;
+    store.create(
+      {
+        ...meta,
+        id: interruptedId,
+        originAgentId: buildThread,
+        status: "interrupted",
+        startedAt: timing.startedAt,
+        finishedAt: timing.finishedAt,
+        errorSummary: "The host restarted during Build.",
+        phase: "Build",
+        phases: [
+          { title: "Build", status: "interrupted" },
+          { title: "Verify", status: "pending" },
+        ],
+        completedCalls: 0,
+        totalCalls: 1,
+        cachedCallCount: 0,
+        calls: [
+          {
+            ...timing,
+            id: "build",
+            label: "Build",
+            provider: "codex",
+            callIndex: 0,
+            status: "interrupted",
+          },
+        ],
+      },
+      { script, hash: createHash("sha256").update(script).digest("hex"), args: {} },
     );
     store.close();
   }

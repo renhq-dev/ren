@@ -2,7 +2,7 @@ import { createRoot, createSignal } from "solid-js";
 import { expect, it } from "vitest";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { createWorkflowStore } from "./workflowStore";
-import { workflowWakeId } from "./workflow";
+import { activeWorkflows, workflowWakeId } from "./workflow";
 import { wakeMessageId, parseWakeMessageId } from "@ren/protocol/ren/workflows";
 
 it("recognizes only terminal workflow messages on the protocol boundary", () => {
@@ -62,6 +62,34 @@ it("routes identical thread and run IDs by host and drops retired streams", asyn
     expect(store.available(null)).toBe(true);
     await expect(store.result("peer", "1")).rejects.toThrow(Error);
     expect(local.invoke).not.toHaveBeenCalled();
+  } finally {
+    dispose();
+  }
+});
+
+it("scopes interruption successors to the originating host and thread", () => {
+  const local = fakePluginClient(),
+    peer = fakePluginClient();
+  const { store, dispose } = createRoot((dispose) => ({
+    dispose,
+    store: createWorkflowStore({
+      hosts: () => [
+        { serverId: "home", client: local.client },
+        { serverId: "peer", client: peer.client },
+      ],
+      primaryHostId: () => "home",
+    }),
+  }));
+  const original = { originAgentId: "a", id: "1", status: "interrupted" };
+  const successor = { originAgentId: "a", id: "2", resumeRunId: "1", status: "succeeded" };
+  try {
+    local.push({ runs: [successor, original] });
+    peer.push({ runs: [{ ...successor, originAgentId: "b" }, original] });
+    expect(activeWorkflows(store.runsFor("a"))).toEqual([]);
+    expect(activeWorkflows(store.runsFor("peer:a"))).toEqual([original]);
+    peer.push({ runs: [successor, original] });
+    expect(activeWorkflows(store.runsFor("peer:a"))).toEqual([]);
+    expect(store.runsFor("peer:a")).toHaveLength(2);
   } finally {
     dispose();
   }

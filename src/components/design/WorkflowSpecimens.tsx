@@ -11,7 +11,7 @@ import styles from "./PrWatchSpecimens.module.css";
 
 const thread = "buildbox:origin";
 const offline = "mini:origin";
-const actions = "buildbox:actions";
+const verify = "buildbox:verify";
 const long = "review-long-running-distributed-cache-invalidation-" + "performance".repeat(7);
 
 export function WorkflowSpecimens() {
@@ -31,10 +31,10 @@ export function WorkflowSpecimens() {
         status: i < 2 ? "succeeded" : i === 2 ? "running" : "pending",
       })),
       startedAt: start,
-      totalCalls: 2,
-      completedCalls: 1,
+      totalCalls: 3,
+      completedCalls: 2,
       cachedCallCount: 0,
-      calls: ["Build", "Fix"].map((label, i) => ({
+      calls: ["Build", "Review", "Fix"].map((label, i) => ({
         id: label,
         childThreadId: label,
         callIndex: i,
@@ -42,8 +42,13 @@ export function WorkflowSpecimens() {
         model: "gpt-5",
         label: copy(label, long),
         startedAt: start,
-        status: i ? "running" : "succeeded",
-        summaryBadge: i ? undefined : { label: "Committed", tone: "ok" },
+        status: i === 2 ? "running" : "succeeded",
+        summaryBadge:
+          i === 2
+            ? undefined
+            : i
+              ? { label: "2 findings", tone: "warn" }
+              : { label: "committed", tone: "ok" },
       })),
     };
     function settled(
@@ -56,7 +61,7 @@ export function WorkflowSpecimens() {
         id,
         status,
         finishedAt: finish,
-        completedCalls: status === "succeeded" ? 2 : 1,
+        completedCalls: status === "succeeded" ? 3 : 2,
         calls: base.calls.map((c) =>
           c.status === "running" ? { ...c, status, finishedAt: finish } : c,
         ),
@@ -73,10 +78,11 @@ export function WorkflowSpecimens() {
         phase: "Review",
         phases: [{ title: "Review", status: "running" as const }],
         calls: [
-          { ...base.calls[1]!, id: "logic", label: "Astra" },
+          { ...base.calls[2]!, id: "logic", label: "Astra", childThreadId: "astra" },
           {
-            ...base.calls[1]!,
+            ...base.calls[2]!,
             id: "visual",
+            childThreadId: "neon",
             label: "Neon",
             provider: "antigravity",
             model: "gemini-3-pro",
@@ -85,14 +91,24 @@ export function WorkflowSpecimens() {
       },
       settled("ready", "succeeded", {
         display: {
-          verdict: { label: "Ready", tone: "ok" },
+          verdict: { label: "ready", tone: "ok" },
           summary: copy("One fix round, no findings remaining", long),
+          items: [
+            { title: "Stream cache", detail: "No stale entries after reconnect.", meta: "Astra" },
+          ],
           badge: { text: copy("a2179d3", long), copy: "a2179d3eb7a1", mono: true },
         },
       }),
       settled("review", "succeeded", {
         name: "review",
         description: "Review cache changes",
+        calls: ["Neon", "Astra"].map((name, i) => ({
+          ...base.calls[i]!,
+          label: name + " review",
+          provider: i ? "codex" : "antigravity",
+          model: i ? "gpt-5" : "gemini-3-pro",
+          summaryBadge: { label: "1 finding", tone: "warn" },
+        })),
         display: {
           verdict: { label: "2 findings", tone: "warn" },
           summary: "Review found two issues with isolated fixtures",
@@ -108,6 +124,7 @@ export function WorkflowSpecimens() {
             {
               tag: { label: "P2", tone: "warn" },
               title: "scripts/backend.ts:9",
+              meta: "Astra",
               titleMono: true,
               detail: "Appending the host path leaks local tools into the test catalog.",
             },
@@ -117,6 +134,7 @@ export function WorkflowSpecimens() {
       settled("audit", "succeeded", {
         name: "audit-imports",
         phase: "Scan src/lib",
+        calls: [{ ...base.calls[0]!, label: "Scan imports", summaryBadge: undefined }],
         phases: [],
         result: { checked: 14, cycles: 0, unused: [copy("src/lib/legacy.ts", long)] },
       }),
@@ -125,10 +143,10 @@ export function WorkflowSpecimens() {
         error: "Error: Review blocked at c891e04. The cache still serves stale entries.",
       }),
       settled("interrupted", "interrupted", {
-        cachedCallCount: 1,
-        errorSummary: "The server restarted during Fix.",
+        cachedCallCount: 2,
+        errorSummary: "The host restarted during Fix.",
       }),
-      settled("stopped", "stopped", { phase: "Stopped during Fix" }),
+      settled("stopped", "stopped", { errorSummary: "Stopped during Fix." }),
     ];
   });
   const [target, setTarget] = createSignal<{ thread: string; id: string } | null>(null);
@@ -137,8 +155,18 @@ export function WorkflowSpecimens() {
       const all = runs();
       if (key === offline)
         return all.filter((run) => run.id === "interrupted" || run.id === "build");
-      if (key === actions)
-        return all.filter((run) => ["armed", "interrupted", "failed"].includes(run.id));
+      if (key === verify)
+        return [
+          {
+            ...all[1]!,
+            name: "build",
+            phase: "Verify",
+            phases: all[0]!.phases.map((phase, i) => ({
+              ...phase,
+              status: i === 3 ? ("running" as const) : ("succeeded" as const),
+            })),
+          },
+        ];
       return all;
     },
     available: (host: string | null) => host !== "mini",
@@ -186,6 +214,29 @@ export function WorkflowSpecimens() {
               isTurnEnd
             />
             <WorkflowRow thread={thread} id="review" itemKey="end" timestamp={finish} />
+            <Caption>Running</Caption>
+            <WorkflowRow
+              thread={thread}
+              id="build"
+              itemKey="live"
+              launch={{
+                runId: "build",
+                name: copy("build", long),
+                description: "Verify cache invalidation",
+                resumeRunId: "",
+              }}
+            />
+            <WorkflowRow
+              thread={thread}
+              id="armed"
+              itemKey="live-review"
+              launch={{
+                runId: "armed",
+                name: "review",
+                description: copy("Check reconnects", long),
+                resumeRunId: "previous",
+              }}
+            />
             <For each={[false, true]}>
               {(open) => (
                 <>
@@ -212,9 +263,9 @@ export function WorkflowSpecimens() {
           <WorkflowSection thread={thread} armedId="armed" />
         </div>
       </Specimen>
-      <Specimen title="Workflow actions" source="WorkflowSection.tsx">
-        <div class={styles.pane} data-host-id={hostIdFromKey(actions) ?? ""}>
-          <WorkflowSection thread={actions} armedId="armed" initialOpenId="failed" />
+      <Specimen title="Parallel verification" source="WorkflowSection.tsx">
+        <div class={styles.pane} data-host-id={hostIdFromKey(verify) ?? ""}>
+          <WorkflowSection thread={verify} />
         </div>
       </Specimen>
       <Specimen title="Workflows offline" source="WorkflowSection.tsx">

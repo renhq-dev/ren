@@ -81,6 +81,7 @@ function mount(mode: "sidebar" | "wake" | "launch" | "queue", changes: Partial<W
     return {};
   });
   const reveal = vi.fn();
+  const [frozen, setFrozen] = createSignal(false);
   const thread = "peer:a";
   const [target, setTarget] = createSignal<{ thread: string; id: string } | null>(null);
   cleanup.push(
@@ -94,7 +95,7 @@ function mount(mode: "sidebar" | "wake" | "launch" | "queue", changes: Partial<W
           value={{ store: () => store, reveal, target, clear: () => setTarget(null) }}
         >
           <Show when={mode === "sidebar"}>
-            <WorkflowSection thread={thread} />
+            <WorkflowSection thread={thread} frozen={frozen()} />
           </Show>
           <Show when={mode === "queue"}>
             <QueuedWorkflow thread={thread} id="r" />
@@ -109,7 +110,7 @@ function mount(mode: "sidebar" | "wake" | "launch" | "queue", changes: Partial<W
   const update = (extra: Partial<WorkflowRun>) =>
     peer.push({ runs: [{ ...base, ...changes, ...extra }] });
   update({});
-  return { peer, reveal, update, jump: (id: string) => setTarget({ thread, id }) };
+  return { peer, reveal, update, setFrozen, jump: (id: string) => setTarget({ thread, id }) };
 }
 
 it("keeps a historical launch outside Steps and readable through settlement and pruning", async () => {
@@ -126,17 +127,25 @@ it("keeps a historical launch outside Steps and readable through settlement and 
   expect(initial).toContain("check-cache");
   expect(initial).toContain("Review stale cache keys");
   expect(link.querySelector("[aria-current]")).toBeNull();
+  const receipt = link.parentElement!;
   link.focus();
-  update({ status: "succeeded", display: { verdict: { label: "ship" } } });
-  expect(document.activeElement).toBe(link);
-  expect(link.textContent).toBe(initial);
   link.click();
   expect(reveal).toHaveBeenCalledWith("peer:a", "r");
+  update({
+    status: "interrupted",
+    name: "changed",
+    description: "changed",
+    resumeRunId: "changed",
+  });
+  expect(link.textContent).toBe(initial);
+  update({ status: "succeeded", display: { verdict: { label: "ship" } } });
+  expect(document.activeElement).toBe(receipt);
+  expect(button("button")).toBeNull();
+  expect(receipt.textContent).toBe(initial);
   peer.push({ runs: [] });
   peer.close();
-  expect(link.isConnected).toBe(true);
-  expect(link.textContent).toBe(initial);
-  link.click();
+  expect(receipt.textContent).toBe(initial);
+  receipt.click();
   expect(reveal).toHaveBeenCalledTimes(1);
 });
 
@@ -175,16 +184,15 @@ it("discloses plain text, copies the full badge and peeks at the peer worker", (
   expect(document.body.textContent).not.toContain(wake.text);
   expect(document.body.textContent).toContain("2 fixes");
   const toggle = button("[aria-expanded]");
-  const name = button('button[data-host-id="peer"]');
-  name.click();
-  expect(reveal).toHaveBeenCalledWith("peer:a", "r");
-  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(document.querySelectorAll("button")).toHaveLength(1);
+  const summary = [...document.querySelectorAll("div")].find((el) => el.textContent === "2 fixes");
+  expect(summary).toBeDefined();
   toggle.focus();
   toggle.click();
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(document.activeElement).toBe(toggle);
-  name.click();
-  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(summary?.isConnected).toBe(true);
+  expect(reveal).not.toHaveBeenCalled();
   expect(peer.invoke).not.toHaveBeenCalled();
   expect(document.body.textContent).toContain("<img src=x>");
   expect(document.querySelector("img")).toBeNull();
@@ -195,6 +203,9 @@ it("discloses plain text, copies the full badge and peeks at the peer worker", (
   worker.click();
   expect(follow).toHaveBeenCalledWith("peer:worker", "peek", RESOLVED_THREAD, true);
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  toggle.click();
+  expect(summary?.isConnected).toBe(true);
+  expect(document.querySelector("[data-thread-id]")).toBeNull();
 });
 
 it("renders arbitrary JSON and pages through omitted results only on inspection", async () => {
@@ -214,7 +225,9 @@ it("renders arbitrary JSON and pages through omitted results only on inspection"
 
 it("keeps an armed stop focused through snapshots and cancels it with Escape", () => {
   const { peer, update } = mount("sidebar");
-  expect(document.querySelector('[aria-current="step"]')?.textContent).toContain("Review");
+  expect(document.querySelector('[aria-current="step"]')?.getAttribute("aria-label")).toContain(
+    "Review",
+  );
   const stop = button("[data-arm]");
   stop.focus();
   stop.click();
@@ -238,19 +251,45 @@ it.each(["sidebar", "wake"] as const)("reveals the new run after resume from %s"
   expect(peer.invoke).toHaveBeenCalledWith("ren-workflows", "resume", { runId: "r" });
 });
 
-it("files a superseded interruption under Recent while its successor runs and after it finishes", () => {
+it("removes superseded interruptions and hides the empty section", () => {
   const { peer } = mount("sidebar");
   const original = { ...base, status: "interrupted", calls: [] };
   const replacement = { ...base, id: "new", resumeRunId: "r" };
   peer.push({ runs: [replacement, original] });
-  expect(button('[data-workflow-id="r"] button[aria-expanded]').getAttribute("aria-expanded")).toBe(
-    "false",
-  );
+  expect(button('[data-workflow-id="r"]')).toBeNull();
   expect(button('[data-workflow-id="new"] [data-arm]')).toBeTruthy();
-  peer.push({ runs: [{ ...replacement, status: "succeeded" }, original] });
-  expect(document.querySelectorAll("[data-workflow-id] button[aria-expanded=false]")).toHaveLength(
-    2,
-  );
+  peer.push({ runs: [{ ...replacement, status: "stopped" }, original] });
+  expect(document.querySelector("section")).toBeNull();
+});
+
+it("keeps the result header free of launch and phase data for JSON and empty outcomes", () => {
+  const { update } = mount("wake", {
+    status: "succeeded",
+    phase: "Scan imports",
+    result: { count: 14 },
+    calls: [],
+  });
+  expect(document.body.textContent).not.toContain(base.description);
+  expect(document.body.textContent).not.toContain("Scan imports");
+  button("[aria-expanded]").click();
+  expect(document.querySelector("pre")?.textContent).toContain("14");
+  update({ result: undefined, display: { summary: "All clear" } });
+  expect(document.body.textContent).toContain("All clear");
+  expect(button("[aria-expanded]")).toBeNull();
+});
+
+it("keeps phase status accessible and only shows a distinct title", () => {
+  const { update } = mount("sidebar", { name: "review" });
+  expect(document.body.textContent).not.toContain("Review");
+  expect(button('[aria-current="step"]').getAttribute("aria-label")).toContain("Review");
+  const phases: WorkflowRun["phases"] = [{ title: "Build", status: "succeeded" }, ...base.phases];
+  update({ phases, calls: [{ ...base.calls[0]!, label: "Review" }] });
+  expect(document.body.textContent?.match(/Review/g)).toHaveLength(1);
+  expect(document.body.textContent).toContain("2/2");
+  update({ phases, calls: [{ ...base.calls[0]!, label: "Neon" }] });
+  expect(document.body.textContent).toContain("Review");
+  update({ phases, calls: [] });
+  expect(document.body.textContent).toContain("Review");
 });
 
 it("keeps queued workflow updates on their source host", () => {
@@ -258,37 +297,34 @@ it("keeps queued workflow updates on their source host", () => {
   expect(document.querySelector('[data-host-id="peer"]')?.textContent).toContain(base.name);
 });
 
-it("shows live work first and expands a targeted result outside the three most recent runs", () => {
-  stubFrames();
-  const { peer, jump } = mount("sidebar");
-  const done = ["succeeded", "failed", "stopped", "succeeded"].map((status, i) => ({
-    ...base,
-    status,
-    id: String(i),
-    errorSummary: i === 1 ? "stale result" : undefined,
-  }));
-  peer.push({ runs: [...done, base, { ...base, id: "pause", status: "interrupted" }] });
+it("pins live order, reveals newly added work and disables stale actions offline", () => {
+  const frames = stubFrames();
+  const { peer, jump, setFrozen } = mount("sidebar");
+  const pause = { ...base, id: "pause", status: "interrupted" };
+  const other = { ...base, id: "other" };
   const rows = () =>
     [...document.querySelectorAll<HTMLElement>("[data-workflow-id]")].map(
       (el) => el.dataset.workflowId,
     );
-  expect(rows()).toEqual(["r", "pause", "0", "1", "2"]);
-  expect(document.querySelectorAll("[data-thread-id]")).toHaveLength(2);
-  const failed = button('[data-workflow-id="1"] button[aria-expanded]');
-  failed.click();
-  expect(failed.getAttribute("aria-expanded")).toBe("true");
-  expect(document.body.textContent).toContain("stale result");
-  failed.click();
-  const recent = button("button[aria-expanded]");
-  recent.click();
-  expect(rows()).toEqual(["r", "pause"]);
-  jump("3");
-  expect(recent.getAttribute("aria-expanded")).toBe("true");
-  expect(button('[data-workflow-id="3"] button').getAttribute("aria-expanded")).toBe("true");
-  expect(document.querySelectorAll("[data-thread-id]")).toHaveLength(3);
+  peer.push({ runs: [base, pause] });
+  setFrozen(true);
+  peer.push({ runs: [other, pause, base] });
+  expect(rows()).toEqual(["r", "pause", "other"]);
+  const target = button('[data-workflow-id="other"]');
+  target.scrollIntoView = vi.fn();
+  jump("other");
+  frames.flush();
+  expect(document.activeElement).toBe(target);
+  peer.push({ runs: [other, pause, { ...base, status: "failed" }] });
+  expect(rows()).toEqual(["pause", "other"]);
+  setFrozen(false);
+  expect(rows()).toEqual(["other", "pause"]);
   peer.close();
   expect(document.querySelector("[data-host-tag]")?.textContent).toContain("peer");
-  expect(button("[data-arm]").getAttribute("aria-disabled")).toBe("true");
-  expect(button('[data-workflow-id="pause"] button').disabled).toBe(true);
-  expect(rows()).toContain("3");
+  for (const action of [button("[data-arm]"), button('[data-workflow-id="pause"] button')]) {
+    expect(action.getAttribute("aria-disabled")).toBe("true");
+    action.click();
+    action.click();
+  }
+  expect(peer.invoke).not.toHaveBeenCalled();
 });

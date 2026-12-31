@@ -958,6 +958,19 @@
   color: var(--text-secondary);
 }
 
+[data-persistent]:is([data-open], :not([data-expandable])) .threadMessagePreview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  position: relative;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+[data-persistent] .threadMessageBody {
+  padding-top: var(--space-3);
+}
+
 .threadMessageDisclosure {
   grid-column: 1;
   grid-row: 2;

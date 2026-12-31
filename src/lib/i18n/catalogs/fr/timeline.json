@@ -433,16 +433,22 @@
   "timeline.waiting.watchingPrNumber": "Suivi de #{number}…",
   "timeline.waiting.watchingPrs": "Suivi de {count} PR…",
   "timeline.workflow.title": "Flux de travail",
-  "timeline.workflow.running": "En cours",
-  "timeline.workflow.succeeded": "Terminé",
-  "timeline.workflow.failed": "Échec",
-  "timeline.workflow.interrupted": "Interrompu",
-  "timeline.workflow.stopped": "Arrêté",
-  "timeline.workflow.pending": "En attente",
+  "timeline.workflow.running": "en cours",
+  "timeline.workflow.succeeded": "terminé",
+  "timeline.workflow.failed": "échec",
+  "timeline.workflow.interrupted": "interrompu",
+  "timeline.workflow.stopped": "arrêté",
+  "timeline.workflow.pending": "en attente",
   "timeline.workflow.resume": "Reprendre",
   "timeline.workflow.unavailable": "Flux indisponible",
   "timeline.workflow.loading": "Chargement du résultat…",
-  "timeline.workflow.cached": "Appels en cache",
+  "timeline.workflow.saved": {
+    "plural": {
+      "one": "{saved} étape sur {count} enregistrée",
+      "many": "{saved} étapes sur {count} enregistrées",
+      "other": "{saved} étapes sur {count} enregistrées"
+    }
+  },
   "timeline.tool.verb.runWorkflow.done": "Flux lancé",
   "timeline.tool.verb.runWorkflow.running": "Lancement du flux",
   "timeline.tool.verb.checkWorkflow.done": "Flux vérifié",
@@ -464,6 +470,5 @@
   },
   "timeline.workflow.started": "lancé",
   "timeline.workflow.resumed": "repris",
-  "timeline.workflow.recent": "Récents",
   "timeline.workflow.offline": "Hôte hors ligne"
 }

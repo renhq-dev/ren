@@ -424,7 +424,11 @@
   "timeline.workflow.resume": "繼續",
   "timeline.workflow.unavailable": "工作流程無法使用",
   "timeline.workflow.loading": "正在載入結果…",
-  "timeline.workflow.cached": "已快取呼叫",
+  "timeline.workflow.saved": {
+    "plural": {
+      "other": "已儲存 {saved}/{count} 個步驟"
+    }
+  },
   "timeline.tool.verb.runWorkflow.done": "已啟動工作流程",
   "timeline.tool.verb.runWorkflow.running": "正在啟動工作流程",
   "timeline.tool.verb.checkWorkflow.done": "已檢查工作流程",
@@ -444,6 +448,5 @@
   },
   "timeline.workflow.started": "已啟動",
   "timeline.workflow.resumed": "已繼續",
-  "timeline.workflow.recent": "最近執行",
   "timeline.workflow.offline": "主機離線"
 }

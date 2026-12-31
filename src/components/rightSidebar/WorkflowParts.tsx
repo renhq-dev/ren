@@ -1,6 +1,6 @@
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
-import GitFork from "lucide-solid/icons/git-fork";
-import { createMemo, createSignal, Show, useContext, type JSX } from "solid-js";
+import ListTree from "lucide-solid/icons/list-tree";
+import { createMemo, createSignal, Show, useContext, Index } from "solid-js";
 import { hostIdFromKey, toHostKey } from "../../lib/daemon/hostRef";
 import { daemonErrorText } from "../../lib/daemon/daemonRpc";
 import { resolveModelBrand } from "../../lib/harnesses/models";
@@ -9,7 +9,13 @@ import { createArmConfirm } from "../../lib/interaction/confirm";
 import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
-import { workflowStatus } from "../../lib/workflows/workflow";
+import {
+  activeWorkflows,
+  workerLabel,
+  workflowProgress,
+  workflowStatus,
+  workflowVerdict,
+} from "../../lib/workflows/workflow";
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
@@ -28,21 +34,18 @@ export function WorkflowHeading(props: {
   label: string;
   tone?: string | undefined;
   elapsed?: number | undefined;
-  children?: JSX.Element;
 }) {
   return (
     <span class={styles.heading} data-tone={props.tone}>
-      <GitFork size={14} strokeWidth={1.85} aria-hidden="true" />
-      {props.children ?? (
-        <span
-          class={styles.name}
-          translate="no"
-          data-tooltip={props.name}
-          data-tooltip-overflow="true"
-        >
-          {props.name}
-        </span>
-      )}
+      <ListTree size={14} strokeWidth={1.85} aria-hidden="true" />
+      <span
+        class={styles.name}
+        translate="no"
+        data-tooltip={props.name}
+        data-tooltip-overflow="true"
+      >
+        {props.name}
+      </span>
       <span class={styles.status} data-tooltip={props.label} data-tooltip-overflow="true">
         {props.label}
       </span>
@@ -53,11 +56,7 @@ export function WorkflowHeading(props: {
   );
 }
 
-export function RunHeading(props: {
-  run: WorkflowRun;
-  now?: number | undefined;
-  children?: JSX.Element;
-}) {
+export function RunHeading(props: { run: WorkflowRun; now?: number | undefined }) {
   const run = createMemo(() => props.run);
   const elapsed = createMemo(() => {
     const end = run().finishedAt;
@@ -67,36 +66,49 @@ export function RunHeading(props: {
   return (
     <WorkflowHeading
       name={run().name}
-      label={verdict()?.label ?? workflowStatus(run().status)}
+      label={workflowVerdict(verdict()?.label, run().status)}
       tone={verdict()?.tone ?? run().status}
       elapsed={elapsed()}
-    >
-      {props.children}
-    </WorkflowHeading>
+    />
   );
 }
 
 export function WorkflowPhases(props: { run: WorkflowRun }) {
   const phases = createMemo(() => props.run.phases);
+  const progress = createMemo(() => workflowProgress(props.run));
   return (
-    <Show when={phases().length}>
-      <div class={styles.rail}>
-        <Keyed each={phases()} by={(phase) => phase.title}>
-          {(phase) => (
-            <span
-              class={styles.phase}
-              data-tone={phase().status}
-              data-tooltip={phase().detail ?? phase().title}
-              data-tooltip-overflow="true"
-              aria-current={phase().status === "running" ? "step" : undefined}
-            >
-              <span translate="no">{phase().title}</span>
-              <span class={sidebar.srOnly}>{workflowStatus(phase().status)}</span>
-            </span>
-          )}
-        </Keyed>
-      </div>
-    </Show>
+    <>
+      <Show when={phases().length}>
+        <div class={styles.line}>
+          <div class={styles.rail}>
+            <Index each={phases()}>
+              {(phase) => (
+                <span
+                  class={styles.phase}
+                  role="img"
+                  tabIndex={0}
+                  aria-label={[phase().title, workflowStatus(phase().status)].join(" ")}
+                  data-tone={phase().status}
+                  data-tooltip={phase().title}
+                  data-tooltip-detail={phase().detail || workflowStatus(phase().status)}
+                  aria-current={phase().status === "running" ? "step" : undefined}
+                />
+              )}
+            </Index>
+          </div>
+          <Show when={progress().step}>
+            <span class={styles.age}>{progress().step}</span>
+          </Show>
+        </div>
+      </Show>
+      <Show when={progress().title}>
+        {(title) => (
+          <span class={styles.reason} translate="no">
+            {title()}
+          </span>
+        )}
+      </Show>
+    </>
   );
 }
 
@@ -108,34 +120,38 @@ export function WorkflowWorkers(props: WorkflowProps) {
         <Keyed each={props.run.calls} by={(call) => call.id}>
           {(call) => {
             const child = createMemo(() => call().childThreadId);
-            const label = createMemo(
-              () =>
-                call().label || call().phase || call().profileId || call().model || call().provider,
-            );
-            const badge = createMemo(
-              () => call().summaryBadge?.label ?? workflowStatus(call().status),
+            const label = createMemo(() => workerLabel(call()));
+            const badge = createMemo(() =>
+              workflowVerdict(call().summaryBadge?.label, call().status),
             );
             return (
               <BaseButton
-                class={styles.worker}
+                class={`${sidebar.navRow} ${styles.worker}`}
                 disabled={!child()}
                 data-host-id={host() ?? ""}
                 data-thread-key=""
                 data-thread-id={child() ? toHostKey(host(), child() ?? "") : undefined}
-                data-tooltip={label()}
-                data-tooltip-overflow="true"
                 data-tone={call().summaryBadge?.tone ?? call().status}
               >
-                <ModelIcon
-                  brand={resolveModelBrand(call().model, call().provider)}
-                  label={call().model || call().provider}
-                  size={14}
-                  monochrome
-                />
-                <span class={styles.label} translate="no">
+                <span class={sidebar.metaIcon}>
+                  <ModelIcon
+                    brand={resolveModelBrand(call().model, call().provider)}
+                    label={call().model || call().provider}
+                    size={14}
+                    monochrome
+                  />
+                </span>
+                <span
+                  class={styles.label}
+                  translate="no"
+                  data-tooltip={label()}
+                  data-tooltip-overflow="true"
+                >
                   {label()}
                 </span>
-                <span class={styles.status}>{badge()}</span>
+                <span class={styles.status} data-tooltip={badge()} data-tooltip-overflow="true">
+                  {badge()}
+                </span>
               </BaseButton>
             );
           }}
@@ -176,11 +192,10 @@ export function WorkflowAction(props: WorkflowProps & { initialArmed?: boolean }
   const confirm = createArmConfirm({ targetKey: key, onConfirm: perform });
   const armed = createMemo(() => confirm.isArmed() || props.initialArmed === true);
   const interrupted = createMemo(() => run().status === "interrupted");
-  const resumed = createMemo(() =>
-    context
-      .store()
-      ?.runsFor(thread())
-      .some((next) => next.resumeRunId === run().id),
+  const resumable = createMemo(() =>
+    activeWorkflows(context.store()?.runsFor(thread()) ?? []).some(
+      (active) => active.id === run().id,
+    ),
   );
   return (
     <>
@@ -188,12 +203,20 @@ export function WorkflowAction(props: WorkflowProps & { initialArmed?: boolean }
         <StopButton
           armed={armed()}
           stopping={pending()}
-          aria-label={t("ui.actions.stop")}
-          aria-description={
-            armed() ? t("timeline.waiting.stopConfirm", { label: run().name }) : run().name
+          class={`${sidebar.bgStop} ${armed() || pending() ? sidebar.bgStopArmed : ""}`}
+          aria-label={
+            armed()
+              ? t("timeline.waiting.stopConfirm", { label: run().name })
+              : t("rightSidebar.activity.stopTarget", { label: run().name })
           }
-          data-tooltip={armed() ? undefined : t("ui.actions.stop")}
-          disabled={!available()}
+          data-tooltip={
+            !available()
+              ? t("timeline.workflow.offline")
+              : armed()
+                ? undefined
+                : t("ui.actions.stop")
+          }
+          aria-disabled={!available()}
           data-arm={key()}
           onClick={() => confirm.press()}
           onBlur={confirm.blur}
@@ -201,14 +224,14 @@ export function WorkflowAction(props: WorkflowProps & { initialArmed?: boolean }
       </Show>
       <Show when={interrupted()}>
         <span class={styles.cached}>
-          {t("timeline.workflow.cached")} {[run().cachedCallCount, run().totalCalls].join("/")}
+          {t("timeline.workflow.saved", { saved: run().cachedCallCount, count: run().totalCalls })}
         </span>
-        <Show when={!resumed()}>
+        <Show when={resumable()}>
           <Button
             variant="secondary"
             size="sm"
-            disabled={!available()}
-            aria-disabled={pending()}
+            data-tooltip={!available() ? t("timeline.workflow.offline") : undefined}
+            aria-disabled={!available() || pending()}
             pending={pending()}
             onKeyDown={blockRepeatedEnter}
             onClick={() => void perform()}

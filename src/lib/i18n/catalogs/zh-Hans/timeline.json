@@ -424,7 +424,11 @@
   "timeline.workflow.resume": "继续",
   "timeline.workflow.unavailable": "工作流不可用",
   "timeline.workflow.loading": "正在加载结果…",
-  "timeline.workflow.cached": "已缓存调用",
+  "timeline.workflow.saved": {
+    "plural": {
+      "other": "已保存 {saved}/{count} 步"
+    }
+  },
   "timeline.tool.verb.runWorkflow.done": "已启动工作流",
   "timeline.tool.verb.runWorkflow.running": "正在启动工作流",
   "timeline.tool.verb.checkWorkflow.done": "已检查工作流",
@@ -444,6 +448,5 @@
   },
   "timeline.workflow.started": "已启动",
   "timeline.workflow.resumed": "已继续",
-  "timeline.workflow.recent": "最近运行",
   "timeline.workflow.offline": "主机离线"
 }

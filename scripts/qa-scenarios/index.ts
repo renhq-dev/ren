@@ -1,3 +1,4 @@
+import { workflowOutcomeScenario } from "./workflowOutcome.ts";
 import { composerDraftMentionQueueScenario } from "./composerDraftMentionQueue.ts";
 import { domLeakCycleScenario } from "./domLeakCycle.ts";
 import { hostSettingsIsolationScenario } from "./hostSettingsIsolation.ts";
@@ -14,6 +15,7 @@ export const QA_SCENARIOS: readonly QaScenario[] = [
   hostSettingsIsolationScenario,
   sidebarAndKeyboardFlowScenario,
   timelineScrollAndStreamScenario,
+  workflowOutcomeScenario,
   composerDraftMentionQueueScenario,
   offlineReconnectRecoveryScenario,
   domLeakCycleScenario,

@@ -4,14 +4,15 @@ import {
   createUniqueId,
   Index,
   Match,
+  onCleanup,
   Show,
   Switch,
   useContext,
 } from "solid-js";
-import ChevronRight from "lucide-solid/icons/chevron-right";
+import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
-import { workflowPreview, workflowStatus } from "../../lib/workflows/workflow";
+import { activeWorkflows, workflowPreview, workflowVerdict } from "../../lib/workflows/workflow";
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import {
   WorkflowAction,
@@ -23,10 +24,13 @@ import {
 import styles from "../rightSidebar/Workflow.module.css";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
-import { CopyButton } from "../ui/CopyButton";
+import { CopyIcon } from "../ui/CopyIcon";
+import { createCopyFeedback } from "../../lib/copyFeedback";
+import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
+import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import { MessageCard, type MessageCardRowProps } from "./MessageCard";
 import row from "./TimelineRow.module.css";
-import inline from "../ui/InlineLink.module.css";
+import { DiagnosticBlock } from "../ui/Callout";
 import type { workflowLaunch } from "../../lib/timeline/daemonTools";
 import { TurnFooter } from "./TurnFooter";
 
@@ -75,47 +79,72 @@ function OmittedResult(props: WorkflowProps) {
       }
     >
       <Match when={result.loading}>{t("timeline.workflow.loading")}</Match>
-      <Match when={result()}>
-        {(text) => (
-          <pre class={styles.json} translate="no">
-            {text()}
-          </pre>
-        )}
-      </Match>
+      <Match when={result()}>{(text) => <JsonResult text={text()} name={props.run.name} />}</Match>
     </Switch>
+  );
+}
+
+function JsonResult(props: { text: string; name: string }) {
+  return (
+    <pre
+      class={styles.json}
+      translate="no"
+      ref={(el) => attachScrollFade(el, { size: SCROLL_FADE_SM, focusLabel: () => props.name })}
+    >
+      {props.text}
+    </pre>
+  );
+}
+
+function diagnostic(run: WorkflowRun) {
+  return run.error !== workflowPreview(run) ? run.error : undefined;
+}
+
+function hasDetails(run: WorkflowRun) {
+  return Boolean(
+    run.calls.length ||
+    run.display?.items?.length ||
+    run.display?.badge ||
+    diagnostic(run) ||
+    run.status === "interrupted" ||
+    (!run.display && (run.result !== undefined || run.resultOmitted)),
   );
 }
 
 function Result(props: WorkflowProps) {
   const run = createMemo(() => props.run);
   const display = createMemo(() => run().display);
-  const summary = createMemo(() => display()?.summary ?? run().errorSummary);
-  const diagnostic = createMemo(() => (run().error !== summary() ? run().error : undefined));
-  const generic = createMemo(() => !display() && run().result !== undefined);
-  const empty = createMemo(
-    () => !summary() && !diagnostic() && !display() && !generic() && !run().resultOmitted,
+  const feedback = createCopyFeedback();
+  const copied = createMemo(() => feedback.isCopied(""));
+  const copyLabel = createMemo(() =>
+    copied() ? t("common.actions.copied") : t("common.actions.copy"),
   );
   return (
     <div class={styles.body}>
-      <Show when={summary() || display()?.badge || empty()}>
-        <div class={styles.line}>
-          <span class={styles.summary}>
-            {summary() || (empty() ? workflowPreview(run()) : null)}
-          </span>
-          <Show when={display()?.badge}>
-            {(badge) => (
-              <span class={styles.badge} translate="no">
-                <span data-mono={badge().mono}>{badge().text}</span>
-                <CopyButton text={badge().copy ?? badge().text} label={t("common.actions.copy")} />
-              </span>
-            )}
-          </Show>
-        </div>
+      <Show when={display()?.badge}>
+        {(badge) => (
+          <BaseButton
+            class={styles.badge}
+            data-copied={copied() ? "true" : ""}
+            aria-label={[copyLabel(), badge().text].join(" ")}
+            data-tooltip={copyLabel()}
+            onClick={() =>
+              void feedback.copy(badge().copy ?? badge().text, "", t("common.actions.copied"))
+            }
+          >
+            <span data-mono={badge().mono} translate="no">
+              {badge().text}
+            </span>
+            <CopyIcon copied={copied()} size={14} />
+          </BaseButton>
+        )}
       </Show>
       <Index each={display()?.items}>
-        {(item) => (
-          <div class={styles.item}>
-            <div class={styles.line}>
+        {(item) => {
+          const finding = createMemo(() => item().titleMono && item().detail);
+          const mono = createMemo(() => item().titleMono && !finding());
+          return (
+            <div class={styles.item}>
               <Show when={item().tag}>
                 {(tag) => (
                   <span class={styles.tag} data-tone={tag().tone}>
@@ -123,30 +152,41 @@ function Result(props: WorkflowProps) {
                   </span>
                 )}
               </Show>
-              <span class={styles.itemTitle} data-mono={item().titleMono} translate="no">
-                {item().title}
-              </span>
-              <Show when={item().meta}>
-                <span class={styles.meta}>{item().meta}</span>
-              </Show>
+              <div class={styles.content}>
+                <div
+                  class={styles.itemTitle}
+                  data-mono={mono()}
+                  translate={mono() ? "no" : undefined}
+                >
+                  {finding() || item().title}
+                </div>
+                <Show when={!finding() && item().detail}>
+                  <div>{item().detail}</div>
+                </Show>
+                <Show when={finding() || item().meta}>
+                  <div class={styles.meta}>
+                    <Show when={finding()}>
+                      <span data-mono="true" translate="no">
+                        {item().title}
+                      </span>
+                    </Show>
+                    <Show when={item().meta}>
+                      <span>{item().meta}</span>
+                    </Show>
+                  </div>
+                </Show>
+              </div>
             </div>
-            <Show when={item().detail}>
-              <div>{item().detail}</div>
-            </Show>
-          </div>
-        )}
+          );
+        }}
       </Index>
-      <Show when={generic()}>
-        <pre class={styles.json} translate="no">
-          {JSON.stringify(run().result, null, 2)}
-        </pre>
+      <Show when={!display() && run().result !== undefined}>
+        <JsonResult text={JSON.stringify(run().result, null, 2)} name={run().name} />
       </Show>
       <Show when={!display() && run().resultOmitted}>
         <OmittedResult {...props} />
       </Show>
-      <Show when={diagnostic()}>
-        <pre class={styles.json}>{diagnostic()}</pre>
-      </Show>
+      <Show when={diagnostic(run())}>{(text) => <DiagnosticBlock>{text()}</DiagnosticBlock>}</Show>
       <WorkflowWorkers {...props} />
       <Show when={run().status === "interrupted"}>
         <div class={styles.line}>
@@ -170,8 +210,12 @@ export default function WorkflowRow(
   const thread = createMemo(() => props.thread);
   const host = createMemo(() => hostIdFromKey(thread()));
   const id = createMemo(() => props.id);
-  const description = createMemo(() => props.launch?.description || run()?.description);
-  const resumed = createMemo(() => Boolean(props.launch?.resumeRunId || run()?.resumeRunId));
+  const active = createMemo(() =>
+    Boolean(
+      props.launch &&
+      activeWorkflows(ctx.store()?.runsFor(thread()) ?? []).some((entry) => entry.id === id()),
+    ),
+  );
   const terminal = createMemo(() => (run()?.status === "running" ? undefined : run()));
   const bodyId = createUniqueId();
   const open = () => {
@@ -189,27 +233,50 @@ export default function WorkflowRow(
         fallback={<div class={row.threadMessageCard}>{t("timeline.workflow.unavailable")}</div>}
       >
         <Match when={props.launch}>
-          {(launch) => (
-            <BaseButton
-              class={`${row.threadMessageCard} ${styles.launch}`}
-              onClick={open}
-              aria-disabled={!run()}
-              data-tooltip={!run() ? t("timeline.workflow.unavailable") : undefined}
-            >
-              <span class={styles.line}>
+          {(launch) => {
+            const content = () => (
+              <>
                 <WorkflowHeading
-                  name={launch().name || run()?.name || t("timeline.workflow.single")}
+                  name={launch().name || t("timeline.workflow.single")}
                   label={
-                    resumed() ? t("timeline.workflow.resumed") : t("timeline.workflow.started")
+                    launch().resumeRunId
+                      ? t("timeline.workflow.resumed")
+                      : t("timeline.workflow.started")
                   }
                 />
-                <ChevronRight size={14} aria-hidden="true" />
-              </span>
-              <Show when={description()}>
-                <span class={row.threadMessagePreview}>{description()}</span>
-              </Show>
-            </BaseButton>
-          )}
+                <Show when={launch().description}>
+                  {(description) => (
+                    <span
+                      class={styles.description}
+                      data-tooltip={description()}
+                      data-tooltip-overflow="true"
+                    >
+                      {description()}
+                    </span>
+                  )}
+                </Show>
+              </>
+            );
+            return (
+              <div class={`${row.threadMessageCard} ${styles.launch}`} tabIndex={-1}>
+                <Show when={active()} fallback={content()}>
+                  <BaseButton
+                    class={styles.jump}
+                    onClick={open}
+                    ref={(el) =>
+                      onCleanup(() => {
+                        if (document.activeElement === el)
+                          el.parentElement?.focus({ preventScroll: true });
+                      })
+                    }
+                  >
+                    {content()}
+                    <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />
+                  </BaseButton>
+                </Show>
+              </div>
+            );
+          }}
         </Match>
         <Match when={terminal()}>
           {(current) => (
@@ -217,30 +284,19 @@ export default function WorkflowRow(
               <MessageCard
                 bodyId={bodyId}
                 bodyHostId={host()}
-                expandable
+                expandable={hasDetails(current())}
+                persistentPreview
                 initialOpen={props.initialOpen}
                 arrival={props.arrival}
                 holdPosition={props.holdPosition}
                 toggleLabel={() =>
                   [
                     current().name,
-                    current().display?.verdict?.label ?? workflowStatus(current().status),
+                    workflowVerdict(current().display?.verdict?.label, current().status),
                   ].join(" ")
                 }
                 preview={workflowPreview(current())}
-                head={
-                  <RunHeading run={current()}>
-                    <BaseButton
-                      class={`${row.threadMessageSenderLink} ${inline.link} ${styles.runLink}`}
-                      onClick={open}
-                      data-host-id={host() ?? ""}
-                      data-tooltip={current().name}
-                      data-tooltip-overflow="true"
-                    >
-                      <span translate="no">{current().name}</span>
-                    </BaseButton>
-                  </RunHeading>
-                }
+                head={<RunHeading run={current()} />}
               >
                 <Result thread={thread() ?? ""} run={current()} />
               </MessageCard>

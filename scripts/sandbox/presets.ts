@@ -141,6 +141,8 @@ export function buildPresetHostPlans(
     const tPrimary = uuid(1, 1);
     const tOrch = uuid(1, 2);
     const reviewId = uuid(2, 1);
+    const interruptedId = uuid(2, 2);
+    const buildThread = uuid(1, 9);
     const tVisual = uuid(1, 3);
     const tPerm = uuid(1, 4);
     const tAtlas = uuid(1, 5);
@@ -245,6 +247,36 @@ export function buildPresetHostPlans(
           say(
             `Watching \`acme/horizon#142\`. Both subagent reviews ([@cache review](thread://${tSub1}), [@bench runner](thread://${tSub2})) are green and all 6 checks passed.`,
           ),
+        ],
+      },
+      {
+        alias: "workflow",
+        id: buildThread,
+        provider: "codex",
+        model: "gpt-5.4",
+        title: "Verify cache build",
+        repoKey: "horizon",
+        createdAgoMin: 12,
+        updatedAgoMin: 3,
+        timeline: [
+          user("Build the cache and verify the changes."),
+          tool("cache-build", "mcp__ren__run_workflow", {
+            input: { name: "build" },
+            type: "unknown",
+            output: {
+              structuredContent: {
+                runId: interruptedId,
+                name: "build",
+                description: "Verify cache changes",
+              },
+            },
+          }),
+          say("I started the build."),
+          {
+            type: "user_message",
+            text: "Workflow build interrupted.",
+            messageId: `workflow:${interruptedId}:terminal`,
+          },
         ],
       },
       {
@@ -376,6 +408,7 @@ export function buildPresetHostPlans(
           ],
           agentFolders: {
             [tOrch]: "fld-active",
+            [buildThread]: "fld-active",
             [tVisual]: "fld-active",
             [tPerm]: "fld-reviews",
             [tAtlas]: "fld-reviews",
@@ -413,7 +446,7 @@ export function buildPresetHostPlans(
             lastRunError: "Registry check skipped while offline.",
           },
         ],
-        workflow: { id: reviewId, origin: tOrch, worker: tSub1 },
+        workflow: { id: reviewId, origin: tOrch, worker: tSub1, interruptedId, buildThread },
         prWatches: [
           {
             id: "pw-default-1",

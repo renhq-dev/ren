@@ -424,7 +424,11 @@
   "timeline.workflow.resume": "재개",
   "timeline.workflow.unavailable": "워크플로를 사용할 수 없음",
   "timeline.workflow.loading": "결과 로드 중…",
-  "timeline.workflow.cached": "캐시된 호출",
+  "timeline.workflow.saved": {
+    "plural": {
+      "other": "{count}단계 중 {saved}단계 저장됨"
+    }
+  },
   "timeline.tool.verb.runWorkflow.done": "워크플로 시작함",
   "timeline.tool.verb.runWorkflow.running": "워크플로 시작 중",
   "timeline.tool.verb.checkWorkflow.done": "워크플로 확인함",
@@ -444,6 +448,5 @@
   },
   "timeline.workflow.started": "시작됨",
   "timeline.workflow.resumed": "재개됨",
-  "timeline.workflow.recent": "최근 실행",
   "timeline.workflow.offline": "호스트 오프라인"
 }

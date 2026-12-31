@@ -393,6 +393,11 @@
       "description": "Exercise seeded cross-host switches, stacked dialogs, keyboard focus, draft recovery and DOM growth",
       "file": "scripts/qa-scenarios/uiMonkeyChaos.ts",
       "preset": "multi-host"
+    },
+    "workflow-outcome": {
+      "description": "Verify workflow header and summary stay pinned as worker details open and close",
+      "file": "scripts/qa-scenarios/workflowOutcome.ts",
+      "preset": "default"
     }
   },
   "settingsPages": {
