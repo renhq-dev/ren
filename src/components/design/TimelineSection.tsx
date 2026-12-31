@@ -6,7 +6,7 @@ import { QueueBar } from "../composer/QueueBar";
 import { MediaViewer, type MediaViewerGallery } from "../ui/MediaViewer";
 import { Markdown } from "../ui/Markdown";
 import { Shimmer } from "../ui/Shimmer";
-import { StatusRow } from "../timeline/StatusRow";
+import { StatusRow, TurnStatusRow } from "../timeline/StatusRow";
 import { StepsGroup } from "../timeline/StepsGroup";
 import { TimelineRow } from "../timeline/TimelineRow";
 import { Button } from "../ui/Button";
@@ -90,6 +90,23 @@ function StepSwaps() {
   );
 }
 
+const LIVE_CHECKLIST_ITEMS = [
+  { id: "1", text: "Update agent-config workflow templates", completed: true },
+  { id: "2", text: "Review and sync agent-config", completed: true },
+  {
+    id: "3",
+    text: "Remove readOnly enforcement in ren",
+    completed: false,
+    status: "in_progress" as const,
+  },
+  {
+    id: "4",
+    text: "Verify live workflows and report",
+    completed: false,
+    status: "pending" as const,
+  },
+];
+
 function LiveActivity() {
   const startedAt = Date.now();
   const liveGroup = createStepsGroupOpenState();
@@ -113,6 +130,15 @@ function LiveActivity() {
         <div class={styles.liveCell}>
           <Caption>Tool active above</Caption>
           <StatusRow label="Working…" running startedAtMs={startedAt - 102_000} />
+        </div>
+        <div class={styles.liveCell}>
+          <Caption>Checklist</Caption>
+          <TurnStatusRow
+            label="Remove readOnly enforcement in ren…"
+            running
+            startedAtMs={startedAt - 32_000}
+            todos={LIVE_CHECKLIST_ITEMS}
+          />
         </div>
         <div class={styles.liveCell}>
           <Caption>Unknown start</Caption>
@@ -585,8 +611,8 @@ export function TimelineSection() {
 
       <Specimen
         title="Live activity"
-        source="StatusRow.tsx StatusDot.tsx"
-        note="A steady dot marks live work beside the shimmering label and turn clock. Approval pauses the shimmer and uses warning ink. The row shares the 26px footer slot so the reply stays in place when work finishes."
+        source="StatusRow.tsx TodoPopover.tsx"
+        note="A shimmering label and turn clock mark live work without a leading dot, while an open checklist marks the active step with a breathing LiveDot. Approval pauses the shimmer and uses warning ink. The row shares the 26px footer slot so the reply stays in place when work finishes."
         wide
       >
         <LiveActivity />

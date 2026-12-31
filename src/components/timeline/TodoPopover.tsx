@@ -1,8 +1,6 @@
-import { dynamicComponent, createMemo, createSignal, onCleanup } from "solid-js";
+import { createMemo, createSignal, Match, onCleanup, Switch } from "solid-js";
 
 import Check from "@lucide/solid/icons/check";
-import Circle from "@lucide/solid/icons/circle";
-import CircleDot from "@lucide/solid/icons/circle-dot";
 import type { AgentTaskItem } from "@ren/protocol/agent-types";
 import { t } from "../../lib/i18n/runtime";
 import {
@@ -16,15 +14,16 @@ import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { placeChecklist } from "./statusPlacement";
 import { BaseButton } from "../ui/BaseButton";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
+import { LiveDot } from "../ui/LiveDot";
 import rows from "../ui/MenuRows.module.css";
 import { Popover } from "../ui/Popover";
 import row from "./StatusRow.module.css";
 import styles from "./TodoPopover.module.css";
 
-const marks = {
-  completed: { icon: Check, labelKey: "timeline.checklist.completed" },
-  in_progress: { icon: CircleDot, labelKey: "timeline.checklist.active" },
-  pending: { icon: Circle, labelKey: "timeline.checklist.pending" },
+const LABEL_KEYS = {
+  completed: "timeline.checklist.completed",
+  in_progress: "timeline.checklist.active",
+  pending: "timeline.checklist.pending",
 } as const;
 
 interface TodoPopoverProps {
@@ -122,18 +121,21 @@ export function TodoPopover(props: TodoPopoverProps) {
                 }))}
                 by={(item) => item.key}
               >
-                {(item) => {
-                  const mark = () => marks[item().state];
-                  const Icon = dynamicComponent(() => mark().icon);
-                  return (
-                    <li class={styles.item} data-status={item().state}>
-                      <span class={styles.mark} role="img" aria-label={t(mark().labelKey)}>
-                        <Icon size={14} strokeWidth={2} aria-hidden="true" />
-                      </span>
-                      <span dir="auto">{item().text}</span>
-                    </li>
-                  );
-                }}
+                {(item) => (
+                  <li class={styles.item} data-status={item().state}>
+                    <span class={styles.mark} role="img" aria-label={t(LABEL_KEYS[item().state])}>
+                      <Switch fallback={<span class={styles.pendingMark} aria-hidden="true" />}>
+                        <Match when={item().state === "completed"}>
+                          <Check size={14} strokeWidth={2} aria-hidden="true" />
+                        </Match>
+                        <Match when={item().state === "in_progress"}>
+                          <LiveDot />
+                        </Match>
+                      </Switch>
+                    </span>
+                    <span dir="auto">{item().text}</span>
+                  </li>
+                )}
               </Keyed>
             </ol>
           </div>

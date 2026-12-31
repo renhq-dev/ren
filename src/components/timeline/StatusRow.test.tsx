@@ -58,10 +58,12 @@ const mount = (initial = { shimmer: true, label: "Working" }) => {
 };
 
 describe("StatusRow header", () => {
-  it("sweeps the label and its timer as one unit, with the chevron outside it", () => {
+  it("sweeps the label and its timer as one unit, with no leading dot and the chevron outside it", () => {
     const view = mount();
     expect(view.unit().hasAttribute("data-shimmer")).toBe(true);
     expect(view.base().map((el) => el.textContent)).toEqual(["Working", "23s"]);
+    expect(host.querySelector("[data-status-dot]")).toBeNull();
+    expect(host.querySelector("[data-live-dot]")).toBeNull();
     expect(host.querySelector("svg")?.closest("[data-shimmer]")).toBeNull();
     expect(host.querySelector("[data-disclosure-chevron]")?.hasAttribute("data-rest")).toBe(false);
   });
@@ -261,6 +263,44 @@ describe("StatusRow header", () => {
     expect(host.querySelector('[role="button"]')).toBeNull();
     expect(host.textContent).toContain("Working…");
   });
+});
+
+it("marks only the active checklist step with LiveDot and preserves state labels", () => {
+  dispose = render(
+    () => (
+      <TurnStatusRow
+        label="Remove readOnly enforcement in ren…"
+        hostId="peer"
+        todos={[
+          { id: "1", text: "Update templates", completed: true },
+          { id: "2", text: "Remove enforcement", completed: false, status: "in_progress" },
+          { id: "3", text: "Verify workflows", completed: false, status: "pending" },
+        ]}
+      />
+    ),
+    host,
+  );
+  expect(host.querySelector("[data-status-dot]")).toBeNull();
+  expect(host.querySelector("[data-live-dot]")).toBeNull();
+  const button = host.querySelector("button")!;
+  button.click();
+  flushSync();
+  vi.advanceTimersToNextFrame();
+  const items = [...document.querySelectorAll('[role="dialog"] li')];
+  expect(items).toHaveLength(3);
+  expect(items.map((el) => el.getAttribute("data-status"))).toEqual([
+    "completed",
+    "in_progress",
+    "pending",
+  ]);
+  expect(items.map((el) => el.querySelector('[role="img"]')?.getAttribute("aria-label"))).toEqual([
+    "Completed",
+    "In progress",
+    "Pending",
+  ]);
+  expect(items[0]?.querySelector("[data-live-dot]")).toBeNull();
+  expect(items[1]?.querySelector("[data-live-dot]")).not.toBeNull();
+  expect(items[2]?.querySelector("[data-live-dot]")).toBeNull();
 });
 
 it("keeps checklist focus through live snapshots, returns on Escape and dismisses on clear", () => {
