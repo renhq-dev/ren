@@ -2475,6 +2475,7 @@ export interface PlainMessageArgs {
   "timeline.workflow.single": never;
   "timeline.workflow.started": never;
   "timeline.workflow.stopped": never;
+  "timeline.workflow.subagents": never;
   "timeline.workflow.succeeded": never;
   "timeline.workflow.title": never;
   "timeline.workflow.unavailable": never;

@@ -392,11 +392,11 @@ async function runHost(input: DaemonHostInput): Promise<void> {
     const meta = {
       name: "build",
       description: "Verify cache changes",
-      phases: [{ title: "Build" }, { title: "Verify" }],
+      phases: [{ title: "Implement" }, { title: "Verify" }],
     };
     const script = `export const meta = ${JSON.stringify(meta)};
-phase("Build");
-await agent("Hold queue turn for the cache build", {provider:"codex", model:"gpt-5.4",label:"Build"});
+phase("Implement");
+await agent("Hold queue turn for the cache build", {provider:"codex", model:"gpt-5.4",label:"astra"});
 phase("Verify");
 return {display:{summary:"Build verified"}};`;
     store.create(
@@ -407,10 +407,10 @@ return {display:{summary:"Build verified"}};`;
         status: "interrupted",
         startedAt: timing.startedAt,
         finishedAt: timing.finishedAt,
-        errorSummary: "The host restarted during Build.",
-        phase: "Build",
+        errorSummary: "The host restarted during Implement.",
+        phase: "Implement",
         phases: [
-          { title: "Build", status: "interrupted" },
+          { title: "Implement", status: "interrupted" },
           { title: "Verify", status: "pending" },
         ],
         completedCalls: 0,
@@ -420,7 +420,7 @@ return {display:{summary:"Build verified"}};`;
           {
             ...timing,
             id: "build",
-            label: "Build",
+            label: "astra",
             provider: "codex",
             callIndex: 0,
             status: "interrupted",

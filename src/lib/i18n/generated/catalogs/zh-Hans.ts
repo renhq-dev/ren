@@ -2635,6 +2635,7 @@ export const catalog: CompiledCatalog = {
   "timeline.workflow.single": "工作流",
   "timeline.workflow.started": "已启动",
   "timeline.workflow.stopped": "已停止",
+  "timeline.workflow.subagents": "子代理",
   "timeline.workflow.succeeded": "已完成",
   "timeline.workflow.title": "工作流",
   "timeline.workflow.unavailable": "工作流不可用",

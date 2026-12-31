@@ -2926,6 +2926,7 @@ export const catalog: CompiledCatalog = {
   "timeline.workflow.single": "Flujo de trabajo",
   "timeline.workflow.started": "iniciado",
   "timeline.workflow.stopped": "detenido",
+  "timeline.workflow.subagents": "Subagentes",
   "timeline.workflow.succeeded": "completado",
   "timeline.workflow.title": "Flujos de trabajo",
   "timeline.workflow.unavailable": "Flujo de trabajo no disponible",

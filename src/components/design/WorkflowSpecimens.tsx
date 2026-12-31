@@ -11,6 +11,7 @@ import styles from "./PrWatchSpecimens.module.css";
 
 const thread = "buildbox:origin";
 const offline = "mini:origin";
+const implement = "buildbox:implement";
 const verify = "buildbox:verify";
 const long = "review-long-running-distributed-cache-invalidation-" + "performance".repeat(7);
 
@@ -26,7 +27,7 @@ export function WorkflowSpecimens() {
       description: "Verify cache invalidation",
       status: "running",
       phase: "Fix",
-      phases: ["Build", "Review", "Fix", "Verify"].map((title, i) => ({
+      phases: ["Implement", "Review", "Fix", "Verify"].map((title, i) => ({
         title: i === 2 ? copy(title, long) : title,
         status: i < 2 ? "succeeded" : i === 2 ? "running" : "pending",
       })),
@@ -34,12 +35,12 @@ export function WorkflowSpecimens() {
       totalCalls: 3,
       completedCalls: 2,
       cachedCallCount: 0,
-      calls: ["Build", "Review", "Fix"].map((label, i) => ({
-        id: label,
-        childThreadId: label,
+      calls: ["astra", "neon", "astra"].map((label, i) => ({
+        id: String(i),
+        childThreadId: label + i,
         callIndex: i,
-        provider: "codex",
-        model: "gpt-5",
+        provider: i === 1 ? "antigravity" : "codex",
+        model: i === 1 ? "gemini-3-pro" : "gpt-5",
         label: copy(label, long),
         startedAt: start,
         status: i === 2 ? "running" : "succeeded",
@@ -75,17 +76,24 @@ export function WorkflowSpecimens() {
         ...base,
         id: "armed",
         name: "review",
+        totalCalls: 2,
+        completedCalls: 1,
         phase: "Review",
         phases: [{ title: "Review", status: "running" as const }],
         calls: [
-          { ...base.calls[2]!, id: "logic", label: "Astra", childThreadId: "astra" },
+          {
+            ...base.calls[1]!,
+            id: "logic",
+            label: "neon (logic)",
+            summaryBadge: { label: "passed", tone: "ok" as const },
+          },
           {
             ...base.calls[2]!,
             id: "visual",
-            childThreadId: "neon",
-            label: "Neon",
-            provider: "antigravity",
-            model: "gemini-3-pro",
+            childThreadId: "opus",
+            label: "opus (visual)",
+            provider: "claude",
+            model: "claude-opus-4-6",
           },
         ],
       },
@@ -155,10 +163,30 @@ export function WorkflowSpecimens() {
       const all = runs();
       if (key === offline)
         return all.filter((run) => run.id === "interrupted" || run.id === "build");
+      if (key === implement)
+        return [
+          {
+            ...all[0]!,
+            phase: "Implement",
+            phases: all[0]!.phases.map((phase, i) => ({
+              ...phase,
+              status: i === 0 ? ("running" as const) : ("pending" as const),
+            })),
+            calls: [{ ...all[0]!.calls[2]!, callIndex: 0 }],
+            totalCalls: 1,
+            completedCalls: 0,
+          },
+        ];
       if (key === verify)
         return [
           {
             ...all[1]!,
+            completedCalls: 0,
+            calls: all[1]!.calls.map((call) => ({
+              ...call,
+              status: "running" as const,
+              summaryBadge: undefined,
+            })),
             name: "build",
             phase: "Verify",
             phases: all[0]!.phases.map((phase, i) => ({
@@ -261,6 +289,11 @@ export function WorkflowSpecimens() {
       <Specimen title="Workflows in the right sidebar" source="WorkflowSection.tsx">
         <div class={styles.pane} data-host-id={hostIdFromKey(thread) ?? ""}>
           <WorkflowSection thread={thread} armedId="armed" />
+        </div>
+      </Specimen>
+      <Specimen title="First stage" source="WorkflowSection.tsx">
+        <div class={styles.pane} data-host-id={hostIdFromKey(implement) ?? ""}>
+          <WorkflowSection thread={implement} />
         </div>
       </Specimen>
       <Specimen title="Parallel verification" source="WorkflowSection.tsx">

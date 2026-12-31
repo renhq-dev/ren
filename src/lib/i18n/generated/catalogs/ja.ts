@@ -2774,6 +2774,7 @@ export const catalog: CompiledCatalog = {
   "timeline.workflow.single": "ワークフロー",
   "timeline.workflow.started": "開始",
   "timeline.workflow.stopped": "停止",
+  "timeline.workflow.subagents": "サブエージェント",
   "timeline.workflow.succeeded": "完了",
   "timeline.workflow.title": "ワークフロー",
   "timeline.workflow.unavailable": "ワークフローを利用できません",

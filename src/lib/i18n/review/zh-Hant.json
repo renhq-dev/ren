@@ -113,8 +113,8 @@
     },
     "timeline": {
       "status": "draft",
-      "sourceDigest": "6ba33cc33749446da603a431d7b6228d69670637a2c5202abd481523c7f2a774",
-      "translationDigest": "54eb32b93ec007050c301d73faecc932a56efeb832f6218ae23b0ad59fd4a977",
+      "sourceDigest": "589ffc4eb4ba35c8f5b54c119da5a2e6f72e80fea65bdfac66415713e020bb66",
+      "translationDigest": "b61e2770c3fa18664128743963853427bcfe078cba28deff4babc102b0d124fe",
       "glossaryRevision": "c7ceab9370aaf08baa90528f3d5b6e28cf5b560654455b2a5935564dac73051b"
     },
     "ui": {

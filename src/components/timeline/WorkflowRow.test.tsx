@@ -174,6 +174,7 @@ it("discloses plain text, copies the full badge and peeks at the peer worker", (
   );
   const { reveal, peer } = mount("wake", {
     status: "succeeded",
+    calls: [{ ...base.calls[0]!, status: "succeeded" }],
     resultOmitted: true,
     display: {
       summary: "2 fixes",
@@ -198,7 +199,8 @@ it("discloses plain text, copies the full badge and peeks at the peer worker", (
   expect(document.querySelector("img")).toBeNull();
   button("[data-copied]").click();
   expect(copyText).toHaveBeenCalledWith("full sha");
-  const worker = button("[data-thread-id]");
+  const worker = button('[role="group"][aria-labelledby] [data-thread-id]');
+  expect(worker.querySelector('[data-state-glyph="idle"]')).toBeTruthy();
   expect(worker.dataset.hostId).toBe("peer");
   worker.click();
   expect(follow).toHaveBeenCalledWith("peer:worker", "peek", RESOLVED_THREAD, true);
@@ -225,9 +227,6 @@ it("renders arbitrary JSON and pages through omitted results only on inspection"
 
 it("keeps an armed stop focused through snapshots and cancels it with Escape", () => {
   const { peer, update } = mount("sidebar");
-  expect(document.querySelector('[aria-current="step"]')?.getAttribute("aria-label")).toContain(
-    "Review",
-  );
   const stop = button("[data-arm]");
   stop.focus();
   stop.click();
@@ -278,23 +277,63 @@ it("keeps the result header free of launch and phase data for JSON and empty out
   expect(button("[aria-expanded]")).toBeNull();
 });
 
-it("keeps phase status accessible and only shows a distinct title", () => {
-  const { update } = mount("sidebar", { name: "review" });
-  expect(document.body.textContent).not.toContain("Review");
-  expect(button('[aria-current="step"]').getAttribute("aria-label")).toContain("Review");
-  const phases: WorkflowRun["phases"] = [{ title: "Build", status: "succeeded" }, ...base.phases];
-  update({ phases, calls: [{ ...base.calls[0]!, label: "Review" }] });
-  expect(document.body.textContent?.match(/Review/g)).toHaveLength(1);
-  expect(document.body.textContent).toContain("2/2");
-  update({ phases, calls: [{ ...base.calls[0]!, label: "Neon" }] });
-  expect(document.body.textContent).toContain("Review");
-  update({ phases, calls: [] });
-  expect(document.body.textContent).toContain("Review");
+it("follows the current stage independently of the worker name and preserves focus", () => {
+  const { update, peer } = mount("sidebar");
+  const stages = () => [...document.querySelectorAll<HTMLElement>("[data-workflow-id] li")];
+  expect(stages()).toHaveLength(0);
+  expect(document.body.textContent).not.toContain("running");
+  const worker = button('[data-thread-id="peer:worker"]');
+  expect(worker.querySelector("[data-live-dot]")).toBeTruthy();
+  const phases: WorkflowRun["phases"] = [
+    { title: "Implement", status: "running", detail: "Cache keys" },
+    { title: "Review", status: "pending" },
+  ];
+  update({ phases });
+  const [first, second] = stages();
+  expect(first?.dataset.tooltipDetail).toBe("Cache keys");
+  expect(first?.querySelector("[data-shimmer]")).toBeTruthy();
+  expect(second?.dataset.tooltipDetail).toBe("pending");
+  second!.focus();
+  update({
+    phases: [{ ...phases[0]!, status: "succeeded" }, ...base.phases],
+    calls: [{ ...base.calls[0]!, label: "Review" }],
+  });
+  expect(document.activeElement).toBe(second);
+  expect(first?.querySelector("[data-shimmer]")).toBeNull();
+  expect(second?.getAttribute("aria-current")).toBe("step");
+  expect(second?.querySelector("[data-shimmer]")?.textContent).toContain("Review");
+  expect(worker.textContent).toContain("Review");
+  peer.close();
+  expect(worker.querySelector("[data-live-dot]")).toBeNull();
+  expect(document.querySelector("[data-shimmer]")).toBeNull();
+  expect(document.activeElement).toBe(second);
 });
 
-it("keeps queued workflow updates on their source host", () => {
-  mount("queue");
-  expect(document.querySelector('[data-host-id="peer"]')?.textContent).toContain(base.name);
+it("keeps an interrupted step identifiable and removes the group when calls disappear", () => {
+  const { update } = mount("sidebar", {
+    status: "interrupted",
+    phases: [
+      { title: "Implement", status: "succeeded" },
+      { title: "Review", status: "interrupted" },
+    ],
+    calls: [{ ...base.calls[0]!, status: "failed" }],
+  });
+  const current = document.querySelector('[aria-current="step"]');
+  expect(current?.getAttribute("aria-label")).toContain("Review");
+  expect(document.querySelector("[data-shimmer]")).toBeNull();
+  expect(button("[data-thread-id]").querySelector('[data-state-glyph="failed"]')).toBeTruthy();
+  update({ calls: [], phases: [] });
+  expect(document.querySelector('[role="group"]')).toBeNull();
+  expect(document.querySelector('[aria-current="step"]')).toBeNull();
+});
+
+it("keeps queued workflow verdicts on their source host", () => {
+  const { update } = mount("queue");
+  const queued = document.querySelector('[data-host-id="peer"]');
+  expect(queued?.textContent).toContain(base.name);
+  expect(queued?.textContent).toContain("running");
+  update({ status: "succeeded", display: { verdict: { label: "ready" } } });
+  expect(queued?.textContent).toContain("ready");
 });
 
 it("pins live order, reveals newly added work and disables stale actions offline", () => {

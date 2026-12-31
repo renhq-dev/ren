@@ -2888,6 +2888,7 @@ export const catalog: CompiledCatalog = {
   "timeline.workflow.single": "Workflow",
   "timeline.workflow.started": "gestartet",
   "timeline.workflow.stopped": "gestoppt",
+  "timeline.workflow.subagents": "Subagenten",
   "timeline.workflow.succeeded": "abgeschlossen",
   "timeline.workflow.title": "Workflows",
   "timeline.workflow.unavailable": "Workflow nicht verfügbar",

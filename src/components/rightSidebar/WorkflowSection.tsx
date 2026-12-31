@@ -19,7 +19,9 @@ import {
 import sidebar from "./RightSidebar.module.css";
 import styles from "./Workflow.module.css";
 
-function Run(props: WorkflowProps & { initialArmed?: boolean; now?: number | undefined }) {
+function Run(
+  props: WorkflowProps & { initialArmed?: boolean; live: boolean; now?: number | undefined },
+) {
   const ctx = useContext(WorkflowContext);
   const thread = createMemo(() => props.thread);
   const id = createMemo(() => props.run.id);
@@ -50,12 +52,12 @@ function Run(props: WorkflowProps & { initialArmed?: boolean; now?: number | und
       data-workflow-id={id()}
     >
       <div class={styles.line}>
-        <RunHeading run={props.run} now={props.now} />
+        <RunHeading sidebar run={props.run} now={props.now} />
         <Show when={running()}>
           <WorkflowAction {...props} />
         </Show>
       </div>
-      <WorkflowPhases run={props.run} />
+      <WorkflowPhases run={props.run} live={props.live} />
       <Show when={!running()}>
         <Show when={workflowPreview(props.run)}>
           {(reason) => <div class={styles.reason}>{reason()}</div>}
@@ -115,6 +117,7 @@ export default function WorkflowSection(props: {
               thread={thread() ?? ""}
               run={run()}
               initialArmed={run().id === props.armedId}
+              live={live() && run().status === "running"}
               now={available() ? now() : undefined}
             />
           )}

@@ -1,9 +1,8 @@
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import ListTree from "lucide-solid/icons/list-tree";
-import { createMemo, createSignal, Show, useContext, Index } from "solid-js";
+import { createMemo, createSignal, createUniqueId, Show, useContext, Index } from "solid-js";
 import { hostIdFromKey, toHostKey } from "../../lib/daemon/hostRef";
 import { daemonErrorText } from "../../lib/daemon/daemonRpc";
-import { resolveModelBrand } from "../../lib/harnesses/models";
 import { t } from "../../lib/i18n/runtime";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
@@ -12,14 +11,15 @@ import { formatElapsedSeconds } from "../../lib/timeFormat";
 import {
   activeWorkflows,
   workerLabel,
-  workflowProgress,
   workflowStatus,
   workflowVerdict,
 } from "../../lib/workflows/workflow";
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
-import { ModelIcon } from "../ui/ModelIcon";
+import { SectionHeader } from "../ui/SectionHeader";
+import { Shimmer } from "../ui/Shimmer";
+import { StateGlyph } from "../ui/StateGlyph";
 import { StopButton } from "../ui/StopButton";
 import sidebar from "./RightSidebar.module.css";
 import styles from "./Workflow.module.css";
@@ -31,7 +31,7 @@ export interface WorkflowProps {
 
 export function WorkflowHeading(props: {
   name: string;
-  label: string;
+  label: string | undefined;
   tone?: string | undefined;
   elapsed?: number | undefined;
 }) {
@@ -46,9 +46,13 @@ export function WorkflowHeading(props: {
       >
         {props.name}
       </span>
-      <span class={styles.status} data-tooltip={props.label} data-tooltip-overflow="true">
-        {props.label}
-      </span>
+      <Show when={props.label}>
+        {(label) => (
+          <span class={styles.status} data-tooltip={label()} data-tooltip-overflow="true">
+            {label()}
+          </span>
+        )}
+      </Show>
       <Show when={Number.isFinite(props.elapsed)}>
         <span class={styles.age}>{formatElapsedSeconds(props.elapsed ?? 0)}</span>
       </Show>
@@ -56,7 +60,11 @@ export function WorkflowHeading(props: {
   );
 }
 
-export function RunHeading(props: { run: WorkflowRun; now?: number | undefined }) {
+export function RunHeading(props: {
+  run: WorkflowRun;
+  sidebar?: boolean;
+  now?: number | undefined;
+}) {
   const run = createMemo(() => props.run);
   const elapsed = createMemo(() => {
     const end = run().finishedAt;
@@ -66,63 +74,74 @@ export function RunHeading(props: { run: WorkflowRun; now?: number | undefined }
   return (
     <WorkflowHeading
       name={run().name}
-      label={workflowVerdict(verdict()?.label, run().status)}
+      label={
+        props.sidebar && run().status === "running"
+          ? undefined
+          : workflowVerdict(verdict()?.label, run().status)
+      }
       tone={verdict()?.tone ?? run().status}
       elapsed={elapsed()}
     />
   );
 }
 
-export function WorkflowPhases(props: { run: WorkflowRun }) {
+export function WorkflowPhases(props: { run: WorkflowRun; live: boolean }) {
   const phases = createMemo(() => props.run.phases);
-  const progress = createMemo(() => workflowProgress(props.run));
+  const multiple = createMemo(() => phases().length > 1);
   return (
-    <>
-      <Show when={phases().length}>
-        <div class={styles.line}>
-          <div class={styles.rail}>
-            <Index each={phases()}>
-              {(phase) => (
-                <span
-                  class={styles.phase}
-                  role="img"
-                  tabIndex={0}
-                  aria-label={[phase().title, workflowStatus(phase().status)].join(" ")}
-                  data-tone={phase().status}
-                  data-tooltip={phase().title}
-                  data-tooltip-detail={phase().detail || workflowStatus(phase().status)}
-                  aria-current={phase().status === "running" ? "step" : undefined}
-                />
-              )}
-            </Index>
-          </div>
-          <Show when={progress().step}>
-            <span class={styles.age}>{progress().step}</span>
-          </Show>
-        </div>
-      </Show>
-      <Show when={progress().title}>
-        {(title) => (
-          <span class={styles.reason} translate="no">
-            {title()}
-          </span>
-        )}
-      </Show>
-    </>
+    <Show when={multiple()}>
+      <ol class={styles.trail}>
+        <Index each={phases()}>
+          {(phase) => {
+            const status = createMemo(() => phase().status);
+            const current = createMemo(
+              () => status() === "running" || status() === "interrupted" || status() === "failed",
+            );
+            return (
+              <li
+                class={styles.phase}
+                tabIndex={0}
+                aria-label={[phase().title, workflowStatus(status())].join(" ")}
+                data-tone={status()}
+                data-tooltip={phase().title}
+                data-tooltip-detail={phase().detail || workflowStatus(status())}
+                aria-current={current() ? "step" : undefined}
+                translate="no"
+              >
+                <Shimmer active={props.live && status() === "running"}>
+                  {() => <span>{phase().title}</span>}
+                </Shimmer>
+              </li>
+            );
+          }}
+        </Index>
+      </ol>
+    </Show>
   );
 }
 
-export function WorkflowWorkers(props: WorkflowProps) {
+export function WorkflowWorkers(props: WorkflowProps & { live?: boolean }) {
+  const headingId = createUniqueId();
   const host = createMemo(() => hostIdFromKey(props.thread));
   return (
     <Show when={props.run.calls.length}>
-      <div class={styles.workers} data-host-id={host() ?? ""}>
+      <div
+        class={styles.workers}
+        data-host-id={host() ?? ""}
+        role="group"
+        aria-labelledby={headingId}
+      >
+        <SectionHeader id={headingId} class={styles.workersHeading}>
+          {t("timeline.workflow.subagents")}
+        </SectionHeader>
         <Keyed each={props.run.calls} by={(call) => call.id}>
           {(call) => {
             const child = createMemo(() => call().childThreadId);
             const label = createMemo(() => workerLabel(call()));
             const badge = createMemo(() =>
-              workflowVerdict(call().summaryBadge?.label, call().status),
+              call().status === "running"
+                ? t("threads.status.working")
+                : workflowVerdict(call().summaryBadge?.label, call().status),
             );
             return (
               <BaseButton
@@ -133,14 +152,17 @@ export function WorkflowWorkers(props: WorkflowProps) {
                 data-thread-id={child() ? toHostKey(host(), child() ?? "") : undefined}
                 data-tone={call().summaryBadge?.tone ?? call().status}
               >
-                <span class={sidebar.metaIcon}>
-                  <ModelIcon
-                    brand={resolveModelBrand(call().model, call().provider)}
-                    label={call().model || call().provider}
-                    size={14}
-                    monochrome
-                  />
-                </span>
+                <StateGlyph
+                  kind={
+                    props.live && call().status === "running"
+                      ? "working"
+                      : call().status === "failed"
+                        ? "failed"
+                        : "idle"
+                  }
+                  model={call().model}
+                  harness={call().provider}
+                />
                 <span
                   class={styles.label}
                   translate="no"

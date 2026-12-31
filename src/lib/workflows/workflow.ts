@@ -26,19 +26,6 @@ export function workerLabel(call: WorkflowCall) {
   return call.label || call.phase || call.profileId || call.model || call.provider;
 }
 
-export function workflowProgress(run: WorkflowRun) {
-  const index = run.phases.findIndex((phase) => phase.status === run.status);
-  const title = run.phases[index]?.title || run.phase;
-  const matches = (label: string) => label.trim().toLowerCase() === title?.trim().toLowerCase();
-  const redundant =
-    (run.phases.length <= 1 && matches(run.name)) ||
-    run.calls.some((call) => call.status === run.status && matches(workerLabel(call)));
-  return {
-    title: redundant ? undefined : title,
-    step: run.phases.length > 1 && index >= 0 ? `${index + 1}/${run.phases.length}` : undefined,
-  };
-}
-
 export function workflowVerdict(label: string | undefined, status: WorkflowRun["status"]) {
   return (
     label?.replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase()) || workflowStatus(status)

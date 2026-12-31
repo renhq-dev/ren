@@ -930,6 +930,7 @@
       }
     }
   },
+  "timeline.workflow.subagents": "Subagents",
   "timeline.workflow.title": "Workflows",
   "timeline.workflow.running": "running",
   "timeline.workflow.succeeded": "completed",
