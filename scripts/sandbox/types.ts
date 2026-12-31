@@ -93,6 +93,7 @@ export interface HostSeedConfig {
   threads: SeededThreadSpec[];
   sidebar: Partial<SidebarState>;
   schedules?: SeededScheduleSpec[];
+  workflow?: { id: string; origin: string; worker: string };
   prWatches?: SeededPrWatchSpec[];
 }
 

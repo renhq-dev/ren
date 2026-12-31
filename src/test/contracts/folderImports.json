@@ -23,7 +23,6 @@
       "lib/media",
       "lib/motion",
       "lib/platform",
-      "lib/prWatch",
       "lib/sidebar",
       "lib/timeline"
     ],
@@ -104,10 +103,12 @@
       "lib/i18n",
       "lib/motion",
       "lib/platform",
-      "lib/prWatch"
+      "lib/prWatch",
+      "lib/workflows"
     ],
     "lib/usage": ["lib/daemon", "lib/harnesses", "lib/i18n", "lib/platform", "lib/timeline"],
     "lib/visuals": ["lib/daemon", "lib/i18n", "lib/platform", "lib/timeline"],
-    "lib/voice": ["lib/composer", "lib/daemon", "lib/i18n", "lib/platform"]
+    "lib/voice": ["lib/composer", "lib/daemon", "lib/i18n", "lib/platform"],
+    "lib/workflows": ["lib/daemon", "lib/i18n"]
   }
 }

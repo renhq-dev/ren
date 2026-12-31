@@ -1,0 +1,53 @@
+import { createRoot, createSignal } from "solid-js";
+import { expect, it } from "vitest";
+import { fakePluginClient } from "../../test/fakePluginClient";
+import { createWorkflowStore } from "./workflowStore";
+import { workflowWakeId } from "./workflow";
+import { wakeMessageId, parseWakeMessageId } from "@ren/protocol/ren/workflows";
+
+it("recognizes only terminal workflow messages on the protocol boundary", () => {
+  for (const id of [
+    wakeMessageId("run-1"),
+    "workflow::terminal",
+    "workflow:1:terminal:2",
+    "workflow:foo bar:terminal",
+    "pr-watch:1:1",
+  ])
+    expect(workflowWakeId(id)).toEqual(parseWakeMessageId(id)?.runId);
+});
+
+it("routes identical thread and run IDs by host and drops retired streams", async () => {
+  const local = fakePluginClient();
+  const remote = fakePluginClient();
+  const primary = { serverId: "home", client: local.client };
+  const peer = { serverId: "peer", client: remote.client };
+  const { store, setHosts, dispose } = createRoot((dispose) => {
+    const [hosts, setHosts] = createSignal([primary, peer]);
+    return {
+      store: createWorkflowStore({ hosts, primaryHostId: () => "home" }),
+      setHosts,
+      dispose,
+    };
+  });
+  const snap = (name: string) => ({ runs: [{ originAgentId: "a", id: "1", name }] });
+  try {
+    local.push(snap("self"));
+    remote.push(snap("remote"));
+    expect(store.runsFor("a")[0]?.name).toBe("self");
+    expect(store.runsFor("peer:a")[0]?.name).toBe("remote");
+    expect(store.runsFor("peer:b")).toEqual([]);
+    await store.stop("peer", "1");
+    expect(remote.invoke).toHaveBeenCalledWith("ren-workflows", "stop", { runId: "1" });
+    remote.close();
+    expect(store.available("peer")).toBe(false);
+    await expect(store.resume("peer", "1")).rejects.toThrow(Error);
+    setHosts([primary]);
+    remote.push(snap("late"));
+    expect(store.runsFor("peer:a")).toEqual([]);
+    expect(store.available(null)).toBe(true);
+    await expect(store.result("peer", "1")).rejects.toThrow(Error);
+    expect(local.invoke).not.toHaveBeenCalled();
+  } finally {
+    dispose();
+  }
+});

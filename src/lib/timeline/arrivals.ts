@@ -1,4 +1,4 @@
-import { isPrWakeMessage } from "../prWatch/prWatchCore";
+import { isPluginWake } from "./pluginWake";
 import type { TimelineItem } from "./timeline";
 import { isChapterItem, isNoticeItem, type TimelineBlock } from "./turns";
 
@@ -14,14 +14,14 @@ const FRESH_SEND_MS = 1_000;
 export function arrivalMotion(
   item: Pick<TimelineItem, "type" | "messageId" | "threadMessage">,
 ): ArrivalMotion | null {
-  if (isPrWakeMessage(item)) return "settle";
+  if (isPluginWake(item)) return "settle";
   if (item.type === "user_message") return "lift";
   if (item.type === "tool_call" && item.threadMessage) return "lift";
   return null;
 }
 
 function isUserSend(item: Pick<TimelineItem, "type" | "messageId">): boolean {
-  return item.type === "user_message" && !isPrWakeMessage(item);
+  return item.type === "user_message" && !isPluginWake(item);
 }
 
 export function liveBlockMotion(block: TimelineBlock): ArrivalMotion | null {

@@ -205,6 +205,15 @@ function manageFolderVerbs(input: Detail | null): ToolVerbKeys {
 }
 
 const REN_TOOLS: Record<string, DaemonToolSpec> = {
+  run_workflow: {
+    verbs: (input) => (input?.validateOnly ? verbPair("checkWorkflow") : verbPair("runWorkflow")),
+    icon: "plan",
+    target: namedTarget,
+  },
+  workflow_status: { verbs: verbPair("checkWorkflow"), icon: "plan" },
+  workflow_history: { verbs: verbPair("readWorkflow"), icon: "read" },
+  stop_workflow: { verbs: verbPair("stopWorkflow"), icon: "plan" },
+  list_workflows: { verbs: verbPair("listWorkflows"), icon: "catalog" },
   render_visual: {
     verbs: verbPair("renderVisual"),
     icon: "visual",
@@ -339,6 +348,29 @@ function readDaemonTool(
   if (mcp) return mcp.server === "ren" ? mcp.tool : null;
   const tool = REN_NAME.exec(item.name ?? "")?.[1];
   return tool && Object.prototype.hasOwnProperty.call(REN_TOOLS, tool) ? tool : null;
+}
+
+export function workflowLaunchId(item: TimelineItem) {
+  if (
+    item.type !== "tool_call" ||
+    item.status !== "completed" ||
+    readDaemonTool(item, readMcpTool(item)) !== "run_workflow" ||
+    asRecord(item.detail?.input)?.validateOnly
+  )
+    return undefined;
+  const value = asRecord(item.detail?.output)?.output ?? item.detail?.output;
+  const output = asRecord(value);
+  const result = asRecord(output?.structuredContent) ?? output;
+  if (typeof result?.runId === "string") return result.runId;
+  const blocks = output?.content ?? value;
+  const text = Array.isArray(blocks) ? asRecord(blocks[0])?.text : blocks;
+  if (typeof text !== "string") return undefined;
+  try {
+    const parsed = asRecord(JSON.parse(text.slice(text.indexOf("{"))));
+    return typeof parsed?.runId === "string" ? parsed.runId : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function describeDaemonTool(

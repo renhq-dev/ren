@@ -915,5 +915,26 @@
         "description": "Number of watched pull requests"
       }
     }
-  }
+  },
+  "timeline.workflow.title": "Workflows",
+  "timeline.workflow.running": "Running",
+  "timeline.workflow.succeeded": "Completed",
+  "timeline.workflow.failed": "Failed",
+  "timeline.workflow.interrupted": "Interrupted",
+  "timeline.workflow.stopped": "Stopped",
+  "timeline.workflow.pending": "Pending",
+  "timeline.workflow.resume": "Resume",
+  "timeline.workflow.unavailable": "Workflow unavailable",
+  "timeline.workflow.loading": "Loading result…",
+  "timeline.workflow.cached": "Cached calls",
+  "timeline.tool.verb.runWorkflow.done": "Started workflow",
+  "timeline.tool.verb.runWorkflow.running": "Starting workflow",
+  "timeline.tool.verb.checkWorkflow.done": "Checked workflow",
+  "timeline.tool.verb.checkWorkflow.running": "Checking workflow",
+  "timeline.tool.verb.readWorkflow.done": "Read workflow history",
+  "timeline.tool.verb.readWorkflow.running": "Reading workflow history",
+  "timeline.tool.verb.stopWorkflow.done": "Stopped workflow",
+  "timeline.tool.verb.stopWorkflow.running": "Stopping workflow",
+  "timeline.tool.verb.listWorkflows.done": "Listed workflows",
+  "timeline.tool.verb.listWorkflows.running": "Listing workflows"
 }

@@ -4,7 +4,7 @@ import type { ThreadLinkOrigin } from "../daemon/threadLinks";
 import { isUnsupportedDaemonRequest, type RoutedRenDaemonClient } from "../daemon/client";
 import type { TimelineItem } from "../timeline/timeline";
 import { isImeComposing } from "../interaction/inputGuards";
-import { isPrWakeMessage } from "../prWatch/prWatchCore";
+import { isPluginWake } from "../timeline/pluginWake";
 
 export interface RecallKey {
   key: string;
@@ -168,7 +168,7 @@ export function collectSentPrompts(
   const prompts: SentPrompt[] = [];
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
-    if (item?.type !== "user_message" || isPrWakeMessage(item)) continue;
+    if (item?.type !== "user_message" || isPluginWake(item)) continue;
     if (!item.text?.trim()) continue;
     appendPrompt(
       prompts,
@@ -282,7 +282,7 @@ export function createPromptHistory(
             if (
               row.seqStart >= cursor ||
               !row.text.trim() ||
-              (row.messageId && isPrWakeMessage({ type: "user_message", messageId: row.messageId }))
+              (row.messageId && isPluginWake({ type: "user_message", messageId: row.messageId }))
             ) {
               continue;
             }

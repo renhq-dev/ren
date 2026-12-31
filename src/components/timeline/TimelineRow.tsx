@@ -31,6 +31,8 @@ import {
 } from "../../lib/composer/mentions";
 import { PrimaryHostContext } from "../../lib/daemon/hostRef";
 import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
+import { workflowWakeId } from "../../lib/workflows/workflow";
+import { workflowLaunchId } from "../../lib/timeline/daemonTools";
 import { isPrWakeMessage } from "../../lib/prWatch/prWatchCore";
 import {
   parseMessageSegments,
@@ -76,6 +78,7 @@ import styles from "./TimelineRow.module.css";
 import { createForkRun, TurnFooter, TurnFooterReserve } from "./TurnFooter";
 import { MessageSegmentView } from "./MessageSegmentView";
 
+const WorkflowRow = lazy(() => import("./WorkflowRow"));
 const PrTimelineRow = lazy(() => import("./PrWatchRows"));
 
 export interface TimelineRowProps {
@@ -436,6 +439,9 @@ export function TimelineRow(props: TimelineRowProps) {
       ? handleStartSignIn
       : undefined;
   });
+  const workflowId = createMemo(() =>
+    item().type === "user_message" ? workflowWakeId(item().messageId) : workflowLaunchId(item()),
+  );
   const messageMenu: MessageMenuBuilder = (text, canFork, rewind) => {
     const forkNow = canFork && !fork.forking() ? forkAction() : undefined;
     return messageMenuItems({
@@ -455,6 +461,23 @@ export function TimelineRow(props: TimelineRowProps) {
 
   return (
     <Switch fallback={<ErrorBox itemKey={item().key} arrival={props.arrival} text={item().text} />}>
+      <Match when={workflowId()}>
+        {(id) => (
+          <Suspense>
+            <WorkflowRow
+              thread={props.threadId ?? null}
+              id={id()}
+              launch={item().type === "tool_call"}
+              itemKey={item().key}
+              timestamp={item().timestamp}
+              isTurnStart={props.isTurnStart}
+              searchActive={props.searchActive}
+              arrival={props.arrival}
+              holdPosition={props.holdPosition}
+            />
+          </Suspense>
+        )}
+      </Match>
       <Match when={isPrWakeMessage(item())}>
         <ErrorBoundary fallback={null}>
           <Suspense>

@@ -73,6 +73,8 @@ export function backgroundWorkIconKind(
   return "wait";
 }
 
+export const isWorkflowItem = (item: { id: string }) => item.id.startsWith("daemon:workflow:");
+
 const PR_WATCH_PREFIX = "daemon:change-request-watch:";
 const PR_NUMBER = /\/(?:pull|pulls|merge_requests)\/(\d+)/;
 
@@ -132,6 +134,7 @@ export function formatBgWorkLabel(item: RenAgentBackgroundWorkItem): string {
 }
 
 export function formatBgWorkDetail(item: RenAgentBackgroundWorkItem): string {
+  if (isWorkflowItem(item)) return t("timeline.workflow.title");
   const label = formatBgWorkLabel(item);
   const command = item.command?.trim() ?? "";
   const distinct = command && command !== label ? command : "";
@@ -166,8 +169,10 @@ function waitingLabel(text: string): string {
 
 function taskParts(tasks: readonly RenAgentBackgroundWorkItem[]): string[] {
   const prs = tasks.filter(isPrWatchItem).length;
-  const others = tasks.length - prs;
+  const flows = tasks.filter(isWorkflowItem).length;
+  const others = tasks.length - prs - flows;
   return [
+    ...(flows > 0 ? [t("timeline.workflow.title")] : []),
     ...(others > 0 ? [t("timeline.waiting.backgroundTasks", { count: others })] : []),
     ...(prs > 0 ? [t("timeline.waiting.prs", { count: prs })] : []),
   ];

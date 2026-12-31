@@ -1,0 +1,216 @@
+.heading,
+.line,
+.worker,
+.badge {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+}
+
+.line {
+  flex-wrap: wrap;
+}
+
+.heading {
+  flex: 1;
+  color: var(--text-primary);
+}
+
+.heading > svg,
+.status,
+.tag {
+  color: var(--signal, var(--text-secondary));
+}
+
+.heading > svg,
+.worker > svg,
+.line > svg {
+  flex: none;
+}
+
+[data-tone="ok"]:is(.heading, .worker, .tag, .phase),
+[data-tone="succeeded"]:is(.heading, .worker, .phase) {
+  --signal: var(--success);
+}
+[data-tone="warn"]:is(.heading, .worker, .tag),
+[data-tone="interrupted"]:is(.heading, .worker, .phase) {
+  --signal: var(--warn);
+}
+[data-tone="danger"]:is(.heading, .worker, .tag),
+[data-tone="failed"]:is(.heading, .worker, .phase) {
+  --signal: var(--danger);
+}
+[data-tone="running"]:is(.heading, .worker, .phase) {
+  --signal: var(--accent);
+}
+
+.name,
+.status,
+.label,
+.phase > span:first-child {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.name {
+  font-weight: 500;
+  max-width: 60%;
+}
+.status {
+  flex: 0 0 auto;
+  max-width: 43%;
+}
+.age,
+.cached,
+.meta {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.age {
+  flex: none;
+  white-space: nowrap;
+}
+.cached {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+.launch {
+  width: 100%;
+  text-align: left;
+  gap: var(--gap-inline);
+  color: var(--text-muted);
+}
+
+.run {
+  min-width: 0;
+  scroll-margin-block: var(--space-4);
+  border-radius: var(--radius-md);
+}
+.run > div:first-child {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-inline);
+}
+.rail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(50px, 100%), 1fr));
+  gap: var(--space-1);
+  min-width: 0;
+}
+.rail[data-compact] {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--gap-list);
+}
+.phase {
+  display: grid;
+  min-width: 0;
+  gap: var(--gap-list);
+  border-top: 2px solid var(--signal, var(--border-subtle));
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.phase[aria-current] {
+  color: var(--text-primary);
+}
+.workers {
+  min-width: 0;
+}
+.worker {
+  width: 100%;
+  min-height: 32px;
+  padding: var(--space-1) var(--pad-row-x);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-secondary);
+  text-align: left;
+}
+.worker .status {
+  max-width: 45%;
+  font-size: var(--text-xs);
+}
+.label {
+  flex: 1;
+  color: var(--text-primary);
+}
+@media (any-hover: hover) {
+  .worker:enabled:hover,
+  .launch:hover {
+    background: var(--bg-hover);
+  }
+}
+@media (pointer: coarse) {
+  .worker {
+    min-height: 40px;
+  }
+}
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.summary {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  flex: 1 1 55%;
+  white-space: pre-wrap;
+}
+.badge {
+  color: var(--accent);
+  gap: var(--gap-list);
+  max-width: 100%;
+}
+.badge > span {
+  min-width: 0;
+}
+.body [data-mono="true"] {
+  font-family: var(--font-mono);
+}
+.body .workers,
+.item {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-2);
+}
+.item {
+  display: grid;
+  gap: var(--gap-list);
+}
+.itemTitle {
+  flex: 1 1 50%;
+  color: var(--text-secondary);
+}
+.tag {
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+.json {
+  font-family: var(--font-mono);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 20rem;
+  overflow: auto;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card-soft);
+  color: var(--text-secondary);
+}
+.error {
+  color: var(--danger);
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}

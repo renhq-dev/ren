@@ -51,6 +51,7 @@ import {
   userSingleVideoMessage,
 } from "./fixtures";
 import { API_KEY_DIVIDERS, OutOfQuotaSpecimen } from "./AntigravitySpecimens";
+import { WorkflowSpecimens } from "./WorkflowSpecimens";
 import { PrWatchSpecimens } from "./PrWatchSpecimens";
 import { TurnRhythmSpecimen } from "./TurnRhythmSpecimen";
 import { Caption, Section, Specimen, useCopy, WidthFrame } from "./Specimen";
@@ -654,6 +655,7 @@ export function TimelineSection() {
 
       <OutOfQuotaSpecimen />
       <PrWatchSpecimens />
+      <WorkflowSpecimens />
 
       <Specimen
         title="Notices"

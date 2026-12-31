@@ -350,6 +350,46 @@ async function runHost(input: DaemonHostInput): Promise<void> {
     );
   }
 
+  if (config.workflow) {
+    const { WorkflowStore } =
+      await import("../../packages/daemon/packages/server/dist/server/server/ren/workflows/store.js");
+    const store = new WorkflowStore(path.join(stateDir, "workflows"));
+    const { id, origin, worker } = config.workflow;
+    const timing = { startedAt: isoAgo(7), finishedAt: isoAgo(3), status: "succeeded" as const };
+    const display = {
+      verdict: { label: "Ready", tone: "ok" as const },
+      summary: "Cache invalidation verified",
+      badge: { text: "a2179d3", mono: true },
+      items: [{ title: "Stream cache", detail: "No stale entries after reconnect." }],
+    };
+    store.create(
+      {
+        id,
+        originAgentId: origin,
+        name: "review",
+        description: "Review cache changes",
+        ...timing,
+        phases: ["Review", "Verify"].map((title) => ({ title, status: "succeeded" })),
+        completedCalls: 1,
+        totalCalls: 1,
+        cachedCallCount: 0,
+        calls: [
+          {
+            id: "review",
+            provider: "codex",
+            label: "Cache review",
+            callIndex: 0,
+            childThreadId: worker,
+            ...timing,
+          },
+        ],
+        display,
+        result: { display },
+      },
+      { script: "", hash: "", args: {} },
+    );
+    store.close();
+  }
   if (config.prWatches?.length) {
     const watches = config.prWatches.map((w) => {
       const agentId = threadIds[w.threadAlias] ?? w.threadAlias;

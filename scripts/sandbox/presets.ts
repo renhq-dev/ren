@@ -140,6 +140,7 @@ export function buildPresetHostPlans(
   if (preset === "default") {
     const tPrimary = uuid(1, 1);
     const tOrch = uuid(1, 2);
+    const reviewId = uuid(2, 1);
     const tVisual = uuid(1, 3);
     const tPerm = uuid(1, 4);
     const tAtlas = uuid(1, 5);
@@ -222,6 +223,16 @@ export function buildPresetHostPlans(
         attention: "finished",
         timeline: [
           user("Watch PR #142 and coordinate the final review checks."),
+          tool("review-cache", "mcp__ren__run_workflow", {
+            type: "unknown",
+            input: { name: "review" },
+            output: { structuredContent: { runId: reviewId, name: "review", status: "running" } },
+          }),
+          {
+            type: "user_message",
+            text: "Workflow review succeeded. Cache invalidation verified.",
+            messageId: `workflow:${reviewId}:terminal`,
+          },
           say(
             `Watching \`acme/horizon#142\`. Both subagent reviews ([@cache review](thread://${tSub1}), [@bench runner](thread://${tSub2})) are green and all 6 checks passed.`,
           ),
@@ -393,6 +404,7 @@ export function buildPresetHostPlans(
             lastRunError: "Registry check skipped while offline.",
           },
         ],
+        workflow: { id: reviewId, origin: tOrch, worker: tSub1 },
         prWatches: [
           {
             id: "pw-default-1",

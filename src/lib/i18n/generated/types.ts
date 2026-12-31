@@ -2273,6 +2273,8 @@ export interface PlainMessageArgs {
   "timeline.tool.verb.checkTask.running": never;
   "timeline.tool.verb.checkThread.done": never;
   "timeline.tool.verb.checkThread.running": never;
+  "timeline.tool.verb.checkWorkflow.done": never;
+  "timeline.tool.verb.checkWorkflow.running": never;
   "timeline.tool.verb.closeTerminal.done": never;
   "timeline.tool.verb.closeTerminal.running": never;
   "timeline.tool.verb.consultAdvisor.done": never;
@@ -2328,6 +2330,8 @@ export interface PlainMessageArgs {
   "timeline.tool.verb.listThreads.running": never;
   "timeline.tool.verb.listWatches.done": never;
   "timeline.tool.verb.listWatches.running": never;
+  "timeline.tool.verb.listWorkflows.done": never;
+  "timeline.tool.verb.listWorkflows.running": never;
   "timeline.tool.verb.listWorktrees.done": never;
   "timeline.tool.verb.listWorktrees.running": never;
   "timeline.tool.verb.loadSkill.done": never;
@@ -2362,6 +2366,8 @@ export interface PlainMessageArgs {
   "timeline.tool.verb.readSidebar.running": never;
   "timeline.tool.verb.readVisualGuide.done": never;
   "timeline.tool.verb.readVisualGuide.running": never;
+  "timeline.tool.verb.readWorkflow.done": never;
+  "timeline.tool.verb.readWorkflow.running": never;
   "timeline.tool.verb.renameFolder.done": never;
   "timeline.tool.verb.renameFolder.running": never;
   "timeline.tool.verb.renderVisual.done": never;
@@ -2372,6 +2378,8 @@ export interface PlainMessageArgs {
   "timeline.tool.verb.run.running": never;
   "timeline.tool.verb.runSchedule.done": never;
   "timeline.tool.verb.runSchedule.running": never;
+  "timeline.tool.verb.runWorkflow.done": never;
+  "timeline.tool.verb.runWorkflow.running": never;
   "timeline.tool.verb.search.done": never;
   "timeline.tool.verb.search.running": never;
   "timeline.tool.verb.searchWeb.done": never;
@@ -2396,6 +2404,8 @@ export interface PlainMessageArgs {
   "timeline.tool.verb.stopThread.running": never;
   "timeline.tool.verb.stopWatch.done": never;
   "timeline.tool.verb.stopWatch.running": never;
+  "timeline.tool.verb.stopWorkflow.done": never;
+  "timeline.tool.verb.stopWorkflow.running": never;
   "timeline.tool.verb.subagent.done": never;
   "timeline.tool.verb.subagent.running": never;
   "timeline.tool.verb.subscribe.done": never;
@@ -2447,6 +2457,17 @@ export interface PlainMessageArgs {
   "timeline.waiting.watchingPr": never;
   "timeline.waiting.watchingPrNumber": { readonly number: string };
   "timeline.waiting.watchingPrs": { readonly count: number };
+  "timeline.workflow.cached": never;
+  "timeline.workflow.failed": never;
+  "timeline.workflow.interrupted": never;
+  "timeline.workflow.loading": never;
+  "timeline.workflow.pending": never;
+  "timeline.workflow.resume": never;
+  "timeline.workflow.running": never;
+  "timeline.workflow.stopped": never;
+  "timeline.workflow.succeeded": never;
+  "timeline.workflow.title": never;
+  "timeline.workflow.unavailable": never;
   "ui.actions.dismiss": never;
   "ui.actions.done": never;
   "ui.actions.edit": never;

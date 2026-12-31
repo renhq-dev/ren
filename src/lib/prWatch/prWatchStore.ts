@@ -1,4 +1,4 @@
-import { createMemo, createSignal, type Accessor } from "solid-js";
+import { createSignal, type Accessor } from "solid-js";
 import type { createDaemonStore } from "../daemon/daemon";
 import {
   parseWakeMessageId,
@@ -11,16 +11,14 @@ import {
 import { invokeRenRpc } from "../daemon/daemonRpc";
 import { parseHostKey } from "../daemon/hostRef";
 import { observeHosts } from "../daemon/observeHosts";
-import { subscribePlugin, type PluginRpcClient } from "../daemon/pluginSubscription";
+import { createPluginHosts, type PluginHost } from "../daemon/pluginHosts";
+import { subscribePlugin } from "../daemon/pluginSubscription";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import type { PrWatchStepState } from "./prWatchCore";
 import { prWatchRows, type PrWatchRow } from "./prWatchDetails";
 
-export interface PrWatchHost {
-  serverId: string;
-  client: PluginRpcClient;
-}
+export type PrWatchHost = PluginHost;
 
 interface PrWatchHostState {
   snapshot: WatchSnapshot | null;
@@ -143,15 +141,6 @@ export function createAppPrWatchStore(
   daemon: Pick<ReturnType<typeof createDaemonStore>, "getClientForHost" | "hostPool">,
   primaryHostId: Accessor<string | null>,
 ): PrWatchStore {
-  const hosts = createMemo<PrWatchHost[]>(() => {
-    const selfId = primaryHostId();
-    const self = daemon.getClientForHost(selfId);
-    return [
-      ...(self && selfId ? [{ serverId: selfId, client: self.admin }] : []),
-      ...daemon.hostPool
-        .connectedChannels()
-        .map((channel) => ({ serverId: channel.hostId, client: channel.client.admin })),
-    ];
-  });
+  const hosts = createPluginHosts(daemon, primaryHostId);
   return createPrWatchStore({ hosts, primaryHostId });
 }

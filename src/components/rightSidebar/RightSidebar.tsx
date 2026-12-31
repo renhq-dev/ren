@@ -56,6 +56,7 @@ import {
 import { RightSidebarDetails } from "./RightSidebarDetails";
 import styles from "./RightSidebar.module.css";
 
+const WorkflowSection = lazy(() => import("./WorkflowSection"));
 const PrWatchBackgroundRows = lazy(() => import("./PrWatchBackgroundRows"));
 
 export interface RightSidebarActions {
@@ -318,6 +319,9 @@ export function RightSidebar(props: RightSidebarProps) {
         </section>
       </Show>
 
+      <Suspense>
+        <WorkflowSection thread={threadId()} />
+      </Suspense>
       <Show when={hasBackground()}>
         <section class={styles.section} aria-label={t("rightSidebar.section.background")}>
           <SectionHeader>{t("rightSidebar.section.background")}</SectionHeader>

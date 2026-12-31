@@ -6,6 +6,7 @@ import Ellipsis from "lucide-solid/icons/ellipsis";
 import Pencil from "lucide-solid/icons/pencil";
 import Play from "lucide-solid/icons/play";
 import X from "lucide-solid/icons/x";
+import { workflowWakeId } from "../../lib/workflows/workflow";
 import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
 import { stripMentionIdsForDisplay } from "../../lib/composer/mentions";
 import { t } from "../../lib/i18n/runtime";
@@ -60,6 +61,9 @@ import { Pill } from "../ui/Pill";
 import { ThreadLink } from "../ui/ThreadLink";
 import styles from "./QueueBar.module.css";
 
+const QueuedWorkflow = lazy(() =>
+  import("../timeline/WorkflowRow").then((m) => ({ default: m.QueuedWorkflow })),
+);
 const QueuedPrWake = lazy(() =>
   import("../timeline/PrWatchRows").then((m) => ({ default: m.QueuedPrWake })),
 );
@@ -241,6 +245,7 @@ export function QueueBar(props: QueueBarProps) {
                   const removeArmed = () => ctrl.removal.isArmed(item().id);
                   const removePending = () => rowAction() === "remove";
                   const rowSlow = createDelayedPending(() => rowAction() !== null);
+                  const workflow = createMemo(() => workflowWakeId(item().id));
                   const prWake = createMemo(() => parseWakeMessageId(item().id) !== null);
                   const switchTarget = createMemo(() =>
                     threadMessage()
@@ -257,6 +262,7 @@ export function QueueBar(props: QueueBarProps) {
                   const removeDisabled = createMemo(() => busy() && !removePending());
                   const editable = () =>
                     !threadMessage() &&
+                    !workflow() &&
                     !prWake() &&
                     canRoundTripEdit(
                       isDispatching(item()) ? { ...item(), state: "queued" } : item(),
@@ -319,6 +325,13 @@ export function QueueBar(props: QueueBarProps) {
                                 threads={props.threads}
                                 catalog={props.harnessCatalog ?? []}
                               />
+                            )}
+                          </Show>
+                          <Show when={workflow()}>
+                            {(id) => (
+                              <Suspense>
+                                <QueuedWorkflow thread={props.threadId ?? null} id={id()} />
+                              </Suspense>
                             )}
                           </Show>
                           <Show when={prWake()}>
@@ -461,7 +474,7 @@ export function QueueBar(props: QueueBarProps) {
                               </Keyed>
                             </div>
                           </Show>
-                          <Show when={!threadMessage() && !prWake() && hasText()}>
+                          <Show when={!threadMessage() && !workflow() && !prWake() && hasText()}>
                             <span class={styles.text}>{displayText()}</span>
                           </Show>
                         </div>

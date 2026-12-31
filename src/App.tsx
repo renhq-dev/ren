@@ -112,6 +112,9 @@ import {
   type VisualDraftRequest,
 } from "./lib/visuals/visualInteract";
 import { guardFileDrops } from "./lib/composer/fileDrop";
+import { WorkflowContext } from "./lib/workflows/workflowContext";
+import { createWorkflowStore } from "./lib/workflows/workflowStore";
+import { createPluginHosts } from "./lib/daemon/pluginHosts";
 import { PrWatchContext } from "./lib/prWatch/prWatchContext";
 import {
   InvokedSubagentContext,
@@ -182,12 +185,22 @@ export default function App() {
   const HostProvider = (props: ParentProps) => (
     <PrimaryHostContext.Provider value={primaryHostId}>
       <HostLabelContext.Provider value={daemon.hostPool.hostLabelFor}>
-        {props.children}
+        <WorkflowContext.Provider value={workflowContext}>
+          {props.children}
+        </WorkflowContext.Provider>
       </HostLabelContext.Provider>
     </PrimaryHostContext.Provider>
   );
   const messageFileReader = (hostId: string | null) =>
     daemon.connState() === "connected" ? (daemon.getClientForHost(hostId)?.readFile ?? null) : null;
+  const workflows = createWorkflowStore({
+    hosts: createPluginHosts(daemon, primaryHostId),
+    primaryHostId,
+    connected: () => daemon.connState() === "connected",
+  });
+  const [workflowTarget, setWorkflowTarget] = createSignal<{ thread: string; id: string } | null>(
+    null,
+  );
   const [prWatch, setPrWatch] = createSignal<PrWatchStore | null>(null);
   const prWatchOwner = getOwner();
   let prWatchDisposed = false;
@@ -956,6 +969,22 @@ export default function App() {
     onOpenPeekedThread: threadLinks.openThread,
   };
 
+  const workflowContext = {
+    store: () => workflows,
+    target: workflowTarget,
+    clear: () => setWorkflowTarget(null),
+    reveal(thread: string, id: string) {
+      const show = () => {
+        layout.openRightSidebar();
+        setWorkflowTarget({ thread, id });
+      };
+      if (thread === presentedReadyThread()?.id) show();
+      else {
+        threadLinks.openThread(thread);
+        stage.afterSwitch(show);
+      }
+    },
+  };
   const invokedSubagents = {
     ...invokedSubagentsForStage(appContext),
     catalogForHost: threadLinks.catalogForHost,
