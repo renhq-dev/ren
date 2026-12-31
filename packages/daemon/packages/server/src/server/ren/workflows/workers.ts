@@ -23,7 +23,6 @@ const WorkerOptions = z.strictObject({
   thinkingOptionId: id.optional(),
   modeId: id.optional(),
   options: z.record(z.string(), z.unknown()).optional(),
-  readOnly: z.boolean().optional(),
   schema: z.record(z.string(), z.unknown()).optional(),
   tools: z.enum(["allow", "deny"]).optional(),
   label: id.max(120).optional(),
@@ -136,14 +135,8 @@ export async function resolveWorker(host: WorkerHost, origin: Origin, raw: unkno
   const resultTool =
     !!(opts.schema || opts.session) && !denied && host.canSubmit(selected.provider);
   const submit = !!opts.schema && resultTool;
-  if (denied || opts.readOnly || resultTool)
-    config.toolPolicy = {
-      preapproved: resultTool
-        ? [{ kind: "mcp", server: "ren", tool: "submit_workflow_result" }]
-        : [],
-      unmatched: denied || opts.readOnly ? "deny" : "ask",
-    };
-  if (opts.readOnly || denied) {
+  if (denied) {
+    config.toolPolicy = { preapproved: [], unmatched: "deny" };
     const family = entry.extends ?? selected.provider;
     if (family === "codex") {
       config.modeId = "auto";
@@ -151,7 +144,8 @@ export async function resolveWorker(host: WorkerHost, origin: Origin, raw: unkno
         ...config.options,
         sandbox_mode: "read-only",
         approval_policy: "never",
-        ...(denied ? { web_search: "disabled", features: { multi_agent_v2: false } } : {}),
+        web_search: "disabled",
+        features: { multi_agent_v2: false },
       };
     } else if (family === "claude") {
       config.modeId = "plan";
@@ -163,9 +157,14 @@ export async function resolveWorker(host: WorkerHost, origin: Origin, raw: unkno
         allowedTools: [],
         settings: { ...settings, permissions: { ...permissions, allow: [] } },
         disallowedTools: [
-          ...(denied
-            ? ["Read", "Glob", "Grep", "WebSearch", "WebFetch", "Task", "Skill", "ToolSearch"]
-            : []),
+          "Read",
+          "Glob",
+          "Grep",
+          "WebSearch",
+          "WebFetch",
+          "Task",
+          "Skill",
+          "ToolSearch",
           ...(Array.isArray(config.options?.disallowedTools)
             ? (config.options.disallowedTools as unknown[])
             : []),
@@ -179,7 +178,12 @@ export async function resolveWorker(host: WorkerHost, origin: Origin, raw: unkno
       };
     } else if (family === "antigravity") {
       config.modeId = "plan";
-    } else throw new WorkflowError("READ_ONLY_UNSUPPORTED", family);
+    } else throw new WorkflowError("TOOLS_DENY_UNSUPPORTED", family);
+  } else if (resultTool) {
+    config.toolPolicy = {
+      preapproved: [{ kind: "mcp", server: "ren", tool: "submit_workflow_result" }],
+      unmatched: "ask",
+    };
   }
   return {
     opts,
@@ -253,15 +257,7 @@ export function createWorkers() {
     const format = opts.schema
       ? `${submit ? "Call submit_workflow_result with result" : "Return only JSON"} matching this JSON Schema. Correct validation errors up to twice. ${JSON.stringify(opts.schema)}`
       : "";
-    const instructions = [
-      denied
-        ? "Do not use tools or take actions."
-        : opts.readOnly
-          ? "Read only. Do not change files or take mutating actions."
-          : "",
-      format,
-      prompt,
-    ]
+    const instructions = [denied ? "Do not use tools or take actions." : "", format, prompt]
       .filter(Boolean)
       .join("\n");
     const request = {

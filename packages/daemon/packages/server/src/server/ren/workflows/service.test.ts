@@ -53,77 +53,56 @@ const host: WorkerHost = {
 };
 const header = 'export const meta={name:"check",description:"goal"};';
 
-it.each([{ readOnly: true }, { tools: "deny" }])(
-  "passes agent creation mode validation for restricted workers with %o",
-  async (restriction) => {
-    const codex = new CodexAppServerAgentSession(
-      { provider: "codex", cwd: origin.cwd },
-      null,
-      createTestLogger(),
-      vi.fn(),
-    );
-    const modes = {
-      codex: (await codex.getAvailableModes()).map((mode) => mode.id),
-      claude: getAgentProviderDefinition("claude").modes.map((mode) => mode.id),
-      antigravity: ["default", "accept-edits", "auto", "plan", "full-access"],
-    };
-    for (const [provider, availableModes] of Object.entries(modes)) {
-      const { config } = await resolveWorker(host, origin, {
-        provider,
-        model: "test",
-        ...restriction,
-      });
-      expect(
-        resolveAndValidateCreateAgentMode({
-          requestedMode: config.modeId,
-          targetProvider: provider,
-          parent: null,
-          unattended: false,
-          availableModes,
-          targetUnattendedMode: undefined,
-        }),
-      ).toBeDefined();
-    }
-  },
-);
+it("passes agent creation mode validation when tools are denied", async () => {
+  const codex = new CodexAppServerAgentSession(
+    { provider: "codex", cwd: origin.cwd },
+    null,
+    createTestLogger(),
+    vi.fn(),
+  );
+  const modes = {
+    codex: (await codex.getAvailableModes()).map((mode) => mode.id),
+    claude: getAgentProviderDefinition("claude").modes.map((mode) => mode.id),
+    antigravity: ["default", "accept-edits", "auto", "plan", "full-access"],
+  };
+  for (const [provider, availableModes] of Object.entries(modes)) {
+    const { config } = await resolveWorker(host, origin, {
+      provider,
+      model: "test",
+      tools: "deny",
+    });
+    expect(
+      resolveAndValidateCreateAgentMode({
+        requestedMode: config.modeId,
+        targetProvider: provider,
+        parent: null,
+        unattended: false,
+        availableModes,
+        targetUnattendedMode: undefined,
+      }),
+    ).toBeDefined();
+  }
+});
 
-it("resolves profiles, explicit and inherited settings with provider-level read only enforcement", async () => {
-  expect((await resolveWorker(host, origin, { profileId: "fast" })).config).toEqual({
+it("preserves profile permissions and preapproves submission for schema workers", async () => {
+  const worker = await resolveWorker(host, origin, {
+    profileId: "fast",
+    schema: { type: "integer" },
+  });
+  expect(worker.config).toEqual({
     provider: "codex/test",
     options: { service_tier: "priority" },
     modeId: "full-access",
     thinkingOptionId: "high",
     systemPrompt: "priority worker",
-  });
-  expect(
-    (await resolveWorker(host, origin, { provider: "codex", model: "x", readOnly: true })).config,
-  ).toMatchObject({
-    provider: "codex/x",
-    modeId: "auto",
-    options: { sandbox_mode: "read-only", approval_policy: "never" },
-    toolPolicy: { unmatched: "deny" },
-  });
-  expect((await resolveWorker(host, origin, { readOnly: true })).config).toMatchObject({
-    provider: "claude/test",
-    modeId: "plan",
-    options: { disallowedTools: expect.arrayContaining(["Edit", "Write", "Bash"]) },
-  });
-  expect(
-    (
-      await resolveWorker(host, origin, {
-        provider: "antigravity",
-        model: "review",
-        schema: { type: "integer" },
-        readOnly: true,
-      })
-    ).config,
-  ).toMatchObject({
-    modeId: "plan",
     toolPolicy: {
-      unmatched: "deny",
+      unmatched: "ask",
       preapproved: [{ kind: "mcp", server: "ren", tool: "submit_workflow_result" }],
     },
   });
+});
+
+it("rejects unavailable worker selections and unsupported schemas", async () => {
   await expect(resolveWorker(host, origin, { profileId: "unknown" })).rejects.toThrow(
     "UNKNOWN_PROFILE",
   );
@@ -319,9 +298,13 @@ it("overrides permissive modes on explicit and inherited denial, independently o
     provider: "claude",
     model: "test",
     modeId: "bypassPermissions",
+    tools: "allow",
+    schema: { type: "string" },
     options: { allowedTools: ["Bash"], settings: { permissions: { allow: ["Edit"] } } },
   });
+  expect(claude.submit).toBe(false);
   expect(claude.config).toMatchObject({
+    toolPolicy: { unmatched: "deny", preapproved: [] },
     modeId: "plan",
     options: {
       allowedTools: [],
@@ -335,6 +318,9 @@ it("overrides permissive modes on explicit and inherited denial, independently o
     modeId: "auto",
   });
   expect(agy.config).toMatchObject({ modeId: "plan", toolPolicy: { unmatched: "deny" } });
+  await expect(
+    resolveWorker(host, restrictive, { provider: "other", model: "test", tools: "allow" }),
+  ).rejects.toMatchObject({ code: "TOOLS_DENY_UNSUPPORTED" });
   const disabled = { ...host, canSubmit: () => false };
   expect((await resolveWorker(disabled, origin, {})).config.toolPolicy).toBeUndefined();
   const fallback = await resolveWorker(disabled, origin, { schema: { type: "string" } });
@@ -591,8 +577,8 @@ it("routes retained result tools to the current schema and resets the repair bud
     script:
       header +
       `
-    const build = await agent("build",{session:"builder", schema:{type:"integer"},readOnly:true});
-    return [build,await agent("fix "+build,{session:" builder ", schema:{type:"string"},readOnly:true})];
+    const build = await agent("build",{session:"builder", schema:{type:"integer"}});
+    return [build,await agent("fix "+build,{session:" builder ", schema:{type:"string"}})];
   `,
   });
   const run = await finish(id);
@@ -607,7 +593,7 @@ it("routes retained result tools to the current schema and resets the repair bud
   });
   const messages = client.sendAgentMessage.mock.calls.filter(([id]) => id === thread);
   expect(messages).toHaveLength(5);
-  expect(messages[2]?.[1]).toMatch(/Read only.*\n.*"string".*\nfix 7/);
+  expect(messages[2]?.[1]).toMatch(/^Call submit_workflow_result.*"string".*\nfix 7/);
   expect(service.workerTools(thread)).toBeUndefined();
 });
 
@@ -665,14 +651,14 @@ it("rejects workspace, provider, model, permission and settings drift without re
     const opts={session:"builder",provider:"claude",model:"test"};
     await agent("build",opts);
     const errors=[];
-    for (const changes of [{workspaceId:"other"},{provider:"codex"},{model:"other"},{readOnly:true},{tools:"deny"},{modeId:"plan"},{options:{x:true}},{thinkingOptionId:"high"}]) {
+    for (const changes of [{workspaceId:"other"},{provider:"codex"},{model:"other"},{tools:"deny"},{modeId:"plan"},{options:{x:true}},{thinkingOptionId:"high"}]) {
       errors.push(await agent("fix",{...opts,...changes}).catch(e=>String(e)));
     }
     return errors;
   `,
     }),
   );
-  expect(run.result).toEqual(Array(8).fill(expect.stringContaining("SESSION_MISMATCH")));
+  expect(run.result).toEqual(Array(7).fill(expect.stringContaining("SESSION_MISMATCH")));
   expect(client.createAgent).toHaveBeenCalledTimes(1);
   expect(client.sendAgentMessage.mock.calls.every(([id]) => id === "caller")).toBe(true);
 });

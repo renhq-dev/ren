@@ -199,7 +199,6 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
           workspaceId: string | undefined;
           config: RenAgentConfig;
           denied: boolean;
-          readOnly: boolean;
         };
         index: number;
         cached: boolean;
@@ -215,7 +214,6 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
         workspaceId: spec.target.workspaceId,
         config: spec.config,
         denied: spec.denied,
-        readOnly: spec.opts.readOnly ?? false,
       };
       if (session && prior && !isDeepStrictEqual(prior.fingerprint, fingerprint))
         throw new WorkflowError("SESSION_MISMATCH", session);

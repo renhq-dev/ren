@@ -68,7 +68,8 @@ All worker options are optional. The sandbox handles `summarize` locally. The da
 
 - Set `workspaceId` to override placement for one worker. Missing or archived targets give `UNKNOWN_WORKSPACE`.
 - Read `list_profiles` and each profile's `notes` before selecting a `profileId`. Pass the ID directly. Alternatively supply separate `provider` and `model` strings together, optionally with `thinkingOptionId`, `modeId` and an `options` object. Mixing these with a profile or omitting half the pair gives `INVALID_SELECTION`. Omit all selection fields to inherit the launcher's configuration. Check `UNKNOWN_PROFILE`, `PROVIDER_UNAVAILABLE` or `MODEL_REQUIRED` against the target's configuration.
-- Use `readOnly: true` for inspection. Set `tools: "deny"` for reasoning solely from the prompt. `tools: "allow"` cannot override inherited denial. Read-only and denied modes require a supported provider family (Codex, Claude or Antigravity), otherwise the call fails with `READ_ONLY_UNSUPPORTED`. The only ren tool available to workflow workers is `submit_workflow_result` when enabled.
+- For read-only inspection, tell the worker in the prompt to inspect without editing files or taking other mutating actions. The harness does not enforce this guideline. For an explicit check, ask the worker to report `git status --porcelain=v1 -uall` before and after inspection and have the script compare the results.
+- Set `tools: "deny"` for reasoning solely from the prompt. `tools: "allow"` cannot override inherited denial. Explicit and inherited tool denial require Codex, Claude or Antigravity. Other provider families fail with `TOOLS_DENY_UNSUPPORTED`. The only ren tool available to workflow workers is `submit_workflow_result` when enabled.
 - Give each call a short `label` and optionally a `phase` to override its grouping without advancing the run. Keep `session`, `label` and `phase` within 120 characters each and other IDs within 256.
 - Without `schema` the call returns the worker's last message. For decisions supply a JSON Schema object. The daemon validates the submitted `result` via `submit_workflow_result` or parses and validates a JSON-only reply when submission is unavailable or tools are denied. It allows up to two corrections. This validation also applies on follow-up turns using that call's schema.
 
@@ -76,7 +77,7 @@ Use only `type`, `title`, `description`, `properties`, boolean `additionalProper
 
 ## Continue a worker
 
-By default each call creates a worker. Reuse a `session` string within the run for sequential turns on the same child thread. For example, await a call with `session: "editor"`, inspect the result, then pass the same session when requesting a correction. Keep the workspace, resolved configuration, read-only setting and effective tool permissions fixed. Labels, prompts and schemas may change.
+By default each call creates a worker. Reuse a `session` string within the run for sequential turns on the same child thread. For example, await a call with `session: "editor"`, inspect the result, then pass the same session when requesting a correction. Keep the workspace, resolved configuration and effective tool permissions fixed. Labels, prompts and schemas may change.
 
 - `SESSION_BUSY` means a turn is still outstanding. Await it or use distinct sessions for concurrent branches.
 - `SESSION_MISMATCH` means the settings changed. Restore them or start a separate session.
