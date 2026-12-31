@@ -229,6 +229,31 @@ describe("createSidebarStore", () => {
     dispose();
   });
 
+  it("uses only stored collapse flags and keeps same-turn edits and unrelated preferences", () => {
+    storage.set(
+      UI_KEY,
+      JSON.stringify({
+        collapsedFolders: { a: true, b: null },
+        collapsedSections: { folders: "false", pinned: false },
+        other: "keep",
+      }),
+    );
+    const { store, dispose } = mount(null);
+    expect(store.collapsedSections()).toEqual({ pinned: false });
+    expect(store.collapsedFolders()).toEqual({ a: true });
+    store.toggleSectionCollapsed("folders");
+    store.toggleFolderCollapsed("a");
+    store.toggleFolderCollapsed("a");
+    store.expandFolder("a");
+    flush();
+    expect(JSON.parse(storage.get(UI_KEY)!)).toEqual({
+      collapsedFolders: { a: false },
+      collapsedSections: { folders: false, pinned: false },
+      other: "keep",
+    });
+    dispose();
+  });
+
   it("keeps section and folder collapse side by side, starting from values saved before sections collapsed", () => {
     storage.set(UI_KEY, JSON.stringify({ collapsedFolders: { work: true } }));
     const { store, dispose } = mount(null);

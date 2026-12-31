@@ -6,6 +6,7 @@ import {
   onCleanup,
   type Accessor,
 } from "solid-js";
+import { asRecord } from "@ren/protocol/ren/records";
 import { normalizeSidebarState, SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
 import { hostIdFromKey, parseHostKey, toHostKey } from "../daemon/hostRef";
 import type { PeerChannel } from "../daemon/hostPool";
@@ -54,26 +55,26 @@ export type CollapsedSections = Partial<Record<SidebarSectionKey, boolean>>;
 
 export type SidebarStore = StoreAccessors<ReturnType<typeof createSidebarStore>>;
 
-interface LocalUi {
-  collapsedFolders: Record<string, boolean>;
-  collapsedSections: CollapsedSections;
-}
-
-function loadLocalUi(): LocalUi {
-  const saved = readStoredJson(LOCAL_UI_KEY) as Partial<LocalUi> | null;
-  const load = <T extends object>(value: T | undefined) =>
-    value && typeof value === "object" ? value : ({} as T);
-  return {
-    collapsedFolders: load(saved?.collapsedFolders),
-    collapsedSections: load(saved?.collapsedSections),
+function createCollapseState<Id extends string>(
+  key: "collapsedFolders" | "collapsedSections",
+  saved: Record<string, unknown> | null,
+) {
+  let current = Object.fromEntries(
+    Object.entries(asRecord(saved?.[key]) ?? {}).filter(
+      (entry): entry is [string, boolean] => typeof entry[1] === "boolean",
+    ),
+  );
+  const [values, setValues] = createSignal(current);
+  const save = (next: Record<string, boolean>) => {
+    current = next;
+    setValues(next);
+    writeStoredJson(LOCAL_UI_KEY, { ...asRecord(readStoredJson(LOCAL_UI_KEY)), [key]: next });
   };
-}
-
-function saveLocalUi(patch: Partial<LocalUi>): void {
-  writeStoredJson(LOCAL_UI_KEY, {
-    ...(readStoredJson(LOCAL_UI_KEY) as Partial<LocalUi> | null),
-    ...patch,
-  });
+  const toggle = (id: Id) => save({ ...current, [id]: !current[id] });
+  const expand = (id: Id) => {
+    if (current[id]) toggle(id);
+  };
+  return { values, toggle, expand, save, current: () => current };
 }
 
 function sameSidebarState(a: SidebarState, b: SidebarState): boolean {
@@ -240,22 +241,18 @@ export function createSidebarStore(
   client: Accessor<PluginRpcClient | null>,
   channels: Accessor<readonly PeerChannel[]> = () => [],
 ) {
-  const localUi = loadLocalUi();
-  let latestCollapsedFolders = localUi.collapsedFolders;
-  let latestCollapsedSections = localUi.collapsedSections;
-  const [collapsedFolders, setCollapsedFolders] = createSignal(localUi.collapsedFolders);
-  const [collapsedSections, setCollapsedSections] = createSignal(localUi.collapsedSections);
+  const saved = asRecord(readStoredJson(LOCAL_UI_KEY));
+  const folders = createCollapseState<string>("collapsedFolders", saved);
+  const sections = createCollapseState<SidebarSectionKey>("collapsedSections", saved);
   const primary = createSyncedSidebar(client, (state) => {
     writeStoredJson(STATE_CACHE_KEY, state);
     const ids = new Set(state.folders.map((folder) => folder.id));
-    const current = latestCollapsedFolders;
+    const current = folders.current();
     const removed = Object.keys(current).filter((id) => !ids.has(id));
     if (!removed.length) return;
     const next = { ...current };
     for (const id of removed) delete next[id];
-    latestCollapsedFolders = next;
-    setCollapsedFolders(next);
-    saveLocalUi({ collapsedFolders: next });
+    folders.save(next);
   });
   const peers = createMemo(
     mapArray(channels, (channel) => ({
@@ -279,38 +276,18 @@ export function createSidebarStore(
     return store?.initialSettled() ? store : null;
   };
 
-  const toggleFolderCollapsed = (folderId: string) => {
-    const next = { ...latestCollapsedFolders, [folderId]: !latestCollapsedFolders[folderId] };
-    latestCollapsedFolders = next;
-    setCollapsedFolders(next);
-    saveLocalUi({ collapsedFolders: next });
-  };
-
-  const toggleSectionCollapsed = (section: SidebarSectionKey) => {
-    const next = { ...latestCollapsedSections, [section]: !latestCollapsedSections[section] };
-    latestCollapsedSections = next;
-    setCollapsedSections(next);
-    saveLocalUi({ collapsedSections: next });
-  };
-
-  const expandSection = (section: SidebarSectionKey) => {
-    if (latestCollapsedSections[section]) toggleSectionCollapsed(section);
-  };
-
-  const expandFolder = (folderId: string) => {
-    expandSection("folders");
-    if (latestCollapsedFolders[folderId]) toggleFolderCollapsed(folderId);
-  };
-
   return {
     ...primary,
     peer,
-    collapsedFolders,
-    collapsedSections,
-    toggleFolderCollapsed,
-    toggleSectionCollapsed,
-    expandFolder,
-    expandSection,
+    collapsedFolders: folders.values,
+    collapsedSections: sections.values,
+    toggleFolderCollapsed: folders.toggle,
+    toggleSectionCollapsed: sections.toggle,
+    expandSection: sections.expand,
+    expandFolder(id: string) {
+      sections.expand("folders");
+      folders.expand(id);
+    },
   };
 }
 

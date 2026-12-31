@@ -28,6 +28,23 @@ it("rejects harness defaults on the wire and drops only those defaults on load",
   ).toEqual({ ...STORED_WITHOUT_USAGE, projectDefaults: { b: profile } });
 });
 
+it("accepts a reset for an existing preference at the limit and drops further providers", () => {
+  const providerPrefs = Object.fromEntries(
+    Array.from({ length: 16 }, (_, i) => [`p${i}`, { modelId: "old" }]),
+  );
+  const state = normalizeSidebarState({
+    providerPrefs: {
+      ...providerPrefs,
+      " p0 ": { thinkingOptionId: null, modeId: null, modelId: " " },
+      extra: { modelId: "new" },
+    },
+  });
+  expect(state.providerPrefs).toEqual({
+    ...providerPrefs,
+    p0: { thinkingOptionId: null, modeId: null },
+  });
+});
+
 describe("sidebar state usage preferences", () => {
   it("leaves usage fields absent when stored state has none", () => {
     const state = normalizeSidebarState(STORED_WITHOUT_USAGE);

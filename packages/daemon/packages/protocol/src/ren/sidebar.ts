@@ -8,7 +8,7 @@ import type {
   SidebarSortModeSchema,
   SidebarStateSchema,
 } from "./plugin-rpc-schemas.js";
-import { asRecord, isRecord, isSafeRecordKey } from "./records.js";
+import { asRecord, isSafeRecordKey } from "./records.js";
 
 export const SIDEBAR_PLUGIN_ID = "ren-sidebar";
 export const MAX_FOLDER_ID_LEN = 64;
@@ -31,19 +31,6 @@ export type ProjectDefault = z.infer<typeof ProjectDefaultSchema>;
 export type SidebarState = z.infer<typeof SidebarStateSchema>;
 export type ProjectLocationMode = NonNullable<SidebarState["projectLocationDefaults"]>[string];
 export type SidebarSaveResult = z.infer<typeof SidebarSaveResultSchema>;
-
-export const DEFAULT_SIDEBAR_STATE: SidebarState = {
-  version: 1,
-  rev: 0,
-  folders: [],
-  agentFolders: {},
-  pinnedIds: [],
-  unreadIds: [],
-  sortMode: "attention",
-  recentDestinations: [],
-  lastProvider: null,
-  providerPrefs: {},
-};
 
 function isSidebarSortMode(value: unknown): value is SidebarSortMode {
   return value === "attention" || value === "recent" || value === "name";
@@ -89,13 +76,11 @@ function cleanStr(val: unknown, maxLen = 256): string | null {
 function normalizeKeyList(raw: unknown, keep: "first" | "last"): string[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const seen = new Set<string>();
-  const keys: string[] = [];
   for (const entry of raw) {
-    const key = cleanStr(entry, 256);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    keys.push(key);
+    const key = cleanStr(entry);
+    if (key) seen.add(key);
   }
+  const keys = [...seen];
   return keep === "first" ? keys.slice(0, MAX_USAGE_KEYS) : keys.slice(-MAX_USAGE_KEYS);
 }
 
@@ -140,170 +125,118 @@ export function normalizeLocation(raw: unknown): NewThreadLocation | null {
   return null;
 }
 
+function arrayOf(raw: unknown): readonly unknown[] {
+  return Array.isArray(raw) ? raw : [];
+}
+
+function normalizedIds(raw: unknown): string[] {
+  const ids = new Set<string>();
+  for (const id of arrayOf(raw)) if (typeof id === "string" && id.trim()) ids.add(id);
+  return [...ids];
+}
+
+function cleanKey(raw: unknown, limit: number) {
+  const id = cleanStr(raw, limit);
+  return id && isSafeRecordKey(id) ? id : null;
+}
+
+function normalizeFolders(obj: Record<string, unknown>) {
+  const folders = new Map<string, SidebarFolder>();
+  for (const entry of arrayOf(obj.folders)) {
+    const rec = asRecord(entry);
+    const id = cleanKey(rec?.id, MAX_FOLDER_ID_LEN);
+    const name = cleanStr(rec?.name, MAX_FOLDER_NAME_LEN);
+    if (id && name && !folders.has(id)) folders.set(id, { id, name });
+  }
+  const agentFolders: Record<string, string> = {};
+  for (const [thread, id] of Object.entries(asRecord(obj.agentFolders) ?? {})) {
+    if (isSafeRecordKey(thread) && typeof id === "string" && folders.has(id))
+      agentFolders[thread] = id;
+  }
+  return { folders: [...folders.values()], agentFolders };
+}
+
+function recentDestinations(raw: unknown) {
+  const recent = new Map<string, NewThreadLocation>();
+  for (const entry of arrayOf(raw)) {
+    const location = normalizeLocation(entry);
+    if (!location) continue;
+    const key = locationKey(location);
+    if (!recent.has(key)) recent.set(key, location);
+    if (recent.size === MAX_RECENT_LOCATIONS) break;
+  }
+  return [...recent.values()];
+}
+
+function normalizeHarnessPref(raw: unknown): HarnessDraftPref | null {
+  const pref = asRecord(raw);
+  if (!pref) return null;
+  const modelId = cleanStr(pref.modelId, 160);
+  const thinkingOptionId = cleanStr(pref.thinkingOptionId, 128);
+  const modeId = cleanStr(pref.modeId);
+  const next: HarnessDraftPref = {};
+  if (modelId) next.modelId = modelId;
+  if (thinkingOptionId || pref.thinkingOptionId === null) next.thinkingOptionId = thinkingOptionId;
+  if (modeId || pref.modeId === null) next.modeId = modeId;
+  return Object.keys(next).length ? next : null;
+}
+
+function normalizePrefs<T>(
+  raw: unknown,
+  keyLength: number,
+  limit: number,
+  parse: (value: unknown) => T | null,
+): Record<string, T> | undefined {
+  const prefs = new Map<string, T>();
+  for (const [key, entry] of Object.entries(asRecord(raw) ?? {})) {
+    const id = cleanKey(key, keyLength);
+    if (!id) continue;
+    const value = parse(entry);
+    if (value === null) continue;
+    if (prefs.size === limit && !prefs.has(id)) break;
+    prefs.set(id, value);
+  }
+  return prefs.size ? Object.fromEntries(prefs) : undefined;
+}
+
 export function normalizeSidebarState(raw: unknown, revOverride?: number): SidebarState {
-  const obj = asRecord(raw);
-  if (!obj) {
-    return {
-      version: 1,
-      rev: revOverride !== undefined ? normalizeRev(revOverride) : 0,
-      folders: [],
-      agentFolders: {},
-      pinnedIds: [],
-      unreadIds: [],
-      sortMode: "attention",
-      recentDestinations: [],
-      lastProvider: null,
-      providerPrefs: {},
-    };
-  }
-
-  const rev = revOverride !== undefined ? normalizeRev(revOverride) : normalizeRev(obj.rev);
-
-  const seenFolderIds = new Set<string>();
-  const folders: SidebarFolder[] = [];
-  if (Array.isArray(obj.folders)) {
-    for (const entry of obj.folders) {
-      const rec = asRecord(entry);
-      if (!rec) continue;
-      const id = cleanStr(rec.id, MAX_FOLDER_ID_LEN) ?? "";
-      const name = cleanStr(rec.name, MAX_FOLDER_NAME_LEN) ?? "";
-      if (!id || !name || !isSafeRecordKey(id) || seenFolderIds.has(id)) continue;
-      seenFolderIds.add(id);
-      folders.push({ id, name });
-    }
-  }
-
-  const threadFolders: Record<string, string> = {};
-  if (isRecord(obj.agentFolders)) {
-    for (const [threadId, folderId] of Object.entries(obj.agentFolders)) {
-      if (
-        typeof threadId === "string" &&
-        threadId.trim().length > 0 &&
-        isSafeRecordKey(threadId) &&
-        typeof folderId === "string" &&
-        seenFolderIds.has(folderId)
-      ) {
-        threadFolders[threadId] = folderId;
-      }
-    }
-  }
-
-  const seenPinned = new Set<string>();
-  const pinnedIds: string[] = [];
-  if (Array.isArray(obj.pinnedIds)) {
-    for (const id of obj.pinnedIds) {
-      if (typeof id === "string" && id.trim() && !seenPinned.has(id)) {
-        seenPinned.add(id);
-        pinnedIds.push(id);
-      }
-    }
-  }
-
-  const seenUnread = new Set<string>();
-  const unreadIds: string[] = [];
-  if (Array.isArray(obj.unreadIds)) {
-    for (const id of obj.unreadIds) {
-      if (typeof id === "string" && id.trim() && !seenUnread.has(id)) {
-        seenUnread.add(id);
-        unreadIds.push(id);
-      }
-    }
-  }
-
-  const sortMode: SidebarSortMode = isSidebarSortMode(obj.sortMode) ? obj.sortMode : "attention";
-
-  const seenDestKeys = new Set<string>();
-  const recentLocations: NewThreadLocation[] = [];
-  if (Array.isArray(obj.recentDestinations)) {
-    for (const entry of obj.recentDestinations) {
-      const normalized = normalizeLocation(entry);
-      if (!normalized) continue;
-      const key = locationKey(normalized);
-      if (seenDestKeys.has(key)) continue;
-      seenDestKeys.add(key);
-      recentLocations.push(normalized);
-      if (recentLocations.length >= MAX_RECENT_LOCATIONS) break;
-    }
-  }
-
-  const lastHarnessId = cleanStr(obj.lastProvider, 64);
-
-  const harnessPrefs: Record<string, HarnessDraftPref> = {};
-  if (isRecord(obj.providerPrefs)) {
-    let count = 0;
-    for (const [harnessId, rawPref] of Object.entries(obj.providerPrefs)) {
-      const cleanHarnessId = cleanStr(harnessId, 64);
-      const p = asRecord(rawPref);
-      if (!cleanHarnessId || !isSafeRecordKey(cleanHarnessId) || !p) continue;
-      const modelId = cleanStr(p.modelId, 160);
-      const hasReasoning =
-        p.thinkingOptionId === null || cleanStr(p.thinkingOptionId, 128) !== null;
-      const hasPermissions = p.modeId === null || cleanStr(p.modeId, 256) !== null;
-      const reasoningId = p.thinkingOptionId === null ? null : cleanStr(p.thinkingOptionId, 128);
-      const permissionId = p.modeId === null ? null : cleanStr(p.modeId, 256);
-      if (!modelId && !hasReasoning && !hasPermissions) continue;
-      const isNew = !Object.hasOwn(harnessPrefs, cleanHarnessId);
-      if (isNew && count >= MAX_HARNESS_PREFS) break;
-      harnessPrefs[cleanHarnessId] = {
-        ...(modelId ? { modelId } : {}),
-        ...(hasReasoning ? { thinkingOptionId: reasoningId } : {}),
-        ...(hasPermissions ? { modeId: permissionId } : {}),
-      };
-      if (isNew) count++;
-    }
-  }
-
-  const defaultProjectId = cleanStr(obj.defaultProjectId, 128);
-  const projectLocationDefaults: Record<string, ProjectLocationMode> = {};
-  let locationCount = 0;
-  if (isRecord(obj.projectLocationDefaults)) {
-    for (const [key, mode] of Object.entries(obj.projectLocationDefaults)) {
-      const id = cleanStr(key, 128);
-      if (!id || !isSafeRecordKey(id) || mode !== "main") continue;
-      if (!Object.hasOwn(projectLocationDefaults, id)) locationCount++;
-      projectLocationDefaults[id] = mode;
-      if (locationCount >= MAX_PROJECT_DEFAULTS) break;
-    }
-  }
-
-  const projectDefaults: Record<string, ProjectDefault> = {};
-  if (isRecord(obj.projectDefaults)) {
-    let count = 0;
-    for (const [projectId, rawDefault] of Object.entries(obj.projectDefaults)) {
-      const id = cleanStr(projectId, 128);
-      const parsed = normalizeProjectDefault(rawDefault);
-      if (!id || !isSafeRecordKey(id) || !parsed) continue;
-      const isNew = !Object.hasOwn(projectDefaults, id);
-      if (isNew && count >= MAX_PROJECT_DEFAULTS) break;
-      projectDefaults[id] = parsed;
-      if (isNew) count++;
-    }
-  }
-
+  const obj = asRecord(raw) ?? {};
   const usagePins = normalizeKeyList(obj.usagePins, "last");
-  const rawUsageUnpinned = normalizeKeyList(obj.usageUnpinned, "last");
-  const usageUnpinned =
-    rawUsageUnpinned && rawUsageUnpinned.length > 0 ? rawUsageUnpinned : undefined;
+  const usageUnpinned = normalizeKeyList(obj.usageUnpinned, "last");
   const usageOrder = normalizeKeyList(obj.usageOrder, "first");
   const usageHidden = normalizeKeyList(obj.usageHidden, "first");
-
+  const defaultProjectId = cleanKey(obj.defaultProjectId, 128);
+  const projectLocationDefaults = normalizePrefs<ProjectLocationMode>(
+    obj.projectLocationDefaults,
+    128,
+    MAX_PROJECT_DEFAULTS,
+    (mode) => (mode === "main" ? mode : null),
+  );
+  const projectDefaults = normalizePrefs(
+    obj.projectDefaults,
+    128,
+    MAX_PROJECT_DEFAULTS,
+    normalizeProjectDefault,
+  );
   return {
     version: 1,
-    rev,
-    folders,
-    agentFolders: threadFolders,
-    pinnedIds,
-    unreadIds,
-    sortMode,
-    recentDestinations: recentLocations,
-    lastProvider: lastHarnessId,
-    providerPrefs: harnessPrefs,
+    rev: normalizeRev(revOverride === undefined ? obj.rev : revOverride),
+    ...normalizeFolders(obj),
+    pinnedIds: normalizedIds(obj.pinnedIds),
+    unreadIds: normalizedIds(obj.unreadIds),
+    sortMode: isSidebarSortMode(obj.sortMode) ? obj.sortMode : "attention",
+    recentDestinations: recentDestinations(obj.recentDestinations),
+    lastProvider: cleanStr(obj.lastProvider, 64),
+    providerPrefs:
+      normalizePrefs(obj.providerPrefs, 64, MAX_HARNESS_PREFS, normalizeHarnessPref) ?? {},
     ...(usagePins ? { usagePins } : {}),
-    ...(usageUnpinned ? { usageUnpinned } : {}),
+    ...(usageUnpinned?.length ? { usageUnpinned } : {}),
     ...(usageOrder ? { usageOrder } : {}),
     ...(usageHidden ? { usageHidden } : {}),
-    ...(defaultProjectId && isSafeRecordKey(defaultProjectId) ? { defaultProjectId } : {}),
-    ...(locationCount ? { projectLocationDefaults } : {}),
-    ...(Object.keys(projectDefaults).length > 0 ? { projectDefaults } : {}),
+    ...(defaultProjectId ? { defaultProjectId } : {}),
+    ...(projectLocationDefaults ? { projectLocationDefaults } : {}),
+    ...(projectDefaults ? { projectDefaults } : {}),
   };
 }
+
+export const DEFAULT_SIDEBAR_STATE: SidebarState = normalizeSidebarState(null);
