@@ -1,13 +1,5 @@
 import type { OpenHeartbeat } from "../../lib/threads/heartbeatDialog";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  dynamicComponent,
-  flush,
-  Show,
-  untrack,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, dynamicComponent, Show, untrack } from "solid-js";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
@@ -384,24 +376,30 @@ function WorkflowWaitingRow(props: {
   let labelEl: HTMLSpanElement | undefined;
   let detailEl: HTMLSpanElement | undefined;
   const [clipped, setClipped] = createSignal(false);
-  const checkOverflow = () => {
+  const checkOverflow = (el: HTMLButtonElement) => {
     const next = Boolean(
       (labelEl && isElementOverflowing(labelEl)) || (detailEl && isElementOverflowing(detailEl)),
     );
-    if (next === untrack(clipped)) return;
+    if (next) {
+      el.setAttribute("data-tooltip", untrack(title));
+      el.setAttribute("data-tooltip-detail", untrack(detail));
+    } else {
+      el.removeAttribute("data-tooltip");
+      el.removeAttribute("data-tooltip-detail");
+    }
     setClipped(next);
-    flush();
   };
   return (
     <div class={`${styles.bgCard} ${styles.bgPrCard}`} role={props.role ? "none" : undefined}>
       <Show when={live()}>
         <BaseButton
           ref={ownedRef((el) => {
-            el.addEventListener("pointerover", checkOverflow);
-            el.addEventListener("focusin", checkOverflow);
+            const onCheck = () => checkOverflow(el);
+            el.addEventListener("pointerover", onCheck);
+            el.addEventListener("focusin", onCheck);
             return () => {
-              el.removeEventListener("pointerover", checkOverflow);
-              el.removeEventListener("focusin", checkOverflow);
+              el.removeEventListener("pointerover", onCheck);
+              el.removeEventListener("focusin", onCheck);
             };
           })}
           class={styles.bgPrLink}

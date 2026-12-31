@@ -485,6 +485,28 @@ describe("WaitingMenu stability", () => {
     expect(document.activeElement).toBe(first);
   });
 
+  it("shows a clipped workflow tooltip when keyboard focus recovers after an earlier workflow finishes", async () => {
+    vi.useFakeTimers();
+    const secondTask = { ...workflowTask, id: "daemon:workflow:b" };
+    const { menu, setRuns, setBgItems } = await openTasks([workflowTask, secondTask]);
+    const second = { ...run, id: "b", title: "Refresh the list" };
+    setRuns([run, second]);
+    flushSync();
+    const [first, next] = menu()!.querySelectorAll<HTMLButtonElement>(
+      'button[role="menuitem"]:not([data-arm])',
+    );
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    first!.focus();
+    vi.spyOn(tooltip, "isElementOverflowing").mockImplementation(
+      (el) => el.textContent === second.title,
+    );
+    setBgItems([secondTask]);
+    flushSync();
+    expect(document.activeElement).toBe(next);
+    await vi.advanceTimersByTimeAsync(tooltip.TOOLTIP_FOCUS_DELAY_MS + 50);
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(second.title);
+  });
+
   it("closes on the first Escape after focusing a fully visible workflow", async () => {
     vi.useFakeTimers();
     const { menu, setRuns } = await openTasks([workflowTask]);
