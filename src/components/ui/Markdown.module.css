@@ -248,7 +248,7 @@
     text-align: inherit;
     text-decoration: none;
     text-underline-offset: 2px;
-    overflow-wrap: anywhere;
+    overflow-wrap: var(--md-link-wrap, anywhere);
     transition: background-color var(--dur-press) var(--ease-out);
   }
 
@@ -287,13 +287,19 @@
   }
 
   @media (any-hover: hover) {
-    .prose :is(a[href], :global(.ren-thread-link), :global(.ren-file-link)):hover {
+    .prose
+      :is(a[href], :global(.ren-thread-link), :global(.ren-file-link)):hover:not(
+        :has(img, [data-md-image-host])
+      ) {
       background-color: var(--accent-tint);
       text-decoration: underline;
     }
   }
 
-  .prose :is(a[href], :global(.ren-thread-link), :global(.ren-file-link)):active {
+  .prose
+    :is(a[href], :global(.ren-thread-link), :global(.ren-file-link)):active:not(
+      :has(img, [data-md-image-host])
+    ) {
     background-color: var(--accent-soft);
     text-decoration: underline;
     transition-duration: var(--dur-press-in);
@@ -546,6 +552,7 @@
   }
 
   .prose :global(.ren-table-wrap) > table {
+    --md-link-wrap: normal;
     margin-bottom: 0;
     overflow-wrap: normal;
   }
