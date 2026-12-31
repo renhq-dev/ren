@@ -1,6 +1,6 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import type { RenAgentQueueItem } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueueIntents } from "../../lib/composer/queueRows";
@@ -71,14 +71,18 @@ describe("QueueBar while a prompt is pending", () => {
     const expanded = () => document.body.querySelector('[data-expanded="true"]') !== null;
 
     showAll()!.click();
+    flush();
     expect(expanded()).toBe(true);
 
     setLocked(true);
+    flush();
     expect(expanded()).toBe(false);
     expect(showAll()).toBeNull();
 
     setLocked(false);
+    flush();
     showAll()!.click();
+    flush();
     expect(expanded()).toBe(true);
   });
 });
@@ -253,17 +257,20 @@ describe("QueueBar Remove", () => {
         'button[aria-label="Queued message actions"]',
       )!;
       menuTrigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      flush();
       const kbPop = document.body.querySelector<HTMLElement>(
         '[data-popover][aria-label="Queued message actions"]',
       )!;
       expect(kbPop.getAttribute("data-motion")).toBe("none");
       expect(kbPop.hasAttribute("data-instant-open")).toBe(true);
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      flush();
       expect(
         document.body.querySelector('[data-popover][aria-label="Queued message actions"]'),
       ).toBeNull();
 
       menuTrigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      flush();
       const pop = document.body.querySelector<HTMLElement>(
         '[data-popover][aria-label="Queued message actions"]',
       )!;
@@ -274,8 +281,10 @@ describe("QueueBar Remove", () => {
         (el) => el.textContent?.includes("Remove"),
       )!;
       removeBtn.click();
+      flush();
       expect(removeBtn.textContent).toBe("Confirm remove");
       removeBtn.click();
+      flush();
       expect(withdraw).toHaveBeenCalledExactlyOnceWith("q1");
       expect(document.body.querySelector('button[aria-label="Queued message actions"]')).toBeNull();
       expect(pop.dataset.state).toBe("closed");
@@ -304,13 +313,16 @@ describe("QueueBar Remove", () => {
     document.body
       .querySelector<HTMLButtonElement>('button[aria-label="Queued message actions"]')!
       .click();
+    flush();
     const removeBtn = [
       ...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
     ].find((el) => el.textContent?.includes("Remove"))!;
     removeBtn.focus();
     removeBtn.click();
+    flush();
     expect(removeBtn.textContent).toBe("Confirm remove");
     removeBtn.click();
+    flush();
     expect(withdraw).toHaveBeenCalledExactlyOnceWith("q1");
   });
 });
@@ -388,6 +400,7 @@ describe("QueueBar floating expanded deck", () => {
     document.body
       .querySelector<HTMLButtonElement>('button[aria-label="Show all 3 queued messages"]')!
       .click();
+    flush();
     expect(zone.getAttribute("data-expanded")).toBe("true");
     expect(zone.style.height).toBe("52px");
     expect(zone.style.zIndex).toBe("");
@@ -396,21 +409,26 @@ describe("QueueBar floating expanded deck", () => {
     );
 
     document.body.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')!.click();
+    flush();
     expect(zone.getAttribute("data-expanded")).toBeNull();
     expect(zone.style.height).toBe("");
 
     document.body
       .querySelector<HTMLButtonElement>('button[aria-label="Show all 3 queued messages"]')!
       .click();
+    flush();
     expect(zone.style.height).toBe("52px");
     setItems([item("a")]);
+    flush();
     expect(zone.getAttribute("data-expanded")).toBeNull();
     expect(zone.style.height).toBe("");
 
     setItems([item("a"), item("b")]);
+    flush();
     document.body
       .querySelector<HTMLButtonElement>('button[aria-label="Show all 2 queued messages"]')!
       .click();
+    flush();
     expect(zone.style.height).toBe("52px");
   });
 
@@ -443,22 +461,27 @@ describe("QueueBar floating expanded deck", () => {
     const expandBtn = () =>
       slot.querySelector<HTMLButtonElement>('button[aria-label^="Show all"]')!;
     expandBtn().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flush();
     await Promise.resolve();
     const collapseBtn = slot.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')!;
     expect(document.activeElement).toBe(collapseBtn);
 
     collapseBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flush();
     await Promise.resolve();
     expect(document.activeElement).toBe(expandBtn());
 
     expandBtn().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flush();
     await Promise.resolve();
     const firstRemove = slot.querySelector<HTMLButtonElement>(
       '[data-flip-key="a"] [data-queue-action="remove"]',
     )!;
     firstRemove.focus();
     firstRemove.click();
+    flush();
     firstRemove.click();
+    flush();
     await Promise.resolve();
     const secondRemove = slot.querySelector<HTMLButtonElement>(
       '[data-flip-key="b"] [data-queue-action="remove"]',
@@ -466,13 +489,17 @@ describe("QueueBar floating expanded deck", () => {
     expect(document.activeElement).toBe(secondRemove);
 
     secondRemove.click();
+    flush();
     secondRemove.click();
+    flush();
     await Promise.resolve();
     expect(document.activeElement).toBe(composer);
 
     setItems([item("c")]);
+    flush();
     other.focus();
     setItems([]);
+    flush();
     await Promise.resolve();
     expect(document.activeElement).toBe(other);
   });
@@ -519,12 +546,15 @@ describe("QueueBar floating expanded deck", () => {
       )!;
       trigger.focus();
       trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      flush();
       const removeMenuItem = [
         ...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
       ].find((el) => el.textContent?.includes("Remove"))!;
       removeMenuItem.focus();
       removeMenuItem.click();
+      flush();
       removeMenuItem.click();
+      flush();
       expect(
         [...slot.querySelectorAll<HTMLElement>("[data-flip-key]")].map((e) => e.dataset.flipKey),
       ).toEqual(["b"]);
@@ -539,10 +569,13 @@ describe("QueueBar floating expanded deck", () => {
       )!;
       bRemove.focus();
       bRemove.click();
+      flush();
       bRemove.click();
+      flush();
       bRemove.blur();
       expect(document.activeElement).toBe(document.body);
       pending.finish?.();
+      flush();
       await Promise.resolve();
       await Promise.resolve();
       expect(document.activeElement).toBe(composer);
@@ -583,7 +616,9 @@ describe("QueueBar floating expanded deck", () => {
     )!;
     removeBtn.focus();
     removeBtn.click();
+    flush();
     removeBtn.click();
+    flush();
     removeBtn.blur();
     expect(document.activeElement).toBe(document.body);
 
@@ -591,6 +626,7 @@ describe("QueueBar floating expanded deck", () => {
     await Promise.resolve();
 
     setItems([]);
+    flush();
     await Promise.resolve();
     await Promise.resolve();
     expect(document.activeElement).toBe(document.body);
@@ -658,6 +694,7 @@ describe("QueueBar media attachment chips", () => {
     });
 
     setThreadId("srv_gpu:t1");
+    flush();
     expect(document.body.querySelector('button[aria-label="Play recording.mp4"]')).toBeNull();
     expect(document.body.textContent).toContain("recording.mp4");
   });
@@ -688,6 +725,7 @@ describe("QueueBar held-Enter, remove failure focus, and narrow row menu arm ann
       document.body.querySelector<HTMLButtonElement>('[data-queue-action="send-now"]')!;
     sendBtn().focus();
     sendBtn().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flush();
     await Promise.resolve();
     await Promise.resolve();
 
@@ -753,14 +791,17 @@ describe("QueueBar held-Enter, remove failure focus, and narrow row menu arm ann
     )!;
     removeBtn.focus();
     removeBtn.click();
+    flush();
     expect(removeBtn.textContent).toBe("Confirm remove");
     removeBtn.click();
+    flush();
     expect(withdraw).toHaveBeenCalledTimes(1);
     expect(removeBtn.disabled).toBe(false);
     expect(removeBtn.getAttribute("aria-disabled")).toBe("true");
     expect(document.activeElement).toBe(removeBtn);
 
     settleFailedWithdraw();
+    flush();
     await Promise.resolve();
     await Promise.resolve();
     expect(removeBtn.getAttribute("aria-disabled")).toBeNull();
@@ -769,10 +810,12 @@ describe("QueueBar held-Enter, remove failure focus, and narrow row menu arm ann
     document.body
       .querySelector<HTMLButtonElement>('button[aria-label="Queued message actions"]')!
       .click();
+    flush();
     const menuRemove = [
       ...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
     ].find((el) => el.textContent?.includes("Remove"))!;
     menuRemove.click();
+    flush();
     expect(document.body.querySelector("[data-live-announce]")?.textContent).toBe("Confirm remove");
   });
 
@@ -797,6 +840,7 @@ describe("QueueBar held-Enter, remove failure focus, and narrow row menu arm ann
     )!;
     actionsBtn.focus();
     actionsBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flush();
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
 
     const editMenuItem = [
@@ -856,16 +900,21 @@ describe("QueueBar held-Enter, remove failure focus, and narrow row menu arm ann
     const trigger = document.querySelector<HTMLButtonElement>('[data-queue-action="menu"]')!;
     const arm = () => {
       trigger.click();
+      flush();
       document.querySelector<HTMLButtonElement>('[role="menuitem"][data-arm]')!.click();
+      flush();
       expect(trigger.getAttribute("aria-expanded")).toBe("true");
     };
     arm();
     setEpoch(2);
+    flush();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     arm();
     setItems([{ ...item("a"), state: "dispatching" }]);
+    flush();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     setItems([item("a")]);
+    flush();
     expect(document.querySelector('[data-queue-action="remove"]')?.getAttribute("aria-label")).toBe(
       "Remove from queue",
     );
@@ -924,6 +973,7 @@ describe("QueueBar held-Enter, remove failure focus, and narrow row menu arm ann
     expect(sendBtn.getAttribute("aria-busy")).toBeNull();
 
     setItems([{ ...item("q1"), state: "dispatching" }, item("q2")]);
+    flush();
 
     expect(actionKinds()).toEqual(["edit", "send-now", "remove", "menu"]);
     expect(leadCard().querySelector('[data-queue-action="send-now"]')).toBe(sendBtn);

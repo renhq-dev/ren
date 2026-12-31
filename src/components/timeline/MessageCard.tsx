@@ -1,13 +1,5 @@
-import {
-  createMemo,
-  createSignal,
-  Match,
-  onCleanup,
-  Show,
-  Switch,
-  untrack,
-  type JSX,
-} from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, Match, onCleanup, Show, Switch, untrack } from "solid-js";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { optionalContentHostAttr, type HostId } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
@@ -139,7 +131,7 @@ export function MessageCard(props: MessageCardProps) {
             <Match when={expandable()}>
               <BaseButton
                 class={styles.threadMessageToggle}
-                aria-expanded={open()}
+                aria-expanded={open() ? "true" : "false"}
                 aria-controls={props.bodyId}
                 aria-label={props.toggleLabel(open())}
                 onClick={(e) => {

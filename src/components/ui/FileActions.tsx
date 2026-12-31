@@ -1,15 +1,7 @@
-import {
-  createMemo,
-  createSignal,
-  createUniqueId,
-  onCleanup,
-  Show,
-  splitProps,
-  untrack,
-} from "solid-js";
-import Ellipsis from "lucide-solid/icons/ellipsis";
-import ExternalLink from "lucide-solid/icons/external-link";
-import FolderOpen from "lucide-solid/icons/folder-open";
+import { createMemo, createSignal, createUniqueId, onCleanup, Show, untrack } from "solid-js";
+import Ellipsis from "@lucide/solid/icons/ellipsis";
+import ExternalLink from "@lucide/solid/icons/external-link";
+import FolderOpen from "@lucide/solid/icons/folder-open";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { t } from "../../lib/i18n/runtime";
 import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/inputGuards";
@@ -62,7 +54,6 @@ interface FileActionsMenuProps extends Pick<IconButtonProps, "class" | "style"> 
 const MENU_ITEM_LAST = ['button[role="menuitem"]:last-of-type', ...MENU_ITEM_FIRST];
 
 export function FileActionsMenu(props: FileActionsMenuProps) {
-  const [button] = splitProps(props, ["size", "variant", "style"]);
   const popoverId = createUniqueId();
   const [open, setOpen] = createSignal(false);
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
@@ -124,16 +115,15 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
     <>
       <Button
         icon
-        {...button}
-        class={`${styles.menuButton} ${props.class ?? ""}`}
-        ref={(el) => {
-          triggerEl = el;
-          props.triggerRef?.(el);
-        }}
+        size={props.size}
+        variant={props.variant}
+        style={props.style}
+        class={[styles.menuButton, props.class]}
+        ref={[(el) => (triggerEl = el), props.triggerRef]}
         aria-label={t("ui.fileActions.menuLabel")}
         data-tooltip={t("ui.fileActions.menuLabel")}
         aria-haspopup="menu"
-        aria-expanded={open()}
+        aria-expanded={open() ? "true" : "false"}
         aria-controls={open() ? popoverId : undefined}
         onClick={(e) => {
           feedback.reset();

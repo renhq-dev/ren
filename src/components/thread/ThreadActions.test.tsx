@@ -1,6 +1,6 @@
 import type { RenAgent } from "@ren/client";
-import { batch, createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import { ThreadActions, type ThreadActionHandlers, type ThreadPendingState } from "./ThreadActions";
@@ -101,8 +101,10 @@ describe("ThreadActions Move to", () => {
     const setState = mount(["t1"]);
     expect(button("Move to").textContent).toBe("Move toPinned");
     button("Move to").click();
+    flush();
     expect(checked()).toEqual([]);
     setState((prev) => ({ ...prev, pinnedIds: [] }));
+    flush();
     expect(checked()).toEqual(["Work"]);
   });
 
@@ -113,6 +115,7 @@ describe("ThreadActions Move to", () => {
   ])("moves a pinned thread to %s with a haptic tick", (label, folderId) => {
     mount(["t1"]);
     button("Move to").click();
+    flush();
     button(label).click();
     expect(moveToFolder.mock.calls).toEqual([["t1", folderId]]);
     expect(invoke.mock.calls).toEqual([["haptic_tap", { style: "selection" }]]);
@@ -122,6 +125,7 @@ describe("ThreadActions Move to", () => {
     mount([]);
     expect(button("Move to").textContent).toBe("Move toWork");
     button("Move to").click();
+    flush();
     button("Work").click();
     expect(invoke).not.toHaveBeenCalled();
   });
@@ -148,6 +152,7 @@ describe("ThreadActions Move to", () => {
     mount([], { status: "running", showArchiveShortcut: true });
     expect(caps()).toEqual(["⇧", "⌘", "E"]);
     archive().click();
+    flush();
     expect(archive().textContent).toContain("Stop and archive");
     expect(caps()).toEqual([]);
 
@@ -178,6 +183,7 @@ describe("ThreadActions Move to", () => {
     expect(root.querySelectorAll('[role="separator"]')).toHaveLength(0);
     expect(root.querySelector('[role="alert"]')).toBeNull();
     button("Move to").click();
+    flush();
     expect(
       [...root.querySelectorAll<HTMLElement>('[role="menu"] button')].map((el) =>
         el.textContent?.trim(),
@@ -244,7 +250,7 @@ describe("ThreadActions Move to", () => {
 
     expect(events).toEqual(["register:t1"]);
 
-    batch(() => {
+    flush(() => {
       setErrors({ t1: firstError, t2: secondError });
       setThread({ id: "t2", status: "idle" } as RenAgent);
     });
@@ -353,12 +359,14 @@ describe("ThreadActions Move to", () => {
     expect(runPower).toHaveBeenCalledTimes(1);
 
     finishFork(false);
+    flush();
     await Promise.resolve();
     expect(forkBtn.getAttribute("aria-disabled")).toBeNull();
     expect(document.activeElement).toBe(forkBtn);
     expect(tabbableMenuItems()).toEqual([forkBtn]);
 
     setConnected(false);
+    flush();
     await Promise.resolve();
     expect(tabbableMenuItems()).toHaveLength(1);
     expect(forkBtn.tabIndex).toBe(-1);
@@ -422,9 +430,11 @@ describe("ThreadActions Move to", () => {
       status: "idle",
       labels: { "ren.parent-agent-id": "parent-1" },
     } as unknown as RenAgent);
+    flush();
     expect(menuLabels()).toEqual(["Pin", "Move toWork"]);
 
     button("Move to").click();
+    flush();
     const folderLabels = () =>
       [...root.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].map((el) =>
         el.textContent?.trim(),
@@ -439,6 +449,7 @@ describe("ThreadActions Move to", () => {
         { id: "f1", name: "Work Renamed" },
       ],
     }));
+    flush();
     expect(folderLabels()).toEqual(["Inbox", "Work Renamed", "Personal Renamed"]);
 
     dispose();
@@ -461,6 +472,7 @@ describe("ThreadActions Move to", () => {
     expect(menuLabels()).toContain("Detach");
     const archiveBefore = button("Archive");
     setDetachThread({ id: "t2", status: "idle", labels: {} } as unknown as RenAgent);
+    flush();
     expect(menuLabels()).toContain("Detach");
     expect(button("Detach").getAttribute("aria-disabled")).toBe("true");
     expect(button("Archive")).toBe(archiveBefore);

@@ -1,12 +1,13 @@
-import { createMemo, Show, untrack, useContext, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, Show, untrack, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import ArrowsToAxis from "lucide-solid/icons/arrows-to-axis-horizontal";
-import CircleAlert from "lucide-solid/icons/circle-exclamation-point";
-import Info from "lucide-solid/icons/info";
-import KeyRound from "lucide-solid/icons/key-round";
-import Split from "lucide-solid/icons/split";
-import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
-import Undo2 from "lucide-solid/icons/undo-2";
+import ArrowsToAxis from "@lucide/solid/icons/arrows-to-axis-horizontal";
+import CircleAlert from "@lucide/solid/icons/circle-exclamation-point";
+import Info from "@lucide/solid/icons/info";
+import KeyRound from "@lucide/solid/icons/key-round";
+import Split from "@lucide/solid/icons/split";
+import TriangleAlert from "@lucide/solid/icons/triangle-exclamation-point";
+import Undo2 from "@lucide/solid/icons/undo-2";
 import {
   hostIdFromKey,
   isRemoteHostKey,

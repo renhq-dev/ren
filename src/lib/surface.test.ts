@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   bindSurface,
@@ -57,6 +58,7 @@ afterEach(() => {
   const resetEnv = makeEnv();
   const off = bindSurface(resetEnv.doc, resetEnv.win, makeMemoryStorage());
   off();
+  flush();
 });
 
 describe("surface preference", () => {
@@ -92,56 +94,67 @@ describe("surface preference", () => {
     const offListener = onSurfaceChange(listener);
 
     dispose = bindSurface(env.doc, env.win, storage);
+    flush();
     expect(surface()).toBe("amoled");
     expect(env.dataset.surface).toBe("amoled");
 
     listener.mockClear();
 
     setSurface("slate");
+    flush();
     expect(surface()).toBe("slate");
     expect(env.dataset.surface).toBeUndefined();
     expect(storage.getItem(SURFACE_STORAGE_KEY)).toBe("slate");
     expect(listener).toHaveBeenCalledExactlyOnceWith("slate");
 
     setSurface("slate");
+    flush();
     expect(listener).toHaveBeenCalledTimes(1);
 
     setSurface("amoled");
+    flush();
     expect(surface()).toBe("amoled");
     expect(env.dataset.surface).toBe("amoled");
     expect(storage.getItem(SURFACE_STORAGE_KEY)).toBe("amoled");
     expect(listener).toHaveBeenLastCalledWith("amoled");
 
     env.win.dispatchStorage("unrelated:key", "slate");
+    flush();
     expect(surface()).toBe("amoled");
     expect(listener).toHaveBeenCalledTimes(2);
 
     env.win.dispatchStorage(SURFACE_STORAGE_KEY, "slate");
+    flush();
     expect(surface()).toBe("slate");
     expect(env.dataset.surface).toBeUndefined();
     expect(listener).toHaveBeenCalledTimes(3);
 
     env.win.dispatchStorage(SURFACE_STORAGE_KEY, "amoled");
+    flush();
     expect(surface()).toBe("amoled");
     expect(env.dataset.surface).toBe("amoled");
 
     env.win.dispatchStorage(SURFACE_STORAGE_KEY, "garbage");
+    flush();
     expect(surface()).toBe("slate");
     expect(env.dataset.surface).toBeUndefined();
 
     env.win.dispatchStorage(SURFACE_STORAGE_KEY, "amoled");
     env.win.dispatchStorage(null, null);
+    flush();
     expect(surface()).toBe("slate");
     expect(env.dataset.surface).toBeUndefined();
 
     listener.mockClear();
     offListener();
     setSurface("amoled");
+    flush();
     expect(listener).not.toHaveBeenCalled();
 
     dispose();
     dispose = null;
     env.win.dispatchStorage(SURFACE_STORAGE_KEY, "slate");
+    flush();
     expect(surface()).toBe("amoled");
   });
 
@@ -150,6 +163,7 @@ describe("surface preference", () => {
     env.dataset.surface = "amoled";
     const storage = makeMemoryStorage({ [SURFACE_STORAGE_KEY]: "amoled" });
     dispose = bindSurface(env.doc, env.win, storage);
+    flush();
     expect(surface()).toBe("slate");
     expect(env.dataset.surface).toBeUndefined();
   });

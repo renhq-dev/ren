@@ -1,4 +1,4 @@
-import { createSignal, untrack } from "solid-js";
+import { flush as flushSync, createSignal, untrack } from "solid-js";
 import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeHostPool, fakePeer } from "../../test/fakeDaemon";
@@ -213,9 +213,11 @@ describe("HostsSettings contract", () => {
     const { updateHost } = mountHosts([secure, PEER_ERROR], { shell });
     const picker = container.querySelector<HTMLButtonElement>("[data-self-host] [role=combobox]")!;
     picker.click();
+    flushSync();
     const choices = document.querySelectorAll<HTMLElement>("[role=option]");
     expect(choices).toHaveLength(2);
     choices[1]!.click();
+    flushSync();
     await vi.waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("switch_primary_host", {
         url: "https://buildbox.example.test:5173",
@@ -242,18 +244,24 @@ describe("HostsSettings contract", () => {
     const submit = async (value: string) => {
       input().value = value;
       input().dispatchEvent(new InputEvent("input", { bubbles: true }));
+      flushSync();
       input().form!.requestSubmit();
+      flushSync();
       await vi.advanceTimersByTimeAsync(MODAL_EXIT_MS + 50);
       expect(input()).toBeNull();
     };
     setConnected(false);
+    flushSync();
     expect(isDisabled(trigger)).toBe(true);
     setConnected(true);
     setCustomLabel(undefined);
+    flushSync();
     expect(isDisabled(trigger)).toBe(true);
     trigger.click();
+    flushSync();
     expect(input()).toBeNull();
     setCustomLabel(null);
+    flushSync();
     trigger.click();
     await vi.advanceTimersByTimeAsync(32);
     expect(nameRequest()?.returnFocus?.()).toBe(trigger);
@@ -299,6 +307,7 @@ describe("HostsSettings contract", () => {
     toggle.focus();
     expect(details.textContent).toContain("5s");
     vi.advanceTimersByTime(1000);
+    flushSync();
     expect(details.textContent).toContain("4s");
     expect(document.activeElement).toBe(toggle);
   });
@@ -320,12 +329,15 @@ describe("HostsSettings contract", () => {
     expect(id).toBeDefined();
     expect(container.querySelector("dl")?.textContent).toContain("5s");
     vi.advanceTimersByTime(1000);
+    flushSync();
     expect(container.querySelector("dl")?.textContent).toContain("4s");
     expect(fact(host.targetDescription)).toBe(target);
     expect(fact("srv_gpu")).toBe(id);
     setHosts([{ ...host, error: PEER_ERROR.error }]);
+    flushSync();
     expect(fact("Authentication rejected.")).toBeDefined();
     setHosts([host]);
+    flushSync();
     expect(fact("Authentication rejected.")).toBeUndefined();
     expect(fact(host.targetDescription)).toBe(target);
     expect(fact("srv_gpu")).toBe(id);
@@ -367,6 +379,7 @@ describe("HostsSettings contract", () => {
     const conn = container.querySelector<HTMLInputElement>("#ren-host-connection")!;
     conn.value = "bad host";
     conn.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     await settle();
     expect(addHost).not.toHaveBeenCalled();
@@ -376,6 +389,7 @@ describe("HostsSettings contract", () => {
 
     conn.value = "ssh dev@builder";
     conn.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     expect(conn.getAttribute("aria-invalid")).toBeNull();
     await settle();
     container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
@@ -390,6 +404,7 @@ describe("HostsSettings contract", () => {
     const editConn = container.querySelector<HTMLInputElement>("#ren-edit-host-connection")!;
     editConn.value = "bad host";
     editConn.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     await settle();
     expect(updateHost).not.toHaveBeenCalled();
@@ -397,10 +412,12 @@ describe("HostsSettings contract", () => {
     expect(editConn.getAttribute("aria-describedby")).toBe("ren-edit-host-connection-error");
     editConn.value = "";
     editConn.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     expect(editConn.getAttribute("aria-invalid")).toBeNull();
     const label = container.querySelector<HTMLInputElement>("#ren-edit-host-label")!;
     label.value = "Builder";
     label.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     const remove = container.querySelector<HTMLButtonElement>('[data-arm="reg_1"]')!;
     remove.click();
     await settle();
@@ -415,9 +432,11 @@ describe("HostsSettings contract", () => {
     await settle();
     const r2 = container.querySelector<HTMLButtonElement>('[data-arm="reg_1"]')!;
     r2.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    flushSync();
     r2.click();
     await settle();
     r2.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    flushSync();
     r2.click();
     await settle();
     expect(removeHost).toHaveBeenCalledWith("reg_1");
@@ -492,6 +511,7 @@ describe("HostsSettings contract", () => {
     expect(fact("Threads")).toBe("Ready");
     expect(fact("Locations")).toBe("Not ready");
     ready(true);
+    flushSync();
     expect(fact("Locations")).toBe("Ready");
     const toggle = container.querySelector<HTMLButtonElement>("[role=switch]")!;
     expect(toggle.getAttribute("aria-checked")).toBe("true");
@@ -615,6 +635,7 @@ describe("HostsSettings contract", () => {
     const label = container.querySelector<HTMLInputElement>("#ren-edit-host-label")!;
     label.value = "Trainer";
     label.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
 
     hosts.click("[data-diagnostics]");
     await settle();
@@ -680,6 +701,7 @@ describe("HostsSettings contract", () => {
     const restart = container.querySelector<HTMLButtonElement>('[data-arm="restart:reg_gpu"]')!;
     const diagnostics = container.querySelector<HTMLButtonElement>("[data-diagnostics]")!;
     restart.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    flushSync();
     restart.click();
     await settle();
     expect(restart.textContent?.trim()).toBe("Confirm restart");
@@ -795,6 +817,7 @@ describe("HostsSettings contract", () => {
       const connInput = container.querySelector<HTMLInputElement>("#ren-host-connection")!;
       connInput.value = "not valid";
       connInput.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      flushSync();
       container
         .querySelector<HTMLFormElement>("form")!
         .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));

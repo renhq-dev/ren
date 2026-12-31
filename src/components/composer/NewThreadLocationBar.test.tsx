@@ -1,6 +1,6 @@
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
-import { batch, createRoot, createSignal, untrack } from "solid-js";
-import { render } from "solid-js/web";
+import { flush, createRoot, createSignal, untrack } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { must } from "../../test/assert";
 import { buildHostOptions, PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
@@ -122,20 +122,27 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const openTarget = () => document.querySelector<HTMLButtonElement>('[data-pill="target"]')!.click();
+const openTarget = () => {
+  document.querySelector<HTMLButtonElement>('[data-pill="target"]')!.click();
+  flush();
+};
 const picker = () =>
   document.querySelector<HTMLElement>('[role="dialog"][aria-label="Choose location"]');
 const row = (text: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) =>
     b.textContent?.startsWith(text),
   )!;
-const press = (key: string) =>
-  (document.activeElement ?? document.body).dispatchEvent(
+const press = (key: string) => {
+  const result = (document.activeElement ?? document.body).dispatchEvent(
     new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
   );
+  flush();
+  return result;
+};
 const type = (input: HTMLInputElement, value: string) => {
   input.value = value;
   input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  flush();
 };
 const frame = async () => {
   await Promise.resolve();
@@ -230,6 +237,7 @@ it("keeps the trigger mounted and cancels an opening request while the picker lo
   expect(expanded()).toBe("true");
   expect(picker()).toBeNull();
   target.click();
+  flush();
   expect(expanded()).toBe("false");
   openTarget();
   press("Escape");
@@ -347,11 +355,13 @@ describe("NewThreadLocationBar", () => {
 
     expect(row("Other projects")).toBeUndefined();
     row("fresh").click();
+    flush();
     expect(locationsTitle()).toBe("Location in fresh");
     expect(onSelectLocation).not.toHaveBeenCalled();
     expect(row("fresh").dataset.browsed).toBe("true");
 
     row("fresh").click();
+    flush();
     expect(onSelectLocation).toHaveBeenLastCalledWith(
       { kind: "worktree", projectId: "fresh", label: "fresh" },
       null,
@@ -360,6 +370,7 @@ describe("NewThreadLocationBar", () => {
 
     openTarget();
     row("notes").click();
+    flush();
     expect(onSelectLocation).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: "workspace", workspaceId: "notes-root", projectId: "notes" }),
       null,
@@ -386,7 +397,9 @@ describe("NewThreadLocationBar", () => {
       openTarget();
       expect(sheetView()).toBe(isMobile ? "list" : undefined);
       row("ren").click();
+      flush();
       row("New worktree").click();
+      flush();
       expect(onSelectLocation).toHaveBeenCalledExactlyOnceWith(
         { kind: "worktree", projectId: "ren", label: "ren" },
         null,
@@ -419,11 +432,14 @@ describe("NewThreadLocationBar", () => {
         document
           .querySelector<HTMLButtonElement>('[aria-label="Set ren as default project"]')!
           .click();
+        flush();
       }
       expect(setDefaultProject.mock.calls).toEqual(isMobile ? [] : [["ren"]]);
       row("Use Main checkout").click();
+      flush();
       expect(untrack(main)).toBe(true);
       row("Reset to New worktree").click();
+      flush();
       expect(untrack(main)).toBe(false);
       expect(expanded()).toBe("true");
       expect(onSelectLocation).not.toHaveBeenCalled();
@@ -458,6 +474,7 @@ describe("NewThreadLocationBar", () => {
     openTarget();
     document.querySelector<HTMLButtonElement>('[aria-label="Set ren as default project"]')!.click();
     row("Use Main checkout").click();
+    flush();
     expect(setDefaultProject).toHaveBeenCalledWith("ren");
     expect(setProjectLocation).toHaveBeenCalledWith("ren", "main");
   });
@@ -495,8 +512,10 @@ describe("NewThreadLocationBar", () => {
       done: vi.fn(),
     };
     setTarget(current);
+    flush();
     expect(row("notes")).toBe(notes);
     notes.click();
+    flush();
     expect(current.select).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining(previous.location),
       null,
@@ -513,6 +532,7 @@ describe("NewThreadLocationBar", () => {
     );
     openTarget();
     row("Main checkout").click();
+    flush();
     expect(onSelectLocation).toHaveBeenCalledWith(
       { kind: "workspace", workspaceId: "root", projectId: "ren", label: "main" },
       null,
@@ -678,6 +698,7 @@ describe("NewThreadLocationBar", () => {
           onOptionsChange: vi.fn(),
         });
       });
+      flush();
       expect(localClient.providers.listControls).toHaveBeenCalledOnce();
       openTarget();
       const column = () => picker()!.querySelector('[data-column="projects"]')!;
@@ -704,6 +725,7 @@ describe("NewThreadLocationBar", () => {
       expect(local!.getAttribute("aria-current")).toBe("true");
       expect(remote!.hasAttribute("aria-current")).toBe(false);
       remote!.click();
+      flush();
       expect(picker()!.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
       expect(picker()!.textContent).not.toContain("·");
       expect(row("New worktree").textContent).toContain("trunk");
@@ -711,6 +733,7 @@ describe("NewThreadLocationBar", () => {
       expect(onChange).not.toHaveBeenCalled();
       expect(onSelectLocation).not.toHaveBeenCalled();
       row("From branch or pull request").click();
+      flush();
       await vi.waitFor(() =>
         expect(document.querySelector('[data-host-id="srv_gpu"] form')).toBeTruthy(),
       );
@@ -725,6 +748,7 @@ describe("NewThreadLocationBar", () => {
       expect(peerClient.providers.listControls).not.toHaveBeenCalled();
       expect(localClient.providers.listControls).toHaveBeenCalledOnce();
       row("feature").click();
+      flush();
       expect(peerClient.providers.listControls).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ provider: "codex/test", cwd: "/srv/feature" }),
       );
@@ -764,6 +788,7 @@ describe("NewThreadLocationBar", () => {
       openTarget();
       expect(row("Other projects")).toBeUndefined();
       row("fresh").focus();
+      flush();
       expect(row("fresh").dataset.browsed).toBe("true");
       expect(picker()!.querySelector("[data-host-tag]")?.textContent).toBe(
         active ? "Mac Studio" : "GPU Box",
@@ -786,6 +811,7 @@ describe("NewThreadLocationBar", () => {
     });
     openTarget();
     row("Retry").click();
+    flush();
     expect(retryProjects).toHaveBeenCalledOnce();
     expect(row("Retry")).toBeUndefined();
   });
@@ -822,12 +848,14 @@ describe("NewThreadLocationBar", () => {
     press("ArrowUp");
     expect(document.activeElement).toBe(toggle);
     toggle.click();
+    flush();
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(picker()!.querySelector("[data-host-tag]")).toBeNull();
     search().focus();
     press("ArrowDown");
     expect(document.activeElement).toBe(toggle);
     toggle.click();
+    flush();
     press("ArrowDown");
     expect(document.activeElement).toBe(row("fresh"));
   });
@@ -867,6 +895,7 @@ describe("NewThreadLocationBar", () => {
     mount({ kind: "worktree", projectId: "ren", label: "ren" }, { isMobile: false });
     openTarget();
     row("From branch or pull request").click();
+    flush();
     const form = () => document.querySelector('[role="dialog"][aria-label="New worktree in ren"]');
     await vi.waitFor(() => expect(form()).not.toBeNull());
     expect(expanded()).toBe("false");
@@ -881,18 +910,22 @@ describe("NewThreadLocationBar", () => {
     expect(picker()!.textContent).toContain("Location in ren");
 
     picker()!.querySelector<HTMLButtonElement>("[data-crumb-back]")!.click();
+    flush();
     expect(sheetView()).toBe("list");
     expect(row("Other projects")).toBeUndefined();
     row("fresh").click();
+    flush();
     expect(sheetView()).toBe("places");
     expect(picker()!.textContent).toContain("Location in fresh");
     expect(onSelectLocation).not.toHaveBeenCalled();
 
     row("From branch or pull request").click();
+    flush();
     await vi.waitFor(() => expect(sheetView()).toBe("form"));
     press("Escape");
     expect(sheetView()).toBe("places");
     row("New worktree").click();
+    flush();
     expect(onSelectLocation).toHaveBeenLastCalledWith(
       { kind: "worktree", projectId: "fresh", label: "fresh" },
       null,
@@ -950,11 +983,13 @@ describe("NewThreadLocationBar", () => {
     const pill = document.querySelector<HTMLButtonElement>('[data-pill="target"]')!;
     pill.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     pill.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flush();
     expect(pill.getAttribute("aria-expanded")).toBe("true");
     document.querySelector<HTMLElement>('[role="dialog"] button')!.focus();
     pill.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     pill.focus();
     pill.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flush();
     expect(pill.getAttribute("aria-expanded")).toBe("false");
   });
 
@@ -970,6 +1005,7 @@ describe("NewThreadLocationBar", () => {
       const openForm = async () => {
         openTarget();
         byName("Add project…")!.click();
+        flush();
         await vi.waitFor(() => expect(pathInput()).toBeTruthy());
       };
       await openForm();
@@ -977,14 +1013,17 @@ describe("NewThreadLocationBar", () => {
       expect(form.querySelectorAll('button[type="submit"]')).toHaveLength(1);
       type(pathInput()!, "~/Developer/kept");
       byName(isMobile ? "Close location picker" : "Close Add project")!.click();
+      flush();
       await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
       await openForm();
       expect(pathInput()!.value).toBe("~/Developer/kept");
       byName("Cancel")!.click();
+      flush();
       await vi.waitFor(() => expect(pathInput()).toBeNull());
       if (!isMobile) openTarget();
       await vi.waitFor(() => expect(byName("Add project…")).toBeTruthy());
       byName("Add project…")!.click();
+      flush();
       await vi.waitFor(() => expect(pathInput()?.value).toBe(""));
     },
   );
@@ -997,7 +1036,7 @@ describe("NewThreadLocationBar", () => {
       [],
       "srv_gpu",
     );
-    const [online, setOnline] = createSignal(true);
+    let online = true;
     const [star, setStar] = createSignal<string | null>(null);
     const remote = {
       ...OFFLINE_HOST,
@@ -1019,9 +1058,9 @@ describe("NewThreadLocationBar", () => {
       hostPicker: {
         ...hosts(onChange),
         catalogForHost: (id) => (id === "srv_gpu" ? peer : buildNewThreadCatalog([], [], [], id)),
-        projectsHostFor: (id) => (id === "srv_gpu" && online() ? remote : OFFLINE_HOST),
+        projectsHostFor: (id) => (id === "srv_gpu" && online ? remote : OFFLINE_HOST),
         defaultsForHost: (id) =>
-          id === "srv_gpu" && online()
+          id === "srv_gpu" && online
             ? {
                 get defaultProjectId() {
                   return star();
@@ -1036,7 +1075,9 @@ describe("NewThreadLocationBar", () => {
     openTarget();
     const group = picker()!.querySelector('[data-column="projects"] [data-host-id="srv_gpu"]')!;
     group.querySelector<HTMLButtonElement>("[data-picker-row]")!.click();
+    flush();
     group.querySelector<HTMLButtonElement>("button[aria-pressed]")!.click();
+    flush();
     expect(untrack(star)).toBe("ren");
     picker()!
       .querySelector<HTMLButtonElement>('[aria-label="Change base branch of feature"]')!
@@ -1046,10 +1087,9 @@ describe("NewThreadLocationBar", () => {
     );
     const form = document.querySelector<HTMLFormElement>('[data-host-id="srv_gpu"] form')!;
     type(form.querySelector<HTMLInputElement>('[data-field="baseRef"]')!, "trunk");
-    batch(() => {
-      setOnline(false);
-      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    });
+    online = false;
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    flush();
     expect(remote.setWorktreeBaseBranch).not.toHaveBeenCalled();
     for (const action of Object.values(primary)) expect(action).not.toHaveBeenCalled();
     expect(loc()).toEqual(initial);
@@ -1086,6 +1126,7 @@ describe("NewThreadLocationBar", () => {
     const group = picker()!.querySelector('[data-host-id="srv_gpu"]')!;
     expect(group.querySelector("[data-picker-row]")).toBeTruthy();
     group.querySelector<HTMLButtonElement>('button[aria-label*="GPU Box"]')!.click();
+    flush();
     const field = () => document.querySelector<HTMLInputElement>('[data-field="path"]');
     await vi.waitFor(() => expect(field()).toBeTruthy());
     expect(onChange).not.toHaveBeenCalled();
@@ -1095,6 +1136,7 @@ describe("NewThreadLocationBar", () => {
       expect(document.querySelector('[data-add-directory-option="true"]')).toBeTruthy(),
     );
     document.querySelector<HTMLButtonElement>('[data-add-directory-option="true"]')!.click();
+    flush();
     await vi.waitFor(() => expect(remote.addProject).toHaveBeenCalledWith("/srv/repo"));
     expect(onSelectLocation).toHaveBeenCalledExactlyOnceWith(added, null);
   });
@@ -1105,6 +1147,7 @@ describe("NewThreadLocationBar", () => {
     const pill = document.querySelector<HTMLButtonElement>('[data-pill="target"]')!;
     expect(pill.textContent).toContain("Add project");
     pill.click();
+    flush();
     await vi.waitFor(() => expect(search()).toBeTruthy());
     expect(picker()!.textContent).toContain("No projects yet");
     dispose?.();
@@ -1142,6 +1185,7 @@ describe("NewThreadLocationBar", () => {
     await vi.waitFor(() => expect(document.querySelectorAll('[role="option"]')).toHaveLength(2));
     expect(fake.inspectPath).toHaveBeenLastCalledWith("/Users/h/project");
     document.querySelector<HTMLButtonElement>('[data-add-directory-option="true"]')!.click();
+    flush();
     await vi.waitFor(() => expect(fake.addProject).toHaveBeenCalledWith("/Users/h/project/"));
     await vi.waitFor(() => expect(onSelectLocation).toHaveBeenCalled());
   });
@@ -1165,20 +1209,25 @@ describe("NewThreadLocationBar", () => {
     const trigger = () => document.querySelector('[data-pill="target"]');
     expect(trigger()).toBeTruthy();
     setSetupStep("pending");
+    flush();
     expect(trigger()).toBeNull();
     const setup = document.createElement("button");
     document.body.append(setup);
     setSetupStep(setup);
+    flush();
     expect(trigger()).toBeNull();
     setRequest({ seq: 1, byKeyboard: true });
+    flush();
     await vi.waitFor(() => expect(document.querySelector('[data-field="path"]')).toBeTruthy());
     press("Escape");
     await frame();
     expect(document.querySelector('[data-field="path"]')).toBeNull();
     setSetupStep(undefined);
+    flush();
     expect(trigger()).toBeTruthy();
     setSetupStep(setup);
     setCatalog(grouped);
+    flush();
     openTarget();
     await vi.waitFor(() => expect(search()).toBeTruthy());
   });
@@ -1206,6 +1255,7 @@ describe("NewThreadLocationBar", () => {
       expect(locationsTitle()).not.toContain("Location in ren");
 
       row("New worktree").click();
+      flush();
       await Promise.resolve();
       expect(picker()).not.toBeNull();
       expect(locationsTitle()).not.toContain("Location in ren");
@@ -1236,7 +1286,9 @@ describe("NewThreadLocationBar", () => {
       expect(document.activeElement).not.toBe(searchEl());
 
       pill.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      flush();
       pill.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      flush();
       await frame();
       expect(document.activeElement).toBe(searchEl());
 
@@ -1336,6 +1388,7 @@ describe("NewThreadLocationBar", () => {
     );
 
     setReq({ seq: 1, byKeyboard: false });
+    flush();
     await frame();
     const searchEl = () =>
       document.querySelector<HTMLInputElement>('input[aria-label="Search projects or worktrees"]');
@@ -1344,6 +1397,7 @@ describe("NewThreadLocationBar", () => {
 
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     setReq({ seq: 2, byKeyboard: true });
+    flush();
     await frame();
     expect(document.activeElement).toBe(searchEl());
   });
@@ -1433,6 +1487,7 @@ describe("NewThreadLocationBar", () => {
       expect(pop.style.getPropertyValue("--popover-shift")).toBe("4px");
 
       pill.click();
+      flush();
       dispose();
       dispose = null;
       document.body.replaceChildren();
@@ -1514,6 +1569,7 @@ describe("NewThreadLocationBar", () => {
       expect(picker()).not.toBeNull();
 
       setIsMobile(true);
+      flush();
       await vi.advanceTimersByTimeAsync(400);
 
       const sheet = document.querySelector<HTMLElement>(
@@ -1571,14 +1627,17 @@ describe("NewThreadLocationBar", () => {
     expect(removeBtn!.dataset.tooltip).toBe("Start in Inbox instead");
 
     setHostOnly(true);
+    flush();
     expect(document.querySelector("[data-folder-chip]")).toBeNull();
     setHostOnly(false);
+    flush();
 
     const liveRemove = document.querySelector<HTMLButtonElement>(
       '[data-folder-chip] button[aria-label="Start in Inbox instead"]',
     )!;
     liveRemove.focus();
     liveRemove.click();
+    flush();
     expect(onClearFolder).toHaveBeenCalledTimes(1);
     expect(document.querySelector("[data-folder-chip]")).toBeNull();
     expect(document.activeElement).toBe(document.querySelector('[data-pill="target"]'));
@@ -1736,6 +1795,7 @@ describe("NewThreadLocationBar", () => {
       );
 
       setCatalog(mutatedCatalog);
+      flush();
 
       expect(visibleProjectTexts().map((s) => s.replace(/~\/.*$/, ""))).toEqual([
         "alpha",
@@ -1751,6 +1811,7 @@ describe("NewThreadLocationBar", () => {
         (b) => b.textContent?.startsWith("alpha") || b.textContent?.startsWith("beta"),
       )[1];
       must(secondProject, "second project row").click();
+      flush();
       expect(onSelectLocation).toHaveBeenLastCalledWith(
         expect.objectContaining({ projectId: "beta" }),
         null,
@@ -1806,6 +1867,7 @@ describe("NewThreadLocationBar", () => {
 
     const trigger = document.querySelector<HTMLButtonElement>("[data-host-picker]")!;
     trigger.click();
+    flush();
     const menuRows = () => [
       ...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
     ];
@@ -1818,13 +1880,16 @@ describe("NewThreadLocationBar", () => {
       }),
       { value: "srv_gpu", label: "GPU Box", online: false, disabled: true },
     ]);
+    flush();
 
     expect(menuRows().map((el) => el.textContent)).toEqual(["Mac Studio", "GPU Box", "Lab Mini"]);
     expect(menuRows()[1]?.disabled).toBe(true);
     expect(menuRows()[2]?.disabled).toBe(true);
 
     trigger.click();
+    flush();
     trigger.click();
+    flush();
     expect(menuRows().map((el) => el.textContent)).toEqual(["Mac Studio", "Alpha Box", "GPU Box"]);
   });
 
@@ -2029,6 +2094,7 @@ describe("NewThreadLocationBar", () => {
 
     setCatalog(primarySwapped);
     setPeerOnline(true);
+    flush();
     expect(projectNames()).toEqual(["alpha", "beta"]);
 
     expect(picker()!.textContent).not.toContain("GPU Box");
@@ -2036,14 +2102,17 @@ describe("NewThreadLocationBar", () => {
     openTarget();
     expect(picker()!.textContent).toContain("GPU Box");
     setRemote(stagedProjectsRemote);
+    flush();
     expect(projectNames()).toEqual(["beta", "alpha"]);
     setRemote(loadedRemote);
+    flush();
     expect(projectNames()).toEqual(["beta", "alpha", "demo-b", "demo-a"]);
     type(search(), "feature");
     expect(projectNames()).toEqual(["demo-a"]);
     type(search(), "");
     setRemote(swappedRemote);
     setPeerOnline(false);
+    flush();
     expect(projectNames()).toEqual(["beta", "alpha", "demo-b", "demo-a"]);
   });
 

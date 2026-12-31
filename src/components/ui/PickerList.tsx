@@ -1,11 +1,13 @@
-import { Show, type JSX } from "solid-js";
-import Check from "lucide-solid/icons/check";
+import type { JSX } from "@solidjs/web";
+import { Show } from "solid-js";
+import Check from "@lucide/solid/icons/check";
 import {
   attachRovingTabIndex,
   createRovingFocus,
   LISTBOX_OPTIONS,
 } from "../../lib/interaction/rovingFocus";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { ownedRef } from "../../lib/ownedRef";
 import { haptic } from "../../lib/platform/platform";
 import rows from "./MenuRows.module.css";
 import { attachMenuGlide } from "./menuGlide";
@@ -20,13 +22,19 @@ interface PickerListProps {
 
 export function PickerList(props: PickerListProps) {
   const moveInList = createRovingFocus({ items: LISTBOX_OPTIONS, reveal: true });
+  const listRef = ownedRef<HTMLDivElement>((el) => {
+    const fade = attachScrollFade(el);
+    const glide = attachMenuGlide(el);
+    const stopRoving = attachRovingTabIndex(el, { items: LISTBOX_OPTIONS });
+    return () => {
+      stopRoving();
+      glide.stop();
+      fade.stop();
+    };
+  });
   return (
     <div
-      ref={(el) => {
-        attachScrollFade(el);
-        attachMenuGlide(el);
-        attachRovingTabIndex(el, { items: LISTBOX_OPTIONS });
-      }}
+      ref={listRef}
       class={`${styles.scroll} ${props.class ?? ""}`}
       id={props.id}
       role="listbox"
@@ -51,7 +59,7 @@ export function PickerOption(props: PickerOptionProps) {
     <button
       type="button"
       role="option"
-      aria-selected={props.selected}
+      aria-selected={props.selected ? "true" : "false"}
       disabled={props.disabled}
       aria-disabled={props.disabled ? "true" : undefined}
       class={`${rows.row} ${props.class ?? ""} ${props.selected ? rows.rowActive : ""}`}

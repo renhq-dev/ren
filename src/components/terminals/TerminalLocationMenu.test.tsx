@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { buildHostOptions, PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
@@ -66,6 +66,7 @@ describe("TerminalLocationMenu", () => {
     const radios = [...picker.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
     const secondRadio = must(radios[1], "second host radio");
     secondRadio.click();
+    flushSync();
     expect(secondRadio.getAttribute("aria-checked")).toBe("true");
     expect(mapSpy).toHaveBeenCalledTimes(1);
 
@@ -75,6 +76,7 @@ describe("TerminalLocationMenu", () => {
     });
     const renamedMapSpy = vi.spyOn(renamedHosts, "map");
     setHosts(renamedHosts);
+    flushSync();
     expect(renamedMapSpy).toHaveBeenCalledTimes(1);
 
     const pickerAfter = document.querySelector<HTMLElement>("[data-terminal-host-picker]")!;
@@ -137,6 +139,7 @@ describe("TerminalLocationMenu", () => {
     firstRadio.dispatchEvent(
       new KeyboardEvent("keydown", { key: "b", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(document.activeElement).toBe(firstRadio);
 
     const firstItem = must(items[0], "first menuitem");
@@ -144,6 +147,7 @@ describe("TerminalLocationMenu", () => {
     firstItem.dispatchEvent(
       new KeyboardEvent("keydown", { key: "b", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(document.activeElement).toBe(items[1]);
     expect(items.map((el) => el.tabIndex)).toEqual([-1, 0, -1]);
   });

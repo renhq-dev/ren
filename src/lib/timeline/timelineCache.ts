@@ -1,4 +1,4 @@
-import { createEffect, createMemo, on } from "solid-js";
+import { createEffect, createMemo } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type { DaemonConnState } from "../daemon/daemon";
 import { isTurnActive } from "../daemon/threads";
@@ -123,9 +123,9 @@ export function trackCachedTimelineFreshness(options: {
 }) {
   const statuses = new Map<string, RenAgent["status"]>();
 
-  createEffect(() => {
+  createEffect(options.threads, (threads) => {
     const seen = new Set<string>();
-    for (const thread of options.threads()) {
+    for (const thread of threads) {
       seen.add(thread.id);
       const prev = statuses.get(thread.id);
       statuses.set(thread.id, thread.status);
@@ -140,12 +140,10 @@ export function trackCachedTimelineFreshness(options: {
 
   const connected = createMemo(() => options.connState() === "connected");
   createEffect(
-    on(
-      connected,
-      () => {
-        for (const [id, cached] of timelineCache) timelineCache.set(id, { ...cached, stale: true });
-      },
-      { defer: true },
-    ),
+    connected,
+    () => {
+      for (const [id, cached] of timelineCache) timelineCache.set(id, { ...cached, stale: true });
+    },
+    { defer: true },
   );
 }

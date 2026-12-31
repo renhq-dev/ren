@@ -1,4 +1,4 @@
-import { batch, createSignal, type Accessor } from "solid-js";
+import { createSignal, type Accessor } from "solid-js";
 import type { RenAgent, RenApi, RenProject, RenProjectUpdate, RenWorkspace } from "@ren/client";
 import type { DaemonClient, PathInspection } from "@ren/client/internal/daemon-client";
 import { i18n } from "../i18n/runtime";
@@ -132,10 +132,8 @@ export function createProjectsHost<C extends HostConnection>(deps: ProjectsHostD
       (res) => {
         if (pending?.changes !== changes || !isCurrent(conn)) return;
         pending = null;
-        batch(() => {
-          setProjects(changes.reduce((rows, apply) => apply(rows), res.projects));
-          setState("ready");
-        });
+        setProjects(changes.reduce((rows, apply) => apply(rows), res.projects));
+        setState("ready");
       },
       () => {
         if (pending?.changes !== changes || !isCurrent(conn)) return;

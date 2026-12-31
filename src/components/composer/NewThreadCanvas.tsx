@@ -1,15 +1,14 @@
+import type { JSX } from "@solidjs/web";
 import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
   Show,
   untrack,
-  type JSX,
 } from "solid-js";
-import Split from "lucide-solid/icons/split";
+import Split from "@lucide/solid/icons/split";
 import {
   centeredComposerTravel,
   ghostExit,
@@ -19,7 +18,8 @@ import {
 import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { addFlightPart } from "../../lib/platform/keyboardFlight";
-import { attachScrollFade, SCROLL_FADE_LG } from "../../lib/motion/scrollFade";
+import { attachScrollFade, SCROLL_FADE_LG, scrollFadeRef } from "../../lib/motion/scrollFade";
+import { ownedRef } from "../../lib/ownedRef";
 import { ACTION_PENDING_DELAY_MS, createDelayedPending } from "../../lib/pending";
 import type { ForkDraftContext } from "../../lib/threads/newThreadStore";
 import { Button } from "../ui/Button";
@@ -47,6 +47,7 @@ interface NewThreadCanvasProps {
 }
 
 let lingeringGhost: (() => void) | null = null;
+let activeCanvasToken = 0;
 
 function formatForkScope(fork: Pick<ForkDraftContext, "turnNumber" | "totalTurns">): string {
   if (fork.turnNumber !== null) {
@@ -87,14 +88,17 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
     ACTION_PENDING_DELAY_MS,
   );
 
+  const canvasToken = ++activeCanvasToken;
   const syncLift = () => {
-    const anchor = centered() ? measureComposerAnchor(canvasEl, slotEl, bottomInset()) : null;
+    const anchor = untrack(centered)
+      ? measureComposerAnchor(canvasEl, slotEl, untrack(bottomInset))
+      : null;
     props.onAnchor?.(anchor);
     props.onLift?.(anchor?.lift ?? 0);
   };
 
   const measure = () => {
-    if (!centered()) return;
+    if (!untrack(centered)) return;
     if (canvasEl && slotEl) {
       canvasEl.scrollTop += Math.max(
         0,
@@ -121,24 +125,25 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
   );
 
   createEffect(
-    on([bottomInset, centered], ([, isCentered]) => {
+    () => [bottomInset(), centered()] as const,
+    ([, isCentered]) => {
       if (isCentered) measure();
-    }),
+    },
   );
 
-  createEffect(() => {
-    if (!centered()) {
+  createEffect(centered, (isCentered) => {
+    if (!isCentered) {
       props.onAnchor?.(null);
       props.onLift?.(0);
-      return;
+      return undefined;
     }
     const ro = new ResizeObserver(measure);
     for (const el of [canvasEl, innerEl, slotEl, belowEl]) if (el) ro.observe(el);
     untrack(measure);
-    onCleanup(() => ro.disconnect());
+    return () => ro.disconnect();
   });
 
-  onMount(() => {
+  onSettled(() => {
     lingeringGhost?.();
     lingeringGhost = null;
   });
@@ -153,8 +158,14 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
 
   onCleanup(() => {
     props.exitRef?.(null);
-    props.onAnchor?.(null);
-    props.onLift?.(0);
+    const clearAnchor = props.onAnchor;
+    const clearLift = props.onLift;
+    if (!clearAnchor && !clearLift) return;
+    queueMicrotask(() => {
+      if (activeCanvasToken !== canvasToken) return;
+      clearAnchor?.(null);
+      clearLift?.(0);
+    });
   });
 
   const openPreview = (e: MouseEvent) => {
@@ -167,10 +178,14 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
 
   return (
     <div
-      ref={(el) => {
+      ref={ownedRef((el) => {
         canvasEl = el;
-        attachScrollFade(el, { size: SCROLL_FADE_LG });
-      }}
+        const fade = attachScrollFade(el, { size: SCROLL_FADE_LG });
+        return () => {
+          fade.stop();
+          if (canvasEl === el) canvasEl = undefined;
+        };
+      })}
       class={styles.canvas}
       onScroll={syncLift}
       inert={props.held}
@@ -298,10 +313,14 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
         />
       </Show>
       <div
-        ref={(el) => {
+        ref={ownedRef((el) => {
           belowEl = el;
-          attachScrollFade(el);
-        }}
+          const fade = attachScrollFade(el);
+          return () => {
+            fade.stop();
+            if (belowEl === el) belowEl = undefined;
+          };
+        })}
         class={styles.below}
       >
         {props.hostSetup}
@@ -335,11 +354,9 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
             />
             <div class={styles.previewFrame}>
               <div
-                ref={(el) => {
-                  attachScrollFade(el);
-                }}
+                ref={scrollFadeRef()}
                 class={styles.previewBody}
-                tabIndex={0}
+                tabindex={0}
                 role="region"
                 aria-label={t("composer.fork.previewRegionLabel")}
               >

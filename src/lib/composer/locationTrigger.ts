@@ -84,8 +84,7 @@ export function createPickerCatalogs(
     const group = bindHost(selection.hostId);
     const current = createMemo(group.catalog);
     const ready = createMemo<boolean>(
-      (loaded) => loaded || (!!current() && current()?.loaded !== false),
-      false,
+      (loaded = false) => loaded || (!!current() && current()?.loaded !== false),
     );
     const snapshot = createOpenSnapshot(() => {
       const live = current();

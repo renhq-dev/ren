@@ -1,3 +1,4 @@
+import { flush as flushSolid } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { i18n, setLocale } from "../i18n/runtime";
 import {
@@ -213,6 +214,7 @@ describe("voiceLiveClient & Gemini Live dictation", () => {
         .map((c) => c.length),
     ).toEqual([LIVE_CHUNK_SAMPLES, LIVE_CHUNK_SAMPLES]);
     must(t.sockets[0]).serve({ type: "partial", text: "and ship it" });
+    flushSolid();
     expect(previewDictation(t.draft, t.anchor, t.dictation.partial()).spoken).toBe("and ship it");
     void t.dictation.finish();
     await flush();
@@ -252,6 +254,7 @@ describe("voiceLiveClient & Gemini Live dictation", () => {
     must(fb.sockets[0]).serve({ type: "ready" });
     fb.speak(0.3);
     must(fb.sockets[0]).serve({ type: "error", message: OUT_OF_CREDIT, code: "quota" });
+    flushSolid();
     expect([fb.dictation.engine(), fb.onQuota.mock.calls.length]).toEqual(["host", 1]);
     await flush();
     fb.speak(0.1);

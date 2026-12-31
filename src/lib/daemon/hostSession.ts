@@ -1,4 +1,4 @@
-import { batch, createSignal } from "solid-js";
+import { createSignal } from "solid-js";
 import type {
   RenAgent,
   RenAgentUpdate,
@@ -67,10 +67,8 @@ export function createHostSession(options: HostSessionOptions) {
     const next = options.parseAlternateAccounts
       ? options.parseAlternateAccounts(harnessConfigs)
       : [];
-    batch(() => {
-      options.onHarnessConfigs?.(harnessConfigs);
-      setAlternateAccounts(next);
-    });
+    options.onHarnessConfigs?.(harnessConfigs);
+    setAlternateAccounts(next);
   };
 
   const applyConfigHarness = (cfg: DaemonConfig | null) => {

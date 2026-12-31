@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LocalizedReleaseNotes, ReleaseMetadata } from "../../platform/changelog.ts";
 import type { RuntimeLocale } from "../locales.ts";
@@ -122,13 +122,16 @@ describe("whats-new lazy loader and reactive state", () => {
       });
     });
 
+    flush();
     expect(controller.state()).toEqual({ kind: "idle" });
 
     setOpen(true);
+    flush();
     expect(controller.state()).toEqual({ kind: "loading" });
     expect(onDisplayed).not.toHaveBeenCalled();
 
     setLoc("es");
+    flush();
     esDeferred.resolve({ notes: esNotes });
     await vi.waitFor(() => expect(controller.state()).toEqual({ kind: "ready", notes: esNotes }));
     expect(onDisplayed).toHaveBeenCalledOnce();
@@ -138,13 +141,16 @@ describe("whats-new lazy loader and reactive state", () => {
     expect(controller.state()).toEqual({ kind: "ready", notes: esNotes });
 
     setOpen(false);
+    flush();
     expect(controller.state()).toEqual({ kind: "idle" });
 
     onDisplayed.mockClear();
     setLoc("en");
     setOpen(true);
+    flush();
     expect(controller.state()).toEqual({ kind: "loading" });
     setOpen(false);
+    flush();
     enDeferred.resolve({ notes: enNotes });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(controller.state()).toEqual({ kind: "idle" });

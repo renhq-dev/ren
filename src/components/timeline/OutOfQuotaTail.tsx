@@ -1,4 +1,5 @@
-import { createEffect, createMemo, createSignal, Show, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import {
@@ -67,8 +68,7 @@ export function createOutOfQuotaTail(deps: OutOfQuotaTailDeps) {
       if (isDefaultClaudeThread(current)) return deps.claudeStore ?? null;
       return null;
     });
-    createEffect(() => {
-      const store = activeStore();
+    createEffect(activeStore, (store) => {
       if (store) void store.load().catch(() => {});
     });
     createInterval(() => setNowMs(now()), CLOCK_MS, { when: activeStore, immediate: true });

@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DaemonConnState } from "../daemon/daemon";
 import type { SchedulesClient, StoredSchedule } from "./schedules";
@@ -47,7 +47,10 @@ describe("createSchedulesStore", () => {
     dispose();
     vi.useRealTimers();
   });
-  const settle = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+  const settle = async (ms = 0) => {
+    await vi.advanceTimersByTimeAsync(ms);
+    flush();
+  };
   const ids = (store: ReturnType<typeof createSchedulesStore>) =>
     store.schedules()?.map((s) => s.id);
 
@@ -121,7 +124,21 @@ describe("createSchedulesStore", () => {
         })
       ),
     );
-    return { api, host, store, setOpen, setConnState, reconnect };
+    flush();
+    return {
+      api,
+      host,
+      store,
+      setOpen: (next: boolean) => {
+        setOpen(next);
+        flush();
+      },
+      setConnState: (next: DaemonConnState) => {
+        setConnState(next);
+        flush();
+      },
+      reconnect,
+    };
   };
 
   it("loads lazily on open, skips non-thread targets, and keeps unchanged revisions", async () => {
@@ -259,10 +276,13 @@ describe("createSchedulesStore", () => {
 
     api.scheduleDelete.mockRejectedValueOnce(new Error("Schedule is locked"));
     await store.act("a", "delete");
+    flush();
     expect(store.actionError()).toEqual({ id: "a", title: "a", message: "Schedule is locked" });
     store.clearActionError();
+    flush();
     api.scheduleList.mockRejectedValueOnce(new Error("Timed out"));
     await store.act("a", "delete");
+    flush();
     expect(ids(store)).toEqual([]);
   });
 
@@ -271,8 +291,10 @@ describe("createSchedulesStore", () => {
     await settle();
     api.scheduleList.mockRejectedValueOnce(new Error("Timed out"));
     const running = store.runNow("a");
+    flush();
     expect(store.startingId()).toBe("a");
     await running;
+    flush();
     expect([store.startingId(), store.schedules()!.find((s) => s.id === "a")!.isRunning]).toEqual([
       null,
       true,
@@ -285,6 +307,7 @@ describe("createSchedulesStore", () => {
       error: "Schedule not found",
     });
     await store.runNow("b");
+    flush();
     expect([store.startingId(), store.actionError()]).toEqual([
       null,
       { id: "b", title: "b", message: "Schedule not found" },
@@ -316,7 +339,9 @@ describe("createSchedulesStore", () => {
     };
 
     api.scheduleInspect.mockRejectedValueOnce(new Error("Timed out"));
-    expect([await store.loadEarlierRuns("a"), store.actionError()?.message, shown()]).toEqual([
+    const failedLoad = await store.loadEarlierRuns("a");
+    flush();
+    expect([failedLoad, store.actionError()?.message, shown()]).toEqual([
       false,
       "Timed out",
       ["r4 r3", true],
@@ -328,8 +353,11 @@ describe("createSchedulesStore", () => {
       error: null,
     });
     const loading = store.loadEarlierRuns("a");
+    flush();
     expect(store.loadingRunsId()).toBe("a");
-    expect([await loading, store.loadingRunsId(), store.actionError(), shown()]).toEqual([
+    const loadedEarlier = await loading;
+    flush();
+    expect([loadedEarlier, store.loadingRunsId(), store.actionError(), shown()]).toEqual([
       true,
       null,
       null,
@@ -348,12 +376,15 @@ describe("createSchedulesStore", () => {
     ]);
     await settle();
     const first = store.create(createInput);
+    flush();
     expect(store.saving()).toBe(true);
     expect(await store.create(createInput)).toEqual({ id: null, error: "Already saving" });
     expect(await first).toEqual({ id: "new1", error: null });
+    flush();
     expect([store.saving(), ids(store)]).toEqual([false, ["a", "new1"]]);
 
     expect(await store.update({ id: "a", name: "Renamed" })).toEqual({ id: "a", error: null });
+    flush();
     const updatedA = store.schedules()!.find((s) => s.id === "a")!;
     expect([updatedA.title, updatedA.runs.length]).toEqual(["Renamed", 1]);
 
@@ -364,6 +395,7 @@ describe("createSchedulesStore", () => {
     });
     const before = store.schedules();
     expect(await store.create(createInput)).toEqual({ id: null, error: "Invalid cron expression" });
+    flush();
     expect([store.schedules(), store.saving()]).toEqual([before, false]);
   });
 
@@ -405,6 +437,7 @@ describe("createSchedulesStore", () => {
     );
 
     const creating = store.create(createInput);
+    flush();
     expect(store.saving()).toBe(true);
     await store.act("a", "pause");
     await store.runNow("a");
@@ -412,6 +445,7 @@ describe("createSchedulesStore", () => {
     expect(api.scheduleRunOnce).not.toHaveBeenCalled();
     resolveCreate();
     await creating;
+    flush();
     expect(store.saving()).toBe(false);
 
     let resolveInspect!: () => void;
@@ -427,11 +461,13 @@ describe("createSchedulesStore", () => {
         }),
     );
     const firstInspect = store.loadEarlierRuns("a");
+    flush();
     expect(store.loadingRunsId()).toBe("a");
     expect(await store.loadEarlierRuns("b")).toBe(false);
     expect(api.scheduleInspect).toHaveBeenCalledTimes(1);
     resolveInspect();
     expect(await firstInspect).toBe(true);
+    flush();
     expect(store.loadingRunsId()).toBeNull();
   });
 
@@ -467,9 +503,11 @@ describe("createSchedulesStore", () => {
     );
 
     const loadingRuns = store.loadEarlierRuns("a");
+    flush();
     expect(store.loadingRunsId()).toBe("a");
 
     await store.act("a", "pause");
+    flush();
     expect(api.schedulePause).toHaveBeenCalledTimes(1);
     expect(must(store.schedules()![0]).status).toBe("paused");
     expect(must(store.schedules()![0]).revision).toBe("changed");
@@ -477,6 +515,7 @@ describe("createSchedulesStore", () => {
 
     finishInspect();
     expect(await loadingRuns).toBe(true);
+    flush();
     expect(store.loadingRunsId()).toBeNull();
     expect(must(store.schedules()![0]).status).toBe("paused");
     expect(must(store.schedules()![0]).revision).toBe("changed");
@@ -520,11 +559,13 @@ describe("createSchedulesStore", () => {
     );
 
     const resuming = store.act("a", "resume");
+    flush();
     expect(store.pending()).toEqual({ id: "a", action: "resume" });
     const loadingDuringResume = store.loadEarlierRuns("a");
     expect(api.scheduleInspect).toHaveBeenCalledTimes(2);
     finishResume();
     await resuming;
+    flush();
     expect(store.pending()).toBeNull();
 
     const startedSchedule = stored("a", {
@@ -548,6 +589,7 @@ describe("createSchedulesStore", () => {
 
     finishRunInspect();
     expect(await loadingDuringResume).toBe(true);
+    flush();
     expect(must(store.schedules()![0]).isRunning).toBe(true);
     expect(must(store.schedules()![0]).runs.map((r) => r.id)).toEqual([
       "r5",

@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Show, untrack } from "solid-js";
+import { createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { t } from "../../lib/i18n/runtime";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
@@ -96,7 +96,11 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
   });
 
   const [opensNew, setOpensNew] = createSignal(untrack(() => props.entryPage) === "new-profile");
-  if (untrack(() => props.entryPage)) untrack(() => props.onEntryPageShown?.());
+  if (untrack(() => props.entryPage)) {
+    onSettled(() => {
+      props.onEntryPageShown?.();
+    });
+  }
   bindObserver(
     () => opensNew() && canMutate(),
     () => {

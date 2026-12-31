@@ -255,9 +255,8 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
   const placement = (harness: Harness) =>
     placeHarness(harness, store.details().get(harness.provider));
   const rawListed = createMemo(() => harnesses().filter((h) => placement(h) === "list"));
-  const pinnedListedIds = createMemo<readonly string[]>(
-    (prev) => reconcilePinnedHarnesses(prev, harnesses(), rawListed()),
-    [],
+  const pinnedListedIds = createMemo((prev: readonly string[] = []) =>
+    reconcilePinnedHarnesses(prev, harnesses(), rawListed()),
   );
   const listedIds = createMemo(() => new Set(pinnedListedIds()));
   const listed = createMemo(() => {
@@ -292,7 +291,7 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
     if (current.kind !== "harness") return null;
     if (!store.harnesses() && previous?.provider === current.harnessId) return previous;
     return find(current.harnessId) ?? null;
-  }, null);
+  });
   const openHarnessId = createMemo(() => openHarness()?.provider ?? null);
   const loadProblem = () => {
     const loadError = store.loadError();
@@ -375,8 +374,7 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
     watchToggle(harnessId);
   };
 
-  createEffect(() => {
-    const entry = options.entryPage();
+  createEffect(options.entryPage, (entry) => {
     if (!entry) return;
     setPage({ kind: "harness", harnessId: entry.harnessId });
     options.onEntryPageShown?.();
@@ -398,7 +396,7 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
     loaded: () => Boolean(store.harnesses()),
     found: () => openHarness() !== null,
     onVanished: () => {
-      const current = page();
+      const current = untrack(page);
       if (current.kind === "harness") leaveHarness(current);
     },
   });

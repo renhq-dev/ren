@@ -1,14 +1,5 @@
-import {
-  createEffect,
-  createMemo,
-  on,
-  onCleanup,
-  onMount,
-  Show,
-  splitProps,
-  type Accessor,
-  type JSX,
-} from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, omit, onSettled, Show, untrack, type Accessor } from "solid-js";
 import type { ArmConfirm } from "../../lib/interaction/confirm";
 import {
   announcePolite,
@@ -26,23 +17,24 @@ import styles from "./ArmedButton.module.css";
 
 export function useArmAnnouncement(armed: Accessor<boolean>, label: Accessor<string>): void {
   const announcementOwner = Symbol();
-  onMount(() => {
+  onSettled(() => {
     primePoliteAnnouncement();
-    onCleanup(() => clearPoliteAnnouncement(announcementOwner));
+    return () => clearPoliteAnnouncement(announcementOwner);
   });
+  let wasArmed = untrack(armed);
   createEffect(
-    on(
-      armed,
-      (isNowArmed, wasArmed) => {
-        if (isNowArmed && !wasArmed) {
-          const message = label();
-          if (message) announcePolite(message, announcementOwner);
-        } else if (!isNowArmed && wasArmed) {
-          clearPoliteAnnouncement(announcementOwner);
-        }
-      },
-      { defer: true },
-    ),
+    armed,
+    (isNowArmed) => {
+      const prev = wasArmed;
+      wasArmed = isNowArmed;
+      if (isNowArmed && !prev) {
+        const message = untrack(label);
+        if (message) announcePolite(message, announcementOwner);
+      } else if (!isNowArmed && prev) {
+        clearPoliteAnnouncement(announcementOwner);
+      }
+    },
+    { defer: true },
   );
 }
 
@@ -81,7 +73,8 @@ export interface CompactArmedButtonProps extends Omit<BaseButtonProps, "children
 }
 
 export function CompactArmedButton(props: CompactArmedButtonProps) {
-  const [local, rest] = splitProps(props, [
+  const rest = omit(
+    props,
     "armed",
     "pending",
     "busy",
@@ -92,32 +85,33 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
     "class",
     "aria-busy",
     "onKeyDown",
-  ]);
-  const isArmed = () => local.armed;
-  const isPending = () => Boolean(local.pending);
-  const busy = () =>
-    Boolean(local.busy) ||
-    isPending() ||
-    local["aria-busy"] === true ||
-    local["aria-busy"] === "true";
+  );
+  const isArmed = () => props.armed;
+  const isPending = () => Boolean(props.pending);
+  const busy = () => Boolean(props.busy) || isPending() || props["aria-busy"] === "true";
   const armedState = createSwapState(isArmed);
   const unarmedState = createSwapState(() => !isArmed());
   const pendingState = createSwapState(isPending);
   const swapping = () => isArmed() && unarmedState.engaged();
 
   useArmAnnouncement(
-    () => local.announce !== false && isArmed() && !busy(),
-    () => local.confirmLabel,
+    () => props.announce !== false && isArmed() && !busy(),
+    () => props.confirmLabel,
   );
 
   return (
     <BaseButton
       {...rest}
-      aria-busy={busy() ? "true" : local["aria-busy"]}
-      class={`${styles.compact} ${isArmed() ? styles.armed : ""} ${isPending() ? buttonStyles.covered : ""} ${local.class ?? ""}`}
+      aria-busy={busy() ? "true" : props["aria-busy"]}
+      class={[
+        styles.compact,
+        isArmed() && styles.armed,
+        isPending() && buttonStyles.covered,
+        props.class,
+      ]}
       onKeyDown={(e) => {
         if (blockRepeatedEnter(e)) return;
-        forwardKeyDown(local.onKeyDown, e);
+        forwardKeyDown(props.onKeyDown, e);
       }}
     >
       <span class={`${buttonStyles.label} ${styles.swapWrap}`}>
@@ -128,7 +122,7 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
             data-shown={isArmed() ? "false" : "true"}
             aria-hidden={isArmed() ? "true" : undefined}
           >
-            {local.icon}
+            {props.icon}
           </span>
         </Show>
         <Show when={isArmed()}>
@@ -137,7 +131,7 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
             data-engaged={swapping() || !armedState.shown() ? "true" : undefined}
             data-shown={armedState.shown() ? "true" : "false"}
           >
-            {local.confirmLabel}
+            {props.confirmLabel}
           </span>
         </Show>
       </span>
@@ -148,7 +142,7 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
           data-shown={pendingState.shown() ? "true" : "false"}
           aria-hidden="true"
         >
-          <Spinner size={local.spinnerSize ?? 11} inheritColor />
+          <Spinner size={props.spinnerSize ?? 11} inheritColor />
         </span>
       </Show>
     </BaseButton>
@@ -166,11 +160,13 @@ export interface ArmedButtonProps extends Omit<
   confirmAriaLabel?: string | undefined;
   acting?: boolean;
   icon?: JSX.Element;
+  "data-tooltip"?: string | undefined;
   onImmediate?: (() => void) | undefined;
 }
 
 export function ArmedButton(props: ArmedButtonProps) {
-  const [local, rest] = splitProps(props, [
+  const rest = omit(
+    props,
     "confirm",
     "armKey",
     "label",
@@ -184,19 +180,19 @@ export function ArmedButton(props: ArmedButtonProps) {
     "aria-label",
     "data-tooltip",
     "onKeyDown",
-  ]);
-  const confirm = createMemo(() => local.confirm);
-  const armKey = createMemo(() => local.armKey);
-  const onImmediate = createMemo(() => local.onImmediate);
+  );
+  const confirm = createMemo(() => props.confirm);
+  const armKey = createMemo(() => props.armKey);
+  const onImmediate = createMemo(() => props.onImmediate);
   const armed = createMemo(() => confirm().isArmed(armKey()));
-  const asking = createMemo(() => armed() || Boolean(local.acting) || Boolean(local.pending));
+  const asking = createMemo(() => armed() || Boolean(props.acting) || Boolean(props.pending));
   const armedState = createSwapState(asking);
   const unarmedState = createSwapState(() => !asking());
   const swapping = () => asking() && unarmedState.engaged();
 
-  const armedAriaLabel = () => local.confirmAriaLabel ?? local.confirmLabel;
+  const armedAriaLabel = () => props.confirmAriaLabel ?? props.confirmLabel;
 
-  useArmAnnouncement(() => armed() && !local.acting && !local.pending, armedAriaLabel);
+  useArmAnnouncement(() => armed() && !props.acting && !props.pending, armedAriaLabel);
 
   const handleClick = () => {
     const immediate = onImmediate();
@@ -209,21 +205,21 @@ export function ArmedButton(props: ArmedButtonProps) {
   const handleBlur = (e: FocusEvent) => confirm().blur(e);
   const handleKeyDown: JSX.EventHandler<HTMLButtonElement, KeyboardEvent> = (e) => {
     if (blockRepeatedEnter(e)) return;
-    forwardKeyDown(local.onKeyDown, e);
+    forwardKeyDown(props.onKeyDown, e);
   };
 
   return (
     <Show
-      when={"icon" in local}
+      when={"icon" in props}
       fallback={
         <Button
           {...rest}
           variant={asking() ? "danger" : "ghost"}
           size="sm"
-          pending={local.pending}
-          class={local.class}
-          aria-label={asking() ? armedAriaLabel() : local["aria-label"]}
-          data-tooltip={asking() ? undefined : local["data-tooltip"]}
+          pending={props.pending}
+          class={props.class}
+          aria-label={asking() ? armedAriaLabel() : props["aria-label"]}
+          data-tooltip={asking() ? undefined : props["data-tooltip"]}
           data-arm={armKey()}
           data-armed={asking() ? "true" : undefined}
           onClick={handleClick}
@@ -233,7 +229,7 @@ export function ArmedButton(props: ArmedButtonProps) {
           <span class={styles.swapWrap}>
             <Show when={!asking()}>
               <span class={styles.swapLayer} data-shown="true">
-                {local.label}
+                {props.label}
               </span>
             </Show>
             <Show when={asking()}>
@@ -242,11 +238,11 @@ export function ArmedButton(props: ArmedButtonProps) {
                 data-engaged={swapping() || !armedState.shown() ? "true" : undefined}
                 data-shown={armedState.shown() ? "true" : "false"}
               >
-                {local.confirmLabel}
+                {props.confirmLabel}
               </span>
             </Show>
             <Show when={asking() && unarmedState.engaged()}>
-              <SwapGhost text={local.label} leaving={!unarmedState.shown()} />
+              <SwapGhost text={props.label} leaving={!unarmedState.shown()} />
             </Show>
           </span>
         </Button>
@@ -255,18 +251,18 @@ export function ArmedButton(props: ArmedButtonProps) {
       <CompactArmedButton
         {...rest}
         armed={asking()}
-        pending={local.pending}
+        pending={props.pending}
         announce={false}
-        icon={local.icon}
-        confirmLabel={local.confirmLabel}
-        class={local.class}
-        aria-label={asking() ? armedAriaLabel() : (local["aria-label"] ?? local.label)}
-        data-tooltip={asking() ? undefined : (local["data-tooltip"] ?? local.label)}
+        icon={props.icon}
+        confirmLabel={props.confirmLabel}
+        class={props.class}
+        aria-label={asking() ? armedAriaLabel() : (props["aria-label"] ?? props.label)}
+        data-tooltip={asking() ? undefined : (props["data-tooltip"] ?? props.label)}
         data-arm={armKey()}
         data-armed={asking() ? "true" : undefined}
         onClick={handleClick}
         onBlur={handleBlur}
-        onKeyDown={local.onKeyDown}
+        onKeyDown={props.onKeyDown}
       />
     </Show>
   );

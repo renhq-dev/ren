@@ -1,12 +1,11 @@
 import {
-  createComputed,
   createMemo,
-  ErrorBoundary,
+  Errored,
   For,
   lazy,
   Match,
   Show,
-  Suspense,
+  Loading,
   Switch,
   untrack,
   useContext,
@@ -156,7 +155,7 @@ function UserMessageRow(props: MessageRowProps) {
   const hasFiles = () => (item().files?.length ?? 0) > 0;
   const hasText = () => Boolean(item().text?.trim());
   const isEmpty = () => !hasText() && !hasImages() && !hasFiles();
-  const userSegments = createMemo<UserMessageSegment[]>((prev) => {
+  const userSegments = createMemo<UserMessageSegment[]>((prev = []) => {
     const raw = item().text ?? "";
     if (!raw) return prev.length === 0 ? prev : [];
     if (!hasPotentialRichUserText(raw)) {
@@ -174,7 +173,7 @@ function UserMessageRow(props: MessageRowProps) {
         },
       ),
     );
-  }, []);
+  });
   const messageText = createMemo(() => formatUserMessageSegmentsText(userSegments()));
   const canRewind = createMemo(() =>
     Boolean(
@@ -235,28 +234,20 @@ function UserMessageRow(props: MessageRowProps) {
           <Show when={hasText()}>
             <div class={styles.userText} data-search-text="">
               <For each={userSegments()}>
-                {(seg) => (
-                  <Switch>
-                    <Match when={seg.kind === "mention" ? seg : undefined}>
-                      {(mention) => (
-                        <ThreadLink threadId={mention().threadId} label={mention().label} />
-                      )}
-                    </Match>
-                    <Match when={seg.kind === "slash" ? seg : undefined}>
-                      {(slash) => (
-                        <span class={styles.slashToken}>
-                          <Show when={slash().text.startsWith("/")} fallback={slash().text}>
-                            <span class={styles.slashPrefix}>/</span>
-                            {slash().text.slice(1)}
-                          </Show>
-                        </span>
-                      )}
-                    </Match>
-                    <Match when={seg.kind === "text" ? seg : undefined}>
-                      {(text) => text().text}
-                    </Match>
-                  </Switch>
-                )}
+                {(seg) => {
+                  if (seg.kind === "mention")
+                    return <ThreadLink threadId={seg.threadId} label={seg.label} />;
+                  if (seg.kind === "slash")
+                    return (
+                      <span class={styles.slashToken}>
+                        <Show when={seg.text.startsWith("/")} fallback={seg.text}>
+                          <span class={styles.slashPrefix}>/</span>
+                          {seg.text.slice(1)}
+                        </Show>
+                      </span>
+                    );
+                  return seg.text;
+                }}
               </For>
             </div>
           </Show>
@@ -289,17 +280,20 @@ function UserMessageRow(props: MessageRowProps) {
 
 function AssistantMessageRow(props: MessageRowProps) {
   const item = () => props.row.item;
-  let wasHeld = untrack(() => Boolean(props.row.footerHeld));
-  createComputed(() => {
-    if (props.row.footerHeld) wasHeld = true;
-  });
+  const wasHeld = createMemo<boolean>((held = false) => held || Boolean(props.row.footerHeld));
   const assistantText = createMemo(() => item().text ?? "");
   const segmentsState = createMemo<{
     items: MessageSegment[];
     hasRendered: boolean;
     initialLive: boolean;
   }>(
-    (prev) => {
+    (
+      prev = {
+        items: [],
+        hasRendered: false,
+        initialLive: untrack(() => props.row.arrival === "materialize"),
+      },
+    ) => {
       const items = reconcileSegments(
         prev.items,
         parseMessageSegments(assistantText(), props.row.streaming ? prev.items : undefined),
@@ -310,11 +304,6 @@ function AssistantMessageRow(props: MessageRowProps) {
         initialLive: !prev.hasRendered && prev.initialLive,
       };
     },
-    {
-      items: [],
-      hasRendered: false,
-      initialLive: untrack(() => props.row.arrival === "materialize"),
-    },
   );
   const segments = () => segmentsState().items;
   const showFooter = createMemo(() => Boolean(props.row.isTurnEnd && !props.row.footerHeld));
@@ -324,7 +313,7 @@ function AssistantMessageRow(props: MessageRowProps) {
       <div
         ref={(el) => provideContextMenu(el, () => props.messageMenu(assistantText(), showFooter()))}
         class={styles.row}
-        tabIndex={!showFooter() && assistantText().trim() ? 0 : undefined}
+        tabindex={!showFooter() && assistantText().trim() ? 0 : undefined}
         data-timeline-key={item().key}
         data-search-match={props.row.searchActive ? "active" : undefined}
       >
@@ -363,7 +352,7 @@ function AssistantMessageRow(props: MessageRowProps) {
             durationMs={props.row.turnDurationMs}
             onFork={props.forkAction()}
             forkBlocked={props.row.forkBlocked}
-            arrive={wasHeld}
+            arrive={wasHeld()}
             fork={props.fork}
           />
         </Show>
@@ -464,8 +453,8 @@ export function TimelineRow(props: TimelineRowProps) {
     <Switch fallback={<ErrorBox itemKey={item().key} arrival={props.arrival} text={item().text} />}>
       <Match when={workflowId()}>
         {(id) => (
-          <ErrorBoundary fallback={null}>
-            <Suspense>
+          <Errored fallback={null}>
+            <Loading>
               <WorkflowRow
                 thread={props.threadId ?? null}
                 id={id()}
@@ -477,13 +466,13 @@ export function TimelineRow(props: TimelineRowProps) {
                 arrival={props.arrival}
                 holdPosition={props.holdPosition}
               />
-            </Suspense>
-          </ErrorBoundary>
+            </Loading>
+          </Errored>
         )}
       </Match>
       <Match when={isPrWakeMessage(item())}>
-        <ErrorBoundary fallback={null}>
-          <Suspense>
+        <Errored fallback={null}>
+          <Loading>
             <PrTimelineRow
               item={item()}
               hostId={props.hostId}
@@ -492,8 +481,8 @@ export function TimelineRow(props: TimelineRowProps) {
               arrival={props.arrival}
               holdPosition={props.holdPosition}
             />
-          </Suspense>
-        </ErrorBoundary>
+          </Loading>
+        </Errored>
       </Match>
       <Match when={item().type === "user_message"}>
         <UserMessageRow row={props} fork={fork} forkAction={forkAction} messageMenu={messageMenu} />

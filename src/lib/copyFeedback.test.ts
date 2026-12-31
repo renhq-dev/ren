@@ -1,4 +1,4 @@
-import { createRoot } from "solid-js";
+import { createRoot, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearCopyAnnouncement,
@@ -22,10 +22,12 @@ describe("createCopyFeedback", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     clearCopyAnnouncement();
+    flush();
   });
 
   afterEach(() => {
     clearCopyAnnouncement();
+    flush();
     dispose();
     vi.useRealTimers();
   });
@@ -33,13 +35,16 @@ describe("createCopyFeedback", () => {
   it("shows copied for the feedback window, then clears", async () => {
     const feedback = setup();
     await feedback.copy("a/b", "path", "Copied path");
+    flush();
     expect(feedback.isCopied("path")).toBe(true);
     expect(feedback.isCopied("branch")).toBe(false);
     expect(copyAnnouncement()?.message).toBe("Copied path");
     vi.advanceTimersByTime(COPY_FEEDBACK_MS - 1);
+    flush();
     expect(feedback.isCopied("path")).toBe(true);
     expect(copyAnnouncement()?.message).toBe("Copied path");
     vi.advanceTimersByTime(1);
+    flush();
     expect(feedback.isCopied("path")).toBe(false);
     expect(copyAnnouncement()).toBeNull();
   });
@@ -47,20 +52,25 @@ describe("createCopyFeedback", () => {
   it("restarts the window on a second copy and cycles repeated identical announcements", async () => {
     const feedback = setup();
     await feedback.copy("x", "", "Copied code");
+    flush();
     const firstId = copyAnnouncement()?.id;
     expect(copyAnnouncement()?.message).toBe("Copied code");
 
     vi.advanceTimersByTime(COPY_FEEDBACK_MS - 100);
     await feedback.copy("x", "", "Copied code");
+    flush();
     expect(copyAnnouncement()).toBeNull();
 
     vi.advanceTimersByTime(COPY_REANNOUNCE_DELAY_MS);
+    flush();
     expect(copyAnnouncement()?.message).toBe("Copied code");
     expect(copyAnnouncement()?.id).not.toBe(firstId);
 
     vi.advanceTimersByTime(200);
+    flush();
     expect(feedback.isCopied()).toBe(true);
     vi.advanceTimersByTime(COPY_FEEDBACK_MS);
+    flush();
     expect(feedback.isCopied()).toBe(false);
     expect(copyAnnouncement()).toBeNull();
   });
@@ -68,9 +78,11 @@ describe("createCopyFeedback", () => {
   it("announces a different label immediately without clearing first", async () => {
     const feedback = setup();
     await feedback.copy("a/b", "path", "Copied path");
+    flush();
     expect(copyAnnouncement()?.message).toBe("Copied path");
 
     await feedback.copy("main", "branch", "Copied branch");
+    flush();
     expect(copyAnnouncement()?.message).toBe("Copied branch");
   });
 
@@ -78,9 +90,11 @@ describe("createCopyFeedback", () => {
     const write = vi.fn(async () => false);
     const feedback = setup(write);
     expect(await feedback.copy("")).toBe(false);
+    flush();
     expect(write).not.toHaveBeenCalled();
     expect(copyAnnouncement()).toBeNull();
     expect(await feedback.copy("x")).toBe(false);
+    flush();
     expect(feedback.isCopied()).toBe(false);
     expect(copyAnnouncement()).toBeNull();
   });
@@ -92,6 +106,7 @@ describe("createCopyFeedback", () => {
     feedback.reset();
     resolve(true);
     await pending;
+    flush();
     expect(feedback.isCopied("path")).toBe(false);
     expect(copyAnnouncement()).toBeNull();
 
@@ -99,6 +114,7 @@ describe("createCopyFeedback", () => {
     dispose();
     resolve(true);
     await late;
+    flush();
     expect(feedback.isCopied("path")).toBe(false);
     expect(copyAnnouncement()).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
@@ -108,10 +124,12 @@ describe("createCopyFeedback", () => {
     const feedback = setup();
     await feedback.copy("x", "", "Copied code");
     await feedback.copy("x", "", "Copied code");
+    flush();
     expect(copyAnnouncement()).toBeNull();
 
     announcePolite("Confirm remove", Symbol("arm"));
     vi.advanceTimersByTime(COPY_REANNOUNCE_DELAY_MS);
+    flush();
     expect(copyAnnouncement()).toBeNull();
   });
 
@@ -120,6 +138,7 @@ describe("createCopyFeedback", () => {
     try {
       const feedback = setup();
       await feedback.copy("hello");
+      flush();
       expect(copyAnnouncement()?.message).toBe(t("common.actions.copied"));
       expect(copyAnnouncement()?.message).not.toBe("Copied");
     } finally {

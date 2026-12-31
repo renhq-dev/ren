@@ -27,12 +27,18 @@ interface PresenceValueState<T> extends Omit<PresenceState, "mounted"> {
 }
 
 export function createPresenceController(initialOpen: boolean) {
-  const [phase, setPhase] = createSignal<PresencePhase>(initialOpen ? "instant" : "closed");
+  let currentPhase: PresencePhase = initialOpen ? "instant" : "closed";
+  const [phase, setPhase] = createSignal<PresencePhase>(currentPhase);
   let exitTimer: ReturnType<typeof setTimeout> | undefined;
   const stopExitTimer = () => {
     if (exitTimer === undefined) return;
     clearTimeout(exitTimer);
     exitTimer = undefined;
+  };
+  const updatePhase = (next: PresencePhase) => {
+    if (next === currentPhase) return;
+    currentPhase = next;
+    setPhase(next);
   };
 
   const mounted = () => phase() !== "closed";
@@ -44,32 +50,32 @@ export function createPresenceController(initialOpen: boolean) {
     exiting: () => phase() === "exiting",
     animated: () => phase() === "open",
     setOpen(isOpen: boolean, exitMs: number) {
-      if (!isOpen && exitMs > 0 && untrack(phase) === "exiting") return;
+      if (!isOpen && exitMs > 0 && currentPhase === "exiting") return;
       stopExitTimer();
       if (isOpen) {
-        if (!untrack(visible)) setPhase("open");
-      } else if (exitMs <= 0 || !untrack(mounted)) {
-        setPhase("closed");
+        if (currentPhase !== "open" && currentPhase !== "instant") updatePhase("open");
+      } else if (exitMs <= 0 || currentPhase === "closed") {
+        updatePhase("closed");
       } else {
-        setPhase("exiting");
+        updatePhase("exiting");
         exitTimer = setTimeout(() => {
           exitTimer = undefined;
-          setPhase("closed");
+          updatePhase("closed");
         }, exitMs);
       }
     },
     pauseExit() {
-      if (untrack(phase) !== "exiting") return;
+      if (currentPhase !== "exiting") return;
       stopExitTimer();
     },
     finishExit(this: void) {
-      if (untrack(phase) !== "exiting") return;
+      if (currentPhase !== "exiting") return;
       stopExitTimer();
-      setPhase("closed");
+      updatePhase("closed");
     },
     reset(isOpen: boolean) {
       stopExitTimer();
-      setPhase(isOpen ? "instant" : "closed");
+      updatePhase(isOpen ? "instant" : "closed");
     },
     dispose: stopExitTimer,
   };
@@ -84,7 +90,10 @@ export function createPresence(
   exitMs: number | (() => number) = PRESENCE_EXIT_MS,
 ): PresenceState {
   const controller = createPresenceController(untrack(open));
-  createEffect(() => controller.setOpen(open(), resolveExitMs(exitMs)));
+  createEffect(
+    () => [open(), resolveExitMs(exitMs)] as const,
+    ([isOpen, ms]) => controller.setOpen(isOpen, ms),
+  );
   onCleanup(controller.dispose);
   return controller;
 }
@@ -103,29 +112,34 @@ export function createPresenceValue<T>(
   resetKey?: () => unknown,
 ): PresenceValueState<T> {
   const initial = untrack(source) ?? null;
-  const [cached, setCached] = createSignal<T | null>(initial);
+  const [cached, setCached] = createSignal<{ value: T | null }>({ value: initial });
   const controller = createPresenceController(initial !== null);
   let prevKey = resetKey && untrack(resetKey);
 
-  createEffect(() => {
-    const current = source() ?? null;
-    const nextKey = resetKey?.();
-    const keyChanged = nextKey !== prevKey;
-    prevKey = nextKey;
+  createEffect(
+    () => [source() ?? null, resetKey?.(), resolveExitMs(exitMs)] as const,
+    ([current, nextKey, ms]) => {
+      const keyChanged = nextKey !== prevKey;
+      prevKey = nextKey;
 
-    if (keyChanged || current !== null) setCached(() => current);
-    if (keyChanged) controller.reset(current !== null);
-    else controller.setOpen(current !== null, resolveExitMs(exitMs));
-  });
+      if (keyChanged || current !== null) setCached({ value: current });
+      if (keyChanged) controller.reset(current !== null);
+      else controller.setOpen(current !== null, ms);
+    },
+  );
 
-  createEffect(() => {
-    if (!controller.mounted()) setCached(null);
-  });
+  createEffect(
+    controller.mounted,
+    (isMounted) => {
+      if (!isMounted) setCached({ value: null });
+    },
+    { defer: true },
+  );
 
   onCleanup(controller.dispose);
 
   return {
-    value: () => (controller.mounted() ? cached() : null),
+    value: () => (controller.mounted() ? cached().value : null),
     visible: controller.visible,
     exiting: controller.exiting,
     animated: controller.animated,
@@ -144,20 +158,28 @@ export function createEnterPhase(options: {
   visible: Accessor<boolean>;
   immediate: () => boolean;
 }): Accessor<boolean> {
-  const [entered, setEntered] = createSignal(false);
+  let isEntered = false;
+  const [entered, setEntered] = createSignal(false, { ownedWrite: true });
+  const updateEntered = (next: boolean) => {
+    isEntered = next;
+    setEntered(next);
+  };
   const mounted = createMemo(() => options.mounted());
   const visible = createMemo(() => options.visible());
-  createRenderEffect(() => {
-    if (!mounted()) {
-      setEntered(false);
-      return;
-    }
-    if (!visible() || untrack(entered)) return;
-    if (untrack(options.immediate)) {
-      setEntered(true);
-      return;
-    }
-    onCleanup(afterFirstPaint(() => setEntered(true)));
-  });
+  createRenderEffect(
+    () => [mounted(), visible()] as const,
+    ([isMounted, isVisible]) => {
+      if (!isMounted) {
+        updateEntered(false);
+        return undefined;
+      }
+      if (!isVisible || isEntered) return undefined;
+      if (untrack(options.immediate)) {
+        updateEntered(true);
+        return undefined;
+      }
+      return afterFirstPaint(() => updateEntered(true));
+    },
+  );
   return () => visible() && entered();
 }

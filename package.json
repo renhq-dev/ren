@@ -65,9 +65,10 @@
     "@xterm/xterm": "^6.0.0",
     "dompurify": "^3.5.1",
     "highlight.js": "^11.13.0",
-    "lucide-solid": "^1.94.0",
+    "@lucide/solid": "1.96.0",
+    "@solidjs/web": "^2.0.6",
     "marked": "^18.4.2",
-    "solid-js": "^1.9.21",
+    "solid-js": "^2.0.6",
     "ws": "8.23.2"
   },
   "devDependencies": {
@@ -87,7 +88,7 @@
     "stylelint": "^18.2.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",
-    "vite-plugin-solid": "^2.11.17",
+    "@solidjs/vite-plugin": "^3.0.1",
     "vitest": "^5.1.2"
   }
 }

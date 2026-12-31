@@ -1,5 +1,5 @@
 import { createMemo } from "solid-js";
-import Server from "lucide-solid/icons/server";
+import Server from "@lucide/solid/icons/server";
 import type { HostStatusTone } from "../../lib/daemon/hostsAdmin";
 import { IconBadge } from "./IconBadge";
 import { LiveDot } from "./LiveDot";

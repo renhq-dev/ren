@@ -56,23 +56,34 @@ export function createInterval(
   const whenOption = options?.when;
   const active = createMemo(() => (whenOption ? whenOption() : true));
   const immediate = options?.immediate ?? false;
-  createEffect(() => {
-    if (!isActive(active())) return;
-    if (immediate) untrack(callback);
-    const id = startInterval(callback, intervalMs);
-    onCleanup(() => stopInterval(id));
-  });
+  createEffect(
+    () => active(),
+    (value) => {
+      if (!isActive(value)) return undefined;
+      if (immediate) untrack(callback);
+      const id = startInterval(callback, intervalMs);
+      return () => stopInterval(id);
+    },
+  );
 }
 
 export function createSharedClock(intervalMs: number): () => Accessor<number> {
-  const [nowMs, setNowMs] = createSignal(0);
+  const [tick, setTick] = createSignal(0);
+  let currentMs = 0;
   let subscribers = 0;
   let timer: ReturnType<typeof setInterval> | undefined;
+  const now: Accessor<number> = () => {
+    tick();
+    return currentMs;
+  };
 
   return () => {
     if (subscribers === 0) {
-      setNowMs(Date.now());
-      timer = startInterval(() => setNowMs(Date.now()), intervalMs);
+      currentMs = Date.now();
+      timer = startInterval(() => {
+        currentMs = Date.now();
+        setTick((n) => n + 1);
+      }, intervalMs);
     }
     subscribers++;
     onCleanup(() => {
@@ -82,7 +93,7 @@ export function createSharedClock(intervalMs: number): () => Accessor<number> {
         timer = undefined;
       }
     });
-    return nowMs;
+    return now;
   };
 }
 

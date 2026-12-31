@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { rebaseThreadLinksForHost } from "../daemon/threadLinks";
 import type { RenAgent, RenWorkspace } from "@ren/client";
@@ -486,7 +486,7 @@ describe("atomic draft mentions, paste, undo & slash tokens", () => {
 
 describe("createMentions order stability", () => {
   it("freezes recency ordering while open across background updates, filters against the frozen baseline, and refreshes on trigger change or reopen", () => {
-    createRoot((dispose) => {
+    const { mentions, setThreads, dispose } = createRoot((dispose) => {
       const ws = makeWorkspace({ id: "ws-1", projectDisplayName: "ren", branch: "main" });
       const [threads, setThreads] = createSignal<readonly RenAgent[]>([
         makeAgent({
@@ -510,8 +510,13 @@ describe("createMentions order stability", () => {
         locked: () => false,
         buildOptions: () => ({}),
       });
+      return { mentions, setThreads, dispose };
+    });
+    flush();
 
+    try {
       mentions.sync("@", 1, []);
+      flush();
       expect(mentions.open()).toBe(true);
       expect(mentions.items().map((c) => c.title)).toEqual(["Fix alpha", "Fix beta"]);
 
@@ -536,20 +541,25 @@ describe("createMentions order stability", () => {
           updatedAt: "2026-12-14T15:00:00.000Z",
         }),
       ]);
+      flush();
 
       expect(mentions.items().map((c) => c.title)).toEqual(["Fix alpha", "Fix beta"]);
 
       mentions.sync("@Fix", 4, []);
+      flush();
       expect(mentions.items().map((c) => c.title)).toEqual(["Fix alpha", "Fix beta"]);
 
       mentions.sync("check @Fix", 10, []);
+      flush();
       expect(mentions.items().map((c) => c.title)).toEqual(["Fix gamma", "Fix beta", "Fix alpha"]);
 
       mentions.close();
+      flush();
       mentions.sync("@", 1, []);
+      flush();
       expect(mentions.items().map((c) => c.title)).toEqual(["Fix gamma", "Fix beta", "Fix alpha"]);
-
+    } finally {
       dispose();
-    });
+    }
   });
 });

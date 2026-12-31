@@ -1,39 +1,40 @@
 import {
+  dynamicComponent,
   createEffect,
   createMemo,
   createSignal,
   createUniqueId,
   onCleanup,
-  onMount,
+  onSettled,
   Show,
   untrack,
   useContext,
   type Component,
 } from "solid-js";
-import { Dynamic } from "solid-js/web";
+
 import { t } from "../../lib/i18n/runtime";
-import Activity from "lucide-solid/icons/activity";
-import BookOpen from "lucide-solid/icons/book-open";
-import CalendarClock from "lucide-solid/icons/calendar-clock";
-import CircleExclamationPoint from "lucide-solid/icons/circle-exclamation-point";
-import Clock from "lucide-solid/icons/clock";
-import Eye from "lucide-solid/icons/eye";
-import File from "lucide-solid/icons/file";
-import FolderTree from "lucide-solid/icons/folder-tree";
-import Globe from "lucide-solid/icons/globe";
-import ImageIcon from "lucide-solid/icons/image";
-import LayoutPanelTop from "lucide-solid/icons/layout-panel-top";
-import ListTodo from "lucide-solid/icons/list-todo";
-import MessageSquare from "lucide-solid/icons/message-square";
-import Pencil from "lucide-solid/icons/pencil";
-import Plug from "lucide-solid/icons/plug";
-import Search from "lucide-solid/icons/search";
-import Shield from "lucide-solid/icons/shield";
-import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
-import Sparkles from "lucide-solid/icons/sparkles";
-import SquareTerminal from "lucide-solid/icons/square-terminal";
-import SquarePen from "lucide-solid/icons/square-pen";
-import Workflow from "lucide-solid/icons/workflow";
+import Activity from "@lucide/solid/icons/activity";
+import BookOpen from "@lucide/solid/icons/book-open";
+import CalendarClock from "@lucide/solid/icons/calendar-clock";
+import CircleExclamationPoint from "@lucide/solid/icons/circle-exclamation-point";
+import Clock from "@lucide/solid/icons/clock";
+import Eye from "@lucide/solid/icons/eye";
+import File from "@lucide/solid/icons/file";
+import FolderTree from "@lucide/solid/icons/folder-tree";
+import Globe from "@lucide/solid/icons/globe";
+import ImageIcon from "@lucide/solid/icons/image";
+import LayoutPanelTop from "@lucide/solid/icons/layout-panel-top";
+import ListTodo from "@lucide/solid/icons/list-todo";
+import MessageSquare from "@lucide/solid/icons/message-square";
+import Pencil from "@lucide/solid/icons/pencil";
+import Plug from "@lucide/solid/icons/plug";
+import Search from "@lucide/solid/icons/search";
+import Shield from "@lucide/solid/icons/shield";
+import SlidersHorizontal from "@lucide/solid/icons/sliders-horizontal";
+import Sparkles from "@lucide/solid/icons/sparkles";
+import SquareTerminal from "@lucide/solid/icons/square-terminal";
+import SquarePen from "@lucide/solid/icons/square-pen";
+import Workflow from "@lucide/solid/icons/workflow";
 import { PrimaryHostContext, relativeHost } from "../../lib/daemon/hostRef";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
@@ -283,7 +284,7 @@ function StepsGroupHeaderRow(props: {
   paused: boolean;
   onToggle: () => void;
 }) {
-  const header = createMemo(() => stepsGroupSummary(props.items), undefined, {
+  const header = createMemo(() => stepsGroupSummary(props.items), {
     equals: sameStepsGroupHeader,
   });
   const summary = createStatusSwap(header);
@@ -292,7 +293,7 @@ function StepsGroupHeaderRow(props: {
       <BaseButton
         class={styles.groupHeader}
         data-disclosure=""
-        aria-expanded={props.open}
+        aria-expanded={props.open ? "true" : "false"}
         aria-controls={props.open ? props.controlsId : undefined}
         onClick={props.onToggle}
       >
@@ -337,17 +338,17 @@ function StepRow(props: StepRowProps) {
   const iconSize = 13;
   const description = createMemo(
     () => describeStep(props.item(), props.threadNames, props.prWatches),
-    undefined,
     { equals: sameToolStep },
   );
-  const slot = createMemo(() => stepSlot(props.item()), undefined, {
+  const slot = createMemo(() => stepSlot(props.item()), {
     equals: sameStepSlot,
   });
   const startMs = createMemo(() => stepStartMs(props.item()));
+  const StepIcon = dynamicComponent(() => STEP_ICONS[slot().icon]);
   const live = () => slot().status === "running";
   const activeWatch = () =>
     slot().icon === "watch" && description().verb === t("timeline.tool.verb.watch.running");
-  const animated = createMemo<boolean>((prev) => prev || live() || activeWatch(), false);
+  const animated = createMemo<boolean>((prev = false) => prev || live() || activeWatch());
   const running = () => live() && !props.paused;
   const liveClock = createElapsedClock({
     startedAtMs: () => (live() ? startMs() : null),
@@ -391,7 +392,7 @@ function StepRow(props: StepRowProps) {
   let rowEl!: HTMLDivElement;
   let btnEl: HTMLButtonElement | undefined;
   let rowMounted = false;
-  onMount(() => {
+  onSettled(() => {
     rowMounted = true;
   });
   if (standalone) {
@@ -417,7 +418,7 @@ function StepRow(props: StepRowProps) {
         class={`${styles.stepBtn} ${standalone ? styles.singleStepBtn : ""} ${running() ? styles.stepBtnRunning : ""}`}
         data-disclosure=""
         data-step-key={props.item().key}
-        aria-expanded={props.open}
+        aria-expanded={props.open ? "true" : "false"}
         aria-controls={props.open ? detailId : undefined}
         onClick={(e) => onToggle()(rowEl, e.currentTarget)}
       >
@@ -429,9 +430,7 @@ function StepRow(props: StepRowProps) {
         >
           <Show
             when={slot().status === "failed"}
-            fallback={
-              <Dynamic component={STEP_ICONS[slot().icon]} size={iconSize} strokeWidth={1.85} />
-            }
+            fallback={<StepIcon size={iconSize} strokeWidth={1.85} />}
           >
             <CircleExclamationPoint size={iconSize} strokeWidth={1.85} />
           </Show>
@@ -551,7 +550,7 @@ function StepsList(props: StepsListProps) {
   let anchor: BottomAnchor | null = null;
   let fade: ScrollFadeHandle | null = null;
 
-  onMount(() => {
+  onSettled(() => {
     const nextAnchor = bindBottomAnchor({
       scrollEl: listEl,
       contentEl: innerEl,
@@ -566,12 +565,12 @@ function StepsList(props: StepsListProps) {
     });
     anchor = nextAnchor;
     fade = nextFade;
-    onCleanup(() => {
+    return () => {
       if (anchor === nextAnchor) anchor = null;
       if (fade === nextFade) fade = null;
       nextFade.stop();
       nextAnchor.dispose();
-    });
+    };
   });
 
   const expandedKeys = createMemo(() => props.expandedKeys);
@@ -687,33 +686,34 @@ export function StepsGroup(props: StepsGroupProps) {
 
   let prevCount = untrack(() => props.items.length);
   let prevFirstKey = untrack(() => props.items[0]?.key ?? null);
-  createEffect(() => {
-    const count = props.items.length;
-    const firstKey = props.items[0]?.key ?? null;
-    if (prevCount === 1 && count > 1 && prevFirstKey) {
-      const keepKey = prevFirstKey;
-      const wasOpen = untrack(open);
-      if (wasOpen) {
-        setExpandedKeys((prev) => (prev[keepKey] ? prev : { ...prev, [keepKey]: true }));
-      }
-      if (restoreFocusOnGrow) {
-        restoreFocusOnGrow = false;
-        const active = document.activeElement;
-        if (!active || active === document.body || groupEl?.contains(active)) {
-          const target = wasOpen
-            ? [
-                ...(groupEl?.querySelectorAll<HTMLButtonElement>("button[data-step-key]") ?? []),
-              ].find((el) => el.dataset.stepKey === keepKey)
-            : groupEl?.querySelector<HTMLButtonElement>("button");
-          target?.focus({ preventScroll: true });
+  createEffect(
+    () => ({ count: props.items.length, firstKey: props.items[0]?.key ?? null }),
+    ({ count, firstKey }) => {
+      if (prevCount === 1 && count > 1 && prevFirstKey) {
+        const keepKey = prevFirstKey;
+        const wasOpen = untrack(open);
+        if (wasOpen) {
+          setExpandedKeys((prev) => (prev[keepKey] ? prev : { ...prev, [keepKey]: true }));
         }
+        if (restoreFocusOnGrow) {
+          restoreFocusOnGrow = false;
+          const active = document.activeElement;
+          if (!active || active === document.body || groupEl?.contains(active)) {
+            const target = wasOpen
+              ? [
+                  ...(groupEl?.querySelectorAll<HTMLButtonElement>("button[data-step-key]") ?? []),
+                ].find((el) => el.dataset.stepKey === keepKey)
+              : groupEl?.querySelector<HTMLButtonElement>("button");
+            target?.focus({ preventScroll: true });
+          }
+        }
+      } else if (count !== 1) {
+        restoreFocusOnGrow = false;
       }
-    } else if (count !== 1) {
-      restoreFocusOnGrow = false;
-    }
-    prevCount = count;
-    prevFirstKey = firstKey;
-  });
+      prevCount = count;
+      prevFirstKey = firstKey;
+    },
+  );
 
   const toggleItem = (key: string) => {
     const apply = () => setExpandedKeys((prev) => ({ ...prev, [key]: !prev[key] }));

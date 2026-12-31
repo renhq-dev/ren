@@ -1,4 +1,4 @@
-import { createComputed, createRoot } from "solid-js";
+import { flush, createEffect, createRoot } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { makeThread } from "../../test/builders";
 import { createThreadCache, threadCacheKey } from "./threadCache";
@@ -122,12 +122,20 @@ it("coalesces visits and settings without invalidating skills until they change 
   const threads = [full, other];
   const read = vi.fn();
   const dispose = createRoot((stop) => {
-    createComputed(() => read(cache.skills(key)));
+    createEffect(
+      () => cache.skills(key),
+      (skills) => {
+        read(skills);
+      },
+    );
     return stop;
   });
+  flush();
   cache.sync("remote", threads, row.id);
   cache.setSkills(key, skills);
+  flush();
   cache.setSkills(key, [...skills]);
+  flush();
   vi.advanceTimersByTime(200);
   cache.sync("remote", threads, other.id);
   cache.sync("remote", [{ ...full, currentModeId: "edit" }, other], row.id);
@@ -138,6 +146,7 @@ it("coalesces visits and settings without invalidating skills until they change 
   vi.advanceTimersByTime(1);
   expect(localStorage.setItem).toHaveBeenCalledTimes(1);
   cache.sync("remote", [other], null);
+  flush();
   expect(read).toHaveBeenLastCalledWith(undefined);
   dispose();
 });
@@ -155,6 +164,7 @@ it("flushes pending writes once on hide and pagehide and ignores status-only upd
   expect(createThreadCache().hydrate("remote", row)).toEqual(full);
   doc.hidden = false;
   cache.setSkills(key, skills);
+  flush();
   window.dispatchEvent(new Event("pagehide"));
   expect(createThreadCache().skills(key)).toEqual(skills);
   cache.sync("remote", [{ ...full, title: "new title" }], row.id);

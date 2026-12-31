@@ -1,4 +1,5 @@
-import { ErrorBoundary, onMount, Suspense, untrack, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { Errored, onSettled, Loading, untrack } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
 import { LoadingStartContext } from "../../lib/pending";
 import { LoadingPane, MessagePane, PaneAction } from "./States";
@@ -14,13 +15,13 @@ interface LazyBoundaryProps {
 function InitialWait(props: { startedAt: number; children: JSX.Element }) {
   const initialStartedAt = untrack(() => props.startedAt);
   let mounting = true;
-  onMount(() => {
+  onSettled(() => {
     mounting = false;
   });
   return (
-    <LoadingStartContext.Provider value={() => (mounting ? initialStartedAt : undefined)}>
+    <LoadingStartContext value={() => (mounting ? initialStartedAt : undefined)}>
       {props.children}
-    </LoadingStartContext.Provider>
+    </LoadingStartContext>
   );
 }
 
@@ -28,8 +29,8 @@ export function LazyBoundary(props: LazyBoundaryProps) {
   const startedAt = performance.now();
 
   return (
-    <ErrorBoundary
-      fallback={
+    <Errored
+      fallback={() => (
         <>
           {props.header}
           <MessagePane error title={props.title} class={props.stageClass}>
@@ -38,9 +39,9 @@ export function LazyBoundary(props: LazyBoundaryProps) {
             </PaneAction>
           </MessagePane>
         </>
-      }
+      )}
     >
-      <Suspense
+      <Loading
         fallback={
           <>
             {props.header}
@@ -49,7 +50,7 @@ export function LazyBoundary(props: LazyBoundaryProps) {
         }
       >
         <InitialWait startedAt={startedAt}>{props.children}</InitialWait>
-      </Suspense>
-    </ErrorBoundary>
+      </Loading>
+    </Errored>
   );
 }

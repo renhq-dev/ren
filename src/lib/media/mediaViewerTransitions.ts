@@ -1,4 +1,4 @@
-import { untrack } from "solid-js";
+import { onSettled, untrack } from "solid-js";
 import { prefersReducedMotion } from "../platform/media";
 import { createDecodeGate, createSourceConcealer } from "./mediaViewerFlip";
 import {
@@ -236,6 +236,18 @@ export function createMediaViewerTransitions(
     }, LOAD_WAIT_MS);
   };
 
+  const activateSlide = (index: number) => {
+    runtime.setShown((cur) => (cur ? { ...cur, index } : null));
+    runtime.onIndexChange?.(index);
+    runtime.onSlideReset?.();
+    onSettled(() => {
+      awaitActiveFile();
+      runtime.commitView(FIT_VIEW);
+      stage.stageGeometry.invalidate();
+      syncActiveConcealer();
+    });
+  };
+
   const jumpToSlide = (nextIndex: number) => {
     const items = untrack(runtime.activeItems);
     const clamped = clampIndex(nextIndex, items.length);
@@ -247,15 +259,9 @@ export function createMediaViewerTransitions(
     const prevEl = stage.activeImgEl();
     resetSlideImg(prevEl);
     carousel.setOffset(0);
-    runtime.setShown((cur) => (cur ? { ...cur, index: clamped } : null));
-    awaitActiveFile();
-    runtime.onIndexChange?.(clamped);
-    runtime.onSlideReset?.();
-    runtime.commitView(FIT_VIEW);
-    stage.stageGeometry.invalidate();
+    activateSlide(clamped);
     const backdropEl = stage.backdropEl();
     if (backdropEl) backdropEl.style.opacity = "";
-    syncActiveConcealer();
   };
 
   const finishClose = () => {
@@ -398,9 +404,8 @@ export function createMediaViewerTransitions(
     canChangeSlide,
     restoreBackdrop,
     stopAll,
-    syncActiveConcealer,
+    activateSlide,
     finishFlightRest,
-    awaitActiveFile,
     openImage,
     jumpToSlide,
     beginClose,

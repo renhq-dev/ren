@@ -1,4 +1,12 @@
-import { batch, createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
+import type { StoreAccessors } from "../storeAccessors";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  untrack,
+  type Accessor,
+} from "solid-js";
 import { createByteLru } from "../byteLru";
 import type { RenAgent } from "@ren/client";
 import type { DaemonConnState } from "../daemon/daemon";
@@ -97,7 +105,6 @@ export function createThreadLookup(
   let generation = 0;
 
   const request = (threadId: string) => {
-    revision();
     if (entries.has(threadId) || inflight.has(threadId) || !available(threadId)) return;
     const current = generation;
     inflight.add(threadId);
@@ -127,7 +134,7 @@ export function createThreadLookup(
   return { get, request, reset };
 }
 
-export type ThreadLookup = ReturnType<typeof createThreadLookup>;
+export type ThreadLookup = StoreAccessors<ReturnType<typeof createThreadLookup>>;
 
 export function previewConnectionNotice(state: DaemonConnState) {
   if (state === "connected") return null;
@@ -146,10 +153,18 @@ export function createPeekLookup(options: {
     Boolean(hostIdFromKey(options.missingId()) && !options.routed()),
   );
   const available = createMemo(() => options.connected() && !options.offline());
-  createEffect(() => {
-    const id = options.open() && options.missingId();
-    if (id && available() && !awaitingPeer()) options.lookup().request(id);
-  });
+  createEffect(
+    () => {
+      const id = options.open() && options.missingId();
+      if (!id || !available() || awaitingPeer()) return null;
+      const lookup = options.lookup();
+      lookup.get(id);
+      return { id, lookup };
+    },
+    (request) => {
+      if (request) untrack(() => request.lookup.request(request.id));
+    },
+  );
   return createMemo(() => {
     const id = options.missingId();
     return !!id && available() && (awaitingPeer() || options.lookup().get(id) === undefined);
@@ -166,11 +181,11 @@ export function createThreadPeek() {
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   let openerEl: HTMLElement | null = null;
   const entry = createMemo(() => stack().at(-1) ?? null);
-  const presentedTargetId = createMemo<string | null>((last) => {
+  const presentedTargetId = createMemo<string | null>((last = null) => {
     const current = entry();
     if (!current) return panel() ? last : null;
     return current.kind === "thread" ? current.threadId : current.parentThreadId;
-  }, null);
+  });
   const previousEntry = createMemo(() => stack().at(-2) ?? null);
   const open = () => stack().length > 0;
   const threadId = createMemo(() => {
@@ -194,22 +209,20 @@ export function createThreadPeek() {
     setPromoting(false);
   };
 
-  onCleanup(cancelPromote);
+  onCleanup(() => cancelFrame?.());
 
   const pushEntry = (
     nextEntry: PeekEntry,
     byKeyboard = false,
     returnFocusEl: HTMLElement | null = null,
   ) => {
-    batch(() => {
-      cancelPromote();
-      setExitVariant("dismiss");
-      if (stack().length === 0) {
-        setOpenedByKeyboard(byKeyboard);
-        openerEl = returnFocusEl;
-      }
-      setStack((prev) => (prev.length > 0 ? pushPeekEntry(prev, nextEntry) : [nextEntry]));
-    });
+    cancelPromote();
+    setExitVariant("dismiss");
+    if (stack().length === 0) {
+      setOpenedByKeyboard(byKeyboard);
+      openerEl = returnFocusEl;
+    }
+    setStack((prev) => (prev.length > 0 ? pushPeekEntry(prev, nextEntry) : [nextEntry]));
   };
 
   const peek = (id: string, byKeyboard = false, returnFocusEl: HTMLElement | null = null) =>
@@ -224,50 +237,40 @@ export function createThreadPeek() {
 
   const stepHarness = (parentThreadId: string, subagentId: string, byKeyboard = false) => {
     const nextEntry: PeekEntry = { kind: "harness", parentThreadId, subagentId };
-    batch(() => {
-      cancelPromote();
-      setExitVariant("dismiss");
-      if (stack().length === 0) {
-        setOpenedByKeyboard(byKeyboard);
-        openerEl = null;
-      }
-      setStack((prev) =>
-        prev.at(-1)?.kind === "harness" ? [...prev.slice(0, -1), nextEntry] : [nextEntry],
-      );
-    });
+    cancelPromote();
+    setExitVariant("dismiss");
+    if (stack().length === 0) {
+      setOpenedByKeyboard(byKeyboard);
+      openerEl = null;
+    }
+    setStack((prev) =>
+      prev.at(-1)?.kind === "harness" ? [...prev.slice(0, -1), nextEntry] : [nextEntry],
+    );
   };
 
   const back = () => {
-    batch(() => {
-      cancelPromote();
-      setExitVariant("dismiss");
-      setStack((prev) => prev.slice(0, -1));
-    });
+    cancelPromote();
+    setExitVariant("dismiss");
+    setStack((prev) => prev.slice(0, -1));
   };
   const close = (variant: DialogExitVariant = "dismiss") => {
-    batch(() => {
-      cancelPromote();
-      setExitVariant(variant);
-      setStack([]);
-    });
+    cancelPromote();
+    setExitVariant(variant);
+    setStack([]);
   };
   const promote = (commit: () => void, land?: () => void): boolean => {
     if (stack().length === 0) {
-      batch(() => {
-        cancelPromote();
-        setExitVariant("dismiss");
-        commit();
-      });
+      cancelPromote();
+      setExitVariant("dismiss");
+      commit();
       land?.();
       return true;
     }
-    if (promoting()) return false;
+    if (cancelFrame) return false;
     const token = ++generation;
     try {
-      batch(() => {
-        setPromoting(true);
-        commit();
-      });
+      setPromoting(true);
+      commit();
     } catch (err) {
       if (token === generation) setPromoting(false);
       throw err;
@@ -320,4 +323,4 @@ export function createThreadPeek() {
   };
 }
 
-export type ThreadPeek = ReturnType<typeof createThreadPeek>;
+export type ThreadPeek = StoreAccessors<ReturnType<typeof createThreadPeek>>;

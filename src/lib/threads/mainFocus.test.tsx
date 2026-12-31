@@ -1,4 +1,4 @@
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubMatchMedia } from "../../test/domStubs";
 import { focusOverlayFallback } from "../interaction/focusHandoff";
@@ -26,14 +26,14 @@ it.each([true, false])("keeps stage taps out of the focus handoff (coarse: %s)",
   const click = vi.fn();
   const dispose = render(
     () => (
-      <main id="main-content" tabIndex={-1} onMouseDown={suppressStageMouseFocus} onClick={click}>
-        <div role="region" data-timeline-scroll="" tabIndex={0}>
-          <div data-timeline-key="live" tabIndex={0}>
+      <main id="main-content" tabindex={-1} onMouseDown={suppressStageMouseFocus} onClick={click}>
+        <div role="region" data-timeline-scroll="" tabindex={0}>
+          <div data-timeline-key="live" tabindex={0}>
             <span>Message</span>
           </div>
         </div>
-        <div role="group" tabIndex={-1}>
-          <pre role="region" tabIndex={0}>
+        <div role="group" tabindex={-1}>
+          <pre role="region" tabindex={0}>
             Tool output
           </pre>
         </div>

@@ -1,5 +1,5 @@
-import { createRoot, createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createRoot, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -99,6 +99,7 @@ function mountAgy(
       text,
       timestamp: new Date().toISOString(),
     });
+    flushSync();
   });
   const keyHost = fakeKeyHost("antigravity", server, order);
   const store = createRoot(
@@ -163,6 +164,7 @@ describe("out-of-quota tail (Antigravity)", () => {
 
     t.sendText.mockImplementationOnce(async () => {
       t.setItem(QUOTA_ERROR);
+      flushSync();
       throw new Error("Send failed");
     });
     t.btn("Continue on API key")!.click();
@@ -180,6 +182,7 @@ describe("out-of-quota tail (Antigravity)", () => {
     const input = noKey.host.querySelector<HTMLInputElement>("input[type=password]")!;
     input.value = "AIzaSyKEY1234";
     input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     noKey.btn("Save and continue")!.click();
     await flush();
     expect(noKey.order).toEqual(["mode:key", "refresh:a", "send:a:continue"]);
@@ -187,8 +190,10 @@ describe("out-of-quota tail (Antigravity)", () => {
     const wait = mountAgy();
     await flush();
     wait.btn("Not now")!.click();
+    flushSync();
     expect(wait.shown()).toBeNull();
     wait.setItem({ ...QUOTA_ERROR, key: "turn-2-error" });
+    flushSync();
     expect(wait.shown()).not.toBeNull();
 
     const claudeModel = mountAgy({ thread: agent({ model: "claude-sonnet-4-5" }) });
@@ -213,6 +218,7 @@ describe("out-of-quota tail (Antigravity)", () => {
     await flush();
     expect(reset.shown()).not.toBeNull();
     vi.advanceTimersByTime(30_000);
+    flushSync();
     expect(reset.shown()).toBeNull();
   });
 });
@@ -258,6 +264,7 @@ describe("out-of-quota tail (personal Claude)", () => {
         ...prev,
         { key: "u2", type: "user_message", text, timestamp: new Date().toISOString() },
       ]);
+      flushSync();
     });
     const agyStore = createRoot(
       (d) => (
@@ -432,12 +439,14 @@ describe("out-of-quota tail (personal Claude)", () => {
     await flush();
     expect(waited.shown()).not.toBeNull();
     waited.btn("Not now")!.click();
+    flushSync();
     expect(waited.shown()).toBeNull();
 
     waited.setItems((prev) => [
       ...prev,
       { key: "call:bg-3", type: "tool_call", name: "Task", timestamp: "2026-12-18T11:59:35.000Z" },
     ]);
+    flushSync();
     expect(waited.shown()).toBeNull();
 
     const active = mountClaude({
@@ -450,6 +459,7 @@ describe("out-of-quota tail (personal Claude)", () => {
       ...prev,
       { key: "a-next", type: "assistant_message", text: "Resumed." },
     ]);
+    flushSync();
     expect(active.shown()).toBeNull();
 
     const switched = mountClaude({
@@ -495,6 +505,7 @@ describe("out-of-quota tail (personal Claude)", () => {
     window.addEventListener("error", onWindowError);
     try {
       rejectedWait.btn("Not now")!.click();
+      flushSync();
     } finally {
       window.removeEventListener("error", onWindowError);
     }

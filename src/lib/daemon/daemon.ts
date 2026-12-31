@@ -1,4 +1,5 @@
-import { batch, createEffect, createMemo, createSignal, untrack } from "solid-js";
+import type { StoreAccessors } from "../storeAccessors";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { createRenApi, type RenAgent, type RenWorkspace } from "@ren/client";
 import { DaemonClient, DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { PARENT_AGENT_ID_LABEL, PARENT_SERVER_ID_LABEL } from "@ren/protocol/agent-labels";
@@ -132,7 +133,7 @@ interface DaemonStoreOptions {
     | undefined;
 }
 
-export type DaemonStore = ReturnType<typeof createDaemonStore>;
+export type DaemonStore = StoreAccessors<ReturnType<typeof createDaemonStore>>;
 
 export function createDaemonStore(options: DaemonStoreOptions) {
   const [connState, setConnState] = createSignal<DaemonConnState>("connecting");
@@ -146,8 +147,13 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     saveSelectedThreadId(id);
   };
 
-  const [connection, setConnection] = createSignal<DaemonConnection | null>(null);
-  const activeConn = () => untrack(connection);
+  const [connection, publishConnection] = createSignal<DaemonConnection | null>(null);
+  let currentConnection: DaemonConnection | null = null;
+  const activeConn = () => currentConnection;
+  const setConnection = (next: DaemonConnection | null) => {
+    currentConnection = next;
+    publishConnection(next);
+  };
   let unsubStatus: (() => void) | null = null;
   let connectSeq = 0;
 
@@ -179,11 +185,12 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   const admitThread = (thread: RenAgent): RenAgent =>
     admitThreadFor(thread, null, activeConn()?.daemon ?? null);
 
+  const [threadListRevision, notifyListed] = createSignal(undefined, { equals: false });
   const primarySession = createHostSession({
     hostId: null,
     connection: activeConn,
     admitThread,
-    onThreadsApplied: () => reconcileSelection(),
+    onThreadsApplied: notifyListed,
     refreshThreads: () => refreshThreads(),
     parseAlternateAccounts: options.parseAlternateAccounts,
     onHarnessConfigs: options.onPrimaryHarnessConfigs,
@@ -267,39 +274,56 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   const threads = mergedThreads.items;
   const locations = mergedLocations.items;
 
-  createEffect(() => {
-    if (!initialLoaded()) return;
-    const selected = parseHostKey(selectedId() ?? "");
-    const primary = primaryHostId();
-    if (primary)
-      threadCache.sync(primary, primaryThreads(), selected.hostId ? null : selected.rawId);
-    for (const peer of hostPool.connectedChannels()) {
-      if (peer.threadsAuthoritative())
+  createEffect(
+    () => {
+      if (!initialLoaded()) return null;
+      const primary = primaryHostId();
+      const lists = hostPool
+        .connectedChannels()
+        .filter((peer) => peer.threadsAuthoritative())
+        .map((peer) => ({ hostId: peer.hostId, list: peer.threads() }));
+      if (primary) lists.unshift({ hostId: primary, list: primaryThreads() });
+      return { lists, selected: parseHostKey(selectedId() ?? ""), primary };
+    },
+    (snapshot) => {
+      if (!snapshot) return;
+      const { lists, selected, primary } = snapshot;
+      for (const { hostId, list } of lists)
         threadCache.sync(
-          peer.hostId,
-          peer.threads(),
-          selected.hostId === peer.hostId ? selected.rawId : null,
+          hostId,
+          list,
+          (selected.hostId ?? primary) === hostId ? selected.rawId : null,
         );
-    }
-  });
+    },
+  );
 
-  const reconcileSelection = () => {
-    const current = selectedId();
-    const hostId = hostIdFromKey(current);
-    if (hostId && hostPool.isPeerOfflineOrPending(hostId)) return;
-    const reconciled = options.reconcileSelectedId(current);
-    if (reconciled !== current) {
-      setSelectedId(reconciled);
-    }
-  };
+  createEffect(
+    threadListRevision,
+    () => {
+      const change = untrack(() => {
+        const current = selectedId();
+        const hostId = hostIdFromKey(current);
+        if (hostId && hostPool.isPeerOfflineOrPending(hostId)) return null;
+        return { current, next: options.reconcileSelectedId(current) };
+      });
+      if (change && change.current !== change.next) setSelectedId(change.next);
+    },
+    { defer: true },
+  );
 
-  createEffect(() => {
-    if (!initialLoaded()) return;
-    const current = selectedId();
-    if (!hostIdFromKey(current)) return;
-    threads();
-    reconcileSelection();
-  });
+  createEffect(
+    () => {
+      if (!initialLoaded()) return undefined;
+      const current = selectedId();
+      const host = hostIdFromKey(current);
+      if (!host || hostPool.isPeerOfflineOrPending(host)) return undefined;
+      threads();
+      return { current, next: options.reconcileSelectedId(current) };
+    },
+    (change) => {
+      if (change && change.current !== change.next) setSelectedId(change.next);
+    },
+  );
 
   const maybeCommitBoot = () => {
     if (bootCommitted || !auxSettled || pendingThreads === null || pendingLocations === null) {
@@ -310,11 +334,9 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     pendingLocations = null;
     pendingThreads = null;
     bootCommitted = true;
-    batch(() => {
-      threadList.applyLocations(nextLocations);
-      threadList.applyThreads(nextThreads);
-      setInitialLoaded(true);
-    });
+    threadList.applyLocations(nextLocations);
+    threadList.applyThreads(nextThreads);
+    setInitialLoaded(true);
     options.onThreadsListed?.(nextThreads);
   };
 
@@ -344,7 +366,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
 
   const refreshThreads = async () => {
     if (!activeConn()) return;
-    for (const peer of hostPool.connectedChannels()) {
+    for (const peer of untrack(hostPool.connectedChannels)) {
       void peer.threadList.refreshThreads();
     }
     await threadList.refreshThreads();
@@ -439,10 +461,8 @@ export function createDaemonStore(options: DaemonStoreOptions) {
 
   const handleBootSubError = (err: unknown) => {
     if (!bootCommitted && err instanceof DaemonRpcError) {
-      batch(() => {
-        setError(errorText(err, { fallback: i18n().t("locations.daemon.error.couldNotConnect") }));
-        setConnState("error");
-      });
+      setError(errorText(err, { fallback: i18n().t("locations.daemon.error.couldNotConnect") }));
+      setConnState("error");
     }
   };
 
@@ -515,37 +535,29 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   };
 
   const failConnection = (err: unknown) => {
-    batch(() => {
-      setConnState("error");
-      setError(errorText(err, { fallback: "" }));
-    });
+    setConnState("error");
+    setError(errorText(err, { fallback: "" }));
   };
 
   const connect = async () => {
     const mySeq = ++connectSeq;
     const resuming = untrack(initialLoaded);
-    batch(() => {
-      setConnState(resuming ? "reconnecting" : "connecting");
-      setError(null);
-    });
+    setConnState(resuming ? "reconnecting" : "connecting");
+    setError(null);
 
     let conn: DaemonConnection;
     try {
       conn = openConnection();
     } catch (err) {
-      batch(() => {
-        dispose();
-        failConnection(err);
-      });
+      dispose();
+      failConnection(err);
       return;
     }
 
     try {
-      batch(() => {
-        dispose();
-        setConnection(conn);
-        setClientEpoch((n) => n + 1);
-      });
+      dispose();
+      setConnection(conn);
+      setClientEpoch((n) => n + 1);
       let sawConnected = false;
       let sawDisconnect = false;
 
@@ -553,10 +565,8 @@ export function createDaemonStore(options: DaemonStoreOptions) {
         if (!isCurrent(mySeq, conn)) return;
         if (state.status === "connected") {
           sawConnected = true;
-          batch(() => {
-            setConnState("connected");
-            setError(null);
-          });
+          setConnState("connected");
+          setError(null);
           if (sawDisconnect) {
             sawDisconnect = false;
             options.onReconnected?.(conn.client);
@@ -573,15 +583,13 @@ export function createDaemonStore(options: DaemonStoreOptions) {
             pendingThreads = null;
             pendingLocations = null;
           }
-          batch(() => {
-            primarySession.projectSnapshot.invalidate();
-            profileStore.markStale();
-            getHostConfigStore(conn.primaryClient).cancelPending();
-            setConnState(state.nextRetryAt ? "reconnecting" : "error");
-            if (!state.nextRetryAt && state.reason) {
-              setError(state.reason);
-            }
-          });
+          primarySession.projectSnapshot.invalidate();
+          profileStore.markStale();
+          getHostConfigStore(conn.primaryClient).cancelPending();
+          setConnState(state.nextRetryAt ? "reconnecting" : "error");
+          if (!state.nextRetryAt && state.reason) {
+            setError(state.reason);
+          }
         }
       });
 
@@ -609,29 +617,27 @@ export function createDaemonStore(options: DaemonStoreOptions) {
 
   const dispose = () => {
     threadCache.flush();
-    batch(() => {
-      bootCommitted = false;
-      auxSettled = false;
-      pendingThreads = null;
-      pendingLocations = null;
-      if (unsubStatus) {
-        unsubStatus();
-        unsubStatus = null;
-      }
-      primarySession.releaseObservers();
-      hostPool.detach();
-      const conn = activeConn();
-      if (conn) {
-        setConnection(null);
-        void conn.api
-          .dispose()
-          .catch(() => {})
-          .finally(() => {
-            void conn.daemon.close().catch(() => {});
-          });
-      }
-      primarySession.reset();
-    });
+    bootCommitted = false;
+    auxSettled = false;
+    pendingThreads = null;
+    pendingLocations = null;
+    if (unsubStatus) {
+      unsubStatus();
+      unsubStatus = null;
+    }
+    primarySession.releaseObservers();
+    hostPool.detach();
+    const conn = activeConn();
+    if (conn) {
+      setConnection(null);
+      void conn.api
+        .dispose()
+        .catch(() => {})
+        .finally(() => {
+          void conn.daemon.close().catch(() => {});
+        });
+    }
+    primarySession.reset();
   };
 
   const getClient = () => connection()?.client ?? null;

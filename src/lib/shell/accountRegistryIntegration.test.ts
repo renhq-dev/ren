@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   resetRegisteredAlternateAccounts,
@@ -47,13 +48,17 @@ const CODEX_DEFAULT: HarnessCatalogEntry = {
   modes: [{ id: "auto", label: "Auto" }],
 };
 
-afterEach(() => resetRegisteredAlternateAccounts());
+afterEach(() => {
+  resetRegisteredAlternateAccounts();
+  flush();
+});
 
 describe("accountRegistry integration across settings and timeline", () => {
   it("preserves options across same-parent switches and labels switch dividers", () => {
     setRegisteredAlternateAccounts([
       { id: "claude-work", parentHarnessId: "claude", label: "Work", enabled: true },
     ]);
+    flush();
 
     const draft = profileDraft({
       id: "p1",

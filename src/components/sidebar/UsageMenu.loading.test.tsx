@@ -1,4 +1,5 @@
-import { render } from "solid-js/web";
+import { flush as flushSync } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, expect, it, vi } from "vitest";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import { UsageMenu } from "./UsageMenu";
@@ -57,6 +58,7 @@ function openMenu(isMobile: boolean) {
   );
   const trigger = host.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!;
   trigger.click();
+  flushSync();
   return trigger;
 }
 
@@ -66,6 +68,7 @@ it("shows loading stage on mobile/desktop until panel resolves, then focuses Edi
   document
     .querySelector<HTMLButtonElement>('[role=dialog] button[aria-label="Close usage"]')!
     .click();
+  flushSync();
   expect(mobile.getAttribute("aria-expanded")).toBe("false");
 
   openMenu(false);

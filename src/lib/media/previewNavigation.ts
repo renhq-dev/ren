@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js";
+import { createEffect, createSignal, untrack, type Accessor } from "solid-js";
 import type { FilePreviewTarget } from "./filePreview";
 
 export type PreviewNavigation = ReturnType<typeof createPreviewNavigation>;
@@ -39,57 +39,55 @@ export function createPreviewFocusReturn(options: {
   body: () => HTMLDivElement | undefined;
 }) {
   const returnOrigins = new Map<number, ReturnOrigin>();
-  createEffect(on(options.navigation, () => returnOrigins.clear()));
+  createEffect(options.navigation, () => returnOrigins.clear());
 
   createEffect(
-    on(
-      () => options.navigation()?.depth() ?? 0,
-      (next, prev) => {
-        if (prev === undefined || next >= prev || !options.isOpen()) return;
-        for (const key of returnOrigins.keys()) {
-          if (key > next) returnOrigins.delete(key);
+    () => options.navigation()?.depth() ?? 0,
+    (next, prev) => {
+      if (prev === undefined || next >= prev || !untrack(options.isOpen)) return undefined;
+      for (const key of returnOrigins.keys()) {
+        if (key > next) returnOrigins.delete(key);
+      }
+      const origin = returnOrigins.get(next);
+      returnOrigins.delete(next);
+      let cancelled = false;
+
+      queueMicrotask(() => {
+        if (cancelled) return;
+        const panelEl = options.panel();
+        if (!panelEl?.isConnected) return;
+        const bodyEl = options.body();
+        const active = document.activeElement;
+        if (
+          active instanceof HTMLElement &&
+          bodyEl?.contains(active) &&
+          active.hasAttribute("data-entry")
+        ) {
+          return;
         }
-        const origin = returnOrigins.get(next);
-        returnOrigins.delete(next);
-        let cancelled = false;
-        onCleanup(() => {
-          cancelled = true;
-        });
-        queueMicrotask(() => {
-          if (cancelled) return;
-          const panelEl = options.panel();
-          if (!panelEl?.isConnected) return;
-          const bodyEl = options.body();
-          const active = document.activeElement;
-          if (
-            active instanceof HTMLElement &&
-            bodyEl?.contains(active) &&
-            active.hasAttribute("data-entry")
-          ) {
-            return;
-          }
-          if (origin && bodyEl) {
-            const links = [
-              ...bodyEl.querySelectorAll<HTMLElement>(
-                `[data-file-path="${CSS.escape(origin.path)}"]`,
-              ),
-            ];
-            if (tryFocus(links[origin.index] ?? links[0], false)) return;
-          }
-          if (active instanceof HTMLElement && active !== panelEl && panelEl.contains(active)) {
-            return;
-          }
-          if (tryFocus(bodyEl?.querySelector<HTMLElement>('[role="region"][tabindex="0"]'))) return;
-          if (next > 0 && tryFocus(panelEl.querySelector<HTMLElement>("[data-crumb-back]"))) return;
-          tryFocus(
-            panelEl.querySelector<HTMLElement>(
-              'button:not(:disabled):not([aria-disabled="true"]), [tabindex="0"]',
+        if (origin && bodyEl) {
+          const links = [
+            ...bodyEl.querySelectorAll<HTMLElement>(
+              `[data-file-path="${CSS.escape(origin.path)}"]`,
             ),
-          );
-        });
-      },
-      { defer: true },
-    ),
+          ];
+          if (tryFocus(links[origin.index] ?? links[0], false)) return;
+        }
+        if (active instanceof HTMLElement && active !== panelEl && panelEl.contains(active)) {
+          return;
+        }
+        if (tryFocus(bodyEl?.querySelector<HTMLElement>('[role="region"][tabindex="0"]'))) return;
+        if (next > 0 && tryFocus(panelEl.querySelector<HTMLElement>("[data-crumb-back]"))) return;
+        tryFocus(
+          panelEl.querySelector<HTMLElement>(
+            'button:not(:disabled):not([aria-disabled="true"]), [tabindex="0"]',
+          ),
+        );
+      });
+      return () => {
+        cancelled = true;
+      };
+    },
   );
 
   const openNested = (nav: PreviewNavigation, target: FilePreviewTarget) => {

@@ -1,4 +1,4 @@
-import { createRenderEffect, createRoot, createSignal } from "solid-js";
+import { createRenderEffect, createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyInstructions, type InstructionsFile } from "@ren/protocol/ren/instructions";
 import type { RenDaemonClient } from "../daemon/daemon";
@@ -22,6 +22,7 @@ afterEach(() => {
   dispose();
   dispose = () => {};
   setPrimaryHostConfigStore(null);
+  flush();
 });
 
 describe("createInstructionsStore", () => {
@@ -45,18 +46,23 @@ describe("createInstructionsStore", () => {
     const store = createRoot((d) => {
       dispose = d;
       const created = createInstructionsStore({ api });
-      createRenderEffect(() => {
-        snapshots.push({
+      createRenderEffect(
+        () => ({
           status: created.status(),
           file: created.file(),
           error: created.error(),
-        });
-      });
+        }),
+        (snapshot) => {
+          snapshots.push(snapshot);
+        },
+      );
       return created;
     });
+    flush();
 
     snapshots.length = 0;
     await store.reload();
+    flush();
     expect(snapshots).toEqual([
       { status: "loading", file: null, error: null },
       { status: "error", file: null, error: "offline" },
@@ -64,6 +70,7 @@ describe("createInstructionsStore", () => {
 
     snapshots.length = 0;
     await store.reload();
+    flush();
     expect(snapshots).toEqual([
       { status: "loading", file: null, error: "offline" },
       { status: "ready", file: fileA, error: null },
@@ -71,6 +78,7 @@ describe("createInstructionsStore", () => {
 
     snapshots.length = 0;
     await store.save({ scope: "harness", key: "claude", remove: true });
+    flush();
     expect(snapshots).toEqual([{ status: "ready", file: fileB, error: null }]);
   });
 
@@ -104,29 +112,38 @@ describe("createInstructionsStore", () => {
     const store = createRoot((d) => {
       dispose = d;
       const created = createInstructionsStore({ api, hostConfig: activeConfig });
-      createRenderEffect(() => {
-        snapshots.push({
+      createRenderEffect(
+        () => ({
           prompt: created.threadPrompt(),
           error: created.threadPromptError(),
-        });
-      });
+        }),
+        (snapshot) => {
+          snapshots.push(snapshot);
+        },
+      );
       return created;
     });
+    flush();
 
     await failingStore.refresh().catch(() => {});
+    flush();
     expect(store.threadPromptError()).toContain("boom");
 
     snapshots.length = 0;
     setActiveConfig(okStore);
+    flush();
     await okStore.refresh();
+    flush();
     expect(snapshots).toEqual([
       { prompt: null, error: null },
       { prompt: "Be concise.", error: null },
     ]);
 
     setActiveConfig(failingStore);
+    flush();
     snapshots.length = 0;
     await failingStore.patch({ appendSystemPrompt: "Manual update" });
+    flush();
     expect(snapshots).toEqual([{ prompt: "Manual update", error: null }]);
   });
 });

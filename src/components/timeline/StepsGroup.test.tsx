@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toTimelineItem, type TimelineItem } from "../../lib/timeline/timeline";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
@@ -114,12 +114,14 @@ describe("StepsGroup", () => {
     await settle();
     const content = must(rows()[1], "step content");
     view.setItems([read("r1"), shell("s1", "pnpm test", "running", "RUN v5\n✓ a.test.ts")]);
+    flushSync();
     const streamed = await settle();
     expect(inside(streamed, "[class*='stepContent']")).toEqual([]);
     expect(inside(streamed, "[class*='stepBtn']")).toEqual([]);
     expect(streamed.filter((r) => groupHeader().contains(r.target))).toEqual([]);
 
     view.setItems([read("r1"), shell("s1", "pnpm test", "completed", "ok", 0)]);
+    flushSync();
     const finished = await settle();
     expect(inside(finished, "[class*='stepBtn']").length).toBeGreaterThan(0);
     expect(content.hasAttribute("data-shimmer")).toBe(false);
@@ -165,12 +167,15 @@ describe("StepsGroup", () => {
     expect(groupHeader().querySelector("[data-step-timer]")).toBeNull();
 
     view.setPaused(true);
+    flushSync();
     expect(host.querySelector("[data-shimmer]")).toBeNull();
 
     view.setPaused(false);
+    flushSync();
     expect(groupHeader().querySelector("[data-shimmer]")).not.toBeNull();
 
     view.setItems([read("r1"), shell("s1", "pnpm test", "completed", "ok", 0)]);
+    flushSync();
     expect(groupHeader().textContent).toContain("Ran tests, read App.tsx");
     expect(groupHeader().textContent).not.toContain("running");
     expect(groupHeader().querySelector("[data-shimmer]")).toBeNull();
@@ -191,6 +196,7 @@ describe("StepsGroup", () => {
       shell("s1", "pnpm test", "completed", "ok", 0),
       shell("s2", "pnpm lint", "running", ""),
     ]);
+    flushSync();
     expect(groupHeader().textContent).toContain("Ran tests");
     expect(groupHeader().textContent).toContain("1 running");
     expect(groupHeader().textContent).not.toContain("2 running");
@@ -201,6 +207,7 @@ describe("StepsGroup", () => {
       shell("s2", "pnpm lint", "running", ""),
       shell("s3", "pnpm build", "running", ""),
     ]);
+    flushSync();
     expect(groupHeader().textContent).toContain("3 running");
     expect(shimmerTexts().every((t) => t === "3 running")).toBe(true);
   });
@@ -215,6 +222,7 @@ describe("StepsGroup", () => {
     expect(document.activeElement).toBe(loneBtn);
 
     view.setItems([first, read("r2")]);
+    flushSync();
     expect(groupHeader().getAttribute("aria-expanded")).toBe("true");
     const stepBtns = [...host.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].filter(
       (b) => b.querySelector("[data-step-icon]"),
@@ -235,6 +243,7 @@ describe("StepsGroup", () => {
     loneClosed.focus();
     expect(document.activeElement).toBe(loneClosed);
     collapsed.setItems([first, read("r2")]);
+    flushSync();
     expect(document.activeElement).toBe(groupHeader());
 
     resetHost();
@@ -245,6 +254,7 @@ describe("StepsGroup", () => {
       outside.focus();
       expect(document.activeElement).toBe(outside);
       unsteal.setItems([first, read("r2")]);
+      flushSync();
       expect(document.activeElement).toBe(outside);
     } finally {
       outside.remove();
@@ -267,8 +277,10 @@ describe("StepsGroup", () => {
 
     expect(host.querySelectorAll("[data-step-timer]")).toHaveLength(0);
     vi.advanceTimersByTime(4_000);
+    flushSync();
     expect(host.querySelectorAll("[data-step-timer]")).toHaveLength(0);
     vi.advanceTimersByTime(1_000);
+    flushSync();
     expect([...host.querySelectorAll("[data-step-timer]")].map((el) => el.textContent)).toEqual([
       "5s",
     ]);
@@ -284,6 +296,7 @@ describe("StepsGroup", () => {
         timestamp: "2026-12-24T10:00:02.000Z",
       }),
     ]);
+    flushSync();
     expect([...host.querySelectorAll("[data-step-timer]")].map((el) => el.textContent)).toEqual([
       "14s",
     ]);
@@ -299,12 +312,13 @@ describe("StepsGroup", () => {
     const [item, setItem] = createSignal(edit);
     const first = vi.fn();
     const latest = vi.fn();
-    const [toggle, setToggle] = createSignal(first);
+    const [toggle, setToggle] = createSignal(() => first);
     dispose = render(() => <StepsGroup items={[item()]} cwd="/w" onToggle={toggle()} />, host);
     const button = groupHeader();
     expect(button.textContent).toContain("+1");
     setItem({ ...edit, status: "failed" });
     setToggle(() => latest);
+    flushSync();
     expect(groupHeader()).toBe(button);
     expect(button.textContent).not.toContain("+1");
     expect(button.querySelector('[data-slot-status="failed"]')).not.toBeNull();
@@ -312,6 +326,7 @@ describe("StepsGroup", () => {
     expect(first).not.toHaveBeenCalled();
     expect(latest).toHaveBeenCalledOnce();
     setItem(edit);
+    flushSync();
     expect(button.textContent).toContain("+1");
   });
 
@@ -366,6 +381,7 @@ describe("StepsGroup", () => {
     expect(toolImg.getAttribute("src")).toContain("paseo-attachments");
     expect(host.querySelectorAll("img[data-zoomable]")).toHaveLength(0);
     toolImg.dispatchEvent(new Event("load"));
+    flushSync();
     expect(host.querySelectorAll("img[data-zoomable]")).toHaveLength(1);
     expect(host.textContent).not.toContain("[image]");
     setShots([
@@ -377,6 +393,7 @@ describe("StepsGroup", () => {
         text: "![Second](file:///tmp/paseo-attachments/b.png)",
       },
     ]);
+    flushSync();
     expect(host.querySelectorAll("img")).toHaveLength(2);
     expect(host.querySelector("img")).toBe(toolImg);
     readContent.mockClear();
@@ -430,6 +447,7 @@ describe("StepsGroup", () => {
     );
     expect(actions).toHaveLength(1);
     must(actions[0], "subagent action").click();
+    flushSync();
     expect(opened).toEqual(["sub-a"]);
   });
 
@@ -458,17 +476,17 @@ describe("StepsGroup", () => {
     const [item, setItem] = createSignal(step("srv_peer"));
     dispose = render(
       () => (
-        <InvokedSubagentContext.Provider
+        <InvokedSubagentContext
           value={{
             forThread: () => [],
             open: vi.fn(),
             catalogForHost: (id) => (id === "srv_peer" ? peer() : []),
           }}
         >
-          <HarnessScopeContext.Provider value={{ catalog: () => catalog("Local model") }}>
+          <HarnessScopeContext value={{ catalog: () => catalog("Local model") }}>
             <StepsGroup items={[item()]} cwd={null} onToggle={() => {}} />
-          </HarnessScopeContext.Provider>
-        </InvokedSubagentContext.Provider>
+          </HarnessScopeContext>
+        </InvokedSubagentContext>
       ),
       host,
     );
@@ -476,10 +494,13 @@ describe("StepsGroup", () => {
       [...host.querySelectorAll("[data-account-tag]")].map((tag) => tag.textContent);
     expect(tags()).toEqual(["Peer model", "Subscribed"]);
     setPeer(catalog("Updated model"));
+    flushSync();
     expect(tags()).toEqual(["Updated model", "Subscribed"]);
     setItem(step("srv_offline"));
+    flushSync();
     expect(tags()).toEqual(["m", "Subscribed"]);
     setItem(step());
+    flushSync();
     expect(tags()).toEqual(["Local model", "Subscribed"]);
   });
 
@@ -539,6 +560,7 @@ describe("StepsGroup", () => {
 
     const view = mountGroup([shell("s1", "pnpm test", "running", "")]);
     view.setItems([read("r1"), shell("s1", "pnpm test", "running", "")]);
+    flushSync();
     expect(groupHeader().textContent).toContain("Read App.tsx");
     expect(groupHeader().textContent).toContain(", 1 running");
 
@@ -547,12 +569,14 @@ describe("StepsGroup", () => {
       edit("e1", "/w/src/a.ts", diff),
       shell("s1", "pnpm test", "running", ""),
     ]);
+    flushSync();
     view.setItems([
       read("r1"),
       edit("e1", "/w/src/a.ts", diff),
       edit("e2", "/w/src/b.ts", diff),
       shell("s1", "pnpm test", "running", ""),
     ]);
+    flushSync();
     expect(groupHeader().textContent).toContain("Edited 2 files");
     expect(groupHeader().textContent).toContain("+4");
     expect(groupHeader().textContent).toContain("−2");
@@ -564,6 +588,7 @@ describe("StepsGroup", () => {
       edit("e2", "/w/src/b.ts", diff),
       shell("s1", "pnpm test", "completed", "ok", 0),
     ]);
+    flushSync();
     expect(groupHeader().textContent).not.toContain("running");
     expect(groupHeader().textContent).toContain("Edited 2 files");
     expect(groupHeader().textContent).toContain(", ran tests");
@@ -696,6 +721,7 @@ describe("StepsGroup", () => {
     const watchBtn = host.querySelector<HTMLButtonElement>('button[data-step-key="call:w1"]')!;
     expect(watchBtn.textContent).toContain("Watching");
     setEnded(true);
+    flushSync();
     expect(watchBtn.textContent).toContain("Watched");
   });
 
@@ -713,6 +739,7 @@ describe("StepsGroup", () => {
     expect(reads).toBe(1);
 
     setOutput("line 1\nline 2");
+    flushSync();
     expect(reads).toBe(2);
     expect(host.textContent).toContain("line 2");
   });

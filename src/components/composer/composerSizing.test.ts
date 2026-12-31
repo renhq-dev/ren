@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ScrollFadeHandle } from "../../lib/motion/scrollFade";
 import { stubFrames } from "../../test/domStubs";
@@ -96,16 +96,19 @@ describe("createComposerSizing", () => {
     expect(t.sizing.sizerText()).toBe("\u200b");
 
     t.setText("line 1\n");
+    flush();
     expect(t.sizing.sizerText()).toBe("line 1\n\u200b");
 
     const twelveLines = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join("\n");
     t.setText(twelveLines);
+    flush();
     expect(t.sizing.sizerText()).toBe(`${twelveLines}\u200b`);
 
     t.sizing.sync();
     frames.flush();
     t.setText("line 1");
     t.sizing.collapse();
+    flush();
     frames.flush();
 
     expect(t.sizing.sizerText()).toBe("line 1\u200b");
@@ -118,23 +121,30 @@ describe("createComposerSizing", () => {
     const t = setup("hello ");
 
     t.sizing.setComposingValue("hello せかい\n");
+    flush();
     expect(t.sizing.sizerText()).toBe("hello せかい\n\u200b");
 
     t.sizing.syncInput("hello 世界\n2行目", true);
+    flush();
     expect(t.sizing.sizerText()).toBe("hello 世界\n2行目\u200b");
 
     t.sizing.clearComposing();
+    flush();
     expect(t.sizing.sizerText()).toBe("hello \u200b");
 
     t.sizing.syncInput("hello 世界", true);
+    flush();
     expect(t.sizing.sizerText()).toBe("hello 世界\u200b");
 
     t.setText("hello 世界");
     t.sizing.syncInput("hello 世界", false);
+    flush();
     expect(t.sizing.sizerText()).toBe("hello 世界\u200b");
 
     t.sizing.setComposingValue("temporary");
+    flush();
     t.sizing.collapse();
+    flush();
     expect(t.sizing.sizerText()).toBe("hello 世界\u200b");
   });
 
@@ -146,16 +156,19 @@ describe("createComposerSizing", () => {
     expect(t.sizing.dictationMinHeight()).toBeUndefined();
 
     t.setPreviewActive(true);
+    flush();
     expect(t.sizing.dictationMinHeight()).toBe("78px");
 
     t.wrap.offsetHeight = 140;
     expect(t.sizing.dictationMinHeight()).toBe("78px");
 
     t.setPreviewActive(false);
+    flush();
     expect(t.sizing.dictationMinHeight()).toBeUndefined();
 
     t.wrap.offsetHeight = 0;
     t.setPreviewActive(true);
+    flush();
     expect(t.sizing.dictationMinHeight()).toBeUndefined();
   });
 

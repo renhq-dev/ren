@@ -1,4 +1,5 @@
-import { render } from "solid-js/web";
+import { flush as flushSync } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bindSurface, setSurface } from "../../lib/surface";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -34,6 +35,7 @@ describe("design workbench sections and URL state", () => {
     const unbind = bindSurface(document, window, null);
     try {
       setSurface("slate", null);
+      flushSync();
       dispose = render(() => <FoundationsSection />, host);
 
       const palette = host.querySelector<HTMLElement>('[data-specimen="palette"]');
@@ -43,10 +45,12 @@ describe("design workbench sections and URL state", () => {
       expect(host.textContent).not.toContain("Arctic");
 
       setSurface("amoled", null);
+      flushSync();
       expect(palette?.dataset.specimen).toBe("palette");
       expect(palette?.querySelector("h3")?.textContent).toBe("Black palette");
     } finally {
       setSurface("slate", null);
+      flushSync();
       unbind();
     }
   });
@@ -95,6 +99,7 @@ describe("design workbench sections and URL state", () => {
     ) as HTMLElement | undefined;
     expect(panesOpenTab).toBeTruthy();
     panesOpenTab!.click();
+    flushSync();
     expect(stageSpecimen?.querySelector("header")).toBeTruthy();
     expect(stageSpecimen?.querySelector("header[data-docked]")).toBeNull();
 
@@ -124,6 +129,7 @@ describe("design workbench sections and URL state", () => {
     );
     expect(completedBtn?.getAttribute("aria-expanded")).toBe("false");
     completedBtn!.click();
+    flushSync();
     expect(completedBtn?.getAttribute("aria-expanded")).toBe("true");
     expect(rightSpecimen?.textContent).toContain("Map every card radius");
 
@@ -132,6 +138,7 @@ describe("design workbench sections and URL state", () => {
     ) as HTMLElement | undefined;
     expect(remoteTab).toBeTruthy();
     remoteTab!.click();
+    flushSync();
     const rightAside = rightSpecimen?.querySelector("aside");
     expect(rightAside?.textContent).toContain("GPU Box");
     expect(rightAside?.querySelector('[data-host-id="srv_gpu"]')).toBeTruthy();
@@ -205,6 +212,7 @@ describe("design workbench sections and URL state", () => {
       expect(cliBtn).toBeTruthy();
 
       relaunchBtn!.click();
+      flushSync();
       expect(relaunchBtn!.disabled).toBe(true);
       cliBtn!.focus();
       expect(document.activeElement).toBe(cliBtn);

@@ -1,16 +1,16 @@
+import type { JSX } from "@solidjs/web";
 import {
   createMemo,
   onCleanup,
-  onMount,
+  onSettled,
   Show,
   untrack,
   useContext,
   type Accessor,
-  type JSX,
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import ArrowDown from "lucide-solid/icons/arrow-down";
-import WifiOff from "lucide-solid/icons/wifi-off";
+import ArrowDown from "@lucide/solid/icons/arrow-down";
+import WifiOff from "@lucide/solid/icons/wifi-off";
 import { hasWaitingWork, type WaitingActivity } from "../../lib/timeline/waitingActivity";
 import { t } from "../../lib/i18n/runtime";
 import {
@@ -90,6 +90,7 @@ import { TimelineBlocks } from "./TimelineBlocks";
 import { TimelineSearchBar } from "./TimelineSearchBar";
 import { createTimelineSearchView } from "./timelineSearchView";
 import { createTimelineViewport } from "./timelineViewport";
+import { ownedRef } from "../../lib/ownedRef";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import styles from "./Timeline.module.css";
 
@@ -179,7 +180,7 @@ export function Timeline(props: TimelineProps) {
   const viewport = createTimelineViewport({
     scrollEl: () => scrollEl,
     columnEl: () => columnEl,
-    ready: () => session.ready(),
+    ready: () => untrack(session.ready),
     beforeWrite: () => props.onBeforeCachedWrite?.(),
     embedded,
   });
@@ -210,9 +211,8 @@ export function Timeline(props: TimelineProps) {
   const holdsShown = createMemo(
     () => !leaving() && (switching() || Boolean(props.stage?.holding())),
   );
-  const shownThreadKey = createMemo<string | null>(
-    (prev) => (holdsShown() ? prev : props.threadId),
-    null,
+  const shownThreadKey = createMemo<string | null>((prev = null) =>
+    holdsShown() ? prev : props.threadId,
   );
 
   const displayedItems = createMemo<TimelineItem[]>(() =>
@@ -240,7 +240,7 @@ export function Timeline(props: TimelineProps) {
       props.threads?.find((thread) => thread.id === renderedThreadId()) ??
       (props.thread?.id === renderedThreadId() ? props.thread : null),
   );
-  const apiKeyLabels = createMemo(() => renderedThread()?.labels, undefined, {
+  const apiKeyLabels = createMemo(() => renderedThread()?.labels, {
     equals: (a, b) => a?.[API_KEY_SPANS_LABEL] === b?.[API_KEY_SPANS_LABEL],
   });
   const apiKeyDividers = createMemo(() => apiKeySwitchItems(parseApiKeySpans(apiKeyLabels())));
@@ -249,9 +249,8 @@ export function Timeline(props: TimelineProps) {
   );
 
   const isActiveView = () => renderedThreadId() === props.threadId && !switching();
-  const blocks = createMemo<TimelineBlock[]>(
-    (prev) => reconcileTimelineBlocks(prev, groupTimelineBlocks(timelineItems())),
-    [],
+  const blocks = createMemo<TimelineBlock[]>((prev = []) =>
+    reconcileTimelineBlocks(prev, groupTimelineBlocks(timelineItems())),
   );
 
   const searchView = createTimelineSearchView({
@@ -359,7 +358,6 @@ export function Timeline(props: TimelineProps) {
         streamingKey: activity.streamingKey(),
         scope: renderedThreadId(),
       }),
-    undefined,
     { equals: sameTurnFooterState },
   );
   const hasRealWaiting = createMemo(() => hasWaitingWork(activity.waiting()));
@@ -420,7 +418,7 @@ export function Timeline(props: TimelineProps) {
     blocks().length === 0 &&
     !showWorking();
   const activeError = () => (props.creatingError || props.hostOffline ? null : loadError());
-  const paneState = createMemo<PaneState | null>((prev) => {
+  const paneState = createMemo<PaneState | null>((prev = null) => {
     if (holdsShown()) return prev;
     const empty = displayedItems().length === 0;
     if (props.hostOffline) return empty ? { kind: "offline", text: props.hostOffline } : null;
@@ -428,7 +426,7 @@ export function Timeline(props: TimelineProps) {
     const error = activeError();
     if (empty && error) return { kind: "error", text: error };
     return isThreadEmpty() ? { kind: "empty" } : null;
-  }, null);
+  });
   const retry = () => {
     if (!holdsShown()) session.reload();
   };
@@ -442,16 +440,13 @@ export function Timeline(props: TimelineProps) {
   const canFloatNotice = createMemo(
     () => !props.suppressFloatingError && displayedItems().length > 0,
   );
-  const floatingError = createMemo<string | null>(
-    (prev) => (holdsShown() ? prev : (canFloatNotice() && !leaving() && activeError()) || null),
-    null,
+  const floatingError = createMemo<string | null>((prev = null) =>
+    holdsShown() ? prev : (canFloatNotice() && !leaving() && activeError()) || null,
   );
-  const showsDiverged = createMemo<boolean>(
-    (prev) =>
-      holdsShown()
-        ? prev
-        : canFloatNotice() && props.historyDiverged && isActiveView() && !activeError(),
-    false,
+  const showsDiverged = createMemo<boolean>((prev = false) =>
+    holdsShown()
+      ? prev
+      : canFloatNotice() && props.historyDiverged && isActiveView() && !activeError(),
   );
   const errorPresence = createPresenceValue(floatingError, PRESENCE_EXIT_MS, shownThreadKey);
   const divergedPresence = createPresenceValue(
@@ -490,7 +485,7 @@ export function Timeline(props: TimelineProps) {
   );
 
   let focusSearch: (() => void) | undefined;
-  untrack(() =>
+  onSettled(() => {
     props.handleRef?.({
       focusSearch: () => focusSearch?.(),
       readSentPrompts,
@@ -498,17 +493,19 @@ export function Timeline(props: TimelineProps) {
       floatingNoticeOpen,
       offlinePaneOpen: () => paneState()?.kind === "offline",
       latestReply,
-    }),
-  );
-  onCleanup(() => props.handleRef?.(null));
+    });
+    return () => props.handleRef?.(null);
+  });
 
-  onMount(() => props.scrollRef?.(scrollEl, columnEl));
+  onSettled(() => props.scrollRef?.(scrollEl, columnEl));
   const topOverlays = untrack(() => props.topOverlays) ?? createTopOverlayStack();
+  const observeSearch = topOverlays.createObserver(searchOpen);
   bindObserver(topOverlays.height, (height) => {
     const apply = () => wrapEl.style.setProperty("--timeline-notice-height", `${height}px`);
     const view = viewport.sessionView;
     if (scrollEl.scrollTop <= 0) apply();
-    else if (!view.isStuck() && view.holdReadingAnchor) view.holdReadingAnchor(apply);
+    else if (!view.isStuck() && view.holdReadingAnchor)
+      view.holdReadingAnchor(apply, { flush: false });
     else {
       const before = scrollEl.scrollHeight;
       const atBottom = distanceFromBottom(scrollEl) <= 2;
@@ -653,10 +650,7 @@ export function Timeline(props: TimelineProps) {
       <div class={styles.overlayLayer}>
         <Show when={errorPresence.value()}>
           {(msg) => (
-            <div
-              ref={(el) => topOverlays.observe(el, errorPresence.visible)}
-              class={styles.noticeWrap}
-            >
+            <div ref={topOverlays.createObserver(errorPresence.visible)} class={styles.noticeWrap}>
               <FloatingNotice
                 danger
                 state={errorPresence.visible() ? "open" : "closed"}
@@ -675,10 +669,7 @@ export function Timeline(props: TimelineProps) {
         </Show>
 
         <Show when={divergedPresence.value()}>
-          <div
-            ref={(el) => topOverlays.observe(el, divergedPresence.visible)}
-            class={styles.noticeWrap}
-          >
+          <div ref={topOverlays.createObserver(divergedPresence.visible)} class={styles.noticeWrap}>
             <FloatingNotice
               state={divergedPresence.visible() ? "open" : "closed"}
               animated={divergedPresence.animated()}
@@ -710,7 +701,7 @@ export function Timeline(props: TimelineProps) {
           onClose={props.onCloseSearch}
           barRef={(el) => {
             searchView.barRef(el);
-            topOverlays.observe(el, searchOpen);
+            observeSearch(el);
           }}
           focusRef={(focus) => (focusSearch = focus)}
           scrollEl={() => scrollEl}
@@ -724,7 +715,7 @@ export function Timeline(props: TimelineProps) {
           "--timeline-scroll-pad-top": scrollPaddingTop(),
           "--timeline-scroll-pad-bottom": scrollPaddingBottom(),
         }}
-        tabIndex={0}
+        tabindex={0}
         role="region"
         aria-label={scrollLabel()}
         data-timeline-scroll=""
@@ -827,14 +818,14 @@ export function Timeline(props: TimelineProps) {
       <Show when={jumpBtnPresence.mounted()}>
         <Button
           variant="secondary"
-          ref={(el) => {
+          ref={ownedRef((el) => {
             jumpEl = el;
-            glassSheen(el);
-          }}
+            return glassSheen(el);
+          })}
           class={styles.jumpBtn}
           data-timeline-jump=""
           data-state={jumpEntered() ? "open" : "closed"}
-          tabIndex={jumpBtnPresence.exiting() ? -1 : 0}
+          tabindex={jumpBtnPresence.exiting() ? -1 : 0}
           style={{
             bottom: jumpBtnBottom(),
           }}

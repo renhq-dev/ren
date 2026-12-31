@@ -1,19 +1,18 @@
+import type { JSX } from "@solidjs/web";
 import {
-  batch,
   createEffect,
   createMemo,
-  createRenderEffect,
   createSignal,
   getOwner,
   onCleanup,
+  onFlush,
   untrack,
   type Accessor,
-  type JSX,
 } from "solid-js";
 import { focusOverlayFallback } from "./focusHandoff";
 import { isImeKeyEvent, isKeyboardActivation } from "./inputGuards";
 import {
-  bindOverlay,
+  attachOverlay,
   canTakeFocus,
   popoverOpener,
   type BackdropOptions,
@@ -185,8 +184,10 @@ export function bindDialog(dialog: DialogBinding): (reason: OverlayCloseReason) 
     escaped = reason === "escape";
     pointerClosing = reason === "dismiss" && !keyboardAction;
     dialog.onClose(reason);
-    escaped = false;
-    pointerClosing = false;
+    onFlush(() => {
+      escaped = false;
+      pointerClosing = false;
+    });
   };
 
   const scheduleRestore = (target: HTMLElement | null, byKeyboard: boolean) => {
@@ -224,8 +225,10 @@ export function bindDialog(dialog: DialogBinding): (reason: OverlayCloseReason) 
     ownFlush?.();
   });
 
-  createRenderEffect(() => {
-    if (!dialog.isOpen()) return;
+  let bindPanelIntent: ((el: HTMLElement | undefined) => void) | null = null;
+
+  createEffect(dialog.isOpen, (open) => {
+    if (!open) return undefined;
     keyboardAction = false;
     pointerClosing = false;
     const openedByKbd = Boolean(untrack(() => dialog.openedByKeyboard?.()));
@@ -242,42 +245,16 @@ export function bindDialog(dialog: DialogBinding): (reason: OverlayCloseReason) 
       keyboardAction = isKeyboardActivation(e);
     };
     let boundPanel: HTMLElement | undefined;
-    const bindPanelIntent = (el: HTMLElement | undefined) => {
+    const attachPanel = (el: HTMLElement | undefined) => {
       if (!el || boundPanel === el || typeof el.addEventListener !== "function") return;
       boundPanel = el;
       el.addEventListener("pointerdown", onPanelPointerDown, true);
       el.addEventListener("keydown", onPanelKeyDown, true);
       el.addEventListener("click", onPanelClick, true);
     };
-    bindPanelIntent(untrack(dialog.panel));
-    createEffect(() => {
-      if (dialog.focusReady && !dialog.focusReady()) return;
-      const focusFrame = requestAnimationFrame(() => {
-        const panel = dialog.panel();
-        bindPanelIntent(panel);
-        if (!panel || containsAcrossShadows(panel, document.activeElement)) return;
-        const target = dialog.initialFocus?.();
-        if (target && containsAcrossShadows(panel, target)) target.focus({ preventScroll: true });
-        if (!containsAcrossShadows(panel, document.activeElement))
-          panel.focus({ preventScroll: true });
-      });
-      onCleanup(() => cancelAnimationFrame(focusFrame));
-    });
-    onCleanup(() => {
-      if (boundPanel) {
-        boundPanel.removeEventListener("pointerdown", onPanelPointerDown, true);
-        boundPanel.removeEventListener("keydown", onPanelKeyDown, true);
-        boundPanel.removeEventListener("click", onPanelClick, true);
-      }
-      const byKeyboard = escaped || keyboardAction || (openedByKbd && !pointerClosing);
-      keyboardAction = false;
-      blurInsideClosingDialog(untrack(dialog.host), untrack(dialog.panel));
-      const latest = untrack(() => dialog.returnFocus());
-      const target = takePendingRestore(latest && latest !== claimed ? latest : opener);
-      if ((!target && !byKeyboard) || untrack(() => dialog.restoreFocus?.() === false)) return;
-      scheduleRestore(target, byKeyboard);
-    });
-    bindOverlay({
+    bindPanelIntent = attachPanel;
+    attachPanel(untrack(dialog.panel));
+    const removeOverlay = attachOverlay({
       modal: true,
       backdrop: dialog.backdrop,
       host: dialog.host,
@@ -285,33 +262,73 @@ export function bindDialog(dialog: DialogBinding): (reason: OverlayCloseReason) 
       passKey: dialog.passKey,
       onClose: close,
     });
+    return () => {
+      if (bindPanelIntent === attachPanel) bindPanelIntent = null;
+      removeOverlay();
+      if (boundPanel) {
+        boundPanel.removeEventListener("pointerdown", onPanelPointerDown, true);
+        boundPanel.removeEventListener("keydown", onPanelKeyDown, true);
+        boundPanel.removeEventListener("click", onPanelClick, true);
+      }
+      const byKeyboard = escaped || keyboardAction || (openedByKbd && !pointerClosing);
+      escaped = false;
+      pointerClosing = false;
+      keyboardAction = false;
+      blurInsideClosingDialog(untrack(dialog.host), untrack(dialog.panel));
+      const latest = untrack(() => dialog.returnFocus());
+      const target = takePendingRestore(latest && latest !== claimed ? latest : opener);
+      if ((!target && !byKeyboard) || untrack(() => dialog.restoreFocus?.() === false)) return;
+      scheduleRestore(target, byKeyboard);
+    };
+  });
+
+  const canFocus = createMemo(
+    () => dialog.isOpen() && (dialog.focusReady ? dialog.focusReady() : true),
+  );
+  createEffect(canFocus, (ready) => {
+    if (!ready) return undefined;
+    const focusFrame = requestAnimationFrame(() => {
+      const panel = untrack(dialog.panel);
+      bindPanelIntent?.(panel);
+      if (!panel || containsAcrossShadows(panel, document.activeElement)) return;
+      const target = untrack(() => dialog.initialFocus?.());
+      if (target && containsAcrossShadows(panel, target)) target.focus({ preventScroll: true });
+      if (!containsAcrossShadows(panel, document.activeElement))
+        panel.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(focusFrame);
   });
 
   return close;
 }
 
 export function createDeferredClose() {
+  let isPending = false;
   const [pending, setPending] = createSignal(false);
   let generation = 0;
   let cancelFrame: (() => void) | null = null;
 
-  const cancel = () => {
+  const stopFrame = () => {
     generation++;
     cancelFrame?.();
     cancelFrame = null;
+    isPending = false;
+  };
+
+  const cancel = () => {
+    stopFrame();
     setPending(false);
   };
 
-  if (getOwner()) onCleanup(cancel);
+  if (getOwner()) onCleanup(stopFrame);
 
   const arm = (token: number, close: () => void) => {
     cancelFrame = afterFirstPaint(() => {
       cancelFrame = null;
       if (token !== generation) return;
-      batch(() => {
-        setPending(false);
-        close();
-      });
+      isPending = false;
+      setPending(false);
+      close();
     });
   };
 
@@ -319,18 +336,23 @@ export function createDeferredClose() {
     const token = ++generation;
     cancelFrame?.();
     cancelFrame = null;
+    isPending = true;
     setPending(true);
     arm(token, close);
   };
 
   const handoff = (commit: () => void, close: () => void): boolean => {
-    if (untrack(pending)) return false;
+    if (isPending) return false;
     const token = ++generation;
+    isPending = true;
     setPending(true);
     try {
       commit();
     } catch (err) {
-      if (token === generation) setPending(false);
+      if (token === generation) {
+        isPending = false;
+        setPending(false);
+      }
       throw err;
     }
     if (token !== generation) return true;
@@ -342,17 +364,23 @@ export function createDeferredClose() {
 }
 
 export function createDragDismissal(isOpen: Accessor<boolean>, close: () => void) {
+  let currentPhase: "idle" | "leaving" | "left" = "idle";
   const [phase, setPhase] = createSignal<"idle" | "leaving" | "left">("idle");
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  const cancel = () => {
-    if (untrack(phase) !== "leaving") return;
-    clearTimeout(timer);
-    setPhase("idle");
+  const updatePhase = (next: "idle" | "leaving" | "left") => {
+    currentPhase = next;
+    setPhase(next);
   };
 
-  createEffect(() => {
-    if (!isOpen()) cancel();
+  const cancel = () => {
+    if (currentPhase !== "leaving") return;
+    clearTimeout(timer);
+    updatePhase("idle");
+  };
+
+  createEffect(isOpen, (open) => {
+    if (!open) cancel();
   });
   onCleanup(() => clearTimeout(timer));
 
@@ -361,11 +389,13 @@ export function createDragDismissal(isOpen: Accessor<boolean>, close: () => void
     hasLeft: () => phase() === "left",
     start: (durationMs: number) => {
       clearTimeout(timer);
-      setPhase("leaving");
+      updatePhase("leaving");
       timer = setTimeout(() => {
-        setPhase("left");
+        updatePhase("left");
         close();
-        setPhase("idle");
+        onFlush(() => {
+          if (currentPhase === "left") updatePhase("idle");
+        });
       }, durationMs);
     },
     cancel,

@@ -1,8 +1,8 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { asHostKey } from "../../lib/daemon/hostRef";
 import type { RenAgent } from "@ren/client";
-import { createRoot, createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, flush, createRoot, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isDisabled } from "../../lib/interaction/inputGuards";
 import { resolveWaitingActivity, type WaitingActivity } from "../../lib/threads/activeWork";
@@ -155,11 +155,16 @@ describe("Timeline bottom space and node stability", () => {
     const first = document.createElement("div");
     const second = document.createElement("div");
     const [visible, setVisible] = createSignal(true);
-    createRoot((stop) => {
+    const refs = createRoot((stop) => {
       dispose = stop;
-      overlays.observe(first, visible);
-      overlays.observe(second, () => true);
+      return {
+        first: overlays.createObserver(visible),
+        second: overlays.createObserver(() => true),
+      };
     });
+    refs.first(first);
+    refs.second(second);
+    flush();
     const resize = (el: Element, height: number) =>
       observers.get(el)!(
         [
@@ -172,13 +177,17 @@ describe("Timeline bottom space and node stability", () => {
       );
     resize(first, 42);
     resize(second, 64);
+    flush();
     expect(overlays.height()).toBe(64);
     resize(first, 88);
+    flush();
     expect(overlays.height()).toBe(88);
     setVisible(false);
+    flush();
     expect(overlays.height()).toBe(64);
     dispose?.();
     dispose = null;
+    flush();
     expect(overlays.height()).toBe(0);
     expect(observers.size).toBe(0);
   });
@@ -216,12 +225,15 @@ describe("Timeline bottom space and node stability", () => {
     expect(last?.isConnected).toBe(true);
     setSearchOpen(false);
     select("light-tail");
+    flushSync();
     await vi.waitFor(() => expect(host.textContent).toContain("light-tail0"));
     frames.flush();
     select("heavy-tail");
+    flushSync();
     expect(host.textContent).toContain("heavy-tail39");
     expect(rows()).toHaveLength(41);
     select("light-tail");
+    flushSync();
     await Promise.resolve();
     frames.flush();
     expect(rows()).toHaveLength(1);
@@ -247,6 +259,7 @@ describe("Timeline bottom space and node stability", () => {
     expect(handle!.readSentPrompts("t-2", 0)).toBeNull();
 
     setSearchOpen(true);
+    flush();
     const input = await vi.waitFor(() => {
       const field = host.querySelector<HTMLInputElement>('input[aria-label="Find in thread"]');
       expect(field).not.toBeNull();
@@ -275,6 +288,7 @@ describe("Timeline bottom space and node stability", () => {
 
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     setConnState("reconnecting");
+    flush();
     expect(isDisabled(fork())).toBe(false);
     fork().click();
     await vi.advanceTimersByTimeAsync(0);
@@ -284,6 +298,7 @@ describe("Timeline bottom space and node stability", () => {
     await vi.advanceTimersByTimeAsync(RECONNECT_NOTICE_DELAY_MS);
     expect(isDisabled(fork())).toBe(true);
     setConnState("connected");
+    flush();
     expect(isDisabled(fork())).toBe(false);
   });
 
@@ -306,6 +321,7 @@ describe("Timeline bottom space and node stability", () => {
       "max(84px, calc(108px + var(--timeline-tail-gap) - var(--composer-lift, 0px)))",
     );
     setBottomInset(164);
+    flush();
     expect(scroll.style.getPropertyValue("--timeline-clearance")).toBe("");
     expect(clearance.style.getPropertyValue("--timeline-clearance")).toBe(
       "max(84px, calc(164px + var(--timeline-tail-gap) - var(--composer-lift, 0px)))",
@@ -374,11 +390,13 @@ describe("Timeline bottom space and node stability", () => {
     expect(wrapTopInset()).toBe("");
     expect(pane.style.getPropertyValue("--canvas-top-inset")).toBe("var(--bar-inset, 0px)");
     setSearchOpen(true);
+    flush();
     expect(wrapTopInset()).toBe("");
     expect(pane.style.getPropertyValue("--canvas-top-inset")).toBe(
       "calc(var(--bar-inset, 0px) + 52px)",
     );
     setSearchOpen(false);
+    flush();
     expect(wrapTopInset()).toBe("");
     expect(pane.style.getPropertyValue("--canvas-top-inset")).toBe("var(--bar-inset, 0px)");
     dispose!();
@@ -399,6 +417,7 @@ describe("Timeline bottom space and node stability", () => {
       "calc(108px + var(--timeline-tail-gap) + var(--peek-safe-bottom, 0px))",
     );
     setBottomInset(0);
+    flush();
     expect(embeddedClearance.style.getPropertyValue("--timeline-clearance")).toBe(
       "calc(var(--timeline-tail-gap) + var(--peek-safe-bottom, 0px))",
     );
@@ -445,15 +464,19 @@ describe("Timeline bottom space and node stability", () => {
     expect(handles[0]?.offlinePaneOpen()).toBe(true);
     const action = offlinePane.querySelector("button")!;
     action.click();
+    flushSync();
+    flush();
     expect(onOpenHosts).toHaveBeenCalledExactlyOnceWith(action);
     expect(offlinePane.style.getPropertyValue("--canvas-top-inset")).toBe("var(--bar-inset, 0px)");
     setSearchOpen(true);
+    flush();
     expect(wrapTopInset()).toBe("");
     expect(offlinePane.style.getPropertyValue("--canvas-top-inset")).toBe(
       "calc(var(--bar-inset, 0px) + 52px)",
     );
 
     setHostOffline(null);
+    flush();
     expect(handles[0]?.offlinePaneOpen()).toBe(false);
     const loadingPane = await vi.waitFor(() => {
       const el = host.querySelector<HTMLElement>('[aria-busy="true"]');
@@ -465,6 +488,7 @@ describe("Timeline bottom space and node stability", () => {
       "calc(var(--bar-inset, 0px) + 52px)",
     );
     setSearchOpen(false);
+    flush();
     expect(loadingPane.style.getPropertyValue("--canvas-top-inset")).toBe("var(--bar-inset, 0px)");
 
     rejectRefetch(new Error("Load failed"));
@@ -478,6 +502,7 @@ describe("Timeline bottom space and node stability", () => {
     expect(wrapTopInset()).toBe("");
     expect(errorPane.style.getPropertyValue("--canvas-top-inset")).toBe("var(--bar-inset, 0px)");
     setSearchOpen(true);
+    flush();
     expect(errorPane.style.getPropertyValue("--canvas-top-inset")).toBe(
       "calc(var(--bar-inset, 0px) + 52px)",
     );
@@ -643,6 +668,7 @@ describe("Timeline bottom space and node stability", () => {
     scroll.scrollTop = 0;
     scroll.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true }));
     scroll.dispatchEvent(new Event("scroll"));
+    flush();
     const jumpBtn = await vi.waitUntil(() =>
       host.querySelector<HTMLButtonElement>('button[aria-label="Scroll to latest"]'),
     );
@@ -654,6 +680,7 @@ describe("Timeline bottom space and node stability", () => {
     expect(scroll.style.getPropertyValue("--timeline-scroll-pad-bottom")).toContain("+ 36px");
     jumpBtn.focus();
     jumpBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flush();
     expect(document.activeElement).toBe(scroll);
   });
 });

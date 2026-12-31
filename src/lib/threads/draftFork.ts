@@ -1,5 +1,5 @@
 import type { HostId, HostKey } from "../daemon/hostRef";
-import { batch, createMemo, createSignal, type Accessor, type Setter } from "solid-js";
+import { createMemo, createSignal, type Accessor, type Setter } from "solid-js";
 import type { FileDraft } from "../composer/fileAttachments";
 import { isForkTranscript } from "../composer/queue";
 import type { DaemonStore } from "../daemon/daemon";
@@ -100,21 +100,19 @@ export function createDraftFork(options: {
       sourceTitle,
       portable ? (ref.hostId ?? primaryHostId()) : undefined,
     );
-    batch(() => {
-      setForkDraft({
-        sourceTitle,
-        ref,
-        scopeHint: {
-          turnNumber: positiveTurn(forked.forkSource?.turnNumber),
-          totalTurns: positiveTurn(forked.forkSource?.totalTurns),
-        },
-        refresh: { status: ForkStatus.Idle },
-      });
-      setFiles((prev) => ({
-        ...prev,
-        attachments: replaceForkAttachment(prev.attachments, forked),
-      }));
+    setForkDraft({
+      sourceTitle,
+      ref,
+      scopeHint: {
+        turnNumber: positiveTurn(forked.forkSource?.turnNumber),
+        totalTurns: positiveTurn(forked.forkSource?.totalTurns),
+      },
+      refresh: { status: ForkStatus.Idle },
     });
+    setFiles((prev) => ({
+      ...prev,
+      attachments: replaceForkAttachment(prev.attachments, forked),
+    }));
   };
 
   const refreshForkForHost = (nextHost: HostId | null) => {
@@ -122,10 +120,8 @@ export function createDraftFork(options: {
     if (!fork) return;
     const seq = ++forkRefreshSeq;
     const fail = (message: string) => {
-      batch(() => {
-        setForkDraft({ ...fork, refresh: { status: ForkStatus.Error, message } });
-        setError(message);
-      });
+      setForkDraft({ ...fork, refresh: { status: ForkStatus.Error, message } });
+      setError(message);
     };
     const buildFork = options.buildForkContext;
     if (!buildFork) {

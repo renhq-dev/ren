@@ -1,9 +1,8 @@
 import {
-  createComputed,
   createEffect,
   createMemo,
+  createRenderEffect,
   createSignal,
-  on,
   onCleanup,
   untrack,
 } from "solid-js";
@@ -97,15 +96,16 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
   let rowMenuEl: HTMLDivElement | undefined;
 
   const [brokenImages, setBrokenImages] = createSignal<Record<string, boolean>>({});
-  const [expanded, setExpanded] = createSignal(false);
-  const [lockedHeight, setLockedHeight] = createSignal<number | null>(null);
-  const [hasGhosts, setHasGhosts] = createSignal(false);
+  const [rawExpanded, setExpanded] = createSignal(false, { ownedWrite: true });
+  const [lockedHeight, setLockedHeight] = createSignal<number | null>(null, { ownedWrite: true });
+  const [hasGhosts, setHasGhosts] = createSignal(false, { ownedWrite: true });
   const [listNode, setListNode] = createSignal<HTMLDivElement | undefined>(undefined);
-  const [rowMenu, setRowMenu] = createSignal<QueueRowMenuState | null>(null);
+  const [rowMenu, setRowMenu] = createSignal<QueueRowMenuState | null>(null, { ownedWrite: true });
 
   const locked = createMemo(() => options.locked());
-  createComputed(() => {
-    if (locked()) setExpanded(false);
+  const expanded = createMemo(() => !locked() && rawExpanded());
+  createEffect(locked, (isLocked) => {
+    if (isLocked && untrack(rawExpanded)) setExpanded(false);
   });
 
   const deckMotion = createQueueDeckMotion({
@@ -115,9 +115,11 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
   });
 
   createEffect(
-    on([options.client, options.clientEpoch, options.threadId, options.connState], () =>
-      setBrokenImages({}),
-    ),
+    () =>
+      [options.client(), options.clientEpoch(), options.threadId(), options.connState()] as const,
+    () => {
+      setBrokenImages({});
+    },
   );
 
   const isOffline = () => options.connState() !== "connected";
@@ -201,26 +203,33 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
     document.addEventListener("focusin", onPendingFocusMove, true);
   };
 
-  createComputed(() => {
-    const currentScope = scope();
-    const queue = options.queue();
-    const nextItems = queue.items();
-    const nextExpanded = expanded();
-    const animateIn = queue.animateIn();
-
-    untrack(() => {
+  createRenderEffect(
+    () => {
+      const queue = options.queue();
+      return {
+        currentScope: scope(),
+        queue,
+        nextItems: queue.items(),
+        nextExpanded: expanded(),
+        animateIn: queue.animateIn(),
+      };
+    },
+    ({ currentScope, queue, nextItems, nextExpanded, animateIn }) => {
       if (currentScope !== prevScope) {
+        const isInitial = typeof prevScope === "symbol";
         prevScope = currentScope;
         prevItems = nextItems;
         hadVisibleItems = nextItems.length > 0;
         prevExpanded = false;
-        clearPendingFocusAction();
-        setRowMenu(null);
         queue.intents.clear();
-        deckMotion.reset();
-        setHasGhosts(false);
-        setLockedHeight(null);
-        if (nextExpanded) setExpanded(false);
+        if (!isInitial) {
+          clearPendingFocusAction();
+          setRowMenu(null);
+          deckMotion.reset();
+          setHasGhosts(false);
+          setLockedHeight(null);
+          if (nextExpanded) setExpanded(false);
+        }
         pendingCommit = {
           enteredIds: new Set(),
           exited: [],
@@ -243,7 +252,7 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
       const exitedIds = new Set(exited.map((entry) => entry.id));
       const activeCard = activeEl?.closest<HTMLElement>("[data-flip-key]") ?? null;
       const activeCardId = activeCard?.dataset.flipKey ?? null;
-      const openRowMenu = rowMenu();
+      const openRowMenu = untrack(rowMenu);
       const menuForExited = Boolean(
         openRowMenu && exitedIds.has(openRowMenu.id) && rowMenuEl?.contains(activeEl),
       );
@@ -290,7 +299,7 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
           const h = zoneEl.getBoundingClientRect().height || zoneEl.offsetHeight;
           setLockedHeight(h > 0 ? h : null);
         }
-      } else if (lockedHeight() !== null) {
+      } else if (untrack(lockedHeight) !== null) {
         setLockedHeight(null);
       }
       const willSpawnGhost =
@@ -312,56 +321,65 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
       if (nextItems.length <= 1 && nextExpanded) {
         setExpanded(false);
       }
-    });
-  });
-
-  createEffect(
-    on(
-      [scope, () => options.queue().items(), expanded],
-      () => {
-        const commit = pendingCommit;
-        pendingCommit = null;
-        if (!commit || commit.skip) {
-          if (commit?.skip) deckMotion.reset();
-          if (deckMotion.ghostCount() === 0 && untrack(hasGhosts)) setHasGhosts(false);
-          return;
-        }
-        deckMotion.commit({
-          zoneEl: barEl,
-          listEl,
-          ghostLayerEl,
-          enteredIds: commit.enteredIds,
-          exited: commit.exited,
-          animateEnter: commit.animateEnter,
-          fanOutFromDeck: commit.fanOutFromDeck,
-          ghostClass: options.ghostClass,
-        });
-        if (deckMotion.ghostCount() === 0 && untrack(hasGhosts)) setHasGhosts(false);
-        scrollFadeHandle?.refresh();
-      },
-      { defer: false },
-    ),
+    },
   );
 
-  createEffect(() => {
-    const el = listNode();
-    if (!el || !deck().expanded) {
-      scrollFadeHandle = undefined;
-      return;
-    }
-    const fade = attachScrollFade(el, { size: SCROLL_FADE_SM });
-    scrollFadeHandle = fade;
-    onCleanup(() => {
-      fade.stop();
-      if (scrollFadeHandle === fade) scrollFadeHandle = undefined;
-    });
+  createEffect(
+    () => [scope(), options.queue().items(), expanded()] as const,
+    () => {
+      const commit = pendingCommit;
+      pendingCommit = null;
+      if (!commit || commit.skip) {
+        if (commit?.skip) deckMotion.reset();
+        if (deckMotion.ghostCount() === 0 && untrack(hasGhosts)) setHasGhosts(false);
+        return;
+      }
+      deckMotion.commit({
+        zoneEl: barEl,
+        listEl,
+        ghostLayerEl,
+        enteredIds: commit.enteredIds,
+        exited: commit.exited,
+        animateEnter: commit.animateEnter,
+        fanOutFromDeck: commit.fanOutFromDeck,
+        ghostClass: options.ghostClass,
+      });
+      if (deckMotion.ghostCount() === 0 && untrack(hasGhosts)) setHasGhosts(false);
+      scrollFadeHandle?.refresh();
+    },
+  );
+
+  createEffect(
+    () => (deck().expanded ? listNode() : undefined),
+    (el) => {
+      if (!el) {
+        scrollFadeHandle = undefined;
+        return undefined;
+      }
+      const fade = attachScrollFade(el, { size: SCROLL_FADE_SM });
+      scrollFadeHandle = fade;
+      return () => {
+        fade.stop();
+        if (scrollFadeHandle === fade) scrollFadeHandle = undefined;
+      };
+    },
+  );
+
+  createEffect(listNode, (el) => {
+    if (!el) return undefined;
+    const onScroll = () => deckMotion.cancelLive();
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      if (listEl === el) listEl = undefined;
+      deckMotion.cancelLive();
+    };
   });
 
   onCleanup(() => {
     prevScope = Symbol();
     clearPendingFocusAction();
     deckMotion.reset();
-    setLockedHeight(null);
   });
 
   const removal = createArmConfirm({
@@ -417,25 +435,31 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
       .items()
       .find((entry) => entry.id === id);
     return found && canRoundTripEdit(found) && !busy(found) ? found : null;
-  }, null);
+  });
   const rowMenuFocus = createMemo(() => (rowMenu()?.byKeyboard ? MENU_ITEM_FIRST : undefined));
   const rowMenuMotion = createMemo<"none" | undefined>((prev) => {
     const cur = rowMenu();
     return cur ? (cur.byKeyboard ? "none" : undefined) : prev;
   });
 
-  createEffect(() => {
-    if (rowMenu() && !rowMenuItem()) setRowMenu(null);
-    const armed = removal.armedKey();
-    if (
-      armed &&
-      !options
-        .queue()
-        .items()
-        .some((item) => item.id === armed && !busy(item))
-    )
-      removal.disarm();
-  });
+  createEffect(
+    () => {
+      const clearMenu = Boolean(rowMenu() && !rowMenuItem());
+      const armed = removal.armedKey();
+      const disarm = Boolean(
+        armed &&
+        !options
+          .queue()
+          .items()
+          .some((item) => item.id === armed && !busy(item)),
+      );
+      return { clearMenu, disarm };
+    },
+    ({ clearMenu, disarm }) => {
+      if (clearMenu) setRowMenu(null);
+      if (disarm) removal.disarm();
+    },
+  );
 
   const sendNow = (item: RenAgentQueueItem, byKeyboard: boolean) => {
     if (byKeyboard) ignoreHeldKey("Enter");
@@ -481,14 +505,6 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
   const bindListEl = (el: HTMLDivElement) => {
     listEl = el;
     setListNode(el);
-    const onScroll = () => deckMotion.cancelLive();
-    el.addEventListener("scroll", onScroll, { passive: true });
-    onCleanup(() => {
-      el.removeEventListener("scroll", onScroll);
-      if (listEl === el) listEl = undefined;
-      setListNode((current) => (current === el ? undefined : current));
-      deckMotion.cancelLive();
-    });
   };
 
   return {
@@ -515,6 +531,10 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
     pressMenuRemove,
     getBarEl: () => barEl,
     bindListEl,
+    clearListEl: (el: HTMLDivElement) => {
+      if (listEl === el) listEl = undefined;
+      setListNode((prev) => (prev === el ? undefined : prev));
+    },
     setZoneEl: (el: HTMLDivElement | undefined) => {
       zoneEl = el;
     },

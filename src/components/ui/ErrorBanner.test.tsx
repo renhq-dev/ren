@@ -1,5 +1,5 @@
-import { createSignal, untrack } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush, untrack } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { NoticeDismiss } from "./Callout";
@@ -29,6 +29,7 @@ describe("ErrorBanner", () => {
     ).toEqual(["Dismiss"]);
     expect(buttonAt(0).textContent).toBe("");
     buttonAt(0).click();
+    flush();
     expect(untrack(error)).toBeNull();
     expect(banner()).toBeNull();
   });
@@ -47,13 +48,18 @@ describe("ErrorBanner", () => {
     expect(retry).toHaveBeenCalledTimes(1);
 
     buttonAt(1).click();
+    flush();
     expect(banner()).toBeNull();
     setError("Couldn't load usage. Timed out.");
+    flush();
     expect(banner()?.textContent).toContain("Timed out");
 
     buttonAt(1).click();
+    flush();
     setError(null);
+    flush();
     setError("Couldn't load usage. Timed out.");
+    flush();
     expect(banner()).not.toBeNull();
   });
 
@@ -64,8 +70,11 @@ describe("ErrorBanner", () => {
       document.body,
     );
     buttonAt(1).click();
+    flush();
     setError("Not connected");
+    flush();
     setError("Request timed out");
+    flush();
     expect(banner()?.textContent).toContain("Request timed out");
   });
 
@@ -85,8 +94,10 @@ describe("ErrorBanner", () => {
       document.body,
     );
     buttonAt(1).click();
+    flush();
     expect(banner()).toBeNull();
     setActionError("Request timed out");
+    flush();
     expect(banner()?.textContent).toBe("Request timed out");
     expect(
       buttons().map((button) => button.getAttribute("aria-label") ?? button.textContent),
@@ -113,9 +124,11 @@ describe("ErrorBanner", () => {
     const dismiss = buttonAt(1);
     dismiss.focus();
     setAction(undefined);
+    flush();
     expect(buttons()).toEqual([dismiss]);
     expect(document.activeElement).toBe(dismiss);
     dismiss.click();
+    flush();
     expect(banner()).toBeNull();
     expect(retry).not.toHaveBeenCalled();
   });
@@ -192,12 +205,14 @@ describe("ErrorBanner", () => {
     const retryBtn = document.querySelector<HTMLButtonElement>("button")!;
     retryBtn.focus();
     retryBtn.click();
+    flush();
     expect(onRetry).toHaveBeenCalledTimes(1);
     expect(retryBtn.disabled).toBe(false);
     expect(retryBtn.getAttribute("aria-disabled")).toBe("true");
     expect(document.activeElement).toBe(retryBtn);
 
     retryBtn.click();
+    flush();
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });

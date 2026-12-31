@@ -1,4 +1,4 @@
-import { batch } from "solid-js";
+import type { StoreAccessors } from "../storeAccessors";
 import type { RenAgent, RenWorkspaceHandle } from "@ren/client";
 import { reportActionFailure } from "../actionFailure";
 import {
@@ -158,11 +158,9 @@ export function createAppDaemon(options: AppDaemonOptions) {
       const createdId = asRawId(location.id);
       rawLocationId = createdId;
       const snap = location.current();
-      batch(() => {
-        if (snap && peer) peer.threadList.upsertLocalLocation(snap);
-        else if (snap) base.upsertPrimaryLocation(conn.daemon, snap);
-        threadOptions.onLocationCreated(scopeLocationId(createdId));
-      });
+      if (snap && peer) peer.threadList.upsertLocalLocation(snap);
+      else if (snap) base.upsertPrimaryLocation(conn.daemon, snap);
+      threadOptions.onLocationCreated(scopeLocationId(createdId));
     };
 
     if (threadOptions.mode === "worktree") {
@@ -359,4 +357,4 @@ export function createAppDaemon(options: AppDaemonOptions) {
   };
 }
 
-export type AppDaemonStore = ReturnType<typeof createAppDaemon>;
+export type AppDaemonStore = StoreAccessors<ReturnType<typeof createAppDaemon>>;

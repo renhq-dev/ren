@@ -1,4 +1,4 @@
-import { createMemo, createSignal } from "solid-js";
+import { untrack, createMemo, createSignal } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
 import {
   createWhatsNewState,
@@ -40,7 +40,7 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
     meta: activeMeta,
     loader: () => props.loader,
     readyToNotify: interactive,
-    onDisplayed: () => onDisplayed()?.(),
+    onDisplayed: () => untrack(onDisplayed)?.(),
   });
 
   return (

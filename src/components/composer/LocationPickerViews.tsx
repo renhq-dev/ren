@@ -1,22 +1,23 @@
 import { shortDisplayPath } from "../../lib/links";
 import { shouldCollapseList } from "../../lib/collapsibleList";
-import { createMemo, onCleanup, Show, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, Show } from "solid-js";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { DEFAULT_PROJECT_LOCATION, type ProjectLocationDefaults } from "../../lib/sidebar/sidebar";
 import { Pill } from "../ui/Pill";
 import { ProjectDefaultFooter } from "./ProjectDefaultFooter";
-import Star from "lucide-solid/icons/star";
-import Check from "lucide-solid/icons/check";
-import ChevronRight from "lucide-solid/icons/chevron-right";
-import GitBranch from "lucide-solid/icons/git-branch";
-import RotateCw from "lucide-solid/icons/rotate-cw";
-import Plus from "lucide-solid/icons/plus";
+import Star from "@lucide/solid/icons/star";
+import Check from "@lucide/solid/icons/check";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import GitBranch from "@lucide/solid/icons/git-branch";
+import RotateCw from "@lucide/solid/icons/rotate-cw";
+import Plus from "@lucide/solid/icons/plus";
 import type { HostOption } from "../../lib/daemon/hostOptions";
 import { attachRovingTabIndex } from "../../lib/interaction/rovingFocus";
 import { COLUMN_ROWS, type PickerGroup } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
-import { bindSelectionSnap } from "../../lib/interaction/reactive";
+import { bindObserver, snapSelection } from "../../lib/interaction/reactive";
 import { Keyed } from "../../lib/keyed";
 import {
   formatAheadBehind,
@@ -37,6 +38,7 @@ import {
   type NewWorktreeOptions,
 } from "../../lib/locations/worktreeOptions";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { ownedRef } from "../../lib/ownedRef";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { CollapseToggle } from "../ui/CollapseToggle";
@@ -99,9 +101,17 @@ function PickRow(props: PickRowProps) {
       <MiddleTruncate text={props.title} tooltip class={`${rows.rowLabel} ${styles.rowTitle}`} />
     </Show>
   );
+  let rowEl: HTMLElement | undefined;
+  bindObserver(
+    () => (active() ? 1 : 0),
+    () => snapSelection(rowEl),
+    { defer: true },
+  );
   return (
     <BaseButton
-      ref={(el) => bindSelectionSnap(el, active)}
+      ref={(el) => {
+        rowEl = el;
+      }}
       data-picker-row=""
       onFocus={(e) => {
         if (e.currentTarget.matches(":focus-visible")) props.onFocus?.();
@@ -222,9 +232,9 @@ export function LocationSearchField(props: LocationSearchFieldProps) {
   );
 }
 
-function attachColumnGlide(el: HTMLDivElement) {
-  attachRovingTabIndex(el, { items: COLUMN_ROWS });
-  attachMenuGlide(el, {
+function attachColumnGlide(el: HTMLDivElement): () => void {
+  const stopRoving = attachRovingTabIndex(el, { items: COLUMN_ROWS });
+  const glide = attachMenuGlide(el, {
     rows: `.${styles.rowWrap},.${rows.row}:not(:disabled,[aria-disabled="true"],.${styles.rowWrap}>*)`,
     isSelected: (row) =>
       Boolean(
@@ -232,6 +242,10 @@ function attachColumnGlide(el: HTMLDivElement) {
         (row.classList.contains(rows.rowActive) || row.querySelector(`.${rows.rowActive}`)),
       ),
   });
+  return () => {
+    stopRoving();
+    glide.stop();
+  };
 }
 
 type HostProjects = PickerGroup & ProjectList;
@@ -303,7 +317,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
                   class={`${styles.rowAction} ${styles.rowActionQuiet}`}
                   aria-label={pinLabel()}
                   data-tooltip={pinLabel()}
-                  aria-pressed={pinned()}
+                  aria-pressed={pinned() ? "true" : "false"}
                   onClick={() => defaults().setDefaultProject(pinned() ? null : choice().projectId)}
                 >
                   <Star
@@ -407,13 +421,17 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
 
   return (
     <div
-      ref={(el) => {
+      ref={ownedRef((el) => {
         const cleanup = props.onCleanupRef;
         props.onRef(el);
-        attachScrollFade(el);
-        attachColumnGlide(el);
-        onCleanup(() => cleanup(el));
-      }}
+        const fade = attachScrollFade(el);
+        const stopGlide = attachColumnGlide(el);
+        return () => {
+          stopGlide();
+          fade.stop();
+          cleanup(el);
+        };
+      })}
       data-column="projects"
       class={`${styles.scroll} ${styles.column}`}
       onKeyDown={(e) => props.onKeyDown(e)}
@@ -650,14 +668,19 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
         </SectionHeader>
       </Show>
       <div
-        ref={(el) => {
+        ref={ownedRef((el) => {
           placesEl = el;
           const cleanup = props.onCleanupRef;
           props.onRef(el);
-          attachScrollFade(el);
-          attachColumnGlide(el);
-          onCleanup(() => cleanup(el));
-        }}
+          const fade = attachScrollFade(el);
+          const stopGlide = attachColumnGlide(el);
+          return () => {
+            stopGlide();
+            fade.stop();
+            cleanup(el);
+            if (placesEl === el) placesEl = undefined;
+          };
+        })}
         class={`${styles.scroll} ${styles.column}`}
         data-column="places"
         onKeyDown={(e) => props.onKeyDown(e)}

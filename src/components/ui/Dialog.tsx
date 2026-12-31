@@ -1,17 +1,16 @@
+import type { JSX } from "@solidjs/web";
 import {
   createEffect,
   createMemo,
   createRenderEffect,
   createSignal,
-  on,
   onCleanup,
   Show,
-  splitProps,
+  omit,
   untrack,
   type Accessor,
-  type JSX,
 } from "solid-js";
-import { Portal } from "solid-js/web";
+import { Portal } from "@solidjs/web";
 import {
   bindDialog,
   createDragDismissal,
@@ -23,7 +22,8 @@ import {
 import { bindBottomSheetDrag, type BottomSheetDragOptions } from "../../lib/motion/gestures";
 import { registerSheetThemeColor } from "../../lib/platform/themeColor";
 import { hasAnyHover, prefersReducedMotion } from "../../lib/platform/media";
-import { glassSheen } from "../../lib/motion/glassSheen";
+import { ownedRef } from "../../lib/ownedRef";
+import { glassSheen, glassSheenRef } from "../../lib/motion/glassSheen";
 import { cancelHoverGlidesWithin } from "../../lib/motion/hoverGlide";
 import { createOpenSession } from "../../lib/interaction/openSession";
 import {
@@ -87,34 +87,38 @@ export interface DialogProps<T>
   passKey?: ((e: KeyboardEvent) => boolean) | undefined;
   onInteractiveChange?: ((interactive: boolean) => void) | undefined;
   ref?: ((el: HTMLDivElement) => void) | undefined;
+  onPanelChange?: ((el: HTMLDivElement | undefined) => void) | undefined;
 }
 
 export function DialogBackdrop() {
   const top = createMemo(() => dialogLayers().at(-1));
   const presence = createPresence(() => Boolean(top()), SHEET_EXIT_MS);
-  const sheet = createMemo<boolean>((prev) => top()?.backdrop?.sheet() ?? prev, false);
-  const instant = createMemo<boolean>((prev) => {
+  const sheet = createMemo<boolean>((prev = false) => top()?.backdrop?.sheet() ?? prev);
+  const instant = createMemo<boolean>((prev = false) => {
     const layer = top();
     return layer ? layer.backdrop?.motion() === "none" : prev;
-  }, false);
+  });
   const entered = createEnterPhase({
     ...presence,
     immediate: () => instant() || prefersReducedMotion(),
   });
-  const progress = createMemo<number>((prev) => {
+  const progress = createMemo<number>((prev = 1) => {
     if (!top()) return prev;
     return dialogLayers().length === 1 ? (top()?.backdrop?.progress() ?? 1) : 1;
-  }, 1);
+  });
   const dragging = () => Boolean(top()) && progress() > 0 && progress() < 1;
   const theme = registerSheetThemeColor();
-  createEffect(() => theme.setProgress(presence.mounted() ? progress() : 0));
+  createEffect(
+    () => (presence.mounted() ? progress() : 0),
+    (value) => {
+      theme.setProgress(value);
+    },
+  );
   onCleanup(theme.dispose);
   let pressed: ReturnType<typeof top>;
-  createRenderEffect(
-    on(top, () => {
-      pressed = undefined;
-    }),
-  );
+  createRenderEffect(top, () => {
+    pressed = undefined;
+  });
   return (
     <Show when={presence.mounted()}>
       <Portal>
@@ -127,8 +131,10 @@ export function DialogBackdrop() {
           data-active={top() ? "true" : undefined}
           data-swiping={dragging() ? "true" : undefined}
           style={{ opacity: dragging() ? progress() : undefined }}
-          on:pointerdown={() => {
-            pressed = hasPopover() ? undefined : top();
+          ref={(el) => {
+            el.addEventListener("pointerdown", () => {
+              pressed = hasPopover() ? undefined : top();
+            });
           }}
           onPointerCancel={() => {
             pressed = undefined;
@@ -145,7 +151,8 @@ export function DialogBackdrop() {
 }
 
 export function Dialog<T>(props: DialogProps<T>) {
-  const [local, rest] = splitProps(props, [
+  const rest = omit(
+    props,
     "when",
     "sheet",
     "surface",
@@ -167,15 +174,16 @@ export function Dialog<T>(props: DialogProps<T>) {
     "onInteractiveChange",
     "onKeyDown",
     "ref",
+    "onPanelChange",
     "class",
     "children",
-  ]);
-  const session = createOpenSession<T>(() => local.when);
+  );
+  const session = createOpenSession<T>(() => props.when);
   const presence = createPresenceController(untrack(session.isOpen));
   onCleanup(presence.dispose);
   const mounted = createMemo(presence.mounted);
   const exitVariant = (): DialogExitVariant | undefined =>
-    local.promoteExit ? "promote" : undefined;
+    props.promoteExit ? "promote" : undefined;
   const activeExit = createExitVariant(presence.exiting, exitVariant);
   const exitAttr = () => (activeExit() === "promote" ? "promote" : undefined);
   const [host, setHost] = createSignal<HTMLDivElement>();
@@ -193,223 +201,240 @@ export function Dialog<T>(props: DialogProps<T>) {
   const usesWaapiExit = () =>
     canAnimate(untrack(panel)) &&
     !prefersReducedMotion() &&
-    local.exitMs !== 0 &&
-    untrack(() => local.motion) !== "none" &&
+    props.exitMs !== 0 &&
+    untrack(() => props.motion) !== "none" &&
     !dismissal.hasLeft() &&
     hasEntered &&
-    !(local.sheet && untrack(() => local.promoteExit));
-
-  createEffect(() => {
-    const open = session.isOpen();
-    if (!open && untrack(presence.mounted)) {
-      const hostEl = untrack(host);
-      if (hostEl) cancelHoverGlidesWithin(hostEl);
-      dismissActiveTooltips();
-    }
-    const baseExit = resolveDialogExitMs({
-      sheet: local.sheet,
-      hasLeft: dismissal.hasLeft(),
-      exitMs: local.exitMs,
-      exitVariant: untrack(exitVariant),
-      motion: untrack(() => local.motion),
-    });
-    const budget = !hasEntered
-      ? 0
-      : baseExit > 0 && usesWaapiExit()
-        ? Math.max(baseExit, WAAPI_SAFETY_EXIT_MS)
-        : baseExit;
-    presence.setOpen(open, budget);
-  });
+    !(props.sheet && untrack(() => props.promoteExit));
 
   const entered = createEnterPhase({
     mounted: presence.mounted,
     visible: presence.visible,
-    immediate: () => local.motion === "none" || (!local.sheet && prefersReducedMotion()),
+    immediate: () => props.motion === "none" || (!props.sheet && prefersReducedMotion()),
   });
 
-  const canDismiss = () => local.canDismiss?.() ?? true;
-  const [progress, setProgress] = createSignal(1);
-  createRenderEffect(() => {
-    if (session.isOpen()) setProgress(1);
-  });
+  const canDismiss = () => props.canDismiss?.() ?? true;
+  const [progress, setProgress] = createSignal<number>((prev = 1) => (session.isOpen() ? 1 : prev));
   const close = bindDialog({
-    backdrop: { sheet: () => local.sheet, motion: () => local.motion, progress },
+    backdrop: { sheet: () => props.sheet, motion: () => props.motion, progress },
     isOpen: session.isOpen,
     host,
     panel,
-    returnFocus: () => local.returnFocus?.(),
-    restoreFocus: () => local.restoreFocus !== false,
-    openedByKeyboard: () => Boolean(local.byKeyboard),
-    initialFocus: () => local.initialFocus?.(),
-    focusReady: () => !local.sheet || local.byKeyboard || entered(),
-    passKey: (e) => local.passKey?.(e) ?? false,
+    returnFocus: () => props.returnFocus?.(),
+    restoreFocus: () => props.restoreFocus !== false,
+    openedByKeyboard: () => Boolean(props.byKeyboard),
+    initialFocus: () => props.initialFocus?.(),
+    focusReady: () => !props.sheet || props.byKeyboard || entered(),
+    passKey: (e) => props.passKey?.(e) ?? false,
     deferRestoreMs: () => (usesWaapiExit() ? WAAPI_SAFETY_EXIT_MS : 0),
     registerFlushRestore: (flush) => {
       flushRestore = flush;
     },
     onClose: (reason) => {
-      if (canDismiss()) local.onClose(reason);
+      if (canDismiss()) props.onClose(reason);
       dismissal.cancel();
     },
   });
-  const stacked = createMemo<boolean>(
-    (prev) =>
-      session.isOpen() ? dialogLayers().findIndex((layer) => layer.host === host) > 0 : prev,
-    false,
+  const stacked = createMemo<boolean>((prev = false) =>
+    session.isOpen() ? dialogLayers().findIndex((layer) => layer.host === host) > 0 : prev,
   );
   const dismissal = createDragDismissal(session.isOpen, () => close("dismiss"));
   createEffect(
-    on(
-      dismissal.isActive,
-      (active) => {
-        const panelEl = panel();
-        if (active) {
-          if (contentEl?.contains(document.activeElement)) panelEl?.focus({ preventScroll: true });
-          return;
-        }
-        if (!session.isOpen() || panelEl?.contains(document.activeElement)) return;
-        panelEl?.focus({ preventScroll: true });
-      },
-      { defer: true },
-    ),
+    () => {
+      const open = session.isOpen();
+      const baseExit = resolveDialogExitMs({
+        sheet: props.sheet,
+        hasLeft: dismissal.hasLeft(),
+        exitMs: props.exitMs,
+        exitVariant: untrack(exitVariant),
+        motion: untrack(() => props.motion),
+      });
+      const budget = !hasEntered
+        ? 0
+        : baseExit > 0 && usesWaapiExit()
+          ? Math.max(baseExit, WAAPI_SAFETY_EXIT_MS)
+          : baseExit;
+      return { open, budget };
+    },
+    ({ open, budget }) => {
+      if (!open && untrack(presence.mounted)) {
+        const hostEl = untrack(host);
+        if (hostEl) cancelHoverGlidesWithin(hostEl);
+        dismissActiveTooltips();
+      }
+      presence.setOpen(open, budget);
+    },
+  );
+
+  createEffect(
+    dismissal.isActive,
+    (active) => {
+      const panelEl = untrack(panel);
+      if (active) {
+        if (contentEl?.contains(document.activeElement)) panelEl?.focus({ preventScroll: true });
+        return;
+      }
+      if (!untrack(session.isOpen) || panelEl?.contains(document.activeElement)) return;
+      panelEl?.focus({ preventScroll: true });
+    },
+    { defer: true },
   );
 
   const state = () => (entered() && !dismissal.isActive() ? "open" : "closed");
-  createEffect(() => {
-    if (!presence.mounted()) hasEntered = false;
-    else if (state() === "open") hasEntered = true;
-  });
-  const surface = () => (local.sheet ? "opaque" : (local.surface ?? "opaque"));
+  createEffect(
+    () => (mounted() ? state() : null),
+    (phase) => {
+      if (!phase) hasEntered = false;
+      else if (phase === "open") hasEntered = true;
+    },
+  );
+  const surface = () => (props.sheet ? "opaque" : (props.surface ?? "opaque"));
   const isGlass = () => surface() === "glass";
   const isSplit = () => surface() === "split";
-  const isOpaqueModal = () => !local.sheet && surface() === "opaque";
+  const isOpaqueModal = () => !props.sheet && surface() === "opaque";
 
-  createEffect(() => {
-    if (!presence.exiting()) return;
-    const hostEl = host();
-    if (!hostEl) return;
-    bindExitingFocus(hostEl, (e, inExiting) => {
-      flushRestore?.();
-      const stops = tabbableIn(document.body).filter(
-        (el) => !inExiting(el) && !el.closest('[data-dialog-host][aria-hidden="true"]'),
-      );
-      const active = document.activeElement as HTMLElement | null;
-      if (stops.length === 0) {
-        if (inExiting(active)) {
-          e.preventDefault();
-          active?.blur();
-        }
-        return;
-      }
-      const first = stops[0];
-      const last = stops.at(-1);
-      if (!first || !last) return;
-      if (
-        !active ||
-        active === document.body ||
-        inExiting(active) ||
-        active === (e.shiftKey ? first : last)
-      ) {
-        e.preventDefault();
-        (e.shiftKey ? last : first).focus({ preventScroll: true });
-      }
-    });
-  });
-
-  createEffect(() => {
-    const sheetEl = panel();
-    if (!mounted() || !local.sheet || !sheetEl) return;
-    onCleanup(
-      untrack(() =>
-        bindBottomSheetDrag({
-          sheetEl,
-          isOpen: () => state() === "open",
-          canReopen: () => session.isOpen(),
-          onDismiss: (durationMs) => {
-            if (untrack(session.isOpen)) dismissal.start(durationMs);
-          },
-          onRest: (open) => {
-            setProgress(open ? 1 : 0);
-            if (open || untrack(session.isOpen)) return;
-            presence.finishExit();
-            flushRestore?.();
-          },
-          onScrimProgress: setProgress,
-          canDismiss,
-          requestDismiss: () => local.requestDismiss?.() ?? true,
-          isDismissing: dismissal.isActive,
-          isExiting: () => presence.exiting(),
-          suppressExitGlide: () => sheetEl.dataset.exit === "promote",
-          onCatch: () => {
-            dismissal.cancel();
-            if (!untrack(session.isOpen)) presence.pauseExit();
-          },
-          dragHandle: local.dragHandle,
-          grabber: () => grabberEl,
-        }),
-      ),
-    );
-  });
-
-  createEffect(() => {
-    const isMounted = mounted();
-    const open = state() === "open";
-    const panelEl = panel();
-    const exitKind = activeExit();
-    const promote = exitKind === "promote";
-    modalMotion.sync({
-      mounted: isMounted,
-      open,
-      panelEl,
-      ready: !local.sheet,
-      reduced: prefersReducedMotion() || local.exitMs === 0 || local.motion === "none",
-      exiting: untrack(presence.exiting),
-      hasEntered,
-      preset: promote ? SPRING_UI : open ? SPRING_OVERLAY_IN : SPRING_OVERLAY_OUT,
-      launch: !promote,
-      isSessionOpen: () => untrack(session.isOpen),
-      onExitRest: () => {
-        presence.finishExit();
+  createEffect(
+    () => (presence.exiting() ? host() : undefined),
+    (hostEl) => {
+      if (!hostEl) return undefined;
+      return bindExitingFocus(hostEl, (e, inExiting) => {
         flushRestore?.();
-      },
-      buildLayers: (el) => {
-        const panelPose = ([p = 0]: readonly number[]): Keyframe => {
-          if (promote) {
-            const scale = 1 + (1 - p) * 0.045;
-            return { transform: `translate3d(0, 0, 0) scale(${scale.toFixed(4)})` };
+        const stops = tabbableIn(document.body).filter(
+          (el) => !inExiting(el) && !el.closest('[data-dialog-host][aria-hidden="true"]'),
+        );
+        const active = document.activeElement as HTMLElement | null;
+        if (stops.length === 0) {
+          if (inExiting(active)) {
+            e.preventDefault();
+            active?.blur();
           }
-          const ty = (1 - p) * 6;
-          const scale = 0.98 + p * 0.02;
-          return { transform: `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})` };
-        };
-        if (isOpaqueModal()) {
-          return {
-            els: [el],
-            layers: [{ el, pose: ([p = 0]) => ({ ...panelPose([p]), opacity: p.toFixed(4) }) }],
-          };
+          return;
         }
-        return layeredSurfaceLayers({
-          panelEl: el,
-          panelPose,
-          opacityEls: isGlass()
-            ? [dialogGlassEl, contentEl, hasAnyHover() ? dialogRimEl : undefined]
-            : [railGlassEl, contentEl, windowRimEl],
-        });
-      },
-    });
-  });
+        const first = stops[0];
+        const last = stops.at(-1);
+        if (!first || !last) return;
+        if (
+          !active ||
+          active === document.body ||
+          inExiting(active) ||
+          active === (e.shiftKey ? first : last)
+        ) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus({ preventScroll: true });
+        }
+      });
+    },
+  );
+
+  createEffect(
+    () => (mounted() && props.sheet ? { sheetEl: panel(), dragHandle: props.dragHandle } : null),
+    (current) => {
+      if (!current?.sheetEl) return undefined;
+      const { sheetEl, dragHandle } = current;
+      return bindBottomSheetDrag({
+        sheetEl,
+        isOpen: () => state() === "open",
+        canReopen: () => session.isOpen(),
+        onDismiss: (durationMs) => {
+          if (untrack(session.isOpen)) dismissal.start(durationMs);
+        },
+        onRest: (open) => {
+          setProgress(open ? 1 : 0);
+          if (open || untrack(session.isOpen)) return;
+          presence.finishExit();
+          flushRestore?.();
+        },
+        onScrimProgress: setProgress,
+        canDismiss,
+        requestDismiss: () => props.requestDismiss?.() ?? true,
+        isDismissing: dismissal.isActive,
+        isExiting: () => presence.exiting(),
+        suppressExitGlide: () => sheetEl.dataset.exit === "promote",
+        onCatch: () => {
+          dismissal.cancel();
+          if (!untrack(session.isOpen)) presence.pauseExit();
+        },
+        dragHandle,
+        grabber: () => grabberEl,
+      });
+    },
+  );
+
+  createEffect(
+    () => {
+      const isMounted = mounted();
+      const open = state() === "open";
+      const panelEl = panel();
+      const exitKind = activeExit();
+      const promote = exitKind === "promote";
+      return {
+        isMounted,
+        open,
+        panelEl,
+        promote,
+        sheet: props.sheet,
+        reduced: prefersReducedMotion() || props.exitMs === 0 || props.motion === "none",
+        glass: isGlass(),
+        opaque: isOpaqueModal(),
+      };
+    },
+    ({ isMounted, open, panelEl, promote, sheet, reduced, glass, opaque }) => {
+      modalMotion.sync({
+        mounted: isMounted,
+        open,
+        panelEl,
+        ready: !sheet,
+        reduced,
+        exiting: untrack(presence.exiting),
+        hasEntered,
+        preset: promote ? SPRING_UI : open ? SPRING_OVERLAY_IN : SPRING_OVERLAY_OUT,
+        launch: !promote,
+        isSessionOpen: () => untrack(session.isOpen),
+        onExitRest: () => {
+          presence.finishExit();
+          flushRestore?.();
+        },
+        buildLayers: (el) => {
+          const panelPose = ([p = 0]: readonly number[]): Keyframe => {
+            if (promote) {
+              const scale = 1 + (1 - p) * 0.045;
+              return { transform: `translate3d(0, 0, 0) scale(${scale.toFixed(4)})` };
+            }
+            const ty = (1 - p) * 6;
+            const scale = 0.98 + p * 0.02;
+            return {
+              transform: `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`,
+            };
+          };
+          if (opaque) {
+            return {
+              els: [el],
+              layers: [{ el, pose: ([p = 0]) => ({ ...panelPose([p]), opacity: p.toFixed(4) }) }],
+            };
+          }
+          return layeredSurfaceLayers({
+            panelEl: el,
+            panelPose,
+            opacityEls: glass
+              ? [dialogGlassEl, contentEl, hasAnyHover() ? dialogRimEl : undefined]
+              : [railGlassEl, contentEl, windowRimEl],
+          });
+        },
+      });
+    },
+  );
 
   onCleanup(modalMotion.stop);
 
-  const onKeyDown = forwardKeyDown(() => local.onKeyDown, dismissal.isActive);
+  const onKeyDown = forwardKeyDown(() => props.onKeyDown, dismissal.isActive);
   const focusEdge = (from: "start" | "end") => (
     <span
       class={styles.focusEdge}
       data-focus-edge={from}
-      tabIndex={session.isOpen() ? 0 : -1}
+      tabindex={session.isOpen() ? 0 : -1}
       onFocus={() => {
         if (!session.isOpen()) return;
-        const panelEl = panel();
+        const panelEl = untrack(panel);
         if (panelEl) wrapFocus(panelEl, from);
       }}
     />
@@ -418,36 +443,39 @@ export function Dialog<T>(props: DialogProps<T>) {
     if (isGlass()) return `${styles.panelLayered} ${styles.panelGlass}`;
     return isSplit()
       ? `${styles.panelLayered} ${split.window}`
-      : local.tone
-        ? (TONE_CLASS[local.tone] ?? "")
+      : props.tone
+        ? (TONE_CLASS[props.tone] ?? "")
         : "";
   };
   const sheetClass = () =>
-    `${styles.sheet} ${local.expandForKeyboard ? styles.expandForKeyboard : ""}`;
+    `${styles.sheet} ${props.expandForKeyboard ? styles.expandForKeyboard : ""}`;
   const sheetCatchable = () =>
     dismissal.isActive() ||
-    (local.sheet &&
+    (props.sheet &&
       presence.exiting() &&
       activeExit() !== "promote" &&
-      local.motion !== "none" &&
+      props.motion !== "none" &&
       !prefersReducedMotion());
   const interactive = createMemo(() => session.isOpen() && !sheetCatchable());
-  createRenderEffect(() => {
-    local.onInteractiveChange?.(interactive());
-  });
+  createEffect(
+    () => [props.onInteractiveChange, interactive()] as const,
+    ([change, active]) => {
+      change?.(active);
+    },
+  );
 
   return (
     <Show when={presence.mounted()}>
       <Portal>
         <div
-          ref={(el) => {
+          ref={ownedRef<HTMLDivElement>((el) => {
             setHost(el);
-            onCleanup(() => setHost(undefined));
-          }}
-          class={`${styles.host} ${local.sheet ? styles.hostSheet : ""}`}
+            return () => setHost(undefined);
+          })}
+          class={`${styles.host} ${props.sheet ? styles.hostSheet : ""}`}
           data-state={state()}
           data-exit={exitAttr()}
-          data-motion={local.motion}
+          data-motion={props.motion}
           data-stacked={stacked() ? "true" : undefined}
           data-dialog-host=""
           aria-hidden={!session.isOpen() ? "true" : undefined}
@@ -455,29 +483,41 @@ export function Dialog<T>(props: DialogProps<T>) {
           <div
             {...rest}
             onKeyDown={onKeyDown}
-            ref={(el) => {
-              setPanel(el);
-              local.ref?.(el);
-              onCleanup(() => setPanel(undefined));
-            }}
-            class={`${styles.panel} ${local.sheet ? sheetClass() : styles.modal} ${surfaceClass()} ${local.class ?? ""}`}
+            ref={[
+              ownedRef<HTMLDivElement>((el) => {
+                const notify = props.onPanelChange;
+                setPanel(el);
+                notify?.(el);
+                return () => {
+                  setPanel(undefined);
+                  notify?.(undefined);
+                };
+              }),
+              props.ref,
+            ]}
+            class={[
+              styles.panel,
+              props.sheet ? sheetClass() : styles.modal,
+              surfaceClass(),
+              props.class,
+            ]}
             data-state={state()}
             data-exit={exitAttr()}
             data-exiting={presence.exiting() ? "true" : undefined}
-            data-motion={local.motion}
+            data-motion={props.motion}
             data-catchable={sheetCatchable() ? "true" : undefined}
-            tabIndex={-1}
+            tabindex={-1}
             role="dialog"
             aria-modal="true"
           >
             <Show when={isGlass()}>
               <span
-                ref={(el) => {
+                ref={ownedRef<HTMLSpanElement>((el) => {
                   dialogGlassEl = el;
-                  onCleanup(() => {
+                  return () => {
                     if (dialogGlassEl === el) dialogGlassEl = undefined;
-                  });
-                }}
+                  };
+                })}
                 class={styles.dialogGlass}
                 aria-hidden="true"
               />
@@ -485,19 +525,19 @@ export function Dialog<T>(props: DialogProps<T>) {
             <Show when={isSplit()}>
               <span class={split.railGlassClip} aria-hidden="true">
                 <span
-                  ref={(el) => {
+                  ref={ownedRef<HTMLSpanElement>((el) => {
                     railGlassEl = el;
-                    onCleanup(() => {
+                    return () => {
                       if (railGlassEl === el) railGlassEl = undefined;
-                    });
-                  }}
+                    };
+                  })}
                   class={split.railGlass}
                 />
               </span>
             </Show>
             {focusEdge("start")}
-            <div class={styles.panelBody} data-sheet-body={local.sheet ? "" : undefined}>
-              <Show when={local.sheet && local.grabber !== false}>
+            <div class={styles.panelBody} data-sheet-body={props.sheet ? "" : undefined}>
+              <Show when={props.sheet && props.grabber !== false}>
                 <div
                   ref={(el) => {
                     grabberEl = el;
@@ -507,50 +547,52 @@ export function Dialog<T>(props: DialogProps<T>) {
                 />
               </Show>
               <div
-                ref={(el) => {
+                ref={ownedRef<HTMLDivElement>((el) => {
                   contentEl = el;
-                  onCleanup(() => {
+                  return () => {
                     if (contentEl === el) contentEl = undefined;
-                  });
-                }}
+                  };
+                })}
                 class={`${styles.content} ${surface() === "opaque" ? "" : styles.contentLayered}`}
                 aria-hidden={sheetCatchable() ? "true" : undefined}
               >
                 <Show when={session.id()} keyed>
-                  {(_session) => local.children(session.value)}
+                  {(_session) => props.children(session.value)}
                 </Show>
               </div>
             </div>
             {focusEdge("end")}
             <Show when={isGlass()}>
               <span
-                ref={(el) => {
+                ref={ownedRef<HTMLSpanElement>((el) => {
                   dialogRimEl = el;
-                  glassSheen(el);
-                  onCleanup(() => {
+                  const stop = glassSheen(el);
+                  return () => {
+                    stop();
                     if (dialogRimEl === el) dialogRimEl = undefined;
-                  });
-                }}
+                  };
+                })}
                 class={styles.dialogRim}
                 aria-hidden="true"
               />
             </Show>
             <Show when={isSplit()}>
               <span
-                ref={(el) => {
+                ref={ownedRef<HTMLSpanElement>((el) => {
                   windowRimEl = el;
-                  glassSheen(el, { perimeter: true });
-                  onCleanup(() => {
+                  const stop = glassSheen(el, { perimeter: true });
+                  return () => {
+                    stop();
                     if (windowRimEl === el) windowRimEl = undefined;
-                  });
-                }}
+                  };
+                })}
                 class={split.windowRim}
                 aria-hidden="true"
               />
             </Show>
             <Show when={isOpaqueModal()}>
               <span
-                ref={(el) => glassSheen(el, { perimeter: true })}
+                ref={glassSheenRef({ perimeter: true })}
                 class={styles.modalGlint}
                 aria-hidden="true"
               />

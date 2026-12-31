@@ -1,5 +1,6 @@
 import type { RenAgent } from "@ren/client";
-import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import type { RightSidebarView } from "../../lib/git/locationGitStore";
 import type { Harness, HarnessDetail } from "../../lib/harnesses/harnessesAdmin";
 import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";

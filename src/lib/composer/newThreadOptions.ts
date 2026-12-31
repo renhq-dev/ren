@@ -1,5 +1,5 @@
 import { mergeOptionValues } from "../daemon/profileRecords";
-import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { errorText } from "../errorText";
 import {
   parseHarnessOptions,
@@ -50,7 +50,6 @@ export function createDraftOptions(input: {
         ? [target.provider, target.modelId, target.cwd || "."]
         : null;
     },
-    null,
     {
       equals: (prev, next) =>
         prev === next ||
@@ -67,7 +66,13 @@ export function createDraftOptions(input: {
   });
   const connected = createMemo(() => input.connState() === "connected");
   const generation = createMemo(
-    (prev: { hostId: string | null; first: number; latest: number }) => {
+    (
+      prev: { hostId: string | null; first: number; latest: number } = {
+        hostId: null,
+        first: 0,
+        latest: 0,
+      },
+    ) => {
       const hostId = input.hostId();
       void input.clientEpoch();
       void input.client();
@@ -75,7 +80,6 @@ export function createDraftOptions(input: {
       const latest = prev.latest + 1;
       return { hostId, first: hostId === prev.hostId ? prev.first : latest, latest };
     },
-    { hostId: null, first: 0, latest: 0 },
   );
   const lookup = createMemo(() => {
     const last = lastLookup();
@@ -105,88 +109,98 @@ export function createDraftOptions(input: {
     if (!existing || existing.token < next.token) map.set(id, next);
   };
 
-  createEffect(() => {
-    const gen = generation().latest;
-    if (gen !== cacheGeneration) {
-      cache.clear();
-      lastByHarness.clear();
-      cacheGeneration = gen;
-    }
-    setError(null);
-    const currentKey = key();
-    const currentScope = scope();
-    const cached = currentKey ? cache.get(currentKey) : undefined;
-    if (cached) {
-      setLookup(cached);
-      return;
-    }
-    const client = input.client();
-    if (!client || !currentKey || !currentScope || !connected()) return;
-    const [harnessId, model, cwd] = currentScope;
-    const {
-      permissionId,
-      thinkingOptionId: reasoningId,
-      providerOptions: optionValues,
-    } = untrack(() => {
-      const target = input.target();
-      return {
-        permissionId: target?.permissionId,
-        thinkingOptionId: target?.thinkingOptionId,
-        providerOptions: target && verifiedOptions(target),
-      };
-    });
-    const token = ++lastToken;
-
-    let stale = false;
-    onCleanup(() => {
-      stale = true;
-    });
-    const fail = (err: unknown) => {
-      if (stale) return;
-      setLookup(null);
-      setError(errorText(err));
-    };
-    const isStale = () => stale;
-    void (async () => {
-      try {
-        const res = await client.providers.listControls({
-          provider: `${harnessId}/${model}`,
-          cwd,
-          modeId: permissionId ?? undefined,
-          thinkingOptionId: reasoningId ?? undefined,
-          providerOptions: optionValues ?? undefined,
-        });
-        if (res.error) {
-          fail(res.error);
-          return;
-        }
-        const next: Lookup = {
-          key: currentKey,
-          generation: gen,
-          token,
-          harness: harnessId,
-          options: parseHarnessOptions(res.controls),
-          defaults: res.defaults ?? {},
-        };
-        if (cacheGeneration === gen) {
-          remember(cache, currentKey, next);
-          remember(lastByHarness, harnessId, next);
-        }
-        if (isStale()) return;
-        setLookup(next);
-      } catch (err) {
-        fail(err);
+  createEffect(
+    () => ({
+      gen: generation().latest,
+      currentKey: key(),
+      currentScope: scope(),
+      client: input.client(),
+      isConnected: connected(),
+    }),
+    ({ gen, currentKey, currentScope, client, isConnected }) => {
+      if (gen !== cacheGeneration) {
+        cache.clear();
+        lastByHarness.clear();
+        cacheGeneration = gen;
       }
-    })();
-  });
+      setError(null);
+      const cached = currentKey ? cache.get(currentKey) : undefined;
+      if (cached) {
+        setLookup(cached);
+        return undefined;
+      }
+      if (!client || !currentKey || !currentScope || !isConnected) return undefined;
+      const [harnessId, model, cwd] = currentScope;
+      const {
+        permissionId,
+        thinkingOptionId: reasoningId,
+        providerOptions: optionValues,
+      } = untrack(() => {
+        const target = input.target();
+        return {
+          permissionId: target?.permissionId,
+          thinkingOptionId: target?.thinkingOptionId,
+          providerOptions: target && verifiedOptions(target),
+        };
+      });
+      const token = ++lastToken;
 
-  createEffect(() => {
-    const target = input.target();
-    const current = lookup();
-    if (target?.carriesOptions && current && ready()) {
-      input.onOptionsChange(reconcileOptionValues(target.providerOptions, current.options));
-    }
-  });
+      let stale = false;
+      const fail = (err: unknown) => {
+        if (stale) return;
+        setLookup(null);
+        setError(errorText(err));
+      };
+      const isStale = () => stale;
+      void (async () => {
+        try {
+          const res = await client.providers.listControls({
+            provider: `${harnessId}/${model}`,
+            cwd,
+            modeId: permissionId ?? undefined,
+            thinkingOptionId: reasoningId ?? undefined,
+            providerOptions: optionValues ?? undefined,
+          });
+          if (res.error) {
+            fail(res.error);
+            return;
+          }
+          const next: Lookup = {
+            key: currentKey,
+            generation: gen,
+            token,
+            harness: harnessId,
+            options: parseHarnessOptions(res.controls),
+            defaults: res.defaults ?? {},
+          };
+          if (cacheGeneration === gen) {
+            remember(cache, currentKey, next);
+            remember(lastByHarness, harnessId, next);
+          }
+          if (isStale()) return;
+          setLookup(next);
+        } catch (err) {
+          fail(err);
+        }
+      })();
+      return () => {
+        stale = true;
+      };
+    },
+  );
+
+  createEffect(
+    () => {
+      const target = input.target();
+      const current = lookup();
+      return target?.carriesOptions && current && ready()
+        ? reconcileOptionValues(target.providerOptions, current.options)
+        : undefined;
+    },
+    (reconciled) => {
+      if (reconciled !== undefined) untrack(() => input.onOptionsChange(reconciled));
+    },
+  );
 
   return {
     ready,

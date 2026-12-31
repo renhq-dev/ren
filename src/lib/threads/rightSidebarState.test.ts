@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import type { LocationDiffStore } from "../git/locationDiff";
@@ -118,12 +118,12 @@ function scene() {
       },
       prWatch: () => null,
     });
-    const go = (id: string, opts: { known?: boolean; host?: string } = {}) =>
-      batch(() => {
-        setSelectedId(id);
-        setBgKnown(opts.known ?? true);
-        setHost(opts.host ?? null);
-      });
+    const go = (id: string, opts: { known?: boolean; host?: string } = {}) => {
+      setSelectedId(id);
+      setBgKnown(opts.known ?? true);
+      setHost(opts.host ?? null);
+      flush();
+    };
     const { rightSidebar } = rightSidebarState;
     const shownIds = () => [
       stage.presented().threadId,
@@ -136,6 +136,7 @@ function scene() {
     const land = () => {
       const id = selectedId();
       stage.gate.whenOpen(() => stage.gate.commit(id));
+      flush();
     };
     return {
       stage,
@@ -155,6 +156,7 @@ function scene() {
 describe("createRightSidebarState", () => {
   it("prefetches the next thread's right sidebar state and keeps every shown value, host included, on the previous one", () => {
     const s = scene();
+    flush();
     expect(s.loadApplied.mock.lastCall).toEqual(["a"]);
     s.go("b", { known: false });
     expect(s.loadApplied.mock.lastCall).toEqual(["b"]);
@@ -167,14 +169,17 @@ describe("createRightSidebarState", () => {
       { key: "harness:srv_gpu:child:job", depth: 2 },
     ]);
     s.setBgKnown(true);
+    flush();
     expect([s.rightSidebarState.settled(), s.stage.presented().threadId]).toEqual([false, "a"]);
     s.setApplied({ a: null, b: null });
+    flush();
     expect(s.shownIds()).toEqual(["b", "draft-b", "model-b", "loop-b", "b", null]);
 
     s.go("srv_gpu:c", { known: false, host: "GPU Box" });
     s.land();
     expect(s.shownIds()).toEqual(["b", "draft-b", "model-b", "loop-b", "b", null]);
     vi.advanceTimersByTime(STAGE_SETTLE_MS);
+    flush();
     expect(s.shownIds()).toEqual([
       "srv_gpu:c",
       "draft-srv_gpu:c",
@@ -189,7 +194,9 @@ describe("createRightSidebarState", () => {
   it("doesn't wait for background work on a thread that hasn't loaded, because its host has none to list", () => {
     const s = scene();
     s.setApplied({ a: null, b: null });
+    flush();
     s.setLoaded(false);
+    flush();
     s.go("b", { known: false });
     s.land();
     expect(s.stage.presented().threadId).toBe("b");
@@ -198,6 +205,7 @@ describe("createRightSidebarState", () => {
   it("doesn't wait for details nothing shows", () => {
     const s = scene();
     s.setShown(false);
+    flush();
     s.loadApplied.mockClear();
     s.go("b", { known: false });
     expect(s.rightSidebarState.settled()).toBe(true);

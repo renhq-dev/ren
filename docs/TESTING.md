@@ -99,7 +99,8 @@ Use Chrome DevTools MCP for traces or interactive debugging only. Use isolated `
 
 - Seeded frontend fuzz cases run in Vitest. Replay `runSeeded` failures with `pnpm vitest run <file> -t "<test name>"` and the reported seed. Run daemon fuzz cases with `pnpm run test:daemon protocol client server` or [isolate a file](../packages/daemon/UPSTREAM.md#porting-upstream-fixes). Native fuzz cases run under `cargo test`.
 - Build threads, projects, locations, and models with `src/test/builders.ts`, and stub browser APIs with `src/test/domStubs.ts`.
-- The `node` project swaps `solid-js` for its production client build, because Node would load the server build, where effects never run. That build drops Solid's development warnings, so a test that asserts on one mocks `solid-js` with `solid-js/dist/dev.js`.
+- The `node` project uses the development client builds of `solid-js` and `@solidjs/web`. Run `pnpm run test --disableConsoleIntercept` to expose Solid warnings that Vitest can hide. Use the installed `solid-js` reactivity diagnostics guide to interpret them.
+- Set up reactive test subjects in `createRoot`, return the controls and disposer, and drive writes outside the root callback. Use `flush()` from `solid-js` before synchronous assertions or timer advances that depend on staged writes. Keep writes for a single interaction together. Dispose each root after use.
 - The `dom` project runs jsdom in worker threads. Before each suite, `src/test/lazyImports.ts` preloads the literal dynamic imports into `src/` registered by the loaded source modules, including nested imports. Avoid per-file preloads. After releasing a gated `vi.mock` factory, `await import()` it before waiting on the UI.
 - Drive debounces, holds, and frames with fake timers (`advanceTimersByTimeAsync`, `advanceTimersToNextFrame`), never real timers inside `vi.waitFor`'s 1 s window.
 

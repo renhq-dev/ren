@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { createKeybarState } from "./terminalKeybar";
 
@@ -6,6 +7,7 @@ describe("createKeybarState", () => {
     const keys = createKeybarState();
     keys.toggleCtrl();
     expect(keys.consumeCtrl("\x1b[A")).toBe(false);
+    flush();
     expect(keys.ctrl()).toBe(true);
     expect(keys.consumeCtrl("c")).toBe(true);
     expect(keys.consumeCtrl("c")).toBe(false);
@@ -25,8 +27,10 @@ describe("createKeybarState", () => {
     keys.toggleCtrl();
     keys.disarmCtrl();
     keys.prefillPaste(opened, "from clipboard");
+    flush();
     expect(keys.draft()).toEqual({ text: "make build" });
     keys.closePaste();
+    flush();
     expect(keys.draft()).toBeNull();
   });
 
@@ -34,6 +38,7 @@ describe("createKeybarState", () => {
     const keys = createKeybarState();
     const opened = keys.openPaste();
     keys.prefillPaste(opened, "ls -la");
+    flush();
     expect(keys.draft()).toEqual({ text: "ls -la" });
   });
 });

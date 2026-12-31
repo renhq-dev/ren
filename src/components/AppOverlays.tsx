@@ -1,5 +1,5 @@
-import { batch, createMemo, Show } from "solid-js";
-import { Portal } from "solid-js/web";
+import { createMemo, Show } from "solid-js";
+import { Portal } from "@solidjs/web";
 import type { RenAgentPermissionResponse } from "@ren/client";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
 import { createOfflineHost } from "../lib/harnesses/hostScope";
@@ -413,10 +413,8 @@ export function AppOverlays() {
         primaryConnected={primaryConnected()}
         onSignInAccount={(request) => {
           const targetHostId = app.settings.selectedHostId();
-          batch(() => {
-            app.settings.close();
-            app.threadDialogs.startSignIn(request, targetHostId);
-          });
+          app.settings.close();
+          app.threadDialogs.startSignIn(request, targetHostId);
         }}
         onAccountsChanged={refreshAccounts}
         entryPage={app.settings.entryPage()}

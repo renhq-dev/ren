@@ -1,5 +1,6 @@
-import { createMemo, createUniqueId, For, Show, type Component, type JSX } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createUniqueId, For, Show, type Component } from "solid-js";
+import { dynamic } from "@solidjs/web";
 import { t } from "../../lib/i18n/runtime";
 import { CopyButton } from "./CopyButton";
 import { LiveDot } from "./LiveDot";
@@ -43,6 +44,7 @@ const alertRole = (tone: EditorialTone | undefined) => (tone === "danger" ? "ale
 
 export function EditorialSplitCard(props: EditorialSplitCardProps) {
   const titleId = createUniqueId();
+  const Heading = dynamic(() => props.as ?? "h2");
   return (
     <section
       class={`${styles.card} ${styles.split} ${props.class ?? ""}`}
@@ -54,9 +56,9 @@ export function EditorialSplitCard(props: EditorialSplitCardProps) {
           <Show when={props.icon}>{(icon) => <span class={styles.well}>{icon()}</span>}</Show>
           {props.status}
           <div class={styles.message} role={alertRole(props.tone)}>
-            <Dynamic component={props.as ?? "h2"} id={titleId} class={styles.title}>
+            <Heading id={titleId} class={styles.title}>
               {props.title}
-            </Dynamic>
+            </Heading>
             <Show when={props.detail}>
               {(detail) => (
                 <p class={styles.detail} data-selectable="true">
@@ -85,21 +87,22 @@ export function EditorialCompactCard(props: EditorialCompactCardProps) {
   const titleId = createUniqueId();
   const meta = createMemo(() => props.meta);
   const actions = createMemo(() => props.actions);
+  const Heading = dynamic(() => props.as ?? "h2");
   return (
     <section
       class={`${styles.card} ${styles.compact} ${props.class ?? ""}`}
       data-tone={props.tone ?? "neutral"}
       aria-labelledby={titleId}
     >
-      <div ref={(el) => props.bodyRef?.(el)} class={`${styles.body} ${props.bodyClass ?? ""}`}>
+      <div ref={props.bodyRef} class={`${styles.body} ${props.bodyClass ?? ""}`}>
         <div class={styles.header}>
           <Show when={props.icon}>{(icon) => <span class={styles.well}>{icon()}</span>}</Show>
           <div class={styles.message} role={alertRole(props.tone)}>
             <div class={styles.titleRow}>
               <div class={styles.titleGroup}>
-                <Dynamic component={props.as ?? "h2"} id={titleId} class={styles.title}>
+                <Heading id={titleId} class={styles.title}>
                   {props.title}
-                </Dynamic>
+                </Heading>
                 <Show when={props.tag}>{props.tag}</Show>
               </div>
               <Show when={props.badge}>
@@ -170,15 +173,17 @@ export function EditorialPoints(props: { points: readonly EditorialPoint[] }) {
         {(point) => (
           <li class={styles.point}>
             <Show when={point.icon}>
-              {(icon) => (
-                <Dynamic
-                  component={icon()}
-                  size={16}
-                  strokeWidth={1.85}
-                  class={styles.pointIcon ?? ""}
-                  aria-hidden="true"
-                />
-              )}
+              {(icon) => {
+                const Icon = dynamic(icon);
+                return (
+                  <Icon
+                    size={16}
+                    strokeWidth={1.85}
+                    class={styles.pointIcon ?? ""}
+                    aria-hidden="true"
+                  />
+                );
+              }}
             </Show>
             <span class={styles.pointText}>
               <span class={styles.pointTitle}>{point.title}</span>

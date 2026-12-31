@@ -1,9 +1,9 @@
 import { createMemo, Show } from "solid-js";
-import ChevronDown from "lucide-solid/icons/chevron-down";
-import ChevronUp from "lucide-solid/icons/chevron-up";
-import Pencil from "lucide-solid/icons/pencil";
-import SquarePen from "lucide-solid/icons/square-pen";
-import Trash from "lucide-solid/icons/trash";
+import ChevronDown from "@lucide/solid/icons/chevron-down";
+import ChevronUp from "@lucide/solid/icons/chevron-up";
+import Pencil from "@lucide/solid/icons/pencil";
+import SquarePen from "@lucide/solid/icons/square-pen";
+import Trash from "@lucide/solid/icons/trash";
 import type { SidebarFolder, SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import type { ThreadPeek } from "../../lib/threads/threadPeek";

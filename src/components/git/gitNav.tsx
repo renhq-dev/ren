@@ -1,28 +1,21 @@
+import type { JSX } from "@solidjs/web";
 import {
   children,
-  createComputed,
   createEffect,
   createMemo,
   createSignal,
   For,
-  on,
-  onCleanup,
   Show,
+  onSettled,
   untrack,
-  type JSX,
 } from "solid-js";
-import Check from "lucide-solid/icons/check";
-import ChevronRight from "lucide-solid/icons/chevron-right";
-import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
+import Check from "@lucide/solid/icons/check";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import SlidersHorizontal from "@lucide/solid/icons/sliders-horizontal";
 import { prefersReducedMotion } from "../../lib/platform/media";
 import { diffOrderMode, setDiffOrderMode, type DiffOrderMode } from "../../lib/git/diffOrder";
 import { ignoreWhitespace, setIgnoreWhitespace } from "../../lib/git/diffWhitespace";
-import {
-  diffLayoutMode,
-  setDiffLayoutMode,
-  type DiffLayoutMode,
-  type TreeNavItem,
-} from "../../lib/git/fileTree";
+import { diffLayoutMode, setDiffLayoutMode, type DiffLayoutMode } from "../../lib/git/fileTree";
 import { isRowVisibleInList, railKeyIntent, scrollRowIntoView } from "../../lib/git/gitHistory";
 import { splitFilePath } from "../../lib/git/locationDiff";
 import { t } from "../../lib/i18n/runtime";
@@ -33,7 +26,7 @@ import {
 } from "../../lib/interaction/inputGuards";
 import { VERTICAL_LIST_KEYS } from "../../lib/interaction/listNav";
 import { createAnchoredPlacer, MENU_GAP, MENU_ORIGIN_INSET } from "../../lib/interaction/placement";
-import { bindEvent, bindSelectionSnap, createKeyedSignal } from "../../lib/interaction/reactive";
+import { bindEvent, selectionSnapRef, createKeyedSignal } from "../../lib/interaction/reactive";
 import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { haptic } from "../../lib/platform/platform";
 import { BaseButton } from "../ui/BaseButton";
@@ -113,7 +106,7 @@ function ViewOption(props: {
   return (
     <BaseButton
       role={checkbox() ? "menuitemcheckbox" : "menuitemradio"}
-      aria-checked={selected()}
+      aria-checked={selected() ? "true" : "false"}
       class={`${rows.row} ${props.description ? picker.optionTop : ""} ${selected() ? rows.rowActive : ""}`}
       onClick={() => {
         if (checkbox() || !selected()) haptic("select");
@@ -290,7 +283,7 @@ export function DiffViewButton(props: {
             variant="ghost"
             class={props.class}
             aria-haspopup="menu"
-            aria-expanded={open()}
+            aria-expanded={open() ? "true" : "false"}
             aria-label={ariaLabel()}
             data-tooltip={t("git.viewMenu.tooltip")}
             data-tooltip-detail={detail()}
@@ -306,7 +299,7 @@ export function DiffViewButton(props: {
           ref={bindTrigger}
           class={props.class}
           aria-haspopup="menu"
-          aria-expanded={open()}
+          aria-expanded={open() ? "true" : "false"}
           aria-label={ariaLabel()}
           data-tooltip={t("git.viewMenu.tooltip")}
           data-tooltip-detail={detail()}
@@ -331,13 +324,14 @@ export function DiffViewButton(props: {
         listClass={picker.scroll}
         listRef={(el) => {
           menuEl = el;
-          onCleanup(() => {
-            if (menuEl === el) menuEl = undefined;
-          });
-          if (!untrack(openedByKeyboard)) return;
           const last = untrack(focusLast);
-          const raf = requestAnimationFrame(() => focusMenuItem(last));
-          onCleanup(() => cancelAnimationFrame(raf));
+          const raf = untrack(openedByKeyboard)
+            ? requestAnimationFrame(() => focusMenuItem(last))
+            : 0;
+          return () => {
+            if (menuEl === el) menuEl = undefined;
+            cancelAnimationFrame(raf);
+          };
         }}
         onClose={() => setOpen(false)}
         class={styles.viewPopover}
@@ -409,35 +403,25 @@ export function createListFocusPreserve(
   list: () => HTMLElement | undefined,
   trigger: () => unknown,
 ) {
-  let focused: Pick<TreeNavItem, "key" | "kind"> | null = null;
   const rowSelector = '[role="option"][data-key], [role="treeitem"][data-key]';
   const tabbableSelector = '[role="option"][tabindex="0"], [role="treeitem"][tabindex="0"]';
 
-  createComputed(
-    on(
-      trigger,
-      () => {
-        const container = list();
-        const active = document.activeElement;
-        const row =
-          container && active instanceof HTMLElement && container.contains(active)
-            ? active.closest<HTMLElement>(rowSelector)
-            : null;
-        focused = row?.dataset.key
-          ? { key: row.dataset.key, kind: row.dataset.rowKind === "folder" ? "folder" : "file" }
-          : null;
-      },
-      { defer: true },
-    ),
-  );
-
   createEffect(
-    on(
-      trigger,
-      () => {
-        const saved = focused;
-        focused = null;
-        if (!saved) return;
+    () => {
+      trigger();
+      const container = untrack(list);
+      const active = document.activeElement;
+      const row =
+        container && active instanceof HTMLElement && container.contains(active)
+          ? active.closest<HTMLElement>(rowSelector)
+          : null;
+      return row?.dataset.key
+        ? { key: row.dataset.key, kind: row.dataset.rowKind === "folder" ? "folder" : "file" }
+        : null;
+    },
+    (saved) => {
+      if (!saved) return;
+      onSettled(() => {
         const container = list();
         if (!container) return;
         const active = document.activeElement;
@@ -451,9 +435,9 @@ export function createListFocusPreserve(
           container.querySelector<HTMLElement>(matchSelector) ??
           container.querySelector<HTMLElement>(tabbableSelector);
         target?.focus({ preventScroll: true });
-      },
-      { defer: true },
-    ),
+      });
+    },
+    { defer: true },
   );
 }
 
@@ -463,27 +447,25 @@ export function revealSelected(
   retrigger?: () => unknown,
 ) {
   createEffect(
-    on(
-      () => [key(), retrigger?.()] as const,
-      ([next], prev) => {
-        if (next === null) return;
-        const prevKey = prev?.[0];
-        const frame = requestAnimationFrame(() => {
-          const container = list();
-          const row = container?.querySelector<HTMLElement>('[aria-selected="true"]');
-          if (!container || !row) return;
-          if (
-            (prevKey === null || prevKey === undefined) &&
-            container.scrollTop === 0 &&
-            isRowVisibleInList(container, row)
-          ) {
-            return;
-          }
-          scrollRowIntoView(container, row, prefersReducedMotion() ? "auto" : "smooth");
-        });
-        onCleanup(() => cancelAnimationFrame(frame));
-      },
-    ),
+    () => [key(), retrigger?.()] as const,
+    ([next], prev) => {
+      if (next === null) return undefined;
+      const prevKey = prev?.[0];
+      const frame = requestAnimationFrame(() => {
+        const container = list();
+        const row = container?.querySelector<HTMLElement>('[aria-selected="true"]');
+        if (!container || !row) return;
+        if (
+          (prevKey === null || prevKey === undefined) &&
+          container.scrollTop === 0 &&
+          isRowVisibleInList(container, row)
+        ) {
+          return;
+        }
+        scrollRowIntoView(container, row, prefersReducedMotion() ? "auto" : "smooth");
+      });
+      return () => cancelAnimationFrame(frame);
+    },
   );
 }
 
@@ -492,24 +474,22 @@ export function createRailReturn(depth: () => number, level = 0) {
   let key: string | null = null;
   let top = 0;
 
-  createEffect(
-    on(depth, (next, prev) => {
-      if (next !== level || prev === undefined || prev <= level || !list) return;
-      list.scrollTop = top;
-      if (key === null) return;
-      const escaped = CSS.escape(key);
-      const row =
-        list.querySelector<HTMLElement>(`[data-row-kind="file"][data-key="${escaped}"]`) ??
-        list.querySelector<HTMLElement>(`[role="option"][data-key="${escaped}"]`) ??
-        list.querySelector<HTMLElement>(`[data-key="${escaped}"]`) ??
-        list.querySelector<HTMLElement>(
-          '[role="option"][tabindex="0"], [role="treeitem"][tabindex="0"]',
-        );
-      if (!row) return;
-      row.focus({ preventScroll: true });
-      if (!isRowVisibleInList(list, row)) scrollRowIntoView(list, row, "auto");
-    }),
-  );
+  createEffect(depth, (next, prev) => {
+    if (next !== level || prev === undefined || prev <= level || !list) return;
+    list.scrollTop = top;
+    if (key === null) return;
+    const escaped = CSS.escape(key);
+    const row =
+      list.querySelector<HTMLElement>(`[data-row-kind="file"][data-key="${escaped}"]`) ??
+      list.querySelector<HTMLElement>(`[role="option"][data-key="${escaped}"]`) ??
+      list.querySelector<HTMLElement>(`[data-key="${escaped}"]`) ??
+      list.querySelector<HTMLElement>(
+        '[role="option"][tabindex="0"], [role="treeitem"][tabindex="0"]',
+      );
+    if (!row) return;
+    row.focus({ preventScroll: true });
+    if (!isRowVisibleInList(list, row)) scrollRowIntoView(list, row, "auto");
+  });
 
   return {
     ref: (el: HTMLElement) => {
@@ -543,10 +523,10 @@ export function RailRow(props: {
   const selected = createMemo(() => props.selected);
   return (
     <BaseButton
-      ref={(el) => bindSelectionSnap(el, selected)}
+      ref={selectionSnapRef(selected)}
       role="option"
-      aria-selected={selected()}
-      tabIndex={props.tabbable ? 0 : -1}
+      aria-selected={selected() ? "true" : "false"}
+      tabindex={props.tabbable ? 0 : -1}
       data-key={props.itemKey}
       data-git-row=""
       class={`${split.railRow} ${split.railRowTall} ${selected() ? split.railRowActive : ""} ${styles.row}`}

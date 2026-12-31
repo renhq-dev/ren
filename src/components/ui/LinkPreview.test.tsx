@@ -1,4 +1,5 @@
-import { render } from "solid-js/web";
+import { flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   PREVIEW_FOCUS_SETTLE_MS,
@@ -65,9 +66,11 @@ describe("LinkPreview", () => {
     query.dispatchEvent(new Event("change"));
     hoverLink();
     vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    flush();
     expect(preview()?.dataset.state).toBe("open");
     query.matches = false;
     query.dispatchEvent(new Event("change"));
+    flush();
     expect(preview()).toBeNull();
     find.mockClear();
     hoverLink();
@@ -75,8 +78,10 @@ describe("LinkPreview", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
     linkEl.focus();
     vi.advanceTimersByTime(PREVIEW_FOCUS_SETTLE_MS);
+    flush();
     expect(preview()?.dataset.state).toBe("open");
     scrollEl.dispatchEvent(new Event("scroll"));
+    flush();
     expect(preview()).toBeNull();
     expect(listen.mock.calls.filter(([event]) => event === "scroll")).toHaveLength(1);
   });
@@ -98,6 +103,7 @@ describe("LinkPreview", () => {
 
     hoverLink();
     vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    flush();
     expect(preview()?.dataset.state).toBe("open");
     expect(closestSpy).toHaveBeenCalled();
   });
@@ -105,29 +111,36 @@ describe("LinkPreview", () => {
   it("dismisses an open preview on scroll or wheel and refuses to reopen until 250ms cooldown expires", () => {
     hoverLink();
     vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    flush();
     expect(preview()?.dataset.state).toBe("open");
 
     scrollEl.dispatchEvent(new Event("scroll", { bubbles: false }));
+    flush();
     expect(preview()).toBeNull();
 
     hoverLink();
     vi.advanceTimersByTime(249);
+    flush();
     expect(preview()).toBeNull();
 
     vi.advanceTimersByTime(1);
     hoverLink();
     vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    flush();
     expect(preview()?.dataset.state).toBe("open");
 
     window.dispatchEvent(new WheelEvent("wheel", { deltaY: 24 }));
+    flush();
     expect(preview()).toBeNull();
     hoverLink();
     vi.advanceTimersByTime(249);
+    flush();
     expect(preview()).toBeNull();
 
     vi.advanceTimersByTime(1);
     hoverLink();
     vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    flush();
     expect(preview()?.dataset.state).toBe("open");
   });
 
@@ -142,12 +155,14 @@ describe("LinkPreview", () => {
     vi.advanceTimersByTime(Math.floor(PREVIEW_FOCUS_SETTLE_MS / 2));
     scrollEl.dispatchEvent(new Event("scroll", { bubbles: false }));
     vi.advanceTimersByTime(PREVIEW_FOCUS_SETTLE_MS);
+    flush();
     expect(preview()?.dataset.state).toBe("open");
   });
 
   it("closes after leaving the link without bubble hover-lock, dismisses on Escape, and opens on keyboard focus without hover capability", () => {
     hoverLink();
     vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    flush();
     const bubble = preview()!;
     expect(bubble.dataset.state).toBe("open");
 
@@ -159,14 +174,17 @@ describe("LinkPreview", () => {
       }),
     );
     vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS);
+    flush();
     expect(bubble.dataset.state).toBe("closed");
 
     hoverLink();
     vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    flush();
     expect(bubble.dataset.state).toBe("open");
 
     const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
     document.body.dispatchEvent(esc);
+    flush();
     expect(esc.defaultPrevented).toBe(true);
     expect(preview()).toBeNull();
 
@@ -178,12 +196,14 @@ describe("LinkPreview", () => {
     linkEl.focus();
     linkEl.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     vi.advanceTimersByTime(PREVIEW_FOCUS_SETTLE_MS);
+    flush();
     expect(preview()?.dataset.state).toBe("open");
   });
 
   it("keeps pass-through preview open across the transit bridge and over the bubble, then closes cleanly once pointer moves away", () => {
     hoverLink();
     vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    flush();
     const bubble = preview()!;
     expect(bubble.dataset.state).toBe("open");
     bubble.getBoundingClientRect = () => new DOMRect(80, 168, 180, 26);
@@ -215,6 +235,7 @@ describe("LinkPreview", () => {
       }),
     );
     vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS + 200);
+    flush();
     expect(bubble.dataset.state).toBe("open");
 
     document.body.dispatchEvent(
@@ -226,8 +247,10 @@ describe("LinkPreview", () => {
       }),
     );
     vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS);
+    flush();
     expect(bubble.dataset.state).toBe("closed");
     vi.advanceTimersByTime(100);
+    flush();
     expect(preview()).toBeNull();
   });
 
@@ -277,11 +300,13 @@ describe("LinkPreview", () => {
       new PointerEvent("pointerover", { bubbles: true, clientY: 248, pointerType: "mouse" }),
     );
     vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    flush();
     expect(preview()?.dataset.state).toBe("open");
     expect(preview()?.textContent).toContain("modal.example.com");
 
     const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
     modalLink.dispatchEvent(esc);
+    flush();
     expect(esc.defaultPrevented).toBe(true);
     expect(preview()).toBeNull();
 
@@ -293,6 +318,7 @@ describe("LinkPreview", () => {
     bgLink.focus();
     bgLink.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     vi.advanceTimersByTime(PREVIEW_FOCUS_SETTLE_MS);
+    flush();
     const bubble = preview()!;
     expect(bubble.dataset.state).toBe("open");
     const topBefore = bubble.style.top;
@@ -300,6 +326,7 @@ describe("LinkPreview", () => {
     bgTop = 320;
     siblingImg.dispatchEvent(new Event("load", { bubbles: false }));
     vi.advanceTimersByTime(20);
+    flush();
     expect(bubble.style.top).not.toBe(topBefore);
   });
 });

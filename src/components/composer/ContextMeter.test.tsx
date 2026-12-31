@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readTooltipContent } from "../../lib/interaction/tooltip";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -50,6 +50,7 @@ describe("ContextMeter", () => {
     expect(meter.trigger()).toBeNull();
     const at = (percent: number) => {
       meter.setUsage(used(percent));
+      flush();
       return [meter.trigger()!.dataset.tone, readTooltipContent(meter.trigger()!)?.tone];
     };
     expect(at(74)).toEqual([undefined, null]);
@@ -63,12 +64,14 @@ describe("ContextMeter", () => {
   it("opens a read-only popover that reports usage and warns only near the limit", () => {
     const meter = mount(78);
     meter.trigger()!.click();
+    flush();
     expect(meter.dialog()!.querySelector("button")).toBeNull();
     expect(
       meter.dialog()!.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow"),
     ).toBe("78");
     expect(meter.dialog()!.textContent).not.toContain("Near limit");
     meter.setUsage(used(93));
+    flush();
     expect(
       meter.dialog()!.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow"),
     ).toBe("93");
@@ -116,18 +119,23 @@ describe("ContextMeter", () => {
   it("closes when the usage it shows goes away", () => {
     const meter = mount(45);
     meter.trigger()!.click();
+    flush();
     meter.setUsage(undefined);
+    flush();
     expect([meter.open(), meter.trigger()]).toEqual([false, null]);
   });
 
   it("sets motion=none when opened by keyboard and keeps pointer motion on mouse click", () => {
     const meter = mount(45);
     meter.trigger()!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flush();
     expect(meter.dialog()!.getAttribute("data-motion")).toBeNull();
     meter.trigger()!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flush();
     expect(meter.open()).toBe(false);
 
     meter.trigger()!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flush();
     expect(meter.dialog()!.getAttribute("data-motion")).toBe("none");
   });
 });

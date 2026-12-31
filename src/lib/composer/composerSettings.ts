@@ -1,5 +1,5 @@
 import { mergeOptionValues } from "../daemon/profileRecords";
-import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent, RenAgentQueueItem } from "@ren/client";
 import { t } from "../i18n/runtime";
 import { createDraftOptions, type DraftOptionsTarget } from "./newThreadOptions";
@@ -101,23 +101,29 @@ export function createComposerSettings(input: {
     ),
   );
 
-  createEffect(() => {
-    const current = input.client();
-    void input.clientEpoch();
-    const harnessId = missingHarness();
-    const catalog = input.hostId() ? current && hostHarnessCatalog(current) : primaryHarnessCatalog;
-    setFallbackEntry((harnessId && catalog?.getKnown(harnessId)) || null);
-    if (!current || !catalog || !harnessId || input.creating()) return;
+  createEffect(
+    () => ({
+      current: input.client(),
+      epoch: input.clientEpoch(),
+      harnessId: missingHarness(),
+      hostId: input.hostId(),
+      creating: input.creating(),
+    }),
+    ({ current, harnessId, hostId, creating }) => {
+      const catalog = hostId ? current && hostHarnessCatalog(current) : primaryHarnessCatalog;
+      setFallbackEntry((harnessId && catalog?.getKnown(harnessId)) || null);
+      if (!current || !catalog || !harnessId || creating) return undefined;
 
-    let stale = false;
-    void catalog.fetchEntry(current, harnessId).then((entry) => {
-      if (!stale) setFallbackEntry(entry);
-    });
+      let stale = false;
+      void catalog.fetchEntry(current, harnessId).then((entry) => {
+        if (!stale) setFallbackEntry(entry);
+      });
 
-    onCleanup(() => {
-      stale = true;
-    });
-  });
+      return () => {
+        stale = true;
+      };
+    },
+  );
 
   const permissions = createMemo(() =>
     offeredPermissions(effectiveHarness(), effectiveEntry(), input.draft() ? null : input.thread()),
@@ -244,23 +250,26 @@ export function createComposerSettings(input: {
     );
   });
 
-  createEffect(() => {
-    const id = input.threadId();
-    const thread = input.thread();
-    const harnessSwitch = pendingHarnessSwitch();
-    const plan = transferPlan();
-    if (!id || !thread || !harnessSwitch || !plan) return;
-    if (
-      isTransferSettled({
+  createEffect(
+    () => {
+      const id = input.threadId();
+      const thread = input.thread();
+      const harnessSwitch = pendingHarnessSwitch();
+      const plan = transferPlan();
+      if (!id || !thread || !harnessSwitch || !plan) return null;
+      return isTransferSettled({
         pendingHarnessSwitch: harnessSwitch,
         plan,
         thread,
         sending: input.sendState(),
       })
-    ) {
-      clearPendingHarnessSwitch(id, harnessSwitch);
-    }
-  });
+        ? { id, harnessSwitch }
+        : null;
+    },
+    (settled) => {
+      if (settled) clearPendingHarnessSwitch(settled.id, settled.harnessSwitch);
+    },
+  );
 
   const resetPendingHarnessSwitch = () => {
     const id = input.threadId();

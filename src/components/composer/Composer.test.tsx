@@ -1,6 +1,6 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
-import { batch, createRoot, createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush, createRoot, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { must } from "../../test/assert";
 import { isDisabled } from "../../lib/interaction/inputGuards";
@@ -20,7 +20,7 @@ let dispose: (() => void) | null = null;
 let host: HTMLDivElement | null = null;
 const idle = (): unknown =>
   new Proxy(() => new Promise(() => {}), {
-    get: (_t, key) => (key === "then" ? undefined : idle()),
+    get: (_t, key) => (typeof key === "symbol" || key === "then" ? undefined : idle()),
   });
 const newThreadDraft = (onSubmit: () => Promise<void>) =>
   ({
@@ -166,13 +166,16 @@ describe("Composer", () => {
     expect(action("stopThread")).toBeTruthy();
     input.value = "Follow up";
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
     expect(action("stopThread")).toBeNull();
     expect(action("queueMessage")).toBeTruthy();
     setRunning(false);
+    flush();
     expect(action("queueMessage")).toBeNull();
     expect(placeholder()).toBe(t("composer.input.placeholder"));
     setRunning(true);
     setDraft(newThreadDraft(async () => {}));
+    flush();
     expect(placeholder()).toBe(t("composer.input.placeholder"));
   });
 
@@ -192,7 +195,7 @@ describe("Composer", () => {
     const [creating, setCreating] = createSignal(false);
     const submit = vi.fn(
       () => (
-        batch(() => {
+        flush(() => {
           setDraft(null);
           setThread(pending);
           setCreating(true);
@@ -300,13 +303,16 @@ describe("Composer", () => {
     const strip = () => host!.querySelector('[role="status"][data-tooltip]')?.textContent ?? null;
     const pick = (tab: string, model: string) => {
       host!.querySelector<HTMLButtonElement>('form button[data-picker-trigger="model"]')!.click();
+      flush();
       const menu = [...document.querySelectorAll('[data-picker-popover="model"]')].at(-1)!;
       [...menu.querySelectorAll<HTMLElement>('[role="tab"]')]
         .find((el) => el.textContent === tab)!
         .click();
+      flush();
       [...menu.querySelectorAll<HTMLElement>('[role="option"]')]
         .find((el) => el.textContent?.startsWith(model))!
         .click();
+      flush();
     };
 
     const el = mountComposer({
@@ -318,6 +324,7 @@ describe("Composer", () => {
     const cancel = el.querySelector<HTMLButtonElement>('[aria-label="Cancel switch"]')!;
     cancel.focus();
     cancel.click();
+    flush();
     expect([strip(), document.activeElement === el.querySelector("textarea")]).toEqual([
       null,
       true,
@@ -327,6 +334,7 @@ describe("Composer", () => {
     const textarea = el.querySelector("textarea")!;
     textarea.value = "Carry on";
     textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush();
     el.querySelector("form")!.requestSubmit();
     await vi.waitFor(() => expect(strip()).toBe("Switching to Codex…"));
     pick("Claude", "Claude M");
@@ -340,6 +348,7 @@ describe("Composer", () => {
     });
     pick("Codex", "Codex M");
     [...permEl.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Choose")!.click();
+    flush();
     const menu = document.querySelector('[data-picker-popover="permissions"]')!;
     await vi.waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
     dispose!();
@@ -390,10 +399,13 @@ describe("Composer", () => {
     textarea.focus();
     textarea.value = "Hello";
     textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush();
     trigger().click();
+    flush();
     expect(trigger().getAttribute("aria-expanded")).toBe("true");
 
     setHeld(true);
+    flush();
     expect([
       trigger().getAttribute("aria-expanded"),
       document.activeElement === textarea,
@@ -415,6 +427,7 @@ describe("Composer", () => {
     expect(onEngage).not.toHaveBeenCalled();
 
     setHeld(false);
+    flush();
     expect([textarea.readOnly, document.activeElement === textarea]).toEqual([false, true]);
     form.requestSubmit();
     await vi.waitFor(() => expect(onEngage).toHaveBeenCalled());
@@ -454,6 +467,7 @@ describe("Composer", () => {
     });
     answer.value = "Sea";
     answer.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush();
     const enter = () =>
       answer.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
@@ -462,6 +476,7 @@ describe("Composer", () => {
     await Promise.resolve();
     expect(respondToPermission).not.toHaveBeenCalled();
     setHeld(false);
+    flush();
     enter();
     await vi.waitFor(() => expect(respondToPermission).toHaveBeenCalledOnce());
   });
@@ -519,12 +534,14 @@ describe("Composer", () => {
     });
     const input = el.querySelector("textarea")!;
     expect(handle.appendDraft("restore-ios", "Existing")).toBe(true);
+    flush();
     frames.flush();
     expect(invoke).toHaveBeenCalledWith("focus_composer", {});
     expect([input.selectionStart, input.selectionEnd]).toEqual([8, 8]);
     input.blur();
     invoke.mockClear();
     handle.restoreMessage("restore-ios", { text: "Recover this" });
+    flush();
     frames.flush();
     expect(invoke).toHaveBeenCalledWith("focus_composer", {});
     expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe("Recover this");
@@ -553,11 +570,13 @@ describe("Composer", () => {
     });
     handle.restoreMessage("edit-a", { text: "edit me" });
     setId("edit-b");
+    flush();
     frames.flush();
     const input = el.querySelector("textarea")!;
     expect(input.value).toBe("");
     expect(document.activeElement).not.toBe(input);
     setId("edit-a");
+    flush();
     expect(input.value).toBe("edit me");
   });
 
@@ -585,10 +604,13 @@ describe("Composer", () => {
       ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     context.click();
+    flush();
     expect(expanded()).toEqual(["true", "false"]);
     model.click();
+    flush();
     expect(expanded()).toEqual(["false", "true"]);
     context.click();
+    flush();
     expect(expanded()).toEqual(["true", "false"]);
     dispose!();
     host!.remove();
@@ -745,7 +767,7 @@ describe("Composer", () => {
     expect(column.style.transform).toMatch(/^translate3d\(0(px)?, -240px, 0(px)?\)$/);
     expect(outer.dataset.lifted).toBe("true");
 
-    batch(() => {
+    flush(() => {
       setDraft(null);
       setThread(pending);
       setCreating(true);
@@ -754,7 +776,7 @@ describe("Composer", () => {
     expect(column.style.transform).toBe("");
     expect(animate).not.toHaveBeenCalled();
 
-    batch(() => {
+    flush(() => {
       setThread(null);
       setCreating(false);
       setDraft(newThreadDraft(() => new Promise<void>(() => {})));
@@ -762,7 +784,7 @@ describe("Composer", () => {
     });
     expect(column.style.transform).toMatch(/-240px/);
     arm!();
-    batch(() => {
+    flush(() => {
       setDraft(null);
       setThread(pending);
       setCreating(true);
@@ -774,9 +796,10 @@ describe("Composer", () => {
     expect(animations[0]?.keyframes.at(-1)).toEqual({ transform: "translate3d(0, 0px, 0)" });
     expect(outer.dataset.lifted).toBe("true");
     must(animations[0], "lift animation").onfinish?.();
+    flush();
     expect(outer.dataset.lifted).toBeUndefined();
 
-    batch(() => {
+    flush(() => {
       setThread(null);
       setCreating(false);
       setDraft(newThreadDraft(() => new Promise<void>(() => {})));
@@ -784,6 +807,7 @@ describe("Composer", () => {
     });
     expect(column.style.transform).toMatch(/-180px/);
     setLift(0);
+    flush();
     expect(animate).toHaveBeenCalledTimes(1);
     expect([column.style.transform, outer.dataset.lifted]).toEqual(["", undefined]);
   });
@@ -882,7 +906,7 @@ describe("Composer", () => {
     arm!();
     rectTop = 782;
     rectHeight = 102;
-    batch(() => {
+    flush(() => {
       setDraft(null);
       setThread(pending);
       setCreating(true);
@@ -1048,6 +1072,7 @@ describe("Composer", () => {
     expect(textarea.placeholder).toBe("");
 
     perms.click();
+    flush();
     expect(el.querySelector("[data-prediction-ghost]")?.textContent).toContain("Ship it");
     expect(textarea.placeholder).toBe("");
 
@@ -1197,7 +1222,7 @@ describe("Composer", () => {
     const fallbackOnHeight = vi.fn();
     const fallbackOnSettle = vi.fn();
     let disposeDock: (() => void) | null = null;
-    createRoot((stop) => {
+    const dock = createRoot((stop) => {
       disposeDock = stop;
       const dock = createComposerDock({
         centerAnchor: () => null,
@@ -1207,8 +1232,10 @@ describe("Composer", () => {
         onHeightChange: fallbackOnHeight,
         onSettle: fallbackOnSettle,
       });
-      dock.setOuterEl(fallbackEl);
+      return dock;
     });
+    dock.setOuterEl(fallbackEl);
+    flush();
     expect(fallbackOnHeight).toHaveBeenCalledTimes(1);
     expect(fallbackOnHeight).toHaveBeenLastCalledWith(132);
     expect(fallbackOnSettle).toHaveBeenCalledTimes(1);
@@ -1318,6 +1345,7 @@ describe("Composer", () => {
     inputReads = 0;
     onHeightChange.mockClear();
     setThread(t2);
+    flush();
     handle!.flushHeight();
     await Promise.resolve();
     expect(onHeightChange).toHaveBeenCalledTimes(2);
@@ -1345,6 +1373,7 @@ describe("Composer", () => {
         { sendAgentMessage },
         {
           get(target, key) {
+            if (typeof key === "symbol" || key === "then") return undefined;
             if (key in target) return target[key as keyof typeof target];
             return idle();
           },
@@ -1369,6 +1398,7 @@ describe("Composer", () => {
     const textarea = container.querySelector<HTMLTextAreaElement>("textarea")!;
     textarea.value = "2 kurumafu large";
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
     container
       .querySelector("form")!
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -1388,6 +1418,7 @@ describe("Composer", () => {
     nextFailure = new Error("provider start failed");
     textarea.value = "retry me";
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
     container
       .querySelector("form")!
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -1423,6 +1454,7 @@ describe("Composer", () => {
         { sendAgentMessage },
         {
           get(target, key) {
+            if (typeof key === "symbol" || key === "then") return undefined;
             if (key in target) return target[key as keyof typeof target];
             return idle();
           },
@@ -1447,6 +1479,7 @@ describe("Composer", () => {
     const textarea = container.querySelector<HTMLTextAreaElement>("textarea")!;
     textarea.value = "hello draft";
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
     container
       .querySelector("form")!
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -1470,6 +1503,7 @@ describe("Composer", () => {
 
     textarea.value = "second draft";
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
     container
       .querySelector("form")!
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -1477,6 +1511,7 @@ describe("Composer", () => {
     await vi.waitFor(() => expect(rejectSecond).not.toBeNull());
     textarea.value = "new text while sending";
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
     rejectSecond!(
       new DaemonConnectionError("Transport closed (code 1006)", "DAEMON_CONNECTION_LOST"),
     );
@@ -1524,6 +1559,7 @@ describe("Composer", () => {
 
     textarea.value = "unsent draft content";
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
     const englishPlaceholder = textarea.placeholder;
     const englishSubmitLabel = submitBtn().getAttribute("aria-label");
 
@@ -1559,6 +1595,7 @@ describe("Composer", () => {
         },
         {
           get(target, key) {
+            if (typeof key === "symbol" || key === "then") return undefined;
             if (key in target) return target[key as keyof typeof target];
             return idle();
           },
@@ -1603,6 +1640,7 @@ describe("Composer", () => {
       const textarea = container.querySelector<HTMLTextAreaElement>("textarea")!;
       textarea.value = "unsent recoverable message";
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      flush();
       container
         .querySelector("form")!
         .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -1610,6 +1648,7 @@ describe("Composer", () => {
       await vi.waitFor(() => expect(rejectSend).not.toBeNull());
       textarea.value = "newer draft";
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      flush();
       rejectSend!(new Error("Send failed"));
 
       await vi.waitFor(() =>
@@ -1633,6 +1672,7 @@ describe("Composer", () => {
       ).toBe(false);
 
       container.querySelector<HTMLButtonElement>("[data-notice-dismiss]")!.click();
+      flush();
 
       await vi.waitFor(() =>
         expect(container.textContent).toContain("Couldn't send the previous message."),
@@ -1642,6 +1682,7 @@ describe("Composer", () => {
       )!;
       expect(restoreBtn).toBeTruthy();
       restoreBtn.click();
+      flush();
       expect(textarea.value).toContain("unsent recoverable message");
     } finally {
       if (prevSecure) Object.defineProperty(window, "isSecureContext", prevSecure);
@@ -1661,6 +1702,7 @@ describe("Composer", () => {
         { sendAgentMessage },
         {
           get(target, key) {
+            if (typeof key === "symbol" || key === "then") return undefined;
             if (key in target) return target[key as keyof typeof target];
             return idle();
           },
@@ -1734,6 +1776,7 @@ describe("Composer", () => {
       expect(handle!.appendDraft("t-other", "nope")).toBe(false);
 
       expect(handle!.appendDraft("t-draft", "Keep spring glide.")).toBe(true);
+      flush();
       expect(textarea.value).toBe("   ask @Alpha  \n\nKeep spring glide.");
       expect(document.activeElement).toBe(textarea);
       expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([
@@ -1742,21 +1785,26 @@ describe("Composer", () => {
       ]);
 
       setConnState("reconnecting");
+      flush();
       expect(handle!.canAppendDraft("t-draft", "blocked offline")).toBe(false);
       expect(handle!.appendDraft("t-draft", "blocked offline")).toBe(false);
       setConnState("error");
+      flush();
       expect(handle!.canAppendDraft("t-draft", "blocked error")).toBe(false);
       setConnState("connected");
 
       setHeld(true);
+      flush();
       expect(handle!.canAppendDraft("t-draft", "blocked while held")).toBe(false);
       expect(handle!.appendDraft("t-draft", "blocked while held")).toBe(false);
       setHeld(false);
 
       setThread({ ...active, archivedAt: "2026-01-01T00:00:00Z" } as unknown as RenAgent);
+      flush();
       expect(handle!.canAppendDraft("t-draft", "blocked when archived")).toBe(false);
       expect(handle!.appendDraft("t-draft", "blocked when archived")).toBe(false);
       setThread(active);
+      flush();
 
       host
         .querySelector("form")!
@@ -1771,6 +1819,7 @@ describe("Composer", () => {
       const huge = "x".repeat(32_770);
       textarea.value = huge;
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      flush();
       expect(handle!.canAppendDraft("t-draft", "overflow")).toBe(false);
       expect(handle!.appendDraft("t-draft", "overflow")).toBe(false);
       expect(textarea.value).toBe(huge);

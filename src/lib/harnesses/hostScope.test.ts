@@ -1,5 +1,5 @@
 import { asHostId, type HostId } from "../daemon/hostRef";
-import { createRoot, createSignal } from "solid-js";
+import { flush as flushSolid, createRoot, createSignal } from "solid-js";
 import type { HostSummary } from "@ren/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHostScope } from "./hostScope";
@@ -23,6 +23,7 @@ vi.mock("./harnesses", () => ({
         catalogs.pending.push((entries, settled = true) =>
           resolve(entries && { entries, settled }),
         );
+        flushSolid();
         catalogs.onLoad?.();
       }),
   }),
@@ -102,6 +103,7 @@ describe("createHostScope", () => {
       });
       return { scope, dispose };
     });
+    flushSolid();
 
     expect(result.scope.catalog()).toBe(primary);
     expect(result.scope.hostLabel()).toBeNull();
@@ -116,6 +118,7 @@ describe("createHostScope", () => {
   it("tracks remote catalog, offline peer notices, and retry countdown clock", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-20T10:00:00.000Z"));
+    flushSolid();
     vi.stubGlobal("window", { setInterval, clearInterval });
 
     const peer = fakeClient();
@@ -156,6 +159,7 @@ describe("createHostScope", () => {
       });
       return { scope, setHostId, setOnline, setConnState, dispose };
     });
+    flushSolid();
 
     expect(ctx.scope.hostLabel()).toBe("GPU");
     expect(ctx.scope.offlineBusy()).toBe(true);
@@ -165,9 +169,11 @@ describe("createHostScope", () => {
     expect([ctx.scope.profiles(), ctx.scope.alternateAccounts()]).toEqual([[], []]);
 
     vi.advanceTimersByTime(2000);
+    flushSolid();
     expect(ctx.scope.offlineNotice()).toContain("3s");
 
     ctx.setOnline(true);
+    flushSolid();
     expect(ctx.scope.offlineNotice()).toBeNull();
     expect(ctx.scope.profiles()).toEqual([{ id: "p-gpu" }]);
     expect(ctx.scope.alternateAccounts()).toEqual([{ id: "acc-gpu" }]);
@@ -179,6 +185,7 @@ describe("createHostScope", () => {
     expect([ctx.scope.catalog(), ctx.scope.remoteCatalogLoaded()]).toEqual([remote, true]);
 
     ctx.setHostId(null);
+    flushSolid();
     expect(ctx.scope.catalog()).toBe(primary);
     expect(peer.listeners.size).toBe(0);
     ctx.dispose();
@@ -192,21 +199,26 @@ describe("createHostScope", () => {
       scope: createHostScope({ daemon: fakeDaemon(), hostId, client, primaryCatalog: () => [] }),
       dispose,
     }));
+    flushSolid();
     const model = makeModel("gemini-4-neon", "Gemini Neon");
     model.thinkingOptions = [{ id: "high", label: "High" }];
     const catalog = [{ ...entry("antigravity"), models: [model] }];
     must(catalogs.pending[0])(catalog);
     await flush();
     setClient(null);
+    flushSolid();
     expect(peer.listeners.size).toBe(0);
     expect([scope.catalog(), scope.remoteCatalogLoaded()]).toEqual([catalog, true]);
     setClient(peer.client);
+    flushSolid();
     expect(scope.catalog()).toEqual(catalog);
     must(catalogs.pending[1])([entry("updated")]);
     await flush();
     expect(scope.catalog()).toEqual([entry("updated")]);
     setClient(null);
+    flushSolid();
     setHostId(asHostId("gpu"));
+    flushSolid();
     expect([scope.catalog(), scope.remoteCatalogLoaded()]).toEqual([[], false]);
     dispose();
   });
@@ -238,6 +250,7 @@ describe("createHostScope", () => {
       }),
       dispose,
     }));
+    flushSolid();
     const notices = () => [
       scope.offlineNotice(),
       scope.offlinePlaceholder(),
@@ -247,17 +260,25 @@ describe("createHostScope", () => {
     const hidden = [null, null, false, false];
     expect(notices()).toEqual(hidden);
     vi.advanceTimersByTime(PEER_RECONNECT_NOTICE_DELAY_MS - 1);
+    flushSolid();
     expect(notices()).toEqual(hidden);
     setHostId(asHostId("gpu"));
+    flushSolid();
     vi.advanceTimersByTime(PEER_RECONNECT_NOTICE_DELAY_MS - 1);
+    flushSolid();
     expect(notices()).toEqual(hidden);
     setConnected(true);
+    flushSolid();
     vi.advanceTimersByTime(1);
+    flushSolid();
     expect(notices()).toEqual(hidden);
     setConnected(false);
+    flushSolid();
     vi.advanceTimersByTime(PEER_RECONNECT_NOTICE_DELAY_MS - 1);
+    flushSolid();
     expect(notices()).toEqual(hidden);
     vi.advanceTimersByTime(1);
+    flushSolid();
     expect(notices()).toEqual([
       expect.stringContaining("gpu"),
       expect.stringContaining("gpu"),
@@ -265,9 +286,11 @@ describe("createHostScope", () => {
       true,
     ]);
     setHostId(asHostId("mini"));
+    flushSolid();
     expect(notices()).toEqual(hidden);
     for (const state of ["offline", "error", "disabled"] as const) {
       setStatus(state);
+      flushSolid();
       expect(notices()).toEqual([
         expect.stringContaining("mini"),
         expect.stringContaining("mini"),
@@ -275,6 +298,7 @@ describe("createHostScope", () => {
         false,
       ]);
       setStatus("online");
+      flushSolid();
       expect(notices()).toEqual(hidden);
     }
     dispose();
@@ -298,30 +322,41 @@ describe("createHostScope", () => {
       }),
       dispose,
     }));
+    flushSolid();
     const notices = () => [
       scope.offlineNotice(),
       scope.offlinePlaceholder(),
       scope.offlineConnecting(),
     ];
     setOnline(false);
+    flushSolid();
     vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS - 1);
+    flushSolid();
     expect(scope.connected()).toBe(false);
     expect(notices()).toEqual([null, null, false]);
     setOnline(true);
+    flushSolid();
     vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS);
+    flushSolid();
     expect(notices()).toEqual([null, null, false]);
     setOnline(false);
+    flushSolid();
     vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS);
+    flushSolid();
     expect(notices()).toEqual([
       expect.stringContaining("mini"),
       expect.stringContaining("mini"),
       true,
     ]);
     setStatus("online");
+    flushSolid();
     expect(scope.offlineConnecting()).toBe(true);
     setOnline(true);
+    flushSolid();
     setOnline(false);
+    flushSolid();
     setStatus("offline");
+    flushSolid();
     expect(notices()).toEqual([
       expect.stringContaining("mini"),
       expect.stringContaining("mini"),
@@ -341,6 +376,7 @@ describe("createHostScope", () => {
       }),
       dispose,
     }));
+    flushSolid();
     expect([scope.catalog(), scope.remoteCatalogLoaded()]).toEqual([catalogs.cached, false]);
     catalogs.pending.at(-1)?.([entry("live-claude")], true);
     await flush();
@@ -363,11 +399,14 @@ describe("createHostScope", () => {
       }),
       dispose,
     }));
+    flushSolid();
     expect(catalogs.pending).toHaveLength(1);
     expect(peer.listeners.size).toBe(1);
 
     setSelected({ id: "sub-1", rev: 2 });
+    flushSolid();
     setSelected({ id: "sub-1", rev: 3 });
+    flushSolid();
     expect(catalogs.pending).toHaveLength(1);
     expect(peer.listeners.size).toBe(1);
 
@@ -377,6 +416,7 @@ describe("createHostScope", () => {
     expect([scope.catalog(), scope.remoteCatalogLoaded()]).toEqual([remote, true]);
 
     setSelected(null);
+    flushSolid();
     expect(peer.listeners.size).toBe(0);
     dispose();
   });
@@ -396,6 +436,7 @@ describe("createHostScope", () => {
       }),
       dispose,
     }));
+    flushSolid();
 
     catalogs.pending[0]?.([entry("claude")], true);
     await flush();
@@ -406,6 +447,7 @@ describe("createHostScope", () => {
     ]);
 
     setConnState("reconnecting");
+    flushSolid();
     expect([scope.catalog(), scope.remoteCatalogLoaded(), peer.listeners.size]).toEqual([
       [entry("claude")],
       true,
@@ -432,6 +474,7 @@ describe("createHostScope", () => {
       }),
       dispose,
     }));
+    flushSolid();
     expect([scope.offlineNotice(), scope.offlinePlaceholder(), scope.offlineBusy()]).toEqual([
       null,
       null,

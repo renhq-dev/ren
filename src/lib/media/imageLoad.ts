@@ -1,4 +1,5 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
+import { ownedRef } from "../ownedRef";
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { t } from "../i18n/runtime";
 import { fileBaseName } from "../links";
@@ -318,24 +319,22 @@ export function createImageLoad(input: CreateImageLoadInput) {
   const sourceKey = createMemo(() => `${hostId() ?? ""}\0${remotePath() ?? ""}\0${canonicalSrc()}`);
 
   createEffect(
-    on(
-      sourceKey,
-      () => {
-        setBlobSrc(null);
-        setReveal("pending");
-        reset();
-      },
-      { defer: true },
-    ),
+    sourceKey,
+    () => {
+      setBlobSrc(null);
+      setReveal("pending");
+      reset();
+    },
+    { defer: true },
   );
 
-  createEffect(() => {
-    const host = hostId();
-    const path = remotePath();
-    if (!host || !path) return;
-    const release = pinRemoteImage(host, path);
-    onCleanup(release);
-  });
+  createEffect(
+    () => ({ host: hostId(), path: remotePath() }),
+    ({ host, path }) => {
+      if (!host || !path) return undefined;
+      return pinRemoteImage(host, path);
+    },
+  );
 
   const activeFetchReloadKey = createMemo(() => {
     const s = state();
@@ -343,74 +342,57 @@ export function createImageLoad(input: CreateImageLoadInput) {
     return isImageFetchActive(s) ? s.reloadKey : null;
   });
 
-  createEffect(() => {
-    const key = activeFetchReloadKey();
-    const host = hostId();
-    const path = remotePath();
-    if (key === null) return;
-    if (!host || !path) {
-      if (!canonicalSrc()) {
-        let alive = true;
+  createEffect(
+    () => {
+      const key = activeFetchReloadKey();
+      const host = hostId();
+      const path = remotePath();
+      if (key === null || ((!host || !path) && canonicalSrc())) return null;
+      return { host, path, reader: host && path ? input.readFile?.() : null };
+    },
+    (source) => {
+      if (!source) return undefined;
+      const { host, path, reader } = source;
+      const cached = host && path ? peekRemoteImage(host, path) : null;
+      if (cached) {
+        setBlobSrc(cached);
+        return undefined;
+      }
+      setBlobSrc(null);
+      let alive = true;
+      if (host && path && reader) {
+        void loadRemoteImage(host, path, reader).then((url) => {
+          if (!alive) return;
+          if (url) setBlobSrc(url);
+          else markError();
+        });
+      } else {
         queueMicrotask(() => {
           if (alive) markError();
         });
-        onCleanup(() => {
-          alive = false;
-        });
       }
-      return;
-    }
-
-    const cached = peekRemoteImage(host, path);
-    if (cached) {
-      setBlobSrc(cached);
-      return;
-    }
-
-    setBlobSrc(null);
-    const reader = input.readFile?.() ?? null;
-    if (!reader) {
-      let alive = true;
-      queueMicrotask(() => {
-        if (alive) markError();
-      });
-      onCleanup(() => {
+      return () => {
         alive = false;
-      });
-      return;
-    }
-
-    let alive = true;
-    void loadRemoteImage(host, path, reader).then((url) => {
-      if (!alive) return;
-      if (url) setBlobSrc(url);
-      else markError();
-    });
-    onCleanup(() => {
-      alive = false;
-    });
-  });
+      };
+    },
+  );
 
   const hasReader = createMemo(() => Boolean(input.readFile?.()));
   createEffect(
-    on(
-      hasReader,
-      (ready) => {
-        if (ready) triggerRecovery();
-      },
-      { defer: true },
-    ),
+    hasReader,
+    (ready) => {
+      if (ready) triggerRecovery();
+    },
+    { defer: true },
   );
 
   const isConnected = createMemo(() => input.connected?.() ?? true);
   createEffect(
-    on(
-      isConnected,
-      (online) => {
-        if (online) triggerRecovery();
-      },
-      { defer: true },
-    ),
+    isConnected,
+    (online) => {
+      if (online) triggerRecovery();
+    },
+    { defer: true },
   );
 
   const displaySrc = createMemo(() => {
@@ -472,25 +454,26 @@ export function createImageLoad(input: CreateImageLoadInput) {
   const [imgEl, setImgEl] = createSignal<HTMLImageElement>();
   let syncImgCallback: ((el: HTMLImageElement) => void) | undefined;
 
-  createEffect(() => {
-    const key = imgMountKey();
-    const src = displaySrc();
-    const el = imgEl();
-    if (!key || !src || !el) return;
-    const onSync = syncImgCallback;
-    syncMountedImg(key, el, onSync ? () => onSync(el) : undefined);
-  });
+  createEffect(
+    () => ({ key: imgMountKey(), src: displaySrc(), el: imgEl() }),
+    ({ key, src, el }) => {
+      if (!key || !src || !el) return;
+      const onSync = syncImgCallback;
+      syncMountedImg(key, el, onSync ? () => onSync(el) : undefined);
+    },
+  );
 
-  const imgRef = (onSync?: (el: HTMLImageElement) => void) => (el: HTMLImageElement) => {
-    syncImgCallback = onSync;
-    setImgEl(el);
-    onCleanup(() => {
-      if (untrack(imgEl) === el) {
-        setImgEl(undefined);
-        if (syncImgCallback === onSync) syncImgCallback = undefined;
-      }
+  const imgRef = (onSync?: (el: HTMLImageElement) => void) =>
+    ownedRef((el: HTMLImageElement) => {
+      syncImgCallback = onSync;
+      setImgEl(el);
+      return () => {
+        if (untrack(imgEl) === el) {
+          setImgEl(undefined);
+          if (syncImgCallback === onSync) syncImgCallback = undefined;
+        }
+      };
     });
-  };
 
   return {
     state,

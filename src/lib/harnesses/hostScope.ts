@@ -1,5 +1,5 @@
 import { relativeHost, type HostId } from "../daemon/hostRef";
-import { batch, createMemo, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
+import { createMemo, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
 import type { HostSummary } from "@ren/client";
 import { registeredAlternateAccounts } from "./accountRegistry";
 import { hostHarnessCatalog } from "./harnesses";
@@ -113,10 +113,8 @@ function createRemoteCatalog(client: ScopeClient) {
     if (!isCurrent()) return;
     void cache.load(client, isCurrent).then((result) => {
       if (!result || !isCurrent()) return;
-      batch(() => {
-        setEntries(result.entries);
-        if (result.settled) setLoaded(true);
-      });
+      setEntries(result.entries);
+      if (result.settled) setLoaded(true);
     });
   };
   const unsubscribe = client.providers.subscribe(sync, { onRestored: sync });
@@ -191,7 +189,7 @@ export function createHostScope(
     const entries = live.entries();
     const loaded = live.loaded();
     return { id, entries: loaded || entries.length ? entries : (previous?.entries ?? []), loaded };
-  }, null);
+  });
   const remoteCatalog = createMemo(() => snapshot()?.entries ?? []);
   const remoteCatalogLoaded = () => snapshot()?.loaded ?? false;
   const catalog = createMemo(() => (hostId() ? remoteCatalog() : options.primaryCatalog()));
@@ -208,7 +206,7 @@ export function createHostScope(
     const id = hostId();
     if (connected() || daemon.connState() === "reconnecting") return id;
     return id === prev && presentation()?.kind === "connecting" ? id : null;
-  }, null);
+  });
   const connectingHost = createMemo(() =>
     presentation()?.kind === "connecting" ? offlineHostId() : null,
   );
@@ -219,8 +217,7 @@ export function createHostScope(
     const showRoute = createDelayedPending(routing, PEER_RECONNECT_NOTICE_DELAY_MS);
     const showLink = createDelayedPending(() => !routing(), RECONNECT_NOTICE_DELAY_MS);
     return createMemo(
-      (shown: boolean) => shown || (routing() ? showRoute() : reconnectHost() !== id || showLink()),
-      false,
+      (shown = false) => shown || (routing() ? showRoute() : reconnectHost() !== id || showLink()),
     );
   });
   const offline = createMemo(() => (showConnecting()?.() === false ? null : presentation()));

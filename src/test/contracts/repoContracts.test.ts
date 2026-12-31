@@ -115,7 +115,6 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/sidebar/SwitcherHistory.tsx": 2,
   "src/components/sidebar/ThreadList.tsx": 1,
   "src/components/sidebar/ThreadListRow.tsx": 1,
-  "src/components/sidebar/UsageUnresolvedSection.tsx": 1,
   "src/components/terminals/TerminalCanvas.tsx": 2,
   "src/components/thread/SubagentView.tsx": 1,
   "src/components/thread/ThreadActions.tsx": 1,
@@ -131,8 +130,8 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/topBar/TopChrome.tsx": 1,
 };
 
-const COMPONENT_CREATE_EFFECT_MAX_FILES = 42;
-const COMPONENT_CREATE_EFFECT_MAX_CALLS = 54;
+const COMPONENT_CREATE_EFFECT_MAX_FILES = 39;
+const COMPONENT_CREATE_EFFECT_MAX_CALLS = 51;
 
 function isFeatureComponentFile(file: string): boolean {
   return (
@@ -2740,11 +2739,11 @@ describe("contract detector non-vacuity", () => {
     const fxFiles = new Map([
       [
         "src/components/feature/A.tsx",
-        'import { createEffect as fx } from "solid-js";\nfx(() => {});',
+        'import { createEffect as fx } from "solid-js";\nfx(() => value(), () => {});',
       ],
       [
         "src/components/ui/Btn.tsx",
-        'import { createEffect } from "solid-js";\ncreateEffect(() => {});',
+        'import { createEffect } from "solid-js";\ncreateEffect(() => value(), () => {});',
       ],
     ]);
     expect(

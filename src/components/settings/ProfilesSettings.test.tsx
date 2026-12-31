@@ -1,5 +1,5 @@
-import { createSignal, untrack } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush, untrack } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { moveProfileToIndex, type Profile } from "../../lib/daemon/profileRecords";
@@ -9,15 +9,18 @@ import { fakeProfiles } from "../../test/fakeDaemon";
 import { stubMatchMedia } from "../../test/domStubs";
 
 let dispose: (() => void) | null = null;
+const prevScrollIntoView = Element.prototype.scrollIntoView;
 
 beforeEach(() => {
   stubMatchMedia();
+  Element.prototype.scrollIntoView = vi.fn();
 });
 
 afterEach(() => {
   dispose?.();
   dispose = null;
   document.body.replaceChildren();
+  Element.prototype.scrollIntoView = prevScrollIntoView;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -112,7 +115,7 @@ describe("ProfilesSettings Edit mode and reorder handles", () => {
     dispose = render(() => {
       const trail = createDialogTrail();
       return (
-        <DialogTrailContext.Provider value={trail}>
+        <DialogTrailContext value={trail}>
           <div>{trail.root()?.action?.()}</div>
           <ProfilesSettings
             client={{} as RenDaemonClient}
@@ -137,18 +140,21 @@ describe("ProfilesSettings Edit mode and reorder handles", () => {
             onRequestDialogClose={() => {}}
             onRegisterCloseGuard={() => {}}
           />
-        </DialogTrailContext.Provider>
+        </DialogTrailContext>
       );
     }, document.body);
 
     expect(document.querySelectorAll("[data-reorder-handle]")).toHaveLength(0);
     const editBtn = [...document.querySelectorAll("button")].find((b) => b.textContent === "Edit")!;
     editBtn.click();
+    flush();
     expect(document.querySelectorAll("[data-reorder-handle]")).toHaveLength(3);
 
     setConnState("reconnecting");
+    flush();
     expect(document.querySelectorAll("[data-reorder-handle]")).toHaveLength(0);
     setConnState("connected");
+    flush();
     expect(document.querySelectorAll("[data-reorder-handle]")).toHaveLength(3);
 
     document.querySelector<HTMLButtonElement>('[data-move="p3:up"]')!.click();
@@ -158,24 +164,21 @@ describe("ProfilesSettings Edit mode and reorder handles", () => {
     );
 
     const scrollIntoView = vi.fn();
-    const prevScrollIntoView = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = scrollIntoView;
-    try {
-      const scroller = document.querySelector<HTMLDivElement>("[class*='scroll']")!;
-      scroller.scrollTop = 75;
-      document.querySelector<HTMLButtonElement>('[data-profile-row="p1"]')!.click();
-      expect(document.querySelector<HTMLInputElement>("input")?.value).toBe("Alpha");
+    const scroller = document.querySelector<HTMLDivElement>("[class*='scroll']")!;
+    scroller.scrollTop = 75;
+    document.querySelector<HTMLButtonElement>('[data-profile-row="p1"]')!.click();
+    flush();
+    expect(document.querySelector<HTMLInputElement>("input")?.value).toBe("Alpha");
 
-      const cancelBtn = [...document.querySelectorAll("button")].find(
-        (b) => b.textContent === "Cancel",
-      )!;
-      cancelBtn.click();
-      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
-      expect(document.querySelector<HTMLDivElement>("[class*='scroll']")!.scrollTop).toBe(75);
-      expect(document.activeElement).toBe(document.querySelector('[data-profile-row="p1"]'));
-      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
-    } finally {
-      Element.prototype.scrollIntoView = prevScrollIntoView;
-    }
+    const cancelBtn = [...document.querySelectorAll("button")].find(
+      (b) => b.textContent === "Cancel",
+    )!;
+    cancelBtn.click();
+    flush();
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    expect(document.querySelector<HTMLDivElement>("[class*='scroll']")!.scrollTop).toBe(75);
+    expect(document.activeElement).toBe(document.querySelector('[data-profile-row="p1"]'));
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
   });
 });

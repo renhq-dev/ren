@@ -1,4 +1,5 @@
-import { batch, createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
+import type { StoreAccessors } from "../storeAccessors";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import { callEdgeRoute, type EdgeCallResult, type EdgeFetcher } from "../platform/edgeClient";
@@ -27,7 +28,7 @@ function parseVoiceTestResult(raw: unknown): VoiceTestResult | null {
     : { ok: false, error };
 }
 
-export type VoiceConfigStore = ReturnType<typeof createVoiceConfigStore>;
+export type VoiceConfigStore = StoreAccessors<ReturnType<typeof createVoiceConfigStore>>;
 
 interface VoiceConfigStoreOptions {
   fetch?: EdgeFetcher;
@@ -84,13 +85,11 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}) {
             : t("composer.voice.unreadableSettings");
       if (seq !== loadSeq) return;
       if (typeof result === "string") {
-        batch(() => {
-          setLoadError(result);
-          setLoaded(true);
-        });
+        setLoadError(result);
+        setLoaded(true);
         return;
       }
-      batch(() => apply(result));
+      apply(result);
     })().finally(() => {
       inflight = null;
     });

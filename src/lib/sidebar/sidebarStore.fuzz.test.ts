@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { fakePluginClient } from "../../test/fakePluginClient";
@@ -86,7 +86,10 @@ function createFuzzHost(initial: SidebarState) {
       state = normalizeSidebarState(next);
     },
     queue,
-    sync: () => plugin.push(state),
+    sync: () => {
+      plugin.push(state);
+      flush();
+    },
     settleOldest: (mode: "apply" | "disconnect" | "reject") => {
       const next = queue.shift();
       if (!next) return false;
@@ -136,11 +139,16 @@ describe("createSidebarStore state-machine fuzz", () => {
 
         const host = createFuzzHost({ ...DEFAULT_SIDEBAR_STATE, rev: 1 });
         let clientConnected = true;
-        const [client, setClient] = createSignal<PluginRpcClient | null>(host.plugin.client);
+        const [client, rawSetClient] = createSignal<PluginRpcClient | null>(host.plugin.client);
+        const setClient = (next: PluginRpcClient | null) => {
+          rawSetClient(next);
+          flush();
+        };
         const { store, dispose } = createRoot((d) => ({
           store: createSidebarStore(client),
           dispose: d,
         }));
+        flush();
         const trace: string[] = [];
         let folderSeq = 0;
 
@@ -157,6 +165,7 @@ describe("createSidebarStore state-machine fuzz", () => {
               const pinned = rng.bool();
               trace.push(`pin(${tid},${pinned})`);
               store.setThreadPinned(tid, pinned);
+              flush();
             } else if (roll < 24) {
               const tid = rng.pick(THREADS);
               const folder =
@@ -165,6 +174,7 @@ describe("createSidebarStore state-machine fuzz", () => {
               trace.push(`${keepPin ? "move" : "moveUnpin"}(${tid},${folder})`);
               if (keepPin) {
                 store.moveThreadToFolder(tid, folder);
+                flush();
                 assertInvariant(
                   store.state().pinnedIds.includes(tid) === before.pinnedIds.includes(tid),
                   ctx(),
@@ -172,6 +182,7 @@ describe("createSidebarStore state-machine fuzz", () => {
                 );
               } else {
                 store.moveAndUnpinThread(tid, folder);
+                flush();
                 assertInvariant(
                   !store.state().pinnedIds.includes(tid),
                   ctx(),
@@ -183,6 +194,7 @@ describe("createSidebarStore state-machine fuzz", () => {
               const moveTid = rng.bool(0.4) ? rng.pick(THREADS) : null;
               trace.push(`createFolder(${fid},${moveTid})`);
               store.createFolder(`Folder ${folderSeq}`, { id: fid, moveThreadId: moveTid });
+              flush();
               assertInvariant(
                 store.state().folders.some((f) => f.id === fid),
                 ctx(),
@@ -193,6 +205,7 @@ describe("createSidebarStore state-machine fuzz", () => {
               const prevPins = before.pinnedIds;
               trace.push(`deleteFolder(${target.id})`);
               store.deleteFolder(target.id);
+              flush();
               const after = store.state();
               assertInvariant(
                 !after.folders.some((f) => f.id === target.id),
@@ -211,6 +224,7 @@ describe("createSidebarStore state-machine fuzz", () => {
               const prevPins = before.pinnedIds;
               trace.push(`moveFolder(${target.id},${toIndex})`);
               store.moveFolder(target.id, toIndex);
+              flush();
               const after = store.state();
               const afterIds = new Set(after.folders.map((f) => f.id));
               assertInvariant(
@@ -228,6 +242,7 @@ describe("createSidebarStore state-machine fuzz", () => {
               const prevPins = before.pinnedIds;
               trace.push(`renameFolder(${target.id})`);
               store.renameFolder(target.id, `Renamed ${step}`);
+              flush();
               assertInvariant(
                 JSON.stringify(store.state().pinnedIds) === JSON.stringify(prevPins),
                 ctx(),
@@ -238,6 +253,7 @@ describe("createSidebarStore state-machine fuzz", () => {
               const prevPins = before.pinnedIds;
               trace.push(`sort(${mode})`);
               store.setSortMode(mode);
+              flush();
               assertInvariant(
                 JSON.stringify(store.state().pinnedIds) === JSON.stringify(prevPins),
                 ctx(),
@@ -248,6 +264,7 @@ describe("createSidebarStore state-machine fuzz", () => {
               const unread = rng.bool();
               trace.push(`unread(${tid},${unread})`);
               store.setThreadUnread(tid, unread);
+              flush();
             } else if (roll < 82) {
               const cur = host.getState();
               let remote = cur;
@@ -284,6 +301,7 @@ describe("createSidebarStore state-machine fuzz", () => {
               await drain();
             }
 
+            flush();
             checkStructuralInvariants(store.state(), ctx());
           }
 
@@ -345,6 +363,7 @@ describe("createSidebarStore state-machine fuzz", () => {
           store: createSidebarStore(() => host.plugin.client),
           dispose: d,
         }));
+        flush();
 
         try {
           host.sync();

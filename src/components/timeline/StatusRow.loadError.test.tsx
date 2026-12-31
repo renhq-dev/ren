@@ -1,5 +1,5 @@
-import { createSignal, ErrorBoundary } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal, Errored } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WaitingActivity } from "../../lib/threads/activeWork";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
@@ -47,7 +47,7 @@ describe("TurnStatusRow lazy WaitingMenu failure", () => {
 
     dispose = render(
       () => (
-        <ErrorBoundary fallback={<div data-outer-crash="" />}>
+        <Errored fallback={<div data-outer-crash="" />}>
           <div data-status-shell="">
             <TurnStatusRow
               label="Working"
@@ -61,7 +61,7 @@ describe("TurnStatusRow lazy WaitingMenu failure", () => {
               }}
             />
           </div>
-        </ErrorBoundary>
+        </Errored>
       ),
       host,
     );
@@ -69,6 +69,7 @@ describe("TurnStatusRow lazy WaitingMenu failure", () => {
     const trigger = host.querySelector<HTMLButtonElement>("button")!;
     expect(trigger).not.toBeNull();
     trigger.click();
+    flushSync();
 
     await vi.waitFor(() => {
       expect(trigger.getAttribute("aria-expanded")).toBe("false");
@@ -85,8 +86,10 @@ describe("TurnStatusRow lazy WaitingMenu failure", () => {
       target: { kind: "thread", threadId: "t1", name: "worker" },
       targets: { threadIds: ["t1"], harnessSubagentIds: [], bgItemIds: [] },
     });
+    flushSync();
 
     trigger.click();
+    flushSync();
     expect(peek).toHaveBeenCalledWith("t1", true);
   });
 });

@@ -1,4 +1,4 @@
-import { batch, createSignal, getOwner, onCleanup } from "solid-js";
+import { createSignal, getOwner, onCleanup } from "solid-js";
 import { COPY_FEEDBACK_MS } from "../copyFeedback";
 import type { FilePreviewTarget } from "../media/filePreview";
 import type { MediaViewerGallery } from "../media/mediaViewerGallery";
@@ -84,16 +84,14 @@ export function createAppOverlayStore() {
     closeFilePreview: () => setFilePreview(null),
     visualDialog,
     visualDialogRestoreFocus,
-    openVisualDialog: (target: VisualDialogTarget) =>
-      batch(() => {
-        setVisualDialogRestoreFocus(true);
-        setVisualDialog(target);
-      }),
-    closeVisualDialog: (options?: { restoreFocus?: boolean }) =>
-      batch(() => {
-        setVisualDialogRestoreFocus(options?.restoreFocus !== false);
-        setVisualDialog(null);
-      }),
+    openVisualDialog: (target: VisualDialogTarget) => {
+      setVisualDialogRestoreFocus(true);
+      setVisualDialog(target);
+    },
+    closeVisualDialog: (options?: { restoreFocus?: boolean }) => {
+      setVisualDialogRestoreFocus(options?.restoreFocus !== false);
+      setVisualDialog(null);
+    },
     copiedNotice,
     showCopiedNotice: (message: string, durationMs = COPY_FEEDBACK_MS) => {
       if (copiedTimer !== undefined) clearTimeout(copiedTimer);

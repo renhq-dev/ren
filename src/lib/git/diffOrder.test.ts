@@ -1,3 +1,4 @@
+import { flush as flushSync } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   classifyDiffFile,
@@ -33,6 +34,7 @@ function makeMemoryStorage(): Storage {
 
 afterEach(() => {
   setDiffOrderMode("smart", null);
+  flushSync();
 });
 
 describe("classifyDiffFile", () => {
@@ -284,14 +286,18 @@ describe("diffOrderMode persistence", () => {
     expect(readDiffOrderMode(storage)).toBe("path");
 
     storage.setItem(DIFF_ORDER_STORAGE_KEY, "invalid");
+    flushSync();
     expect(readDiffOrderMode(storage)).toBe("smart");
 
     setDiffOrderMode("path", storage);
+    flushSync();
     expect(diffOrderMode()).toBe("path");
     expect(storage.getItem(DIFF_ORDER_STORAGE_KEY)).toBe("path");
 
     storage.setItem(DIFF_ORDER_STORAGE_KEY, "smart");
+    flushSync();
     expect(syncDiffOrderMode(storage)).toBe("smart");
+    flushSync();
     expect(diffOrderMode()).toBe("smart");
   });
 });

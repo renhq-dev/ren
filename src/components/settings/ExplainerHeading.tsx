@@ -1,5 +1,6 @@
-import { createSignal, createUniqueId, type JSX } from "solid-js";
-import Info from "lucide-solid/icons/info";
+import type { JSX } from "@solidjs/web";
+import { createSignal, createUniqueId } from "solid-js";
+import Info from "@lucide/solid/icons/info";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { createAnchoredPlacer, MENU_GAP, MENU_ORIGIN_INSET } from "../../lib/interaction/placement";
 import { Popover } from "../ui/Popover";
@@ -40,7 +41,7 @@ export function ExplainerHeading(props: ExplainerHeadingProps) {
               button = el;
             }}
             aria-label={props.title}
-            aria-expanded={open()}
+            aria-expanded={open() ? "true" : "false"}
             aria-controls={open() ? popoverId : undefined}
             aria-haspopup="dialog"
             data-tooltip={props.title}
@@ -62,7 +63,7 @@ export function ExplainerHeading(props: ExplainerHeadingProps) {
         byKeyboard={openedByKeyboard()}
         motion={openedByKeyboard() ? "none" : undefined}
         initialFocus={openedByKeyboard() ? DIALOG_SELF : undefined}
-        tabIndex={-1}
+        tabindex={-1}
         onClose={() => setOpen(false)}
         class={styles.popover}
         role="dialog"

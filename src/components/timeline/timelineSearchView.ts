@@ -1,4 +1,5 @@
-import { createSelector, createSignal, untrack } from "solid-js";
+import { createKeyMatcher } from "../../lib/keyed";
+import { createSignal, untrack } from "solid-js";
 import { prefersReducedMotion } from "../../lib/platform/media";
 import {
   clearSearchHighlights,
@@ -96,7 +97,7 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
   const setSearchPad = (padded: boolean): boolean => {
     const scrollEl = options.scrollEl();
     if (scrollEl.hasAttribute("data-search-pad") === padded) return false;
-    anchor.holdOffset(() => scrollEl.toggleAttribute("data-search-pad", padded));
+    anchor.holdOffset(() => scrollEl.toggleAttribute("data-search-pad", padded), { flush: false });
     return true;
   };
 
@@ -219,7 +220,7 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
     threadId: options.threadId,
     columnEl: options.columnEl,
     repaintMs: SEARCH_REPAINT_MS,
-    paint: paintSearch,
+    paint: () => untrack(paintSearch),
     invalidatePaint: () => {
       searchPaint = null;
     },
@@ -236,7 +237,7 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
     },
   });
 
-  const isActiveRow = createSelector(activeSearchKey);
+  const isActiveRow = createKeyMatcher(activeSearchKey);
   return {
     search,
     barRef: (el: HTMLElement) => {

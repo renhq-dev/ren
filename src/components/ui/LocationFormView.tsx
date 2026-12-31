@@ -1,18 +1,17 @@
 import { shortDisplayPath } from "../../lib/links";
+import type { JSX } from "@solidjs/web";
 import {
   createEffect,
   createMemo,
   createSignal,
   createUniqueId,
   Match,
-  on,
   Show,
   Switch,
   untrack,
-  type JSX,
 } from "solid-js";
-import GitBranch from "lucide-solid/icons/git-branch";
-import Plus from "lucide-solid/icons/plus";
+import GitBranch from "@lucide/solid/icons/git-branch";
+import Plus from "@lucide/solid/icons/plus";
 import { Keyed } from "../../lib/keyed";
 import { t } from "../../lib/i18n/runtime";
 import {
@@ -32,7 +31,8 @@ import {
   typedDirectoryPath,
   type CloneProtocol,
 } from "../../lib/locations/projectOnboarding";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { ownedRef } from "../../lib/ownedRef";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import type { LocationKind } from "../../lib/locations/location";
 import { createDelayedPending } from "../../lib/pending";
 import { Button } from "./Button";
@@ -181,10 +181,10 @@ function LocationFormView(props: LocationFormViewProps) {
   });
 
   createEffect(
-    on(
-      () => [view().kind, flow.shownSuggestionField(), form()[flow.shownSuggestionField()]],
-      () => setActiveOption(null),
-    ),
+    () => [view().kind, flow.shownSuggestionField(), form()[flow.shownSuggestionField()]],
+    () => {
+      setActiveOption(null);
+    },
   );
 
   const pickAt = (index: number): boolean => {
@@ -407,12 +407,7 @@ function LocationFormView(props: LocationFormViewProps) {
         flow.submit();
       }}
     >
-      <div
-        ref={(el) => {
-          attachScrollFade(el);
-        }}
-        class={styles.body}
-      >
+      <div ref={scrollFadeRef()} class={styles.body}>
         <Switch>
           <Match when={view().kind === "worktree"}>
             <Rail
@@ -555,10 +550,10 @@ function LocationFormView(props: LocationFormViewProps) {
           </Show>
           <Show when={hasSuggestions()}>
             <div
-              ref={(el) => {
+              ref={ownedRef<HTMLDivElement>((el) => {
                 suggestionsEl = el;
-                attachMenuGlide(el, { cursor: '[data-active="true"]' });
-              }}
+                return attachMenuGlide(el, { cursor: '[data-active="true"]' }).stop;
+              })}
               id={suggestionsId}
               class={styles.suggestionList}
               role="listbox"
@@ -579,9 +574,9 @@ function LocationFormView(props: LocationFormViewProps) {
                     <button
                       type="button"
                       id={optionIdAt(index())}
-                      tabIndex={-1}
+                      tabindex={-1}
                       role="option"
-                      aria-selected={isSelected()}
+                      aria-selected={isSelected() ? "true" : "false"}
                       data-active={isHighlighted() ? "true" : undefined}
                       class={`${rows.row} ${styles.suggestion} ${isSelected() ? rows.rowActive : ""}`}
                       onMouseDown={(e) => e.preventDefault()}
@@ -625,9 +620,9 @@ function LocationFormView(props: LocationFormViewProps) {
                       <button
                         type="button"
                         id={optionIdAt(addIdx())}
-                        tabIndex={-1}
+                        tabindex={-1}
                         role="option"
-                        aria-selected={selected()}
+                        aria-selected={selected() ? "true" : "false"}
                         data-active={active() ? "true" : undefined}
                         data-add-directory-option="true"
                         class={`${rows.row} ${styles.suggestion} ${selected() ? rows.rowActive : ""}`}
@@ -674,7 +669,7 @@ function LocationFormView(props: LocationFormViewProps) {
           variant="primary"
           disabled={flow.shownBusy() || !flow.connected()}
           pending={busySlow()}
-          aria-busy={flow.shownBusy() || undefined}
+          aria-busy={flow.shownBusy() ? "true" : undefined}
         >
           {action()}
         </Button>

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { isTurnActive } from "../daemon/threads";
 import { prefersReducedMotion } from "../platform/media";
@@ -132,8 +132,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     equals?: false | ((prev: T, next: T) => boolean),
   ) =>
     createMemo<T>(
-      (prev) => (isActiveView() ? read() : prev),
-      initial,
+      (prev = initial) => (isActiveView() ? read() : prev),
       equals === undefined ? undefined : { equals },
     );
   const working = createHeldMemo(isWorking, false);
@@ -146,7 +145,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     server: string | null;
     completions: number;
     stale: string | null;
-  } | null>((prev) => {
+  } | null>((prev = null) => {
     const threadId = options.renderedThreadId();
     const clockResets = options.clockResets();
     const server = options.turnStartedAt() ?? null;
@@ -164,38 +163,33 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
       return prev;
     }
     return { threadId, clockResets, server, completions, stale };
-  }, null);
+  });
   const staleServerStartedAt = createMemo(() => staleServerState()?.stale ?? null);
 
   const startupOriginState = createMemo<{
     threadId: string | null;
     origin: StartupOrigin | null;
-  }>(
-    (prev) => {
-      const threadId = options.renderedThreadId();
-      const base = prev.threadId === threadId ? prev.origin : null;
-      if (!isActiveView()) {
-        return prev.threadId === threadId && prev.origin === base
-          ? prev
-          : { threadId, origin: base };
-      }
-      const creating = options.creating() && !options.creatingError();
-      const status = options.threadStatus();
-      const sendMs = creating ? lastUserTimestamp(options.displayedItems()) : null;
-      const turnMs = options.liveTurnStartMs();
-      const turnEnd = options.turnCompletions?.() ?? 0;
-      const origin = nextStartupOrigin(base, {
-        creating,
-        status,
-        sendMs,
-        nowMs: Date.now(),
-        turnMs,
-        turnEnd,
-      });
-      return prev.threadId === threadId && prev.origin === origin ? prev : { threadId, origin };
-    },
-    { threadId: untrack(options.renderedThreadId), origin: null },
-  );
+  }>((prev = { threadId: untrack(options.renderedThreadId), origin: null }) => {
+    const threadId = options.renderedThreadId();
+    const base = prev.threadId === threadId ? prev.origin : null;
+    if (!isActiveView()) {
+      return prev.threadId === threadId && prev.origin === base ? prev : { threadId, origin: base };
+    }
+    const creating = options.creating() && !options.creatingError();
+    const status = options.threadStatus();
+    const sendMs = creating ? lastUserTimestamp(options.displayedItems()) : null;
+    const turnMs = options.liveTurnStartMs();
+    const turnEnd = options.turnCompletions?.() ?? 0;
+    const origin = nextStartupOrigin(base, {
+      creating,
+      status,
+      sendMs,
+      nowMs: Date.now(),
+      turnMs,
+      turnEnd,
+    });
+    return prev.threadId === threadId && prev.origin === origin ? prev : { threadId, origin };
+  });
   const startupOrigin = createMemo(() => startupOriginState().origin);
 
   const serverTurnStartMs = () => {
@@ -232,11 +226,10 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     return tail ? `${tail.key}:${tail.text?.length ?? 0}` : null;
   });
   const [settledReply, setSettledReply] = createSignal<string | null>(null);
-  createEffect(() => {
-    const reply = streamingReply();
-    if (reply === null) return;
+  createEffect(streamingReply, (reply) => {
+    if (reply === null) return undefined;
     const timer = setTimeout(() => setSettledReply(reply), REPLY_SETTLE_MS);
-    onCleanup(() => clearTimeout(timer));
+    return () => clearTimeout(timer);
   });
   const replyStreaming = () => {
     const reply = streamingReply();
@@ -299,48 +292,39 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     return current ? formatWorkingStatus(current) : null;
   };
 
-  const rowBeforeProse = createMemo<boolean>(
-    (prev) =>
-      streamingProse() ? prev : options.columnVisible() && (working() || Boolean(waiting())),
-    false,
+  const rowBeforeProse = createMemo<boolean>((prev = false) =>
+    streamingProse() ? prev : options.columnVisible() && (working() || Boolean(waiting())),
   );
   const handoffHold = createMemo<{
     id: string | null;
     streaming: boolean;
     hold: string | null;
     handedKey: string | null;
-  }>(
-    (prev) => {
-      const streaming = streamingProse();
-      const id = options.renderedThreadId();
-      if (!streaming) {
-        return !prev.streaming && prev.id === id && prev.hold === null
-          ? prev
-          : { id, streaming, hold: null, handedKey: prev.handedKey };
-      }
-      if (prev.streaming && prev.id === id) return prev;
-      const list = untrack(options.displayedItems);
-      const key = list[list.length - 1]?.key ?? null;
-      const seen = key === prev.handedKey;
-      const rising = prev.id === id && !prev.streaming;
-      const hold =
-        rising && !seen && untrack(rowBeforeProse) && !prefersReducedMotion()
-          ? `${id}:${key}`
-          : null;
-      return { id, streaming, hold, handedKey: key };
-    },
-    { id: null, streaming: false, hold: null, handedKey: null },
-  );
+  }>((prev = { id: null, streaming: false, hold: null, handedKey: null }) => {
+    const streaming = streamingProse();
+    const id = options.renderedThreadId();
+    if (!streaming) {
+      return !prev.streaming && prev.id === id && prev.hold === null
+        ? prev
+        : { id, streaming, hold: null, handedKey: prev.handedKey };
+    }
+    if (prev.streaming && prev.id === id) return prev;
+    const list = untrack(options.displayedItems);
+    const key = list[list.length - 1]?.key ?? null;
+    const seen = key === prev.handedKey;
+    const rising = prev.id === id && !prev.streaming;
+    const hold =
+      rising && !seen && untrack(rowBeforeProse) && !prefersReducedMotion() ? `${id}:${key}` : null;
+    return { id, streaming, hold, handedKey: key };
+  });
   const [releasedHold, setReleasedHold] = createSignal<string | null>(null);
   createEffect(
-    on(
-      () => handoffHold().hold,
-      (hold) => {
-        if (!hold) return;
-        const timer = setTimeout(() => setReleasedHold(hold), REPLY_HANDOFF_MS);
-        onCleanup(() => clearTimeout(timer));
-      },
-    ),
+    () => handoffHold().hold,
+    (hold) => {
+      if (!hold) return undefined;
+      const timer = setTimeout(() => setReleasedHold(hold), REPLY_HANDOFF_MS);
+      return () => clearTimeout(timer);
+    },
   );
   const replyHandoff = () => {
     const hold = handoffHold().hold;
@@ -362,8 +346,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
   });
 
   const lastStatusLabel = createMemo<string | null>(
-    (prev) => tailWaiting()?.label ?? statusLabel() ?? prev,
-    null,
+    (prev = null) => tailWaiting()?.label ?? statusLabel() ?? prev,
   );
 
   const rowLabel = () =>

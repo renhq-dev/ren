@@ -1,10 +1,10 @@
-import { createMemo, Match, onCleanup, onMount, Show, Switch } from "solid-js";
-import ChevronRight from "lucide-solid/icons/chevron-right";
-import CircleUser from "lucide-solid/icons/circle-user";
-import ExternalLink from "lucide-solid/icons/external-link";
-import Server from "lucide-solid/icons/server";
-import SquareCode from "lucide-solid/icons/square-code";
-import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
+import { createMemo, Match, onCleanup, onSettled, Show, Switch } from "solid-js";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import CircleUser from "@lucide/solid/icons/circle-user";
+import ExternalLink from "@lucide/solid/icons/external-link";
+import Server from "@lucide/solid/icons/server";
+import SquareCode from "@lucide/solid/icons/square-code";
+import TriangleAlert from "@lucide/solid/icons/triangle-exclamation-point";
 import { createAction } from "../../lib/actionStatus";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { groupHarnessesByParent } from "../../lib/harnesses/harnessAccounts";
@@ -97,7 +97,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
   const state = createMemo(() =>
     describeHarnessSetup(props.store.harnesses() ?? [], props.store.details()),
   );
-  const pinnedOffIds = createMemo<readonly string[] | null>((prev) => {
+  const pinnedOffIds = createMemo<readonly string[] | null>((prev = null) => {
     const all = props.store.harnesses();
     if (!all) return null;
     const current = state();
@@ -116,7 +116,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
       }
     }
     return current.kind === "off" ? current.harnesses.map((harness) => harness.provider) : null;
-  }, null);
+  });
   const off = createMemo(() => {
     const ids = pinnedOffIds();
     if (!ids) return null;
@@ -406,7 +406,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
 }
 
 function OpenHarnessSetup(props: HarnessSetupProps & { store: HarnessesStore }) {
-  onMount(() => onCleanup(props.store.open()));
+  onSettled(() => props.store.open());
   return <HarnessSetupView {...props} />;
 }
 

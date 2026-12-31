@@ -1,4 +1,4 @@
-import { createSignal, type Accessor } from "solid-js";
+import { untrack, createSignal, type Accessor } from "solid-js";
 import type { createDaemonStore } from "../daemon/daemon";
 import {
   parseWakeMessageId,
@@ -50,7 +50,7 @@ export function createPrWatchStore(options: {
       });
       return () => {
         release();
-        if (options.hosts().some((next) => next.serverId === host.serverId)) return;
+        if (untrack(options.hosts).some((next) => next.serverId === host.serverId)) return;
         setStates((prev) => {
           const next = { ...prev };
           delete next[host.serverId];

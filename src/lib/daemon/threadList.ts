@@ -1,4 +1,4 @@
-import { batch, createSignal } from "solid-js";
+import { createSignal } from "solid-js";
 import type { RenAgent, RenApi, RenWorkspace } from "@ren/client";
 import { asRawId, type RawId, type RawIdInput } from "./hostRef";
 import { mergeOptionValues } from "./profileRecords";
@@ -60,29 +60,34 @@ export function createThreadList({ connection, admitThread, onThreadsApplied }: 
 
   const admitThreads = (incoming: readonly RenAgent[]) => sortThreads(incoming.map(admitThread));
 
-  const commitThreads = (next: RenAgent[]) =>
-    batch(() => {
-      setThreads(reuseUnchanged(threads(), next));
-      onThreadsApplied?.();
-    });
+  const commitThreads = (next: RenAgent[]) => {
+    setThreads((prev) => reuseUnchanged(prev, next));
+    onThreadsApplied?.();
+  };
 
   const applyThreads = (next: RenAgent[]) => {
     threadEpoch++;
     commitThreads(next);
   };
 
-  const commitLocations = (next: RenWorkspace[]) => setLocations(reuseUnchanged(locations(), next));
+  const commitLocations = (next: RenWorkspace[]) =>
+    setLocations((prev) => reuseUnchanged(prev, next));
 
   const applyLocations = (next: RenWorkspace[]) => {
     locationEpoch++;
     commitLocations(next);
   };
 
-  const applyThreadUpdate = (update: ThreadUpdate) =>
-    applyThreads(applyThreadDelta(threads(), update, admitThread));
+  const applyThreadUpdate = (update: ThreadUpdate) => {
+    threadEpoch++;
+    setThreads((prev) => reuseUnchanged(prev, applyThreadDelta(prev, update, admitThread)));
+    onThreadsApplied?.();
+  };
 
-  const applyLocationUpdate = (update: LocationUpdate) =>
-    applyLocations(applyLocationDelta(locations(), update));
+  const applyLocationUpdate = (update: LocationUpdate) => {
+    locationEpoch++;
+    setLocations((prev) => reuseUnchanged(prev, applyLocationDelta(prev, update)));
+  };
 
   const patchThread = (threadId: RawId, patch: Partial<RenAgent>) => {
     if (!connection()) return;
@@ -151,15 +156,13 @@ export function createThreadList({ connection, admitThread, onThreadsApplied }: 
         conn.api.workspaces.list().catch(() => null),
       ]);
       if (connection() !== conn) return;
-      batch(() => {
-        if (locationList?.entries) {
-          if (locationEpoch === startWsEpoch) commitLocations(locationList.entries);
-          else if (retry) void loadLocations(true);
-        }
-        if (threadEpoch === startThreadEpoch)
-          commitThreads(admitThreads(threadList.entries.map((e) => e.agent)));
-        else if (retry) void loadThreads(false);
-      });
+      if (locationList?.entries) {
+        if (locationEpoch === startWsEpoch) commitLocations(locationList.entries);
+        else if (retry) void loadLocations(true);
+      }
+      if (threadEpoch === startThreadEpoch)
+        commitThreads(admitThreads(threadList.entries.map((e) => e.agent)));
+      else if (retry) void loadThreads(false);
     } catch {
       return;
     }

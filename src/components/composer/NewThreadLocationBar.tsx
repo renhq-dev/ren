@@ -1,13 +1,13 @@
-import { createMemo, lazy, Show, Suspense, ErrorBoundary } from "solid-js";
-import Folder from "lucide-solid/icons/folder";
-import X from "lucide-solid/icons/x";
+import { createMemo, lazy, onSettled, Show, Loading, Errored } from "solid-js";
+import Folder from "@lucide/solid/icons/folder";
+import X from "@lucide/solid/icons/x";
 import type { ProjectLocationDefaults } from "../../lib/sidebar/sidebar";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { isCoarsePointer } from "../../lib/platform/media";
 import { describeLocationTrigger, type DraftHostPicker } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
 import { createPressToggle, isKeyboardActivation } from "../../lib/interaction/inputGuards";
-import { bindOverlay } from "../../lib/interaction/overlay";
+import { attachOverlay } from "../../lib/interaction/overlay";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import type { NewThreadCatalog } from "../../lib/locations/locationCatalog";
 import type { LocationHost } from "../../lib/locations/locationFlow";
@@ -111,13 +111,18 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     },
     { defer: true },
   );
+  let failed = false;
   const PendingPicker = () => {
-    bindOverlay({
-      modal: false,
-      contains: (target) => triggerButton()?.contains(target) ?? false,
-      opener: triggerButton,
-      onClose: () => setRequest(null),
-    });
+    onSettled(() =>
+      attachOverlay({
+        modal: false,
+        contains: (target) => triggerButton()?.contains(target) ?? false,
+        opener: triggerButton,
+        onClose: () => {
+          if (!failed) setRequest(null);
+        },
+      }),
+    );
     return null;
   };
 
@@ -179,36 +184,39 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         )}
       </Show>
 
-      <ErrorBoundary
-        fallback={
-          <Dialog
-            when={expanded()}
-            sheet={props.isMobile}
-            byKeyboard={request()?.byKeyboard}
-            data-host-id={props.catalog.hostId ?? ""}
-            class={styles.formDialog}
-            aria-label={t("composer.location.chooseLocation")}
-            returnFocus={triggerButton}
-            onClose={close}
-          >
-            {() => (
-              <>
-                <DialogHeader
-                  title={t("composer.location.chooseLocation")}
-                  closeLabel={t("composer.location.closePicker")}
-                  onClose={close}
-                />
-                <MessagePane error title={t("composer.location.pickerLoadError")}>
-                  <PaneAction onClick={() => window.location.reload()}>
-                    {t("ui.actions.reload")}
-                  </PaneAction>
-                </MessagePane>
-              </>
-            )}
-          </Dialog>
-        }
+      <Errored
+        fallback={() => {
+          failed = true;
+          return (
+            <Dialog
+              when={expanded()}
+              sheet={props.isMobile}
+              byKeyboard={request()?.byKeyboard}
+              data-host-id={props.catalog.hostId ?? ""}
+              class={styles.formDialog}
+              aria-label={t("composer.location.chooseLocation")}
+              returnFocus={triggerButton}
+              onClose={close}
+            >
+              {() => (
+                <>
+                  <DialogHeader
+                    title={t("composer.location.chooseLocation")}
+                    closeLabel={t("composer.location.closePicker")}
+                    onClose={close}
+                  />
+                  <MessagePane error title={t("composer.location.pickerLoadError")}>
+                    <PaneAction onClick={() => window.location.reload()}>
+                      {t("ui.actions.reload")}
+                    </PaneAction>
+                  </MessagePane>
+                </>
+              )}
+            </Dialog>
+          );
+        }}
       >
-        <Suspense
+        <Loading
           fallback={
             <Show when={request()}>
               <PendingPicker />
@@ -224,8 +232,8 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
             request={request()}
             onConsume={() => setRequest(null)}
           />
-        </Suspense>
-      </ErrorBoundary>
+        </Loading>
+      </Errored>
     </div>
   );
 }

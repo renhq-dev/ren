@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createRoot } from "solid-js";
+import { flush, createEffect, createMemo, createRoot } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { RenApi } from "@ren/client";
 import { createHostConfigStore, type DaemonConfig } from "./hostConfigStore";
@@ -40,6 +40,7 @@ describe("createProfilesStore optimistic moveTo", () => {
       dispose = d;
       return createProfilesStore(() => hostConfig);
     });
+    flush();
 
     try {
       const boot = hostConfig.refresh();
@@ -48,12 +49,14 @@ describe("createProfilesStore optimistic moveTo", () => {
       expect(store.handle.list().map((p) => p.id)).toEqual(["a", "b", "c"]);
 
       const noOp = await store.handle.moveTo("b", 1);
+      flush();
       expect(noOp.map((p) => p.id)).toEqual(["a", "b", "c"]);
       expect(patch).toHaveBeenCalledTimes(0);
 
       getDeferred = deferred();
       patchDeferred = deferred();
       const movePromise = store.handle.moveTo("c", 0);
+      flush();
       expect(store.handle.list().map((p) => p.id)).toEqual(["c", "a", "b"]);
 
       getDeferred.resolve({ config: { agentProfiles: INITIAL } });
@@ -72,6 +75,7 @@ describe("createProfilesStore optimistic moveTo", () => {
       getDeferred = deferred();
       patchDeferred = deferred();
       const failPromise = store.handle.moveTo("b", 0);
+      flush();
       expect(store.handle.list().map((p) => p.id)).toEqual(["b", "c", "a"]);
       const remoteSnapshot = [
         { id: "c", name: "Gamma Edited", provider: "antigravity" },
@@ -116,6 +120,7 @@ describe("createProfilesStore optimistic moveTo", () => {
       dispose = d;
       return createProfilesStore(() => hostConfig);
     });
+    flush();
 
     try {
       const boot = hostConfig.refresh();
@@ -124,8 +129,10 @@ describe("createProfilesStore optimistic moveTo", () => {
       expect(store.handle.list().map((p) => p.id)).toEqual(["a", "b", "c"]);
 
       const move1 = store.handle.moveTo("c", 0);
+      flush();
       expect(store.handle.list().map((p) => p.id)).toEqual(["c", "a", "b"]);
       const move2 = store.handle.moveTo("b", 1);
+      flush();
       expect(store.handle.list().map((p) => p.id)).toEqual(["c", "b", "a"]);
 
       await vi.waitFor(() => expect(getQueue).toHaveLength(2));
@@ -145,7 +152,9 @@ describe("createProfilesStore optimistic moveTo", () => {
       expect(store.handle.list().map((p) => p.id)).toEqual(["c", "b", "a"]);
 
       const fail1 = store.handle.moveTo("a", 0);
+      flush();
       const fail2 = store.handle.moveTo("c", 2);
+      flush();
       expect(store.handle.list().map((p) => p.id)).toEqual(["a", "b", "c"]);
 
       await vi.waitFor(() => expect(getQueue).toHaveLength(4));
@@ -189,6 +198,7 @@ describe("createProfilesStore optimistic moveTo", () => {
       dispose = d;
       return createProfilesStore(() => hostConfig);
     });
+    flush();
 
     try {
       await store.handle.refresh();
@@ -196,6 +206,7 @@ describe("createProfilesStore optimistic moveTo", () => {
 
       const refreshPromise = store.handle.refresh();
       const movePromise = store.handle.moveTo("c", 0);
+      flush();
       expect(store.handle.list().map((p) => p.id)).toEqual(["c", "a", "b"]);
 
       staleRefresh.resolve({ config: { agentProfiles: INITIAL } });
@@ -211,6 +222,7 @@ describe("createProfilesStore optimistic moveTo", () => {
       const failPatch = deferred<{ config: { agentProfiles: typeof INITIAL } }>();
       configApi.patch.mockImplementationOnce(() => failPatch.promise);
       const failingMove = store.handle.moveTo("a", 0);
+      flush();
       expect(store.handle.list().map((p) => p.id)).toEqual(["a", "c", "b"]);
 
       await vi.waitFor(() => expect(configApi.patch).toHaveBeenCalledTimes(2));
@@ -220,6 +232,7 @@ describe("createProfilesStore optimistic moveTo", () => {
         { id: "a", name: "Alpha", provider: "claude" },
       ];
       hostConfig.applyRemote({ agentProfiles: remoteUpdated } as unknown as DaemonConfig);
+      flush();
       expect(store.handle.list().map((p) => p.id)).toEqual(["a", "c", "b"]);
 
       failPatch.reject(new Error("conflict"));
@@ -255,17 +268,19 @@ describe("createProfilesStore optimistic moveTo", () => {
       dispose = d;
       const created = createProfilesStore(() => hostConfig);
       const loadedMemo = createMemo(() => created.handle.loaded());
-      createEffect(() => {
-        seen.push(loadedMemo());
+      createEffect(loadedMemo, (value) => {
+        seen.push(value);
       });
       return created;
     });
+    flush();
 
     try {
       await hostConfig.refresh();
       expect(seen.at(-1)).toBe(true);
 
       store.markStale();
+      flush();
       expect(seen.at(-1)).toBe(false);
 
       const canceled = store.handle.refresh();
@@ -278,6 +293,7 @@ describe("createProfilesStore optimistic moveTo", () => {
       expect(seen.at(-1)).toBe(true);
 
       store.markStale();
+      flush();
       expect(seen.at(-1)).toBe(false);
       expect(seen).toEqual([false, true, false, true, false]);
     } finally {

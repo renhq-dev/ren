@@ -1,4 +1,4 @@
-import { batch, createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import composer from "../composer/Composer.module.css";
 import { ComposerAttachments } from "../composer/ComposerAttachments";
 import { PromptCard } from "../composer/PromptCard";
@@ -350,7 +350,7 @@ export function TimelineSection() {
       "Audit the token sheet for every surface, ink, border, and signal color in the app",
     );
   const threads = createMemo(() => [senderThread(senderTitle())]);
-  const threadNames = createMemo(() => buildThreadNameMap(threads()), undefined, {
+  const threadNames = createMemo(() => buildThreadNameMap(threads()), {
     equals: sameThreadNames,
   });
   const card = createMemo(() =>
@@ -402,27 +402,22 @@ export function TimelineSection() {
   const showQueue = (value: string) => {
     const count = Number(value);
     const shown = queueStart() + queueCount();
-    batch(() => {
-      setQueueAnimates(true);
-      setQueueRounds((rounds) =>
-        rounds.map((round, i) => (i < queueStart() || i >= shown ? round + 1 : round)),
-      );
-      setQueueStart(0);
-      setQueueCount(count);
-    });
+
+    setQueueAnimates(true);
+    setQueueRounds((rounds) =>
+      rounds.map((round, i) => (i < queueStart() || i >= shown ? round + 1 : round)),
+    );
+    setQueueStart(0);
+    setQueueCount(count);
   };
   const addQueue = () => {
-    batch(() => {
-      setQueueAnimates(true);
-      setQueueCount((count) => Math.min(5, count + 1));
-    });
+    setQueueAnimates(true);
+    setQueueCount((count) => Math.min(5, count + 1));
   };
   const dispatchQueue = () => {
-    batch(() => {
-      setQueueAnimates(true);
-      setQueueStart((start) => start + 1);
-      setQueueCount((count) => Math.max(0, count - 1));
-    });
+    setQueueAnimates(true);
+    setQueueStart((start) => start + 1);
+    setQueueCount((count) => Math.max(0, count - 1));
   };
   const queue = {
     items: queued,
@@ -608,7 +603,7 @@ export function TimelineSection() {
             <For each={forkChapters(threads()[0]?.id ?? null, copy(false, true))}>
               {(item) => <TimelineRow item={item} threads={threads()} />}
             </For>
-            <HarnessScopeContext.Provider value={{ catalog: () => SWITCH_CATALOG }}>
+            <HarnessScopeContext value={{ catalog: () => SWITCH_CATALOG }}>
               <TimelineRow
                 item={harnessSwitch("harness", {
                   fromHarness: "antigravity",
@@ -636,8 +631,8 @@ export function TimelineSection() {
                   toModel: "claude-opus-4-1",
                 })}
               />
-            </HarnessScopeContext.Provider>
-            <HarnessScopeContext.Provider value={{ catalog: () => AMBIGUOUS_SWITCH_CATALOG }}>
+            </HarnessScopeContext>
+            <HarnessScopeContext value={{ catalog: () => AMBIGUOUS_SWITCH_CATALOG }}>
               <TimelineRow
                 item={harnessSwitch("model-ambiguous", {
                   fromHarness: "antigravity",
@@ -646,7 +641,7 @@ export function TimelineSection() {
                   toModel: "gemini-2.5-flash",
                 })}
               />
-            </HarnessScopeContext.Provider>
+            </HarnessScopeContext>
             <TimelineRow item={COMPACTION} />
             <For each={API_KEY_DIVIDERS}>{(item) => <TimelineRow item={item} />}</For>
           </div>

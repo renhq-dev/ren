@@ -1,8 +1,9 @@
-import { createMemo, onCleanup, Show } from "solid-js";
-import { Portal } from "solid-js/web";
-import Folder from "lucide-solid/icons/folder";
-import FolderOpen from "lucide-solid/icons/folder-open";
-import Pin from "lucide-solid/icons/pin";
+import { ownedRef } from "../../lib/ownedRef";
+import { createMemo, Show } from "solid-js";
+import { Portal } from "@solidjs/web";
+import Folder from "@lucide/solid/icons/folder";
+import FolderOpen from "@lucide/solid/icons/folder-open";
+import Pin from "@lucide/solid/icons/pin";
 import type { SidebarDragSnapshot } from "../../lib/sidebar/threadDrag";
 import { t } from "../../lib/i18n/runtime";
 import type { ThreadListDragGhostContent } from "../../lib/sidebar/threadListHelpers";
@@ -53,10 +54,10 @@ export function ThreadListDragOverlay(props: ThreadListDragOverlayProps) {
         {(pin) => (
           <Portal>
             <div
-              ref={(el) => {
+              ref={ownedRef((el) => {
                 onFloatingPinEl()(el);
-                onCleanup(() => onFloatingPinEl()(undefined));
-              }}
+                return () => onFloatingPinEl()(undefined);
+              })}
               class={styles.floatingPinSlot}
               data-drop-zone="pinned"
               data-floating-pin="true"
@@ -79,10 +80,10 @@ export function ThreadListDragOverlay(props: ThreadListDragOverlayProps) {
         {(drag) => (
           <Portal>
             <div
-              ref={(el) => {
+              ref={ownedRef((el) => {
                 onGhostEl()(el);
-                onCleanup(() => onGhostEl()(undefined));
-              }}
+                return () => onGhostEl()(undefined);
+              })}
               class={styles.dragGhost}
               data-drag-ghost="true"
               aria-hidden="true"
@@ -91,11 +92,11 @@ export function ThreadListDragOverlay(props: ThreadListDragOverlayProps) {
                 height: `${drag().rect.height}px`,
               }}
             >
-              <Show when={props.ghostContent}>
+              <Show when={props.ghostContent} keyed>
                 {(content) => {
-                  const c = content();
+                  const c = content;
                   if (c.kind === "thread") {
-                    const indent = drag().rect.indent ?? 0;
+                    const indent = createMemo(() => drag().rect.indent ?? 0);
                     return (
                       <>
                         <span class={styles.dragGhostClip}>
@@ -103,8 +104,8 @@ export function ThreadListDragOverlay(props: ThreadListDragOverlayProps) {
                             class={styles.dragGhostLead}
                             data-drag-lead=""
                             style={{
-                              transform: `translate3d(${indent}px, 0, 0)`,
-                              "padding-right": `${indent}px`,
+                              transform: `translate3d(${indent()}px, 0, 0)`,
+                              "padding-right": `${indent()}px`,
                             }}
                           >
                             <StateGlyph

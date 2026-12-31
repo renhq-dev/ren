@@ -39,7 +39,7 @@ export function createSelectedThread(options: SelectedThreadOptions) {
       return { thread: live, location };
     }
     return prev?.thread.id === id ? prev : null;
-  }, null);
+  });
   const thread = createMemo(() => {
     const live = liveThread();
     if (live) return live;

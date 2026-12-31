@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import { expect, it } from "vitest";
 import { i18n } from "../i18n/runtime";
 import type { WorktreeSetupState } from "../locations/worktreeSetup";
@@ -45,26 +45,35 @@ it("previews only the first nonblank instruction line", () => {
 });
 
 it("allows setup to shrink but never re-expand while frozen until the thread changes", () => {
-  createRoot((dispose) => {
+  const { dispose, mode, setState, setKey, setFrozen } = createRoot((dispose) => {
     const [state, setState] = createSignal<Pick<WorktreeSetupState, "status"> | null>({
       status: "blocked",
     });
     const [frozen, setFrozen] = createSignal(true);
     const [key, setKey] = createSignal("a");
     const mode = createRightSidebarSetupMode(state, () => false, frozen, key);
-    expect(mode()).toBe("card");
-    setState({ status: "running" });
-    setState({ status: "failed" });
-    expect(mode()).toBe("row");
-    setState(null);
-    setState({ status: "failed" });
-    expect(mode()).toBe("none");
-    setKey("b");
-    expect(mode()).toBe("card");
-    setState(null);
-    setState({ status: "blocked" });
-    setFrozen(false);
-    expect(mode()).toBe("card");
-    dispose();
+    return { dispose, mode, setState, setKey, setFrozen };
   });
+  expect(mode()).toBe("card");
+  setState({ status: "running" });
+  flush();
+  setState({ status: "failed" });
+  flush();
+  expect(mode()).toBe("row");
+  setState(null);
+  flush();
+  setState({ status: "failed" });
+  flush();
+  expect(mode()).toBe("none");
+  setKey("b");
+  flush();
+  expect(mode()).toBe("card");
+  setState(null);
+  flush();
+  setState({ status: "blocked" });
+  flush();
+  setFrozen(false);
+  flush();
+  expect(mode()).toBe("card");
+  dispose();
 });

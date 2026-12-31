@@ -1,4 +1,5 @@
-import { render } from "solid-js/web";
+import { flush as flushSync } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../../lib/i18n/runtime";
 import { SERVER_URL_KEY } from "../../lib/platform/platform";
@@ -45,6 +46,7 @@ const mount = () => {
   const submit = (address: string) => {
     input.value = address;
     input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     root
       .querySelector("form")!
       .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
@@ -68,6 +70,7 @@ describe("ServerSetup", () => {
     expect(help()).toBe(false);
     connectButton.focus();
     submit("https://mac.tail0a1b2c.ts.net:5173");
+    flushSync();
     await vi.waitFor(() => expect(help()).toBe(true));
     expect(root.querySelector("#server-setup-error")!.textContent).toContain("Couldn't reach");
     expect(input.getAttribute("aria-invalid")).toBe("true");
@@ -75,6 +78,7 @@ describe("ServerSetup", () => {
     expect(document.activeElement).toBe(input);
     expect(input.value).toBe("https://mac.tail0a1b2c.ts.net:5173");
     input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     expect(root.querySelector('[role="alert"]')!.textContent).toBe("");
     expect(help()).toBe(true);
   });
@@ -84,6 +88,7 @@ describe("ServerSetup", () => {
     const connectButton = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     connectButton.focus();
     submit("");
+    flushSync();
     expect(root.querySelector('[role="alert"]')!.textContent).not.toBe("");
     expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(document.activeElement).toBe(input);
@@ -122,6 +127,7 @@ describe("ServerSetup", () => {
       const buttons = () => document.querySelectorAll<HTMLButtonElement>("#ren-boot-splash button");
       await vi.waitFor(() => expect(buttons()).toHaveLength(2));
       buttons()[0]!.click();
+      flushSync();
       await vi.waitFor(() => expect(buttons()).toHaveLength(2));
       buttons()[1]!.click();
       await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("http://127.0.0.1:5173"));
@@ -152,6 +158,7 @@ describe("ServerSetup", () => {
     "shows pairing without probing a damaged saved origin %j",
     (saved) => {
       localStorage.setItem(SERVER_URL_KEY, saved);
+      flushSync();
       const { input } = mount();
       expect(probe).not.toHaveBeenCalled();
       expect(input.value).toBe("");
@@ -162,6 +169,7 @@ describe("ServerSetup", () => {
     vi.useFakeTimers();
     const saved = "https://mac.tail0a1b2c.ts.net:5173";
     localStorage.setItem(SERVER_URL_KEY, saved);
+    flushSync();
     const replace = vi.fn();
     const originalLocation = window.location;
     Object.defineProperty(window, "location", {
@@ -220,6 +228,7 @@ describe("ServerSetup", () => {
     vi.useFakeTimers();
     const saved = "https://studio.local:5181";
     localStorage.setItem(SERVER_URL_KEY, saved);
+    flushSync();
     const error = decodeSetupError({
       code: "native_update_required",
       params: { url: "javascript:alert(1)" },
@@ -234,10 +243,13 @@ describe("ServerSetup", () => {
       [...root.querySelectorAll("button")].find((el) => el.textContent === name)!;
     expect(document.activeElement).toBe(action("Open in Safari"));
     action("Open in Safari").click();
+    flushSync();
     expect(open).toHaveBeenLastCalledWith(saved + "/", "_blank", "noopener,noreferrer");
     action("TestFlight").click();
+    flushSync();
     expect(open).toHaveBeenLastCalledWith(TESTFLIGHT_URL, "_blank", "noopener,noreferrer");
     action("Change host").click();
+    flushSync();
     expect(document.activeElement).toBe(root.querySelector("input"));
     expect(localStorage.getItem(SERVER_URL_KEY)).toBe(saved);
   });
@@ -268,6 +280,7 @@ describe("ServerSetup", () => {
     dispose = render(() => <ServerSetup screen="local" />, document.body);
     await vi.waitFor(() => expect(document.activeElement?.tagName).toBe("BUTTON"));
     document.querySelector("button")!.click();
+    flushSync();
     expect(open).toHaveBeenCalledWith(RELEASES_URL, "_blank", "noopener,noreferrer");
     expect(attachLocal).toHaveBeenCalledOnce();
   });
@@ -308,6 +321,7 @@ describe("ServerSetup", () => {
     await setLocale("en-XA", "en");
     const saved = "https://mac.tail0a1b2c.ts.net:5173";
     localStorage.setItem(SERVER_URL_KEY, saved);
+    flushSync();
     const localizedErr = new SetupCommandError("ホストに接続できませんでした。", {
       code: "unreachable",
       transient: true,

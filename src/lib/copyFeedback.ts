@@ -15,10 +15,15 @@ export type CopyFeedback = ReturnType<typeof createCopyFeedback>;
 
 const COPY_ANNOUNCEMENT_OWNER = Symbol("copy-announcement");
 
-const [copyAnnouncement, setCopyAnnouncement] = createSignal<{
+const [copyAnnouncement, setCopyAnnouncementSignal] = createSignal<{
   id: number;
   message: string;
 } | null>(null);
+let latestAnnouncement: { id: number; message: string } | null = null;
+const setCopyAnnouncement = (next: { id: number; message: string } | null) => {
+  latestAnnouncement = next;
+  setCopyAnnouncementSignal(next);
+};
 let announcementSeq = 0;
 let announcementClearTimer: ReturnType<typeof setTimeout> | undefined;
 let announcementDelayTimer: ReturnType<typeof setTimeout> | undefined;
@@ -38,7 +43,7 @@ function stopAnnouncementTimers(): void {
 
 function announceCopy(message?: string): void {
   const text = message?.trim() || i18n().t("common.actions.copied");
-  const current = copyAnnouncement();
+  const current = latestAnnouncement;
   const needsClearCycle = current?.message === text || announcementDelayTimer !== undefined;
   stopAnnouncementTimers();
   const id = ++announcementSeq;
@@ -47,7 +52,7 @@ function announceCopy(message?: string): void {
     announcePolite(text, COPY_ANNOUNCEMENT_OWNER);
     announcementClearTimer = setTimeout(() => {
       announcementClearTimer = undefined;
-      if (copyAnnouncement()?.id === id) {
+      if (latestAnnouncement?.id === id) {
         setCopyAnnouncement(null);
         clearPoliteAnnouncement(COPY_ANNOUNCEMENT_OWNER);
       }

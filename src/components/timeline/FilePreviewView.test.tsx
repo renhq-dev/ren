@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import {
@@ -78,6 +78,7 @@ describe("FilePreviewView CodeView DOM stability", () => {
       expect(must(linesBefore[3], "line 4 before").getAttribute("data-highlighted")).toBeNull();
 
       setTarget({ path, line: 4, endLine: 5, origin: LOCAL_FILE_ORIGIN });
+      flushSync();
       const linesAfter = [1, 2, 3, 4, 5].map((n) => host.querySelector(`[data-line="${n}"]`)!);
       expect(linesAfter).toEqual(linesBefore);
       expect(must(linesAfter[1], "line 2 after").getAttribute("data-highlighted")).toBeNull();
@@ -210,6 +211,7 @@ describe("FilePreviewView CodeView DOM stability", () => {
 
       scroller.scrollTop = 500 * 20 + 10;
       scroller.dispatchEvent(new Event("scroll"));
+      flushSync();
       expect(track.style.height).toBe(expectedTrackHeight);
       expect(rowsEl.style.transform).toBe(`translate3d(0px, ${(500 - 40) * 20}px, 0px)`);
 
@@ -218,6 +220,7 @@ describe("FilePreviewView CodeView DOM stability", () => {
       scroller.scrollLeft = 240;
 
       wrapBtn.click();
+      flushSync();
       expect(wrapBtn.getAttribute("aria-pressed")).toBe("true");
       expect(wrapBtn.getAttribute("aria-label")).toBe("Unwrap lines");
       expect(scroller.getAttribute("data-wrap")).toBe("true");
@@ -225,6 +228,7 @@ describe("FilePreviewView CodeView DOM stability", () => {
       expect(scroller.scrollLeft).toBe(0);
 
       wrapBtn.click();
+      flushSync();
       expect(wrapBtn.getAttribute("aria-pressed")).toBe("false");
       expect(scroller.getAttribute("data-wrap")).toBeNull();
       expect(scroller.getAttribute("data-virtualized")).toBe("true");
@@ -306,6 +310,7 @@ describe("FilePreviewView VideoView lifecycle", () => {
 
     setVideoMetrics(video, { videoWidth: 800, videoHeight: 640, readyState: 1 });
     video.dispatchEvent(new Event("loadedmetadata"));
+    flushSync();
 
     expect(host.querySelector("video")).toBe(video);
     expect(video.getAttribute("data-pending")).toBeNull();
@@ -342,6 +347,7 @@ describe("FilePreviewView VideoView lifecycle", () => {
 
     setVideoMetrics(video, { videoWidth: 480, videoHeight: 800, readyState: 1 });
     video.dispatchEvent(new Event("loadedmetadata"));
+    flushSync();
     expect(video.style.getPropertyValue("--vw")).toBe("480");
     expect(video.style.getPropertyValue("--vh")).toBe("800");
     expect(video.getAttribute("data-reveal")).toBeNull();
@@ -384,6 +390,7 @@ describe("FilePreviewView VideoView lifecycle", () => {
 
     setVideoMetrics(video, { videoWidth: 0, videoHeight: 0, readyState: 1 });
     video.dispatchEvent(new Event("loadedmetadata"));
+    flushSync();
 
     expect(video.getAttribute("data-pending")).toBeNull();
     expect(video.getAttribute("aria-hidden")).toBeNull();
@@ -403,6 +410,7 @@ describe("FilePreviewView VideoView lifecycle", () => {
 
     const firstVideo = host.querySelector("video")!;
     firstVideo.dispatchEvent(new Event("error"));
+    flushSync();
 
     expect(host.querySelector("video")).toBeNull();
     const alert = host.querySelector('[role="alert"]')!;
@@ -411,6 +419,7 @@ describe("FilePreviewView VideoView lifecycle", () => {
 
     const retryBtn = alert.querySelector("button")!;
     retryBtn.click();
+    flushSync();
 
     const secondVideo = host.querySelector("video")!;
     expect(secondVideo).not.toBeNull();
@@ -422,10 +431,12 @@ describe("FilePreviewView VideoView lifecycle", () => {
 
     setVideoMetrics(firstVideo, { videoWidth: 640, videoHeight: 480, readyState: 1 });
     firstVideo.dispatchEvent(new Event("loadedmetadata"));
+    flushSync();
     expect(secondVideo.getAttribute("data-pending")).toBe("true");
 
     setVideoMetrics(secondVideo, { videoWidth: 1280, videoHeight: 720, readyState: 1 });
     secondVideo.dispatchEvent(new Event("loadedmetadata"));
+    flushSync();
     expect(secondVideo.getAttribute("data-pending")).toBeNull();
     expect(secondVideo.getAttribute("data-sized")).toBe("true");
     expect(secondVideo.style.getPropertyValue("--vw")).toBe("1280");
@@ -442,9 +453,11 @@ describe("FilePreviewView VideoView lifecycle", () => {
     const firstVideo = host.querySelector("video")!;
     setVideoMetrics(firstVideo, { videoWidth: 800, videoHeight: 640, readyState: 1 });
     firstVideo.dispatchEvent(new Event("loadedmetadata"));
+    flushSync();
     expect(firstVideo.getAttribute("data-pending")).toBeNull();
 
     setPath(secondPath);
+    flushSync();
     const secondVideo = host.querySelector("video")!;
     expect(secondVideo).not.toBeNull();
     expect(secondVideo).not.toBe(firstVideo);
@@ -455,14 +468,17 @@ describe("FilePreviewView VideoView lifecycle", () => {
     expect(secondVideo.getAttribute("data-sized")).toBeNull();
 
     firstVideo.dispatchEvent(new Event("error"));
+    flushSync();
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.querySelector("video")).toBe(secondVideo);
 
     setVideoMetrics(firstVideo, { videoWidth: 320, videoHeight: 240, readyState: 1 });
     firstVideo.dispatchEvent(new Event("loadedmetadata"));
+    flushSync();
     expect(secondVideo.getAttribute("data-pending")).toBe("true");
 
     setPath(firstPath);
+    flushSync();
     const revisitedFirst = host.querySelector("video")!;
     expect(revisitedFirst).not.toBe(secondVideo);
     expect(revisitedFirst.getAttribute("data-pending")).toBeNull();
@@ -484,6 +500,7 @@ describe("FilePreviewView VideoView lifecycle", () => {
 
     setVideoMetrics(video, { videoWidth: 0, videoHeight: 0, readyState: 1 });
     video.dispatchEvent(new Event("loadedmetadata"));
+    flushSync();
 
     expect(video.getAttribute("data-sized")).toBeNull();
     expect(video.style.getPropertyValue("--vw")).toBe("");
@@ -526,11 +543,13 @@ describe("FilePreviewView VideoView lifecycle", () => {
     );
 
     body.querySelector("video")!.dispatchEvent(new Event("error"));
+    flushSync();
     const retryBtn = body.querySelector<HTMLButtonElement>('[role="alert"] button')!;
     retryBtn.focus();
     expect(document.activeElement).toBe(retryBtn);
 
     retryBtn.click();
+    flushSync();
     expect(document.activeElement).toBe(dialog);
 
     const recovered = body.querySelector("video")!;
@@ -540,11 +559,13 @@ describe("FilePreviewView VideoView lifecycle", () => {
     expect(document.activeElement).toBe(recovered);
 
     recovered.dispatchEvent(new Event("error"));
+    flushSync();
     const secondRetryBtn = body.querySelector<HTMLButtonElement>('[role="alert"] button')!;
     await Promise.resolve();
     expect(document.activeElement).toBe(secondRetryBtn);
 
     secondRetryBtn.click();
+    flushSync();
     expect(document.activeElement).toBe(dialog);
 
     closeBtn.focus();

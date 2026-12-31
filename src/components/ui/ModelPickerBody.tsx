@@ -1,6 +1,7 @@
 import { partitionCollapsibleList, shouldCollapseList } from "../../lib/collapsibleList";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
-import { createMemo, createSignal, createUniqueId, Show, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, createUniqueId, Show } from "solid-js";
 import {
   getAccountHarnessSpec,
   groupCatalogByParent,
@@ -31,6 +32,7 @@ import {
 } from "../../lib/interaction/rovingFocus";
 import { createOpenSnapshot, createStableOrder } from "../../lib/interaction/stableOrder";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { ownedRef } from "../../lib/ownedRef";
 import { CollapseToggle } from "./CollapseToggle";
 import { Disclosure } from "./Disclosure";
 import { HarnessIcon } from "./HarnessIcon";
@@ -84,10 +86,10 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
     () => new Map(props.entries.map((entry) => [entry.provider, entry])),
   );
 
-  const catalogFrozen = createMemo<boolean>((prev) => {
+  const catalogFrozen = createMemo<boolean>((prev = false) => {
     if (!isOpen()) return false;
     return prev || props.entries.length > 0;
-  }, false);
+  });
 
   const liveParentGroups = createMemo(() =>
     groupCatalogByParent(props.entries, parentHarnessByAccountId(), props.alternateAccounts),
@@ -202,13 +204,12 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   );
   const liveModelIds = createMemo(() => new Set(liveBrowsedModels().map((model) => model.id)));
   const modelsFrozen = createMemo<{ key: string | null; frozen: boolean }>(
-    (prev) => {
+    (prev = { key: null, frozen: false }) => {
       const key = browsedHarness();
       if (!isOpen()) return { key, frozen: false };
       const keep = prev.key === key && prev.frozen;
       return { key, frozen: keep || liveBrowsedModels().length > 0 };
     },
-    { key: null, frozen: false },
   );
   const modelsFreezeActive = () => modelsFrozen().frozen;
   const browsedModels = createStableOrder({
@@ -357,7 +358,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
       onPick={() => special.onSelect()}
     >
       <div class={rows.rowLeft}>
-        <Show when={special.icon}>{(icon) => icon()()}</Show>
+        <Show when={special.icon}>{(icon) => <>{icon()()}</>}</Show>
         <PickerOptionText label={special.label} description={special.detail} />
       </div>
     </PickerOption>
@@ -417,25 +418,45 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
     const parent = browsedParent();
     return showHarnessTabs() && parent ? tabId(parent) : undefined;
   };
+  const listRef = ownedRef<HTMLDivElement>((el) => {
+    listEl = el;
+    const fade = attachScrollFade(el);
+    const glide = attachMenuGlide(el);
+    const stopRoving = attachRovingTabIndex(el, { items: LISTBOX_OPTIONS });
+    return () => {
+      stopRoving();
+      glide.stop();
+      fade.stop();
+      if (listEl === el) listEl = undefined;
+    };
+  });
 
   return (
     <div class={styles.body} onKeyDown={onBodyKeyDown}>
       <Show when={showHarnessTabs() && props.specialOption}>
-        {(special) => (
-          <div
-            ref={(el) => {
-              specialWrapEl = el;
-              attachMenuGlide(el);
-              attachRovingTabIndex(el, { items: LISTBOX_OPTIONS });
-            }}
-            class={styles.specialWrap}
-            role="listbox"
-            aria-label={special().label}
-            onKeyDown={onSpecialKeyDown}
-          >
-            {renderSpecialRow(special(), true)}
-          </div>
-        )}
+        {(special) => {
+          const specialWrapRef = ownedRef<HTMLDivElement>((el) => {
+            specialWrapEl = el;
+            const glide = attachMenuGlide(el);
+            const stopRoving = attachRovingTabIndex(el, { items: LISTBOX_OPTIONS });
+            return () => {
+              stopRoving();
+              glide.stop();
+              if (specialWrapEl === el) specialWrapEl = undefined;
+            };
+          });
+          return (
+            <div
+              ref={specialWrapRef}
+              class={styles.specialWrap}
+              role="listbox"
+              aria-label={special().label}
+              onKeyDown={onSpecialKeyDown}
+            >
+              {renderSpecialRow(special(), true)}
+            </div>
+          );
+        }}
       </Show>
 
       <Show when={showHarnessTabs()}>
@@ -489,12 +510,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
         </Show>
 
         <div
-          ref={(el) => {
-            listEl = el;
-            attachScrollFade(el);
-            attachMenuGlide(el);
-            attachRovingTabIndex(el, { items: LISTBOX_OPTIONS });
-          }}
+          ref={listRef}
           class={`${pickerList.scroll} ${styles.list} ${props.listClass ?? ""}`}
           onKeyDown={onListKeyDown}
         >
@@ -505,7 +521,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
               class={styles.optionGroup}
             >
               <Show when={inlineSpecialVisible() && props.specialOption}>
-                {(special) => renderSpecialRow(special(), false)}
+                {(special) => <>{renderSpecialRow(special(), false)}</>}
               </Show>
 
               <Keyed each={groups().visible} by={modelKey}>

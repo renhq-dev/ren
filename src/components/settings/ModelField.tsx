@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, Show } from "solid-js";
 import {
   registeredDisabledBaseHarnesses,
   registeredAlternateAccounts,
@@ -181,19 +181,22 @@ export function ModelField(props: ModelFieldProps) {
     }
   };
 
-  createEffect(() => {
-    if (props.disabled && open()) setOpen(false);
-  });
+  createEffect(
+    () => props.disabled && open(),
+    (shouldClose) => {
+      if (shouldClose) setOpen(false);
+    },
+  );
 
-  createEffect(() => {
+  createEffect(open, (isOpen) => {
     const trigger = triggerEl;
-    if (!open() || !trigger) return;
+    if (!isOpen || !trigger) return undefined;
     const onScroll = (e: Event) => {
       if (!(e.target instanceof Element) || !e.target.contains(trigger)) return;
       hide(Boolean(bodyEl?.contains(document.activeElement)));
     };
     document.addEventListener("scroll", onScroll, true);
-    onCleanup(() => document.removeEventListener("scroll", onScroll, true));
+    return () => document.removeEventListener("scroll", onScroll, true);
   });
 
   const activeHarnessId = createMemo(() =>
@@ -262,9 +265,9 @@ export function ModelField(props: ModelFieldProps) {
         }}
         id={props.id}
         class={`${form.input} ${selectStyles.trigger} ${props.disabled ? styles.triggerDisabled : ""}`}
-        aria-disabled={props.disabled || undefined}
+        aria-disabled={props.disabled ? "true" : undefined}
         aria-haspopup="dialog"
-        aria-expanded={open()}
+        aria-expanded={open() ? "true" : "false"}
         aria-controls={open() ? popoverId : undefined}
         aria-describedby={props["aria-describedby"]}
         onClick={(e) => {
@@ -341,7 +344,7 @@ export function ModelField(props: ModelFieldProps) {
         id={popoverId}
         when={open()}
         anchor={() => triggerEl}
-        place={(metrics) => place()(metrics)}
+        place={place()}
         portal="dialog"
         byKeyboard={openedByKeyboard()}
         motion={popoverMotion()}

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import {
   canAutoClearAttention,
@@ -62,17 +62,16 @@ export function createThreadAttention(options: ThreadAttentionOptions) {
   });
 
   createEffect(
-    on(
+    () =>
       [
-        options.hasBooted,
-        timelineAtBottom,
-        options.readyTimelineThreadId,
-        options.newThreadOpen,
-        peekReading,
-      ],
-      autoClearAttention,
-      { defer: true },
-    ),
+        options.hasBooted(),
+        timelineAtBottom(),
+        options.readyTimelineThreadId(),
+        options.newThreadOpen(),
+        peekReading(),
+      ] as const,
+    autoClearAttention,
+    { defer: true },
   );
   onCleanup(onModalClosed(() => queueMicrotask(autoClearAttention)));
 

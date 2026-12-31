@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
 import { decodeHostValue, PRIMARY_HOST_VALUE, type HostOption } from "../daemon/hostOptions";
 import { t } from "../i18n/runtime";
 import {
@@ -47,9 +47,8 @@ export function createTerminalViewController<TSignIn>(
   options: TerminalViewControllerOptions<TSignIn>,
 ) {
   const { store } = options;
-  const signInSession = createMemo<TSignIn | null>(
-    (shown) => (store.isOpen() ? (options.signInSession() ?? null) : shown),
-    null,
+  const signInSession = createMemo<TSignIn | null>((shown = null) =>
+    store.isOpen() ? (options.signInSession() ?? null) : shown,
   );
   const isSplitMode = createMemo(() => !options.isMobile() && !signInSession());
   const closeLabel = createMemo(() =>
@@ -81,31 +80,27 @@ export function createTerminalViewController<TSignIn>(
 
   const refs: TerminalViewRefs = {};
   const [splitHeaderEl, setSplitHeaderEl] = createSignal<HTMLDivElement | undefined>();
-  const bindRef = <K extends keyof TerminalViewRefs>(
-    key: K,
-    el: TerminalViewRefs[K],
-    clearOnCleanup = false,
-  ) => {
+  const bindRef = <K extends keyof TerminalViewRefs>(key: K, el: TerminalViewRefs[K]) => {
     refs[key] = el;
-    if (clearOnCleanup) {
-      onCleanup(() => {
-        if (refs[key] === el) refs[key] = undefined;
-      });
-    }
+    return () => {
+      if (refs[key] === el) refs[key] = undefined;
+    };
   };
 
   const closeButtonSelector = () => `button[aria-label="${CSS.escape(closeLabel())}"]`;
 
-  createEffect(() => {
-    const el = splitHeaderEl();
-    const btn = el?.querySelector<HTMLButtonElement>(closeButtonSelector()) ?? undefined;
-    refs.close = btn;
-    options.onStageCloseRef?.(btn);
-    onCleanup(() => {
-      if (refs.close === btn) refs.close = undefined;
-      options.onStageCloseRef?.(undefined);
-    });
-  });
+  createEffect(
+    () => ({ el: splitHeaderEl(), selector: closeButtonSelector() }),
+    ({ el, selector }) => {
+      const btn = el?.querySelector<HTMLButtonElement>(selector) ?? undefined;
+      refs.close = btn;
+      options.onStageCloseRef?.(btn);
+      return () => {
+        if (refs.close === btn) refs.close = undefined;
+        options.onStageCloseRef?.(undefined);
+      };
+    },
+  );
 
   const [switcher, setSwitcher] = createSignal<{
     trigger: HTMLElement;
@@ -123,9 +118,12 @@ export function createTerminalViewController<TSignIn>(
     refs,
   });
 
-  createEffect(() => {
-    if (!store.isOpen() || isSplitMode() || tabs().length === 0) setSwitcher(null);
-  });
+  createEffect(
+    () => !store.isOpen() || isSplitMode() || tabs().length === 0,
+    (close) => {
+      if (close) setSwitcher(null);
+    },
+  );
 
   const switcherFocus = createMemo(() =>
     switcher()?.byKeyboard ? TERMINAL_SWITCHER_FIRST : undefined,
@@ -203,11 +201,11 @@ export function createTerminalViewController<TSignIn>(
   const [pickerByKeyboard, setPickerByKeyboard] = createSignal(false);
   let lastInputWasKeyboard = false;
 
-  createEffect(() => {
-    if (!store.isOpen()) {
+  createEffect(store.isOpen, (open) => {
+    if (!open) {
       setKeyboardExitCue(false);
       lastInputWasKeyboard = false;
-      return;
+      return undefined;
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (isImeKeyEvent(e)) return;
@@ -219,14 +217,14 @@ export function createTerminalViewController<TSignIn>(
     };
     document.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("pointerdown", onPointerDown, true);
-    onCleanup(() => {
+    return () => {
       document.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("pointerdown", onPointerDown, true);
-    });
+    };
   });
 
-  createEffect(() => {
-    if (!store.active()) setKeyboardExitCue(false);
+  createEffect(store.active, (active) => {
+    if (!active) setKeyboardExitCue(false);
   });
 
   const handleTerminalFocusChange = (focused: boolean) => {

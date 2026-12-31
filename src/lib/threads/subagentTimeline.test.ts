@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   HarnessSubagentRow,
@@ -336,10 +336,12 @@ describe("subagentTimeline loader & helpers", () => {
       ).toEqual(["fresh", "streamed"]);
 
       setSubscription("pending");
+      flush();
       setSubscription("ready");
       await vi.advanceTimersByTimeAsync(0);
       expect(fetch).toHaveBeenCalledTimes(3);
       setSubagentId(null);
+      flush();
       expect([
         timeline()
           ?.state()
@@ -376,6 +378,7 @@ describe("subagentTimeline loader & helpers", () => {
       expect(openHandle?.state().items.map((i) => i.text)).toEqual(["hello"]);
 
       setSubagentId(null);
+      flush();
       expect(timeline()).toBe(openHandle);
       expect(handlers.size).toBe(0);
       expect(
@@ -392,6 +395,7 @@ describe("subagentTimeline loader & helpers", () => {
       expect(fetch).toHaveBeenCalledTimes(1);
 
       setParentThreadId("p2");
+      flush();
       expect(timeline()).toBeNull();
 
       setSubscription("ready");
@@ -407,10 +411,10 @@ describe("subagentTimeline loader & helpers", () => {
       ).toEqual(["reopened"]);
 
       const switchingHandle = timeline();
-      batch(() => {
-        setParentThreadId("p3");
-        setSubagentId(null);
-      });
+      setParentThreadId("p3");
+      setSubagentId(null);
+      flush();
+
       expect(timeline()).toBe(switchingHandle);
       expect(
         timeline()
@@ -420,6 +424,7 @@ describe("subagentTimeline loader & helpers", () => {
       expect(handlers.size).toBe(0);
 
       setParentThreadId("p4");
+      flush();
       expect(timeline()).toBeNull();
       dispose();
     });

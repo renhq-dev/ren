@@ -48,7 +48,7 @@ const GLOBAL_RECEIVERS = new Set(["globalThis", "self", "window"]);
 const NODE_EXT = /\.(?:ts|mjs|js|json)$/;
 
 function checkRelativeSpecifier(fileRel: string, kind: string, spec: string, issues: string[]) {
-  if (spec === "solid-js" || spec.startsWith("solid-js/")) {
+  if (spec === "solid-js" || spec.startsWith("solid-js/") || spec === "@solidjs/web") {
     issues.push(`${fileRel}: Node-shared i18n module must not import "${spec}"`);
     return;
   }
@@ -551,6 +551,21 @@ describe("i18n contracts", () => {
     const whatsNewValidation = validateWhatsNew({ rootDir: ROOT });
     expect(whatsNewValidation.errors).toEqual([]);
     expect(whatsNewValidation.ok).toBe(true);
+  });
+
+  it("distinguishes dynamic tags, ref handlers and generated IDs from visible labels", () => {
+    const entries = collectCopy(
+      "demo.tsx",
+      [
+        'const Tag = dynamic(() => props.as ?? "div");',
+        "const headingId = () => `${prefix}-heading`;",
+        "const labelId = () => `${prefix}-name`;",
+        'const ref = ownedRef(el => el.closest("button, input"));',
+        'const [state] = createKeyedSignal(() => `${key}-item`, () => "Ready");',
+        "const View = () => <Tag ref={ref} id={headingId()} aria-label={labelId()}>Edit</Tag>;",
+      ].join("\n"),
+    );
+    expect(entries.map(({ text }) => text)).toEqual(["{}-name", "Ready", "Edit"]);
   });
 
   it("enforces the file-scoped copyCorpus baseline ratchet without relying on line numbers", () => {

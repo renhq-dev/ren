@@ -1,4 +1,5 @@
-import { splitProps, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { omit } from "solid-js";
 import { optionalContentHostAttr } from "../../lib/daemon/hostRef";
 import { formatThreadLinkLabel } from "../../lib/daemon/threadLinks";
 import { THREAD_LINK_CLASS } from "../../lib/links";
@@ -16,17 +17,17 @@ interface ThreadLinkProps extends Omit<
 }
 
 export function ThreadLink(props: ThreadLinkProps) {
-  const [local, rest] = splitProps(props, ["threadId", "hostId", "label", "truncate", "class"]);
+  const rest = omit(props, "threadId", "hostId", "label", "truncate", "class");
   return (
     <button
       {...rest}
       type="button"
-      class={`${THREAD_LINK_CLASS} ${link.link} ${local.truncate ? styles.truncate : ""} ${local.class ?? ""}`}
-      data-host-id={optionalContentHostAttr(local.hostId)}
+      class={[THREAD_LINK_CLASS, link.link, props.truncate && styles.truncate, props.class]}
+      data-host-id={optionalContentHostAttr(props.hostId)}
       data-thread-key=""
-      data-thread-id={local.threadId}
+      data-thread-id={props.threadId}
     >
-      <span class={styles.label}>{formatThreadLinkLabel(local.label)}</span>
+      <span class={styles.label}>{formatThreadLinkLabel(props.label)}</span>
     </button>
   );
 }

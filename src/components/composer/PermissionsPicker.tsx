@@ -1,12 +1,12 @@
 import { createEffect, createMemo, Show } from "solid-js";
-import { Dynamic } from "solid-js/web";
-import Shield from "lucide-solid/icons/shield";
-import ShieldCheck from "lucide-solid/icons/shield-check";
-import ShieldEllipsis from "lucide-solid/icons/shield-ellipsis";
-import ShieldExclamationPoint from "lucide-solid/icons/shield-exclamation-point";
-import ShieldOff from "lucide-solid/icons/shield-off";
-import ShieldPlus from "lucide-solid/icons/shield-plus";
-import ShieldQuestionMark from "lucide-solid/icons/shield-question-mark";
+import { dynamic } from "@solidjs/web";
+import Shield from "@lucide/solid/icons/shield";
+import ShieldCheck from "@lucide/solid/icons/shield-check";
+import ShieldEllipsis from "@lucide/solid/icons/shield-ellipsis";
+import ShieldExclamationPoint from "@lucide/solid/icons/shield-exclamation-point";
+import ShieldOff from "@lucide/solid/icons/shield-off";
+import ShieldPlus from "@lucide/solid/icons/shield-plus";
+import ShieldQuestionMark from "@lucide/solid/icons/shield-question-mark";
 import type { PermissionOption } from "../../lib/harnesses/models";
 import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
@@ -39,22 +39,19 @@ const PERMISSIONS_ICONS: Record<string, typeof Shield> = {
 };
 
 function PermissionsIcon(props: { icon?: string | null | undefined }) {
-  return (
-    <Dynamic
-      component={PERMISSIONS_ICONS[props.icon ?? ""] ?? Shield}
-      size={15}
-      strokeWidth={1.85}
-      class={styles.icon ?? ""}
-    />
-  );
+  const Icon = dynamic(() => PERMISSIONS_ICONS[props.icon ?? ""] ?? Shield);
+  return <Icon size={15} strokeWidth={1.85} class={styles.icon ?? ""} />;
 }
 
 export function PermissionsPicker(props: PermissionsPickerProps) {
   const hasPermissions = createMemo(() => props.permissions.length > 0);
 
-  createEffect(() => {
-    if (props.open && !hasPermissions()) props.onOpenChange(false);
-  });
+  createEffect(
+    () => props.open && !hasPermissions(),
+    (shouldClose) => {
+      if (shouldClose) props.onOpenChange(false);
+    },
+  );
 
   const activePermission = () =>
     props.permissions.find((m) => m.id === props.value) ?? props.permissions.at(0) ?? null;

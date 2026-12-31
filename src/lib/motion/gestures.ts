@@ -1,4 +1,5 @@
 import { clampUnit } from "../math";
+import { untrack } from "solid-js";
 import { prefersReducedMotion } from "../platform/media";
 import { bindAxisDrag, type AxisDrag, type AxisDragSurface } from "./axisDrag";
 import {
@@ -58,7 +59,7 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
   } = options;
   const resolveScrimEl = () => (getScrimEl ? getScrimEl() : scrimEl);
   const isOpen = options.isOpen ?? (() => sheetEl.dataset.state === "open");
-  let shownOpen = isOpen();
+  let shownOpen = untrack(isOpen);
   let measured = 0;
   const measure = () =>
     (measured = visibleExtent(
@@ -197,7 +198,7 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
   } = options;
   let width = 300;
   let widthValid = false;
-  let shownOpen = isOpen();
+  let shownOpen = untrack(isOpen);
 
   const applied = (x: number) =>
     x > 0 ? rubberband(x, DRAWER_OVERSHOOT_LIMIT_PX) : Math.max(-width, x);
@@ -342,7 +343,7 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     watcher.disconnect();
     resizes.disconnect();
     window.removeEventListener("resize", invalidateWidth);
-    if (!isDrawer()) control.stop();
+    if (!untrack(isDrawer)) control.stop();
     control.dispose();
   };
 }

@@ -1,4 +1,4 @@
-import { batch, createEffect, createRoot, createSignal } from "solid-js";
+import { flush as flushSync, createEffect, createRoot, createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { DaemonConnState } from "../daemon/daemon";
 import { shortRefName } from "../locations/location";
@@ -127,6 +127,7 @@ describe("commit selection & labels", () => {
 describe("createGitHistoryStore", () => {
   it("loads, fails, retries, clears on host change, and drops stale worktree responses", async () => {
     const { history, lists, setHostId, setCwd, dispose } = setup();
+    flushSync();
     try {
       void history.load();
       must(lists[0]).reject(new Error("Not a git repository"));
@@ -142,9 +143,11 @@ describe("createGitHistoryStore", () => {
       ]);
 
       setHostId("srv_gpu");
+      flushSync();
       expect(history.commits()).toBeNull();
       history.warm();
       setCwd("/repo/b");
+      flushSync();
       must(lists[2]).resolve({ baseRef: null, commits: [commit("stale")] });
       await flush();
       expect(history.commits()).toBeNull();
@@ -155,14 +158,17 @@ describe("createGitHistoryStore", () => {
 
   it("retries failed commit and file loads once on reconnect", async () => {
     const { history, client, lists, files, setConnected, dispose } = setup();
+    flushSync();
     try {
       void history.load();
       void history.openFile({ sha: "a", path: "src/a.ts" });
       setConnected(false);
+      flushSync();
       must(lists[0]).reject(new Error("Not connected"));
       must(files[0]).reject(new Error("Not connected"));
       await flush();
       setConnected(true);
+      flushSync();
       must(lists[1]).resolve({ baseRef: null, commits: [commit("a")] });
       must(files[1]).resolve(fileResult("src/a.ts"));
       await flush();
@@ -171,7 +177,9 @@ describe("createGitHistoryStore", () => {
         "src/a.ts",
       ]);
       setConnected(false);
+      flushSync();
       setConnected(true);
+      flushSync();
       expect([
         client.listCheckoutCommits.mock.calls.length,
         client.getCommitFileDiff.mock.calls.length,
@@ -183,12 +191,14 @@ describe("createGitHistoryStore", () => {
 
   it("reloads the active commit file and caches even late results under the requested whitespace mode", async () => {
     const { history, client, files, dispose } = setup();
+    flushSync();
     try {
       const ref = { sha: "a", path: "file.ts" };
       const exact = fileResult(ref.path);
       const filtered = { file: { ...must(exact.file ?? undefined), additions: 0 } };
       const request = history.openFile(ref);
       setIgnoreWhitespace(true);
+      flushSync();
       must(files[0]).resolve(exact);
       await flush();
       expect(history.file()).toBeNull();
@@ -199,18 +209,22 @@ describe("createGitHistoryStore", () => {
       await request;
       expect(history.file()).toBe(filtered.file);
       setIgnoreWhitespace(false);
+      flushSync();
       expect(history.file()).toBe(exact.file);
       setIgnoreWhitespace(true);
+      flushSync();
       expect(history.file()).toBe(filtered.file);
       expect(client.getCommitFileDiff).toHaveBeenCalledTimes(2);
     } finally {
       dispose();
       setIgnoreWhitespace(false);
+      flushSync();
     }
   });
 
   it("single-flights file diffs for the latest pick, caches per worktree, and ignores abandoned diffs", async () => {
     const { history, client, files, setCwd, dispose } = setup();
+    flushSync();
     try {
       void history.openFile({ sha: "a", path: "one.ts" });
       void history.openFile({ sha: "a", path: "two.ts" });
@@ -226,17 +240,22 @@ describe("createGitHistoryStore", () => {
       expect([history.file()?.path, history.fileLoading()]).toEqual(["three.ts", false]);
 
       void history.openFile({ sha: "a", path: "one.ts" });
+      flushSync();
       expect([history.file()?.path, client.getCommitFileDiff.mock.calls.length]).toEqual([
         "one.ts",
         2,
       ]);
 
       history.closeFile();
+      flushSync();
       setCwd("/repo/b");
+      flushSync();
       setCwd("/repo/a");
+      flushSync();
       void history.openFile({ sha: "a", path: "one.ts" });
       expect(client.getCommitFileDiff).toHaveBeenCalledTimes(3);
       history.closeFile();
+      flushSync();
       must(files[2]).reject(new Error("gone"));
       await flush();
       expect([history.selected(), history.fileError()]).toEqual([null, null]);
@@ -247,13 +266,16 @@ describe("createGitHistoryStore", () => {
 
   it("starts a new checkout immediately and discards late diffs even after returning", async () => {
     const { history, files, setHostId, setCwd, dispose } = setup();
+    flushSync();
     try {
       const ref = { sha: "a", path: '-日本語 #?"link"' };
       const local = history.openFile(ref);
       setHostId("srv_gpu");
+      flushSync();
       const remote = history.openFile(ref);
       expect(files).toHaveLength(2);
       setHostId(null);
+      flushSync();
       const current = history.openFile(ref);
       expect(files).toHaveLength(3);
       const fresh = fileResult(ref.path);
@@ -267,8 +289,10 @@ describe("createGitHistoryStore", () => {
       expect(history.file()).toBe(fresh.file);
 
       setCwd("/repo/b");
+      flushSync();
       const other = history.openFile(ref);
       setCwd("/repo/c");
+      flushSync();
       const last = history.openFile(ref);
       expect(files).toHaveLength(5);
       must(files[3]).resolve(fileResult(ref.path));
@@ -285,7 +309,11 @@ describe("createGitHistoryStore", () => {
 
   it("shares a warm load and retries once on explicit load while docked warming runs", async () => {
     const { history, client, lists, dispose } = setup();
-    const stopWarm = createRoot((stop) => (createEffect(() => history.warm()), stop));
+    const stopWarm = createRoot(
+      (stop) => (createEffect(() => [history.commits(), history.error()], history.warm), stop),
+    );
+    flushSync();
+    flushSync();
     try {
       must(lists[0]).reject(new Error("Git failed"));
       await flush();
@@ -331,18 +359,22 @@ describe("createCheckoutStatusStore & scrollRowIntoView", () => {
         dispose,
       };
     });
+    flushSync();
     try {
       expect(store.resolved()).toBe(false);
       await flush();
       expect([store.resolved(), store.status()?.cwd]).toEqual([true, "/repo/a"]);
       setCwd("/repo/broken");
+      flushSync();
       expect([store.resolved(), store.status()]).toEqual([false, null]);
       await flush();
       expect([store.resolved(), store.status()]).toEqual([true, null]);
       setCwd("/repo/a");
+      flushSync();
       expect(store.status()?.cwd).toBe("/repo/a");
       fail = true;
       setBranch("two");
+      flushSync();
       expect([store.resolved(), store.status()]).toEqual([false, null]);
       await flush();
       expect([store.resolved(), store.status()]).toEqual([true, null]);
@@ -375,6 +407,7 @@ describe("createCheckoutStatusStore & scrollRowIntoView", () => {
         dispose,
       };
     });
+    flushSync();
     try {
       await flush();
       expect([
@@ -384,6 +417,7 @@ describe("createCheckoutStatusStore & scrollRowIntoView", () => {
       ]).toEqual([true, "one", 1]);
 
       setBranch("one");
+      flushSync();
       expect([
         store.resolved(),
         store.status()?.currentBranch,
@@ -392,6 +426,7 @@ describe("createCheckoutStatusStore & scrollRowIntoView", () => {
 
       branchName = "two";
       setBranch("two");
+      flushSync();
       expect(store.resolved()).toBe(false);
       await flush();
       expect([
@@ -401,13 +436,14 @@ describe("createCheckoutStatusStore & scrollRowIntoView", () => {
       ]).toEqual([true, "two", 2]);
 
       setBranch(null);
+      flushSync();
       await flush();
       expect(getCheckoutStatus.mock.calls.length).toBe(3);
 
-      batch(() => {
-        setEpoch(2);
-        setBranch("two");
-      });
+      setEpoch(2);
+      setBranch("two");
+
+      flushSync();
       await flush();
       expect(getCheckoutStatus.mock.calls.length).toBe(4);
     } finally {
@@ -450,6 +486,7 @@ describe("createCheckoutStatusStore & scrollRowIntoView", () => {
         dispose,
       };
     });
+    flushSync();
     try {
       await flush();
       expect([store.resolved(), store.status()?.baseRef]).toEqual([
@@ -458,6 +495,7 @@ describe("createCheckoutStatusStore & scrollRowIntoView", () => {
       ]);
 
       setConn("reconnecting");
+      flushSync();
       expect([store.resolved(), store.status()?.baseRef]).toEqual([
         true,
         "refs/remotes/origin/main",
@@ -466,6 +504,7 @@ describe("createCheckoutStatusStore & scrollRowIntoView", () => {
 
       baseRef = "refs/remotes/origin/next";
       setConn("connected");
+      flushSync();
       await flush();
       expect([store.resolved(), store.status()?.baseRef]).toEqual([
         true,
@@ -474,8 +513,10 @@ describe("createCheckoutStatusStore & scrollRowIntoView", () => {
       expect(getCheckoutStatus).toHaveBeenCalledTimes(2);
 
       setCwd("/repo/offline");
+      flushSync();
       expect(store.resolved()).toBe(false);
       setConn("reconnecting");
+      flushSync();
       pending!.reject(new Error("socket dropped"));
       await flush();
       expect(store.resolved()).toBe(false);
@@ -526,10 +567,12 @@ describe("createCheckoutStatusStore & scrollRowIntoView", () => {
       dispose,
     }));
 
+    flushSync();
     try {
       expect(store.resolved()).toBe(false);
       peerClient.isConnected = false;
       for (const listener of statusListeners) listener({ status: "disconnected" });
+      flushSync();
       rejectNext!(new Error("peer socket dropped"));
       await flush();
       expect(store.resolved()).toBe(false);
@@ -545,6 +588,7 @@ describe("createCheckoutStatusStore & scrollRowIntoView", () => {
       baseRef = "refs/remotes/origin/release";
       peerClient.isConnected = false;
       for (const listener of statusListeners) listener({ status: "disconnected" });
+      flushSync();
       expect(store.status()?.baseRef).toBe("refs/remotes/origin/main");
       peerClient.isConnected = true;
       for (const listener of statusListeners) listener({ status: "connected" });

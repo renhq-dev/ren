@@ -1,4 +1,4 @@
-import { createRoot } from "solid-js";
+import { createRoot, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RemoteAccessResult, RemoteAccessStatus } from "../../lib/platform/remoteAccess";
 import {
@@ -89,6 +89,7 @@ describe("RemoteAccessSettings", () => {
     expect(disclosure.getAttribute("aria-expanded")).toBe("false");
     expect(el.textContent).not.toContain("tailscale serve --https=5173 off");
     disclosure.click();
+    flush();
     expect(disclosure.getAttribute("aria-expanded")).toBe("true");
     expect(
       document.getElementById(disclosure.getAttribute("aria-controls")!)?.textContent,
@@ -116,6 +117,7 @@ describe("RemoteAccessSettings", () => {
     const again = button(el, "Check again")!;
     again.focus();
     again.click();
+    flush();
     expect(again.disabled).toBe(true);
     again.blur();
     await vi.waitFor(() => expect(document.activeElement).toBe(again));

@@ -1,4 +1,4 @@
-import { createEffect, createRoot } from "solid-js";
+import { createEffect, createRoot, flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { catalog as enCatalog } from "./generated/catalogs/en.ts";
 import { catalog as esCatalog } from "./generated/catalogs/es.ts";
@@ -71,9 +71,12 @@ describe("i18n SolidJS runtime", () => {
 
     const observed: string[] = [];
     const dispose = createRoot((d) => {
-      createEffect(() => {
-        observed.push(runtime.t("common.actions.save"));
-      });
+      createEffect(
+        () => runtime.t("common.actions.save"),
+        (label) => {
+          observed.push(label);
+        },
+      );
       return d;
     });
 
@@ -112,8 +115,10 @@ describe("i18n SolidJS runtime", () => {
     });
 
     const slowJa = runtime.setLanguagePreference("ja");
+    flush();
     expect(runtime.pendingPreference()).toBe("ja");
     const fastEs = runtime.setLanguagePreference("es");
+    flush();
     expect(runtime.pendingPreference()).toBe("es");
 
     esDeferred.resolve({ catalog: esCatalog });

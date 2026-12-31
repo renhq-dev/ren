@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { AgentTimelineItem } from "@ren/protocol/agent-types";
 import type { RenWorkspace } from "@ren/client";
@@ -183,6 +184,7 @@ describe("threadActions contract", () => {
     const first = power.run("a", "archive", archive);
     expect(await power.run("a", "reload", async () => {})).toBe(false);
     power.clearError("a");
+    flush();
     rejectArchive(new Error("Not connected"));
     expect(await first).toBe(false);
     const shown = power.stateFor("a")!;
@@ -191,15 +193,24 @@ describe("threadActions contract", () => {
       throw new Error("Still archiving");
     });
     power.clearError("a", shown);
+    flush();
     expect(power.stateFor("a")?.error).toBe("Still archiving");
     power.clearError("a", power.stateFor("a")!);
+    flush();
     expect(power.stateFor("a")).toBeNull();
+    const closeShown = power.registerMenu("shown");
+    await power.run("shown", "archive", async () => {
+      throw new Error("Already displayed");
+    });
+    power.clearError("shown", power.stateFor("shown")!);
+    closeShown();
     expect(background).not.toHaveBeenCalled();
 
     await power.run("a", "reload", async () => {
       throw new Error("Lost while open");
     });
     closeMenu();
+    flush();
     expect(power.stateFor("a")).toBeNull();
     expect(background).toHaveBeenLastCalledWith("a", "reload", "Lost while open");
 

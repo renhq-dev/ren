@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenAgentQueueItem } from "@ren/client";
 import { findArrivals, planLiveLanding } from "../timeline/arrivals";
@@ -33,8 +33,10 @@ describe("optimistic store", () => {
   it("tracks pending sends, acks, starting state across concurrent sends, and confirm/reject cleanup", () => {
     vi.useFakeTimers();
     const store = createOptimisticStore();
-    const send = (id: string, threadId: string, startWorking: boolean) =>
+    const send = (id: string, threadId: string, startWorking: boolean) => {
       store.startSend({ id, threadId, item: userEcho(id), startWorking });
+      flush();
+    };
 
     send("m1", "a1", true);
     send("m2", "a1", true);
@@ -47,12 +49,16 @@ describe("optimistic store", () => {
     ]).toEqual([true, false, { threadId: "a2", seq: 3 }, "sending"]);
 
     store.rejectSend("a1", "m1");
+    flush();
     expect(store.isStarting("a1")).toBe(true);
     store.ackSend("a1", "m2");
+    flush();
     expect(must(store.messagesFor("a1")[0]).state).toBe("sent");
     vi.advanceTimersByTime(15_000);
+    flush();
     expect([store.messagesFor("a1"), store.isStarting("a1")]).toEqual([[], false]);
     store.confirmMessages("a2", ["m3"]);
+    flush();
     expect(store.messagesFor("a2")).toEqual([]);
     store.dispose();
   });
@@ -71,12 +77,15 @@ describe("optimistic store", () => {
     store.ackQueue("a1", "q1");
     store.ackQueue("a1", "q2");
     store.dismissQueue("a1", "q3");
+    flush();
     expect(store.queueFor("a1").map((q) => q.id)).toEqual(["q1", "q2"]);
     vi.advanceTimersByTime(1_600);
+    flush();
     expect(store.queueFor("a1").map((q) => [q.id, q.providerSwitch?.provider])).toEqual([
       ["q2", "claude"],
     ]);
     store.confirmQueueIds("a1", []);
+    flush();
     expect(store.queueFor("a1")).toEqual([]);
     store.dispose();
   });
@@ -92,11 +101,13 @@ describe("optimistic store", () => {
       images: imagePreviewRefs([shot]),
       attachments: [pdf],
     });
+    flush();
     expect(must(store.queueFor("a1")[0]).attachments).toEqual([
       expect.objectContaining({ id: "upload_1", role: "image", path: shot.previewUrl }),
       pdf,
     ]);
     store.ackQueue("a1", "q1");
+    flush();
 
     const echo = toTimelineItem(
       {
@@ -144,7 +155,7 @@ describe("send now", () => {
         }),
       },
     });
-    return createRoot((dispose) => {
+    const out = createRoot((dispose) => {
       const optimistic = createOptimisticStore();
       disposeRoot = () => (optimistic.dispose(), dispose());
       const [connState] = createSignal<DaemonConnState>("connected");
@@ -164,6 +175,7 @@ describe("send now", () => {
         push: (...items: RenAgentQueueItem[]) => {
           serverItems = items;
           listener({ items });
+          flush();
         },
         promote: (item: RenAgentQueueItem, delayMs = PROMOTE_HANDOFF_DELAY_MS) => {
           const handoff = optimistic.startSendNow({
@@ -174,21 +186,32 @@ describe("send now", () => {
             delayMs,
             startWorking: true,
           });
+          flush();
           const serverItemState = () => serverItems.find((it) => it.id === item.id)?.state ?? null;
           return {
-            accept: (dispatchedIds = [item.id]) =>
-              handoff.settle({
+            accept: (dispatchedIds = [item.id]) => {
+              const res = handoff.settle({
                 kind: "result",
                 result: { promoted: true, dispatchedIds },
                 serverItemState: serverItemState(),
-              }),
-            refuse: (reason: "not_found" | "already_dispatching") =>
-              handoff.settle({
+              });
+              flush();
+              return res;
+            },
+            refuse: (reason: "not_found" | "already_dispatching") => {
+              const res = handoff.settle({
                 kind: "result",
                 result: { promoted: false, reason },
                 serverItemState: serverItemState(),
-              }),
-            fail: (message: string) => handoff.settle({ kind: "error", message }),
+              });
+              flush();
+              return res;
+            },
+            fail: (message: string) => {
+              const res = handoff.settle({ kind: "error", message });
+              flush();
+              return res;
+            },
           };
         },
         rows: () => queue.items().map((it) => it.id),
@@ -205,6 +228,8 @@ describe("send now", () => {
         },
       };
     });
+    flush();
+    return out;
   }
 
   it("hides the row at once, mounts the bubble after the handoff delay, and drops it when no echo follows the receipt", () => {
@@ -224,6 +249,7 @@ describe("send now", () => {
     expect([rows(), bubbles()]).toEqual([[], []]);
     expect(handoff.accept()).toEqual({ accepted: true, rolledBack: false });
     vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS);
+    flush();
     expect([bubbles(), optimistic.isStarting("t1")]).toEqual([[["m1", "sent"]], true]);
     const { item } = must(optimistic.messagesFor("t1")[0]);
     expect([
@@ -239,8 +265,10 @@ describe("send now", () => {
     ).toMatchObject([{ key: "user:m1", images: [{ path: shot.previewUrl }] }]);
 
     vi.advanceTimersByTime(11_900);
+    flush();
     expect(bubbles()).toHaveLength(1);
     vi.advanceTimersByTime(200);
+    flush();
     expect([rows(), bubbles()]).toEqual([[], []]);
     push();
     push(m1);
@@ -257,6 +285,7 @@ describe("send now", () => {
     handoff.accept();
     expect(bubbles()).toEqual([["m1", "sent"]]);
     vi.advanceTimersByTime(12_100);
+    flush();
     expect(bubbles()).toEqual([]);
   });
 
@@ -312,8 +341,10 @@ describe("send now", () => {
       landed: null,
       replacedKeys: new Set(["user:m1"]),
     });
+    flush();
     expect(bubbles()).toEqual([["m2", "sent"]]);
     optimistic.confirmMessages("t1", ["m2"]);
+    flush();
     expect(bubbles()).toEqual([]);
   });
 
@@ -365,6 +396,7 @@ describe("send now", () => {
       rolledBack: false,
     });
     vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS);
+    flush();
     expect([rows(), bubbles()]).toEqual([[], [["m1", "sent"]]]);
   });
 
@@ -380,6 +412,7 @@ describe("send now", () => {
     vi.advanceTimersByTime(10);
     expect([rows(), bubbles()]).toEqual([[], []]);
     vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS);
+    flush();
     expect(bubbles()).toEqual([["m1", "sending"]]);
     expect(second.accept()).toEqual({ accepted: true, rolledBack: false });
     expect(bubbles()).toEqual([["m1", "sent"]]);
@@ -406,14 +439,18 @@ describe("send now", () => {
     const { optimistic } = setup();
     expect(optimistic.confirmedIdsFor("t1").size).toBe(0);
     optimistic.recordConfirmedIds("t1", ["m1", "m2"]);
+    flush();
     const firstSet = optimistic.confirmedIdsFor("t1");
     expect([...firstSet]).toEqual(["m1", "m2"]);
     optimistic.recordConfirmedIds("t1", ["m1"]);
+    flush();
     expect(optimistic.confirmedIdsFor("t1")).toBe(firstSet);
     optimistic.confirmQueueIds("t1", ["q1"]);
+    flush();
     expect(optimistic.confirmedIdsFor("t1").has("q1")).toBe(true);
     expect(optimistic.confirmedIdsFor("t2").size).toBe(0);
     optimistic.dispose();
+    flush();
     expect(optimistic.confirmedIdsFor("t1").size).toBe(0);
   });
 
@@ -437,8 +474,10 @@ describe("send now", () => {
   it("drops and refuses ghost optimistic queue rows for ids already confirmed on the timeline", () => {
     const { optimistic } = setup();
     optimistic.startQueue({ id: "q-live", threadId: "t1", text: "already echoed" });
+    flush();
     expect(optimistic.queueFor("t1").map((q) => q.id)).toEqual(["q-live"]);
     optimistic.recordConfirmedIds("t1", ["q-live"]);
+    flush();
     expect(optimistic.queueFor("t1")).toEqual([]);
 
     optimistic.recordConfirmedIds("t1", ["m-late"]);
@@ -449,6 +488,7 @@ describe("send now", () => {
       providerSwitch: { provider: "codex" },
     });
     optimistic.ackQueue("t1", "m-late");
+    flush();
     expect(optimistic.queueFor("t1")).toEqual([]);
   });
 
@@ -512,9 +552,11 @@ describe("timeline viewport send effects", () => {
       });
       return { setThreadId, setCreating };
     });
+    flush();
 
     try {
       send("m1", "a");
+      await flushMicrotasks();
       send("m2", "a");
       await flushMicrotasks();
       expect(cancelArrival).toHaveBeenCalledTimes(2);

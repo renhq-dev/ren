@@ -1,5 +1,5 @@
-import { createMemo, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
-import ExternalLink from "lucide-solid/icons/external-link";
+import { createMemo, createSignal, Match, onCleanup, onSettled, Show, Switch } from "solid-js";
+import ExternalLink from "@lucide/solid/icons/external-link";
 import { ACP_CATALOG, type AcpCatalogEntry } from "@ren/protocol/acp-catalog";
 import {
   buildAddHarnessRows,
@@ -9,6 +9,7 @@ import {
 import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
 import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
+import { ownedRef } from "../../lib/ownedRef";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { createDelayedPending } from "../../lib/pending";
 import { focusFirstAvailable, isFocusLost } from "../../lib/interaction/focusHandoff";
@@ -64,11 +65,11 @@ export default function AddHarnessList(props: AddHarnessListProps) {
   let listEl: HTMLDivElement | undefined;
   let mounted = true;
 
-  onMount(() =>
+  onSettled(() => {
     frames.schedule(() => {
       if (!listEl?.contains(document.activeElement)) searchEl?.focus({ preventScroll: true });
-    }),
-  );
+    });
+  });
   onCleanup(() => {
     mounted = false;
   });
@@ -173,13 +174,14 @@ export default function AddHarnessList(props: AddHarnessListProps) {
             }
           >
             <div
-              ref={(el) => {
+              ref={ownedRef((el) => {
                 listEl = el;
-                glideSplitRows(el);
-                onCleanup(() => {
+                const glide = glideSplitRows(el);
+                return () => {
+                  glide.stop();
                   if (listEl === el) listEl = undefined;
-                });
-              }}
+                };
+              })}
               class={list.groupCard}
               data-add-list
               onKeyDown={onListKey}

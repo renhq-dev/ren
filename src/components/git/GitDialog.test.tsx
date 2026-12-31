@@ -1,6 +1,6 @@
 import { HostLabelContext } from "../ui/HostTag";
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { setLocale, t } from "../../lib/i18n/runtime";
@@ -89,7 +89,7 @@ async function open(
   diff.hostId = () => options.hostId ?? null;
   dispose = render(
     () => (
-      <HostLabelContext.Provider value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
+      <HostLabelContext value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
         <GitDialog
           view={view()}
           diff={diff}
@@ -101,7 +101,7 @@ async function open(
           onViewChange={setView}
           onClose={onClose}
         />
-      </HostLabelContext.Provider>
+      </HostLabelContext>
     ),
     host,
   );
@@ -156,15 +156,18 @@ describe("GitDialog on desktop", () => {
     );
     const dialog = () => document.querySelector('[role="dialog"]');
     show();
+    flushSync();
     expect(dialog()).not.toBeNull();
     expect(dialog()!.querySelector("[data-host-tag]")).toBeNull();
     escape();
+    flushSync();
     await vi.waitFor(() => expect(document.activeElement).toBe(opener));
     expect(dialog()).toBeNull();
 
     for (const keyboard of [false, true]) {
       if (keyboard) show();
       else opener.click();
+      flushSync();
       await vi.waitFor(() => {
         expect(control("[data-git-pane]")).toBeTruthy();
         expect(dialog()?.contains(document.activeElement)).toBe(true);
@@ -196,12 +199,14 @@ describe("GitDialog on desktop", () => {
     expect(tabs()).toEqual(["Uncommitted2", "vs main3", "Commits1 ahead"]);
 
     control('[data-git-view="branch"]').click();
+    flushSync();
     expect(diff.mode()).toBe("branch");
     expect(view()).toEqual({ tab: "changes", path: null, sha: null });
 
     control('[data-git-view="branch"]').dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
     );
+    flushSync();
     expect(view()?.tab).toBe("commits");
     expect(document.activeElement).toBe(control('[data-git-view="commits"]'));
   });
@@ -215,6 +220,7 @@ describe("GitDialog on desktop", () => {
       expect(dialog.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
       expect(control('[role="region"]')?.closest("[data-host-id]")).toBe(dialog);
       all('[role="tab"]').at(-1)!.click();
+      flushSync();
       expect(control("[data-git-pane]").hidden).toBe(false);
       expect(control("[data-git-row]")).toBeNull();
       expect(control("[data-git-pane]")?.closest("[data-host-id]")).toBe(dialog);
@@ -238,9 +244,11 @@ describe("GitDialog on desktop", () => {
     repeat(folder);
     expect(folder.getAttribute("aria-expanded")).toBe("true");
     control('[data-key="src/a.ts"]').click();
+    flushSync();
     const next = control('[aria-label="Next file"]');
     next.focus();
     next.click();
+    flushSync();
     const previous = control('[aria-label="Previous file"]');
     expect(document.activeElement).toBe(previous);
     repeat(previous);
@@ -264,6 +272,7 @@ describe("GitDialog on desktop", () => {
     const frames = stubFrames();
     const pointerClick = (selector: string) => {
       control(selector).dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      flushSync();
       frames.flush();
     };
     pointerClick('[aria-label^="Files in commit"] [data-key="src/a.ts"]');
@@ -277,6 +286,7 @@ describe("GitDialog on desktop", () => {
     pointerClick(`[aria-label="Commits"] [data-key="${BASE.sha}"]`);
     expect(slide).toHaveBeenCalledTimes(3);
     control('[aria-label^="Files in commit"] [data-key="src/c.ts"]').click();
+    flushSync();
     frames.flush();
     expect(slide).toHaveBeenCalledTimes(3);
   });
@@ -286,10 +296,12 @@ describe("GitDialog on desktop", () => {
       start: { tab: "commits", sha: OWN.sha, path: "src/b.ts" },
     });
     escape();
+    flushSync();
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: null });
     expect(slide).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     escape();
+    flushSync();
     expect(onClose).toHaveBeenCalledOnce();
   });
 });
@@ -300,6 +312,7 @@ describe("GitDialog on a one-file commit", () => {
       start: { tab: "commits", sha: SOLO.sha, path: "src/solo.ts" },
     });
     escape();
+    flushSync();
     expect(onClose).toHaveBeenCalledOnce();
     expect(view()).toEqual({ tab: "commits", sha: SOLO.sha, path: "src/solo.ts" });
   });
@@ -314,6 +327,7 @@ describe("GitDialog on a phone", () => {
     expect(branchPill.textContent).toBe("feature/split");
     expect(branchPill.querySelector('[translate="no"]')).not.toBeNull();
     must(all('[role="tab"]')[1], "branch tab").click();
+    flushSync();
     expect(diff.mode()).toBe("branch");
     expect(view()?.tab).toBe("changes");
   });
@@ -322,12 +336,16 @@ describe("GitDialog on a phone", () => {
     const { view } = await open(true, { start: { tab: "commits", sha: MIXED.sha, path: null } });
     const supportingSrc = control('[data-key="d:supporting:src"]');
     supportingSrc.click();
+    flushSync();
     expect(supportingSrc.getAttribute("aria-expanded")).toBe("false");
 
     control('[aria-label^="Files in commit"] [data-key="src/core.ts"]').click();
+    flushSync();
     control('[aria-label="Next file"]').click();
+    flushSync();
     expect(view()?.path).toBe("src/core.test.ts");
     escape();
+    flushSync();
     expect(view()).toEqual({ tab: "commits", sha: MIXED.sha, path: null });
     expect(supportingSrc.getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(
@@ -345,7 +363,9 @@ describe("GitDialog on a phone", () => {
     const bRow = control('[aria-label="Changed files"] [data-key="src/b.ts"]');
     bRow.focus();
     bRow.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    flushSync();
     control("[data-crumb-back]").click();
+    flushSync();
     expect(document.activeElement).toBe(
       control('[aria-label="Changed files"] [data-key="src/b.ts"]'),
     );
@@ -354,14 +374,18 @@ describe("GitDialog on a phone", () => {
     const aRow = control('[aria-label="Changed files"] [data-key="src/a.ts"]');
     aRow.focus();
     aRow.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    flushSync();
     escape();
+    flushSync();
     expect(document.activeElement).toBe(
       control('[aria-label="Changed files"] [data-key="src/a.ts"]'),
     );
     expect(tabbableKeys()).toEqual(["src/a.ts"]);
 
     control('[aria-label="Changed files"] [data-key="src/b.ts"]').click();
+    flushSync();
     control("[data-crumb-back]").click();
+    flushSync();
     expect(document.activeElement).toBe(
       control('[aria-label="Changed files"] [data-key="src/b.ts"]'),
     );
@@ -378,9 +402,11 @@ describe("GitDialog on a phone", () => {
     });
     const supportingSrc = control('[data-key="d:supporting:src"]');
     supportingSrc.click();
+    flushSync();
     expect(supportingSrc.getAttribute("aria-expanded")).toBe("false");
 
     control('[aria-label="Changed files"] [data-key="src/core.ts"]').click();
+    flushSync();
     expect(view()).toEqual({ tab: "changes", path: "src/core.ts", sha: null });
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("1 / 3");
     const status = document.querySelector<HTMLElement>(
@@ -396,6 +422,7 @@ describe("GitDialog on a phone", () => {
     const nextBtn = control('[aria-label="Next file"]');
     nextBtn.focus();
     nextBtn.click();
+    flushSync();
     expect(view()?.path).toBe("src/core.test.ts");
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("2 / 3");
     expect(status.textContent).toBe("File 2 of 3");
@@ -407,11 +434,13 @@ describe("GitDialog on a phone", () => {
       fixtureFile("src/core.ts"),
       fixtureFile("src/core.test.ts"),
     ]);
+    flushSync();
     expect(view()?.path).toBe("src/core.test.ts");
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("3 / 4");
     expect(document.activeElement).toBe(nextBtn);
 
     escape();
+    flushSync();
     expect(view()).toEqual({ tab: "changes", path: null, sha: null });
     expect(supportingSrc.getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(
@@ -419,27 +448,34 @@ describe("GitDialog on a phone", () => {
     );
 
     must(all('[role="tab"]')[1], "branch tab").click();
+    flushSync();
     expect(diff.mode()).toBe("branch");
     control('[aria-label="Changed files"] [data-key="src/a.ts"]').click();
+    flushSync();
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("1 / 3");
     control('[aria-label="Next file"]').click();
+    flushSync();
     expect(view()?.path).toBe("src/b.ts");
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("2 / 3");
 
     diff.setBranch([fixtureFile("src/a.ts"), fixtureFile("src/c.ts")]);
+    flushSync();
     expect(view()).toEqual({ tab: "changes", path: null, sha: null });
     expect(document.activeElement).toBe(control('[aria-label="Changed files"] [tabindex="0"]'));
 
     control('[aria-label="Changed files"] [data-key="src/a.ts"]').click();
+    flushSync();
     const branchNext = control('[aria-label="Next file"]');
     branchNext.focus();
     expect(document.activeElement).toBe(branchNext);
 
     diff.setBranch([fixtureFile("src/a.ts")]);
+    flushSync();
     expect(view()).toEqual({ tab: "changes", path: "src/a.ts", sha: null });
     expect(document.activeElement).toBe(control("[data-crumb-back]"));
 
     diff.setBranch([]);
+    flushSync();
     await Promise.resolve();
     expect(view()).toEqual({ tab: "changes", path: null, sha: null });
     expect(document.activeElement).toBe(control('[role="tab"][aria-selected="true"]'));
@@ -450,9 +486,12 @@ describe("GitDialog on a phone", () => {
       start: { tab: "changes", path: "src/a.ts", sha: null },
     });
     control('[data-git-view="branch"]').click();
+    flushSync();
     control('[aria-label="Changed files"] [data-key="src/a.ts"]').click();
+    flushSync();
 
     setMobile(true);
+    flushSync();
     expect(control('[data-crumb-back] [translate="no"]')?.textContent).toBe("vs main");
     expect(control("h2 button")?.getAttribute("translate")).toBe("no");
 
@@ -461,10 +500,12 @@ describe("GitDialog on a phone", () => {
     expect(document.activeElement).toBe(nextBtn);
 
     diff.setBranch([fixtureFile("src/a.ts")]);
+    flushSync();
     expect(view()).toEqual({ tab: "changes", path: "src/a.ts", sha: null });
     expect(document.activeElement).toBe(control("[data-crumb-back]"));
 
     diff.setBranch([]);
+    flushSync();
     await Promise.resolve();
     expect(view()).toEqual({ tab: "changes", path: null, sha: null });
     expect(document.activeElement).toBe(control('[role="tab"][aria-selected="true"]'));
@@ -477,8 +518,10 @@ describe("GitDialog on a phone", () => {
     expect(all('[role="tablist"]')).toHaveLength(0);
     expect(control('[aria-label="Back to aaa1111"]')).not.toBeNull();
     control('[aria-label="Next file"]').click();
+    flushSync();
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "src/b.ts" });
     escape();
+    flushSync();
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: null });
   });
 
@@ -499,28 +542,39 @@ describe("GitDialog on a phone", () => {
     ]);
 
     control('[aria-label^="Files in commit"] [data-key="src/core.ts"]').click();
+    flushSync();
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("1 / 3");
     control('[aria-label="Next file"]').click();
+    flushSync();
     expect(view()?.path).toBe("src/core.test.ts");
     control('[aria-label="Next file"]').click();
+    flushSync();
     expect(view()?.path).toBe("AGENTS.md");
 
     escape();
+    flushSync();
     const viewButton = control('[aria-label="Diff options: Tree, Smart"]');
     viewButton.click();
+    flushSync();
     menuOption("Path").click();
+    flushSync();
     expect(rowKeys()).toEqual(["d:path:src", "src/core.test.ts", "src/core.ts", "AGENTS.md"]);
 
     control('[aria-label="Diff options: Tree, Path"]').click();
+    flushSync();
     menuOption("List").click();
+    flushSync();
     expect(rowKeys()).toEqual(["AGENTS.md", "src/core.test.ts", "src/core.ts"]);
 
     control('[aria-label^="Files in commit"] [data-key="AGENTS.md"]').click();
+    flushSync();
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("1 / 3");
     expect(control('[aria-haspopup="menu"]')).not.toBeNull();
     control('[aria-label="Next file"]').click();
+    flushSync();
     expect(view()?.path).toBe("src/core.test.ts");
     control('[aria-label="Next file"]').click();
+    flushSync();
     expect(view()?.path).toBe("src/core.ts");
   });
 
@@ -530,24 +584,34 @@ describe("GitDialog on a phone", () => {
     expect(all('[aria-haspopup="menu"]')).toHaveLength(1);
 
     control('[aria-label="Changed files"] [data-key="src/a.ts"]').click();
+    flushSync();
     expect(all('[aria-haspopup="menu"]')).toHaveLength(1);
 
     escape();
+    flushSync();
     expect(all('[aria-haspopup="menu"]')).toHaveLength(1);
 
     must(all('[role="tab"]')[2], "commits tab").click();
+    flushSync();
     expect(all('[aria-haspopup="menu"]')).toHaveLength(0);
 
     control(`[aria-label="Commits"] [data-key="${SOLO.sha}"]`).click();
+    flushSync();
     expect(all('[aria-haspopup="menu"]')).toHaveLength(1);
     control('[data-key="src/solo.ts"]').click();
+    flushSync();
     control('[aria-haspopup="menu"]').click();
+    flushSync();
     expect(control('[role="menuitemcheckbox"]')).not.toBeNull();
     escape();
+    flushSync();
     escape();
+    flushSync();
 
     escape();
+    flushSync();
     control(`[aria-label="Commits"] [data-key="${MIXED.sha}"]`).click();
+    flushSync();
     expect(all('[aria-haspopup="menu"]')).toHaveLength(1);
 
     dispose?.();
@@ -556,7 +620,9 @@ describe("GitDialog on a phone", () => {
     await open(true, { uncommitted: [fixtureFile("src/only.ts")] });
     expect(all('[aria-haspopup="menu"]')).toHaveLength(1);
     control('[data-key="src/only.ts"]').click();
+    flushSync();
     control('[aria-haspopup="menu"]').click();
+    flushSync();
     expect(control('[role="menuitemcheckbox"]')).not.toBeNull();
   });
 
@@ -566,16 +632,19 @@ describe("GitDialog on a phone", () => {
     });
     const viewButton = control('[aria-label="Diff options: Tree, Smart"]');
     viewButton.click();
+    flushSync();
     expect(viewButton.getAttribute("aria-expanded")).toBe("true");
     expect(control('[role="menu"][aria-label="Diff options"]')).not.toBeNull();
 
     escape();
+    await Promise.resolve();
     expect(viewButton.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(viewButton);
     expect(view()).toEqual({ tab: "commits", sha: MIXED.sha, path: null });
     expect(onClose).not.toHaveBeenCalled();
 
     escape();
+    flushSync();
     expect(view()).toEqual({ tab: "commits", sha: null, path: null });
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -584,14 +653,17 @@ describe("GitDialog on a phone", () => {
     const { onClose } = await open(false);
     const viewButton = control('[aria-label="Diff options: Tree, Smart"]');
     viewButton.click();
+    flushSync();
     expect(viewButton.getAttribute("aria-expanded")).toBe("true");
 
     escape();
+    await Promise.resolve();
     expect(viewButton.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(viewButton);
     expect(onClose).not.toHaveBeenCalled();
 
     escape();
+    flushSync();
     expect(onClose).toHaveBeenCalledOnce();
   });
 
@@ -599,15 +671,19 @@ describe("GitDialog on a phone", () => {
     const { setMobile } = await open(true);
     const viewButton = control('[aria-label="Diff options: Tree, Smart"]');
     viewButton.click();
+    flushSync();
     expect(viewButton.getAttribute("aria-expanded")).toBe("true");
 
     must(all('[role="tab"]')[1], "branch tab").click();
+    flushSync();
     expect(viewButton.getAttribute("aria-expanded")).toBe("false");
 
     viewButton.click();
+    flushSync();
     expect(viewButton.getAttribute("aria-expanded")).toBe("true");
 
     setMobile(false);
+    flushSync();
     expect(control('[aria-label="Diff options: Tree, Smart"]').getAttribute("aria-expanded")).toBe(
       "false",
     );
@@ -619,7 +695,9 @@ describe("GitDialog on a phone", () => {
       await open(mobile);
       const viewButton = control('[aria-label="Diff options: Tree, Smart"]');
       viewButton.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      flushSync();
       viewButton.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      flushSync();
       expect(viewButton.getAttribute("aria-expanded")).toBe("true");
 
       const checkedOption = control(
@@ -628,16 +706,21 @@ describe("GitDialog on a phone", () => {
       checkedOption.focus();
 
       viewButton.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      flushSync();
       checkedOption.dispatchEvent(
         new FocusEvent("focusout", { bubbles: true, relatedTarget: viewButton }),
       );
+      flushSync();
       viewButton.focus();
       viewButton.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      flushSync();
 
       expect(viewButton.getAttribute("aria-expanded")).toBe("false");
 
       viewButton.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      flushSync();
       viewButton.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      flushSync();
       expect(viewButton.getAttribute("aria-expanded")).toBe("true");
     },
   );
@@ -660,6 +743,7 @@ describe("GitDialog across the phone breakpoint", () => {
         expect(document.activeElement).toBe(before);
 
         setMobile(!mobile);
+        flushSync();
 
         expect(before.isConnected).toBe(false);
         expect(document.activeElement).toBe(control(selector));
@@ -684,6 +768,7 @@ describe("GitDialog across the phone breakpoint", () => {
       expect(document.activeElement).toBe(nextBtn);
 
       diff.setUncommitted([fixtureFile("src/a.ts")]);
+      flushSync();
 
       expect(control("[data-git-stepper]")).toBeNull();
       expect(document.activeElement).toBe(control("[data-crumb-back]"));
@@ -696,9 +781,11 @@ describe("GitDialog across the phone breakpoint", () => {
     const { diff } = await open(true);
     control('[data-key="src/a.ts"]').focus();
     diff.setUncommitted([]);
+    flushSync();
     expect(control("[data-git-pending-refresh]")).not.toBeNull();
     expect(control('[aria-haspopup="menu"]')).not.toBeNull();
     control("[data-git-refresh]").click();
+    flushSync();
     expect(control('[aria-haspopup="menu"]')).toBeNull();
   });
 
@@ -715,6 +802,7 @@ describe("GitDialog across the phone breakpoint", () => {
     const onlyRow = control('[data-key="src/a.ts"]');
     onlyRow.focus();
     diff.setUncommitted([fixtureFile("src/a.ts"), fixtureFile("src/b.ts")]);
+    flushSync();
 
     const viewMenu = control('[aria-haspopup="menu"]');
     expect(refresh.getAttribute("data-git-pending-refresh")).toBe("true");

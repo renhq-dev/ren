@@ -1,8 +1,8 @@
-import { createMemo, createSignal, onCleanup } from "solid-js";
-import { Dynamic } from "solid-js/web";
-import Check from "lucide-solid/icons/check";
-import Circle from "lucide-solid/icons/circle";
-import CircleDot from "lucide-solid/icons/circle-dot";
+import { dynamicComponent, createMemo, createSignal, onCleanup } from "solid-js";
+
+import Check from "@lucide/solid/icons/check";
+import Circle from "@lucide/solid/icons/circle";
+import CircleDot from "@lucide/solid/icons/circle-dot";
 import type { AgentTaskItem } from "@ren/protocol/agent-types";
 import { t } from "../../lib/i18n/runtime";
 import {
@@ -12,7 +12,7 @@ import {
 } from "../../lib/interaction/inputGuards";
 import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { Keyed } from "../../lib/keyed";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { placeChecklist } from "./statusPlacement";
 import { BaseButton } from "../ui/BaseButton";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
@@ -47,10 +47,15 @@ export function TodoPopover(props: TodoPopoverProps) {
     return [done, items.length].join("/");
   });
   const label = () => t("timeline.checklist.progress", { progress: progress() });
-  const focusTimeline = () =>
-    anchor.closest<HTMLElement>('[role="region"]')?.focus({ preventScroll: true });
+  let region: HTMLElement | null = null;
+  const rememberRegion = () => {
+    region = anchor.closest<HTMLElement>('[role="region"]');
+  };
+  const forgetRegion = () => {
+    region = null;
+  };
   onCleanup(() => {
-    if (document.activeElement === anchor) focusTimeline();
+    if (document.activeElement === document.body) region?.focus({ preventScroll: true });
   });
 
   return (
@@ -61,9 +66,11 @@ export function TodoPopover(props: TodoPopoverProps) {
         }}
         class={`${row.pill} ${row.pillButton} ${styles.trigger}`}
         aria-haspopup="dialog"
-        aria-expanded={open()}
+        aria-expanded={open() ? "true" : "false"}
         aria-label={label()}
         data-tooltip={open() ? undefined : t("timeline.checklist.title")}
+        onFocus={rememberRegion}
+        onBlur={forgetRegion}
         onKeyDown={blockRepeatedEnter}
         onPointerDown={trigger.press}
         onClick={(event) => {
@@ -101,14 +108,11 @@ export function TodoPopover(props: TodoPopoverProps) {
             </div>
             <ol
               class={`${rows.scroll} ${styles.list}`}
-              tabIndex={0}
+              tabindex={0}
               aria-label={t("timeline.checklist.title")}
-              ref={(el) => {
-                attachScrollFade(el);
-                onCleanup(() => {
-                  if (open() && document.activeElement === el) focusTimeline();
-                });
-              }}
+              onFocus={rememberRegion}
+              onBlur={forgetRegion}
+              ref={scrollFadeRef()}
             >
               <Keyed
                 each={props.items.map((item, index) => ({
@@ -120,15 +124,11 @@ export function TodoPopover(props: TodoPopoverProps) {
               >
                 {(item) => {
                   const mark = () => marks[item().state];
+                  const Icon = dynamicComponent(() => mark().icon);
                   return (
                     <li class={styles.item} data-status={item().state}>
                       <span class={styles.mark} role="img" aria-label={t(mark().labelKey)}>
-                        <Dynamic
-                          component={mark().icon}
-                          size={14}
-                          strokeWidth={2}
-                          aria-hidden="true"
-                        />
+                        <Icon size={14} strokeWidth={2} aria-hidden="true" />
                       </span>
                       <span dir="auto">{item().text}</span>
                     </li>

@@ -1,7 +1,8 @@
-import { createMemo, Show, type JSX } from "solid-js";
-import Check from "lucide-solid/icons/check";
-import GitBranch from "lucide-solid/icons/git-branch";
-import RefreshCw from "lucide-solid/icons/refresh-cw";
+import type { JSX } from "@solidjs/web";
+import { createMemo, Show } from "solid-js";
+import Check from "@lucide/solid/icons/check";
+import GitBranch from "@lucide/solid/icons/git-branch";
+import RefreshCw from "@lucide/solid/icons/refresh-cw";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { GIT_BRAND } from "../../lib/git/locationDiff";
 import { t } from "../../lib/i18n/runtime";

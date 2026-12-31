@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindSurface, setSurface } from "../surface";
 import { addFlightPart, readTranslateY } from "./keyboardFlight";
@@ -289,6 +290,7 @@ describe("bindVisualViewport & keyboard.js", () => {
     } as unknown as Element;
     h.state.vvHeight = 955;
     h.vv.dispatchEvent(new Event("resize"));
+    flush();
     expect([h.dataset.keyboardOpen, isTouchKeyboardOpen(), touchKeyboardOpen()]).toEqual([
       "true",
       false,
@@ -296,14 +298,17 @@ describe("bindVisualViewport & keyboard.js", () => {
     ]);
     h.state.vvHeight = 600;
     h.vv.dispatchEvent(new Event("resize"));
+    flush();
     expect([isTouchKeyboardOpen(), touchKeyboardOpen()]).toEqual([true, true]);
     unbind();
+    flush();
     expect(touchKeyboardOpen()).toBe(false);
 
     const desktop = createViewportHarness({ touch: false });
     const unbindDesk = bindVisualViewport();
     desktop.state.vvHeight = 413;
     desktop.vv.dispatchEvent(new Event("resize"));
+    flush();
     expect([isTouchKeyboardOpen(), touchKeyboardOpen()]).toEqual([false, false]);
     unbindDesk();
   });
@@ -413,6 +418,7 @@ describe("bindVisualViewport & keyboard.js", () => {
     const heights: number[] = [];
     const snapshots: unknown[] = [];
     const stop = onVisualViewportResize(() => {
+      flush();
       heights.push(getVisualViewportBounds().height);
       snapshots.push([h.props.get("--kb-inset"), h.dataset.keyboardOpen, touchKeyboardOpen()]);
     });
@@ -712,6 +718,7 @@ describe("bindVisualViewport & keyboard.js", () => {
 
     expect(attrs.get("content")).toBe("#0e1116");
     setSurface("amoled", null);
+    flush();
     expect(attrs.get("content")).toBe("#000000");
 
     mq.matches = true;
@@ -723,6 +730,7 @@ describe("bindVisualViewport & keyboard.js", () => {
     expect(attrs.get("content")).toBe("#000000");
 
     setSurface("slate", null);
+    flush();
     expect(attrs.get("content")).toBe("#0b0d10");
 
     sheet.dispose();

@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
+import { createEffect, createSignal, untrack, type Accessor } from "solid-js";
 import {
   parseReleaseDate,
   RELEASE_DATE_FORMAT_OPTIONS,
@@ -161,57 +161,64 @@ export function createWhatsNewState(options: WhatsNewStateOptions): WhatsNewStat
   let requestSeq = 0;
   let notifiedVersion: string | null = null;
 
-  createEffect(() => {
-    const isOpen = options.open();
-    const currentMeta = options.meta();
-    const currentLocale = readLocale();
-    const loader = readLoader();
-    attempt();
+  createEffect(
+    () => ({
+      isOpen: options.open(),
+      currentMeta: options.meta(),
+      currentLocale: readLocale(),
+      loader: readLoader(),
+      attempt: attempt(),
+    }),
+    ({ isOpen, currentMeta, currentLocale, loader }) => {
+      const seq = ++requestSeq;
+      const invalidate = () => {
+        requestSeq++;
+      };
 
-    const seq = ++requestSeq;
-    onCleanup(() => {
-      requestSeq++;
-    });
+      if (!isOpen || !currentMeta) {
+        notifiedVersion = null;
+        setState({ kind: "idle" });
+        return invalidate;
+      }
 
-    if (!isOpen || !currentMeta) {
-      notifiedVersion = null;
-      setState({ kind: "idle" });
-      return;
-    }
+      if (untrack(i18nStatus) === "idle") {
+        void initI18n().catch(() => {});
+      }
 
-    if (i18nStatus() === "idle") {
-      void initI18n().catch(() => {});
-    }
+      const cached = loader.getCached(currentMeta, currentLocale);
+      if (cached) {
+        setState({ kind: "ready", notes: cached });
+        return invalidate;
+      }
 
-    const cached = loader.getCached(currentMeta, currentLocale);
-    if (cached) {
-      setState({ kind: "ready", notes: cached });
-      return;
-    }
+      setState({ kind: "loading" });
+      void loader.load(currentMeta, currentLocale).then(
+        (notes) => {
+          if (seq !== requestSeq) return;
+          setState({ kind: "ready", notes });
+        },
+        () => {
+          if (seq !== requestSeq) return;
+          setState({ kind: "error" });
+        },
+      );
+      return invalidate;
+    },
+  );
 
-    setState({ kind: "loading" });
-    void loader.load(currentMeta, currentLocale).then(
-      (notes) => {
-        if (seq !== requestSeq) return;
-        setState({ kind: "ready", notes });
-      },
-      () => {
-        if (seq !== requestSeq) return;
-        setState({ kind: "error" });
-      },
-    );
-  });
-
-  createEffect(() => {
-    const current = state();
-    if (!options.open() || current.kind !== "ready") return;
-    if (options.readyToNotify && !options.readyToNotify()) return;
-    if (notifiedVersion === current.notes.version) return;
-    notifiedVersion = current.notes.version;
-    untrack(() => {
+  createEffect(
+    () => {
+      const current = state();
+      if (!options.open() || current.kind !== "ready") return null;
+      if (options.readyToNotify && !options.readyToNotify()) return null;
+      return current.notes.version;
+    },
+    (version) => {
+      if (!version || notifiedVersion === version) return;
+      notifiedVersion = version;
       options.onDisplayed?.();
-    });
-  });
+    },
+  );
 
   const retry = () => {
     if (!options.open() || !options.meta()) return;

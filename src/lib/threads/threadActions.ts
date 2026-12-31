@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js";
+import { createEffect, createSignal, createMemo, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
 import { createArmConfirm } from "../interaction/confirm";
@@ -267,15 +267,16 @@ export function createThreadActionState(
     onBackgroundError?: (threadId: string, action: ThreadAction, message: string) => void;
   } = {},
 ) {
-  const [states, setStates] = createSignal<Readonly<Partial<Record<string, ThreadActionState>>>>(
-    {},
-  );
+  let currentStates: Readonly<Partial<Record<string, ThreadActionState>>> = {};
+  const [states, publishStates] = createSignal(currentStates);
   const menus = new Map<string, number>();
-
-  const patch = (threadId: string, state: ThreadActionState | null) =>
-    setStates(({ [threadId]: _previous, ...rest }) =>
-      state ? { ...rest, [threadId]: state } : rest,
-    );
+  const patch = (threadId: string, state: ThreadActionState | null) => {
+    const next = { ...currentStates };
+    if (state) next[threadId] = state;
+    else delete next[threadId];
+    currentStates = next;
+    publishStates(next);
+  };
 
   return {
     stateFor: (threadId: string): ThreadActionState | null => states()[threadId] ?? null,
@@ -284,7 +285,7 @@ export function createThreadActionState(
       action: ThreadAction,
       task: () => Promise<void>,
     ): Promise<boolean> => {
-      if (states()[threadId]?.pending) return false;
+      if (currentStates[threadId]?.pending) return false;
       patch(threadId, { pending: action, error: null });
       try {
         await task();
@@ -310,14 +311,14 @@ export function createThreadActionState(
           return;
         }
         menus.delete(threadId);
-        const unseen = states()[threadId];
+        const unseen = currentStates[threadId];
         if (!unseen?.error || !unseen.failed) return;
         patch(threadId, null);
         options.onBackgroundError?.(threadId, unseen.failed, unseen.error);
       };
     },
     clearError: (threadId: string, shown?: ThreadActionState) => {
-      const current = states()[threadId];
+      const current = currentStates[threadId];
       if (current?.error && (!shown || current === shown)) patch(threadId, null);
     },
   };
@@ -329,21 +330,32 @@ export function bindPowerMenuLifecycle(options: {
   isVisible: Accessor<boolean>;
   actions: () => Pick<ThreadActionHandlers, "registerPowerMenu" | "powerState" | "clearPowerError">;
 }): void {
-  createEffect(() => {
-    if (options.disabled()) return;
-    const id = options.threadId();
-    const actions = options.actions();
-    let shownError: ThreadActionState | null = null;
-    const unregisterPowerMenu = actions.registerPowerMenu(id);
-    createEffect(() => {
-      const state = actions.powerState(id);
-      if (state?.error && options.isVisible()) {
-        shownError = state;
-      }
-    });
-    onCleanup(() => {
-      if (shownError) actions.clearPowerError(id, shownError);
-      unregisterPowerMenu();
-    });
+  const menu = createMemo(() =>
+    options.disabled()
+      ? null
+      : {
+          id: options.threadId(),
+          actions: options.actions(),
+          shownError: null as ThreadActionState | null,
+        },
+  );
+  createEffect(menu, (current) => {
+    if (!current) return undefined;
+    const { actions, id } = current;
+    const unregister = actions.registerPowerMenu(id);
+    return () => {
+      if (current.shownError) actions.clearPowerError(id, current.shownError);
+      unregister();
+    };
   });
+  createEffect(
+    () => {
+      const current = menu();
+      if (!current || !options.isVisible()) return null;
+      return { current, state: current.actions.powerState(current.id) };
+    },
+    (entry) => {
+      if (entry?.state?.error) entry.current.shownError = entry.state;
+    },
+  );
 }

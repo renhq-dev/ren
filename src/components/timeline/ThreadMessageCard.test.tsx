@@ -1,8 +1,8 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import type { RenAgent } from "@ren/client";
 import { marked } from "marked";
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { PrimaryHostContext, asHostId } from "../../lib/daemon/hostRef";
@@ -165,10 +165,8 @@ describe("thread message on a remote thread", () => {
     const unbind = bindThreadLinks(document);
     const unmount = render(
       () => (
-        <HostLabelContext.Provider
-          value={(id) => (id === "srv_gpu" ? "GPU Box" : (id ?? "Studio"))}
-        >
-          <PrimaryHostContext.Provider value={() => asHostId("srv_self")}>
+        <HostLabelContext value={(id) => (id === "srv_gpu" ? "GPU Box" : (id ?? "Studio"))}>
+          <PrimaryHostContext value={() => asHostId("srv_self")}>
             <div data-host-id="srv_gpu">
               <TimelineRow
                 item={senderFrom(serverId)}
@@ -177,8 +175,8 @@ describe("thread message on a remote thread", () => {
                 threads={[]}
               />
             </div>
-          </PrimaryHostContext.Provider>
-        </HostLabelContext.Provider>
+          </PrimaryHostContext>
+        </HostLabelContext>
       ),
       document.body,
     );
@@ -254,8 +252,8 @@ describe("thread message body origin", () => {
     const unbind = bindContextMenus(window, document);
     const unmount = render(
       () => (
-        <MessageFileReaderContext.Provider value={readerForHost}>
-          <PrimaryHostContext.Provider value={primaryId}>
+        <MessageFileReaderContext value={readerForHost}>
+          <PrimaryHostContext value={primaryId}>
             <div data-host-id={owner} data-context-scope="" onClick={clicks.onMainClick}>
               <TimelineRow
                 item={item}
@@ -265,8 +263,8 @@ describe("thread message body origin", () => {
               />
               <ContextMenuHost />
             </div>
-          </PrimaryHostContext.Provider>
-        </MessageFileReaderContext.Provider>
+          </PrimaryHostContext>
+        </MessageFileReaderContext>
       ),
       document.body,
     );
@@ -276,6 +274,7 @@ describe("thread message body origin", () => {
     };
     const toggle = document.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
     toggle.click();
+    flushSync();
     const body = document.getElementById(toggle.getAttribute("aria-controls")!)!;
     return { body, receiver, readFile, openFilePreview, setPrimaryId, setOnline };
   };
@@ -296,6 +295,7 @@ describe("thread message body origin", () => {
       expect(senderLink.dataset.threadId).toBe(expected ? `${expected}:sender` : "sender");
       const file = body.querySelector<HTMLButtonElement>('[data-file-path="/tmp/work/notes.txt"]')!;
       file.click();
+      flushSync();
       expect(openFilePreview.mock.calls[0]?.[0].origin).toEqual(
         expected ? { kind: "remote", hostId: expected } : { kind: "local" },
       );
@@ -312,6 +312,7 @@ describe("thread message body origin", () => {
       const images = ["shot.png", "small.png"];
       expect(files()).toEqual(expected && sender !== "offline" ? images : []);
       setOnline(true);
+      flushSync();
       await vi.waitFor(() => expect(files()).toEqual(expected ? images : []));
       expect(receiver.readFile).not.toHaveBeenCalled();
     },
@@ -320,6 +321,7 @@ describe("thread message body origin", () => {
   it("opens a peer video on the sender's host from another remote timeline", () => {
     const { body, openFilePreview } = mount("gpu", "ci");
     body.querySelector<HTMLButtonElement>('[data-file-path="/tmp/work/clip.mp4"]')!.click();
+    flushSync();
     expect(openFilePreview.mock.calls[0]?.[0]).toMatchObject({
       path: "/tmp/work/clip.mp4",
       origin: { kind: "remote", hostId: "ci" },
@@ -334,6 +336,7 @@ describe("thread message body origin", () => {
     expect(receiver.fetchAgent).not.toHaveBeenCalled();
     expect(readFile).not.toHaveBeenCalled();
     setPrimaryId(asHostId("self"));
+    flushSync();
     expect(body.dataset.hostId).toBe("gpu");
     expect(body.querySelector("[data-file-path]")).not.toBeNull();
     expect(body.querySelector('[src*="/local-image"]')).toBeNull();
@@ -359,6 +362,7 @@ describe("thread message markdown and code blocks", () => {
 
     const toggle = document.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
     toggle.click();
+    flushSync();
 
     const codeRegion = document.querySelector<HTMLElement>('[role="region"][aria-label="ts code"]');
     expect(codeRegion).not.toBeNull();
@@ -397,6 +401,7 @@ describe("thread message markdown and code blocks", () => {
 
     const toggle = document.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
     toggle.click();
+    flushSync();
 
     expect(lexer).not.toHaveBeenCalled();
     expect([...document.querySelectorAll("video")].map((video) => video.src)).toEqual([
@@ -433,6 +438,7 @@ describe("thread message arrival motion", () => {
     const card = document.querySelector<HTMLElement>("[class*='threadMessageCard']")!;
     expect(card.getAttribute("data-arrive")).toBe("lift");
     card.dispatchEvent(new Event("animationend"));
+    flushSync();
     expect(card.hasAttribute("data-arrive")).toBe(false);
   });
 });

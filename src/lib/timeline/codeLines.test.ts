@@ -1,4 +1,4 @@
-import { createMemo, createRoot, createSignal, indexArray } from "solid-js";
+import { untrack, flush as flushSync, createRoot, createSignal, mapArray } from "solid-js";
 import { describe, expect, it } from "vitest";
 import {
   computeCodeLines,
@@ -97,12 +97,14 @@ describe("codeLines", () => {
         hydrating: () => true,
         arrive: false,
       });
-      const mounted = createMemo(
-        indexArray(state.lines, (line, index) => ({
+      const mounted = mapArray(
+        state.lines,
+        (line, index) => ({
           index,
-          fadedOnMount: state.shouldFadeLine(index),
+          fadedOnMount: untrack(() => state.shouldFadeLine(index)),
           tokens: line,
-        })),
+        }),
+        { keyed: false },
       );
       return { state, mounted, dispose };
     });
@@ -140,12 +142,14 @@ describe("codeLines", () => {
         hydrating,
         arrive: true,
       });
-      const mounted = createMemo(
-        indexArray(state.lines, (line, index) => ({
+      const mounted = mapArray(
+        state.lines,
+        (line, index) => ({
           index,
-          fadedOnMount: state.shouldFadeLine(index),
+          fadedOnMount: untrack(() => state.shouldFadeLine(index)),
           tokens: line,
-        })),
+        }),
+        { keyed: false },
       );
       return { state, mounted, setCode, setStreaming, setHydrating, dispose };
     });
@@ -156,6 +160,7 @@ describe("codeLines", () => {
     expect(must(step1[0]).fadedOnMount).toBe(false);
 
     stream.setCode("fn main() {\n    let x = 1;");
+    flushSync();
     const step2 = stream.mounted();
     expect(step2).toHaveLength(2);
     expect(step2[0]).toBe(step1[0]);
@@ -177,13 +182,17 @@ describe("codeLines", () => {
     expect(afterGrammar.flatMap((entry) => entry.tokens()).some((t) => t.kind !== null)).toBe(true);
 
     stream.setHydrating(true);
+    flushSync();
     stream.setCode("fn main() {\n    let x = 1;\n    let y = 2;");
+    flushSync();
     const catchUp = stream.mounted();
     expect(catchUp).toHaveLength(3);
     expect(must(catchUp[2]).fadedOnMount).toBe(false);
     stream.setHydrating(false);
+    flushSync();
 
     stream.setCode("fn main() {\n    let x = 1;\n    let y = 2;\n}");
+    flushSync();
     const step3 = stream.mounted();
     expect(step3).toHaveLength(4);
     expect(step3[0]).toBe(step2[0]);
@@ -196,6 +205,7 @@ describe("codeLines", () => {
     stream.state.settle?.({ target: childTarget, currentTarget: selfTarget });
     expect(stream.state.arriving()).toBe(true);
     stream.state.settle?.({ target: selfTarget, currentTarget: selfTarget });
+    flushSync();
     expect(stream.state.arriving()).toBe(false);
 
     const settled = createRoot((dispose) => {
@@ -213,7 +223,9 @@ describe("codeLines", () => {
     settled.dispose();
 
     stream.setStreaming(false);
+    flushSync();
     stream.setCode("fn main() {\n    let x = 1;\n    let y = 2;\n}\n// settled");
+    flushSync();
     const step4 = stream.mounted();
     expect(step4).toHaveLength(5);
     expect(must(step4[4]).fadedOnMount).toBe(false);

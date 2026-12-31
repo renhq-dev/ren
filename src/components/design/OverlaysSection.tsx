@@ -1,19 +1,20 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
-import ArrowDownWideNarrow from "lucide-solid/icons/arrow-down-wide-narrow";
-import Check from "lucide-solid/icons/check";
-import Ellipsis from "lucide-solid/icons/ellipsis";
-import Layers from "lucide-solid/icons/layers";
-import Palette from "lucide-solid/icons/palette";
-import Plus from "lucide-solid/icons/plus";
-import RefreshCw from "lucide-solid/icons/refresh-cw";
-import Search from "lucide-solid/icons/search";
-import Settings from "lucide-solid/icons/settings";
-import ShieldExclamationPoint from "lucide-solid/icons/shield-exclamation-point";
-import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
-import Split from "lucide-solid/icons/split";
-import SquarePen from "lucide-solid/icons/square-pen";
-import Trash from "lucide-solid/icons/trash";
-import Type from "lucide-solid/icons/type";
+import { ownedRef } from "../../lib/ownedRef";
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import ArrowDownWideNarrow from "@lucide/solid/icons/arrow-down-wide-narrow";
+import Check from "@lucide/solid/icons/check";
+import Ellipsis from "@lucide/solid/icons/ellipsis";
+import Layers from "@lucide/solid/icons/layers";
+import Palette from "@lucide/solid/icons/palette";
+import Plus from "@lucide/solid/icons/plus";
+import RefreshCw from "@lucide/solid/icons/refresh-cw";
+import Search from "@lucide/solid/icons/search";
+import Settings from "@lucide/solid/icons/settings";
+import ShieldExclamationPoint from "@lucide/solid/icons/shield-exclamation-point";
+import SlidersHorizontal from "@lucide/solid/icons/sliders-horizontal";
+import Split from "@lucide/solid/icons/split";
+import SquarePen from "@lucide/solid/icons/square-pen";
+import Trash from "@lucide/solid/icons/trash";
+import Type from "@lucide/solid/icons/type";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import type { DiffOrderMode } from "../../lib/git/diffOrder";
@@ -28,12 +29,8 @@ import {
 import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
 import { placeClippedMenu, placeMenu } from "../../lib/interaction/placement";
-import {
-  attachRovingTabIndex,
-  LISTBOX_OPTIONS,
-  MENU_ITEMS,
-} from "../../lib/interaction/rovingFocus";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { rovingTabIndexRef, LISTBOX_OPTIONS, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { FileTree, type FileTreeFileDisplay } from "../git/FileTree";
 import { FileRow, railKeyDown } from "../git/gitNav";
 import { AccountTag } from "../ui/AccountTag";
@@ -213,7 +210,7 @@ function LocalViewMenu(props: {
               <button
                 type="button"
                 role="menuitemradio"
-                aria-checked={selected()}
+                aria-checked={selected() ? "true" : "false"}
                 class={`${rows.row} ${picker.optionTop} ${selected() ? rows.rowActive : ""}`}
                 onClick={(e) => onSelectLayout()(opt.id, isKeyboardActivation(e))}
               >
@@ -238,7 +235,7 @@ function LocalViewMenu(props: {
               <button
                 type="button"
                 role="menuitemradio"
-                aria-checked={selected()}
+                aria-checked={selected() ? "true" : "false"}
                 class={`${rows.row} ${picker.optionTop} ${selected() ? rows.rowActive : ""}`}
                 onClick={(e) => onSelectOrder()(opt.id, isKeyboardActivation(e))}
               >
@@ -312,7 +309,7 @@ function FileTreeSpecimen() {
         <SectionAction
           ref={(el) => (viewBtn = el)}
           aria-haspopup="menu"
-          aria-expanded={viewOpen()}
+          aria-expanded={viewOpen() ? "true" : "false"}
           aria-label={`View files: ${detail()}`}
           data-tooltip="View files"
           data-tooltip-detail={detail()}
@@ -333,17 +330,19 @@ function FileTreeSpecimen() {
         </SectionAction>
       </div>
       <div
-        ref={(el) => {
-          scrollEl = el;
-          attachScrollFade(el);
-        }}
+        ref={[
+          (el) => {
+            scrollEl = el;
+          },
+          scrollFadeRef(),
+        ]}
         class={styles.treeScroll}
       >
         <Show
           when={layout() === "tree"}
           fallback={
             <div
-              ref={(el) => attachRovingTabIndex(el, { items: LISTBOX_OPTIONS })}
+              ref={rovingTabIndexRef({ items: LISTBOX_OPTIONS })}
               role="listbox"
               aria-label="Changed files"
               class={styles.treeList}
@@ -519,7 +518,9 @@ function EdgeSamples() {
 function SplitDemo(props: { open: boolean; onClose: () => void }) {
   const copy = useCopy();
   const { phone } = specimenSettings;
-  const [view, setView] = createSignal<SettingsView>("general");
+  const [view, setView] = createSignal<SettingsView>((prev = "general") =>
+    props.open ? (phone() ? "index" : "general") : prev,
+  );
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   let bodyEl: HTMLDivElement | undefined;
   bindTrailSlide({
@@ -529,9 +530,6 @@ function SplitDemo(props: { open: boolean; onClose: () => void }) {
       phone() ? { tab: "settings", depth: view() === "index" ? 0 : 1 } : { tab: view(), depth: 0 },
     open: () => props.open,
   });
-  createEffect(() => {
-    if (props.open) setView(phone() ? "index" : "general");
-  });
 
   return (
     <Dialog
@@ -540,10 +538,10 @@ function SplitDemo(props: { open: boolean; onClose: () => void }) {
       surface={phone() ? "opaque" : "split"}
       class={styles.splitDialog}
       aria-label="Split window"
-      ref={(el) => {
+      ref={ownedRef((el) => {
         setPanel(el);
-        onCleanup(() => setPanel(undefined));
-      }}
+        return () => setPanel(undefined);
+      })}
       onClose={() => props.onClose()}
     >
       {() => (
@@ -687,7 +685,7 @@ function MentionDemo() {
         variant="secondary"
         size="md"
         aria-haspopup="listbox"
-        aria-expanded={open()}
+        aria-expanded={open() ? "true" : "false"}
         onKeyDown={onTriggerKeyDown}
         onClick={(e) => {
           if (open()) {
@@ -932,7 +930,7 @@ function TooltipDemo() {
           </Button>
           <span
             class={styles.tooltipError}
-            tabIndex={0}
+            tabindex={0}
             data-tooltip="Invalid regular expression"
             data-tooltip-detail="Unterminated group"
             data-tooltip-tone="danger"
@@ -1442,7 +1440,7 @@ export function OverlaysSection() {
             variant="secondary"
             size="md"
             aria-haspopup="menu"
-            aria-expanded={menuAnchor() !== null}
+            aria-expanded={menuAnchor() !== null ? "true" : "false"}
             onKeyDown={(e) => void blockRepeatedEnter(e)}
             onClick={(e) => {
               setMenuAnchor((current) => {
@@ -1534,7 +1532,7 @@ export function OverlaysSection() {
                     size="xs"
                     variant="ghost"
                     aria-haspopup="menu"
-                    aria-expanded={dialogMenuAnchor() !== null}
+                    aria-expanded={dialogMenuAnchor() !== null ? "true" : "false"}
                     aria-label="More dialog actions"
                     data-tooltip="More actions"
                     onKeyDown={(e) => void blockRepeatedEnter(e)}

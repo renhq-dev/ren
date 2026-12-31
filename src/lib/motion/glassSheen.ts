@@ -340,9 +340,22 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
 
 let shared: GlassSheen | undefined;
 
-export function glassSheen(el: HTMLElement, options?: SheenOptions): void {
-  if (!supportsMatchMedia()) return;
+export function glassSheen(el: HTMLElement, options?: SheenOptions): () => void {
+  if (!supportsMatchMedia()) return () => {};
   shared ??= createGlassSheen(window);
-  const release = shared.register(el, options);
-  if (getOwner()) onCleanup(release);
+  return shared.register(el, options);
+}
+
+export function glassSheenRef(options?: SheenOptions): (el: HTMLElement) => void {
+  let release: (() => void) | null = null;
+  if (getOwner()) {
+    onCleanup(() => {
+      release?.();
+      release = null;
+    });
+  }
+  return (el) => {
+    release?.();
+    release = glassSheen(el, options);
+  };
 }

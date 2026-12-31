@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, Index, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { createCodeBlockLines } from "../../lib/timeline/codeLines";
 import { t } from "../../lib/i18n/runtime";
 import { loadLanguage, normalizeLanguage, type CodeToken } from "../../lib/timeline/highlight";
@@ -77,7 +77,7 @@ function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean; isDiff
       <Show
         when={diffParts()}
         fallback={
-          <Index each={display().tokens}>
+          <For keyed={false} each={display().tokens}>
             {(token) => {
               const tokenClass = () => {
                 const { kind } = token();
@@ -85,7 +85,7 @@ function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean; isDiff
               };
               return <span class={tokenClass()}>{token().text}</span>;
             }}
-          </Index>
+          </For>
         }
       >
         {(parts) => (
@@ -126,10 +126,12 @@ export function CodeBlock(props: CodeBlockProps) {
     arrive,
   });
 
-  createEffect(() => {
-    const wanted = language();
-    if (wanted && !state.loadedLanguage()) void loadLanguage(wanted);
-  });
+  createEffect(
+    () => (state.loadedLanguage() ? null : language()),
+    (wanted) => {
+      if (wanted) void loadLanguage(wanted);
+    },
+  );
 
   return (
     <div
@@ -165,11 +167,11 @@ export function CodeBlock(props: CodeBlockProps) {
         translate="no"
       >
         <code class={styles.code}>
-          <Index each={state.lines()}>
+          <For keyed={false} each={state.lines()}>
             {(line, index) => (
               <CodeLine tokens={line()} arrive={state.shouldFadeLine(index)} isDiff={isDiff()} />
             )}
-          </Index>
+          </For>
         </code>
       </pre>
     </div>

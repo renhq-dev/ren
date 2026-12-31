@@ -67,6 +67,10 @@ Never read/open another host's paths or IDs locally.
 
 ## State
 
+Solid 2 commits updates in a microtask. To compose writes in one event, use the setter updater or pass the new value directly. A read after a setter still sees the last commit. Keep derived data in memos. In `createEffect(compute, apply)`, read dependencies in `compute` and return teardown from `apply`. A memo can skip equal results before they reach the effect.
+
+Refs run without an owner before the element connects. Use a ref factory for listeners and observers that need cleanup, and `onSettled` for layout work after mount. See [test timing](TESTING.md#vitest).
+
 - **Sync:** Primary owns folders/pins/unreads/sort/usage prefs, Antigravity/Claude keys and the `localStorage` sidebar cache. Each daemon writes checkout/profile defaults to `<stateDir>/sidebar.json` (`rev` replay). `/api/daemon` advertises address + `serverMode`. Alternate accounts use `extends` (`resolveHarnessIdentity`). Built-in skills prompt before overwriting edits in `~/.agents`, `~/.claude`, `~/.gemini`.
 - **Shortcuts.** Match logical keys for Mod and physical codes for Option. Respect [IME and focus](design/keyboard-and-focus.md), editable targets, modals and live terminals. While switching, keep navigation and layout available, block thread actions and defer composer focus until `afterSwitch`.
 - **Overlays/backdrop:** `bindOverlay` evicts transient popovers, keeping `persistent` ones (`TimelineSearchBar`). `DialogBackdrop` reads the overlay registry to paint one scrim above inert dialogs and sync phone theme color. `MediaViewer` owns its backdrop.
@@ -94,7 +98,8 @@ Resolve language from `?lang=` (dev/QA only), Apple per-app locale, `ren:languag
 
 ## Lists and Hover
 
-- `<For>` keys by identity; reconcile timeline items/blocks/segments, render other daemon lists via `<Keyed>`.
+- Solid 2 `<For>` defaults to item identity. Reconcile timeline items, blocks and segments. For other daemon lists, `<Keyed each={rows()} by={keyFor}>` supplies a stable key to `<For>`. Read both row and index accessors in JSX or memos so a replacement updates the row without losing focus.
+- Use `<For keyed={false}>` only when state belongs to a position. Its item is an accessor and its index is a number.
 - Standalone Markdown images stay `image` segments (no remount on text edits). List-item code fences stay `markdown`; `parseMessageSegments` aligns under-indented fences to step indent so lexer keeps list.
 - `attachHoverGlide` appends plane last (shifts `:last-child`/child counts); gate row hover fill via `:where(:not([data-hover-glide] *))`.
 

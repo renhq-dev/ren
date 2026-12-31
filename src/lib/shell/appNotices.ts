@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import type { DaemonConnState } from "../daemon/daemon";
 import { probeUnreachable } from "../daemon/reachability";
 import { t } from "../i18n/runtime";
@@ -54,14 +54,15 @@ export function createAppNotices(options: AppNoticesOptions) {
       .catch(() => {});
   };
 
-  createEffect(() => {
-    const active = hasBooted() && connState() === "reconnecting";
+  const reconnectActive = createMemo(() => hasBooted() && connState() === "reconnecting");
+
+  createEffect(reconnectActive, (active) => {
     if (!active) {
       probeToken += 1;
       retried = false;
       clearRetryReloadTimer();
-      setLiveReconnectAction("none");
-      return;
+      if (untrack(liveReconnectAction) !== "none") setLiveReconnectAction("none");
+      return undefined;
     }
     const retryTimer = setTimeout(() => {
       if (untrack(liveReconnectAction) === "none") setLiveReconnectAction("retry");
@@ -70,12 +71,12 @@ export function createAppNotices(options: AppNoticesOptions) {
     const reloadTimer = setTimeout(() => {
       setLiveReconnectAction("reload");
     }, RECONNECT_RELOAD_DELAY_MS);
-    onCleanup(() => {
+    return () => {
       probeToken += 1;
       clearTimeout(retryTimer);
       clearTimeout(reloadTimer);
       clearRetryReloadTimer();
-    });
+    };
   });
 
   const noteReconnectRetry = () => {

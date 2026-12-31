@@ -1,7 +1,7 @@
 import { createMemo, Show } from "solid-js";
-import Eye from "lucide-solid/icons/eye";
-import EyeOff from "lucide-solid/icons/eye-off";
-import Pin from "lucide-solid/icons/pin";
+import Eye from "@lucide/solid/icons/eye";
+import EyeOff from "@lucide/solid/icons/eye-off";
+import Pin from "@lucide/solid/icons/pin";
 import { haptic } from "../../lib/platform/platform";
 import { t } from "../../lib/i18n/runtime";
 import { Button } from "../ui/Button";
@@ -16,7 +16,7 @@ export function UsagePinToggle(props: { pinned: boolean; label: string; onToggle
       variant="ghost"
       tone={props.pinned ? "accent" : undefined}
       class={styles.pin}
-      aria-pressed={props.pinned}
+      aria-pressed={props.pinned ? "true" : "false"}
       aria-label={t("sidebar.usage.pinLabel", { label: props.label })}
       data-tooltip={props.pinned ? t("sidebar.usage.unpinTooltip") : t("sidebar.usage.pinTooltip")}
       onClick={() => {
@@ -37,7 +37,7 @@ export function UsageHideToggle(props: { hidden: boolean; label: string; onToggl
       size="xs"
       variant="ghost"
       class={`${styles.hide} ${props.hidden ? styles.hideActive : ""}`}
-      aria-pressed={props.hidden}
+      aria-pressed={props.hidden ? "true" : "false"}
       aria-label={
         props.hidden
           ? t("sidebar.usage.showLabel", { label: props.label })

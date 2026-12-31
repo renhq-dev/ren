@@ -1,5 +1,5 @@
-import { createRoot, createSignal, mergeProps, type ComponentProps } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createRoot, createSignal, merge, type ComponentProps } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { must } from "../../test/assert";
@@ -63,7 +63,7 @@ async function mountSwitcher(
   } = {},
 ) {
   Element.prototype.scrollIntoView = vi.fn();
-  const history = mergeProps(
+  const history = merge(
     {
       client: null,
       onResume: async () => "",
@@ -132,6 +132,7 @@ describe("QuickSwitcher progressive results", () => {
     const { input } = await mountSwitcher({ items, currentThreadId: "root" });
     expect(options().at(-1)?.id).not.toMatch(/thread:other$/);
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    flushSync();
     const active = document.getElementById(input.getAttribute("aria-activedescendant")!);
     expect(active?.id).toMatch(/thread:other$/);
     expect(active?.getAttribute("aria-selected")).toBe("true");
@@ -151,24 +152,31 @@ describe("QuickSwitcher progressive results", () => {
     const initial = options().length;
     frames.flush();
     type("Child");
+    flushSync();
     frames.flush();
     expect(options()).toHaveLength(initial);
     type("Child 42");
+    flushSync();
     frames.flush();
     expect(options()).toHaveLength(1);
     expect(options()[0]?.id).toMatch(/thread:42$/);
     type("");
+    flushSync();
     frames.flush();
     const [active, archived] = document.querySelectorAll<HTMLButtonElement>('[role="tab"]');
     archived!.click();
+    flushSync();
     frames.flush();
     frames.flush();
     expect(options()).toHaveLength(initial);
     active!.click();
+    flushSync();
     frames.flush();
     setOpen(false);
+    flushSync();
     expect(options()).toHaveLength(0);
     setOpen(true);
+    flushSync();
     frames.flush();
     expect(options()).toHaveLength(initial);
     frames.flush();
@@ -199,13 +207,16 @@ describe("QuickSwitcher keys", () => {
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
       );
     setOpen(true);
+    flushSync();
     expect(input()).toBeTruthy();
     escape();
+    flushSync();
     await vi.advanceTimersByTimeAsync(500);
     expect(input()).toBeNull();
     expect(document.activeElement).toBe(opener);
 
     opener.click();
+    flushSync();
     input().value = "Review";
     input().dispatchEvent(new InputEvent("input", { bubbles: true }));
     await vi.advanceTimersByTimeAsync(32);
@@ -213,9 +224,11 @@ describe("QuickSwitcher keys", () => {
     expect(input().value).toBe("Review");
     expect(document.getElementById(input().getAttribute("aria-activedescendant")!)).toBeTruthy();
     escape();
+    flushSync();
     await vi.advanceTimersByTimeAsync(500);
     expect(document.activeElement).toBe(opener);
     opener.click();
+    flushSync();
     await vi.advanceTimersByTimeAsync(32);
     expect(input().value).toBe("");
     document.querySelector<HTMLButtonElement>('[role="option"]')!.click();
@@ -224,6 +237,7 @@ describe("QuickSwitcher keys", () => {
     expect(input()).toBeNull();
     opener.focus();
     setOpen(true);
+    flushSync();
     await vi.advanceTimersByTimeAsync(32);
     input().dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
@@ -265,9 +279,11 @@ describe("QuickSwitcher keys", () => {
     input.focus();
     const first = document.getElementById(input.getAttribute("aria-activedescendant")!)!;
     setItems((current) => current.slice(1));
+    flushSync();
     expect(first.getAttribute("aria-disabled")).toBe("true");
     expect(document.getElementById(input.getAttribute("aria-activedescendant")!)).not.toBe(first);
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    flushSync();
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ threadId: "b" }), true);
   });
 
@@ -310,10 +326,13 @@ describe("QuickSwitcher keys", () => {
     );
     expect(active()).toBe(rows[0]);
     press("ArrowUp");
+    flushSync();
     expect(active()).toBe(rows[2]);
     press("ArrowDown");
+    flushSync();
     expect(active()).toBe(rows[0]);
     press("ArrowDown");
+    flushSync();
     expect(active()).toBe(rows[1]);
     expect(document.activeElement).toBe(input);
   });
@@ -330,9 +349,11 @@ describe("QuickSwitcher keys", () => {
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     expect(snapped()).toEqual([]);
     next();
+    flushSync();
     expect(snapped()).toEqual(rows.slice(0, 2));
     frames.flush();
     next();
+    flushSync();
     frames.flush();
     expect(snapped()).toEqual(rows.slice(1));
     frames.flush();
@@ -371,6 +392,7 @@ describe("QuickSwitcher keys", () => {
     ] as const) {
       optionId.mockClear();
       setActive(key);
+      flushSync();
       expect(optionId.mock.calls.map(([id]) => id).sort()).toEqual([previous, key]);
       expect(document.getElementById(key)?.getAttribute("aria-selected")).toBe("true");
     }
@@ -392,12 +414,17 @@ describe("QuickSwitcher keys", () => {
     expect(writes.mock.contexts).not.toContain(first);
 
     first.dispatchEvent(new Event("scroll"));
+    flushSync();
     setOpen(false);
+    flushSync();
     setOpen(true);
+    flushSync();
     const second = resultsScrollport();
     expect(second).not.toBe(first);
     first.dispatchEvent(new Event("scroll"));
+    flushSync();
     document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!.click();
+    flushSync();
     frames.flush();
     expect(reads.mock.contexts).not.toContain(second);
     expect(writes.mock.contexts).not.toContain(second);
@@ -412,10 +439,13 @@ describe("QuickSwitcher keys", () => {
     const press = (key: string) =>
       input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
     press("ArrowDown");
+    flushSync();
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledOnce();
     press("ArrowUp");
+    flushSync();
     expect(writes.mock.calls).toEqual([[0]]);
     press("PageUp");
+    flushSync();
     expect(writes.mock.calls).toEqual([[0]]);
   });
 
@@ -435,6 +465,7 @@ describe("QuickSwitcher keys", () => {
     expect(document.querySelector('[role="dialog"]')?.getAttribute("data-motion")).toBe("none");
     expect(document.querySelectorAll('[role="option"]')).toHaveLength(2);
     setOpen(false);
+    flushSync();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });
@@ -443,6 +474,7 @@ describe("QuickSwitcher search", () => {
   it("points an empty Active search at Find in thread, but not on a phone", async () => {
     const { type } = await mountSwitcher();
     type("hello");
+    flushSync();
     const empty = [...document.querySelectorAll('[role="status"]')].find((el) =>
       el.textContent?.includes("No matches for “hello”"),
     );
@@ -451,6 +483,7 @@ describe("QuickSwitcher search", () => {
 
     const phone = await mountSwitcher({ isMobile: true });
     phone.type("hello");
+    flushSync();
     expect(document.body.textContent).toContain("No matches for “hello”");
     expect(document.body.textContent).not.toContain("search its messages");
   });
@@ -556,8 +589,10 @@ describe("QuickSwitcher search", () => {
         document.getElementById(peerRow.getAttribute("aria-describedby")!)?.textContent,
       ).toContain("Mini");
       key(action === "resume" ? "ArrowDown" : "ArrowUp");
+      flushSync();
       expect(input.getAttribute("aria-activedescendant")).toBe(peerRow.id);
       key("Enter");
+      flushSync();
       const resuming = action === "resume";
       const request = resuming ? onResume : onRestore;
       expect(request).toHaveBeenCalledWith(
@@ -602,6 +637,7 @@ describe("QuickSwitcher search", () => {
       expect(archiveOptions().map((row) => row.dataset.hostId)).toEqual(["", ""]),
     );
     setPeers([{ hostId: asHostId("srv"), label: "Mini", client: peer }]);
+    flushSync();
     document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[2]!.click();
     await vi.waitFor(() => expect(client.fetchRecentProviderSessions).toHaveBeenCalledTimes(1));
     expect(peer.fetchRecentProviderSessions).not.toHaveBeenCalled();
@@ -628,11 +664,13 @@ describe("QuickSwitcher search", () => {
   it("clears the query and focuses the field when the tab changes", async () => {
     const { input, type } = await mountSwitcher();
     type("history");
+    flushSync();
     (document.activeElement as HTMLElement | null)?.blur();
     const archived = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
       (tab) => tab.textContent === "Archived",
     )!;
     archived.click();
+    flushSync();
     expect(input.value).toBe("");
     expect(input.placeholder).toBe("Search archived threads and worktrees…");
     expect(document.activeElement).toBe(input);
@@ -664,11 +702,14 @@ describe("QuickSwitcher search", () => {
       },
     });
     document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!.click();
+    flushSync();
     const active = () => document.getElementById(input.getAttribute("aria-activedescendant") ?? "");
     await vi.waitFor(() => expect(active()?.textContent).toContain("Old"));
     active()!.click();
+    flushSync();
     expect(input.disabled).toBe(true);
     setClient(null);
+    flushSync();
     expect(active()).toBeNull();
     setClient(makeClient("New") as never);
     await vi.waitFor(() => expect(active()?.textContent).toContain("New"));
@@ -693,6 +734,7 @@ describe("QuickSwitcher search", () => {
     };
     const { input } = await mountSwitcher({ history: { client: client as never } });
     document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!.click();
+    flushSync();
     const options = () =>
       document.querySelectorAll<HTMLElement>('[role="tabpanel"]:not([hidden]) [role="option"]');
     await vi.waitFor(() => expect(options()).toHaveLength(2));
@@ -700,6 +742,7 @@ describe("QuickSwitcher search", () => {
     expect(options()[0]!.getAttribute("aria-disabled")).toBe("true");
     expect(input.getAttribute("aria-activedescendant")).toBe(options()[1]!.id);
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    flushSync();
     expect(input.getAttribute("aria-activedescendant")).toBe(options()[1]!.id);
   });
 
@@ -767,6 +810,7 @@ describe("QuickSwitcher search", () => {
         (tab) => tab.textContent === name,
       )!;
     tabNamed("Archived").click();
+    flushSync();
     const options = () => [
       ...document.querySelectorAll<HTMLButtonElement>(
         '[role="listbox"][aria-label="Archived results"] [role="group"][aria-label="Archived threads"] [role="option"]',
@@ -775,6 +819,7 @@ describe("QuickSwitcher search", () => {
     await vi.waitFor(() => expect(options()).toHaveLength(2));
 
     must(options()[0], "first archived option").click();
+    flushSync();
     expect(options()[0]?.getAttribute("aria-busy")).toBe("true");
     expect(options()[1]?.getAttribute("aria-disabled")).toBe("true");
 
@@ -784,8 +829,10 @@ describe("QuickSwitcher search", () => {
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(options()[0]?.getAttribute("aria-selected")).toBe("true");
     tabNamed("Active").click();
+    flushSync();
     expect(tabNamed("Archived").getAttribute("aria-selected")).toBe("true");
 
     vi.useFakeTimers();
@@ -798,11 +845,13 @@ describe("QuickSwitcher search", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(options()[0]?.getAttribute("aria-busy")).toBe("true");
     vi.advanceTimersToNextFrame();
+    flushSync();
     expect(onClose).toHaveBeenCalledWith(true);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     vi.useRealTimers();
 
     setOpen(true);
+    flushSync();
     tabNamed("Archived").click();
     await vi.waitFor(() =>
       expect(options().map((el) => el.textContent)).toEqual([
@@ -852,6 +901,7 @@ describe("QuickSwitcher search", () => {
         (tab) => tab.textContent === name,
       )!;
     tabNamed("Archived").click();
+    flushSync();
     const option = () =>
       document.querySelector<HTMLButtonElement>(
         '[role="listbox"][aria-label="Archived results"] [role="group"][aria-label="Archived threads"] [role="option"]',
@@ -864,6 +914,7 @@ describe("QuickSwitcher search", () => {
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(input.disabled).toBe(true);
     expect(tabNamed("Active").disabled).toBe(true);
     expect(dialog.contains(document.activeElement)).toBe(true);
@@ -906,6 +957,7 @@ describe("QuickSwitcher search", () => {
     mobileInput.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(mobileInput.disabled).toBe(true);
     rejectMobileResume(new Error("Mobile resume failed"));
     await vi.waitFor(() => expect(option()!.textContent).toContain("Mobile resume failed"));
@@ -957,8 +1009,10 @@ describe("QuickSwitcher search", () => {
 
     scrollPos = 180;
     scrollEl.dispatchEvent(new Event("scroll"));
+    flushSync();
 
     type("gamma");
+    flushSync();
     expect(scrollEl.scrollTop).toBe(0);
     expect(optionCount()).toBe(1);
     expect(activeText()).toContain("Gamma");
@@ -966,16 +1020,20 @@ describe("QuickSwitcher search", () => {
 
     writes.length = 0;
     scrollEl.dispatchEvent(new Event("scroll"));
+    flushSync();
     frames.flush();
     type("");
+    flushSync();
     expect(writes).toEqual([]);
     expect(optionCount()).toBe(4);
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flushSync();
     scrollPos = 90;
 
     type("delta");
+    flushSync();
     expect(scrollEl.scrollTop).toBe(0);
     expect(optionCount()).toBe(1);
     expect(activeText()).toContain("Delta");
@@ -986,15 +1044,19 @@ describe("QuickSwitcher search", () => {
     )!;
     writes.length = 0;
     scrollEl.dispatchEvent(new Event("scroll"));
+    flushSync();
     archivedTab.click();
+    flushSync();
     expect(writes).toEqual([{ value: 0, optionsAtWrite: 1, clearShownAtWrite: true }]);
     await vi.waitFor(() => expect(document.body.textContent).toContain("No archived threads"));
 
     scrollPos = 140;
     scrollEl.dispatchEvent(new Event("scroll"));
+    flushSync();
     writes.length = 0;
 
     type("old");
+    flushSync();
     expect(scrollEl.scrollTop).toBe(0);
     expect(hasClearButton()).toBe(true);
     expect(writes).toEqual([{ value: 0, optionsAtWrite: 4, clearShownAtWrite: false }]);
@@ -1073,10 +1135,12 @@ describe("QuickSwitcher search", () => {
         cancelable: true,
       }),
     );
+    flushSync();
     expect(input.getAttribute("aria-activedescendant")).not.toBe(firstDesc);
 
     input.value = "zzzz-no-match";
     input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     expect(input.getAttribute("aria-expanded")).toBe("false");
     expect(input.getAttribute("aria-controls")).toBeNull();
     const zeroArrow = new KeyboardEvent("keydown", {
@@ -1105,9 +1169,12 @@ describe("QuickSwitcher search", () => {
     const scrollEl = resultsScrollport();
     const writes = vi.spyOn(scrollEl, "scrollTop", "set");
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    flushSync();
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    flushSync();
     expect(writes.mock.calls).toEqual([[0]]);
     tabNamed("Sessions").click();
+    flushSync();
     expect(writes.mock.calls).toEqual([[0]]);
     await vi.waitFor(() => expect(input.getAttribute("aria-expanded")).toBe("false"));
     expect(input.getAttribute("aria-controls")).toBeNull();
@@ -1143,6 +1210,7 @@ describe("QuickSwitcher search", () => {
     });
     input.value = "Match thread";
     input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
 
     const active = () => input.getAttribute("aria-activedescendant");
     expect(active()).toMatch(/thread:t1$/);
@@ -1150,16 +1218,19 @@ describe("QuickSwitcher search", () => {
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "PageDown", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(active()).toMatch(/thread:t9$/);
 
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "PageDown", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(active()).toMatch(/thread:t12$/);
 
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "PageUp", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(active()).toMatch(/thread:t4$/);
 
     input.dispatchEvent(
@@ -1170,6 +1241,7 @@ describe("QuickSwitcher search", () => {
         cancelable: true,
       }),
     );
+    flushSync();
     expect(onPeekThread).toHaveBeenCalledWith("t4", true, opener);
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onSelect).not.toHaveBeenCalled();
@@ -1209,6 +1281,7 @@ describe("QuickSwitcher search", () => {
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flushSync();
     input.dispatchEvent(
       new KeyboardEvent("keydown", {
         key: "Enter",
@@ -1217,6 +1290,7 @@ describe("QuickSwitcher search", () => {
         cancelable: true,
       }),
     );
+    flushSync();
 
     expect(onPeekThread).toHaveBeenCalledWith("t2", true, trigger);
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -1245,6 +1319,7 @@ describe("QuickSwitcher search", () => {
     expect(groupBefore?.getAttribute("aria-label")).toBe("In Auth overhaul");
 
     setRootTitle("Auth cleanup");
+    flushSync();
     const groupAfter = document.querySelector<HTMLElement>('[role="group"]');
     expect(groupAfter).toBe(groupBefore);
     expect(groupAfter?.getAttribute("aria-label")).toBe("In Auth cleanup");
@@ -1275,6 +1350,7 @@ describe("QuickSwitcher search", () => {
       input.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
       );
+      flushSync();
 
       const groupsBefore = [...document.querySelectorAll<HTMLElement>('[role="group"]')];
       const activeIdBefore = input.getAttribute("aria-activedescendant");
@@ -1300,6 +1376,7 @@ describe("QuickSwitcher search", () => {
 
       input.value = "cron";
       input.dispatchEvent(new Event("input", { bubbles: true }));
+      flushSync();
       const cronRows = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
       expect(cronRows.length).toBeGreaterThan(0);
       expect(cronRows[0]?.id).toContain("action:openSchedules");
@@ -1375,6 +1452,7 @@ describe("QuickSwitcher search", () => {
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flushSync();
     const activeBefore = input.getAttribute("aria-activedescendant");
     expect(activeBefore).toContain("thread:t2");
 
@@ -1403,6 +1481,7 @@ describe("QuickSwitcher search", () => {
       nextAttentionAction,
       newThreadAction,
     ]);
+    flushSync();
 
     expect(threadRows().map((el) => el.id.split("-thread:")[1])).toEqual([
       "t1",
@@ -1418,10 +1497,12 @@ describe("QuickSwitcher search", () => {
 
     input.value = "Thread 7";
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
     expect(threadRows().map((el) => el.id.split("-thread:")[1])).toEqual(["t7"]);
 
     input.value = "";
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
     expect(threadRows().map((el) => el.id.split("-thread:")[1])).toEqual([
       "t7",
       "t3",
@@ -1433,6 +1514,7 @@ describe("QuickSwitcher search", () => {
     expect(allOptions().some((el) => el.id.includes("action:nextAttention"))).toBe(true);
 
     must(threadRows()[1], "second thread row").click();
+    flushSync();
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ key: "thread:t3" }), false);
   });
 
@@ -1485,6 +1567,7 @@ describe("QuickSwitcher search", () => {
     expect(rowTexts()[1]).not.toContain(", feat-billing");
 
     setSecondTitle("Review");
+    flushSync();
     expect(rowTexts()[0]).toContain(", feat-auth");
     expect(rowTexts()[1]).toContain(", feat-billing");
   });

@@ -1,4 +1,4 @@
-import { createMemo, onMount, Show, type Accessor } from "solid-js";
+import { createMemo, onSettled, Show, type Accessor } from "solid-js";
 import { isCoarsePointer } from "../../lib/platform/media";
 import { t } from "../../lib/i18n/runtime";
 import { createAnimationFrames } from "../../lib/platform/clock";
@@ -19,6 +19,7 @@ import {
   SCROLL_FADE_SM,
   type ScrollFadeHandle,
 } from "../../lib/motion/scrollFade";
+import { ownedRef } from "../../lib/ownedRef";
 import { Button } from "../ui/Button";
 import { DialogFooter, type DialogFooterConfirm } from "../ui/DialogFooter";
 import { useDialogTrail } from "../ui/DialogTrail";
@@ -86,7 +87,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
       focused.focus({ preventScroll: true });
   };
 
-  onMount(() => {
+  onSettled(() => {
     frames.schedule(() => {
       if (isCoarsePointer()) trail?.backEl()?.focus({ preventScroll: true });
       else nameInputEl?.focus({ preventScroll: true });
@@ -205,13 +206,18 @@ export function ProfileEditor(props: ProfileEditorProps) {
             </label>
             <div class={form.textareaFrame}>
               <textarea
-                ref={(el) => {
-                  notesFade = attachScrollFade(el, {
+                ref={ownedRef((el) => {
+                  const fade = attachScrollFade(el, {
                     size: SCROLL_FADE_SM,
                     observeMutations: false,
                     framedFocus: true,
                   });
-                }}
+                  notesFade = fade;
+                  return () => {
+                    fade.stop();
+                    if (notesFade === fade) notesFade = undefined;
+                  };
+                })}
                 id="profile-notes"
                 class={form.textarea}
                 disabled={locked()}
@@ -237,13 +243,18 @@ export function ProfileEditor(props: ProfileEditorProps) {
             </label>
             <div class={form.textareaFrame}>
               <textarea
-                ref={(el) => {
-                  promptFade = attachScrollFade(el, {
+                ref={ownedRef((el) => {
+                  const fade = attachScrollFade(el, {
                     size: SCROLL_FADE_SM,
                     observeMutations: false,
                     framedFocus: true,
                   });
-                }}
+                  promptFade = fade;
+                  return () => {
+                    fade.stop();
+                    if (promptFade === fade) promptFade = undefined;
+                  };
+                })}
                 id="profile-prompt"
                 class={form.textarea}
                 disabled={locked()}
@@ -370,7 +381,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
             props.harnessOptions.holdsSave(draft().options)
           }
           pending={props.savePending}
-          aria-busy={(props.saving && !props.deleting) || undefined}
+          aria-busy={props.saving && !props.deleting ? "true" : undefined}
         >
           {draft().original ? t("common.actions.save") : t("settings.actions.create")}
         </Button>

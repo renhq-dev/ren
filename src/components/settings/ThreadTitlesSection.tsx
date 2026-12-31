@@ -1,15 +1,7 @@
 import { MAX_TITLE_INSTRUCTIONS } from "@ren/protocol/ren/config";
 import { scheduleAnimationFrame } from "../../lib/platform/clock";
-import {
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  Show,
-  untrack,
-  type JSX,
-} from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import {
   describeAutoDetail,
   describeAutoPick,
@@ -25,6 +17,7 @@ import {
   SCROLL_FADE_SM,
   type ScrollFadeHandle,
 } from "../../lib/motion/scrollFade";
+import { ownedRef } from "../../lib/ownedRef";
 import {
   createDirtyGuard,
   useCloseGuard,
@@ -105,7 +98,13 @@ function TitlesForm(props: TitlesFormProps) {
   const text = () => props.draft.instructions;
 
   let styleFade: ScrollFadeHandle | undefined;
-  createEffect(on(text, () => scheduleAnimationFrame(() => styleFade?.update()), { defer: true }));
+  createEffect(
+    text,
+    () => {
+      scheduleAnimationFrame(() => styleFade?.update());
+    },
+    { defer: true },
+  );
 
   const choose = (
     slot: "primary" | "fallback",
@@ -209,17 +208,22 @@ function TitlesForm(props: TitlesFormProps) {
           </div>
           <div class={form.textareaFrame}>
             <textarea
-              ref={(el) => {
-                styleFade = attachScrollFade(el, {
+              ref={ownedRef((el) => {
+                const fade = attachScrollFade(el, {
                   size: SCROLL_FADE_SM,
                   observeMutations: false,
                   framedFocus: true,
                 });
-              }}
+                styleFade = fade;
+                return () => {
+                  fade.stop();
+                  if (styleFade === fade) styleFade = undefined;
+                };
+              })}
               id="thread-titles-style"
               class={form.textarea}
               rows={3}
-              maxLength={MAX_TITLE_INSTRUCTIONS}
+              maxlength={MAX_TITLE_INSTRUCTIONS}
               disabled={props.busy}
               placeholder={t("settings.threadTitles.stylePlaceholder")}
               value={text()}
@@ -283,18 +287,14 @@ export function ThreadTitlesSection(props: ThreadTitlesSectionProps) {
   const activate = async (models: TitleModels) => {
     setActivating(true);
     const left = await store.saveTitles({ models, instructions: null }, true);
-    batch(() => {
-      setEdit((current) => ({ ...current, models: left.models }));
-      setActivating(false);
-    });
+    setEdit((current) => ({ ...current, models: left.models }));
+    setActivating(false);
   };
 
   const editModels = (models: TitleModels) => {
-    batch(() => {
-      leaving.keep();
-      setEdit((current) => ({ ...current, models }));
-      if (noFastModel() && models.primary) void activate(models);
-    });
+    leaving.keep();
+    setEdit((current) => ({ ...current, models }));
+    if (noFastModel() && models.primary) void activate(models);
   };
 
   const editInstructions = (instructions: string) => {
@@ -355,7 +355,7 @@ export function ThreadTitlesSection(props: ThreadTitlesSectionProps) {
                   size="sm"
                   disabled={!dirty() || saving() || !props.connected}
                   pending={slow()}
-                  aria-busy={saving() || undefined}
+                  aria-busy={saving() ? "true" : undefined}
                   onClick={() => void save()}
                 >
                   {t("common.actions.save")}

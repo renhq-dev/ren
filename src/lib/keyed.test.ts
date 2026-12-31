@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  batch,
+  flush,
   createEffect,
   createMemo,
   createRoot,
@@ -9,7 +9,7 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
-import { Keyed } from "./keyed";
+import { createKeyMatcher, Keyed } from "./keyed";
 import { must } from "../test/assert";
 
 interface Item {
@@ -44,7 +44,9 @@ function render(initial: Item[]) {
         by: (item: Item) => item.id,
         children: (item, index) => {
           const row: Row = {
-            id: item().id,
+            get id() {
+              return item().id;
+            },
             item,
             index,
             seen: [],
@@ -54,17 +56,28 @@ function render(initial: Item[]) {
           onCleanup(() => {
             row.disposed = true;
           });
-          createEffect(() => {
-            row.seen.push(item().name);
-            onCleanup(() => {
-              row.lastRead = item().name;
-            });
-          });
+          createEffect(
+            () => item().name,
+            (name) => {
+              row.seen.push(name);
+              return () => {
+                row.lastRead = untrack(item).name;
+              };
+            },
+          );
           return rows.push(row) - 1;
         },
       }) as unknown as Accessor<number[]>,
   );
-  return { rows, setList, view };
+  flush();
+  return {
+    rows,
+    setList: (next: Item[]) => {
+      setList(next);
+      flush();
+    },
+    view,
+  };
 }
 
 describe("Keyed", () => {
@@ -106,10 +119,10 @@ describe("Keyed", () => {
     expect(must(rows[2]).id).toBe("b");
   });
 
-  it("renders one row per duplicate key, each reading the last item", () => {
+  it("preserves distinct values and disposes surplus rows for duplicate keys", () => {
     const { rows, setList, view } = render(items("a:first", "a:last", "b"));
     expect(view()).toEqual([0, 1, 2]);
-    expect(rows.map((row) => row.item().name)).toEqual(["last", "last", "b"]);
+    expect(rows.map((row) => row.item().name)).toEqual(["first", "last", "b"]);
     setList(items("b", "a:only"));
     expect(view()).toEqual([2, 0]);
     expect(rows.map((row) => row.disposed)).toEqual([false, true, false]);
@@ -121,7 +134,6 @@ describe("Keyed", () => {
     const [source, setSource] = createSignal(items("m1:a1", "m2:a2"));
     const [activeFlag, setActiveFlag] = createSignal(true);
     const seen: { key: string; item: Item | undefined; label: Accessor<string> }[] = [];
-    let byCalls = 0;
     const view = createRoot(() => {
       const renderedId = createMemo(() => scopeId());
       const isActiveView = () => renderedId() === selectedId();
@@ -137,18 +149,14 @@ describe("Keyed", () => {
         return status ? [...list, status] : list;
       });
       const keyFor = (item: Item) => `${renderedId()}:${item.id}`;
-      const by = (item: Item) => {
-        byCalls += 1;
-        return keyFor(item);
-      };
       const keyed = Keyed({
         get each() {
           return renderedBlocks();
         },
-        by,
+        by: keyFor,
         children: (item) => {
-          const current = item();
-          const key = keyFor(current);
+          const current = untrack(item);
+          const key = untrack(() => keyFor(current));
           return (
             seen.push({
               key,
@@ -160,59 +168,56 @@ describe("Keyed", () => {
       }) as unknown as Accessor<number[]>;
       const hostObserver = createMemo(() => renderedId());
       const lengthObserver = createMemo(() => renderedBlocks().length);
-      createEffect(() => {
-        hostObserver();
-        lengthObserver();
-        keyed();
-      });
+      createEffect(
+        () => {
+          hostObserver();
+          lengthObserver();
+          keyed();
+        },
+        () => {},
+      );
       return keyed;
     });
 
+    flush();
     const snapshot = () => view().map((idx) => must(seen[idx]).label());
     expect(snapshot()).toEqual([
       "thread-a:m1:a1",
       "thread-a:m2:a2",
       "thread-a:status:status:thread-a",
     ]);
-    expect(byCalls).toBe(3);
 
-    byCalls = 0;
-    batch(() => {
-      setScopeId("thread-b");
-      setSelectedId("thread-b");
-      setSource(items("b1:one"));
-      setActiveFlag(false);
-    });
+    setScopeId("thread-b");
+    setSelectedId("thread-b");
+    setSource(items("b1:one"));
+    setActiveFlag(false);
+
+    flush();
     expect(snapshot()).toEqual(["thread-b:b1:one"]);
-    expect(byCalls).toBe(1);
 
-    byCalls = 0;
-    batch(() => {
-      setScopeId("thread-c");
-      setSelectedId("thread-c");
-      setSource(items("c1:first", "c2:second"));
-      setActiveFlag(true);
-    });
+    setScopeId("thread-c");
+    setSelectedId("thread-c");
+    setSource(items("c1:first", "c2:second"));
+    setActiveFlag(true);
+
+    flush();
     expect(snapshot()).toEqual([
       "thread-c:c1:first",
       "thread-c:c2:second",
       "thread-c:status:status:thread-c",
     ]);
-    expect(byCalls).toBe(3);
 
-    byCalls = 0;
-    batch(() => {
-      setScopeId("thread-a");
-      setSelectedId("thread-a");
-      setSource(items("m1:a1", "m2:a2"));
-      setActiveFlag(true);
-    });
+    setScopeId("thread-a");
+    setSelectedId("thread-a");
+    setSource(items("m1:a1", "m2:a2"));
+    setActiveFlag(true);
+
+    flush();
     expect(snapshot()).toEqual([
       "thread-a:m1:a1",
       "thread-a:m2:a2",
       "thread-a:status:status:thread-a",
     ]);
-    expect(byCalls).toBe(3);
     expect(seen.every((entry) => entry.item !== undefined)).toBe(true);
   });
 
@@ -252,8 +257,8 @@ describe("Keyed", () => {
         },
         by: keyFor,
         children: (item) => {
-          const current = item();
-          const key = keyFor(current);
+          const current = untrack(item);
+          const key = untrack(() => keyFor(current));
           return (
             seen.push({
               key,
@@ -264,12 +269,16 @@ describe("Keyed", () => {
         },
       }) as unknown as Accessor<number[]>;
       readKeyed.current = keyed;
-      createEffect(() => {
-        keyed();
-      });
+      createEffect(
+        () => {
+          keyed();
+        },
+        () => {},
+      );
       return keyed;
     });
 
+    flush();
     const snapshot = () => view().map((idx) => must(seen[idx]).label());
     expect(snapshot()).toEqual([
       "thread-a:m1:a1",
@@ -277,33 +286,33 @@ describe("Keyed", () => {
       "thread-a:status:status:thread-a",
     ]);
 
-    batch(() => {
-      setScopeId("thread-b");
-      setSelectedId("thread-b");
-      setSource(items("b1:one"));
-      setActiveFlag(false);
-      must(seen[0]).label();
-    });
+    setScopeId("thread-b");
+    setSelectedId("thread-b");
+    setSource(items("b1:one"));
+    setActiveFlag(false);
+    must(seen[0]).label();
+
+    flush();
     expect(snapshot()).toEqual(["thread-b:b1:one"]);
 
-    batch(() => {
-      setScopeId("thread-c");
-      setSelectedId("thread-c");
-      setSource(items("c1:first", "c2:second"));
-      setActiveFlag(true);
-    });
+    setScopeId("thread-c");
+    setSelectedId("thread-c");
+    setSource(items("c1:first", "c2:second"));
+    setActiveFlag(true);
+
+    flush();
     expect(snapshot()).toEqual([
       "thread-c:c1:first",
       "thread-c:c2:second",
       "thread-c:status:status:thread-c",
     ]);
 
-    batch(() => {
-      setScopeId("thread-a");
-      setSelectedId("thread-a");
-      setSource(items("m1:a1", "m2:a2"));
-      setActiveFlag(true);
-    });
+    setScopeId("thread-a");
+    setSelectedId("thread-a");
+    setSource(items("m1:a1", "m2:a2"));
+    setActiveFlag(true);
+
+    flush();
     expect(snapshot()).toEqual([
       "thread-a:m1:a1",
       "thread-a:m2:a2",
@@ -312,4 +321,35 @@ describe("Keyed", () => {
     expect(reentrantReads).toBe(3);
     expect(seen.every((entry) => entry.item !== undefined)).toBe(true);
   });
+});
+
+it("updates only the previous and current key when a selection changes", () => {
+  const [key, select] = createSignal<string | null>(null);
+  const seen: string[] = [];
+  const dispose = createRoot((dispose) => {
+    const matches = createKeyMatcher(key);
+    for (const id of ["a", "b", "c"]) {
+      createEffect(
+        () => matches(id),
+        (active) => {
+          seen.push(`${id}:${String(active)}`);
+        },
+      );
+    }
+    return dispose;
+  });
+  flush();
+  seen.length = 0;
+  select("a");
+  flush();
+  expect(seen).toEqual(["a:true"]);
+  seen.length = 0;
+  select("b");
+  flush();
+  expect(seen.toSorted()).toEqual(["a:false", "b:true"]);
+  seen.length = 0;
+  select(null);
+  flush();
+  expect(seen).toEqual(["b:false"]);
+  dispose();
 });

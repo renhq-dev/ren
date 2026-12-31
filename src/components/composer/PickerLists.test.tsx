@@ -1,5 +1,6 @@
-import { createSignal, type JSX } from "solid-js";
-import { render } from "solid-js/web";
+import type { JSX } from "@solidjs/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { PermissionsPicker } from "./PermissionsPicker";
@@ -142,6 +143,7 @@ describe("picker lists", () => {
     const trigger = document.querySelector<HTMLElement>('button[aria-haspopup="listbox"]')!;
     trigger.focus();
     setOpen(true);
+    flush();
     await new Promise((resolve) => requestAnimationFrame(resolve));
     const options = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
     expect(document.activeElement).toBe(options[1]);
@@ -183,6 +185,7 @@ describe("picker lists", () => {
       { id: "edit", label: "Edit", description: "Auto-approve edits (updated)" },
       { id: "full", label: "Full access", description: "Run without asking" },
     ]);
+    flush();
 
     const after = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="listbox"] [role="option"]'),
@@ -238,6 +241,7 @@ describe("picker lists", () => {
         { id: "high", label: "High" },
       ],
     });
+    flush();
 
     const after = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="listbox"] [role="option"]'),

@@ -1,4 +1,4 @@
-import { batch, createEffect, createRoot, createSignal } from "solid-js";
+import { flush, createEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { observeWorktreeSetup } from "../daemon/clientSubscriptions";
@@ -186,6 +186,7 @@ describe("observeWorktreeSetup", () => {
     fake.send()!.error?.(new Error("dropped"));
     expect(seen).toEqual([undefined, "running", "completed"]);
     fake.emitStatus("connected");
+    flush();
     expect(fake.observe).toHaveBeenCalledTimes(2);
     fake.send()!.snapshot({ snapshot: snap("failed") });
     expect(seen).toEqual([undefined, "running", "completed", "failed"]);
@@ -223,13 +224,16 @@ describe("createWorktreeSetupStore", () => {
     ctx = setup();
   });
   afterEach(() => ctx.dispose());
-  const emit = (status: Status, commands?: ReturnType<typeof command>[]) =>
+  const emit = (status: Status, commands?: ReturnType<typeof command>[]) => {
     ctx.observers.get("w1")!(snap(status, commands));
+    flush();
+  };
 
   it("drops the setup state and its observation when the thread changes worktree", () => {
     emit("failed");
     expect(ctx.store.state()?.status).toBe("failed");
     ctx.setWorkspaceId("w2");
+    flush();
     expect(ctx.store.state()).toBeNull();
     expect(ctx.store.folded()).toBe(false);
     expect([...ctx.observers.keys()]).toEqual(["w2"]);
@@ -239,11 +243,13 @@ describe("createWorktreeSetupStore", () => {
     emit("failed");
     expect(ctx.store.folded()).toBe(false);
     ctx.store.dismiss();
+    flush();
     expect(ctx.store.state()?.status).toBe("failed");
     expect(ctx.store.folded()).toBe(true);
 
     ctx.setWorkspaceId("w2");
     ctx.setWorkspaceId("w1");
+    flush();
     emit("failed");
     expect(ctx.store.state()?.status).toBe("failed");
     expect(ctx.store.folded()).toBe(true);
@@ -258,12 +264,15 @@ describe("createWorktreeSetupStore", () => {
   it("follows a blocked rerun through running to persistent completed state with commands, and hides empty completed", async () => {
     emit("blocked", []);
     ctx.store.dismiss();
+    flush();
     expect(ctx.store.folded()).toBe(true);
 
     void ctx.store.rerun();
+    flush();
     expect(ctx.store.starting()).toBe(true);
     expect(ctx.store.folded()).toBe(false);
     void ctx.store.rerun();
+    flush();
     expect(ctx.runs).toHaveLength(1);
     must(ctx.runs[0]).resolve();
     await settle();
@@ -283,19 +292,23 @@ describe("createWorktreeSetupStore", () => {
   it("never shows one worktree's setup on another, even within the same update", () => {
     const seen: (string | null)[] = [];
     createRoot(() =>
-      createEffect(() => {
-        const status = ctx.store.state()?.status ?? null;
-        seen.push(`${ctx.store.worktreeId()}:${status}`);
-      }),
+      createEffect(
+        () => `${ctx.store.worktreeId()}:${ctx.store.state()?.status ?? null}`,
+        (value) => {
+          seen.push(value);
+        },
+      ),
     );
     emit("failed");
     ctx.setWorkspaceId("w2");
+    flush();
     expect(seen).not.toContain("w2:failed");
   });
 
   it("keeps the blocked state beside the reason a run did not start", async () => {
     emit("blocked", []);
     void ctx.store.rerun();
+    flush();
     must(ctx.runs[0]).reject(new Error("ren didn't start setup."));
     await settle();
     expect(ctx.store.rerunError()).toBe("ren didn't start setup.");
@@ -306,7 +319,9 @@ describe("createWorktreeSetupStore", () => {
   it("ignores a rerun that fails after the thread changed worktree", async () => {
     emit("blocked", []);
     void ctx.store.rerun();
+    flush();
     ctx.setWorkspaceId("w2");
+    flush();
     must(ctx.runs[0]).reject(new Error("late"));
     await settle();
     expect(ctx.store.rerunError()).toBeNull();
@@ -358,6 +373,7 @@ describe("createWorktreeSetupStore", () => {
       });
       return { store, observers, setWorkspaceId, setWorkspaceDirectory, disposeRoot };
     });
+    flush();
 
     try {
       disposed.observers.get("w1")!(
@@ -371,6 +387,7 @@ describe("createWorktreeSetupStore", () => {
           },
         }),
       );
+      flush();
       expect(disposed.store.blockedConfig()).toEqual({ kind: "loading" });
       expect(pendingReads).toHaveLength(1);
       expect(pendingReads[0]).toMatchObject({
@@ -380,6 +397,7 @@ describe("createWorktreeSetupStore", () => {
       });
 
       disposed.store.refreshBlockedConfig();
+      flush();
       expect(pendingReads).toHaveLength(1);
 
       must(pendingReads[0]).resolve(textResult(["pnpm install", "echo a\necho b"]));
@@ -392,6 +410,7 @@ describe("createWorktreeSetupStore", () => {
       expect(disposed.store.state()?.previewCommand).toBe("pnpm install");
 
       disposed.store.refreshBlockedConfig();
+      flush();
       expect(disposed.store.blockedConfig()).toEqual({ kind: "loading" });
       expect(pendingReads).toHaveLength(2);
       expect(pendingReads[1]).toMatchObject({
@@ -402,11 +421,11 @@ describe("createWorktreeSetupStore", () => {
       await settle();
       expect(disposed.store.state()?.blockedCommands).toEqual(["pnpm build"]);
 
-      batch(() => {
-        disposed.setWorkspaceDirectory(null);
-        disposed.setWorkspaceId("w2");
-      });
+      disposed.setWorkspaceDirectory(null);
+      disposed.setWorkspaceId("w2");
+      flush();
       disposed.observers.get("w2")!(snap("blocked", []));
+      flush();
       expect(pendingReads).toHaveLength(3);
       expect(pendingReads[2]).toMatchObject({ cwd: "/w", filePath: "ren.json" });
       must(pendingReads[2]).reject(new Error("ENOENT: no such file or directory"));
@@ -414,13 +433,16 @@ describe("createWorktreeSetupStore", () => {
       expect(disposed.store.blockedConfig()).toEqual({ kind: "ready", commands: [] });
 
       disposed.store.refreshBlockedConfig();
+      flush();
       expect(pendingReads).toHaveLength(4);
       must(pendingReads[3]).resolve(textResult(["pnpm test"]));
       await settle();
       expect(disposed.store.state()?.blockedCommands).toEqual(["pnpm test"]);
 
       disposed.setWorkspaceId("w3");
+      flush();
       disposed.observers.get("w3")!(snap("blocked", []));
+      flush();
       expect(pendingReads).toHaveLength(5);
       must(pendingReads[4]).reject(new Error("Permission denied"));
       await settle();
@@ -430,15 +452,19 @@ describe("createWorktreeSetupStore", () => {
       });
 
       disposed.store.refreshBlockedConfig();
+      flush();
       expect(pendingReads).toHaveLength(6);
       must(pendingReads[5]).resolve(textResult(["pnpm lint"]));
       await settle();
       expect(disposed.store.state()?.blockedCommands).toEqual(["pnpm lint"]);
 
       disposed.setWorkspaceId("w4");
+      flush();
       disposed.observers.get("w4")!(snap("blocked", []));
+      flush();
       expect(pendingReads).toHaveLength(7);
       disposed.setWorkspaceId("w5");
+      flush();
       must(pendingReads[6]).resolve(textResult(["echo stale"]));
       await settle();
       expect(disposed.store.blockedConfig()).toEqual({ kind: "idle" });
@@ -478,11 +504,14 @@ describe("createWorktreeSetupStore", () => {
         disposeRoot,
       };
     });
+    flush();
 
     try {
       expect(disposed.store.state()).toBeNull();
       disposed.bringOnline();
+      flush();
       disposed.emit(snap("failed"));
+      flush();
       expect(disposed.store.state()?.status).toBe("failed");
     } finally {
       disposed.disposeRoot();
@@ -499,11 +528,13 @@ describe("createWorktreeSetupStore", () => {
       });
       return { store, setWorkspaceId, disposeRoot };
     });
+    flush();
 
     try {
       await disposed.store.rerun();
       expect(disposed.store.rerunError()).toBe("Host is offline.");
       disposed.setWorkspaceId("local-w1");
+      flush();
       await disposed.store.rerun();
       expect(disposed.store.rerunError()).toBe("Not connected");
     } finally {

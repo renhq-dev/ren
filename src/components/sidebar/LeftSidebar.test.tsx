@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ManualCheckFeedback } from "../../lib/platform/appUpdateState";
 import { makeThread } from "../../test/builders";
@@ -180,6 +180,7 @@ describe("LeftSidebar", () => {
     const row = host.querySelector<HTMLButtonElement>("[data-thread-row] button")!;
     row.focus();
     row.click();
+    flushSync();
     expect(document.activeElement).toBe(row);
     row.blur();
     release();
@@ -222,16 +223,19 @@ describe("LeftSidebar", () => {
     expect(desktopSettings).not.toBeNull();
     expect(host.querySelector('button[aria-label*="check for updates"]')).toBeNull();
     desktopSettings!.click();
+    flushSync();
     expect(onOpenSettings).toHaveBeenCalledWith(desktopSettings, true);
 
     const retryBtn = [...host.querySelectorAll("button")].find(
       (b) => b.textContent?.trim() === "Retry",
     ) as HTMLButtonElement;
     retryBtn.click();
+    flushSync();
     expect(onCheckForUpdates).toHaveBeenCalledTimes(1);
 
     setManualChecking(true);
     setUpdateFeedback({ kind: "checking" });
+    flushSync();
     expect(host.querySelector('[role="alert"]')?.textContent).toContain(
       "Couldn't check for updates",
     );
@@ -245,6 +249,7 @@ describe("LeftSidebar", () => {
 
     setManualChecking(false);
     setUpdateFeedback({ kind: "up-to-date" });
+    flushSync();
     const floatingStatus = host.querySelector<HTMLElement>("[data-sidebar-update-status]");
     expect(floatingStatus?.dataset.sidebarUpdateStatus).toBe("up-to-date");
     expect(floatingStatus?.dataset.floating).toBe("true");
@@ -255,6 +260,7 @@ describe("LeftSidebar", () => {
     expect(desktopAside.getAttribute("aria-modal")).toBeNull();
 
     setIsMobile(true);
+    flushSync();
     expect(desktopAside.getAttribute("role")).toBe("dialog");
     expect(desktopAside.getAttribute("aria-modal")).toBe("true");
     const mobileSettings = host.querySelector<HTMLButtonElement>(
@@ -265,11 +271,14 @@ describe("LeftSidebar", () => {
 
     expect(host.querySelector("[data-draft-active]")).toBeNull();
     setHasContent(true);
+    flushSync();
     expect(host.querySelector("[data-draft-active]")).not.toBeNull();
     expect(host.querySelector('button[aria-label="New thread, draft in progress"]')).not.toBeNull();
     setNewThreadOpen(true);
+    flushSync();
     expect(host.querySelector("[data-draft-active]")).toBeNull();
     setNewThreadOpen(false);
+    flushSync();
     expect(host.querySelector("[data-draft-active]")).not.toBeNull();
   });
 
@@ -359,6 +368,7 @@ describe("LeftSidebar", () => {
 
     setLeftSidebarVisible(true);
     setLeftSidebarPresent(true);
+    flushSync();
     expect(observedTargets.has(paneScrollEl!)).toBe(true);
     flushFrames();
     expect(paneScrollEl!.getAttribute("data-scroll-fade")).toBe("y");
@@ -371,6 +381,7 @@ describe("LeftSidebar", () => {
 
     setLeftSidebarVisible(false);
     setLeftSidebarPresent(false);
+    flushSync();
     expect(observedTargets.has(paneScrollEl!)).toBe(false);
     expect(paneScrollEl!.hasAttribute("data-scroll-fade")).toBe(false);
 
@@ -383,6 +394,7 @@ describe("LeftSidebar", () => {
     const observesBeforeReopen = observeCalls;
     setLeftSidebarVisible(true);
     setLeftSidebarPresent(true);
+    flushSync();
     expect(observeCalls).toBe(observesBeforeReopen + 1);
     expect(observedTargets.has(paneScrollEl!)).toBe(true);
     flushFrames();

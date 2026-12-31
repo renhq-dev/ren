@@ -1,4 +1,4 @@
-import { createEffect, createMemo, on, untrack, type Accessor } from "solid-js";
+import { createEffect, createMemo, untrack, type Accessor } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import {
   hostIdFromKey,
@@ -72,10 +72,11 @@ export function createRightSidebarState(options: RightSidebarStateOptions) {
     return [thread.id, thread.provider, thread.model ?? "", thread.status].join("\n");
   });
   createEffect(
-    on([instructionsKey, instructions.file], ([key]) => {
+    () => [instructionsKey(), instructions.file()] as const,
+    ([key]) => {
       const id = untrack(threadId);
       if (key && id) void instructions.loadApplied(id);
-    }),
+    },
   );
 
   const settled = createMemo(() => {

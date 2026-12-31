@@ -1,4 +1,4 @@
-import { createEffect, onCleanup, untrack } from "solid-js";
+import { createEffect, untrack } from "solid-js";
 import type { DaemonStore } from "../daemon/daemon";
 import {
   getHostConfigStore,
@@ -12,29 +12,30 @@ export function createConnectionConfigSync(options: {
   instructions: Pick<InstructionsStore, "reload">;
 }): void {
   const { daemon, instructions } = options;
-  createEffect(() => {
-    const client = daemon.getClientForHost(null);
-    const connState = daemon.connState();
-    if (client && connState === "reconnecting") {
+  createEffect(
+    () => ({
+      client: daemon.getClientForHost(null),
+      connState: daemon.connState(),
+    }),
+    ({ client, connState }) => {
+      if (client && connState === "reconnecting") {
+        const store = getHostConfigStore(client);
+        store.cancelPending();
+        if (untrack(primaryHostConfigStore) !== store) setPrimaryHostConfigStore(store);
+        return undefined;
+      }
+      if (!client || connState !== "connected") {
+        untrack(primaryHostConfigStore)?.clear();
+        setPrimaryHostConfigStore(null);
+        return undefined;
+      }
       const store = getHostConfigStore(client);
-      store.cancelPending();
-      if (untrack(primaryHostConfigStore) !== store) setPrimaryHostConfigStore(store);
-      return;
-    }
-    if (!client || connState !== "connected") {
-      untrack(primaryHostConfigStore)?.clear();
-      setPrimaryHostConfigStore(null);
-      return;
-    }
-    const store = getHostConfigStore(client);
-    setPrimaryHostConfigStore(store);
-    void untrack(instructions.reload);
-    void store.refresh().catch(() => {});
-    onCleanup(() => {
-      store.cancelPending();
-    });
-  });
-  onCleanup(() => {
-    setPrimaryHostConfigStore(null);
-  });
+      setPrimaryHostConfigStore(store);
+      void untrack(instructions.reload);
+      void store.refresh().catch(() => {});
+      return () => {
+        store.cancelPending();
+      };
+    },
+  );
 }

@@ -1,5 +1,5 @@
-import { createMemo, createSignal, Match, Show, Switch, untrack } from "solid-js";
-import ChevronRight from "lucide-solid/icons/chevron-right";
+import { createMemo, createSignal, Match, onSettled, Show, Switch, untrack } from "solid-js";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
@@ -31,7 +31,7 @@ import { BaseButton } from "../ui/BaseButton";
 import { AccountTag } from "../ui/AccountTag";
 import { SectionHeader } from "../ui/SectionHeader";
 import { Select } from "../ui/Select";
-import { glideSettingsRows, glideSplitRows } from "./settingsGlide";
+import { glideSettingsRowsRef, glideSplitRowsRef } from "./settingsGlide";
 import list from "../ui/SettingsList.module.css";
 import { ErrorBanner, InlineEmpty, InlineLoading } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
@@ -130,8 +130,13 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
     }
   };
   const voice = getVoiceConfigStore();
-  const [page, setPage] = createSignal<GeneralPage>(untrack(() => props.entryPage) ?? "list");
-  if (untrack(() => props.entryPage)) untrack(() => props.onEntryPageShown());
+  const entry = untrack(() => props.entryPage);
+  const [page, setPage] = createSignal<GeneralPage>(entry ?? "list");
+  if (entry) {
+    onSettled(() => {
+      props.onEntryPageShown();
+    });
+  }
   let viewEl: HTMLDivElement | undefined;
 
   const dictationLabel = createMemo(() => {
@@ -208,7 +213,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                 <SectionHeader as="h3">
                   {t("settings.general.section.readingAndInput")}
                 </SectionHeader>
-                <div ref={glideSettingsRows} class={list.groupCard}>
+                <div ref={glideSettingsRowsRef()} class={list.groupCard}>
                   <div class={list.row} data-surface-row="">
                     <div class={list.body}>
                       <span class={list.title}>{t("settings.general.surface.title")}</span>
@@ -288,7 +293,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                   <SectionHeader as="h3">
                     {t("settings.general.section.threadAssistance")}
                   </SectionHeader>
-                  <div ref={glideSplitRows} class={list.groupCard}>
+                  <div ref={glideSplitRowsRef()} class={list.groupCard}>
                     <Show when={store()?.titles()}>
                       {(titles) => {
                         const enabled = () =>

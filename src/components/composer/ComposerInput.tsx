@@ -1,17 +1,16 @@
+import type { JSX } from "@solidjs/web";
 import {
-  batch,
   createMemo,
-  createSignal,
   createUniqueId,
-  Index,
+  For,
   onCleanup,
+  onFlush,
   Show,
   untrack,
   useContext,
-  type JSX,
 } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
-import ArrowRightToLine from "lucide-solid/icons/arrow-right-to-line";
+import ArrowRightToLine from "@lucide/solid/icons/arrow-right-to-line";
 import { t } from "../../lib/i18n/runtime";
 import { predictionActionForKey, submitModeForKey } from "../../lib/composer/composerKeys";
 import {
@@ -57,6 +56,7 @@ import {
   SCROLL_FADE_SM,
   type ScrollFadeHandle,
 } from "../../lib/motion/scrollFade";
+import { ownedRef } from "../../lib/ownedRef";
 import {
   applySkill,
   findSkillTokens,
@@ -190,13 +190,12 @@ export function ComposerInput(props: ComposerInputProps) {
     }),
   });
   const predictionScope = createMemo<{ session: string | null; key: string | null }>(
-    (prev) => {
+    (prev = { session: untrack(sessionKey), key: untrack(predictionKey) }) => {
       const session = sessionKey();
       const nextKey = predictionKey();
       if (prev.session !== session) return { session, key: nextKey };
       return nextKey ? { session, key: nextKey } : prev;
     },
-    { session: untrack(sessionKey), key: untrack(predictionKey) },
     { equals: (a, b) => a.session === b.session && a.key === b.key },
   );
   const [dismissedPrediction, setDismissedPrediction] = createKeyedSignal<
@@ -224,12 +223,9 @@ export function ComposerInput(props: ComposerInputProps) {
     }
     return pred;
   });
-  const [syncingSuggestions, setSyncingSuggestions] = createSignal(false);
   const closeSuggestions = () => {
-    batch(() => {
-      mentionList.close();
-      skills().close();
-    });
+    mentionList.close();
+    untrack(skills).close();
   };
 
   const captureSelection = (el?: HTMLTextAreaElement) => {
@@ -247,14 +243,8 @@ export function ComposerInput(props: ComposerInputProps) {
     bindings: readonly DraftMentionBinding[],
   ) => {
     if (recording()) return;
-    setSyncingSuggestions(true);
-    try {
-      mentionList.sync(value, caret, bindings);
-      if (mentionList.trigger()) skills().close();
-      else skills().sync(value, caret, bindings);
-    } finally {
-      setSyncingSuggestions(false);
-    }
+    if (mentionList.sync(value, caret, bindings)) skills().close();
+    else skills().sync(value, caret, bindings);
   };
 
   const syncSuggestionsFromSelection = (el: HTMLTextAreaElement) => {
@@ -371,9 +361,8 @@ export function ComposerInput(props: ComposerInputProps) {
     return null;
   });
   const activeSuggestionListId = createMemo(() => activeSuggestion()?.listId);
-  const suggestionAnnouncement = createMemo<SuggestionAnnouncement | null>(
-    (prev) => (syncingSuggestions() ? prev : nextSuggestionAnnouncement(prev, activeSuggestion())),
-    null,
+  const suggestionAnnouncement = createMemo<SuggestionAnnouncement | null>((prev = null) =>
+    nextSuggestionAnnouncement(prev, activeSuggestion()),
   );
   const suggestionAnnouncementText = createMemo(() => suggestionAnnouncement()?.text ?? "");
 
@@ -443,10 +432,13 @@ export function ComposerInput(props: ComposerInputProps) {
     if (!step) return waiting;
     const next = step.entry ?? { text: "", mentions: [] };
     recall.beginApply();
+    let deferred = false;
     try {
       replace({ start: 0, end: el.value.length }, next.text, next, next.text.length);
+      onFlush(() => recall.endApply());
+      deferred = true;
     } finally {
-      recall.endApply();
+      if (!deferred) recall.endApply();
     }
     return true;
   };
@@ -573,16 +565,20 @@ export function ComposerInput(props: ComposerInputProps) {
           <Show when={props.preview}>
             {(preview) => (
               <div
-                ref={(el) => {
+                ref={ownedRef((el) => {
                   dictationLayerEl = el;
-                  attachScrollFade(el, { size: SCROLL_FADE_SM });
-                }}
+                  const fade = attachScrollFade(el, { size: SCROLL_FADE_SM });
+                  return () => {
+                    fade.stop();
+                    if (dictationLayerEl === el) dictationLayerEl = undefined;
+                  };
+                })}
                 class={`${styles.input} ${styles.dictationLayer}`}
                 style={{ "min-height": sizing.dictationMinHeight() }}
               >
-                <Index each={preview().before}>
+                <For keyed={false} each={preview().before}>
                   {(seg) => <span class={segmentClass(seg())}>{seg().text}</span>}
-                </Index>
+                </For>
                 <span class={styles.dictationSpoken}>{preview().spoken}</span>
                 <span
                   ref={(el) => {
@@ -604,44 +600,52 @@ export function ComposerInput(props: ComposerInputProps) {
                     {t("composer.input.listening")}
                   </span>
                 </Show>
-                <Index each={preview().after}>
+                <For keyed={false} each={preview().after}>
                   {(seg) => <span class={segmentClass(seg())}>{seg().text}</span>}
-                </Index>
+                </For>
                 {"​"}
               </div>
             )}
           </Show>
           <Show when={layered()}>
             <div
-              ref={(el) => {
+              ref={ownedRef((el) => {
                 mentionLayerEl = el;
-                mentionFade = attachScrollFade(el, {
+                const fade = attachScrollFade(el, {
                   size: SCROLL_FADE_SM,
                   observeMutations: false,
                 });
-                onCleanup(() => {
-                  mentionLayerEl = undefined;
-                  mentionFade = undefined;
-                });
-              }}
+                mentionFade = fade;
+                return () => {
+                  fade.stop();
+                  if (mentionLayerEl === el) mentionLayerEl = undefined;
+                  if (mentionFade === fade) mentionFade = undefined;
+                };
+              })}
               class={`${styles.input} ${styles.mentionLayer}`}
               aria-hidden="true"
             >
-              <Index each={splitDraftMentions(text(), mentions(), slashRanges())}>
+              <For keyed={false} each={splitDraftMentions(text(), mentions(), slashRanges())}>
                 {(seg) => <span class={segmentClass(seg())}>{seg().text}</span>}
-              </Index>
+              </For>
               {"\u200b"}
             </div>
           </Show>
           <textarea
-            ref={(el) => {
+            ref={ownedRef((el) => {
               textareaEl = el;
-              inputFade = attachScrollFade(el, {
+              const fade = attachScrollFade(el, {
                 size: SCROLL_FADE_SM,
                 observeMutations: false,
                 framedFocus: true,
               });
-            }}
+              inputFade = fade;
+              return () => {
+                fade.stop();
+                if (textareaEl === el) textareaEl = undefined;
+                if (inputFade === fade) inputFade = undefined;
+              };
+            })}
             class={`${styles.input} ${styles.inputField} ${
               recording() ? styles.inputHidden : hasTokens() ? styles.inputLayered : ""
             }`}
@@ -654,7 +658,7 @@ export function ComposerInput(props: ComposerInputProps) {
             aria-controls={activeSuggestionListId()}
             enterkeyhint="enter"
             disabled={creating()}
-            readOnly={recording() || held()}
+            readonly={recording() || held()}
             inert={recording()}
             value={text()}
             onBeforeInput={(e) => {

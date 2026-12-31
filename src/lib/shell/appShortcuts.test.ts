@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppShortcuts } from "./appShortcuts";
@@ -71,6 +71,7 @@ describe("createAppShortcuts", () => {
     });
     before?.(e);
     win.dispatchEvent(e);
+    flush();
     return e;
   };
 
@@ -99,7 +100,7 @@ describe("createAppShortcuts", () => {
     confirmArchiveRunningThread?: (t: RenAgent) => void | Promise<boolean>;
     dismissFailedThread?: (id: string) => void;
   }) {
-    return createRoot((dispose) => {
+    const out = createRoot((dispose) => {
       const [booted, setBooted] = createSignal(true);
       const [isMobile, setIsMobile] = createSignal(false);
       const [mobileLeftSidebarOpen, setMobileLeftSidebarOpen] = createSignal(false);
@@ -207,34 +208,43 @@ describe("createAppShortcuts", () => {
         stepSubagent: spies.stepSubagent,
         selectThread: spies.selectThread,
       });
-      return {
+      const wrap =
+        <T>(setter: (value: T) => void) =>
+        (value: T) => {
+          setter(value);
+          flush();
+        };
+      const out = {
         ...spies,
         settings,
         main,
         queued,
         field,
-        setBooted,
-        setIsMobile,
+        setBooted: wrap(setBooted),
+        setIsMobile: wrap(setIsMobile),
         mobileLeftSidebarOpen,
-        setMobileLeftSidebarOpen,
+        setMobileLeftSidebarOpen: wrap(setMobileLeftSidebarOpen),
         switcherOpen,
-        setSwitcherOpen,
+        setSwitcherOpen: wrap(setSwitcherOpen),
         newThreadOpen,
-        setDraftOpen,
-        setDraftHasContent,
-        setCanCloseDraft,
-        setReady,
-        setFailedPendingId,
-        setConnected,
-        setHolding,
-        setTerminalOpen,
-        setTerminalTopModal,
-        setSettingsTopModal,
-        setSubagentPeekTopModal,
-        setCanDictate,
+        setDraftOpen: wrap(setDraftOpen),
+        setDraftHasContent: wrap(setDraftHasContent),
+        setCanCloseDraft: wrap(setCanCloseDraft),
+        setReady: wrap(setReady),
+        setFailedPendingId: wrap(setFailedPendingId),
+        setConnected: wrap(setConnected),
+        setHolding: wrap(setHolding),
+        setTerminalOpen: wrap(setTerminalOpen),
+        setTerminalTopModal: wrap(setTerminalTopModal),
+        setSettingsTopModal: wrap(setSettingsTopModal),
+        setSubagentPeekTopModal: wrap(setSubagentPeekTopModal),
+        setCanDictate: wrap(setCanDictate),
         dispose,
       };
+      return out;
     });
+    flush();
+    return out;
   }
 
   it("gates on boot/dispose, dismisses drawer before empty draft, and guards dirty Settings on Cmd+,", () => {
@@ -269,11 +279,14 @@ describe("createAppShortcuts", () => {
     press(CMD_COMMA);
     expect(ctx.settings.open()).toBe(true);
     ctx.settings.completeDiscard();
+    flush();
     expect(ctx.settings.open()).toBe(false);
     expect(ctx.settings.motion()).toBe("none");
     ctx.settings.openSettings();
+    flush();
     expect(ctx.settings.motion()).toBeUndefined();
     ctx.settings.close();
+    flush();
     ctx.dispose();
     press(CMD_N);
     expect(ctx.newThread).toHaveBeenCalledTimes(1);
@@ -325,11 +338,13 @@ describe("createAppShortcuts", () => {
     expect([ctx.newThread.mock.calls.length, ctx.switcherOpen()]).toEqual([1, true]);
     frames.flush();
     frames.flush();
+    flush();
     expect([ctx.switcherOpen(), ctx.focusDraftComposer.mock.calls.length]).toEqual([false, 1]);
 
     ctx.setSwitcherOpen(true);
     press(CTRL_BACKQUOTE);
     frames.flush();
+    flush();
     expect([ctx.switcherOpen(), ctx.openTerminal.mock.calls.length]).toEqual([false, 1]);
     expect(ctx.openTerminal).toHaveBeenCalledWith(true);
 

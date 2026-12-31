@@ -1,12 +1,5 @@
 import type { RenAgent } from "@ren/client";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  untrack,
-  type Accessor,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { applyHarnessSubagentDelta } from "./activeWork";
 import { hostIdFromKey } from "../daemon/hostRef";
 import {
@@ -242,62 +235,62 @@ export function createHarnessSubagentStore(options: {
     return true;
   };
 
-  createEffect(() => {
-    if (!connected() && untrack(readyTracker)) setRestoredHosts(new Set<string | null>());
+  createEffect(connected, (online) => {
+    if (!online && untrack(readyTracker)) setRestoredHosts(new Set<string | null>());
   });
 
-  createEffect(() => {
-    void options.clientEpoch();
-    void attempt();
-    const client = options.client();
-    if (!client) return;
+  createEffect(
+    () => [options.client(), options.clientEpoch(), attempt()] as const,
+    ([client]) => {
+      if (!client) return undefined;
 
-    let active = true;
-    const tracker = createHarnessSubagentTracker({
-      initial: untrack(byThread),
-      list: (threadId) => client.listProviderSubagents(threadId),
-      onChange: setByThread,
-    });
-    const subscription = client.subscribeProviderSubagents(
-      (event) => {
-        if (untrack(threadsById).has(event.parentAgentId)) tracker.apply(event);
-      },
-      (event) => {
-        for (const handler of timelineHandlers) handler(event);
-      },
-      {
-        onRestored: (hostId) => {
-          if (!active) return;
-          tracker.resync(untrack(trackedThreadIds).filter((id) => hostIdFromKey(id) === hostId));
-          markRestored(hostId);
-          if (clearFailed(hostId) && hostId === null) setReadyTracker(tracker);
+      let active = true;
+      const tracker = createHarnessSubagentTracker({
+        initial: untrack(byThread),
+        list: (threadId) => client.listProviderSubagents(threadId),
+        onChange: setByThread,
+      });
+      const subscription = client.subscribeProviderSubagents(
+        (event) => {
+          if (untrack(threadsById).has(event.parentAgentId)) tracker.apply(event);
         },
-        onFailed: (hostId) => {
-          if (!active) return;
-          markFailed(hostId);
+        (event) => {
+          for (const handler of timelineHandlers) handler(event);
         },
-      },
-    );
-    const isActive = () => active;
-    void (async () => {
-      try {
-        await subscription.ready;
-        if (isActive()) setReadyTracker(tracker);
-      } catch {
-        if (!isActive()) return;
-        markFailed(null);
-      }
-    })();
+        {
+          onRestored: (hostId) => {
+            if (!active) return;
+            tracker.resync(untrack(trackedThreadIds).filter((id) => hostIdFromKey(id) === hostId));
+            markRestored(hostId);
+            if (clearFailed(hostId) && hostId === null) setReadyTracker(tracker);
+          },
+          onFailed: (hostId) => {
+            if (!active) return;
+            markFailed(hostId);
+          },
+        },
+      );
+      const isActive = () => active;
+      void (async () => {
+        try {
+          await subscription.ready;
+          if (isActive()) setReadyTracker(tracker);
+        } catch {
+          if (!isActive()) return;
+          markFailed(null);
+        }
+      })();
 
-    onCleanup(() => {
-      active = false;
-      tracker.dispose();
-      subscription.release();
-      setReadyTracker(null);
-      setRestoredHosts(null);
-      setFailedHosts(new Set<string | null>());
-    });
-  });
+      return () => {
+        active = false;
+        tracker.dispose();
+        subscription.release();
+        setReadyTracker(null);
+        setRestoredHosts(null);
+        setFailedHosts(new Set<string | null>());
+      };
+    },
+  );
 
   const subscription = (threadId: string | null): HarnessSubagentSubscription => {
     const hostId = hostIdFromKey(threadId);
@@ -307,16 +300,20 @@ export function createHarnessSubagentStore(options: {
     return readyTracker() && (!restored || restored.has(hostId)) ? "ready" : "pending";
   };
 
-  createEffect(() => {
-    const tracker = readyTracker();
-    if (!tracker) return;
-    tracker.retain(threadsById());
-    tracker.sync(trackedThreadIds());
-  });
+  createEffect(
+    () => {
+      const tracker = readyTracker();
+      return tracker ? { tracker, threads: threadsById(), ids: trackedThreadIds() } : null;
+    },
+    (current) => {
+      if (!current) return;
+      current.tracker.retain(current.threads);
+      current.tracker.sync(current.ids);
+    },
+  );
 
   const runningThreadIds = createMemo<ReadonlySet<string>>(
     () => selectThreadIdsWithRunningSubagents(options.threads(), byThread()),
-    new Set<string>(),
     { equals: isSameIdSet },
   );
 

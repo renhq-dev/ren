@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PeekPresence } from "./autoRead";
@@ -96,11 +96,14 @@ describe("createThreadAttention", () => {
 
   it("clears finished attention only once the focused reader sits on the latest row", () => {
     const ctx = setup({ unreadIds: ["a"] });
+    flush();
     ctx.setBooted(true);
+    flush();
     input(ctx);
     expect(ctx.clearThreadAttention).not.toHaveBeenCalled();
 
     ctx.attention.setTimelineAtBottom(true);
+    flush();
     expect(ctx.clearThreadAttention).toHaveBeenCalledWith("a");
     expect(ctx.state().unreadIds).toEqual(["a"]);
     ctx.dispose();
@@ -108,18 +111,24 @@ describe("createThreadAttention", () => {
 
   it("holds attention while a draft, a modal, or a blurred window hides the thread", async () => {
     const ctx = setup();
+    flush();
     ctx.setBooted(true);
+    flush();
     input(ctx);
     ctx.setDraftOpen(true);
+    flush();
     ctx.attention.setTimelineAtBottom(true);
+    flush();
     expect(ctx.clearThreadAttention).not.toHaveBeenCalled();
 
     ctx.setDraftOpen(false);
+    flush();
     expect(ctx.clearThreadAttention).toHaveBeenCalledTimes(1);
 
     ctx.clearThreadAttention.mockClear();
     overlays.modal = true;
     ctx.setThread(finished("a", { attentionTimestamp: "later" }));
+    flush();
     expect(ctx.attention.canAutoClearNow(finished("a"))).toBe(false);
     overlays.modal = false;
     for (const fn of overlays.closed) fn();
@@ -136,10 +145,14 @@ describe("createThreadAttention", () => {
 
   it("never admits a thread that is not the ready timeline", () => {
     const ctx = setup();
+    flush();
     ctx.setBooted(true);
+    flush();
     input(ctx);
     ctx.setReadyTimelineId("b");
+    flush();
     ctx.attention.setTimelineAtBottom(true);
+    flush();
     expect(ctx.clearThreadAttention).not.toHaveBeenCalled();
     expect(ctx.attention.canAutoClearNow(finished("a"))).toBe(false);
     ctx.dispose();
@@ -147,18 +160,25 @@ describe("createThreadAttention", () => {
 
   it("reads the peeked thread on its latest row, never the stage thread behind Peek, and keeps unread marks", async () => {
     const ctx = setup({ unreadIds: ["a", "b"] });
+    flush();
     ctx.setBooted(true);
+    flush();
     input(ctx);
     overlays.modal = true;
     ctx.setPeekThread(finished("b"));
+    flush();
     ctx.setPeek({ threadId: "b", atBottom: false, topmost: true });
+    flush();
     ctx.attention.setTimelineAtBottom(true);
+    flush();
     expect(ctx.clearThreadAttention).not.toHaveBeenCalled();
     expect(ctx.attention.canAutoClearNow(finished("a"))).toBe(false);
 
     ctx.setPeek({ threadId: "b", atBottom: true, topmost: false });
+    flush();
     expect(ctx.clearThreadAttention).not.toHaveBeenCalled();
     ctx.setPeek({ threadId: "b", atBottom: true, topmost: true });
+    flush();
     expect(ctx.clearThreadAttention).toHaveBeenCalledWith("b");
     expect(ctx.clearThreadAttention).not.toHaveBeenCalledWith("a");
     expect(ctx.attention.canAutoClearNow(finished("a"))).toBe(false);
@@ -166,6 +186,7 @@ describe("createThreadAttention", () => {
 
     ctx.clearThreadAttention.mockClear();
     ctx.setPeek(null);
+    flush();
     overlays.modal = false;
     for (const fn of overlays.closed) fn();
     await Promise.resolve();
@@ -175,18 +196,22 @@ describe("createThreadAttention", () => {
 
   it("leaves the stage thread unread when Peek promotes its thread in one step", async () => {
     const ctx = setup();
+    flush();
     ctx.setBooted(true);
+    flush();
     input(ctx);
     overlays.modal = true;
     ctx.setPeekThread(finished("b", { requiresAttention: false }));
+    flush();
     ctx.setPeek({ threadId: "b", atBottom: false, topmost: true });
+    flush();
     ctx.attention.setTimelineAtBottom(true);
+    flush();
     expect(ctx.clearThreadAttention).not.toHaveBeenCalled();
 
-    batch(() => {
-      ctx.setThread(finished("b"));
-      ctx.setPeek(null);
-    });
+    ctx.setThread(finished("b"));
+    ctx.setPeek(null);
+    flush();
     overlays.modal = false;
     for (const fn of overlays.closed) fn();
     await Promise.resolve();
@@ -196,7 +221,9 @@ describe("createThreadAttention", () => {
 
   it("marks a thread read by hand, clearing its unread mark as well as its attention", () => {
     const ctx = setup({ unreadIds: ["a", "b"] });
+    flush();
     ctx.attention.markThreadRead("a");
+    flush();
     expect(ctx.clearThreadAttention).toHaveBeenCalledWith("a");
     expect(ctx.state().unreadIds).toEqual(["b"]);
     ctx.dispose();
@@ -204,8 +231,11 @@ describe("createThreadAttention", () => {
 
   it("stops listening for presence once disposed", () => {
     const ctx = setup();
+    flush();
     ctx.setBooted(true);
+    flush();
     ctx.attention.setTimelineAtBottom(true);
+    flush();
     ctx.dispose();
     input(ctx);
     expect(ctx.clearThreadAttention).not.toHaveBeenCalled();

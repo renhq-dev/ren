@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { bindHostResource, bindVanishedDetailFallback } from "./hostResource";
 
@@ -21,15 +21,19 @@ describe("bindHostResource", () => {
       return { setTarget, dispose: stop };
     });
 
+    flush();
     expect(events).toEqual([]);
 
     setTarget("sync");
+    flush();
     expect(events).toEqual(["start:sync:true"]);
 
     setTarget("late");
+    flush();
     expect(events).toEqual(["start:sync:true", "release:sync", "start:late:true"]);
 
     setTarget(null);
+    flush();
     resolveLate?.(() => events.push("release:late"));
     await Promise.resolve();
     expect(events).toEqual(["start:sync:true", "release:sync", "start:late:true", "release:late"]);
@@ -57,8 +61,11 @@ describe("bindHostResource", () => {
       return { setOpen, dispose: stop };
     });
 
+    flush();
     setOpen(false);
+    flush();
     setOpen(true);
+    flush();
 
     resolves[1]?.();
     resolves[0]?.();
@@ -84,18 +91,23 @@ describe("bindVanishedDetailFallback", () => {
       return { setInDetail, setLoaded, setFound, dispose: stop };
     });
 
+    flush();
     expect(onVanished).not.toHaveBeenCalled();
 
     setFound(true);
     setLoaded(true);
+    flush();
     expect(onVanished).not.toHaveBeenCalled();
 
     setFound(false);
+    flush();
     expect(onVanished).toHaveBeenCalledTimes(1);
 
     setInDetail(false);
     setFound(true);
+    flush();
     setFound(false);
+    flush();
     expect(onVanished).toHaveBeenCalledTimes(1);
 
     dispose();

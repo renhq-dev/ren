@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { PREVIEW_LEAVE_DELAY_MS, SHARED_HOVER_CHANNEL } from "../../lib/interaction/linkPreview";
@@ -102,12 +102,16 @@ const pointer = (type: string, el: Element, relatedTarget: Element | null, point
 const move = (from: Element, to: Element) => {
   pointer("pointerout", from, to);
   pointer("pointerover", to, from);
+  flush();
 };
 const tip = () => document.querySelector<HTMLElement>('[role="tooltip"]');
 const positioner = () => tip()?.parentElement ?? null;
 const openCold = (el: Element) => {
   pointer("pointerover", el, document.body);
-  vi.advanceTimersByTime(460);
+  vi.advanceTimersByTime(420);
+  flush();
+  vi.advanceTimersByTime(40);
+  flush();
 };
 
 describe("TooltipHost", () => {
@@ -117,8 +121,12 @@ describe("TooltipHost", () => {
     const far = trigger("Model", 760);
     pointer("pointerover", a, document.body);
     vi.advanceTimersByTime(419);
+    flush();
     expect(tip()).toBeNull();
-    vi.advanceTimersByTime(41);
+    vi.advanceTimersByTime(1);
+    flush();
+    vi.advanceTimersByTime(40);
+    flush();
     expect([
       tip()?.dataset.state,
       positioner()?.hasAttribute("data-glide"),
@@ -154,6 +162,7 @@ describe("TooltipHost", () => {
       animations.every((an) => an.canceled),
     ]).toEqual([false, true, true]);
     dismissActiveTooltips();
+    flush();
     expect(tip()).toBeNull();
   });
 
@@ -162,27 +171,34 @@ describe("TooltipHost", () => {
     const b = trigger("Copy path", 440);
     pointer("pointerover", a, document.body, "touch");
     vi.advanceTimersByTime(600);
+    flush();
     expect(tip()).toBeNull();
 
     openCold(a);
     move(a, b);
     b.dataset.tooltip = "Copied";
     await vi.advanceTimersByTimeAsync(0);
+    flush();
     expect([tip()?.textContent, positioner()?.hasAttribute("data-glide")]).toEqual([
       "Copied",
       false,
     ]);
 
     dismissActiveTooltips();
+    flush();
     media["(prefers-reduced-motion: reduce)"] = true;
     openCold(a);
     move(a, b);
     expect(positioner()?.hasAttribute("data-glide")).toBe(false);
 
     pointer("pointerout", b, document.body);
-    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS + TOOLTIP_EXIT_MS - 1);
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS);
+    flush();
+    vi.advanceTimersByTime(TOOLTIP_EXIT_MS - 1);
+    flush();
     expect(tip()?.dataset.state).toBe("closed");
     vi.advanceTimersByTime(1);
+    flush();
     expect(tip()).toBeNull();
   });
 
@@ -197,7 +213,10 @@ describe("TooltipHost", () => {
 
     openCold(a);
     pointer("pointerout", a, document.body);
-    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS + TOOLTIP_EXIT_MS);
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS);
+    flush();
+    vi.advanceTimersByTime(TOOLTIP_EXIT_MS);
+    flush();
     expect(tip()).toBeNull();
 
     const row1 = trigger("First overflow row", 400, 300);
@@ -211,11 +230,16 @@ describe("TooltipHost", () => {
     expect(tip()?.textContent).toBe("First overflow row");
 
     move(row1, row2);
-    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS + TOOLTIP_EXIT_MS);
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS);
+    flush();
+    vi.advanceTimersByTime(TOOLTIP_EXIT_MS);
+    flush();
     expect(tip()).toBeNull();
     vi.advanceTimersByTime(420 - (PREVIEW_LEAVE_DELAY_MS + TOOLTIP_EXIT_MS) - 1);
+    flush();
     expect(tip()).toBeNull();
     vi.advanceTimersByTime(1);
+    flush();
     expect(tip()?.textContent).toBe("Second overflow row");
   });
 
@@ -230,23 +254,27 @@ describe("TooltipHost", () => {
     vi.advanceTimersByTime(249);
     pointer("pointerover", overflowEl, document.body);
     vi.advanceTimersByTime(500);
+    flush();
     expect(tip()).toBeNull();
     expect(scrollWidthGetter).not.toHaveBeenCalled();
     expect(clientWidthGetter).not.toHaveBeenCalled();
 
     pointer("pointerover", overflowEl, document.body);
     vi.advanceTimersByTime(460);
+    flush();
     expect(tip()?.textContent).toBe("Long title");
     expect(scrollWidthGetter).toHaveBeenCalled();
 
     scrollWidthGetter.mockClear();
     clientWidthGetter.mockClear();
     window.dispatchEvent(new WheelEvent("wheel", { deltaY: 32 }));
+    flush();
     expect(tip()).toBeNull();
     pointer("pointerover", overflowEl, document.body);
     vi.advanceTimersByTime(249);
     pointer("pointerover", overflowEl, document.body);
     vi.advanceTimersByTime(500);
+    flush();
     expect(tip()).toBeNull();
     expect(scrollWidthGetter).not.toHaveBeenCalled();
     expect(clientWidthGetter).not.toHaveBeenCalled();
@@ -258,11 +286,13 @@ describe("TooltipHost", () => {
     openCold(pill);
     expect(tip()?.textContent).toBe("Copy branch");
     dismissActiveTooltips();
+    flush();
 
     clip(pill);
     openCold(pill);
     expect(tip()?.textContent).toBe("feat/very-long-branchCopy branch");
     dismissActiveTooltips();
+    flush();
 
     const reasoning = trigger("Reasoning", 440);
     reasoning.dataset.tooltipOverflowDetail = "High";
@@ -273,6 +303,7 @@ describe("TooltipHost", () => {
     openCold(reasoning);
     expect(tip()?.textContent).toBe("Reasoning");
     dismissActiveTooltips();
+    flush();
 
     label.style.display = "none";
     openCold(reasoning);
@@ -282,12 +313,14 @@ describe("TooltipHost", () => {
   const pressEscape = () => {
     const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
     document.body.dispatchEvent(event);
+    flush();
     return event;
   };
   const focusByKeyboard = (el: HTMLElement) => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
     el.focus();
     vi.advanceTimersByTime(200);
+    flush();
   };
   const clip = (el: HTMLElement) => {
     vi.spyOn(el, "scrollWidth", "get").mockReturnValue(200);
@@ -355,6 +388,7 @@ describe("TooltipHost", () => {
     expect([run, outer, submit].map((fn) => fn.mock.calls.length)).toEqual([0, 0, 0]);
 
     setBlocked(false);
+    flush();
     expect([document.activeElement, button.hasAttribute("aria-disabled")]).toEqual([button, false]);
     button.click();
     expect([run, outer, submit].map((fn) => fn.mock.calls.length)).toEqual([1, 1, 1]);
@@ -369,16 +403,19 @@ describe("TooltipHost", () => {
     a.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
     a.focus();
     vi.advanceTimersByTime(600);
+    flush();
     expect(tip()).toBeNull();
     a.blur();
     focusByKeyboard(a);
     expect(tip()?.textContent).toBe("Reconnect before forking");
     a.parentElement!.dispatchEvent(new Event("scroll"));
+    flush();
     expect(tip()).toBeNull();
     const b = trigger("Other", 460);
     b.dispatchEvent(new Event("touchstart", { bubbles: true }));
     b.focus();
     vi.advanceTimersByTime(600);
+    flush();
     expect(tip()).toBeNull();
   });
 
@@ -392,6 +429,7 @@ describe("TooltipHost", () => {
       return null;
     }, host);
     for (const arm of arms) arm.arm("remove");
+    flush();
     openCold(trigger("Search", 400));
     pressEscape();
     expect([tip(), ...arms.map((arm) => arm.isArmed("remove"))]).toEqual([null, true, true]);
@@ -428,6 +466,7 @@ describe("TooltipHost", () => {
     expect(tip()?.textContent).toBe("A long thread title");
 
     row.blur();
+    flush();
     expect(tip()).toBeNull();
     row.setAttribute("aria-expanded", "true");
     focusByKeyboard(row);
@@ -448,6 +487,7 @@ describe("TooltipHost", () => {
     expect(tip()?.textContent).toBe("A long folder name");
 
     dismissActiveTooltips();
+    flush();
     pointer("pointerout", label, document.body);
     row.setAttribute("aria-haspopup", "listbox");
     openCold(label);
@@ -499,8 +539,10 @@ describe("TooltipHost", () => {
         }),
       );
       vi.advanceTimersByTime(30);
+      flush();
     }
     vi.advanceTimersByTime(TOOLTIP_EXIT_MS);
+    flush();
     expect(tip()).toBeNull();
   });
 
@@ -516,6 +558,7 @@ describe("TooltipHost", () => {
       isComposing: true,
     });
     document.dispatchEvent(composingEsc);
+    flush();
     expect(composingEsc.defaultPrevented).toBe(false);
     expect(tip()?.dataset.state).toBe("open");
 
@@ -526,6 +569,7 @@ describe("TooltipHost", () => {
     });
     Object.defineProperty(keyCode229Esc, "keyCode", { value: 229 });
     document.dispatchEvent(keyCode229Esc);
+    flush();
     expect(keyCode229Esc.defaultPrevented).toBe(false);
     expect(tip()?.dataset.state).toBe("open");
 
@@ -535,6 +579,7 @@ describe("TooltipHost", () => {
       cancelable: true,
     });
     document.dispatchEvent(realEsc);
+    flush();
     expect(realEsc.defaultPrevented).toBe(true);
     expect(tip()).toBeNull();
   });
@@ -586,6 +631,7 @@ describe("TooltipHost", () => {
         }),
       );
       vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS + 250);
+      flush();
       expect(tip()?.dataset.state).toBe("open");
       expect(document.querySelector('[data-kind="external"][data-state="open"]')).toBeNull();
 
@@ -597,7 +643,10 @@ describe("TooltipHost", () => {
           pointerType: "mouse",
         }),
       );
-      vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS + TOOLTIP_EXIT_MS + 200);
+      vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS);
+      flush();
+      vi.advanceTimersByTime(TOOLTIP_EXIT_MS + 200);
+      flush();
       expect(tip()).toBeNull();
       expect(document.querySelector('[data-kind="external"][data-state="open"]')).not.toBeNull();
     } finally {

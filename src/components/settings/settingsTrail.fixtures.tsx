@@ -1,5 +1,6 @@
-import { createMemo, type JSX } from "solid-js";
-import { render } from "solid-js/web";
+import type { JSX } from "@solidjs/web";
+import { createMemo, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { createDialogTrail, DialogTrailContext, type DialogTrail } from "../ui/DialogTrail";
 import type { RegisterCloseGuard, SettingsCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 
@@ -28,7 +29,13 @@ function TrailHeader(props: { trail: DialogTrail }) {
 
 export const fakeStore = (fields: Record<string, unknown>): Record<string, unknown> =>
   new Proxy(fields, {
-    get: (target, key: string) => (key in target ? target[key] : () => null),
+    has: (_, key) => typeof key === "string" && key !== "then",
+    get: (target, key) =>
+      typeof key !== "string" || key === "then"
+        ? undefined
+        : key in target
+          ? target[key]
+          : () => null,
   });
 
 export interface MountedSettings {
@@ -59,17 +66,18 @@ export function mountSettings(
   const dispose = render(() => {
     trail = createDialogTrail();
     return (
-      <DialogTrailContext.Provider value={trail}>
+      <DialogTrailContext value={trail}>
         <TrailHeader trail={trail} />
         {body((next) => {
           guard = next;
         })}
-      </DialogTrailContext.Provider>
+      </DialogTrailContext>
     );
   }, container);
   const attempt = (run: () => void) => {
     try {
       run();
+      flush();
     } catch (err) {
       errors.push(err);
     }

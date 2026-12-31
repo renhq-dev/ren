@@ -1,5 +1,6 @@
+import type { StoreAccessors } from "../storeAccessors";
 import type { AcpCatalogEntry } from "@ren/protocol/acp-catalog";
-import { batch, createSignal } from "solid-js";
+import { createSignal } from "solid-js";
 import {
   buildAcpAddPatch,
   buildAcpRemovePatch,
@@ -207,21 +208,17 @@ export function createHarnessesStore(
             if (forceDetails) pendingForceDetails = true;
             return;
           }
-          batch(() => {
-            setHarnesses(list);
-            settleSwitches(list);
-            setLoadError(null);
-            commitInitialDetails();
-          });
+          setHarnesses(list);
+          settleSwitches(list);
+          setLoadError(null);
+          commitInitialDetails();
           return;
         }
 
         pendingForceDetails = false;
-        batch(() => {
-          setHarnesses(list);
-          settleSwitches(list);
-          setLoadError(null);
-        });
+        setHarnesses(list);
+        settleSwitches(list);
+        setLoadError(null);
         const targets = forceDetails ? list : list.filter((h) => discovery.needsDetail(h));
         const pendingDetails = discovery.loadDetails(targets, forceDetails);
         if (forceDetails) await pendingDetails;
@@ -324,26 +321,22 @@ export function createHarnessesStore(
     setEnabled: async (harnessId: string, enabled: boolean) => {
       if (switching().has(harnessId)) return;
       const label = harnesses()?.find((h) => h.provider === harnessId)?.label ?? harnessId;
-      batch(() => {
-        setActionFailure(null);
-        setSwitch(harnessId, enabled);
-      });
+      setActionFailure(null);
+      setSwitch(harnessId, enabled);
       try {
         await patchHarnessConfigs({ providers: { [harnessId]: { enabled } } });
         await client.providers.refresh();
         await load(false);
       } catch (err) {
-        batch(() => {
-          setSwitch(harnessId, null);
-          setActionFailure({
-            message: i18n().t(
-              enabled
-                ? "locations.harnesses.error.turnOnFailed"
-                : "locations.harnesses.error.turnOffFailed",
-              { label, detail: errorText(err) },
-            ),
-            harnessId,
-          });
+        setSwitch(harnessId, null);
+        setActionFailure({
+          message: i18n().t(
+            enabled
+              ? "locations.harnesses.error.turnOnFailed"
+              : "locations.harnesses.error.turnOffFailed",
+            { label, detail: errorText(err) },
+          ),
+          harnessId,
         });
       }
     },
@@ -451,10 +444,8 @@ export function createHarnessesStore(
       label: string,
     ): Promise<boolean> => {
       if (removingAccounts().has(accountId)) return false;
-      batch(() => {
-        setActionFailure(null);
-        setRemovingAccounts((prev) => new Set(prev).add(accountId));
-      });
+      setActionFailure(null);
+      setRemovingAccounts((prev) => new Set(prev).add(accountId));
       try {
         await patchHarnessConfigs({ removeProviders: [accountId] });
         accountFlow.dropAccountState(accountId);
@@ -515,10 +506,8 @@ export function createHarnessesStore(
     },
     removeHarness: async (harnessId: string, label: string): Promise<boolean> => {
       if (removingHarness() !== null) return false;
-      batch(() => {
-        setActionFailure(null);
-        setRemovingHarness(harnessId);
-      });
+      setActionFailure(null);
+      setRemovingHarness(harnessId);
       try {
         const patch = buildAcpRemovePatch(harnessId, await readHarnessConfigs());
         if (!patch) throw new Error(i18n().t("locations.harnesses.error.notAdded"));
@@ -554,7 +543,7 @@ export function createHarnessesStore(
   };
 }
 
-export type HarnessesStore = ReturnType<typeof createHarnessesStore>;
+export type HarnessesStore = StoreAccessors<ReturnType<typeof createHarnessesStore>>;
 
 const syncedStores = new WeakMap<RenDaemonClient, HarnessesStore>();
 const scopedStores = new WeakMap<RenDaemonClient, HarnessesStore>();

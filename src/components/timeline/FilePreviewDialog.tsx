@@ -1,6 +1,7 @@
-import { createMemo, createSignal, lazy, onCleanup, Show, useContext } from "solid-js";
-import CodeXml from "lucide-solid/icons/code-xml";
-import FileText from "lucide-solid/icons/file-text";
+import { ownedRef } from "../../lib/ownedRef";
+import { createMemo, createSignal, lazy, Show, untrack, useContext } from "solid-js";
+import CodeXml from "@lucide/solid/icons/code-xml";
+import FileText from "@lucide/solid/icons/file-text";
 import {
   defaultFilePreviewMode,
   fileReadHostId,
@@ -173,9 +174,8 @@ function FilePreviewHeader(props: FilePreviewHeaderProps) {
 
 export function FilePreviewDialog(props: FilePreviewDialogProps) {
   preloadSoon(() => FilePreviewView.preload());
-  const navigation = createMemo<PreviewNavigation | null>(
-    (current) => (props.target ? createPreviewNavigation(props.target) : current),
-    null,
+  const navigation = createMemo<PreviewNavigation | null>((current = null) =>
+    props.target ? createPreviewNavigation(props.target) : current,
   );
   const [listing, setListing] = createSignal<DirectoryListing | null>(null);
   const [markdownAvailable, setMarkdownAvailable] = createSignal(false);
@@ -216,10 +216,10 @@ export function FilePreviewDialog(props: FilePreviewDialogProps) {
       when={props.target && navigation()}
       sheet={props.isMobile}
       byKeyboard={props.byKeyboard}
-      ref={(el) => {
+      ref={ownedRef((el) => {
         setPanel(el);
-        onCleanup(() => setPanel(undefined));
-      }}
+        return () => setPanel(undefined);
+      })}
       aria-label={t("timeline.preview.dialogLabel")}
       data-host-id={previewHostAttr(navigation()?.root)}
       returnFocus={props.getReturnFocusEl}
@@ -244,12 +244,12 @@ export function FilePreviewDialog(props: FilePreviewDialogProps) {
             onClose={() => props.onClose()}
           />
           <div
-            ref={(el) => {
+            ref={ownedRef((el) => {
               bodyEl = el;
-              onCleanup(() => {
+              return () => {
                 bodyEl = undefined;
-              });
-            }}
+              };
+            })}
             class={styles.body}
           >
             <LazyBoundary
@@ -266,7 +266,7 @@ export function FilePreviewDialog(props: FilePreviewDialogProps) {
                 onOpenMediaViewer={props.onOpenMediaViewer}
                 onListing={(next) => {
                   setListing(next);
-                  if (next) nav().markDirectory(next.path);
+                  if (next) untrack(nav).markDirectory(next.path);
                 }}
                 onMarkdownAvailable={setMarkdownAvailable}
               />

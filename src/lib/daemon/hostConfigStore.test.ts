@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "./client";
 import {
@@ -174,6 +175,7 @@ describe("hostConfigStore", () => {
 
     const latePatch = primaryStore.patch({ appendSystemPrompt: "Late" });
     primaryStore.clear();
+    flush();
     expect(primaryHostConfig()).toBeNull();
     resolveLatePatch({ config: makeConfig({ appendSystemPrompt: "Late" }) });
     await latePatch;
@@ -288,6 +290,7 @@ describe("hostConfigStore", () => {
       type: "status",
       payload: { status: "daemon_config_changed", config: pushed },
     });
+    flush();
     resolveGet({ config: makeConfig({ appendSystemPrompt: "Stale read." }) });
     const settled = await staleRead;
     settled.commit();
@@ -305,6 +308,7 @@ describe("hostConfigStore", () => {
       type: "status",
       payload: { status: "daemon_config_changed", config: afterReconnect },
     });
+    flush();
     expect(store.config()?.appendSystemPrompt).toBe("After reconnect.");
     expect(seen).toEqual(["Pushed live.", "After reconnect."]);
 

@@ -1,6 +1,6 @@
-import { createEffect, createMemo, createSignal, Match, on, onCleanup, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, Match, onCleanup, Switch } from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
-import WifiOff from "lucide-solid/icons/wifi-off";
+import WifiOff from "@lucide/solid/icons/wifi-off";
 import { previewConnectionNotice } from "../../lib/threads/threadPeek";
 import { errorText } from "../../lib/errorText";
 import { t } from "../../lib/i18n/runtime";
@@ -9,7 +9,11 @@ import type { RoutedRenDaemonClient } from "../../lib/daemon/client";
 import type { HostScope } from "../../lib/harnesses/hostScope";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
 import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
-import { attachEdgeFade } from "../../lib/motion/scrollFade";
+import {
+  attachEdgeFade,
+  bindScrollFadeRefresh,
+  type ScrollFadeHandle,
+} from "../../lib/motion/scrollFade";
 import type { SkillCache } from "../../lib/composer/skills";
 import { PromptCard } from "../composer/PromptCard";
 import { Timeline } from "../timeline/Timeline";
@@ -65,14 +69,12 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
     viewEpoch++;
   });
   createEffect(
-    on(
-      () => props.threadId,
-      () => {
-        viewEpoch++;
-        setRespondError(null);
-      },
-      { defer: true },
-    ),
+    () => props.threadId,
+    () => {
+      viewEpoch++;
+      setRespondError(null);
+    },
+    { defer: true },
   );
   const promptPresence = createPresenceValue(
     () => (prompts().length > 0 ? prompts() : null),
@@ -86,6 +88,8 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
   });
   const [atBottom, setAtBottom] = createSignal(true);
   let transcriptEl!: HTMLDivElement;
+  let fade: ScrollFadeHandle | null = null;
+  bindScrollFadeRefresh(atBottom, () => fade);
 
   const respond = async (requestId: string, response: RenAgentPermissionResponse) => {
     const threadId = props.threadId;
@@ -124,7 +128,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
                 }}
                 safeBottom={promptEmpty()}
               >
-                <HarnessScopeContext.Provider value={props.scope}>
+                <HarnessScopeContext value={props.scope}>
                   <Timeline
                     embedded
                     scrollLabel={peekScrollLabel()}
@@ -142,13 +146,18 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
                       setAtBottom(next);
                       props.onAtBottomChange(next);
                     }}
-                    scrollRef={(scrollEl, contentEl) =>
-                      attachEdgeFade(scrollEl, {
+                    scrollRef={(scrollEl, contentEl) => {
+                      const handle = attachEdgeFade(scrollEl, {
                         frameEl: transcriptEl,
                         contentEl,
                         suppressEnd: atBottom,
-                      })
-                    }
+                      });
+                      fade = handle;
+                      return () => {
+                        if (fade === handle) fade = null;
+                        handle.stop();
+                      };
+                    }}
                     onTurnStatusChange={(status) =>
                       props.onTurnStatusChange(props.threadId, status)
                     }
@@ -161,7 +170,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
                     searchOpen={false}
                     onCloseSearch={noop}
                   />
-                </HarnessScopeContext.Provider>
+                </HarnessScopeContext>
               </ReadingTranscript>
               <div class={styles.prompt} data-empty={promptEmpty() ? "" : undefined}>
                 <ErrorBanner

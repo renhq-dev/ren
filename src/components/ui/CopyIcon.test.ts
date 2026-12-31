@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   COPY_ICON_EXIT_MS,
@@ -29,11 +29,23 @@ function mountState(initial = false, reduced = false) {
     dispose = d;
     return createCopyIconState(copied, isReduced);
   });
+  flush();
   const read = (s: CopyIconState = state) => ({
     engaged: s.engaged(),
     shown: s.shown(),
   });
-  return { state, read, setCopied, setIsReduced };
+  return {
+    state,
+    read,
+    setCopied: (v: boolean) => {
+      setCopied(v);
+      flush();
+    },
+    setIsReduced: (v: boolean) => {
+      setIsReduced(v);
+      flush();
+    },
+  };
 }
 
 describe("createCopyIconState", () => {
@@ -49,8 +61,10 @@ describe("createCopyIconState", () => {
     setCopied(true);
     expect(read()).toEqual({ engaged: true, shown: false });
     frames.flush();
+    flush();
     expect(read()).toEqual({ engaged: true, shown: false });
     frames.flush();
+    flush();
     expect(read()).toEqual({ engaged: true, shown: true });
   });
 
@@ -59,13 +73,16 @@ describe("createCopyIconState", () => {
     setCopied(true);
     frames.flush();
     frames.flush();
+    flush();
     expect(read()).toEqual({ engaged: true, shown: true });
 
     setCopied(false);
     expect(read()).toEqual({ engaged: true, shown: false });
     vi.advanceTimersByTime(COPY_ICON_EXIT_MS - 1);
+    flush();
     expect(read()).toEqual({ engaged: true, shown: false });
     vi.advanceTimersByTime(1);
+    flush();
     expect(read()).toEqual({ engaged: false, shown: false });
   });
 
@@ -74,14 +91,17 @@ describe("createCopyIconState", () => {
     setCopied(true);
     frames.flush();
     frames.flush();
+    flush();
 
     setCopied(false);
     vi.advanceTimersByTime(Math.floor(COPY_ICON_EXIT_MS / 2));
+    flush();
     expect(read()).toEqual({ engaged: true, shown: false });
 
     setCopied(true);
     expect(read()).toEqual({ engaged: true, shown: true });
     vi.advanceTimersByTime(COPY_ICON_EXIT_MS * 2);
+    flush();
     expect(read()).toEqual({ engaged: true, shown: true });
   });
 
@@ -90,8 +110,10 @@ describe("createCopyIconState", () => {
     setCopied(true);
     expect(read()).toEqual({ engaged: true, shown: false });
     frames.flush();
+    flush();
     expect(read()).toEqual({ engaged: true, shown: false });
     frames.flush();
+    flush();
     expect(read()).toEqual({ engaged: true, shown: true });
 
     setCopied(false);
@@ -116,6 +138,7 @@ describe("createCopyIconState", () => {
     second.setCopied(true);
     frames.flush();
     frames.flush();
+    flush();
     second.setCopied(false);
     expect(vi.getTimerCount()).toBe(1);
     dispose();

@@ -1,13 +1,5 @@
 import type { RawIdInput } from "../../lib/daemon/hostRef";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  onCleanup,
-  onMount,
-  Show,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, onSettled, Show } from "solid-js";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
@@ -99,18 +91,22 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     }
   };
   const ownership = createTerminalOwnership(send);
+  const connection = createMemo(() => {
+    const host = client();
+    return host ? { host, id: terminalId() } : null;
+  });
   const stream = createTerminalStream({
     open: () => props.open,
-    client,
+    client: connection,
     screen: () => renderer()?.term,
     attempt,
-    attach: (client, term, onStatus) => {
+    attach: ({ host, id }, term, onStatus) => {
       ownership.attach({ rows: term.rows, cols: term.cols }, { foreground: document.hasFocus() });
       const offSurface = onSurfaceChange(() => ownership.palette());
       const initialDetach = attachTerminal({
         client: {
           observeTerminal: (terminalId, receive, options) =>
-            client.observeTerminal(
+            host.observeTerminal(
               terminalId,
               (event) => {
                 receive(event);
@@ -119,7 +115,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
               options,
             ),
         },
-        terminalId: terminalId(),
+        terminalId: id,
         screen: term,
         onStatus,
       });
@@ -185,7 +181,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     });
   };
 
-  onMount(() => {
+  onSettled(() => {
     const created = props.createRenderer(hostEl);
     const { term } = created;
     setRenderer(created);
@@ -268,7 +264,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     if (startup()) focus();
     const focusFrame = requestAnimationFrame(focus);
 
-    onCleanup(() => {
+    return () => {
       cancelAnimationFrame(focusFrame);
       cancelAnimationFrame(frame);
       term.textarea?.removeEventListener("focus", onTermFocus);
@@ -279,21 +275,25 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
       resizeObserver.disconnect();
       unbindTouchScroll();
       created.dispose();
-    });
+    };
   });
 
   bindObserver(() => !props.railGliding, scheduleFit, { defer: true });
 
-  createEffect(() => {
-    const textarea = renderer()?.term.textarea;
-    if (!textarea) return;
-    textarea.setAttribute("aria-label", props.label);
-    if (hintEl) {
-      hintEl.textContent = escapeCloses()
+  createEffect(
+    () => ({
+      textarea: renderer()?.term.textarea,
+      label: props.label,
+      hint: escapeCloses()
         ? t("terminals.canvas.hintEscapeCloses")
-        : t("terminals.canvas.hintDefault");
-    }
-  });
+        : t("terminals.canvas.hintDefault"),
+    }),
+    ({ textarea, label, hint }) => {
+      if (!textarea) return;
+      textarea.setAttribute("aria-label", label);
+      if (hintEl) hintEl.textContent = hint;
+    },
+  );
 
   const reveal = () => {
     const term = renderer()?.term;
@@ -306,10 +306,12 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     reveal,
   );
 
-  createEffect(() => {
-    const term = renderer()?.term;
-    if (term) term.options.disableStdin = !acceptsInput();
-  });
+  createEffect(
+    () => ({ term: renderer()?.term, disabled: !acceptsInput() }),
+    ({ term, disabled }) => {
+      if (term) term.options.disableStdin = disabled;
+    },
+  );
 
   bindObserver(
     () => !props.keybar,

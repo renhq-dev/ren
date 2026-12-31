@@ -1,4 +1,4 @@
-import { createRoot } from "solid-js";
+import { flush, createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
 import {
@@ -60,51 +60,63 @@ describe("threadPeek", () => {
     ).toEqual({ kind: "peek", threadId: "dddddddd-4444-4444-8444-444444444444" });
   });
 
-  it("tracks stack navigation and presence only on ready topmost panel", () =>
-    createRoot((dispose) => {
-      const peek = createThreadPeek();
-      const panel = {} as HTMLElement;
-      peek.peek(A);
-      peek.peek(B);
-      expect([peek.threadId(), peek.previousThreadId(), peek.depth()]).toEqual([B, A, 2]);
-      peek.setPanel(panel);
-      peek.setAtBottom(true);
-      expect(peek.presence(() => panel)?.atBottom).toBe(false);
-      peek.setReadyThreadId(B);
-      expect(peek.presence(() => panel)).toEqual({ threadId: B, atBottom: true, topmost: true });
-      peek.back();
-      expect([peek.threadId(), peek.presence(() => panel)?.atBottom]).toEqual([A, false]);
-      peek.close();
-      expect(peek.depth()).toBe(0);
-      dispose();
-    }));
+  it("tracks stack navigation and presence only on ready topmost panel", () => {
+    const { peek, dispose } = createRoot((dispose) => ({ peek: createThreadPeek(), dispose }));
+    const panel = {} as HTMLElement;
+    peek.peek(A);
+    flush();
+    peek.peek(B);
+    flush();
+    expect([peek.threadId(), peek.previousThreadId(), peek.depth()]).toEqual([B, A, 2]);
+    peek.setPanel(panel);
+    flush();
+    peek.setAtBottom(true);
+    flush();
+    expect(peek.presence(() => panel)?.atBottom).toBe(false);
+    peek.setReadyThreadId(B);
+    flush();
+    expect(peek.presence(() => panel)).toEqual({ threadId: B, atBottom: true, topmost: true });
+    peek.back();
+    flush();
+    expect([peek.threadId(), peek.presence(() => panel)?.atBottom]).toEqual([A, false]);
+    peek.close();
+    flush();
+    expect(peek.depth()).toBe(0);
+    dispose();
+  });
 
-  it("unifies thread and harness subagent entries on one back-stack with depth cap", () =>
-    createRoot((dispose) => {
-      const peek = createThreadPeek();
-      peek.peek(A);
-      peek.peekHarness(A, "sub-1");
-      peek.peekHarness(A, "sub-1");
-      expect(peek.open()).toBe(true);
-      expect(peek.depth()).toBe(2);
-      expect(peek.threadId()).toBeNull();
-      expect(peek.entry()).toEqual({ kind: "harness", parentThreadId: A, subagentId: "sub-1" });
-      peek.stepHarness(A, "sub-2", true);
-      expect(peek.depth()).toBe(2);
-      expect(peek.previousThreadId()).toBe(A);
-      expect(peek.entry()).toEqual({ kind: "harness", parentThreadId: A, subagentId: "sub-2" });
-      peek.back();
-      expect(peek.threadId()).toBe(A);
-      expect(peek.depth()).toBe(1);
-      for (let i = 0; i < MAX_PEEK_DEPTH + 4; i++) {
-        peek.peek(`t-${i}`);
-      }
-      expect(peek.depth()).toBe(MAX_PEEK_DEPTH);
-      peek.stepHarness(A, "sub-3", true);
-      expect(peek.depth()).toBe(1);
-      expect(peek.entry()).toEqual({ kind: "harness", parentThreadId: A, subagentId: "sub-3" });
-      dispose();
-    }));
+  it("unifies thread and harness subagent entries on one back-stack with depth cap", () => {
+    const { peek, dispose } = createRoot((dispose) => ({ peek: createThreadPeek(), dispose }));
+    peek.peek(A);
+    flush();
+    peek.peekHarness(A, "sub-1");
+    flush();
+    peek.peekHarness(A, "sub-1");
+    flush();
+    expect(peek.open()).toBe(true);
+    expect(peek.depth()).toBe(2);
+    expect(peek.threadId()).toBeNull();
+    expect(peek.entry()).toEqual({ kind: "harness", parentThreadId: A, subagentId: "sub-1" });
+    peek.stepHarness(A, "sub-2", true);
+    flush();
+    expect(peek.depth()).toBe(2);
+    expect(peek.previousThreadId()).toBe(A);
+    expect(peek.entry()).toEqual({ kind: "harness", parentThreadId: A, subagentId: "sub-2" });
+    peek.back();
+    flush();
+    expect(peek.threadId()).toBe(A);
+    expect(peek.depth()).toBe(1);
+    for (let i = 0; i < MAX_PEEK_DEPTH + 4; i++) {
+      peek.peek(`t-${i}`);
+      flush();
+    }
+    expect(peek.depth()).toBe(MAX_PEEK_DEPTH);
+    peek.stepHarness(A, "sub-3", true);
+    flush();
+    expect(peek.depth()).toBe(1);
+    expect(peek.entry()).toEqual({ kind: "harness", parentThreadId: A, subagentId: "sub-3" });
+    dispose();
+  });
 
   describe("promote handoff", () => {
     let frames: ReturnType<typeof stubFrames>;
@@ -113,42 +125,48 @@ describe("threadPeek", () => {
     });
     afterEach(() => vi.unstubAllGlobals());
 
-    it("defers close/focus by 2 rAFs, deduplicates, cancels on reopen/dispose, and resets on commit throw", () =>
-      createRoot((dispose) => {
-        const peek = createThreadPeek();
-        const events: string[] = [];
-        peek.peek(A);
-        expect(
-          peek.promote(
-            () => events.push("commit"),
-            () => events.push("land"),
-          ),
-        ).toBe(true);
-        expect(peek.promote(() => events.push("dup"))).toBe(false);
-        frames.flush();
-        expect([peek.threadId(), events]).toEqual([A, ["commit"]]);
-        frames.flush();
-        expect([peek.threadId(), peek.exitVariant(), peek.restoreFocus(), events]).toEqual([
-          null,
-          "promote",
-          false,
-          ["commit", "land"],
-        ]);
+    it("defers close/focus by 2 rAFs, deduplicates, cancels on reopen/dispose, and resets on commit throw", () => {
+      const { peek, dispose } = createRoot((dispose) => ({ peek: createThreadPeek(), dispose }));
+      const events: string[] = [];
+      peek.peek(A);
+      flush();
+      expect(
+        peek.promote(
+          () => events.push("commit"),
+          () => events.push("land"),
+        ),
+      ).toBe(true);
+      expect(peek.promote(() => events.push("dup"))).toBe(false);
+      frames.flush();
+      flush();
+      expect([peek.threadId(), events]).toEqual([A, ["commit"]]);
+      frames.flush();
+      flush();
+      expect([peek.threadId(), peek.exitVariant(), peek.restoreFocus(), events]).toEqual([
+        null,
+        "promote",
+        false,
+        ["commit", "land"],
+      ]);
 
-        peek.peek(B);
-        peek.promote(() => {});
-        peek.back();
-        expect([frames.pending(), peek.promoting()]).toEqual([0, false]);
+      peek.peek(B);
+      flush();
+      peek.promote(() => {});
+      flush();
+      peek.back();
+      flush();
+      expect([frames.pending(), peek.promoting()]).toEqual([0, false]);
 
-        peek.peek(C);
-        expect(() =>
-          peek.promote(() => {
-            throw new Error("boom");
-          }),
-        ).toThrow("boom");
-        expect([peek.promoting(), peek.threadId()]).toEqual([false, C]);
-        dispose();
-      }));
+      peek.peek(C);
+      flush();
+      expect(() =>
+        peek.promote(() => {
+          throw new Error("boom");
+        }),
+      ).toThrow("boom");
+      expect([peek.promoting(), peek.threadId()]).toEqual([false, C]);
+      dispose();
+    });
   });
 
   it("retries a failed peer lookup after reconnect without caching a miss", async () => {

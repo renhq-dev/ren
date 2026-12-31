@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { Keyed } from "../../lib/keyed";
 import type { HarnessSubagentInfo, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
@@ -13,7 +13,7 @@ import {
 } from "../../lib/threads/subagentTimeline";
 import { isScrollKeyBlocked } from "../../lib/interaction/overlay";
 import { bindBottomAnchor, type BottomAnchor } from "../../lib/motion/scrollAnchor";
-import { attachEdgeFade } from "../../lib/motion/scrollFade";
+import { edgeFadeRef } from "../../lib/motion/scrollFade";
 import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
 import { t } from "../../lib/i18n/runtime";
 import type { TimelineItem } from "../../lib/timeline/timeline";
@@ -64,24 +64,20 @@ function Transcript(props: TranscriptProps) {
 
   const state = () => props.timeline.state();
   const loaded = createMemo(() => state().loaded);
-  const items = createMemo<readonly TimelineItem[]>(
-    (prev) => settleSubagentItems(prev, state().items, props.subagent.status),
-    [],
+  const items = createMemo<readonly TimelineItem[]>((prev = []) =>
+    settleSubagentItems(prev, state().items, props.subagent.status),
   );
-  const streamState = createMemo<SubagentStreamState>(
-    (prev) => trackSubagentStreamingKey(prev, items(), props.subagent.status),
-    INITIAL_SUBAGENT_STREAM,
+  const streamState = createMemo<SubagentStreamState>((prev = INITIAL_SUBAGENT_STREAM) =>
+    trackSubagentStreamingKey(prev, items(), props.subagent.status),
   );
   const streamingKey = () => (streamState().streaming ? streamState().key : null);
-  const blocks = createMemo<TimelineBlock[]>((prev) => groupSubagentBlocks(prev, items()), []);
+  const blocks = createMemo<TimelineBlock[]>((prev = []) => groupSubagentBlocks(prev, items()));
   const working = () => loaded() && props.subagent.status === "running";
   const todos = createMemo(() => (working() ? currentTurnTodos(items()) : null));
   const showWorking = () => working() && (streamingKey() === null || Boolean(todos()));
-  const workingStatus = createMemo(
-    () => (showWorking() ? deriveWorkingStatus(items()) : null),
-    undefined,
-    { equals: sameNullableWorkingStatus },
-  );
+  const workingStatus = createMemo(() => (showWorking() ? deriveWorkingStatus(items()) : null), {
+    equals: sameNullableWorkingStatus,
+  });
   const workingLabel = () => formatWorkingStatus(workingStatus() ?? { kind: "working" });
   const footerHold = createTurnFooterHold();
   const turnFooter = createMemo(
@@ -91,10 +87,9 @@ function Transcript(props: TranscriptProps) {
         streamingKey: streamingKey(),
         scope: props.subagent.id,
       }),
-    undefined,
     { equals: sameTurnFooterState },
   );
-  const threadNames = createMemo(() => buildThreadNameMap(props.threads), undefined, {
+  const threadNames = createMemo(() => buildThreadNameMap(props.threads), {
     equals: sameThreadNames,
   });
   const startedAtMs = () => {
@@ -104,7 +99,12 @@ function Transcript(props: TranscriptProps) {
   const groupScope = createMemo(() => `subagent:${props.hostId ?? ""}:${props.subagent.id}`);
   const groupKey = (blockKey: string) => `${groupScope()}:${blockKey}`;
 
-  onMount(() => {
+  const bindFade = edgeFadeRef({
+    frameEl: () => props.frameEl,
+    contentEl: () => columnEl,
+    suppressEnd: stickToBottom,
+  });
+  onSettled(() => {
     anchor = bindBottomAnchor({
       scrollEl,
       contentEl: columnEl,
@@ -112,41 +112,35 @@ function Transcript(props: TranscriptProps) {
       isKeyBlocked: isScrollKeyBlocked,
       onChange: setStickToBottom,
     });
-    attachEdgeFade(scrollEl, {
-      frameEl: props.frameEl,
-      contentEl: columnEl,
-      suppressEnd: stickToBottom,
-    });
-    onCleanup(() => {
+    bindFade(scrollEl);
+    return () => {
       cancelAnimationFrame(revealFrame);
       anchor.dispose();
-    });
+    };
   });
 
-  createEffect(
-    on(loaded, (isLoaded) => {
-      cancelAnimationFrame(revealFrame);
+  createEffect(loaded, (isLoaded) => {
+    cancelAnimationFrame(revealFrame);
+    revealFrame = 0;
+    if (!isLoaded) {
+      setRevealed(false);
+      return;
+    }
+    anchor.grace(450);
+    revealFrame = requestAnimationFrame(() => {
       revealFrame = 0;
-      if (!isLoaded) {
-        setRevealed(false);
-        return;
-      }
       anchor.grace(450);
+      if (stickToBottom()) anchor.write();
+      setRevealed(true);
       revealFrame = requestAnimationFrame(() => {
         revealFrame = 0;
-        anchor.grace(450);
-        if (stickToBottom()) anchor.write();
-        setRevealed(true);
-        revealFrame = requestAnimationFrame(() => {
-          revealFrame = 0;
-          if (stickToBottom()) {
-            anchor.grace(350);
-            anchor.sync();
-          }
-        });
+        if (stickToBottom()) {
+          anchor.grace(350);
+          anchor.sync();
+        }
       });
-    }),
-  );
+    });
+  });
 
   const loadOlder = () => void props.timeline.loadOlder((apply) => anchor.holdOffset(apply));
   const olderSlow = createDelayedPending(() => state().loadingOlder);
@@ -157,10 +151,10 @@ function Transcript(props: TranscriptProps) {
         scrollEl = el;
       }}
       class={`${styles.body} ${stickToBottom() ? "" : styles.bodyAnchored}`}
-      tabIndex={0}
+      tabindex={0}
       role="region"
       aria-label={t("thread.subagent.messagesFrom", { title: props.subagent.title })}
-      aria-busy={!loaded()}
+      aria-busy={!loaded() ? "true" : "false"}
     >
       <div
         ref={(el) => {
@@ -306,7 +300,7 @@ export default function SubagentView(props: SubagentViewProps) {
     recover: () => props.onRecover(),
     parentThreadId,
     subagentId: () => props.subagent.id,
-    onTimeline: (handler) => props.onTimeline(handler),
+    onTimeline: (handler) => untrack(() => props.onTimeline)(handler),
     prepare: (items) => preloadTimelineVisuals(items, parentThreadId()),
   });
 

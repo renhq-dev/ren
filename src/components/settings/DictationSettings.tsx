@@ -327,7 +327,7 @@ function GeminiForm(props: GeminiFormProps) {
           }
           value={props.draft.apiKey}
           disabled={props.busy}
-          aria-invalid={keyProblem() ? true : undefined}
+          aria-invalid={keyProblem() ? "true" : undefined}
           aria-describedby={
             keyProblem() ? `${fieldId("key-error")} ${fieldId("key-hint")}` : fieldId("key-hint")
           }
@@ -408,7 +408,7 @@ function GeminiForm(props: GeminiFormProps) {
               placeholder={DEFAULT_GEMINI_MODEL}
               value={props.draft.model}
               disabled={props.busy}
-              aria-invalid={modelProblem() ? true : undefined}
+              aria-invalid={modelProblem() ? "true" : undefined}
               aria-describedby={modelProblem() ? fieldId("model-error") : undefined}
               onInput={(e) => props.onFields({ model: e.currentTarget.value })}
             />
@@ -437,27 +437,36 @@ function GeminiForm(props: GeminiFormProps) {
           when={!problem() && result()}
           fallback={<span class={styles.testNote}>{t("settings.dictation.gemini.testNote")}</span>}
         >
-          {(shown) => {
-            const value = shown();
-            return value.ok ? (
+          {(shown) => (
+            <Show
+              when={shown().ok}
+              fallback={
+                <span class={`${styles.testNote} ${parts.danger}`} role="status">
+                  {!shown().ok ? (shown() as Extract<VoiceTestResult, { ok: false }>).error : ""}
+                  <Show
+                    when={
+                      !shown().ok &&
+                      (shown() as Extract<VoiceTestResult, { ok: false }>).code === "quota"
+                    }
+                  >
+                    {" "}
+                    <InlineExternalLink href={GEMINI_BILLING_URL}>
+                      {t("settings.dictation.gemini.addCredit")}
+                    </InlineExternalLink>
+                  </Show>
+                </span>
+              }
+            >
               <span class={`${styles.testNote} ${styles.pass}`} role="status">
-                {t("settings.dictation.gemini.testPassed", {
-                  model: value.model,
-                  ms: value.latencyMs,
-                })}
+                {shown().ok
+                  ? t("settings.dictation.gemini.testPassed", {
+                      model: (shown() as Extract<VoiceTestResult, { ok: true }>).model,
+                      ms: (shown() as Extract<VoiceTestResult, { ok: true }>).latencyMs,
+                    })
+                  : ""}
               </span>
-            ) : (
-              <span class={`${styles.testNote} ${parts.danger}`} role="status">
-                {value.error}
-                <Show when={value.code === "quota"}>
-                  {" "}
-                  <InlineExternalLink href={GEMINI_BILLING_URL}>
-                    {t("settings.dictation.gemini.addCredit")}
-                  </InlineExternalLink>
-                </Show>
-              </span>
-            );
-          }}
+            </Show>
+          )}
         </Show>
       </div>
     </div>
@@ -644,7 +653,7 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
               !dirty() || saving() || store.pendingDictation() !== null || Boolean(problem())
             }
             pending={slow()}
-            aria-busy={saving() || undefined}
+            aria-busy={saving() ? "true" : undefined}
             onClick={() => void save()}
           >
             {t("common.actions.save")}

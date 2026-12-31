@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { createSettledToggles } from "./harnessToggles";
 
@@ -16,11 +16,15 @@ describe("createSettledToggles", () => {
     const { setPending, settled, watch, dispose } = setup();
     setPending(new Map([["codex", false]]));
     watch("codex");
+    flush();
     expect(settled).toEqual([]);
     setPending(new Map());
+    flush();
     expect(settled).toEqual([["codex"]]);
     setPending(new Map([["claude", true]]));
+    flush();
     setPending(new Map());
+    flush();
     expect(settled).toEqual([["codex"]]);
     dispose();
   });
@@ -36,9 +40,12 @@ describe("createSettledToggles", () => {
     watch("codex");
     watch("claude");
     watch("codex");
+    flush();
     setPending(new Map([["codex", false]]));
+    flush();
     expect(settled).toEqual([["claude"]]);
     setPending(new Map());
+    flush();
     expect(settled).toEqual([["claude"], ["codex"]]);
     dispose();
   });

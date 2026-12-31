@@ -158,14 +158,15 @@ async function fetchLanguage(language: Language): Promise<void> {
     import("highlight.js/lib/core"),
     ...names.map((name) => GRAMMARS[name]()),
   ]);
-  const registered = untrack(loaded);
-  if (registered.has(language)) return;
-  highlighter = core.default;
-  names.forEach((name, i) => {
-    const grammar = grammars[i];
-    if (grammar && !registered.has(name)) core.default.registerLanguage(name, grammar.default);
+  setLoaded((registered) => {
+    if (registered.has(language)) return registered;
+    highlighter = core.default;
+    names.forEach((name, i) => {
+      const grammar = grammars[i];
+      if (grammar && !registered.has(name)) core.default.registerLanguage(name, grammar.default);
+    });
+    return new Set([...registered, ...names]);
   });
-  setLoaded((prev) => new Set([...prev, ...names]));
 }
 
 export function loadLanguage(language: Language): Promise<void> {

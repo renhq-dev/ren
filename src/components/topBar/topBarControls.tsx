@@ -1,7 +1,7 @@
 import { createMemo, Show } from "solid-js";
-import PanelLeft from "lucide-solid/icons/panel-left";
-import Search from "lucide-solid/icons/search";
-import SquarePen from "lucide-solid/icons/square-pen";
+import PanelLeft from "@lucide/solid/icons/panel-left";
+import Search from "@lucide/solid/icons/search";
+import SquarePen from "@lucide/solid/icons/square-pen";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { t } from "../../lib/i18n/runtime";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
@@ -94,7 +94,7 @@ export function LeftSidebarToggleButton(props: {
       onClick={props.layout.toggleLeftSidebar}
       aria-label={label()}
       data-focus-key="left-sidebar"
-      aria-expanded={props.open}
+      aria-expanded={props.open ? "true" : "false"}
       data-tooltip={t("chrome.topBar.toggleLeftSidebar")}
       data-tooltip-detail={tooltipDetail()}
       data-tooltip-tone={tooltipTone()}

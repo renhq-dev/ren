@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { createPrWatchStore, type PrWatchHost } from "./prWatchStore";
@@ -45,7 +45,9 @@ describe("prWatchStore contract", () => {
       { serverId: "srv_peer", client: peer.client },
     ]);
     self.push(snap("t1"));
+    flushSync();
     peer.push(snap("t2"));
+    flushSync();
     expect(store.watchesFor("t1").map((w) => w.id)).toEqual(["pw_a"]);
     expect(store.watchesFor("srv_peer:t2").map((w) => w.agentId)).toEqual(["t2"]);
     expect(must(store.wakeFor(null, "pr-watch:pw_a:1")?.events[0]).kind).toBe("conflicts");
@@ -56,6 +58,7 @@ describe("prWatchStore contract", () => {
     });
     await expect(store.stop("srv_gone", "pw_a")).rejects.toThrow("offline");
     setHosts([{ serverId: "srv_self", client: self.client }]);
+    flushSync();
     expect(must(peer.subs[0]).released).toBe(true);
     expect(store.hostState("srv_peer")).toBeNull();
     dispose();
@@ -68,16 +71,24 @@ describe("prWatchStore contract", () => {
     const primary = { serverId: "srv_self", client: self.client };
     const { store, setHosts, dispose } = await mount([primary]);
     self.push(snap("local"));
+    flushSync();
     setHosts([{ ...primary }, { serverId: "peer", client: old.client }]);
+    flushSync();
     old.push(snap("first"));
+    flushSync();
     setHosts([{ serverId: "peer", client: next.client }, primary]);
+    flushSync();
     expect(must(old.subs[0]).released).toBe(true);
     expect(store.watchesFor("peer:first")).toHaveLength(1);
     next.push(snap("latest"));
+    flushSync();
     old.push(snap("late"));
+    flushSync();
     expect(store.watchesFor("peer:latest")).toHaveLength(1);
     setHosts([primary]);
+    flushSync();
     next.push(snap("late"));
+    flushSync();
     expect(store.hostState("peer")).toBeNull();
     expect(must(next.subs[0]).released).toBe(true);
     expect(self.subs).toHaveLength(1);
@@ -91,7 +102,9 @@ describe("prWatchStore contract", () => {
     const peer = fakePluginClient();
     const { store, dispose } = await mount([{ serverId: "srv_peer", client: peer.client }]);
     peer.push(snap("t1"));
+    flushSync();
     peer.close();
+    flushSync();
     expect(store.hostState("srv_peer")).toMatchObject({ available: false });
     expect(store.watchesFor("srv_peer:t1")).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(5_000);
@@ -108,12 +121,15 @@ describe("prWatchStore contract", () => {
     const host = fakePluginClient();
     const { store, dispose } = await mount([{ serverId: "srv_peer", client: host.client }]);
     host.push(snap("t1"));
+    flushSync();
     for (const status of ["disconnected", "connecting"]) {
       host.setStatus(status);
+      flushSync();
       expect(store.watchesFor("srv_peer:t1")).toHaveLength(1);
       expect(store.hostState("srv_peer")).toMatchObject({ available: true });
     }
     host.setStatus("connected");
+    flushSync();
     await vi.advanceTimersByTimeAsync(0);
     expect([host.subs.length, must(host.subs[0]).released]).toEqual([1, false]);
     dispose();
@@ -135,10 +151,13 @@ describe("prWatchStore contract", () => {
     host.fail("Request failed: Plugin is not available: ren-pr-watch");
     await vi.advanceTimersByTimeAsync(0);
     host.setStatus("disconnected");
+    flushSync();
     host.setStatus("connected");
+    flushSync();
     await vi.advanceTimersByTimeAsync(0);
     expect(host.subs).toHaveLength(6);
     host.push(snap("t1"));
+    flushSync();
     expect(store.hostState("srv_peer")).toMatchObject({ available: true });
     dispose();
   });

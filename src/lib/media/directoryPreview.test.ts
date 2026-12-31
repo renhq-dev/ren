@@ -1,3 +1,4 @@
+import { flush as flushSync } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { asHostId } from "../daemon/hostRef";
 import {
@@ -92,14 +93,18 @@ describe("createPreviewNavigation", () => {
     const navigation = createPreviewNavigation(root);
     navigation.markDirectory(root.path);
     navigation.open(childTarget(root, entry("raw", "directory")));
+    flushSync();
     navigation.open(childTarget(navigation.current(), entry("log.txt")));
+    flushSync();
     expect(navigation.stack().map((target) => [target.path, target.kind])).toEqual([
       ["/srv/out", "directory"],
       ["/srv/out/raw", "directory"],
       ["/srv/out/raw/log.txt", "file"],
     ]);
     navigation.backTo(0);
+    flushSync();
     navigation.backTo(-1);
+    flushSync();
     expect([navigation.depth(), navigation.current().path]).toEqual([0, "/srv/out"]);
   });
 });

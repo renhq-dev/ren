@@ -1,4 +1,5 @@
-import { batch, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onSettled } from "solid-js";
+import type { StoreAccessors } from "../storeAccessors";
 import { createAnimationFrames } from "../platform/clock";
 import { isModalOpen } from "../interaction/overlay";
 import { MOBILE_BREAKPOINT, PHONE_MEDIA_QUERY, subscribeMediaQuery } from "../platform/media";
@@ -20,7 +21,7 @@ interface ShellLayoutOptions {
   readyThreadId: () => string | undefined;
 }
 
-export type ShellLayout = ReturnType<typeof createShellLayout>;
+export type ShellLayout = StoreAccessors<ReturnType<typeof createShellLayout>>;
 
 export function createShellLayout(options: ShellLayoutOptions) {
   const frames = createAnimationFrames();
@@ -61,9 +62,12 @@ export function createShellLayout(options: ShellLayoutOptions) {
     },
   });
 
+  const [mounted, setMounted] = createSignal(false);
+
   const drawer = createMobileDrawerController({
     isMobile,
     hasBooted: options.hasBooted,
+    mounted,
     refs: {
       shell: () => shellEl,
       aside: () => asideEl,
@@ -92,22 +96,24 @@ export function createShellLayout(options: ShellLayoutOptions) {
     () => panes.rightSidebarDocked() || popovers.barPopover() === "rightSidebar",
   );
 
-  createEffect(() => {
-    if (shellEl) shellEl.inert = !options.hasBooted();
+  createEffect(options.hasBooted, (booted) => {
+    if (shellEl) shellEl.inert = !booted;
   });
 
-  onMount(() => {
+  const disposeDrag = drawer.mountDrag();
+  onCleanup(disposeDrag);
+
+  onSettled(() => {
+    setMounted(true);
     const unbindViewport = bindVisualViewport({
       instantKeyboard: () => isModalOpen() || (isMobile() && drawer.mobileLeftSidebarOpen()),
     });
     const stopMobileQuery = subscribeMediaQuery(
       PHONE_MEDIA_QUERY,
       (mobile) => {
-        batch(() => {
-          if (mobile) panes.stopGlides();
-          setIsMobile(mobile);
-          if (!mobile) drawer.setMobileLeftSidebarOpen(false);
-        });
+        if (mobile) panes.stopGlides();
+        setIsMobile(mobile);
+        if (!mobile) drawer.setMobileLeftSidebarOpen(false);
       },
       { immediate: true },
     );
@@ -119,18 +125,16 @@ export function createShellLayout(options: ShellLayoutOptions) {
     window.addEventListener("resize", onResize);
     window.addEventListener("orientationchange", onResize);
     const stopViewport = onVisualViewportResize(onResize);
-    const unbindDrawerDrag = drawer.mountDrag();
 
-    onCleanup(() => {
+    return () => {
       drawer.cleanup();
       panes.cleanup();
       unbindViewport();
-      unbindDrawerDrag();
       stopMobileQuery();
       window.removeEventListener("resize", onResize);
       window.removeEventListener("orientationchange", onResize);
       stopViewport();
-    });
+    };
   });
 
   const openLeftSidebar = (intent?: GlideIntent) => {

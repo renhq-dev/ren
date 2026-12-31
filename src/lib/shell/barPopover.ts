@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { createDeferredClose } from "../interaction/dialog";
 
 type BarPopover = "title" | "rightSidebar";
@@ -91,38 +91,37 @@ export function createBarPopoverController(options: BarPopoverControllerOptions)
     return current.kind === "open" ? current.returnFocus : current.lastReturnFocus;
   });
 
-  createEffect(() => {
-    if (!options.hasRightSidebarContent() && barPopover() === "rightSidebar") {
-      deferredClose.cancel();
-      dispatch({ type: "close", name: "rightSidebar" });
-    }
+  const closeStaleRightSidebar = createMemo(
+    () => !options.hasRightSidebarContent() && barPopover() === "rightSidebar",
+  );
+
+  createEffect(closeStaleRightSidebar, (shouldClose) => {
+    if (!shouldClose) return;
+    deferredClose.cancel();
+    dispatch({ type: "close", name: "rightSidebar" });
   });
 
   createEffect(
-    on(
-      [options.rightSidebarDockable, options.leftSidebarVisible],
-      () => {
-        deferredClose.cancel();
-        dispatch({ type: "close" });
-      },
-      { defer: true },
-    ),
+    () => [options.rightSidebarDockable(), options.leftSidebarVisible()] as const,
+    () => {
+      deferredClose.cancel();
+      dispatch({ type: "close" });
+    },
+    { defer: true },
   );
 
   createEffect(
-    on(
-      options.readyThreadId,
-      () => {
-        const current = barPopover();
-        if (current === "rightSidebar") {
-          deferredClose.schedule(() => dispatch({ type: "close", name: "rightSidebar" }));
-          return;
-        }
-        deferredClose.cancel();
-        if (current !== null) dispatch({ type: "close" });
-      },
-      { defer: true },
-    ),
+    options.readyThreadId,
+    () => {
+      const current = untrack(barPopover);
+      if (current === "rightSidebar") {
+        deferredClose.schedule(() => dispatch({ type: "close", name: "rightSidebar" }));
+        return;
+      }
+      deferredClose.cancel();
+      if (current !== null) dispatch({ type: "close" });
+    },
+    { defer: true },
   );
 
   const setBarPopoverOpen = (

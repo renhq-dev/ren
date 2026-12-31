@@ -1,4 +1,4 @@
-import { createSignal, untrack } from "solid-js";
+import { flush as flushSync, createSignal, untrack } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AcpCatalogEntry } from "@ren/protocol/acp-catalog";
 import type { Harness, HarnessDetail } from "../../lib/harnesses/harnessesAdmin";
@@ -148,11 +148,13 @@ const typeQuery = (s: MountedSettings, text: string) => {
 describe("Add & Remove harness", () => {
   it("says no harnesses are installed when the host only knows built-ins it can't run", () => {
     setHarnessList(builtIns.filter((h) => h.provider === "copilot" || h.provider === "omp"));
+    flushSync();
     const s = mount();
     expect(listed(s)).toEqual([]);
     expect(s.container.textContent).toContain("No harnesses");
     expect(s.container.querySelector("[data-add-harness]")).not.toBeNull();
     setHarnessList(builtIns);
+    flushSync();
     expect(s.container.textContent).not.toContain("No harnesses");
   });
 
@@ -168,14 +170,17 @@ describe("Add & Remove harness", () => {
     expect(addRow(s, "cline").querySelector("button")?.textContent).toBe("Add");
 
     typeQuery(s, "oh my");
+    flushSync();
     expect(rows(s)).toEqual(["omp"]);
     typeQuery(s, "zzz");
+    flushSync();
     expect(s.container.textContent).toContain("No matches for “zzz”");
     const ev = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
     searchInput(s).dispatchEvent(ev);
     expect(ev.defaultPrevented).toBe(false);
 
     typeQuery(s, "co");
+    flushSync();
     const clearBtn = s.container.querySelector<HTMLButtonElement>(
       'button[aria-label="Clear search"]',
     )!;
@@ -185,7 +190,9 @@ describe("Add & Remove harness", () => {
     expect(document.activeElement).toBe(searchInput(s));
 
     typeQuery(s, "co");
+    flushSync();
     searchInput(s).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    flushSync();
     expect(document.activeElement?.hasAttribute("data-add-focus")).toBe(true);
     s.click('[data-add-row="copilot"] [data-harness="copilot"]');
     expect([s.title(), s.escape(), searchInput(s).value]).toEqual(["Copilot", true, "co"]);
@@ -196,6 +203,7 @@ describe("Add & Remove harness", () => {
     const s = mount();
     await openAddList(s);
     typeQuery(s, "qwen");
+    flushSync();
     s.click('[data-acp-add="qwen-code"]');
     await vi.waitFor(() => expect(s.title()).toBe("Settings"));
     expect(listed(s)).toContain("qwen-code");
@@ -204,9 +212,11 @@ describe("Add & Remove harness", () => {
     setHarnessList(builtIns);
     setAcpIds(new Set(["cursor"]));
     setAddedStatus("unavailable");
+    flushSync();
     const u = mount();
     await openAddList(u);
     typeQuery(u, "qwen");
+    flushSync();
     u.click('[data-acp-add="qwen-code"]');
     await vi.waitFor(() =>
       expect(document.activeElement?.getAttribute("data-harness")).toBe("qwen-code"),
@@ -218,8 +228,10 @@ describe("Add & Remove harness", () => {
       () => new Promise((r) => (finish = () => r({ ok: true as const }))),
     );
     u.click('[data-acp-add="cline"]');
+    flushSync();
     u.back();
     u.click('[data-harness="claude"]');
+    flushSync();
     finish();
     await new Promise((r) => setTimeout(r, 0));
     expect(u.title()).toBe("Claude");
@@ -228,6 +240,7 @@ describe("Add & Remove harness", () => {
   it("two-step confirms Remove for added ACP harnesses only and hides Install on installed disabled built-ins", async () => {
     setHarnessList([...builtIns, qwen]);
     setAcpIds(new Set(["cursor", "qwen-code"]));
+    flushSync();
     const s = mount();
     s.click('[data-harness="claude"]');
     expect(s.container.querySelector("[data-remove-harness]")).toBeNull();

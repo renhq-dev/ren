@@ -1,14 +1,14 @@
 import {
-  batch,
-  createComputed,
   createEffect,
   createMemo,
+  createRoot,
   createSignal,
   getOwner,
   onCleanup,
   runWithOwner,
   untrack,
 } from "solid-js";
+import type { StoreAccessors } from "../storeAccessors";
 import type { RenWorkspace } from "@ren/client";
 import type {
   HostsSettingsData,
@@ -47,23 +47,20 @@ export function createHarnessCatalogSync(daemon: Pick<DaemonStore, "getClient">)
     void primaryHarnessCatalog.load(client, isCurrent).then((result) => {
       if (!result || !isCurrent()) return;
       const { entries, settled, loading } = result;
-      batch(() => {
-        setCatalog(entries);
-        if (!settled) return;
-        setLoaded(true);
-        setReady((known) =>
-          entries.filter(
-            ({ provider: id }) =>
-              !loading.includes(id) || known.some((entry) => entry.provider === id),
-          ),
-        );
-      });
+      setCatalog(entries);
+      if (!settled) return;
+      setLoaded(true);
+      setReady((known) =>
+        entries.filter(
+          ({ provider: id }) =>
+            !loading.includes(id) || known.some((entry) => entry.provider === id),
+        ),
+      );
     });
   };
 
-  createEffect(() => {
-    const client = daemon.getClient();
-    if (!client) return;
+  createEffect(daemon.getClient, (client) => {
+    if (!client) return undefined;
     let cancelled = false;
     const isCurrent = () => !cancelled;
     current = { client, isCurrent };
@@ -88,13 +85,15 @@ export function createHarnessCatalogSync(daemon: Pick<DaemonStore, "getClient">)
       },
     });
     waitForReady();
-    onCleanup(() => {
+    return () => {
       cancelled = true;
       current = null;
-      setLoaded(false);
-      setReady([]);
+      if (!getOwner()) {
+        setLoaded(false);
+        setReady([]);
+      }
       unsub();
-    });
+    };
   });
 
   return {
@@ -120,13 +119,18 @@ interface SettingsControllerOptions {
   isMobile: () => boolean;
 }
 
-export type SettingsController = ReturnType<typeof createSettingsController>;
+export type SettingsController = StoreAccessors<ReturnType<typeof createSettingsController>>;
+
+const DEFAULT_SETTINGS_TAB: SettingsView = "general";
 
 export function createSettingsController(options: SettingsControllerOptions) {
   const { daemon, sidebar } = options;
   const [open, setOpen] = createSignal(false);
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
-  const [tab, setTab] = createSignal<SettingsView>("general");
+  const [rawTab, setTab] = createSignal<SettingsView>(DEFAULT_SETTINGS_TAB);
+  const tab = createMemo<SettingsView>(() =>
+    !options.isMobile() && rawTab() === "index" ? DEFAULT_SETTINGS_TAB : rawTab(),
+  );
   const [requestedHostId, setSelectedHostId] = createSignal<HostIdInput | null>(null);
   const selectedHostId = createMemo(() =>
     relativeHost(requestedHostId(), daemon.hostPool.primaryHost()?.serverId),
@@ -154,8 +158,8 @@ export function createSettingsController(options: SettingsControllerOptions) {
   const primaryClient = () => daemon.getClientForHost(null);
 
   const switchHost = (nextId: HostId | null) => {
-    if (nextId === selectedHostId()) return;
-    if (open() && isHostSettingsTab(tab())) {
+    if (nextId === untrack(selectedHostId)) return;
+    if (untrack(open) && isHostSettingsTab(untrack(tab))) {
       discardHostId = nextId;
       if (closeGuard?.("close", false)) return;
       discardHostId = undefined;
@@ -168,15 +172,21 @@ export function createSettingsController(options: SettingsControllerOptions) {
     const id = selectedHostId();
     return id && pool.loaded() && !pool.hostById().has(id) ? id : null;
   });
-  createEffect(() => {
-    if (!missingHost()) return;
-    if (!open()) setSelectedHostId(null);
-    else untrack(() => switchHost(null));
-  });
+  createEffect(
+    () => ({ missing: missingHost(), isOpen: open() }),
+    ({ missing, isOpen }) => {
+      if (!missing) return;
+      if (!isOpen) setSelectedHostId(null);
+      else switchHost(null);
+    },
+  );
 
-  createComputed(() => {
-    if (!options.isMobile() && tab() === "index") setTab("general");
-  });
+  createEffect(
+    () => !options.isMobile() && rawTab() === "index",
+    (reset) => {
+      if (reset) setTab(DEFAULT_SETTINGS_TAB);
+    },
+  );
 
   const hostScope = createMemo<SettingsHostScope | null>(() => {
     const pool = daemon.hostPool;
@@ -242,36 +252,30 @@ export function createSettingsController(options: SettingsControllerOptions) {
     const entry = typeof target === "string" ? null : target;
     const next = typeof target === "string" ? target : (target?.tab ?? null);
     deferredClose.cancel();
-    batch(() => {
-      setRestoreFocus(true);
-      if (!open()) setOpenedByKeyboard(byKeyboard);
-      if (opener || !open()) returnFocusEl = opener;
-      options.beforeOpen();
-      options.refreshCatalog();
-      if (daemon.getClient() && !daemon.profiles.loaded()) {
-        void daemon.profiles.refresh().catch(() => {});
-      }
-      if (hostId !== undefined) setSelectedHostId(hostId);
-      setEntryPage(entry);
-      setTab(next ?? (options.isMobile() ? "index" : "general"));
-      setOpen(true);
-    });
+    setRestoreFocus(true);
+    if (!open()) setOpenedByKeyboard(byKeyboard);
+    if (opener || !open()) returnFocusEl = opener;
+    options.beforeOpen();
+    options.refreshCatalog();
+    if (daemon.getClient() && !daemon.profiles.loaded()) {
+      void daemon.profiles.refresh().catch(() => {});
+    }
+    if (hostId !== undefined) setSelectedHostId(hostId);
+    setEntryPage(entry);
+    setTab(next ?? (options.isMobile() ? "index" : DEFAULT_SETTINGS_TAB));
+    setOpen(true);
   };
 
   const close = () => {
     deferredClose.cancel();
-    batch(() => {
-      setRestoreFocus(true);
-      setOpen(false);
-    });
+    setRestoreFocus(true);
+    setOpen(false);
   };
 
   const changeTab = (next: SettingsView | SettingsEntryPage) => {
     deferredClose.cancel();
-    batch(() => {
-      setEntryPage(typeof next === "string" ? null : next);
-      setTab(typeof next === "string" ? next : next.tab);
-    });
+    setEntryPage(typeof next === "string" ? null : next);
+    setTab(typeof next === "string" ? next : next.tab);
   };
 
   const openScheduleThread = (threadId: string) => {
@@ -282,10 +286,8 @@ export function createSettingsController(options: SettingsControllerOptions) {
     deferredClose.handoff(
       () => options.openThread(threadId),
       () => {
-        batch(() => {
-          setRestoreFocus(false);
-          setOpen(false);
-        });
+        setRestoreFocus(false);
+        setOpen(false);
       },
     );
   };
@@ -310,7 +312,12 @@ export function createSettingsController(options: SettingsControllerOptions) {
     (id) => !!daemon.getClientForHost(id),
   );
 
-  const owner = getOwner();
+  let disposeSchedules: (() => void) | undefined;
+  const schedulesOwner = createRoot((dispose) => {
+    disposeSchedules = dispose;
+    return getOwner();
+  });
+  onCleanup(() => disposeSchedules?.());
   const schedulesByHost = new Map<HostId | null, SchedulesSettingsData>();
 
   const schedulesForHost = (value: string): SchedulesSettingsData => {
@@ -319,8 +326,8 @@ export function createSettingsController(options: SettingsControllerOptions) {
     const { hostId } = selection;
     const known = schedulesByHost.get(hostId);
     if (known) return known;
-    const data = runWithOwner(owner, () => createSchedulesData(hostId));
-    if (!data) throw new Error(t("settings.schedules.initFailed"));
+    if (!schedulesOwner) throw new Error(t("settings.schedules.initFailed"));
+    const data = runWithOwner(schedulesOwner, () => createSchedulesData(hostId));
     schedulesByHost.set(hostId, data);
     return data;
   };

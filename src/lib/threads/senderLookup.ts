@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, type Accessor } from "solid-js";
 import { createByteLru } from "../byteLru";
 import type { RenAgent } from "@ren/client";
 import type { RoutedRenDaemonClient } from "../daemon/daemon";
@@ -206,25 +206,31 @@ export function createSenderModel(
       const id = senderId();
       return id ? findLiveThread(threads(), id) : undefined;
     },
-    undefined,
     { equals: sameLiveThread },
   );
-  createEffect(() => {
-    lookup.generation();
-    const id = senderId();
-    const current = client();
-    if (!id || !current) return;
-    const live = liveThread();
-    const liveThreads = live ? [live] : EMPTY_THREADS;
-    if (lookup.peek(current, id, liveThreads) !== undefined) return;
-    let active = true;
-    onCleanup(() => {
-      active = false;
-    });
-    void lookup.resolve(current, id, liveThreads).then(() => {
-      if (active) setTick((n) => n + 1);
-    });
-  });
+  createEffect(
+    () => {
+      lookup.generation();
+      const id = senderId();
+      const current = client();
+      if (!id || !current) return undefined;
+      const live = liveThread();
+      const liveThreads = live ? [live] : EMPTY_THREADS;
+      if (lookup.peek(current, id, liveThreads) !== undefined) return undefined;
+      return { current, id, liveThreads };
+    },
+    (request) => {
+      if (!request) return undefined;
+      const { current, id, liveThreads } = request;
+      let active = true;
+      void lookup.resolve(current, id, liveThreads).then(() => {
+        if (active) setTick((n) => n + 1);
+      });
+      return () => {
+        active = false;
+      };
+    },
+  );
   return createMemo(
     () => {
       tick();
@@ -234,7 +240,6 @@ export function createSenderModel(
       const found = lookup.peek(client(), id, live ? [live] : EMPTY_THREADS);
       return found && (found.model || found.provider) ? found : null;
     },
-    null,
     { equals: sameSenderModel },
   );
 }

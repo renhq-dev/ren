@@ -18,7 +18,7 @@ export default function ShortcutsView() {
 
   return (
     <div class={parts.view}>
-      <SettingsScroll tabIndex={0} role="region" aria-label={t("settings.nav.shortcuts")}>
+      <SettingsScroll tabindex={0} role="region" aria-label={t("settings.nav.shortcuts")}>
         <div class={list.list}>
           <For each={SHORTCUT_GROUPS}>
             {(group) => (

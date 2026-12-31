@@ -1,4 +1,5 @@
-import { splitProps, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { omit } from "solid-js";
 import styles from "./Pill.module.css";
 
 type PillSize = "xs" | "sm";
@@ -10,15 +11,19 @@ interface PillProps extends Omit<JSX.HTMLAttributes<HTMLSpanElement>, "title"> {
 }
 
 export function Pill(props: PillProps) {
-  const [local, rest] = splitProps(props, ["size", "tone", "class", "children"]);
-  const classes = () =>
-    [styles.pill, styles[local.size ?? "sm"], styles[local.tone ?? "neutral"], local.class ?? ""]
-      .filter(Boolean)
-      .join(" ");
+  const rest = omit(props, "size", "tone", "class", "children");
 
   return (
-    <span class={classes()} {...rest}>
-      {local.children}
+    <span
+      class={[
+        styles.pill,
+        styles[props.size ?? "sm"],
+        styles[props.tone ?? "neutral"],
+        props.class,
+      ]}
+      {...rest}
+    >
+      {props.children}
     </span>
   );
 }

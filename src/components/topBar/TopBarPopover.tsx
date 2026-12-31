@@ -1,4 +1,5 @@
-import { createMemo, createSignal, createUniqueId, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, createUniqueId } from "solid-js";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { escapeStepsBack } from "../../lib/interaction/overlay";
 import { SLIDE_DOWN, type Place } from "../../lib/interaction/placement";
@@ -76,7 +77,7 @@ export function TopBarPopover(props: TopBarPopoverProps) {
           }
         }}
         aria-haspopup={props.onTriggerClick ? undefined : "dialog"}
-        aria-expanded={props.expanded ?? props.open}
+        aria-expanded={(props.expanded ?? props.open) ? "true" : "false"}
         aria-controls={props.open ? popoverId : undefined}
         aria-label={props.triggerLabel}
         data-tooltip={props.triggerTooltip}
@@ -96,7 +97,7 @@ export function TopBarPopover(props: TopBarPopoverProps) {
         returnFocus={props.returnFocus}
         instantOpen={props.instantOpen}
         initialFocus={props.initialFocus}
-        tabIndex={-1}
+        tabindex={-1}
         onClose={(reason) => {
           if (!escapeStepsBack(reason, props.escapeStep?.() ?? null)) props.onOpenChange(false);
         }}

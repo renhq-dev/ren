@@ -1,16 +1,18 @@
+import { ownedRef } from "../../lib/ownedRef";
+import type { JSX } from "@solidjs/web";
 import {
   createMemo,
   createSignal,
-  Index,
+  For,
   Match,
   onCleanup,
+  onSettled,
   Show,
   Switch,
   type Accessor,
-  type JSX,
 } from "solid-js";
-import FileQuestion from "lucide-solid/icons/file-question-mark";
-import TextWrap from "lucide-solid/icons/text-wrap";
+import FileQuestion from "@lucide/solid/icons/file-question-mark";
+import TextWrap from "@lucide/solid/icons/text-wrap";
 import {
   clampLineRange,
   fileReadHostId,
@@ -146,7 +148,7 @@ function CodeView(
   const wrapLabel = createMemo(() =>
     props.wrap ? t("timeline.preview.unwrapLines") : t("timeline.preview.wrapLines"),
   );
-  const view = createMemo(() => previewWindow(lineCount(), props.target), undefined, {
+  const view = createMemo(() => previewWindow(lineCount(), props.target), {
     equals: (a, b) => a.start === b.start && a.end === b.end,
   });
   const shown = createMemo(() => lines().slice(view().start, view().end));
@@ -157,13 +159,13 @@ function CodeView(
       tokens,
     }));
   });
-  const range = createMemo(() => clampLineRange(props.target, lineCount()), null, {
+  const range = createMemo(() => clampLineRange(props.target, lineCount()), {
     equals: sameLineRange,
   });
   const fileIdentity = createMemo(() =>
     previewCacheKey(props.target.path, fileReadHostId(props.target.origin)),
   );
-  const viewTarget = createMemo(() => ({ identity: fileIdentity(), range: range() }), undefined, {
+  const viewTarget = createMemo(() => ({ identity: fileIdentity(), range: range() }), {
     equals: (a, b) => a.identity === b.identity && sameLineRange(a.range, b.range),
   });
   const truncated = () => view().end - view().start < lineCount();
@@ -227,7 +229,7 @@ function CodeView(
         {line().lineNumber}
       </span>
       <span class={styles.lineText}>
-        <Index each={line().tokens}>
+        <For keyed={false} each={line().tokens}>
           {(token) => {
             const kind = () => token().kind;
             return (
@@ -236,7 +238,7 @@ function CodeView(
               </Show>
             );
           }}
-        </Index>
+        </For>
       </span>
     </div>
   );
@@ -268,7 +270,7 @@ function CodeView(
             size="xs"
             variant="ghost"
             class={`${styles.wrapBtn} ${props.wrap ? styles.wrapActive : ""}`}
-            aria-pressed={props.wrap}
+            aria-pressed={props.wrap ? "true" : "false"}
             aria-label={wrapLabel()}
             data-tooltip={wrapLabel()}
             onClick={toggleWrap}
@@ -294,7 +296,7 @@ function CodeView(
           }}
           data-virtualized={virtual.virtualized() ? "true" : undefined}
           data-wrap={props.wrap ? "true" : undefined}
-          tabIndex={0}
+          tabindex={0}
           role="region"
           aria-label={t("timeline.preview.fileContents", { name: fileName() })}
           data-selectable="true"
@@ -302,7 +304,11 @@ function CodeView(
           <div class={styles.code} translate="no">
             <Show
               when={virtual.window()}
-              fallback={<Index each={shownLines()}>{renderLine}</Index>}
+              fallback={
+                <For keyed={false} each={shownLines()}>
+                  {renderLine}
+                </For>
+              }
             >
               {(win) => (
                 <div class={styles.virtualTrack} style={{ height: `${win().totalHeightPx}px` }}>
@@ -389,11 +395,9 @@ function VideoView(props: { file: LocalFileRef }) {
     const current = dims();
     return current ? { "--vw": String(current.w), "--vh": String(current.h) } : undefined;
   });
-  const mountedSession = createMemo<VideoSession | null>(
-    () => (isFailed() ? null : session()),
-    null,
-    { equals: (a, b) => a?.id === b?.id },
-  );
+  const mountedSession = createMemo<VideoSession | null>(() => (isFailed() ? null : session()), {
+    equals: (a, b) => a?.id === b?.id,
+  });
 
   let videoEl: HTMLVideoElement | undefined;
   let retryBtnEl: HTMLButtonElement | undefined;
@@ -461,18 +465,20 @@ function VideoView(props: { file: LocalFileRef }) {
       restoreFocus = null;
       return;
     }
-    const active = session();
-    if (effectiveState().status === "ready" && videoEl) {
-      restoreFocus = null;
-      focusFirstAvailable([videoEl]);
-      return;
-    }
-    if (dialog) focusFirstAvailable([dialog, ...focusablesInScope(dialog)]);
-    const anchor =
-      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-        ? document.activeElement
-        : null;
-    restoreFocus = { sessionId: active.id, anchor };
+    onSettled(() => {
+      const active = session();
+      if (effectiveState().status === "ready" && videoEl) {
+        restoreFocus = null;
+        focusFirstAvailable([videoEl]);
+        return;
+      }
+      if (dialog) focusFirstAvailable([dialog, ...focusablesInScope(dialog)]);
+      const anchor =
+        document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+          ? document.activeElement
+          : null;
+      restoreFocus = { sessionId: active.id, anchor };
+    });
   };
 
   bindObserver(mountedSession, (active) => {
@@ -488,12 +494,12 @@ function VideoView(props: { file: LocalFileRef }) {
             <Show when={mountedSession()} keyed>
               {(active) => (
                 <video
-                  ref={(el) => {
+                  ref={ownedRef((el) => {
                     videoEl = el;
-                    onCleanup(() => {
+                    return () => {
                       if (videoEl === el) videoEl = undefined;
-                    });
-                  }}
+                    };
+                  })}
                   class={styles.video}
                   src={active.requestSrc}
                   style={videoStyle()}
@@ -505,7 +511,7 @@ function VideoView(props: { file: LocalFileRef }) {
                   data-reveal={revealAttr()}
                   aria-label={label()}
                   aria-hidden={pendingAttr()}
-                  tabIndex={videoTabIndex()}
+                  tabindex={videoTabIndex()}
                   onLoadedMetadata={(e) => settleMetadata(active.id, active.src, e.currentTarget)}
                   onError={() => handleError(active.id)}
                 />
@@ -524,12 +530,12 @@ function VideoView(props: { file: LocalFileRef }) {
         detail={t("timeline.preview.videoLoadErrorDetail")}
       >
         <PaneAction
-          ref={(el) => {
+          ref={ownedRef((el) => {
             retryBtnEl = el;
-            onCleanup(() => {
+            return () => {
               if (retryBtnEl === el) retryBtnEl = undefined;
-            });
-          }}
+            };
+          })}
           onClick={retry}
         >
           {t("timeline.state.retry")}

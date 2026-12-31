@@ -1,6 +1,6 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
@@ -190,12 +190,14 @@ it("captions a stalled thread switch from the moment of the switch, not from whe
 it("never lets the old thread's Retry reload the thread being opened, up to the end of its fade", async () => {
   const setThreadId = await mountLoaded();
   subscriptions.at(-1)!.emit({ event: { type: "error", error: "Live updates failed" } });
+  flushSync();
   const inert = (el: HTMLElement | null): boolean =>
-    Boolean(el && (el.inert || inert(el.parentElement)));
+    Boolean(el && (el.hasAttribute("inert") || inert(el.parentElement)));
   const retry = () =>
     [...document.querySelectorAll("button")].find((el) => el.textContent === "Retry" && !inert(el));
   expect(retry()).toBeDefined();
   setThreadId("stalled");
+  flushSync();
   for (let waited = 0; waited < SWITCH_HOLD_MS + SWITCH_LEAVE_MS; waited += 50) {
     retry()?.click();
     await vi.advanceTimersByTimeAsync(50);
@@ -280,6 +282,7 @@ it("stays silent on bare visibilitychange and still catches up on subscription_r
   expect(refetch).toHaveBeenCalledTimes(2);
 
   setConnState("reconnecting");
+  flushSync();
   setConnState("connected");
   await vi.waitFor(() => expect(document.body.textContent).toContain("Catch-up 3"));
   expect(refetch).toHaveBeenCalledTimes(3);

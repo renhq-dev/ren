@@ -1,6 +1,7 @@
-import { Show, splitProps, type JSX } from "solid-js";
-import Search from "lucide-solid/icons/search";
-import CircleX from "lucide-solid/icons/circle-x";
+import type { JSX } from "@solidjs/web";
+import { omit, Show } from "solid-js";
+import Search from "@lucide/solid/icons/search";
+import CircleX from "@lucide/solid/icons/circle-x";
 import { t } from "../../lib/i18n/runtime";
 import { BaseButton } from "./BaseButton";
 import { DelayedSpinner } from "./States";
@@ -23,7 +24,8 @@ interface SearchFieldProps extends Omit<
 }
 
 export function SearchField(props: SearchFieldProps) {
-  const [local, rest] = splitProps(props, [
+  const rest = omit(
+    props,
     "variant",
     "query",
     "onQuery",
@@ -35,13 +37,13 @@ export function SearchField(props: SearchFieldProps) {
     "clearRef",
     "children",
     "class",
-  ]);
+  );
   let inputEl: HTMLInputElement | undefined;
-  const iconSize = () => (local.variant === "inline" ? 14 : 15);
-  const asText = () => local.clear === "text";
+  const iconSize = () => (props.variant === "inline" ? 14 : 15);
+  const asText = () => props.clear === "text";
 
   return (
-    <div class={`${styles.field} ${styles[local.variant]} ${local.class ?? ""}`}>
+    <div class={[styles.field, styles[props.variant], props.class]}>
       <Search size={iconSize()} strokeWidth={1.85} class={styles.icon ?? ""} aria-hidden="true" />
       <input
         name="search"
@@ -51,28 +53,30 @@ export function SearchField(props: SearchFieldProps) {
         spellcheck="false"
         enterkeyhint="search"
         {...rest}
-        ref={(el) => {
-          inputEl = el;
-          local.inputRef?.(el);
-        }}
+        ref={[
+          (el) => {
+            inputEl = el;
+          },
+          props.inputRef,
+        ]}
         type="search"
         class={styles.input}
-        value={local.query}
-        onInput={(e) => local.onQuery(e.currentTarget.value)}
+        value={props.query}
+        onInput={(e) => props.onQuery(e.currentTarget.value)}
       />
-      <Show when={local.busy}>
-        <DelayedSpinner size={14} label={local.busyLabel} shown={local.busyShown} />
+      <Show when={props.busy}>
+        <DelayedSpinner size={14} label={props.busyLabel} shown={props.busyShown} />
       </Show>
-      <Show when={local.clear !== "none" && local.query}>
+      <Show when={props.clear !== "none" && props.query}>
         <BaseButton
-          ref={(el) => local.clearRef?.(el)}
+          ref={props.clearRef}
           data-search-clear="true"
           class={`${styles.clear} ${asText() ? styles.clearText : styles.clearIcon}`}
           disabled={Boolean(rest.disabled)}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             if (rest.disabled) return;
-            local.onQuery("");
+            props.onQuery("");
             inputEl?.focus({ preventScroll: true });
           }}
           aria-label={t("ui.searchField.clearSearch")}
@@ -88,7 +92,7 @@ export function SearchField(props: SearchFieldProps) {
           </Show>
         </BaseButton>
       </Show>
-      {local.children}
+      {props.children}
     </div>
   );
 }

@@ -1,11 +1,11 @@
-import { createMemo, lazy, Match, mergeProps, Show, Switch, untrack } from "solid-js";
-import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
-import Copy from "lucide-solid/icons/copy";
-import ExternalLink from "lucide-solid/icons/external-link";
-import Plus from "lucide-solid/icons/plus";
-import RefreshCw from "lucide-solid/icons/refresh-cw";
-import SquareCode from "lucide-solid/icons/square-code";
-import TriangleExclamationPoint from "lucide-solid/icons/triangle-exclamation-point";
+import { createMemo, lazy, Match, merge, Show, Switch, untrack } from "solid-js";
+import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
+import Copy from "@lucide/solid/icons/copy";
+import ExternalLink from "@lucide/solid/icons/external-link";
+import Plus from "@lucide/solid/icons/plus";
+import RefreshCw from "@lucide/solid/icons/refresh-cw";
+import SquareCode from "@lucide/solid/icons/square-code";
+import TriangleExclamationPoint from "@lucide/solid/icons/triangle-exclamation-point";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { describeAcpRemoval, installLinkHost } from "../../lib/harnesses/acpHarnesses";
@@ -56,7 +56,7 @@ import type {
 } from "./SettingsDialog";
 import { AddRow, SettingsAsyncView, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
-import { glideSettingsRows, glideSplitRows } from "./settingsGlide";
+import { glideSettingsRowsRef, glideSplitRowsRef } from "./settingsGlide";
 import styles from "./HarnessesSettings.module.css";
 
 const AddHarnessList = lazy(() => import("./AddHarnessList"));
@@ -220,7 +220,7 @@ function HarnessDetail(props: HarnessDetailProps) {
                 message={ctrl.copyError()}
                 onDismiss={ctrl.clearCopyError}
               />
-              <div ref={glideSettingsRows} class={list.groupCard} data-harness-card>
+              <div ref={glideSettingsRowsRef()} class={list.groupCard} data-harness-card>
                 <div class={list.row}>
                   <span class={list.body}>
                     <span class={list.title}>{t("settings.harnesses.enabled")}</span>
@@ -486,7 +486,7 @@ interface HarnessesViewProps extends HarnessesSettingsProps {
 }
 
 function HarnessesView(props: HarnessesViewProps) {
-  const store = mergeProps(() => props.store);
+  const store = merge(() => props.store);
   const ctrl = createHarnessesViewController({
     store,
     accounts: () => props.accounts,
@@ -515,7 +515,7 @@ function HarnessesView(props: HarnessesViewProps) {
           class={dialogHeader.iconAction}
           disabled={ctrl.refresh.busy() || !props.connected}
           pending={ctrl.refresh.slow()}
-          aria-busy={ctrl.refresh.busy() || undefined}
+          aria-busy={ctrl.refresh.busy() ? "true" : undefined}
           aria-label={t("settings.harnesses.refreshAria")}
           data-tooltip={t("settings.harnesses.refreshAria")}
           onClick={() => void ctrl.refresh.start()}
@@ -606,7 +606,7 @@ function HarnessesView(props: HarnessesViewProps) {
         <SettingsScroll>
           <div class={list.list}>
             <p class={parts.lead}>{leadText()}</p>
-            <div ref={glideSplitRows} class={list.groupCard} data-harness-group="installed">
+            <div ref={glideSplitRowsRef()} class={list.groupCard} data-harness-group="installed">
               <Keyed each={ctrl.listed()} by={(h) => h.provider}>
                 {renderRow}
               </Keyed>
@@ -666,7 +666,7 @@ function HarnessesView(props: HarnessesViewProps) {
         </Match>
         <Match when={ctrl.openHarnessId()} keyed>
           {(harnessId) => {
-            const initial = ctrl.find(harnessId);
+            const initial = untrack(() => ctrl.find(harnessId));
             if (!initial) return null;
             return (
               <HarnessDetail

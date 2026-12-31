@@ -1,4 +1,4 @@
-import { createMemo, createSignal, createUniqueId, onCleanup, onMount, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, onCleanup, onSettled, Show } from "solid-js";
 import { normalizeKey } from "@ren/protocol/ren/credentials";
 import { CLAUDE_CONSOLE_KEYS_URL, GEMINI_KEY_URL } from "../../lib/usage/apiKeyFallback";
 import { errorText } from "../../lib/errorText";
@@ -50,7 +50,7 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
   let submitBtnEl: HTMLButtonElement | undefined;
   let stopFocusWatch: (() => void) | null = null;
 
-  onMount(() => {
+  onSettled(() => {
     if (props.autofocus) inputEl?.focus({ preventScroll: true });
   });
   onCleanup(() => {
@@ -92,12 +92,15 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
       stopWatch();
       setSaving(false);
     }
-    if (failed && owned && inputEl?.isConnected) {
-      const active = document.activeElement;
-      const dialog = formEl?.closest('[role="dialog"]');
-      if (!active || active === document.body || active === dialog || active === initiator) {
-        inputEl.focus({ preventScroll: true });
-      }
+    if (failed && owned) {
+      queueMicrotask(() => {
+        if (!inputEl?.isConnected) return;
+        const active = document.activeElement;
+        const dialog = formEl?.closest('[role="dialog"]');
+        if (!active || active === document.body || active === dialog || active === initiator) {
+          inputEl.focus({ preventScroll: true });
+        }
+      });
     }
   };
 
@@ -132,7 +135,7 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
         aria-label={
           isClaude() ? t("ui.apiKeyForm.claudeAriaLabel") : t("ui.apiKeyForm.geminiAriaLabel")
         }
-        aria-invalid={Boolean(error()) || undefined}
+        aria-invalid={error() ? "true" : undefined}
         aria-describedby={hintId}
         value={value()}
         disabled={saving()}
@@ -170,7 +173,7 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
           size="sm"
           disabled={props.disabled || saving() || !value().trim()}
           pending={slow()}
-          aria-busy={saving() || undefined}
+          aria-busy={saving() ? "true" : undefined}
           onKeyDown={(e) => {
             blockRepeatedEnter(e);
           }}

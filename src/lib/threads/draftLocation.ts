@@ -81,8 +81,7 @@ export function createDraftLocation(options: DraftLocationOptions) {
   const peerLocations = partitionPeers(daemon.locations);
   const peerThreads = partitionPeers(daemon.threads);
   const cache = new Map<HostId | null, CatalogSnapshot>();
-  createEffect(() => {
-    const registered = daemon.hostPool.hostById();
+  createEffect(daemon.hostPool.hostById, (registered) => {
     for (const id of cache.keys()) {
       if (id !== null && !registered.has(id)) cache.delete(id);
     }
@@ -138,7 +137,6 @@ export function createDraftLocation(options: DraftLocationOptions) {
         (daemon.hostPool.loaded() && (sidebar.initialSettled?.() ?? true) && pin !== undefined);
       return { session: settled ? id : 0, pin: pin ?? null };
     },
-    null,
   );
   const activeHostId = createMemo(() => {
     const cur = draft();

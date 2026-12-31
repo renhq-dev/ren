@@ -1,4 +1,4 @@
-import { createEffect, createRoot, createSignal } from "solid-js";
+import { flush as flushSync, createEffect, createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 import type { TimelineItem } from "./timeline";
 import { createTimelineStatusArrival } from "./timelineEffects";
@@ -90,31 +90,41 @@ describe("timelineState reducers", () => {
         hydratingSnapshot: () => false,
         replyHandoff: () => false,
       });
-      createEffect(() => {
-        seen.push(arrival());
+      createEffect(arrival, (value) => {
+        seen.push(value);
       });
       return d;
     });
 
     try {
+      flushSync();
       expect(seen.at(-1)).toBeNull();
       await Promise.resolve();
+      flushSync();
       expect(seen.at(-1)).toBe("materialize");
 
       setHandoff(true);
+      flushSync();
       setWorking(true);
+      flushSync();
       expect(seen.at(-1)).toBeNull();
       setHandoff(false);
+      flushSync();
       expect(seen.at(-1)).toBeNull();
       setWorking(false);
+      flushSync();
       expect(seen.at(-1)).toBe("materialize");
 
       setRenderedThreadId("t2");
+      flushSync();
+      flushSync();
       expect(seen.at(-1)).toBeNull();
       await Promise.resolve();
+      flushSync();
       expect(seen.at(-1)).toBe("materialize");
 
       setColumnVisible(false);
+      flushSync();
       expect(seen.at(-1)).toBeNull();
     } finally {
       dispose();

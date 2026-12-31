@@ -1,5 +1,5 @@
 import type { RawIdInput } from "../daemon/hostRef";
-import { createEffect, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
+import { createEffect, createSignal, onSettled, untrack, type Accessor } from "solid-js";
 import type { RenDaemonClient, TerminalStreamEvent } from "../daemon/client";
 import { errorText } from "../errorText";
 
@@ -60,14 +60,13 @@ export function createTerminalPaneNoticeSync<T>(
   notice: Accessor<T | null>,
   report: Accessor<((next: T | null) => void) | undefined>,
 ): void {
-  createEffect(() => {
-    const publish = report();
-    if (!publish) return;
-    publish(notice());
-  });
-  onCleanup(() => {
-    untrack(report)?.(null);
-  });
+  createEffect(
+    () => ({ publish: report(), value: notice() }),
+    ({ publish, value }) => {
+      publish?.(value);
+    },
+  );
+  onSettled(() => () => untrack(report)?.(null));
 }
 
 export type TerminalKey = "escape" | "tab" | "up" | "down" | "left" | "right" | "interrupt";
@@ -163,13 +162,18 @@ export function createTerminalStream<C, S>(options: {
   attach: (client: C, screen: S, onStatus: (status: TerminalStatus) => void) => () => void;
 }) {
   const [status, setStatus] = createSignal<TerminalStatus>({ kind: "attaching" });
-  createEffect(() => {
-    void options.attempt();
-    const client = options.client();
-    const screen = options.screen();
-    if (!client || !screen || !untrack(options.open)) return;
-    onCleanup(options.attach(client, screen, setStatus));
-  });
+  createEffect(
+    () => {
+      void options.attempt();
+      const client = options.client();
+      const screen = options.screen();
+      return { client, screen, open: untrack(options.open) };
+    },
+    ({ client, screen, open }) => {
+      if (!client || !screen || !open) return undefined;
+      return options.attach(client, screen, setStatus);
+    },
+  );
   return {
     status,
     live: () => options.open() && options.client() !== null && status().kind === "live",

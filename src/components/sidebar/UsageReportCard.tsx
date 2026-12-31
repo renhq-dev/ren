@@ -1,7 +1,8 @@
-import { createMemo, onCleanup, Show } from "solid-js";
-import { Portal } from "solid-js/web";
-import GripVertical from "lucide-solid/icons/grip-vertical";
-import TimerReset from "lucide-solid/icons/timer-reset";
+import { ownedRef } from "../../lib/ownedRef";
+import { createMemo, Show } from "solid-js";
+import { Portal } from "@solidjs/web";
+import GripVertical from "@lucide/solid/icons/grip-vertical";
+import TimerReset from "@lucide/solid/icons/timer-reset";
 import { HARNESS_KEY_SPECS } from "../../lib/usage/apiKeyFallback";
 import { i18n, t } from "../../lib/i18n/runtime";
 import type { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
@@ -572,10 +573,10 @@ export function UsageDragGhost(props: {
       {(ghost) => (
         <Portal>
           <div
-            ref={(el) => {
+            ref={ownedRef((el) => {
               onGhostEl()(el);
-              onCleanup(() => onGhostEl()(undefined));
-            }}
+              return () => onGhostEl()(undefined);
+            })}
             class={styles.dragGhost}
             data-drag-ghost="true"
             aria-hidden="true"

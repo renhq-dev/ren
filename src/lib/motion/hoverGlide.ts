@@ -543,7 +543,24 @@ export function attachHoverGlide(
     disable();
   };
 
-  if (getOwner()) onCleanup(stop);
-
   return { reset: park, stop };
+}
+
+export function hoverGlideRef(
+  options: HoverGlideOptions = {},
+  onHandle?: (handle: HoverGlideHandle | null) => void,
+): (el: HTMLElement) => void {
+  let handle: HoverGlideHandle | null = null;
+  if (getOwner()) {
+    onCleanup(() => {
+      handle?.stop();
+      handle = null;
+      onHandle?.(null);
+    });
+  }
+  return (el) => {
+    handle?.stop();
+    handle = attachHoverGlide(el, options);
+    onHandle?.(handle);
+  };
 }

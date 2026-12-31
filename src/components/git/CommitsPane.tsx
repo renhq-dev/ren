@@ -1,5 +1,6 @@
-import { createMemo, createSignal, onCleanup, Show, untrack, type Accessor } from "solid-js";
-import CloudUpload from "lucide-solid/icons/cloud-upload";
+import { ownedRef } from "../../lib/ownedRef";
+import { createMemo, createSignal, Show, untrack, type Accessor } from "solid-js";
+import CloudUpload from "@lucide/solid/icons/cloud-upload";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { ignoreWhitespace } from "../../lib/git/diffWhitespace";
 import { t } from "../../lib/i18n/runtime";
@@ -24,9 +25,9 @@ import {
   bindScrollReset,
   createKeyedSignal,
 } from "../../lib/interaction/reactive";
-import { attachRovingTabIndex, LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
-import { attachHoverGlide } from "../../lib/motion/hoverGlide";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { rovingTabIndexRef, LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
+import { hoverGlideRef } from "../../lib/motion/hoverGlide";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { formatFullTimestamp, formatRelativeTime } from "../../lib/timeFormat";
 import { BaseButton } from "../ui/BaseButton";
 import { CopyIcon } from "../ui/CopyIcon";
@@ -453,12 +454,14 @@ export function CommitsRail(props: CommitsPaneProps) {
         onAction={() => void props.history.load()}
       />
       <div
-        ref={(el) => {
-          listEl = el;
-          props.state.commitsReturn.ref(el);
-          attachScrollFade(el);
-          attachHoverGlide(el, { rows: `.${styles.row}` });
-        }}
+        ref={[
+          (el) => {
+            listEl = el;
+            props.state.commitsReturn.ref(el);
+          },
+          scrollFadeRef(),
+          hoverGlideRef({ rows: `.${styles.row}` }),
+        ]}
         class={styles.list}
       >
         <Show when={props.state.shownBaseRef() && props.state.groups().own.length === 0}>
@@ -468,7 +471,7 @@ export function CommitsRail(props: CommitsPaneProps) {
           </div>
         </Show>
         <div
-          ref={(el) => attachRovingTabIndex(el, { items: LISTBOX_OPTIONS })}
+          ref={rovingTabIndexRef({ items: LISTBOX_OPTIONS })}
           class={styles.listItems}
           role="listbox"
           aria-label={t("git.commits.listAria")}
@@ -521,13 +524,12 @@ export function CommitsRail(props: CommitsPaneProps) {
 function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
   let filesEl: HTMLDivElement | undefined;
   const openedState = createMemo<{ sha: string; path: string | null }>(
-    (prev) => {
+    (prev = { sha: untrack(() => props.commit.sha), path: null }) => {
       const sha = props.commit.sha;
       const next = props.state.path();
       if (prev.sha !== sha) return { sha, path: next };
       return next !== null ? { sha, path: next } : prev;
     },
-    { sha: untrack(() => props.commit.sha), path: null },
   );
   const opened = () => openedState().path;
   const focusResetKey = createMemo(() => `${openedState().sha}\0${openedState().path ?? ""}`);
@@ -645,10 +647,10 @@ export function CommitsStage(props: CommitsPaneProps) {
         >
           {(commit) => (
             <div
-              ref={(el) => {
+              ref={ownedRef((el) => {
                 props.state.setStageEl(el);
-                onCleanup(() => props.state.setStageEl(undefined));
-              }}
+                return () => props.state.setStageEl(undefined);
+              })}
               class={styles.stagePages}
             >
               <div class={styles.stagePage} hidden={!props.state.overviewShown()}>

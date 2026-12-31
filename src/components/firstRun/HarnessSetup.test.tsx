@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import {
@@ -94,8 +94,10 @@ describe("HarnessSetup", () => {
     );
     const codex = must(switches(root)[1], "codex switch");
     codex.click();
+    flushSync();
     expect(setEnabled).toHaveBeenCalledWith("codex", true);
     setHarnesses([harness("claude"), harness("codex", { enabled: true, status: "loading" })]);
+    flushSync();
     expect(switches(root)[1]).toBe(codex);
     expect(codex.getAttribute("aria-checked")).toBe("true");
     leave();
@@ -121,6 +123,7 @@ describe("HarnessSetup", () => {
     }
     expect(switches(root)).toEqual([]);
     button(root, "Check again")!.click();
+    flushSync();
     expect(refresh).toHaveBeenCalledOnce();
   });
 
@@ -132,6 +135,7 @@ describe("HarnessSetup", () => {
     const again = button(root, "Check again")!;
     again.focus();
     again.click();
+    flushSync();
     again.blur();
     await vi.waitFor(() => expect(document.activeElement).toBe(again));
   });
@@ -161,13 +165,16 @@ describe("HarnessSetup", () => {
     const openClaude = button(root, "Claude Code Open")!;
     const openCodex = button(root, "Codex Open")!;
     openClaude.click();
+    flushSync();
     openCodex.click();
+    flushSync();
     expect(onOpenHarness).toHaveBeenNthCalledWith(1, "claude", openClaude);
     expect(onOpenHarness).toHaveBeenNthCalledWith(2, "codex", openCodex);
 
     const again = button(root, "Check again")!;
     again.focus();
     again.click();
+    flushSync();
     again.blur();
     expect(refresh).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(document.activeElement).toBe(again));
@@ -185,6 +192,7 @@ describe("HarnessSetup", () => {
     const again = button(root, "Check again")!;
     again.focus();
     again.click();
+    flushSync();
     await vi.waitFor(() => expect(switches(root)).toHaveLength(1));
     await vi.waitFor(() => expect(document.activeElement).toBe(button(root, "Harness settings")));
   });
@@ -220,6 +228,7 @@ describe("HarnessSetup", () => {
     );
     const openWork = button(root, "Work Open")!;
     openWork.click();
+    flushSync();
     expect(onOpenHarness).toHaveBeenCalledExactlyOnceWith("claude", openWork);
   });
 
@@ -247,9 +256,11 @@ describe("HarnessSetup", () => {
       harness("claude", { label: "Claude CLI" }),
       harness("codex", { label: "Codex CLI" }),
     ]);
+    flushSync();
     const nextDetails = details("not_installed", "claude", "codex");
     nextDetails.get("claude")!.installation!.installUrl = "https://claude.example/install";
     setDetailMap(nextDetails);
+    flushSync();
 
     const linksAfter = [...root.querySelectorAll<HTMLAnchorElement>("a")];
     expect(linksAfter).toEqual(linksBefore);
@@ -274,6 +285,7 @@ describe("HarnessSetup", () => {
       harness("claude", { label: "Claude Code", enabled: true, status: "ready" }),
       harness("codex", { label: "Codex" }),
     ]);
+    flushSync();
     expect(switches(root)).toEqual([claudeBefore, codexBefore]);
     expect(root.textContent).toContain("Ready");
 
@@ -291,6 +303,7 @@ describe("HarnessSetup", () => {
         error: "missing key",
       }),
     ]);
+    flushSync();
     expect(switches(root)).toEqual([claudeBefore, codexBefore]);
     expect(root.textContent).toContain("not signed in");
     expect(root.textContent).toContain("missing key");
@@ -308,6 +321,7 @@ describe("HarnessSetup", () => {
       initial,
     );
     setHarnesses(enabling);
+    flushSync();
     expect(root.textContent).toContain("Checking");
     expect(root.textContent).not.toContain("Unavailable");
   });

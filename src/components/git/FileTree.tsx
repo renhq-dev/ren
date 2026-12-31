@@ -1,5 +1,5 @@
 import { createMemo, createUniqueId, Show, type Accessor } from "solid-js";
-import ChevronRight from "lucide-solid/icons/chevron-right";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
 import {
   ancestorFolderKeys,
   buildFileTree,
@@ -15,7 +15,7 @@ import {
 } from "../../lib/git/fileTree";
 import { scrollRowIntoView } from "../../lib/git/gitHistory";
 import { blockRepeatedEnter, isImeComposing } from "../../lib/interaction/inputGuards";
-import { bindSelectionSnap } from "../../lib/interaction/reactive";
+import { selectionSnapRef } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import { formatFileCount, formatGitCount, type DiffStats } from "../../lib/git/locationDiff";
 import { Keyed } from "../../lib/keyed";
@@ -112,7 +112,7 @@ function FolderRow<T extends FileTreeFileMeta>(
         aria-level={props.node.depth + 1}
         aria-setsize={props.setSize}
         aria-posinset={props.posInSet}
-        tabIndex={tabbable() ? 0 : -1}
+        tabindex={tabbable() ? 0 : -1}
         data-key={nodeKey()}
         data-tree-key={nodeKey()}
         data-row-kind="folder"
@@ -190,13 +190,13 @@ function TreeFileRow<T extends FileTreeFileMeta>(
 
   return (
     <BaseButton
-      ref={(el) => bindSelectionSnap(el, selected)}
+      ref={selectionSnapRef(selected)}
       role="treeitem"
-      aria-selected={props.isMobile ? undefined : selected()}
+      aria-selected={props.isMobile ? undefined : selected() ? "true" : "false"}
       aria-level={props.node.depth + 1}
       aria-setsize={props.setSize}
       aria-posinset={props.posInSet}
-      tabIndex={tabbable() ? 0 : -1}
+      tabindex={tabbable() ? 0 : -1}
       data-key={nodePath()}
       data-tree-key={nodeKey()}
       data-row-kind="file"
@@ -379,7 +379,7 @@ export function FileTree<T extends FileTreeFileMeta>(props: FileTreeProps<T>) {
       }}
       class={`${styles.tree} ${props.class ?? ""}`}
       role="tree"
-      tabIndex={-1}
+      tabindex={-1}
       aria-label={props.ariaLabel}
       onKeyDown={handleKeyDown}
     >

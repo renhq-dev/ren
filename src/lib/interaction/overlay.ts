@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, untrack } from "solid-js";
+import { createSignal, getOwner, onCleanup, untrack } from "solid-js";
 import { isImeKeyEvent } from "./inputGuards";
 import { isEditableTarget } from "../platform/viewport";
 
@@ -201,7 +201,7 @@ export function createOverlayRegistry(
   getRoot: () => OverlayRoot | null = () => null,
 ) {
   const layers: OverlayLayer[] = [];
-  const [dialogs, setDialogs] = createSignal<PortaledLayer[]>([]);
+  const [dialogs, setDialogs] = createSignal<PortaledLayer[]>([], { ownedWrite: true });
   const modalsClosed = new Set<() => void>();
   let hiddenRoot: OverlayRoot | null = null;
   let inertRoot: OverlayRoot | null = null;
@@ -210,10 +210,11 @@ export function createOverlayRegistry(
 
   const topModal = () => layers.filter((entry): entry is ModalLayer => entry.modal).at(-1);
 
-  const opensInTopModal = (layer: PopoverLayer): boolean => {
-    const opener = layer.opener?.();
-    return Boolean(opener && topModal()?.panel?.()?.contains(opener));
-  };
+  const opensInTopModal = (layer: PopoverLayer): boolean =>
+    untrack(() => {
+      const opener = layer.opener?.();
+      return Boolean(opener && topModal()?.panel?.()?.contains(opener));
+    });
 
   const hideRoot = (root: OverlayRoot) => {
     if (hiddenRoot) return;
@@ -343,7 +344,7 @@ export function createOverlayRegistry(
     popoverOpener(this: void, target: Element) {
       const layer = layers.at(-1);
       return layer && !layer.modal && !layer.persistent && layer.contains(target)
-        ? layer.opener?.()
+        ? untrack(() => layer.opener?.())
         : undefined;
     },
     topPopover(this: void): TopPopoverInfo | undefined {
@@ -363,7 +364,7 @@ export function createOverlayRegistry(
         }
       });
     },
-    topModalPanel: () => topModal()?.panel?.(),
+    topModalPanel: () => untrack(() => topModal()?.panel?.()),
     onModalClosed(this: void, listener: () => void): () => void {
       modalsClosed.add(listener);
       return () => modalsClosed.delete(listener);
@@ -376,8 +377,14 @@ const registry = createOverlayRegistry(
   () => document.getElementById("root"),
 );
 
-export function bindOverlay(layer: OverlayLayer): void {
-  onCleanup(registry.add(layer));
+export function attachOverlay(layer: OverlayLayer): () => void {
+  return registry.add(layer);
+}
+
+export function bindOverlay(layer: OverlayLayer): () => void {
+  const remove = registry.add(layer);
+  if (getOwner()) onCleanup(remove);
+  return remove;
 }
 
 export function escapeStepsBack(reason: OverlayCloseReason, step: (() => boolean) | null): boolean {

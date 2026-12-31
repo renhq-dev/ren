@@ -1,4 +1,4 @@
-import { createRoot } from "solid-js";
+import { createRoot, flush as flushSolid } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../i18n/runtime";
 import {
@@ -454,25 +454,32 @@ describe("createDictation", () => {
     });
     try {
       const starting = t.dictation.start(t.anchor);
+      flushSolid();
       const change = (state: string) => {
         doc.visibilityState = state;
         doc.dispatchEvent(new Event("visibilitychange"));
       };
       change("hidden");
+      flushSolid();
       t.microphone.resolve();
       await starting;
       expect(t.client.startDictationStream).not.toHaveBeenCalled();
       change("visible");
       await t.record();
+      flushSolid();
       change("hidden");
+      flushSolid();
       expect(t.dictation.phase()).toBe("idle");
       change("visible");
       await t.record();
+      flushSolid();
       dispose();
       expect(t.stopMicrophone).toHaveBeenCalledTimes(3);
       expect(t.unsubscribe).toHaveBeenCalledTimes(3);
       await t.record();
+      flushSolid();
       change("hidden");
+      flushSolid();
       expect(t.dictation.phase()).toBe("recording");
       t.dictation.cancel();
     } finally {
@@ -494,8 +501,10 @@ describe("createDictation", () => {
     expect(t.dictation.waveform()).toHaveLength(WAVEFORM_BARS);
 
     t.handlers.events!.onPartial!({ dictationId: "other", text: "wrong" });
+    flushSolid();
     expect(t.dictation.partial()).toBe("");
     t.handlers.events!.onPartial!({ dictationId: t.streamId(), text: "hello" });
+    flushSolid();
     expect(t.dictation.partial()).toBe("hello");
 
     void t.dictation.finish();
@@ -541,6 +550,7 @@ describe("createDictation", () => {
     const offline = setup({ offline: true });
     await offline.record();
     offline.dictation.cancel("Connection lost");
+    flushSolid();
     expect([offline.onError.mock.calls[0]?.[0], offline.dictation.phase()]).toEqual([
       "Connection lost",
       "idle",
@@ -595,6 +605,7 @@ describe("createDictation", () => {
 
     expect(dictation.notice()).toBe(english);
     expect(dictation.dismissNotice()).toBe(true);
+    flushSolid();
     expect(dictation.notice()).toBeNull();
   });
 });

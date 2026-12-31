@@ -1,5 +1,5 @@
-import { createEffect, createRoot, createSignal } from "solid-js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flush, createEffect, createRoot, createSignal } from "solid-js";
+import { onTestFinished, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostDirectory, RenAgent, RenWorkspace } from "@ren/client";
 import { DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { createNewThreadStore } from "../threads/newThreadStore";
@@ -272,16 +272,24 @@ vi.mock("@ren/client", () => ({
   }),
 }));
 
+function mountDaemon(options: Parameters<typeof createAppDaemon>[0]) {
+  return createRoot((dispose) => {
+    onTestFinished(dispose);
+    return createAppDaemon(options);
+  });
+}
 const connected = async (
   opts: Parameters<typeof createAppDaemon>[0] = { reconcileSelectedId: (id) => id },
 ) => {
-  const store = createAppDaemon(opts);
+  const store = mountDaemon(opts);
   await store.connect();
   return store;
 };
 const reconnect = () => {
   mockState.statusHandler?.({ status: "disconnected", nextRetryAt: Date.now() + 500 });
+  flush();
   mockState.statusHandler?.({ status: "connected" });
+  flush();
 };
 
 describe("createDaemonStore", () => {
@@ -323,19 +331,22 @@ describe("createDaemonStore", () => {
   it("retains listed and updated sender models after removal and during a fresh connection", async () => {
     mockState.initialAgents = [makeThread("listed", { model: "opus" })];
     mockState.harnessConfig = { "codex-work": { extends: "codex", label: "Work" } };
-    const store = createAppDaemon({ reconcileSelectedId: (id) => id });
+    const store = mountDaemon({ reconcileSelectedId: (id) => id });
     await store.connect();
     const sub = must(mockState.agentSubs[0]);
     sub.emitUpdate({
       type: "agent_update",
       payload: { kind: "upsert", agent: makeThread("added", { model: "sonnet" }) },
     });
+    flush();
     for (const agentId of ["listed", "added"]) {
       sub.emitUpdate({ type: "agent_update", payload: { kind: "remove", agentId } });
+      flush();
     }
     mockState.initialAgents = [];
     mockState.harnessConfig = {};
     const reconnecting = store.connect();
+    flush();
     expect(resolveModelBrand("private", "codex-work")).toBe("openai");
     await reconnecting;
     expect(resolveModelBrand("private", "codex-work")).toBe("generic");
@@ -349,7 +360,7 @@ describe("createDaemonStore", () => {
     mockState.initialWorkspaces = [makeLocation("ws-1")];
     mockState.initialAgents = [makeThread("a1", { workspaceId: "ws-1" })];
     let workspacesAtReconcile = -1;
-    const store = createAppDaemon({
+    const store = mountDaemon({
       reconcileSelectedId: () => {
         workspacesAtReconcile = store.locations().length;
         return store.threads()[0]?.id ?? null;
@@ -368,21 +379,26 @@ describe("createDaemonStore", () => {
         agent: makeThread("a2", { updatedAt: "2026-12-14T11:00:00.000Z" }),
       },
     });
+    flush();
     must(mockState.agentSubs[0]).emitUpdate({
       type: "agent_update",
       payload: { kind: "remove", agentId: "a1" },
     });
+    flush();
     expect([store.threads().map((a) => a.id), store.selectedId()]).toEqual([["a2"], "a2"]);
     expect(mockState.eventSubs.get("agent_attention_required")).toBeUndefined();
 
     reconnect();
+    flush();
     expect([
       mockState.agentSubs.length,
       mockState.workspaceSubs.length,
       mockState.projectsListCount,
     ]).toEqual([1, 1, 2]);
     must(mockState.agentSubs[0]).emitError(new Error("timeout"));
+    flush();
     reconnect();
+    flush();
     expect(mockState.agentSubs).toHaveLength(2);
     store.dispose();
   });
@@ -401,9 +417,11 @@ describe("createDaemonStore", () => {
         shouldNotify: false,
       },
     });
+    flush();
     expect(actionFailure()).toBe("Setup failed. ws-1: exit code 1");
     dismissActionFailure();
     store.dispose();
+    flush();
     expect(must(sub).release).toHaveBeenCalledOnce();
   });
 
@@ -424,12 +442,14 @@ describe("createDaemonStore", () => {
         agent: makeThread("a1", { updatedAt: "2026-12-14T11:00:00.000Z" }),
       },
     });
+    flush();
     store.patchThreadStatus("a1", "running");
     await store.clearThreadAttention("a1");
     expect(listed).toHaveLength(1);
     must(mockState.agentSubs[0]).emitSnapshot({
       entries: [{ agent: makeThread("a1", { updatedAt: "2026-12-14T12:00:00.000Z" }) }],
     });
+    flush();
     expect(listed.slice(1)).toEqual([["a1:2026-12-14T12:00:00.000Z"]]);
     store.dispose();
   });
@@ -514,6 +534,7 @@ describe("createDaemonStore", () => {
       await ctx.store.connect();
       const before = ctx.store.selectedId();
       must(mockState.workspaceSubs[0]).emitSnapshot({ entries: [] });
+      flush();
       must(mockState.agentSubs[0]).emitSnapshot({
         entries: [
           { agent: makeThread("last-used") },
@@ -521,6 +542,7 @@ describe("createDaemonStore", () => {
           { agent: makeThread("archived", { archivedAt: "2026-12-14T11:00:00.000Z" }) },
         ],
       });
+      flush();
       const out = {
         before,
         after: ctx.store.selectedId(),
@@ -531,6 +553,7 @@ describe("createDaemonStore", () => {
       ctx.dispose();
       return out;
     };
+    flush();
     for (const id of ["constructor", "__proto__", "toString", "gone", "archived"]) {
       expect(await boot(id)).toEqual({
         before: "last-used",
@@ -553,13 +576,18 @@ describe("createDaemonStore", () => {
     mockState.deferInitialSnapshots = true;
     const store = await connected({ reconcileSelectedId: () => store.threads()[0]?.id ?? null });
     must(mockState.workspaceSubs[0]).emitSnapshot({ entries: [makeLocation("ws-1")] });
+    flush();
     must(mockState.agentSubs[0]).emitError(new Error("timeout"));
+    flush();
     reconnect();
+    flush();
     must(mockState.agentSubs[1]).emitSnapshot({
       entries: [{ agent: makeThread("a1", { workspaceId: "ws-1" }) }],
     });
+    flush();
     expect(store.initialLoaded()).toBe(false);
     must(mockState.workspaceSubs[0]).emitSnapshot({ entries: [makeLocation("ws-1")] });
+    flush();
     expect([store.initialLoaded(), store.selectedId()]).toEqual([true, "a1"]);
     store.dispose();
 
@@ -569,6 +597,7 @@ describe("createDaemonStore", () => {
     must(mockState.agentSubs[0]).emitError(
       new DaemonRpcError({ requestId: "req-1", error: "Subscription denied" }),
     );
+    flush();
     expect([rpcFail.initialLoaded(), rpcFail.connState(), rpcFail.error()]).toEqual([
       false,
       "error",
@@ -601,17 +630,21 @@ describe("createDaemonStore", () => {
       type: "project.update",
       payload: { kind: "upsert", project: { projectId: "p_lab" } },
     });
+    flush();
     must(subs()[0]).emitUpdate({
       type: "project.update",
       payload: { kind: "remove", projectId: "p_ren" },
     });
+    flush();
     expect([store.projects().map((p) => p.projectId), mockState.projectsListCount]).toEqual([
       ["p_lab"],
       1,
     ]);
 
     must(subs()[0]).emitError(new Error("timeout"));
+    flush();
     reconnect();
+    flush();
     expect(subs()).toHaveLength(2);
 
     let finishAdd!: (r: unknown) => void;
@@ -656,10 +689,12 @@ describe("createDaemonStore", () => {
         },
       },
     });
+    flush();
     must(providerSub).emitUpdate({
       type: "agent.provider_subagents.update",
       payload: { kind: "timeline", parentAgentId: "a1", subagentId: "s1", seq: 4 },
     });
+    flush();
     const row = {
       item: { type: "assistant_message", text: "Hi" },
       timestamp: "2026-12-14T06:00:00.000Z",
@@ -677,6 +712,7 @@ describe("createDaemonStore", () => {
         ...row,
       },
     });
+    flush();
     expect(seenSubs[0]).toMatchObject({
       subagent: {
         provider: "claude",
@@ -690,6 +726,7 @@ describe("createDaemonStore", () => {
       { parentAgentId: "a1", subagentId: "s1", row },
     ]);
     subHandle.release();
+    flush();
     expect(must(providerSub).release).toHaveBeenCalledOnce();
 
     const onPartial = vi.fn();
@@ -741,8 +778,11 @@ describe("createDaemonStore", () => {
         reconcileSelectedId: (id) => id,
         canAutoClearAttention: () => eligible.value,
       });
-      createEffect(() =>
-        seen.push(Boolean(created.threads().find((a) => a.id === "a1")?.requiresAttention)),
+      createEffect(
+        () => Boolean(created.threads().find((a) => a.id === "a1")?.requiresAttention),
+        (value) => {
+          seen.push(value);
+        },
       );
       return { store: created, dispose: d };
     });
@@ -752,6 +792,7 @@ describe("createDaemonStore", () => {
         type: "agent_update",
         payload: { kind: "upsert", agent: makeThread("a1", patch) },
       });
+    flush();
     const a1 = () => store.threads().find((a) => a.id === "a1")!;
 
     let resolveClear!: () => void;
@@ -763,13 +804,17 @@ describe("createDaemonStore", () => {
       }),
     );
     finish(attention("finished", T1));
+    flush();
     expect(seen.some(Boolean)).toBe(false);
     eligible.value = false;
     finish(attention("finished", T1));
+    flush();
     expect(a1().requiresAttention).toBe(false);
     finish(attention("finished", T2));
+    flush();
     expect(a1()).toMatchObject({ requiresAttention: true, attentionTimestamp: T2 });
     finish({ ...attention("finished", T1), title: "Echo" });
+    flush();
     expect(a1()).toMatchObject({ title: "Echo", requiresAttention: true, attentionTimestamp: T2 });
     rejectClear(new Error("offline"));
     await Promise.resolve();
@@ -777,13 +822,16 @@ describe("createDaemonStore", () => {
     resolveClear();
 
     finish(attention("permission", T1));
+    flush();
     expect(a1()).toMatchObject({ requiresAttention: true, attentionReason: "permission" });
     mockState.threadRpcs.clearAgentAttention.mockReturnValueOnce(
       new Promise<void>((res) => (resolveClear = res)),
     );
     const manual = store.clearThreadAttention("a1");
+    flush();
     expect(a1().requiresAttention).toBe(false);
     finish(attention("permission", T1));
+    flush();
     expect(a1().requiresAttention).toBe(false);
     resolveClear();
     await manual;
@@ -792,6 +840,7 @@ describe("createDaemonStore", () => {
     mockState.threadRpcs.clearAgentAttention.mockClear();
     for (const reason of ["permission", "error"] as const) {
       finish(attention(reason, T2));
+      flush();
       expect(a1()).toMatchObject({ requiresAttention: true, attentionReason: reason });
       expect(mockState.threadRpcs.clearAgentAttention).not.toHaveBeenCalled();
     }
@@ -873,8 +922,9 @@ describe("createDaemonStore", () => {
       },
     };
     mockState.harnessConfig = providers;
-    const store = createAppDaemon({ reconcileSelectedId: (id) => id });
+    const store = mountDaemon({ reconcileSelectedId: (id) => id });
     const connecting = store.connect();
+    flush();
     await vi.waitFor(() =>
       expect(mockState.eventSubs.get("status.daemon_config_changed")).toHaveLength(1),
     );
@@ -889,6 +939,7 @@ describe("createDaemonStore", () => {
         },
       },
     });
+    flush();
     resolveStale([{ id: "stale" }]);
     await connecting;
     expect(store.profiles.list().map((p) => p.id)).toEqual(["neon"]);
@@ -940,16 +991,20 @@ describe("createDaemonStore", () => {
     const { store, seen, dispose } = createRoot((dispose) => {
       const store = createAppDaemon({ reconcileSelectedId: (id) => id });
       const seen: unknown[][] = [];
-      createEffect(() =>
-        seen.push([
+      createEffect(
+        () => [
           store.getClient(),
           store.getClientForHost(null),
           store.getClientForThread("a1"),
           store.getHostContext(null).client,
-        ]),
+        ],
+        (value) => {
+          seen.push([...value]);
+        },
       );
       return { store, seen, dispose };
     });
+    flush();
     const live = () => [
       store.getClient(),
       store.getClientForHost(null),
@@ -967,6 +1022,7 @@ describe("createDaemonStore", () => {
     const second = live();
     expect(second[0]).not.toBe(first[0]);
     store.dispose();
+    flush();
     const states = distinct();
     expect(states).toHaveLength(4);
     [none, first, second, none].forEach((clients, i) =>
@@ -1004,8 +1060,10 @@ describe("createDaemonStore", () => {
         finishRetry = resolve;
       });
     const retrying = store.connect();
+    flush();
     expect(store.connState()).toBe("reconnecting");
     mockState.statusHandler?.({ status: "connecting", attempt: 0 });
+    flush();
     expect(store.connState()).toBe("reconnecting");
     expect(mockState.clientConfigs).toHaveLength(2);
     expect(mockState.clientConfigs[1]?.clientId).not.toBe(mockState.clientConfigs[0]?.clientId);
@@ -1020,11 +1078,12 @@ describe("createDaemonStore", () => {
     const { store, runs, dispose } = createRoot((dispose) => {
       const store = createAppDaemon({ reconcileSelectedId: (id) => id });
       const runs = vi.fn(() => void store.refreshThreads());
-      createEffect(runs);
+      createEffect(() => undefined, runs);
       return { store, runs, dispose };
     });
     await store.connect();
     store.dispose();
+    flush();
     expect(runs).toHaveBeenCalledTimes(1);
     dispose();
   });
@@ -1059,13 +1118,17 @@ describe("createDaemonStore", () => {
       store: createAppDaemon({ reconcileSelectedId: () => "primary" }),
       dispose,
     }));
+    flush();
     try {
       store.setSelectedId("srv_linux:a");
       await store.connect();
       await vi.advanceTimersByTimeAsync(0);
       must(mockState.agentSubs[0]).emitSnapshot({ entries: [] });
+      flush();
       for (const sub of mockState.workspaceSubs) sub.emitSnapshot({ entries: [] });
+      flush();
       must(mockState.agentSubs[1]).emitError(new Error("timeout"));
+      flush();
       expect(store.initialLoaded()).toBe(true);
       expect(store.selectedId()).toBe("srv_linux:a");
       await vi.advanceTimersByTimeAsync(1000);
@@ -1073,6 +1136,7 @@ describe("createDaemonStore", () => {
       expect(mockState.workspaceSubs).toHaveLength(2);
       expect(store.selectedId()).toBe("srv_linux:a");
       must(mockState.agentSubs[2]).emitSnapshot({ entries: [] });
+      flush();
       expect(store.selectedId()).toBe("primary");
     } finally {
       store.dispose();
@@ -1114,7 +1178,7 @@ describe("createDaemonStore", () => {
     const T2 = "2026-12-16T10:05:00.000Z";
     const key = (id: string) => toHostKey(serverId, id);
     const otherKey = (id: string) => toHostKey(serverId ? null : "srv_linux", id);
-    const flush = () => new Promise((r) => setTimeout(r, 0));
+    const waitForUpdates = () => new Promise((r) => setTimeout(r, 0));
     const lastCall = (rpc: ReturnType<typeof vi.fn>) => [
       (rpc.mock.contexts.at(-1) as { url: string }).url,
       ...rpc.mock.calls.at(-1)!,
@@ -1172,12 +1236,15 @@ describe("createDaemonStore", () => {
     const recordBaseBranch = (location: (id: string) => RenWorkspace | undefined) => {
       const seen: (string | null | undefined)[] = [];
       const stopRecording = createRoot((dispose) => {
-        createEffect(() => {
-          const baseBranch = location(key("ws-1"))?.baseBranch;
-          if (seen.at(-1) !== baseBranch) seen.push(baseBranch);
-        });
+        createEffect(
+          () => location(key("ws-1"))?.baseBranch,
+          (baseBranch) => {
+            if (seen.at(-1) !== baseBranch) seen.push(baseBranch);
+          },
+        );
         return dispose;
       });
+      flush();
       return { seen, stopRecording };
     };
 
@@ -1278,11 +1345,15 @@ describe("createDaemonStore", () => {
       });
       const seen: [boolean, boolean][] = [];
       const stop = createRoot((dispose) => {
-        createEffect(() =>
-          seen.push([Boolean(location(key("ws-new"))), Boolean(thread(key("a-new")))]),
+        createEffect(
+          () => [Boolean(location(key("ws-new"))), Boolean(thread(key("a-new")))] as const,
+          ([loc, agent]) => {
+            seen.push([loc, agent]);
+          },
         );
         return dispose;
       });
+      flush();
       const listedOnCreate: boolean[] = [];
       holdLists();
       await store.createThread({
@@ -1318,7 +1389,9 @@ describe("createDaemonStore", () => {
         ws2: location(key("ws-2")),
       };
       push(makeThread("a1", { title: "Pushed" }));
+      flush();
       pushLocation(makeLocation("ws-1", { name: "pushed" }));
+      flush();
       expect([thread(key("a1"))?.title, location(key("ws-1"))?.name]).toEqual(["Pushed", "pushed"]);
       const client = store.getClientForThread(key("a1"));
       expect(client).not.toBeNull();
@@ -1346,16 +1419,18 @@ describe("createDaemonStore", () => {
         makeLocation("ws-2"),
       ];
       await store.refreshThreads();
-      await flush();
+      await waitForUpdates();
       expect([thread(key("a1"))?.title, location(key("ws-1"))?.name]).toEqual(["Server", "server"]);
       expect(objects()[0]).toBe(a2);
       expect(objects()[1]).toBe(ws2);
       must(mockState.agentSubs[serverId ? 1 : 0]).emitSnapshot({
         entries: agents().map((agent) => ({ agent })),
       });
+      flush();
       must(mockState.workspaceSubs[serverId ? 1 : 0]).emitSnapshot({
         entries: [makeLocation("ws-2")],
       });
+      flush();
       expect(objects()[0]).toBe(a2);
       expect(objects()[1]).toBe(ws2);
       store.dispose();
@@ -1370,7 +1445,7 @@ describe("createDaemonStore", () => {
       release();
       await refreshing;
       expect(thread(key("a1"))?.title).toBe("Renamed");
-      await flush();
+      await waitForUpdates();
       expect([thread(key("a1"))?.title, thread(key("a3"))?.title]).toEqual(["Renamed", "a3"]);
       store.dispose();
     });
@@ -1385,7 +1460,7 @@ describe("createDaemonStore", () => {
       release();
       await refreshing;
       expect(thread(key("a2"))).toBeUndefined();
-      await flush();
+      await waitForUpdates();
       expect([thread(key("a2")), thread(key("a3"))?.title]).toEqual([undefined, "a3"]);
       store.dispose();
     });
@@ -1405,7 +1480,7 @@ describe("createDaemonStore", () => {
         .projects.setWorktreeBaseBranch(key("ws-1"), "develop");
       release();
       await refreshing;
-      await flush();
+      await waitForUpdates();
       expect(seen).toEqual(["main", "develop"]);
       stopRecording();
       store.dispose();
@@ -1436,7 +1511,7 @@ describe("createDaemonStore", () => {
         const before = host.thread(key("a1"));
         settle();
         await pending;
-        await flush();
+        await waitForUpdates();
         stopRecording();
         return { ...host, seen, before };
       };
@@ -1582,16 +1657,19 @@ describe("createDaemonStore", () => {
         new Promise<void>((r) => (settle = r)),
       );
       push(finished(T1));
+      flush();
       expect(thread(key("a1"))?.requiresAttention).toBe(false);
       expect(lastCall(mockState.threadRpcs.clearAgentAttention)).toEqual([url, "a1"]);
       eligible = false;
       push(finished(T1));
+      flush();
       expect(thread(key("a1"))?.requiresAttention).toBe(false);
       mockState.listAgents.mockResolvedValue({ entries: [{ agent: finished(T1) }] });
       await store.refreshThreads();
-      await flush();
+      await waitForUpdates();
       expect(thread(key("a1"))?.requiresAttention).toBe(false);
       push(finished(T2));
+      flush();
       expect(thread(key("a1"))).toMatchObject({ requiresAttention: true, attentionTimestamp: T2 });
       settle();
       store.dispose();

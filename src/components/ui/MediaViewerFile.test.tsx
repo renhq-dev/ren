@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asHostId } from "../../lib/daemon/hostRef";
 import { isDisabled } from "../../lib/interaction/inputGuards";
@@ -59,7 +59,7 @@ const png = { kind: "image", mime: "image/png", bytes: new Uint8Array(8), size: 
 function open(file: ImageFileTarget, initial: ReturnType<typeof vi.fn> | null) {
   const [image, setImage] = createSignal<MediaViewerItem | null>(null);
   const [readFile, setReadFile] = createSignal<ReadFile | null>(
-    initial as unknown as ReadFile | null,
+    () => initial as unknown as ReadFile | null,
   );
   const host = document.createElement("div");
   document.body.append(host);
@@ -69,10 +69,17 @@ function open(file: ImageFileTarget, initial: ReturnType<typeof vi.fn> | null) {
     ),
     host,
   );
-  setImage(must(imageFileGallery(file).items[0], "image item"));
+  const setImageFlushed = (next: MediaViewerItem | null) => {
+    setImage(next);
+    flush();
+  };
+  setImageFlushed(must(imageFileGallery(file).items[0], "image item"));
   return {
-    setImage,
-    connect: (next: ReturnType<typeof vi.fn>) => setReadFile(() => next as unknown as ReadFile),
+    setImage: setImageFlushed,
+    connect: (next: ReturnType<typeof vi.fn>) => {
+      setReadFile(() => next as unknown as ReadFile);
+      flush();
+    },
   };
 }
 
@@ -145,9 +152,11 @@ describe("MediaViewer for a linked file", () => {
     open(LOCAL, readFile);
     await shown();
     img().dispatchEvent(new Event("error"));
+    flush();
     expect(dialog()!.textContent).toContain("Couldn't show the image");
     expect(live.size).toBe(0);
     retry().click();
+    flush();
     await shown();
     expect(live.size).toBe(1);
   });
@@ -250,7 +259,10 @@ describe("MediaViewer for a linked file", () => {
   it("stays open when a link is reopened while the last close is still fading", async () => {
     stubMatchMedia();
     const motion = new FakeAnimatable();
-    const settle = () => [...motion.running].forEach((animation) => animation.finish());
+    const settle = () => {
+      [...motion.running].forEach((animation) => animation.finish());
+      flush();
+    };
     HTMLElement.prototype.animate = ((frames: Keyframe[], options: KeyframeAnimationOptions) =>
       motion.animate(frames, options)) as unknown as HTMLElement["animate"];
     const readFile = vi.fn(async () => png);
@@ -335,16 +347,25 @@ describe("MediaViewer for a directory gallery", () => {
     const show = (next: MediaViewerItem[]) => {
       setItems(next);
       setImage(must(next[0], "first gallery item"));
+      flush();
     };
     show(gallery());
-    return { open: () => show(gallery()), close: () => setImage(null) };
+    return {
+      open: () => show(gallery()),
+      close: () => {
+        setImage(null);
+        flush();
+      },
+    };
   }
 
   const slide = (index: number) =>
     dialog()!.querySelector<HTMLImageElement>(`[data-slide-index="${index}"] img`)!;
   const counter = () => dialog()!.querySelector("[data-media-viewer-counter]")!.textContent;
-  const press = (key: string) =>
+  const press = (key: string) => {
     dialog()!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    flush();
+  };
   const finishLoading = (index: number, width: number, height: number) => {
     const el = slide(index);
     Object.defineProperties(el, {
@@ -353,9 +374,10 @@ describe("MediaViewer for a directory gallery", () => {
       naturalHeight: { value: height, configurable: true },
     });
     el.dispatchEvent(new Event("load"));
+    flush();
   };
   const track = () => dialog()!.querySelector<HTMLElement>("[data-media-viewer-track]")!;
-  const touch = (type: string, x: number, pointerId = 1) =>
+  const touch = (type: string, x: number, pointerId = 1) => {
     track().parentElement!.dispatchEvent(
       new PointerEvent(type, {
         pointerId,
@@ -365,6 +387,8 @@ describe("MediaViewer for a directory gallery", () => {
         bubbles: true,
       }),
     );
+    flush();
+  };
   const swipe = (dx: number) => {
     touch("pointerdown", 600);
     touch("pointermove", 600 + dx / 2);
@@ -441,10 +465,12 @@ describe("MediaViewer for a directory gallery", () => {
     );
     await vi.waitFor(() => expect(dialog()!.textContent).toContain("Too large to preview"));
     retry().focus();
-    const pressFocused = () =>
+    const pressFocused = () => {
       document.activeElement!.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
       );
+      flush();
+    };
     pressFocused();
     expect(counter()).toBe("2 / 3");
     pressFocused();

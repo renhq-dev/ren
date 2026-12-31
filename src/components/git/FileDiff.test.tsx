@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LocationDiffFile } from "../../lib/git/locationDiff";
 import { FileDiff } from "./FileDiff";
@@ -82,6 +82,7 @@ describe("FileDiff contract", () => {
     const firstLines = region.firstElementChild!;
     region.scrollTop = 180;
     setActive(diffFile("src/b.ts", [{ type: "add", content: "beta" }]));
+    flushSync();
     expect(region.scrollTop).toBe(0);
     const secondLines = region.firstElementChild!;
     expect(secondLines).not.toBe(firstLines);
@@ -91,6 +92,7 @@ describe("FileDiff contract", () => {
         { type: "add", content: "gamma" },
       ]),
     );
+    flushSync();
     expect(region.firstElementChild).toBe(secondLines);
   });
 
@@ -111,9 +113,11 @@ describe("FileDiff contract", () => {
       "next",
     ]);
     setActive(file("return;"));
+    flushSync();
     expect(host.querySelector("mark")).toBeNull();
     expect(host.querySelector('[data-kind="remove"]')?.textContent).toBe("- const value = old;");
     setActive(file("break;"));
+    flushSync();
     expect(host.querySelector('[data-kind="add"]')?.textContent).toBe("+ break;");
   });
 
@@ -132,6 +136,7 @@ describe("FileDiff contract", () => {
     region.scrollTop = 500 * 20;
 
     setActive(diffFile("src/grow.ts", rows(2501)));
+    flushSync();
     expect(region.getAttribute("data-virtualized")).toBe("true");
     expect(region.scrollTop).toBe(500 * 20);
     expect(region.querySelectorAll("[data-kind]").length).toBeLessThan(120);
@@ -146,15 +151,18 @@ describe("FileDiff contract", () => {
 
     region.scrollTop = 500 * 20 + 200;
     region.dispatchEvent(new Event("scroll"));
+    flushSync();
     expect(track.style.height).toBe(expectedHeight);
     expect(rowsEl.style.transform).toBe(initialTransform);
 
     region.scrollTop = 1000 * 20;
     region.dispatchEvent(new Event("scroll"));
+    flushSync();
     expect(track.style.height).toBe(expectedHeight);
     expect(rowsEl.style.transform).toBe(`translate3d(0px, ${(1000 - 1 - 40) * 20}px, 0px)`);
 
     setActive(diffFile("src/other.ts", rows(2800)));
+    flushSync();
     expect(region.getAttribute("data-virtualized")).toBe("true");
     expect(region.scrollTop).toBe(0);
     expect(region.textContent).toContain("row 1");

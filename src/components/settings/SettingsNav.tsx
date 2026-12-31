@@ -1,11 +1,13 @@
-import { createMemo, createUniqueId, For, Show, type JSX } from "solid-js";
-import { Dynamic } from "solid-js/web";
-import ChevronRight from "lucide-solid/icons/chevron-right";
+import type { JSX } from "@solidjs/web";
+import { dynamic } from "@solidjs/web";
+import { createMemo, createUniqueId, For, onFlush, Show } from "solid-js";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { t } from "../../lib/i18n/runtime";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { attachScrollFade, scrollFadeRef } from "../../lib/motion/scrollFade";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
-import { bindSelectionSnap } from "../../lib/interaction/reactive";
+import { bindObserver, snapSelection } from "../../lib/interaction/reactive";
+import { ownedRef } from "../../lib/ownedRef";
 import { resolveTabKey } from "../../lib/interaction/tabs";
 import { BaseButton } from "../ui/BaseButton";
 import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
@@ -16,7 +18,7 @@ import { SectionHeader } from "../ui/SectionHeader";
 import { Select } from "../ui/Select";
 import list from "../ui/SettingsList.module.css";
 import split from "../ui/SplitDialog.module.css";
-import { glideSettingsRows } from "./settingsGlide";
+import { glideSettingsRowsRef } from "./settingsGlide";
 import styles from "./SettingsNav.module.css";
 import dialog from "./SettingsDialog.module.css";
 import parts from "./SettingsParts.module.css";
@@ -44,14 +46,8 @@ const APP_GROUPS = SETTINGS_GROUPS.filter((group) => group.scope === "app");
 const HOST_GROUPS = SETTINGS_GROUPS.filter((group) => group.scope === "host");
 
 function TabIcon(props: { tab: SettingsPage; size: number }) {
-  return (
-    <Dynamic
-      component={SETTINGS_PAGE_DESCRIPTORS[props.tab].icon}
-      size={props.size}
-      strokeWidth={props.size >= 17 ? 2 : 1.85}
-      aria-hidden="true"
-    />
-  );
+  const Icon = dynamic(() => SETTINGS_PAGE_DESCRIPTORS[props.tab].icon);
+  return <Icon size={props.size} strokeWidth={props.size >= 17 ? 2 : 1.85} aria-hidden="true" />;
 }
 
 function Badge(props: { badge?: SettingsBadge | undefined }) {
@@ -145,28 +141,40 @@ function RailGroups(props: {
             <SectionHeader id={`${props.idPrefix}-${group.id}`}>{group.label}</SectionHeader>
           </Show>
           <For each={group.tabs}>
-            {(tab) => (
-              <BaseButton
-                ref={(el) => bindSelectionSnap(el, () => props.view === tab.id)}
-                class={split.railRow}
-                classList={
-                  split.railRowActive ? { [split.railRowActive]: props.view === tab.id } : undefined
-                }
-                data-settings-tab={tab.id}
-                aria-current={props.view === tab.id ? "page" : undefined}
-                tabIndex={
-                  props.view === tab.id || (!props.isMainTab && tab.id === SETTINGS_TABS[0]?.id)
-                    ? 0
-                    : -1
-                }
-                disabled={props.disabled}
-                onClick={() => props.onSelect(tab.id)}
-              >
-                <TabIcon tab={tab.id} size={14} />
-                <span class={styles.label}>{tab.label}</span>
-                <Badge badge={props.badges[tab.id]} />
-              </BaseButton>
-            )}
+            {(tab) => {
+              let rowEl: HTMLElement | undefined;
+              bindObserver(
+                () => (props.view === tab.id ? 1 : 0),
+                () => snapSelection(rowEl),
+                { defer: true },
+              );
+              return (
+                <BaseButton
+                  ref={(el) => {
+                    rowEl = el;
+                  }}
+                  class={[
+                    split.railRow,
+                    split.railRowActive
+                      ? { [split.railRowActive]: props.view === tab.id }
+                      : undefined,
+                  ]}
+                  data-settings-tab={tab.id}
+                  aria-current={props.view === tab.id ? "page" : undefined}
+                  tabindex={
+                    props.view === tab.id || (!props.isMainTab && tab.id === SETTINGS_TABS[0]?.id)
+                      ? 0
+                      : -1
+                  }
+                  disabled={props.disabled}
+                  onClick={() => props.onSelect(tab.id)}
+                >
+                  <TabIcon tab={tab.id} size={14} />
+                  <span class={styles.label}>{tab.label}</span>
+                  <Badge badge={props.badges[tab.id]} />
+                </BaseButton>
+              );
+            }}
           </For>
         </div>
       )}
@@ -177,6 +185,7 @@ function RailGroups(props: {
 export function SettingsRail(props: SettingsNavProps & { view: SettingsView; disabled?: boolean }) {
   const id = createUniqueId();
   let navEl: HTMLElement | undefined;
+  const view = createMemo(() => props.view);
   const isMainTab = createMemo(() => SETTINGS_TABS.some((tab) => tab.id === props.view));
   const hasHostScope = createMemo(() => Boolean(props.hostScope));
 
@@ -214,13 +223,26 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
     e.preventDefault();
     const tab = nextTab.id;
     props.onSelect(tab);
-    if (props.view !== tab) return;
-    const row = navEl?.querySelector<HTMLElement>(`[data-settings-tab="${tab}"]`);
-    row?.focus({ preventScroll: true });
-    if (row && typeof row.scrollIntoView === "function") {
-      row.scrollIntoView({ block: "nearest" });
-    }
+    onFlush(() => {
+      if (view() !== tab) return;
+      const row = navEl?.querySelector<HTMLElement>(`[data-settings-tab="${tab}"]`);
+      row?.focus({ preventScroll: true });
+      if (row && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest" });
+    });
   };
+
+  let shortcutsEl: HTMLElement | undefined;
+  let aboutEl: HTMLElement | undefined;
+  bindObserver(
+    () => (props.view === "shortcuts" ? 1 : 0),
+    () => snapSelection(shortcutsEl),
+    { defer: true },
+  );
+  bindObserver(
+    () => (props.view === "about" ? 1 : 0),
+    () => snapSelection(aboutEl),
+    { defer: true },
+  );
 
   return (
     <div class={split.rail}>
@@ -228,11 +250,16 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
         <h2 class={split.railTitle}>{t("settings.nav.settings")}</h2>
       </div>
       <nav
-        ref={(el) => {
+        ref={ownedRef((el) => {
           navEl = el;
-          attachScrollFade(el);
-          attachHoverGlide(el, { rows: `.${split.railRow}:not(:disabled)` });
-        }}
+          const fade = attachScrollFade(el);
+          const glide = attachHoverGlide(el, { rows: `.${split.railRow}:not(:disabled)` });
+          return () => {
+            glide.stop();
+            fade.stop();
+            if (navEl === el) navEl = undefined;
+          };
+        })}
         class={`${split.railNav} ${styles.nav}`}
         aria-label={t("settings.nav.sections")}
         onKeyDown={onKeyDown}
@@ -267,11 +294,14 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
       </nav>
       <div class={split.railFooter}>
         <BaseButton
-          class={`${split.railRow} ${styles.footerButton}`}
-          classList={
-            split.railRowActive ? { [split.railRowActive]: props.view === "shortcuts" } : undefined
-          }
-          ref={(el) => bindSelectionSnap(el, () => props.view === "shortcuts")}
+          class={[
+            split.railRow,
+            styles.footerButton,
+            split.railRowActive ? { [split.railRowActive]: props.view === "shortcuts" } : undefined,
+          ]}
+          ref={(el) => {
+            shortcutsEl = el;
+          }}
           data-settings-utility="shortcuts"
           aria-label={t("settings.nav.shortcuts")}
           aria-current={props.view === "shortcuts" ? "page" : undefined}
@@ -282,11 +312,15 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
           <span>{t("settings.nav.shortcutsShort")}</span>
         </BaseButton>
         <BaseButton
-          class={`${split.railRow} ${styles.footerButton} ${styles.versionButton}`}
-          classList={
-            split.railRowActive ? { [split.railRowActive]: props.view === "about" } : undefined
-          }
-          ref={(el) => bindSelectionSnap(el, () => props.view === "about")}
+          class={[
+            split.railRow,
+            styles.footerButton,
+            styles.versionButton,
+            split.railRowActive ? { [split.railRowActive]: props.view === "about" } : undefined,
+          ]}
+          ref={(el) => {
+            aboutEl = el;
+          }}
           data-settings-utility="about"
           data-tooltip={t("settings.nav.about")}
           aria-label={t("settings.nav.aboutVersionAria", { version: __REN_VERSION__ })}
@@ -319,7 +353,7 @@ function IndexGroups(props: {
             </SectionHeader>
           </Show>
           <div
-            ref={glideSettingsRows}
+            ref={glideSettingsRowsRef()}
             class={list.groupCard}
             role="group"
             aria-labelledby={props.hideHeading ? undefined : `${props.idPrefix}-${group.id}`}
@@ -360,7 +394,7 @@ export function SettingsIndex(props: SettingsNavProps) {
   const hasHostScope = createMemo(() => Boolean(props.hostScope));
 
   return (
-    <nav ref={attachScrollFade} class={styles.index} aria-label={t("settings.nav.sections")}>
+    <nav ref={scrollFadeRef()} class={styles.index} aria-label={t("settings.nav.sections")}>
       <div class={list.list}>
         <IndexGroups
           groups={APP_GROUPS}
@@ -378,7 +412,7 @@ export function SettingsIndex(props: SettingsNavProps) {
           onSelect={props.onSelect}
         />
         <div
-          ref={glideSettingsRows}
+          ref={glideSettingsRowsRef()}
           class={list.groupCard}
           role="group"
           aria-label={t("settings.nav.more")}

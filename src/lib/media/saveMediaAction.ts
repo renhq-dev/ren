@@ -1,4 +1,4 @@
-import { batch, createSignal } from "solid-js";
+import { createSignal } from "solid-js";
 import { createAction } from "../actionStatus";
 import type { MediaKind } from "./saveMedia";
 
@@ -34,10 +34,9 @@ export function createSaveMediaAction(
     done: action.done,
     failed,
     start: action.start,
-    reset: () =>
-      batch(() => {
-        setFailed(false);
-        action.reset();
-      }),
+    reset: () => {
+      setFailed(false);
+      action.reset();
+    },
   };
 }

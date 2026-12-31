@@ -2,12 +2,16 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
-  onCleanup,
+  onSettled,
   untrack,
   type Accessor,
 } from "solid-js";
-import { createArrivalMark, opensPrompt, type BottomAnchor } from "../motion/scrollAnchor";
+import {
+  bindBottomAnchor,
+  createArrivalMark,
+  opensPrompt,
+  type BottomAnchor,
+} from "../motion/scrollAnchor";
 import { prefersReducedMotion } from "../platform/media";
 import { timelineAtBottom, type TimelineItem, type TimelineOptimisticStore } from "./timeline";
 import { collectConfirmedMessageIds, findMatchedOptimisticIds } from "./timelineReconcile";
@@ -45,30 +49,27 @@ export function createTimelineStatusArrival(options: {
   replyHandoff: Accessor<boolean>;
 }): Accessor<"materialize" | null> {
   const [shownThreadId, setShownThreadId] = createSignal<string | null>(null);
-  createEffect(() => {
-    const id = options.renderedThreadId();
-    const visible = options.columnVisible();
-    if (!visible || !id) {
-      setShownThreadId(null);
-      return;
-    }
-    if (untrack(shownThreadId) !== id) {
-      queueMicrotask(() => {
-        if (untrack(options.renderedThreadId) === id && untrack(options.columnVisible)) {
-          setShownThreadId(id);
-        }
-      });
-    }
-  });
+  createEffect(
+    () => ({ id: options.renderedThreadId(), visible: options.columnVisible() }),
+    ({ id, visible }) => {
+      if (!visible || !id) {
+        setShownThreadId(null);
+        return;
+      }
+      if (untrack(shownThreadId) !== id) {
+        queueMicrotask(() => {
+          if (untrack(options.renderedThreadId) === id && untrack(options.columnVisible)) {
+            setShownThreadId(id);
+          }
+        });
+      }
+    },
+  );
 
-  const [handoffThreadId, setHandoffThreadId] = createSignal<string | null>(null);
-  createEffect(() => {
+  const handoffThreadId = createMemo<string | null>((previous = null) => {
     const id = options.renderedThreadId();
-    if (options.handoff() && id) {
-      setHandoffThreadId(id);
-    } else if (id !== untrack(handoffThreadId) || !options.working()) {
-      setHandoffThreadId(null);
-    }
+    if (options.handoff() && id) return id;
+    return id === previous && options.working() ? id : null;
   });
 
   return () => {
@@ -106,24 +107,61 @@ export function createTopOverlayStack() {
   const heights = new Map<HTMLElement, number>();
   const sync = () => setHeight(Math.max(0, ...heights.values()));
 
-  const observe = (el: HTMLElement, visible: Accessor<boolean>) => {
-    createEffect(() => {
-      if (!visible()) return;
-      const resize = new ResizeObserver(([entry]) => {
-        const size = entry?.borderBoxSize[0];
-        if (!size) return;
-        heights.set(el, Math.ceil(size.blockSize));
-        sync();
-      });
-      resize.observe(el, { box: "border-box" });
-      onCleanup(() => {
-        resize.disconnect();
-        heights.delete(el);
-        sync();
-      });
-    });
+  const createObserver = (visible: Accessor<boolean>) => {
+    const [element, setElement] = createSignal<HTMLElement>();
+    createEffect(
+      () => (visible() ? element() : undefined),
+      (el) => {
+        if (!el) return undefined;
+        const resize = new ResizeObserver(([entry]) => {
+          const size = entry?.borderBoxSize[0];
+          if (!size) return;
+          heights.set(el, Math.ceil(size.blockSize));
+          sync();
+        });
+        resize.observe(el, { box: "border-box" });
+        return () => {
+          resize.disconnect();
+          heights.delete(el);
+          sync();
+        };
+      },
+    );
+    return (el: HTMLElement) => {
+      setElement(el);
+    };
   };
-  return { height, observe };
+  return { height, createObserver };
+}
+
+export function createTimelineAnchor(options: {
+  scrollEl: Accessor<HTMLDivElement>;
+  columnEl: Accessor<HTMLDivElement>;
+  ready: Accessor<boolean>;
+  isKeyBlocked: (event: KeyboardEvent, scrollEl: HTMLElement) => boolean;
+}) {
+  const [stickToBottom, setStickToBottom] = createSignal(true);
+  const [atLatest, setAtLatest] = createSignal(true);
+  const [showJumpBtn, setShowJumpBtn] = createSignal(false);
+  let anchor!: BottomAnchor;
+  createEffect(
+    () => undefined,
+    () => {
+      anchor = bindBottomAnchor({
+        scrollEl: options.scrollEl(),
+        contentEl: options.columnEl(),
+        isEnabled: options.ready,
+        isKeyBlocked: options.isKeyBlocked,
+        onChange: (stuck, _distance, pill) => {
+          setStickToBottom(stuck);
+          setAtLatest(anchor.atLatest());
+          setShowJumpBtn(pill);
+        },
+      });
+      return () => anchor.dispose();
+    },
+  );
+  return { stickToBottom, atLatest, showJumpBtn, anchor: () => anchor };
 }
 
 interface TimelineViewportOptimisticSink {
@@ -147,57 +185,52 @@ export function bindTimelineViewportEffects(options: {
   const { session, anchor, threadArrival } = options;
   const promptArrival = createArrivalMark();
   createEffect(
-    on(
-      () => ({ threadId: options.threadId(), open: options.promptOpen() }),
-      (next, prev) => {
-        if (prev && opensPrompt(prev, next)) promptArrival.mark();
-      },
-    ),
+    () => ({ threadId: options.threadId(), open: options.promptOpen() }),
+    (next, prev) => {
+      if (prev && opensPrompt(prev, next)) promptArrival.mark();
+    },
   );
 
-  createEffect(
-    on(
-      options.bottomInset,
-      (next, prev) => {
-        if (!session.ready()) {
-          anchor.grace();
-          return;
-        }
-        if (promptArrival.take()) {
-          anchor.grace();
-          anchor.arrive(!prefersReducedMotion());
-        } else if (prev !== undefined && next > prev) anchor.sync();
-        else {
-          anchor.grace();
-          anchor.sync();
-        }
-      },
-      { defer: true },
-    ),
-  );
-
-  let prevThreadId: string | null = null;
-  let handledSeq = 0;
-  createEffect(() => {
-    const id = options.threadId();
-    const last = options.optimistic()?.lastSend() ?? null;
-    const creating = options.creating();
-    const sameThread = id === prevThreadId;
-    prevThreadId = id;
-    if (!id || !last || last.threadId !== id || last.seq <= handledSeq) return;
-    handledSeq = last.seq;
-    if (!sameThread && !creating) return;
-    threadArrival.cancel();
-    const message = untrack(() => options.optimistic()?.messagesFor(id) ?? []).at(-1);
-    anchor.grace(450);
-    queueMicrotask(() => {
-      if (!session.prepareForSentTurn(id) || !message) return;
-      anchor.glide(!prefersReducedMotion());
-    });
+  createEffect(options.bottomInset, (next, prev) => {
+    if (prev === undefined) return;
+    if (!untrack(session.ready)) {
+      anchor.grace();
+      return;
+    }
+    if (promptArrival.take()) {
+      anchor.grace();
+      anchor.arrive(!prefersReducedMotion());
+    } else if (next > prev) anchor.sync();
+    else {
+      anchor.grace();
+      anchor.sync();
+    }
   });
 
-  createEffect(() => {
-    if (!session.ready()) threadArrival.cancel();
+  let handledSeq = 0;
+  createEffect(
+    () => ({
+      id: options.threadId(),
+      last: options.optimistic()?.lastSend(),
+      creating: options.creating(),
+    }),
+    ({ id, last, creating }, previous) => {
+      const sameThread = id === previous?.id;
+      if (!id || !last || last.threadId !== id || last.seq <= handledSeq) return;
+      handledSeq = last.seq;
+      if (!sameThread && !creating) return;
+      threadArrival.cancel();
+      const message = untrack(() => options.optimistic()?.messagesFor(id) ?? []).at(-1);
+      anchor.grace(450);
+      queueMicrotask(() => {
+        if (!session.prepareForSentTurn(id) || !message) return;
+        anchor.glide(!prefersReducedMotion());
+      });
+    },
+  );
+
+  createEffect(session.ready, (ready) => {
+    if (!ready) threadArrival.cancel();
   });
 
   const atBottom = createMemo(() =>
@@ -209,8 +242,10 @@ export function bindTimelineViewportEffects(options: {
       atLatest: options.atLatest(),
     }),
   );
-  createEffect(() => options.onAtBottomChange(atBottom()));
-  onCleanup(() => options.onAtBottomChange(false));
+  createEffect(atBottom, (bottom) => {
+    options.onAtBottomChange(bottom);
+  });
+  onSettled(() => () => options.onAtBottomChange(false));
 }
 
 export function bindTimelineSearchEffects(options: {
@@ -238,14 +273,19 @@ export function bindTimelineSearchEffects(options: {
     }, options.repaintMs);
   };
 
-  createEffect(on([options.state, options.open], options.paint));
-  createEffect(() => {
-    if (!options.open()) {
+  createEffect(() => [options.state(), options.open()] as const, options.paint);
+  createEffect(
+    () => (options.open() ? { blocks: options.blocks() } : null),
+    (next, previous) => {
+      if (next && previous) scheduleRepaint();
+    },
+  );
+  createEffect(options.open, (open) => {
+    if (!open) {
       options.onSuspend();
-      return;
+      return undefined;
     }
-    untrack(options.onResume);
-    createEffect(on(options.blocks, scheduleRepaint, { defer: true }));
+    options.onResume();
     const observer = new MutationObserver((records) => {
       const inText = records.some(({ target }) => {
         const el = target instanceof Element ? target : target.parentElement;
@@ -254,15 +294,13 @@ export function bindTimelineSearchEffects(options: {
       if (inText) scheduleRepaint();
     });
     observer.observe(options.columnEl(), { childList: true, characterData: true, subtree: true });
-    onCleanup(() => {
+    return () => {
       observer.disconnect();
       window.clearTimeout(repaintTimer);
       repaintTimer = 0;
-    });
+    };
   });
-  createEffect(on(options.historyVersion, options.onRefresh, { defer: true }));
-  createEffect(on(options.threadId, options.onReset, { defer: true }));
-  onCleanup(() => {
-    options.onCleanup?.();
-  });
+  createEffect(options.historyVersion, options.onRefresh, { defer: true });
+  createEffect(options.threadId, options.onReset, { defer: true });
+  onSettled(() => options.onCleanup);
 }

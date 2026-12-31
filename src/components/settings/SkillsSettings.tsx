@@ -1,4 +1,5 @@
-import { createMemo, createSignal, mergeProps, on, onCleanup, Show, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, merge, onCleanup, onFlush, Show } from "solid-js";
 import type { BuiltInSkill, HostSkill } from "@ren/protocol/ren/skills";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
@@ -28,7 +29,7 @@ import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
 import { ErrorBanner, InlineEmpty, MessagePane } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
-import { glideSplitRows } from "./settingsGlide";
+import { glideSplitRowsRef } from "./settingsGlide";
 import { SplitRow } from "../ui/SplitRow";
 import split from "../ui/SplitRow.module.css";
 import type { AdminSettingsProps } from "./SettingsDialog";
@@ -53,6 +54,7 @@ function createSkillSwitches(
   visible: (name: string) => boolean,
 ) {
   let disposed = false;
+  let inFlight = 0;
   onCleanup(() => {
     disposed = true;
   });
@@ -68,6 +70,11 @@ function createSkillSwitches(
       el.scrollIntoView({ block: "nearest" });
     }
   };
+  const focusAfterUpdate = (name: string) => {
+    onFlush(() => {
+      if (!disposed) focus(name);
+    });
+  };
   const confirm = createArmConfirm({
     targetKey: () => {
       const name = asking()?.name;
@@ -78,7 +85,7 @@ function createSkillSwitches(
       if (!pending) return;
       void press([name, ...pending.rest], pending.on, [name]);
     },
-    onCancel: focus,
+    onCancel: focusAfterUpdate,
   });
   const press = async (
     names: readonly string[],
@@ -86,7 +93,13 @@ function createSkillSwitches(
     confirmed: readonly string[] = [],
   ) => {
     const pressed = document.activeElement;
-    const pending = await store.set(names, on, confirmed);
+    inFlight++;
+    let pending: string[];
+    try {
+      pending = await store.set(names, on, confirmed);
+    } finally {
+      inFlight--;
+    }
     if (disposed) return;
     const name = pending.at(0);
     const rest = pending.slice(1);
@@ -98,7 +111,7 @@ function createSkillSwitches(
       confirm.disarm();
       setAsking({ name, on, rest });
       confirm.arm(name);
-      if (stillOwned) focus(name);
+      if (stillOwned) focusAfterUpdate(name);
       return;
     }
     const firstName = names[0];
@@ -113,11 +126,12 @@ function createSkillSwitches(
 
   return {
     asking: (name: string) => (confirm.isArmed(name) ? asking() : null),
+    busy: () => inFlight > 0,
     press: (names: readonly string[], on: boolean) => press(names, on),
     confirm: (name: string) => {
       const held = document.activeElement === control(name);
       confirm.press(name);
-      if (held) focus(name);
+      if (held) focusAfterUpdate(name);
     },
     blur: confirm.blur,
   };
@@ -252,7 +266,7 @@ function SkillDetail(props: {
         disabled={!props.connected}
         onAction={() => setAttempt((n) => n + 1)}
       />
-      <SettingsScroll tabIndex={0} role="region" aria-label={props.skill.name}>
+      <SettingsScroll tabindex={0} role="region" aria-label={props.skill.name}>
         <div class={list.list}>
           <Show when={props.skill.description}>
             <p class={parts.lead} data-selectable="true">
@@ -301,7 +315,8 @@ function SkillDetail(props: {
 
 function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
   const currentStore = createMemo(() => getHostSkillsStore(props.client));
-  const store = mergeProps(() => currentStore());
+  const store = merge(() => currentStore());
+  const connected = createMemo(() => props.connected);
   const [query, setQuery] = createSignal("");
   const [selected, setSelected] = createSignal<string | null>(null);
   let viewEl: HTMLDivElement | undefined;
@@ -325,11 +340,11 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
   });
 
   const visible = (name: string) => !openSkill() && builtIn().some((skill) => skill.name === name);
-  const switches = createMemo(
-    on([currentStore, () => props.connected], ([current]) =>
-      createSkillSwitches(current, () => viewEl, visible),
-    ),
-  );
+  const switches = createMemo(() => {
+    const current = currentStore();
+    void connected();
+    return createSkillSwitches(current, () => viewEl, visible);
+  });
 
   const goBack = () => {
     const name = selected();
@@ -385,10 +400,10 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
                     size="sm"
                     pending={turningOn()}
                     disabled={!props.connected}
-                    aria-disabled={store.switching().size > 0 || undefined}
+                    aria-disabled={store.switching().size > 0 ? "true" : undefined}
                     onClick={() => {
                       const skills = store.skills();
-                      if (!skills) return;
+                      if (!skills || switches().busy()) return;
                       void switches().press(
                         skills.builtIn.map((skill) => skill.name),
                         true,
@@ -402,7 +417,7 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
             >
               {t("settings.skills.section.builtIn")}
             </SectionHeader>
-            <div ref={glideSplitRows} class={list.groupCard} data-skill-group="built-in">
+            <div ref={glideSplitRowsRef()} class={list.groupCard} data-skill-group="built-in">
               <Keyed each={builtIn()} by={(skill) => skill.name}>
                 {(skill) => {
                   const warning = createMemo(() => {
@@ -438,7 +453,7 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
                 <InlineEmpty class={parts.listInset}>{t("settings.skills.yoursEmpty")}</InlineEmpty>
               }
             >
-              <div ref={glideSplitRows} class={list.groupCard} data-skill-group="personal">
+              <div ref={glideSplitRowsRef()} class={list.groupCard} data-skill-group="personal">
                 <Keyed each={personal()} by={(skill) => skill.name}>
                   {(skill) => <SkillRow skill={skill()} onOpen={() => setSelected(skill().name)} />}
                 </Keyed>

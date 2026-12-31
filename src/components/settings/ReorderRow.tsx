@@ -1,6 +1,7 @@
-import { createMemo, Show, splitProps, type JSX } from "solid-js";
-import ChevronRight from "lucide-solid/icons/chevron-right";
-import GripVertical from "lucide-solid/icons/grip-vertical";
+import type { JSX } from "@solidjs/web";
+import { createMemo, omit, Show } from "solid-js";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import GripVertical from "@lucide/solid/icons/grip-vertical";
 import { ReorderControls } from "../ui/ReorderControls";
 import list from "../ui/SettingsList.module.css";
 import styles from "./ReorderRow.module.css";
@@ -19,7 +20,8 @@ interface ReorderRowProps extends JSX.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export function ReorderRow(props: ReorderRowProps) {
-  const [local, button] = splitProps(props, [
+  const button = omit(
+    props,
     "id",
     "label",
     "index",
@@ -28,15 +30,15 @@ export function ReorderRow(props: ReorderRowProps) {
     "locked",
     "dragSource",
     "onMove",
-  ]);
-  const showHandle = createMemo(() => local.editing && local.count > 1);
+  );
+  const showHandle = createMemo(() => props.editing && props.count > 1);
   const rowData = createMemo<Record<`data-${string}`, string>>(() => ({
-    "data-reorder-item": local.id,
-    ...(local.dragSource ? { "data-drag-source": local.dragSource } : {}),
+    "data-reorder-item": props.id,
+    ...(props.dragSource ? { "data-drag-source": props.dragSource } : {}),
   }));
-  const contentFlipKey = createMemo(() => (local.dragSource ? undefined : local.id));
-  const handleFlipKey = createMemo(() => (local.dragSource ? undefined : `${local.id}:handle`));
-  const trailingFlipKey = createMemo(() => (local.dragSource ? undefined : `${local.id}:trailing`));
+  const contentFlipKey = createMemo(() => (props.dragSource ? undefined : props.id));
+  const handleFlipKey = createMemo(() => (props.dragSource ? undefined : `${props.id}:handle`));
+  const trailingFlipKey = createMemo(() => (props.dragSource ? undefined : `${props.id}:trailing`));
   return (
     <SplitRow
       {...button}
@@ -44,18 +46,18 @@ export function ReorderRow(props: ReorderRowProps) {
       data-flip-key={contentFlipKey()}
       control={
         <>
-          <Show when={local.index > 0}>
+          <Show when={props.index > 0}>
             <span
               class={split.divider}
-              data-flip-key={`divider:${local.index}`}
+              data-flip-key={`divider:${props.index}`}
               aria-hidden="true"
             />
           </Show>
           <Show when={showHandle()}>
             <span
-              class={`${styles.handle} ${split.control} ${local.locked ? styles.handleLocked : ""}`}
-              data-reorder-handle={local.locked ? undefined : "true"}
-              data-gesture-ignore={local.locked ? undefined : "true"}
+              class={`${styles.handle} ${split.control} ${props.locked ? styles.handleLocked : ""}`}
+              data-reorder-handle={props.locked ? undefined : "true"}
+              data-gesture-ignore={props.locked ? undefined : "true"}
               data-flip-key={handleFlipKey()}
               aria-hidden="true"
             >
@@ -66,11 +68,11 @@ export function ReorderRow(props: ReorderRowProps) {
       }
       trailing={
         <span
-          class={`${local.count > 1 ? styles.slot : ""} ${local.editing ? split.control : ""}`}
+          class={`${props.count > 1 ? styles.slot : ""} ${props.editing ? split.control : ""}`}
           data-flip-key={trailingFlipKey()}
         >
           <Show
-            when={local.editing}
+            when={props.editing}
             fallback={
               <ChevronRight
                 size={15}
@@ -81,12 +83,12 @@ export function ReorderRow(props: ReorderRowProps) {
             }
           >
             <ReorderControls
-              id={local.id}
-              label={local.label}
-              index={local.index}
-              count={local.count}
-              disabled={local.locked}
-              onMove={local.onMove}
+              id={props.id}
+              label={props.label}
+              index={props.index}
+              count={props.count}
+              disabled={props.locked}
+              onMove={props.onMove}
             />
           </Show>
         </span>

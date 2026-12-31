@@ -1,14 +1,14 @@
-import { createSignal, onCleanup } from "solid-js";
-import Minus from "lucide-solid/icons/minus";
-import Plus from "lucide-solid/icons/plus";
-import RotateCcw from "lucide-solid/icons/rotate-ccw";
+import { createSignal, onSettled, onCleanup } from "solid-js";
+import Minus from "@lucide/solid/icons/minus";
+import Plus from "@lucide/solid/icons/plus";
+import RotateCcw from "@lucide/solid/icons/rotate-ccw";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import { t } from "../../lib/i18n/runtime";
 import { ignoreHeldKey, isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import { placeMenu } from "../../lib/interaction/placement";
 import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
-import { glassSheen } from "../../lib/motion/glassSheen";
+import { glassSheenRef } from "../../lib/motion/glassSheen";
 import { BaseButton } from "../ui/BaseButton";
 import { MenuPopover } from "../ui/MenuPopover";
 import rows from "../ui/MenuRows.module.css";
@@ -143,7 +143,7 @@ export function PaneResizer(props: PaneResizerProps) {
           props.layout.resetPaneWidth(props.side, { fromDoubleClick: true });
         }}
         role="separator"
-        tabIndex={0}
+        tabindex={0}
         aria-orientation="vertical"
         aria-label={
           props.side === "left" ? t("sidebar.resizer.leftLabel") : t("sidebar.resizer.rightLabel")
@@ -180,7 +180,7 @@ export function PaneResizer(props: PaneResizerProps) {
         }}
       >
         <span
-          ref={(el) => glassSheen(el, { rail: true })}
+          ref={glassSheenRef({ rail: true })}
           class={styles.railGlint}
           data-side={props.side}
           aria-hidden="true"
@@ -218,10 +218,12 @@ export function PaneResizer(props: PaneResizerProps) {
               onClick={() => {
                 const hadFocus = document.activeElement === widerBtn;
                 props.onResizeBy(POINTER_STEP_PX);
-                if (hadFocus && !canWiden()) {
-                  ignoreHeldKey("Enter");
-                  (canNarrow() ? narrowerBtn : resetBtn)?.focus({ preventScroll: true });
-                }
+                onSettled(() => {
+                  if (hadFocus && !canWiden()) {
+                    ignoreHeldKey("Enter");
+                    (canNarrow() ? narrowerBtn : resetBtn)?.focus({ preventScroll: true });
+                  }
+                });
               }}
             >
               <span class={rows.rowLeft}>
@@ -239,10 +241,12 @@ export function PaneResizer(props: PaneResizerProps) {
               onClick={() => {
                 const hadFocus = document.activeElement === narrowerBtn;
                 props.onResizeBy(-POINTER_STEP_PX);
-                if (hadFocus && !canNarrow()) {
-                  ignoreHeldKey("Enter");
-                  (canWiden() ? widerBtn : resetBtn)?.focus({ preventScroll: true });
-                }
+                onSettled(() => {
+                  if (hadFocus && !canNarrow()) {
+                    ignoreHeldKey("Enter");
+                    (canWiden() ? widerBtn : resetBtn)?.focus({ preventScroll: true });
+                  }
+                });
               }}
             >
               <span class={rows.rowLeft}>

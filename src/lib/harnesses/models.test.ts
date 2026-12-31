@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 import {
   resetRegisteredAlternateAccounts,
@@ -191,6 +192,7 @@ describe("model/harness brand and target resolution", () => {
       setRegisteredAlternateAccounts([
         { id: "claude-work", parentHarnessId: "claude", label: "Work" },
       ]);
+      flush();
       expect(formatHarnessLabel("claude-work")).toBe("Claude Code (Work)");
     } finally {
       resetRegisteredAlternateAccounts();

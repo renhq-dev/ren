@@ -1,4 +1,4 @@
-import { createMemo, createRoot } from "solid-js";
+import { createMemo, createRoot, flush } from "solid-js";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { normalizeSidebarState } from "@ren/protocol/ren/sidebar";
 import type { MultiHostFixture } from "./multiHostFixture";
@@ -148,6 +148,7 @@ it("discards a late same-host fork refresh after switching back to a portable de
     return result;
   });
   draft.selectHost(asHostId(peer.id));
+  flush();
   const late = build.mock.results.at(-1)!.value;
   expect(draft.forkContext()).toMatchObject({ refreshing: true, portable: false, text: null });
   draft.selectHost(null);

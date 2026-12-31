@@ -1,4 +1,4 @@
-import { createRoot, createSignal, untrack } from "solid-js";
+import { flush, createRoot, createSignal, untrack } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HarnessKeyMode, HarnessKeyView } from "@ren/protocol/ren/credentials";
 import type { DaemonRpcClient } from "../daemon/daemonRpc";
@@ -98,6 +98,7 @@ describe("apiKeyStore", () => {
         sendText,
       });
     });
+    flush();
     return {
       store,
       server,
@@ -127,6 +128,7 @@ describe("apiKeyStore", () => {
     );
 
     t.setConnected(false);
+    flush();
     t.server.key = null;
     await expect(t.store.load()).rejects.toThrow("Not connected to the primary host.");
     expect(t.store.view()?.hasKey).toBe(true);
@@ -353,6 +355,7 @@ describe("apiKeyStore", () => {
     setRegisteredAlternateAccounts([
       { id: "claude-work", parentHarnessId: "claude", label: "Work" },
     ]);
+    flush();
     disposers.push(resetRegisteredAlternateAccounts);
     const store = createRoot((d) => {
       disposers.push(d);
@@ -545,6 +548,7 @@ describe("apiKeyStore", () => {
         retrySwitch: async () => {},
       });
     });
+    flush();
     const r1 = ms.request("key");
     const r2 = ms.request("subscription");
     plan2.resolve({ restart: 2, busy: 0 });
@@ -574,6 +578,7 @@ describe("apiKeyStore", () => {
         retrySwitch: async () => {},
       });
     });
+    flush();
     const r3 = ms2.request("key");
     ms2.cancel();
     plan3.resolve({ restart: 3, busy: 1 });
@@ -624,6 +629,7 @@ describe("apiKeyStore", () => {
         s.dispose();
         d();
       });
+      flush();
       return s;
     });
     await settle();
@@ -670,6 +676,7 @@ describe("apiKeyStore", () => {
           if (method === "mode" && input.mode) {
             calls.push(input.mode);
             setMode(input.mode);
+            flush();
             return {
               hasKey: true,
               hint,
@@ -716,6 +723,7 @@ describe("apiKeyStore", () => {
         s.dispose();
         d();
       });
+      flush();
       return createModeSwitch(s, { harnessLabel: "Antigravity" });
     });
     await settle();

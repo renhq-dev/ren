@@ -1041,7 +1041,8 @@ function findInteractiveSurfaceForOffenders(
         if (entry.isType) continue;
         const name = entry.localName.value;
         const imported = entry.importName.name ?? "default";
-        if (spec === "solid-js" && imported === "For") forTags.add(name);
+        if ((spec === "solid-js" || spec === "@solidjs/web") && imported === "For")
+          forTags.add(name);
         else if (name === "For") forTags.delete(name);
         if (target) alias(local(name), exportKey(target, imported));
       }
@@ -1106,7 +1107,13 @@ function findInteractiveSurfaceForOffenders(
       const targets: string[] = [];
       if (tag && /^[A-Z]/.test(tag)) targets.push(local(tag));
       if (tag && forTags.has(tag)) {
-        const value = jsxAttributes(node).get("each")?.value;
+        const attrs = jsxAttributes(node);
+        const keyed = attrs.get("keyed")?.value;
+        if (isNode(keyed) && isNode(keyed.expression)) {
+          const mode = unwrapExpr(keyed.expression);
+          if (mode.type === "Literal" && mode.value === false) return;
+        }
+        const value = attrs.get("each")?.value;
         const expr =
           isNode(value) && isNode(value.expression) ? unwrapExpr(value.expression) : null;
         if (
@@ -1467,7 +1474,7 @@ function findLucideStrokeWidthOffenders(
   const { program, module } = parseTsx(file, code);
   const lucideLocals = new Map<string, string>();
   for (const imp of module.staticImports) {
-    if (!imp.moduleRequest.value.startsWith("lucide-solid")) continue;
+    if (!imp.moduleRequest.value.startsWith("@lucide/solid")) continue;
     for (const entry of imp.entries) {
       if (!entry.isType) lucideLocals.set(entry.localName.value, imp.moduleRequest.value);
     }
@@ -2631,14 +2638,14 @@ describe("design system TSX contracts", () => {
     );
   });
 
-  it("bans SolidJS <For> over dynamic lists inside interactive picker, menu, popover, and prompt surfaces", () => {
+  it("bans identity-keyed <For> over dynamic lists inside interactive picker, menu, popover, and prompt surfaces", () => {
     const prodComponentFiles = tsxFiles.filter(
       (file) => file.startsWith("src/components/") && !file.startsWith("src/components/design/"),
     );
     const offenders = findInteractiveSurfaceForOffenders(prodComponentFiles, sources);
     expect(
       offenders,
-      "Use <Keyed> (src/lib/keyed.ts) instead of SolidJS <For> for dynamic or derived lists inside PickerList, MenuPopover, Popover, and PromptCard surfaces so updates never remount focused or clicked rows",
+      "Use <Keyed> (src/lib/keyed.ts) for dynamic or derived lists inside PickerList, MenuPopover, Popover, and PromptCard surfaces so updates never remount focused or clicked rows",
     ).toEqual([]);
   });
 
@@ -2907,7 +2914,7 @@ describe("design system TSX detector non-vacuity", () => {
     const reports: unknown[] = [];
     const rule = solidLists.rules["jsx-lists"].create({
       options: [],
-      settings: {},
+      settings: { solid: { version: 2 } },
       report: (finding: unknown) => reports.push(finding),
     });
     const code =
@@ -2953,6 +2960,9 @@ describe("design system TSX detector non-vacuity", () => {
             <For each={STATIC} />
             <For each={MUTATED} />
             <For each={Object.freeze(["ok"])} />
+            <For keyed={false} each={rows()} />
+            <For keyed={true} each={rows()} />
+            <For keyed={flag()} each={rows()} />
           </>;
         }`,
       ],
@@ -2961,6 +2971,8 @@ describe("design system TSX detector non-vacuity", () => {
       "src/Rows.tsx:2 <Each> inside <Popover>",
       "src/List.tsx:6 <For> inside <Popover>",
       "src/List.tsx:7 <For> inside <Popover>",
+      "src/List.tsx:10 <For> inside <Popover>",
+      "src/List.tsx:11 <For> inside <Popover>",
     ]);
   });
 
@@ -3003,7 +3015,7 @@ describe("design system TSX detector non-vacuity", () => {
     expect(
       findLucideStrokeWidthOffenders(
         "s/a.tsx",
-        'import { Check, Plus } from "lucide-solid";\nexport const A = () => <><Plus size={16} strokeWidth={2} /><Check strokeWidth={1.85} /><Plus size={16} strokeWidth={1.85} /></>;',
+        'import { Check, Plus } from "@lucide/solid";\nexport const A = () => <><Plus size={16} strokeWidth={2} /><Check strokeWidth={1.85} /><Plus size={16} strokeWidth={1.85} /></>;',
       ).offenders,
     ).toEqual([
       "s/a.tsx:2 <Plus size={16} strokeWidth={2}> violates stroke scale",

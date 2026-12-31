@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { evaluateSpring } from "../platform/springPhysics";
 import { prefersReducedMotion } from "../platform/media";
 import { isEditableTarget } from "../platform/viewport";
@@ -27,9 +28,9 @@ export interface BottomAnchor {
   cancelReveal: () => void;
   atLatest: () => boolean;
   mode: () => ScrollMode;
-  holdOffset: (update: () => void) => void;
-  holdReadingAnchor: (update: () => void) => void;
-  holdToggle: (update: () => void, options?: { isLast?: boolean }) => void;
+  holdOffset: (update: () => void, options?: { flush?: boolean }) => void;
+  holdReadingAnchor: (update: () => void, options?: { flush?: boolean }) => void;
+  holdToggle: (update: () => void, options?: { isLast?: boolean; flush?: boolean }) => void;
   wheel: (deltaY: number) => void;
   sync: () => void;
   settle: () => void;
@@ -728,25 +729,27 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     },
     atLatest: isFollowing,
     mode: () => mode,
-    holdOffset(update) {
+    holdOffset(update, { flush: shouldFlush = true } = {}) {
       clearSmooth();
       cancelChase();
       const beforeH = scrollEl.scrollHeight;
       const beforeTop = scrollEl.scrollTop;
       update();
+      if (shouldFlush) flush();
       grace();
       setTop(Math.max(0, beforeTop + (scrollEl.scrollHeight - beforeH)));
       const dist = distanceFromBottom(readMetrics(scrollEl));
       if (isFollowing() && dist > STICK_EPSILON_PX) mode = "reading";
       report(dist);
     },
-    holdReadingAnchor(update) {
+    holdReadingAnchor(update, { flush: shouldFlush = true } = {}) {
       if (isFollowing()) {
         update();
         return;
       }
       const captured = findReadingAnchor(scrollEl, contentEl);
       update();
+      if (shouldFlush) flush();
       if (isFollowing()) return;
       if (captured) {
         const el = resolveReadingAnchorElement(contentEl, captured);
@@ -763,9 +766,10 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       lastScrollTop = cur.scrollTop;
       report(distanceFromBottom(cur));
     },
-    holdToggle(update, { isLast = false } = {}) {
+    holdToggle(update, { isLast = false, flush: shouldFlush = true } = {}) {
       if (isFollowing() && isLast) {
         update();
+        if (shouldFlush) flush();
         grace();
         if (touchActive) {
           deferredFollow = true;
@@ -778,6 +782,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       cancelChase();
       const beforeTop = scrollEl.scrollTop;
       update();
+      if (shouldFlush) flush();
       grace();
       setTop(beforeTop);
       const dist = distanceFromBottom(readMetrics(scrollEl));

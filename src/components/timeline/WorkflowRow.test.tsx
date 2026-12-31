@@ -1,7 +1,7 @@
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import { stubFrames } from "../../test/domStubs";
-import { createSignal, Show } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal, Show } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, expect, it, vi } from "vitest";
 import { groupTimelineBlocks } from "../../lib/timeline/turns";
 import type { TimelineItem } from "../../lib/timeline/timeline";
@@ -104,7 +104,7 @@ function mount(
         connected,
       });
       return (
-        <WorkflowContext.Provider
+        <WorkflowContext
           value={{ store: () => store, reveal, target, clear: () => setTarget(null) }}
         >
           <Show when={mode === "sidebar"}>
@@ -116,12 +116,14 @@ function mount(
           <Show when={mode === "wake" || mode === "launch"}>
             <TimelineRow item={mode === "wake" ? wake : launch} threadId={thread} hostId="peer" />
           </Show>
-        </WorkflowContext.Provider>
+        </WorkflowContext>
       );
     }, document.body),
   );
-  const update = (extra: Partial<WorkflowRun>) =>
+  const update = (extra: Partial<WorkflowRun>) => {
     peer.push({ runs: [{ ...base, ...changes, ...extra }] });
+    flushSync();
+  };
   update({});
   return {
     peer,
@@ -151,6 +153,7 @@ it("keeps a historical launch outside Steps and readable through settlement and 
   const receipt = link.parentElement!;
   link.focus();
   link.click();
+  flushSync();
   expect(reveal).toHaveBeenCalledWith("peer:a", "r");
   update({
     status: "interrupted",
@@ -164,9 +167,12 @@ it("keeps a historical launch outside Steps and readable through settlement and 
   expect(button("button")).toBeNull();
   expect(receipt.textContent).toBe(initial);
   peer.push({ runs: [] });
+  flushSync();
   peer.close();
+  flushSync();
   expect(receipt.textContent).toBe(initial);
   receipt.click();
+  flushSync();
   expect(reveal).toHaveBeenCalledTimes(1);
 });
 
@@ -213,6 +219,7 @@ it("discloses plain text, copies the full badge and peeks at the peer worker", (
   expect(summary).toBeDefined();
   toggle.focus();
   toggle.click();
+  flushSync();
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(document.activeElement).toBe(toggle);
   expect(summary?.isConnected).toBe(true);
@@ -221,14 +228,17 @@ it("discloses plain text, copies the full badge and peeks at the peer worker", (
   expect(document.body.textContent).toContain("<img src=x>");
   expect(document.querySelector("img")).toBeNull();
   button("[data-copied]").click();
+  flushSync();
   expect(copyText).toHaveBeenCalledWith("full sha");
   const worker = button('[role="group"][aria-labelledby] [data-thread-id]');
   expect(worker.querySelector('[data-state-glyph="idle"]')).toBeTruthy();
   expect(worker.dataset.hostId).toBe("peer");
   worker.click();
+  flushSync();
   expect(follow).toHaveBeenCalledWith("peer:worker", "peek", RESOLVED_THREAD, true);
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   toggle.click();
+  flushSync();
   expect(summary?.isConnected).toBe(true);
   expect(document.querySelector("[data-thread-id]")).toBeNull();
 });
@@ -253,22 +263,30 @@ it("keeps an armed stop focused through snapshots and cancels it with Escape", (
   const stop = button("[data-arm]");
   stop.focus();
   stop.click();
+  flushSync();
   update({ completedCalls: 1 });
   expect(document.activeElement).toBe(stop);
   stop.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   stop.click();
+  flushSync();
   expect(peer.invoke).not.toHaveBeenCalled();
   stop.click();
+  flushSync();
   expect(peer.invoke).toHaveBeenCalledTimes(1);
 });
 
 it.each(["sidebar", "wake"] as const)("reveals the new run after resume from %s", async (mode) => {
   const { peer, reveal } = mount(mode, { status: "interrupted", calls: [] });
-  if (mode === "wake") button("[aria-expanded]").click();
+  if (mode === "wake") {
+    button("[aria-expanded]").click();
+    flushSync();
+  }
   button("button:not([aria-expanded],[data-host-id])").click();
+  flushSync();
   const original = { ...base, status: "interrupted", calls: [] };
   const replacement = { ...base, id: "new", resumeRunId: "r" };
   peer.push({ runs: [replacement, original] });
+  flushSync();
   await vi.waitFor(() => expect(reveal).toHaveBeenCalledWith("peer:a", "new"));
   expect(peer.invoke).toHaveBeenCalledWith("ren-workflows", "resume", { runId: "r" });
 });
@@ -278,9 +296,11 @@ it("removes superseded interruptions and hides the empty section", () => {
   const original = { ...base, status: "interrupted", calls: [] };
   const replacement = { ...base, id: "new", resumeRunId: "r" };
   peer.push({ runs: [replacement, original] });
+  flushSync();
   expect(button('[data-workflow-id="r"]')).toBeNull();
   expect(button('[data-workflow-id="new"] [data-arm]')).toBeTruthy();
   peer.push({ runs: [{ ...replacement, status: "stopped" }, original] });
+  flushSync();
   expect(document.querySelector("section")).toBeNull();
 });
 
@@ -294,6 +314,7 @@ it("keeps the result header free of launch and phase data for JSON and empty out
   expect(document.body.textContent).not.toContain(base.description);
   expect(document.body.textContent).not.toContain("Scan imports");
   button("[aria-expanded]").click();
+  flushSync();
   expect(document.querySelector("pre")?.textContent).toContain("14");
   update({ result: undefined, display: { summary: "All clear" } });
   expect(document.body.textContent).toContain("All clear");
@@ -328,9 +349,11 @@ it("follows the current stage independently of the worker name and preserves foc
   expect(second?.querySelector("[data-shimmer]")?.textContent).toContain("Review");
   expect(worker.textContent).toContain("Review");
   peer.close();
+  flushSync();
   expect(worker.querySelector("[data-live-dot]")).toBeTruthy();
   expect(second?.querySelector("[data-shimmer]")).toBeTruthy();
   vi.advanceTimersByTime(PEER_RECONNECT_NOTICE_DELAY_MS);
+  flushSync();
   expect(worker.querySelector("[data-live-dot]")).toBeNull();
   expect(document.querySelector("[data-shimmer]")).toBeNull();
   expect(document.activeElement).toBe(second);
@@ -373,24 +396,33 @@ it("pins live order, reveals newly added work and disables stale actions offline
       (el) => el.dataset.workflowId,
     );
   peer.push({ runs: [base, pause] });
+  flushSync();
   setFrozen(true);
+  flushSync();
   peer.push({ runs: [other, pause, base] });
+  flushSync();
   expect(rows()).toEqual(["r", "pause", "other"]);
   const target = button('[data-workflow-id="other"]');
   target.scrollIntoView = vi.fn();
   jump("other");
+  flushSync();
   frames.flush();
   expect(document.activeElement).toBe(target);
   peer.push({ runs: [other, pause, { ...base, status: "failed" }] });
+  flushSync();
   expect(rows()).toEqual(["pause", "other"]);
   setFrozen(false);
+  flushSync();
   expect(rows()).toEqual(["other", "pause"]);
   peer.close();
+  flushSync();
   expect(document.querySelector("[data-host-tag]")).toBeNull();
   for (const action of [button("[data-arm]"), button('[data-workflow-id="pause"] button')]) {
     expect(action.getAttribute("aria-disabled")).toBe("true");
     action.click();
+    flushSync();
     action.click();
+    flushSync();
   }
   expect(peer.invoke).not.toHaveBeenCalled();
 });
@@ -403,6 +435,7 @@ it("distinguishes parallel runs without repeating a matching template name", () 
       { ...base, id: "second", title: "Cache keys" },
     ],
   });
+  flushSync();
   expect(button('[data-workflow-id="r"]').textContent.match(/build/g)).toHaveLength(1);
   expect(button('[data-workflow-id="second"]').textContent).toContain("Cache keys");
   expect(button('[data-workflow-id="second"] [data-arm]').getAttribute("aria-label")).toContain(
@@ -429,27 +462,38 @@ it.each([
     const glyph = () =>
       section.querySelector("[data-state-glyph]")?.getAttribute("data-state-glyph");
     setConnected(false);
+    flushSync();
     vi.advanceTimersByTime(delay - 1);
+    flushSync();
     expect(section.hasAttribute("data-offline")).toBe(false);
     expect(glyph()).toBe("working");
     expect(section.querySelector("[data-shimmer]")).toBeTruthy();
     expect(section.textContent).toContain(formatElapsedSeconds(delay - 1));
     button("[data-arm]").click();
+    flushSync();
     button("[data-arm]").click();
+    flushSync();
     expect(peer.invoke).not.toHaveBeenCalled();
     setConnected(true);
+    flushSync();
     vi.advanceTimersByTime(delay);
+    flushSync();
     expect(section.hasAttribute("data-offline")).toBe(false);
     setConnected(false);
+    flushSync();
     vi.advanceTimersByTime(delay);
+    flushSync();
     expect(section.hasAttribute("data-offline")).toBe(true);
     expect(section.querySelector("[data-host-tag]")?.textContent).toBe(hostTag);
     setConnected(true);
+    flushSync();
     vi.advanceTimersByTime(PENDING_MIN_VISIBLE_MS - 1);
+    flushSync();
     expect(section.hasAttribute("data-offline")).toBe(true);
     expect(glyph()).toBe("idle");
     expect(section.querySelector("[data-shimmer]")).toBeNull();
     vi.advanceTimersByTime(1);
+    flushSync();
     expect(section.hasAttribute("data-offline")).toBe(false);
     expect(glyph()).toBe("working");
     expect(section.querySelector("[data-shimmer]")).toBeTruthy();
@@ -460,9 +504,13 @@ it("does not carry a pending notice from an empty section into the first online 
   vi.useFakeTimers();
   const { peer, setConnected, update } = mount("sidebar");
   peer.push({ runs: [] });
+  flushSync();
   setConnected(false);
+  flushSync();
   vi.advanceTimersByTime(PEER_RECONNECT_NOTICE_DELAY_MS);
+  flushSync();
   setConnected(true);
+  flushSync();
   update({});
   expect(document.querySelector("[data-workflow-id]")).toBeTruthy();
   expect(document.querySelector("[data-offline]")).toBeNull();

@@ -1,4 +1,4 @@
-import { batch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { onSettled, createEffect, createMemo, createSignal } from "solid-js";
 import { t } from "../i18n/runtime";
 import { requestName } from "../interaction/namePrompt";
 import { isCoarsePointer } from "../platform/media";
@@ -73,7 +73,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     const id = contextMenu()?.id;
     if (!id) return null;
     return options.tabs().find((t) => t.id === id) ?? null;
-  }, null);
+  });
 
   const findTerminalTextarea = (): HTMLTextAreaElement | null => {
     const hosts = refs.body?.querySelectorAll<HTMLElement>(`[${SHADOW_FOCUS_HOST}]`);
@@ -148,21 +148,22 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     if (disarmMenu) menuStopConfirm.disarm();
   };
 
-  createEffect(on(store.isOpen, () => resetMenus(true), { defer: true }));
-  createEffect(on(options.railCollapsed, () => resetMenus(false), { defer: true }));
-  createEffect(() => {
-    if (contextMenu() && !menuTerminal()) setContextMenu(null);
-  });
+  createEffect(store.isOpen, () => resetMenus(true), { defer: true });
+  createEffect(options.railCollapsed, () => resetMenus(false), { defer: true });
   createEffect(
-    on(store.activeId, () => {
-      requestAnimationFrame(() => {
-        const parent = activeListEl()?.querySelector('[aria-current="true"]')?.parentElement;
-        if (parent && typeof parent.scrollIntoView === "function") {
-          parent.scrollIntoView({ block: "nearest", inline: "nearest" });
-        }
-      });
-    }),
+    () => contextMenu() && !menuTerminal(),
+    (gone) => {
+      if (gone) setContextMenu(null);
+    },
   );
+  createEffect(store.activeId, () => {
+    requestAnimationFrame(() => {
+      const parent = activeListEl()?.querySelector('[aria-current="true"]')?.parentElement;
+      if (parent && typeof parent.scrollIntoView === "function") {
+        parent.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    });
+  });
 
   const resetPickerHost = () => {
     const preferred = store.quickCreateScope()?.hostId;
@@ -170,11 +171,16 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     setPickerHost(preferred && online ? preferred : PRIMARY_HOST_VALUE);
   };
 
-  createEffect(() => {
-    const host = pickerHost();
-    if (!picker() || host === PRIMARY_HOST_VALUE) return;
-    if (!store.onlineHosts().some((h) => h.value === host)) setPicker(null);
-  });
+  createEffect(
+    () => {
+      const host = pickerHost();
+      if (!picker() || host === PRIMARY_HOST_VALUE) return undefined;
+      return !store.onlineHosts().some((h) => h.value === host);
+    },
+    (offline) => {
+      if (offline) setPicker(null);
+    },
+  );
 
   const soleLocation = createMemo<TerminalLocation | null>(() => {
     if (store.onlineHosts().length >= 2) return null;
@@ -185,11 +191,12 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
 
   const startTerminal = (byKeyboard: boolean, start: () => void) => {
     if (byKeyboard) ignoreHeldKey("Enter");
-    batch(() => {
-      setAutofocusOrigin(picker() ?? document.activeElement);
-      setPicker(null);
-      setKeepRailFocus(false);
-      start();
+
+    setAutofocusOrigin(picker() ?? document.activeElement);
+    setPicker(null);
+    setKeepRailFocus(false);
+    start();
+    onSettled(() => {
       setKeyboardPick(byKeyboard ? store.activeId() : null);
     });
   };
@@ -220,7 +227,9 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     trigger.addEventListener("pointerdown", () => {
       openAtPress = picker() === trigger;
     });
-    onCleanup(() => setPicker((current) => (current === trigger ? null : current)));
+    return () => {
+      setPicker((current) => (current === trigger ? null : current));
+    };
   };
 
   const openContextMenu = (terminal: TerminalInfo, e: MouseEvent) => {

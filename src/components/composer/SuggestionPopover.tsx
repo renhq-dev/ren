@@ -1,16 +1,10 @@
-import {
-  createEffect,
-  createUniqueId,
-  on,
-  onCleanup,
-  Show,
-  type Accessor,
-  type JSX,
-} from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createUniqueId, Show, type Accessor } from "solid-js";
 import { Keyed } from "../../lib/keyed";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { ownedRef } from "../../lib/ownedRef";
 import { BaseButton } from "../ui/BaseButton";
 import { ShortcutHint } from "../ui/Kbd";
 import rows from "../ui/MenuRows.module.css";
@@ -56,27 +50,33 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
   let lastPointerPos: { x: number; y: number } | null = null;
 
   createEffect(
-    on(
-      [() => props.query, () => props.open, () => props.selectionSource, () => props.selectedIndex],
-      ([, open, source, selectedIndex]) => {
-        if (!open || source !== "keyboard") return;
-        listEl
-          ?.querySelector<HTMLElement>(`[data-index="${selectedIndex}"]`)
-          ?.scrollIntoView({ block: "nearest" });
-      },
-    ),
+    () => ({
+      query: props.query,
+      open: props.open,
+      source: props.selectionSource,
+      selectedIndex: props.selectedIndex,
+    }),
+    ({ open, source, selectedIndex }) => {
+      if (!open || source !== "keyboard") return;
+      listEl
+        ?.querySelector<HTMLElement>(`[data-index="${selectedIndex}"]`)
+        ?.scrollIntoView({ block: "nearest" });
+    },
   );
 
-  createEffect(() => {
-    if (!props.open) lastPointerPos = null;
-  });
+  createEffect(
+    () => props.open,
+    (isOpen) => {
+      if (!isOpen) lastPointerPos = null;
+    },
+  );
 
   const dismissWhenHidden = (el: HTMLElement) => {
     const sizes = new ResizeObserver(() => {
       if (props.open && el.clientHeight < MIN_LIST_HEIGHT) props.onClose("dismiss");
     });
     sizes.observe(el);
-    onCleanup(() => sizes.disconnect());
+    return () => sizes.disconnect();
   };
 
   const onPointerMove = (e: PointerEvent, index: number) => {
@@ -107,12 +107,21 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
             </Show>
           </div>
           <div
-            ref={(el) => {
+            ref={ownedRef((el) => {
               listEl = el;
-              attachScrollFade(el);
-              attachMenuGlide(el, { cursor: '[aria-selected="true"]', isSelected: () => false });
-              dismissWhenHidden(el);
-            }}
+              const fade = attachScrollFade(el);
+              const glide = attachMenuGlide(el, {
+                cursor: '[aria-selected="true"]',
+                isSelected: () => false,
+              });
+              const stopDismiss = dismissWhenHidden(el);
+              return () => {
+                stopDismiss();
+                glide.stop();
+                fade.stop();
+                if (listEl === el) listEl = undefined;
+              };
+            })}
             class={`${list.scroll} ${styles.scroll}`}
           >
             <div id={listId()} role="listbox" aria-label={props.label} class={styles.list}>
@@ -121,9 +130,9 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
                   const selected = () => index() === shown().selectedIndex;
                   return (
                     <BaseButton
-                      tabIndex={-1}
+                      tabindex={-1}
                       role="option"
-                      aria-selected={selected()}
+                      aria-selected={selected() ? "true" : "false"}
                       data-index={index()}
                       class={`${rows.row} ${selected() ? styles.rowCursor : ""}`}
                       onMouseDown={(e) => e.preventDefault()}

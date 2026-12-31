@@ -1,5 +1,5 @@
-import { createEffect, createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createEffect, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DraftDetails } from "../../lib/locations/newThreadSidebar";
@@ -40,7 +40,7 @@ vi.mock("./TopBarPopover", () => ({
         data-trigger-label={props.triggerLabel}
         data-tooltip-detail={props.triggerTooltipDetail}
         data-tooltip-tone={props.triggerTooltipTone}
-        aria-expanded={props.expanded ?? props.open}
+        aria-expanded={(props.expanded ?? props.open) ? "true" : "false"}
       >
         <button type="button" ref={(el) => props.triggerRef?.(el)} data-mock-trigger="">
           {props.trigger as never}
@@ -245,9 +245,12 @@ describe("RightSidebarButton", () => {
       },
     };
     dispose = render(() => {
-      createEffect(() => {
-        if (origin()) transitions.push(open());
-      });
+      createEffect(
+        () => (origin() ? open() : null),
+        (next) => {
+          if (next !== null) transitions.push(next);
+        },
+      );
       return (
         <RightSidebarButton
           layout={
@@ -290,9 +293,11 @@ describe("RightSidebarButton", () => {
     );
     expect(background.querySelector("button")).toBeNull();
     setEnabled(true);
+    flushSync();
     const row = background.querySelector("button")!;
     row.focus();
     row.click();
+    flushSync();
     expect(onOpenHeartbeat).toHaveBeenCalledWith(
       expect.objectContaining({ scheduleId: "h1" }),
       host.querySelector("[data-mock-trigger]"),
@@ -300,6 +305,7 @@ describe("RightSidebarButton", () => {
     );
     expect(transitions).toEqual([false]);
     setEnabled(false);
+    flushSync();
     expect(background.querySelector("button")).toBeNull();
   });
 
@@ -373,12 +379,14 @@ describe("RightSidebarButton", () => {
       activeCount: 1,
       needsInput: true,
     });
+    flushSync();
     expect(trigger.querySelector("[data-live-dot]")).toBeNull();
     expect(trigger.querySelector("[data-alert-glyph]")).not.toBeNull();
     expect(popover.getAttribute("data-tooltip-detail")).toBe("Subagent needs input");
     expect(popover.getAttribute("data-tooltip-tone")).toBe("warn");
 
     setDocked(true);
+    flushSync();
     expect(trigger.querySelector("[data-live-dot]")).toBeNull();
     expect(trigger.querySelector("[data-alert-glyph]")).toBeNull();
     expect(popover.getAttribute("data-tooltip-detail")).toBeNull();

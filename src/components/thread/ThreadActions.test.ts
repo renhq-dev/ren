@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_ARM_TIMEOUT_MS } from "../../lib/interaction/confirm";
 import { createInterruptConfirm } from "../../lib/threads/threadActions";
@@ -50,6 +50,7 @@ describe("ThreadActions", () => {
     const { confirm, onConfirm } = setup(true);
     confirm.press("archive");
     confirm.press("reload");
+    flush();
     expect([confirm.isArmed("archive"), confirm.isArmed("reload")]).toEqual([false, true]);
     expect(onConfirm).not.toHaveBeenCalled();
     confirm.press("reload");
@@ -67,8 +68,10 @@ describe("ThreadActions", () => {
     ];
     for (const disarm of disarms) {
       confirm.press("archive");
+      flush();
       expect(confirm.isArmed("archive")).toBe(true);
       disarm();
+      flush();
       expect(confirm.isArmed("archive")).toBe(false);
     }
     expect(onConfirm).not.toHaveBeenCalled();

@@ -1,4 +1,4 @@
-import { batch, createEffect, createRoot, createSignal } from "solid-js";
+import { flush as flushSync, createEffect, createRoot, createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
 import type { DaemonConnState } from "../daemon/daemon";
@@ -100,13 +100,16 @@ function watchFrames(t: ReturnType<typeof mount>) {
   const frames: SwitchFrame[] = [];
   createRoot((dispose) => {
     disposers.push(dispose);
-    createEffect(() =>
-      frames.push({
+    createEffect(
+      () => ({
         count: t.session.items().length,
         ready: t.session.ready(),
         loading: t.session.loading(),
         leaving: t.session.leaving(),
       }),
+      (frame) => {
+        frames.push(frame);
+      },
     );
   });
   return frames;
@@ -297,11 +300,15 @@ describe("switches that share the stage", () => {
     const frames: string[] = [];
     createRoot((dispose) => {
       disposers.push(dispose);
-      createEffect(() => {
-        const { items, ready, renderedThreadId } = t.session;
-        const frame = `${t.stage.presented().threadId}/${renderedThreadId()}/${items().length > 0}/${ready()}`;
-        if (frames.at(-1) !== frame) frames.push(frame);
-      });
+      createEffect(
+        () => {
+          const { items, ready, renderedThreadId } = t.session;
+          return `${t.stage.presented().threadId}/${renderedThreadId()}/${items().length > 0}/${ready()}`;
+        },
+        (frame) => {
+          if (frames.at(-1) !== frame) frames.push(frame);
+        },
+      );
     });
     const land = async (entries: RawTimelinePageEntry[]) => {
       t.subs.at(-1)!.ready.resolve();
@@ -459,6 +466,7 @@ describe("switches that share the stage", () => {
         true,
       ]);
       session.reload();
+      flushSync();
       await s.land([user(1, "recovered")]);
       s.t.flushFrames();
       expect([session.loadError(), s.t.texts()]).toEqual([null, ["1:recovered"]]);
@@ -547,6 +555,7 @@ describe("switches that share the stage", () => {
     const cold = nextThread();
     const t = mount(cold, { settled: () => true, draftOpen });
     setDraftOpen(false);
+    flushSync();
     expect([t.stage.presented().kind, t.session.loading()]).toEqual(["draft", false]);
     t.subs.at(-1)!.ready.resolve();
     await settle();
@@ -786,6 +795,7 @@ describe("createTimelineSession streaming & pagination", () => {
     t.holdOffset.mockImplementationOnce((update) => {
       lengths.push(t.session.items().length);
       update();
+      flushSync();
       lengths.push(t.session.items().length);
     });
     const manual = t.session.loadOlder();
@@ -1047,6 +1057,7 @@ describe("timeline recovery", () => {
     ]);
 
     t.session.reload();
+    flushSync();
     expect([t.session.loadError(), recovering(t)]).toEqual([null, true]);
     t.subs.at(-1)!.ready.reject(new Error("Disconnected"));
     await settle();
@@ -1076,6 +1087,7 @@ describe("timeline recovery", () => {
     peek.subs.at(-1)!.emit({ type: "subscription_restored" });
     const peekCatchUp = peek.requests.at(-1)!;
     stage.session.reload();
+    flushSync();
     await loadInitial(stage, [user(1, "v1"), reply(2, "fresh")]);
     expect([stage, peek].map((t) => [isBehind(t), t.session.loadError()])).toEqual([
       [false, null],
@@ -1174,9 +1186,12 @@ describe("stale cached thread switch", () => {
     const shownA: string[] = [];
     createRoot((dispose) => {
       disposers.push(dispose);
-      createEffect(() => {
-        if (t.session.renderedThreadId() === a) shownA.push(t.texts().join(" "));
-      });
+      createEffect(
+        () => (t.session.renderedThreadId() === a ? t.texts().join(" ") : null),
+        (value) => {
+          if (value !== null) shownA.push(value);
+        },
+      );
     });
     return { t, a, b, statusById, setThreads, setConnState, shownA };
   }
@@ -1200,10 +1215,12 @@ describe("stale cached thread switch", () => {
       { id: a, status: "running" },
       { id: b, status: "idle" },
     ]);
+    flushSync();
     setThreads([
       { id: a, status: "idle" },
       { id: b, status: "idle" },
     ]);
+    flushSync();
     await settle();
     t.setThreadId(b);
     t.setThreadId(a);
@@ -1222,27 +1239,33 @@ describe("stale cached thread switch", () => {
           { id: s.a, status: "running" },
           { id: s.b, status: "idle" },
         ]);
+        flushSync();
         s.setThreads([
           { id: s.a, status: "idle" },
           { id: s.b, status: "idle" },
         ]);
+        flushSync();
       },
     ],
     [
       "cached before a reconnect",
       (s: Awaited<ReturnType<typeof awayFromCachedThread>>) => {
         s.setConnState("reconnecting");
+        flushSync();
         s.setConnState("connected");
+        flushSync();
       },
     ],
     [
       "back from an offline host",
       (s: Awaited<ReturnType<typeof awayFromCachedThread>>) => {
         s.setThreads([{ id: s.b, status: "idle" }]);
+        flushSync();
         s.setThreads([
           { id: s.a, status: "idle" },
           { id: s.b, status: "idle" },
         ]);
+        flushSync();
       },
     ],
   ])(
@@ -1473,6 +1496,7 @@ describe("stale cached thread switch", () => {
     statusById.set(a, "running");
     t.setThreadId(a);
     t.session.prepareForSentTurn(a);
+    flushSync();
     expect([t.session.renderedThreadId(), t.session.switching(), t.texts()]).toEqual([
       a,
       false,
@@ -1487,6 +1511,7 @@ describe("stale cached thread switch", () => {
       { id: a, status: "running" },
       { id: b, status: "idle" },
     ]);
+    flushSync();
     await settle();
     t.setThreadId(a);
     t.subs.at(-1)!.ready.resolve();
@@ -1500,6 +1525,7 @@ describe("stale cached thread switch", () => {
       { id: a, status: "idle" },
       { id: b, status: "idle" },
     ]);
+    flushSync();
     await settle();
     expect(t.requests).toHaveLength(before);
     t.setThreadId(a);
@@ -1583,10 +1609,12 @@ describe("stale cached thread switch", () => {
   it("keeps a stale fallback stale when the reader drains its older rows before the fresh tail lands", async () => {
     const { t, a, b, setThreads } = await awayFromCachedThread(seedMultiPageThread);
     setThreads([{ id: b, status: "idle" }]);
+    flushSync();
     setThreads([
       { id: a, status: "idle" },
       { id: b, status: "idle" },
     ]);
+    flushSync();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     t.setThreadId(a);
     await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
@@ -1605,6 +1633,7 @@ describe("stale cached thread switch", () => {
       { id: a, status: "running" },
       { id: b, status: "idle" },
     ]);
+    flushSync();
     await settle();
     t.setThreadId(a);
     t.subs.at(-1)!.ready.resolve();
@@ -1614,6 +1643,7 @@ describe("stale cached thread switch", () => {
       { id: a, status: "idle" },
       { id: b, status: "idle" },
     ]);
+    flushSync();
     await settle();
     t.setThreadId(b);
     t.setThreadId(a);
@@ -1637,7 +1667,9 @@ describe("stale cached thread switch", () => {
     });
     await loadInitial(t, [user(1, "from a"), reply(2, "partial")]);
     setConnState("reconnecting");
+    flushSync();
     setConnState("connected");
+    flushSync();
     await settle();
     t.setThreadId(b);
     await loadInitial(t, [user(1, "from b")]);
@@ -1663,7 +1695,9 @@ describe("stale cached thread switch", () => {
     };
     const drop = () => {
       setConnState("reconnecting");
+      flushSync();
       setConnState("connected");
+      flushSync();
     };
     drop();
     expect(await opensAtOnce()).toBe(false);
@@ -1672,6 +1706,7 @@ describe("stale cached thread switch", () => {
       { id: a, status: "idle" },
       { id: b, status: "idle" },
     ]);
+    flushSync();
     expect(await opensAtOnce()).toBe(false);
     reconcileCachedTimelines([{ ...idle(a), status: "running" }]);
     expect(await opensAtOnce()).toBe(false);
@@ -1685,6 +1720,7 @@ describe("stale cached thread switch", () => {
     const { t, a, b, setConnState } = await awayFromCachedThread();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     setConnState("reconnecting");
+    flushSync();
     t.setThreadId(a);
     expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([b, true]);
     t.setThreadId(b);
@@ -1713,6 +1749,7 @@ describe("stale cached thread switch", () => {
     await loadInitial(t, [user(1, "from a"), reply(2, "partial")]);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     setConnState("reconnecting");
+    flushSync();
     t.setThreadId(b);
     await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
     expect(t.session.renderedThreadId()).toBe(b);
@@ -1725,17 +1762,18 @@ describe("stale cached thread switch", () => {
     statusById.set(a, "running");
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     setConnState("reconnecting");
+    flushSync();
     await vi.advanceTimersByTimeAsync(RECONNECT_HOLD_MS + 1);
-    batch(() => {
-      t.setThreadId(a);
-      setConnState("connected");
-    });
+
+    setConnState("connected");
+    t.setThreadId(a);
     expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([b, true]);
   });
 
   it("paints saved rows at once in a timeline that opened partway through an outage", async () => {
     const seeded = await awayFromCachedThread();
     seeded.setConnState("reconnecting");
+    flushSync();
     seeded.t.unmount();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     const t = mount(seeded.b, { connState: () => "reconnecting" });
@@ -1754,8 +1792,10 @@ describe("stale cached thread switch", () => {
     const source = () => t.session.promptSource(t.session.items());
     const before = source();
     setConnState("reconnecting");
+    flushSync();
     expect(source().client).toBeNull();
     setConnState("connected");
+    flushSync();
     expect(source().client).toBe(before.client);
     expect(source().connection).not.toBe(before.connection);
   });
@@ -1767,13 +1807,17 @@ describe("stale cached thread switch", () => {
     await loadInitial(t, rows);
     t.setStuck(false);
     setConnState("reconnecting");
+    flushSync();
     setConnState("connected");
+    flushSync();
     t.subs.at(-1)!.emit({ type: "subscription_restored" });
     await settle();
     setConnState("reconnecting");
+    flushSync();
     for (const request of t.requests.slice(1)) request.fail(new Error("Connection lost"));
     await settle();
     setConnState("connected");
+    flushSync();
     await settle();
     t.subs.at(-1)!.ready.resolve();
     await settle();
@@ -1786,12 +1830,14 @@ describe("stale cached thread switch", () => {
   it("asks for the first page again right away when the connection returns before the subscription answered", async () => {
     const { t, a, setConnState } = await awayFromCachedThread();
     setConnState("reconnecting");
+    flushSync();
     const before = t.requests.length;
     t.setThreadId(a);
     await drain();
     t.requests.at(-1)!.fail(new Error("Not connected"));
     await drain();
     setConnState("connected");
+    flushSync();
     await drain();
     expect(t.requests.length - before).toBe(2);
     t.requests
@@ -1803,12 +1849,28 @@ describe("stale cached thread switch", () => {
     expect([t.requests.length - before, t.texts()]).toEqual([2, freshA]);
   });
 
+  it("retries a failed first page when the initial reconnect succeeds", async () => {
+    const [connState, setConnState] = createSignal<DaemonConnState>("reconnecting");
+    const t = mount(nextThread(), { connState });
+    await drain();
+    must(t.requests[0]).fail(new Error("Not connected"));
+    await drain();
+    expect(t.requests).toHaveLength(1);
+    setConnState("connected");
+    await drain();
+    expect(t.requests).toHaveLength(2);
+    await loadInitial(t, [user(1)]);
+    expect(t.texts()).toEqual(["1:prompt 1"]);
+  });
+
   it("keeps a first page queued while connecting instead of asking twice when the connection opens", async () => {
     const [connState, setConnState] = createSignal<DaemonConnState>("reconnecting");
     const t = mount(nextThread(), { connState });
     await drain();
     setConnState("connecting");
+    flushSync();
     setConnState("connected");
+    flushSync();
     await drain();
     expect(t.requests.length).toBe(1);
     must(t.requests[0]).respond(page([user(1)]));
@@ -1841,10 +1903,12 @@ describe("stale cached thread switch", () => {
     t.requests.at(-1)!.respond(page([user(1, "from a"), reply(2, "partial")]));
     await settle();
     setConnState("reconnecting");
+    flushSync();
     gated = false;
     gate.resolve();
     await settle();
     setConnState("connected");
+    flushSync();
     await settle();
     t.setThreadId(b);
     await loadInitial(t, [user(1, "from b")]);
@@ -2663,6 +2727,7 @@ describe("bounded cached timeline return", () => {
     promoted.length = 0;
     confirmed.length = 0;
     setMasked(new Set(["q-1"]));
+    flushSync();
     expect(promoted).toEqual([{ threadId: id, count: 1 }]);
 
     setPending([
@@ -2677,6 +2742,7 @@ describe("bounded cached timeline return", () => {
         state: "sending",
       },
     ]);
+    flushSync();
     expect(confirmed).toEqual([["q-1"]]);
   });
 });

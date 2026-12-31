@@ -1,4 +1,4 @@
-import { batch, createSignal } from "solid-js";
+import { createSignal } from "solid-js";
 import type { AdminClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
 import { i18n } from "../i18n/runtime";
@@ -65,18 +65,14 @@ export function createHarnessDiscovery(options: HarnessDiscoveryOptions) {
         : "locations.harnesses.error.updateFailed",
       { label, detail },
     );
-    batch(() => {
-      setPhase(harnessId, null);
-      options.onActionFailure({ message, harnessId });
-    });
+    setPhase(harnessId, null);
+    options.onActionFailure({ message, harnessId });
   };
 
   const recheck = (harnessId: string, phase: HarnessUpdatePhase | null) => {
     options.onClearDiagnostic(harnessId);
-    batch(() => {
-      setPhase(harnessId, phase);
-      patchDetail(harnessId, { updateCheck: null });
-    });
+    setPhase(harnessId, phase);
+    patchDetail(harnessId, { updateCheck: null });
     void loadDetail(harnessId, true);
   };
 
@@ -214,7 +210,7 @@ export function createHarnessDiscovery(options: HarnessDiscoveryOptions) {
     const pending = fetchDetail(harnessId, active, refresh)
       .then((result) => {
         if (detailSeq.get(harnessId) !== seq) return;
-        batch(() => commitDetail(result, refresh));
+        commitDetail(result, refresh);
       })
       .finally(() => {
         if (detailInFlight.get(harnessId) === pending) detailInFlight.delete(harnessId);
@@ -263,10 +259,8 @@ export function createHarnessDiscovery(options: HarnessDiscoveryOptions) {
 
   const update = async (harnessId: string) => {
     if (phases().has(harnessId)) return;
-    batch(() => {
-      options.onActionFailure(null);
-      setPhase(harnessId, "updating");
-    });
+    options.onActionFailure(null);
+    setPhase(harnessId, "updating");
     try {
       const res = await admin.updateProvider(harnessId);
       if (res.error || !res.update) {

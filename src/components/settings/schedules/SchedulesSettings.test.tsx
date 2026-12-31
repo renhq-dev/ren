@@ -1,5 +1,5 @@
 import type { RenProject } from "@ren/client";
-import { createSignal } from "solid-js";
+import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sortSchedules, type Schedule } from "../../../lib/settings/schedules";
 import type { SchedulesStore } from "../../../lib/settings/schedulesStore";
@@ -134,6 +134,7 @@ describe("SchedulesSettings stable ordering and error placement", () => {
         { ...s3, status: "active", nextRunAt: "2026-12-19T08:05:00.000Z" },
       ]),
     );
+    flush();
     expect(rowIds()).toEqual(["s1", "s2", "s3"]);
     expect(mounted.container.querySelector('[data-schedule-id="s1"]')?.textContent).toContain(
       "Paused",
@@ -155,6 +156,7 @@ describe("SchedulesSettings stable ordering and error placement", () => {
         { ...s3, status: "active", nextRunAt: "2026-12-19T08:05:00.000Z" },
       ]),
     );
+    flush();
     expect(rowIds()).toEqual(["s1", "s2", "s3", "s4"]);
 
     setSchedules(
@@ -164,9 +166,11 @@ describe("SchedulesSettings stable ordering and error placement", () => {
         { ...s3, status: "active", nextRunAt: "2026-12-19T08:05:00.000Z" },
       ]),
     );
+    flush();
     expect(rowIds()).toEqual(["s2", "s3", "s4"]);
 
     setLoadError("Poll timed out.");
+    flush();
     const rows = mounted.container.querySelectorAll<HTMLElement>("[data-schedule-id]");
     const lastRow = rows[rows.length - 1]!;
     const alert = mounted.container.querySelector<HTMLElement>('[role="alert"]')!;
@@ -176,7 +180,9 @@ describe("SchedulesSettings stable ordering and error placement", () => {
     );
 
     setOpen(false);
+    flush();
     setOpen(true);
+    flush();
     expect(rowIds()).toEqual(["s4", "s3", "s2"]);
   });
 
@@ -204,18 +210,22 @@ describe("SchedulesSettings stable ordering and error placement", () => {
     expect(rowIds()).toEqual(["s1", "s2"]);
 
     setSchedules(sortSchedules([{ ...s1, status: "paused", nextRunAt: null }, s2]));
+    flush();
     expect(rowIds()).toEqual(["s1", "s2"]);
 
     setClientEpoch((n) => n + 1);
+    flush();
     expect(rowIds()).toEqual(["s1", "s2"]);
 
     setHostId("srv_peer_b");
+    flush();
     expect(rowIds()).toEqual(["s2", "s1"]);
   });
 
   it("keeps load errors prominent when no schedule rows are shown", () => {
     const { view: mounted, setLoadError } = mountSchedules([]);
     setLoadError("Couldn't reach host.");
+    flush();
     const alert = mounted.container.querySelector<HTMLElement>('[role="alert"]')!;
     expect(alert.textContent).toContain("Couldn't reach host.");
   });

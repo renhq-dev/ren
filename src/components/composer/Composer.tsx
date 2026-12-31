@@ -1,6 +1,6 @@
 import { createMemo, onCleanup, Show, untrack } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
-import Upload from "lucide-solid/icons/upload";
+import Upload from "@lucide/solid/icons/upload";
 import type { ReadSentPrompts } from "../../lib/composer/promptRecall";
 import { createComposerCardHandlers } from "../../lib/composer/composerCardInteraction";
 import { createComposerDelivery, type DeliveryMode } from "../../lib/composer/composerDelivery";
@@ -60,7 +60,8 @@ import { DictationBar } from "./DictationBar";
 import { ComposerPopoverContext } from "./Picker";
 import { PromptCard, type PromptCardProps } from "./PromptCard";
 import { QueueBar } from "./QueueBar";
-import { glassSheen } from "../../lib/motion/glassSheen";
+import { glassSheenRef } from "../../lib/motion/glassSheen";
+import { ownedRef } from "../../lib/ownedRef";
 import styles from "./Composer.module.css";
 
 interface ComposerNewThreadConfig extends NewThreadDraftSource, NewThreadSettingsSource {
@@ -347,14 +348,12 @@ export function Composer(props: ComposerProps) {
       field?.closeSuggestions();
     },
   );
-  const blockWhileHeld = {
-    capture: true,
-    handleEvent: (e: Event) => {
-      if (!held()) return;
-      e.preventDefault();
-      e.stopPropagation();
-    },
+  const blockWhileHeld = (e: Event) => {
+    if (!held()) return;
+    e.preventDefault();
+    e.stopPropagation();
   };
+  const heldBlockedEvents = ["click", "submit", "beforeinput", "paste", "change"] as const;
 
   const dropZone = createMemo(() => props.dropZone);
   bindObserver(dropZone, (zone) => fileDrop.bind(zone, window));
@@ -517,7 +516,7 @@ export function Composer(props: ComposerProps) {
     return true;
   };
 
-  const transferBar = createMemo<TransferBarView | null>((sending) => {
+  const transferBar = createMemo<TransferBarView | null>((sending = null) => {
     const executing = sendState() === "switch";
     if (executing && sending?.executing) return sending;
     const plan = settings.transferPlan();
@@ -534,7 +533,7 @@ export function Composer(props: ComposerProps) {
       executing,
       running: isRunning() || promptPending(),
     });
-  }, null);
+  });
 
   const cancelSwitch = () => {
     const keepFocus = !isCoarsePointer() && Boolean(cardEl?.contains(document.activeElement));
@@ -582,14 +581,15 @@ export function Composer(props: ComposerProps) {
         data-prompt-pending={promptPending() ? "true" : undefined}
         data-lifted={dock.isLifted() || dock.gliding() ? "true" : undefined}
         data-anchored={dock.anchoredTop() !== null ? "top" : undefined}
-        on:click={blockWhileHeld}
-        on:submit={blockWhileHeld}
-        on:beforeinput={blockWhileHeld}
-        on:paste={blockWhileHeld}
-        on:change={blockWhileHeld}
-        ref={(el) => {
+        ref={ownedRef((el) => {
           dock.setOuterEl(el);
-        }}
+          for (const type of heldBlockedEvents) el.addEventListener(type, blockWhileHeld, true);
+          return () => {
+            for (const type of heldBlockedEvents) {
+              el.removeEventListener(type, blockWhileHeld, true);
+            }
+          };
+        })}
       >
         <div
           class={styles.column}
@@ -655,9 +655,9 @@ export function Composer(props: ComposerProps) {
               void submit("send");
             }}
           >
-            <ComposerPopoverContext.Provider value={popoverReturnFocus}>
+            <ComposerPopoverContext value={popoverReturnFocus}>
               <span class={styles.cardGlass} aria-hidden="true" />
-              <span ref={(el) => glassSheen(el)} class={styles.cardRim} aria-hidden="true" />
+              <span ref={glassSheenRef()} class={styles.cardRim} aria-hidden="true" />
               <div
                 class={styles.cardContent}
                 data-transfer-bar={transferBar() ? "true" : undefined}
@@ -734,14 +734,15 @@ export function Composer(props: ComposerProps) {
 
                 <div
                   class={styles.controls}
-                  on:click={{
-                    capture: true,
-                    handleEvent: (e: MouseEvent) => {
+                  ref={ownedRef((el) => {
+                    const onClickCapture = (e: MouseEvent) => {
                       if (!dictation.blocksClick(e)) return;
                       e.preventDefault();
                       e.stopPropagation();
-                    },
-                  }}
+                    };
+                    el.addEventListener("click", onClickCapture, true);
+                    return () => el.removeEventListener("click", onClickCapture, true);
+                  })}
                 >
                   <ComposerToolbar
                     projectDefault={newThread()?.projectDefault}
@@ -793,7 +794,7 @@ export function Composer(props: ComposerProps) {
                   <span>{t("composer.drop.hint")}</span>
                 </div>
               </Show>
-            </ComposerPopoverContext.Provider>
+            </ComposerPopoverContext>
           </form>
         </div>
       </div>

@@ -1,4 +1,5 @@
-import { batch, createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
+import type { StoreAccessors } from "../storeAccessors";
 import { errorText } from "../errorText";
 import { callEdgeRoute, type EdgeCallResult, type EdgeFetcher } from "./edgeClient";
 import { pt } from "./platformText";
@@ -10,7 +11,7 @@ import {
 } from "./remoteAccess";
 import { onWake, type WakeSource } from "./wake";
 
-export type RemoteAccessStore = ReturnType<typeof createRemoteAccessStore>;
+export type RemoteAccessStore = StoreAccessors<ReturnType<typeof createRemoteAccessStore>>;
 
 interface RemoteAccessStoreOptions {
   fetch?: EdgeFetcher;
@@ -45,15 +46,16 @@ export function createRemoteAccessStore(options: RemoteAccessStoreOptions = {}) 
   const [adminUrl, setAdminUrl] = createSignal<string | null>(null);
   const [pending, setPending] = createSignal<RemoteAccessAction | null>(null);
   let seq = 0;
+  let activePending: RemoteAccessAction | null = null;
+  let latestStatus: RemoteAccessStatus | null = null;
 
-  const dismissError = () =>
-    batch(() => {
-      setActionError(null);
-      setAdminUrl(null);
-    });
+  const dismissError = () => {
+    setActionError(null);
+    setAdminUrl(null);
+  };
 
   const load = async () => {
-    if (pending()) return;
+    if (activePending) return;
     const current = ++seq;
     const result = unwrapRemoteAccessResult(
       await callEdgeRoute("remoteAccessStatus", {
@@ -64,24 +66,22 @@ export function createRemoteAccessStore(options: RemoteAccessStoreOptions = {}) 
       }),
     );
     if (current !== seq) return;
-    batch(() => {
-      if (typeof result === "string") {
-        setLoadError(result);
-        return;
-      }
-      if (result.state !== status()?.state) dismissError();
-      setStatus(result);
-      setLoadError(null);
-    });
+    if (typeof result === "string") {
+      setLoadError(result);
+      return;
+    }
+    if (result.state !== latestStatus?.state) dismissError();
+    latestStatus = result;
+    setStatus(result);
+    setLoadError(null);
   };
 
   const act = async (action: RemoteAccessAction) => {
-    if (pending()) return;
+    if (activePending) return;
     const current = ++seq;
-    batch(() => {
-      setPending(action);
-      dismissError();
-    });
+    activePending = action;
+    setPending(action);
+    dismissError();
     const result = unwrapRemoteAccessResult(
       await callEdgeRoute("remoteAccessAction", {
         body: { action },
@@ -91,19 +91,20 @@ export function createRemoteAccessStore(options: RemoteAccessStoreOptions = {}) 
         parse: parseRemoteAccessResult,
       }),
     );
-    batch(() => {
-      setPending(null);
-      if (current !== seq) return;
-      if (typeof result === "string") {
-        setStatus(null);
-        setLoadError(result);
-        return;
-      }
-      setStatus(result.status);
-      setLoadError(null);
-      setActionError(result.error);
-      setAdminUrl(result.adminUrl);
-    });
+    activePending = null;
+    setPending(null);
+    if (current !== seq) return;
+    if (typeof result === "string") {
+      latestStatus = null;
+      setStatus(null);
+      setLoadError(result);
+      return;
+    }
+    latestStatus = result.status;
+    setStatus(result.status);
+    setLoadError(null);
+    setActionError(result.error);
+    setAdminUrl(result.adminUrl);
   };
 
   const refresh = () => void load();

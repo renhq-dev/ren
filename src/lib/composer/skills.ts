@@ -1,4 +1,4 @@
-import { batch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { threadCacheKey, type createThreadCache } from "../daemon/threadCache";
 import { parseHostKey } from "../daemon/hostRef";
 import type { SkillEntry, SkillSource } from "../daemon/client";
@@ -402,20 +402,22 @@ export function createSkills(input: {
   let dismissed = false;
 
   const [clientConnected, setClientConnected] = createSignal(true);
-  createEffect(() => {
-    const statusSource = client()?.admin;
-    if (!statusSource || typeof statusSource.subscribeConnectionStatus !== "function") {
-      setClientConnected(true);
-      return;
-    }
-    setClientConnected(
-      typeof statusSource.isConnected === "boolean" ? statusSource.isConnected : true,
-    );
-    const off = statusSource.subscribeConnectionStatus(({ status }) => {
-      setClientConnected(status === "connected");
-    });
-    if (typeof off === "function") onCleanup(off);
-  });
+  createEffect(
+    () => client()?.admin,
+    (statusSource) => {
+      if (!statusSource || typeof statusSource.subscribeConnectionStatus !== "function") {
+        setClientConnected(true);
+        return undefined;
+      }
+      setClientConnected(
+        typeof statusSource.isConnected === "boolean" ? statusSource.isConnected : true,
+      );
+      const off = statusSource.subscribeConnectionStatus(({ status }) => {
+        setClientConnected(status === "connected");
+      });
+      return typeof off === "function" ? off : undefined;
+    },
+  );
   const connected = createMemo(() => input.connState() === "connected" && clientConnected());
   const key = createMemo(() => {
     const source = input.source();
@@ -438,11 +440,11 @@ export function createSkills(input: {
   onCleanup(() => (pending = null));
 
   const load = async () => {
-    const current = scope();
-    const source = input.source();
+    const current = untrack(scope);
+    const source = untrack(input.source);
     const { key, client, connected } = current;
     if (!client || !key || !connected || !source || pending === current) return;
-    const cached = cache.read(key);
+    const cached = untrack(() => cache.read(key));
     if (cached && Date.now() - (fetchedAt.get(cached) ?? -Infinity) < REFRESH_AFTER_MS) return;
     pending = current;
     setState("loading");
@@ -460,20 +462,20 @@ export function createSkills(input: {
     }
   };
 
-  createEffect(
-    on(scope, () => {
-      pending = null;
-      setState("loading");
-      const source = input.source();
-      if (active() || (source && ("threadId" in source || (source.cwd && source.cwd !== "."))))
-        void load();
-    }),
-  );
-  createEffect(
-    on(active, (show) => {
-      if (show) void load();
-    }),
-  );
+  createEffect(scope, () => {
+    pending = null;
+    setState("loading");
+    const source = untrack(input.source);
+    if (
+      untrack(active) ||
+      (source && ("threadId" in source || (source.cwd && source.cwd !== ".")))
+    ) {
+      void load();
+    }
+  });
+  createEffect(active, (show) => {
+    if (show) void load();
+  });
 
   const skills = createMemo(() => {
     const currentKey = key();
@@ -488,14 +490,13 @@ export function createSkills(input: {
   const snapshotKey = createMemo(() =>
     [key() ?? "", trigger()?.start ?? "", trigger()?.position ?? ""].join("\0"),
   );
-  const hasShown = createMemo<{ key: string; shown: boolean }>(
-    (prev) => {
+  const hasShown = createMemo(
+    (prev: { key: string; shown: boolean } = { key: "", shown: false }) => {
       const currentKey = snapshotKey();
       if (!active()) return { key: currentKey, shown: false };
       const keep = prev.key === currentKey && prev.shown;
       return { key: currentKey, shown: keep || liveAllowed().length > 0 };
     },
-    { key: "", shown: false },
   );
   const allowed = createOpenSnapshot(liveAllowed, () => hasShown().shown, snapshotKey);
   const items = createMemo(() => {
@@ -510,13 +511,11 @@ export function createSkills(input: {
   const sync = (text: string, caret: number, exclude: readonly TextRange[] = []) => {
     const next = detectSkillTrigger(text, caret, exclude);
     if (!next) dismissed = false;
-    batch(() => {
-      const prev = trigger();
-      if (next?.query !== prev?.query || next?.position !== prev?.position) {
-        reset();
-      }
-      setTyped(next && !dismissed ? { session: input.session(), trigger: next } : null);
-    });
+    const prev = trigger();
+    if (next?.query !== prev?.query || next?.position !== prev?.position) {
+      reset();
+    }
+    setTyped(next && !dismissed ? { session: input.session(), trigger: next } : null);
   };
   const close = (options?: { dismiss: boolean }) => {
     dismissed = options?.dismiss ?? false;

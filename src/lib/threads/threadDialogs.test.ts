@@ -1,4 +1,4 @@
-import { createRenderEffect, createRoot, createSignal } from "solid-js";
+import { flush, createRenderEffect, createRoot, createSignal } from "solid-js";
 import type { RenProject, RenWorkspace } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../daemon/daemon";
@@ -30,6 +30,7 @@ describe("createThreadDialogs", () => {
       });
       return { threadDialogs, dispose };
     });
+    flush();
     ctx.threadDialogs.startSignIn(
       {
         parentHarnessId: "claude",
@@ -40,13 +41,17 @@ describe("createThreadDialogs", () => {
       },
       null,
     );
+    flush();
     expect(ctx.threadDialogs.pendingSignIn()?.accountId).toBe("claude-alt");
     expect(ctx.threadDialogs.terminals.actionError()).toBe("Not connected");
     ctx.threadDialogs.terminals.clearError();
+    flush();
     expect(ctx.threadDialogs.terminals.actionError()).toBeNull();
     ctx.threadDialogs.retrySignIn();
+    flush();
     expect(ctx.threadDialogs.terminals.actionError()).toBe("Not connected");
     ctx.threadDialogs.closeTerminal();
+    flush();
     expect(ctx.threadDialogs.pendingSignIn()).toBeNull();
     expect(onVerifySignIn).toHaveBeenCalledWith(
       {
@@ -73,13 +78,17 @@ describe("createThreadDialogs", () => {
       });
       return { threadDialogs, dispose };
     });
+    flush();
 
     ctx.threadDialogs.openTerminal(null, null, true);
+    flush();
     expect(ctx.threadDialogs.terminalMotion()).toBe("none");
     ctx.threadDialogs.closeTerminal();
+    flush();
     expect(ctx.threadDialogs.terminalMotion()).toBe("none");
 
     ctx.threadDialogs.openTerminal(null, null, false);
+    flush();
     expect(ctx.threadDialogs.terminalMotion()).toBeUndefined();
     ctx.dispose();
   });
@@ -135,8 +144,7 @@ describe("createThreadDialogs", () => {
         threadLocation: () => null,
       });
       let listRuns = 0;
-      createRenderEffect(() => {
-        threadDialogs.terminals.list();
+      createRenderEffect(threadDialogs.terminals.list, () => {
         listRuns++;
       });
       return {
@@ -147,6 +155,7 @@ describe("createThreadDialogs", () => {
         dispose,
       };
     });
+    flush();
 
     expect([observePeer.mock.calls.length, ctx.listRuns()]).toEqual([1, 1]);
     ctx.setLocations([
@@ -163,6 +172,7 @@ describe("createThreadDialogs", () => {
         activityAt: null,
       } as unknown as RenWorkspace,
     ]);
+    flush();
     ctx.setProjects([
       {
         projectId: "app",
@@ -171,6 +181,7 @@ describe("createThreadDialogs", () => {
         projectDisplayName: "app",
       } as unknown as RenProject,
     ]);
+    flush();
     expect([observePeer.mock.calls.length, ctx.listRuns()]).toEqual([1, 1]);
     expect(ctx.threadDialogs.terminals.locations("srv_gpu").worktrees.map((w) => w.label)).toEqual([
       "gpu-wt",

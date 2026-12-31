@@ -1,10 +1,9 @@
 import {
-  batch,
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
+  onSettled,
   untrack,
   type Accessor,
 } from "solid-js";
@@ -161,17 +160,16 @@ export function createCheckoutStatusStore(options: {
   const [revision, setRevision] = createSignal(0);
   const [restoreEpoch, setRestoreEpoch] = createSignal(0);
   const [clientConnected, setClientConnected] = createSignal(true);
-  createEffect(() => {
-    const client = options.client();
+  createEffect(options.client, (client) => {
     if (!client || typeof client.subscribeConnectionStatus !== "function") {
       setClientConnected(true);
-      return;
+      return undefined;
     }
     setClientConnected(typeof client.isConnected === "boolean" ? client.isConnected : true);
     const off = client.subscribeConnectionStatus(({ status }) => {
       setClientConnected(status === "connected");
     });
-    if (typeof off === "function") onCleanup(off);
+    return typeof off === "function" ? off : undefined;
   });
   const connected = createMemo(() => options.connState() === "connected" && clientConnected());
   let resolvedNullBranch: {
@@ -189,61 +187,72 @@ export function createCheckoutStatusStore(options: {
   };
 
   createEffect(
-    on(
-      connected,
-      (isConnected) => {
-        if (isConnected) setRestoreEpoch((n) => n + 1);
-      },
-      { defer: true },
-    ),
+    connected,
+    (isConnected) => {
+      if (isConnected) setRestoreEpoch((n) => n + 1);
+    },
+    { defer: true },
   );
 
-  createEffect(() => {
-    const epoch = options.clientEpoch();
-    const restore = restoreEpoch();
-    const client = options.client();
-    const cwd = options.cwd();
-    const hostId = options.hostId?.() ?? null;
-    if (!client || !cwd || !options.enabled() || !untrack(connected)) {
-      resolvedNullBranch = null;
-      return;
-    }
-    const branch = options.branch();
-    const key = keyOf(hostId, cwd, branch);
-    if (
-      branch !== null &&
-      resolvedNullBranch?.epoch === epoch &&
-      resolvedNullBranch.restore === restore &&
-      resolvedNullBranch.hostId === hostId &&
-      resolvedNullBranch.cwd === cwd &&
-      resolvedNullBranch.branch === branch &&
-      results.has(key)
-    ) {
-      resolvedNullBranch = null;
-      return;
-    }
-    resolvedNullBranch = null;
-    let active = true;
-    const isActive = () => active;
-    onCleanup(() => {
-      active = false;
-    });
-    void (async () => {
-      try {
-        const status = await client.getCheckoutStatus(cwd);
-        if (!isActive()) return;
-        const currentBranch = branch === null && status.currentBranch ? status.currentBranch : null;
-        if (currentBranch) {
-          resolvedNullBranch = { epoch, restore, hostId, cwd, branch: currentBranch };
-          record([key, keyOf(hostId, cwd, currentBranch)], status);
-        } else {
-          record([key], status);
-        }
-      } catch {
-        if (isActive() && untrack(connected) && !results.has(key)) record([key], null);
+  createEffect(
+    () => {
+      const epoch = options.clientEpoch();
+      const restore = restoreEpoch();
+      const client = options.client();
+      const cwd = options.cwd();
+      const hostId = options.hostId?.() ?? null;
+      return {
+        client,
+        cwd,
+        enabled: options.enabled() && untrack(connected),
+        epoch,
+        restore,
+        hostId,
+        branch: options.branch(),
+      };
+    },
+    ({ client, cwd, enabled, epoch, restore, hostId, branch }) => {
+      if (!client || !cwd || !enabled) {
+        resolvedNullBranch = null;
+        return undefined;
       }
-    })();
-  });
+      const key = keyOf(hostId, cwd, branch);
+      if (
+        branch !== null &&
+        resolvedNullBranch?.epoch === epoch &&
+        resolvedNullBranch.restore === restore &&
+        resolvedNullBranch.hostId === hostId &&
+        resolvedNullBranch.cwd === cwd &&
+        resolvedNullBranch.branch === branch &&
+        results.has(key)
+      ) {
+        resolvedNullBranch = null;
+        return undefined;
+      }
+      resolvedNullBranch = null;
+      let active = true;
+      const isActive = () => active;
+      void (async () => {
+        try {
+          const status = await client.getCheckoutStatus(cwd);
+          if (!isActive()) return;
+          const currentBranch =
+            branch === null && status.currentBranch ? status.currentBranch : null;
+          if (currentBranch) {
+            resolvedNullBranch = { epoch, restore, hostId, cwd, branch: currentBranch };
+            record([key, keyOf(hostId, cwd, currentBranch)], status);
+          } else {
+            record([key], status);
+          }
+        } catch {
+          if (isActive() && untrack(connected) && !results.has(key)) record([key], null);
+        }
+      })();
+      return () => {
+        active = false;
+      };
+    },
+  );
 
   const status = () => {
     revision();
@@ -286,11 +295,9 @@ export function createHeldRail<T>(options: {
 
   if (options.resetHoldWhen) {
     const shouldReset = createMemo(options.resetHoldWhen);
-    createEffect(
-      on(shouldReset, (reset) => {
-        if (reset) clearHold();
-      }),
-    );
+    createEffect(shouldReset, (reset) => {
+      if (reset) clearHold();
+    });
   }
 
   const liveValue = createMemo(options.live);
@@ -301,7 +308,14 @@ export function createHeldRail<T>(options: {
     appliedVersion: number;
     pending: boolean;
   }>(
-    (prev) => {
+    (
+      prev = {
+        value: options.initial,
+        structure: "",
+        appliedVersion: 0,
+        pending: false,
+      },
+    ) => {
       const live = liveValue();
       const version = applyVersion();
       const engaged = railEngaged();
@@ -327,12 +341,6 @@ export function createHeldRail<T>(options: {
         appliedVersion: version,
         pending: true,
       };
-    },
-    {
-      value: options.initial,
-      structure: "",
-      appliedVersion: 0,
-      pending: false,
     },
   );
 
@@ -411,10 +419,9 @@ export function createGitHistoryStore(options: {
     try {
       const result = await requireClient().listCheckoutCommits(cwd);
       if (token !== listToken) return;
-      batch(() => {
-        setCommits(result.commits);
-        setBaseRef(result.baseRef);
-      });
+
+      setCommits(result.commits);
+      setBaseRef(result.baseRef);
     } catch (err) {
       if (token !== listToken) return;
       setError(errorText(err));
@@ -426,12 +433,9 @@ export function createGitHistoryStore(options: {
     if (!cwd) return Promise.resolve();
     if (listing) return listing;
     const token = ++listToken;
-    const request = batch(() => {
-      setError(null);
-      const next = fetchList(cwd, token);
-      listing = next;
-      return next;
-    });
+    setError(null);
+    const request = fetchList(cwd, token);
+    listing = request;
     void request.finally(() => {
       if (listing === request) listing = null;
     });
@@ -439,11 +443,14 @@ export function createGitHistoryStore(options: {
   };
 
   const warm = () => {
-    if (commits() === null && error() === null && options.connected()) void load();
+    untrack(() => {
+      if (commits() === null && error() === null && options.connected()) void load();
+    });
   };
 
   let fetching: Promise<void> = Promise.resolve();
   let fetchRunning = false;
+  let requestedFile: CommitFileRef | null = null;
   let checkout = 0;
 
   const fetchSelected = async (generation: number) => {
@@ -451,17 +458,17 @@ export function createGitHistoryStore(options: {
     try {
       for (;;) {
         if (generation !== checkout) return;
-        const ref = untrack(selected);
+        const ref = requestedFile;
         const cwd = options.cwd();
-        if (!ref || !cwd || !untrack(fileLoading)) return;
+        if (!ref || !cwd) return;
+        requestedFile = null;
         const hideWhitespace = untrack(ignoreWhitespace);
         const key = fileKey(ref, hideWhitespace);
         const hit = fileCache.get(key);
         if (hit) {
-          batch(() => {
-            setFile(hit);
-            setFileLoading(false);
-          });
+          setFile(hit);
+          setFileLoading(false);
+
           continue;
         }
         const token = fileToken;
@@ -472,16 +479,14 @@ export function createGitHistoryStore(options: {
           if (generation !== checkout) return;
           if (result.file) fileCache.set(key, result.file);
           if (token !== fileToken) continue;
-          batch(() => {
-            setFile(result.file);
-            setFileLoading(false);
-          });
+
+          setFile(result.file);
+          setFileLoading(false);
         } catch (err) {
           if (token !== fileToken) continue;
-          batch(() => {
-            setFileError(errorText(err));
-            setFileLoading(false);
-          });
+
+          setFileError(errorText(err));
+          setFileLoading(false);
         }
       }
     } finally {
@@ -493,64 +498,66 @@ export function createGitHistoryStore(options: {
     if (!options.cwd()) return Promise.resolve();
     fileToken++;
     const cached = fileCache.get(fileKey(ref, untrack(ignoreWhitespace)));
-    batch(() => {
-      setSelected(ref);
-      setFile(cached ?? null);
-      setFileError(null);
-      setFileLoading(!cached);
-    });
+
+    requestedFile = cached ? null : ref;
+    setSelected(ref);
+    setFile(cached ?? null);
+    setFileError(null);
+    setFileLoading(!cached);
+
     if (!cached && !fetchRunning) fetching = fetchSelected(checkout);
     return fetchRunning ? fetching : Promise.resolve();
   };
 
   const closeFile = () => {
     fileToken++;
-    batch(() => {
-      setSelected(null);
-      setFile(null);
-      setFileError(null);
-      setFileLoading(false);
-    });
+
+    requestedFile = null;
+    setSelected(null);
+    setFile(null);
+    setFileError(null);
+    setFileLoading(false);
   };
 
   createEffect(
-    on([options.cwd, () => options.hostId?.() ?? null], () => {
+    () => [options.cwd(), options.hostId?.() ?? null] as const,
+    () => {
       listToken++;
       listing = null;
       checkout++;
       fetchRunning = false;
       fileCache.clear();
-      batch(() => {
-        setCommits(null);
-        setBaseRef(null);
-        setError(null);
-        closeFile();
-      });
-    }),
+
+      setCommits(null);
+      setBaseRef(null);
+      setError(null);
+      closeFile();
+    },
+    { defer: true },
   );
 
   createEffect(
-    on(
-      ignoreWhitespace,
-      () => {
+    ignoreWhitespace,
+    () => {
+      untrack(() => {
         const ref = selected();
         if (ref) void openFile(ref);
-      },
-      { defer: true },
-    ),
+      });
+    },
+    { defer: true },
   );
 
   createEffect(
-    on(
-      options.connected,
-      (connected) => {
-        if (!connected) return;
+    options.connected,
+    (connected) => {
+      if (!connected) return;
+      untrack(() => {
         if (error() !== null) void load();
         const ref = selected();
         if (ref && fileError() !== null) void openFile(ref);
-      },
-      { defer: true },
-    ),
+      });
+    },
+    { defer: true },
   );
 
   onCleanup(() => {
@@ -579,18 +586,22 @@ export function bindGitHistoryFile(options: {
   sha: Accessor<string | null>;
   path: Accessor<string | null>;
 }): void {
-  createEffect(() => {
-    const history = options.history();
-    const sha = options.sha();
-    const next = options.path();
-    const current = untrack(history.selected);
-    if (sha && next) {
-      if (current?.sha !== sha || current.path !== next) {
-        void history.openFile({ sha, path: next });
+  createEffect(
+    () => {
+      const history = options.history();
+      const sha = options.sha();
+      const next = options.path();
+      return { history, sha, next, current: untrack(history.selected) };
+    },
+    ({ history, sha, next, current }) => {
+      if (sha && next) {
+        if (current?.sha !== sha || current.path !== next) {
+          void untrack(() => history.openFile({ sha, path: next }));
+        }
+      } else if (current) {
+        history.closeFile();
       }
-    } else if (current) {
-      history.closeFile();
-    }
-  });
-  onCleanup(() => options.history().closeFile());
+    },
+  );
+  onSettled(() => () => untrack(options.history).closeFile());
 }

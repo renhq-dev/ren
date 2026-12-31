@@ -1,4 +1,4 @@
-import { batch, createRenderEffect, createRoot, createSignal } from "solid-js";
+import { flush, createRenderEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ACTION_PENDING_DELAY_MS,
@@ -16,6 +16,7 @@ describe("createDelayedPending", () => {
       dispose = d;
       return createDelayedPending(busy, delayMs, undefined, options);
     });
+    flush();
     return { pending, setBusy };
   };
 
@@ -30,19 +31,26 @@ describe("createDelayedPending", () => {
 
   it("stays off until the delay has passed", () => {
     const { pending, setBusy } = setup(false);
+    flush();
     setBusy(true);
+    flush();
     expect(pending()).toBe(false);
     vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
+    flush();
     expect(pending()).toBe(false);
     vi.advanceTimersByTime(1);
+    flush();
     expect(pending()).toBe(true);
   });
 
   it("turns off at once when the work ends", () => {
     const { pending, setBusy } = setup(true);
+    flush();
     vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS);
+    flush();
     expect(pending()).toBe(true);
     setBusy(false);
+    flush();
     expect(pending()).toBe(false);
   });
 
@@ -52,24 +60,36 @@ describe("createDelayedPending", () => {
     createRoot((d) => {
       dispose = d;
       const pending = createDelayedPending(busy);
-      vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS);
-      createRenderEffect(() => {
-        if (!busy()) seen.push(pending());
-      });
-      setBusy(false);
+      createRenderEffect(
+        () => (busy() ? null : pending()),
+        (value) => {
+          if (value !== null) seen.push(value);
+        },
+      );
     });
+    flush();
+    vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS);
+    flush();
+    setBusy(false);
+    flush();
     expect(seen).toEqual([false]);
   });
 
   it("never shows for work that ends early, and starts the next wait from zero", () => {
     const { pending, setBusy } = setup(true);
+    flush();
     vi.advanceTimersByTime(200);
+    flush();
     setBusy(false);
+    flush();
     expect(vi.getTimerCount()).toBe(0);
     setBusy(true);
+    flush();
     vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
+    flush();
     expect(pending()).toBe(false);
     vi.advanceTimersByTime(1);
+    flush();
     expect(pending()).toBe(true);
   });
 
@@ -80,20 +100,25 @@ describe("createDelayedPending", () => {
       dispose = d;
       return createDelayedPending(() => switching() || loading());
     });
+    flush();
     vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 10);
-    batch(() => {
-      setSwitching(false);
-      setLoading(true);
-    });
+    flush();
+    setSwitching(false);
+    setLoading(true);
+    flush();
     vi.advanceTimersByTime(10);
+    flush();
     expect(pending()).toBe(true);
   });
 
   it("accepts a longer delay", () => {
     const { pending } = setup(true, 650);
+    flush();
     vi.advanceTimersByTime(649);
+    flush();
     expect(pending()).toBe(false);
     vi.advanceTimersByTime(1);
+    flush();
     expect(pending()).toBe(true);
   });
 
@@ -101,19 +126,23 @@ describe("createDelayedPending", () => {
     const setupFrom = (initial: boolean, waitedMs: number) => {
       const startedAt = performance.now();
       vi.advanceTimersByTime(waitedMs);
+      flush();
       const [busy, setBusy] = createSignal(initial);
       const pending = createRoot((d) => {
         dispose = d;
         return createDelayedPending(busy, ACTION_PENDING_DELAY_MS, startedAt);
       });
+      flush();
       return { pending, setBusy };
     };
 
     it("waits only for what is left of the delay", () => {
       const { pending } = setupFrom(true, 200);
       vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 201);
+      flush();
       expect(pending()).toBe(false);
       vi.advanceTimersByTime(1);
+      flush();
       expect(pending()).toBe(true);
     });
 
@@ -126,24 +155,32 @@ describe("createDelayedPending", () => {
     it("gives every later wait the full delay", () => {
       const { pending, setBusy } = setupFrom(true, 900);
       setBusy(false);
+      flush();
       setBusy(true);
+      flush();
       vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
+      flush();
       expect(pending()).toBe(false);
       vi.advanceTimersByTime(1);
+      flush();
       expect(pending()).toBe(true);
     });
 
     it("ignores the earlier start when nothing is loading yet", () => {
       const { pending, setBusy } = setupFrom(false, 900);
       setBusy(true);
+      flush();
       vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
+      flush();
       expect(pending()).toBe(false);
     });
   });
 
   it("leaves no timer behind", () => {
     const { pending } = setup(true);
+    flush();
     dispose();
+    flush();
     expect(vi.getTimerCount()).toBe(0);
     expect(pending()).toBe(false);
   });
@@ -153,8 +190,11 @@ describe("createDelayedPending", () => {
       const { pending, setBusy } = setup(true, ACTION_PENDING_DELAY_MS, {
         minVisibleMs: PENDING_MIN_VISIBLE_MS,
       });
+      flush();
       vi.advanceTimersByTime(180);
+      flush();
       setBusy(false);
+      flush();
       expect(pending()).toBe(false);
       expect(vi.getTimerCount()).toBe(0);
     });
@@ -163,13 +203,18 @@ describe("createDelayedPending", () => {
       const { pending, setBusy } = setup(true, ACTION_PENDING_DELAY_MS, {
         minVisibleMs: PENDING_MIN_VISIBLE_MS,
       });
+      flush();
       vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS + 30);
+      flush();
       expect(pending()).toBe(true);
       setBusy(false);
+      flush();
       expect(pending()).toBe(true);
       vi.advanceTimersByTime(PENDING_MIN_VISIBLE_MS - 31);
+      flush();
       expect(pending()).toBe(true);
       vi.advanceTimersByTime(1);
+      flush();
       expect(pending()).toBe(false);
       expect(vi.getTimerCount()).toBe(0);
     });
@@ -178,8 +223,11 @@ describe("createDelayedPending", () => {
       const { pending, setBusy } = setup(true, ACTION_PENDING_DELAY_MS, {
         minVisibleMs: PENDING_MIN_VISIBLE_MS,
       });
+      flush();
       vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS + PENDING_MIN_VISIBLE_MS);
+      flush();
       setBusy(false);
+      flush();
       expect(pending()).toBe(false);
       expect(vi.getTimerCount()).toBe(0);
     });
@@ -188,13 +236,20 @@ describe("createDelayedPending", () => {
       const { pending, setBusy } = setup(true, ACTION_PENDING_DELAY_MS, {
         minVisibleMs: PENDING_MIN_VISIBLE_MS,
       });
+      flush();
       vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS + 30);
+      flush();
       setBusy(false);
+      flush();
       vi.advanceTimersByTime(100);
+      flush();
       setBusy(true);
+      flush();
       vi.advanceTimersByTime(PENDING_MIN_VISIBLE_MS);
+      flush();
       expect(pending()).toBe(true);
       setBusy(false);
+      flush();
       expect(pending()).toBe(false);
     });
 
@@ -202,10 +257,14 @@ describe("createDelayedPending", () => {
       const { pending, setBusy } = setup(true, ACTION_PENDING_DELAY_MS, {
         minVisibleMs: PENDING_MIN_VISIBLE_MS,
       });
+      flush();
       vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS + 30);
+      flush();
       setBusy(false);
+      flush();
       expect(pending()).toBe(true);
       dispose();
+      flush();
       expect(vi.getTimerCount()).toBe(0);
       expect(pending()).toBe(false);
     });

@@ -1,7 +1,7 @@
-import { createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
-import Play from "lucide-solid/icons/play";
-import ScrollText from "lucide-solid/icons/scroll-text";
-import X from "lucide-solid/icons/x";
+import { createMemo, createSignal, flush, Match, onCleanup, Show, Switch, untrack } from "solid-js";
+import Play from "@lucide/solid/icons/play";
+import ScrollText from "@lucide/solid/icons/scroll-text";
+import X from "@lucide/solid/icons/x";
 import { createAttachmentArrival } from "../../lib/composer/attachmentArrival";
 import { t } from "../../lib/i18n/runtime";
 import {
@@ -33,6 +33,7 @@ import {
 import { keyQueueAttachments } from "../../lib/composer/threadQueue";
 import { captureRects, playFlip, type FlipHandle } from "../../lib/motion/flip";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
+import { ownedRef } from "../../lib/ownedRef";
 import { AttachmentKindIcon } from "../ui/AttachmentKindIcon";
 import { BaseButton } from "../ui/BaseButton";
 import { FileChip } from "../ui/FileChip";
@@ -189,7 +190,7 @@ function VideoThumb(props: {
               playsinline
               preload="metadata"
               aria-hidden="true"
-              tabIndex={-1}
+              tabindex={-1}
             />
             <span class={styles.thumbPlayBadge} aria-hidden="true">
               <Play
@@ -327,8 +328,11 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
     }
     const composer = scope ? findComposerInput(scope) : null;
     mutate();
-    if (before && before.size > 0 && chipsEl?.isConnected) {
-      activeFlip = playFlip(chipsEl, before);
+    if (before && before.size > 0) {
+      flush();
+      if (chipsEl?.isConnected) {
+        activeFlip = playFlip(chipsEl, before);
+      }
     }
     if (!owned) return;
     queueMicrotask(() => {
@@ -349,10 +353,14 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
   return (
     <Show when={hasAttachments()}>
       <div
-        ref={(el) => {
+        ref={ownedRef((el) => {
           containerEl = el;
-          attachScrollFade(el, { size: SCROLL_FADE_SM });
-        }}
+          const fade = attachScrollFade(el, { size: SCROLL_FADE_SM });
+          return () => {
+            fade.stop();
+            if (containerEl === el) containerEl = undefined;
+          };
+        })}
         class={styles.attachments}
       >
         <Show when={hasMedia()}>
@@ -376,7 +384,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
             </Keyed>
             <Keyed each={imageAttachmentEntries()} by={(entry) => entry.key}>
               {(entry) => {
-                const enter = arrival.shouldAnimate(entry().attachment);
+                const enter = arrival.shouldAnimate(untrack(entry).attachment);
                 const meta = createMemo(() =>
                   describeQueueAttachment(entry().attachment, Boolean(props.remote)),
                 );
@@ -421,7 +429,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
             </Keyed>
             <Keyed each={videoEntries()} by={entryKey}>
               {(entry) => {
-                const initial = entry();
+                const initial = untrack(entry);
                 const enter = arrival.shouldAnimate(
                   initial.kind === "attachment" ? initial.attachment : undefined,
                 );
@@ -448,14 +456,14 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
 
         <Show when={hasChips()}>
           <div
-            ref={(el) => {
+            ref={ownedRef((el) => {
               chipsEl = el;
-              onCleanup(() => {
+              return () => {
                 if (chipsEl === el) chipsEl = undefined;
                 activeFlip?.cancel();
                 activeFlip = undefined;
-              });
-            }}
+              };
+            })}
             class={styles.attachmentChips}
           >
             <Show when={props.systemPrompt}>
@@ -507,7 +515,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                   <Switch>
                     <Match when={attachmentEntry()}>
                       {(att) => {
-                        const enter = arrival.shouldAnimate(att());
+                        const enter = arrival.shouldAnimate(untrack(att));
                         const meta = createMemo(() =>
                           describeQueueAttachment(att(), Boolean(props.remote)),
                         );

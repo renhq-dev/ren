@@ -1,4 +1,4 @@
-import { createEffect, createRoot, createSignal, onCleanup } from "solid-js";
+import { createEffect, createRoot, createSignal, flush } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { createOverlayRegistry, escapeStepsBack, tabbableIn } from "./overlay";
 
@@ -340,13 +340,18 @@ describe("createOverlayRegistry", () => {
     const runs = vi.fn();
     const [host, setHost] = createSignal<HTMLElement>();
     const dispose = createRoot((d) => {
-      createEffect(() => {
-        runs();
-        onCleanup(registry.add({ modal: true, host, onClose: () => {} }));
-      });
+      createEffect(
+        () => true,
+        () => {
+          runs();
+          return registry.add({ modal: true, host, onClose: () => {} });
+        },
+      );
       return d;
     });
+    flush();
     setHost({ inert: false } as HTMLElement);
+    flush();
     expect(runs).toHaveBeenCalledTimes(1);
     dispose();
   });

@@ -1,4 +1,4 @@
-import { createMemo, lazy, Match, Show, Switch } from "solid-js";
+import { createMemo, lazy, Match, Show, Switch, untrack } from "solid-js";
 import type { AccessorValues } from "../../lib/interaction/reactive";
 import { primaryHostOptions } from "../../lib/settings/primaryHost";
 import { primaryHostLabel } from "../../lib/daemon/hostOptions";
@@ -34,7 +34,7 @@ import { RemoteAccessPage } from "./RemoteAccessSettings";
 import type { HostsEntryPage } from "./SettingsDialog";
 import { FactList, HeaderAddButton, HostBanner, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
-import { glideSplitRows } from "./settingsGlide";
+import { glideSplitRowsRef } from "./settingsGlide";
 import styles from "./HostsSettings.module.css";
 
 export type { HostsSettingsData };
@@ -143,7 +143,7 @@ function AddHostForm(
             class={formControls.input}
             enterkeyhint="done"
             placeholder={t("settings.hosts.fields.labelPlaceholder")}
-            maxLength={64}
+            maxlength={64}
             value={ctrl.label()}
             disabled={ctrl.submitting()}
             onInput={(e) => ctrl.setLabel(e.currentTarget.value)}
@@ -167,7 +167,7 @@ function AddHostForm(
           size="sm"
           disabled={!props.connected || ctrl.submitting() || !ctrl.connection().trim()}
           pending={ctrl.slowSubmit()}
-          aria-busy={ctrl.submitting() || undefined}
+          aria-busy={ctrl.submitting() ? "true" : undefined}
         >
           {t("settings.actions.add")}
         </Button>
@@ -221,7 +221,7 @@ function EditHostView(
                   class={formControls.input}
                   enterkeyhint="done"
                   placeholder={props.host.targetDescription}
-                  maxLength={64}
+                  maxlength={64}
                   value={ctrl.label()}
                   disabled={ctrl.busy()}
                   onInput={(e) => ctrl.setLabelEdit(e.currentTarget.value)}
@@ -334,7 +334,7 @@ function EditHostView(
                 size="sm"
                 disabled={!props.connected || ctrl.busy() || !ctrl.dirty()}
                 pending={ctrl.slowSave()}
-                aria-busy={ctrl.saving() || undefined}
+                aria-busy={ctrl.saving() ? "true" : undefined}
               >
                 {t("common.actions.save")}
               </Button>
@@ -397,7 +397,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
         </Match>
         <Match when={ctrl.editingHostId()} keyed>
           {(registrationId) => {
-            const initial = ctrl.findHost(registrationId);
+            const initial = untrack(() => ctrl.findHost(registrationId));
             if (!initial) return null;
             return (
               <EditHostView
@@ -492,7 +492,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                         </InlineEmpty>
                       }
                     >
-                      <div class={list.groupCard} ref={glideSplitRows}>
+                      <div class={list.groupCard} ref={glideSplitRowsRef()}>
                         <Keyed each={props.data.hosts} by={(h) => h.registrationId}>
                           {(host) => {
                             const status = createMemo(() =>

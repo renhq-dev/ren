@@ -194,7 +194,7 @@ function toVisualViewportBounds(vv: VisualViewport | null, state: VisualViewport
 
 let activeStateReader: (() => VisualViewportState) | null = null;
 const viewportResizeListeners = new Set<() => void>();
-const [touchKeyboardOpen, setTouchKeyboardOpen] = createSignal(false);
+const [touchKeyboardOpen, setTouchKeyboardOpen] = createSignal(false, { ownedWrite: true });
 export { touchKeyboardOpen };
 
 function readFallbackState(vv: VisualViewport | null): VisualViewportState {

@@ -1,7 +1,8 @@
-import { createMemo, createSignal, onCleanup, onMount, Show, untrack } from "solid-js";
-import EyeOff from "lucide-solid/icons/eye-off";
-import Gauge from "lucide-solid/icons/gauge";
-import RefreshCw from "lucide-solid/icons/refresh-cw";
+import { ownedRef } from "../../lib/ownedRef";
+import { createMemo, createSignal, flush, onCleanup, onSettled, Show, untrack } from "solid-js";
+import EyeOff from "@lucide/solid/icons/eye-off";
+import Gauge from "@lucide/solid/icons/gauge";
+import RefreshCw from "@lucide/solid/icons/refresh-cw";
 import type { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { createFlipController, FLIP_KEY, rowLeavesScrollport } from "../../lib/motion/flip";
 import { t } from "../../lib/i18n/runtime";
@@ -15,7 +16,7 @@ import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive"
 import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
 import { createReactiveListDrag } from "../../lib/motion/listDrag";
 import { Keyed } from "../../lib/keyed";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { countUsageReportsBySource } from "../../lib/usage/usageIdentity";
 import {
   defaultUsagePins,
@@ -82,9 +83,8 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
 
   const isOpen = createMemo(() => props.open);
   const snapshotReady = createMemo(() => props.loaded || props.reports.length > 0);
-  const freezeOpen = createMemo<boolean>(
-    (prev) => (isOpen() ? prev || snapshotReady() : false),
-    false,
+  const freezeOpen = createMemo<boolean>((prev = false) =>
+    isOpen() ? prev || snapshotReady() : false,
   );
   const [manualOrder, setManualOrder] = createKeyedSignal(
     freezeOpen,
@@ -140,21 +140,18 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     active: boolean;
     byId: ReadonlyMap<string, UsageReportEntry>;
     unresolvedById: ReadonlyMap<string, UsageReportEntry>;
-  }>(
-    (prev) => {
-      const active = freezeOpen();
-      const byId = new Map<string, UsageReportEntry>(active && prev.active ? prev.byId : []);
-      const unresolvedById = new Map<string, UsageReportEntry>(
-        active && prev.active ? prev.unresolvedById : [],
-      );
-      for (const entry of props.reports) {
-        byId.set(entry.id, entry);
-        if (entry.unresolved) unresolvedById.set(entry.id, entry);
-      }
-      return { active, byId, unresolvedById };
-    },
-    { active: false, byId: new Map(), unresolvedById: new Map() },
-  );
+  }>((prev = { active: false, byId: new Map(), unresolvedById: new Map() }) => {
+    const active = freezeOpen();
+    const byId = new Map<string, UsageReportEntry>(active && prev.active ? prev.byId : []);
+    const unresolvedById = new Map<string, UsageReportEntry>(
+      active && prev.active ? prev.unresolvedById : [],
+    );
+    for (const entry of props.reports) {
+      byId.set(entry.id, entry);
+      if (entry.unresolved) unresolvedById.set(entry.id, entry);
+    }
+    return { active, byId, unresolvedById };
+  });
   const recoveredUnresolvedIds = createMemo(() => {
     if (!freezeOpen()) return new Set<string>();
     const retired = retiredUnresolvedIds();
@@ -275,6 +272,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     const nextIds = reorderIdList(currentIds, reportId, toIndex);
     setManualOrder(nextIds);
     props.onReorderReport?.(reportId, toIndex, beforeReports, currentIds);
+    flush();
     if (armed) flip.commit(container);
   };
 
@@ -371,6 +369,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
       setManualOrder(reorderIdList(currentIds, reportId, target));
     }
     props.onMoveReport(reportId, delta, beforeReports, currentIds);
+    flush();
     const moved = container?.querySelector<HTMLElement>(`[${FLIP_KEY}="${CSS.escape(reportId)}"]`);
     if (container && moved && rowLeavesScrollport(container, moved)) {
       flip.cancel();
@@ -383,7 +382,9 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     });
   };
 
-  onMount(() => props.onMounted());
+  onSettled(() => {
+    props.onMounted();
+  });
   onCleanup(() => {
     flip.cancel();
   });
@@ -431,17 +432,20 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
       </Show>
 
       <div
-        ref={(el) => {
-          scrollEl = el;
-          attachScrollFade(el);
-          const onScroll = () => flip.cancel();
-          el.addEventListener("scroll", onScroll, { passive: true });
-          onCleanup(() => {
-            el.removeEventListener("scroll", onScroll);
-            if (scrollEl === el) scrollEl = undefined;
-            flip.cancel();
-          });
-        }}
+        ref={[
+          ownedRef((el) => {
+            scrollEl = el;
+
+            const onScroll = () => flip.cancel();
+            el.addEventListener("scroll", onScroll, { passive: true });
+            return () => {
+              el.removeEventListener("scroll", onScroll);
+              if (scrollEl === el) scrollEl = undefined;
+              flip.cancel();
+            };
+          }),
+          scrollFadeRef(),
+        ]}
         class={styles.scroll}
       >
         <Show
@@ -491,12 +495,12 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
           >
             <Show when={displayedReports().length > 0}>
               <div
-                ref={(el) => {
+                ref={ownedRef((el) => {
                   setCardsEl(el);
-                  onCleanup(() => {
+                  return () => {
                     if (untrack(cardsEl) === el) setCardsEl(undefined);
-                  });
-                }}
+                  };
+                })}
                 class={styles.cards}
               >
                 <Keyed each={displayedReports()} by={(r) => r.id}>

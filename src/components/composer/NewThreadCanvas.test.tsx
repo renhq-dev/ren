@@ -1,5 +1,5 @@
-import { createSignal, Show } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush, Show } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
 import type { ForkDraftContext } from "../../lib/threads/newThreadStore";
@@ -97,9 +97,11 @@ describe("NewThreadCanvas", () => {
     expect(ghost()?.getAttribute("data-centered")).toBe("true");
     expect(ghost()?.textContent).toContain("What should we build?");
     setOpen(false);
+    flush();
     expect(exit).toBeNull();
     expect(ghost()).not.toBeNull();
     setOpen(true);
+    flush();
     expect(ghost()).toBeNull();
   });
 
@@ -121,6 +123,7 @@ describe("NewThreadCanvas", () => {
     expect(root.querySelector("h1")?.textContent).toBe("What should we build?");
 
     setForkSource("Auth refresh");
+    flush();
     expect(root.querySelector("h1")?.textContent).toContain("Fork of");
     expect(root.querySelector("h1")?.textContent).toContain("Auth refresh");
   });
@@ -175,15 +178,19 @@ describe("NewThreadCanvas", () => {
     expect(stageObservers()).toHaveLength(0);
 
     setCentered(true);
+    flush();
     expect(stageObservers()).toHaveLength(1);
     expect(stageObservers()[0]?.disconnected).toBe(false);
 
     setBottomInset(142);
+    flush();
     setBottomInset(190);
+    flush();
     expect(stageObservers()).toHaveLength(1);
     expect(stageObservers()[0]?.disconnected).toBe(false);
 
     setCentered(false);
+    flush();
     expect(stageObservers()[0]?.disconnected).toBe(true);
   });
 
@@ -238,6 +245,7 @@ describe("NewThreadCanvas", () => {
 
     primaryBtn.focus();
     primaryBtn.click();
+    flush();
     const dialog = () => document.body.querySelector<HTMLElement>("[data-fork-preview-dialog]");
     expect(dialog()).not.toBeNull();
     expect(dialog()?.textContent).toContain("Fork of Stream cache latency");
@@ -261,6 +269,7 @@ describe("NewThreadCanvas", () => {
       error: null,
       portable: false,
     });
+    flush();
     expect(scopeEl()?.textContent).toBe("Full history");
 
     setForkContext({
@@ -272,6 +281,7 @@ describe("NewThreadCanvas", () => {
       error: null,
       portable: false,
     });
+    flush();
     expect(scopeEl()?.textContent).toBe("Up to turn 3");
 
     vi.useFakeTimers();
@@ -285,15 +295,19 @@ describe("NewThreadCanvas", () => {
         error: null,
         portable: true,
       });
+      flush();
       expect(scopeEl()?.textContent).toBe("Up to turn 3 of 5");
       expect(primaryBtn.getAttribute("aria-disabled")).toBe("true");
       expect(primaryBtn.getAttribute("data-tooltip")).toBe("Updating context…");
       expect(primaryBtn.getAttribute("aria-busy")).toBeNull();
       vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
+      flush();
       expect(primaryBtn.getAttribute("aria-busy")).toBeNull();
       vi.advanceTimersByTime(1);
+      flush();
       expect(primaryBtn.getAttribute("aria-busy")).toBe("true");
       primaryBtn.click();
+      flush();
       expect(dialog()).toBeNull();
 
       setForkContext({
@@ -305,17 +319,20 @@ describe("NewThreadCanvas", () => {
         error: "Update the ren host to build portable fork context.",
         portable: true,
       });
+      flush();
       expect(scopeEl()?.textContent).toBe("Up to turn 3 of 5");
       expect(primaryLabel()).toBe("Retry");
       expect(primaryBtn.getAttribute("aria-busy")).toBeNull();
       primaryBtn.focus();
       primaryBtn.click();
+      flush();
       expect(onRetryFork).toHaveBeenCalledTimes(1);
       expect(document.activeElement).toBe(primaryBtn);
       expect(primaryBtn.getAttribute("aria-disabled")).toBe("true");
       expect(primaryBtn.getAttribute("data-tooltip")).toBe("Updating context…");
       expect(scopeEl()?.textContent).toBe("Up to turn 3 of 5");
       vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS);
+      flush();
       expect(primaryBtn.getAttribute("aria-busy")).toBe("true");
 
       setForkContext({
@@ -327,6 +344,7 @@ describe("NewThreadCanvas", () => {
         error: null,
         portable: true,
       });
+      flush();
       expect(document.activeElement).toBe(primaryBtn);
       expect(primaryLabel()).toBe("Preview");
       expect(primaryBtn.getAttribute("aria-disabled")).toBeNull();

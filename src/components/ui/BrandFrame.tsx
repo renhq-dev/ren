@@ -1,4 +1,5 @@
-import { For, Show, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { For, Show } from "solid-js";
 import { brandInitial } from "../../lib/harnesses/models";
 import styles from "./BrandFrame.module.css";
 

@@ -1,13 +1,6 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  useContext,
-  Show,
-  type JSX,
-} from "solid-js";
-import ChevronLeft from "lucide-solid/icons/chevron-left";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, onCleanup, useContext, Show } from "solid-js";
+import ChevronLeft from "@lucide/solid/icons/chevron-left";
 import { crossHostLabel, type HostInfo } from "../../lib/daemon/hostRef";
 import type { RenAgent } from "@ren/client";
 import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
@@ -93,10 +86,12 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
   );
   const onReturn = createMemo(() => props.onReturn);
 
-  createEffect(() => {
-    const el = hasBack() ? groupEl() : triggerEl();
-    if (el) glassSheen(el);
-  });
+  createEffect(
+    () => (hasBack() ? groupEl() : triggerEl()),
+    (el) => {
+      return el ? glassSheen(el) : undefined;
+    },
+  );
 
   onCleanup(() => {
     if (groupEl()?.contains(document.activeElement)) focusOpenedThread();

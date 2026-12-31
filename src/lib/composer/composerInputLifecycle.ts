@@ -1,4 +1,4 @@
-import { createEffect, on, onCleanup, untrack, type Accessor } from "solid-js";
+import { createEffect, onFlush, untrack, type Accessor } from "solid-js";
 import { focusFirstAvailable, isFocusableTarget, isFocusLost } from "../interaction/focusHandoff";
 import { announcePolite } from "../interaction/liveAnnouncement";
 import { t } from "../i18n/runtime";
@@ -32,34 +32,54 @@ interface ComposerInputLifecycleOptions {
 export function bindComposerInputLifecycle(options: ComposerInputLifecycleOptions): void {
   let refocusThreadId: string | null = null;
 
-  createEffect(() => {
-    if (options.layered()) options.syncMentionLayerScroll();
+  createEffect(options.layered, (layered) => {
+    if (layered) options.syncMentionLayerScroll();
   });
-  createEffect(on(options.text, options.scheduleSettle, { defer: true }));
-  createEffect(on(options.sessionKey, options.resetRecall, { defer: true }));
-  createEffect(on(options.text, options.noteRecallEdit, { defer: true }));
-
   createEffect(
-    on([options.threadId, options.draftMode, options.focusKey], ([, inDraft, key], prev) => {
-      options.closeSuggestions();
-      options.clearSelection();
+    options.text,
+    () => {
       options.scheduleSettle();
-      if (!inDraft) return;
-      const textarea = options.textarea();
-      if (key < 0 && (!prev?.[1] || key !== prev[2])) {
-        if (textarea && document.activeElement === textarea) textarea.blur();
-        return;
-      }
-      if (isCoarsePointer() || key <= 0 || key === prev?.[2]) return;
-      const frame = requestAnimationFrame(() => {
-        options.textarea()?.focus({ preventScroll: true });
-      });
-      onCleanup(() => cancelAnimationFrame(frame));
-    }),
+    },
+    { defer: true },
+  );
+  createEffect(
+    options.sessionKey,
+    () => {
+      options.resetRecall();
+    },
+    { defer: true },
+  );
+  createEffect(
+    options.text,
+    () => {
+      options.noteRecallEdit();
+    },
+    { defer: true },
   );
 
   createEffect(
-    on([options.threadId, options.creating], ([id, isCreating]) => {
+    () => [options.threadId(), options.draftMode(), options.focusKey()] as const,
+    ([, inDraft, key], prev) => {
+      options.closeSuggestions();
+      options.clearSelection();
+      options.scheduleSettle();
+      if (!inDraft) return undefined;
+      const textarea = options.textarea();
+      if (key < 0 && (!prev?.[1] || key !== prev[2])) {
+        if (textarea && document.activeElement === textarea) textarea.blur();
+        return undefined;
+      }
+      if (isCoarsePointer() || key <= 0 || key === prev?.[2]) return undefined;
+      const frame = requestAnimationFrame(() => {
+        options.textarea()?.focus({ preventScroll: true });
+      });
+      return () => cancelAnimationFrame(frame);
+    },
+  );
+
+  createEffect(
+    () => [options.threadId(), options.creating()] as const,
+    ([id, isCreating]) => {
       const textarea = options.textarea();
       if (isCreating) {
         if (!textarea || document.activeElement !== textarea) return;
@@ -72,20 +92,18 @@ export function bindComposerInputLifecycle(options: ComposerInputLifecycleOption
       if (shouldRefocus && !isCoarsePointer() && document.activeElement === document.body) {
         textarea?.focus({ preventScroll: true });
       }
-    }),
+    },
   );
 
-  createEffect(
-    on(options.sessionKey, () => {
-      options.clearMentionHistory();
-      options.clearComposing();
-    }),
-  );
+  createEffect(options.sessionKey, () => {
+    options.clearMentionHistory();
+    options.clearComposing();
+  });
 
-  createEffect(() => {
+  createEffect(options.preview, (preview) => {
     const anchor = options.dictationCaret();
     const layer = options.dictationLayer();
-    if (!options.preview() || !layer || !anchor) return;
+    if (!preview || !layer || !anchor) return;
     layer.scrollTop =
       anchor.offsetTop + anchor.offsetHeight + SCROLL_FADE_SM + 8 - layer.clientHeight;
   });
@@ -109,39 +127,50 @@ interface ConfirmedSendReconciliationOptions {
 
 export function bindConfirmedSendReconciliation(options: ConfirmedSendReconciliationOptions): void {
   const frames = createAnimationFrames();
-  createEffect(() => {
-    const id = options.threadId();
-    if (!id) return;
-    const cur = options.snapshot(id);
-    if (!cur.rejectedSend && !cur.failedSend?.messageId) return;
-    const confirmed = options.optimistic().confirmedIdsFor(id);
-    if (confirmed.size === 0) return;
-    const clearedDraft =
-      cur.rejectedSend?.restoredIntoDraft && confirmed.has(cur.rejectedSend.messageId);
-    const banner = options.errorBanner();
-    const hadBanner = Boolean(untrack(options.bannerMessage));
-    const bannerOwned = Boolean(banner?.contains(document.activeElement));
-    if (untrack(() => options.reconcileConfirmed(id, confirmed))) {
-      if (clearedDraft) frames.schedule(options.resizeInput);
-      if (hadBanner && !untrack(options.bannerMessage)) {
-        announcePolite(t("composer.announcement.messageSent"));
-        if (bannerOwned) {
-          queueMicrotask(() => {
-            if (!isFocusLost(banner)) return;
-            const textarea = options.textarea();
-            if (textarea && isFocusableTarget(textarea)) {
-              options.focusInput();
-              return;
+  createEffect(
+    () => {
+      const id = options.threadId();
+      if (!id) return null;
+      const cur = options.snapshot(id);
+      if (!cur.rejectedSend && !cur.failedSend?.messageId) return null;
+      const confirmed = options.optimistic().confirmedIdsFor(id);
+      if (confirmed.size === 0) return null;
+      const clearedDraft = Boolean(
+        cur.rejectedSend?.restoredIntoDraft && confirmed.has(cur.rejectedSend.messageId),
+      );
+      return { id, confirmed, clearedDraft };
+    },
+    (match) => {
+      if (!match) return;
+      const { id, confirmed, clearedDraft } = match;
+      const banner = options.errorBanner();
+      const hadBanner = Boolean(untrack(options.bannerMessage));
+      const bannerOwned = Boolean(banner?.contains(document.activeElement));
+      if (options.reconcileConfirmed(id, confirmed)) {
+        if (clearedDraft) frames.schedule(options.resizeInput);
+        if (hadBanner) {
+          onFlush(() => {
+            if (untrack(options.bannerMessage)) return;
+            announcePolite(t("composer.announcement.messageSent"));
+            if (bannerOwned) {
+              queueMicrotask(() => {
+                if (!isFocusLost(banner)) return;
+                const textarea = options.textarea();
+                if (textarea && isFocusableTarget(textarea)) {
+                  options.focusInput();
+                  return;
+                }
+                const scrollRegion =
+                  options
+                    .card()
+                    ?.closest("main")
+                    ?.querySelector<HTMLElement>("[data-timeline-scroll]") ?? null;
+                focusFirstAvailable([scrollRegion]);
+              });
             }
-            const scrollRegion =
-              options
-                .card()
-                ?.closest("main")
-                ?.querySelector<HTMLElement>("[data-timeline-scroll]") ?? null;
-            focusFirstAvailable([scrollRegion]);
           });
         }
       }
-    }
-  });
+    },
+  );
 }

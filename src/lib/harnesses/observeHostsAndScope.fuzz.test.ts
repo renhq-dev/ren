@@ -1,5 +1,13 @@
 import type { HostSummary } from "@ren/client";
-import { batch, createEffect, createRoot, createSignal, onCleanup, untrack } from "solid-js";
+import {
+  Errored,
+  flush,
+  createEffect,
+  createRoot,
+  createSignal,
+  onCleanup,
+  untrack,
+} from "solid-js";
 import { expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { fakeDaemon, fakeHostPool, fakePeer } from "../../test/fakeDaemon";
@@ -27,26 +35,39 @@ it("disposes each observer root once, including failed opens, and ignores late w
       }[] = [];
       const pulses: number[] = [];
       const late: number[] = [];
-      const { stop, dispose } = createRoot((dispose) => ({
-        dispose,
-        stop: observeHosts(entries, ({ key, client }, current) => {
-          const root = { key, client: client.id, current, cleanups: 0, releases: 0 };
-          const id = roots.push(root) - 1;
-          onCleanup(() => {
-            expect(current()).toBe(false);
-            root.cleanups++;
-          });
-          createEffect(() => {
-            tick();
-            pulses.push(id);
-          });
-          void Promise.resolve().then(() => {
-            if (current()) late.push(id);
-          });
-          if (key === "fail") throw new Error("open failed");
-          return () => root.releases++;
-        }),
-      }));
+      const caught = vi.fn();
+      let stop!: () => void;
+      const dispose = createRoot((dispose) => {
+        Errored({
+          get children() {
+            stop = observeHosts(entries, ({ key, client }, current, setup) => {
+              const root = { key, client: client.id, current, cleanups: 0, releases: 0 };
+              const id = roots.push(root) - 1;
+              setup(() => {
+                onCleanup(() => {
+                  expect(current()).toBe(false);
+                  root.cleanups++;
+                });
+                createEffect(tick, () => {
+                  pulses.push(id);
+                });
+              });
+              void Promise.resolve().then(() => {
+                if (current()) late.push(id);
+              });
+              if (key === "fail") throw new Error("open failed");
+              return () => root.releases++;
+            });
+            return null;
+          },
+          fallback: (error) => {
+            caught(error());
+            return null;
+          },
+        });
+        return dispose;
+      });
+      flush();
       try {
         let opened = 0;
         for (let step = 0; step < 18; step++) {
@@ -59,17 +80,19 @@ it("disposes each observer root once, including failed opens, and ignores late w
             ([key, id]) => !previous.some((root) => root.key === key && root.client === id),
           ).length;
           setEntries(next);
+          flush();
           expect(roots).toHaveLength(opened);
           const active = roots.filter((root) => root.current());
           expect(active).toHaveLength(wanted.size);
           expect(new Map(active.map((root) => [root.key, root.client]))).toEqual(wanted);
           pulses.length = 0;
           setTick(step + 1);
+          flush();
           expect(pulses.sort((a, b) => a - b)).toEqual(active.map((root) => roots.indexOf(root)));
         }
-        expect(() => setEntries([...untrack(entries), { ...entry(), key: "fail" }])).toThrow(
-          "open failed",
-        );
+        setEntries([...untrack(entries), { ...entry(), key: "fail" }]);
+        flush();
+        expect(caught).toHaveBeenCalledWith(new Error("open failed"));
         const failed = must(roots.at(-1));
         expect([failed.current(), failed.cleanups]).toEqual([false, 1]);
         const expectedLate = roots.flatMap((root, id) => (root.current() ? [id] : []));
@@ -82,6 +105,7 @@ it("disposes each observer root once, including failed opens, and ignores late w
       }
       pulses.length = 0;
       setTick(-1);
+      flush();
       expect(pulses).toEqual([]);
       for (const root of roots) {
         expect([root.current(), root.cleanups, root.releases]).toEqual([
@@ -168,47 +192,58 @@ it("cancels both reconnect timers across host switches and shares one catalog pe
     try {
       for (let i = 0; i < 36; i++) {
         const id = rng.pick(peers).peer.hostId;
-        batch(() => {
-          setState("online");
-          setRouted(true);
-          a.select(id);
-          b.select(rng.pick([null, id, rng.pick(peers).peer.hostId]));
-        });
+        setState("online");
+        setRouted(true);
+        a.select(id);
+        b.select(rng.pick([null, id, rng.pick(peers).peer.hostId]));
+        flush();
         check(false, false);
         let link = rng.bool();
-        batch(() => {
-          setState(link ? "connecting" : "online");
-          setRouted(false);
-        });
+        setState(link ? "connecting" : "online");
+        setRouted(false);
+        flush();
         for (let j = rng.int(5); j > 0; j--) {
           vi.advanceTimersByTime(rng.int(delay(link)));
+          flush();
           check(false, false);
           link = !link;
           setState(link ? "connecting" : "online");
+          flush();
         }
         vi.advanceTimersByTime(delay(link) - 1);
+        flush();
         check(false, false);
         if (rng.bool()) {
           vi.advanceTimersByTime(1);
+          flush();
           check(true, true);
           setState(link ? "online" : "connecting");
+          flush();
           check(true, true);
         }
         if (rng.bool()) {
           setState(rng.bool() ? "offline" : "disabled");
+          flush();
           check(true, false);
         }
         a.select(rng.bool() ? self : null);
+        flush();
         expect(a.scope.connected()).toBe(true);
         vi.advanceTimersByTime(PEER_RECONNECT_NOTICE_DELAY_MS);
+        flush();
         check(false, false);
       }
       const shared = rng.pick(peers);
       setState("online");
+      flush();
       setRouted(true);
+      flush();
       a.select(shared.peer.hostId);
+      flush();
       b.select(shared.peer.hostId);
+      flush();
       a.select(null);
+      flush();
       expect(shared.listeners()).toBe(1);
       expect(vi.getTimerCount()).toBe(0);
     } finally {

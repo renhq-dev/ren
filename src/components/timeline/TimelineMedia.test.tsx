@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PANE_LOADING_DELAY_MS } from "../../lib/pending";
 import { IMAGE_RETRY_DELAYS_MS } from "../../lib/media/imageLoad";
@@ -64,6 +64,7 @@ describe("StandaloneImage", () => {
     expect(host.querySelector('[aria-label="Loading image"]')).not.toBeNull();
 
     firstImg.dispatchEvent(new Event("error"));
+    flushSync();
     expect(frame.dataset.imageState).toBe("retrying");
     expect(host.textContent).not.toContain("Couldn't load image");
     expect(host.querySelector("img")).toBeNull();
@@ -75,6 +76,7 @@ describe("StandaloneImage", () => {
 
     setImageDims(retryImg, 640, 360);
     retryImg.dispatchEvent(new Event("load"));
+    flushSync();
     expect(frame.dataset.imageState).toBe("loaded");
     expect(retryImg.getAttribute("data-zoomable")).toBe("true");
     expect(isZoomableImage(retryImg)).toBe(true);
@@ -99,9 +101,11 @@ describe("StandaloneImage", () => {
     );
 
     host.querySelector("img")!.dispatchEvent(new Event("error"));
+    flushSync();
     for (const delay of IMAGE_RETRY_DELAYS_MS) {
       await vi.advanceTimersByTimeAsync(delay);
       host.querySelector("img")!.dispatchEvent(new Event("error"));
+      flushSync();
     }
 
     expect(host.textContent).toContain("Couldn't load image");
@@ -111,25 +115,32 @@ describe("StandaloneImage", () => {
     const retryBtn = host.querySelector<HTMLButtonElement>("button")!;
     expect(retryBtn.textContent).toBe("Retry");
     retryBtn.click();
+    flushSync();
     expect(retryBtn.getAttribute("aria-busy")).toBe("true");
     const manualImg = host.querySelector("img")!;
     expect(manualImg.getAttribute("src")).toBe(`${baseSrc}&_r=4`);
 
     manualImg.dispatchEvent(new Event("error"));
+    flushSync();
     expect(retryBtn.getAttribute("aria-busy")).toBeNull();
     expect(host.querySelector("img")).toBeNull();
 
     setConnected(false);
+    flushSync();
     setConnected(true);
+    flushSync();
     const reconnectImg = host.querySelector("img")!;
     expect(reconnectImg.getAttribute("src")).toBe(`${baseSrc}&_r=5`);
     reconnectImg.dispatchEvent(new Event("error"));
+    flushSync();
     expect(host.querySelector("img")).toBeNull();
 
     window.dispatchEvent(new Event("online"));
+    flushSync();
     const onlineImg = host.querySelector("img")!;
     expect(onlineImg.getAttribute("src")).toBe(`${baseSrc}&_r=6`);
     onlineImg.dispatchEvent(new Event("load"));
+    flushSync();
 
     expect(host.textContent).not.toContain("Couldn't load image");
     expect(onlineImg.getAttribute("data-zoomable")).toBe("true");
@@ -158,9 +169,11 @@ describe("StandaloneImage", () => {
     );
 
     host.querySelector("img")!.dispatchEvent(new Event("error"));
+    flushSync();
     for (const delay of IMAGE_RETRY_DELAYS_MS) {
       await vi.advanceTimersByTimeAsync(delay);
       host.querySelector("img")!.dispatchEvent(new Event("error"));
+      flushSync();
     }
 
     expect(host.textContent).toContain("Couldn't load image");
@@ -178,9 +191,11 @@ describe("StandaloneImage", () => {
     expect(frame.style.aspectRatio).toBe("640 / 360");
 
     host.querySelector("img")!.dispatchEvent(new Event("error"));
+    flushSync();
     for (const delay of IMAGE_RETRY_DELAYS_MS) {
       await vi.advanceTimersByTimeAsync(delay);
       host.querySelector("img")!.dispatchEvent(new Event("error"));
+      flushSync();
     }
 
     expect(frame.dataset.imageState).toBe("error");
@@ -188,16 +203,20 @@ describe("StandaloneImage", () => {
     expect(frame.style.aspectRatio).toBe("640 / 360");
 
     window.dispatchEvent(new Event("online"));
+    flushSync();
     const autoImg = host.querySelector("img")!;
     const retryBtn = host.querySelector<HTMLButtonElement>('[role="status"] button')!;
     retryBtn.click();
+    flushSync();
     expect(retryBtn.getAttribute("aria-busy")).toBe("true");
     expect(host.querySelector("img")).toBe(autoImg);
 
     autoImg.dispatchEvent(new Event("error"));
+    flushSync();
     expect(frame.dataset.imageState).toBe("error");
     expect(host.querySelector("img")).toBeNull();
     autoImg.dispatchEvent(new Event("load"));
+    flushSync();
     expect(frame.dataset.imageState).toBe("error");
     expect(host.querySelector('img[data-zoomable="true"]')).toBeNull();
   });
@@ -212,17 +231,21 @@ describe("StandaloneImage", () => {
       host,
     );
     host.querySelector("img")!.dispatchEvent(new Event("error"));
+    flushSync();
     for (const delay of IMAGE_RETRY_DELAYS_MS) {
       await vi.advanceTimersByTimeAsync(delay);
       host.querySelector("img")!.dispatchEvent(new Event("error"));
+      flushSync();
     }
     expect(host.textContent).toContain("Couldn't load image");
 
     setConnected(true);
+    flushSync();
     const recoveredImg = host.querySelector("img")!;
     expect(recoveredImg).not.toBeNull();
     expect(recoveredImg.getAttribute("src")).toBe(`${baseSrc}&_r=4`);
     recoveredImg.dispatchEvent(new Event("load"));
+    flushSync();
     expect(recoveredImg.getAttribute("data-zoomable")).toBe("true");
     dispose();
     dispose = null;
@@ -281,6 +304,7 @@ describe("StandaloneImage", () => {
     expect(firstBlobImg.getAttribute("src")).toBe("blob:remote-v1");
 
     firstBlobImg.dispatchEvent(new Event("error"));
+    flushSync();
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:remote-v1");
 
     host.querySelector<HTMLButtonElement>("button")!.click();
@@ -289,6 +313,7 @@ describe("StandaloneImage", () => {
     expect(secondBlobImg.getAttribute("src")).toBe("blob:remote-v2");
     expect(readFileImpl).toHaveBeenCalledTimes(2);
     secondBlobImg.dispatchEvent(new Event("load"));
+    flushSync();
     expect(secondBlobImg.getAttribute("data-zoomable")).toBe("true");
   });
 
@@ -309,7 +334,7 @@ describe("StandaloneImage", () => {
       };
     });
     const [reader, setReader] = createSignal<RenDaemonClient["readFile"] | null>(
-      readFileImpl as unknown as RenDaemonClient["readFile"],
+      () => readFileImpl as unknown as RenDaemonClient["readFile"],
     );
 
     dispose = render(
@@ -335,6 +360,7 @@ describe("StandaloneImage", () => {
 
     shouldSucceed = true;
     setReader(null);
+    flushSync();
     setReader(() => readFileImpl as unknown as RenDaemonClient["readFile"]);
     await vi.advanceTimersByTimeAsync(0);
 
@@ -342,6 +368,7 @@ describe("StandaloneImage", () => {
     expect(img).not.toBeNull();
     expect(img.getAttribute("src")).toBe("blob:remote-shot");
     img.dispatchEvent(new Event("load"));
+    flushSync();
     expect(img.getAttribute("data-zoomable")).toBe("true");
     expect(host.textContent).not.toContain("Couldn't load image");
   });
@@ -362,9 +389,11 @@ describe("UserImage", () => {
     expect(host.querySelector('[aria-label="Loading image"]')).not.toBeNull();
 
     firstImg.dispatchEvent(new Event("error"));
+    flushSync();
     for (const delay of IMAGE_RETRY_DELAYS_MS) {
       await vi.advanceTimersByTimeAsync(delay);
       host.querySelector("img")!.dispatchEvent(new Event("error"));
+      flushSync();
     }
 
     const retryBtn = host.querySelector<HTMLButtonElement>(
@@ -375,9 +404,11 @@ describe("UserImage", () => {
     expect(retryBtn.getAttribute("data-tooltip-detail")).toBe("Click to retry");
 
     retryBtn.click();
+    flushSync();
     const retryImg = host.querySelector("img")!;
     expect(retryImg.getAttribute("src")).toContain("&_r=4");
     retryImg.dispatchEvent(new Event("load"));
+    flushSync();
     expect(retryImg.getAttribute("data-zoomable")).toBe("true");
     expect(isZoomableImage(retryImg)).toBe(true);
     expect(host.querySelector('button[aria-label="Retry loading image"]')).toBeNull();
@@ -398,13 +429,16 @@ describe("Markdown inline images", () => {
     expect(resolveContextTarget(img, () => undefined)).toBeNull();
 
     setText("Intro ![Inline shot](/tmp/inline.png) mid and more streamed words");
+    flushSync();
     expect(host.querySelector("img")).toBe(img);
     setStreaming(false);
 
     img.dispatchEvent(new Event("error"));
+    flushSync();
     for (const delay of IMAGE_RETRY_DELAYS_MS) {
       await vi.advanceTimersByTimeAsync(delay);
       host.querySelector("img")!.dispatchEvent(new Event("error"));
+      flushSync();
     }
 
     expect(host.textContent).toContain("Couldn't load image");
@@ -413,9 +447,11 @@ describe("Markdown inline images", () => {
 
     const retryBtn = host.querySelector<HTMLButtonElement>("button")!;
     retryBtn.click();
+    flushSync();
     const recovered = host.querySelector("img")!;
     expect(recovered.getAttribute("src")).toBe("/local-image?path=%2Ftmp%2Finline.png&_r=4");
     recovered.dispatchEvent(new Event("load"));
+    flushSync();
 
     expect(host.textContent).not.toContain("Couldn't load image");
     expect(recovered.getAttribute("data-zoomable")).toBe("true");
@@ -461,9 +497,11 @@ describe("Markdown inline images", () => {
     const shortImg = host.querySelector<HTMLImageElement>('img[alt="Short"]')!;
     const shortFrame = shortImg.closest<HTMLElement>("span[data-image-state]")!;
     shortImg.dispatchEvent(new Event("error"));
+    flushSync();
     for (const delay of IMAGE_RETRY_DELAYS_MS) {
       await vi.advanceTimersByTimeAsync(delay);
       host.querySelector<HTMLImageElement>('img[alt="Short"]')?.dispatchEvent(new Event("error"));
+      flushSync();
     }
     expect(shortFrame.dataset.imageState).toBe("error");
     expect(shortFrame.style.height).toBe("");
@@ -473,6 +511,7 @@ describe("Markdown inline images", () => {
     expect(sizedImg.getAttribute("height")).toBe("80");
     setImageDims(sizedImg, 300, 200);
     sizedImg.dispatchEvent(new Event("load"));
+    flushSync();
     expect(sizedImg.style.width).toBe("");
 
     const linkedImg = host.querySelector<HTMLImageElement>('img[alt="Linked"]')!;
@@ -481,15 +520,18 @@ describe("Markdown inline images", () => {
     expect(clickBubble).not.toHaveBeenCalled();
 
     linkedImg.dispatchEvent(new Event("error"));
+    flushSync();
     for (const delay of IMAGE_RETRY_DELAYS_MS) {
       await vi.advanceTimersByTimeAsync(delay);
       host.querySelector<HTMLImageElement>('img[alt="Linked"]')?.dispatchEvent(new Event("error"));
+      flushSync();
     }
     const linkedBtn = host.querySelector<HTMLElement>('[data-file-path="/tmp/linked.png"]')!;
     linkedBtn.querySelector<HTMLElement>('[role="status"]')!.click();
     expect(clickBubble).not.toHaveBeenCalled();
 
     linkedBtn.querySelector<HTMLButtonElement>("button")!.click();
+    flushSync();
     const retriedLinked = linkedBtn.querySelector<HTMLImageElement>('img[alt="Linked"]')!;
     expect(retriedLinked).not.toBeNull();
     expect(retriedLinked.getAttribute("src")).toBe("/local-image?path=%2Ftmp%2Flinked.png&_r=4");
@@ -534,12 +576,14 @@ describe("Markdown inline images", () => {
 
     ok = true;
     setConnected(false);
+    flushSync();
     setConnected(true);
     await vi.advanceTimersByTimeAsync(0);
 
     const img = host.querySelector("img")!;
     expect(img.getAttribute("src")).toBe("blob:remote-md");
     img.dispatchEvent(new Event("load"));
+    flushSync();
     expect(img.getAttribute("data-zoomable")).toBe("true");
     expect(host.textContent).not.toContain("Couldn't load image");
   });
@@ -595,15 +639,18 @@ describe("Markdown inline images", () => {
 
     const logoImg = host.querySelector<HTMLImageElement>('img[alt="Logo"]')!;
     logoImg.dispatchEvent(new Event("error"));
+    flushSync();
     for (const delay of IMAGE_RETRY_DELAYS_MS) {
       await vi.advanceTimersByTimeAsync(delay);
       host.querySelector<HTMLImageElement>('img[alt="Logo"]')?.dispatchEvent(new Event("error"));
+      flushSync();
     }
     const tileBtn = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Retry loading image"]',
     )!;
     expect(tileBtn).not.toBeNull();
     tileBtn.click();
+    flushSync();
     expect(host.querySelector<HTMLImageElement>('img[alt="Logo"]')?.getAttribute("src")).toBe(
       "/local-image?path=%2Ftmp%2Flogo.png&_r=4",
     );
@@ -634,9 +681,11 @@ describe("Markdown inline images", () => {
     const badgeImg = host.querySelector<HTMLImageElement>('img[alt="Badge"]')!;
     const badgeFrame = badgeImg.parentElement!;
     badgeImg.dispatchEvent(new Event("error"));
+    flushSync();
     for (const delay of IMAGE_RETRY_DELAYS_MS) {
       await vi.advanceTimersByTimeAsync(delay);
       host.querySelector<HTMLImageElement>('img[alt="Badge"]')?.dispatchEvent(new Event("error"));
+      flushSync();
     }
 
     expect(badgeFrame.dataset.imageState).toBe("error");
@@ -647,6 +696,7 @@ describe("Markdown inline images", () => {
     expect(retryTile).not.toBeNull();
     expect(retryTile.getAttribute("aria-label")).toBe("Retry loading image");
     retryTile.click();
+    flushSync();
     expect(linkClick).not.toHaveBeenCalled();
     expect(retryTile.getAttribute("aria-busy")).toBe("true");
     expect(host.querySelector<HTMLImageElement>('img[alt="Badge"]')?.getAttribute("src")).toBe(
@@ -692,21 +742,25 @@ describe("Markdown inline images", () => {
     expect(soloTrigger.tabIndex).toBe(-1);
     expect(soloTrigger.disabled).toBe(true);
     soloImg.dispatchEvent(new Event("load"));
+    flushSync();
     expect(soloTrigger.tabIndex).toBe(0);
     expect(soloTrigger.disabled).toBe(false);
     expect(soloTrigger.getAttribute("data-zoom-trigger")).toBe("true");
     expect(soloTrigger.getAttribute("aria-label")).toBe("View Solo shot");
     soloTrigger.click();
+    flushSync();
     expect(openMediaViewer).toHaveBeenCalledTimes(1);
     expect(openMediaViewer.mock.calls[0]?.[0].items[0]?.sourceEl).toBe(soloImg);
 
     const unlinkedImg = host.querySelector<HTMLImageElement>('img[alt="Unlinked"]')!;
     unlinkedImg.dispatchEvent(new Event("load"));
+    flushSync();
     const unlinkedTrigger = unlinkedImg.closest<HTMLButtonElement>(
       'button[data-zoom-trigger="true"]',
     )!;
     expect(unlinkedTrigger).not.toBeNull();
     unlinkedTrigger.click();
+    flushSync();
     expect(openMediaViewer).toHaveBeenCalledTimes(2);
     const secondGallery = openMediaViewer.mock.calls[1]?.[0];
     expect(secondGallery?.items[secondGallery.index]?.sourceEl).toBe(unlinkedImg);
@@ -715,8 +769,10 @@ describe("Markdown inline images", () => {
     const linkedAnchor = host.querySelector<HTMLAnchorElement>('a[href="https://example.com"]')!;
     const linkedImg = linkedAnchor.querySelector<HTMLImageElement>('img[alt="Linked ext"]')!;
     linkedImg.dispatchEvent(new Event("load"));
+    flushSync();
     expect(linkedAnchor.querySelector("button")).toBeNull();
     linkedAnchor.click();
+    flushSync();
     expect(openMediaViewer).toHaveBeenCalledTimes(2);
   });
 
@@ -727,9 +783,11 @@ describe("Markdown inline images", () => {
     dispose = render(() => <StandaloneImage src={baseSrc} alt="Panoramic" />, host);
 
     host.querySelector("img")!.dispatchEvent(new Event("error"));
+    flushSync();
     for (const delay of IMAGE_RETRY_DELAYS_MS) {
       await vi.advanceTimersByTimeAsync(delay);
       host.querySelector("img")!.dispatchEvent(new Event("error"));
+      flushSync();
     }
 
     const bar = host.querySelector<HTMLElement>('[data-image-error-layout="bar"]')!;
@@ -752,6 +810,7 @@ describe("Markdown inline images", () => {
     const imgFrame = host.querySelector<HTMLElement>("[data-image-state]")!;
     setImageDims(img, 900, 1600);
     img.dispatchEvent(new Event("load"));
+    flushSync();
     expect(Number(imgFrame.style.getPropertyValue("--media-ratio"))).toBeCloseTo(900 / 1600, 4);
     expect(Number(img.style.getPropertyValue("--media-ratio"))).toBeCloseTo(900 / 1600, 4);
 
@@ -760,6 +819,7 @@ describe("Markdown inline images", () => {
     Object.defineProperty(video, "videoWidth", { value: 900, configurable: true });
     Object.defineProperty(video, "videoHeight", { value: 1600, configurable: true });
     video.dispatchEvent(new Event("loadedmetadata"));
+    flushSync();
     expect(videoFrame.style.aspectRatio).toBe("900 / 1600");
     expect(Number(videoFrame.style.getPropertyValue("--media-ratio"))).toBeCloseTo(900 / 1600, 4);
   });
@@ -780,6 +840,7 @@ describe("Markdown inline images", () => {
     const frame = img.closest<HTMLElement>("span[data-image-state]")!;
     setImageDims(img, 900, 1600);
     img.dispatchEvent(new Event("load"));
+    flushSync();
     expect(Number(frame.style.getPropertyValue("--media-ratio"))).toBeCloseTo(900 / 1600, 4);
     expect(img.getAttribute("width")).toBe("600");
   });

@@ -1,17 +1,9 @@
-import {
-  createMemo,
-  createSignal,
-  createUniqueId,
-  Match,
-  onCleanup,
-  Show,
-  Switch,
-  type JSX,
-} from "solid-js";
-import Lock from "lucide-solid/icons/lock";
-import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
-import Server from "lucide-solid/icons/server";
-import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, createUniqueId, Match, onCleanup, Show, Switch } from "solid-js";
+import Lock from "@lucide/solid/icons/lock";
+import MonitorSmartphone from "@lucide/solid/icons/monitor-smartphone";
+import Server from "@lucide/solid/icons/server";
+import TriangleAlert from "@lucide/solid/icons/triangle-exclamation-point";
 import { createAction } from "../../lib/actionStatus";
 import { t } from "../../lib/i18n/runtime";
 import { openExternalUrl } from "../../lib/links";
@@ -374,7 +366,7 @@ function ActionButton(
       data-access-action=""
       disabled={props.checking || props.store.pending() !== null}
       pending={slow()}
-      aria-busy={running() || undefined}
+      aria-busy={running() ? "true" : undefined}
       onClick={() => props.onAct(props.run)}
     >
       {props.children}
@@ -407,7 +399,7 @@ function ServiceSection(props: AccessProps) {
         data-access-row="service"
         role="group"
         aria-label={t("settings.remoteAccess.service.heading")}
-        tabIndex={-1}
+        tabindex={-1}
       >
         <EditorialCompactCard
           as="h3"
@@ -455,7 +447,7 @@ function ManageAccess(props: AccessProps & { onCheck: () => void; checkingSlow: 
         data-access-row="access"
         role="group"
         aria-label={access().title}
-        tabIndex={-1}
+        tabindex={-1}
       >
         <EditorialSplitCard
           as="h3"
@@ -671,6 +663,6 @@ export function RemoteAccessPage(props: {
       return true;
     },
   );
-  onCleanup(() => props.store.dismissError());
+  onCleanup(() => queueMicrotask(() => props.store.dismissError()));
   return <RemoteAccessBody store={props.store} />;
 }

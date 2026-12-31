@@ -3,19 +3,19 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
-  onCleanup,
-  onMount,
+  onSettled,
+  untrack,
   type Component,
 } from "solid-js";
-import { Portal } from "solid-js/web";
-import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
-import Copy from "lucide-solid/icons/copy";
-import Download from "lucide-solid/icons/download";
-import Eye from "lucide-solid/icons/eye";
-import FolderOpen from "lucide-solid/icons/folder-open";
-import Maximize2 from "lucide-solid/icons/maximize-2";
-import RotateCcw from "lucide-solid/icons/rotate-ccw";
-import Split from "lucide-solid/icons/split";
+import { Portal } from "@solidjs/web";
+import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
+import Copy from "@lucide/solid/icons/copy";
+import Download from "@lucide/solid/icons/download";
+import Eye from "@lucide/solid/icons/eye";
+import FolderOpen from "@lucide/solid/icons/folder-open";
+import Maximize2 from "@lucide/solid/icons/maximize-2";
+import RotateCcw from "@lucide/solid/icons/rotate-ccw";
+import Split from "@lucide/solid/icons/split";
 import { reportActionFailure } from "../../lib/actionFailure";
 import type { ZeroParamKey } from "./Localized";
 import { t } from "../../lib/i18n/runtime";
@@ -184,30 +184,27 @@ export function ContextMenuHost() {
     setMenu(null);
   };
 
-  onMount(() =>
-    onCleanup(
-      setContextMenuOpener(({ target, x, y, restoreFocus, byKeyboard }) => {
-        const found = itemsFor(target);
-        const anchor = anchorEl;
-        if (!found || !anchor) return false;
-        deferredClose.cancel();
-        const point = { left: x, top: y, width: 0, height: 0 };
-        placeAnchor(found.el);
-        setMenu({
-          anchor: { element: anchor, rect: () => point },
-          items: found.items,
-          source: found.el,
-          returnTo: returnTarget(restoreFocus, found.el),
-          byKeyboard,
-        });
-        return true;
-      }),
-    ),
+  onSettled(() =>
+    setContextMenuOpener(({ target, x, y, restoreFocus, byKeyboard }) => {
+      const found = itemsFor(target);
+      const anchor = anchorEl;
+      if (!found || !anchor) return false;
+      deferredClose.cancel();
+      const point = { left: x, top: y, width: 0, height: 0 };
+      placeAnchor(found.el);
+      setMenu({
+        anchor: { element: anchor, rect: () => point },
+        items: found.items,
+        source: found.el,
+        returnTo: returnTarget(restoreFocus, found.el),
+        byKeyboard,
+      });
+      return true;
+    }),
   );
 
-  createEffect(() => {
-    const open = menu();
-    if (!open) return;
+  createEffect(menu, (open) => {
+    if (!open) return undefined;
     const observeParents = () => {
       watch.disconnect();
       for (let el = open.source.parentElement; el; el = el.parentElement) {
@@ -230,7 +227,7 @@ export function ContextMenuHost() {
       if (owned && open.byKeyboard) queueMicrotask(focusOverlayFallback);
     });
     observeParents();
-    onCleanup(() => watch.disconnect());
+    return () => watch.disconnect();
   });
 
   const contextMenuItems = '[role="menuitem"]:not(:disabled)';
@@ -244,7 +241,7 @@ export function ContextMenuHost() {
         target.scrollIntoView({ block: "nearest", inline: "nearest" });
       }
     });
-    onCleanup(() => cancelAnimationFrame(frame));
+    return () => cancelAnimationFrame(frame);
   };
 
   const menuMotion = createMemo<"none" | undefined>((prev) => {
@@ -279,7 +276,7 @@ export function ContextMenuHost() {
         {(open) => (
           <Keyed each={open().items} by={(item) => item.action}>
             {(item) => {
-              const action = item().action;
+              const action = untrack(item).action;
               const { labelKey, icon: Icon, defersClose } = ACTIONS[action];
               return (
                 <BaseButton

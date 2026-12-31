@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Switch } from "./Switch";
 
@@ -34,11 +34,14 @@ describe("Switch", () => {
     const sw = host.querySelector<HTMLButtonElement>('[role="switch"]')!;
     expect(sw.getAttribute("aria-checked")).toBe("false");
     sw.click();
+    flush();
     expect(onChange).toHaveBeenCalledWith(true);
     expect(sw.getAttribute("aria-checked")).toBe("true");
 
     setDisabled(true);
+    flush();
     sw.click();
+    flush();
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(sw.getAttribute("aria-checked")).toBe("true");
   });

@@ -1,4 +1,4 @@
-import { createRenderEffect, createRoot, createSignal } from "solid-js";
+import { createRenderEffect, createRoot, createSignal, flush as flushSolid } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../test/resizeObserver";
 import { createPresence } from "./presence";
@@ -8,8 +8,10 @@ import {
   bindScrollFadeRefresh,
   computeEdgeFade,
   computeScrollFade,
+  edgeFadeRef,
   readSheetSafeBottom,
   SCROLL_FADE_SM,
+  scrollFadeRef,
   type ScrollFadeHandle,
 } from "./scrollFade";
 
@@ -355,7 +357,7 @@ describe("scrollFade math & attachments", () => {
       clientHeight: 200,
     });
     const dispose = createRoot((d) => {
-      attachScrollFade(el as unknown as HTMLElement, { contentEl: {} as HTMLElement });
+      scrollFadeRef({ contentEl: {} as HTMLElement })(el as unknown as HTMLElement);
       return d;
     });
     expect(moObserved).toBe(0);
@@ -402,18 +404,21 @@ describe("scrollFade math & attachments", () => {
       bindScrollFadeRefresh(expanded, () => handle);
       bindScrollFadeRefresh(expanded, () => fakeHandle);
       const presence = createPresence(() => expanded()["a"] ?? false, 0);
-      createRenderEffect(() => {
-        el.scrollHeight = presence.mounted() ? 420 : 140;
+      createRenderEffect(presence.mounted, (mounted) => {
+        el.scrollHeight = mounted ? 420 : 140;
       });
       return d;
     });
+    flushSolid();
     flush();
     setExpanded({ a: true });
+    flushSolid();
     await Promise.resolve();
     expect(attrs.get("data-scroll-fade")).toBe("y");
     queue.length = 0;
     setExpanded({ a: false });
     setExpanded({ b: false });
+    flushSolid();
     await Promise.resolve();
     expect([queue.length, attrs.has("data-scroll-fade"), refreshSpy.mock.calls.length]).toEqual([
       0,
@@ -440,16 +445,19 @@ describe("scrollFade math & attachments", () => {
     };
     const [stuck, setStuck] = createSignal(true);
     const dispose = createRoot((d) => {
-      attachEdgeFade(scroller.el as unknown as HTMLElement, {
-        frameEl: frame.el as unknown as HTMLElement,
+      const ref = edgeFadeRef({
+        frameEl: () => frame.el as unknown as HTMLElement,
         suppressEnd: stuck,
       });
+      ref(scroller.el as unknown as HTMLElement);
       return d;
     });
+    flushSolid();
     flush();
     expect([frame.attrs.size, frame.styleProps.size, scroller.styleProps.size]).toEqual([0, 0, 0]);
     scroller.el.scrollTop = 150;
     setStuck(false);
+    flushSolid();
     expect([frame.attrs.has("data-fade-start"), frame.attrs.has("data-fade-end")]).toEqual([
       true,
       true,
@@ -590,14 +598,22 @@ describe("scrollFade math & attachments", () => {
     let reactiveHandle: ReturnType<typeof attachEdgeFade> | null = null;
     createRoot((dispose) => {
       disposeRoot = dispose;
-      reactiveHandle = attachEdgeFade(reactiveEl.el as unknown as HTMLElement, {
-        frameEl: reactiveFrame.el as unknown as HTMLElement,
-        focusLabel: label,
-      });
+      const ref = edgeFadeRef(
+        {
+          frameEl: () => reactiveFrame.el as unknown as HTMLElement,
+          focusLabel: label,
+        },
+        (handle) => {
+          reactiveHandle = handle;
+        },
+      );
+      ref(reactiveEl.el as unknown as HTMLElement);
     });
+    flushSolid();
     flush();
     expect(reactiveEl.attrs.get("aria-label")).toBe("Steps");
     setLabel("Localized steps");
+    flushSolid();
     flush();
     expect(reactiveEl.attrs.get("aria-label")).toBe("Localized steps");
     reactiveHandle!.stop();

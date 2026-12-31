@@ -1,5 +1,5 @@
-import { createMemo, createSignal, createUniqueId, onCleanup, Show } from "solid-js";
-import Check from "lucide-solid/icons/check";
+import { createMemo, createSignal, createUniqueId, Show, untrack } from "solid-js";
+import Check from "@lucide/solid/icons/check";
 import {
   ACTION_PENDING_DELAY_MS,
   createDelayedPending,
@@ -20,6 +20,7 @@ import {
   type WhatsNewLoader,
 } from "../../lib/i18n/whats-new/loader";
 import { bindDeferredFocus } from "../../lib/interaction/reactive";
+import { ownedRef } from "../../lib/ownedRef";
 import { t } from "../../lib/i18n/runtime";
 import {
   CHANGELOG_URL,
@@ -59,7 +60,7 @@ export default function AboutView(props: AboutViewProps) {
     open: () => whatsNew() !== null,
     meta: whatsNew,
     loader: () => props.whatsNewLoader,
-    onDisplayed: () => onWhatsNewViewed()?.(),
+    onDisplayed: () => untrack(onWhatsNewViewed)?.(),
   });
   let viewEl: HTMLDivElement | undefined;
   let checkButtonEl: HTMLButtonElement | undefined;
@@ -124,6 +125,13 @@ export default function AboutView(props: AboutViewProps) {
     }
   };
 
+  const checkButtonRef = ownedRef<HTMLButtonElement>((el) => {
+    checkButtonEl = el;
+    return () => {
+      if (checkButtonEl === el) checkButtonEl = undefined;
+    };
+  });
+
   return (
     <div
       ref={(el) => {
@@ -158,12 +166,7 @@ export default function AboutView(props: AboutViewProps) {
                 <Show when={showUpToDate()}>{successLabel()}</Show>
               </span>
               <Button
-                ref={(el) => {
-                  checkButtonEl = el;
-                  onCleanup(() => {
-                    if (checkButtonEl === el) checkButtonEl = undefined;
-                  });
-                }}
+                ref={checkButtonRef}
                 variant="secondary"
                 size="sm"
                 class={`${parts.action} ${styles.checkButton}`}
@@ -245,7 +248,7 @@ export default function AboutView(props: AboutViewProps) {
                       </Show>
                       <Show when={releaseDate()}>
                         {(date) => (
-                          <time class={styles.whatsNewDate} dateTime={meta().date ?? undefined}>
+                          <time class={styles.whatsNewDate} datetime={meta().date ?? undefined}>
                             {date()}
                           </time>
                         )}

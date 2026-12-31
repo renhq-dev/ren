@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush, untrack } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as tabs from "../../lib/interaction/tabs";
 import { must } from "../../test/assert";
@@ -132,20 +132,28 @@ describe("Tabs control grammar", () => {
     const radio1 = must(radios[1], "radio 1");
     const radio2 = must(radios[2], "radio 2");
     radio1.focus();
+    flush();
     press("ArrowRight");
+    flush();
     expect(document.activeElement).toBe(radio2);
     expect(radios.map((radio) => radio.tabIndex)).toEqual([-1, -1, 0]);
     radio2.click();
+    flush();
     expect(onChange).not.toHaveBeenCalled();
     press("ArrowLeft");
+    flush();
     expect(document.activeElement).toBe(radio1);
     expect(onChange).not.toHaveBeenCalled();
     expect(radios.map((radio) => radio.tabIndex)).toEqual([-1, 0, -1]);
     press("ArrowRight");
+    flush();
     radio2.blur();
+    flush();
     expect(radios.map((radio) => radio.tabIndex)).toEqual([-1, 0, -1]);
     radio1.focus();
+    flush();
     press("Home");
+    flush();
     expect(onChange.mock.calls).toEqual([["a"]]);
   });
 
@@ -159,11 +167,14 @@ describe("Tabs control grammar", () => {
     ));
     const stops = () => [...host.querySelectorAll("button")].map((radio) => radio.tabIndex);
     must(host.querySelectorAll("button")[2], "third radio").focus();
+    flush();
     expect(stops()).toEqual([-1, -1, 0]);
     host.addEventListener("focusout", (e) => e.stopImmediatePropagation(), true);
     setItems([...ITEMS]);
+    flush();
     expect(stops()).toEqual([-1, 0]);
     setItems([...ITEMS, gamma]);
+    flush();
     expect(stops()).toEqual([-1, 0, -1]);
   });
 
@@ -231,8 +242,43 @@ describe("Tabs control grammar", () => {
         onChange={() => {}}
       />
     ));
-    const tablist = underlineHost.querySelector('[aria-label="View"]')!;
-    expect(tablist.hasAttribute("aria-invalid")).toBe(false);
-    expect(tablist.querySelector('div[aria-hidden="true"]')).toBeNull();
+    expect(underlineHost.querySelector('[aria-label="View"]')?.hasAttribute("aria-invalid")).toBe(
+      false,
+    );
+    expect(underlineHost.querySelector('div[aria-hidden="true"]')).toBeNull();
+  });
+
+  it("moves focus to the newly selected tab on arrow key and bounces rejected clicks back", async () => {
+    const [value, setValue] = createSignal<"a" | "b">("a");
+    let allow = true;
+    const host = mount(() => (
+      <Tabs
+        variant="rail"
+        items={ITEMS}
+        value={value()}
+        aria-label="Pick"
+        onChange={(next) => {
+          if (allow) setValue(next);
+        }}
+      />
+    ));
+    const [first, second] = [...host.querySelectorAll("button")];
+    const radioA = must(first, "radio a");
+    const radioB = must(second, "radio b");
+
+    radioA.focus();
+    radioA.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
+    );
+    flush();
+    expect(untrack(value)).toBe("b");
+    expect(document.activeElement).toBe(radioB);
+
+    allow = false;
+    radioA.focus();
+    radioA.click();
+    await Promise.resolve();
+    expect(untrack(value)).toBe("b");
+    expect(document.activeElement).toBe(radioB);
   });
 });

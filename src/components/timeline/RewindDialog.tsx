@@ -1,10 +1,10 @@
 import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
-import TriangleExclamationPoint from "lucide-solid/icons/triangle-exclamation-point";
+import TriangleExclamationPoint from "@lucide/solid/icons/triangle-exclamation-point";
 import { createDelayedPending } from "../../lib/pending";
 import { t } from "../../lib/i18n/runtime";
 import { haptic } from "../../lib/platform/platform";
-import { attachHoverGlide } from "../../lib/motion/hoverGlide";
-import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
+import { hoverGlideRef } from "../../lib/motion/hoverGlide";
+import { scrollFadeRef, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import {
   emptyMessageLabel,
   formatThreadActionError,
@@ -92,15 +92,13 @@ function RewindPanel(props: RewindPanelProps) {
 
       <div class={styles.bodyFrame}>
         <div
-          ref={(el) =>
-            attachScrollFade(el, { focusLabel: () => t("timeline.rewind.detailsLabel") })
-          }
+          ref={scrollFadeRef({ focusLabel: () => t("timeline.rewind.detailsLabel") })}
           class={styles.body}
         >
           <div
-            ref={(el) => attachScrollFade(el, { size: SCROLL_FADE_SM })}
+            ref={scrollFadeRef({ size: SCROLL_FADE_SM })}
             class={styles.preview}
-            tabIndex={0}
+            tabindex={0}
             role="region"
             aria-label={t("timeline.rewind.messageLabel")}
             data-selectable="true"
@@ -118,12 +116,10 @@ function RewindPanel(props: RewindPanelProps) {
             }
           >
             <div
-              ref={(el) =>
-                attachHoverGlide(el, {
-                  rows: "label:not(:has(:disabled))",
-                  isSelected: (row) => Boolean(row.querySelector("input:checked")),
-                })
-              }
+              ref={hoverGlideRef({
+                rows: "label:not(:has(:disabled))",
+                isSelected: (row) => Boolean(row.querySelector("input:checked")),
+              })}
               role="radiogroup"
               aria-label={t("timeline.rewind.whatToRewind")}
               class={styles.options}
@@ -179,7 +175,7 @@ function RewindPanel(props: RewindPanelProps) {
           size="sm"
           disabled={props.running || Boolean(blocked())}
           pending={runningSlow()}
-          aria-busy={props.running || undefined}
+          aria-busy={props.running ? "true" : undefined}
           onClick={() => void confirm()}
         >
           {t(MODE_COPY_KEYS[mode()].confirm)}

@@ -1,4 +1,5 @@
-import { createUniqueId, onCleanup, onMount, Show, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createUniqueId, onCleanup, onSettled, Show } from "solid-js";
 import type { DialogFooterConfirm } from "../../lib/interaction/dialog";
 import { firstFocusable, tabbableIn } from "../../lib/interaction/overlay";
 import { createAnimationFrames } from "../../lib/platform/clock";
@@ -21,7 +22,7 @@ export function DialogFooter(props: DialogFooterProps) {
   const frames = createAnimationFrames();
   let footerEl: HTMLDivElement | undefined;
   let dialogEl: HTMLElement | null = null;
-  onMount(() => {
+  onSettled(() => {
     dialogEl = footerEl?.closest<HTMLElement>("[role=dialog]") ?? null;
   });
   onCleanup(() => {

@@ -1,14 +1,15 @@
-import { createMemo, Show, type Accessor, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, Show, type Accessor } from "solid-js";
 import { diffOrderMode, type OrderedDiffFiles } from "../../lib/git/diffOrder";
 import {
   diffLayoutMode,
   type BuiltFileTreeSection,
   type createTreeCollapseState,
 } from "../../lib/git/fileTree";
-import { attachRovingTabIndex, LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
+import { rovingTabIndexRef, LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
 import { Keyed } from "../../lib/keyed";
-import { attachHoverGlide } from "../../lib/motion/hoverGlide";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { hoverGlideRef } from "../../lib/motion/hoverGlide";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { SectionHeader } from "../ui/SectionHeader";
 import {
   FileTree,
@@ -96,12 +97,14 @@ export function DiffFileList<T extends FileTreeFileMeta>(props: DiffFileListProp
 
   return (
     <div
-      ref={(el) => {
-        listEl = el;
-        props.scrollRef?.(el);
-        attachScrollFade(el);
-        attachHoverGlide(el, { rows: "[data-git-row]" });
-      }}
+      ref={[
+        (el) => {
+          listEl = el;
+          props.scrollRef?.(el);
+        },
+        scrollFadeRef(),
+        hoverGlideRef({ rows: "[data-git-row]" }),
+      ]}
       class={`${styles.list} ${props.listClass ?? ""}`}
     >
       {props.header}
@@ -109,10 +112,10 @@ export function DiffFileList<T extends FileTreeFileMeta>(props: DiffFileListProp
         when={isTree()}
         fallback={
           <div
-            ref={(el) => attachRovingTabIndex(el, { items: LISTBOX_OPTIONS })}
+            ref={rovingTabIndexRef({ items: LISTBOX_OPTIONS })}
             class={styles.listItems}
             role="listbox"
-            tabIndex={props.listTabIndex}
+            tabindex={props.listTabIndex}
             aria-label={props.ariaLabel}
             aria-orientation="vertical"
             onKeyDown={(e) => {

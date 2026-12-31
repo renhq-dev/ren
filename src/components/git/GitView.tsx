@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { diffOrderMode } from "../../lib/git/diffOrder";
 import {
@@ -94,7 +94,7 @@ function createChangesState(props: GitViewProps) {
       `${held.shown().source.hostId ?? ""}\0${held.shown().source.cwd ?? ""}\0${props.diff.mode()}`,
   });
   let shownMode: DiffMode | null = null;
-  const path = createMemo<string | null>((prev) => {
+  const path = createMemo<string | null>((prev = null) => {
     if (!active()) {
       shownMode = null;
       return null;
@@ -110,7 +110,7 @@ function createChangesState(props: GitViewProps) {
       paths: tree.positions(),
       scopeChanged,
     });
-  }, null);
+  });
   bindDiffTreeAncestors({ trees: tree.trees, collapse: tree.collapse, path });
   const index = createMemo(() => {
     const selected = path();
@@ -204,23 +204,22 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   const orderResetKey = createMemo(() => props.diff.mode());
   const revealKey = createMemo(() => `${diffOrderMode()}:${diffLayoutMode()}`);
   createEffect(
-    on(
-      () => props.diff.mode(),
-      () => {
-        setOpened(null);
-        setFocusedKey(null);
-      },
-      { defer: true },
-    ),
+    () => props.diff.mode(),
+    () => {
+      setOpened(null);
+      setFocusedKey(null);
+    },
+    { defer: true },
   );
   createEffect(
-    on([() => props.state.path(), diffLayoutMode], ([next, layout]) => {
+    () => [props.state.path(), diffLayoutMode(), isMobile()] as const,
+    ([next, layout, mobile]) => {
       if (next) setOpened(next);
-      if (isMobile() && next !== null && untrack(props.state.depth) === 1) {
+      if (mobile && next !== null && untrack(props.state.depth) === 1) {
         railReturn.remember(next, true);
       }
       if (layout === "tree" && next) setFocusedKey(fileNodeKey(next));
-    }),
+    },
   );
   revealSelected(
     () => listEl,
@@ -400,7 +399,7 @@ export default function GitView(props: GitViewProps) {
     const next = stepCommitFile(changes.files(), changes.index(), delta);
     if (next) onViewChange()({ tab: "changes", sha: null, path: next });
   };
-  untrack(() =>
+  onSettled(() => {
     props.onNavigation?.({
       value,
       items,
@@ -412,9 +411,9 @@ export default function GitView(props: GitViewProps) {
       pending: hasPendingRefresh,
       refresh: applyPendingRefresh,
       clearFocusHold,
-    }),
-  );
-  onCleanup(() => props.onNavigation?.(null));
+    });
+    return () => props.onNavigation?.(null);
+  });
 
   return (
     <GitFrame

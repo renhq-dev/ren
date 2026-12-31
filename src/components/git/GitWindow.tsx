@@ -1,4 +1,5 @@
-import { createComputed, createMemo, createSignal, on, onCleanup, Show, untrack } from "solid-js";
+import { ownedRef } from "../../lib/ownedRef";
+import { createMemo, createSignal, Show, untrack } from "solid-js";
 import { bindDeferredFocus, bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { scheduleAnimationFrame } from "../../lib/platform/clock";
 import { t } from "../../lib/i18n/runtime";
@@ -74,38 +75,30 @@ function GitPhoneHeader(props: GitWindowProps & { navigation: GitNavigation }) {
   );
   const orderResetKey = createMemo(() => `${value()}:${depth()}:${props.view.sha ?? ""}`);
   let headerEl: HTMLDivElement | undefined;
-  let prevStepper = untrack(stepper);
-  let focusWasInStepper = false;
 
   const closeSelector = () => `[aria-label="${CSS.escape(t("git.dialog.close"))}"]`;
 
-  createComputed(() => {
-    const next = stepper();
-    if (prevStepper && !next) {
-      const active = document.activeElement;
-      focusWasInStepper = Boolean(
-        active && headerEl?.contains(active) && active.closest("[data-git-stepper]"),
-      );
-    } else if (next) {
-      focusWasInStepper = false;
-    }
-    prevStepper = next;
-  });
-
-  bindObserver(
-    () => !stepper(),
+  bindDeferredFocus(
     () => {
-      if (!focusWasInStepper) return;
-      focusWasInStepper = false;
       const active = document.activeElement;
-      if (active && active !== document.body && active.isConnected) return;
+      return (
+        !stepper() &&
+        !!active &&
+        !!headerEl?.contains(active) &&
+        !!active.closest("[data-git-stepper]")
+      );
+    },
+    (wasFocused) => {
+      if (!wasFocused) return null;
+      const active = document.activeElement;
+      if (active && active !== document.body && active.isConnected) return null;
       const fallback =
         headerEl?.querySelector<HTMLElement>("[data-crumb-back]") ??
         headerEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
         headerEl?.querySelector<HTMLElement>(closeSelector());
-      fallback?.focus({ preventScroll: true });
+      return fallback;
     },
-    { defer: true },
+    { sync: true },
   );
 
   let prevDepth = untrack(depth);
@@ -139,7 +132,7 @@ function GitPhoneHeader(props: GitWindowProps & { navigation: GitNavigation }) {
       <BaseButton
         class={styles.titlePath}
         translate="no"
-        aria-expanded={pathShown()}
+        aria-expanded={pathShown() ? "true" : "false"}
         onClick={() => setPathShown((shown) => !shown)}
       >
         <Show when={pathShown()} fallback={<FileName name={title()} />}>
@@ -204,23 +197,12 @@ export default function GitWindow(
     stageRef: (el: HTMLElement) => void;
   },
 ) {
-  let focused: Element | null = null;
   const [navigation, setNavigation] = createSignal<GitNavigation | null>(null);
   const phone = createMemo(() => (props.isMobile ? navigation() : null));
 
-  createComputed(
-    on(
-      () => props.isMobile,
-      () => {
-        focused = document.activeElement;
-      },
-      { defer: true },
-    ),
-  );
-
   bindDeferredFocus(
-    () => props.isMobile,
-    () => {
+    () => ({ mobile: props.isMobile, focused: document.activeElement }),
+    ({ focused }) => {
       if (!focused || focused.isConnected) return null;
       const label = focused.getAttribute("aria-label");
       const twin = focused.matches('[role="tab"]')
@@ -237,10 +219,10 @@ export default function GitWindow(
         {(nav) => <GitPhoneHeader {...props} navigation={nav} />}
       </Show>
       <div
-        ref={(el) => {
+        ref={ownedRef((el) => {
           props.bodyRef(el);
-          onCleanup(() => props.bodyRef(undefined));
-        }}
+          return () => props.bodyRef(undefined);
+        })}
         class={styles.body}
       >
         <GitView

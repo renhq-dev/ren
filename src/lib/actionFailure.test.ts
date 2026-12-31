@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   actionFailure,
@@ -9,6 +10,7 @@ import {
 
 afterEach(() => {
   clearActionFailures();
+  flush();
   vi.useRealTimers();
 });
 
@@ -17,16 +19,20 @@ describe("actionFailure queue", () => {
     reportActionFailure("Couldn't archive the thread");
     reportActionFailure("Couldn't copy");
     reportActionFailure("Couldn't reveal the file");
+    flush();
 
     expect([actionFailure(), actionFailureCount()]).toEqual(["Couldn't archive the thread", 3]);
 
     dismissActionFailure();
+    flush();
     expect([actionFailure(), actionFailureCount()]).toEqual(["Couldn't copy", 2]);
 
     dismissActionFailure();
+    flush();
     expect([actionFailure(), actionFailureCount()]).toEqual(["Couldn't reveal the file", 1]);
 
     dismissActionFailure();
+    flush();
     expect([actionFailure(), actionFailureCount()]).toEqual([null, 0]);
   });
 
@@ -36,9 +42,11 @@ describe("actionFailure queue", () => {
     reportActionFailure("Couldn't save the image");
     reportActionFailure("Couldn't copy");
     reportActionFailure("Couldn't save the image");
+    flush();
 
     expect([actionFailure(), actionFailureCount()]).toEqual(["Couldn't copy", 2]);
     dismissActionFailure();
+    flush();
     expect([actionFailure(), actionFailureCount()]).toEqual(["Couldn't save the image", 1]);
   });
 
@@ -46,6 +54,7 @@ describe("actionFailure queue", () => {
     vi.useFakeTimers();
     reportActionFailure("Couldn't archive the thread");
     vi.advanceTimersByTime(60_000);
+    flush();
     expect([actionFailure(), actionFailureCount()]).toEqual(["Couldn't archive the thread", 1]);
   });
 });

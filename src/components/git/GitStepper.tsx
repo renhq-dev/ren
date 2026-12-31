@@ -1,5 +1,6 @@
-import ChevronDown from "lucide-solid/icons/chevron-down";
-import ChevronUp from "lucide-solid/icons/chevron-up";
+import { onSettled } from "solid-js";
+import ChevronDown from "@lucide/solid/icons/chevron-down";
+import ChevronUp from "@lucide/solid/icons/chevron-up";
 import { t } from "../../lib/i18n/runtime";
 import { isDisabled } from "../../lib/interaction/inputGuards";
 import { Button } from "../ui/Button";
@@ -15,7 +16,9 @@ export function GitStepper(props: {
   const step = (delta: -1 | 1) => {
     props.onStep(delta);
     const from = delta < 0 ? prevEl : nextEl;
-    if (from && isDisabled(from)) (delta < 0 ? nextEl : prevEl)?.focus({ preventScroll: true });
+    onSettled(() => {
+      if (from && isDisabled(from)) (delta < 0 ? nextEl : prevEl)?.focus({ preventScroll: true });
+    });
   };
   return (
     <div

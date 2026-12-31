@@ -1,4 +1,12 @@
-import { createEffect, createRoot, createSignal, onCleanup } from "solid-js";
+import {
+  flush,
+  createEffect,
+  Errored,
+  untrack,
+  createRoot,
+  createSignal,
+  onCleanup,
+} from "solid-js";
 import { expect, it, vi } from "vitest";
 import { observeHosts } from "./observeHosts";
 
@@ -18,27 +26,37 @@ it("tracks key and client independently of metadata, order and setup reads", () 
         read();
         return entries();
       },
-      ({ key }) => {
+      ({ key }, _current, setup) => {
         opened(key);
-        tick();
-        createEffect(() => updates(key, tick()));
+        untrack(tick);
+        setup(() =>
+          createEffect(tick, (n) => {
+            updates(key, n);
+          }),
+        );
         return () => released(key);
       },
     );
     return dispose;
   });
+  flush();
 
   setTick(1);
+  flush();
   expect(read).toHaveBeenCalledOnce();
   setEntries([b, { ...a, label: "New" }]);
+  flush();
   expect(opened.mock.calls).toEqual([["a"], ["b"]]);
   expect(released).not.toHaveBeenCalled();
   setEntries([a]);
+  flush();
   expect(released.mock.calls).toEqual([["b"]]);
   updates.mockClear();
   setTick(2);
+  flush();
   expect(updates.mock.calls).toEqual([["a", 2]]);
   dispose();
+  flush();
   expect(released.mock.calls).toEqual([["b"], ["a"]]);
 });
 
@@ -61,29 +79,48 @@ it("invalidates each opening before release and ignores late work even on same-c
     });
     return dispose;
   });
+  flush();
 
   setEntries([next]);
+  flush();
   setEntries([]);
+  flush();
   setEntries([next]);
+  flush();
   await Promise.all(work);
   expect(applied).toEqual([2]);
   expect(released).toEqual([false, false]);
   dispose();
+  flush();
   expect(released).toEqual([false, false, false]);
 });
 
 it("invalidates and releases a partially opened host before propagating its error", () => {
   const released = vi.fn();
+  const caught = vi.fn();
   const [entries, setEntries] = createSignal<{ key: string; client: object }[]>([]);
   const dispose = createRoot((dispose) => {
-    observeHosts(entries, (_, current) => {
-      onCleanup(() => released(current()));
-      throw new Error("open failed");
+    Errored({
+      get children() {
+        observeHosts(entries, (_, current, setup) => {
+          setup(() => onCleanup(() => released(current())));
+          throw new Error("open failed");
+        });
+        return null;
+      },
+      fallback: (error) => {
+        caught(error());
+        return null;
+      },
     });
     return dispose;
   });
-  expect(() => setEntries([{ key: "a", client: {} }])).toThrow("open failed");
+  flush();
+  setEntries([{ key: "a", client: {} }]);
+  flush();
+  expect(caught).toHaveBeenCalledWith(new Error("open failed"));
   expect(released.mock.calls).toEqual([[false]]);
   dispose();
+  flush();
   expect(released).toHaveBeenCalledOnce();
 });

@@ -236,42 +236,48 @@ export function createReactiveListDrag(options: ReactiveListDragOptions) {
     return active?.id === id ? active.phase : undefined;
   };
 
-  createEffect(() => {
-    const el = options.listEl();
-    if (!el || !options.enabled()) return;
-    const next = createListDragController({
-      listEl: el,
-      getScrollEl: options.getScrollEl,
-      getIndicatorOriginEl: options.getIndicatorOriginEl,
-      canStart: options.canStart,
-      getItemIds: options.getItemIds,
-      itemSelector: options.itemSelector,
-      handleSelector: options.handleSelector,
-      measureGhost: options.measureGhost,
-      xTolerance: options.xTolerance,
-      yTolerance: options.yTolerance,
-      onDragStart: options.onDragStart,
-      onStateChange: setDragState,
-      onDrop: options.onDrop,
-    });
-    controller = next;
-    onCleanup(() => {
-      next.dispose();
-      if (controller === next) controller = undefined;
-    });
-  });
+  createEffect(
+    () => (options.enabled() ? options.listEl() : null),
+    (el) => {
+      if (!el) return undefined;
+      const next = createListDragController({
+        listEl: el,
+        getScrollEl: options.getScrollEl,
+        getIndicatorOriginEl: options.getIndicatorOriginEl,
+        canStart: options.canStart,
+        getItemIds: options.getItemIds,
+        itemSelector: options.itemSelector,
+        handleSelector: options.handleSelector,
+        measureGhost: options.measureGhost,
+        xTolerance: options.xTolerance,
+        yTolerance: options.yTolerance,
+        onDragStart: options.onDragStart,
+        onStateChange: setDragState,
+        onDrop: options.onDrop,
+      });
+      controller = next;
+      return () => {
+        next.dispose();
+        if (controller === next) controller = undefined;
+      };
+    },
+  );
 
-  createEffect(() => {
-    const active = activeDrag();
-    if (!active) return;
-    if (options.cancelWhen?.() || !options.getItemIds().includes(active.id)) {
-      controller?.cancelImmediate();
-    }
-  });
+  createEffect(
+    () => {
+      const active = activeDrag();
+      if (!active) return false;
+      return Boolean(options.cancelWhen?.()) || !options.getItemIds().includes(active.id);
+    },
+    (shouldCancel) => {
+      if (shouldCancel) controller?.cancelImmediate();
+    },
+  );
 
   if (options.onDragActiveChange) {
-    createEffect(() => {
-      options.onDragActiveChange?.(dragState().phase === "dragging");
+    const dragging = createMemo(() => dragState().phase === "dragging");
+    createEffect(dragging, (isDragging) => {
+      options.onDragActiveChange?.(isDragging);
     });
     onCleanup(() => options.onDragActiveChange?.(false));
   }

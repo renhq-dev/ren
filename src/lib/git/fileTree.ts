@@ -1,4 +1,4 @@
-import { createComputed, createMemo, createSignal, on, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { i18n } from "../i18n/runtime";
 import { browserStorage, readStoredItem, writeStoredItem } from "../platform/browserStorage";
 import {
@@ -525,15 +525,13 @@ export function bindDiffTreeAncestors<T extends FileTreeFile>(options: {
     if (!nextPath || diffLayoutMode() !== "tree") return "";
     return ancestorFolderKeys(options.trees(), nextPath).join("\0");
   });
-  createComputed(
-    on(
-      [options.path, diffLayoutMode, activeAncestors],
-      ([nextPath, layout, ancestorsStr], prev) => {
-        if (!nextPath || layout !== "tree" || !ancestorsStr) return;
-        if (prev?.[0] === nextPath && prev[1] === layout && prev[2] === ancestorsStr) return;
-        options.collapse.expandMany(ancestorsStr.split("\0"));
-      },
-    ),
+  createEffect(
+    () => [options.path(), diffLayoutMode(), activeAncestors()] as const,
+    ([nextPath, layout, ancestorsStr], prev) => {
+      if (!nextPath || layout !== "tree" || !ancestorsStr) return;
+      if (prev?.[0] === nextPath && prev[1] === layout && prev[2] === ancestorsStr) return;
+      options.collapse.expandMany(ancestorsStr.split("\0"));
+    },
   );
 }
 
@@ -551,7 +549,7 @@ export function createTreeCollapseState(scopeKey: Accessor<string>) {
   };
 
   const update = (mutate: (prev: ReadonlySet<string>) => ReadonlySet<string>) => {
-    const scope = scopeKey();
+    const scope = untrack(scopeKey);
     setState((prev) => {
       const base = prev.scope === scope ? prev.set : EMPTY_COLLAPSED;
       const next = mutate(base);

@@ -1,6 +1,6 @@
-import { createMemo, createSignal, createUniqueId, Index, Show, untrack } from "solid-js";
-import Plus from "lucide-solid/icons/plus";
-import Trash from "lucide-solid/icons/trash";
+import { createMemo, createSignal, createUniqueId, For, Show, untrack, onSettled } from "solid-js";
+import Plus from "@lucide/solid/icons/plus";
+import Trash from "@lucide/solid/icons/trash";
 import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
 import {
   validateEnvironment,
@@ -163,8 +163,10 @@ export function AddAccountForm(props: AddAccountFormProps) {
     } finally {
       setSaving(false);
     }
-    if (invalidField === "name") nameInputEl?.focus();
-    else if (invalidField === "configDir") dirInputEl?.focus();
+    onSettled(() => {
+      if (invalidField === "name") nameInputEl?.focus();
+      else if (invalidField === "configDir") dirInputEl?.focus();
+    });
   };
 
   return (
@@ -288,7 +290,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
           </div>
           <BaseButton
             class={styles.advanced}
-            aria-expanded={expanded()}
+            aria-expanded={expanded() ? "true" : "false"}
             aria-controls={advancedId}
             disabled={saving()}
             onClick={() => setExpanded((prev) => !prev)}
@@ -330,7 +332,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
               }}
             >
               <span class={formControls.label}>{t("settings.harnesses.accounts.variables")}</span>
-              <Index each={rows()}>
+              <For keyed={false} each={rows()}>
                 {(row, index) => (
                   <div class={styles.variable}>
                     <input
@@ -366,14 +368,14 @@ export function AddAccountForm(props: AddAccountFormProps) {
                       disabled={saving()}
                       onClick={() => {
                         updateRow(index, null);
-                        focusKey(index);
+                        onSettled(() => focusKey(index));
                       }}
                     >
                       <Trash size={14} aria-hidden="true" />
                     </Button>
                   </div>
                 )}
-              </Index>
+              </For>
               <Button
                 ref={(el) => {
                   addVariable = el;
@@ -383,7 +385,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
                 disabled={saving()}
                 onClick={() => {
                   setRows((prev) => [...prev, ["", ""]]);
-                  focusKey(rows().length - 1);
+                  onSettled(() => focusKey(rows().length - 1));
                 }}
               >
                 <Plus size={14} aria-hidden="true" />
@@ -403,7 +405,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
           size="sm"
           disabled={!connected() || saving() || (!adding && !dirty())}
           pending={slowSave()}
-          aria-busy={saving() || undefined}
+          aria-busy={saving() ? "true" : undefined}
         >
           {adding ? t("settings.actions.add") : t("common.actions.save")}
         </Button>

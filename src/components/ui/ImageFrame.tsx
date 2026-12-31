@@ -1,8 +1,9 @@
-import { createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
+import { createMemo, createSignal, Show, untrack } from "solid-js";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { createImageLoad, imageAltDetail } from "../../lib/media/imageLoad";
 import { getCachedImageDims, setCachedImageDims, type ImageDims } from "../../lib/media/mediaCache";
+import { ownedRef } from "../../lib/ownedRef";
 import { imageErrorLayout } from "../../lib/timeline/imageErrorLayout";
 import { ImageErrorTile } from "./ImageErrorTile";
 import { ImageZoomTrigger } from "./ImageZoomTrigger";
@@ -215,10 +216,15 @@ export function ImageFrame(props: ImageFrameProps) {
     e.stopPropagation();
   };
 
-  const setRef = (el: HTMLElement) => {
+  const setRef = ownedRef<HTMLElement>((el) => {
     setFrameEl(el);
-    onCleanup(() => setFrameEl((cur) => (cur === el ? undefined : cur)));
-  };
+    return () => setFrameEl((cur) => (cur === el ? undefined : cur));
+  });
+
+  const inlineClickRef = ownedRef<HTMLSpanElement>((el) => {
+    el.addEventListener("click", onInlineClick);
+    return () => el.removeEventListener("click", onInlineClick);
+  });
 
   const frameContent = () => (
     <>
@@ -274,12 +280,11 @@ export function ImageFrame(props: ImageFrameProps) {
       }
     >
       <span
-        ref={setRef}
+        ref={[setRef, inlineClickRef]}
         class={props.classes.frame}
         data-image-state={statusAttr()}
         data-sized={sizedAttr()}
         style={frameReserve()}
-        on:click={onInlineClick}
       >
         {frameContent()}
       </span>

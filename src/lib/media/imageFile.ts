@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled, untrack } from "solid-js";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
 import { fileBaseName, fileDirName } from "../links";
@@ -27,9 +27,10 @@ export function createImageFile(input: ImageFileInput) {
   let token = 0;
 
   const replace = (next: ImageFileState) => {
-    const current = untrack(state);
-    setState(next);
-    if (current.status === "ready") URL.revokeObjectURL(current.url);
+    setState((current) => {
+      if (current.status === "ready") URL.revokeObjectURL(current.url);
+      return next;
+    });
   };
 
   const fail = (reason: ImageFileFailure["reason"], message = "") => {
@@ -72,7 +73,8 @@ export function createImageFile(input: ImageFileInput) {
   const online = createMemo(() => input.readFile() !== null);
 
   createEffect(
-    on([file, online], ([target, isOnline], previous) => {
+    () => [file(), online()] as const,
+    ([target, isOnline], previous) => {
       if (!target) {
         token++;
         replace({ status: "idle" });
@@ -87,10 +89,10 @@ export function createImageFile(input: ImageFileInput) {
         current.status === "failed" &&
         (current.failure.reason === "offline" || current.failure.reason === "error");
       if (isOnline && waits) void load();
-    }),
+    },
   );
 
-  onCleanup(() => {
+  onSettled(() => () => {
     token++;
     replace({ status: "idle" });
   });

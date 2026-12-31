@@ -1,4 +1,4 @@
-import { onCleanup, onMount } from "solid-js";
+import { onSettled } from "solid-js";
 import { onWake } from "../platform/wake";
 import type { DaemonStore } from "./daemon";
 import { recoverOnWake } from "./wakeRecovery";
@@ -10,14 +10,14 @@ interface ConnectionLifecycleOptions {
 
 export function createConnectionLifecycle(options: ConnectionLifecycleOptions): void {
   const { daemon, disposables } = options;
-  onMount(() => {
+  onSettled(() => {
     void daemon.connect();
     const stopRecovering = recoverOnWake({ onWake, daemon });
 
-    onCleanup(() => {
+    return () => {
       stopRecovering();
       daemon.dispose();
       for (const store of disposables) store.dispose();
-    });
+    };
   });
 }

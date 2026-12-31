@@ -1,4 +1,4 @@
-import { batch, createSignal } from "solid-js";
+import { createSignal } from "solid-js";
 import type { AlternateAccount } from "../daemon/hostRouting";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
@@ -70,12 +70,10 @@ export function setRegisteredAlternateAccounts(
     options?.disabledBaseHarnesses !== undefined
       ? normalizeHarnessIdSet(options.disabledBaseHarnesses)
       : undefined;
-  batch(() => {
-    setAccountsSignal(normalized);
-    setRegisteredParentHarnessByAccountId(nextExtends);
-    setLabelsMapSignal(nextLabels);
-    if (nextDisabled !== undefined) setDisabledBaseSignal(nextDisabled);
-  });
+  setAccountsSignal(normalized);
+  setRegisteredParentHarnessByAccountId(nextExtends);
+  setLabelsMapSignal(nextLabels);
+  if (nextDisabled !== undefined) setDisabledBaseSignal(nextDisabled);
 }
 
 export function hydrateAlternateAccounts(

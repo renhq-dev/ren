@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { asHostId } from "../daemon/hostRef";
 import { cachePreview, forgetPreview, previewCacheKey, readCachedPreview } from "./filePreview";
@@ -66,15 +66,19 @@ it("bounds directory listings and restores recent scroll positions when offline"
   }));
   for (let i = 0; i <= 32; i++) {
     setPath("/" + i);
+    flushSync();
     await Promise.resolve();
     await Promise.resolve();
     loader.rememberScroll(i + 1);
   }
   setConnected(false);
+  flushSync();
   setPath("/1");
+  flushSync();
   expect(loader.listing()?.path).toBe("/1");
   expect(loader.scrollTopFor("/1")).toBe(2);
   setPath("/0");
+  flushSync();
   expect(loader.listing()).toBeNull();
   expect(loader.scrollTopFor("/0")).toBe(0);
   dispose();

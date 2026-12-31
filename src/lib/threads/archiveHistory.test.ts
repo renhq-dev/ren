@@ -3,7 +3,7 @@ import type {
   FetchAgentHistoryEntry,
   FetchRecentProviderSessionEntry,
 } from "@ren/client/internal/daemon-client";
-import { batch, createRoot, createSignal, untrack } from "solid-js";
+import { flush as flushSolid, createRoot, createSignal, untrack } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import {
   createArchivedList,
@@ -133,7 +133,6 @@ describe("history mapping, filtering, and loaders", () => {
     expect(toRecentSession(makeSession()).id).not.toBe(
       toRecentSession(makeSession({ providerId: "codex" })).id,
     );
-
     expect(
       mergeHistoryItems(
         [
@@ -363,6 +362,7 @@ describe("createHistoryList & cache", () => {
     await flush();
     expect([list.error(), ids()]).toEqual(["Thread store is busy", ["a", "b"]]);
     void list.retry();
+    flushSolid();
     expect([list.error(), must(calls[4]).cursor]).toEqual([null, "c1"]);
     must(calls[4]).resolve({ items: [item("b"), item("c")], next: null });
     await flush();
@@ -667,10 +667,10 @@ describe("createHeldRows", () => {
     await flush();
     expect([ids(), active()]).toEqual([{ threads: ["login"], worktrees: ["login-tree"] }, "login"]);
 
-    batch(() => {
-      setQuery("zz");
-      lists.forEach((l) => l.invalidate());
-    });
+    setQuery("zz");
+    lists.forEach((l) => l.invalidate());
+
+    flushSolid();
     lists.forEach((l) => void l.search("zz"));
     must(calls[3]).resolve(page());
     await flush();

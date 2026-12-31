@@ -1,4 +1,5 @@
-import { createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal } from "solid-js";
 import { createAction } from "../../lib/actionStatus";
 import { t } from "../../lib/i18n/runtime";
 import { createArmConfirm } from "../../lib/interaction/confirm";
@@ -46,12 +47,10 @@ export function HostSystemActions(props: HostSystemActionsProps) {
   const blocked = () => props.disabled || !props.store || restarting() || collect.busy();
 
   createEffect(
-    on(
-      () => props.store,
-      (store) => {
-        if (store) setRestarting(false);
-      },
-    ),
+    () => props.store,
+    (store) => {
+      if (store) setRestarting(false);
+    },
   );
 
   return (

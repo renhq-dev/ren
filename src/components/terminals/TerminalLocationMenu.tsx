@@ -1,17 +1,18 @@
-import Server from "lucide-solid/icons/server";
-import { createMemo, createUniqueId, onCleanup, onMount, Show, type Accessor } from "solid-js";
+import { ownedRef } from "../../lib/ownedRef";
+import Server from "@lucide/solid/icons/server";
+import { createMemo, createUniqueId, onSettled, Show, type Accessor } from "solid-js";
 import type { HostOption } from "../../lib/daemon/hostOptions";
 import type { Translator } from "../../lib/i18n/messages.ts";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import {
-  attachRovingTabIndex,
+  rovingTabIndexRef,
   createRovingFocus,
   MENU_ITEMS,
 } from "../../lib/interaction/rovingFocus";
 import { formatLocationKindLabel } from "../../lib/locations/location";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import type {
   TerminalLocation,
   TerminalLocationSections,
@@ -60,8 +61,8 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
     }));
   });
 
-  onMount(() => {
-    if (!props.autofocus) return;
+  onSettled(() => {
+    if (!props.autofocus) return undefined;
     const frame = requestAnimationFrame(() =>
       (
         listEl?.querySelector<HTMLElement>(
@@ -69,7 +70,7 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
         ) ?? hostsEl?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
       )?.focus({ preventScroll: true }),
     );
-    onCleanup(() => cancelAnimationFrame(frame));
+    return () => cancelAnimationFrame(frame);
   });
 
   const row = (location: Accessor<TerminalLocation>) => (
@@ -131,12 +132,14 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
         fallback={<InlineEmpty>{t("terminals.locationMenu.empty")}</InlineEmpty>}
       >
         <div
-          ref={(el) => {
-            listEl = el;
-            attachScrollFade(el);
-            attachMenuGlide(el);
-            attachRovingTabIndex(el, { items: MENU_ITEMS });
-          }}
+          ref={[
+            (el) => {
+              listEl = el;
+            },
+            ownedRef((el) => attachMenuGlide(el).stop),
+            rovingTabIndexRef({ items: MENU_ITEMS }),
+            scrollFadeRef(),
+          ]}
           class={rows.scroll}
           role="menu"
           aria-label={terminalLocationMenuTitle()}

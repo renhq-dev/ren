@@ -1,4 +1,4 @@
-import { batch, createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js";
+import { createEffect, createSignal, untrack, type Accessor } from "solid-js";
 import { errorText } from "../errorText";
 
 export const SUGGESTION_DELAY_MS = 180;
@@ -27,14 +27,13 @@ export function createSuggestions(
   const [attempt, setAttempt] = createSignal(0);
 
   createEffect(
-    on([query, attempt], ([next], prev) => {
+    () => [query(), attempt()] as const,
+    ([next], prev) => {
       const last = prev?.[0];
-      batch(() => {
-        if (!next || next.scope !== last?.scope) setItems([]);
-        setError(null);
-        setStatus(next ? "loading" : "idle");
-      });
-      if (!next) return;
+      if (!next || next.scope !== last?.scope) setItems([]);
+      setError(null);
+      setStatus(next ? "loading" : "idle");
+      if (!next) return undefined;
       let isCurrent = true;
       const timer = setTimeout(
         () => {
@@ -42,39 +41,33 @@ export function createSuggestions(
             try {
               const loaded = await next.load();
               if (!isCurrent) return;
-              batch(() => {
-                setItems(loaded);
-                setStatus("ready");
-              });
+              setItems(loaded);
+              setStatus("ready");
             } catch (err) {
               if (!isCurrent) return;
-              batch(() => {
-                setItems([]);
-                setError(errorText(err));
-                setStatus("failed");
-              });
+              setItems([]);
+              setError(errorText(err));
+              setStatus("failed");
             }
           })();
         },
         next !== last && next.scope === last?.scope ? SUGGESTION_DELAY_MS : 0,
       );
-      onCleanup(() => {
+      return () => {
         isCurrent = false;
         clearTimeout(timer);
-      });
-    }),
+      };
+    },
   );
 
   const retry = () => setAttempt((count) => count + 1);
 
   createEffect(
-    on(
-      connected,
-      (isConnected) => {
-        if (isConnected && status() === "failed") retry();
-      },
-      { defer: true },
-    ),
+    connected,
+    (isConnected) => {
+      if (isConnected && untrack(status) === "failed") retry();
+    },
+    { defer: true },
   );
 
   return { items, error, status, retry };

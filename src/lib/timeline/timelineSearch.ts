@@ -1,4 +1,4 @@
-import { batch, createMemo, createSignal, untrack, type Accessor } from "solid-js";
+import { createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import type { RoutedRenDaemonClient } from "../daemon/daemon";
@@ -384,10 +384,9 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
     cancel();
     requested = "";
     pending = null;
-    batch(() => {
-      setQuerySignal("");
-      setState(IDLE);
-    });
+
+    setQuerySignal("");
+    setState(IDLE);
   };
 
   const beginRun = () => {
@@ -620,13 +619,11 @@ export function createSearchBarPresence(
     visible: presence.visible,
     immediate: () => !presence.animated() || Boolean(instant?.()),
   });
-  const query = createMemo<string>(
-    (prev) => (open() ? search.query() : prev),
-    untrack(search.query),
+  const query = createMemo<string>((prev = untrack(search.query)) =>
+    open() ? search.query() : prev,
   );
-  const state = createMemo<SearchState>(
-    (prev) => (open() ? search.state() : prev),
-    untrack(search.state),
+  const state = createMemo<SearchState>((prev = untrack(search.state)) =>
+    open() ? search.state() : prev,
   );
   return {
     mounted: presence.mounted,

@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenAgentQueueItem } from "@ren/client";
 import { createOptimisticStore, queueNotFoundError } from "./optimistic";
@@ -43,7 +43,7 @@ function setup() {
       }),
     },
   });
-  return createRoot((d) => {
+  const out = createRoot((d) => {
     dispose = d;
     const [clientEpoch, setEpoch] = createSignal(1);
     const [agentId, setAgentId] = createSignal<string | null>("a");
@@ -60,26 +60,40 @@ function setup() {
       running: () => false,
       ...calls,
     });
+    const wrap =
+      <T>(setter: (v: T) => void) =>
+      (v: T) => {
+        setter(v);
+        flush();
+      };
     return {
       queue,
       optimistic,
       rpc,
       calls,
-      push: (id: string, ...items: RenAgentQueueItem[]) => listeners.get(id)!({ items }),
+      push: (id: string, ...items: RenAgentQueueItem[]) => {
+        listeners.get(id)!({ items });
+        flush();
+      },
       ids: () => queue.items().map((it) => it.id),
       listeners,
       subscribes,
-      setEpoch,
-      setAgentId,
-      setConnState,
-      load: (threadId: string) => setUpcoming({ threadId, client, clientEpoch: 1 }),
-      land: (id: string) =>
-        batch(() => {
-          setAgentId(id);
-          setUpcoming(null);
-        }),
+      setEpoch: wrap(setEpoch),
+      setAgentId: wrap(setAgentId),
+      setConnState: wrap(setConnState),
+      load: (threadId: string) => {
+        setUpcoming({ threadId, client, clientEpoch: 1 });
+        flush();
+      },
+      land: (id: string) => {
+        setAgentId(id);
+        setUpcoming(null);
+        flush();
+      },
     };
   });
+  flush();
+  return out;
 }
 
 describe("createThreadQueue", () => {
@@ -93,6 +107,7 @@ describe("createThreadQueue", () => {
       text: "go",
       providerSwitch: { provider: "claude", modeId: "default" },
     });
+    flush();
     expect([queue.queuedSwitch(), queue.isPending("s2")]).toEqual([
       { provider: "claude", modeId: "default" },
       true,
@@ -112,6 +127,7 @@ describe("createThreadQueue", () => {
 
     rpc.withdraw.mockResolvedValue({ withdrawn: true, item: item("s2") });
     await queue.withdraw("s2");
+    flush();
     setConnState("reconnecting");
     expect([listeners.size, ids(), queue.queuedSwitch()]).toEqual([
       1,
@@ -167,6 +183,7 @@ describe("createThreadQueue", () => {
       result: { promoted: true, dispatchedIds: ["m1"] },
       serverItemState: "queued",
     });
+    flush();
     push("a", { ...item("m1"), state: "dispatching" });
     expect([ids(), optimistic.messagesFor("a").length]).toEqual([[], 1]);
     push("a", { ...item("m1"), state: "queued", held: true });
@@ -184,6 +201,7 @@ describe("createThreadQueue", () => {
     const sent = Promise.withResolvers<unknown>();
     rpc.promote.mockReturnValueOnce(sent.promise);
     const sending = queue.sendNow(must(queue.items()[0]));
+    flush();
     void queue.sendNow(item("m1"));
     void queue.withdraw("m1");
     expect([rpc.promote.mock.calls, rpc.withdraw.mock.calls]).toEqual([[["a", "m1", "steer"]], []]);
@@ -196,11 +214,13 @@ describe("createThreadQueue", () => {
 
     sent.resolve({ promoted: false, reason: "not_found" });
     await sending;
+    flush();
     expect([ids(), queue.actionFor("m1"), queue.intents.map.size]).toEqual([["m1"], null, 0]);
     expect(calls.onError.mock.calls).toEqual([["a", queueNotFoundError()]]);
 
     rpc.promote.mockRejectedValueOnce(new Error("offline"));
     await queue.sendNow(must(queue.items()[0]));
+    flush();
     expect([ids(), calls.onError.mock.lastCall]).toEqual([["m1"], ["a", "offline"]]);
     optimistic.dispose();
   });
@@ -214,17 +234,20 @@ describe("createThreadQueue", () => {
     const withdrawn = Promise.withResolvers<unknown>();
     rpc.withdraw.mockReturnValueOnce(withdrawn.promise);
     const editing = queue.editItem(must(queue.items()[0]));
+    flush();
     expect([queue.actionFor("m1"), queue.intents.map.get("m1")]).toEqual(["edit", "withdraw"]);
     setAgentId("b");
     expect(queue.actionFor("m1")).toBeNull();
     withdrawn.resolve({ withdrawn: true, item: item("m1") });
     await editing;
+    flush();
     expect(calls.onEdit.mock.calls).toEqual([["a", item("m1")]]);
     setAgentId("a");
     expect(ids()).toEqual(["m2", "s1"]);
 
     rpc.withdraw.mockResolvedValueOnce({ withdrawn: true, item: item("m2") });
     await queue.withdraw("m2");
+    flush();
     expect([ids(), calls.onEdit.mock.calls.length]).toEqual([["s1"], 1]);
     optimistic.dispose();
   });
@@ -260,6 +283,7 @@ describe("createThreadQueue", () => {
     const result = Promise.withResolvers<unknown>();
     rpc.withdraw.mockReturnValueOnce(result.promise);
     const editing = queue.editItem(row);
+    flush();
     setAgentId("b");
     expect(queue.actionFor(row.id)).toBeNull();
     setAgentId("a");
@@ -272,6 +296,7 @@ describe("createThreadQueue", () => {
     expect(rpc.promote).not.toHaveBeenCalled();
     result.resolve({ withdrawn: true, item: row });
     await editing;
+    flush();
     expect(calls.onEdit.mock.calls).toEqual([["a", row]]);
     expect(queue.actionFor(row.id)).toBeNull();
     optimistic.dispose();
@@ -378,10 +403,19 @@ describe("createThreadQueue", () => {
         onError: vi.fn(),
         onEngage: vi.fn(),
       });
-      return { queue, optimistic, setConnState };
+      return {
+        queue,
+        optimistic,
+        setConnState: (v: DaemonConnState) => {
+          setConnState(v);
+          flush();
+        },
+      };
     });
+    flush();
 
     must(activeSubs[0]).push([item("m1")]);
+    flush();
     expect(result.queue.items().map((it) => it.id)).toEqual(["m1"]);
 
     result.setConnState("reconnecting");
@@ -390,8 +424,10 @@ describe("createThreadQueue", () => {
 
     must(activeSubs[0]).fail(new Error("dropped"));
     for (const listener of statusListeners) listener({ status: "connected" });
+    flush();
     expect([activeSubs.length, must(activeSubs[0]).closed]).toEqual([2, true]);
     must(activeSubs[1]).push([item("m1"), item("m2")]);
+    flush();
     expect(result.queue.items().map((it) => it.id)).toEqual(["m1", "m2"]);
     result.optimistic.dispose();
   });

@@ -1,10 +1,10 @@
 import {
+  flush,
   createEffect,
   createMemo,
   createRenderEffect,
   createRoot,
   createSignal,
-  onCleanup,
   untrack,
 } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
@@ -61,23 +61,22 @@ describe("locationSurface contract", () => {
         pickLocationSurface(open(), false, isTooShortForPopover(height(), 0)),
       );
       const close = vi.fn(() => setOpen(false));
-      createEffect(() => {
-        if (surface() !== "popover") return;
-        onCleanup(
-          registry.add({
-            modal: false,
-            contains: () => false,
-            onClose: () => {
-              if (untrack(() => surface() === "popover")) close();
-            },
-          }),
-        );
+      createEffect(surface, (current) => {
+        if (current !== "popover") return undefined;
+        return registry.add({
+          modal: false,
+          contains: () => false,
+          onClose: () => {
+            if (untrack(() => surface() === "popover")) close();
+          },
+        });
       });
-      createRenderEffect(() => {
-        if (surface() === "sheet") onCleanup(registry.add({ modal: true, onClose: close }));
+      createRenderEffect(surface, (current) => {
+        return current === "sheet" ? registry.add({ modal: true, onClose: close }) : undefined;
       });
       return { dispose, setHeight, surface, close };
     });
+    flush();
     const esc = (repeat = false) => {
       const e = Object.assign(new Event("keydown", { cancelable: true }), {
         key: "Escape",
@@ -92,6 +91,7 @@ describe("locationSurface contract", () => {
       [170, "sheet"],
     ] as const) {
       ctx.setHeight(h);
+      flush();
       expect(ctx.surface()).toBe(s);
       expect(registry.hasModal()).toBe(s === "sheet");
       expect(esc(true).defaultPrevented).toBe(true);
@@ -157,15 +157,13 @@ describe("locationSurface contract", () => {
         onDone: () => setOpen(false),
       });
       const { inList } = flow;
-      const surface = createMemo<LocationSurface | null>(
-        (last) =>
-          pickLocationSurface(
-            open(),
-            width() < 768,
-            isTooShortForPopover(height(), 0),
-            last === "sheet" && !inList(),
-          ),
-        null,
+      const surface = createMemo<LocationSurface | null>((last) =>
+        pickLocationSurface(
+          open(),
+          width() < 768,
+          isTooShortForPopover(height(), 0),
+          last === "sheet" && !inList(),
+        ),
       );
       const escape = () => {
         const step = locationEscapeStep(!inList(), query().length > 0);
@@ -176,22 +174,29 @@ describe("locationSurface contract", () => {
       };
       return { dispose, flow, inList, surface, open, setOpen, setWidth, setHeight, escape };
     });
+    flush();
 
     ctx.flow.openAdd();
+    flush();
     ctx.flow.patch({ path: "/code/missing" });
+    flush();
     ctx.flow.submit();
+    flush();
     fail(new Error("Not a directory"));
     await Promise.resolve();
     await Promise.resolve();
     ctx.setHeight(170);
     ctx.setWidth(900);
+    flush();
     expect(openLocationPresentation(ctx.surface(), ctx.inList())).toBe("picker");
     ctx.setHeight(800);
+    flush();
     expect(ctx.surface()).toBe("sheet");
     expect(ctx.flow.shownForm().path).toBe("/code/missing");
     expect(ctx.flow.shownError()).toBe("Not a directory");
 
     ctx.flow.submit();
+    flush();
     expect(ctx.escape()).toBe("back");
     expect(ctx.inList()).toBe(false);
     finish({ kind: "directory", directoryPath: "/code/new" });
@@ -200,9 +205,12 @@ describe("locationSurface contract", () => {
     expect(ctx.inList()).toBe(true);
     expect(ctx.surface()).toBeNull();
     ctx.setOpen(true);
+    flush();
     expect(ctx.surface()).toBe("popover");
     expect(ctx.escape()).toBe("clear");
+    flush();
     expect(ctx.escape()).toBe("close");
+    flush();
     expect(ctx.open()).toBe(false);
     ctx.dispose();
   });

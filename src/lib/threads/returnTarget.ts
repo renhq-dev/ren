@@ -66,10 +66,15 @@ interface ReturnTargetOptions {
 export function createReturnTarget(options: ReturnTargetOptions) {
   const [origin, setOrigin] = createSignal<ReturnOrigin | null>(null);
 
-  createEffect(() => {
-    const current = origin();
-    if (current && options.stageThreadId() !== current.threadId) setOrigin(null);
-  });
+  createEffect(
+    () => {
+      const current = origin();
+      return current && options.stageThreadId() !== current.threadId;
+    },
+    (clear) => {
+      if (clear) setOrigin(null);
+    },
+  );
 
   const record = (originId: string | null, threadId: string) => {
     if (originId === threadId) return;
@@ -84,7 +89,6 @@ export function createReturnTarget(options: ReturnTargetOptions) {
         parent: options.parent(),
         describe: options.describe,
       }),
-    null,
     {
       equals: (a, b) =>
         a === b ||

@@ -1,16 +1,16 @@
-import { createMemo, createSignal, For, Index, onCleanup, onMount, Show, untrack } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type { InstructionsFile } from "@ren/protocol/ren/instructions";
 import type { SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
-import ArrowUp from "lucide-solid/icons/arrow-up";
-import ListPlus from "lucide-solid/icons/list-plus";
-import Mic from "lucide-solid/icons/mic";
-import Plus from "lucide-solid/icons/plus";
-import Settings from "lucide-solid/icons/settings";
-import Square from "lucide-solid/icons/square";
+import ArrowUp from "@lucide/solid/icons/arrow-up";
+import ListPlus from "@lucide/solid/icons/list-plus";
+import Mic from "@lucide/solid/icons/mic";
+import Plus from "@lucide/solid/icons/plus";
+import Settings from "@lucide/solid/icons/settings";
+import Square from "@lucide/solid/icons/square";
 import { createRightSidebarView } from "../../lib/git/locationGitStore";
 import { WAVEFORM_BARS } from "../../lib/voice/dictation";
-import { glassSheen } from "../../lib/motion/glassSheen";
+import { glassSheenRef } from "../../lib/motion/glassSheen";
 import { splitDraftMentions, type DraftMentionBinding } from "../../lib/composer/mentions";
 import { findSkillTokens } from "../../lib/composer/skills";
 import { resolveThreadLocation } from "../../lib/locations/location";
@@ -358,9 +358,9 @@ function ComposerTokenField(props: { initial: string }) {
             class={`${composer.input} ${composer.mentionLayer}`}
             aria-hidden="true"
           >
-            <Index each={segments()}>
+            <For keyed={false} each={segments()}>
               {(seg) => <span class={segmentClass(seg())}>{seg().text}</span>}
-            </Index>
+            </For>
             {"\u200b"}
           </div>
           <textarea
@@ -509,7 +509,7 @@ function ThreadHeaderSpecimen() {
             </div>
             <div class={`${appStyles.resizer} ${styles.resizer}`} aria-hidden="true">
               <span
-                ref={(el) => glassSheen(el, { rail: true })}
+                ref={glassSheenRef({ rail: true })}
                 class={appStyles.railGlint}
                 data-side="left"
                 aria-hidden="true"
@@ -531,18 +531,30 @@ function ThreadHeaderSpecimen() {
                             class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}
                             data-collapsed=""
                           >
-                            <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
+                            <span
+                              ref={glassSheenRef()}
+                              class={chrome.pillSurface}
+                              aria-hidden="true"
+                            />
                             <LeftSidebarToggleButton layout={specimenLayout} open={false} />
                             <NewThreadButton navigation={specimenNavigation} />
                           </div>
                         }
                       >
                         <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
-                          <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
+                          <span
+                            ref={glassSheenRef()}
+                            class={chrome.pillSurface}
+                            aria-hidden="true"
+                          />
                           <LeftSidebarToggleButton layout={specimenLayout} open={false} />
                         </div>
                         <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
-                          <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
+                          <span
+                            ref={glassSheenRef()}
+                            class={chrome.pillSurface}
+                            aria-hidden="true"
+                          />
                           <QuickSwitcherButton onOpen={() => {}} />
                           <NewThreadButton navigation={specimenNavigation} />
                         </div>
@@ -572,7 +584,11 @@ function ThreadHeaderSpecimen() {
                             class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}
                             data-collapsed=""
                           >
-                            <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
+                            <span
+                              ref={glassSheenRef()}
+                              class={chrome.pillSurface}
+                              aria-hidden="true"
+                            />
                             <TerminalsButton hasTerminals={hasTerminals()} onOpen={() => {}} />
                             <RightSidebarButton
                               layout={specimenLayout}
@@ -588,11 +604,19 @@ function ThreadHeaderSpecimen() {
                         }
                       >
                         <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
-                          <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
+                          <span
+                            ref={glassSheenRef()}
+                            class={chrome.pillSurface}
+                            aria-hidden="true"
+                          />
                           <TerminalsButton hasTerminals={hasTerminals()} onOpen={() => {}} />
                         </div>
                         <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
-                          <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
+                          <span
+                            ref={glassSheenRef()}
+                            class={chrome.pillSurface}
+                            aria-hidden="true"
+                          />
                           <RightSidebarButton
                             layout={specimenLayout}
                             thread={thread()}
@@ -619,7 +643,7 @@ function ThreadHeaderSpecimen() {
           <Show when={!closed()}>
             <div class={`${appStyles.resizer} ${styles.resizer}`} aria-hidden="true">
               <span
-                ref={(el) => glassSheen(el, { rail: true })}
+                ref={glassSheenRef({ rail: true })}
                 class={appStyles.railGlint}
                 data-side="right"
                 aria-hidden="true"
@@ -1278,9 +1302,9 @@ function RightSidebarSpecimen() {
             when={mode() !== "draft"}
             fallback={<InlineEmpty class={panelStyles.empty}>{draftDetailsEmpty()}</InlineEmpty>}
           >
-            <InstructionsContext.Provider value={SPECIMEN_INSTRUCTIONS_STORE}>
-              <PrWatchContext.Provider value={() => SPECIMEN_PR_WATCH_STORE}>
-                <InvokedSubagentContext.Provider
+            <InstructionsContext value={SPECIMEN_INSTRUCTIONS_STORE}>
+              <PrWatchContext value={() => SPECIMEN_PR_WATCH_STORE}>
+                <InvokedSubagentContext
                   value={{
                     forThread: () => SPECIMEN_HARNESS_SUBAGENTS,
                     open: () => {},
@@ -1302,9 +1326,9 @@ function RightSidebarSpecimen() {
                       onPeekThread: () => {},
                     }}
                   />
-                </InvokedSubagentContext.Provider>
-              </PrWatchContext.Provider>
-            </InstructionsContext.Provider>
+                </InvokedSubagentContext>
+              </PrWatchContext>
+            </InstructionsContext>
           </Show>
         </aside>
       </div>
@@ -1429,7 +1453,7 @@ function QuickSwitcherSpecimen() {
   const { phone } = specimenSettings;
   const [modalOpen, setModalOpen] = createSignal(false);
   const mac = isMac();
-  const settingsShortcut = shortcutKeysFor("toggleSettings", mac);
+  const settingsShortcut = createMemo(() => shortcutKeysFor("toggleSettings", mac));
 
   const items = createMemo<readonly QuickSwitcherItem[]>(() => [
     {
@@ -1515,7 +1539,7 @@ function QuickSwitcherSpecimen() {
       action: "openSettings",
       title: t("switcher.action.openSettings.title"),
       detail: null,
-      shortcut: settingsShortcut.length > 0 ? settingsShortcut : null,
+      shortcut: settingsShortcut().length > 0 ? settingsShortcut() : null,
       keywords: ["settings", "profile"],
     },
   ]);
@@ -1577,12 +1601,12 @@ function ComposerToolbarSpecimen() {
   const [columnWidth, setColumnWidth] = createSignal<number | null>(null);
   let columnEl!: HTMLDivElement;
 
-  onMount(() => {
+  onSettled(() => {
     const ro = new ResizeObserver((entries) => {
       setColumnWidth(entries[0]?.contentBoxSize[0]?.inlineSize ?? columnEl.clientWidth);
     });
     ro.observe(columnEl);
-    onCleanup(() => ro.disconnect());
+    return () => ro.disconnect();
   });
 
   const entry = createMemo(() => catalog().find((e) => e.provider === harness()) ?? null);

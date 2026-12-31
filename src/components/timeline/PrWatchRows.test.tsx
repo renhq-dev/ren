@@ -1,5 +1,6 @@
+import { flush as flushSync } from "solid-js";
 import type { WakeEvent, WatchView } from "@ren/protocol/ren/pr-watch";
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it } from "vitest";
 import { arrivalMotion, type ArrivalMotion } from "../../lib/timeline/arrivals";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
@@ -57,9 +58,9 @@ const wakeItem = toTimelineItem(
 function mount(item: typeof wakeItem, store: PrWatchStore | null, arrival?: ArrivalMotion | null) {
   dispose = render(
     () => (
-      <PrWatchContext.Provider value={() => store}>
+      <PrWatchContext value={() => store}>
         <PrTimelineRow item={item} hostId={null} isTurnStart arrival={arrival} />
-      </PrWatchContext.Provider>
+      </PrWatchContext>
     ),
     document.body,
   );
@@ -133,6 +134,7 @@ describe("PR wake cards", () => {
     ) as HTMLButtonElement;
     expect(toggle.getAttribute("aria-label")).toBe("Show details for #4 Rename");
     toggle.click();
+    flushSync();
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(document.body.textContent).toContain("alice: Keep the anchor");
     expect(document.body.textContent).toContain("View review");
@@ -160,6 +162,7 @@ describe("PR wake cards", () => {
       "test failed, 2 running, conflicts",
     );
     (card.querySelector("button[aria-expanded]") as HTMLButtonElement).click();
+    flushSync();
     expect(card.querySelector("[class*='threadMessagePreview']")).toBeNull();
     const body = card.querySelector("[class*='threadMessageBody']")!;
     expect(body.textContent).toContain("test failed, 2 running, conflicts");
@@ -184,14 +187,14 @@ describe("PR wake cards", () => {
     );
     dispose = render(
       () => (
-        <PrWatchContext.Provider value={() => store}>
+        <PrWatchContext value={() => store}>
           <TimelineRow
             item={wakeItem}
             hostId={null}
             isTurnStart
             arrival={arrivalMotion(wakeItem)}
           />
-        </PrWatchContext.Provider>
+        </PrWatchContext>
       ),
       document.body,
     );
@@ -205,9 +208,9 @@ describe("queued PR wake", () => {
   function mountQueued(store: PrWatchStore | null) {
     dispose = render(
       () => (
-        <PrWatchContext.Provider value={() => store}>
+        <PrWatchContext value={() => store}>
           <QueuedPrWake messageId="pr-watch:pw_a:1" hostId={null} />
-        </PrWatchContext.Provider>
+        </PrWatchContext>
       ),
       document.body,
     );

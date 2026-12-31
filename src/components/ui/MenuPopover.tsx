@@ -1,4 +1,5 @@
-import { createEffect, createSignal, onCleanup, splitProps, untrack, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createSignal, omit, untrack } from "solid-js";
 import { attachHoverGlide, type HoverGlideOptions } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import {
@@ -6,6 +7,7 @@ import {
   createRovingFocus,
   MENU_ITEMS,
 } from "../../lib/interaction/rovingFocus";
+import { ownedRef } from "../../lib/ownedRef";
 import rows from "./MenuRows.module.css";
 import { attachMenuGlide } from "./menuGlide";
 import { Popover, type PopoverProps } from "./Popover";
@@ -20,11 +22,12 @@ export interface MenuPopoverProps<T> extends Omit<PopoverProps<T>, "role" | "ins
   glide?: boolean | HoverGlideOptions | undefined;
   listClass?: string | undefined;
   listRole?: JSX.AriaAttributes["role"] | undefined;
-  listRef?: ((el: HTMLDivElement) => void) | undefined;
+  listRef?: ((el: HTMLDivElement) => (() => void) | void) | undefined;
 }
 
 export function MenuPopover<T>(props: MenuPopoverProps<T>) {
-  const [local, popoverProps] = splitProps(props, [
+  const popoverProps = omit(
+    props,
     "aria-label",
     "aria-labelledby",
     "items",
@@ -37,26 +40,25 @@ export function MenuPopover<T>(props: MenuPopoverProps<T>) {
     "listRef",
     "onKeyDown",
     "children",
-  ]);
+  );
   const [listEl, setListEl] = createSignal<HTMLDivElement>();
-  const rovingItems = untrack(() => local.items ?? MENU_ITEMS);
-  const rovingPreferred = untrack(() => local.preferred);
+  const rovingItems = untrack(() => props.items ?? MENU_ITEMS);
+  const rovingPreferred = untrack(() => props.preferred);
   const moveInMenu = createRovingFocus({
     items: rovingItems,
-    reveal: untrack(() => local.reveal),
+    reveal: untrack(() => props.reveal),
   });
 
-  createEffect(() => {
-    const el = listEl();
-    if (!el) return;
-    attachRovingTabIndex(el, {
+  createEffect(listEl, (el) => {
+    if (!el) return undefined;
+    return attachRovingTabIndex(el, {
       items: rovingItems,
       preferred: rovingPreferred,
     });
   });
 
   const handleKeyDown: JSX.EventHandler<HTMLDivElement, KeyboardEvent> = (e) => {
-    const handler = local.onKeyDown;
+    const handler = props.onKeyDown;
     if (typeof handler === "function") handler(e);
     else if (Array.isArray(handler)) handler[0](handler[1], e);
     if (!e.defaultPrevented) moveInMenu(e);
@@ -66,31 +68,37 @@ export function MenuPopover<T>(props: MenuPopoverProps<T>) {
     <Popover
       {...popoverProps}
       role="menu"
-      aria-label={local["aria-label"]}
-      aria-labelledby={local["aria-labelledby"]}
+      aria-label={props["aria-label"]}
+      aria-labelledby={props["aria-labelledby"]}
       instantOpen
       onKeyDown={handleKeyDown}
     >
-      {(value) => (
-        <div
-          ref={(el) => {
-            setListEl(el);
-            onCleanup(() => {
-              if (untrack(listEl) === el) setListEl(undefined);
-            });
-            if (local.scrollFade) attachScrollFade(el);
-            if (local.glide !== false) {
-              if (typeof local.glide === "object") attachHoverGlide(el, local.glide);
-              else attachMenuGlide(el);
-            }
-            local.listRef?.(el);
-          }}
-          class={local.listClass ?? rows.scroll}
-          role={local.listRole}
-        >
-          {local.children(value)}
-        </div>
-      )}
+      {(value) => {
+        const listRef = props.listRef;
+        const listMountRef = ownedRef<HTMLDivElement>((el) => {
+          setListEl(el);
+          const fade = untrack(() => props.scrollFade) ? attachScrollFade(el) : null;
+          const glideOpt = untrack(() => props.glide);
+          const glide =
+            glideOpt !== false
+              ? typeof glideOpt === "object"
+                ? attachHoverGlide(el, glideOpt)
+                : attachMenuGlide(el)
+              : null;
+          const refCleanup = listRef?.(el);
+          return () => {
+            if (typeof refCleanup === "function") refCleanup();
+            fade?.stop();
+            glide?.stop();
+            if (untrack(listEl) === el) setListEl(undefined);
+          };
+        });
+        return (
+          <div ref={listMountRef} class={props.listClass ?? rows.scroll} role={props.listRole}>
+            {props.children(value)}
+          </div>
+        );
+      }}
     </Popover>
   );
 }

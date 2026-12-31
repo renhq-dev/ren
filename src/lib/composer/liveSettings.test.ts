@@ -1,3 +1,4 @@
+import { createRoot, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLiveSettings } from "./liveSettings";
 import { createDaemonStore } from "../daemon/daemon";
@@ -80,12 +81,20 @@ vi.mock("@ren/client", () => ({
   }),
 }));
 
+let dispose = () => {};
+
 async function setup() {
-  const store = createDaemonStore({ reconcileSelectedId: (id) => id });
+  const { store, live, onError } = createRoot((d) => {
+    dispose = d;
+    const store = createDaemonStore({ reconcileSelectedId: (id) => id });
+    const onError = vi.fn();
+    const live = createLiveSettings(onError);
+    return { store, live, onError };
+  });
+  flush();
   await store.connect();
+  flush();
   const client = store.getClient()!;
-  const onError = vi.fn();
-  const live = createLiveSettings(onError);
   const settle = async (index: number, error?: string) => {
     if (error) must(daemon.requests[index]).reject(new Error(error));
     else must(daemon.requests[index]).resolve();
@@ -99,20 +108,28 @@ async function setup() {
     settle,
     agent,
     sent: () => daemon.requests.map((r) => r.call),
-    pickModel: (modelId: string, id = "a") =>
-      void live.apply(id, "claude", { modelId }, () => client.setAgentModel(id, modelId)),
-    pickReasoning: (thinkingOptionId: string, id = "a") =>
+    pickModel: (modelId: string, id = "a") => {
+      void live.apply(id, "claude", { modelId }, () => client.setAgentModel(id, modelId));
+      flush();
+    },
+    pickReasoning: (thinkingOptionId: string, id = "a") => {
       void live.apply(id, "claude", { reasoningId: thinkingOptionId }, () =>
         client.setAgentThinkingOption(id, thinkingOptionId),
-      ),
-    pickPermissions: (modeId: string, id = "a") =>
+      );
+      flush();
+    },
+    pickPermissions: (modeId: string, id = "a") => {
       void live.apply(id, "claude", { permissionId: modeId }, () =>
         client.setAgentMode(id, modeId),
-      ),
-    pickOptions: (options: Record<string, unknown>, id = "a") =>
+      );
+      flush();
+    },
+    pickOptions: (options: Record<string, unknown>, id = "a") => {
       void live.apply(id, "claude", { options }, () =>
         client.setAgentOptions(id, options, "claude"),
-      ),
+      );
+      flush();
+    },
   };
 }
 
@@ -122,7 +139,11 @@ describe("createLiveSettings", () => {
     vi.stubGlobal("window", { location: { protocol: "http:", host: "localhost" } });
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    dispose();
+    dispose = () => {};
+    vi.unstubAllGlobals();
+  });
 
   it("sends every pick and message in the order the user acted, waiting for none of them", async () => {
     const { client, pickModel, pickReasoning, pickPermissions, sent } = await setup();

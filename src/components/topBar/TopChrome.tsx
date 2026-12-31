@@ -1,4 +1,5 @@
-import { createEffect, createMemo, untrack, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, untrack } from "solid-js";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import type { ChromeSide } from "../../lib/shell/paneGlide";
 import {
@@ -28,6 +29,13 @@ interface UnitProps {
 }
 
 function Unit(props: UnitProps) {
+  let surface!: HTMLSpanElement;
+  createEffect(
+    () => props.collapsed,
+    (collapsed) => {
+      return collapsed ? glassSheen(surface) : undefined;
+    },
+  );
   return (
     <div
       class={`${styles.unit} ${styles.glass} ${props.class ?? ""} ${props.collapsed ? styles.frosted : styles.vibrant}`}
@@ -39,9 +47,7 @@ function Unit(props: UnitProps) {
     >
       <span
         ref={(el) => {
-          createEffect(() => {
-            if (props.collapsed) glassSheen(el);
-          });
+          surface = el;
         }}
         class={styles.pillSurface}
         aria-hidden="true"

@@ -1,4 +1,4 @@
-import { createEffect, untrack, type Accessor } from "solid-js";
+import { createEffect, type Accessor } from "solid-js";
 import { bindObserver } from "../interaction/reactive";
 
 export function bindHostResource<T>(
@@ -34,9 +34,10 @@ export function bindVanishedDetailFallback(options: {
   found: Accessor<boolean>;
   onVanished: () => void;
 }): void {
-  createEffect(() => {
-    if (!options.inDetail()) return;
-    if (options.loaded && !options.loaded()) return;
-    if (!options.found()) untrack(options.onVanished);
-  });
+  createEffect(
+    () => options.inDetail() && (options.loaded ? options.loaded() : true) && !options.found(),
+    (vanished) => {
+      if (vanished) options.onVanished();
+    },
+  );
 }

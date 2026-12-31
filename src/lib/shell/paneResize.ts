@@ -1,4 +1,4 @@
-import { batch, createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, untrack } from "solid-js";
 import { isOverlayOpen } from "../interaction/overlay";
 import { prefersReducedMotion } from "../platform/media";
 import { isMacShell } from "../platform/platform";
@@ -95,28 +95,39 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
   const rightSidebarResizer = createMemo(() => rightSidebarSlot() && !rightSidebarGliding());
   const rightSidebarDocked = createMemo(() => rightSidebarSlot() && options.hasThread());
 
-  createEffect(() => {
-    const prefs = {
+  createEffect(
+    () => ({
       leftWidth: leftSidebarWidth(),
       leftOpen: leftSidebarOpen(),
       detailsOpen: rightSidebarOpen(),
       detailsWidth: rightSidebarWidth(),
-    };
-    saveLayoutPrefs(prefs);
-    document.documentElement.style.setProperty("--left-w", `${prefs.leftWidth}px`);
-  });
+    }),
+    (prefs) => {
+      saveLayoutPrefs(prefs);
+      document.documentElement.style.setProperty("--left-w", `${prefs.leftWidth}px`);
+    },
+  );
 
-  createEffect(() => {
-    const width = effectiveRightSidebarWidth();
-    if (draggingPane() || rightSidebarGliding()) return;
+  const syncedRightWidth = createMemo(() =>
+    draggingPane() || rightSidebarGliding() ? null : effectiveRightSidebarWidth(),
+  );
+  createEffect(syncedRightWidth, (width) => {
+    if (width === null) return;
     document.documentElement.style.setProperty("--right-w", `${width}px`);
   });
 
-  createEffect(() => {
-    const pane = draggingPane();
-    if (pane === "right" && !rightSidebarSlot()) activeDragCleanup?.();
-    else if (pane === "left" && (options.isMobile() || !leftSidebarOpen())) activeDragCleanup?.();
-  });
+  createEffect(
+    () => {
+      const pane = draggingPane();
+      return (
+        (pane === "right" && !rightSidebarSlot()) ||
+        (pane === "left" && (options.isMobile() || !leftSidebarOpen()))
+      );
+    },
+    (shouldCancel) => {
+      if (shouldCancel) activeDragCleanup?.();
+    },
+  );
 
   const paneEl = (pane: ShellSidebar) =>
     pane === "left" ? options.refs.aside() : options.refs.rightAside();
@@ -166,11 +177,10 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     endGlide(pane);
   };
 
-  const stopGlides = () =>
-    batch(() => {
-      settleGlide("left");
-      settleGlide("right");
-    });
+  const stopGlides = () => {
+    settleGlide("left");
+    settleGlide("right");
+  };
 
   const focusToggle = (pane: ShellSidebar) =>
     options.refs
@@ -241,12 +251,11 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     if (rightTrackWidth !== null) {
       activeRightGlideWidth = rightTrackWidth;
     }
-    batch(() => {
-      setLeftSidebarOpen(left);
-      setRightSidebarOpen(right);
-      if (moved.left) setLeftSidebarGliding(glide);
-      if (moved.right) setRightSidebarGliding(glide);
-    });
+    setLeftSidebarOpen(left);
+    setRightSidebarOpen(right);
+    if (moved.left) setLeftSidebarGliding(glide);
+    if (moved.right) setRightSidebarGliding(glide);
+    if (glide) flush();
     const asideEl = options.refs.aside();
     const rightAsideEl = options.refs.rightAside();
     const chromeEl = options.refs.chrome();
@@ -335,7 +344,12 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
       chromeEl?.style.setProperty(pane === "left" ? "--left-w" : "--right-w", `${next}px`);
       if (pane === "left") {
         setDragLeftWidth(next);
-        const right = `${effectiveRightSidebarWidth()}px`;
+        const beside =
+          options.viewportWidth() - (!options.isMobile() && untrack(leftSidebarOpen) ? next : 0);
+        const right = `${Math.min(
+          untrack(rightSidebarWidth),
+          maxRightSidebarWidthForViewport(beside),
+        )}px`;
         if (rightAsideEl) rightAsideEl.style.width = right;
         chromeEl?.style.setProperty("--right-w", right);
       }
@@ -366,21 +380,19 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
       target.removeEventListener("pointerup", onEnd);
       target.removeEventListener("pointercancel", onEnd);
       target.removeEventListener("lostpointercapture", onEnd);
-      batch(() => {
-        setDragLeftWidth(null);
-        setDraggingPane(null);
-        if (commit && currentWidth !== startWidth) {
-          if (pane === "left") setLeftSidebarWidth(currentWidth);
-          else setRightSidebarWidth(currentWidth);
-        } else if (currentWidth !== startWidth) {
-          target.setAttribute(
-            "aria-valuenow",
-            String(
-              untrack(() => (pane === "left" ? leftSidebarWidth() : effectiveRightSidebarWidth())),
-            ),
-          );
-        }
-      });
+      setDragLeftWidth(null);
+      setDraggingPane(null);
+      if (commit && currentWidth !== startWidth) {
+        if (pane === "left") setLeftSidebarWidth(currentWidth);
+        else setRightSidebarWidth(currentWidth);
+      } else if (currentWidth !== startWidth) {
+        target.setAttribute(
+          "aria-valuenow",
+          String(
+            untrack(() => (pane === "left" ? leftSidebarWidth() : effectiveRightSidebarWidth())),
+          ),
+        );
+      }
       if (activePaneEl) activePaneEl.style.width = "";
       if (pane === "left" && rightAsideEl) rightAsideEl.style.width = "";
       chromeEl?.style.removeProperty("--left-w");

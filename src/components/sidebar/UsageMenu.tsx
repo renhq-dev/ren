@@ -1,9 +1,18 @@
-import { createMemo, createSignal, createUniqueId, Index, lazy, onCleanup, Show } from "solid-js";
+import {
+  untrack,
+  onSettled,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  lazy,
+  Show,
+} from "solid-js";
 import { FIRST_MENU_ITEM, focusFirstMenuItem } from "../../lib/interaction/menuKeys";
 import { t } from "../../lib/i18n/runtime";
 import { bindObserver } from "../../lib/interaction/reactive";
-import CircleExclamationPoint from "lucide-solid/icons/circle-exclamation-point";
-import Gauge from "lucide-solid/icons/gauge";
+import CircleExclamationPoint from "@lucide/solid/icons/circle-exclamation-point";
+import Gauge from "@lucide/solid/icons/gauge";
 import type { HarnessKeyView } from "@ren/protocol/ren/credentials";
 import { isOnApiKey } from "../../lib/usage/apiKeyFallback";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
@@ -12,7 +21,7 @@ import { preloadSoon } from "../../lib/idle";
 import { Keyed } from "../../lib/keyed";
 import { createDelayedPending } from "../../lib/pending";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
-import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
+import { scrollFadeRef, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import {
   formatSidebarApiKeyNote,
   formatSidebarUsageTooltip,
@@ -115,7 +124,7 @@ export function UsageMenu(props: UsageMenuProps) {
       setDragging(true);
       return;
     }
-    if (!dragging()) return;
+    if (!untrack(dragging)) return;
     setDragging(false);
     suppressPopoverDismiss = true;
     clearSuppressPointer = new AbortController();
@@ -228,7 +237,7 @@ export function UsageMenu(props: UsageMenuProps) {
     () => setOpenWithNotify(false),
   );
 
-  onCleanup(() => {
+  onSettled(() => () => {
     clearDismissSuppression();
     props.onOpenChange?.(false);
   });
@@ -294,7 +303,7 @@ export function UsageMenu(props: UsageMenuProps) {
           setOpenWithNotify(next);
         }}
         onFocus={() => props.onSyncClock?.()}
-        aria-expanded={open()}
+        aria-expanded={open() ? "true" : "false"}
         aria-controls={open() ? (props.isMobile ? sheetId : popoverId) : undefined}
         aria-haspopup="dialog"
         aria-label={triggerTooltip()}
@@ -310,10 +319,7 @@ export function UsageMenu(props: UsageMenuProps) {
             </span>
           }
         >
-          <div
-            ref={(el) => attachScrollFade(el, { axis: "x", size: SCROLL_FADE_SM })}
-            class={styles.summary}
-          >
+          <div ref={scrollFadeRef({ axis: "x", size: SCROLL_FADE_SM })} class={styles.summary}>
             <Keyed each={unlistedApiKeys()} by={(item) => item.reportId}>
               {(item) => (
                 <span class={styles.summarySource}>
@@ -350,9 +356,9 @@ export function UsageMenu(props: UsageMenuProps) {
                     </Show>
                     <Show when={source().values[0]}>{(val) => <span>{val().valueText}</span>}</Show>
                   </span>
-                  <Index each={source().values.slice(1)}>
+                  <For keyed={false} each={source().values.slice(1)}>
                     {(val) => <span>{val().valueText}</span>}
-                  </Index>
+                  </For>
                   <Show when={sidebarApiKeyIds().has(source().id)}>
                     <ApiKeyTag />
                   </Show>
@@ -370,7 +376,7 @@ export function UsageMenu(props: UsageMenuProps) {
         portal
         motion={overlayMotion()}
         byKeyboard={openedByKeyboard()}
-        tabIndex={-1}
+        tabindex={-1}
         onClose={(reason) => {
           if (dragging() || (reason === "dismiss" && suppressPopoverDismiss)) return;
           close();

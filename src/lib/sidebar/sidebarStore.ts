@@ -1,11 +1,9 @@
 import {
-  batch,
   createEffect,
   createMemo,
   createSignal,
   mapArray,
   onCleanup,
-  untrack,
   type Accessor,
 } from "solid-js";
 import {
@@ -15,6 +13,7 @@ import {
 } from "@ren/protocol/ren/sidebar";
 import { hostIdFromKey, parseHostKey, toHostKey } from "../daemon/hostRef";
 import type { PeerChannel } from "../daemon/hostPool";
+import type { StoreAccessors } from "../storeAccessors";
 import { reportActionFailure } from "../actionFailure";
 import { invokeRenRpc } from "../daemon/daemonRpc";
 import { i18n } from "../i18n/runtime";
@@ -86,7 +85,7 @@ type SidebarIntent =
 
 export type CollapsedSections = Partial<Record<SidebarSectionKey, boolean>>;
 
-export type SidebarStore = ReturnType<typeof createSidebarStore>;
+export type SidebarStore = StoreAccessors<ReturnType<typeof createSidebarStore>>;
 
 interface LocalUi {
   collapsedFolders: Record<string, boolean>;
@@ -180,6 +179,7 @@ function createSyncedSidebar(
   const initialCached = normalizeSidebarState(primary ? readStoredJson(STATE_CACHE_KEY) : null);
   const [state, setState] = createSignal<SidebarState>(initialCached);
   const [initialSettled, setInitialSettled] = createSignal(false);
+  let latestState: SidebarState = initialCached;
   let serverBase: SidebarState = initialCached;
   let serverLoaded = false;
   let pendingIntents: SidebarIntent[] = [];
@@ -189,7 +189,10 @@ function createSyncedSidebar(
 
   const recomputeOptimistic = () => {
     const next = replayIntents(serverBase, pendingIntents);
-    if (!sameSidebarState(untrack(state), next)) setState(next);
+    if (!sameSidebarState(latestState, next)) {
+      latestState = next;
+      setState(next);
+    }
     if (serverLoaded && pendingIntents.length === 0) {
       onSynced?.(next);
     }
@@ -204,10 +207,8 @@ function createSyncedSidebar(
     if (!serverLoaded || remote.rev >= serverBase.rev) {
       serverBase = remote;
       serverLoaded = true;
-      batch(() => {
-        recomputeOptimistic();
-        setInitialSettled(true);
-      });
+      recomputeOptimistic();
+      setInitialSettled(true);
       void flush();
     }
   };
@@ -288,7 +289,7 @@ function createSyncedSidebar(
     dispatch({ kind: "renameFolder", folderId, name: trimmed });
   };
   const moveFolder = (folderId: string, toIndex: number) => {
-    const placement = resolveFolderMovePlacement(untrack(state).folders, folderId, toIndex);
+    const placement = resolveFolderMovePlacement(latestState.folders, folderId, toIndex);
     if (!placement) return;
     dispatch({ kind: "moveFolder", folderId, placement });
   };
@@ -307,19 +308,19 @@ function createSyncedSidebar(
     dispatch({ kind: "setUsageHidden", key: clean, hidden });
   };
 
-  createEffect(() => {
-    const current = client();
-    connected = current;
-    serverLoaded = false;
-    deferredRemote = null;
-    if (!current) return;
-    onCleanup(
-      subscribePlugin(current, SIDEBAR_PLUGIN_ID, {
+  createEffect(
+    () => client(),
+    (current) => {
+      connected = current;
+      serverLoaded = false;
+      deferredRemote = null;
+      if (!current) return undefined;
+      return subscribePlugin(current, SIDEBAR_PLUGIN_ID, {
         onEvent: applyRemote,
         onUnavailable: () => setInitialSettled(primary),
-      }),
-    );
-  });
+      });
+    },
+  );
 
   onCleanup(() => {
     connected = null;
@@ -358,16 +359,19 @@ export function createSidebarStore(
   channels: Accessor<readonly PeerChannel[]> = () => [],
 ) {
   const localUi = loadLocalUi();
+  let latestCollapsedFolders = localUi.collapsedFolders;
+  let latestCollapsedSections = localUi.collapsedSections;
   const [collapsedFolders, setCollapsedFolders] = createSignal(localUi.collapsedFolders);
   const [collapsedSections, setCollapsedSections] = createSignal(localUi.collapsedSections);
   const primary = createSyncedSidebar(client, (state) => {
     writeStoredJson(STATE_CACHE_KEY, state);
     const ids = new Set(state.folders.map((folder) => folder.id));
-    const current = untrack(collapsedFolders);
+    const current = latestCollapsedFolders;
     const removed = Object.keys(current).filter((id) => !ids.has(id));
     if (!removed.length) return;
     const next = { ...current };
     for (const id of removed) delete next[id];
+    latestCollapsedFolders = next;
     setCollapsedFolders(next);
     saveLocalUi({ collapsedFolders: next });
   });
@@ -394,30 +398,27 @@ export function createSidebarStore(
   };
 
   const toggleFolderCollapsed = (folderId: string) => {
-    setCollapsedFolders((prev) => {
-      const next = { ...prev, [folderId]: !prev[folderId] };
-      saveLocalUi({ collapsedFolders: next });
-      return next;
-    });
+    const next = { ...latestCollapsedFolders, [folderId]: !latestCollapsedFolders[folderId] };
+    latestCollapsedFolders = next;
+    setCollapsedFolders(next);
+    saveLocalUi({ collapsedFolders: next });
   };
 
   const toggleSectionCollapsed = (section: SidebarSectionKey) => {
-    setCollapsedSections((prev) => {
-      const next = { ...prev, [section]: !prev[section] };
-      saveLocalUi({ collapsedSections: next });
-      return next;
-    });
+    const next = { ...latestCollapsedSections, [section]: !latestCollapsedSections[section] };
+    latestCollapsedSections = next;
+    setCollapsedSections(next);
+    saveLocalUi({ collapsedSections: next });
   };
 
   const expandSection = (section: SidebarSectionKey) => {
-    if (untrack(collapsedSections)[section]) toggleSectionCollapsed(section);
+    if (latestCollapsedSections[section]) toggleSectionCollapsed(section);
   };
 
-  const expandFolder = (folderId: string) =>
-    batch(() => {
-      expandSection("folders");
-      if (untrack(collapsedFolders)[folderId]) toggleFolderCollapsed(folderId);
-    });
+  const expandFolder = (folderId: string) => {
+    expandSection("folders");
+    if (latestCollapsedFolders[folderId]) toggleFolderCollapsed(folderId);
+  };
 
   return {
     ...primary,

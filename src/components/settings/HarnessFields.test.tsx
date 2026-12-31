@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
@@ -66,12 +66,15 @@ describe("HarnessFields", () => {
     claude.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(harnessId()).toBe("codex");
     expect(document.activeElement).toBe(radios("schedule-harness-label")[1]);
     expect(group("schedule-account")).toBeNull();
     must(radios("schedule-harness-label")[0], "claude harness radio").click();
+    flushSync();
     expect(harnessId()).toBe("claude");
     must(radios("schedule-account")[1], "work account radio").click();
+    flushSync();
     expect(harnessId()).toBe("claude-work");
   });
 

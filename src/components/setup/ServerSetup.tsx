@@ -1,18 +1,17 @@
+import { ownedRef } from "../../lib/ownedRef";
 import {
-  batch,
   createEffect,
   createMemo,
   createSignal,
   createUniqueId,
   Match,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
   Show,
   Switch,
 } from "solid-js";
-import ArrowUpCircle from "lucide-solid/icons/circle-arrow-up";
-import Server from "lucide-solid/icons/server";
+import ArrowUpCircle from "@lucide/solid/icons/circle-arrow-up";
+import Server from "@lucide/solid/icons/server";
 import { SLOW_BOOT_MS, type BootPhase } from "../../lib/boot";
 import { t } from "../../lib/i18n/runtime";
 import { openExternalUrl } from "../../lib/links";
@@ -29,7 +28,7 @@ import {
   saveServerUrl,
   type LaunchScreen,
 } from "../../lib/platform/platform";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { createDelayedPending } from "../../lib/pending";
 import {
   attachLocalServer,
@@ -111,7 +110,7 @@ function needsUpdate(err: unknown): boolean {
 function UpdateRequired(props: { server?: string; onChangeHost?: () => void }) {
   const server = createMemo(() => props.server);
   let primary: HTMLButtonElement | undefined;
-  onMount(() => primary?.focus({ preventScroll: true }));
+  onSettled(() => primary?.focus({ preventScroll: true }));
   return (
     <main class={styles.screen}>
       <EditorialCompactCard
@@ -243,7 +242,7 @@ function LocalStartup() {
     };
   });
 
-  onMount(() => void start());
+  onSettled(() => void start());
 
   return (
     <>
@@ -284,12 +283,10 @@ export function PairServerView(props: PairServerViewProps) {
   let errorEl: HTMLParagraphElement | undefined;
   const [errorOverflows, setErrorOverflows] = createSignal(false);
   createEffect(
-    on(
-      () => props.error,
-      () => {
-        setErrorOverflows(errorEl !== undefined && errorEl.scrollHeight > errorEl.clientHeight + 1);
-      },
-    ),
+    () => props.error,
+    () => {
+      setErrorOverflows(errorEl !== undefined && errorEl.scrollHeight > errorEl.clientHeight + 1);
+    },
   );
   return (
     <EditorialSplitCard
@@ -326,17 +323,17 @@ export function PairServerView(props: PairServerViewProps) {
     >
       <form
         class={styles.form}
-        noValidate
+        novalidate
         onSubmit={(e) => {
           e.preventDefault();
           if (!props.busy) props.onConnect();
         }}
       >
         <input
-          ref={(el) => {
+          ref={ownedRef((el) => {
             props.inputRef?.(el);
-            onCleanup(() => props.inputRef?.(undefined));
-          }}
+            return () => props.inputRef?.(undefined);
+          })}
           class={forms.input}
           type="url"
           inputmode="url"
@@ -354,14 +351,16 @@ export function PairServerView(props: PairServerViewProps) {
           onInput={(e) => props.onInput(e.currentTarget.value)}
         />
         <p
-          ref={(el) => {
-            errorEl = el;
-            attachScrollFade(el);
-          }}
+          ref={[
+            (el) => {
+              errorEl = el;
+            },
+            scrollFadeRef(),
+          ]}
           id={errorId()}
           class={styles.error}
           role="alert"
-          tabIndex={errorOverflows() ? 0 : undefined}
+          tabindex={errorOverflows() ? 0 : undefined}
           data-selectable="true"
         >
           {props.error}
@@ -385,7 +384,7 @@ export function PairServerView(props: PairServerViewProps) {
             class={styles.button}
             disabled={props.busy}
             pending={slow()}
-            aria-busy={props.busy || undefined}
+            aria-busy={props.busy ? "true" : undefined}
           >
             {t("platform.setup.connect")}
           </Button>
@@ -417,22 +416,22 @@ function PairServer() {
 
   const fail = (url: string, message: string) => {
     pending = null;
-    batch(() => {
-      setAddress(url);
-      setError(message);
-      setTroubled(true);
-      setBusy(false);
-      setView("form");
-      splash.settle("ready");
-    });
-    focusInput();
+
+    setAddress(url);
+    setError(message);
+    setTroubled(true);
+    setBusy(false);
+    setView("form");
+    splash.settle("ready");
+
+    onSettled(focusInput);
   };
 
   const connect = async (raw: string, options?: { retryTransient?: boolean }) => {
     const parsed = parseServerUrl(raw);
     if (parsed.error !== undefined) {
       setError(parsed.error);
-      focusInput();
+      onSettled(focusInput);
       return;
     }
     const { url } = parsed;
@@ -451,12 +450,11 @@ function PairServer() {
         return;
       }
       if (needsUpdate(err)) {
-        batch(() => {
-          setAddress(url);
-          setBusy(false);
-          setView("update");
-          splash.settle("ready");
-        });
+        setAddress(url);
+        setBusy(false);
+        setView("update");
+        splash.settle("ready");
+
         return;
       }
       fail(url, errorText(err, { fallback: t("platform.setup.unreachableAddress") }));
@@ -470,7 +468,7 @@ function PairServer() {
     fail(url, blockedNavigationText(url, target));
   });
 
-  onMount(() => {
+  onSettled(() => {
     if (!resuming || !saved) return;
     splash.wait();
     void connect(saved, { retryTransient: true });
@@ -483,7 +481,7 @@ function PairServer() {
           server={address()}
           onChangeHost={() => {
             setView("form");
-            focusInput();
+            onSettled(focusInput);
           }}
         />
       </Show>
@@ -512,7 +510,7 @@ function PairServer() {
 }
 
 export default function ServerSetup(props: { screen: Exclude<LaunchScreen, "app"> }) {
-  onCleanup(bindVisualViewport());
+  onSettled(() => bindVisualViewport());
   const drag = chromeDragRegion(document.documentElement.dataset.shell);
   return (
     <>

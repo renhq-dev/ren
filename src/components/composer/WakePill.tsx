@@ -1,4 +1,4 @@
-import Bell from "lucide-solid/icons/bell";
+import Bell from "@lucide/solid/icons/bell";
 import type { WakePill as WakePillState } from "../../lib/threads/subscriptions";
 import { Pill } from "../ui/Pill";
 import styles from "./WakePill.module.css";

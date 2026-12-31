@@ -1,4 +1,5 @@
-import { render } from "solid-js/web";
+import { flush as flushSync } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { initI18n } from "../../lib/i18n/runtime";
 import {
@@ -187,6 +188,7 @@ describe("AboutView", () => {
 
     const checkBtn = button("Check for updates");
     checkBtn.click();
+    flushSync();
     expect(checkBtn.disabled).toBe(true);
     expect(checkBtn.getAttribute("aria-busy")).toBeNull();
     expect(status()?.textContent).toBe("");
@@ -239,6 +241,7 @@ describe("AboutView", () => {
     await vi.advanceTimersByTimeAsync(UP_TO_DATE_CLEAR_MS - 500);
     hostAnswer = () => secondHost.promise;
     checkBtn.click();
+    flushSync();
     expect(status()?.textContent).toBe("");
     expect(checkBtn.dataset.status).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1000);
@@ -279,6 +282,7 @@ describe("AboutView", () => {
     hostAnswer = () => pendingRetry.promise;
     releaseAnswer = () => Promise.resolve(published(null, { error: "offline" }));
     checkBtn.click();
+    flushSync();
     expect(alert()).toBeNull();
     pendingRetry.resolve(CURRENT);
     await vi.waitFor(() =>
@@ -371,6 +375,7 @@ describe("AboutView", () => {
       expect(store.notice(), entry.name).toBe(entry.expectedNotice);
 
       store.dismiss();
+      flushSync();
       expect(store.notice(), `${entry.name} dismissed`).toBeNull();
 
       button("Check for updates").click();
@@ -387,6 +392,7 @@ describe("AboutView", () => {
     });
 
     button("Check for updates").click();
+    flushSync();
     expect(store.manualChecking()).toBe(true);
 
     dispose?.();
@@ -534,6 +540,7 @@ describe("AboutView", () => {
     const checkBtn = button("Check for updates");
     checkBtn.focus();
     checkBtn.click();
+    flushSync();
     checkBtn.blur();
     expect(document.activeElement).toBe(document.body);
     await vi.advanceTimersByTimeAsync(0);
@@ -542,6 +549,7 @@ describe("AboutView", () => {
     hostAnswer = () => Promise.reject(new Error("HTTP 503"));
     checkBtn.focus();
     checkBtn.click();
+    flushSync();
     checkBtn.blur();
     await vi.advanceTimersByTimeAsync(0);
     expect(document.activeElement).toBe(checkBtn);
@@ -550,6 +558,7 @@ describe("AboutView", () => {
     hostAnswer = () => slowHost.promise;
     checkBtn.focus();
     checkBtn.click();
+    flushSync();
     checkBtn.blur();
     await vi.advanceTimersByTimeAsync(ACTION_PENDING_DELAY_MS);
     slowHost.resolve(CURRENT);
@@ -567,6 +576,7 @@ describe("AboutView", () => {
     )!;
     checkBtn.focus();
     checkBtn.click();
+    flushSync();
     sourceLink.focus();
     expect(document.activeElement).toBe(sourceLink);
     movedHost.resolve(CURRENT);

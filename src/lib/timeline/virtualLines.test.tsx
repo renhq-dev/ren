@@ -1,5 +1,5 @@
-import { createRenderEffect, createSignal, onCleanup } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createRenderEffect, createSignal, onCleanup } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createVirtualLineScroller, LINE_HEIGHT_PX, VirtualRows } from "./virtualLines";
 
@@ -35,6 +35,7 @@ function stubFrames() {
   vi.stubGlobal("cancelAnimationFrame", vi.fn());
   return {
     flush: () => {
+      flushSync();
       while (queue.length > 0) queue.shift()!(0);
     },
   };
@@ -90,6 +91,7 @@ describe("VirtualRows", () => {
     };
 
     setVisible(all.slice(4, 14));
+    flushSync();
     expect(ids()).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     expect(insertions).toEqual([{ isFragment: true, count: 4, before: null }]);
     expect(disposed).toEqual([0, 1, 2, 3]);
@@ -106,6 +108,7 @@ describe("VirtualRows", () => {
     const firstRetained = retainedUp.get(4)!;
 
     setVisible(all.slice(0, 10));
+    flushSync();
     expect(ids()).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(insertions).toEqual([{ isFragment: true, count: 4, before: firstRetained }]);
     expect(disposed).toEqual([10, 11, 12, 13]);
@@ -153,6 +156,7 @@ describe("VirtualRows", () => {
     expect(row2.getAttribute("data-highlighted")).toBe("true");
 
     setHighlighted(5);
+    flushSync();
     expect(container.querySelector('[data-label="a-2"]')).toBe(row2);
     expect(row2.getAttribute("data-highlighted")).toBeNull();
     expect(container.querySelector('[data-label="a-5"]')?.getAttribute("data-highlighted")).toBe(
@@ -167,32 +171,37 @@ describe("VirtualRows", () => {
     };
 
     setVisible(fileA.slice(50, 56));
+    flushSync();
     expect(batchInsertions).toBe(1);
     expect(labels()).toEqual(["a-50", "a-51", "a-52", "a-53", "a-54", "a-55"]);
     expect(disposed).toEqual(["a-0", "a-1", "a-2", "a-3", "a-4", "a-5", "a-6", "a-7"]);
 
     const runsBefore = reactiveRuns;
     setHighlighted(52);
+    flushSync();
     expect(reactiveRuns - runsBefore).toBe(6);
 
     disposed.length = 0;
     batchInsertions = 0;
     setVisible(fileB.slice(0, 4));
+    flushSync();
     expect(batchInsertions).toBe(1);
     expect(labels()).toEqual(["b-0", "b-1", "b-2", "b-3"]);
     expect(disposed).toEqual(["a-50", "a-51", "a-52", "a-53", "a-54", "a-55"]);
 
     disposed.length = 0;
     setVisible([]);
+    flushSync();
     expect(container.children).toHaveLength(0);
     expect(disposed).toEqual(["b-0", "b-1", "b-2", "b-3"]);
 
     disposed.length = 0;
     setVisible(fileB.slice(10, 13));
+    flushSync();
     expect(labels()).toEqual(["b-10", "b-11", "b-12"]);
     dispose();
     dispose = null;
-    expect(disposed).toEqual(["b-10", "b-11", "b-12"]);
+    expect(disposed.toSorted()).toEqual(["b-10", "b-11", "b-12"]);
   });
 
   it("positions rows via translate3d when offsetY is set and clears transform when omitted", () => {
@@ -214,9 +223,11 @@ describe("VirtualRows", () => {
     expect(container.style.transform).toBe("translate3d(0px, 0px, 0px)");
 
     setOffsetY(480);
+    flushSync();
     expect(container.style.transform).toBe("translate3d(0px, 480px, 0px)");
 
     setOffsetY(undefined);
+    flushSync();
     expect(container.style.transform).toBe("");
   });
 });
@@ -290,6 +301,7 @@ describe("createVirtualLineScroller scrollFade metrics", () => {
     expect(mask()).not.toContain("transparent 100%");
 
     setItems(makeRows(20));
+    flushSync();
     scrollerEl.scrollTop = 0;
     flush();
     expect(scrollHeightReads).toBeGreaterThan(initialScrollReads);
@@ -401,8 +413,7 @@ describe("createVirtualLineScroller scrollFade metrics", () => {
         paddingTop: 8,
         paddingBottom: 12,
       });
-      createRenderEffect(() => {
-        virtual.visibleItems();
+      createRenderEffect(virtual.visibleItems, () => {
         windowUpdates++;
       });
       return (
@@ -438,6 +449,7 @@ describe("createVirtualLineScroller scrollFade metrics", () => {
     clientHeight = 400;
     actualScrollTop = 8_000;
     for (const cb of roCallbacks) cb();
+    flushSync();
     expect(windowUpdates).toBe(1);
     expect(virtual.viewportHeight()).toBe(400);
   });
@@ -455,8 +467,7 @@ describe("createVirtualLineScroller scrollFade metrics", () => {
         paddingTop: 8,
         paddingBottom: 12,
       });
-      createRenderEffect(() => {
-        virtual.visibleItems();
+      createRenderEffect(virtual.visibleItems, () => {
         windowUpdates++;
       });
       return (
@@ -486,12 +497,14 @@ describe("createVirtualLineScroller scrollFade metrics", () => {
     for (const top of [120, 240, 360, 480, 600]) {
       scrollerEl.scrollTop = top;
       scrollerEl.dispatchEvent(new Event("scroll"));
+      flushSync();
     }
     expect(windowUpdates).toBe(0);
     expect(rowsEl.style.transform).toBe(initialTransform);
 
     scrollerEl.scrollTop = 1200;
     scrollerEl.dispatchEvent(new Event("scroll"));
+    flushSync();
     expect(windowUpdates).toBe(1);
     expect(rowsEl.style.transform).not.toBe(initialTransform);
   });

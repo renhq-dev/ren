@@ -1,4 +1,4 @@
-import { createRoot } from "solid-js";
+import { createRoot, flush } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import {
   BACKGROUND_CHECK_INTERVAL_MS,
@@ -222,6 +222,7 @@ describe("app updates store", () => {
     const { store, fetchManifest } = setup({ host: () => pending.promise });
     const bg = store.checkInBackground();
     const manual = store.checkNow();
+    flush();
     expect(store.manualChecking()).toBe(true);
     pending.reject(new Error("offline"));
     await Promise.all([bg, manual]);
@@ -242,6 +243,7 @@ describe("app updates store", () => {
     const { store } = setup({ shell: IOS, host: () => Promise.resolve(host) });
     await store.checkNow();
     store.dismiss();
+    flush();
     expect(store.notice()).toBeNull();
     host = manifest("needs-api-2", 2);
     await store.checkNow();
@@ -567,10 +569,12 @@ describe("npm releases", () => {
     expect(inflight2.store.notice()).toBeNull();
 
     store.dismiss();
+    flush();
     expect(store.notice()).toBeNull();
     host = manifest("next");
     advance(BACKGROUND_CHECK_INTERVAL_MS);
     await store.checkInBackground();
+    flush();
     expect(store.notice()).toBe("update-ready");
 
     store.dismiss();
@@ -578,6 +582,7 @@ describe("npm releases", () => {
     latest = "0.3.0";
     advance(BACKGROUND_CHECK_INTERVAL_MS);
     await store.checkInBackground();
+    flush();
     expect(store.notice()).toBe("release-available");
   });
 
@@ -597,15 +602,14 @@ describe("npm releases", () => {
     expect([await store.checkNow(), store.releaseFailed()]).toEqual(["release-available", true]);
 
     const failed = setup({ release: () => Promise.resolve(published(null, { error: "offline" })) });
-    let feedback!: ReturnType<typeof createManualUpdateCheck>["feedback"];
+    let check!: ReturnType<typeof createManualUpdateCheck>;
     const dispose = createRoot((d) => {
-      const check = createManualUpdateCheck(() => failed.store);
-      feedback = check.feedback;
-      void check.run();
+      check = createManualUpdateCheck(() => failed.store);
       return d;
     });
+    void check.run();
     await vi.waitFor(() =>
-      expect(feedback()).toEqual({
+      expect(check.feedback()).toEqual({
         kind: "error",
         title: "Couldn't check for ren server updates",
         detail: null,
@@ -872,16 +876,16 @@ describe("macOS native updater bridge", () => {
     await pending;
     expect(check).not.toHaveBeenCalled();
 
-    const install = createRoot((stop) => {
-      const app = setup({
+    const { app, stop } = createRoot((stop) => ({
+      app: setup({
         shell: MAC_UPDATER,
         checkNativeUpdate: check,
         relaunchNativeApp: relaunch,
-      });
-      const installing = app.store.installNativeUpdate();
-      stop();
-      return installing;
-    });
+      }),
+      stop,
+    }));
+    const install = app.store.installNativeUpdate();
+    stop();
     result.resolve({ status: "ready", version: "0.3.0" });
     await install;
     expect(relaunch).not.toHaveBeenCalled();
@@ -901,30 +905,38 @@ describe("macOS native updater bridge", () => {
     });
 
     expect(await store.checkNow()).toBe("update-ready");
+    flush();
     expect(checkNative).toHaveBeenCalledTimes(1);
     store.dismiss();
+    flush();
     expect(store.notice()).toBe("release-available");
     store.dismiss();
+    flush();
     expect(store.notice()).toBeNull();
 
     nativeStatus = { status: "ready", version: "0.29.0" };
     await store.syncNativeUpdateStatus();
+    flush();
     expect(store.state()).toBe("native-update-ready");
     expect(store.notice()).toBe("native-update-ready");
     expect(store.nativeVersion()).toBe("0.29.0");
 
     store.dismiss();
+    flush();
     expect(store.dismissedNativeVersion()).toBe("0.29.0");
     expect(store.notice()).toBeNull();
 
     nativeStatus = { status: "ready", version: "0.30.0" };
     await store.syncNativeUpdateStatus();
+    flush();
     expect(store.notice()).toBe("native-update-ready");
 
     host = manifest("needs-api-2", 2);
     expect(await store.checkNow()).toBe("native-update-required");
+    flush();
     expect(store.notice()).toBe("native-update-required");
     store.dismiss();
+    flush();
     expect(store.notice()).toBe("native-update-ready");
   });
 
@@ -935,14 +947,17 @@ describe("macOS native updater bridge", () => {
       release: () => Promise.resolve(published("0.2.0")),
     });
     await store.checkInBackground();
+    flush();
     expect(store.notice()).toBe("update-ready");
     store.dismiss();
+    flush();
     expect(store.notice()).toBeNull();
 
     host = { ...CURRENT, bundleId: "next-021", appVersion: "0.2.1" };
     await store.checkInBackground();
     expect(fetchManifest).toHaveBeenCalledTimes(1);
     await store.checkManifestNow();
+    flush();
     expect(fetchManifest).toHaveBeenCalledTimes(2);
     expect(store.notice()).toBe("update-ready");
   });
@@ -973,8 +988,10 @@ describe("macOS native updater bridge", () => {
     expect(ios.notice()).toBeNull();
     host = manifest("new");
     await ios.checkNow();
+    flush();
     expect(ios.notice()).toBe("update-ready");
     ios.dismiss();
+    flush();
     expect(ios.notice()).toBeNull();
   });
 
@@ -988,8 +1005,10 @@ describe("macOS native updater bridge", () => {
       fetchRelease: async () => published("0.3.0"),
     });
     await legacyMac.checkInBackground();
+    flush();
     expect(legacyMac.notice()).toBe("release-available");
     legacyMac.dismiss();
+    flush();
     expect(legacyMac.notice()).toBe("native-update-available");
     expect(legacyMac.nativeAvailableVersion()).toBe("0.3.0");
 
@@ -1064,12 +1083,14 @@ describe("macOS native updater bridge", () => {
     });
 
     const manual = store.checkNow();
+    flush();
     await vi.waitFor(() => expect(store.nativeBusy()).toBe(false));
     expect(manualNative).toHaveBeenCalledTimes(1);
     expect(manualNative).toHaveBeenCalledWith(undefined);
 
     host = { ...CURRENT, bundleId: "next-030", appVersion: "0.3.0" };
     await store.checkManifestNow();
+    flush();
     expect(store.notice()).toBe("update-ready");
     expect(store.hostManifest()?.appVersion).toBe("0.3.0");
     expect(manualNative).toHaveBeenCalledTimes(1);
@@ -1148,10 +1169,12 @@ describe("macOS native updater bridge", () => {
       });
 
       const running = check.run();
+      flush();
       expect(check.feedback()).toEqual({ kind: "checking" });
       expect(store.nativeBusy()).toBe(true);
       deferred.resolve({ status: "error", message: "Signature verification failed" });
       await running;
+      flush();
       expect(store.nativeBusy()).toBe(false);
       expect(store.nativeFailed()).toBe(true);
       expect(store.nativeError()).toBe("Signature verification failed");
@@ -1183,20 +1206,25 @@ describe("macOS native updater bridge", () => {
       ).toBe("Couldn't check for updates. HTTP 502");
 
       check.dismissError();
+      flush();
       expect(check.feedback()).toEqual({ kind: "idle" });
 
       nativeResult = async () => ({ status: "idle" });
       await expect(check.run()).resolves.toBe("up-to-date");
+      flush();
       expect(store.nativeFailed()).toBe(false);
       expect(store.nativeError()).toBeNull();
       expect(check.feedback()).toEqual({ kind: "up-to-date" });
       vi.advanceTimersByTime(UP_TO_DATE_CLEAR_MS - 1);
+      flush();
       expect(check.feedback()).toEqual({ kind: "up-to-date" });
       vi.advanceTimersByTime(1);
+      flush();
       expect(check.feedback()).toEqual({ kind: "idle" });
 
       nativeResult = async () => ({ status: "ready", version: "0.31.0" });
       await expect(check.run()).resolves.toBe("offered");
+      flush();
       expect(check.feedback()).toEqual({ kind: "idle" });
       dispose();
 
@@ -1206,9 +1234,11 @@ describe("macOS native updater bridge", () => {
         getNativeUpdateStatus: async () => status,
       });
       await bg.store.syncNativeUpdateStatus();
+      flush();
       expect(bg.store.nativeBusy()).toBe(true);
       status = { status: "idle" };
       await bg.store.syncNativeUpdateStatus();
+      flush();
       expect(bg.store.nativeBusy()).toBe(false);
     } finally {
       vi.useRealTimers();

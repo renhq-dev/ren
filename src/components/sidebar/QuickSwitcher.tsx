@@ -1,17 +1,15 @@
+import { ownedRef } from "../../lib/ownedRef";
 import {
-  batch,
-  createComputed,
   createEffect,
+  onSettled,
   createMemo,
   createSignal,
   createUniqueId,
   lazy,
-  on,
-  onCleanup,
   Show,
   type Accessor,
 } from "solid-js";
-import X from "lucide-solid/icons/x";
+import X from "@lucide/solid/icons/x";
 import type {
   ArchiveHost,
   ArchivedThread,
@@ -141,7 +139,6 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       const { client, hostLabel, peers = [] } = props.history;
       return { client, hostLabel: hostLabel ?? null, peers };
     },
-    null,
     {
       equals: (prev, next) =>
         prev === next ||
@@ -185,26 +182,24 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     scrollDirty = false;
   };
 
-  const scrollIntoView = (key: string) => {
-    const option = document.getElementById(optionId(key));
-    if (!option) return;
-    scrollDirty = true;
-    option.scrollIntoView({ block: "nearest" });
-  };
+  const scrollIntoView = (key: string) =>
+    onSettled(() => {
+      const option = document.getElementById(optionId(key));
+      if (!option) return;
+      scrollDirty = true;
+      option.scrollIntoView({ block: "nearest" });
+    });
 
-  createComputed(
-    on(
-      isActionLocked,
-      (locked) => {
-        if (!locked) return;
-        const active = document.activeElement;
-        if (dialogEl && active instanceof HTMLElement && dialogEl.contains(active)) {
-          lockedFocusTarget = active === inputEl ? "input" : "dialog";
-          if (active !== dialogEl) dialogEl.focus({ preventScroll: true });
-        }
-      },
-      { defer: true },
-    ),
+  bindObserver(
+    isActionLocked,
+    () => {
+      const active = document.activeElement;
+      if (dialogEl && active instanceof HTMLElement && dialogEl.contains(active)) {
+        lockedFocusTarget = active === inputEl ? "input" : "dialog";
+        if (active !== dialogEl) dialogEl.focus({ preventScroll: true });
+      }
+    },
+    { defer: true },
   );
 
   bindObserver(isActionLocked, () => hoverGlide?.reset());
@@ -243,10 +238,9 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
 
   const search = (next: string) => {
     if (tab() === "active" || next.trim() !== query().trim()) resetScrollTop();
-    batch(() => {
-      setQuery(next);
-      setActiveKey(results()[0]?.key ?? null);
-    });
+
+    setQuery(next);
+    setActiveKey(null);
   };
 
   bindObserver(() => props.open && activeItem()?.key !== (activeKey() ?? undefined), resetActive);
@@ -262,18 +256,16 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
 
   const closeManual = () => {
     deferredClose.cancel();
-    batch(() => {
-      setRestoreFocus(true);
-      onClose()();
-    });
+
+    setRestoreFocus(true);
+    onClose()();
   };
 
-  const closeForHandoff = (promoted = false) =>
-    batch(() => {
-      setRestoreFocus(false);
-      if (promoted) onClose()(true);
-      else onClose()();
-    });
+  const closeForHandoff = (promoted = false) => {
+    setRestoreFocus(false);
+    if (promoted) onClose()(true);
+    else onClose()();
+  };
 
   const promote = (commit: () => void): boolean =>
     deferredClose.handoff(commit, () => {
@@ -322,47 +314,32 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     return true;
   };
 
-  createComputed(
-    on(
-      () => props.open,
-      (open) => {
-        if (!open) return;
-        const active = document.activeElement;
-        const focusTarget =
-          active instanceof HTMLElement && active !== document.body ? active : null;
-        openedFromEl = (focusTarget ? popoverOpener(focusTarget) : undefined) ?? focusTarget;
-      },
-    ),
-  );
-
   createEffect(
-    on(
-      () => props.open,
-      (open) => {
-        deferredClose.cancel();
-        lockedFocusTarget = null;
-        if (!open) return;
-        batch(() => {
-          setHistoryActionPending(false);
-          setRestoreFocus(true);
-          setTab("active");
-          setHistoryVisited(false);
-          setQuery("");
-          setActiveKey(results()[0]?.key ?? null);
-        });
-      },
-    ),
+    () => ({ open: props.open, active: document.activeElement }),
+    ({ open, active }) => {
+      deferredClose.cancel();
+      lockedFocusTarget = null;
+      if (!open) return;
+      const focusTarget = active instanceof HTMLElement && active !== document.body ? active : null;
+      openedFromEl = (focusTarget ? popoverOpener(focusTarget) : undefined) ?? focusTarget;
+      setHistoryActionPending(false);
+      setRestoreFocus(true);
+      setTab("active");
+      setHistoryVisited(false);
+      setQuery("");
+      setActiveKey(null);
+    },
   );
 
   const changeTab = (next: SwitcherTab) => {
     if (isActionLocked() || next === tab()) return;
     resetScrollTop();
-    batch(() => {
-      setTab(next);
-      if (next !== "active") setHistoryVisited(true);
-      setQuery("");
-      setActiveKey(results()[0]?.key ?? null);
-    });
+
+    setTab(next);
+    if (next !== "active") setHistoryVisited(true);
+    setQuery("");
+    setActiveKey(null);
+
     if (!tabsEl?.contains(document.activeElement) && !(mobile() && isCoarsePointer())) {
       inputEl?.focus({ preventScroll: true });
     }
@@ -489,34 +466,37 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
         />
       </div>
       <div
-        ref={(el) => {
+        ref={ownedRef((el) => {
           scrollEl = el;
           scrollDirty = false;
           const onScroll = () => {
             scrollDirty = true;
           };
           el.addEventListener("scroll", onScroll, { passive: true });
-          onCleanup(() => {
-            el.removeEventListener("scroll", onScroll);
-            if (scrollEl === el) {
-              scrollEl = undefined;
-              scrollDirty = false;
-            }
-          });
-          attachScrollFade(el, {
+          const fade = attachScrollFade(el, {
             readMetrics: () => {
               const scrollPos = scrollDirty ? el.scrollTop : 0;
               scrollDirty = scrollPos !== 0;
               return { scrollPos, scrollSize: el.scrollHeight, clientSize: el.clientHeight };
             },
           });
-          hoverGlide = attachHoverGlide(el, {
+          const glide = attachHoverGlide(el, {
             rows: `.${styles.row}:not(:disabled):not([aria-disabled="true"])`,
             cursor: '[aria-selected="true"]',
             isSelected: () => false,
             suspended: isActionLocked,
           });
-        }}
+          hoverGlide = glide;
+          return () => {
+            el.removeEventListener("scroll", onScroll);
+            fade.stop();
+            glide.stop();
+            if (scrollEl === el) {
+              scrollEl = undefined;
+              scrollDirty = false;
+            }
+          };
+        })}
         class={styles.results}
       >
         <div

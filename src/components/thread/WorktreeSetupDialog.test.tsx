@@ -1,5 +1,5 @@
-import { createMemo, createRoot, createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   describeWorktreeSetup,
@@ -36,74 +36,69 @@ function mountDialog(opts: {
   opener.textContent = "Trigger";
   Object.defineProperty(opener, "offsetParent", { get: () => document.body });
   document.body.append(opener, host);
-  return createRoot((disposeRoot) => {
-    const [open, setOpen] = createSignal(true);
-    const [snapshot, setSnapshot] = createSignal<WorktreeSetupSnapshot | null>(opts.initial);
-    const [starting, setStarting] = createSignal(false);
-    const [rerunError, setRerunError] = createSignal<string | null>(opts.rerunError ?? null);
-    const [blockedConfig, setBlockedConfig] = createSignal<BlockedConfigInspection>(
-      opts.blockedConfig ?? { kind: "idle" },
-    );
-    const rerun = vi.fn(async () => {
-      setStarting(true);
-    });
-    const refreshBlockedConfig = vi.fn();
-    const state = createMemo(() => {
-      const inspected = blockedConfig();
-      return describeWorktreeSetup(snapshot(), {
-        reran: false,
-        ...(inspected.kind === "ready" ? { blockedCommands: inspected.commands } : {}),
-      });
-    });
-    const setup: WorktreeSetupStore = {
-      worktreeId: () => "wt-1",
-      state,
-      folded: () => false,
-      blockedConfig,
-      refreshBlockedConfig,
-      starting,
-      rerunError,
-      dismiss: () => {},
-      rerun,
-    };
-    const disposeRender = render(
-      () => (
-        <WorktreeSetupDialog
-          open={open()}
-          setup={setup}
-          worktreeName={opts.worktreeName ?? "goofy-ostrich"}
-          hostId={"hostId" in opts ? opts.hostId : "host-remote-1"}
-          remote={opts.remote}
-          isMobile={false}
-          byKeyboard
-          getReturnFocusEl={() => opener}
-          onClose={() => setOpen(false)}
-        />
-      ),
-      host,
-    );
-    dispose = () => {
-      disposeRender();
-      disposeRoot();
-    };
-    const dialog = () => document.querySelector<HTMLElement>("[data-worktree-setup-dialog]");
-    const button = (label: string) =>
-      [...(dialog()?.querySelectorAll("button") ?? [])].find(
-        (b) => b.textContent?.trim() === label,
-      ) ?? null;
-    return {
-      opener,
-      dialog,
-      button,
-      rerun,
-      refreshBlockedConfig,
-      setOpen,
-      setSnapshot,
-      setStarting,
-      setRerunError,
-      setBlockedConfig,
-    };
+  const [open, setOpen] = createSignal(true);
+  const [snapshot, setSnapshot] = createSignal<WorktreeSetupSnapshot | null>(opts.initial);
+  const [starting, setStarting] = createSignal(false);
+  const [rerunError, setRerunError] = createSignal<string | null>(opts.rerunError ?? null);
+  const [blockedConfig, setBlockedConfig] = createSignal<BlockedConfigInspection>(
+    opts.blockedConfig ?? { kind: "idle" },
+  );
+  const rerun = vi.fn(async () => {
+    setStarting(true);
   });
+  const refreshBlockedConfig = vi.fn();
+  const state = () => {
+    const inspected = blockedConfig();
+    return describeWorktreeSetup(snapshot(), {
+      reran: false,
+      ...(inspected.kind === "ready" ? { blockedCommands: inspected.commands } : {}),
+    });
+  };
+  const setup: WorktreeSetupStore = {
+    worktreeId: () => "wt-1",
+    state,
+    folded: () => false,
+    blockedConfig,
+    refreshBlockedConfig,
+    starting,
+    rerunError,
+    dismiss: () => {},
+    rerun,
+  };
+  const disposeRender = render(
+    () => (
+      <WorktreeSetupDialog
+        open={open()}
+        setup={setup}
+        worktreeName={opts.worktreeName ?? "goofy-ostrich"}
+        hostId={"hostId" in opts ? opts.hostId : "host-remote-1"}
+        remote={opts.remote}
+        isMobile={false}
+        byKeyboard
+        getReturnFocusEl={() => opener}
+        onClose={() => setOpen(false)}
+      />
+    ),
+    host,
+  );
+  dispose = disposeRender;
+  const dialog = () => document.querySelector<HTMLElement>("[data-worktree-setup-dialog]");
+  const button = (label: string) =>
+    [...(dialog()?.querySelectorAll("button") ?? [])].find(
+      (b) => b.textContent?.trim() === label,
+    ) ?? null;
+  return {
+    opener,
+    dialog,
+    button,
+    rerun,
+    refreshBlockedConfig,
+    setOpen,
+    setSnapshot,
+    setStarting,
+    setRerunError,
+    setBlockedConfig,
+  };
 }
 
 describe("WorktreeSetupDialog", () => {
@@ -198,13 +193,16 @@ describe("WorktreeSetupDialog", () => {
     );
 
     setBlockedConfig({ kind: "ready", commands: [] });
+    flush();
     expect(el.textContent).toContain("No setup commands in ren.json.");
 
     setBlockedConfig({ kind: "unavailable", reason: "Permission denied" });
+    flush();
     expect(el.textContent).toContain("Couldn't read ren.json from this worktree.");
     expect(el.textContent).toContain("Permission denied");
 
     setBlockedConfig({ kind: "ready", commands: [multiline] });
+    flush();
     expect(el.textContent).toContain("Commands from ren.json");
     expect(el.querySelector("code")?.textContent).toBe(multiline);
 
@@ -223,16 +221,20 @@ describe("WorktreeSetupDialog", () => {
 
     runBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     expect(rerun).toHaveBeenCalledTimes(1);
+    flush();
     expect(runBtn.getAttribute("aria-disabled")).toBe("true");
     runBtn.click();
     expect(rerun).toHaveBeenCalledTimes(1);
 
     setRerunError("Setup blocked by policy.");
+    flush();
     expect(el.textContent).toContain("Setup blocked by policy.");
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
 
     setOpen(false);
+    flush();
     setOpen(true);
+    flush();
     expect(refreshBlockedConfig).toHaveBeenCalledTimes(2);
   });
 
@@ -284,6 +286,7 @@ describe("WorktreeSetupDialog", () => {
       },
       error: null,
     });
+    flush();
     expect(el.textContent).toContain("Setup finished");
     expect(el.textContent).toContain("Done in 1.2s");
 

@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import { orderDiffFiles } from "./diffOrder";
 import {
@@ -57,6 +57,7 @@ const k = (key: string, mods = {}) => ({
 
 afterEach(() => {
   setDiffLayoutMode("tree", null);
+  flushSync();
 });
 
 describe("buildFileTree", () => {
@@ -367,44 +368,52 @@ describe("diffLayoutMode persistence and createTreeCollapseState", () => {
     expect(readDiffLayoutMode(storage)).toBe("list");
 
     storage.setItem(DIFF_LAYOUT_STORAGE_KEY, "bogus");
+    flushSync();
     expect(readDiffLayoutMode(storage)).toBe("tree");
 
     setDiffLayoutMode("list", storage);
+    flushSync();
     expect(diffLayoutMode()).toBe("list");
     expect(storage.getItem(DIFF_LAYOUT_STORAGE_KEY)).toBe("list");
 
     storage.setItem(DIFF_LAYOUT_STORAGE_KEY, "tree");
+    flushSync();
     expect(syncDiffLayoutMode(storage)).toBe("tree");
+    flushSync();
     expect(diffLayoutMode()).toBe("tree");
   });
 
   it("tracks collapsed folders and resets when scopeKey changes", () => {
-    createRoot((dispose) => {
-      const [scope, setScope] = createSignal("uncommitted");
-      const state = createTreeCollapseState(scope);
-      expect(state.collapsed().size).toBe(0);
+    const [scope, setScope] = createSignal("uncommitted");
+    const state = createTreeCollapseState(scope);
+    expect(state.collapsed().size).toBe(0);
 
-      state.toggle("folder:src");
-      expect(state.collapsed().has("folder:src")).toBe(true);
-      state.collapse("folder:docs");
-      expect([...state.collapsed()]).toEqual(["folder:src", "folder:docs"]);
+    state.toggle("folder:src");
+    flushSync();
+    expect(state.collapsed().has("folder:src")).toBe(true);
+    state.collapse("folder:docs");
+    flushSync();
+    expect([...state.collapsed()]).toEqual(["folder:src", "folder:docs"]);
 
-      state.expand("folder:src");
-      expect([...state.collapsed()]).toEqual(["folder:docs"]);
+    state.expand("folder:src");
+    flushSync();
+    expect([...state.collapsed()]).toEqual(["folder:docs"]);
 
-      state.collapse("folder:src");
-      state.expandMany(["folder:src", "folder:docs"]);
-      expect(state.collapsed().size).toBe(0);
+    state.collapse("folder:src");
+    flushSync();
+    state.expandMany(["folder:src", "folder:docs"]);
+    flushSync();
+    expect(state.collapsed().size).toBe(0);
 
-      state.collapse("folder:src");
-      setScope("branch");
-      expect(state.collapsed().size).toBe(0);
-      dispose();
-    });
+    state.collapse("folder:src");
+    flushSync();
+    setScope("branch");
+    flushSync();
+    expect(state.collapsed().size).toBe(0);
   });
 
   it("builds a single tree per ordered update in createOrderedDiffTree and reuses it across selection and collapse changes", () => {
-    createRoot((dispose) => {
+    const { state, setSelected, setSourceFiles, dispose } = createRoot((dispose) => {
       const [sourceFiles, setSourceFiles] = createSignal([
         { path: "src/lib/git/a.ts" },
         { path: "src/lib/git/b.ts" },
@@ -417,46 +426,53 @@ describe("diffLayoutMode persistence and createTreeCollapseState", () => {
       });
       bindDiffTreeAncestors({ trees: state.trees, collapse: state.collapse, path: selected });
 
-      const initialSections = state.treeSections();
-      const positions = state.positions();
-      expect(positions.get("README.md")).toBe(2);
-      expect(initialSections).toHaveLength(2);
-      expect(state.files().map((f) => f.path)).toEqual([
-        "src/lib/git/a.ts",
-        "src/lib/git/b.ts",
-        "README.md",
-      ]);
-      const signature = state.structureSignature();
-      expect(signature).not.toBe("");
-
-      state.collapse.collapse("d:core:src/lib/git");
-      expect(state.collapse.collapsed().has("d:core:src/lib/git")).toBe(true);
-      setSelected("src/lib/git/b.ts");
-      expect(state.collapse.collapsed().has("d:core:src/lib/git")).toBe(false);
-      expect(state.treeSections()).toBe(initialSections);
-      expect(state.positions()).toBe(positions);
-
-      setDiffLayoutMode("list", null);
-      expect(state.treeSections()).toEqual([]);
-      expect(state.structureSignature()).toBe("");
-      expect(state.files().map((f) => f.path)).toEqual([
-        "src/lib/git/a.ts",
-        "src/lib/git/b.ts",
-        "README.md",
-      ]);
-
-      setDiffLayoutMode("tree", null);
-      const rebuilt = state.treeSections();
-      expect(rebuilt).not.toBe(initialSections);
-      expect(collectSectionFiles(buildOrderedFileTree(state.ordered(), "smart"))).toEqual(
-        state.files(),
-      );
-
-      setSourceFiles((prev) => [...prev, { path: "docs/guide.md" }]);
-      expect(state.treeSections()).not.toBe(rebuilt);
-      expect(state.structureSignature()).not.toBe(signature);
-      dispose();
+      return { state, setSelected, setSourceFiles, dispose };
     });
+    flushSync();
+    const initialSections = state.treeSections();
+    const positions = state.positions();
+    expect(positions.get("README.md")).toBe(2);
+    expect(initialSections).toHaveLength(2);
+    expect(state.files().map((f) => f.path)).toEqual([
+      "src/lib/git/a.ts",
+      "src/lib/git/b.ts",
+      "README.md",
+    ]);
+    const signature = state.structureSignature();
+    expect(signature).not.toBe("");
+
+    state.collapse.collapse("d:core:src/lib/git");
+    flushSync();
+    expect(state.collapse.collapsed().has("d:core:src/lib/git")).toBe(true);
+    setSelected("src/lib/git/b.ts");
+    flushSync();
+    expect(state.collapse.collapsed().has("d:core:src/lib/git")).toBe(false);
+    expect(state.treeSections()).toBe(initialSections);
+    expect(state.positions()).toBe(positions);
+
+    setDiffLayoutMode("list", null);
+    flushSync();
+    expect(state.treeSections()).toEqual([]);
+    expect(state.structureSignature()).toBe("");
+    expect(state.files().map((f) => f.path)).toEqual([
+      "src/lib/git/a.ts",
+      "src/lib/git/b.ts",
+      "README.md",
+    ]);
+
+    setDiffLayoutMode("tree", null);
+    flushSync();
+    const rebuilt = state.treeSections();
+    expect(rebuilt).not.toBe(initialSections);
+    expect(collectSectionFiles(buildOrderedFileTree(state.ordered(), "smart"))).toEqual(
+      state.files(),
+    );
+
+    setSourceFiles((prev) => [...prev, { path: "docs/guide.md" }]);
+    flushSync();
+    expect(state.treeSections()).not.toBe(rebuilt);
+    expect(state.structureSignature()).not.toBe(signature);
+    dispose();
   });
 
   it("disambiguates duplicate path keys without NUL, handles 2000-deep trees, clamps keyboard moves, and tolerates prototype paths and throwing storage", () => {

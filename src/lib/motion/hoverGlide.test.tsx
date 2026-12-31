@@ -1,10 +1,11 @@
 import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  attachHoverGlide,
+  hoverGlideRef,
   HOVER_GLIDE_GRACE_MS,
   HOVER_GLIDE_LEAVE_MS,
   HOVER_GLIDE_SCROLL_COOLDOWN_MS,
+  type HoverGlideHandle,
   type HoverGlideOptions,
 } from "./hoverGlide";
 import { REST_PX, settleMs, SPRING_CONTROL, SPRING_UI } from "./spring";
@@ -44,7 +45,14 @@ const addRow = (id: string, attrs: Record<string, string> = {}) => {
   return el;
 };
 const attach = (options?: HoverGlideOptions) =>
-  createRoot((stop) => ((dispose = stop), attachHoverGlide(box, options)));
+  createRoot((stop) => {
+    dispose = stop;
+    let handle!: HoverGlideHandle;
+    hoverGlideRef(options, (next) => {
+      if (next) handle = next;
+    })(box);
+    return handle;
+  });
 
 beforeEach(() => {
   vi.useFakeTimers();

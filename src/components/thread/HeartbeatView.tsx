@@ -28,7 +28,7 @@ export default function HeartbeatView(props: {
   const confirm = createArmConfirm({ onConfirm: () => store.write("stop") });
   return (
     <>
-      <SettingsScroll role="region" aria-label={item.title} tabIndex={0}>
+      <SettingsScroll role="region" aria-label={item.title} tabindex={0}>
         <div class={`${list.list} ${styles.column}`}>
           <ScheduleReadout
             schedule={data()}
@@ -43,7 +43,7 @@ export default function HeartbeatView(props: {
           class={styles.footer}
           start={
             <ArmedButton
-              aria-disabled={disabled()}
+              aria-disabled={disabled() ? "true" : "false"}
               pending={store.pending() === "stop" && pendingSlow()}
               confirm={confirm}
               armKey={item.scheduleId}
@@ -56,7 +56,7 @@ export default function HeartbeatView(props: {
           <Button
             variant="secondary"
             size="sm"
-            aria-disabled={disabled() || store.running()}
+            aria-disabled={disabled() || store.running() ? "true" : "false"}
             pending={store.pending() === "run" && pendingSlow()}
             onClick={() => void store.write("run")}
           >

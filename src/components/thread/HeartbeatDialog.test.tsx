@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush as flushSolid } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SchedulesClient } from "../../lib/daemon/client";
 import { isDisabled } from "../../lib/interaction/inputGuards";
@@ -125,6 +125,7 @@ describe("HeartbeatDialog", () => {
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
       );
     ctx.open();
+    flushSolid();
     expect(dialog()).not.toBeNull();
     escape();
     await vi.advanceTimersByTimeAsync(500);
@@ -150,6 +151,7 @@ describe("HeartbeatDialog", () => {
     const pending = Promise.withResolvers<typeof result>();
     ctx.inspect.mockReturnValueOnce(pending.promise);
     ctx.open();
+    flushSolid();
     expect(dialog()?.textContent).toContain(target.title);
     expect(dialog()?.querySelector('[role="status"]')).toBeNull();
     await vi.advanceTimersByTimeAsync(PANE_LOADING_DELAY_MS + 1);
@@ -171,6 +173,7 @@ describe("HeartbeatDialog", () => {
     expect(dialog()?.textContent?.match(/already has an active run/g)).toHaveLength(2);
     expect(button("Open thread")).toBeUndefined();
     ctx.setOnline(false);
+    flushSolid();
     expect(isDisabled(button("Run now")!)).toBe(true);
     ctx.inspect.mockRejectedValueOnce(
       new Error("Schedule not found: h1 requestType=schedule/inspect code=schedule_request_failed"),
@@ -221,9 +224,11 @@ describe("HeartbeatDialog", () => {
     button("Run now")!.click();
     await flush();
     expect(ctx.runOnce).toHaveBeenCalledWith({ id: "h1" });
+    expect(ctx.inspect).toHaveBeenCalledTimes(2);
     expect(isDisabled(button("Run now")!)).toBe(true);
     expect(dialog()?.querySelectorAll('[role="listitem"]')).toHaveLength(2);
     button("Refresh")!.click();
+    flushSolid();
     expect(dialog()?.querySelectorAll('[role="listitem"]')).toHaveLength(3);
     ctx.inspect.mockResolvedValue({
       ...result,
@@ -244,6 +249,7 @@ describe("HeartbeatDialog", () => {
     await flush();
     expect(dialog()?.textContent).toContain("Updated");
     button("Delete")!.click();
+    flushSolid();
     expect(ctx.stop).not.toHaveBeenCalled();
     button("Delete heartbeat")!.click();
     await vi.advanceTimersByTimeAsync(500);

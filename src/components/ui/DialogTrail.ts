@@ -1,14 +1,13 @@
+import type { JSX } from "@solidjs/web";
 import {
-  createComputed,
   createContext,
   createEffect,
   createMemo,
   createSignal,
-  on,
+  onSettled,
   onCleanup,
   untrack,
   useContext,
-  type JSX,
 } from "solid-js";
 import { prefersReducedMotion } from "../../lib/platform/media";
 import { createTimeouts } from "../../lib/platform/clock";
@@ -168,9 +167,8 @@ export function bindTrailSlide(binding: TrailSlideBinding) {
   const isOpen = () => !binding.open || binding.open();
   onCleanup(slide.cancel);
 
-  createEffect(() => {
-    const host = binding.host();
-    if (!host) return;
+  createEffect(binding.host, (host) => {
+    if (!host) return undefined;
     const onClick = (e: MouseEvent) => {
       const pointerType = "pointerType" in e ? (e as PointerEvent).pointerType : "";
       if (e.detail > 0 || Boolean(pointerType)) intent.mark();
@@ -178,26 +176,24 @@ export function bindTrailSlide(binding: TrailSlideBinding) {
     };
     host.addEventListener("click", onClick, true);
     host.addEventListener("keydown", intent.clear, true);
-    onCleanup(() => {
+    return () => {
       host.removeEventListener("click", onClick, true);
       host.removeEventListener("keydown", intent.clear, true);
-    });
+    };
   });
 
-  createEffect(
-    on(createMemo(binding.place, undefined, { equals: samePlace }), (next, prev) => {
-      const move = prev && trailMove(prev, next);
-      const el = untrack(binding.content);
-      if (!move || !el || !intent.active() || !untrack(isOpen)) {
-        slide.cancel();
-        return;
-      }
-      slide.play(el, move);
-    }),
-  );
+  createEffect(createMemo(binding.place, { equals: samePlace }), (next, prev) => {
+    const move = prev && trailMove(prev, next);
+    const el = untrack(binding.content);
+    if (!move || !el || !intent.active() || !untrack(isOpen)) {
+      slide.cancel();
+      return;
+    }
+    slide.play(el, move);
+  });
 
-  createEffect(() => {
-    if (!isOpen()) slide.cancel();
+  createEffect(isOpen, (open) => {
+    if (!open) slide.cancel();
   });
 
   return { cancel: slide.cancel };
@@ -227,38 +223,39 @@ export function createDialogTrail() {
   };
 
   const backTo = (depth: number, byKeyboard: boolean) => {
-    setTarget(null);
-    for (;;) {
-      const current = untrack(steps);
-      if (current.length <= depth) return;
-      const step = current.at(-1);
-      if (!step) return;
-      step.back(byKeyboard);
-      if (untrack(steps).length < current.length) continue;
-      if (untrack(() => step.confirming?.())) {
-        setTarget({ depth, byKeyboard, step, below: current.slice(0, -1) });
-      }
+    const current = steps();
+    const step = current.at(-1);
+    if (!step || current.length <= depth) {
+      setTarget(null);
       return;
     }
+    step.back(byKeyboard);
+    setTarget({ depth, byKeyboard, step, below: current.slice(0, -1) });
   };
 
-  createEffect(() => {
-    const pending = target();
-    if (!pending) return;
-    const current = steps();
-    if (current.includes(pending.step)) {
-      if (pending.step.confirming?.()) return;
+  createEffect(
+    () => {
+      const pending = target();
+      if (!pending) return null;
+      const current = steps();
+      const stillOpen = current.includes(pending.step);
+      if (stillOpen && pending.step.confirming?.()) return null;
+      return { pending, stillOpen, proceed: sameSteps(current, pending.below) };
+    },
+    (result) => {
+      if (!result) return;
+      const { pending, stillOpen, proceed } = result;
       queueMicrotask(() => {
-        if (target() === pending && untrack(steps).includes(pending.step)) setTarget(null);
+        if (target() !== pending) return;
+        if (stillOpen) {
+          if (steps().includes(pending.step)) setTarget(null);
+          return;
+        }
+        if (proceed && sameSteps(steps(), pending.below)) backTo(pending.depth, pending.byKeyboard);
+        else setTarget(null);
       });
-      return;
-    }
-    setTarget(null);
-    if (!sameSteps(current, pending.below)) return;
-    queueMicrotask(() => {
-      if (sameSteps(untrack(steps), pending.below)) backTo(pending.depth, pending.byKeyboard);
-    });
-  });
+    },
+  );
 
   return {
     steps,
@@ -279,13 +276,13 @@ export function createDialogTrail() {
 
 export type DialogTrail = ReturnType<typeof createDialogTrail>;
 
-export const DialogTrailContext = createContext<DialogTrail>();
+export const DialogTrailContext = createContext<DialogTrail | null>(null);
 
 export const useDialogTrail = () => useContext(DialogTrailContext);
 
 export function useTrailRoot(root: TrailRoot): void {
   const trail = useDialogTrail();
-  if (trail) onCleanup(trail.holdRoot(root));
+  if (trail) onSettled(() => trail.holdRoot(root));
 }
 
 export function useTrailStep(step: TrailStepInput): void {
@@ -293,14 +290,16 @@ export function useTrailStep(step: TrailStepInput): void {
   if (!trail) return;
   const rank = ++registered;
   const active = createMemo(() => !step.when || step.when());
-  createComputed(
-    on(active, (shown) => {
-      if (!shown) return;
-      onCleanup(untrack(() => trail.push(step, rank)));
-      if (step.focus !== false) {
-        const frame = requestAnimationFrame(() => trail.backEl()?.focus({ preventScroll: true }));
-        onCleanup(() => cancelAnimationFrame(frame));
-      }
-    }),
-  );
+  createEffect(active, (shown) => {
+    if (!shown) return undefined;
+    const remove = trail.push(step, rank);
+    const frame =
+      step.focus === false
+        ? null
+        : requestAnimationFrame(() => trail.backEl()?.focus({ preventScroll: true }));
+    return () => {
+      remove();
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+  });
 }

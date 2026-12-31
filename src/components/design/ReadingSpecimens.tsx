@@ -1,5 +1,6 @@
-import { For, type JSX } from "solid-js";
-import LayoutPanelTop from "lucide-solid/icons/layout-panel-top";
+import type { JSX } from "@solidjs/web";
+import { For } from "solid-js";
+import LayoutPanelTop from "@lucide/solid/icons/layout-panel-top";
 import { asHostId } from "../../lib/daemon/hostRef";
 import { previewHostAttr, type FilePreviewTarget } from "../../lib/media/filePreview";
 import type { TimelineItem } from "../../lib/timeline/timeline";

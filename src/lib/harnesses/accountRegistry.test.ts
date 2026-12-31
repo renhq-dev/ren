@@ -1,4 +1,4 @@
-import { createMemo, createRoot, untrack } from "solid-js";
+import { flush, createMemo, createRoot, untrack } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   catalogDisabledBaseHarnesses,
@@ -66,55 +66,61 @@ afterEach(() => resetRegisteredAlternateAccounts());
 describe("accountRegistry", () => {
   it("uses cached parent mappings until live config replaces them, including an empty list", () => {
     hydrateAlternateAccounts([CLAUDE_WORK, CODEX_DEFAULT]);
+    flush();
     expect(resolveParentHarness("claude-work")).toBe("claude");
     expect(resolveModelBrand("private", "claude-work")).toBe("claude");
     expect(resolveAccountTag("claude-work")).toBe("Work");
     expect(resolveAccountTag("claude")).toBeNull();
     setRegisteredAlternateAccounts([]);
+    flush();
     expect(resolveModelBrand("private", "claude-work")).toBe("generic");
     hydrateAlternateAccounts([CLAUDE_WORK]);
     resetRegisteredAlternateAccounts();
+    flush();
     expect(resolveParentHarness("claude-work")).toBeNull();
   });
 
   it("tracks extended accounts, disabled base providers, and inherited brands/tags reactively", () => {
-    createRoot((dispose) => {
+    const { dispose, parent, tag } = createRoot((dispose) => {
       const parent = createMemo(() => resolveParentHarness("claude-work"));
       const tag = createMemo(() => resolveAccountTag("claude"));
-      expect([untrack(parent), untrack(tag), registeredParentHarnessByAccountId().size]).toEqual([
-        null,
-        null,
-        0,
-      ]);
-
-      setRegisteredAlternateAccounts([
-        { id: "claude-work", parentHarnessId: "claude", label: "Work", enabled: true },
-        { id: "codex-work", parentHarnessId: "codex", label: "Work", enabled: true },
-      ]);
-      expect([
-        untrack(parent),
-        resolveHarnessBrand("claude-work"),
-        resolveModelBrand(null, "codex-work"),
-        untrack(tag),
-        resolveAccountTag(" CLAUDE-WORK "),
-        formatBaseHarnessLabel("claude-work"),
-        shouldShowHarnessPrefix("gpt-5.4", "codex-work"),
-        resolveModelIconLabel([], "claude-work", null),
-      ]).toEqual([
-        "claude",
-        "claude-code",
-        "openai",
-        "Default",
-        "Work",
-        "Claude Code",
-        false,
-        "Claude Code (Work)",
-      ]);
-      expect(resolveParentHarness("claude-work", new Map())).toBeNull();
-      resetRegisteredAlternateAccounts();
-      expect([untrack(parent), untrack(tag)]).toEqual([null, null]);
-      dispose();
+      return { dispose, parent, tag };
     });
+    expect([untrack(parent), untrack(tag), registeredParentHarnessByAccountId().size]).toEqual([
+      null,
+      null,
+      0,
+    ]);
+
+    setRegisteredAlternateAccounts([
+      { id: "claude-work", parentHarnessId: "claude", label: "Work", enabled: true },
+      { id: "codex-work", parentHarnessId: "codex", label: "Work", enabled: true },
+    ]);
+    flush();
+    expect([
+      untrack(parent),
+      resolveHarnessBrand("claude-work"),
+      resolveModelBrand(null, "codex-work"),
+      untrack(tag),
+      resolveAccountTag(" CLAUDE-WORK "),
+      formatBaseHarnessLabel("claude-work"),
+      shouldShowHarnessPrefix("gpt-5.4", "codex-work"),
+      resolveModelIconLabel([], "claude-work", null),
+    ]).toEqual([
+      "claude",
+      "claude-code",
+      "openai",
+      "Default",
+      "Work",
+      "Claude Code",
+      false,
+      "Claude Code (Work)",
+    ]);
+    expect(resolveParentHarness("claude-work", new Map())).toBeNull();
+    resetRegisteredAlternateAccounts();
+    flush();
+    expect([untrack(parent), untrack(tag)]).toEqual([null, null]);
+    dispose();
 
     expect(
       parseDisabledBaseHarnesses({
@@ -125,6 +131,7 @@ describe("accountRegistry", () => {
     ).toEqual(["claude"]);
     const alt = [{ id: "claude-work", parentHarnessId: "claude", label: "Work", enabled: true }];
     setRegisteredAlternateAccounts(alt, { disabledBaseHarnesses: ["claude"] });
+    flush();
     expect([resolveAccountTag("claude-work"), resolveAccountTag("claude")]).toEqual(["Work", null]);
     expect([...catalogDisabledBaseHarnesses([CLAUDE_WORK], alt)]).toEqual(["claude"]);
     expect(
@@ -136,6 +143,7 @@ describe("accountRegistry", () => {
     setRegisteredAlternateAccounts([
       { id: "claude-work", parentHarnessId: "claude", label: "Work", enabled: true },
     ]);
+    flush();
     const groups = groupCatalogByParent([CLAUDE_DEFAULT, CLAUDE_WORK, CODEX_DEFAULT]);
     expect(
       resolveGroupedHarnessSelection(groups, "claude-work").accounts.map((a) => a.label),

@@ -1,6 +1,7 @@
 import "./lib/platform/polyfills";
-import { createMemo, createSignal, ErrorBoundary, For, type Component, type JSX } from "solid-js";
-import { render } from "solid-js/web";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, Errored, For, type Component } from "solid-js";
+import { render } from "@solidjs/web";
 import "./styles/global.css";
 import App from "./App";
 import { DialogBackdrop } from "./components/ui/Dialog";
@@ -178,8 +179,9 @@ function crashDisclosure(locale: RuntimeLocale, error: unknown) {
 export function RootErrorBoundary(props: { children: JSX.Element; onReload?: () => void }) {
   const reload = createMemo(() => props.onReload ?? (() => location.reload()));
   return (
-    <ErrorBoundary
-      fallback={(error: unknown) => {
+    <Errored
+      fallback={(readError) => {
+        const error = readError();
         try {
           globalThis.console.error(error);
         } catch {
@@ -199,7 +201,7 @@ export function RootErrorBoundary(props: { children: JSX.Element; onReload?: () 
       }}
     >
       {props.children}
-    </ErrorBoundary>
+    </Errored>
   );
 }
 

@@ -1,4 +1,4 @@
-import { batch, createSignal, useContext } from "solid-js";
+import { createSignal, useContext } from "solid-js";
 import { hostIdFromKey, PrimaryHostContext } from "../daemon/hostRef";
 import { rebaseThreadLinksForHost } from "../daemon/threadLinks";
 import { restoreRejectedSend, trimWithMentions, type ThreadDraft } from "./composerDrafts";
@@ -152,11 +152,9 @@ export function createComposerDelivery(ops: DeliveryOps) {
 
       if (mode === "send") {
         if (queued) {
-          batch(() => {
-            ops.optimistic.confirmMessages(targetId, [messageId]);
-            ops.optimistic.startQueue(queuedMessage);
-            ops.optimistic.ackQueue(targetId, messageId);
-          });
+          ops.optimistic.confirmMessages(targetId, [messageId]);
+          ops.optimistic.startQueue(queuedMessage);
+          ops.optimistic.ackQueue(targetId, messageId);
         } else {
           ops.optimistic.ackSend(targetId, messageId);
         }

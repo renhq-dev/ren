@@ -1,8 +1,8 @@
-import { batch, createMemo, createSignal, Show, untrack, type Accessor } from "solid-js";
-import CalendarClock from "lucide-solid/icons/calendar-clock";
-import ChevronRight from "lucide-solid/icons/chevron-right";
-import Pencil from "lucide-solid/icons/pencil";
-import Plus from "lucide-solid/icons/plus";
+import { createMemo, createSignal, onFlush, Show, untrack, type Accessor } from "solid-js";
+import CalendarClock from "@lucide/solid/icons/calendar-clock";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import Pencil from "@lucide/solid/icons/pencil";
+import Plus from "@lucide/solid/icons/plus";
 import type { RegisteredAlternateAccount } from "../../../lib/harnesses/accountRegistry";
 import { resolveHarnessIdentity } from "../../../lib/harnesses/harnessAccounts";
 import { t } from "../../../lib/i18n/runtime";
@@ -25,7 +25,7 @@ import dialogHeader from "../../ui/DialogHeader.module.css";
 import { useDialogTrail, useTrailRoot, useTrailStep } from "../../ui/DialogTrail";
 import { ModelIcon } from "../../ui/ModelIcon";
 import { LiveDot } from "../../ui/LiveDot";
-import { glideSettingsRows } from "../settingsGlide";
+import { glideSettingsRowsRef } from "../settingsGlide";
 import { ErrorBanner, MessagePane, PaneAction } from "../../ui/States";
 import { ScheduleDetail } from "./ScheduleDetail";
 import { ScheduleEditor, type ScheduleEditorStep } from "./ScheduleEditor";
@@ -167,7 +167,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
   const selected = createMemo(
     () => store.schedules()?.find((schedule) => schedule.id === openId()) ?? null,
   );
-  const detail = createMemo<Schedule | null>((prev) => selected() ?? prev, null);
+  const detail = createMemo<Schedule | null>((prev = null) => selected() ?? prev);
   const time = createMemo<TimeContext>(() => ({
     nowMs: store.nowMs(),
     timeZone: DEVICE_TIME_ZONE,
@@ -199,19 +199,21 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
     drilldown.saveScroll();
     store.clearActionError();
     setOpenId(id);
-    (byKeyboard ? trail?.backEl() : props.panelEl())?.focus({ preventScroll: true });
+    onFlush(() => (byKeyboard ? trail?.backEl() : props.panelEl())?.focus({ preventScroll: true }));
   };
 
   const showList = (byKeyboard: boolean) => {
     const id = openId();
     setOpenId(null);
-    drilldown.restoreScroll();
-    const row =
-      byKeyboard && id
-        ? props.panelEl()?.querySelector<HTMLElement>(`[data-schedule-id="${CSS.escape(id)}"]`)
-        : null;
-    (row ?? props.panelEl())?.focus({ preventScroll: true });
-    row?.scrollIntoView({ block: "nearest" });
+    onFlush(() => {
+      drilldown.restoreScroll();
+      const row =
+        byKeyboard && id
+          ? props.panelEl()?.querySelector<HTMLElement>(`[data-schedule-id="${CSS.escape(id)}"]`)
+          : null;
+      (row ?? props.panelEl())?.focus({ preventScroll: true });
+      row?.scrollIntoView({ block: "nearest" });
+    });
   };
 
   const back = (byKeyboard: boolean) => {
@@ -227,16 +229,16 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
 
   const closeEditor = (savedId: string | null, byKeyboard: boolean) => {
     const wasNew = editing()?.id === null;
-    batch(() => {
-      setEditing(null);
-      if (savedId) setOpenId(savedId);
-    });
+    setEditing(null);
+    if (savedId) setOpenId(savedId);
     if (wasNew && !savedId) {
-      drilldown.restoreScroll();
-      ((byKeyboard ? newEl : null) ?? props.panelEl())?.focus({ preventScroll: true });
+      onFlush(() => {
+        drilldown.restoreScroll();
+        ((byKeyboard ? newEl : null) ?? props.panelEl())?.focus({ preventScroll: true });
+      });
       return;
     }
-    (byKeyboard ? trail?.backEl() : props.panelEl())?.focus({ preventScroll: true });
+    onFlush(() => (byKeyboard ? trail?.backEl() : props.panelEl())?.focus({ preventScroll: true }));
   };
 
   useTrailRoot({
@@ -373,7 +375,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
           >
             <div class={list.list}>
               <p class={parts.lead}>{t("settings.schedules.lead")}</p>
-              <div ref={glideSettingsRows} class={list.groupCard}>
+              <div ref={glideSettingsRowsRef()} class={list.groupCard}>
                 <Keyed each={pinnedSchedules()} by={(schedule) => schedule.id}>
                   {renderRow}
                 </Keyed>

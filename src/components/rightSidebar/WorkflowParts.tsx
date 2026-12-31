@@ -1,6 +1,6 @@
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
-import ListTree from "lucide-solid/icons/list-tree";
-import { createMemo, createSignal, createUniqueId, Show, useContext, Index } from "solid-js";
+import ListTree from "@lucide/solid/icons/list-tree";
+import { createMemo, createSignal, createUniqueId, For, Show, useContext } from "solid-js";
 import { hostIdFromKey, toHostKey } from "../../lib/daemon/hostRef";
 import { daemonErrorText } from "../../lib/daemon/daemonRpc";
 import { t } from "../../lib/i18n/runtime";
@@ -112,7 +112,7 @@ export function WorkflowPhases(props: { run: WorkflowRun; live: boolean }) {
           {t("timeline.workflow.stages")}
         </SectionHeader>
         <ol class={styles.trail} aria-labelledby={headingId}>
-          <Index each={phases()}>
+          <For keyed={false} each={phases()}>
             {(phase) => {
               const status = createMemo(() => phase().status);
               const current = createMemo(
@@ -121,7 +121,7 @@ export function WorkflowPhases(props: { run: WorkflowRun; live: boolean }) {
               return (
                 <li
                   class={styles.phase}
-                  tabIndex={0}
+                  tabindex={0}
                   aria-label={[phase().title, workflowStatus(status())].join(" ")}
                   data-tone={status()}
                   data-tooltip={phase().title}
@@ -135,7 +135,7 @@ export function WorkflowPhases(props: { run: WorkflowRun; live: boolean }) {
                 </li>
               );
             }}
-          </Index>
+          </For>
         </ol>
       </div>
     </Show>
@@ -261,7 +261,7 @@ export function WorkflowAction(props: WorkflowProps & { initialArmed?: boolean }
                 ? undefined
                 : t("ui.actions.stop")
           }
-          aria-disabled={!available()}
+          aria-disabled={!available() ? "true" : "false"}
           data-arm={key()}
           onClick={() => confirm.press()}
           onBlur={confirm.blur}
@@ -276,7 +276,7 @@ export function WorkflowAction(props: WorkflowProps & { initialArmed?: boolean }
             variant="secondary"
             size="sm"
             data-tooltip={!available() ? t("timeline.workflow.offline") : undefined}
-            aria-disabled={!available() || pending()}
+            aria-disabled={!available() || pending() ? "true" : "false"}
             pending={pending()}
             onKeyDown={blockRepeatedEnter}
             onClick={() => void perform()}

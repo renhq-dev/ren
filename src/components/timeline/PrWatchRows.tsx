@@ -1,4 +1,5 @@
-import { createMemo, Show, useContext, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, Show, useContext } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import { prWakeCards, type PrWakeCard } from "../../lib/prWatch/prWakeCards";

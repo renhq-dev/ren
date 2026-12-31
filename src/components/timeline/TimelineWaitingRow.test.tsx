@@ -1,7 +1,7 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { asHostKey } from "../../lib/daemon/hostRef";
 import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
@@ -135,7 +135,7 @@ function mount(initial: {
   const activeClient = initial.entries ? makeClient(initial.entries, threadStatus) : client;
   dispose = render(
     () => (
-      <PrWatchContext.Provider value={() => prStore}>
+      <PrWatchContext value={() => prStore}>
         <Timeline
           client={activeClient}
           threadId={threadId}
@@ -160,7 +160,7 @@ function mount(initial: {
           onRewind={() => Promise.resolve()}
           onFork={() => Promise.resolve()}
         />
-      </PrWatchContext.Provider>
+      </PrWatchContext>
     ),
     host,
   );

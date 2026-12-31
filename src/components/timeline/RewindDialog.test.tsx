@@ -1,4 +1,5 @@
-import { render } from "solid-js/web";
+import { flush as flushSync } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
 import { RewindDialog, type RewindTarget } from "./RewindDialog";
@@ -53,9 +54,11 @@ describe("RewindDialog", () => {
       host,
     );
     vi.advanceTimersToNextFrame();
+    flushSync();
     expect(button("Rewind thread")).toBeTruthy();
 
     button("Rewind thread")!.click();
+    flushSync();
     expect(onRewind).toHaveBeenCalledWith(target, "conversation");
     const rewind = button("Rewind thread")!;
     expect(rewind.getAttribute("aria-busy")).toBe("true");
@@ -65,6 +68,7 @@ describe("RewindDialog", () => {
     expect(rewind.textContent?.trim()).toBe("Rewind thread");
 
     button("Close rewind")!.click();
+    flushSync();
     expect(onClose).not.toHaveBeenCalled();
     finish();
     await vi.advanceTimersByTimeAsync(0);

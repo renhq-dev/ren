@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DiffState } from "@ren/client";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
@@ -332,6 +332,7 @@ describe("createLocationDiffStore & byte cache", () => {
       });
       return { store, listing: createDiffListing(() => store), dispose };
     });
+    flushSync();
     try {
       const modes = () => observeDiff.mock.calls.map(([compare]) => compare.ignoreWhitespace);
       expect(modes()).toEqual([false, false]);
@@ -341,26 +342,33 @@ describe("createLocationDiffStore & byte cache", () => {
       const emptyNew = makeFile({ isNew: true });
       const newNote = keyedDiffLines(emptyNew);
       must(observers[0]).snapshot(ready([exact]));
+      flushSync();
       must(observers[1]).snapshot(ready([exact]));
+      flushSync();
       setIgnoreWhitespace(true);
+      flushSync();
       expect(modes()).toEqual([false, false, true, true]);
       expect(release).toHaveBeenCalledTimes(2);
       must(observers[0]).snapshot(ready([exact]));
+      flushSync();
       expect([store.files(), store.branch.files()]).toEqual([[], []]);
       expect(listing().files.map((file) => file.path)).toEqual([exact.path]);
       expect(listing().source.ignoreWhitespace).toBe(false);
       must(observers[2]).snapshot(ready([filtered]));
+      flushSync();
       expect(listing().source.ignoreWhitespace).toBe(true);
       expect(store.files()).toEqual([filtered]);
       expect(keyedDiffLines(filtered)).not.toEqual(ordinaryNote);
       expect(keyedDiffLines(filtered)[0]?.line).toMatchObject({ kind: "note" });
       expect(keyedDiffLines(emptyNew)).toEqual(newNote);
       setIgnoreWhitespace(false);
+      flushSync();
       expect(store.files()).toEqual([]);
       expect(modes().slice(-2)).toEqual([false, false]);
     } finally {
       dispose();
       setIgnoreWhitespace(false);
+      flushSync();
     }
   });
 
@@ -387,16 +395,22 @@ describe("createLocationDiffStore & byte cache", () => {
         dispose: d,
       };
     });
+    flushSync();
     try {
       expect(observeDiff).not.toHaveBeenCalled();
       setEnabled(true);
+      flushSync();
       expect(observeDiff).toHaveBeenCalledTimes(2);
       must(observers[0]).snapshot(ready([makeFile({ path: "dirty.ts" })]));
+      flushSync();
       must(observers[1]).snapshot(ready([makeFile({ path: "branch.ts" })]));
+      flushSync();
       expect(store.files().map((f) => f.path)).toEqual(["dirty.ts"]);
       store.setMode("branch");
+      flushSync();
       expect(store.files().map((f) => f.path)).toEqual(["branch.ts"]);
       setBaseRef(null);
+      flushSync();
       expect([store.mode(), store.files().map((f) => f.path)]).toEqual([
         "uncommitted",
         ["dirty.ts"],
@@ -404,7 +418,9 @@ describe("createLocationDiffStore & byte cache", () => {
 
       const stale = observers[0];
       setCwd("/repo/b");
+      flushSync();
       must(stale).snapshot(ready([makeFile({ path: "stale.ts" })]));
+      flushSync();
       expect(store.files()).toEqual([]);
 
       observers.at(-1)!.snapshot({
@@ -413,9 +429,11 @@ describe("createLocationDiffStore & byte cache", () => {
         revision: 0,
         error: { code: "UNKNOWN", message: "Git failed" },
       });
+      flushSync();
       expect([store.files(), store.error()]).toEqual([[], "Git failed"]);
       expect(release).toHaveBeenCalled();
       setConn("error");
+      flushSync();
       expect([store.loading(), store.error()]).toEqual([false, "Not connected"]);
     } finally {
       dispose();
@@ -444,12 +462,16 @@ describe("createLocationDiffStore & byte cache", () => {
       };
     });
     const status = () => [store.files().map((f) => f.path), store.loading(), store.error()];
+    flushSync();
     try {
       expect(status()).toEqual([[], true, null]);
       setConn("connected");
+      flushSync();
       must(observers[0]).snapshot(ready([makeFile({ path: "kept.ts" })]));
+      flushSync();
       clearLocationDiffCache();
       setConn("reconnecting");
+      flushSync();
       expect(status()).toEqual([["kept.ts"], false, null]);
       must(observers[0]).snapshot({
         subscriptionId: "",
@@ -457,17 +479,24 @@ describe("createLocationDiffStore & byte cache", () => {
         revision: 0,
         entries: [],
       });
+      flushSync();
       setConn("connected");
+      flushSync();
       expect(status()).toEqual([["kept.ts"], false, null]);
       expect([observeDiff.mock.calls.length, release.mock.calls.length]).toEqual([1, 0]);
 
       setConn("reconnecting");
+      flushSync();
       setCwd("/repo/cold");
+      flushSync();
       expect(status()).toEqual([[], true, null]);
       must(observers[1]).snapshot(ready([makeFile({ path: "cold.ts" })]));
+      flushSync();
       expect(status()).toEqual([["cold.ts"], false, null]);
       setOnline(false);
+      flushSync();
       setCwd("/repo/peer");
+      flushSync();
       expect(status()).toEqual([[], true, null]);
     } finally {
       dispose();
@@ -493,18 +522,25 @@ describe("createLocationDiffStore & byte cache", () => {
         dispose: d,
       };
     });
+    flushSync();
     try {
       expect([store.uncommitted.settled(), store.uncommitted.loading()]).toEqual([false, false]);
       must(observers[0]).snapshot(ready([]));
+      flushSync();
       expect(store.uncommitted.settled()).toBe(true);
 
       setIsClean(false);
+      flushSync();
       setCwd("/repo/dirty");
+      flushSync();
       must(observers[1]).snapshot(ready([makeFile({ path: "a.ts" })]));
+      flushSync();
       expect(store.uncommitted.files().map((f) => f.path)).toEqual(["a.ts"]);
 
       setIsClean(true);
+      flushSync();
       setCwd("/repo/clean");
+      flushSync();
       expect([
         store.uncommitted.settled(),
         store.uncommitted.loading(),
@@ -512,6 +548,7 @@ describe("createLocationDiffStore & byte cache", () => {
       ]).toEqual([true, false, []]);
 
       setCwd("/repo/dirty");
+      flushSync();
       expect([
         store.uncommitted.settled(),
         store.uncommitted.loading(),
@@ -551,18 +588,26 @@ describe("createLocationDiffStore & byte cache", () => {
           },
         ],
       });
+    flushSync();
     try {
       const chunk = [big("a.ts", 512 * 1024 * 3)];
       expect(estimateDiffFilesBytes(chunk)).toBe((4 + 512 * 1024 * 3) * 2);
       must(observers[0]).snapshot(ready(chunk));
+      flushSync();
       setCwd("/repo/2");
+      flushSync();
       must(observers[1]).snapshot(ready([big("b.ts", 512 * 1024 * 3)]));
+      flushSync();
       setCwd("/repo/3");
+      flushSync();
       must(observers[2]).snapshot(ready([big("c.ts", 512 * 1024 * 3)]));
+      flushSync();
       expect(locationDiffCacheStats().entries).toBe(2);
       expect(locationDiffCacheStats().bytes).toBeLessThanOrEqual(MAX_DIFF_CACHE_BYTES);
       setCwd("/repo/4");
+      flushSync();
       must(observers[3]).snapshot(ready([big("huge.ts", MAX_DIFF_CACHE_BYTES)]));
+      flushSync();
       expect(locationDiffCacheStats().entries).toBe(2);
       clearLocationDiffCache();
       expect(locationDiffCacheStats()).toEqual({ entries: 0, bytes: 0 });

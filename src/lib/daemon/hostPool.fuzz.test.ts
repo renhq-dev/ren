@@ -1,4 +1,4 @@
-import { createMemo, createRoot } from "solid-js";
+import { flush, createMemo, createRoot } from "solid-js";
 import type { HostDirectory, HostSummary, RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runSeeded } from "../../test/prng";
@@ -205,12 +205,15 @@ describe("createHostPool state-machine fuzz", () => {
           const epoch = createMemo(() => pool.peerEpochFor(id));
           return { pool, epoch, dispose };
         });
+        flush();
         try {
           pool.attach(origin);
+          flush();
           expect(pool.primaryHost()).toBeNull();
           expect(pool.hostInfoFor(null)).toMatchObject({ isPrimary: true, hostId: null });
           const terminals = rng.bool();
           pool.setHasRemoteTerminals(terminals);
+          flush();
           expect(pool.multiHostActive()).toBe(terminals);
           for (let round = 1; round <= 3; round++) {
             const hosts = [makeHost(self.serverId, true, "online"), makeHost(id, true, "online")];
@@ -239,6 +242,7 @@ describe("createHostPool state-machine fuzz", () => {
             const enabled = rng.bool();
             const next = enabled ? "offline" : "disabled";
             hostsSub.emitSnapshot({ self, hosts: [makeHost(id, enabled, next)] });
+            flush();
             expect(channel?.connected()).toBe(false);
             expect(epoch()).toBeGreaterThan(1);
             expect(pool.hostInfoFor(id)).toMatchObject({
@@ -249,9 +253,11 @@ describe("createHostPool state-machine fuzz", () => {
             });
             for (const active of [true, false]) {
               pool.setHasRemoteTerminals(active);
+              flush();
               expect(pool.multiHostActive()).toBe(enabled || active);
             }
             hostsSub.emitSnapshot({ self, hosts: [] });
+            flush();
             expect(epoch()).toBe(0);
             expect(pool.multiHostActive()).toBe(false);
           }
@@ -304,6 +310,7 @@ describe("createHostPool state-machine fuzz", () => {
           }),
           dispose: d,
         }));
+        flush();
 
         const pushDirectory = () => {
           const prevConnected = new Map<HostId, FakePeer>();
@@ -319,6 +326,7 @@ describe("createHostPool state-machine fuzz", () => {
             self: { serverId: "srv_primary", label: "Primary" },
             hosts: list,
           });
+          flush();
           for (const [hostId, dir] of peerDirectory) {
             if (!dir.present || !dir.enabled) {
               droppedGrace.delete(hostId);
@@ -440,6 +448,7 @@ describe("createHostPool state-machine fuzz", () => {
                   } else {
                     trace.push(`peerFlap(${ch.hostId})`);
                     fake.setStatus("disconnected");
+                    flush();
                     fake.setStatus("connected");
                   }
                 }
@@ -453,6 +462,7 @@ describe("createHostPool state-machine fuzz", () => {
               trace.push(`reattach(e${currentEpoch + 1})`);
               droppedGrace.clear();
               pool.detach();
+              flush();
               currentEpoch += 1;
               originState = makeOrigin(currentEpoch);
               pool.attach(originState.origin);

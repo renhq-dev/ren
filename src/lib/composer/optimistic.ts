@@ -1,4 +1,4 @@
-import { batch, createSignal } from "solid-js";
+import { createSignal, getOwner } from "solid-js";
 import type { RenAgentQueueItem, RenAgentQueuePromoteResult } from "@ren/client";
 import { createByteLru } from "../byteLru";
 import { t } from "../i18n/runtime";
@@ -161,6 +161,7 @@ export function createOptimisticStore() {
   const MAX_SENT_IMAGES = 40;
   const sentImagesById = createByteLru<readonly UserImageRef[]>({ maxEntries: MAX_SENT_IMAGES });
   const ackedQueueIds = new Set<string>();
+  const providerSwitchQueueIds = new Set<string>();
   const observedQueueIds = new Set<string>();
   const MAX_OBSERVED_QUEUE_IDS = 200;
   const freshSends = createFreshKeys();
@@ -204,16 +205,25 @@ export function createOptimisticStore() {
     });
   };
 
-  const removeQueueIds = (threadId: string, ids: ReadonlySet<string>) => {
-    if (ids.size === 0) return;
+  const removeQueueIds = (threadId: string, ids: ReadonlySet<string>, includeAcked = false) => {
+    if (ids.size === 0 && !includeAcked) return;
     for (const id of ids) {
       clearTimer(`queue:${threadId}:${id}`);
       ackedQueueIds.delete(id);
+      providerSwitchQueueIds.delete(id);
     }
     setQueueByThread((prev) => {
       const list = prev[threadId];
       if (!list || list.length === 0) return prev;
-      const filtered = list.filter((q) => !ids.has(q.id));
+      const filtered = list.filter((q) => {
+        const drop = ids.has(q.id) || (includeAcked && ackedQueueIds.has(q.id));
+        if (drop) {
+          clearTimer(`queue:${threadId}:${q.id}`);
+          ackedQueueIds.delete(q.id);
+          providerSwitchQueueIds.delete(q.id);
+        }
+        return !drop;
+      });
       if (filtered.length === list.length) return prev;
       const next = { ...prev };
       if (filtered.length === 0) delete next[threadId];
@@ -294,40 +304,36 @@ export function createOptimisticStore() {
   ): { landed: T | null; replacedKeys: ReadonlySet<string> } => {
     let landed: T | null = null;
     const replacedKeys = new Set<string>();
-    batch(() => {
-      for (const entry of sendNowEntries.values()) {
-        if (entry.threadId !== threadId || !entry.landsAsUserMessage || entry.phase === "landed")
-          continue;
-        const echo = items.find((item) => isMessageEcho(item, entry.id));
-        if (!echo) continue;
-        if (entry.phase === "launching") landed = echo;
-        else replacedKeys.add(echo.key);
-        landSendNow(entry);
-      }
-    });
+    for (const entry of sendNowEntries.values()) {
+      if (entry.threadId !== threadId || !entry.landsAsUserMessage || entry.phase === "landed")
+        continue;
+      const echo = items.find((item) => isMessageEcho(item, entry.id));
+      if (!echo) continue;
+      if (entry.phase === "launching") landed = echo;
+      else replacedKeys.add(echo.key);
+      landSendNow(entry);
+    }
     return { landed, replacedKeys };
   };
 
   const recordConfirmedIds = (threadId: string, ids: readonly string[]) => {
     if (ids.length === 0) return;
-    batch(() => {
-      const existing = confirmedByThread.get(threadId);
-      const recent = ids.length > MAX_OBSERVED_QUEUE_IDS ? ids.slice(-MAX_OBSERVED_QUEUE_IDS) : ids;
-      if (recent.some((id) => !existing?.has(id))) {
-        const next = new Set(existing);
-        for (const id of recent) {
-          next.delete(id);
-          next.add(id);
-        }
-        for (const id of next) {
-          if (next.size <= 2 * MAX_OBSERVED_QUEUE_IDS) break;
-          next.delete(id);
-        }
-        confirmedByThread.set(threadId, next);
-        setConfirmedRevision((n) => n + 1);
+    const existing = confirmedByThread.get(threadId);
+    const recent = ids.length > MAX_OBSERVED_QUEUE_IDS ? ids.slice(-MAX_OBSERVED_QUEUE_IDS) : ids;
+    if (recent.some((id) => !existing?.has(id))) {
+      const next = new Set(existing);
+      for (const id of recent) {
+        next.delete(id);
+        next.add(id);
       }
-      removeQueueIds(threadId, new Set(ids));
-    });
+      for (const id of next) {
+        if (next.size <= 2 * MAX_OBSERVED_QUEUE_IDS) break;
+        next.delete(id);
+      }
+      confirmedByThread.set(threadId, next);
+      setConfirmedRevision((n) => n + 1);
+    }
+    removeQueueIds(threadId, new Set(ids));
   };
 
   return {
@@ -379,24 +385,22 @@ export function createOptimisticStore() {
         accepted: false,
       };
       const ackBubble = () => ackSend(threadId, id, () => landSendNow(entry));
-      const mountBubble = () =>
-        batch(() => {
-          entry.phase = "mounted";
-          mountSend(
-            { id, threadId, item: promotedTimelineItem(item, previews), startWorking },
-            !serverItem,
-          );
-          if (entry.accepted) ackBubble();
-        });
-      batch(() => {
-        const previous = sendNowEntries.get(entry.key);
-        if (previous) dropSendNow(previous);
-        sendNowEntries.set(entry.key, entry);
-        setMasked(entry, true);
-        if (!landsAsUserMessage) return;
+      const mountBubble = () => {
+        entry.phase = "mounted";
+        mountSend(
+          { id, threadId, item: promotedTimelineItem(item, previews), startWorking },
+          !serverItem,
+        );
+        if (entry.accepted) ackBubble();
+      };
+      const previous = sendNowEntries.get(entry.key);
+      if (previous) dropSendNow(previous);
+      sendNowEntries.set(entry.key, entry);
+      setMasked(entry, true);
+      if (landsAsUserMessage) {
         if (delayMs > 0) scheduleCleanup(entry.key, delayMs, mountBubble);
         else mountBubble();
-      });
+      }
 
       return {
         settle(receipt) {
@@ -409,7 +413,7 @@ export function createOptimisticStore() {
               forgetIfDone(entry);
               return { accepted: false, rolledBack: false };
             }
-            batch(() => dropSendNow(entry));
+            dropSendNow(entry);
             return { accepted: false, rolledBack: true, ...(error ? { error } : {}) };
           }
           entry.accepted = true;
@@ -419,23 +423,26 @@ export function createOptimisticStore() {
         },
       };
     },
-    syncQueueSnapshot(threadId: string, items: readonly RenAgentQueueItem[]) {
-      batch(() => {
-        for (const entry of sendNowEntries.values()) {
-          if (entry.threadId !== threadId || !entry.masked) continue;
-          const row = items.find((it) => it.id === entry.id);
-          if (!row) {
-            setMasked(entry, false);
-            if (!entry.landsAsUserMessage) entry.phase = "landed";
-            forgetIfDone(entry);
-          } else if (row.state === "dispatching") {
-            entry.sawDispatching = true;
-            entry.wasHeld = false;
-          } else if (entry.sawDispatching || (row.held && !entry.wasHeld)) {
-            dropSendNow(entry);
-          }
+    syncQueueSnapshot(threadId: string, items: readonly RenAgentQueueItem[]): ReadonlySet<string> {
+      const masked = new Set<string>();
+      for (const entry of sendNowEntries.values()) {
+        if (entry.threadId !== threadId || !entry.masked) continue;
+        const row = items.find((it) => it.id === entry.id);
+        if (!row) {
+          setMasked(entry, false);
+          if (!entry.landsAsUserMessage) entry.phase = "landed";
+          forgetIfDone(entry);
+        } else if (row.state === "dispatching") {
+          entry.sawDispatching = true;
+          entry.wasHeld = false;
+          masked.add(entry.id);
+        } else if (entry.sawDispatching || (row.held && !entry.wasHeld)) {
+          dropSendNow(entry);
+        } else {
+          masked.add(entry.id);
         }
-      });
+      }
+      return masked.size > 0 ? masked : EMPTY_MASK;
     },
     ackSend: (threadId: string, id: string) => ackSend(threadId, id),
     rejectSend(threadId: string, id: string) {
@@ -444,13 +451,11 @@ export function createOptimisticStore() {
     },
     confirmMessages(threadId: string, ids: readonly string[]) {
       if (ids.length === 0) return;
-      batch(() => {
-        for (const id of ids) {
-          const entry = sendNowEntries.get(sendNowKey(threadId, id));
-          if (entry?.phase === "mounted") landSendNow(entry);
-        }
-        removeMessages(threadId, new Set(ids));
-      });
+      for (const id of ids) {
+        const entry = sendNowEntries.get(sendNowKey(threadId, id));
+        if (entry?.phase === "mounted") landSendNow(entry);
+      }
+      removeMessages(threadId, new Set(ids));
     },
     confirmPromotedItems: (threadId: string, items: readonly TimelineItem[]): void =>
       void landEchoes(threadId, items),
@@ -486,6 +491,7 @@ export function createOptimisticStore() {
         state: "queued",
         ...(providerSwitch ? { providerSwitch } : {}),
       };
+      if (providerSwitch) providerSwitchQueueIds.add(id);
       setQueueByThread((prev) => ({
         ...prev,
         [threadId]: [...(prev[threadId] ?? []), item],
@@ -498,8 +504,7 @@ export function createOptimisticStore() {
         return;
       }
       ackedQueueIds.add(id);
-      const row = queueByThread()[threadId]?.find((q) => q.id === id);
-      if (row?.providerSwitch) return;
+      if (providerSwitchQueueIds.has(id)) return;
       scheduleCleanup(`queue:${threadId}:${id}`, POST_ACK_QUEUE_TTL_MS, () => {
         removeQueueIds(threadId, new Set([id]));
       });
@@ -521,10 +526,7 @@ export function createOptimisticStore() {
         if (observedQueueIds.size <= MAX_OBSERVED_QUEUE_IDS) break;
         observedQueueIds.delete(id);
       }
-      const acked = (queueByThread()[threadId] ?? [])
-        .map((q) => q.id)
-        .filter((id) => ackedQueueIds.has(id));
-      removeQueueIds(threadId, new Set([...ids, ...acked]));
+      removeQueueIds(threadId, new Set(ids), true);
     },
     takeFreshSend: (key: string) => freshSends.take(key),
     matchPromotedLanding: landEchoes,
@@ -534,10 +536,13 @@ export function createOptimisticStore() {
       }
       timers.clear();
       sendNowEntries.clear();
-      setSendingNowMaskByThread({});
+      providerSwitchQueueIds.clear();
       confirmedByThread.clear();
-      setConfirmedRevision((n) => n + 1);
       sentImagesById.clear();
+      if (!getOwner()) {
+        setSendingNowMaskByThread({});
+        setConfirmedRevision((n) => n + 1);
+      }
     },
   };
 }

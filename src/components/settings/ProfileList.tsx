@@ -1,8 +1,8 @@
-import { createComputed, createMemo, createSignal, on, onCleanup, Show, untrack } from "solid-js";
-import { Portal } from "solid-js/web";
-import GripVertical from "lucide-solid/icons/grip-vertical";
-import Plus from "lucide-solid/icons/plus";
-import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
+import { createMemo, createRenderEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
+import { Portal } from "@solidjs/web";
+import GripVertical from "@lucide/solid/icons/grip-vertical";
+import Plus from "@lucide/solid/icons/plus";
+import SlidersHorizontal from "@lucide/solid/icons/sliders-horizontal";
 import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { resolveHarnessIdentity } from "../../lib/harnesses/harnessAccounts";
@@ -11,6 +11,7 @@ import { createFlipController, FLIP_KEY, rowLeavesScrollport } from "../../lib/m
 import type { HoverGlideHandle } from "../../lib/motion/hoverGlide";
 import { createReactiveListDrag } from "../../lib/motion/listDrag";
 import { Keyed } from "../../lib/keyed";
+import { ownedRef } from "../../lib/ownedRef";
 import {
   resolveModelBrand,
   resolveModelIconLabel,
@@ -135,21 +136,19 @@ export function ProfileList(props: ProfileListProps) {
     };
   });
 
-  createComputed(
-    on(
-      orderKey,
-      () => {
-        if (untrack(drag.dragState).phase === "settling") {
-          cancelFlip();
-          drag.cancelImmediate();
-        }
-        if (!pendingMoveId) return;
-        commitMoveId = pendingMoveId;
-        pendingMoveId = null;
-        flip.capture(itemsEl());
-      },
-      { defer: true },
-    ),
+  createRenderEffect(
+    orderKey,
+    () => {
+      if (untrack(drag.dragState).phase === "settling") {
+        cancelFlip();
+        drag.cancelImmediate();
+      }
+      if (!pendingMoveId) return;
+      commitMoveId = pendingMoveId;
+      pendingMoveId = null;
+      flip.capture(untrack(itemsEl));
+    },
+    { defer: true },
   );
   bindObserver(
     orderKey,
@@ -195,23 +194,24 @@ export function ProfileList(props: ProfileListProps) {
     });
   };
 
+  const forwardScrollRef = untrack(() => props.scrollRef);
+  const scrollRef = ownedRef<HTMLDivElement>((el) => {
+    listEl = el;
+    forwardScrollRef?.(el);
+    const onScroll = () => cancelFlip();
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      if (listEl === el) {
+        listEl = undefined;
+        forwardScrollRef?.(undefined);
+      }
+      cancelFlip();
+    };
+  });
+
   return (
-    <SettingsScroll
-      ref={(el) => {
-        listEl = el;
-        props.scrollRef?.(el);
-        const onScroll = () => cancelFlip();
-        el.addEventListener("scroll", onScroll, { passive: true });
-        onCleanup(() => {
-          el.removeEventListener("scroll", onScroll);
-          if (listEl === el) {
-            listEl = undefined;
-            props.scrollRef?.(undefined);
-          }
-          cancelFlip();
-        });
-      }}
-    >
+    <SettingsScroll ref={scrollRef}>
       <Show
         when={hasList()}
         fallback={
@@ -248,27 +248,29 @@ export function ProfileList(props: ProfileListProps) {
           }
         >
           <div
-            ref={(el) => {
+            ref={ownedRef((el) => {
               listWrapEl = el;
-              onCleanup(() => {
+              return () => {
                 if (listWrapEl === el) listWrapEl = undefined;
-              });
-            }}
+              };
+            })}
             class={`${list.list} ${reorder.dragList}`}
           >
             <p class={parts.lead}>{t("settings.profiles.lead")}</p>
             <div
-              ref={(el) => {
+              ref={ownedRef((el) => {
                 setItemsEl(el);
-                glide = glideSplitRows(el, {
+                const nextGlide = glideSplitRows(el, {
                   suspended: () => flip.isCapturing() || flip.isActive() || dragBusy(),
                 });
-                onCleanup(() => {
-                  glide = undefined;
+                glide = nextGlide;
+                return () => {
+                  nextGlide.stop();
+                  if (glide === nextGlide) glide = undefined;
                   if (untrack(itemsEl) === el) setItemsEl(undefined);
                   cancelFlip();
-                });
-              }}
+                };
+              })}
               class={`${list.groupCard} ${reorder.dragCard}`}
             >
               <Keyed each={props.profiles} by={(p) => p.id}>
@@ -370,10 +372,10 @@ export function ProfileList(props: ProfileListProps) {
             {(ghost) => (
               <Portal>
                 <div
-                  ref={(el) => {
+                  ref={ownedRef((el) => {
                     drag.setGhostEl(el);
-                    onCleanup(() => drag.setGhostEl(undefined));
-                  }}
+                    return () => drag.setGhostEl(undefined);
+                  })}
                   class={reorder.dragGhost}
                   data-drag-ghost="true"
                   aria-hidden="true"

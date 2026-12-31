@@ -1,6 +1,6 @@
 import { createMemo, createSignal, Show, untrack } from "solid-js";
-import Download from "lucide-solid/icons/download";
-import Play from "lucide-solid/icons/play";
+import Download from "@lucide/solid/icons/download";
+import Play from "@lucide/solid/icons/play";
 import { getCachedImageDims, setCachedImageDims, type ImageDims } from "../../lib/media/mediaCache";
 import { formatBytes } from "../../lib/composer/queue";
 import { isAbsoluteFsPath } from "../../lib/links";
@@ -218,7 +218,7 @@ export function UserVideo(props: { file: UserFileRef; hostId?: string | null | u
               playsinline
               preload="metadata"
               aria-hidden="true"
-              tabIndex={-1}
+              tabindex={-1}
             />
           )}
         </Show>

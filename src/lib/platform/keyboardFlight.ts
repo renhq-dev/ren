@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { evaluateSpring, type SpringPreset } from "./springPhysics";
 
 export interface KeyboardSpring extends SpringPreset {
@@ -209,6 +210,7 @@ export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFl
     easing: string,
     spring?: KeyboardSpring,
   ) => {
+    flush();
     const landed = list.map((part) => part.y());
     list.forEach((part, i) => {
       const from = before[i] ?? null;

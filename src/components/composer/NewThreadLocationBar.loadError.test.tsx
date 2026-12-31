@@ -1,4 +1,5 @@
-import { render } from "solid-js/web";
+import { flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, expect, it, vi } from "vitest";
 import { buildNewThreadCatalog } from "../../lib/locations/locationCatalog";
 import { offlineLocationHost } from "../../lib/locations/locationFlow";
@@ -50,6 +51,7 @@ it.each([false, true])(
     expect(reload.isConnected).toBe(true);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flush();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
   },
 );

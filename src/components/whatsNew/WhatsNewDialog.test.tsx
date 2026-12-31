@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { initI18n, setLocale, t } from "../../lib/i18n/runtime";
 import { createWhatsNewLoader, type LazyWhatsNewModule } from "../../lib/i18n/whats-new/loader";
@@ -147,6 +147,7 @@ describe("WhatsNewDialog", () => {
     );
     expect(doneButton).toBeDefined();
     doneButton!.click();
+    flushSync();
     expect(onClose).toHaveBeenCalledOnce();
   });
 
@@ -315,6 +316,7 @@ describe("WhatsNewDialog", () => {
       pending.resolve({ notes: NOTES });
       await Promise.resolve();
       await Promise.resolve();
+      flushSync();
       expect(dialog.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull();
       expect(onDisplayed).not.toHaveBeenCalled();
 
@@ -378,6 +380,7 @@ describe("WhatsNewDialog", () => {
       expect(dismissedDisplayed).not.toHaveBeenCalled();
 
       vi.advanceTimersByTime(1000);
+      flushSync();
       for (const a of Array.from(anims.running)) a.finish();
       expect(onClose2).toHaveBeenCalledOnce();
       expect(dismissedDisplayed).not.toHaveBeenCalled();
@@ -414,7 +417,9 @@ describe("WhatsNewDialog", () => {
     expect(onDisplayed).toHaveBeenCalledOnce();
 
     setOpen(false);
+    flushSync();
     setOpen(true);
+    flushSync();
     expect(onDisplayed).toHaveBeenCalledTimes(2);
   });
 
@@ -457,6 +462,7 @@ describe("WhatsNewDialog", () => {
     dialog.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(closeCount).toBe(1);
     frames.flush();
     expect(document.activeElement).toBe(trigger);
@@ -468,6 +474,7 @@ describe("WhatsNewDialog", () => {
       (el) => el.textContent?.trim() === "Done",
     )!;
     doneButton.click();
+    flushSync();
     expect(closeCount).toBe(2);
     frames.flush();
     expect(document.activeElement).toBe(trigger);
@@ -510,6 +517,7 @@ describe("WhatsNewDialog", () => {
       (el) => el.textContent?.trim() === "Done",
     )!;
     doneButton.click();
+    flushSync();
     frames.flush();
     expect(document.activeElement).toBe(trigger);
   });

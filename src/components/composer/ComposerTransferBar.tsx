@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
-import ArrowRightLeft from "lucide-solid/icons/arrow-right-left";
-import X from "lucide-solid/icons/x";
+import ArrowRightLeft from "@lucide/solid/icons/arrow-right-left";
+import X from "@lucide/solid/icons/x";
 import { ACTION_PENDING_DELAY_MS, createDelayedPending } from "../../lib/pending";
 import { t } from "../../lib/i18n/runtime";
 import type { TransferBarView } from "../../lib/composer/pendingHarnessSwitch";

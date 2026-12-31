@@ -1,18 +1,18 @@
 import { shouldCollapseList } from "../../lib/collapsibleList";
+import type { JSX } from "@solidjs/web";
 import {
   createMemo,
   createSignal,
   createUniqueId,
   Match,
-  onMount,
+  onSettled,
   Show,
   Switch,
   untrack,
-  type JSX,
 } from "solid-js";
 import { createAnimationFrames } from "../../lib/platform/clock";
-import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
-import ChevronRight from "lucide-solid/icons/chevron-right";
+import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
 import type { InstructionsScope } from "@ren/protocol/ren/instructions";
 import { instructionsEntry, MAX_INSTRUCTIONS } from "@ren/protocol/ren/instructions";
 import { getHostConfigStore } from "../../lib/daemon/hostConfigStore";
@@ -61,7 +61,7 @@ import { ModelIcon } from "../ui/ModelIcon";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
 import { ArmedButton } from "../ui/ArmedButton";
-import { glideSettingsRows } from "./settingsGlide";
+import { glideSettingsRowsRef } from "./settingsGlide";
 import { ErrorBanner, InlineEmpty, InlineLoading, MessagePane } from "../ui/States";
 import styles from "./InstructionsSettings.module.css";
 import { AddRow, SettingsScroll } from "./SettingsParts";
@@ -207,9 +207,8 @@ interface EditorProps {
 function InstructionsEditor(props: EditorProps) {
   const frames = createAnimationFrames();
   const [draft, setDraft] = createSignal<string | null>(null);
-  const baseline = createMemo<string>(
-    (prev) => (props.initial !== null && draft() === null ? props.initial : prev),
-    untrack(() => props.initial ?? ""),
+  const baseline = createMemo<string>((prev = untrack(() => props.initial ?? "")) =>
+    props.initial !== null && draft() === null ? props.initial : prev,
   );
   const text = () => draft() ?? baseline();
   const [saving, setSaving] = createSignal(false);
@@ -295,7 +294,7 @@ function InstructionsEditor(props: EditorProps) {
                 id="instructions-text"
                 class={`${form.textarea} ${styles.textarea}`}
                 rows={8}
-                maxLength={MAX_INSTRUCTIONS}
+                maxlength={MAX_INSTRUCTIONS}
                 disabled={busy()}
                 placeholder={t(PLACEHOLDER_KEYS[props.target.scope])}
                 aria-describedby="instructions-note"
@@ -338,7 +337,7 @@ function InstructionsEditor(props: EditorProps) {
           size="sm"
           disabled={!dirty() || busy() || !props.connected}
           pending={slowSave()}
-          aria-busy={saving() || undefined}
+          aria-busy={saving() ? "true" : undefined}
           onClick={() => void save()}
         >
           {t("common.actions.save")}
@@ -398,7 +397,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
     harnessNames().get(harnessId) ?? formatHarnessLabel(harnessId);
   const inactiveRows = () => harnesses()?.missing ?? [];
   const inactiveCard = () => (
-    <div ref={glideSettingsRows} class={list.groupCard}>
+    <div ref={glideSettingsRowsRef()} class={list.groupCard}>
       <Keyed each={inactiveRows()} by={targetId}>
         {(row) => (
           <SavedRow
@@ -420,7 +419,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
     return current.kind === "edit" ? current.target : null;
   });
 
-  onMount(() => {
+  onSettled(() => {
     void store?.reload();
   });
 
@@ -581,7 +580,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                 }
               >
                 <SectionHeader as="h3">{t("settings.instructions.section.global")}</SectionHeader>
-                <div ref={glideSettingsRows} class={list.groupCard}>
+                <div ref={glideSettingsRowsRef()} class={list.groupCard}>
                   <SavedRow
                     target={THREAD_TARGET}
                     label={THREAD_TARGET.label}
@@ -600,7 +599,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                       <p class={parts.sectionNote}>
                         {t("settings.instructions.section.byHarnessOrModelNote")}
                       </p>
-                      <div ref={glideSettingsRows} class={list.groupCard}>
+                      <div ref={glideSettingsRowsRef()} class={list.groupCard}>
                         <Keyed each={customHarnesses()} by={targetId}>
                           {(row) => (
                             <SavedRow
@@ -706,7 +705,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
         <Show when={addableHarnesses().length > 0}>
           <SectionHeader as="h3">{t("settings.nav.harnesses")}</SectionHeader>
           <p class={parts.sectionNote}>{t("settings.instructions.add.harnessesNote")}</p>
-          <div ref={glideSettingsRows} class={list.groupCard}>
+          <div ref={glideSettingsRowsRef()} class={list.groupCard}>
             <Keyed each={addableHarnesses()} by={targetId}>
               {(row) => (
                 <RowButton
@@ -722,7 +721,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
         <Show when={addable().length > 0}>
           <SectionHeader as="h3">{t("settings.harnesses.models")}</SectionHeader>
           <p class={parts.sectionNote}>{t("settings.instructions.add.modelsNote")}</p>
-          <div ref={glideSettingsRows} class={list.groupCard}>
+          <div ref={glideSettingsRowsRef()} class={list.groupCard}>
             <Keyed each={addable()} by={targetId}>
               {(row) => (
                 <RowButton

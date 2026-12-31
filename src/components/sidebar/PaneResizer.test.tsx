@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PaneResizer } from "./PaneResizer";
 import { must } from "../../test/assert";
@@ -37,6 +37,7 @@ function mount(side: "left" | "right") {
   const press = (key: string, init: KeyboardEventInit = {}) => {
     const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
     separator.dispatchEvent(event);
+    flushSync();
     return { value: separator.getAttribute("aria-valuenow"), prevented: event.defaultPrevented };
   };
   return { separator, layout, press };
@@ -71,6 +72,7 @@ it("drags and resets its own pane by double-click, Enter, or 0", () => {
     new MouseEvent("pointermove", { bubbles: true, clientX: 440, clientY: 200 }),
   );
   separator.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  flushSync();
   expect(layout.startPaneResize).toHaveBeenCalledWith("right", expect.any(Event));
   expect(layout.resetPaneWidth).toHaveBeenNthCalledWith(1, "right", { fromDoubleClick: true });
 
@@ -117,6 +119,7 @@ it("offers a single-pointer width step and reset menu on click/contextmenu witho
   separator.dispatchEvent(
     new MouseEvent("click", { bubbles: true, detail: 1, clientX: 260, clientY: 200 }),
   );
+  flushSync();
   expect(document.querySelector('[role="menu"][data-pane-resize-menu="left"]')).toBeNull();
   await vi.advanceTimersByTimeAsync(350);
   expect(document.querySelector('[role="menu"][data-pane-resize-menu="left"]')).toBeNull();
@@ -158,13 +161,16 @@ it("offers a single-pointer width step and reset menu on click/contextmenu witho
   expect(items.map((el) => el.textContent?.trim())).toEqual(["Wider", "Narrower", "Reset width"]);
 
   must(items[0], "Wider").click();
+  flushSync();
   expect(separator.getAttribute("aria-valuenow")).toBe("332");
   expect(document.querySelector('[role="menu"][data-pane-resize-menu="left"]')).not.toBeNull();
 
   must(items[1], "Narrower").click();
+  flushSync();
   expect(separator.getAttribute("aria-valuenow")).toBe("300");
 
   must(items[2], "Reset width").click();
+  flushSync();
   expect(layout.resetPaneWidth).toHaveBeenCalledWith("left");
   expect(menu!.dataset.state).toBe("closed");
 
@@ -172,6 +178,7 @@ it("offers a single-pointer width step and reset menu on click/contextmenu witho
   expect(document.querySelector('[role="menu"][data-pane-resize-menu="left"]')).toBeNull();
 
   separator.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+  flushSync();
   const keyboardMenu = document.querySelector<HTMLElement>(
     '[role="menu"][data-pane-resize-menu="left"]',
   );
@@ -200,12 +207,14 @@ it("keeps focus inside the width menu when Wider or Narrower reaches its limit",
   separator.dispatchEvent(
     new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }),
   );
+  flushSync();
   const menu = document.querySelector<HTMLElement>('[role="menu"][data-pane-resize-menu="left"]')!;
   const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
   const wider = must(items[0], "Wider");
   const narrower = must(items[1], "Narrower");
   wider.focus();
   wider.click();
+  flushSync();
   expect(separator.getAttribute("aria-valuenow")).toBe("500");
   expect(wider.disabled).toBe(true);
   expect(document.activeElement).toBe(narrower);
@@ -223,5 +232,6 @@ it("keeps focus inside the width menu when Wider or Narrower reaches its limit",
   narrower.dispatchEvent(
     new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
   );
+  flushSync();
   expect(document.activeElement).toBe(items[2]);
 });

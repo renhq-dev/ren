@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../daemon/daemon";
 import {
@@ -70,6 +70,7 @@ describe("terminalProtocol", () => {
       answersQueries: true,
     });
     observer.snapshot({} as Parameters<Observer["snapshot"]>[0]);
+    flushSync();
     receive({ terminalId: "a", subscriptionId: "sub", type: "output", data: bytes("stale") });
     receive({ terminalId: "a", subscriptionId: "sub", type: "replay", replay: { type: "begin" } });
     receive({
@@ -113,14 +114,21 @@ describe("terminalProtocol", () => {
       }),
     }));
     setScreen("xterm");
+    flushSync();
     report({ kind: "live" });
+    flushSync();
     expect(stream.live()).toBe(true);
     setAttempt(1);
+    flushSync();
     setClient("host-b");
+    flushSync();
     setOpen(false);
+    flushSync();
     expect(stream.live()).toBe(false);
     setClient(null);
+    flushSync();
     setClient("host-c");
+    flushSync();
     expect(log).toEqual([
       "attach host-a xterm",
       "detach host-a",

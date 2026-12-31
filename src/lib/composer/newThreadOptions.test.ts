@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveOptionValue, verifiedOptions } from "../harnesses/options";
 import { createDraftOptions, type DraftOptionsTarget } from "./newThreadOptions";
@@ -40,7 +40,7 @@ function setup(initial: DraftOptionsTarget | null = claude, fallbackHasOptions?:
     );
   const makeClient = () => ({ providers: { listControls } });
   const [client, setClient] = createSignal<ReturnType<typeof makeClient> | null>(makeClient());
-  return createRoot((disposeRoot) => {
+  const out = createRoot((disposeRoot) => {
     dispose = disposeRoot;
     const [target, setTarget] = createSignal(initial);
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
@@ -56,22 +56,51 @@ function setup(initial: DraftOptionsTarget | null = claude, fallbackHasOptions?:
       onOptionsChange: (providerOptions) =>
         setTarget((prev) => prev && { ...prev, providerOptions, carriesOptions: false }),
     });
+    const wrap =
+      <T>(setter: (v: T) => void) =>
+      (v: T) => {
+        setter(v);
+        flush();
+      };
     return {
       draft,
       requests,
       target,
-      setTarget,
-      setConnState,
-      setEpoch,
-      setHostId,
-      switchClient: (available: boolean) => setClient(available ? makeClient() : null),
-      patch: (p: Partial<DraftOptionsTarget>) => setTarget((prev) => prev && { ...prev, ...p }),
-      pickModel: (modelId: string) =>
-        setTarget((prev) => prev && { ...prev, modelId, carriesOptions: true }),
+      setTarget: (
+        next:
+          | DraftOptionsTarget
+          | null
+          | ((prev: DraftOptionsTarget | null) => DraftOptionsTarget | null),
+      ) => {
+        setTarget(next);
+        flush();
+      },
+      setConnState: wrap(setConnState),
+      setEpoch: wrap(setEpoch),
+      setHostId: wrap(setHostId),
+      switchHost: (nextHostId: string | null, available: boolean) => {
+        setHostId(nextHostId);
+        setClient(available ? makeClient() : null);
+        flush();
+      },
+      switchClient: (available: boolean) => {
+        setClient(available ? makeClient() : null);
+        flush();
+      },
+      patch: (p: Partial<DraftOptionsTarget>) => {
+        setTarget((prev) => prev && { ...prev, ...p });
+        flush();
+      },
+      pickModel: (modelId: string) => {
+        setTarget((prev) => prev && { ...prev, modelId, carriesOptions: true });
+        flush();
+      },
       options: () => target()?.providerOptions,
       keys: () => draft.options().map((c) => c.key),
     };
   });
+  flush();
+  return out;
 }
 
 describe("createDraftOptions", () => {
@@ -95,6 +124,7 @@ describe("createDraftOptions", () => {
       controls: [toggle("fast_mode"), toggle("ultracode"), tier("normal", "flex")],
     });
     draft.edit({ fast_mode: true, ultracode: false, tier: "flex" });
+    flush();
 
     pickModel("haiku");
     pickModel("sonnet");
@@ -122,6 +152,7 @@ describe("createDraftOptions", () => {
     pickModel("opus");
     await must(requests[2]).settle({ controls: [tier("normal", "flex")] });
     draft.edit({ tier: "flex" });
+    flush();
     pickModel("haiku");
     pickModel("opus");
     expect([draft.ready(), verifiedOptions(target()!)]).toEqual([true, { tier: "flex" }]);
@@ -159,6 +190,7 @@ describe("createDraftOptions", () => {
     await must(requests[3]).fail();
     expect(draft.error()).toBe("offline");
     draft.dismissError();
+    flush();
     expect(draft.error()).toBeNull();
     dispose();
 
@@ -197,10 +229,7 @@ describe("createDraftOptions", () => {
       defaults: { gpu_mode: true },
     });
     expect(gpu.draft.defaults()).toEqual({ gpu_mode: true });
-    batch(() => {
-      gpu.setHostId("lab");
-      gpu.switchClient(true);
-    });
+    gpu.switchHost("lab", true);
     expect(gpu.requests).toHaveLength(2);
     expect([gpu.draft.ready(), gpu.keys(), gpu.draft.defaults()]).toEqual([false, [], null]);
     await must(gpu.requests[1]).settle({
@@ -220,6 +249,7 @@ describe("createDraftOptions", () => {
       defaults: { fast_mode: true },
     });
     def.draft.edit({ fast_mode: false });
+    flush();
     expect(
       resolveOptionValue(must(def.draft.options()[0]), def.options(), def.draft.defaults()),
     ).toBe(false);

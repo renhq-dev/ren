@@ -1,22 +1,19 @@
+import type { JSX } from "@solidjs/web";
 import {
-  batch,
-  createComputed,
   createEffect,
   createMemo,
   createSignal,
   Match,
-  on,
-  onCleanup,
+  onSettled,
   Show,
   Switch,
   untrack,
   type Accessor,
-  type JSX,
 } from "solid-js";
 import { optionalContentHostAttr, hostIdFromKey, type HostId } from "../../lib/daemon/hostRef";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import { i18n, t } from "../../lib/i18n/runtime";
-import { bindObserver, bindSelectionSnap } from "../../lib/interaction/reactive";
+import { bindObserver, selectionSnapRef } from "../../lib/interaction/reactive";
 import {
   createArchivedList,
   createHeldRows,
@@ -129,11 +126,6 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     current === "archived" ? [threads, worktrees] : [sessions];
   const lists = () => listsFor(tab());
   const isSearching = () => lists().some((list) => list.loading() === "list");
-  const runSearch = () => {
-    window.clearTimeout(searchTimer);
-    for (const list of lists()) void list.search(query());
-  };
-
   const apply = (next: HistoryView) => {
     if (next.tab === null) {
       window.clearTimeout(searchTimer);
@@ -143,18 +135,21 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     const nextTab = next.tab;
     const step = stepHistoryView(applied, next);
     applied = next;
-    batch(() => {
-      setTab(nextTab);
-      setQuery(next.query);
-      if (step?.invalidate) for (const list of listsFor(nextTab)) list.invalidate();
-    });
+
+    setTab(nextTab);
+    setQuery(next.query);
+    if (step?.invalidate) for (const list of listsFor(nextTab)) list.invalidate();
+
     if (!step) return;
     setActiveKey(null);
     window.clearTimeout(searchTimer);
+    const runSearch = () => {
+      for (const list of listsFor(nextTab)) void list.search(next.query);
+    };
     if (step.search === "now") runSearch();
     else searchTimer = window.setTimeout(runSearch, SEARCH_DELAY_MS);
   };
-  createComputed(on(() => ({ tab: props.tab, query: props.query }), apply));
+  bindObserver(() => ({ tab: props.tab, query: props.query }), apply);
 
   const searchSlow = createDelayedPending(isSearching, PANE_LOADING_DELAY_MS, useLoadingStart());
   const isHolding = () => isSearching() && !searchSlow();
@@ -189,8 +184,18 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     listError();
   const inlineError = () => !blockingError() && (!isEmpty() || !isSearching()) && listError();
 
-  createEffect(() => props.onBusy(isSearching() && !isEmpty(), searchSlow()));
-  createEffect(() => props.onActionPending(pendingKey() !== null));
+  createEffect(
+    () => [isSearching() && !isEmpty(), searchSlow()] as const,
+    ([busy, slow]) => {
+      props.onBusy(busy, slow);
+    },
+  );
+  createEffect(
+    () => pendingKey() !== null,
+    (pending) => {
+      props.onActionPending(pending);
+    },
+  );
 
   bindObserver(
     () => props.open || false,
@@ -351,15 +356,16 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
       return true;
     },
   };
-  untrack(() => props.register(nav));
-
-  onCleanup(() => {
-    disposed = true;
-    props.register(null);
-    props.onBusy(false, false);
-    props.onActionPending(false);
-    window.clearTimeout(searchTimer);
-    for (const list of [threads, worktrees, sessions]) list.invalidate();
+  onSettled(() => {
+    props.register(nav);
+    return () => {
+      disposed = true;
+      props.register(null);
+      props.onBusy(false, false);
+      props.onActionPending(false);
+      window.clearTimeout(searchTimer);
+      for (const list of [threads, worktrees, sessions]) list.invalidate();
+    };
   });
 
   const retryFailed = () => {
@@ -371,7 +377,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
       <Button
         size="md"
         class={styles.loadMore}
-        aria-busy={list.loading() === "more"}
+        aria-busy={list.loading() === "more" ? "true" : "false"}
         onClick={() => void list.loadMore()}
       >
         <BusyLabel busy={list.loading() === "more"} label={t("switcher.history.loadingMore")}>
@@ -382,12 +388,12 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
   );
 
   const renderOption = (option: Accessor<HistoryOption>) => {
-    const { key } = option();
-    const active = () => activeOption()?.key === key;
-    const pending = () => pendingKey() === key;
+    const key = () => option().key;
+    const active = () => activeOption()?.key === key();
+    const pending = () => pendingKey() === key();
     const error = () => {
       const current = failure();
-      return current?.key === key ? current.message : null;
+      return current?.key === key() ? current.message : null;
     };
     const details = () =>
       (option().displayDetails?.() ?? option().details).filter((detail): detail is string =>
@@ -409,18 +415,18 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
         formatRelativeTime(option().timestamp),
         i18n(),
       );
-    const descriptionId = `${props.optionId(key)}-description`;
+    const descriptionId = () => `${props.optionId(key())}-description`;
     return (
       <BaseButton
-        ref={(el) => bindSelectionSnap(el, active)}
-        id={props.optionId(key)}
+        ref={selectionSnapRef(active)}
+        id={props.optionId(key())}
         role="option"
-        tabIndex={-1}
+        tabindex={-1}
         aria-label={described().label}
-        aria-describedby={descriptionId}
-        aria-selected={active()}
-        aria-disabled={isDisabled(option()) || undefined}
-        aria-busy={pending() || undefined}
+        aria-describedby={descriptionId()}
+        aria-selected={active() ? "true" : "false"}
+        aria-disabled={isDisabled(option()) ? "true" : undefined}
+        aria-busy={pending() ? "true" : undefined}
         data-host-id={optionalContentHostAttr(option().hostId)}
         data-stale={option().isCurrent() || pending() ? undefined : ""}
         class={`${styles.row} ${styles.historyRow} ${active() ? styles.rowActive : ""}`}
@@ -430,15 +436,15 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
           const moved =
             lastPointerPos && (lastPointerPos.x !== e.clientX || lastPointerPos.y !== e.clientY);
           lastPointerPos = { x: e.clientX, y: e.clientY };
-          if (moved && !frozen() && !isDisabled(option())) setActiveKey(key);
+          if (moved && !frozen() && !isDisabled(option())) setActiveKey(key());
         }}
         onClick={() => {
           if (frozen()) return;
-          setActiveKey(key);
+          setActiveKey(key());
           option().run();
         }}
       >
-        <span id={descriptionId} class={styles.srOnly}>
+        <span id={descriptionId()} class={styles.srOnly}>
           {described().description}
         </span>
         <span class={styles.historyIcon}>{option().icon()}</span>

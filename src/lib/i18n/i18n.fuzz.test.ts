@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   clearFormatterCaches,
@@ -504,10 +505,12 @@ describe("i18n message, locale, formatter, and runtime adversarial boundary chec
     });
 
     const slowJa = runtime.setLanguagePreference("ja");
+    flush();
     expect(runtime.pendingPreference()).toBe("ja");
     expect(runtime.status()).toBe("loading");
 
     const fastEs = runtime.setLanguagePreference("es");
+    flush();
     expect(runtime.pendingPreference()).toBe("es");
     expect(runtime.status()).toBe("loading");
 
@@ -531,6 +534,7 @@ describe("i18n message, locale, formatter, and runtime adversarial boundary chec
 
     const staleRejectJa = runtime.setLanguagePreference("ja");
     const pendingFr = runtime.setLanguagePreference("fr");
+    flush();
     expect(runtime.pendingPreference()).toBe("fr");
     expect(runtime.status()).toBe("loading");
     pending.get("ja")!.reject(new Error("stale network error"));
@@ -596,6 +600,7 @@ describe("i18n message, locale, formatter, and runtime adversarial boundary chec
     });
 
     const slowJa = runtime.setLanguagePreference("ja");
+    flush();
     expect(runtime.pendingPreference()).toBe("ja");
 
     const disabled = await runtime.setLanguagePreference("ko");

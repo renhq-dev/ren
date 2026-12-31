@@ -1,6 +1,7 @@
-import { createMemo, Match, onCleanup, onMount, Show, Switch } from "solid-js";
-import Plus from "lucide-solid/icons/plus";
-import TerminalIcon from "lucide-solid/icons/terminal";
+import { ownedRef } from "../../lib/ownedRef";
+import { untrack, createMemo, Match, onSettled, Show, Switch } from "solid-js";
+import Plus from "@lucide/solid/icons/plus";
+import TerminalIcon from "@lucide/solid/icons/terminal";
 import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import { t } from "../../lib/i18n/runtime";
 import { isCoarsePointer } from "../../lib/platform/media";
@@ -14,7 +15,7 @@ import styles from "./TerminalDialog.module.css";
 interface PickerTriggerProps {
   opensPicker: boolean;
   pickerTrigger: HTMLElement | null;
-  triggerRef: (el: HTMLButtonElement) => void;
+  triggerRef: (el: HTMLButtonElement) => () => void;
   onPress: (e: TerminalCreatePress) => void;
 }
 
@@ -52,14 +53,19 @@ export function TerminalEmptyState(props: EmptyStateProps) {
 
 function ConfirmedEmpty(props: EmptyStateProps) {
   let buttonEl: HTMLButtonElement | undefined;
+  const triggerRef = createMemo(() => props.triggerRef);
+  const bindButton = ownedRef((el: HTMLButtonElement) => {
+    buttonEl = el;
+    return untrack(triggerRef)(el);
+  });
   const opensPicker = createMemo(() => !props.location && props.opensPicker);
-  onMount(() => {
+  onSettled(() => {
     const frame = requestAnimationFrame(() => {
       const active = document.activeElement;
       const resting = active === document.body || active === buttonEl?.closest('[role="dialog"]');
       if (resting && !isCoarsePointer()) buttonEl?.focus({ preventScroll: true });
     });
-    onCleanup(() => cancelAnimationFrame(frame));
+    return () => cancelAnimationFrame(frame);
   });
 
   return (
@@ -72,15 +78,14 @@ function ConfirmedEmpty(props: EmptyStateProps) {
     >
       <PaneAction
         primary
-        ref={(el) => {
-          buttonEl = el;
-          props.triggerRef(el);
-        }}
+        ref={bindButton}
         class={styles.emptyCreate}
         data-terminal-create=""
         disabled={!props.store.connected()}
         aria-haspopup={opensPicker() ? "dialog" : undefined}
-        aria-expanded={opensPicker() ? props.pickerTrigger === buttonEl : undefined}
+        aria-expanded={
+          opensPicker() ? (props.pickerTrigger === buttonEl ? "true" : "false") : undefined
+        }
         onKeyDown={(e) => {
           blockRepeatedEnter(e);
         }}
@@ -111,14 +116,16 @@ interface TerminalCreateButtonProps extends PickerTriggerProps {
 
 export function TerminalCreateButton(props: TerminalCreateButtonProps) {
   let buttonEl: HTMLButtonElement | undefined;
+  const triggerRef = createMemo(() => props.triggerRef);
+  const bindButton = ownedRef((el: HTMLButtonElement) => {
+    buttonEl = el;
+    return untrack(triggerRef)(el);
+  });
   return (
     <Button
       icon
       size="xs"
-      ref={(el) => {
-        buttonEl = el;
-        props.triggerRef(el);
-      }}
+      ref={bindButton}
       class={styles.create}
       variant={props.variant}
       disabled={props.disabled}
@@ -128,7 +135,9 @@ export function TerminalCreateButton(props: TerminalCreateButtonProps) {
       }}
       onClick={(e) => props.onPress(e)}
       aria-haspopup={props.opensPicker ? "dialog" : undefined}
-      aria-expanded={props.opensPicker ? props.pickerTrigger === buttonEl : undefined}
+      aria-expanded={
+        props.opensPicker ? (props.pickerTrigger === buttonEl ? "true" : "false") : undefined
+      }
       aria-label={t("terminals.actions.new")}
       data-tooltip={t("terminals.actions.new")}
     >

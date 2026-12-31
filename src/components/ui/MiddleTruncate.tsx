@@ -1,4 +1,5 @@
-import { createEffect, createMemo, createSignal, onCleanup, splitProps, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, omit } from "solid-js";
 import styles from "./MiddleTruncate.module.css";
 
 const TAIL_MIN_WIDTH = 4;
@@ -119,8 +120,8 @@ export interface MiddleTruncateProps extends Omit<
 }
 
 export function MiddleTruncate(props: MiddleTruncateProps) {
-  const [local, rest] = splitProps(props, ["text", "tooltip", "class"]);
-  const text = createMemo(() => local.text.replace(/\r\n|\r|\n/g, " "));
+  const rest = omit(props, "text", "tooltip", "class");
+  const text = createMemo(() => props.text.replace(/\r\n|\r|\n/g, " "));
   const parts = createMemo(() => splitMiddleText(text()));
   const [label, setLabel] = createSignal<ReturnType<typeof fitMiddleText>>();
   let root!: HTMLSpanElement;
@@ -129,9 +130,8 @@ export function MiddleTruncate(props: MiddleTruncateProps) {
   let end!: HTMLSpanElement;
   let display!: HTMLSpanElement;
 
-  createEffect(() => {
-    const value = parts();
-    if (typeof ResizeObserver === "undefined") return;
+  createEffect(parts, (value) => {
+    if (typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver(() => {
       if (!root.clientWidth || start.scrollWidth <= start.clientWidth + 1) {
         setLabel(undefined);
@@ -157,7 +157,7 @@ export function MiddleTruncate(props: MiddleTruncateProps) {
     observer.observe(root);
     observer.observe(start);
     observer.observe(end);
-    onCleanup(() => observer.disconnect());
+    return () => observer.disconnect();
   });
 
   return (
@@ -167,9 +167,9 @@ export function MiddleTruncate(props: MiddleTruncateProps) {
         root = el;
       }}
       translate="no"
-      class={`${styles.root} ${local.class ?? ""}`}
-      data-tooltip={local.tooltip ? local.text : undefined}
-      data-tooltip-overflow={local.tooltip ? "true" : undefined}
+      class={[styles.root, props.class]}
+      data-tooltip={props.tooltip ? props.text : undefined}
+      data-tooltip-overflow={props.tooltip ? "true" : undefined}
     >
       <span
         ref={(el) => {

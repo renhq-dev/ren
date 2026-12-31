@@ -1,16 +1,16 @@
 import { createEffect, createMemo, createSignal, mapArray, Show, untrack } from "solid-js";
-import { Portal } from "solid-js/web";
-import ArrowDown from "lucide-solid/icons/arrow-down";
-import ArrowLeft from "lucide-solid/icons/arrow-left";
-import ArrowRight from "lucide-solid/icons/arrow-right";
-import ArrowUp from "lucide-solid/icons/arrow-up";
-import ChevronLeft from "lucide-solid/icons/chevron-left";
-import ChevronRight from "lucide-solid/icons/chevron-right";
-import Download from "lucide-solid/icons/download";
-import FileQuestion from "lucide-solid/icons/file-question-mark";
-import X from "lucide-solid/icons/x";
-import ZoomIn from "lucide-solid/icons/zoom-in";
-import ZoomOut from "lucide-solid/icons/zoom-out";
+import { Portal } from "@solidjs/web";
+import ArrowDown from "@lucide/solid/icons/arrow-down";
+import ArrowLeft from "@lucide/solid/icons/arrow-left";
+import ArrowRight from "@lucide/solid/icons/arrow-right";
+import ArrowUp from "@lucide/solid/icons/arrow-up";
+import ChevronLeft from "@lucide/solid/icons/chevron-left";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import Download from "@lucide/solid/icons/download";
+import FileQuestion from "@lucide/solid/icons/file-question-mark";
+import X from "@lucide/solid/icons/x";
+import ZoomIn from "@lucide/solid/icons/zoom-in";
+import ZoomOut from "@lucide/solid/icons/zoom-out";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { ZeroParamKey } from "./Localized";
 import { t } from "../../lib/i18n/runtime";
@@ -19,8 +19,9 @@ import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { hasPopover, wrapFocus } from "../../lib/interaction/overlay";
 import { placeMenu } from "../../lib/interaction/placement";
 import { isMacDesktop } from "../../lib/links";
-import { glassSheen } from "../../lib/motion/glassSheen";
+import { glassSheenRef } from "../../lib/motion/glassSheen";
 import { Keyed } from "../../lib/keyed";
+import { ownedRef } from "../../lib/ownedRef";
 import { createImageFile, type ImageFileFailure } from "../../lib/media/imageFile";
 import { withMediaViewerImageParam } from "../../lib/media/imageLoad";
 import { fileReadHostId, previewHostAttr, toLocalFileRef } from "../../lib/media/filePreview";
@@ -124,11 +125,14 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
   const [mediaViewerFallbackSrcs, setMediaViewerFallbackSrcs] = createSignal<ReadonlySet<string>>(
     new Set(),
   );
-  createEffect(() => {
-    if (!ctrl.activeItem() && untrack(mediaViewerFallbackSrcs).size > 0) {
-      setMediaViewerFallbackSrcs(new Set<string>());
-    }
-  });
+  createEffect(
+    () => ctrl.activeItem() === null,
+    (closed) => {
+      if (closed && untrack(mediaViewerFallbackSrcs).size > 0) {
+        setMediaViewerFallbackSrcs(new Set<string>());
+      }
+    },
+  );
   const srcOf = (item: MediaViewerItem | null) => {
     if (!item) return undefined;
     if (isMediaViewerVideo(item)) return item.src || undefined;
@@ -231,14 +235,13 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
   let panBarEl: HTMLDivElement | undefined;
   let prevShowPan = false;
 
-  createEffect(() => {
-    const shown = showPanControls();
+  createEffect(showPanControls, (shown) => {
     const wasShown = prevShowPan;
     prevShowPan = shown;
-    if (!wasShown || shown || !ctrl.holdsPage() || ctrl.closing()) return;
+    if (!wasShown || shown || !untrack(ctrl.holdsPage) || untrack(ctrl.closing)) return;
     const active = document.activeElement;
     if (!active || active === document.body || Boolean(panBarEl?.contains(active))) {
-      ctrl.overlayRef()?.focus({ preventScroll: true });
+      untrack(ctrl.overlayRef)?.focus({ preventScroll: true });
     }
   });
 
@@ -246,7 +249,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
     <span
       class={styles.focusEdge}
       data-focus-edge={from}
-      tabIndex={ctrl.holdsPage() && !ctrl.closing() ? 0 : -1}
+      tabindex={ctrl.holdsPage() && !ctrl.closing() ? 0 : -1}
       onFocus={() => {
         if (!ctrl.holdsPage() || ctrl.closing()) return;
         const panelEl = ctrl.overlayRef();
@@ -258,41 +261,49 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
   let prevOpen = false;
   let prevIndex = -1;
   let prevZoom = 100;
-  createEffect(() => {
-    const open = ctrl.activeItem() !== null;
-    const idx = ctrl.activeIndex();
-    const total = ctrl.activeItems().length;
-    const zoom = zoomPercent();
-    const isVideo = ctrl.isActiveVideo();
-    if (!open) {
-      prevOpen = false;
-      prevIndex = -1;
-      prevZoom = 100;
-      setLiveStatus("");
-      return;
-    }
-    if (!prevOpen || idx !== prevIndex) {
-      prevOpen = true;
-      prevIndex = idx;
-      prevZoom = zoom;
-      setLiveStatus(
-        total > 1
-          ? isVideo
-            ? t("ui.mediaViewer.statusVideoOf", { current: idx + 1, total })
-            : t("ui.mediaViewer.statusImageOf", { current: idx + 1, total })
-          : "",
-      );
-      return;
-    }
-    if (!isVideo && zoom !== prevZoom) {
-      prevZoom = zoom;
-      setLiveStatus(
-        zoom <= 101
-          ? t("ui.mediaViewer.statusZoomReset")
-          : t("ui.mediaViewer.statusZoomPercent", { percent: zoom }),
-      );
-    }
-  });
+  createEffect(
+    () => ({
+      open: ctrl.activeItem() !== null,
+      idx: ctrl.activeIndex(),
+      total: ctrl.activeItems().length,
+      zoom: zoomPercent(),
+      isVideo: ctrl.isActiveVideo(),
+    }),
+    ({ open, idx, total, zoom, isVideo }) => {
+      if (!open) {
+        prevOpen = false;
+        prevIndex = -1;
+        prevZoom = 100;
+        setLiveStatus("");
+        return;
+      }
+      if (!prevOpen || idx !== prevIndex) {
+        prevOpen = true;
+        prevIndex = idx;
+        prevZoom = zoom;
+        setLiveStatus(
+          total > 1
+            ? untrack(() =>
+                isVideo
+                  ? t("ui.mediaViewer.statusVideoOf", { current: idx + 1, total })
+                  : t("ui.mediaViewer.statusImageOf", { current: idx + 1, total }),
+              )
+            : "",
+        );
+        return;
+      }
+      if (!isVideo && zoom !== prevZoom) {
+        prevZoom = zoom;
+        setLiveStatus(
+          untrack(() =>
+            zoom <= 101
+              ? t("ui.mediaViewer.statusZoomReset")
+              : t("ui.mediaViewer.statusZoomPercent", { percent: zoom }),
+          ),
+        );
+      }
+    },
+  );
 
   return (
     <Show when={ctrl.activeItem()}>
@@ -300,7 +311,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
         <Portal>
           <div class={styles.shield} aria-hidden="true" onMouseDown={(e) => e.preventDefault()} />
           <div
-            ref={ctrl.setOverlayEl}
+            ref={ownedRef(ctrl.setOverlayEl)}
             class={styles.overlay}
             data-dialog-host=""
             data-host-id={previewHostAttr(img().file)}
@@ -309,14 +320,14 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
             data-swiping={ctrl.swiping() ? "true" : undefined}
             data-closing={ctrl.closing() ? "true" : undefined}
             inert={ctrl.closing()}
-            tabIndex={-1}
+            tabindex={-1}
             role="dialog"
             aria-modal="true"
             aria-label={dialogLabel()}
             onKeyDown={ctrl.onKeyDown}
           >
             {focusEdge("start")}
-            <div ref={ctrl.setBackdropEl} class={styles.backdrop} />
+            <div ref={ownedRef(ctrl.setBackdropEl)} class={styles.backdrop} />
             <div
               class={styles.srOnly}
               role="status"
@@ -328,7 +339,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
             </div>
             <Show when={!hasMediaInfo() && position()}>
               <div
-                ref={glassSheen}
+                ref={glassSheenRef()}
                 class={styles.counter}
                 data-media-viewer-counter=""
                 aria-hidden="true"
@@ -366,7 +377,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
               class={`${styles.actions} ${hasMediaInfo() ? styles.fileBar : ""}`}
             >
               <Show when={hasMediaInfo()}>
-                <div ref={glassSheen} class={styles.fileInfo}>
+                <div ref={glassSheenRef()} class={styles.fileInfo}>
                   <div class={styles.fileTitle}>
                     <span
                       class={styles.fileName}
@@ -390,7 +401,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                 </div>
               </Show>
               <Show when={save.failed()}>
-                <span ref={glassSheen} class={styles.saveError} role="status">
+                <span ref={glassSheenRef()} class={styles.saveError} role="status">
                   {t("ui.mediaViewer.saveFailed")}
                 </span>
               </Show>
@@ -404,7 +415,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                     place={placeMenu}
                     class={styles.actionBtn}
                     style={{ "--button-lg": "40px" }}
-                    triggerRef={glassSheen}
+                    triggerRef={glassSheenRef()}
                     onError={setOpenError}
                   />
                 )}
@@ -414,7 +425,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                 variant="secondary"
                 icon
                 size="lg"
-                ref={glassSheen}
+                ref={glassSheenRef()}
                 class={`${styles.actionBtn} ${styles.saveBtn}`}
                 style={{ "--button-lg": "40px" }}
                 disabled={saveDisabled()}
@@ -431,7 +442,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                 variant="secondary"
                 icon
                 size="lg"
-                ref={glassSheen}
+                ref={glassSheenRef()}
                 class={styles.actionBtn}
                 style={{ "--button-lg": "40px" }}
                 onClick={ctrl.requestClose}
@@ -449,7 +460,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                   variant="secondary"
                   icon
                   size="lg"
-                  ref={glassSheen}
+                  ref={glassSheenRef()}
                   class={styles.actionBtn}
                   style={{ "--button-lg": "40px" }}
                   disabled={!canPrev()}
@@ -464,7 +475,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                   variant="secondary"
                   icon
                   size="lg"
-                  ref={glassSheen}
+                  ref={glassSheenRef()}
                   class={styles.actionBtn}
                   style={{ "--button-lg": "40px" }}
                   disabled={!canNext()}
@@ -493,7 +504,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                       variant="secondary"
                       icon
                       size="lg"
-                      ref={glassSheen}
+                      ref={glassSheenRef()}
                       class={styles.actionBtn}
                       style={{ "--button-lg": "40px" }}
                       disabled={!canPanLeft()}
@@ -508,7 +519,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                       variant="secondary"
                       icon
                       size="lg"
-                      ref={glassSheen}
+                      ref={glassSheenRef()}
                       class={styles.actionBtn}
                       style={{ "--button-lg": "40px" }}
                       disabled={!canPanUp()}
@@ -523,7 +534,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                       variant="secondary"
                       icon
                       size="lg"
-                      ref={glassSheen}
+                      ref={glassSheenRef()}
                       class={styles.actionBtn}
                       style={{ "--button-lg": "40px" }}
                       disabled={!canPanDown()}
@@ -538,7 +549,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                       variant="secondary"
                       icon
                       size="lg"
-                      ref={glassSheen}
+                      ref={glassSheenRef()}
                       class={styles.actionBtn}
                       style={{ "--button-lg": "40px" }}
                       disabled={!canPanRight()}
@@ -556,7 +567,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                     variant="secondary"
                     icon
                     size="lg"
-                    ref={glassSheen}
+                    ref={glassSheenRef()}
                     class={styles.actionBtn}
                     style={{ "--button-lg": "40px" }}
                     disabled={!canZoomOut()}
@@ -570,7 +581,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                     type="button"
                     variant="secondary"
                     size="lg"
-                    ref={glassSheen}
+                    ref={glassSheenRef()}
                     class={styles.zoomReset}
                     style={{ "--button-lg": "40px" }}
                     disabled={!zoomed()}
@@ -585,7 +596,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                     variant="secondary"
                     icon
                     size="lg"
-                    ref={glassSheen}
+                    ref={glassSheenRef()}
                     class={styles.actionBtn}
                     style={{ "--button-lg": "40px" }}
                     disabled={!canZoomIn()}
@@ -600,7 +611,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
             </Show>
 
             <div
-              ref={ctrl.bindStage}
+              ref={ownedRef(ctrl.bindStage)}
               class={`${styles.stage} ${ctrl.isActiveVideo() ? styles.stageVideo : ""} ${isZoomed(ctrl.view()) ? styles.stageZoomed : ""} ${ctrl.dragging() ? styles.stageDragging : ""}`}
               onPointerDown={(e) => {
                 if (!hasPopover()) ctrl.onPointerDown(e);
@@ -611,7 +622,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
               onLostPointerCapture={(e) => ctrl.releasePointer(e, true)}
               onWheel={ctrl.onWheel}
             >
-              <div ref={ctrl.setTrackEl} class={styles.track} data-media-viewer-track="">
+              <div ref={ownedRef(ctrl.setTrackEl)} class={styles.track} data-media-viewer-track="">
                 <Keyed each={ctrl.visibleSlides()} by={(i) => String(i)}>
                   {(slideIndex) => {
                     const item = () => ctrl.activeItems()[slideIndex()];
@@ -632,13 +643,13 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                               fallback={
                                 <div class={styles.imgFrame}>
                                   <img
-                                    ref={(el) =>
+                                    ref={ownedRef((el) =>
                                       ctrl.bindSlideImg(
                                         el,
                                         untrack(slideIndex),
                                         untrack(slideItem).sourceEl,
-                                      )
-                                    }
+                                      ),
+                                    )}
                                     decoding={slot() === 0 ? "auto" : "async"}
                                     src={srcOf(slideItem())}
                                     alt={slideItem().alt || ""}
@@ -676,13 +687,15 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                             >
                               <div class={styles.videoFrame}>
                                 <video
-                                  ref={(el) => ctrl.bindSlideVideo(el, untrack(slideIndex))}
+                                  ref={ownedRef((el) =>
+                                    ctrl.bindSlideVideo(el, untrack(slideIndex)),
+                                  )}
                                   src={slideItem().src}
                                   controls
                                   playsinline
                                   preload="metadata"
                                   class={styles.video}
-                                  tabIndex={slot() === 0 ? undefined : -1}
+                                  tabindex={slot() === 0 ? undefined : -1}
                                   data-active-slide={slot() === 0 ? "true" : undefined}
                                   aria-label={slideItem().alt || t("ui.mediaViewer.video")}
                                 />

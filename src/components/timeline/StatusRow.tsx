@@ -1,12 +1,13 @@
+import type { JSX } from "@solidjs/web";
 import {
   createMemo,
   createSignal,
-  ErrorBoundary,
+  Errored,
   lazy,
+  onSettled,
   Show,
-  Suspense,
+  Loading,
   untrack,
-  type JSX,
 } from "solid-js";
 import type { AgentTaskItem } from "@ren/protocol/agent-types";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
@@ -171,7 +172,9 @@ export function StatusRow(props: StatusRowProps) {
           data-tone={props.tone}
           data-tooltip={props.tooltip}
           data-disclosure=""
-          aria-expanded={props.expanded}
+          aria-expanded={
+            props.expanded === undefined ? undefined : props.expanded ? "true" : "false"
+          }
           aria-haspopup={props.haspopup}
           onPointerDown={() => props.onPointerDown?.()}
           onClick={onClick}
@@ -363,14 +366,16 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
 
       <Show when={menuUsed() ? actions() : null}>
         {(currentActions) => (
-          <ErrorBoundary
+          <Errored
             fallback={() => {
-              setMenuOpen(false);
-              setMenuUsed(false);
+              onSettled(() => {
+                setMenuOpen(false);
+                setMenuUsed(false);
+              });
               return null;
             }}
           >
-            <Suspense>
+            <Loading>
               <WaitingMenu
                 open={menuOpen()}
                 byKeyboard={menuByKeyboard()}
@@ -391,8 +396,8 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
                 }
                 onClose={() => setMenuOpen(false)}
               />
-            </Suspense>
-          </ErrorBoundary>
+            </Loading>
+          </Errored>
         )}
       </Show>
     </div>

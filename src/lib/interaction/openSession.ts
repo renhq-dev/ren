@@ -11,6 +11,6 @@ export function createOpenSession<T>(
 ): OpenSession<T> {
   const isOpen = createMemo(() => Boolean(source()));
   const value = createMemo<T | undefined>((last) => source() || last);
-  const id = createMemo<number>((last) => (isOpen() ? last + 1 : last), 0);
+  const id = createMemo<number>((last = 0) => (isOpen() ? last + 1 : last));
   return { isOpen, value: value as Accessor<T>, id };
 }

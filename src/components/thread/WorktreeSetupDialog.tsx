@@ -13,7 +13,7 @@ import {
   type WorktreeSetupState,
   type WorktreeSetupStore,
 } from "../../lib/locations/worktreeSetup";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { createDelayedPending } from "../../lib/pending";
 import { Button } from "../ui/Button";
 import { DiagnosticBlock } from "../ui/Callout";
@@ -124,11 +124,9 @@ export function WorktreeSetupDialog(props: WorktreeSetupDialogProps) {
             />
             <div class={styles.bodyFrame}>
               <div
-                ref={(el) => {
-                  attachScrollFade(el);
-                }}
+                ref={scrollFadeRef()}
                 class={`${styles.body} ${!isBlocked() ? styles.bodySafeBottom : ""}`}
-                tabIndex={0}
+                tabindex={0}
                 role="region"
                 aria-label={t("thread.worktreeSetup.logLabel")}
               >
@@ -276,7 +274,7 @@ export function WorktreeSetupDialog(props: WorktreeSetupDialogProps) {
                   variant="primary"
                   size="sm"
                   aria-disabled={props.setup.starting() ? "true" : undefined}
-                  aria-busy={props.setup.starting() || undefined}
+                  aria-busy={props.setup.starting() ? "true" : undefined}
                   pending={startingSlow()}
                   onKeyDown={(e) => {
                     blockRepeatedEnter(e);

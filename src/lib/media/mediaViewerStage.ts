@@ -1,5 +1,5 @@
 import { readPx } from "../motion/gestureMath";
-import { createSignal, onCleanup, untrack } from "solid-js";
+import { createSignal, untrack } from "solid-js";
 import {
   createMeasureCache,
   type createCarouselTrack,
@@ -236,21 +236,21 @@ export function createMediaViewerStage(deps: MediaViewerStageDeps) {
     slideImgs.set(index, el);
     const nat = naturalOf(el) ?? naturalOf(sourceEl);
     if (nat) applyNaturalTo(el, index, nat);
-    onCleanup(() => {
+    return () => {
       if (slideImgs.get(index) === el) slideImgs.delete(index);
-    });
+    };
   };
 
   const bindSlideVideo = (el: HTMLVideoElement, index: number) => {
     slideVideos.set(index, el);
-    onCleanup(() => {
+    return () => {
       try {
         el.pause();
       } catch {
         void 0;
       }
       if (slideVideos.get(index) === el) slideVideos.delete(index);
-    });
+    };
   };
 
   return {
@@ -259,27 +259,27 @@ export function createMediaViewerStage(deps: MediaViewerStageDeps) {
     trackEl: () => trackEl,
     setOverlayEl: (el: HTMLDivElement) => {
       overlayEl = el;
-      onCleanup(() => {
+      return () => {
         if (overlayEl === el) overlayEl = undefined;
-      });
+      };
     },
     setBackdropEl: (el: HTMLDivElement) => {
       backdropEl = el;
-      onCleanup(() => {
+      return () => {
         if (backdropEl === el) backdropEl = undefined;
-      });
+      };
     },
     setStageEl: (el: HTMLDivElement) => {
       stageEl = el;
-      onCleanup(() => {
+      return () => {
         if (stageEl === el) stageEl = undefined;
-      });
+      };
     },
     setTrackEl: (el: HTMLDivElement) => {
       trackEl = el;
-      onCleanup(() => {
+      return () => {
         if (trackEl === el) trackEl = undefined;
-      });
+      };
     },
     activeImgEl,
     activeVideoEl,

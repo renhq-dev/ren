@@ -235,7 +235,7 @@ export function WorkflowSpecimens() {
     clear: () => setTarget(null),
   };
   return (
-    <WorkflowContext.Provider value={context}>
+    <WorkflowContext value={context}>
       <Specimen title="Workflows" source="WorkflowRow.tsx MessageCard.tsx" wide>
         <WidthFrame>
           <div class={styles.thread} data-host-id={hostIdFromKey(thread) ?? ""}>
@@ -338,6 +338,6 @@ export function WorkflowSpecimens() {
           <WorkflowSection thread={offline} offlineDelayMs={0} />
         </div>
       </Specimen>
-    </WorkflowContext.Provider>
+    </WorkflowContext>
   );
 }

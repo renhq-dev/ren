@@ -1,11 +1,4 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  untrack,
-  type Accessor,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 
 export const STAGE_SETTLE_MS = 150;
 
@@ -53,7 +46,6 @@ export function createStageSwitch(options: StageSwitchOptions) {
       if (!threadId) return EMPTY_STAGE;
       return { kind: options.isPending(threadId) ? "pending" : "thread", threadId };
     },
-    EMPTY_STAGE,
     { equals: (a, b) => a.kind === b.kind && a.threadId === b.threadId },
   );
 
@@ -70,7 +62,7 @@ export function createStageSwitch(options: StageSwitchOptions) {
         (from.threadId === presented.threadId && !options.isPending(presented.threadId))));
 
   const state = createMemo<StageState>(
-    (prev) => {
+    (prev = { target: EMPTY_STAGE, presented: EMPTY_STAGE, mode: null }) => {
       const next = target();
       const { presented } = prev;
       if (next.threadId !== null && next.threadId === presented.threadId) {
@@ -85,7 +77,6 @@ export function createStageSwitch(options: StageSwitchOptions) {
       }
       return prev.target === next ? prev : { target: next, presented, mode: "switch" };
     },
-    { target: EMPTY_STAGE, presented: EMPTY_STAGE, mode: null },
   );
 
   const presented = createMemo(() => state().presented);
@@ -98,39 +89,41 @@ export function createStageSwitch(options: StageSwitchOptions) {
 
   let waiting: { target: Stage; run: () => void }[] = [];
 
-  createEffect(() => {
-    const current = state();
-    if (current.mode === null || released() === current) return;
-    if (open()) {
-      setReleased(current);
-      return;
-    }
-    const timer = setTimeout(() => setReleased(current), STAGE_SETTLE_MS);
-    onCleanup(() => clearTimeout(timer));
-  });
+  createEffect(
+    () => ({ current: state(), released: released(), open: open() }),
+    ({ current, released, open }) => {
+      if (current.mode === null || released === current) return undefined;
+      if (open) {
+        setReleased(current);
+        return undefined;
+      }
+      const timer = setTimeout(() => setReleased(current), STAGE_SETTLE_MS);
+      return () => clearTimeout(timer);
+    },
+  );
 
-  createEffect(() => {
-    const { target: current } = state();
-    const due = canCommit() ? waiting : [];
-    waiting = canCommit() ? [] : waiting.filter((entry) => entry.target === current);
-    untrack(() => {
+  createEffect(
+    () => ({ current: state().target, ready: canCommit() }),
+    ({ current, ready }) => {
+      const due = ready ? waiting : [];
+      waiting = ready ? [] : waiting.filter((entry) => entry.target === current);
       for (const entry of due) if (entry.target === current) entry.run();
-    });
-  });
+    },
+  );
 
   let afterwards: (() => void)[] = [];
-  createEffect(() => {
-    if (holding() || afterwards.length === 0) return;
+  createEffect(holding, (switching) => {
+    if (switching || afterwards.length === 0) return undefined;
     let canceled = false;
-    onCleanup(() => {
-      canceled = true;
-    });
     queueMicrotask(() => {
       if (canceled) return;
       const due = afterwards;
       afterwards = [];
       due.forEach(afterSwitch);
     });
+    return () => {
+      canceled = true;
+    };
   });
   const afterSwitch = (run: () => void) => {
     if (untrack(holding)) afterwards.push(run);
@@ -159,7 +152,7 @@ export function createStageSwitch(options: StageSwitchOptions) {
   };
 
   const createRetained = <T>(read: Accessor<T | null>): Accessor<T | null> =>
-    createMemo<T | null>((prev) => read() ?? (holding() ? prev : null), null);
+    createMemo<T | null>((prev = null) => read() ?? (holding() ? prev : null));
 
   const gate: StageGate = {
     holding,

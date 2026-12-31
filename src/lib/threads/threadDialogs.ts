@@ -1,4 +1,5 @@
-import { batch, createEffect, createMemo, createSignal } from "solid-js";
+import type { StoreAccessors } from "../storeAccessors";
+import { createEffect, createMemo, createSignal } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { isRemoteHostKey, hostIdFromKey, type HostId, type HostKeyInput } from "../daemon/hostRef";
 import { i18n } from "../i18n/runtime";
@@ -30,7 +31,7 @@ interface ThreadDialogsOptions {
   onVerifySignIn?: (page: HarnessesEntryTarget, hostId: HostId | null) => void;
 }
 
-export type ThreadDialogs = ReturnType<typeof createThreadDialogs>;
+export type ThreadDialogs = StoreAccessors<ReturnType<typeof createThreadDialogs>>;
 
 export function createThreadDialogs(options: ThreadDialogsOptions) {
   const { daemon } = options;
@@ -93,18 +94,22 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
     multiHost: daemon.hostPool.multiHostActive,
   });
 
-  createEffect(() => {
-    daemon.hostPool.setHasRemoteTerminals(
-      terminals.list().some((terminal) => isRemoteHostKey(terminal.id)),
-    );
-  });
+  createEffect(
+    () => terminals.list().some((terminal) => isRemoteHostKey(terminal.id)),
+    (remote) => {
+      daemon.hostPool.setHasRemoteTerminals(remote);
+    },
+  );
 
-  createEffect(() => {
-    if (!terminals.isOpen() && pendingSignIn()) {
-      lastSignInAttempt = null;
-      setPendingSignIn(null);
-    }
-  });
+  createEffect(
+    () => !terminals.isOpen() && pendingSignIn(),
+    (clear) => {
+      if (clear) {
+        lastSignInAttempt = null;
+        setPendingSignIn(null);
+      }
+    },
+  );
 
   const openTerminal = (
     terminalId: HostKeyInput | null,
@@ -122,51 +127,47 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
     const pending = pendingSignIn();
     const targetHostId = lastSignInAttempt?.targetHostId ?? null;
     lastSignInAttempt = null;
-    batch(() => {
-      setPendingSignIn(null);
-      terminals.close();
-      if (pending) {
-        options.onVerifySignIn?.(
-          {
-            harnessId: pending.parentHarnessId,
-            ...(pending.accountId !== pending.parentHarnessId
-              ? { verifyAccountId: pending.accountId }
-              : {}),
-          },
-          targetHostId,
-        );
-      }
-    });
+    setPendingSignIn(null);
+    terminals.close();
+    if (pending) {
+      options.onVerifySignIn?.(
+        {
+          harnessId: pending.parentHarnessId,
+          ...(pending.accountId !== pending.parentHarnessId
+            ? { verifyAccountId: pending.accountId }
+            : {}),
+        },
+        targetHostId,
+      );
+    }
   };
 
   const startSignIn = (request: SignInAccountRequest, targetHostId: HostId | null) => {
     lastSignInAttempt = { request, targetHostId };
-    batch(() => {
-      if (!terminals.isOpen()) setTerminalOpenedByKeyboard(false);
-      setPendingSignIn({
-        parentHarnessId: request.parentHarnessId,
-        accountId: request.accountId,
-        label: request.label,
-      });
-      const locs = terminals.locations(targetHostId);
-      const targetCwd = request.homeDir ?? locs.home?.scope.cwd ?? locs.current?.scope.cwd ?? null;
-      if (!targetCwd) {
-        terminals.openDedicatedFailure(i18n().t("threads.signIn.noDirectory"));
-        return;
-      }
-      const scope = (locs.home?.scope.cwd === targetCwd ? locs.home.scope : null) ??
-        (locs.current?.scope.cwd === targetCwd ? locs.current.scope : null) ?? {
-          locationId: null,
-          cwd: targetCwd,
-          projectId: null,
-          ...(targetHostId ? { hostId: targetHostId } : {}),
-        };
-      terminals.runInTerminal(
-        scope,
-        request.command,
-        i18n().t("threads.signIn.title", { label: request.label }),
-      );
+    if (!terminals.isOpen()) setTerminalOpenedByKeyboard(false);
+    setPendingSignIn({
+      parentHarnessId: request.parentHarnessId,
+      accountId: request.accountId,
+      label: request.label,
     });
+    const locs = terminals.locations(targetHostId);
+    const targetCwd = request.homeDir ?? locs.home?.scope.cwd ?? locs.current?.scope.cwd ?? null;
+    if (!targetCwd) {
+      terminals.openDedicatedFailure(i18n().t("threads.signIn.noDirectory"));
+      return;
+    }
+    const scope = (locs.home?.scope.cwd === targetCwd ? locs.home.scope : null) ??
+      (locs.current?.scope.cwd === targetCwd ? locs.current.scope : null) ?? {
+        locationId: null,
+        cwd: targetCwd,
+        projectId: null,
+        ...(targetHostId ? { hostId: targetHostId } : {}),
+      };
+    terminals.runInTerminal(
+      scope,
+      request.command,
+      i18n().t("threads.signIn.title", { label: request.label }),
+    );
   };
 
   const retrySignIn = () => {

@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { clearCopyAnnouncement, copyAnnouncement } from "../../lib/copyFeedback";
@@ -93,6 +93,7 @@ describe("GitView changes pane", () => {
     expect(stageTitle().textContent).toBe("Uncommitted");
     expect(host.textContent).toContain("No uncommitted changes");
     host.querySelector<HTMLElement>('[data-git-view="branch"]')!.click();
+    flushSync();
     expect(diff.mode()).toBe("branch");
     expect(stageTitle().textContent).toBe("vs main");
   });
@@ -107,6 +108,7 @@ describe("GitView changes pane", () => {
     mount([fixtureFile("src/a.ts"), renamed], null);
     expect(headingText(stageTitle())).toBe("src/a.ts 2 additions, 1 deletion");
     host.querySelector<HTMLElement>('[data-key="src/new.ts"]')!.click();
+    flushSync();
     expect(headingText(stageTitle())).toBe("src/new.ts Renamed");
     expect(stageTitle().querySelector("[data-tooltip]")!.getAttribute("data-tooltip")).toBe(
       "src/old.ts → src/new.ts",
@@ -118,6 +120,7 @@ describe("GitView changes pane", () => {
     expect(host.querySelectorAll("h2")).toHaveLength(0);
     expect(host.querySelector('[role="tablist"]')).toBeNull();
     host.querySelector<HTMLElement>('[data-key="src/a.ts"]')!.click();
+    flushSync();
     expect(host.querySelector("h3[data-tooltip]")?.textContent).toBe("src/");
   });
 
@@ -157,20 +160,25 @@ describe("GitView changes pane", () => {
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
 
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flushSync();
     let pop = document.querySelector<HTMLElement>("[data-popover]")!;
     expect(pop.hasAttribute("data-instant-open")).toBe(true);
     expect(pop.hasAttribute("data-motion")).toBe(false);
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flushSync();
 
     trigger.click();
+    flushSync();
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     pop = document.querySelector<HTMLElement>("[data-popover]")!;
     expect(pop.getAttribute("data-motion")).toBe("none");
     expect(pop.hasAttribute("data-instant-open")).toBe(true);
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flushSync();
     expect(document.querySelector('[role="menu"][aria-label="View files"]')).toBeNull();
 
     trigger.click();
+    flushSync();
     const options = [
       ...document.querySelectorAll<HTMLElement>(
         '[role="menu"][aria-label="Diff options"] [role="menuitemradio"]',
@@ -184,6 +192,7 @@ describe("GitView changes pane", () => {
     ]);
 
     menuOption("Path").click();
+    flushSync();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(trigger.getAttribute("aria-label")).toBe("Diff options: Tree, Path");
     expect(trigger.getAttribute("data-tooltip-detail")).toBe("Tree, Path");
@@ -208,7 +217,9 @@ describe("GitView changes pane", () => {
     expect(headingText(stageTitle())).toBe("src/lib/git/locationDiff.ts 2 additions, 1 deletion");
 
     trigger.click();
+    flushSync();
     menuOption("List").click();
+    flushSync();
     expect(trigger.getAttribute("aria-label")).toBe("Diff options: List, Path");
     expect(localStorage.getItem(DIFF_LAYOUT_STORAGE_KEY)).toBe("list");
     expect(host.querySelector('[role="listbox"][aria-label="Changed files"]')).not.toBeNull();
@@ -243,12 +254,14 @@ describe("GitView changes pane", () => {
     expect(folder().textContent).toBe("src/lib/git");
 
     folder().click();
+    flushSync();
     expect(folder().getAttribute("aria-expanded")).toBe("false");
     expect(folder().textContent).toBe("src/lib/git2, 2 files");
     expect(host.querySelector('[data-key="src/lib/git/a.ts"]')).toBeNull();
     expect(headingText(stageTitle())).toBe("src/lib/git/a.ts 2 additions, 1 deletion");
 
     setView({ tab: "changes", path: "src/lib/git/b.ts", sha: null });
+    flushSync();
     expect(folder().getAttribute("aria-expanded")).toBe("true");
     expect(folder().textContent).toBe("src/lib/git");
     expect(host.querySelector('[data-key="src/lib/git/b.ts"]')).not.toBeNull();
@@ -263,11 +276,14 @@ describe("GitView changes pane", () => {
     const { setView } = mount(files, null, true);
     const folder = () => host.querySelector<HTMLElement>('[data-key="d:core:src/lib/git"]')!;
     folder().click();
+    flushSync();
     expect(folder().getAttribute("aria-expanded")).toBe("false");
     expect(folder().textContent).toBe("src/lib/git2, 2 files");
 
     host.querySelector<HTMLElement>('[data-key="README.md"]')!.click();
+    flushSync();
     setView({ tab: "changes", path: null, sha: null });
+    flushSync();
     expect(folder().getAttribute("aria-expanded")).toBe("false");
     expect(folder().textContent).toBe("src/lib/git2, 2 files");
   });
@@ -285,19 +301,23 @@ describe("GitView changes pane", () => {
     mount([fixtureFile("src/only.ts")], null);
     const trigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
     trigger.click();
+    flushSync();
     expect(document.querySelector('[role="menuitemradio"]')).toBeNull();
     const checkbox = document.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!;
     expect(checkbox.getAttribute("aria-checked")).toBe("false");
     const initial = trigger.getAttribute("aria-label");
     checkbox.click();
+    flushSync();
     expect(ignoreWhitespace()).toBe(true);
     expect(trigger.getAttribute("aria-label")).not.toBe(initial);
     expect(document.activeElement).toBe(trigger);
     trigger.click();
+    flushSync();
     expect(document.querySelector('[role="menuitemcheckbox"]')?.getAttribute("aria-checked")).toBe(
       "true",
     );
     document.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!.click();
+    flushSync();
     expect(ignoreWhitespace()).toBe(false);
 
     unmount();
@@ -329,41 +349,48 @@ describe("GitView changes pane", () => {
     expect(headingText(stageTitle())).toBe("src/a.ts 2 additions, 1 deletion");
 
     fileRow.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    flushSync();
     expect(document.activeElement).toBe(rows()[2]);
     expect(headingText(stageTitle())).toBe("src/a.ts 2 additions, 1 deletion");
 
     must(rows()[2], "folder row").dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
     );
+    flushSync();
     expect(rows()[2]?.getAttribute("aria-expanded")).toBe("false");
     expect(host.querySelector('[data-key="src/a.test.ts"]')).toBeNull();
 
     must(rows()[2], "folder row").dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
     );
+    flushSync();
     expect(rows()[2]?.getAttribute("aria-expanded")).toBe("true");
     expect(host.querySelector('[data-key="src/a.test.ts"]')).not.toBeNull();
 
     must(rows()[2], "folder row").dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
     );
+    flushSync();
     expect(document.activeElement).toBe(host.querySelector('[data-key="src/a.test.ts"]'));
     expect(headingText(stageTitle())).toBe("src/a.test.ts 2 additions, 1 deletion");
 
     document.activeElement!.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
     );
+    flushSync();
     expect(document.activeElement).toBe(rows()[2]);
 
     document.activeElement!.dispatchEvent(
       new KeyboardEvent("keydown", { key: "End", bubbles: true }),
     );
+    flushSync();
     expect(document.activeElement).toBe(host.querySelector('[data-key="AGENTS.md"]'));
     expect(headingText(stageTitle())).toBe("AGENTS.md 2 additions, 1 deletion");
 
     document.activeElement!.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Home", bubbles: true }),
     );
+    flushSync();
     expect(document.activeElement).toBe(rows()[0]);
     expect(headingText(stageTitle())).toBe("AGENTS.md 2 additions, 1 deletion");
   });
@@ -405,6 +432,7 @@ describe("GitView changes pane", () => {
     const refreshBtn = () => host.querySelector<HTMLButtonElement>("[data-git-pending-refresh]")!;
 
     row("src/b.ts").click();
+    flushSync();
     row("src/b.ts").focus();
     expect(document.activeElement).toBe(row("src/b.ts"));
 
@@ -414,21 +442,26 @@ describe("GitView changes pane", () => {
       fixtureFile("src/c.ts"),
       fixtureFile("README.md"),
     ]);
+    flushSync();
     expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(0);
     expect(refreshBtn()).not.toBeNull();
     refreshBtn().click();
+    flushSync();
     expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(2);
     expect(document.activeElement).toBe(row("src/b.ts"));
 
     row("src/b.ts").dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
     );
+    flushSync();
     expect(document.activeElement).toBe(row("src/c.ts"));
     expect(headingText(stageTitle())).toBe("src/c.ts 2 additions, 1 deletion");
 
     setUncommitted([fixtureFile("src/a.ts"), fixtureFile("src/b.ts"), fixtureFile("src/c.ts")]);
+    flushSync();
     expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(2);
     refreshBtn().click();
+    flushSync();
     expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(0);
     expect(document.activeElement).toBe(row("src/c.ts"));
 
@@ -438,17 +471,23 @@ describe("GitView changes pane", () => {
       fixtureFile("src/c.ts"),
       fixtureFile("README.md"),
     ]);
+    flushSync();
     refreshBtn().click();
+    flushSync();
     const viewTrigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
     viewTrigger.focus();
     viewTrigger.click();
+    flushSync();
     menuOption("Path").click();
+    flushSync();
     expect(document.activeElement).toBe(viewTrigger);
 
     row("src/b.ts").focus();
     setDiffLayoutMode("list");
+    flushSync();
     expect(document.activeElement).toBe(row("src/b.ts"));
     setDiffLayoutMode("tree");
+    flushSync();
     expect(document.activeElement).toBe(row("src/b.ts"));
   });
 
@@ -489,6 +528,7 @@ describe("GitView changes pane", () => {
     const refreshBtn = () => host.querySelector<HTMLButtonElement>("[data-git-pending-refresh]")!;
 
     row("src/lib/b.ts").click();
+    flushSync();
     row("src/lib/b.ts").focus();
     expect(document.activeElement).toBe(row("src/lib/b.ts"));
 
@@ -498,22 +538,29 @@ describe("GitView changes pane", () => {
       fixtureFile("src/c.ts"),
       fixtureFile("README.md"),
     ]);
+    flushSync();
     expect(host.querySelector('[data-key="d:core:src"]')).toBeNull();
     refreshBtn().click();
+    flushSync();
     expect(document.activeElement).toBe(row("src/lib/b.ts"));
 
     row("d:core:src").click();
+    flushSync();
     expect(row("d:core:src").getAttribute("aria-expanded")).toBe("false");
     setUncommitted([
       fixtureFile("src/lib/a.ts"),
       fixtureFile("src/lib/b.ts"),
       fixtureFile("src/c.ts"),
     ]);
+    flushSync();
     refreshBtn().click();
+    flushSync();
     expect(row("d:core:src").getAttribute("aria-expanded")).toBe("false");
 
     setUncommitted([fixtureFile("src/lib/a.ts"), fixtureFile("src/lib/b.ts")]);
+    flushSync();
     row("src/lib/b.ts").click();
+    flushSync();
     row("src/lib/b.ts").focus();
     expect(document.activeElement).toBe(row("src/lib/b.ts"));
     setUncommitted([
@@ -521,21 +568,30 @@ describe("GitView changes pane", () => {
       fixtureFile("src/lib/b.ts"),
       fixtureFile("src/c.ts"),
     ]);
+    flushSync();
     refreshBtn().click();
+    flushSync();
     expect(row("d:core:src").getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(row("src/lib/b.ts"));
     row("src/lib/b.ts").dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
     );
+    flushSync();
     expect(document.activeElement).toBe(row("src/c.ts"));
 
     row("src/lib/a.ts").click();
+    flushSync();
     const trigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
     trigger.click();
+    flushSync();
     menuOption("List").click();
+    flushSync();
     row("src/lib/b.ts").click();
+    flushSync();
     trigger.click();
+    flushSync();
     menuOption("Tree").click();
+    flushSync();
     const tabbable = [
       ...host.querySelectorAll<HTMLElement>(
         '[role="tree"][aria-label="Changed files"] [role="treeitem"]',
@@ -544,7 +600,9 @@ describe("GitView changes pane", () => {
     expect(tabbable.map((el) => el.dataset.key)).toEqual(["src/lib/b.ts"]);
 
     setUncommitted([fixtureFile("src/a.ts"), fixtureFile("d:core:src")]);
+    flushSync();
     if (host.querySelector("[data-git-pending-refresh]")) refreshBtn().click();
+    flushSync();
     expect(host.querySelector('[data-row-kind="folder"][data-key="d:core:src"]')).not.toBeNull();
     expect(host.querySelector('[data-row-kind="file"][data-key="d:core:src"]')).not.toBeNull();
     expect(host.querySelector('[data-row-kind="file"][data-key="src/a.ts"]')).not.toBeNull();
@@ -561,6 +619,7 @@ describe("GitView changes pane", () => {
 
   it("keeps a single roving tab stop in mobile list ChangesRail, View popover menu, and pairs desktop GitNav tabs with tabpanel", async () => {
     setDiffLayoutMode("list");
+    flushSync();
     mount([fixtureFile("src/a.ts"), fixtureFile("src/b.ts"), fixtureFile("src/c.ts")], null, true);
     await Promise.resolve();
     const mobileRows = [
@@ -572,11 +631,13 @@ describe("GitView changes pane", () => {
     firstMobileRow.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(document.activeElement).toBe(mobileRows[1]);
     expect(mobileRows.map((el) => el.tabIndex)).toEqual([-1, 0, -1]);
 
     unmount();
     setDiffLayoutMode("tree");
+    flushSync();
     mount([fixtureFile("src/a.ts"), fixtureFile("src/b.ts")], null, false);
     const activeTab = host.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')!;
     const panelId = activeTab.getAttribute("aria-controls")!;
@@ -602,6 +663,7 @@ describe("GitView changes pane", () => {
     });
     preventedTabArrow.preventDefault();
     activeTab.dispatchEvent(preventedTabArrow);
+    flushSync();
     expect(document.activeElement).toBe(activeTab);
 
     const viewTrigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
@@ -615,6 +677,7 @@ describe("GitView changes pane", () => {
     expect(viewItems.filter((el) => el.tabIndex === 0)).toHaveLength(1);
 
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flushSync();
     const treeItem = host.querySelector<HTMLButtonElement>(
       '[role="tree"][aria-label="Changed files"] [role="treeitem"]',
     )!;
@@ -630,6 +693,7 @@ describe("GitView changes pane", () => {
     expect(document.activeElement).toBe(treeItem);
     for (const layout of ["tree", "list"] as const) {
       setDiffLayoutMode(layout);
+      flushSync();
       const row = host.querySelector<HTMLElement>('[data-key="src/a.ts"]')!;
       row.focus();
       const event = new KeyboardEvent("keydown", {
@@ -639,6 +703,7 @@ describe("GitView changes pane", () => {
       });
       event.preventDefault();
       row.dispatchEvent(event);
+      flushSync();
       expect(document.activeElement).toBe(row);
     }
   });
@@ -687,14 +752,17 @@ describe("GitView changes pane", () => {
     expect(document.querySelector('[data-live-announcement="polite"]')).toBeNull();
 
     setBranch("other");
+    flushSync();
     expect(host.querySelector('[aria-label="Copy branch other"]')).not.toBeNull();
     setView({ tab: "commits", sha: "abcdef1234567890", path: null });
+    flushSync();
     const shaBtn = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Copy commit SHA abcdef1"]',
     )!;
     shaBtn.click();
     await vi.waitFor(() => expect(copyAnnouncement()?.message).toBe("Copied commit SHA"));
     setView({ tab: "commits", sha: "1234567ffff", path: null });
+    flushSync();
     expect(host.querySelector('[aria-label="Copy commit SHA 1234567"]')).not.toBeNull();
     expect(document.querySelector('[data-live-announcement="polite"]')).toBeNull();
   });
@@ -721,6 +789,7 @@ describe("GitView changes pane", () => {
     expect(fileB.getAttribute("aria-selected")).toBe("false");
 
     folder.click();
+    flushSync();
     expect(folder.getAttribute("aria-expanded")).toBe("false");
     expect(folder.getAttribute("aria-owns")).toBeNull();
     expect(document.getElementById(ownedId!)).toBeNull();
@@ -782,12 +851,14 @@ describe("GitView changes pane", () => {
     expect(refreshBtn()).toBeNull();
 
     railBody.dispatchEvent(new Event("pointerenter"));
+    flushSync();
     setUncommitted([
       fixtureFile("src/a.ts"),
       fixtureFile("src/b.ts"),
       fixtureFile("src/c.ts"),
       fixtureFile("README.md"),
     ]);
+    flushSync();
     expect(fileKeys()).toEqual(["src/a.ts", "src/b.ts"]);
     expect(refreshBtn()).toBe(refreshSlot);
     expect(railBody.contains(refreshSlot)).toBe(false);
@@ -795,21 +866,27 @@ describe("GitView changes pane", () => {
     railBody.dispatchEvent(
       new MouseEvent("pointerleave", { bubbles: false, relatedTarget: refreshSlot }),
     );
+    flushSync();
     expect(refreshBtn()).toBe(refreshSlot);
     refreshSlot.click();
+    flushSync();
     expect(fileKeys()).toEqual(["src/a.ts", "src/b.ts", "src/c.ts", "README.md"]);
     expect(refreshBtn()).toBeNull();
 
     setUncommitted([fixtureFile("src/a.ts"), fixtureFile("src/b.ts")]);
+    flushSync();
     expect(fileKeys()).toEqual(["src/a.ts", "src/b.ts", "src/c.ts", "README.md"]);
     railBody.dispatchEvent(new Event("pointerleave"));
+    flushSync();
     expect(fileKeys()).toEqual(["src/a.ts", "src/b.ts"]);
     expect(refreshBtn()).toBeNull();
 
     const rowA = host.querySelector<HTMLElement>('[data-key="src/a.ts"]')!;
     rowA.click();
+    flushSync();
     rowA.focus();
     setUncommitted([{ ...fixtureFile("src/a.ts"), status: "binary" }, fixtureFile("src/b.ts")]);
+    flushSync();
     expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(0);
     expect(document.activeElement).toBe(rowA);
     expect(refreshBtn()).toBe(refreshSlot);
@@ -822,6 +899,7 @@ describe("GitView changes pane", () => {
     expect(document.activeElement).toBe(host.querySelector<HTMLElement>('[data-key="src/a.ts"]'));
 
     setUncommitted([]);
+    flushSync();
     expect(refreshBtn()).toBe(refreshSlot);
     refreshSlot.focus();
     refreshSlot.click();
@@ -831,8 +909,10 @@ describe("GitView changes pane", () => {
     expect(document.activeElement).toBe(refreshSlot);
 
     setUncommitted([fixtureFile("src/new1.ts")]);
+    flushSync();
     expect(fileKeys()).toEqual(["src/new1.ts"]);
     setUncommitted([fixtureFile("src/new1.ts"), fixtureFile("src/new2.ts")]);
+    flushSync();
     expect(fileKeys()).toEqual(["src/new1.ts", "src/new2.ts"]);
     expect(refreshBtn()).toBeNull();
   });
@@ -841,11 +921,14 @@ describe("GitView changes pane", () => {
     "keeps focus in the %s when refresh removes a focused file",
     (layout) => {
       setDiffLayoutMode(layout);
+      flushSync();
       const { diff } = mount([fixtureFile("a"), fixtureFile("b")], null);
       const first = host.querySelector<HTMLElement>('[data-key="a"]')!;
       first.focus();
       diff.setUncommitted([fixtureFile("b")]);
+      flushSync();
       host.querySelector<HTMLElement>("[data-git-pending-refresh]")!.click();
+      flushSync();
       expect(document.activeElement).toBe(host.querySelector('[data-key="b"]'));
     },
   );
@@ -864,9 +947,11 @@ describe("GitView changes pane", () => {
     trigger.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
 
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flushSync();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(trigger);
 
@@ -881,6 +966,7 @@ describe("GitView changes pane", () => {
     );
 
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flushSync();
     expect(document.activeElement).toBe(trigger);
 
     const scrollIntoView = vi.fn();
@@ -894,6 +980,7 @@ describe("GitView changes pane", () => {
       const checkbox = document.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!;
       expect(document.activeElement).toBe(checkbox);
       checkbox.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+      flushSync();
       expect(document.activeElement).toBe(menuOption("Path"));
       expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
     } finally {

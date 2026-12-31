@@ -83,7 +83,7 @@ export function RightSidebarPanel(props: RightSidebarPanelProps) {
   return (
     <aside
       ref={props.ref}
-      tabIndex={-1}
+      tabindex={-1}
       class={styles.panel}
       data-glide={props.glide}
       aria-label={t("rightSidebar.landmark")}

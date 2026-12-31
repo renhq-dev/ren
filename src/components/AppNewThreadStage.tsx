@@ -1,4 +1,4 @@
-import { createMemo, ErrorBoundary, lazy, Show, Suspense, type Accessor } from "solid-js";
+import { createMemo, Errored, lazy, Show, Loading, type Accessor } from "solid-js";
 import { decodeHostValue, hostValue, poolHostOptions } from "../lib/daemon/hostOptions";
 import { t } from "../lib/i18n/runtime";
 import { createKeyedSignal } from "../lib/interaction/reactive";
@@ -92,13 +92,13 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
 
   const hostSetupCard = () => (
     <Show when={showHostSetup()}>
-      <ErrorBoundary
+      <Errored
         fallback={() => {
           setProjectSetup(undefined);
           return null;
         }}
       >
-        <Suspense>
+        <Loading>
           <HostSetupCard
             client={app.daemon.getClientForHost(null)}
             needsProject={noProject()}
@@ -118,8 +118,8 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
               app.newThread.focusComposer();
             }}
           />
-        </Suspense>
-      </ErrorBoundary>
+        </Loading>
+      </Errored>
     </Show>
   );
 

@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js";
+import { createEffect, createSignal, type Accessor } from "solid-js";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import type { ServerMode } from "../platform/devServer";
@@ -59,13 +59,11 @@ export function createServerMode(
   };
   refresh();
   createEffect(
-    on(
-      connected,
-      (isConnected) => {
-        if (isConnected) refresh();
-      },
-      { defer: true },
-    ),
+    connected,
+    (isConnected) => {
+      if (isConnected) refresh();
+    },
+    { defer: true },
   );
   return mode;
 }
@@ -100,8 +98,8 @@ export function createReachProbe(
   probe: () => Promise<Unreachable> = () => probeUnreachable(),
 ): Accessor<Unreachable | null> {
   const [result, setResult] = createSignal<Unreachable | null>(null);
-  createEffect(() => {
-    if (!active()) return;
+  createEffect(active, (enabled) => {
+    if (!enabled) return undefined;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const run = () => {
@@ -112,10 +110,10 @@ export function createReachProbe(
       });
     };
     run();
-    onCleanup(() => {
+    return () => {
       live = false;
       clearTimeout(timer);
-    });
+    };
   });
   return result;
 }

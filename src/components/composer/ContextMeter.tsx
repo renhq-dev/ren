@@ -1,4 +1,4 @@
-import { createEffect, createMemo, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createMemo, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { resolveContextUsage } from "../../lib/threads/activeWork";
 import { t } from "../../lib/i18n/runtime";
@@ -25,19 +25,25 @@ export function ContextMeter(props: ContextMeterProps) {
     return tone === "normal" ? undefined : tone;
   });
 
-  createEffect(() => {
-    if (props.open && !usage()) props.onOpenChange(false);
-  });
+  createEffect(
+    () => props.open && !usage(),
+    (shouldClose) => {
+      if (shouldClose) props.onOpenChange(false);
+    },
+  );
 
-  createEffect(() => {
-    const el = triggerEl;
-    if (!props.open || !el) return;
-    const ro = new ResizeObserver(() => {
-      if (!el.offsetWidth) props.onOpenChange(false);
-    });
-    ro.observe(el);
-    onCleanup(() => ro.disconnect());
-  });
+  createEffect(
+    () => props.open,
+    (isOpen) => {
+      const el = triggerEl;
+      if (!isOpen || !el) return undefined;
+      const ro = new ResizeObserver(() => {
+        if (!el.offsetWidth) props.onOpenChange(false);
+      });
+      ro.observe(el);
+      return () => ro.disconnect();
+    },
+  );
 
   return (
     <Show when={usage()}>

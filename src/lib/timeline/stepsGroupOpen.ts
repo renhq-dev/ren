@@ -1,4 +1,4 @@
-import { createStore } from "solid-js/store";
+import { createStore } from "solid-js";
 
 interface StepsGroupOpenState {
   isOpen: (key: string) => boolean;
@@ -9,7 +9,10 @@ export function createStepsGroupOpenState(): StepsGroupOpenState {
   const [opened, setOpened] = createStore<Record<string, boolean | undefined>>({});
   return {
     isOpen: (key) => Boolean(opened[key]),
-    toggle: (key) => setOpened(key, (prev) => !prev),
+    toggle: (key) =>
+      setOpened((draft) => {
+        draft[key] = !draft[key];
+      }),
   };
 }
 

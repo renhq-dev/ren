@@ -1,6 +1,6 @@
 import type { RenAgentQueueItem } from "@ren/client";
-import { ErrorBoundary } from "solid-js";
-import { render } from "solid-js/web";
+import { Errored } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueueIntents } from "../../lib/composer/queueRows";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -48,7 +48,7 @@ describe("QueueBar lazy QueuedPrWake failure", () => {
 
     dispose = render(
       () => (
-        <ErrorBoundary fallback={<div data-outer-crash="" />}>
+        <Errored fallback={<div data-outer-crash="" />}>
           <div data-composer-shell="">
             <QueueBar
               client={null}
@@ -60,7 +60,7 @@ describe("QueueBar lazy QueuedPrWake failure", () => {
             />
             <span data-sibling="">Composer stays mounted</span>
           </div>
-        </ErrorBoundary>
+        </Errored>
       ),
       document.body,
     );

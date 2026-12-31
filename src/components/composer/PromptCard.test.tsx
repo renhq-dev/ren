@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearRemoteImageCache } from "../../lib/media/remoteMedia";
 import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
@@ -96,6 +96,7 @@ describe("PromptCard on a remote thread", () => {
     );
     expect(peerRead).toHaveBeenCalledOnce();
     setPeer(false);
+    flush();
     const seen: string[] = [];
     for (const record of observer.takeRecords()) {
       const nodes = [record.target, ...record.addedNodes].filter(
@@ -142,6 +143,7 @@ describe("PromptCard responses", () => {
       button("Implement").click();
       button("Implement").click();
       button("Reject").click();
+      flush();
       expect(onRespond).toHaveBeenCalledTimes(1);
       expect(button("Implement").disabled).toBe(false);
       expect(button("Implement").getAttribute("aria-disabled")).toBe("true");
@@ -150,10 +152,12 @@ describe("PromptCard responses", () => {
       expect(button("Implement").getAttribute("aria-busy")).toBe("true");
       expect(button("Implement").querySelector("[data-status]")).toBeNull();
       vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS);
+      flush();
       expect(button("Implement").querySelector("[data-status=pending]")).not.toBeNull();
       expect(button("Reject").getAttribute("aria-busy")).toBeNull();
       fail(new Error("offline"));
       await vi.runAllTimersAsync();
+      flush();
       expect(button("Implement").getAttribute("aria-disabled")).toBeNull();
       expect(button("Implement").getAttribute("aria-busy")).toBeNull();
       expect(document.activeElement).toBe(button("Implement"));
@@ -205,6 +209,7 @@ describe("PromptCard responses", () => {
     expect(actionLabels()).toEqual(["Skip", "Allow once"]);
 
     setCwd("/Users/me/repo");
+    flush();
     expect(document.body.textContent).not.toContain("cwd: /Users/me/repo");
 
     setRequest((prev) => ({
@@ -215,6 +220,7 @@ describe("PromptCard responses", () => {
         { id: "reject", label: "Reject", behavior: "deny", variant: "secondary" },
       ],
     }));
+    flush();
     expect(document.body.textContent).toContain("Updated description");
     expect(actionLabels()).toEqual(["Reject", "Approve now"]);
   });
@@ -261,8 +267,10 @@ describe("PromptCard responses", () => {
     const input = () => document.body.querySelector<HTMLInputElement>('input[type="text"]')!;
     input().value = "custom answer";
     input().dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
 
     setRequest(baseQuestion("Pick one carefully?"));
+    flush();
     expect(document.body.querySelector("legend")?.textContent).toBe("Pick one carefully?");
     expect(input().value).toBe("custom answer");
 
@@ -317,15 +325,18 @@ describe("PromptCard responses", () => {
 
     expect(sendButton().disabled).toBe(true);
     radio("Alpha").click();
+    flush();
     expect(sendButton().disabled).toBe(false);
 
     setRequest(makeQuestion(["Gamma", "Delta"]));
+    flush();
     expect(radio("Gamma").checked).toBe(false);
     expect(sendButton().disabled).toBe(true);
     sendButton().click();
     expect(onRespond).not.toHaveBeenCalled();
 
     radio("Gamma").click();
+    flush();
     expect(sendButton().disabled).toBe(false);
     sendButton().click();
     expect(onRespond).toHaveBeenCalledWith("perm-question-options", {
@@ -380,10 +391,13 @@ describe("PromptCard responses", () => {
       )!;
 
     alpha.click();
+    flush();
     other.value = "Custom";
     other.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
 
     setRequest(makeQuestion(false));
+    flush();
     const singleAlpha = [...document.body.querySelectorAll("label")]
       .find((el) => el.textContent?.includes("Alpha"))!
       .querySelector<HTMLInputElement>("input")!;
@@ -425,6 +439,7 @@ describe("PromptCard responses", () => {
     const input = document.body.querySelector<HTMLInputElement>('input[type="text"]')!;
     input.value = "Reason";
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
 
     const imeEnter = new KeyboardEvent("keydown", {
       key: "Enter",
@@ -498,6 +513,7 @@ describe("PromptCard responses", () => {
     ).toBe(true);
 
     setReq(plan);
+    flush();
     const planRegion = document.body.querySelector<HTMLElement>(
       '[role="region"][aria-label="Plan preview"]',
     )!;
@@ -557,16 +573,20 @@ describe("PromptCard responses", () => {
     )!;
     firstAllow.focus();
     setRequests([second]);
+    flush();
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     expect(slot.contains(document.activeElement)).toBe(true);
 
     setRequests([]);
+    flush();
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     expect(document.activeElement).toBe(composer);
 
     setRequests([first]);
+    flush();
     outside.focus();
     setRequests([]);
+    flush();
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     expect(document.activeElement).toBe(outside);
   });
@@ -625,6 +645,7 @@ describe("PromptCard responses", () => {
     expect(document.activeElement).toBe(composer);
 
     setRequests([{ ...req, id: "perm-async-2" }]);
+    flush();
     const allowBtn2 = [...slot.querySelectorAll<HTMLButtonElement>("button")].find(
       (b) => b.textContent === "Allow",
     )!;
@@ -795,9 +816,11 @@ describe("PromptCard responses", () => {
     input.focus();
     input.value = "My reason";
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
     );
+    flush();
     expect(onRespond).toHaveBeenCalledTimes(1);
     expect(fieldset.disabled).toBe(false);
     expect(fieldset.getAttribute("aria-disabled")).toBe("true");
@@ -864,6 +887,7 @@ describe("PromptCard responses", () => {
       makeApproval("p1", "git status --short"),
       makeApproval("p2", "pnpm test"),
     ]);
+    flush();
     expect(allowBtn()).toBe(beforeBtn);
     expect(document.activeElement).toBe(beforeBtn);
     expect(document.body.textContent).toContain("git status --short");
@@ -918,6 +942,7 @@ describe("PromptCard responses", () => {
     expect(document.activeElement).toBe(beforeInput);
 
     setQReqs([makeQuestion("First updated")]);
+    flush();
     expect(alphaInput()).toBe(beforeInput);
     expect(document.activeElement).toBe(beforeInput);
     expect(document.body.textContent).toContain("First updated");
@@ -983,6 +1008,7 @@ describe("PromptCard responses", () => {
 
     writeText.mockClear();
     setReq(cmdReq);
+    flush();
 
     const pre = document.body.querySelector<HTMLPreElement>(
       'pre[role="region"][aria-label="Permission details"]',

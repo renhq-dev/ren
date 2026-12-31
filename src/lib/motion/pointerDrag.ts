@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import type { Rect } from "../platform/geometry";
 import { clamp } from "../math";
 import { prefersReducedMotion } from "../platform/media";
@@ -475,6 +476,7 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
     tracker.reset();
     tracker.add(ghostX, ghostY, performance.now());
     emitSnapshot();
+    flush();
     paintGhost();
     evaluateHover(true);
     syncAutoScroll();

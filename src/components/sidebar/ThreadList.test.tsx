@@ -1,6 +1,6 @@
 import type { RenAgent, RenWorkspace } from "@ren/client";
-import { batch, createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { must } from "../../test/assert";
 import { buildSidebarSections, indexSidebarNodes } from "../../lib/sidebar/sidebar";
@@ -229,10 +229,12 @@ describe("ThreadList contract", () => {
         return idx >= 0 ? new DOMRect(8, idx * 36, 224, 32) : new DOMRect(0, 0, 240, 600);
       });
       flip(() => setState((p) => ({ ...p, pinnedIds: ["p1", "t2"] })));
+      flushSync();
       const moved = listEl().querySelector<HTMLElement>('[data-flip-key="thread:t2"]')!;
       expect(targetFor(moved).running.size).toBe(1);
       if (target === "folder") setCollapsed({ f1: true });
       else setCollapsedSections({ folders: true });
+      flushSync();
       expect(targetFor(moved).last()!.cancelled).toBe(true);
     },
   );
@@ -264,6 +266,7 @@ describe("ThreadList contract", () => {
     const folders = toggle("Folders");
     folders.focus();
     pressFocused();
+    flushSync();
     expect([rowsShown(), folders.getAttribute("aria-expanded"), document.activeElement]).toEqual([
       ["thread:p1", "thread:t1"],
       "false",
@@ -271,12 +274,16 @@ describe("ThreadList contract", () => {
     ]);
     toggle("Inbox").focus();
     pressFocused();
+    flushSync();
     toggle("Pinned").click();
+    flushSync();
     expect(rowsShown()).toEqual([]);
 
     listEl().querySelector<HTMLButtonElement>('button[aria-label^="Sort"]')!.click();
+    flushSync();
     expect(document.querySelector('[role="listbox"]')).not.toBeNull();
     listEl().querySelector<HTMLButtonElement>('button[aria-label="New folder"]')!.click();
+    flushSync();
     const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="New folder"]')!;
     [...dialog.querySelectorAll("button")].find((el) => el.textContent === "Cancel")!.click();
     await vi.waitFor(() => expect(dialog.isConnected).toBe(false));
@@ -285,6 +292,7 @@ describe("ThreadList contract", () => {
     ).toEqual(["false", "false", "false"]);
 
     folders.click();
+    flushSync();
     expect(rowsShown()).toEqual(["f1", "thread:ft1"]);
   });
 
@@ -319,15 +327,20 @@ describe("ThreadList contract", () => {
     const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
     must(items[0], "first menu item").focus();
     press("ArrowUp");
+    flushSync();
     expect(document.activeElement).toBe(items.at(-1));
     press("Home");
+    flushSync();
     expect(document.activeElement).toBe(items[0]);
     press("Escape");
+    flushSync();
 
     listEl().querySelector<HTMLButtonElement>('button[aria-label="New thread in Work"]')!.click();
+    flushSync();
     expect(onNewThreadIn).toHaveBeenLastCalledWith("f1");
 
     listEl().querySelector<HTMLButtonElement>('button[aria-label="New folder"]')!.click();
+    flushSync();
     expect(listEl().querySelector("input")).toBeNull();
     const createDialog = document.querySelector<HTMLElement>(
       '[role="dialog"][aria-label="New folder"]',
@@ -337,6 +350,7 @@ describe("ThreadList contract", () => {
     )!;
     createInput.value = "Clients";
     createInput.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     createDialog.querySelector<HTMLFormElement>("form")!.requestSubmit();
     await vi.waitFor(() =>
       expect(document.querySelector('[role="dialog"][aria-label="New folder"]')).toBeNull(),
@@ -346,10 +360,12 @@ describe("ThreadList contract", () => {
     listEl()
       .querySelector<HTMLButtonElement>('button[aria-label="Folder actions for Work"]')!
       .click();
+    flushSync();
     const renameBtn = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]'),
     ].find((el) => el.textContent?.includes("Rename folder"))!;
     renameBtn.click();
+    flushSync();
     expect(listEl().querySelector("input")).toBeNull();
     const renameDialog = document.querySelector<HTMLElement>(
       '[role="dialog"][aria-label="Rename folder"]',
@@ -360,6 +376,7 @@ describe("ThreadList contract", () => {
     expect(renameInput.value).toBe("Work");
     renameInput.value = "Team";
     renameInput.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     renameDialog.querySelector<HTMLFormElement>("form")!.requestSubmit();
     await vi.waitFor(() =>
       expect(document.querySelector('[role="dialog"][aria-label="Rename folder"]')).toBeNull(),
@@ -390,6 +407,7 @@ describe("ThreadList contract", () => {
     expect(listEl().querySelector('[data-flip-key="section:inbox"]')).toBeNull();
 
     setDraftActive(true);
+    flushSync();
     expect(keys(listEl())).toEqual(["thread:ft1"]);
     expect(listEl().querySelector('[data-thread-row-active="true"]')).toBeNull();
     expect(listEl().querySelector('[data-flip-key="section:inbox"]')).toBeNull();
@@ -433,12 +451,14 @@ describe("ThreadList contract", () => {
       )!;
       initialBtn.focus();
       initialBtn.click();
+      flushSync();
       const dialog = document.querySelector<HTMLElement>(
         '[role="dialog"][aria-label="New folder"]',
       )!;
       const input = dialog.querySelector<HTMLInputElement>('input[aria-label="New folder name"]')!;
       input.value = "First";
       input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      flushSync();
       dialog.querySelector<HTMLFormElement>("form")!.requestSubmit();
       await vi.waitFor(() =>
         expect(document.querySelector('[role="dialog"][aria-label="New folder"]')).toBeNull(),
@@ -542,10 +562,13 @@ describe("ThreadList contract", () => {
     const t1Row = listEl().querySelector<HTMLElement>('[data-drag-key="thread:t1"]')!;
     const dropOnSource = (row: Element, y: number, bucket: string) => {
       fire(row, "pointerdown", 100, y);
+      flushSync();
       fire(window, "pointermove", 112, y);
+      flushSync();
       expect(row.closest("[data-drop-zone]")?.getAttribute("data-drop-zone")).toBe(bucket);
       expect(row.closest("[data-drop-zone]")?.getAttribute("data-drop-active")).toBe("true");
       fire(window, "pointerup", 112, y);
+      flushSync();
       expect(document.querySelector("[data-drag-ghost]")).toBeNull();
       expect(onMoveToFolder).not.toHaveBeenCalled();
       expect(onPinThread).not.toHaveBeenCalled();
@@ -553,13 +576,16 @@ describe("ThreadList contract", () => {
     dropOnSource(t1Row, 260, "inbox");
     dropOnSource(listEl().querySelector('[data-drag-key="thread:ft1"]')!, 110, "folder");
     fire(t1Row, "pointerdown", 100, 260);
+    flushSync();
     fire(window, "pointermove", 100, 146);
+    flushSync();
     expect(document.querySelector('[data-drag-ghost="true"]')).not.toBeNull();
     expect(t1Row.getAttribute("data-drag-source")).toBe("dragging");
     expect(listEl().querySelector('[data-folder-id="f2"]')?.getAttribute("data-drop-active")).toBe(
       "true",
     );
     fire(window, "pointerup", 100, 146);
+    flushSync();
     expect(onMoveToFolder).toHaveBeenCalledWith("t1", "f2");
     expect(document.querySelector('[data-drag-ghost="true"]')).toBeNull();
 
@@ -567,53 +593,71 @@ describe("ThreadList contract", () => {
     expect(onSelect).not.toHaveBeenCalled();
 
     fire(t1Row, "pointerdown", 100, 260);
+    flushSync();
     fire(window, "pointermove", 100, 20);
+    flushSync();
     expect(
       document.querySelector('[data-floating-pin="true"]')?.getAttribute("data-drop-active"),
     ).toBe("true");
     fire(window, "pointerup", 100, 20);
+    flushSync();
     expect(onPinThread).toHaveBeenCalledWith("t1");
 
     const f1Header = listEl().querySelector<HTMLElement>('[data-drag-key="folder:f1"]')!;
     fire(f1Header, "pointerdown", 100, 76);
+    flushSync();
     fire(window, "pointermove", 100, 158);
+    flushSync();
     expect(listEl().querySelector('[data-folder-drop-line="true"]')).not.toBeNull();
     fire(window, "pointerup", 100, 158);
+    flushSync();
     expect(onReorderFolder).toHaveBeenCalledWith("f1", 1);
 
     const c1Row = listEl().querySelector<HTMLElement>('[data-drag-key="thread:c1"]')!;
     fire(c1Row, "pointerdown", 100, 294);
+    flushSync();
     fire(window, "pointermove", 100, 146);
+    flushSync();
     expect(document.querySelector('[data-drag-ghost="true"]')).not.toBeNull();
     expect(c1Row.getAttribute("data-drag-source")).toBe("dragging");
     fire(window, "pointerup", 100, 146);
+    flushSync();
     expect(onMoveToFolder).toHaveBeenCalledWith("c1", "f2");
 
     fire(c1Row, "pointerdown", 100, 294);
+    flushSync();
     fire(window, "pointermove", 100, 20);
+    flushSync();
     expect(
       document.querySelector('[data-floating-pin="true"]')?.getAttribute("data-drop-active"),
     ).toBe("true");
     fire(window, "pointerup", 100, 20);
+    flushSync();
     expect(onPinThread).toHaveBeenCalledWith("c1");
 
     onMoveToFolder.mockClear();
     fire(c1Row, "pointerdown", 100, 294);
+    flushSync();
     fire(window, "pointermove", 100, 146);
+    flushSync();
     expect(document.querySelector('[data-drag-ghost="true"]')).not.toBeNull();
-    batch(() => {
-      setCreatingThreadIds(new Set<string>());
-      setPendingThreadIds(new Set<string>());
-    });
+
+    setCreatingThreadIds(new Set<string>());
+    setPendingThreadIds(new Set<string>());
+
+    flushSync();
     expect(document.querySelector('[data-drag-ghost="true"]')).not.toBeNull();
     fire(window, "pointerup", 100, 146);
+    flushSync();
     expect(onMoveToFolder).toHaveBeenCalledExactlyOnceWith("c1", "f2");
 
     setCreatingThreadIds(new Set(["c1"]));
     setPendingThreadIds(new Set(["c1"]));
+    flushSync();
     onSelect.mockClear();
     onPeek.mockClear();
     fire(c1Row, "pointerdown", 100, 294, { altKey: true });
+    flushSync();
     c1Row
       .querySelector("button")!
       .dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
@@ -623,17 +667,22 @@ describe("ThreadList contract", () => {
     t1Row
       .querySelector("button")!
       .dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
+    flushSync();
     expect(onPeek).toHaveBeenCalledWith("t1", true, t1Row.querySelector("button"));
 
     onMoveToFolder.mockClear();
     onPinThread.mockClear();
     setState((s) => ({ ...s, pinnedIds: ["t1"] }));
+    flushSync();
     dropOnSource(listEl().querySelector('[data-drag-key="thread:t1"]')!, 30, "pinned");
 
     fire(f1Header, "pointerdown", 100, 76);
+    flushSync();
     fire(window, "pointermove", 100, 158);
+    flushSync();
     expect(document.querySelector('[data-drag-ghost="true"]')).not.toBeNull();
     setState((s) => ({ ...s, folders: s.folders.filter((f) => f.id !== "f1") }));
+    flushSync();
     expect(document.querySelector('[data-drag-ghost="true"]')).toBeNull();
     expect(listEl().dataset.gestureLock).toBeUndefined();
   });
@@ -761,7 +810,9 @@ describe("ThreadList contract", () => {
     folderCollapsedReads.clear();
 
     fire(t1Row, "pointerdown", 100, 256);
+    flushSync();
     fire(window, "pointermove", 100, 146);
+    flushSync();
     expect(t1Row.getAttribute("data-drag-source")).toBe("dragging");
     expect(listEl().querySelector('[data-folder-id="f2"]')?.getAttribute("data-drop-active")).toBe(
       "true",
@@ -774,6 +825,7 @@ describe("ThreadList contract", () => {
     statusReads.clear();
     folderCollapsedReads.clear();
     fire(window, "pointermove", 100, 76);
+    flushSync();
     expect(listEl().querySelector('[data-folder-id="f1"]')?.getAttribute("data-drop-active")).toBe(
       "true",
     );
@@ -781,10 +833,12 @@ describe("ThreadList contract", () => {
       listEl().querySelector('[data-folder-id="f2"]')?.getAttribute("data-drop-active"),
     ).toBeNull();
     fire(window, "pointermove", 100, 146);
+    flushSync();
     expect([...statusReads.keys()]).toEqual([]);
     expect(folderCollapsedReads.get("f3")).toBeUndefined();
 
     fire(window, "pointerup", 100, 146);
+    flushSync();
     expect(statusReads.get("t2")).toBeUndefined();
     expect(statusReads.get("t3")).toBeUndefined();
     expect(statusReads.get("ft1")).toBeUndefined();
@@ -816,6 +870,7 @@ describe("ThreadList contract", () => {
     rafSpy.mockClear();
     queued = [];
     setSelectedId("t4");
+    flushSync();
     expect(snappedKeys()).toEqual(["thread:t0", "thread:t4"]);
     expect(rafSpy).toHaveBeenCalledTimes(2);
     flushFrame();
@@ -828,6 +883,7 @@ describe("ThreadList contract", () => {
     rafSpy.mockClear();
     queued = [];
     setDraftActive(true);
+    flushSync();
     expect(snappedKeys()).toEqual(["thread:t4"]);
     flushFrame();
     flushFrame();
@@ -836,10 +892,11 @@ describe("ThreadList contract", () => {
 
     rafSpy.mockClear();
     queued = [];
-    batch(() => {
-      setDraftActive(false);
-      setSelectedId("t2");
-    });
+
+    setDraftActive(false);
+    setSelectedId("t2");
+
+    flushSync();
     expect(snappedKeys()).toEqual(["thread:t2"]);
     flushFrame();
     flushFrame();
@@ -874,12 +931,15 @@ describe("ThreadList contract", () => {
         'button[aria-label="Actions for Inbox task"]',
       )!;
       actionsBtn.click();
+      flushSync();
       const btnPop = document.querySelector<HTMLElement>('[data-sidebar-menu="true"]')!;
       expect(btnPop.hasAttribute("data-instant-open")).toBe(true);
       expect(document.getElementById(actionsBtn.getAttribute("aria-controls")!)).toBe(btnPop);
       actionsBtn.click();
+      flushSync();
       expect(actionsBtn.hasAttribute("aria-controls")).toBe(false);
       vi.advanceTimersByTime(250);
+      flushSync();
 
       const threadRow = listEl().querySelector<HTMLElement>('[data-drag-key="thread:t1"]')!;
       threadRow.dispatchEvent(
@@ -890,6 +950,7 @@ describe("ThreadList contract", () => {
           clientY: 20,
         }),
       );
+      flushSync();
       const threadPop = document.querySelector<HTMLElement>('[data-sidebar-menu="true"]')!;
       expect(threadPop.hasAttribute("data-instant-open")).toBe(true);
 
@@ -897,10 +958,12 @@ describe("ThreadList contract", () => {
         (el) => el.textContent?.includes("Pin"),
       )!;
       pinBtn.click();
+      flushSync();
       expect(onTogglePin).toHaveBeenCalledExactlyOnceWith("t1");
       expect(threadPop.dataset.state).toBe("closed");
 
       vi.advanceTimersByTime(250);
+      flushSync();
       const folderRow = listEl().querySelector<HTMLElement>('[data-drag-key="folder:f1"]')!;
       folderRow.dispatchEvent(
         new MouseEvent("contextmenu", {
@@ -910,6 +973,7 @@ describe("ThreadList contract", () => {
           clientY: 60,
         }),
       );
+      flushSync();
       const folderPop = document.querySelector<HTMLElement>('[data-sidebar-menu="true"]')!;
       expect(folderPop.hasAttribute("data-instant-open")).toBe(true);
       const folderAction = folderRow.querySelector('[aria-haspopup="menu"]')!;
@@ -919,8 +983,10 @@ describe("ThreadList contract", () => {
         (el) => el.textContent?.includes("Delete folder"),
       )!;
       delBtn.click();
+      flushSync();
       expect(delBtn.textContent).toContain("Delete (keeps threads)");
       delBtn.click();
+      flushSync();
       expect(deleted).toEqual(["f1"]);
       expect(folderPop.dataset.state).toBe("closed");
     } finally {
@@ -974,6 +1040,7 @@ describe("ThreadList contract", () => {
       )!;
       firstFolderBtn.focus();
       firstFolderBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      flushSync();
       const moveUp = () =>
         [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
           (el) => el.textContent?.trim() === "Move up",
@@ -986,6 +1053,7 @@ describe("ThreadList contract", () => {
       expect(moveDown().disabled).toBe(false);
 
       moveDown().click();
+      flushSync();
       expect(reordered).toEqual([["f1", 1]]);
       expect(document.querySelector("[data-live-announce]")?.textContent).toBe(
         "Alpha moved to position 2 of 2",
@@ -998,6 +1066,7 @@ describe("ThreadList contract", () => {
       )!;
       movedTrigger.focus();
       movedTrigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      flushSync();
       expect(moveUp().disabled).toBe(false);
       expect(moveDown().disabled).toBe(true);
       const delBtn = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
@@ -1005,6 +1074,7 @@ describe("ThreadList contract", () => {
       )!;
       delBtn.focus();
       delBtn.click();
+      flushSync();
       delBtn.click();
       await new Promise((r) => requestAnimationFrame(() => r(undefined)));
       expect(document.activeElement).not.toBe(document.body);
@@ -1022,6 +1092,7 @@ describe("ThreadList contract", () => {
           clientY: 0,
         }),
       );
+      flushSync();
       const kbdPop = document.querySelector<HTMLElement>('[data-sidebar-menu="true"]')!;
       expect(kbdPop.getAttribute("data-motion")).toBe("none");
       const archiveItem = [
@@ -1045,6 +1116,7 @@ describe("ThreadList contract", () => {
     const sort = listEl().querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
     sort.focus();
     sort.click();
+    flushSync();
     const option = document.querySelector<HTMLElement>(
       '[data-sort-menu] [role="option"][aria-selected="false"]',
     )!;
@@ -1054,6 +1126,7 @@ describe("ThreadList contract", () => {
     option.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(document.activeElement).toBe(sort);
   });
 
@@ -1075,6 +1148,7 @@ describe("ThreadList contract", () => {
     expect(controlsId).toBeTruthy();
     expect(document.getElementById(controlsId)).not.toBeNull();
     folderBtn.click();
+    flushSync();
     expect(folderBtn.getAttribute("aria-controls")).toBeNull();
 
     const sortBtn = listEl().querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
@@ -1085,6 +1159,7 @@ describe("ThreadList contract", () => {
     expect(document.activeElement).toBe(outside);
 
     listEl().dispatchEvent(new Event("scroll", { bubbles: true }));
+    flushSync();
     expect(document.querySelector('[data-sort-menu][data-state="open"]')).toBeNull();
     expect(document.activeElement).toBe(outside);
 
@@ -1100,6 +1175,7 @@ describe("ThreadList contract", () => {
     );
 
     listEl().dispatchEvent(new Event("scroll", { bubbles: true }));
+    flushSync();
     expect(document.querySelector('[data-sort-menu][data-state="open"]')).toBeNull();
     expect(document.activeElement).toBe(sortBtn);
     outside.remove();
@@ -1124,6 +1200,7 @@ describe("ThreadList contract", () => {
     )!;
     expect(rootBtn.getAttribute("aria-current")).toBe("page");
     rootBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true, detail: 1 }));
+    flushSync();
     expect(onPeek).toHaveBeenCalledWith("root", false, rootBtn);
     expect(onSelect).not.toHaveBeenCalled();
   });
@@ -1133,10 +1210,12 @@ describe("ThreadList contract", () => {
     mountList({ onPeek });
     const trigger = listEl().querySelector<HTMLButtonElement>("[data-drag-ignore][aria-haspopup]")!;
     trigger.click();
+    flushSync();
     const peek = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
       (button) => button.textContent?.includes("Peek"),
     )!;
     peek.click();
+    flushSync();
     expect(onPeek).toHaveBeenCalledExactlyOnceWith("t1", true, trigger);
   });
 
@@ -1201,6 +1280,7 @@ describe("ThreadList contract", () => {
     expect(document.querySelectorAll('[role="menu"] [role="separator"]')).toHaveLength(0);
 
     startingBtn.click();
+    flushSync();
     const startingRow = listEl().querySelector<HTMLElement>('[data-drag-key="thread:s1"]')!;
     startingRow.dispatchEvent(
       new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 24, clientY: 24 }),
@@ -1210,6 +1290,7 @@ describe("ThreadList contract", () => {
     [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
       .find((el) => el.textContent?.includes("Pin"))!
       .click();
+    flushSync();
     expect(onTogglePin).toHaveBeenCalledExactlyOnceWith("s1");
 
     const failedBtn = listEl().querySelector<HTMLButtonElement>(
@@ -1220,6 +1301,7 @@ describe("ThreadList contract", () => {
     expect(menuLabels()).toEqual(["Pin", "Mark as unread", "Move toInbox", "Discard draft"]);
     expect(document.querySelectorAll('[role="menu"] [role="separator"]')).toHaveLength(1);
     document.querySelector<HTMLButtonElement>('[data-arm="archive"]')!.click();
+    flushSync();
     expect(onDismissFailed).toHaveBeenCalledExactlyOnceWith("e1");
   });
 
@@ -1257,14 +1339,19 @@ describe("ThreadList contract", () => {
 
     expect(expandedLabels()).toEqual([]);
     t1Btn.click();
+    flushSync();
     expect(expandedLabels()).toEqual(["Actions for Inbox one"]);
     t2Btn.click();
+    flushSync();
     expect(expandedLabels()).toEqual(["Actions for Inbox two"]);
     f1Btn.click();
+    flushSync();
     expect(expandedLabels()).toEqual(["Folder actions for Work"]);
     sortBtn.click();
+    flushSync();
     expect(expandedLabels()).toEqual([sortBtn.getAttribute("aria-label")]);
     sortBtn.click();
+    flushSync();
     expect(expandedLabels()).toEqual([]);
   });
 });

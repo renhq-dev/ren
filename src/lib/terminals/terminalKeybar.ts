@@ -13,8 +13,12 @@ export function createKeybarState() {
     toggleCtrl: () => setCtrl((on) => !on),
     disarmCtrl: () => setCtrl(false),
     consumeCtrl: (typed: string) => {
-      const controlled = ctrl() && !typed.startsWith("\x1b");
-      if (controlled) setCtrl(false);
+      if (typed.startsWith("\x1b")) return false;
+      let controlled = false;
+      setCtrl((armed) => {
+        controlled = armed;
+        return false;
+      });
       return controlled;
     },
     openPaste: () => {

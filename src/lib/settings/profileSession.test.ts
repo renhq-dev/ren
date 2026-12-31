@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ProfileInput } from "../daemon/daemon";
 import { profileDraft, setDraftOption } from "./profileEditor";
@@ -21,7 +21,7 @@ function setup() {
     new Promise<Profile[]>((resolve, reject) => {
       settle = { resolve, reject };
     });
-  return createRoot((disposeRoot) => {
+  const out = createRoot((disposeRoot) => {
     dispose = disposeRoot;
     const [ready, setReady] = createSignal(true);
     const [holdsSave, setHoldsSave] = createSignal(false);
@@ -40,19 +40,75 @@ function setup() {
       onClosed: (id) => void calls.closed.push(id),
     });
     const tick = () => new Promise<void>((resolve) => setTimeout(resolve));
+    const wrappedSession = {
+      ...session,
+      open: (draft: Parameters<typeof session.open>[0]) => {
+        session.open(draft);
+        flush();
+      },
+      edit: (update: Parameters<typeof session.edit>[0]) => {
+        session.edit(update);
+        flush();
+      },
+      back: () => {
+        session.back();
+        flush();
+      },
+      guard: (reason: "escape" | "close", departing?: boolean) => {
+        const res = session.guard(reason, departing);
+        flush();
+        return res;
+      },
+      save: () => {
+        const promise = session.save();
+        flush();
+        return promise;
+      },
+      remove: (id: string) => {
+        const promise = session.remove(id);
+        flush();
+        return promise;
+      },
+      move: (id: string, delta: -1 | 1) => {
+        const promise = session.move(id, delta);
+        flush();
+        return promise;
+      },
+      moveTo: (id: string, toIndex: number) => {
+        const promise = session.moveTo(id, toIndex);
+        flush();
+        return promise;
+      },
+    };
     return {
-      session,
+      session: wrappedSession,
       calls,
-      setReady,
-      setHoldsSave,
-      resolve: async (list: Profile[]) => (settle!.resolve(list), tick()),
-      reject: async (message: string) => (settle!.reject(new Error(message)), tick()),
+      setReady: (next: boolean) => {
+        setReady(next);
+        flush();
+      },
+      setHoldsSave: (next: boolean) => {
+        setHoldsSave(next);
+        flush();
+      },
+      resolve: async (list: Profile[]) => {
+        settle!.resolve(list);
+        await tick();
+        flush();
+      },
+      reject: async (message: string) => {
+        settle!.reject(new Error(message));
+        await tick();
+        flush();
+      },
       openDirty: () => {
-        session.open(profileDraft(saved));
-        session.edit((cur) => ({ ...cur, name: "Opus 2" }));
+        wrappedSession.open(profileDraft(saved));
+        wrappedSession.edit((cur) => ({ ...cur, name: "Opus 2" }));
       },
     };
   });
+  flush();
+  return out;
 }
 
 describe("createProfileSession", () => {
@@ -118,11 +174,13 @@ describe("createProfileSession", () => {
     openDirty();
     expect(session.guard("close")).toBe(true);
     session.discardConfirm()!.onKeep();
+    flush();
     expect(session.discardConfirm()).toBeNull();
     expect(session.editor()?.name).toBe("Opus 2");
 
     expect(session.guard("close")).toBe(true);
     session.discardConfirm()!.onConfirm();
+    flush();
     expect(session.editor()).toBeNull();
     expect(calls.dialogCloses).toBe(1);
     expect(calls.closed).toEqual([]);
@@ -133,6 +191,7 @@ describe("createProfileSession", () => {
     openDirty();
     session.back();
     session.discardConfirm()!.onConfirm();
+    flush();
     expect(session.editor()).toBeNull();
     expect(calls.closed).toEqual(["opus"]);
     expect(calls.dialogCloses).toBe(0);

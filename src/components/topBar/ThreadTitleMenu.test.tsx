@@ -1,6 +1,6 @@
 import { asHostId } from "../../lib/daemon/hostRef";
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
@@ -56,6 +56,7 @@ describe("ThreadTitleMenu", () => {
     )!;
     trigger.focus();
     trigger.click();
+    flushSync();
     await frame();
     await frame();
 
@@ -71,22 +72,27 @@ describe("ThreadTitleMenu", () => {
     );
 
     findItem.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flushSync();
     expect(onFindInThread).toHaveBeenLastCalledWith(true);
     expect(trigger.hasAttribute("aria-controls")).toBe(false);
 
     setOpen(true);
+    flushSync();
     await frame();
     await frame();
     const findItem2 = document.querySelector<HTMLButtonElement>(
       "[role='menu'][aria-label='Thread actions'] [role='menuitem']",
     )!;
     findItem2.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flushSync();
     expect(onFindInThread).toHaveBeenLastCalledWith(false);
 
     setOpen(false);
+    flushSync();
     await frame();
     trigger.focus();
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flushSync();
     await frame();
     await frame();
     const menuAfterPointer = document.querySelector<HTMLElement>(
@@ -132,6 +138,7 @@ describe("ThreadTitleMenu", () => {
     await setLocale("en", "en");
     expect(trigger.textContent).toBe("retry-spec in oauth-tests");
     trigger.click();
+    flushSync();
     await frame();
     expect(document.querySelector('[role="group"][aria-label="Subagent trail"]')).toBeNull();
   });
@@ -188,7 +195,7 @@ describe("ThreadTitleMenu", () => {
       document.body.append(root);
       dispose = render(
         () => (
-          <HostLabelContext.Provider value={(hostId) => hostId ?? "MBP"}>
+          <HostLabelContext value={(hostId) => hostId ?? "MBP"}>
             <ThreadTitleMenu
               thread={{ id, status: "idle", title: "profile" } as RenAgent}
               isSubagent
@@ -211,7 +218,7 @@ describe("ThreadTitleMenu", () => {
               open={false}
               onOpenChange={vi.fn()}
             />
-          </HostLabelContext.Provider>
+          </HostLabelContext>
         ),
         root,
       );
@@ -268,6 +275,7 @@ describe("ThreadTitleMenu", () => {
     expect([back.dataset.tooltip, back.dataset.tooltipDetail]).toEqual(["Back", "oauth-tests"]);
 
     back.click();
+    flushSync();
     expect(onReturn).toHaveBeenLastCalledWith(
       { id: "parent-1", title: "oauth-tests", source: "parent" },
       false,
@@ -275,17 +283,20 @@ describe("ThreadTitleMenu", () => {
 
     back.focus();
     back.click();
+    flushSync();
     expect(onReturn).toHaveBeenLastCalledWith(
       { id: "parent-1", title: "oauth-tests", source: "parent" },
       true,
     );
 
     trigger.click();
+    flushSync();
     await frame();
     expect(document.querySelector('[role="menu"][aria-label="Thread actions"]')).not.toBeNull();
 
     setOpen(false);
     setReturnTarget(null);
+    flushSync();
     expect(host.querySelector('button[aria-label="Back to oauth-tests"]')).toBeNull();
     expect(
       host.querySelector('button[aria-label="Actions for retry-spec in oauth-tests"]'),

@@ -2,15 +2,15 @@ import {
   createEffect,
   createMemo,
   createRenderEffect,
+  createRoot,
   createSignal,
   getOwner,
-  on,
   onCleanup,
   runWithOwner,
   untrack,
   type Component,
 } from "solid-js";
-import { render } from "solid-js/web";
+import { insert } from "@solidjs/web";
 import {
   renderMarkdownBlocks,
   renderStreamingMarkdownBlocks,
@@ -24,6 +24,7 @@ import {
   SCROLL_FADE_SM,
   type ScrollFadeHandle,
 } from "../../lib/motion/scrollFade";
+import { ownedRef } from "../../lib/ownedRef";
 import {
   createBlockPatcher,
   mountedContent,
@@ -75,7 +76,6 @@ function* descendants<T extends HTMLElement>(blocks: Element[], selector: string
 }
 
 function createMarkdownImages(
-  root: HTMLElement,
   hostId: () => string | null | undefined,
   readFile: () => RenDaemonClient["readFile"] | null | undefined,
   connected: () => boolean,
@@ -87,7 +87,7 @@ function createMarkdownImages(
     mounted.clear();
   });
 
-  return (changed: Element[]) => {
+  return (root: HTMLElement, changed: Element[]) => {
     const detachedBySig = new Map<string, MountedInlineImage[]>();
     for (const entry of mounted) {
       if (root.contains(entry.host)) continue;
@@ -116,28 +116,28 @@ function createMarkdownImages(
       host.className = styles.inlineImageHost ?? "";
       host.dataset.mdImageHost = "";
       img.replaceWith(host);
-      const dispose = render(
-        () => (
-          <ImageFrame
-            inline
-            src={srcAttr}
-            remotePath={remotePath}
-            alt={alt}
-            loadingLabel={t("ui.markdown.loadingImage")}
-            classes={INLINE_IMAGE_CLASSES}
-            blocked={blocked}
-            linked={linked}
-            width={widthAttr || undefined}
-            height={heightAttr || undefined}
-            hostId={hostId()}
-            readFile={readFile()}
-            connected={connected()}
-          />
-        ),
-        host,
-        undefined,
-        { owner },
-      );
+      const mountSubtree = () =>
+        createRoot((disposeRoot) => {
+          insert(host, () => (
+            <ImageFrame
+              inline
+              src={srcAttr}
+              remotePath={remotePath}
+              alt={alt}
+              loadingLabel={t("ui.markdown.loadingImage")}
+              classes={INLINE_IMAGE_CLASSES}
+              blocked={blocked}
+              linked={linked}
+              width={widthAttr || undefined}
+              height={heightAttr || undefined}
+              hostId={hostId()}
+              readFile={readFile()}
+              connected={connected()}
+            />
+          ));
+          return disposeRoot;
+        });
+      const dispose = owner ? runWithOwner(owner, mountSubtree) : mountSubtree();
       mounted.add({ sig, host, dispose });
     }
 
@@ -150,7 +150,7 @@ function createMarkdownImages(
   };
 }
 
-function createTableFades(root: HTMLElement) {
+function createTableFades(getRoot: () => HTMLElement | undefined) {
   const fades = new Map<HTMLElement, ScrollFadeHandle>();
   onCleanup(() => {
     for (const fade of fades.values()) fade.stop();
@@ -159,33 +159,29 @@ function createTableFades(root: HTMLElement) {
   const ignoredAttrsFor = (el: HTMLElement) => (fades.has(el) ? FADE_ATTRS : undefined);
 
   const attachWrap = (wrap: HTMLElement, focusLabel: string) =>
-    runWithOwner(null, () =>
-      attachScrollFade(wrap, {
-        axis: "x",
-        size: SCROLL_FADE_SM,
-        contentEl: wrap.querySelector("table"),
-        observeMutations: false,
-        focusLabel,
-      }),
-    );
+    attachScrollFade(wrap, {
+      axis: "x",
+      size: SCROLL_FADE_SM,
+      contentEl: wrap.querySelector("table"),
+      observeMutations: false,
+      focusLabel,
+    });
 
   createEffect(
-    on(
-      () => t("ui.markdown.scrollableTable"),
-      (focusLabel) => {
-        for (const [wrap, fade] of Array.from(fades)) {
-          fade.stop();
-          fades.delete(wrap);
-          if (!root.contains(wrap)) continue;
-          const next = attachWrap(wrap, focusLabel);
-          if (next) fades.set(wrap, next);
-        }
-      },
-      { defer: true },
-    ),
+    () => t("ui.markdown.scrollableTable"),
+    (focusLabel) => {
+      const root = untrack(getRoot);
+      for (const [wrap, fade] of Array.from(fades)) {
+        fade.stop();
+        fades.delete(wrap);
+        if (!root?.contains(wrap)) continue;
+        fades.set(wrap, attachWrap(wrap, focusLabel));
+      }
+    },
+    { defer: true },
   );
 
-  const sync = (changed: Element[]) => {
+  const sync = (root: HTMLElement, changed: Element[]) => {
     for (const [wrap, fade] of fades) {
       if (!root.contains(wrap)) {
         fade.stop();
@@ -199,22 +195,21 @@ function createTableFades(root: HTMLElement) {
         existing.update();
         continue;
       }
-      const fade = attachWrap(wrap, focusLabel);
-      if (fade) fades.set(wrap, fade);
+      fades.set(wrap, attachWrap(wrap, focusLabel));
     }
   };
 
   return { sync, ignoredAttrsFor };
 }
 
-function createListCode(root: HTMLElement, Code: ListCode) {
+function createListCode(Code: ListCode) {
   const owner = getOwner();
   const mounted = new Map<HTMLElement, () => void>();
   onCleanup(() => {
     for (const dispose of mounted.values()) dispose();
   });
 
-  return (changed: Element[]) => {
+  return (root: HTMLElement, changed: Element[]) => {
     for (const [host, dispose] of mounted) {
       if (root.contains(host)) continue;
       dispose();
@@ -226,12 +221,12 @@ function createListCode(root: HTMLElement, Code: ListCode) {
         el.querySelector("code")?.textContent.replace(/\n$/, "") ?? "";
       const [code, setCode] = createSignal(codeOf(host));
       host.replaceChildren();
-      mounted.set(
-        host,
-        render(() => <Code lang={host.dataset.lang ?? ""} code={code()} />, host, undefined, {
-          owner,
-        }),
-      );
+      const mountCode = () =>
+        createRoot((disposeRoot) => {
+          insert(host, () => <Code lang={host.dataset.lang ?? ""} code={code()} />);
+          return disposeRoot;
+        });
+      mounted.set(host, owner ? runWithOwner(owner, mountCode) : mountCode());
       mountedContent.set(host, (next) => setCode(codeOf(next)));
     }
   };
@@ -256,70 +251,84 @@ export function Markdown(props: MarkdownProps) {
     return renderMarkdownBlocks(text, { remote });
   });
   let streamed = false;
+  const [rootEl, setRootEl] = createSignal<HTMLDivElement>();
+  const tableFades = createTableFades(rootEl);
+  let patcher: ReturnType<typeof createBlockPatcher> | null = null;
+  let prevStaticBlocks: readonly string[] | null = null;
+  const blockClass = styles.block ?? "";
+  onCleanup(() => patcher?.dispose());
+  const listCode = untrack(() => props.listCode);
+  const mountListCode = listCode ? createListCode(listCode) : undefined;
+  const syncImages = createMarkdownImages(
+    () => props.hostId,
+    () => props.readFile,
+    () => props.connected ?? true,
+  );
+  const sameBlocks = (a: readonly string[], b: readonly string[]) =>
+    a.length === b.length && a.every((html, i) => html === b[i]);
+  const mountStatic = (root: HTMLElement, next: readonly string[]) => {
+    for (let i = 0; i < next.length; i++) {
+      const el =
+        (root.children[i] as HTMLElement | undefined) ??
+        root.appendChild(document.createElement("div"));
+      el.className = blockClass;
+      el.innerHTML = next[i] ?? "";
+    }
+    while (root.children.length > next.length) {
+      root.lastElementChild?.remove();
+    }
+    prevStaticBlocks = next;
+  };
+
+  createRenderEffect(
+    () => {
+      const root = rootEl();
+      if (!root) return null;
+      return { root, next: blocks(), streaming: Boolean(props.streaming) };
+    },
+    (state) => {
+      if (!state) return;
+      const { root, next, streaming } = state;
+      const hydrating = Boolean(untrack(() => props.hydrating));
+      streamed = resolveMarkdownStreamed(
+        streamed,
+        hydrating,
+        streaming,
+        Boolean(untrack(() => props.liveArrival)),
+      );
+      let changed: Element[];
+      if (!patcher && (hydrating || !streamed) && !prevStaticBlocks) {
+        mountStatic(root, next);
+        changed = Array.from(root.children);
+      } else {
+        if (prevStaticBlocks && !streamed && sameBlocks(prevStaticBlocks, next)) return;
+        patcher ??= createBlockPatcher(
+          root,
+          blockClass,
+          styles.newWord ?? "",
+          styles.newChrome ?? "",
+          tableFades.ignoredAttrsFor,
+          prevStaticBlocks ?? undefined,
+        );
+        prevStaticBlocks = null;
+        changed = patcher(next, hydrating || !streamed, streaming);
+      }
+      tableFades.sync(root, changed);
+      mountListCode?.(root, changed);
+      syncImages(root, changed);
+    },
+  );
+
+  const rootRef = ownedRef<HTMLDivElement>((el) => {
+    setRootEl(el);
+    return () => {
+      if (untrack(rootEl) === el) setRootEl(undefined);
+    };
+  });
 
   return (
     <div
-      ref={(root) => {
-        const tableFades = createTableFades(root);
-        let patcher: ReturnType<typeof createBlockPatcher> | null = null;
-        let prevStaticBlocks: readonly string[] | null = null;
-        const blockClass = styles.block ?? "";
-        onCleanup(() => patcher?.dispose());
-        const listCode = untrack(() => props.listCode);
-        const mountListCode = listCode && createListCode(root, listCode);
-        const syncImages = createMarkdownImages(
-          root,
-          () => props.hostId,
-          () => props.readFile,
-          () => props.connected ?? true,
-        );
-        const sameBlocks = (a: readonly string[], b: readonly string[]) =>
-          a.length === b.length && a.every((html, i) => html === b[i]);
-        const mountStatic = (next: readonly string[]) => {
-          for (let i = 0; i < next.length; i++) {
-            const el =
-              (root.children[i] as HTMLElement | undefined) ??
-              root.appendChild(document.createElement("div"));
-            el.className = blockClass;
-            el.innerHTML = next[i] ?? "";
-          }
-          while (root.children.length > next.length) {
-            root.lastElementChild?.remove();
-          }
-          prevStaticBlocks = next;
-        };
-        createRenderEffect(() => {
-          const next = blocks();
-          const streaming = Boolean(props.streaming);
-          const hydrating = Boolean(untrack(() => props.hydrating));
-          streamed = resolveMarkdownStreamed(
-            streamed,
-            hydrating,
-            streaming,
-            Boolean(untrack(() => props.liveArrival)),
-          );
-          let changed: Element[];
-          if (!patcher && (hydrating || !streamed) && !prevStaticBlocks) {
-            mountStatic(next);
-            changed = Array.from(root.children);
-          } else {
-            if (prevStaticBlocks && !streamed && sameBlocks(prevStaticBlocks, next)) return;
-            patcher ??= createBlockPatcher(
-              root,
-              blockClass,
-              styles.newWord ?? "",
-              styles.newChrome ?? "",
-              tableFades.ignoredAttrsFor,
-              prevStaticBlocks ?? undefined,
-            );
-            prevStaticBlocks = null;
-            changed = patcher(next, hydrating || !streamed, streaming);
-          }
-          tableFades.sync(changed);
-          mountListCode?.(changed);
-          syncImages(changed);
-        });
-      }}
+      ref={rootRef}
       class={`${styles.prose} ${props.compact ? styles.proseCompact : ""} ${props.segment ? styles.segment : ""}`}
       data-selectable="true"
       data-search-text=""

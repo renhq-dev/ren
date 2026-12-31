@@ -1,5 +1,5 @@
-import { createSignal, untrack } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal, untrack } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildHostOptions, type HostOption } from "../../lib/daemon/hostOptions";
 import type { OfflineHostPresentation } from "../../lib/harnesses/hostScope";
@@ -248,6 +248,7 @@ describe("TerminalDialog behavior", () => {
     const signIn = openDialog(true, "t1");
     expect(signIn.dialog.querySelector('[data-tooltip="Toggle terminal list"]')).toBeNull();
     signIn.dialog.querySelector<HTMLButtonElement>('button[aria-label="Close sign-in"]')!.click();
+    flushSync();
     expect(signIn.onClose).toHaveBeenCalledTimes(1);
     dispose?.();
 
@@ -261,11 +262,13 @@ describe("TerminalDialog behavior", () => {
       (b) => b.textContent?.trim() === "Retry",
     )!;
     retryBtn.click();
+    flushSync();
     expect(failedSignIn.onRetrySignIn).toHaveBeenCalledTimes(1);
     const closeBtn = [...failureCard.querySelectorAll("button")].find(
       (b) => b.textContent?.trim() === "Close",
     )!;
     closeBtn.click();
+    flushSync();
     expect(failedSignIn.onClose).toHaveBeenCalledTimes(1);
     dispose?.();
 
@@ -277,9 +280,11 @@ describe("TerminalDialog behavior", () => {
       errored.dialog
         .querySelector<HTMLButtonElement>('button[aria-label="Dismiss error"]')!
         .click();
+      flushSync();
       expect(alert.getAttribute("data-state")).toBe("closed");
-      expect(alert.inert).toBe(true);
+      expect(alert.hasAttribute("inert")).toBe(true);
       vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      flushSync();
       expect(errored.dialog.querySelector('[role="alert"]')).toBeNull();
     } finally {
       vi.useRealTimers();
@@ -316,19 +321,22 @@ describe("TerminalDialog behavior", () => {
       )!;
       railRow.focus();
       toggle.click();
+      flushSync();
       expect(document.activeElement).toBe(toggle);
       expect(toggle.getAttribute("aria-label")).toBe("Show terminal list");
       expect(dialog.getAttribute("data-rail-collapsed")).toBe("true");
       const departing = dialog.querySelector<HTMLElement>(
         '[role="group"][aria-label="Terminals"]',
       )?.parentElement;
-      expect(departing?.inert).toBe(true);
+      expect(departing?.hasAttribute("inert")).toBe(true);
 
       anims.forEach((a) => (a.currentTime = 80));
       toggle.click();
-      expect(departing?.inert).toBe(false);
+      flushSync();
+      expect(departing?.hasAttribute("inert")).toBe(false);
       expect(anims.slice(0, 4).every((a) => a.cancelled)).toBe(true);
       must(anims[4], "reversal animation").onfinish?.();
+      flushSync();
       expect(dialog.getAttribute("data-rail-gliding")).toBeNull();
     } finally {
       Reflect.deleteProperty(HTMLElement.prototype, "animate");
@@ -343,8 +351,10 @@ describe("TerminalDialog behavior", () => {
     stopBtn.click();
     expect(scoped.stop).not.toHaveBeenCalled();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flushSync();
     expect(stopBtn.textContent).not.toBe("Confirm stop");
     stopBtn.click();
+    flushSync();
     stopBtn.click();
     await Promise.resolve();
     expect(scoped.stop).toHaveBeenCalledExactlyOnceWith("t1");
@@ -383,6 +393,7 @@ describe("TerminalDialog behavior", () => {
         dialog
           .querySelector<HTMLButtonElement>('[aria-haspopup="menu"][aria-keyshortcuts="F2"]')!
           .click();
+      flushSync();
       const row = dialog.querySelector("[data-terminal-row]")!;
       expect(row.textContent).toContain("~/worker-service");
       expect(row.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
@@ -399,25 +410,31 @@ describe("TerminalDialog behavior", () => {
     firstTab.focus();
     paneAutofocusCalls.length = 0;
     firstTab.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    flushSync();
     expect(document.activeElement).toBe(tabs[1]);
     expect(paneAutofocusCalls).toEqual([{ terminalId: "t2", autofocus: false }]);
 
     firstTab.focus();
     firstTab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    flushSync();
     await frame();
     const press = (key: string) =>
       document.activeElement!.dispatchEvent(
         new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
       );
     press("ArrowDown");
+    flushSync();
     press("Escape");
+    flushSync();
     expect(document.activeElement).toBe(firstTab);
 
     firstTab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    flushSync();
     await frame();
     [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
       .find((el) => el.textContent?.includes("Rename"))!
       .click();
+    flushSync();
     const nameDialog = document.querySelector<HTMLElement>(
       '[role="dialog"][aria-label="Rename terminal"]',
     )!;
@@ -431,12 +448,14 @@ describe("TerminalDialog behavior", () => {
     expect(onClose).not.toHaveBeenCalled();
 
     firstTab.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    flushSync();
     const renameDialog = document.querySelector<HTMLElement>(
       '[role="dialog"][aria-label="Rename terminal"]',
     )!;
     const input = renameDialog.querySelector<HTMLInputElement>("input")!;
     input.value = "server";
     input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     renameDialog.querySelector<HTMLFormElement>("form")!.requestSubmit();
     await vi.waitFor(() =>
       expect(document.querySelector('[role="dialog"][aria-label="Rename terminal"]')).toBeNull(),
@@ -459,6 +478,7 @@ describe("TerminalDialog behavior", () => {
           clientY: 40,
         }),
       );
+      flushSync();
       const pop = document.querySelector<HTMLElement>(
         '[data-popover][aria-label="Terminal actions"]',
       )!;
@@ -468,8 +488,10 @@ describe("TerminalDialog behavior", () => {
         el.textContent?.includes("Stop terminal"),
       )!;
       stopBtn.click();
+      flushSync();
       expect(stopBtn.textContent).toContain("Confirm stop");
       stopBtn.click();
+      flushSync();
       expect(pop.dataset.state).toBe("closed");
     } finally {
       dispose?.();
@@ -489,17 +511,20 @@ describe("TerminalDialog behavior", () => {
     });
     const tab = dialog.querySelector<HTMLButtonElement>('button[aria-keyshortcuts="F2"]')!;
     tab.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    flushSync();
     const renameDialog = document.querySelector<HTMLElement>(
       '[role="dialog"][aria-label="Rename terminal"]',
     )!;
     const input = renameDialog.querySelector<HTMLInputElement>("input")!;
     input.value = "logs";
     input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     renameDialog.querySelector<HTMLFormElement>("form")!.requestSubmit();
     await vi.waitFor(() => expect(renameDialog.textContent).toContain("Terminal not found"));
     expect(document.querySelector('[role="dialog"][aria-label="Rename terminal"]')).not.toBeNull();
     expect(actionError()).toBeNull();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flushSync();
     [...renameDialog.querySelectorAll<HTMLButtonElement>("button")]
       .find((el) => el.textContent === "Discard")!
       .click();
@@ -531,6 +556,7 @@ describe("TerminalDialog behavior", () => {
       paneBody.append(shadowHost);
       textarea.focus();
       row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      flushSync();
       const renameDialog = document.querySelector<HTMLElement>(
         '[role="dialog"][aria-label="Rename terminal"]',
       )!;
@@ -564,22 +590,26 @@ describe("TerminalDialog behavior", () => {
       const initialBtn = dialog.querySelector<HTMLButtonElement>('[data-focus-key="terminal:t1"]')!;
       initialBtn.focus();
       initialBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+      flushSync();
       const renameDialog = () =>
         document.querySelector<HTMLElement>('[role="dialog"][aria-label="Rename terminal"]');
       await frame();
       expect(document.activeElement).toBe(renameDialog()!.querySelector("input"));
       setOther([term("t_other", { title: "other", cwd: "/other/dir" })]);
+      flushSync();
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       await vi.waitFor(() => expect(renameDialog()).toBeNull());
       await frame();
       expect(document.activeElement).toBe(initialBtn);
 
       initialBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+      flushSync();
       await frame();
       expect(document.activeElement).toBe(renameDialog()!.querySelector("input"));
       setLocal([]);
       setOther([]);
       setActive(null);
+      flushSync();
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       await vi.waitFor(() => expect(renameDialog()).toBeNull());
       await frame();
@@ -597,6 +627,7 @@ describe("TerminalDialog behavior", () => {
     const plus = createButton(dialog);
     plus.focus();
     plus.click();
+    flushSync();
     await frame();
     expect(plus.getAttribute("aria-expanded")).toBe("true");
     expect(pickerRows().map((row) => row.textContent)).toEqual([
@@ -606,15 +637,20 @@ describe("TerminalDialog behavior", () => {
     ]);
     expect(document.activeElement).toBe(pickerRows()[0]);
     press("Escape");
+    flushSync();
     expect(document.activeElement).toBe(plus);
     expect(plus.getAttribute("aria-expanded")).toBe("false");
 
     plus.click();
+    flushSync();
     plus.click();
+    flushSync();
     expect(picker()).toBeNull();
     expect(create).not.toHaveBeenCalled();
     plus.click();
+    flushSync();
     must(pickerRows()[0], "first picker row").click();
+    flushSync();
     expect(create).toHaveBeenCalledExactlyOnceWith(SCOPE);
     expect(picker()).toBeNull();
   });
@@ -624,26 +660,35 @@ describe("TerminalDialog behavior", () => {
     const plus = createButton(dialog);
     const click = () => plus.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     click();
+    flushSync();
     await frame();
     expect(document.activeElement).toBe(pickerRows()[0]);
     plus.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    flushSync();
     dialog.focus();
+    flushSync();
     expect(picker()).toBeNull();
     click();
+    flushSync();
     expect(picker()).toBeNull();
     plus.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    flushSync();
     click();
+    flushSync();
     expect(picker()).not.toBeNull();
   });
 
   it("keeps one + when the list is hidden, and closes the picker when the list toggles", () => {
     const { dialog } = openDialog(false, "t1", { local: [term("t1", { title: "dev" })] });
     createButton(dialog).click();
+    flushSync();
     expect(picker()).not.toBeNull();
     dialog.querySelector<HTMLButtonElement>('[aria-label="Hide terminal list"]')!.click();
+    flushSync();
     expect(picker()).toBeNull();
     expect(createButtons(dialog)).toHaveLength(1);
     createButton(dialog).click();
+    flushSync();
     expect(createButton(dialog).getAttribute("aria-expanded")).toBe("true");
     expect(pickerRows()[0]?.textContent).toContain("lawful-liger");
   });
@@ -653,6 +698,7 @@ describe("TerminalDialog behavior", () => {
     expect(create).not.toHaveBeenCalled();
     expect(emptyCreate(dialog).textContent).toBe("New terminal in lawful-liger");
     emptyCreate(dialog).click();
+    flushSync();
     expect(create).toHaveBeenCalledExactlyOnceWith(SCOPE);
     expect(picker()).toBeNull();
   });
@@ -668,6 +714,7 @@ describe("TerminalDialog behavior", () => {
     });
     expect(emptyCreate(dialog).textContent).toBe("New terminal");
     emptyCreate(dialog).click();
+    flushSync();
     expect(create).not.toHaveBeenCalled();
     expect(emptyCreate(dialog).getAttribute("aria-expanded")).toBe("true");
     expect(createButton(dialog).getAttribute("aria-expanded")).toBe("false");
@@ -678,7 +725,9 @@ describe("TerminalDialog behavior", () => {
     const only = () => ({ current: null, worktrees: [], home: HOME });
     const single = openDialog(false, null, { locationsFor: only });
     createButton(single.dialog).click();
+    flushSync();
     emptyCreate(single.dialog).click();
+    flushSync();
     expect(single.create.mock.calls).toEqual([[HOME.scope], [HOME.scope]]);
     expect(picker()).toBeNull();
     dispose?.();
@@ -691,6 +740,7 @@ describe("TerminalDialog behavior", () => {
       }),
     });
     createButton(multi.dialog).click();
+    flushSync();
     expect(multi.create).not.toHaveBeenCalled();
     expect(picker()).not.toBeNull();
   });
@@ -714,6 +764,7 @@ describe("TerminalDialog behavior", () => {
       }),
     });
     createButton(dialog).click();
+    flushSync();
     const radio = (name: string) =>
       [
         ...(picker()?.querySelectorAll<HTMLButtonElement>('[role="radiogroup"] [role="radio"]') ??
@@ -721,11 +772,13 @@ describe("TerminalDialog behavior", () => {
       ].find((el) => el.textContent?.includes(name))!;
     expect(picker()!.textContent).toContain("This thread");
     radio("GPU Box").click();
+    flushSync();
     expect(radio("GPU Box").getAttribute("aria-checked")).toBe("true");
     expect(picker()!.textContent).not.toContain("This thread");
     pickerRows()
       .find((el) => el.textContent?.includes("gpu-app"))!
       .click();
+    flushSync();
     expect(create).toHaveBeenCalledWith(gpuScope);
   });
 
@@ -758,13 +811,16 @@ describe("TerminalDialog behavior", () => {
     };
     await openPicker();
     dialog.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    flushSync();
     dialog.focus();
+    flushSync();
     expect(picker()).toBeNull();
     await frame();
     expect(document.activeElement).toBe(plus);
 
     await openPicker();
     setOnlineHosts([]);
+    flushSync();
     expect(picker()).toBeNull();
     await frame();
     expect(document.activeElement).toBe(plus);
@@ -781,6 +837,7 @@ describe("TerminalDialog behavior", () => {
       locationsFor: () => ({ current: null, worktrees: [], home: null }),
     });
     createButton(dialog).click();
+    flushSync();
     await frame();
     expect(picker()?.textContent).toContain("No locations");
     expect(document.activeElement?.getAttribute("role")).toBe("radio");
@@ -833,6 +890,7 @@ describe("TerminalDialog phone switcher", () => {
     expect(trigger.textContent).toContain("3");
     trigger.focus();
     trigger.click();
+    flushSync();
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     await frame();
     const current = menu()!.querySelector<HTMLElement>(
@@ -842,20 +900,26 @@ describe("TerminalDialog phone switcher", () => {
     expect(document.activeElement).toBe(current);
 
     press("ArrowDown");
+    flushSync();
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Stop one");
     press("ArrowDown");
+    flushSync();
     expect(document.activeElement?.textContent).toContain("two");
     press("Escape");
+    flushSync();
     expect(menu()?.getAttribute("data-state")).not.toBe("open");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(trigger);
 
     trigger.click();
+    flushSync();
     await frame();
     press("ArrowUp");
+    flushSync();
     expect(document.activeElement?.textContent).toContain("three");
     paneAutofocusCalls.length = 0;
     (document.activeElement as HTMLButtonElement).click();
+    flushSync();
     expect(activeId()).toBe("t3");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(paneAutofocusCalls).toEqual([{ terminalId: "t3", autofocus: true }]);
@@ -868,12 +932,14 @@ describe("TerminalDialog phone switcher", () => {
     });
     const trigger = switcherButton(dialog);
     trigger.click();
+    flushSync();
     await frame();
     const row = menu()!.querySelector<HTMLElement>('[data-focus-key="terminal:t2"]')!;
     const rename = vi.fn(async () => true);
     store.rename = rename;
     setActive("t2");
     setLocal([term("t1"), term("t2", { title: "updated" }), term("t3")]);
+    flushSync();
     expect(row.isConnected).toBe(true);
     expect(menu()!.querySelectorAll("[data-arm]")).toHaveLength(1);
     const tap = (el: HTMLElement) => {
@@ -883,6 +949,7 @@ describe("TerminalDialog phone switcher", () => {
       el.click();
     };
     tap(row);
+    flushSync();
     const renameDialog = document.querySelector<HTMLElement>(
       '[role="dialog"][aria-label="Rename terminal"]',
     )!;
@@ -891,6 +958,7 @@ describe("TerminalDialog phone switcher", () => {
     const input = renameDialog.querySelector<HTMLInputElement>("input")!;
     input.value = "server";
     input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     renameDialog.querySelector<HTMLFormElement>("form")!.requestSubmit();
     await vi.waitFor(() =>
       expect(document.querySelector('[role="dialog"][aria-label="Rename terminal"]')).toBeNull(),
@@ -898,15 +966,18 @@ describe("TerminalDialog phone switcher", () => {
     expect(rename).toHaveBeenCalledExactlyOnceWith("t2", "server");
 
     trigger.click();
+    flushSync();
     await frame();
     const stopButton = () => menu()!.querySelector<HTMLButtonElement>("[data-arm]")!;
     stopButton().focus();
     stopButton().click();
+    flushSync();
     expect(stop).not.toHaveBeenCalled();
     expect(stopButton().getAttribute("aria-label")).toBe(
       "Confirm stop updated, ends running processes",
     );
     stopButton().click();
+    flushSync();
     await vi.waitFor(() => expect(stop).toHaveBeenCalledExactlyOnceWith("t2"));
     expect(activeId()).toBe("t1");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
@@ -917,6 +988,7 @@ describe("TerminalDialog phone switcher", () => {
   it("snaps only the changed terminal menu rows for two frames", async () => {
     const { dialog, setActive } = openDialog(false, "t1", { isMobile: true, local: three() });
     switcherButton(dialog).click();
+    flushSync();
     await frame();
     const snapped = () =>
       [...menu()!.querySelectorAll<HTMLElement>("[data-selection-snap]")].map(
@@ -924,6 +996,7 @@ describe("TerminalDialog phone switcher", () => {
       );
     expect(snapped()).toEqual([]);
     setActive("t2");
+    flushSync();
     expect(snapped()).toEqual(["t1", "t2"]);
     await frame();
     expect(snapped()).toEqual(["t1", "t2"]);
@@ -937,14 +1010,18 @@ describe("TerminalDialog phone switcher", () => {
       local: three(),
     });
     switcherButton(dialog).click();
+    flushSync();
     await frame();
     const row = menu()!.querySelector<HTMLElement>('[data-focus-key="terminal:t1"]')!;
     const select = vi.fn();
     store.select = select;
     setActive("t2");
+    flushSync();
     expect(row.isConnected).toBe(true);
     row.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+    flushSync();
     row.click();
+    flushSync();
     expect(select).toHaveBeenCalledExactlyOnceWith("t1");
   });
 
@@ -959,16 +1036,20 @@ describe("TerminalDialog phone switcher", () => {
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(trigger);
     pointerClick();
+    flushSync();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     pointerClick();
     await frame();
     press("ArrowDown");
+    flushSync();
     expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
     expect(document.activeElement?.textContent).toContain("two");
 
     trigger.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    flushSync();
     trigger.focus();
     pointerClick();
+    flushSync();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
   });
 
@@ -997,16 +1078,20 @@ describe("TerminalDialog phone switcher", () => {
     const empty = openDialog(false, null, { isMobile: true });
     expect(createButtons(empty.dialog)).toHaveLength(1);
     createButton(empty.dialog).click();
+    flushSync();
     expect(picker()!.textContent).toContain("This thread");
     empty.setLocal(three());
+    flushSync();
     expect(createButton(empty.dialog).getAttribute("aria-expanded")).toBe("true");
     must(pickerRows()[1], "second picker row").click();
+    flushSync();
     expect(empty.create).toHaveBeenCalledExactlyOnceWith(OWL_SCOPE);
     dispose?.();
 
     const listed = openDialog(false, "t1", { isMobile: true, local: three() });
     expect(createButtons(listed.dialog)).toHaveLength(1);
     switcherButton(listed.dialog).click();
+    flushSync();
     expect(menu()!.querySelectorAll('[role="menuitemradio"]')).toHaveLength(3);
     expect(menu()!.textContent).not.toContain("New terminal");
     dispose?.();
@@ -1064,6 +1149,7 @@ describe("TerminalDialog phone switcher", () => {
     trigger.dispatchEvent(
       new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true }),
     );
+    flushSync();
     const renameDialog = document.querySelector<HTMLElement>(
       '[role="dialog"][aria-label="Rename terminal"]',
     )!;
@@ -1081,11 +1167,14 @@ describe("TerminalDialog phone switcher", () => {
 
     const stopBtn = split.dialog.querySelector<HTMLButtonElement>('[aria-label="Stop two"]')!;
     stopBtn.click();
+    flushSync();
     expect(document.body.querySelector("[data-live-announce]")?.textContent).toBe("Confirm stop");
     expect(press("Escape")).toBe(false);
+    flushSync();
     expect(document.body.querySelector("[data-live-announce]")?.textContent).toBe("");
 
     split.dialog.querySelector<HTMLButtonElement>('[aria-label="Hide terminal list"]')!.click();
+    flushSync();
     paneProps.at(-1)!.onExitFocus?.();
     expect(document.activeElement).toBe(createButton(split.dialog));
     expect(split.onClose).not.toHaveBeenCalled();
@@ -1098,12 +1187,15 @@ describe("TerminalDialog phone switcher", () => {
     expect(mobile.onClose).not.toHaveBeenCalled();
 
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flushSync();
     await frame();
     press("ArrowDown");
+    flushSync();
     const targetOption = [...menu()!.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
       (el) => el.textContent?.includes("two"),
     )!;
     targetOption.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flushSync();
     expect(paneProps.at(-1)!.autofocusOrigin).toBe(trigger);
     dispose?.();
 
@@ -1152,6 +1244,7 @@ describe("TerminalDialog phone switcher", () => {
         button: 0,
       }),
     );
+    flushSync();
     await frame();
 
     const actionsMenu = document.querySelector<HTMLElement>(
@@ -1166,6 +1259,7 @@ describe("TerminalDialog phone switcher", () => {
     document.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(
       document.querySelector<HTMLElement>('[role="menu"][aria-label="Terminal actions"]'),
     ).toBeNull();
@@ -1190,17 +1284,20 @@ describe("TerminalDialog phone switcher", () => {
     row1.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(activeId()).toBe("t3");
     expect(document.activeElement).toBe(row2);
 
     row2.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(document.activeElement).toBe(stop2);
 
     stop2.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(document.activeElement).toBe(row2);
   });
 
@@ -1232,15 +1329,18 @@ describe("TerminalDialog phone switcher", () => {
     firstBtn.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(document.activeElement).toBe(secondBtn);
     expect(buttons.map((b) => b.tabIndex)).toEqual(buttons.map((_, i) => (i === 1 ? 0 : -1)));
 
     secondBtn.dispatchEvent(
       new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(document.activeElement).toBe(buttons.at(-1));
 
     buttons.at(-1)!.click();
+    flushSync();
     const pasteArea = host.querySelector<HTMLTextAreaElement>(
       'textarea[aria-label="Text to paste"]',
     )!;
@@ -1283,6 +1383,7 @@ describe("TerminalDialog phone switcher", () => {
     const plus = createButton(dialog);
     plus.focus();
     plus.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flushSync();
     await frame();
 
     const firstRow = must(pickerRows()[0], "first picker row");
@@ -1298,7 +1399,9 @@ describe("TerminalDialog phone switcher", () => {
     expect(create).not.toHaveBeenCalled();
 
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    flushSync();
     firstRow.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flushSync();
     expect(create).toHaveBeenCalledExactlyOnceWith(SCOPE);
 
     const repeatAfterPick = new KeyboardEvent("keydown", {
@@ -1310,10 +1413,12 @@ describe("TerminalDialog phone switcher", () => {
     dialog.dispatchEvent(repeatAfterPick);
     expect(repeatAfterPick.defaultPrevented).toBe(true);
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    flushSync();
 
     const stopBtn = dialog.querySelector<HTMLButtonElement>('[aria-label="Stop solo"]')!;
     stopBtn.focus();
     stopBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flushSync();
     stopBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     await Promise.resolve();
     await Promise.resolve();
@@ -1339,9 +1444,12 @@ describe("TerminalDialog phone switcher", () => {
       const cue = () => dialog.querySelector("[data-terminal-exit-hint]");
       expect(cue()).toBeNull();
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      flushSync();
       paneProps.at(-1)!.onFocusChange?.(true);
+      flushSync();
       expect(cue()).toBeNull();
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+      flushSync();
       expect(cue()).toBeNull();
     },
   );
@@ -1354,18 +1462,24 @@ describe("TerminalDialog phone switcher", () => {
       const cue = () => dialog.querySelector<HTMLElement>("[data-terminal-exit-hint]");
 
       document.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      flushSync();
       paneProps.at(-1)!.onFocusChange?.(true);
+      flushSync();
       expect(cue()).toBeNull();
 
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+      flushSync();
       expect(cue()?.getAttribute("data-visible")).toBe("true");
       expect(cue()?.getAttribute("data-always-visible")).toBe("true");
 
       paneProps.at(-1)!.onFocusChange?.(false);
+      flushSync();
       expect(cue()).toBeNull();
 
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      flushSync();
       paneProps.at(-1)!.onFocusChange?.(true);
+      flushSync();
       expect(cue()?.getAttribute("data-visible")).toBe("true");
     },
   );
@@ -1386,11 +1500,12 @@ describe("TerminalDialog phone switcher", () => {
       await Promise.resolve();
 
       expect(alert.getAttribute("data-state")).toBe("closed");
-      expect(alert.inert).toBe(true);
+      expect(alert.hasAttribute("inert")).toBe(true);
       expect(document.activeElement).toBe(
         dialog.querySelector('[data-terminal-row="t1"] > button[aria-keyshortcuts="F2"]'),
       );
       vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      flushSync();
       expect(dialog.querySelector('[role="alert"]')).toBeNull();
       window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
     } finally {
@@ -1411,6 +1526,7 @@ describe("TerminalDialog phone switcher", () => {
         message: "Process exited",
         dismiss: dismissExited,
       });
+      flushSync();
 
       const notices = [...dialog.querySelectorAll<HTMLElement>("[data-floating-notice]")];
       expect(notices).toHaveLength(2);
@@ -1431,19 +1547,20 @@ describe("TerminalDialog phone switcher", () => {
       await Promise.resolve();
 
       expect(notices[0]?.getAttribute("data-state")).toBe("closed");
-      expect(notices[0]?.inert).toBe(true);
+      expect(notices[0]?.hasAttribute("inert")).toBe(true);
       expect(document.activeElement).toBe(dismissNoticeBtn);
 
       dismissNoticeBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
       await Promise.resolve();
       expect(dismissExited).toHaveBeenCalledTimes(1);
       expect(notices[1]?.getAttribute("data-state")).toBe("closed");
-      expect(notices[1]?.inert).toBe(true);
+      expect(notices[1]?.hasAttribute("inert")).toBe(true);
       expect(document.activeElement).toBe(
         dialog.querySelector('[data-terminal-row="t1"] > button[aria-keyshortcuts="F2"]'),
       );
 
       vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      flushSync();
       expect(dialog.querySelectorAll("[data-floating-notice]")).toHaveLength(0);
       window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
     } finally {
@@ -1477,7 +1594,9 @@ describe("TerminalDialog phone switcher", () => {
         message: "GPU Box is offline · retrying in 12s",
         kind: "retrying",
       });
+      flushSync();
       vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      flushSync();
       const offlineNotice = dialog.querySelector<HTMLElement>("[data-floating-notice]")!;
       expect(dialog.querySelectorAll("[data-floating-notice]")).toHaveLength(1);
       expect(offlineNotice.textContent).toContain("GPU Box is offline · retrying in 12s");
@@ -1490,70 +1609,88 @@ describe("TerminalDialog phone switcher", () => {
         message: "GPU Box is offline · retrying in 11s",
         kind: "retrying",
       });
+      flushSync();
       expect(document.activeElement).toBe(openHostsBtn);
       openHostsBtn.click();
+      flushSync();
       expect(onOpenHosts).toHaveBeenCalledTimes(1);
 
       setOfflineHost({ message: "Connecting to GPU Box…", kind: "connecting" });
+      flushSync();
       expect(offlineNotice.textContent).toContain("Connecting to GPU Box…");
       expect(offlineNotice.querySelector("button")).toBeNull();
 
       setNotice(reconnecting);
+      flushSync();
       vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      flushSync();
       const reconnNotice = dialog.querySelector<HTMLElement>("[data-floating-notice]")!;
       expect(dialog.querySelectorAll("[data-floating-notice]")).toHaveLength(1);
       expect(reconnNotice.textContent).toContain("Reconnecting…");
       expect(reconnNotice.querySelector("button")).toBeNull();
 
       setNotice(null);
+      flushSync();
       expect(reconnNotice.getAttribute("data-state")).toBe("closed");
-      expect(reconnNotice.inert).toBe(true);
+      expect(reconnNotice.hasAttribute("inert")).toBe(true);
       expect(dialog.querySelectorAll("[data-floating-notice]")).toHaveLength(1);
       vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      flushSync();
       expect(dialog.querySelector<HTMLElement>("[data-floating-notice]")?.textContent).toContain(
         "Connecting to GPU Box…",
       );
 
       setNotice(reconnecting);
+      flushSync();
       vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      flushSync();
       const reconnNotice2 = dialog.querySelector<HTMLElement>("[data-floating-notice]")!;
 
       const retry = { id: "retry-connection", label: "Retry", run: onRetryConnection };
       setNotice({ ...reconnecting, actions: [retry] });
+      flushSync();
       const retryBtn = [...reconnNotice2.querySelectorAll<HTMLButtonElement>("button")].find(
         (b) => b.textContent?.trim() === "Retry",
       )!;
       retryBtn.click();
+      flushSync();
       expect(onRetryConnection).toHaveBeenCalledTimes(1);
 
       setNotice({
         ...reconnecting,
         actions: [retry, { id: "reload", label: "Reload", run: onReload }],
       });
+      flushSync();
       const reloadBtn = [...reconnNotice2.querySelectorAll<HTMLButtonElement>("button")].find(
         (b) => b.textContent?.trim() === "Reload",
       )!;
       reloadBtn.click();
+      flushSync();
       expect(onReload).toHaveBeenCalledTimes(1);
 
       setNotice({ danger: true, message: "Socket closed", actions: [{ ...retry, danger: true }] });
+      flushSync();
       expect(reconnNotice2.getAttribute("role")).toBe("alert");
       expect(reconnNotice2.textContent).toContain("Socket closed");
       const dangerRetry = [...reconnNotice2.querySelectorAll<HTMLButtonElement>("button")].find(
         (b) => b.textContent?.trim() === "Retry",
       )!;
       dangerRetry.click();
+      flushSync();
       expect(onRetryConnection).toHaveBeenCalledTimes(2);
 
       paneProps.at(-1)!.onPaneNotice?.({ kind: "error", message: "Pane unavailable" });
+      flushSync();
       expect(dialog.textContent).not.toContain("Pane unavailable");
 
       setOfflineHost(null);
       setNotice(null);
+      flushSync();
       expect(reconnNotice2.getAttribute("data-state")).toBe("closed");
-      expect(reconnNotice2.inert).toBe(true);
+      expect(reconnNotice2.hasAttribute("inert")).toBe(true);
       expect(dialog.textContent).not.toContain("Pane unavailable");
       vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      flushSync();
       expect(dialog.textContent).toContain("Pane unavailable");
       expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("Transient error");
     } finally {
@@ -1574,6 +1711,7 @@ describe("TerminalDialog phone switcher", () => {
         message: "Process exited",
         dismiss: dismissExited,
       });
+      flushSync();
 
       const swipeUp = (el: HTMLElement) => {
         const down = new Event("pointerdown", { bubbles: true, cancelable: true });
@@ -1616,18 +1754,19 @@ describe("TerminalDialog phone switcher", () => {
       await Promise.resolve();
       expect(dismissExited).toHaveBeenCalledTimes(1);
       expect(exitedNotice.getAttribute("data-state")).toBe("closed");
-      expect(exitedNotice.inert).toBe(true);
+      expect(exitedNotice.hasAttribute("inert")).toBe(true);
       expect(document.activeElement).toBe(dismissErrorBtn);
 
       swipeUp(errorNotice);
       await Promise.resolve();
       expect(errorNotice.getAttribute("data-state")).toBe("closed");
-      expect(errorNotice.inert).toBe(true);
+      expect(errorNotice.hasAttribute("inert")).toBe(true);
       expect(document.activeElement).toBe(
         dialog.querySelector('[data-terminal-row="t1"] > button[aria-keyshortcuts="F2"]'),
       );
 
       expect(() => vi.advanceTimersByTime(PRESENCE_EXIT_MS)).not.toThrow();
+      flushSync();
       expect(dialog.querySelectorAll("[data-floating-notice]")).toHaveLength(0);
     } finally {
       vi.useRealTimers();
@@ -1644,16 +1783,19 @@ describe("TerminalDialog phone switcher", () => {
     expect(remoteStop.getAttribute("aria-disabled")).toBe("true");
     expect(localStop.getAttribute("aria-disabled")).toBeNull();
     remoteStop.click();
+    flushSync();
     remoteStop.click();
     expect(stop).not.toHaveBeenCalled();
 
     const remoteRow = dialog.querySelector<HTMLElement>('[data-terminal-row="srv_gpu:t1"]')!;
     remoteRow.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    flushSync();
     expect(document.querySelector('[role="menu"][aria-label="Terminal actions"]')).toBeNull();
 
     remoteRow
       .querySelector<HTMLButtonElement>('button[aria-keyshortcuts="F2"]')!
       .dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    flushSync();
     expect(document.querySelector('[role="dialog"][aria-label="Rename terminal"]')).toBeNull();
     expect(stop).not.toHaveBeenCalled();
   });
@@ -1682,6 +1824,7 @@ describe("TerminalDialog phone switcher", () => {
         'button[aria-label="Hide terminal list"]',
       )!;
       toggleBtn.click();
+      flushSync();
       expect(dialog.querySelectorAll('button[aria-label="New terminal"]').length).toBe(2);
       for (const anim of animations) anim.onfinish?.();
       await Promise.resolve();
@@ -1747,21 +1890,25 @@ describe("TerminalDialog phone switcher", () => {
       );
 
     createBtn.click();
+    flushSync();
     expect(menuLabels()).toEqual(["lawful-ligerren", "wt-oneren", "wt-tworen", "Home~"]);
 
     setPrimaryWorktrees([wtThree, wtTwo, wtOne]);
+    flushSync();
     expect(menuLabels()).toEqual(["lawful-ligerren", "wt-oneren", "wt-tworen", "Home~"]);
 
     const gpuTab = [
       ...document.querySelectorAll<HTMLButtonElement>('[data-terminal-host-picker] [role="radio"]'),
     ].find((el) => el.textContent?.includes("GPU Box"));
     must(gpuTab, "GPU Box tab").click();
+    flushSync();
     expect(menuLabels()).toEqual(["gpu-wtgpu", "Home~"]);
 
     const primaryTab = [
       ...document.querySelectorAll<HTMLButtonElement>('[data-terminal-host-picker] [role="radio"]'),
     ].find((el) => el.textContent?.includes("Mac Studio"));
     must(primaryTab, "Mac Studio tab").click();
+    flushSync();
     expect(menuLabels()).toEqual([
       "lawful-ligerren",
       "wt-threeren",
@@ -1783,6 +1930,7 @@ describe("TerminalDialog phone switcher", () => {
     ];
 
     createBtn.click();
+    flushSync();
     expect(hostRail()).toBeNull();
 
     const twoHosts = buildHostOptions({
@@ -1790,14 +1938,18 @@ describe("TerminalDialog phone switcher", () => {
       remoteHosts: [{ serverId: "srv_gpu", label: "GPU Box" }],
     });
     setOnlineHosts(twoHosts);
+    flushSync();
     expect(hostRail()).toBeNull();
 
     createBtn.click();
+    flushSync();
     createBtn.click();
+    flushSync();
     expect(hostTabs().map((el) => el.textContent)).toEqual(["Mac Studio", "GPU Box"]);
     expect(hostTabs()[1]?.disabled).toBe(false);
 
     setOnlineHosts([]);
+    flushSync();
     expect(hostTabs().map((el) => el.textContent)).toEqual(["Mac Studio", "GPU Box"]);
     expect(hostTabs()[0]?.disabled).toBe(false);
     expect(hostTabs()[1]?.disabled).toBe(true);
@@ -1811,17 +1963,19 @@ describe("TerminalDialog phone switcher", () => {
     row.dispatchEvent(
       new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 60 }),
     );
+    flushSync();
     const contextMenu = document.querySelector<HTMLElement>(
       '[role="menu"][aria-label="Terminal actions"]',
     )!;
-    expect(contextMenu.parentElement?.parentElement).toBe(dialog);
+    expect(contextMenu.parentElement).toBe(dialog);
 
     const createBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="New terminal"]')!;
     createBtn.click();
+    flushSync();
     const locationDialog = document.querySelector<HTMLElement>(
       '[data-popover][role="dialog"][aria-label="New terminal in"]',
     )!;
-    expect(locationDialog.parentElement?.parentElement).toBe(dialog);
+    expect(locationDialog.parentElement).toBe(dialog);
 
     dispose?.();
     dispose = null;
@@ -1834,10 +1988,11 @@ describe("TerminalDialog phone switcher", () => {
       'button[aria-haspopup="menu"]',
     )!;
     switcher.click();
+    flushSync();
     const switcherMenu = document.querySelector<HTMLElement>(
       '[role="menu"][aria-label="Terminals"]',
     )!;
-    expect(switcherMenu.parentElement?.parentElement).toBe(mobile.dialog);
+    expect(switcherMenu.parentElement).toBe(mobile.dialog);
 
     const host = document.createElement("div");
     document.body.appendChild(host);
@@ -1858,18 +2013,22 @@ describe("TerminalDialog phone switcher", () => {
       (b) => b.textContent === "Paste",
     )!;
     pasteBtn.click();
+    flushSync();
     const area = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Text to paste"]')!;
     const sizer = host.querySelector<HTMLElement>("[data-paste-sizer]")!;
     expect(sizer.textContent).toBe("");
 
     area.value = "line 1\nline 2";
     area.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     expect(sizer.textContent).toBe("line 1\nline 2");
 
     area.value = "line 1\nline 2漢";
     area.dispatchEvent(new Event("compositionupdate", { bubbles: true }));
+    flushSync();
     expect(sizer.textContent).toBe("line 1\nline 2漢");
     area.dispatchEvent(new Event("compositionend", { bubbles: true }));
+    flushSync();
     expect(sizer.textContent).toBe("line 1\nline 2");
 
     unmount();

@@ -1,4 +1,5 @@
-import { createMemo, createRenderEffect, For, Index, onMount, Show, untrack } from "solid-js";
+import { createMemo, createRenderEffect, For, onSettled, Show, untrack } from "solid-js";
+import { ownedRef } from "../../lib/ownedRef";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import { t } from "../../lib/i18n/runtime";
 import type { DiffLine } from "../../lib/git/lineDiff";
@@ -62,13 +63,15 @@ export function DiffRow(props: { line: DiffLine }) {
             <Show when={row().kind !== "note"}>
               <span class={styles.sign}>{SIGNS[row().kind]}</span>
             </Show>
-            <For each={row().segments} fallback={row().text}>
-              {(part) => (
-                <Show when={part.changed} fallback={part.text}>
-                  <mark class={styles.mark}>{part.text}</mark>
-                </Show>
-              )}
-            </For>
+            <Show when={row().segments?.length} fallback={row().text}>
+              <For each={row().segments}>
+                {(part) => (
+                  <Show when={part.changed} fallback={part.text}>
+                    <mark class={styles.mark}>{part.text}</mark>
+                  </Show>
+                )}
+              </For>
+            </Show>
           </>
         )}
       </Show>
@@ -76,13 +79,20 @@ export function DiffRow(props: { line: DiffLine }) {
   );
 }
 
-export function DiffLines(props: { lines: readonly DiffLine[] }) {
-  return <Index each={props.lines}>{(line) => <DiffRow line={line()} />}</Index>;
+function DiffLines(props: { lines: readonly DiffLine[] }) {
+  return (
+    <For keyed={false} each={props.lines}>
+      {(line) => <DiffRow line={line()} />}
+    </For>
+  );
 }
 
 function AppendingText(props: { text: string }) {
   const node = document.createTextNode("");
-  createRenderEffect(() => syncTextNode(node, props.text));
+  createRenderEffect(
+    () => props.text,
+    (text) => syncTextNode(node, text),
+  );
   return node;
 }
 
@@ -113,7 +123,7 @@ export function ToolDetail(props: ToolDetailProps) {
   const bodyKeyed = createMemo(() => (headerHeading() !== null ? keyed().slice(1) : keyed()));
   const showDetail = createMemo(() => keyed().length === 0 || bodyKeyed().length > 0);
 
-  onMount(() => {
+  onSettled(() => {
     if (scrollEl && props.startAtEnd) scrollEl.scrollTop = scrollEl.scrollHeight;
   });
 
@@ -161,15 +171,17 @@ export function ToolDetail(props: ToolDetailProps) {
             scrollEl = el;
           }}
           class={styles.detail}
-          tabIndex={0}
+          tabindex={0}
           role="region"
           aria-label={t("timeline.steps.detailsLabel")}
           data-selectable="true"
         >
           <div
-            ref={(el) => {
-              if (scrollEl) attachScrollFade(scrollEl, { size: SCROLL_FADE_SM, contentEl: el });
-            }}
+            ref={ownedRef((el) => {
+              const fade =
+                scrollEl && attachScrollFade(scrollEl, { size: SCROLL_FADE_SM, contentEl: el });
+              return () => fade?.stop();
+            })}
           >
             <Show
               when={bodyKeyed().length > 0}
@@ -195,7 +207,7 @@ export function ToolDetail(props: ToolDetailProps) {
                     kind === "diff" ? (
                       <DiffLines lines={lines()} />
                     ) : kind === "fields" ? (
-                      <Index each={fields()}>
+                      <For keyed={false} each={fields()}>
                         {(field) => (
                           <div>
                             <span class={styles.key}>{field()[0]}:</span>
@@ -205,7 +217,7 @@ export function ToolDetail(props: ToolDetailProps) {
                             {field()[1]}
                           </div>
                         )}
-                      </Index>
+                      </For>
                     ) : (
                       <AppendingText text={text()} />
                     );

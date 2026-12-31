@@ -1,4 +1,4 @@
-import { createSignal, For, onMount, Show } from "solid-js";
+import { createSignal, For, onSettled, Show } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
 import {
   blockRepeatedEnter,
@@ -7,12 +7,12 @@ import {
   isKeyboardActivation,
 } from "../../lib/interaction/inputGuards";
 import {
-  attachRovingTabIndex,
+  rovingTabIndexRef,
   createRovingFocus,
   TOOLBAR_ITEMS,
 } from "../../lib/interaction/rovingFocus";
 import { readClipboardText } from "../../lib/platform/clipboard";
-import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
+import { scrollFadeRef, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import type { KeybarState } from "../../lib/terminals/terminalKeybar";
 import { pasteKeyAction } from "../../lib/terminals/terminalPaste";
 import type { TerminalKey } from "../../lib/terminals/terminalProtocol";
@@ -95,10 +95,10 @@ export function TerminalKeybar(props: TerminalKeybarProps) {
       when={props.state.draft()}
       fallback={
         <div
-          ref={(el) => {
-            attachScrollFade(el, { axis: "x", size: SCROLL_FADE_SM });
-            attachRovingTabIndex(el, { items: TOOLBAR_ITEMS });
-          }}
+          ref={[
+            rovingTabIndexRef({ items: TOOLBAR_ITEMS }),
+            scrollFadeRef({ axis: "x", size: SCROLL_FADE_SM }),
+          ]}
           class={styles.keybar}
           role="toolbar"
           aria-label={t("terminals.keybar.toolbarAria")}
@@ -109,7 +109,7 @@ export function TerminalKeybar(props: TerminalKeybarProps) {
           <BaseButton
             class={styles.key}
             disabled={props.disabled}
-            aria-pressed={props.state.ctrl()}
+            aria-pressed={props.state.ctrl() ? "true" : "false"}
             onClick={() => props.state.toggleCtrl()}
           >
             {t("terminals.keybar.ctrl")}
@@ -164,7 +164,7 @@ interface PasteFieldProps {
 function PasteField(props: PasteFieldProps) {
   let fieldEl!: HTMLTextAreaElement;
   const [composing, setComposing] = createSignal<string | null>(null);
-  onMount(() => {
+  onSettled(() => {
     if (props.autofocus) fieldEl.focus();
   });
 
@@ -177,27 +177,29 @@ function PasteField(props: PasteFieldProps) {
   return (
     <div
       class={`${styles.keybar} ${styles.pasteBar}`}
-      on:keydown={(e) => {
-        if (
-          e.key === "Enter" &&
-          !e.shiftKey &&
-          e.target === fieldEl &&
-          e.repeat &&
-          !isImeComposing(e)
-        ) {
+      ref={(el) =>
+        el.addEventListener("keydown", (e) => {
+          if (
+            e.key === "Enter" &&
+            !e.shiftKey &&
+            e.target === fieldEl &&
+            e.repeat &&
+            !isImeComposing(e)
+          ) {
+            e.preventDefault();
+            return;
+          }
+          const action = pasteKeyAction(e, e.target === fieldEl);
+          if (!action) return;
           e.preventDefault();
-          return;
-        }
-        const action = pasteKeyAction(e, e.target === fieldEl);
-        if (!action) return;
-        e.preventDefault();
-        if (action === "insert") {
-          insert(true);
-          return;
-        }
-        e.stopPropagation();
-        props.onClose();
-      }}
+          if (action === "insert") {
+            insert(true);
+            return;
+          }
+          e.stopPropagation();
+          props.onClose();
+        })
+      }
     >
       <div class={styles.pasteFieldWrap}>
         <div

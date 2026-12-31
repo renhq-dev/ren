@@ -1,4 +1,4 @@
-import { createEffect, createRoot, createSignal } from "solid-js";
+import { createEffect, createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createAnimationFrames,
@@ -21,6 +21,7 @@ describe("createInterval", () => {
       createInterval(() => ticks.push(Date.now()), 1_000);
       return d;
     });
+    flush();
 
     expect(ticks).toHaveLength(0);
     expect(vi.getTimerCount()).toBe(1);
@@ -52,15 +53,18 @@ describe("createInterval", () => {
       );
       return d;
     });
+    flush();
 
     expect(calls).toEqual([]);
     expect(setIntervalSpy).toHaveBeenCalledTimes(0);
 
     setActive(true);
+    flush();
     expect(calls).toEqual([0]);
     expect(setIntervalSpy).toHaveBeenCalledTimes(1);
 
     setCount(1);
+    flush();
     expect(calls).toEqual([0]);
     expect(setIntervalSpy).toHaveBeenCalledTimes(1);
 
@@ -68,6 +72,7 @@ describe("createInterval", () => {
     expect(calls).toEqual([0, 1]);
 
     setActive(false);
+    flush();
     expect(clearIntervalSpy).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
 
@@ -75,6 +80,7 @@ describe("createInterval", () => {
     expect(calls).toEqual([0, 1]);
 
     setActive(true);
+    flush();
     expect(calls).toEqual([0, 1, 1]);
     expect(setIntervalSpy).toHaveBeenCalledTimes(2);
 
@@ -92,11 +98,13 @@ describe("createInterval", () => {
       createInterval(() => ticks.push(Date.now()), 1_000, { when: start, immediate: true });
       return d;
     });
+    flush();
 
     expect(ticks).toEqual([10_000]);
 
     vi.advanceTimersByTime(600);
     setStart(5_600);
+    flush();
     expect(ticks).toEqual([10_000, 10_600]);
 
     vi.advanceTimersByTime(999);
@@ -105,6 +113,7 @@ describe("createInterval", () => {
     expect(ticks).toEqual([10_000, 10_600, 11_600]);
 
     setStart(null);
+    flush();
     expect(vi.getTimerCount()).toBe(0);
     dispose();
   });
@@ -220,14 +229,16 @@ describe("createAnimationFrames & scheduleAnimationFrame", () => {
     const ran: number[] = [];
     const [tick, setTick] = createSignal(1);
     const dispose = createRoot((d) => {
-      createEffect(() => {
-        const current = tick();
-        scheduleAnimationFrame(() => ran.push(current));
-      });
+      createEffect(
+        () => tick(),
+        (current) => scheduleAnimationFrame(() => ran.push(current)),
+      );
       return d;
     });
+    flush();
 
     setTick(2);
+    flush();
     expect(cancelled).toEqual([1]);
     dispose();
     expect(cancelled).toEqual([1, 2]);

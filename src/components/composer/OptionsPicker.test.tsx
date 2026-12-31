@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import type { HarnessOption } from "../../lib/harnesses/options";
@@ -89,6 +89,7 @@ describe("OptionsPicker", () => {
     );
     document.querySelector<HTMLElement>('[aria-haspopup="dialog"]')!.focus();
     setOpenKey("verbosity");
+    flush();
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(document.querySelector('[data-picker-popover="option"]')?.textContent).toContain(
       "Higher levels use more tokens.",
@@ -113,6 +114,7 @@ describe("OptionsPicker", () => {
     expect(options.map((el) => el.tabIndex)).toEqual([-1, -1, 0]);
 
     must(options[2], "third option").click();
+    flush();
     expect(onChange).toHaveBeenCalledWith({ verbosity: "high" });
     expect(document.querySelector('[aria-haspopup="dialog"]')?.getAttribute("aria-expanded")).toBe(
       "false",

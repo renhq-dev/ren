@@ -1,5 +1,5 @@
-import { createRoot } from "solid-js";
-import { render } from "solid-js/web";
+import { flush, createRoot } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createLocationFlow,
@@ -54,7 +54,7 @@ function mountLocationForm(
   };
   const container = document.createElement("div");
   document.body.appendChild(container);
-  return createRoot((rootDispose) => {
+  const { flow, rootDispose } = createRoot((rootDispose) => {
     const flow = createLocationFlow({
       host,
       catalog: () => buildNewThreadCatalog([], [], []),
@@ -66,15 +66,17 @@ function mountLocationForm(
       onSelect: () => {},
       onDone: () => {},
     });
-    flow.openAdd();
-    if (initialForm) flow.patch(initialForm);
-    const unmount = render(() => <LocationFormView flow={flow} />, container);
-    dispose = () => {
-      unmount();
-      rootDispose();
-    };
-    return { container, flow, host };
+    return { flow, rootDispose };
   });
+  flow.openAdd();
+  flush();
+  if (initialForm) flush(() => flow.patch(initialForm));
+  const unmount = render(() => <LocationFormView flow={flow} />, container);
+  dispose = () => {
+    unmount();
+    rootDispose();
+  };
+  return { container, flow, host };
 }
 
 describe("LocationFormView", () => {
@@ -139,6 +141,7 @@ describe("LocationFormView", () => {
     const press = (key: string) => {
       const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
       input.dispatchEvent(ev);
+      flush();
       return ev;
     };
 
@@ -211,6 +214,7 @@ describe("LocationFormView", () => {
     );
     dirName.value = "demo2";
     dirName.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush();
     container
       .querySelector("form")!
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -226,6 +230,7 @@ describe("LocationFormView", () => {
       (btn) => btn.textContent?.trim() === "GitHub repo",
     )!;
     cloneTab.click();
+    flush();
     const repoInput = container.querySelector<HTMLInputElement>('input[data-field="repository"]')!;
     const targetInput = container.querySelector<HTMLInputElement>(
       'input[data-field="targetDirectory"]',
@@ -234,6 +239,7 @@ describe("LocationFormView", () => {
     repoInput.dispatchEvent(new InputEvent("input", { bubbles: true }));
     targetInput.value = "/code";
     targetInput.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush();
     container
       .querySelector("form")!
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -247,6 +253,7 @@ describe("LocationFormView", () => {
     );
     targetInput.value = "/other";
     targetInput.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush();
     container
       .querySelector("form")!
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -299,9 +306,11 @@ describe("LocationFormView", () => {
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flush();
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flush();
     expect(input.getAttribute("aria-activedescendant")).toBe(optionsBefore[1]?.id);
 
     await vi.waitFor(() => expect(probeResolvers.has("~/Developer")).toBe(true));
@@ -323,6 +332,7 @@ describe("LocationFormView", () => {
 
     const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
     input.dispatchEvent(enter);
+    flush();
     expect(enter.defaultPrevented).toBe(true);
     expect(input.value).toBe("/home/dev/Developer/beta");
     expect(addProject).not.toHaveBeenCalled();
@@ -341,6 +351,7 @@ describe("LocationFormView", () => {
     });
     await vi.waitFor(() => expect(container.querySelectorAll('[role="option"]')).toHaveLength(3));
     container.querySelectorAll<HTMLButtonElement>('[role="option"]')[0]!.click();
+    flush();
     expect(input.value).toBe("/home/dev/Developer/alpha");
     expect(addProject).not.toHaveBeenCalled();
   });
@@ -394,6 +405,7 @@ describe("LocationFormView", () => {
     expect(firstOption.dataset.addDirectoryOption).toBeUndefined();
     expect(firstOption.textContent).toContain("alpha");
     firstOption.click();
+    flush();
     expect(input.value).toBe("/home/dev/Developer/alpha");
     expect(addProject).not.toHaveBeenCalled();
   });
@@ -426,6 +438,7 @@ describe("LocationFormView", () => {
     await vi.waitFor(() => expect(container.querySelectorAll('[role="option"]')).toHaveLength(3));
 
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    flush();
     expect(container.querySelector('[data-active="true"]')?.textContent).toContain("alpha");
 
     flow.shownSuggestions.retry();
@@ -443,6 +456,7 @@ describe("LocationFormView", () => {
       cancelable: true,
     });
     input.dispatchEvent(enter);
+    flush();
     expect(enter.defaultPrevented).toBe(true);
     expect(input.value).toBe("/home/dev/Developer/alpha");
     expect(addProject).not.toHaveBeenCalled();

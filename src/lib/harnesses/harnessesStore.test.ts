@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registeredAlternateAccounts, setRegisteredAlternateAccounts } from "./accountRegistry";
 import { canUpdateHarness } from "./harnessesAdmin";
@@ -333,10 +334,12 @@ describe("createHarnessesStore", () => {
     expect([store.phases().size, observers.size]).toEqual([0, 2]);
 
     void store.update("codex");
+    flush();
     expect(store.phases().get("codex")).toBe("updating");
     await settle();
     state.version = "1.1";
     progress({ status: "succeeded", id: "op-1" });
+    flush();
     expect(store.phases().get("codex")).toBe("updated");
     await vi.advanceTimersByTimeAsync(2000);
     expect(store.phases().has("codex")).toBe(false);
@@ -346,6 +349,7 @@ describe("createHarnessesStore", () => {
     await settle();
     await failed.store.update("codex");
     failed.progress({ status: "failed", id: "op-1", message: "boom" });
+    flush();
     expect(failed.store.phases().size).toBe(0);
 
     const lost = setup();
@@ -353,10 +357,12 @@ describe("createHarnessesStore", () => {
     await settle();
     await lost.store.update("codex");
     lost.observers.get("codex")?.snapshot({ update: null });
+    flush();
     expect(lost.store.phases().size).toBe(0);
 
     await lost.store.update("codex");
     lost.observers.get("codex")?.error(new Error("denied"));
+    flush();
     expect(lost.store.actionError()).toContain("denied");
 
     admin.updateProvider.mockResolvedValueOnce({
@@ -367,8 +373,10 @@ describe("createHarnessesStore", () => {
     expect(store.actionError()).toContain("No space left");
 
     close();
+    flush();
     expect([observers.size, release.mock.calls.length]).toEqual([0, 2]);
     store.open();
+    flush();
     expect(store.actionError()).toBeNull();
   });
 
@@ -378,6 +386,7 @@ describe("createHarnessesStore", () => {
     await settle();
     await store.update("codex");
     close();
+    flush();
     expect(store.phases().get("codex")).toBe("updating");
     state.version = "1.1";
     admin.inspectProviderInstallation.mockClear();
@@ -426,6 +435,7 @@ describe("createHarnessesStore", () => {
     await settle();
     await toggled.store.diagnostic("codex");
     const turnedOff = toggled.store.setEnabled("codex", false);
+    flush();
     toggled.applyConfig();
     await turnedOff;
     await toggled.store.diagnostic("codex");
@@ -442,11 +452,13 @@ describe("createHarnessesStore", () => {
     store.open();
     await settle();
     const done = store.setEnabled("codex", false);
+    flush();
     expect(store.switching().get("codex")).toBe(false);
     await done;
     expect(config.patch).toHaveBeenCalledWith({ providers: { codex: { enabled: false } } });
     expect(store.harnesses()?.find((h) => h.provider === "codex")?.enabled).toBe(true);
     applyConfig();
+    flush();
     onSnapshot.forEach((fn) => fn());
     await settle();
     expect(store.harnesses()?.find((h) => h.provider === "codex")?.enabled).toBe(false);
@@ -454,6 +466,7 @@ describe("createHarnessesStore", () => {
 
     config.patch.mockRejectedValueOnce(new Error("locked"));
     const first = store.setEnabled("claude", false);
+    flush();
     await store.setEnabled("claude", true);
     await first;
     expect(store.actionErrorFor("claude")).toContain("locked");
@@ -485,7 +498,6 @@ describe("createHarnessesStore", () => {
         },
       },
     });
-
     store.open();
     await settle();
     expect((await store.addAccount("codex", { name: "Dup", configDir: "~/.codex" })).ok).toBe(
@@ -515,6 +527,7 @@ describe("createHarnessesStore", () => {
     setRegisteredAlternateAccounts([
       { id: "claude-primary", parentHarnessId: "claude", label: "Primary", enabled: true },
     ]);
+    flush();
     const remote = setup({
       harnessConfigs: {
         claude: { enabled: true },
@@ -526,6 +539,7 @@ describe("createHarnessesStore", () => {
         },
       },
     });
+    flush();
     const remoteStore = createHarnessesStore(remote.client, { syncGlobalRegistry: false });
     const close = remoteStore.open();
     await settle();
@@ -545,6 +559,7 @@ describe("createHarnessesStore", () => {
         },
       },
     });
+    flush();
     const refreshResolvers: Array<() => void> = [];
     providers.refresh.mockImplementation(
       () => new Promise<void>((resolve) => refreshResolvers.push(resolve)),
@@ -622,6 +637,7 @@ describe("createHarnessesStore", () => {
     expect(store.accountStates().has("claude-work")).toBe(false);
 
     close();
+    flush();
     expect(vi.getTimerCount()).toBe(0);
   });
 

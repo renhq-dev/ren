@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createEffect, createRoot, createSignal, on } from "solid-js";
+import { createEffect, createRoot, createSignal, flush as flushSync } from "solid-js";
 import { PRESENCE_EXIT_MS } from "../motion/presence";
 import type { TimelineItem } from "./timeline";
 import {
@@ -262,6 +262,7 @@ describe("createTimelineSearch", () => {
     });
     const type = async (query: string) => {
       search.setQuery(query);
+      flushSync();
       await settle();
     };
     return {
@@ -283,8 +284,10 @@ describe("createTimelineSearch", () => {
   it("debounces typing, skips whitespace-only changes, and ignores stale/cleared/other-thread replies", async () => {
     const { search, request, scrolled, type, status } = setup();
     search.setQuery("de");
+    flushSync();
     await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS - 1);
     search.setQuery("dep");
+    flushSync();
     await settle();
     await type(" dep ");
     expect([request.mock.calls.length, scrolled[0], status()]).toEqual([
@@ -318,7 +321,9 @@ describe("createTimelineSearch", () => {
     await type("x");
     unloaded.add(1).add(5);
     search.step(-1);
+    flushSync();
     search.step(-1);
+    flushSync();
     expect(loads.map(({ seq, isCurrent }) => [seq, isCurrent()])).toEqual([
       [5, false],
       [1, true],
@@ -330,19 +335,18 @@ describe("createTimelineSearch", () => {
     expect([scrolled.at(-1), status()]).toEqual([{ seq: 1, occurrence: 3 }, "4 of 6"]);
 
     const disposed = createRoot((d) => {
-      createEffect(
-        on(search.state, () =>
-          search.reconcile(
-            new Map([
-              [1, 2],
-              [5, 0],
-              [9, 0],
-            ]),
-          ),
+      createEffect(search.state, () =>
+        search.reconcile(
+          new Map([
+            [1, 2],
+            [5, 0],
+            [9, 0],
+          ]),
         ),
       );
       return d;
     });
+    flushSync();
     expect(status()).toBe("2 of 2");
     disposed();
   });
@@ -389,6 +393,7 @@ describe("createTimelineSearch", () => {
     unloaded.add(1);
     await type("x");
     search.step(-1);
+    flushSync();
     setLocations([at(1, 4), at(9, 1), at(14, 1)]);
     search.refresh();
     await settle();
@@ -406,6 +411,7 @@ describe("createTimelineSearch", () => {
     rendered.set(500, 2);
 
     search.setQuery("needle");
+    flushSync();
     await settle();
     expect([scrolled.at(-1), status(), search.state().results?.locations.length]).toEqual([
       { seq: 500, occurrence: 0 },
@@ -415,6 +421,7 @@ describe("createTimelineSearch", () => {
 
     rendered.set(500, 0);
     search.step(-1);
+    flushSync();
     await settle();
     expect([
       search.state().phase,
@@ -468,11 +475,14 @@ describe("createSearchBarPresence", () => {
       return createSearchBarPresence(open, search);
     });
     setOpen(true);
+    flushSync();
     flushFrames();
     flushFrames();
     search.setQuery("hello");
+    flushSync();
     await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
     setOpen(false);
+    flushSync();
     search.reset();
     expect([bar.mounted(), bar.exiting(), bar.query(), formatMatchStatus(bar.state())]).toEqual([
       true,
@@ -483,6 +493,7 @@ describe("createSearchBarPresence", () => {
 
     vi.advanceTimersByTime(Math.floor(PRESENCE_EXIT_MS / 2));
     setOpen(true);
+    flushSync();
     expect([bar.mounted(), bar.exiting(), bar.entered(), bar.query()]).toEqual([
       true,
       false,
@@ -508,8 +519,10 @@ describe("createSearchBarPresence", () => {
       return createSearchBarPresence(open, search, () => true);
     });
     setOpen(true);
+    flushSync();
     expect([bar.mounted(), bar.entered(), bar.exiting()]).toEqual([true, true, false]);
     setOpen(false);
+    flushSync();
     expect([bar.mounted(), bar.entered(), bar.exiting()]).toEqual([false, false, false]);
   });
 

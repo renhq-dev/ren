@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { findRowRanges } from "../../lib/timeline/searchHighlight";
 import { toTimelineItem } from "../../lib/timeline/timeline";
@@ -34,6 +34,7 @@ describe("code inside a numbered step", () => {
       false,
     ]);
     document.body.querySelector<HTMLButtonElement>('li button[aria-label="Copy sh code"]')!.click();
+    flushSync();
     expect(copyMock).toHaveBeenCalledExactlyOnceWith("if true; then\n  ls\nfi");
   });
 
@@ -51,6 +52,7 @@ describe("code inside a numbered step", () => {
 
     for (let end = opening.length; end <= text.length; end++) setShown(text.slice(0, end));
     setStreaming(false);
+    flushSync();
     expect(query("li pre")).toBe(pre);
     expect(pre.textContent).toBe("ls\npwd");
     expect(query("ol").children).toHaveLength(2);

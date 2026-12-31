@@ -1,13 +1,4 @@
-import {
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-  type Accessor,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled, type Accessor } from "solid-js";
 import { i18n } from "../i18n/runtime";
 import { warmWhatsNew } from "../i18n/whats-new/loader";
 import { preloadSoon } from "../idle";
@@ -107,39 +98,35 @@ export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
 
   const showUpdateInSidebar = () => {
     if (!settings.open()) return;
-    batch(() => {
-      settings.close();
-      layout.openLeftSidebar();
-    });
+    settings.close();
+    layout.openLeftSidebar();
   };
 
   let sawPrimaryDisconnect = false;
   createEffect(
-    on(
-      connState,
-      (next) => {
-        if (next === "connected") {
-          if (sawPrimaryDisconnect) {
-            sawPrimaryDisconnect = false;
-            void appUpdates.checkManifestNow();
-          }
-          return;
+    connState,
+    (next) => {
+      if (next === "connected") {
+        if (sawPrimaryDisconnect) {
+          sawPrimaryDisconnect = false;
+          void appUpdates.checkManifestNow();
         }
-        if (next === "reconnecting" || next === "error") {
-          sawPrimaryDisconnect = true;
-        }
-      },
-      { defer: true },
-    ),
+        return;
+      }
+      if (next === "reconnecting" || next === "error") {
+        sawPrimaryDisconnect = true;
+      }
+    },
+    { defer: true },
   );
 
-  createEffect(() => {
-    if (!whatsNew || !hasBooted?.()) return;
-    const locale = i18n().locale;
+  const preloadLocale = createMemo(() => (whatsNew && hasBooted?.() ? i18n().locale : null));
+  createEffect(preloadLocale, (locale) => {
+    if (!whatsNew || !locale) return;
     preloadSoon(() => warmWhatsNew(whatsNew, locale));
   });
 
-  onMount(() => {
+  onSettled(() => {
     void appUpdates.checkInBackground();
     void appUpdates.syncNativeUpdateStatus();
     const onNativeUpdate = () => void appUpdates.syncNativeUpdateStatus();
@@ -148,10 +135,10 @@ export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
       void appUpdates.checkInBackground();
       void appUpdates.syncNativeUpdateStatus();
     });
-    onCleanup(() => {
+    return () => {
       window.removeEventListener(NATIVE_UPDATE_EVENT, onNativeUpdate);
       offWake();
-    });
+    };
   });
 
   createInterval(() => {

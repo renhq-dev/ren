@@ -1,12 +1,5 @@
-import {
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  untrack,
-  type Accessor,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
+import type { StoreAccessors } from "../storeAccessors";
 import type { DiffCompare, DiffState } from "@ren/client";
 import { createByteLru } from "../byteLru";
 import { ignoreWhitespace } from "./diffWhitespace";
@@ -91,7 +84,7 @@ export function createDiffListing(
   loadSlow?: Accessor<boolean>,
 ) {
   return createMemo<DiffListing>(
-    (prev) => {
+    (prev = { source: { hostId: null, cwd: null, baseRef: null }, files: [] }) => {
       const diff = comparison();
       const source = diff.source();
       const same =
@@ -102,11 +95,10 @@ export function createDiffListing(
       if (same && diff.loading() && (filtering || loadSlow?.() === false)) return prev;
       return { source, files: diff.files() };
     },
-    { source: { hostId: null, cwd: null, baseRef: null }, files: [] },
   );
 }
 
-export type LocationDiffStore = ReturnType<typeof createLocationDiffStore>;
+export type LocationDiffStore = StoreAccessors<ReturnType<typeof createLocationDiffStore>>;
 
 const MAX_CACHE_ENTRIES = 32;
 export const MAX_DIFF_CACHE_BYTES = 8 * 1024 * 1024;
@@ -258,10 +250,9 @@ export function selectGitView(input: {
 }): void {
   const { view, diff, key } = input;
   if (key === gitViewKey(view.tab, diff.mode())) return;
-  batch(() => {
-    if (key !== "commits") diff.setMode(key);
-    input.onViewChange({ tab: key === "commits" ? "commits" : "changes", path: null, sha: null });
-  });
+
+  if (key !== "commits") diff.setMode(key);
+  input.onViewChange({ tab: key === "commits" ? "commits" : "changes", path: null, sha: null });
 }
 
 export function gitDepth(view: ChangesView | null, isMobile: boolean, single = false): GitDepth {
@@ -456,84 +447,92 @@ function createDiffComparison(
   const [attempt, setAttempt] = createSignal(0);
   const unavailable = createMemo(() => options.connState() === "error");
 
-  const settle = (nextFiles: readonly LocationDiffFile[], nextError: string | null) =>
-    batch(() => {
-      setFiles(nextFiles);
-      setError(nextError);
-      setLoading(false);
-      setAnswered(nextError === null);
-    });
+  const settle = (nextFiles: readonly LocationDiffFile[], nextError: string | null) => {
+    setFiles(nextFiles);
+    setError(nextError);
+    setLoading(false);
+    setAnswered(nextError === null);
+  };
 
-  createEffect(() => {
-    const client = options.client();
-    void options.clientEpoch();
-    void attempt();
-    const cwd = options.cwd()?.trim() || null;
-    const hostId = options.hostId?.() ?? null;
-    const enabled = options.enabled();
-    const ref = options.compareRef();
+  createEffect(
+    () => {
+      const client = options.client();
+      void options.clientEpoch();
+      void attempt();
+      const cwd = options.cwd()?.trim() || null;
+      const hostId = options.hostId?.() ?? null;
+      const enabled = options.enabled();
+      const ref = options.compareRef();
 
-    if (!cwd) {
-      batch(() => {
+      return {
+        client,
+        cwd,
+        hostId,
+        enabled,
+        ref,
+        hideWhitespace: ignoreWhitespace(),
+        offline: unavailable(),
+      };
+    },
+    ({ client, cwd, hostId, enabled, ref, hideWhitespace, offline }) => {
+      if (!cwd) {
         setSource({ hostId, cwd: null, baseRef: null });
         settle([], null);
         setAnswered(false);
-      });
-      return;
-    }
 
-    const hideWhitespace = ignoreWhitespace();
-    const cacheKey = diffCacheKey(hostId, cwd, ref, hideWhitespace);
-    const cached = diffCache.get(cacheKey);
-    const knownClean = !ref && untrack(() => options.isClean?.() ?? false);
-    const initial = knownClean ? [] : cached;
-    batch(() => {
+        return undefined;
+      }
+
+      const cacheKey = diffCacheKey(hostId, cwd, ref, hideWhitespace);
+      const cached = diffCache.get(cacheKey);
+      const knownClean = !ref && untrack(() => options.isClean?.() ?? false);
+      const initial = knownClean ? [] : cached;
+
       setSource({ hostId, cwd, baseRef: ref, ignoreWhitespace: hideWhitespace });
       setFiles(initial ?? []);
       setError(null);
       setLoading(!initial);
       setAnswered(cached !== undefined && (!knownClean || cached.length === 0));
-    });
 
-    if (!enabled || !client || unavailable()) {
-      batch(() => {
-        setLoading(enabled && !initial && !unavailable());
-        if (enabled && !cached && unavailable()) setError(i18n().t("errors.common.notConnected"));
-      });
-      return;
-    }
+      if (!enabled || !client || offline) {
+        setLoading(enabled && !initial && !offline);
+        if (enabled && !cached && offline) setError(untrack(i18n).t("errors.common.notConnected"));
 
-    let active = true;
-    let obs: ReturnType<RenDaemonClient["observeDiff"]> | null = null;
-    let unsub: (() => void) | null = null;
+        return undefined;
+      }
 
-    try {
-      obs = client.observeDiff(buildDiffCompare(cwd, ref, hideWhitespace));
-      unsub = obs.subscribe({
-        snapshot: (state) => {
-          if (!active) return;
-          if (state.phase === "loading") return;
-          if (state.phase === "ready") {
-            diffCache.delete(diffCacheKey(hostId, cwd, ref, !hideWhitespace));
-            setCachedDiff(cacheKey, state.files);
-            settle(state.files, null);
-            return;
-          }
-          diffCache.delete(cacheKey);
-          settle([], errorText(state.error, { fallback: i18n().t("format.git.loadError") }));
-        },
-        update: () => {},
-      });
-    } catch (err) {
-      settle([], errorText(err, { fallback: i18n().t("format.git.loadError") }));
-    }
+      let active = true;
+      let obs: ReturnType<RenDaemonClient["observeDiff"]> | null = null;
+      let unsub: (() => void) | null = null;
 
-    onCleanup(() => {
-      active = false;
-      unsub?.();
-      if (obs) void obs.release().catch(() => {});
-    });
-  });
+      try {
+        obs = client.observeDiff(buildDiffCompare(cwd, ref, hideWhitespace));
+        unsub = obs.subscribe({
+          snapshot: (state) => {
+            if (!active) return;
+            if (state.phase === "loading") return;
+            if (state.phase === "ready") {
+              diffCache.delete(diffCacheKey(hostId, cwd, ref, !hideWhitespace));
+              setCachedDiff(cacheKey, state.files);
+              settle(state.files, null);
+              return;
+            }
+            diffCache.delete(cacheKey);
+            settle([], errorText(state.error, { fallback: i18n().t("format.git.loadError") }));
+          },
+          update: () => {},
+        });
+      } catch (err) {
+        settle([], errorText(err, { fallback: i18n().t("format.git.loadError") }));
+      }
+
+      return () => {
+        active = false;
+        unsub?.();
+        if (obs) void obs.release().catch(() => {});
+      };
+    },
+  );
 
   return {
     files,

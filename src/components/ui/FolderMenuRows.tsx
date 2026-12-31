@@ -1,7 +1,8 @@
-import { Show, type JSX } from "solid-js";
-import Check from "lucide-solid/icons/check";
-import FolderPlus from "lucide-solid/icons/folder-plus";
-import Inbox from "lucide-solid/icons/inbox";
+import type { JSX } from "@solidjs/web";
+import { Show } from "solid-js";
+import Check from "@lucide/solid/icons/check";
+import FolderPlus from "@lucide/solid/icons/folder-plus";
+import Inbox from "@lucide/solid/icons/inbox";
 import { Keyed } from "../../lib/keyed";
 import { t } from "../../lib/i18n/runtime";
 import { haptic } from "../../lib/platform/platform";
@@ -19,17 +20,17 @@ interface FolderMenuRowsProps {
 }
 
 export function FolderMenuRows(props: FolderMenuRowsProps) {
-  const pickRow = (id: string | null, label: () => string, icon: () => JSX.Element) => {
-    const chosen = () => props.currentId === id;
+  const pickRow = (id: () => string | null, label: () => string, icon: () => JSX.Element) => {
+    const chosen = () => props.currentId === id();
     return (
       <button
         type="button"
         role="menuitemradio"
-        aria-checked={chosen()}
+        aria-checked={chosen() ? "true" : "false"}
         class={`${rows.row} ${chosen() ? rows.rowActive : ""}`}
         onClick={() => {
           if (!chosen()) haptic("select");
-          props.onPick(id);
+          props.onPick(id());
         }}
       >
         <span class={rows.rowLeft}>
@@ -46,7 +47,7 @@ export function FolderMenuRows(props: FolderMenuRowsProps) {
   return (
     <>
       {pickRow(
-        null,
+        () => null,
         () => t("ui.folderMenu.inbox"),
         () => (
           <Inbox size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
@@ -55,7 +56,7 @@ export function FolderMenuRows(props: FolderMenuRowsProps) {
       <Keyed each={props.folders} by={(f) => f.id}>
         {(folder) =>
           pickRow(
-            folder().id,
+            () => folder().id,
             () => folder().name,
             () => <StatusDot tone="neutral" class={styles.dot} />,
           )

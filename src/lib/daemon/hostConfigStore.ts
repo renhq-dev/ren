@@ -1,4 +1,4 @@
-import { batch, createSignal } from "solid-js";
+import { createSignal } from "solid-js";
 import type { RenApi } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { errorText } from "../errorText";
@@ -45,11 +45,9 @@ export function createHostConfigStore(client: ConfigClientLike) {
   };
 
   const commitConfig = (next: DaemonConfig) => {
-    batch(() => {
-      setConfig(next);
-      setError(null);
-      notify(next);
-    });
+    setConfig(next);
+    setError(null);
+    notify(next);
   };
 
   const staleCapture = (): HostConfigCapture => ({
@@ -176,11 +174,9 @@ export function createHostConfigStore(client: ConfigClientLike) {
     seq++;
     committedPatchSeq = ++patchSeq;
     inFlight = null;
-    batch(() => {
-      setConfig(null);
-      setError(null);
-      notify(null);
-    });
+    setConfig(null);
+    setError(null);
+    notify(null);
   };
 
   return {

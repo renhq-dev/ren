@@ -54,7 +54,7 @@ function Run(
         root = el;
       }}
       class={`${sidebar.bgCard} ${styles.run}`}
-      tabIndex={-1}
+      tabindex={-1}
       data-host-id={hostIdFromKey(thread()) ?? ""}
       data-workflow-id={id()}
     >

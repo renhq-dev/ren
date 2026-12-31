@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { createOpenSession, type OpenSession } from "./openSession";
 
@@ -8,11 +8,18 @@ function withSession(
   initial: Source,
   run: (session: OpenSession<{ id: string }>, set: (next: Source) => void) => void,
 ) {
-  createRoot((dispose) => {
+  const { session, setSource, dispose } = createRoot((dispose) => {
     const [source, setSource] = createSignal<Source>(initial);
-    run(createOpenSession(source), setSource);
-    dispose();
+    return { session: createOpenSession(source), setSource, dispose };
   });
+  try {
+    run(session, (next) => {
+      setSource(next);
+      flush();
+    });
+  } finally {
+    dispose();
+  }
 }
 
 describe("createOpenSession", () => {

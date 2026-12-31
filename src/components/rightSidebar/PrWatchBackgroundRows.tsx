@@ -1,5 +1,6 @@
-import { createEffect, createMemo, createSignal, onCleanup, Show, useContext } from "solid-js";
-import ExternalLink from "lucide-solid/icons/external-link";
+import { ownedRef } from "../../lib/ownedRef";
+import { createEffect, createMemo, createSignal, Show, useContext } from "solid-js";
+import ExternalLink from "@lucide/solid/icons/external-link";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { t } from "../../lib/i18n/runtime";
 import { isElementOverflowing } from "../../lib/interaction/tooltip";
@@ -52,14 +53,14 @@ export function PrWatchRowCard(props: {
   return (
     <div class={`${styles.bgCard} ${styles.bgPrCard}`} data-pr-watch-row={props.row.key}>
       <a
-        ref={(el) => {
+        ref={ownedRef<HTMLAnchorElement>((el) => {
           el.addEventListener("pointerover", checkOverflow);
           el.addEventListener("focusin", checkOverflow);
-          onCleanup(() => {
+          return () => {
             el.removeEventListener("pointerover", checkOverflow);
             el.removeEventListener("focusin", checkOverflow);
-          });
-        }}
+          };
+        })}
         class={styles.bgPrLink}
         href={props.row.url}
         target="_blank"
@@ -123,7 +124,8 @@ function ThreadRows(props: {
   const threadKey = createMemo(() => props.threadKey);
   const rows = createMemo(() => props.rows);
   const isEnded = (key: string) => Boolean(props.endedKeys?.has(key));
-  const [stopping, setStopping] = createSignal<Record<string, boolean>>({});
+  const pending = new Set<string>();
+  const [stopping, setStopping] = createSignal(new Set(pending));
   const [errorNumber, setErrorNumber] = createSignal<number | null>(null);
   const error = createMemo(() => {
     const number = errorNumber();
@@ -134,15 +136,17 @@ function ThreadRows(props: {
 
   const stop = async (row: PrWatchRow) => {
     const current = store();
-    if (!current || isEnded(row.key) || stopping()[row.key]) return;
+    if (!current || isEnded(row.key) || pending.has(row.key)) return;
     setErrorNumber(null);
-    setStopping((prev) => ({ ...prev, [row.key]: true }));
+    pending.add(row.key);
+    setStopping(new Set(pending));
     try {
       await current.stop(hostIdFromKey(threadKey()), row.watchId, row.pr);
     } catch {
       setErrorNumber(row.number);
     } finally {
-      setStopping((prev) => ({ ...prev, [row.key]: false }));
+      pending.delete(row.key);
+      setStopping(new Set(pending));
     }
   };
 
@@ -154,10 +158,15 @@ function ThreadRows(props: {
     },
   });
 
-  createEffect(() => {
-    const key = confirm.armedKey();
-    if (key && (isEnded(key) || !rows().some((row) => row.key === key))) confirm.disarm();
-  });
+  createEffect(
+    () => {
+      const key = confirm.armedKey();
+      return key && (isEnded(key) || !rows().some((row) => row.key === key));
+    },
+    (missing) => {
+      if (missing) confirm.disarm();
+    },
+  );
 
   return (
     <>
@@ -168,7 +177,7 @@ function ThreadRows(props: {
             row={row()}
             ended={isEnded(row().key)}
             armed={confirm.isArmed(row().key)}
-            stopping={stopping()[row().key] ?? false}
+            stopping={stopping().has(row().key)}
             onStop={() => {
               if (!isEnded(row().key)) confirm.press(row().key);
             }}

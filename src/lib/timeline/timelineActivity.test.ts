@@ -1,4 +1,4 @@
-import { batch, createRenderEffect, createRoot, createSignal } from "solid-js";
+import { flush as flushSync, createRenderEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
 import type { WaitingActivity } from "./waitingActivity";
@@ -57,7 +57,9 @@ function mount() {
       displayedItems: items,
       columnVisible: () => true,
     });
-    createRenderEffect(() => shown.push(activity.showWorking()));
+    createRenderEffect(activity.showWorking, (value) => {
+      shown.push(value);
+    });
   });
   return {
     activity,
@@ -152,20 +154,30 @@ describe("createTimelineActivity", () => {
   it("holds working, streaming, turn start, and prompt status while switching threads", () => {
     const t = mount();
     t.setStreamBusy(true);
+    flushSync();
     t.setStreamingKey("k1");
+    flushSync();
     t.setTurnStartedAt("2026-12-16T10:00:00.000Z");
+    flushSync();
     t.setPromptStatus("Waiting for your answer…");
+    flushSync();
     t.setActiveView(false);
+    flushSync();
     t.setStreamBusy(false);
+    flushSync();
     t.setStreamingKey(null);
+    flushSync();
     t.setTurnStartedAt(null);
+    flushSync();
     t.setPromptStatus(null);
+    flushSync();
     expect([t.activity.working(), t.activity.streamingKey(), t.activity.promptStatus()]).toEqual([
       true,
       "k1",
       "Waiting for your answer…",
     ]);
     t.setActiveView(true);
+    flushSync();
     expect([t.activity.working(), t.activity.streamingKey(), t.activity.promptStatus()]).toEqual([
       false,
       null,
@@ -178,22 +190,31 @@ describe("createTimelineActivity", () => {
     const sendTs = "2026-12-19T05:40:00.000Z";
     const turn2Live = Date.parse("2026-12-19T05:40:05.000Z");
     t.setItems([userAt("u1", sendTs)]);
+    flushSync();
     t.setCreating(true);
+    flushSync();
     t.setCreatingStatus({ kind: "creating_worktree" });
+    flushSync();
     t.setCreating(false);
+    flushSync();
     t.setCreatingStatus(null);
+    flushSync();
     t.setThreadStatus("running");
+    flushSync();
     t.setTurnStartedAt("2026-12-19T05:40:01.000Z");
+    flushSync();
     expect([t.activity.statusStartMs(), t.activity.statusLabel()]).toEqual([
       Date.parse(sendTs),
       "Starting…",
     ]);
-    batch(() => {
-      t.setTurnCompletions(1);
-      t.setLiveStart(turn2Live);
-    });
+
+    t.setTurnCompletions(1);
+    t.setLiveStart(turn2Live);
+
+    flushSync();
     expect(t.activity.statusStartMs()).toBe(turn2Live);
     t.setTurnStartedAt("2026-12-19T05:40:05.200Z");
+    flushSync();
     expect(t.activity.statusStartMs()).toBe(Date.parse("2026-12-19T05:40:05.200Z"));
   });
 
@@ -210,12 +231,16 @@ describe("createTimelineActivity", () => {
         "2026-12-16T10:00:00.000Z",
       ),
     ]);
+    flushSync();
     t.setStreamBusy(true);
+    flushSync();
     expect(t.activity.turnStartMs()).toBeNull();
     expect(t.activity.statusStartMs()).toBeNull();
     const live = Date.parse("2026-12-16T11:00:30.000Z");
     t.setLiveStart(live);
+    flushSync();
     t.setTurnStartedAt("2026-12-16T11:00:00.000Z");
+    flushSync();
     expect(t.activity.turnStartMs()).toBe(live);
   });
 
@@ -239,10 +264,13 @@ describe("createTimelineActivity", () => {
       "a1",
     );
     t.setItems([userAt("u1", "2026-12-16T10:00:00.000Z"), runningCmd]);
+    flushSync();
     t.setThreadStatus("running");
+    flushSync();
     expect([t.activity.showWorking(), t.activity.rowLabel()]).toEqual([true, "Working…"]);
 
     t.setItems([userAt("u1", "2026-12-16T10:00:00.000Z"), runningCmd, interim]);
+    flushSync();
     t.setWaiting({
       label: "Waiting on v0224 review…",
       parts: ["v0224 review"],
@@ -250,6 +278,7 @@ describe("createTimelineActivity", () => {
       targets: { threadIds: ["c1"], harnessSubagentIds: [], bgItemIds: [] },
       target: { kind: "thread" as const, threadId: "c1", name: "v0224 review" },
     });
+    flushSync();
     expect(t.activity.rowLabel()).toBe("Waiting on v0224 review and 1 command…");
     expect(t.activity.tailWaiting()?.target).toEqual({ kind: "menu" });
     expect(t.activity.tailWaiting()?.targets.commands).toEqual([
@@ -262,11 +291,13 @@ describe("createTimelineActivity", () => {
     ]);
 
     t.setPromptStatus("Waiting for approval…");
+    flushSync();
     expect([t.activity.rowLabel(), t.activity.tailWaiting()]).toEqual([
       "Waiting for approval…",
       null,
     ]);
     t.setThreadStatus("idle");
+    flushSync();
     t.setWaiting({
       label: "Waiting on 2 subagents…",
       parts: ["2 subagents"],
@@ -274,6 +305,7 @@ describe("createTimelineActivity", () => {
       targets: { threadIds: ["c1", "c2"], harnessSubagentIds: [], bgItemIds: [] },
       target: { kind: "menu" as const },
     });
+    flushSync();
     expect([
       t.activity.showWorking(),
       t.activity.rowLabel(),
@@ -297,25 +329,37 @@ describe("createTimelineActivity", () => {
     const reply = toTimelineItem({ type: "assistant_message", text: "Progress" }, "a");
     const next = userAt("u2", "2026-12-16T10:00:00.000Z");
     t.setThreadStatus("running");
+    flushSync();
     t.setItems([todo, toTimelineItem(makeToolCall("cmd", { status: "running" }), "cmd")]);
+    flushSync();
     expect(t.activity.todos()).toEqual(tasks);
     t.setItems([todo, toTimelineItem({ type: "reasoning", text: "**Testing**" }, "r")]);
+    flushSync();
     expect(t.activity.todos()).toEqual(tasks);
     t.setItems([todo, reply]);
+    flushSync();
     t.setStreamingKey("a");
+    flushSync();
     vi.advanceTimersByTime(REPLY_HANDOFF_MS);
+    flushSync();
     expect(t.activity.showWorking()).toBe(true);
     expect(t.activity.todos()).toEqual(tasks);
     t.setItems([todo, reply, clear]);
+    flushSync();
     expect(t.activity.todos()).toBeNull();
     t.setItems([todo, next]);
+    flushSync();
     expect(t.activity.todos()).toBeNull();
     t.setItems([todo]);
+    flushSync();
     t.setTurnFloor({ epoch: "e", seq: 2 });
+    flushSync();
     expect(t.activity.todos()).toBeNull();
     t.setTurnFloor(null);
+    flushSync();
     expect(t.activity.todos()).toEqual(tasks);
     t.setThreadStatus("idle");
+    flushSync();
     expect(t.activity.todos()).toBeNull();
   });
 
@@ -325,14 +369,18 @@ describe("createTimelineActivity", () => {
     const user = userAt("u1", "2026-12-16T10:00:00.000Z");
     const prose = toTimelineItem({ type: "assistant_message", text: "Streaming reply" }, "a1");
     t.setItems([user]);
+    flushSync();
     t.setThreadStatus("running");
+    flushSync();
     t.shown.length = 0;
-    batch(() => {
-      t.setItems([user, prose]);
-      t.setStreamingKey("a1");
-    });
+
+    t.setItems([user, prose]);
+    t.setStreamingKey("a1");
+
+    flushSync();
     expect(t.activity.showWorking()).toBe(true);
     vi.advanceTimersByTime(REPLY_HANDOFF_MS);
+    flushSync();
     expect(t.shown.filter((v, i) => i === 0 || v !== t.shown[i - 1])).toEqual([true, false]);
 
     const todo = toTimelineItem(
@@ -351,16 +399,19 @@ describe("createTimelineActivity", () => {
       "todo1",
     );
     t.setItems([user, prose, todo]);
+    flushSync();
     expect([t.activity.showWorking(), t.activity.rowLabel()]).toEqual([true, "Checking tests…"]);
     t.setItems([user, prose, toTimelineItem({ type: "compaction", status: "loading" }, "comp1")]);
+    flushSync();
     expect(t.activity.showWorking()).toBe(true);
 
-    batch(() => {
-      t.setRenderedId("b");
-      t.setItems([user, toTimelineItem({ type: "assistant_message", text: "Other" }, "b1")]);
-      t.setStreamingKey("b1");
-    });
+    t.setRenderedId("b");
+    t.setItems([user, toTimelineItem({ type: "assistant_message", text: "Other" }, "b1")]);
+    t.setStreamingKey("b1");
+
+    flushSync();
     vi.advanceTimersByTime(REPLY_HANDOFF_MS * 2);
+    flushSync();
     expect(t.activity.showWorking()).toBe(false);
   });
 
@@ -381,15 +432,21 @@ describe("createTimelineActivity", () => {
       },
     };
     t.setThreadStatus("running");
-    batch(() => {
-      t.setItems([user, reply("Investigating")]);
-      t.setStreamingKey("a1");
-    });
+    flushSync();
+
+    t.setItems([user, reply("Investigating")]);
+    t.setStreamingKey("a1");
+
+    flushSync();
     vi.advanceTimersByTime(REPLY_SETTLE_MS - 1);
+    flushSync();
     t.setItems([user, reply("Investigating what landed")]);
+    flushSync();
     vi.advanceTimersByTime(REPLY_SETTLE_MS - 1);
+    flushSync();
     expect([t.activity.showWorking(), t.activity.tailWaiting()]).toEqual([false, null]);
     vi.advanceTimersByTime(1);
+    flushSync();
     expect([t.activity.showWorking(), t.activity.rowLabel(), t.activity.tailWaiting()]).toEqual([
       true,
       "Thinking…",
@@ -397,27 +454,32 @@ describe("createTimelineActivity", () => {
     ]);
 
     t.setWaiting(subagent);
+    flushSync();
     expect([t.activity.showWorking(), t.activity.rowLabel(), t.activity.tailWaiting()]).toEqual([
       true,
       subagent.label,
       subagent,
     ]);
     t.setPromptStatus("Waiting for approval…");
+    flushSync();
     expect([t.activity.rowLabel(), t.activity.tailWaiting()]).toEqual([
       "Waiting for approval…",
       null,
     ]);
     t.setPromptStatus(null);
+    flushSync();
 
     t.setItems([user, reply("Investigating what landed around scrolling")]);
+    flushSync();
     expect([t.activity.showWorking(), t.activity.tailWaiting()]).toEqual([false, null]);
 
-    batch(() => {
-      t.setStreamingKey(null);
-      t.setItems([user, reply("Reopened while the turn waits")]);
-    });
+    t.setStreamingKey(null);
+    t.setItems([user, reply("Reopened while the turn waits")]);
+
+    flushSync();
     expect([t.activity.showWorking(), t.activity.rowLabel()]).toEqual([true, subagent.label]);
     t.setThreadStatus("idle");
+    flushSync();
     expect(t.activity.tailWaiting()).toBe(subagent);
   });
 
@@ -452,7 +514,9 @@ describe("createTimelineActivity", () => {
       seqMsg("user_message", "steer", 7, "2026-12-24T10:02:02.000Z"),
     ];
     t.setItems(history);
+    flushSync();
     t.setThreadStatus("running");
+    flushSync();
     t.setWaiting({
       label: "Waiting on qa…",
       parts: ["qa"],
@@ -460,14 +524,19 @@ describe("createTimelineActivity", () => {
       targets: { threadIds: ["c1"], harnessSubagentIds: [], bgItemIds: [] },
       target: { kind: "thread", threadId: "c1", name: "qa" },
     });
+    flushSync();
     t.setTurnFloor({ epoch: "e1", seq: 4 });
+    flushSync();
     expect(t.activity.tailWaiting()?.targets.commands?.map((c) => c.command)).toEqual(["sleep 2"]);
 
     t.setTurnFloor({ epoch: "e1", seq: 1 });
+    flushSync();
     t.setTurnStartedAt("2026-12-24T10:02:00.000Z");
+    flushSync();
     expect(t.activity.tailWaiting()?.targets.commands?.map((c) => c.command)).toEqual(["sleep 2"]);
 
     t.setTurnFloor(null);
+    flushSync();
     expect(t.activity.tailWaiting()?.targets.commands?.map((c) => c.command)).toEqual(["sleep 2"]);
   });
 
@@ -512,60 +581,78 @@ describe("createTimelineActivity", () => {
         },
         columnVisible: () => true,
       });
-      createRenderEffect(() => seenStarts.push(activity.turnStartMs()));
-      createRenderEffect(() => {
-        activity.rowLabel();
+      createRenderEffect(activity.turnStartMs, (value) => {
+        seenStarts.push(value);
       });
+      createRenderEffect(activity.rowLabel, () => {});
     });
 
     const sendTs = "2026-12-24T10:00:00.000Z";
     const serverTs = "2026-12-24T10:00:01.000Z";
     setItemsSignal([userAt("u1", sendTs)]);
+    flushSync();
     setCreating(true);
+    flushSync();
     setCreating(false);
+    flushSync();
     setThreadStatus("running");
+    flushSync();
     setTurnStartedAt(serverTs);
+    flushSync();
     expect(activity.turnStartMs()).toBe(Date.parse(sendTs));
 
     seenStarts.length = 0;
     const turn2Live = Date.parse("2026-12-24T10:00:05.000Z");
-    batch(() => {
-      setTurnCompletions(1);
-      setLiveStart(turn2Live);
-    });
+
+    setTurnCompletions(1);
+    setLiveStart(turn2Live);
+
+    flushSync();
     expect(seenStarts).toEqual([turn2Live]);
 
     seenStarts.length = 0;
-    batch(() => {
-      setRenderedId("b");
-      setTurnCompletions(2);
-      setLiveStart(null);
-      setTurnStartedAt(serverTs);
-    });
+
+    setRenderedId("b");
+    setTurnCompletions(2);
+    setLiveStart(null);
+    setTurnStartedAt(serverTs);
+
+    flushSync();
     expect(seenStarts).toEqual([Date.parse(serverTs)]);
 
     setTurnStartedAt(null);
+    flushSync();
     const readsBefore = itemReads;
     setTurnStartedAt("not-a-date");
+    flushSync();
     setClockResets(1);
+    flushSync();
     setTurnCompletions(3);
+    flushSync();
     expect(itemReads).toBe(readsBefore);
     setTurnFloor({ epoch: "e1", seq: 2 });
+    flushSync();
     expect(itemReads).toBeGreaterThan(readsBefore);
 
     const user = userAt("u1", "2026-12-24T10:00:00.000Z");
     const prose = toTimelineItem({ type: "assistant_message", text: "Hi" }, "a1");
     t.setItems([user]);
+    flushSync();
     t.setThreadStatus("running");
-    batch(() => {
-      t.setItems([user, prose]);
-      t.setStreamingKey("a1");
-    });
+    flushSync();
+
+    t.setItems([user, prose]);
+    t.setStreamingKey("a1");
+
+    flushSync();
     expect(t.activity.replyHandoff()).toBe(true);
     vi.advanceTimersByTime(REPLY_HANDOFF_MS);
+    flushSync();
     expect(t.activity.replyHandoff()).toBe(false);
     t.setStreamingKey(null);
+    flushSync();
     t.setStreamingKey("a1");
+    flushSync();
     expect(t.activity.replyHandoff()).toBe(false);
   });
 });

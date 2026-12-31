@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { flush as flushSync, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
@@ -214,6 +214,7 @@ describe("DictationSettings", () => {
 
   it("uses one radio group for Gemini/Host/Off, guards unavailable state, and commits or discards dirty drafts", async () => {
     setHostFlag(true);
+    flushSync();
     server.failGet = true;
     const failed = await open(false, SAVED);
     expect(choices(failed.container).map((i) => i.disabled)).toEqual([true, true, true]);
@@ -250,6 +251,7 @@ describe("DictationSettings", () => {
     voice.dispose();
 
     setHostFlag(false);
+    flushSync();
     const off = await open(false, { engine: "gemini" });
     expect(off.container.textContent).toContain(
       "No key yet, and host dictation is off, so dictation won't work",
@@ -259,6 +261,7 @@ describe("DictationSettings", () => {
 
   it("writes host flag before voice.json, stops on daemon error, and stays dirty if voice.json fails", async () => {
     setHostFlag(true);
+    flushSync();
     host.refuse = "read-only";
     const { container } = await open(false, SAVED);
     must(choices(container)[2], "choice 2").click();
@@ -288,6 +291,7 @@ describe("DictationSettings", () => {
 
   it("saves switching off Gemini even with an invalid hidden key, and surfaces inline field validation", async () => {
     setHostFlag(true);
+    flushSync();
     const { container } = await open(false, SAVED);
     const key = container.querySelector<HTMLInputElement>("#voice-gemini-key")!;
     expect(modelField(container)).toBeNull();
@@ -296,6 +300,7 @@ describe("DictationSettings", () => {
     const model = modelField(container)!;
     key.value = "has spaces";
     key.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
     model.value = "bad model";
     model.dispatchEvent(new Event("input", { bubbles: true }));
     await tick();
@@ -325,6 +330,7 @@ describe("DictationSettings", () => {
     voice.dispose();
 
     setHostFlag(true);
+    flushSync();
     const { container } = await open(false, SAVED);
     toggle(container, "Advanced").click();
     await tick();
@@ -350,6 +356,7 @@ describe("DictationSettings", () => {
   it("appends a single other local model directly after the chosen one", async () => {
     setHostFlag(true);
     setModels([speechModel("Absent"), speechModel("Chosen", { inUse: true })]);
+    flushSync();
     const { container } = await open(false, { engine: "host" });
     const downloads = () =>
       [...container.querySelectorAll('button[aria-label^="Download "]')].map((b) =>
@@ -371,6 +378,7 @@ describe("DictationSettings", () => {
       speechModel("Whisper", { status: "not_installed" }),
       speechModel("Tiny", { status: "not_installed" }),
     ]);
+    flushSync();
     const { container } = await open(false, { engine: "host" });
 
     const section = () =>
@@ -411,6 +419,7 @@ describe("DictationSettings", () => {
 
     const deleteBtn = container.querySelector<HTMLButtonElement>('button[data-arm="Parakeet"]')!;
     deleteBtn.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    flushSync();
     deleteBtn.click();
     await tick();
     expect(deleteBtn.getAttribute("data-armed")).toBe("true");
@@ -419,6 +428,7 @@ describe("DictationSettings", () => {
       "Confirm delete Parakeet. Turns off host dictation.",
     );
     deleteBtn.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    flushSync();
     deleteBtn.click();
     await settle();
 
@@ -436,6 +446,7 @@ describe("DictationSettings", () => {
 
   it("branches Gemini out-of-credit status on whether host dictation fallback is enabled", async () => {
     setHostFlag(false);
+    flushSync();
     server.outOfCredit = true;
     const { container } = await open(true);
     expect(container.textContent).toContain(

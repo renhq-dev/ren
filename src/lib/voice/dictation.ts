@@ -1,4 +1,4 @@
-import { batch, createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js";
+import { createEffect, createSignal, onSettled, untrack, type Accessor } from "solid-js";
 import {
   createDownsampler,
   describeMicrophoneError,
@@ -328,22 +328,32 @@ export function createDictation(options: DictationOptions) {
   const [waveform, setWaveform] = createSignal<readonly number[]>(SILENT_WAVEFORM);
   const [seconds, setSeconds] = createSignal(0);
   const [noticeResolver, setNoticeResolver] = createSignal<(() => string) | null>(null);
+  let currentPhase: DictationPhase = "idle";
+  let currentNoticeResolver: (() => string) | null = null;
   let session: DictationSession | null = null;
   let endedAt = -Infinity;
+
+  const updatePhase = (next: DictationPhase) => {
+    currentPhase = next;
+    setPhase(next);
+  };
+
+  const updateNoticeResolver = (next: (() => string) | null) => {
+    currentNoticeResolver = next;
+    setNoticeResolver(() => next);
+  };
 
   const end = (ended: DictationSession) => {
     session = null;
     endedAt = performance.now();
     void ended.capture.stop();
     ended.stream.release();
-    batch(() => {
-      setPhase("idle");
-      setEngine(null);
-      setAnchor(null);
-      setPartial("");
-      setWaveform(SILENT_WAVEFORM);
-      setSeconds(0);
-    });
+    updatePhase("idle");
+    setEngine(null);
+    setAnchor(null);
+    setPartial("");
+    setWaveform(SILENT_WAVEFORM);
+    setSeconds(0);
   };
 
   const cancel = (message?: string | (() => string)) => {
@@ -353,7 +363,7 @@ export function createDictation(options: DictationOptions) {
     end(current);
     if (!message) return;
     const resolver = typeof message === "function" ? message : () => message;
-    setNoticeResolver(() => resolver);
+    updateNoticeResolver(resolver);
     options.onError(resolver());
   };
 
@@ -405,10 +415,8 @@ export function createDictation(options: DictationOptions) {
     current.accepted = false;
     current.stream = daemonDictationEngine(client)(streamEvents(current));
     failed.release();
-    batch(() => {
-      setEngine("host");
-      setPartial("");
-    });
+    setEngine("host");
+    setPartial("");
     openStream(current).catch((reason: unknown) => failIfCurrent(current, reason));
     return true;
   };
@@ -418,7 +426,7 @@ export function createDictation(options: DictationOptions) {
     end(current);
     options.onTranscript(text, current.anchor);
     if (current.fellBack !== null) {
-      setNoticeResolver(() => liveQuotaFallbackMessage);
+      updateNoticeResolver(liveQuotaFallbackMessage);
       options.onNotice?.(liveQuotaFallbackMessage());
     }
   };
@@ -448,7 +456,7 @@ export function createDictation(options: DictationOptions) {
     if (session) return;
     const picked = pickEngine();
     if (!picked) return;
-    setNoticeResolver(null);
+    updateNoticeResolver(null);
 
     const onSamples = (samples: Float32Array, sampleRate: number) => {
       if (session !== current) return;
@@ -457,10 +465,8 @@ export function createDictation(options: DictationOptions) {
       const pcm = current.downsample(samples);
       current.take?.push(pcm);
       current.queued = concatPcm16(current.queued, pcm);
-      batch(() => {
-        if (current.waveform.push(samples, sampleRate)) setWaveform(current.waveform.levels());
-        setSeconds(Math.floor(current.captured / sampleRate));
-      });
+      if (current.waveform.push(samples, sampleRate)) setWaveform(current.waveform.levels());
+      setSeconds(Math.floor(current.captured / sampleRate));
       try {
         sendQueued(current);
       } catch (err) {
@@ -489,17 +495,15 @@ export function createDictation(options: DictationOptions) {
     };
     const events = streamEvents(current);
     session = current;
-    batch(() => {
-      setAnchor(startAnchor);
-      setEngine(picked.kind);
-      setPhase("starting");
-    });
+    setAnchor(startAnchor);
+    setEngine(picked.kind);
+    updatePhase("starting");
 
     try {
       await current.capture.ready;
       if (session !== current) return;
       const opening = openStream(current);
-      setPhase("recording");
+      updatePhase("recording");
       await opening;
     } catch (err) {
       failIfCurrent(current, err);
@@ -508,13 +512,13 @@ export function createDictation(options: DictationOptions) {
 
   const finish = async () => {
     const current = session;
-    if (!current || phase() === "transcribing") return;
-    if (phase() === "starting") {
+    if (!current || currentPhase === "transcribing") return;
+    if (currentPhase === "starting") {
       cancel();
       return;
     }
     const flushed = current.capture.stop({ flush: true });
-    setPhase("transcribing");
+    updatePhase("transcribing");
     try {
       await flushed;
     } catch (err) {
@@ -549,8 +553,8 @@ export function createDictation(options: DictationOptions) {
 
   const notice = () => noticeResolver()?.() ?? null;
   const dismissNotice = () => {
-    if (!noticeResolver()) return false;
-    setNoticeResolver(null);
+    if (!currentNoticeResolver) return false;
+    updateNoticeResolver(null);
     return true;
   };
 
@@ -586,33 +590,27 @@ export function bindDictationGuards(
     offlineHostMessage: string | (() => string);
   },
 ): void {
-  createEffect(on(guards.sessionKey, () => dictation.cancel(), { defer: true }));
-  createEffect(() => {
-    if (guards.held()) dictation.cancel();
+  createEffect(guards.sessionKey, () => dictation.cancel(), { defer: true });
+  createEffect(guards.held, (held) => {
+    if (held) dictation.cancel();
   });
   createEffect(
-    on(
-      guards.locked,
-      (locked) => {
-        if (locked) dictation.cancel();
-      },
-      { defer: true },
-    ),
+    guards.locked,
+    (locked) => {
+      if (locked) dictation.cancel();
+    },
+    { defer: true },
   );
-  createEffect(
-    on(guards.offline, (offline) => {
-      if (offline && dictation.engine() === "host") {
-        dictation.cancel(guards.offlineHostMessage);
-      }
-    }),
-  );
-  createEffect(() => {
-    if (!dictation.engine()) return;
-    onCleanup(
-      onVisibilityChange((hidden) => {
-        if (hidden) dictation.cancel();
-      }),
-    );
+  createEffect(guards.offline, (offline) => {
+    if (offline && untrack(dictation.engine) === "host") {
+      dictation.cancel(guards.offlineHostMessage);
+    }
   });
-  onCleanup(() => dictation.cancel());
+  createEffect(dictation.engine, (activeEngine) => {
+    if (!activeEngine) return undefined;
+    return onVisibilityChange((hidden) => {
+      if (hidden) dictation.cancel();
+    });
+  });
+  onSettled(() => () => dictation.cancel());
 }

@@ -1,17 +1,16 @@
+import type { JSX } from "@solidjs/web";
 import {
   createSignal,
   Match,
-  onCleanup,
-  onMount,
+  omit,
+  onSettled,
   Show,
-  splitProps,
   Switch,
   type Accessor,
-  type JSX,
   type ParentProps,
 } from "solid-js";
-import ChevronRight from "lucide-solid/icons/chevron-right";
-import Plus from "lucide-solid/icons/plus";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import Plus from "@lucide/solid/icons/plus";
 import { Keyed } from "../../lib/keyed";
 import type { Fact } from "../../lib/harnesses/harnessesAdmin";
 import { t } from "../../lib/i18n/runtime";
@@ -31,25 +30,29 @@ const SHORT_VIEWPORT_QUERY = "(max-height: 420px)";
 
 type ScrollFadeOpts = Parameters<typeof attachScrollFade>[1];
 
-export interface SettingsScrollProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "ref"> {
+export interface SettingsScrollProps extends Omit<
+  JSX.HTMLAttributes<HTMLDivElement>,
+  "ref" | "class"
+> {
+  class?: string | undefined;
   ref?: (el: HTMLDivElement) => void;
   scrollFadeOptions?: ScrollFadeOpts | (() => ScrollFadeOpts);
 }
 
 export function SettingsScroll(props: SettingsScrollProps) {
-  const [local, rest] = splitProps(props, ["class", "ref", "scrollFadeOptions", "hidden"]);
+  const rest = omit(props, "class", "ref", "scrollFadeOptions", "hidden");
   let scrollEl: HTMLDivElement | undefined;
   const [mounted, setMounted] = createSignal(false);
   const [shortViewport, setShortViewport] = createSignal(false);
 
-  onMount(() => {
+  onSettled(() => {
     setMounted(true);
-    onCleanup(subscribeMediaQuery(SHORT_VIEWPORT_QUERY, setShortViewport, { immediate: true }));
+    return subscribeMediaQuery(SHORT_VIEWPORT_QUERY, setShortViewport, { immediate: true });
   });
 
   bindObserver(
     () => {
-      if (!mounted() || !scrollEl || local.hidden) return null;
+      if (!mounted() || !scrollEl || props.hidden) return null;
       const viewClass = styles.view;
       const viewEl =
         shortViewport() && viewClass ? scrollEl.closest<HTMLElement>(`.${viewClass}`) : null;
@@ -57,9 +60,9 @@ export function SettingsScroll(props: SettingsScrollProps) {
     },
     (target) => {
       const opts =
-        typeof local.scrollFadeOptions === "function"
-          ? local.scrollFadeOptions()
-          : local.scrollFadeOptions;
+        typeof props.scrollFadeOptions === "function"
+          ? props.scrollFadeOptions()
+          : props.scrollFadeOptions;
       const fade = attachScrollFade(
         target,
         target !== scrollEl ? { ...opts, observeMutations: true } : opts,
@@ -69,39 +72,40 @@ export function SettingsScroll(props: SettingsScrollProps) {
   );
 
   return (
-    <div class={styles.paneFrame} hidden={local.hidden}>
+    <div class={styles.paneFrame} hidden={props.hidden}>
       <div
         {...rest}
         ref={(el) => {
           scrollEl = el;
-          local.ref?.(el);
+          props.ref?.(el);
         }}
-        class={`${styles.scroll} ${local.class ?? ""}`}
+        class={`${styles.scroll} ${props.class ?? ""}`}
       />
     </div>
   );
 }
 
-interface AddRowProps extends Omit<BaseButtonProps, "type" | "children"> {
+interface AddRowProps extends Omit<BaseButtonProps, "type" | "children" | "class"> {
+  class?: string | undefined;
   label: string;
   split?: boolean;
 }
 
 export function AddRow(props: AddRowProps) {
-  const [local, button] = splitProps(props, ["label", "split", "class"]);
+  const button = omit(props, "label", "split", "class");
   const content = () => (
     <>
       <Plus size={18} strokeWidth={2} class={`${list.icon} ${styles.addIcon}`} aria-hidden="true" />
       <span class={list.body}>
-        <span class={list.title}>{local.label}</span>
+        <span class={list.title}>{props.label}</span>
       </span>
     </>
   );
   return (
     <Show
-      when={local.split}
+      when={props.split}
       fallback={
-        <BaseButton {...button} class={`${list.row} ${local.class ?? ""}`}>
+        <BaseButton {...button} class={`${list.row} ${props.class ?? ""}`}>
           {content()}
           <ChevronRight
             size={15}
@@ -123,19 +127,19 @@ interface HeaderAddButtonProps extends ButtonProps {
 }
 
 export function HeaderAddButton(props: HeaderAddButtonProps) {
-  const [local, button] = splitProps(props, ["label", "isMobile"]);
+  const button = omit(props, "label", "isMobile");
   return (
     <Button
       {...button}
-      icon={local.isMobile}
+      icon={props.isMobile}
       variant="secondary"
       size="sm"
-      class={local.isMobile ? dialogHeader.iconAction : styles.toolButton}
-      aria-label={local.label}
-      data-tooltip={local.isMobile ? local.label : undefined}
+      class={props.isMobile ? dialogHeader.iconAction : styles.toolButton}
+      aria-label={props.label}
+      data-tooltip={props.isMobile ? props.label : undefined}
     >
       <Plus size={14} strokeWidth={1.85} aria-hidden="true" />
-      <Show when={!local.isMobile}>{local.label}</Show>
+      <Show when={!props.isMobile}>{props.label}</Show>
     </Button>
   );
 }
@@ -214,7 +218,9 @@ export function SettingsAsyncView<T>(props: SettingsAsyncViewProps<T>) {
         </Switch>
       }
     >
-      {props.children}
+      {(value) => (
+        <>{typeof props.children === "function" ? props.children(value) : props.children}</>
+      )}
     </Show>
   );
 }

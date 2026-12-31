@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { vi } from "vitest";
 
 export function stubMatchMedia(matches: (query: string) => boolean = () => false): void {
@@ -23,6 +24,7 @@ export function stubFrames() {
       const batch = [...frames.values()];
       frames.clear();
       for (const run of batch) run(performance.now());
+      flush();
     },
   };
 }

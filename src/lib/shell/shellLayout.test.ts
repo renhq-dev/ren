@@ -1,5 +1,5 @@
 import "../../test/resizeObserver";
-import { createRenderEffect, createRoot, createSignal } from "solid-js";
+import { createRenderEffect, createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubFrames } from "../../test/domStubs";
 import { FakeAnimatable } from "../../test/waapi";
@@ -57,8 +57,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const mount = () =>
-  createRoot((d) => {
+const mount = () => {
+  const layout = createRoot((d) => {
     dispose = d;
     return createShellLayout({
       hasBooted: () => true,
@@ -67,6 +67,9 @@ const mount = () =>
       readyThreadId: () => "t1",
     });
   });
+  flush();
+  return layout;
+};
 
 const makePane = () => {
   const anim = new FakeAnimatable();
@@ -121,7 +124,10 @@ describe("createShellLayout", () => {
   it("floors keyboard resizing at the macOS shell minimum only in the macOS shell", () => {
     const shrink = () => {
       const layout = mount();
-      for (let i = 0; i < 6; i++) layout.resizeLeftBy(-16);
+      for (let i = 0; i < 6; i++) {
+        layout.resizeLeftBy(-16);
+        flush();
+      }
       const result = [layout.leftMin, layout.leftSidebarWidth()];
       dispose?.();
       return result;
@@ -148,15 +154,21 @@ describe("createShellLayout", () => {
 
     expect(layout.rightSidebarDockable()).toBe(false);
     layout.toggleRightSidebar("shortcut");
+    flush();
     expect([layout.barPopover(), layout.barPopoverMotion()]).toEqual(["rightSidebar", "none"]);
     layout.toggleRightSidebar("shortcut");
+    flush();
     expect([layout.barPopover(), layout.barPopoverMotion()]).toEqual([null, "none"]);
     layout.setBarPopoverOpen("rightSidebar", true);
+    flush();
     expect([layout.barPopover(), layout.barPopoverMotion()]).toEqual(["rightSidebar", undefined]);
     layout.setBarPopoverOpen("rightSidebar", false);
+    flush();
     layout.toggleLeftSidebar();
+    flush();
     expect([layout.leftSidebarOpen(), focused]).toEqual([false, ["toggle"]]);
     layout.toggleRightSidebar();
+    flush();
     expect([layout.rightSidebarDocked(), layout.barPopover(), transitions]).toEqual([
       true,
       null,
@@ -216,8 +228,10 @@ describe("createShellLayout", () => {
       } as unknown as PointerEvent);
 
     start(2, 340);
+    flush();
     expect(layout.draggingPane()).toBeNull();
     start(0, 340);
+    flush();
     const ev = { preventDefault: vi.fn() };
     for (const fn of docListeners) fn(ev as unknown as Event);
     expect(ev.preventDefault).toHaveBeenCalledTimes(1);
@@ -227,24 +241,31 @@ describe("createShellLayout", () => {
     expect(chromeVars.has("--left-w")).toBe(false);
     expect(frames.pending()).toBe(1);
     frames.flush();
+    flush();
     expect(chromeVars.get("--left-w")).toBe("360px");
     move(380);
     must(handlers.pointerup)({ pointerId: 1, type: "pointerup" });
+    flush();
     expect([layout.leftSidebarWidth(), chromeVars.has("--left-w")]).toEqual([380, false]);
 
     expect(frames.pending()).toBe(0);
 
     start(0, 380);
+    flush();
     move(350);
     frames.flush();
+    flush();
     move(330);
     must(handlers.pointercancel)({ pointerId: 1, type: "pointercancel" });
     frames.flush();
+    flush();
     expect([layout.leftSidebarWidth(), chromeVars.has("--left-w")]).toEqual([380, false]);
 
     layout.resetPaneWidth("left", { fromDoubleClick: true });
+    flush();
     expect(layout.leftSidebarWidth()).toBe(380);
     layout.resetPaneWidth("left");
+    flush();
     expect(layout.leftSidebarWidth()).toBe(260);
     expect(JSON.parse(setItem.mock.lastCall?.[1] ?? "null")).toMatchObject({
       leftWidth: 260,
@@ -293,6 +314,7 @@ describe("createShellLayout", () => {
     layout.toggleLeftSidebar(click);
     expect(livePaneWidth("left", 0)).toBeCloseTo(mid, 2);
     mainCard.last()!.finish();
+    flush();
     expect([
       layout.leftSidebarGliding(),
       isPaneGliding("left"),
@@ -301,6 +323,7 @@ describe("createShellLayout", () => {
     ]).toEqual([false, false, false, "0ms"]);
 
     layout.toggleLeftSidebar("shortcut");
+    flush();
     expect([
       layout.leftSidebarOpen(),
       layout.leftSidebarGliding(),
@@ -309,6 +332,7 @@ describe("createShellLayout", () => {
     ]).toEqual([false, false, false, "0ms"]);
 
     layout.toggleLeftSidebar({ detail: 0 } as unknown as MouseEvent);
+    flush();
     expect([layout.leftSidebarOpen(), layout.leftSidebarGliding(), isPaneGliding("left")]).toEqual([
       true,
       false,
@@ -317,6 +341,7 @@ describe("createShellLayout", () => {
 
     reduced = true;
     layout.toggleLeftSidebar(click);
+    flush();
     expect([layout.leftSidebarOpen(), layout.leftSidebarGliding()]).toEqual([false, false]);
   });
 
@@ -386,6 +411,7 @@ describe("createShellLayout", () => {
     ]);
     expect(mainCard.running.size).toBe(1);
     mainCard.last()!.finish();
+    flush();
     expect([
       layout.rightSidebarGliding(),
       layout.rightSidebarResizer(),
@@ -465,9 +491,13 @@ describe("createShellLayout", () => {
           hasDraft: () => false,
           readyThreadId,
         }),
-        setReadyThreadId,
+        setReadyThreadId: (v: string | undefined) => {
+          setReadyThreadId(v);
+          flush();
+        },
       };
     });
+    flush();
     const mainChild = new FakeElement();
     const asideChild = new FakeElement();
     asideChild.focus.mockImplementation(() => {
@@ -503,6 +533,7 @@ describe("createShellLayout", () => {
 
     activeElement = mainChild;
     layout.setMobileLeftSidebarOpen(true);
+    flush();
     expect(layout.mobileLeftSidebarSettled()).toBe(true);
     expect([
       mainEl.getAttribute("aria-hidden"),
@@ -514,6 +545,7 @@ describe("createShellLayout", () => {
     expect([mainChild.blur.mock.calls.length, asideChild.focus.mock.calls.length]).toEqual([2, 1]);
 
     vi.advanceTimersByTime(900);
+    flush();
     expect([mainEl.getAttribute("aria-hidden"), mainEl.inert, mainEl.inertWrites]).toEqual([
       "true",
       false,
@@ -527,6 +559,7 @@ describe("createShellLayout", () => {
     expect(focusComposer).not.toHaveBeenCalled();
 
     layout.setMobileLeftSidebarOpen(false);
+    flush();
     expect(layout.mobileLeftSidebarSettled()).toBe(false);
     expect([
       focusComposer.mock.calls.length,
@@ -536,10 +569,12 @@ describe("createShellLayout", () => {
       asideEl.inert,
     ]).toEqual([1, null, [], "true", false]);
     vi.advanceTimersByTime(900);
+    flush();
     expect(layout.mobileLeftSidebarSettled()).toBe(true);
     expect([asideEl.inert, mainEl.inert, mainEl.inertWrites]).toEqual([true, false, []]);
 
     layout.setMobileLeftSidebarOpen(true);
+    flush();
     expect([asideEl.inert, mainEl.inert]).toEqual([false, false]);
     emit("keydown", {
       key: "a",
@@ -566,16 +601,19 @@ describe("createShellLayout", () => {
     });
     expect([mainEl.inert, mainEl.inertWrites]).toEqual([true, [true]]);
     layout.setMobileLeftSidebarOpen(false);
+    flush();
     expect([mainEl.inert, mainEl.inertWrites, asideEl.inert]).toEqual([
       false,
       [true, false],
       false,
     ]);
     vi.advanceTimersByTime(900);
+    flush();
     expect([asideEl.inert, mainEl.inertWrites]).toEqual([true, [true, false]]);
 
     mainEl.inertWrites.length = 0;
     layout.setMobileLeftSidebarOpen(true);
+    flush();
     let disposeModal: (() => void) | undefined;
     createRoot((d) => {
       disposeModal = d;
@@ -596,6 +634,7 @@ describe("createShellLayout", () => {
     expect([mainEl.inert, mainEl.inertWrites]).toEqual([true, [true]]);
     mobileMatches = false;
     for (const fn of mqListeners) fn();
+    flush();
     expect([layout.isMobile(), mainEl.inert, mainEl.inertWrites, asideEl.inert]).toEqual([
       false,
       false,
@@ -607,8 +646,10 @@ describe("createShellLayout", () => {
     reduced = true;
     mainEl.inertWrites.length = 0;
     for (const fn of mqListeners) fn();
+    flush();
     expect(asideEl.inert).toBe(true);
     layout.setMobileLeftSidebarOpen(true);
+    flush();
     expect([
       mainEl.getAttribute("aria-hidden"),
       mainEl.inert,
@@ -618,43 +659,53 @@ describe("createShellLayout", () => {
     emit("focusin", { target: mainChild });
     expect(asideChild.focus.mock.calls.length).toBe(3);
     layout.setMobileLeftSidebarOpen(false);
+    flush();
     expect([asideEl.inert, mainEl.inert, mainEl.inertWrites]).toEqual([true, false, []]);
     reduced = false;
 
     layout.toggleLeftSidebar("shortcut");
+    flush();
     expect([
       layout.mobileLeftSidebarOpen(),
       layout.mobileLeftSidebarMotion(),
       asideEl.inert,
     ]).toEqual([true, "none", false]);
     layout.toggleLeftSidebar("shortcut");
+    flush();
     expect([
       layout.mobileLeftSidebarOpen(),
       layout.mobileLeftSidebarMotion(),
       asideEl.inert,
     ]).toEqual([false, "none", true]);
     layout.toggleLeftSidebar({ detail: 1 } as unknown as MouseEvent);
+    flush();
     expect([layout.mobileLeftSidebarOpen(), layout.mobileLeftSidebarMotion()]).toEqual([
       true,
       undefined,
     ]);
     layout.setMobileLeftSidebarOpen(false);
+    flush();
     vi.advanceTimersByTime(900);
+    flush();
 
     layout.setMobileLeftSidebarOpen(true);
+    flush();
     const first = vi.fn();
     const second = vi.fn();
     layout.deferCloseMobileLeftSidebar(first);
     frames.flush();
+    flush();
     expect([layout.mobileLeftSidebarOpen(), first.mock.calls.length]).toEqual([true, 0]);
     layout.deferCloseMobileLeftSidebar(second);
     frames.flush();
+    flush();
     expect([
       layout.mobileLeftSidebarOpen(),
       first.mock.calls.length,
       second.mock.calls.length,
     ]).toEqual([true, 0, 0]);
     frames.flush();
+    flush();
     expect([
       layout.mobileLeftSidebarOpen(),
       first.mock.calls.length,
@@ -662,23 +713,28 @@ describe("createShellLayout", () => {
     ]).toEqual([false, 0, 1]);
 
     layout.setBarPopoverOpen("rightSidebar", true);
+    flush();
     setReadyThreadId("t2");
     expect(layout.barPopover()).toBe("rightSidebar");
     frames.flush();
     frames.flush();
+    flush();
     expect(layout.barPopover()).toBeNull();
 
     const originEl = new FakeElement();
     activeElement = originEl;
     mobileMatches = false;
     for (const fn of mqListeners) fn();
+    flush();
     layout.toggleRightSidebar("shortcut");
+    flush();
     expect(layout.barPopover()).toBe("rightSidebar");
     expect(layout.barPopoverByKeyboard()).toBe(true);
     expect(layout.barPopoverReturnFocus()).toBe(originEl);
 
     mobileMatches = true;
     for (const fn of mqListeners) fn();
+    flush();
     const drawerToggle = new FakeElement();
     drawerToggle.focus.mockImplementation(() => {
       activeElement = drawerToggle;
@@ -703,25 +759,32 @@ describe("createShellLayout", () => {
     mainChild.tagName = "TEXTAREA";
     activeElement = mainChild;
     layout.toggleLeftSidebar(tap);
+    flush();
     frames.flush();
     expect(activeElement).toBeNull();
     layout.setMobileLeftSidebarOpen(false);
+    flush();
     frames.flush();
     expect(activeElement).toBeNull();
     expect(drawerToggle.focus).not.toHaveBeenCalled();
 
     layout.toggleLeftSidebar("shortcut");
+    flush();
     frames.flush();
     expect(activeElement).toBe(activeRow);
     mobileMatches = false;
     for (const fn of mqListeners) fn();
+    flush();
     activeElement = null;
     mobileMatches = true;
     for (const fn of mqListeners) fn();
+    flush();
     layout.setMobileLeftSidebarOpen(true);
+    flush();
     frames.flush();
     expect(activeElement).toBeNull();
     layout.setMobileLeftSidebarOpen(false);
+    flush();
     frames.flush();
     expect(activeElement).toBeNull();
 
@@ -731,6 +794,7 @@ describe("createShellLayout", () => {
     for (const shiftKey of [false, true]) {
       activeElement = null;
       layout.openLeftSidebar(tap);
+      flush();
       frames.flush();
       expect(activeElement).toBeNull();
       const preventDefault = vi.fn();
@@ -738,32 +802,38 @@ describe("createShellLayout", () => {
       expect(preventDefault).toHaveBeenCalledOnce();
       expect(activeElement).toBe(shiftKey ? laterRow : asideChild);
       layout.closeMobileLeftSidebar({ restoreFocus: true, byKeyboard: true });
+      flush();
       frames.flush();
       expect(activeElement).toBe(drawerToggle);
     }
     candidates.mockClear();
     checkLater.mockClear();
     layout.toggleLeftSidebar("shortcut");
+    flush();
     frames.flush();
     expect(activeElement).toBe(activeRow);
     expect(candidates).not.toHaveBeenCalled();
     layout.closeMobileLeftSidebar({ restoreFocus: true, byKeyboard: true });
+    flush();
     frames.flush();
 
     activeButton.mockReturnValue(null);
     drawerToggle.focus.mockClear();
     asideChild.focus.mockClear();
     layout.toggleLeftSidebar("shortcut");
+    flush();
     frames.flush();
     expect(asideChild.focus).toHaveBeenCalledTimes(1);
     expect(activeElement).toBe(asideChild);
     expect(checkLater).not.toHaveBeenCalled();
     layout.closeMobileLeftSidebar({ restoreFocus: true, byKeyboard: true });
+    flush();
     frames.flush();
     expect(drawerToggle.focus).toHaveBeenCalledTimes(1);
     expect(activeElement).toBe(drawerToggle);
 
     layout.toggleLeftSidebar("shortcut");
+    flush();
     frames.flush();
     const sortBtn = new FakeElement();
     const usageBtn = new FakeElement();
@@ -847,15 +917,20 @@ describe("createShellLayout", () => {
 
     expect(layout.rightSidebarSlot()).toBe(true);
     setHasThread(false);
+    flush();
     expect([layout.rightSidebarSlot(), layout.rightSidebarPresent()]).toEqual([false, false]);
     layout.toggleRightSidebar("shortcut");
+    flush();
     expect(layout.rightSidebarSlot()).toBe(false);
 
     setHasDraft(true);
+    flush();
     expect(layout.rightSidebarSlot()).toBe(true);
     setHasDraft(false);
+    flush();
     expect(layout.rightSidebarSlot()).toBe(false);
     setHasThread(true);
+    flush();
     expect(layout.rightSidebarSlot()).toBe(true);
   });
 
@@ -900,35 +975,45 @@ describe("createShellLayout", () => {
         readyThreadId: () => (hasThread() ? "t1" : undefined),
       });
     });
+    flush();
 
     expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([true, true]);
 
     setHasThread(false);
     setHasEmptyDraft(true);
+    flush();
     expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([true, true]);
 
     setHasDraft(true);
+    flush();
     expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([true, true]);
     setHasDraft(false);
+    flush();
     expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([true, true]);
 
     setHasEmptyDraft(false);
+    flush();
     expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([false, false]);
     layout.toggleRightSidebar("shortcut");
+    flush();
     expect(saved.at(-1)?.detailsOpen).toBe(true);
 
     setHasEmptyDraft(true);
+    flush();
     expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([true, true]);
 
     layout.toggleRightSidebar("shortcut");
+    flush();
     expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([false, true]);
     expect(saved.at(-1)?.detailsOpen).toBe(false);
     layout.toggleRightSidebar("shortcut");
+    flush();
     expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([true, true]);
     expect(saved.at(-1)?.detailsOpen).toBe(true);
 
     winWidth = 1000;
     for (const fn of resizeListeners) fn();
+    flush();
     expect([
       layout.rightSidebarDockable(),
       layout.rightSidebarSlot(),
@@ -936,19 +1021,24 @@ describe("createShellLayout", () => {
     ]).toEqual([false, false, false]);
     layout.toggleRightSidebar("shortcut");
     layout.openRightSidebar("shortcut");
+    flush();
     expect(layout.barPopover()).toBeNull();
     expect(saved.at(-1)?.detailsOpen).toBe(true);
 
     setHasDraft(true);
+    flush();
     expect(layout.rightSidebarAvailable()).toBe(true);
     layout.toggleRightSidebar("shortcut");
+    flush();
     expect(layout.barPopover()).toBe("rightSidebar");
 
     setHasDraft(false);
+    flush();
     expect([layout.barPopover(), layout.rightSidebarAvailable()]).toEqual([null, false]);
 
     winWidth = 1440;
     for (const fn of resizeListeners) fn();
+    flush();
     expect([layout.rightSidebarDockable(), layout.rightSidebarSlot()]).toEqual([true, true]);
   });
 
@@ -1024,10 +1114,13 @@ describe("createShellLayout", () => {
     ]);
 
     mainCard.last()!.finish();
+    flush();
     layout.toggleLeftSidebar("shortcut");
+    flush();
     expect(layout.rightSidebarSlot()).toBe(false);
     rightToggle.running.clear();
     layout.toggleLeftSidebar("shortcut");
+    flush();
     expect(layout.rightSidebarSlot()).toBe(true);
     expect(rightToggle.running.size).toBe(0);
   });
@@ -1068,7 +1161,9 @@ describe("createShellLayout", () => {
     } as unknown as HTMLDivElement);
 
     layout.toggleLeftSidebar("shortcut");
+    flush();
     layout.toggleLeftSidebar("shortcut");
+    flush();
     expect(leftGetAnimations).not.toHaveBeenCalled();
     expect(rightGetAnimations).not.toHaveBeenCalled();
 
@@ -1077,6 +1172,7 @@ describe("createShellLayout", () => {
     expect(mainCard.running.size).toBe(1);
 
     layout.toggleLeftSidebar("shortcut");
+    flush();
     expect(leftGetAnimations).toHaveBeenCalledTimes(1);
     expect(leftGetAnimations).toHaveBeenCalledWith({ subtree: true });
     expect(rightGetAnimations).not.toHaveBeenCalled();
@@ -1087,6 +1183,7 @@ describe("createShellLayout", () => {
 
     leftGetAnimations.mockClear();
     layout.toggleLeftSidebar("shortcut");
+    flush();
     expect(leftGetAnimations).not.toHaveBeenCalled();
   });
 
@@ -1146,8 +1243,8 @@ describe("createShellLayout", () => {
         hasDraft: () => false,
         readyThreadId: () => "t1",
       });
-      createRenderEffect(() => {
-        if (created.rightSidebarPresent()) {
+      createRenderEffect(created.rightSidebarPresent, (present) => {
+        if (present) {
           mountedRight = makePane();
           created.refs.rightAside(mountedRight.el as unknown as HTMLElement);
         } else {
@@ -1321,17 +1418,21 @@ describe("createShellLayout", () => {
 
     try {
       drawer.setMobileLeftSidebarOpen(true);
+      flush();
       for (const [idx, target] of [nestedDialogBtn, menuItem, popoverItem].entries()) {
         fire(target, "pointerdown", 240, 300, idx + 1);
         fire(target, "pointermove", 60, 300, idx + 1);
         fire(target, "pointerup", 60, 300, idx + 1);
+        flush();
         expect([drawer.mobileLeftSidebarOpen(), aside.dataset.swiping]).toEqual([true, undefined]);
       }
 
       fire(threadRow, "pointerdown", 240, 300, 4);
       fire(threadRow, "pointermove", 60, 300, 4);
       fire(threadRow, "pointerup", 60, 300, 4);
+      flush();
       frames.flush();
+      flush();
       expect(drawer.mobileLeftSidebarOpen()).toBe(false);
     } finally {
       unbind();
@@ -1478,20 +1579,24 @@ describe("createShellLayout", () => {
 
     const activeTouchMoves = () => shell.activeListeners.get("touchmove")?.size ?? 0;
     const unbind = drawer.mountDrag();
+    flush();
     try {
       expect(activeTouchMoves()).toBe(0);
 
       setIsMobile(true);
+      flush();
       expect([activeTouchMoves(), totalTouchMoveRegistrations]).toEqual([1, 1]);
       const touchOpts = Array.from(shell.activeListeners.get("touchmove") ?? [])[0];
       expect(touchOpts?.passive).toBe(false);
 
       drawer.setMobileLeftSidebarOpen(true);
+      flush();
       expect([activeTouchMoves(), totalTouchMoveRegistrations]).toEqual([1, 1]);
 
       fire(aside, "pointerdown", 240, 300, 1);
       fire(aside, "pointermove", 60, 300, 1);
       fire(aside, "pointerup", 60, 300, 1);
+      flush();
       expect([
         drawer.mobileLeftSidebarOpen(),
         aside.dataset.gliding,
@@ -1502,14 +1607,17 @@ describe("createShellLayout", () => {
       expect([aside.dataset.swiping, aside.dataset.gliding]).toEqual(["true", undefined]);
       fire(aside, "pointermove", 260, 300, 2);
       fire(aside, "pointerup", 260, 300, 2);
+      flush();
       expect([drawer.mobileLeftSidebarOpen(), totalTouchMoveRegistrations]).toEqual([true, 1]);
 
       fire(aside, "pointerdown", 240, 300, 3);
       fire(aside, "pointermove", 60, 300, 3);
       fire(aside, "pointerup", 60, 300, 3);
+      flush();
       expect([aside.dataset.gliding, aside.anim.running.size]).toEqual(["true", 1]);
 
       setIsMobile(false);
+      flush();
       expect([
         activeTouchMoves(),
         aside.dataset.swiping,
@@ -1519,6 +1627,7 @@ describe("createShellLayout", () => {
       ]).toEqual([0, undefined, undefined, "", 0]);
 
       setIsMobile(true);
+      flush();
       expect([activeTouchMoves(), totalTouchMoveRegistrations]).toEqual([1, 2]);
     } finally {
       unbind();

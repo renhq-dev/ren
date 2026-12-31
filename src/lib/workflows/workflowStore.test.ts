@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import { expect, it } from "vitest";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { createWorkflowStore } from "./workflowStore";
@@ -31,10 +31,13 @@ it("routes identical thread and run IDs by host and drops retired streams", asyn
       dispose,
     };
   });
+  flush();
   const snap = (name: string) => ({ runs: [{ originAgentId: "a", id: "1", name }] });
   try {
     local.push(snap("self"));
+    flush();
     remote.push(snap("remote"));
+    flush();
     expect(store.runsFor("a")[0]?.name).toBe("self");
     expect(store.runsFor("peer:a")[0]?.name).toBe("remote");
     expect(store.runsFor("peer:b")).toEqual([]);
@@ -42,22 +45,29 @@ it("routes identical thread and run IDs by host and drops retired streams", asyn
     expect(remote.invoke).toHaveBeenCalledWith("ren-workflows", "stop", { runId: "1" });
     const replacement = fakePluginClient();
     setHosts([primary, { serverId: "peer", client: replacement.client }]);
+    flush();
     remote.push(snap("retired"));
+    flush();
     expect(store.runsFor("peer:a")[0]?.name).toBe("remote");
     expect(store.available("peer")).toBe(false);
     await expect(store.stop("peer", "1")).rejects.toThrow(Error);
     replacement.push(snap("latest"));
+    flush();
     expect(store.runsFor("peer:a")[0]?.name).toBe("latest");
     expect(store.available("peer")).toBe(true);
     replacement.close();
+    flush();
     expect(store.available("peer")).toBe(false);
     await expect(store.resume("peer", "1")).rejects.toThrow(Error);
     setHosts([primary]);
+    flush();
     remote.push(snap("late"));
+    flush();
     expect(store.runsFor("peer:a")[0]?.name).toBe("latest");
     expect(store.available("peer")).toBe(false);
     await expect(store.resume("peer", "1")).rejects.toThrow(Error);
     setRegistered([]);
+    flush();
     expect(store.runsFor("peer:a")).toEqual([]);
     expect(store.available(null)).toBe(true);
     await expect(store.result("peer", "1")).rejects.toThrow(Error);
@@ -80,14 +90,17 @@ it("scopes interruption successors to the originating host and thread", () => {
       primaryHostId: () => "home",
     }),
   }));
+  flush();
   const original = { originAgentId: "a", id: "1", status: "interrupted" };
   const successor = { originAgentId: "a", id: "2", resumeRunId: "1", status: "succeeded" };
   try {
     local.push({ runs: [successor, original] });
     peer.push({ runs: [{ ...successor, originAgentId: "b" }, original] });
+    flush();
     expect(activeWorkflows(store.runsFor("a"))).toEqual([]);
     expect(activeWorkflows(store.runsFor("peer:a"))).toEqual([original]);
     peer.push({ runs: [successor, original] });
+    flush();
     expect(activeWorkflows(store.runsFor("peer:a"))).toEqual([]);
     expect(store.runsFor("peer:a")).toHaveLength(2);
   } finally {

@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import {
@@ -111,12 +111,15 @@ describe("CommitsPane", () => {
     expect(commitRow(OWN).getAttribute("aria-selected")).toBe("true");
 
     setView({ tab: "commits", sha: OWN.sha, path: "README.md" });
+    flushSync();
     commitRow(BASE).click();
+    flushSync();
     expect(view()).toEqual({ tab: "commits", sha: BASE.sha, path: null });
     expect(shown(commitRow(OWN))).toBe(true);
 
     commitRow(BASE).focus();
     commitRow(BASE).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    flushSync();
     expect(view()).toEqual({ tab: "commits", sha: SOLO.sha, path: null });
     expect(commitRow(SOLO).getAttribute("aria-selected")).toBe("true");
     expect(shown(host.querySelector('[aria-label="Commits"]'))).toBe(true);
@@ -130,6 +133,7 @@ describe("CommitsPane", () => {
     expect(stageTitle().textContent).toContain("Not pushed");
 
     overview()!.querySelector<HTMLElement>('[data-key="docs/guide.md"]')!.click();
+    flushSync();
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "docs/guide.md" });
     expect(shown(overview())).toBe(false);
     expect(host.querySelector(`[aria-label="Back to ${OWN.shortSha}"]`)).not.toBeNull();
@@ -139,13 +143,16 @@ describe("CommitsPane", () => {
 
     host.querySelector<HTMLElement>('[aria-label="Next file"]')!.focus();
     host.querySelector<HTMLElement>('[aria-label="Next file"]')!.click();
+    flushSync();
     expect(view().path).toBe("README.md");
     expect(isDisabled(host.querySelector('[aria-label="Next file"]')!)).toBe(true);
     expect(document.activeElement).toBe(host.querySelector('[aria-label="Previous file"]'));
     host.querySelector<HTMLElement>('[aria-label="Previous file"]')!.click();
+    flushSync();
     expect(view().path).toBe("docs/guide.md");
 
     host.querySelector<HTMLElement>(`[aria-label="Back to ${OWN.shortSha}"]`)!.click();
+    flushSync();
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: null });
     expect(shown(overview())).toBe(true);
   });
@@ -167,6 +174,7 @@ describe("CommitsPane", () => {
       path: null,
     });
     history.setCommits([OWN, BASE]);
+    flushSync();
     expect(host.textContent).toContain("Commit no longer listed");
     const tabbable = [
       ...host.querySelectorAll<HTMLElement>('[aria-label="Commits"] [role="option"]'),
@@ -178,7 +186,9 @@ describe("CommitsPane", () => {
     const { history } = open([OWN, BASE], false);
     commitRow(OWN).focus();
     history.setCommits([{ ...OWN, isOnBase: true }, BASE]);
+    flushSync();
     host.querySelector<HTMLElement>("[data-git-pending-refresh]")!.click();
+    flushSync();
     expect(document.activeElement).toBe(commitRow(OWN));
   });
 
@@ -198,6 +208,7 @@ describe("CommitsPane", () => {
     expect(shown(host.querySelector('[aria-label="Commits"]'))).toBe(true);
 
     commitRow(OWN).click();
+    flushSync();
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: null });
     expect(shown(host.querySelector('[aria-label="Commits"]'))).toBe(false);
     expect(shown(overview())).toBe(true);
@@ -206,15 +217,18 @@ describe("CommitsPane", () => {
     const docsFolder = () =>
       overview()!.querySelector<HTMLElement>('[data-key="d:supporting:docs"]')!;
     docsFolder().click();
+    flushSync();
     expect(docsFolder().getAttribute("aria-expanded")).toBe("false");
     expect(docsFolder().textContent).toBe("docs1, 1 file");
 
     overview()!.querySelector<HTMLElement>('[data-key="src/lib/one.ts"]')!.click();
+    flushSync();
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "src/lib/one.ts" });
     expect(shown(overview())).toBe(false);
     expect(host.querySelector("h3[data-tooltip]")?.textContent).toBe("src/lib/");
 
     setView({ tab: "commits", sha: OWN.sha, path: null });
+    flushSync();
     expect(shown(overview())).toBe(true);
     expect(docsFolder().getAttribute("aria-expanded")).toBe("false");
     expect(docsFolder().textContent).toBe("docs1, 1 file");
@@ -244,12 +258,15 @@ describe("CommitsPane", () => {
     const firstRow = must(rows[0], "first treeitem");
     firstRow.focus();
     firstRow.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    flushSync();
     expect(document.activeElement).toBe(rows[1]);
 
     const viewTrigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
     expect(viewTrigger.getAttribute("aria-label")).toBe("Diff options: Tree, Smart");
     viewTrigger.click();
+    flushSync();
     menuOption("Path").click();
+    flushSync();
     expect(viewTrigger.getAttribute("aria-label")).toBe("Diff options: Tree, Path");
     expect(fileGroups()).toHaveLength(0);
     expect(rowKeys()).toEqual([
@@ -261,16 +278,22 @@ describe("CommitsPane", () => {
     ]);
 
     overview()!.querySelector<HTMLElement>('[data-key="docs/guide.md"]')!.click();
+    flushSync();
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "docs/guide.md" });
     expect(host.textContent).toContain("1 / 3");
     host.querySelector<HTMLElement>('[aria-label="Next file"]')!.click();
+    flushSync();
     expect(view().path).toBe("src/lib/one.ts");
     host.querySelector<HTMLElement>('[aria-label="Next file"]')!.click();
+    flushSync();
     expect(view().path).toBe("README.md");
 
     host.querySelector<HTMLElement>(`[aria-label="Back to ${OWN.shortSha}"]`)!.click();
+    flushSync();
     viewTrigger.click();
+    flushSync();
     menuOption("List").click();
+    flushSync();
     expect(viewTrigger.getAttribute("aria-label")).toBe("Diff options: List, Path");
     expect(rowKeys()).toEqual(["README.md", "docs/guide.md", "src/lib/one.ts"]);
   });
@@ -279,14 +302,18 @@ describe("CommitsPane", () => {
     open([OWN, BASE], false, { tab: "commits", sha: OWN.sha, path: null });
     const trigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
     trigger.click();
+    flushSync();
     expect(document.querySelector('[role="menu"][aria-label="Diff options"]')).not.toBeNull();
 
     commitRow(BASE).click();
+    flushSync();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
 
     trigger.click();
+    flushSync();
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     overview()!.querySelector<HTMLElement>('[data-key="src/base.ts"]')!.click();
+    flushSync();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
   });
 
@@ -295,6 +322,7 @@ describe("CommitsPane", () => {
     const trigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
     expect(shown(trigger)).toBe(true);
     trigger.click();
+    flushSync();
     expect(document.querySelector('[role="menuitemcheckbox"]')).not.toBeNull();
     expect(document.querySelector('[role="menuitemradio"]')).toBeNull();
 
@@ -323,18 +351,22 @@ describe("CommitsPane", () => {
     expect(refreshBtn()).toBeNull();
 
     railBody.dispatchEvent(new Event("pointerenter"));
+    flushSync();
     history.setCommits([NEWER, OWN, BASE]);
+    flushSync();
     expect(commitKeys()).toEqual([OWN.sha, BASE.sha]);
     expect(refreshBtn()).toBe(refreshSlot);
     expect(railBody.contains(refreshSlot)).toBe(false);
 
     railBody.dispatchEvent(new Event("pointerleave"));
+    flushSync();
     expect(commitKeys()).toEqual([NEWER.sha, OWN.sha, BASE.sha]);
     expect(refreshBtn()).toBeNull();
 
     const ownRow = commitRow(OWN);
     ownRow.focus();
     history.setCommits([{ ...NEWER, isOnBase: true }, { ...OWN, isOnBase: true }, BASE]);
+    flushSync();
     expect(headings()).toEqual(["This branch", "Basemain"]);
     expect(host.textContent).not.toContain("No commits on this branch yet");
     expect(document.activeElement).toBe(ownRow);
@@ -351,6 +383,7 @@ describe("CommitsPane", () => {
     host.replaceChildren();
     const cold = open([], false);
     cold.history.setCommits([OWN, BASE]);
+    flushSync();
     expect(commitKeys()).toEqual([OWN.sha, BASE.sha]);
   });
 });

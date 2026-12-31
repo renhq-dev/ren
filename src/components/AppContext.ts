@@ -115,7 +115,5 @@ export interface AppContextValue {
 export const AppContext = createContext<AppContextValue>();
 
 export function useAppContext(): AppContextValue {
-  const ctx = useContext(AppContext);
-  if (!ctx) throw new TypeError();
-  return ctx;
+  return useContext(AppContext);
 }

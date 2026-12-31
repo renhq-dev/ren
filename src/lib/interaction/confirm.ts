@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
 import { haptic } from "../platform/platform";
 import { isImeKeyEvent } from "./inputGuards";
 import { closedTooltip } from "./tooltip";
@@ -17,10 +17,16 @@ interface ArmConfirmOptions {
 export type ArmConfirm = ReturnType<typeof createArmConfirm>;
 
 export function createArmConfirm(options: ArmConfirmOptions) {
+  let currentArmedKey: string | null = null;
   const [armedKey, setArmedKey] = createSignal<string | null>(null);
   const currentTarget = createMemo(() => options.targetKey?.() ?? null);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pressingArmed = false;
+
+  const updateArmedKey = (next: string | null) => {
+    currentArmedKey = next;
+    setArmedKey(next);
+  };
 
   const releasePress = () => {
     pressingArmed = false;
@@ -29,7 +35,7 @@ export function createArmConfirm(options: ArmConfirmOptions) {
   };
   const onPointerDown = (e: PointerEvent) => {
     const pressed = (e.target as Element | null)?.closest<HTMLElement>("[data-arm]");
-    pressingArmed = pressed?.dataset.arm === armedKey();
+    pressingArmed = pressed?.dataset.arm === currentArmedKey;
     if (!pressingArmed) {
       disarm();
       return;
@@ -45,7 +51,7 @@ export function createArmConfirm(options: ArmConfirmOptions) {
     if (isImeKeyEvent(e)) return;
     if (e.key === "Enter") {
       if (!e.repeat) return;
-      const key = armedKey();
+      const key = currentArmedKey;
       const target = e.target as Element | null;
       if (
         typeof target?.closest !== "function" ||
@@ -69,25 +75,35 @@ export function createArmConfirm(options: ArmConfirmOptions) {
     cancel();
   };
   const cancel = () => {
-    const key = armedKey();
+    const key = currentArmedKey;
     const focusedArmed = isArmedTarget(document.activeElement, key);
     disarm();
     if (key !== null && focusedArmed) options.onCancel?.(key);
   };
-  const disarm = () => {
+  const clearListeners = () => {
     clearTimeout(timer);
     releasePress();
     document.removeEventListener("pointerdown", onPointerDown, true);
     document.removeEventListener("keydown", onKeyDown, true);
+    currentArmedKey = null;
+  };
+  const disarm = () => {
+    clearListeners();
     setArmedKey(null);
   };
 
-  createEffect(on(currentTarget, disarm, { defer: true }));
-  onCleanup(disarm);
+  createEffect(
+    currentTarget,
+    (next) => {
+      if (next !== currentArmedKey) disarm();
+    },
+    { defer: true },
+  );
+  onCleanup(clearListeners);
 
   const arm = (key: string) => {
     disarm();
-    setArmedKey(key);
+    updateArmedKey(key);
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("keydown", onKeyDown, true);
     timer = setTimeout(cancel, options.timeoutMs ?? DEFAULT_ARM_TIMEOUT_MS);
@@ -98,7 +114,7 @@ export function createArmConfirm(options: ArmConfirmOptions) {
     isArmed: (key = currentTarget()) => key !== null && armedKey() === key,
     press: (key = currentTarget()) => {
       if (key === null) return;
-      if (armedKey() !== key) {
+      if (currentArmedKey !== key) {
         haptic("select");
         arm(key);
         return;
@@ -111,7 +127,7 @@ export function createArmConfirm(options: ArmConfirmOptions) {
     disarm,
     blur: (e?: FocusEvent) => {
       if (pressingArmed) return;
-      const key = armedKey();
+      const key = currentArmedKey;
       const next = e?.relatedTarget as Element | null | undefined;
       if (
         key !== null &&

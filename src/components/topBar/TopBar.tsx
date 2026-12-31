@@ -1,11 +1,12 @@
-import { createMemo, Show, untrack, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, Show, untrack } from "solid-js";
 import type { HostInfo } from "../../lib/daemon/hostRef";
 import type { RenAgent } from "@ren/client";
 import type { TopBar as TopBarSlots } from "../../lib/shell/layout";
-import { glassSheen } from "../../lib/motion/glassSheen";
+import { glassSheenRef } from "../../lib/motion/glassSheen";
 import { createEnterPhase, createPresence, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { chromeDragRegion } from "../../lib/platform/platform";
-import { bindWheelPassthrough } from "../../lib/platform/wheelPassthrough";
+import { wheelPassthroughRef } from "../../lib/platform/wheelPassthrough";
 import { focusOpenedThread } from "../../lib/threads/mainFocus";
 import { resolveStageBackTarget, type ReturnTarget } from "../../lib/threads/returnTarget";
 import type { SidebarState } from "../../lib/sidebar/sidebar";
@@ -70,7 +71,7 @@ export function TopBar(props: TopBarProps) {
     <Show when={props.bar}>
       {(bar) => (
         <header
-          ref={(el) => bindWheelPassthrough(el, () => (chromeDrag ? props.onWheelForward : null))}
+          ref={wheelPassthroughRef(() => (chromeDrag ? props.onWheelForward : null))}
           class={styles.topBar}
           data-top-bar-header=""
           data-popover-clip-top=""
@@ -93,7 +94,7 @@ export function TopBar(props: TopBarProps) {
                 }
               >
                 <div class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`} data-collapsed="">
-                  <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
+                  <span ref={glassSheenRef()} class={chrome.pillSurface} aria-hidden="true" />
                   <LeftSidebarToggleButton
                     layout={layout}
                     open={layout.leftSidebarVisible()}
@@ -157,7 +158,7 @@ export function TopBar(props: TopBarProps) {
                 }
               >
                 <div class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`} data-collapsed="">
-                  <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
+                  <span ref={glassSheenRef()} class={chrome.pillSurface} aria-hidden="true" />
                   <TerminalsButton
                     hasTerminals={props.hasTerminals}
                     onOpen={props.onOpenTerminals}

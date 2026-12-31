@@ -14,7 +14,7 @@ const COPY_NAME =
   /^(aria-(label|description|roledescription|valuetext)|title|subtitle|alt|placeholder|label|heading|description|detail|message|text|hint|note|meta|tooltip|triggerTooltip|data-tooltip|data-tooltip-detail|action|error|reason|notice|fallback|noun|summary|status|value)$/;
 const TOOLTIP_ATTRIBUTE = /^(data-tooltip|data-tooltip-detail)$/;
 const NON_COPY_ATTRIBUTE =
-  /^(class|classList|style|type|role|id|for|name|ref|href|src|rel|target|key|data-.+|aria-(controls|labelledby|describedby))$/;
+  /^(class|style|type|role|id|for|name|ref|href|src|rel|target|key|data-.+|aria-(controls|labelledby|describedby))$/;
 
 export interface Copy {
   text: string;
@@ -254,6 +254,15 @@ export function collectCopy(file: string, code: string): Copy[] {
       }
       case "VariableDeclarator": {
         const feeding = fed(node.id);
+        if (
+          !feeding &&
+          nameOf(node.id).endsWith("Id") &&
+          isNode(node.init) &&
+          node.init.type === "ArrowFunctionExpression" &&
+          isNode(node.init.body) &&
+          node.init.body.type === "TemplateLiteral"
+        )
+          return visit(node.init.body, false);
         return feeding && isNode(node.init)
           ? visit(node.init, true, feeding, undefined, `var:${feeding}`)
           : visitAll(node, inCopy, name, returns, scope);
@@ -275,11 +284,22 @@ export function collectCopy(file: string, code: string): Copy[] {
       case "CallExpression": {
         const callee = node.callee as AstNode;
         visit(callee, false);
-        const transparent =
-          callee.type === "Identifier" && TRANSPARENT_CALL.test(String(callee.name));
-        return (node.arguments as AstNode[]).forEach((item) =>
-          transparent ? visit(item, inCopy, name, undefined, scope) : visit(item, false),
-        );
+        const api = callee.type === "Identifier" ? String(callee.name) : "";
+        if (api === "ownedRef") return;
+        const transparent = TRANSPARENT_CALL.test(api);
+        return (node.arguments as AstNode[]).forEach((item, index) => {
+          if (
+            index === 0 &&
+            (api === "dynamic" || api === "createKeyedSignal") &&
+            item.type === "ArrowFunctionExpression" &&
+            isNode(item.body)
+          ) {
+            visit(item.body, false);
+            return;
+          }
+          if (transparent) visit(item, inCopy, name, undefined, scope);
+          else visit(item, false);
+        });
       }
       case "ConditionalExpression":
         visit(node.test as AstNode, false);

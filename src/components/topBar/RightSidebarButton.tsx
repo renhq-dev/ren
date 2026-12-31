@@ -1,6 +1,6 @@
-import { batch, createMemo } from "solid-js";
+import { createMemo } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import PanelRight from "lucide-solid/icons/panel-right";
+import PanelRight from "@lucide/solid/icons/panel-right";
 import { t } from "../../lib/i18n/runtime";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
@@ -39,14 +39,13 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
   let triggerEl: HTMLButtonElement | undefined;
   const open = () => props.layout.barPopover() === "rightSidebar";
   const openState = createMemo<{ open: boolean; session: number }>(
-    (prev) => {
+    (prev = { open: false, session: 0 }) => {
       const isOpen = open();
       return {
         open: isOpen,
         session: isOpen && !prev.open ? prev.session + 1 : prev.session,
       };
     },
-    { open: false, session: 0 },
   );
   const expanded = () => (props.onToggle ? Boolean(props.docked) : open());
   const subagentTree = createMemo(() =>
@@ -109,11 +108,10 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
       onOpenSetup,
     } = props.actions;
     const layout = props.layout;
-    const run = (action: () => void) =>
-      batch(() => {
-        action();
-        layout.setBarPopoverOpen("rightSidebar", false);
-      });
+    const run = (action: () => void) => {
+      action();
+      layout.setBarPopoverOpen("rightSidebar", false);
+    };
     return {
       onOpenSubagent: (id, _row, byKeyboard, parentId) =>
         run(() => onOpenSubagent(id, triggerEl ?? null, byKeyboard, parentId)),

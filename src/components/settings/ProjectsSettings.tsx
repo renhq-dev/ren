@@ -1,10 +1,10 @@
-import Star from "lucide-solid/icons/star";
+import Star from "@lucide/solid/icons/star";
 import type { ProjectLocationMode } from "@ren/protocol/ren/sidebar";
 import { Tabs } from "../ui/Tabs";
-import { createMemo, Match, mergeProps, Show, Switch, untrack } from "solid-js";
-import ChevronRight from "lucide-solid/icons/chevron-right";
-import FolderGit2 from "lucide-solid/icons/folder-git-2";
-import Plus from "lucide-solid/icons/plus";
+import { createMemo, Match, merge, Show, Switch, untrack } from "solid-js";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import FolderGit2 from "@lucide/solid/icons/folder-git-2";
+import Plus from "@lucide/solid/icons/plus";
 import type { ProjectsHost } from "../../lib/daemon/daemon";
 import type { AccessorValues } from "../../lib/interaction/reactive";
 import { resolveModelBrand } from "../../lib/harnesses/models";
@@ -12,6 +12,7 @@ import { i18n, t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import { projectLocationKind } from "../../lib/locations/location";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
+import { ownedRef } from "../../lib/ownedRef";
 import {
   buildProjectDefaultOptions,
   describeRemoval,
@@ -41,7 +42,7 @@ import { Switch as Toggle } from "../ui/Switch";
 import type { AdminSettingsProps, ProjectDefaults } from "./SettingsDialog";
 import { HeaderAddButton, HostBanner, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
-import { glideSettingsRows } from "./settingsGlide";
+import { glideSettingsRowsRef } from "./settingsGlide";
 import styles from "./ProjectsSettings.module.css";
 
 type EditorOptions = Parameters<typeof createProjectEditorController>[0];
@@ -69,8 +70,7 @@ interface ProjectEditorProps
 
 function ProjectEditor(props: ProjectEditorProps) {
   const defaults = createMemo<ProjectDefaults | null>(
-    (previous) => props.defaults ?? previous,
-    null,
+    (previous = null) => props.defaults ?? previous,
   );
   const connected = createMemo(() => props.connected && (!defaults() || !!props.defaults));
   const ctrl = createProjectEditorController({
@@ -279,22 +279,23 @@ function ProjectEditor(props: ProjectEditorProps) {
               <Match when={true}>
                 <div class={formControls.textareaFrame}>
                   <textarea
-                    ref={(el) => {
+                    ref={ownedRef((el) => {
                       const fade = attachScrollFade(el, {
                         size: SCROLL_FADE_SM,
                         observeMutations: false,
                         framedFocus: true,
                       });
                       ctrl.setSetupInputEl(el, () => fade.update());
-                    }}
+                      return () => fade.stop();
+                    })}
                     id={`setup-${props.row.projectId}`}
                     class={`${formControls.textarea} ${parts.mono}`}
                     rows={2}
                     value={ctrl.setup()}
                     placeholder="pnpm install"
-                    readOnly={ctrl.savedSetup()?.editable === false}
+                    readonly={ctrl.savedSetup()?.editable === false}
                     disabled={ctrl.pending() !== null || ctrl.loadingConfig()}
-                    aria-busy={ctrl.loadingConfig() || undefined}
+                    aria-busy={ctrl.loadingConfig() ? "true" : undefined}
                     aria-invalid={ctrl.setupError() ? "true" : undefined}
                     aria-describedby={
                       ctrl.setupError()
@@ -366,7 +367,7 @@ function ProjectEditor(props: ProjectEditorProps) {
           size="sm"
           disabled={!ctrl.dirty() || !connected() || ctrl.pending() !== null}
           pending={ctrl.pending() === "save" && ctrl.slow()}
-          aria-busy={ctrl.pending() === "save" || undefined}
+          aria-busy={ctrl.pending() === "save" ? "true" : undefined}
         >
           {t("common.actions.save")}
         </Button>
@@ -440,7 +441,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
       </Match>
       <Match when={ctrl.editingId()} keyed>
         {(projectId) => {
-          const initial = ctrl.rowById(projectId);
+          const initial = untrack(() => ctrl.rowById(projectId));
           if (!initial) return null;
           return (
             <ProjectEditor
@@ -517,7 +518,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                     </>
                   )}
                 </Show>
-                <div ref={glideSettingsRows} class={list.groupCard}>
+                <div ref={glideSettingsRowsRef()} class={list.groupCard}>
                   <Keyed each={ctrl.rows()} by={(row) => row.projectId}>
                     {(row) => {
                       const summary = createMemo(() => subtitle(row()));
@@ -620,7 +621,7 @@ export default function ProjectsSettings(props: ProjectsSettingsProps) {
   return (
     <Show when={props.client} fallback={<MessagePane title={t("errors.common.notConnected")} />}>
       {(client) => {
-        const host = mergeProps(() => client().projects);
+        const host = merge(() => client().projects);
         return <ProjectsView {...props} host={host} />;
       }}
     </Show>

@@ -1,9 +1,7 @@
 import {
-  batch,
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
   untrack,
   useContext,
@@ -418,17 +416,18 @@ export function createComposerDrafts(input: {
   creating: Accessor<boolean>;
 }) {
   const primaryHostId = useContext(PrimaryHostContext);
-  const [drafts, setDrafts] = createSignal<Record<string, ThreadDraft>>(
-    buildInitialDrafts(untrack(primaryHostId)),
-  );
-  createEffect(() => {
-    const primary = primaryHostId();
+  const initialDrafts = buildInitialDrafts(untrack(primaryHostId));
+  let latestDrafts = initialDrafts;
+  const [drafts, setDrafts] = createSignal<Record<string, ThreadDraft>>(initialDrafts);
+  createEffect(primaryHostId, (primary) => {
     if (!primary) return;
-    setDrafts((current) =>
-      Object.fromEntries(
+    setDrafts((current) => {
+      const next = Object.fromEntries(
         Object.entries(current).map(([id, draft]) => [id, normalizeDraftHost(draft, primary)]),
-      ),
-    );
+      );
+      latestDrafts = next;
+      return next;
+    });
   });
   const [readingByKey, setReadingByKey] = createSignal(new Map<string | number, number>());
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -453,7 +452,7 @@ export function createComposerDrafts(input: {
   const flushPersist = () => {
     clearPersistTimer();
     if (!dirty) return;
-    const serialized = serializeDrafts(untrack(drafts), untrack(primaryHostId));
+    const serialized = serializeDrafts(latestDrafts, untrack(primaryHostId));
     dirty = !writeStoredItem(DRAFTS_STORAGE_KEY, serialized === "{}" ? null : serialized);
   };
 
@@ -474,7 +473,11 @@ export function createComposerDrafts(input: {
     window.addEventListener("pagehide", flushPersist);
   }
   createEffect(
-    on(() => [input.threadId(), input.draft() !== null] as const, flushPersist, { defer: true }),
+    () => [input.threadId(), input.draft() !== null] as const,
+    () => {
+      flushPersist();
+    },
+    { defer: true },
   );
   onCleanup(() => {
     stopVisibility();
@@ -506,6 +509,7 @@ export function createComposerDrafts(input: {
         pending.immediate = true;
       }
       next[id] = updated;
+      latestDrafts = next;
       return next;
     });
     if (dirty && pending.seq === updateSeq) schedulePersist(pending.immediate);
@@ -519,10 +523,8 @@ export function createComposerDrafts(input: {
     files: () => d,
     failedSend: () => null,
     commit: (text, mentions) => {
-      batch(() => {
-        d.onTextChange(text, mentions);
-        d.onError(null);
-      });
+      d.onTextChange(text, mentions);
+      d.onError(null);
     },
     setError: (message) => d.onError(message),
     dismissError: () => d.onError(null),
@@ -606,7 +608,7 @@ export function createComposerDrafts(input: {
   };
 
   const reconcileConfirmed = (id: string, confirmedIds: ReadonlySet<string>): boolean => {
-    const cur = snapshot(id);
+    const cur = readDraft(latestDrafts, id);
     const next = reconcileConfirmedSend(cur, confirmedIds);
     if (next === cur) return false;
     update(id, (latest) => reconcileConfirmedSend(latest, confirmedIds));
@@ -626,20 +628,16 @@ export function createComposerDrafts(input: {
   const stopThread = async (id: string) => {
     const client = input.client();
     if (!client || isStopping(id)) return;
-    batch(() => {
-      setStopping(id, true);
-      setError(id, null);
-    });
+    setStopping(id, true);
+    setError(id, null);
     let stopError: string | null = null;
     try {
       await client.cancelAgent(id);
     } catch (err) {
       stopError = errorText(err, { fallback: t("composer.error.stopFailed") });
     } finally {
-      batch(() => {
-        if (stopError !== null) setError(id, stopError);
-        setStopping(id, false);
-      });
+      if (stopError !== null) setError(id, stopError);
+      setStopping(id, false);
     }
   };
 

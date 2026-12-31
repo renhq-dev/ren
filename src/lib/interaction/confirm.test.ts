@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createArmConfirm, DEFAULT_ARM_TIMEOUT_MS } from "./confirm";
 import { createOverlayRegistry } from "./overlay";
@@ -44,6 +44,7 @@ describe("createArmConfirm", () => {
       dispose = d;
       return createArmConfirm({ onConfirm, ...options });
     });
+    flush();
     return { confirm, onConfirm };
   };
 
@@ -52,6 +53,7 @@ describe("createArmConfirm", () => {
     const closest = () => (target === null ? null : { dataset: { arm: target } });
     Object.defineProperty(event, "target", { value: { closest } });
     page.dispatchEvent(event);
+    flush();
   };
 
   const key = (init: Partial<Omit<KeyboardEvent, "keyCode">> & { keyCode?: number } = {}) => {
@@ -63,15 +65,18 @@ describe("createArmConfirm", () => {
       ...init,
     });
     page.dispatchEvent(event);
+    flush();
     return event;
   };
 
   it("arms a single target on the first press and confirms on the second", () => {
     const { confirm, onConfirm } = mount({ targetKey: () => "a" });
     confirm.press();
+    flush();
     expect(confirm.isArmed()).toBe(true);
     expect(onConfirm).not.toHaveBeenCalled();
     confirm.press();
+    flush();
     expect(confirm.isArmed()).toBe(false);
     expect(onConfirm.mock.calls).toEqual([["a"]]);
   });
@@ -80,10 +85,12 @@ describe("createArmConfirm", () => {
     const { confirm, onConfirm } = mount();
     confirm.press("a");
     confirm.press("b");
+    flush();
     expect([confirm.isArmed("a"), confirm.isArmed("b")]).toEqual([false, true]);
     expect(confirm.armedKey()).toBe("b");
     expect(onConfirm).not.toHaveBeenCalled();
     confirm.press("b");
+    flush();
     expect(onConfirm.mock.calls).toEqual([["b"]]);
   });
 
@@ -105,6 +112,7 @@ describe("createArmConfirm", () => {
     ]);
     invoke.mockClear();
     confirm.arm("a");
+    flush();
     expect(confirm.isArmed()).toBe(true);
     expect(invoke).not.toHaveBeenCalled();
   });
@@ -113,6 +121,7 @@ describe("createArmConfirm", () => {
     const { confirm, onConfirm } = mount({ targetKey: () => null });
     confirm.press();
     confirm.press();
+    flush();
     expect(confirm.isArmed()).toBe(false);
     expect(onConfirm).not.toHaveBeenCalled();
   });
@@ -123,8 +132,10 @@ describe("createArmConfirm", () => {
     vi.advanceTimersByTime(3000);
     confirm.press("b");
     vi.advanceTimersByTime(DEFAULT_ARM_TIMEOUT_MS - 1);
+    flush();
     expect(confirm.isArmed("b")).toBe(true);
     vi.advanceTimersByTime(1);
+    flush();
     expect(confirm.armedKey()).toBeNull();
   });
 
@@ -144,13 +155,19 @@ describe("createArmConfirm", () => {
     const [terminal, setTerminal] = createSignal<{ id: string } | null>({ id: "a" });
     const { confirm, onConfirm } = mount({ targetKey: () => terminal()?.id ?? null });
     confirm.press();
+    flush();
     setTerminal({ id: "a" });
+    flush();
     expect(confirm.isArmed()).toBe(true);
     setTerminal({ id: "b" });
+    flush();
     setTerminal({ id: "a" });
+    flush();
     expect(confirm.isArmed()).toBe(false);
     confirm.press("other");
+    flush();
     setTerminal(null);
+    flush();
     expect(confirm.armedKey()).toBeNull();
     expect(onConfirm).not.toHaveBeenCalled();
   });
@@ -197,11 +214,13 @@ describe("createArmConfirm", () => {
       return end;
     });
     secondConfirm.press("b");
+    flush();
     expect([confirm.isArmed("a"), secondConfirm.isArmed("b")]).toEqual([true, true]);
     expect(key().defaultPrevented).toBe(true);
     expect([confirm.isArmed("a"), secondConfirm.isArmed("b")]).toEqual([false, false]);
     stopSecond();
     confirm.press("a");
+    flush();
 
     const armedTarget = { closest: () => ({ dataset: { arm: "a" } }) };
     const otherTarget = { closest: () => null };
@@ -247,10 +266,13 @@ describe("createArmConfirm", () => {
       }) as unknown as FocusEvent;
 
     confirm.press("a");
+    flush();
     confirm.blur(targetFor("a"));
+    flush();
     expect(confirm.isArmed("a")).toBe(true);
 
     confirm.blur(targetFor("b"));
+    flush();
     expect(confirm.armedKey()).toBeNull();
   });
 
@@ -286,8 +308,10 @@ describe("createArmConfirm", () => {
       pressOn("a");
       page.dispatchEvent(new Event(end));
       confirm.blur();
+      flush();
       expect(confirm.armedKey()).toBeNull();
       confirm.press("a");
+      flush();
       expect(confirm.isArmed("a")).toBe(true);
       expect(onConfirm).not.toHaveBeenCalled();
     },

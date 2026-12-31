@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenProject, RenWorkspace } from "@ren/client";
 import { actionFailure, dismissActionFailure } from "../actionFailure";
@@ -51,6 +51,7 @@ const makeRpcs = () => ({
   })),
   searchRepositories: vi.fn<LocationHost["searchRepositories"]>(async () => []),
 });
+flush();
 
 function setup(retainAdd?: RetainedForm, rpcs = makeRpcs()) {
   return createRoot((dispose) => {
@@ -61,7 +62,9 @@ function setup(retainAdd?: RetainedForm, rpcs = makeRpcs()) {
     const [connected, setConnected] = createSignal(true);
     const onSelect = vi.fn((location: NewThreadLocation, options: NewWorktreeOptions | null) => {
       setLocation(location);
+      flush();
       setChosenLocation(location);
+      flush();
       setWorktreeOptions(options);
     });
     const onDone = vi.fn(() => void setOpen(false));
@@ -110,18 +113,26 @@ describe("location flow", () => {
   it("validates PR checkout and hands an existing branch to the host as picked", async () => {
     const { flow, onSelect, onDone } = ctx;
     flow.openWorktree("p1", "ren");
+    flush();
     expect([flow.form().baseBranch, flow.inheritedBase()]).toEqual(["", "develop"]);
     flow.patch({ mode: "checkout-pr" });
+    flush();
     flow.submit();
+    flush();
     expect(flow.error()).toContain("pull request number");
     flow.patch({ prNumber: "42" });
+    flush();
     flow.submit();
+    flush();
     expect(onSelect).toHaveBeenCalledWith(worktree, { mode: "checkout-pr", prNumber: 42 });
     expect(onDone).toHaveBeenCalledTimes(1);
 
     flow.openWorktree("p1", "ren");
+    flush();
     flow.patch({ mode: "checkout-branch", branch: "main" });
+    flush();
     flow.submit();
+    flush();
     expect(onSelect).toHaveBeenLastCalledWith(worktree, {
       mode: "checkout-branch",
       branch: "main",
@@ -133,8 +144,10 @@ describe("location flow", () => {
     const replies: ((branches: string[]) => void)[] = [];
     rpcs.suggestBranches.mockImplementation(() => new Promise((r) => replies.push(r)));
     flow.openWorktree("p1", "ren");
+    flush();
     await loaded();
     flow.patch({ baseBranch: "dev" });
+    flush();
     await loaded();
     must(replies[1])(["develop"]);
     must(replies[0])(["main"]);
@@ -143,15 +156,21 @@ describe("location flow", () => {
 
     rpcs.suggestBranches.mockResolvedValue(["refs/heads/main", "refs/remotes/origin/main"]);
     flow.openBase("w1", "fix");
+    flush();
     await loaded();
     flow.pick(must(flow.suggestions.items()[0]));
+    flush();
     setConnected(false);
+    flush();
     flow.submit();
+    flush();
     await loaded();
     expect(rpcs.setWorktreeBaseBranch).not.toHaveBeenCalled();
 
     setConnected(true);
+    flush();
     flow.submit();
+    flush();
     await loaded();
     expect(rpcs.setWorktreeBaseBranch).toHaveBeenLastCalledWith("w1", "refs/heads/main");
   });
@@ -160,11 +179,15 @@ describe("location flow", () => {
     const { flow, rpcs, onSelect, setChosenLocation, setOpen } = ctx;
     rpcs.setWorktreeBaseBranch.mockRejectedValueOnce(new Error("Missing: ma"));
     flow.openBase("w1", "fix");
+    flush();
     flow.patch({ baseRef: "ma" });
+    flush();
     await loaded();
     flow.submit();
+    flush();
     await loaded();
     flow.back();
+    flush();
     expect([flow.view().kind, flow.shownForm().baseRef, flow.shownError()]).toEqual([
       "list",
       "ma",
@@ -173,31 +196,45 @@ describe("location flow", () => {
 
     onSelect.mockClear();
     flow.openAdd();
+    flush();
     flow.submit();
+    flush();
     setChosenLocation({ kind: "workspace", workspaceId: "w1" });
+    flush();
     await loaded();
     expect(onSelect).not.toHaveBeenCalled();
 
     let finish!: (loc: NewThreadLocation) => void;
     rpcs.cloneProject.mockImplementationOnce(() => new Promise((r) => (finish = r)));
     flow.openAdd();
+    flush();
     flow.patch({ source: "github", repository: "a/b" });
+    flush();
     flow.submit();
+    flush();
     flow.back();
+    flush();
     setOpen(false);
+    flush();
     expect([flow.view().kind, flow.busy()]).toEqual(["add", true]);
     finish(added);
     await loaded();
     expect([flow.busy(), flow.view().kind, onSelect.mock.calls.length]).toEqual([false, "list", 1]);
 
     setOpen(true);
+    flush();
     flow.openAdd();
+    flush();
     flow.patch({ source: "create", directoryName: "a/b" });
+    flush();
     flow.submit();
+    flush();
     await loaded();
     expect(rpcs.createDirectory).not.toHaveBeenCalled();
     flow.patch({ directoryName: " notes ", parentDirectory: "~/Developer/" });
+    flush();
     flow.submit();
+    flush();
     await loaded();
     expect(rpcs.createDirectory).toHaveBeenCalledWith({ parentPath: "~/Developer", name: "notes" });
   });
@@ -207,15 +244,20 @@ describe("location flow", () => {
     dismissActionFailure();
     rpcs.cloneProject.mockRejectedValueOnce(new Error("Repository not found"));
     flow.openAdd();
+    flush();
     flow.patch({ source: "github", repository: "a/b" });
+    flush();
     flow.submit();
+    flush();
     await loaded();
     expect([flow.shownError(), actionFailure()]).toEqual(["Repository not found", null]);
 
     let fail!: (err: Error) => void;
     rpcs.cloneProject.mockImplementationOnce(() => new Promise((_r, reject) => (fail = reject)));
     flow.submit();
+    flush();
     setOpen(false);
+    flush();
     fail(new Error("Repository not found"));
     await loaded();
     expect(actionFailure()).toBe("Couldn't clone the repository. Repository not found");
@@ -234,6 +276,7 @@ describe("typed directory check", () => {
       return flow.shownPathCheck();
     };
     flow.openAdd();
+    flush();
     rpcs.inspectPath.mockResolvedValueOnce({
       path: "/srv/app",
       exists: true,
@@ -269,19 +312,28 @@ describe("unsent Add project fields", () => {
     const settings = setup(retained, peer);
 
     thread.flow.openAdd();
+    flush();
     thread.flow.patch(typed);
+    flush();
     thread.setOpen(false);
+    flush();
     thread.flow.reopen();
     thread.flow.openAdd();
+    flush();
     expect(thread.flow.form()).toMatchObject(typed);
 
     settings.flow.openAdd();
+    flush();
     settings.flow.patch({ repository: "acme/new" });
+    flush();
     const primary = makeRpcs();
     thread.setHost(primary);
+    flush();
     expect(retained.read(peer)?.repository).toBe("acme/new");
     thread.setOpen(true);
+    flush();
     thread.flow.openAdd();
+    flush();
     expect(thread.flow.form().repository).toBe("");
 
     let settleAdd!: () => void;
@@ -292,16 +344,22 @@ describe("unsent Add project fields", () => {
         }),
     );
     settings.flow.openAdd();
+    flush();
     settings.flow.patch({ source: "directory", path: "/home/peer/ren" });
+    flush();
     settings.flow.submit();
     settings.setHost(primary);
+    flush();
     settleAdd();
     await vi.advanceTimersByTimeAsync(0);
     expect([settings.flow.busy(), settings.flow.error()]).toEqual([false, null]);
 
     settings.setHost(peer);
+    flush();
     settings.flow.openAdd();
+    flush();
     settings.flow.back();
+    flush();
     expect(retained.read(peer)).toBeNull();
 
     thread.dispose();

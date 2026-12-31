@@ -1,6 +1,6 @@
 import type { HostId } from "../../lib/daemon/hostRef";
 import { createContext, createMemo, Show } from "solid-js";
-import Server from "lucide-solid/icons/server";
+import Server from "@lucide/solid/icons/server";
 import type { describeHostStatus } from "../../lib/daemon/hostsAdmin";
 import { IconBadge } from "./IconBadge";
 import { Pill } from "./Pill";

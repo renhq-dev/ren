@@ -1,5 +1,5 @@
-import { createMemo, createSignal, For, onCleanup, onMount } from "solid-js";
-import ChevronLeft from "lucide-solid/icons/chevron-left";
+import { createMemo, createSignal, For, onSettled } from "solid-js";
+import ChevronLeft from "@lucide/solid/icons/chevron-left";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { isPhoneViewport, PHONE_MEDIA_QUERY, subscribeMediaQuery } from "../../lib/platform/media";
 import { setSurface, surface } from "../../lib/surface";
@@ -82,16 +82,13 @@ export default function DesignSystemPage() {
   const { width, setWidth, stress, setStress, setPhone, setFocusedSpecimen } = specimenSettings;
 
   const initial = readInitialQuery(location.search);
-  setWidth(initial.width);
-  setStress(initial.stress);
-  setFocusedSpecimen(initial.specimen);
 
   const [active, setActive] = createSignal<WorkbenchSectionId>(initial.section ?? "foundations");
   const [sectionCounts, setSectionCounts] = createSignal<
     Partial<Record<WorkbenchSectionId, number>>
   >({});
   const currentSurface = createMemo(() => surface());
-  setPhone(isPhoneViewport());
+
   let stageEl!: HTMLElement;
   let navEl!: HTMLElement;
   let frame = 0;
@@ -136,7 +133,11 @@ export default function DesignSystemPage() {
     revealPill(id);
   };
 
-  onMount(() => {
+  onSettled(() => {
+    setWidth(initial.width);
+    setStress(initial.stress);
+    setFocusedSpecimen(initial.specimen);
+    setPhone(isPhoneViewport());
     const previousTitle = document.title;
     document.title = "ren design system";
     const measured: Partial<Record<WorkbenchSectionId, number>> = {};
@@ -145,7 +146,7 @@ export default function DesignSystemPage() {
     }
     setSectionCounts(measured);
     const offPhone = subscribeMediaQuery(PHONE_MEDIA_QUERY, setPhone);
-    attachScrollFade(navEl, { axis: "x" });
+    const fade = attachScrollFade(navEl, { axis: "x" });
     if (initial.specimen) {
       const target = stageEl.querySelector<HTMLElement>(`[data-specimen="${initial.specimen}"]`);
       if (target) {
@@ -161,11 +162,12 @@ export default function DesignSystemPage() {
     } else if (initial.section) {
       jump(initial.section);
     }
-    onCleanup(() => {
+    return () => {
+      fade.stop();
       cancelAnimationFrame(frame);
       offPhone();
       document.title = previousTitle;
-    });
+    };
   });
 
   return (

@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent, RenAgentQueueItem } from "@ren/client";
 import { createComposerSettings } from "./composerSettings";
@@ -6,8 +6,6 @@ import { hostHarnessCatalog, primaryHarnessCatalog } from "../harnesses/harnesse
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import type { Profile } from "../harnesses/profiles";
 import type { SendState } from "./pendingHarnessSwitch";
-
-vi.mock("solid-js", () => import("solid-js/dist/dev.js"));
 
 const effort = (...ids: string[]) => ids.map((id) => ({ id, label: id }));
 const harness = (provider: string, modes: [string, string | null][]): HarnessCatalogEntry => ({
@@ -85,7 +83,7 @@ function setup(
     },
   };
   const errors: Record<string, string | null> = {};
-  return createRoot((d) => {
+  const out = createRoot((d) => {
     dispose = d;
     const [agent, setAgent] = createSignal<RenAgent | null>(initial);
     const [queuedSwitch, setQueuedSwitch] = createSignal<QueuedSwitch | null>(null);
@@ -113,17 +111,25 @@ function setup(
         errors.composer = msg;
       },
     });
+    const wrap =
+      <T>(setter: (v: T) => void) =>
+      (v: T) => {
+        setter(v);
+        flush();
+      };
     return {
       settings,
       client,
       errors,
       listModels,
-      setAgent,
-      setQueuedSwitch,
-      setSendState,
-      setRunning,
+      setAgent: wrap(setAgent),
+      setQueuedSwitch: wrap(setQueuedSwitch),
+      setSendState: wrap(setSendState),
+      setRunning: wrap(setRunning),
     };
   });
+  flush();
+  return out;
 }
 
 describe("createComposerSettings contract", () => {
@@ -164,8 +170,9 @@ describe("createComposerSettings contract", () => {
       model: "m1",
       modeId: "auto",
       thinkingOptionId: "low",
-    } as QueuedSwitch);
+    });
     t.settings.pickModel("claude", "m2");
+    flush();
     expect(t.settings.skillSource()).toEqual({ threadId: "a", harnessId: "claude" });
     expect(t.client.setAgentModel).not.toHaveBeenCalled();
     expect(t.settings.transferPlan()).toMatchObject({
@@ -174,16 +181,20 @@ describe("createComposerSettings contract", () => {
       delivery: "queue",
     });
     t.settings.pickModel("claude", "m1");
+    flush();
     t.setSendState("switch");
     t.setQueuedSwitch(null);
     t.settings.resetPendingHarnessSwitch();
+    flush();
     expect(t.settings.pendingHarnessSwitch()).not.toBeNull();
     t.setSendState("idle");
     expect(t.settings.pendingHarnessSwitch()).toBeNull();
 
     t.settings.pickModel("codex", "m1");
+    flush();
     const delivered = t.settings.pendingHarnessSwitch()!;
     t.settings.patchPendingHarnessSwitch({ permissionId: "full-access" });
+    flush();
     expect(t.settings.skillSource()).toMatchObject({
       harnessId: "codex",
       model: "m1",
@@ -192,14 +203,18 @@ describe("createComposerSettings contract", () => {
     });
     const newer = t.settings.pendingHarnessSwitch()!;
     t.settings.clearPendingHarnessSwitch("a", delivered);
+    flush();
     expect(t.settings.pendingHarnessSwitch()).toBe(newer);
     t.settings.clearPendingHarnessSwitch("a", newer);
+    flush();
     expect(t.settings.pendingHarnessSwitch()).toBeNull();
 
     const tNull = setup(thread({ currentModeId: null }));
     tNull.settings.pickModel("codex", "m1");
+    flush();
     expect(tNull.settings.transferPlan()?.issue).toBe("permissions");
     tNull.settings.pickPermissions("auto");
+    flush();
     expect(tNull.settings.transferPlan()?.issue).toBeNull();
   });
 
@@ -212,7 +227,9 @@ describe("createComposerSettings contract", () => {
       .mockImplementationOnce(() => r1.promise)
       .mockImplementationOnce(() => r2.promise);
     t.settings.pickReasoning("low");
+    flush();
     t.settings.pickReasoning("high");
+    flush();
     t.setAgent(thread({ thinkingOptionId: "low" }));
     r1.resolve();
     await new Promise((r) => setTimeout(r));
@@ -227,6 +244,7 @@ describe("createComposerSettings contract", () => {
       () => new Promise<void>((_, rej) => (failMode = rej)),
     );
     t.settings.pickPermissions("default");
+    flush();
     expect(t.settings.selection().permissionId).toBe("default");
     failMode(new Error("Mode rejected"));
     await vi.waitFor(() => expect(t.settings.selection().permissionId).toBe("auto"));
@@ -234,7 +252,9 @@ describe("createComposerSettings contract", () => {
 
     t.client.setAgentModel.mockImplementationOnce(() => new Promise<void>(() => {}));
     t.settings.pickModel("claude", "m2");
+    flush();
     t.settings.pickModel("codex", "m1");
+    flush();
     expect(t.settings.applyingModel()).toBe(false);
     expect(warn).not.toHaveBeenCalled();
   });
@@ -256,6 +276,7 @@ describe("createComposerSettings contract", () => {
       () => new Promise<void>((_, rej) => (failProfile = rej)),
     );
     t.settings.pickProfile(profile);
+    flush();
     expect(t.settings.selection()).toEqual({
       modelId: "m2",
       permissionId: "default",
@@ -286,10 +307,12 @@ describe("createComposerSettings contract", () => {
     const pendingReq = Promise.withResolvers<void>();
     t.client.applyAgentConfig.mockImplementationOnce(() => pendingReq.promise);
     t.settings.pickProfile(profile);
+    flush();
     expect(t.settings.selection().permissionId).toBe("default");
     expect(t.settings.reasoningId()).toBe("low");
 
     t.settings.pickModel("codex", "m1");
+    flush();
     expect(t.settings.pendingHarnessSwitch()?.looserThan).toBe("default in Claude Code");
   });
 });

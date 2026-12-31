@@ -1,17 +1,16 @@
+import type { JSX } from "@solidjs/web";
 import {
-  batch,
   createEffect,
   createMemo,
   createRenderEffect,
   createRoot,
   createSignal,
   getOwner,
-  on,
+  runWithOwner,
   onCleanup,
-  onMount,
+  onSettled,
   untrack,
   type Accessor,
-  type JSX,
 } from "solid-js";
 import {
   attachScrollFade,
@@ -222,146 +221,154 @@ export function VirtualRows<T>(props: {
   const mountRow = (item: T, renderRow: (item: T) => JSX.Element): MountedRow<T> => {
     let dispose: () => void = () => {};
     const nodes: Node[] = [];
-    createRoot((d) => {
-      dispose = d;
-      collectRowNodes(renderRow(item), nodes);
-    }, owner);
+    runWithOwner(owner, () =>
+      createRoot((d) => {
+        dispose = d;
+        untrack(() => collectRowNodes(renderRow(item), nodes));
+      }),
+    );
     return { item, nodes, dispose };
   };
 
-  createRenderEffect(() => {
-    const className = props.class;
-    if (className) container.className = className;
-    else container.removeAttribute("class");
-  });
+  createRenderEffect(
+    () => props.class,
+    (className) => {
+      if (className) container.className = className;
+      else container.removeAttribute("class");
+    },
+  );
 
-  createRenderEffect(() => {
-    const offset = props.offsetY;
-    if (offset !== undefined) {
-      container.style.transform = `translate3d(0,${offset}px,0)`;
-    } else {
-      container.style.removeProperty("transform");
-    }
-  });
-
-  createRenderEffect(() => {
-    const nextItems = props.items;
-    const renderRow = untrack(() => props.render);
-
-    if (nextItems.length === 0) {
-      if (mounted.length > 0) {
-        disposeRows(mounted);
-        container.textContent = "";
-        mounted = [];
-      }
-      return;
-    }
-
-    if (mounted.length === 0) {
-      const fragment = document.createDocumentFragment();
-      const nextMounted: MountedRow<T>[] = [];
-      for (const item of nextItems) {
-        const row = mountRow(item, renderRow);
-        nextMounted.push(row);
-        appendNodes(fragment, row.nodes);
-      }
-      if (fragment.hasChildNodes()) container.appendChild(fragment);
-      mounted = nextMounted;
-      return;
-    }
-
-    if (mounted.length === nextItems.length) {
-      let same = true;
-      for (const [i, item] of nextItems.entries()) {
-        if (mounted[i]?.item !== item) {
-          same = false;
-          break;
-        }
-      }
-      if (same) return;
-    }
-
-    const reusable = new Map<T, MountedRow<T>[]>();
-    for (const row of mounted) {
-      const bucket = reusable.get(row.item);
-      if (bucket) bucket.push(row);
-      else reusable.set(row.item, [row]);
-    }
-
-    const nextSlots: (MountedRow<T> | null)[] = [];
-    const kept = new Set<MountedRow<T>>();
-    for (const item of nextItems) {
-      const row = reusable.get(item)?.shift();
-      if (row) {
-        nextSlots.push(row);
-        kept.add(row);
+  createRenderEffect(
+    () => props.offsetY,
+    (offset) => {
+      if (offset !== undefined) {
+        container.style.transform = `translate3d(0,${offset}px,0)`;
       } else {
-        nextSlots.push(null);
+        container.style.removeProperty("transform");
       }
-    }
+    },
+  );
 
-    if (kept.size === 0) {
-      disposeRows(mounted);
-      container.textContent = "";
-      const fragment = document.createDocumentFragment();
-      const nextMounted: MountedRow<T>[] = [];
-      for (const item of nextItems) {
-        const row = mountRow(item, renderRow);
-        nextMounted.push(row);
-        appendNodes(fragment, row.nodes);
+  createRenderEffect(
+    () => props.items,
+    (nextItems) => {
+      const renderRow = untrack(() => props.render);
+
+      if (nextItems.length === 0) {
+        if (mounted.length > 0) {
+          disposeRows(mounted);
+          container.textContent = "";
+          mounted = [];
+        }
+        return;
       }
-      if (fragment.hasChildNodes()) container.appendChild(fragment);
-      mounted = nextMounted;
-      return;
-    }
 
-    for (const row of mounted) {
-      if (!kept.has(row)) {
-        removeNodes(row.nodes);
-        row.dispose();
+      if (mounted.length === 0) {
+        const fragment = document.createDocumentFragment();
+        const nextMounted: MountedRow<T>[] = [];
+        for (const item of nextItems) {
+          const row = mountRow(item, renderRow);
+          nextMounted.push(row);
+          appendNodes(fragment, row.nodes);
+        }
+        if (fragment.hasChildNodes()) container.appendChild(fragment);
+        mounted = nextMounted;
+        return;
       }
-    }
 
-    let anchor: Node | null = null;
-    for (let i = nextItems.length - 1; i >= 0; i--) {
-      const existing = nextSlots[i];
-      if (existing) {
-        if (!isBeforeAnchor(existing.nodes, anchor)) {
-          const single = existing.nodes.length === 1 ? existing.nodes[0] : undefined;
-          if (single) {
-            container.insertBefore(single, anchor);
-          } else {
-            const fragment = document.createDocumentFragment();
-            appendNodes(fragment, existing.nodes);
-            insertFragmentBefore(container, fragment, anchor);
+      if (mounted.length === nextItems.length) {
+        let same = true;
+        for (const [i, item] of nextItems.entries()) {
+          if (mounted[i]?.item !== item) {
+            same = false;
+            break;
           }
         }
-        const firstNode = existing.nodes[0];
-        if (firstNode) anchor = firstNode;
-        continue;
+        if (same) return;
       }
 
-      const runEnd = i;
-      while (i > 0 && nextSlots[i - 1] === null) i--;
-      const runStart = i;
-      const fragment = document.createDocumentFragment();
-      let firstInserted: Node | null = null;
-      for (let k = runStart; k <= runEnd; k++) {
-        const item = nextItems[k];
-        if (item === undefined) continue;
-        const row = mountRow(item, renderRow);
-        nextSlots[k] = row;
-        if (!firstInserted && row.nodes[0]) firstInserted = row.nodes[0];
-        appendNodes(fragment, row.nodes);
+      const reusable = new Map<T, MountedRow<T>[]>();
+      for (const row of mounted) {
+        const bucket = reusable.get(row.item);
+        if (bucket) bucket.push(row);
+        else reusable.set(row.item, [row]);
       }
-      if (firstInserted) {
-        insertFragmentBefore(container, fragment, anchor);
-        anchor = firstInserted;
-      }
-    }
 
-    mounted = nextSlots.filter((slot): slot is MountedRow<T> => slot !== null);
-  });
+      const nextSlots: (MountedRow<T> | null)[] = [];
+      const kept = new Set<MountedRow<T>>();
+      for (const item of nextItems) {
+        const row = reusable.get(item)?.shift();
+        if (row) {
+          nextSlots.push(row);
+          kept.add(row);
+        } else {
+          nextSlots.push(null);
+        }
+      }
+
+      if (kept.size === 0) {
+        disposeRows(mounted);
+        container.textContent = "";
+        const fragment = document.createDocumentFragment();
+        const nextMounted: MountedRow<T>[] = [];
+        for (const item of nextItems) {
+          const row = mountRow(item, renderRow);
+          nextMounted.push(row);
+          appendNodes(fragment, row.nodes);
+        }
+        if (fragment.hasChildNodes()) container.appendChild(fragment);
+        mounted = nextMounted;
+        return;
+      }
+
+      for (const row of mounted) {
+        if (!kept.has(row)) {
+          removeNodes(row.nodes);
+          row.dispose();
+        }
+      }
+
+      let anchor: Node | null = null;
+      for (let i = nextItems.length - 1; i >= 0; i--) {
+        const existing = nextSlots[i];
+        if (existing) {
+          if (!isBeforeAnchor(existing.nodes, anchor)) {
+            const single = existing.nodes.length === 1 ? existing.nodes[0] : undefined;
+            if (single) {
+              container.insertBefore(single, anchor);
+            } else {
+              const fragment = document.createDocumentFragment();
+              appendNodes(fragment, existing.nodes);
+              insertFragmentBefore(container, fragment, anchor);
+            }
+          }
+          const firstNode = existing.nodes[0];
+          if (firstNode) anchor = firstNode;
+          continue;
+        }
+
+        const runEnd = i;
+        while (i > 0 && nextSlots[i - 1] === null) i--;
+        const runStart = i;
+        const fragment = document.createDocumentFragment();
+        let firstInserted: Node | null = null;
+        for (let k = runStart; k <= runEnd; k++) {
+          const item = nextItems[k];
+          if (item === undefined) continue;
+          const row = mountRow(item, renderRow);
+          nextSlots[k] = row;
+          if (!firstInserted && row.nodes[0]) firstInserted = row.nodes[0];
+          appendNodes(fragment, row.nodes);
+        }
+        if (firstInserted) {
+          insertFragmentBefore(container, fragment, anchor);
+          anchor = firstInserted;
+        }
+      }
+
+      mounted = nextSlots.filter((slot): slot is MountedRow<T> => slot !== null);
+    },
+  );
 
   onCleanup(() => {
     disposeRows(mounted);
@@ -427,7 +434,7 @@ export function createVirtualLineScroller<T>(options: {
     viewportHeight: number;
     win: VirtualWindow;
   } | null>(
-    (prev) => {
+    (prev = null) => {
       const offsets = rowOffsets();
       if (!offsets) return null;
       const vh = viewportHeight();
@@ -442,7 +449,6 @@ export function createVirtualLineScroller<T>(options: {
         }),
       };
     },
-    null,
     {
       equals: (a, b) =>
         a?.offsets === b?.offsets &&
@@ -450,7 +456,7 @@ export function createVirtualLineScroller<T>(options: {
         sameVirtualWindow(a?.win ?? null, b?.win ?? null),
     },
   );
-  const window = createMemo(() => windowState()?.win ?? null, null, { equals: sameVirtualWindow });
+  const window = createMemo(() => windowState()?.win ?? null, { equals: sameVirtualWindow });
   const visibleItems = createMemo(() => {
     const win = window();
     const list = options.items();
@@ -478,20 +484,24 @@ export function createVirtualLineScroller<T>(options: {
       };
     });
 
-  onMount(() => {
-    if (!scrollerEl) return;
+  onSettled(() => {
+    if (!scrollerEl) return undefined;
     const fade = attachScrollFade(scrollerEl, { observeMutations: false, readMetrics });
     fadeHandle = fade;
-    onCleanup(() => {
+    return () => {
       fadeHandle = null;
       fade.stop();
-    });
+    };
   });
 
-  createEffect(on([options.items, virtualized], () => fadeHandle?.update(), { defer: true }));
+  createEffect(
+    () => [options.items(), virtualized()] as const,
+    () => fadeHandle?.update(),
+    { defer: true },
+  );
 
-  createEffect(() => {
-    if (!virtualized() || !scrollerEl) return;
+  createEffect(virtualized, (active) => {
+    if (!active || !scrollerEl) return undefined;
     const el = scrollerEl;
     syncVerticalPadding(el);
     setViewportHeight(el.clientHeight);
@@ -501,18 +511,18 @@ export function createVirtualLineScroller<T>(options: {
     el.addEventListener("scroll", onScroll, { passive: true });
     const ro = new ResizeObserver(() => {
       syncVerticalPadding(el);
-      batch(() => {
-        setViewportHeight(el.clientHeight);
-        setScrollTop(el.scrollTop);
-      });
-      fadeHandle?.refresh();
+
+      setViewportHeight(el.clientHeight);
+      setScrollTop(el.scrollTop);
+
+      onSettled(() => fadeHandle?.refresh());
     });
     ro.observe(el);
-    onCleanup(() => {
+    return () => {
       el.removeEventListener("scroll", onScroll);
       ro.disconnect();
       verticalPadding = fallbackPadding;
-    });
+    };
   });
 
   return {

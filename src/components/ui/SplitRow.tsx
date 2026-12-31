@@ -1,5 +1,6 @@
-import { splitProps, type JSX } from "solid-js";
-import ChevronRight from "lucide-solid/icons/chevron-right";
+import type { JSX } from "@solidjs/web";
+import { omit } from "solid-js";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import list from "./SettingsList.module.css";
 import styles from "./SplitRow.module.css";
@@ -12,12 +13,12 @@ export interface SplitRowProps extends Omit<BaseButtonProps, "type"> {
 }
 
 export function SplitRow(props: SplitRowProps) {
-  const [local, button] = splitProps(props, ["off", "rowData", "control", "trailing"]);
+  const button = omit(props, "off", "rowData", "control", "trailing");
   return (
-    <div {...local.rowData} class={`${list.row} ${styles.row} ${local.off ? list.off : ""}`}>
+    <div {...props.rowData} class={`${list.row} ${styles.row} ${props.off ? list.off : ""}`}>
       <BaseButton {...button} class={styles.open} />
-      {local.control}
-      {local.trailing ?? (
+      {props.control}
+      {props.trailing ?? (
         <ChevronRight size={15} strokeWidth={1.85} class={list.chevron ?? ""} aria-hidden="true" />
       )}
     </div>

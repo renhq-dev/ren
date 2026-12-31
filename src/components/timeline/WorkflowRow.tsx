@@ -1,15 +1,16 @@
+import { ownedRef } from "../../lib/ownedRef";
 import {
   createMemo,
-  createResource,
+  Loading,
+  createSignal,
   createUniqueId,
-  Index,
+  For,
   Match,
-  onCleanup,
   Show,
   Switch,
   useContext,
 } from "solid-js";
-import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
+import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
 import {
@@ -33,7 +34,7 @@ import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { CopyIcon } from "../ui/CopyIcon";
 import { createCopyFeedback } from "../../lib/copyFeedback";
-import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
+import { scrollFadeRef, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import { MessageCard, type MessageCardRowProps } from "./MessageCard";
 import row from "./TimelineRow.module.css";
@@ -73,26 +74,29 @@ function OmittedResult(props: WorkflowProps) {
   const ctx = useContext(WorkflowContext);
   const host = createMemo(() => hostIdFromKey(props.thread));
   const id = createMemo(() => props.run.id);
-  const [result, { refetch }] = createResource(id, async (runId) => {
-    try {
-      const store = ctx.store();
-      if (store) return JSON.stringify(await store.result(host(), runId), null, 2);
-    } catch {
-      return null;
-    }
-    return null;
+  const [attempt, retry] = createSignal(0);
+  const result = createMemo(() => {
+    attempt();
+    const store = ctx.store();
+    if (!store) return null;
+    return store
+      .result(host(), id())
+      .then((value) => JSON.stringify(value, null, 2))
+      .catch(() => null);
   });
   return (
-    <Switch
-      fallback={
-        <Button size="sm" variant="secondary" onClick={() => void refetch()}>
-          {t("ui.actions.retry")}
-        </Button>
-      }
-    >
-      <Match when={result.loading}>{t("timeline.workflow.loading")}</Match>
-      <Match when={result()}>{(text) => <JsonResult text={text()} name={props.run.name} />}</Match>
-    </Switch>
+    <Loading on={[id(), host(), attempt()]} fallback={t("timeline.workflow.loading")}>
+      <Show
+        when={result()}
+        fallback={
+          <Button size="sm" variant="secondary" onClick={() => retry((n) => n + 1)}>
+            {t("ui.actions.retry")}
+          </Button>
+        }
+      >
+        {(text) => <JsonResult text={text()} name={props.run.name} />}
+      </Show>
+    </Loading>
   );
 }
 
@@ -101,7 +105,7 @@ function JsonResult(props: { text: string; name: string }) {
     <pre
       class={styles.json}
       translate="no"
-      ref={(el) => attachScrollFade(el, { size: SCROLL_FADE_SM, focusLabel: () => props.name })}
+      ref={scrollFadeRef({ size: SCROLL_FADE_SM, focusLabel: () => props.name })}
     >
       {props.text}
     </pre>
@@ -152,7 +156,7 @@ function Result(props: WorkflowProps) {
           </BaseButton>
         )}
       </Show>
-      <Index each={display()?.items}>
+      <For keyed={false} each={display()?.items}>
         {(item) => {
           const finding = createMemo(() => item().titleMono && item().detail);
           const mono = createMemo(() => item().titleMono && !finding());
@@ -192,7 +196,7 @@ function Result(props: WorkflowProps) {
             </div>
           );
         }}
-      </Index>
+      </For>
       <Show when={!display() && run().result !== undefined}>
         <JsonResult text={JSON.stringify(run().result, null, 2)} name={run().name} />
       </Show>
@@ -279,17 +283,15 @@ export default function WorkflowRow(
               </span>
             );
             return (
-              <div class={`${row.threadMessageCard} ${styles.launch}`} tabIndex={-1}>
+              <div class={`${row.threadMessageCard} ${styles.launch}`} tabindex={-1}>
                 <Show when={active()} fallback={content()}>
                   <BaseButton
                     class={styles.jump}
                     onClick={open}
-                    ref={(el) =>
-                      onCleanup(() => {
-                        if (document.activeElement === el)
-                          el.parentElement?.focus({ preventScroll: true });
-                      })
-                    }
+                    ref={ownedRef((el) => () => {
+                      if (document.activeElement === el)
+                        el.parentElement?.focus({ preventScroll: true });
+                    })}
                   >
                     {content()}
                   </BaseButton>

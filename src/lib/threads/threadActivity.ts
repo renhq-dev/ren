@@ -1,12 +1,5 @@
-import {
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  untrack,
-  type Accessor,
-} from "solid-js";
+import type { StoreAccessors } from "../storeAccessors";
+import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { createByteLru } from "../byteLru";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
 import { resolveWaitingPeers, selectRunningHarnessSubagents, type WaitingPeer } from "./activeWork";
@@ -33,7 +26,7 @@ export interface ThreadRelations {
   runningHarnessSubagents: Accessor<HarnessSubagentInfo[]>;
 }
 
-export type ThreadActivityStore = ReturnType<typeof createThreadActivityStore>;
+export type ThreadActivityStore = StoreAccessors<ReturnType<typeof createThreadActivityStore>>;
 
 interface ThreadRelationsOptions {
   threadId: Accessor<HostKeyInput | null>;
@@ -94,44 +87,40 @@ export function createThreadActivityStore(
   const [stopError, setStopError]: [Accessor<string | null>, (error: string | null) => void] =
     createSignal<string | null>(null);
 
-  createEffect(() => {
-    const client = options.client();
-    void options.clientEpoch();
-    const threadId = options.threadId();
-    const node = untrack(options.node);
-    let cached = threadId ? bgWorkCache.get(threadId) : undefined;
-    if (threadId && cached?.length && node && !node.thread.backgroundWork?.count) {
-      cached = [];
-      bgWorkCache.set(threadId, cached);
-    }
-    batch(() => {
+  createEffect(
+    () => [options.client(), options.threadId(), options.clientEpoch()] as const,
+    ([client, threadId]) => {
+      const node = untrack(options.node);
+      let cached = threadId ? bgWorkCache.get(threadId) : undefined;
+      if (threadId && cached?.length && node && !node.thread.backgroundWork?.count) {
+        cached = [];
+        bgWorkCache.set(threadId, cached);
+      }
       setBgItems(cached ?? []);
       setBgKnownId(cached || !client ? threadId : null);
       setStoppingIds({});
       setStopError(null);
-    });
-    if (!client || !threadId) return;
+      if (!client || !threadId) return undefined;
 
-    let active = true;
-    let unsub: (() => void) | null = null;
-    try {
-      unsub = client.subscribeBackgroundWork(threadId, (list) => {
-        if (!active) return;
-        bgWorkCache.set(threadId, list);
-        batch(() => {
+      let active = true;
+      let unsub: (() => void) | null = null;
+      try {
+        unsub = client.subscribeBackgroundWork(threadId, (list) => {
+          if (!active) return;
+          bgWorkCache.set(threadId, list);
           setBgItems(list);
           setBgKnownId(threadId);
         });
-      });
-    } catch {
-      setBgKnownId(threadId);
-    }
+      } catch {
+        setBgKnownId(threadId);
+      }
 
-    onCleanup(() => {
-      active = false;
-      unsub?.();
-    });
-  });
+      return () => {
+        active = false;
+        unsub?.();
+      };
+    },
+  );
 
   const relations = createThreadRelations(options);
 

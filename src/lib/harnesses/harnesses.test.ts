@@ -1,5 +1,5 @@
 import { asHostId, type HostId } from "../daemon/hostRef";
-import { createRoot, createSignal } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import { must } from "../../test/assert";
 import { fakeDaemon } from "../../test/fakeDaemon";
 import { createHostScope } from "./hostScope";
@@ -49,21 +49,24 @@ describe("harnesses contract", () => {
     });
     vi.resetModules();
     await (await import("../i18n/runtime")).initI18n();
-    const { createRoot, createSignal } = await import("solid-js");
+    const { createRoot, createSignal, flush } = await import("solid-js");
     const { createHostScope } = await import("./hostScope");
+    const { fakeDaemon } = await import("../../test/fakeDaemon");
     const { resolveParentHarness, resolveModelBrand } = await import("./models");
     expect(resolveParentHarness("codex-work")).toBe("codex");
     expect(resolveModelBrand("private", "codex-work")).toBe("openai");
-    createRoot((dispose) => {
+    const { dispose, scope, setHostId } = createRoot((dispose) => {
       const [hostId, setHostId] = createSignal<HostId | null>(null);
       const scope = createHostScope({ daemon: fakeDaemon(), hostId, primaryCatalog: () => [] });
-      expect(scope.alternateAccounts()).toMatchObject([
-        { id: "codex-work", parentHarnessId: "codex", label: "Studio" },
-      ]);
-      setHostId(asHostId("peer"));
-      expect(scope.alternateAccounts()).toEqual([]);
-      dispose();
+      return { dispose, scope, setHostId };
     });
+    expect(scope.alternateAccounts()).toMatchObject([
+      { id: "codex-work", parentHarnessId: "codex", label: "Studio" },
+    ]);
+    setHostId(asHostId("peer"));
+    flush();
+    expect(scope.alternateAccounts()).toEqual([]);
+    dispose();
   });
 
   it("loads stored lists, preserves removed entries until fetched, and keeps ref stability", async () => {
@@ -149,6 +152,7 @@ describe("harnesses contract", () => {
       loading: [],
     });
     finish();
+    flush();
     expect(await older).toEqual({ entries: [], settled: true, loading: [] });
     expect(h.primaryHarnessCatalog.getKnown("codex")).toBeNull();
 
@@ -210,7 +214,7 @@ describe("harnesses contract", () => {
     const first = client(providers);
     const second = client(providers);
     const [active, setActive] = createSignal(first);
-    const mount = (getClient = active) =>
+    const mount = (getClient: () => RenDaemonClient = active) =>
       createRoot((dispose) => ({
         scope: createHostScope({
           daemon: fakeDaemon(),
@@ -228,6 +232,7 @@ describe("harnesses contract", () => {
     expect(subscribe).toHaveBeenCalledOnce();
     expect(snapshot).toHaveBeenCalledOnce();
     a.dispose();
+    flush();
     expect(release).not.toHaveBeenCalled();
     must(replies[0])("claude");
     await vi.waitFor(() => expect(b.scope.remoteCatalogLoaded()).toBe(true));
@@ -237,6 +242,7 @@ describe("harnesses contract", () => {
     must(subscribe.mock.calls[0])[1].onRestored();
     expect(snapshot).toHaveBeenCalledTimes(2);
     setActive(second);
+    flush();
     expect(release).toHaveBeenCalledOnce();
     expect(subscribe).toHaveBeenCalledTimes(2);
     expect(snapshot).toHaveBeenCalledTimes(3);
@@ -249,6 +255,7 @@ describe("harnesses contract", () => {
     expect(c.scope.catalog()).toBe(b.scope.catalog());
     b.dispose();
     c.dispose();
+    flush();
     expect(release).toHaveBeenCalledTimes(2);
   });
 
@@ -280,6 +287,7 @@ describe("harnesses contract", () => {
     ];
     await h.primaryHarnessCatalog.load(host);
     finish({ models: [model("old")] });
+    flush();
     expect((await lookup).models[0]?.thinkingOptions).toEqual([
       { id: "low", label: "Low" },
       { id: "minimal", label: "Minimal" },

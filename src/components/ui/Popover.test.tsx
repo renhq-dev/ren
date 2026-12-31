@@ -1,5 +1,5 @@
-import { createRoot, createSignal, For } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush, For } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MENU_ITEM_FIRST, SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
 import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
@@ -31,8 +31,14 @@ afterEach(() => {
 });
 
 const place: Place = () => ({ left: 0, top: 0 });
-const frame = () => vi.advanceTimersByTimeAsync(16);
-const exit = () => vi.advanceTimersByTimeAsync(PRESENCE_EXIT_MS);
+const frame = async () => {
+  await vi.advanceTimersByTimeAsync(16);
+  flush();
+};
+const exit = async () => {
+  await vi.advanceTimersByTimeAsync(PRESENCE_EXIT_MS);
+  flush();
+};
 
 type FakeAnim = {
   finish: () => void;
@@ -72,6 +78,7 @@ function mockAnimate() {
   );
   const settle = () => {
     for (const a of anims.splice(0)) a.finish();
+    flush();
   };
   return { anims, settle, restore: () => (HTMLElement.prototype.animate = original) };
 }
@@ -124,9 +131,20 @@ function mount(initialFocus?: readonly string[]) {
       cancelable: true,
     });
     document.activeElement!.dispatchEvent(e);
+    flush();
     return e;
   };
-  return { open, setOpen, trigger, opts, opt, tab };
+  return {
+    open,
+    setOpen: (next: boolean) => {
+      setOpen(next);
+      flush();
+    },
+    trigger,
+    opts,
+    opt,
+    tab,
+  };
 }
 
 describe("Popover contract", () => {
@@ -158,6 +176,7 @@ describe("Popover contract", () => {
     m.setOpen(true);
     m.opt(0).focus();
     after.focus();
+    flush();
     expect(m.open()).toBe(false);
     expect(document.activeElement).toBe(after);
   });
@@ -189,6 +208,7 @@ describe("Popover contract", () => {
     await frame();
     m.opt(0).focus();
     after.focus();
+    flush();
     expect(m.open()).toBe(false);
   });
 
@@ -199,7 +219,7 @@ describe("Popover contract", () => {
     let trigger!: HTMLButtonElement;
     dispose = render(
       () => (
-        <div role="dialog" tabIndex={-1}>
+        <div role="dialog" tabindex={-1}>
           <button type="button" ref={(el) => (trigger = el)}>
             Model
           </button>
@@ -256,7 +276,7 @@ describe("Popover contract", () => {
     let trigger!: HTMLButtonElement;
     dispose = render(
       () => (
-        <div role="dialog" tabIndex={-1}>
+        <div role="dialog" tabindex={-1}>
           <button type="button" ref={(el) => (trigger = el)}>
             Info
           </button>
@@ -287,7 +307,7 @@ describe("Popover contract", () => {
     let trigger!: HTMLButtonElement;
     dispose = render(
       () => (
-        <div role="dialog" tabIndex={-1}>
+        <div role="dialog" tabindex={-1}>
           <button type="button" ref={(el) => (trigger = el)}>
             Model
           </button>
@@ -316,10 +336,8 @@ describe("Popover contract", () => {
     const panel = document.createElement("div");
     panel.tabIndex = -1;
     document.body.append(panel);
-    const closeModal = createRoot((d) => {
-      bindOverlay({ modal: true, panel: () => panel, onClose: () => {} });
-      return d;
-    });
+    const closeModal = bindOverlay({ modal: true, panel: () => panel, onClose: () => {} });
+    flush();
     expect(m.open()).toBe(false);
     expect(document.activeElement).not.toBe(m.trigger);
     closeModal();
@@ -380,9 +398,11 @@ describe("Popover contract", () => {
     );
     const pop = () => document.querySelector<HTMLElement>('[aria-label="Tip"]');
     setOpen(true);
+    flush();
     expect(scroller.contains(pop())).toBe(false);
     expect(dialog.contains(pop())).toBe(true);
     setOpen(false);
+    flush();
     expect(dialog.contains(pop())).toBe(true);
     expect(pop()!.getAttribute("aria-hidden")).toBe("true");
     expect(pop()!.getAttribute("data-popover-exiting")).toBe("true");
@@ -401,6 +421,7 @@ describe("Popover contract", () => {
         m.setOpen(true);
         m.opt(1).focus();
         document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+        flush();
         expect(document.querySelector("[data-popover]")).toBeNull();
         expect(document.activeElement).toBe(document.body);
         await frame();
@@ -423,6 +444,7 @@ describe("Popover contract", () => {
       const pop = () => document.querySelector<HTMLElement>("[data-popover]");
       expect(pop()).not.toBeNull();
       for (const a of anims.splice(0)) a.finish();
+      flush();
       m.opt(1).focus();
       expect(document.activeElement).toBe(m.opt(1));
 
@@ -438,12 +460,14 @@ describe("Popover contract", () => {
       expect(pop()!.contains(document.activeElement)).toBe(false);
 
       for (const a of anims.splice(0)) a.finish();
+      flush();
       expect(pop()).toBeNull();
       expect(document.activeElement).toBe(m.trigger);
 
       anims.length = 0;
       m.setOpen(true);
       for (const a of anims.splice(0)) a.finish();
+      flush();
       m.opt(1).focus();
       anims.length = 0;
       m.setOpen(false);
@@ -470,10 +494,12 @@ describe("Popover contract", () => {
       expect(document.activeElement).toBe(m.trigger);
 
       for (const a of anims.splice(0)) a.finish();
+      flush();
       expect(pop()).toBeNull();
 
       m.setOpen(true);
       for (const a of anims.splice(0)) a.finish();
+      flush();
       m.opt(2).focus();
       anims.length = 0;
       const forwardFromLast = m.tab(false);
@@ -484,6 +510,7 @@ describe("Popover contract", () => {
       expect(document.activeElement?.textContent).toBe("After");
 
       for (const a of anims.splice(0)) a.finish();
+      flush();
       expect(pop()).toBeNull();
     } finally {
       restore();
@@ -507,6 +534,7 @@ describe("Popover contract", () => {
       m.trigger.focus();
       openWithFocus(1);
       m.opt(1).click();
+      flush();
       expect(m.open()).toBe(false);
       await frame();
       expect(pop()?.getAttribute("data-popover-exiting")).toBe("true");
@@ -517,6 +545,7 @@ describe("Popover contract", () => {
       const blank = document.createElement("div");
       document.body.append(blank);
       blank.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      flush();
       expect(m.open()).toBe(false);
       await frame();
       expect(pop()).not.toBeNull();
@@ -525,6 +554,7 @@ describe("Popover contract", () => {
 
       openWithFocus(2);
       after.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      flush();
       after.focus();
       await frame();
       expect(document.activeElement).toBe(after);
@@ -532,6 +562,7 @@ describe("Popover contract", () => {
 
       openWithFocus(0);
       after.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      flush();
       await frame();
       expect(document.activeElement).not.toBe(m.trigger);
       settle();
@@ -539,6 +570,7 @@ describe("Popover contract", () => {
       openWithFocus(0);
       after.disabled = true;
       after.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      flush();
       await frame();
       expect(document.activeElement).toBe(m.trigger);
     } finally {
@@ -556,6 +588,7 @@ describe("Popover contract", () => {
       m.opt(1).focus();
 
       m.opt(1).click();
+      flush();
       expect(m.open()).toBe(false);
       await Promise.resolve();
       expect(document.activeElement).toBe(m.trigger);
@@ -591,7 +624,7 @@ describe("Popover contract", () => {
               onClose={() => setOpen(false)}
             >
               {() => (
-                <div data-details="" tabIndex={-1}>
+                <div data-details="" tabindex={-1}>
                   Read-only
                 </div>
               )}
@@ -608,6 +641,7 @@ describe("Popover contract", () => {
     const d = mountDetails();
     const details = () => document.querySelector<HTMLElement>("[data-details]")!;
     d.setOpen(true);
+    flush();
     details().focus();
     const back = new KeyboardEvent("keydown", {
       key: "Tab",
@@ -616,6 +650,7 @@ describe("Popover contract", () => {
       cancelable: true,
     });
     details().dispatchEvent(back);
+    flush();
     expect([d.open(), back.defaultPrevented, document.activeElement === d.trigger]).toEqual([
       false,
       true,
@@ -623,6 +658,7 @@ describe("Popover contract", () => {
     ]);
 
     d.setOpen(true);
+    flush();
     details().focus();
     const forward = new KeyboardEvent("keydown", {
       key: "Tab",
@@ -630,6 +666,7 @@ describe("Popover contract", () => {
       cancelable: true,
     });
     details().dispatchEvent(forward);
+    flush();
     expect([d.open(), forward.defaultPrevented, document.activeElement === d.after]).toEqual([
       false,
       true,
@@ -676,13 +713,16 @@ describe("Popover contract", () => {
     rename().dispatchEvent(
       new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }),
     );
+    flush();
     expect([cm.open(), document.activeElement === cm.opener]).toEqual([false, true]);
 
     cm.setOpen(true);
+    flush();
     rename().focus();
     rename().dispatchEvent(
       new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }),
     );
+    flush();
     expect([cm.open(), document.activeElement === cm.nextBtn]).toEqual([false, true]);
   });
 
@@ -792,6 +832,7 @@ describe("Popover contract", () => {
       );
       trigger.focus();
       setOpen(true);
+      flush();
       const pop = document.querySelector<HTMLElement>("[data-popover]")!;
       expect(pop.getAttribute("data-motion")).toBe("none");
       expect(pop.getAttribute("data-state")).toBe("open");
@@ -800,13 +841,16 @@ describe("Popover contract", () => {
       const opt = pop.querySelector<HTMLButtonElement>('[role="option"]')!;
       opt.focus();
       opt.click();
+      flush();
       expect(document.querySelector("[data-popover]")).toBeNull();
       expect(waapi.anims).toHaveLength(0);
       expect(document.activeElement).toBe(trigger);
 
       setOpen(true);
+      flush();
       document.querySelector<HTMLButtonElement>('[role="option"]')!.focus();
       document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      flush();
       expect(document.querySelector("[data-popover]")).toBeNull();
       await frame();
       expect(document.activeElement).toBe(trigger);
@@ -862,12 +906,14 @@ describe("Popover contract", () => {
       );
 
       setOpen(true);
+      flush();
       const pop = document.querySelector<HTMLElement>("[data-popover]")!;
       expect(pop.hasAttribute("data-instant-open")).toBe(true);
       expect(pop.getAttribute("data-state")).toBe("open");
       expect(waapi.anims).toHaveLength(0);
 
       setOpen(false);
+      flush();
       expect(document.querySelector("[data-popover]")).toBe(pop);
       expect(waapi.anims.length).toBeGreaterThan(0);
       const hasTransform = waapi.anims.some((anim) =>
@@ -876,10 +922,12 @@ describe("Popover contract", () => {
       expect(hasTransform).toBe(false);
 
       setOpen(true);
+      flush();
       expect(waapi.anims).toHaveLength(0);
       expect(pop.getAttribute("data-state")).toBe("open");
 
       setOpen(false);
+      flush();
       expect(waapi.anims.length).toBeGreaterThan(0);
       waapi.settle();
       expect(document.querySelector("[data-popover]")).toBeNull();
@@ -915,12 +963,14 @@ describe("Popover contract", () => {
       );
 
       setOpen(true);
+      flush();
       const pop = document.querySelector<HTMLElement>("[data-popover]")!;
       expect(pop.getAttribute("data-motion")).toBe("none");
       expect(pop.hasAttribute("data-instant-open")).toBe(true);
       expect(waapi.anims).toHaveLength(0);
 
       setOpen(false);
+      flush();
       expect(document.querySelector("[data-popover]")).toBeNull();
       expect(waapi.anims).toHaveLength(0);
     } finally {
@@ -1038,16 +1088,20 @@ describe("Popover contract", () => {
     const m = mountCoarse();
 
     m.setOpen(true);
+    flush();
     m.itemBtn().focus();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flush();
     expect(m.open()).toBe(false);
     expect(document.activeElement).toBe(m.input);
 
     m.setOpen(true);
+    flush();
     m.itemBtn().focus();
     const outside = document.createElement("div");
     document.body.append(outside);
     outside.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    flush();
     await frame();
     expect(m.open()).toBe(false);
     expect(document.activeElement).not.toBe(m.input);
@@ -1088,6 +1142,7 @@ describe("Popover contract", () => {
     );
     trigger.focus();
     setOpen(true);
+    flush();
     await frame();
     expect(document.activeElement).toBe(enabledBtn);
   });

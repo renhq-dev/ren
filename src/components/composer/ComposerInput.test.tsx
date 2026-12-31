@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import type { ReadSentPrompts } from "../../lib/composer/promptRecall";
@@ -116,6 +116,7 @@ it("pastes a newly available thread and file and submits through replacement cal
   const onFiles = vi.fn();
   const onSubmit = vi.fn();
   view.setInputs({ threads: [{ id, title: "Review" } as RenAgent], onCommit, onFiles, onSubmit });
+  flush();
   const insert = vi.spyOn(document, "execCommand").mockImplementation((_command, _ui, value) => {
     view.textarea.value = value ?? "";
     view.textarea.dispatchEvent(
@@ -174,7 +175,9 @@ describe("ComposerInput prompt recall", () => {
       }
       if (action === "switch") {
         setThread("thread-2");
+        flush();
         setThread("thread-1");
+        flush();
       }
       if (action === "caret") {
         el.setSelectionRange(0, 0);
@@ -184,11 +187,45 @@ describe("ComposerInput prompt recall", () => {
       prompts.push("Ask [@Plan](thread://deadbeef-cafe-4000-8000-000000000002)", "second");
       resolve(true);
       await pending;
+      flush();
       expect(view.text()).toBe(
         action === "arrive" ? "Ask @Plan" : action === "caret" ? "recent" : "",
       );
     },
   );
+
+  it("steps backward and forward through recalled prompts across staged flushes", async () => {
+    const view = mount([], "", [], [], {
+      readSentPrompts: () => ({
+        prompts: [{ text: "second" }, { text: "first" }],
+        pending: null,
+      }),
+    });
+    const el = view.textarea;
+    const key = (k: string) =>
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+    el.focus();
+
+    key("ArrowUp");
+    flush();
+    await Promise.resolve();
+    expect(view.text()).toBe("second");
+
+    key("ArrowUp");
+    flush();
+    await Promise.resolve();
+    expect(view.text()).toBe("first");
+
+    key("ArrowDown");
+    flush();
+    await Promise.resolve();
+    expect(view.text()).toBe("second");
+
+    key("ArrowDown");
+    flush();
+    await Promise.resolve();
+    expect(view.text()).toBe("");
+  });
 });
 
 describe("ComposerInput refocus", () => {
@@ -253,30 +290,36 @@ describe("ComposerInput refocus", () => {
     expect(document.activeElement).not.toBe(textarea);
 
     setFocusKey(1);
+    flush();
     await new Promise((r) => requestAnimationFrame(() => r(null)));
     expect(document.activeElement).toBe(textarea);
 
     textarea.blur();
     setDraftMode(false);
     setThreadId("t1");
+    flush();
     textarea.focus();
     expect(document.activeElement).toBe(textarea);
     setFocusKey(-1);
     setDraftMode(true);
     setThreadId(null);
+    flush();
     await new Promise((r) => requestAnimationFrame(() => r(null)));
     expect(document.activeElement).not.toBe(textarea);
 
     textarea.focus();
     expect(document.activeElement).toBe(textarea);
     setFocusKey(-2);
+    flush();
     await new Promise((r) => requestAnimationFrame(() => r(null)));
     expect(document.activeElement).not.toBe(textarea);
 
     setFocusKey(1);
+    flush();
     await new Promise((r) => requestAnimationFrame(() => r(null)));
     expect(document.activeElement).toBe(textarea);
     setFocusKey(-1);
+    flush();
     await new Promise((r) => requestAnimationFrame(() => r(null)));
     expect(document.activeElement).not.toBe(textarea);
   });
@@ -294,6 +337,7 @@ describe("ComposerInput prediction accept button", () => {
   it("fills the draft with the caret at the end and clears the ghost without sending", () => {
     const view = mount();
     view.accept()!.click();
+    flush();
     expect(view.text()).toBe(PREDICTION);
     expect(view.textarea.value).toBe(PREDICTION);
     expect(document.activeElement).toBe(view.textarea);
@@ -349,6 +393,7 @@ describe("ComposerInput prediction accept button", () => {
       cancelable: true,
     });
     view.textarea.dispatchEvent(esc);
+    flush();
     expect(esc.defaultPrevented).toBe(true);
     expect(view.ghost()).toBeNull();
     expect(view.textarea.getAttribute("aria-describedby")).toBeNull();
@@ -371,10 +416,13 @@ describe("ComposerInput prediction accept button", () => {
     view.textarea.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
+    flush();
     expect(view.ghost()).toBeNull();
 
     setPred(null);
+    flush();
     setPred(PREDICTION);
+    flush();
     expect(view.ghost()).toBeNull();
 
     const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
@@ -382,6 +430,7 @@ describe("ComposerInput prediction accept button", () => {
     expect(tab.defaultPrevented).toBe(false);
 
     setKey("ep:2");
+    flush();
     expect(view.ghost()?.textContent).toBe(PREDICTION);
   });
 });
@@ -473,12 +522,16 @@ describe("ComposerInput mention keys", () => {
       (row) => row.textContent?.match(/Alpha|Beta|Gamma/)?.[0],
     );
     press("ArrowUp");
+    flush();
     expect(highlighted()).toBe(order[2]);
     press("ArrowDown");
+    flush();
     expect(highlighted()).toBe(order[0]);
     press("n", { ctrlKey: true });
+    flush();
     expect(highlighted()).toBe(order[1]);
     press("p", { ctrlKey: true });
+    flush();
     expect(highlighted()).toBe(order[0]);
   });
 
@@ -549,18 +602,21 @@ describe("ComposerInput mention keys", () => {
     view.textarea.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flush();
     expectNativeTextarea();
     expect(status.textContent).toBe(`${order[1]}, ren / main, 2 of 2`);
 
     view.textarea.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
     );
+    flush();
     expectNativeTextarea();
     expect(status.textContent).toBe(`${order[0]}, ren / main, 1 of 2`);
 
     view.textarea.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flush();
     expect(status.textContent).toBe(`${order[1]}, ren / main, 2 of 2`);
 
     const shiftTab = new KeyboardEvent("keydown", {
@@ -706,6 +762,7 @@ describe("ComposerInput mention keys", () => {
       cancelable: true,
     });
     view.textarea.dispatchEvent(firstEnter);
+    flush();
     expect(firstEnter.defaultPrevented).toBe(true);
     expect(view.text()).toBe("@Alpha ");
     expect(view.onSubmit).not.toHaveBeenCalled();
@@ -811,7 +868,9 @@ describe("ComposerInput mention dismissal", () => {
     press("Escape");
     await vi.waitFor(() => expect(open()).toBe(false));
     type("@al");
+    flush();
     press("Enter");
+    flush();
     expect([view.text(), view.onSubmit.mock.calls.length]).toEqual(["@al", 1]);
 
     type("@al ");
@@ -819,6 +878,7 @@ describe("ComposerInput mention dismissal", () => {
     type("@");
     await vi.waitFor(() => expect(open()).toBe(true));
     press("Enter");
+    flush();
     expect([view.text(), view.onSubmit.mock.calls.length]).toEqual(["@Alpha ", 1]);
   });
 
@@ -964,13 +1024,16 @@ describe("ComposerInput skill list", () => {
         new KeyboardEvent("keydown", { key, isComposing, bubbles: true, cancelable: true }),
       );
     key("ArrowDown");
+    flush();
     const option = list()!.querySelectorAll('[role="option"]')[2]!;
     option.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }));
+    flush();
     expect(option.getAttribute("aria-selected")).toBe("true");
     expect(host!.querySelector("[data-suggestion-status]")!.textContent).toContain("/my-yeet");
     expect(key("Enter", true)).toBe(true);
     expect(view.text()).toBe("/");
     expect(key("Tab")).toBe(false);
+    flush();
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Tab" }));
     expect(view.text()).toBe("/my-yeet ");
   });
@@ -991,7 +1054,9 @@ describe("ComposerInput skill list", () => {
     expect(view.text()).toBe("/");
     view.textarea.value = "";
     view.textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush();
     view.textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    flush();
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Tab" }));
     expect(view.text()).toBe(PREDICTION);
   });
@@ -1011,6 +1076,7 @@ describe("ComposerInput skill list", () => {
     view.textarea.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
     );
+    flush();
     expect(view.text()).toBe("ship it with /gh-make-pr ");
     expect(view.onSubmit).not.toHaveBeenCalled();
     expect([...host!.querySelectorAll(`.${slash.slash}`)].map((el) => el.textContent)).toEqual([
@@ -1093,6 +1159,7 @@ describe("ComposerInput skill list", () => {
     await vi.waitFor(() => expect(rows()).toEqual([["/alpha", "Alpha"]]));
 
     swapSkills(secondSkills);
+    flush();
     enter("/b");
     await vi.waitFor(() => expect(rows()).toEqual([["/beta", "Beta"]]));
   });
@@ -1157,6 +1224,7 @@ describe("ComposerInput skill list", () => {
     view.textarea.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flush();
     expectNativeTextarea();
     expect(status.textContent).toBe("/plan, 2 of 3");
 
@@ -1168,6 +1236,7 @@ describe("ComposerInput skill list", () => {
         cancelable: true,
       }),
     );
+    flush();
     expect(status.textContent).toBe("/my-yeet, 3 of 3");
 
     view.textarea.value = "/compzz";
@@ -1201,6 +1270,7 @@ describe("ComposerInput skill list", () => {
     view.textarea.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }),
     );
+    flush();
     expect(view.text()).toBe("/compact ");
     expect(view.textarea.getAttribute("aria-controls")).toBeNull();
     expectNativeTextarea();

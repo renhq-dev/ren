@@ -1,5 +1,5 @@
-import { batch, createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SHEEN_PROXIMITY_PX, SHEEN_QUERIES } from "../../lib/motion/glassSheen";
 import { PRESENCE_EXIT_MS, SHEET_EXIT_MS } from "../../lib/motion/presence";
@@ -113,6 +113,7 @@ describe("Dialog contract", () => {
     escape();
     expect(onClose).not.toHaveBeenCalled();
     setLocked(false);
+    flush();
     escape();
     expect(onClose).toHaveBeenCalledWith("escape");
   });
@@ -131,6 +132,7 @@ describe("Dialog contract", () => {
     expect(panel.querySelector(`.${split.windowRim}`)).toBeNull();
     expect(panel.querySelector(`.${overlay.modalGlint}`)).toBeNull();
     setSurface("split");
+    flush();
     expect(panel.querySelector(`.${split.windowRim}`)).toBeNull();
   });
 
@@ -200,6 +202,7 @@ describe("Dialog contract", () => {
       inner.focus();
       anims.length = 0;
       setOpen(false);
+      flush();
       expect(host.hasAttribute("inert")).toBe(false);
       expect(host.getAttribute("aria-hidden")).toBe("true");
       expect(document.activeElement).toBe(document.body);
@@ -218,6 +221,7 @@ describe("Dialog contract", () => {
       expect(fwdTab.defaultPrevented).toBe(true);
       expect(host.contains(document.activeElement)).toBe(false);
       anims.find((a) => a.onfinish)?.onfinish?.();
+      flush();
       expect(document.querySelector("[data-dialog-host]")).toBeNull();
     } finally {
       stopTip();
@@ -248,11 +252,14 @@ describe("Dialog contract", () => {
       const reducedPanel = document.querySelector<HTMLElement>('[role="dialog"]')!;
       expect(reducedPanel.getAttribute("data-state")).toBe("open");
       setReducedOpen(false);
+      flush();
       expect(reducedPanel.getAttribute("data-exiting")).toBe("true");
       expect(reducedPanel.hasAttribute("data-catchable")).toBe(false);
       vi.advanceTimersByTime(PRESENCE_EXIT_MS - 1);
+      flush();
       expect(document.querySelector('[role="dialog"]')).not.toBeNull();
       vi.advanceTimersByTime(1);
+      flush();
       expect(document.querySelector('[role="dialog"]')).toBeNull();
       dispose();
       dispose = null;
@@ -276,6 +283,7 @@ describe("Dialog contract", () => {
       frames.flush();
       const normalPanel = document.querySelector<HTMLElement>('[role="dialog"]')!;
       setNormalOpen(false);
+      flush();
       expect(normalPanel.getAttribute("data-exiting")).toBe("true");
       expect(normalPanel.getAttribute("data-catchable")).toBe("true");
     } finally {
@@ -314,6 +322,7 @@ describe("Dialog contract", () => {
         frames.flush();
         expect(document.querySelector('[role="dialog"]')).not.toBeNull();
         setOpen(false);
+        flush();
         expect(document.querySelector('[role="dialog"]')).toBeNull();
       } finally {
         dispose?.();
@@ -368,6 +377,7 @@ describe("Dialog contract", () => {
         expect(document.activeElement).not.toBe(opener);
 
         setOpen(false);
+        flush();
         expect(document.querySelector('[role="dialog"]')).toBeNull();
         expect(animateSpy).not.toHaveBeenCalled();
         frames.flush();
@@ -420,6 +430,7 @@ describe("Dialog contract", () => {
 
       anims.animations.length = 0;
       setOpen(false);
+      flush();
       const exitAnims = Array.from(anims.running);
       const exitDur = Number(must(exitAnims[0], "exit anim").options.duration);
       expect(exitDur).toBeGreaterThanOrEqual(145);
@@ -429,6 +440,7 @@ describe("Dialog contract", () => {
       for (const a of exitAnims) a.seek(40);
       anims.animations.length = 0;
       setOpen(true);
+      flush();
       expect(document.querySelector('[role="dialog"]')).not.toBeNull();
       expect(exitAnims.every((a) => a.cancelled)).toBe(true);
       const reopened = must(
@@ -475,6 +487,7 @@ describe("Dialog contract", () => {
     };
     const pointer = (target: EventTarget, type: string, x: number, y: number, pointerId = 1) => {
       vi.advanceTimersByTime(16);
+      flush();
       const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
       Object.defineProperty(e, "pointerId", { value: pointerId });
       Object.defineProperty(e, "isPrimary", { value: true });
@@ -534,9 +547,13 @@ describe("Dialog contract", () => {
 
       bodyBtn.focus();
       pointer(handleEl!, "pointerdown", 60, 220, 1);
+      flush();
       pointer(window, "pointermove", 60, 320, 1);
+      flush();
       pointer(window, "pointermove", 60, 440, 1);
+      flush();
       pointer(window, "pointerup", 60, 440, 1);
+      flush();
       expect(panel.getAttribute("data-catchable")).toBe("true");
       expect(content.getAttribute("aria-hidden")).toBe("true");
       expect(content.hasAttribute("inert")).toBe(false);
@@ -556,16 +573,20 @@ describe("Dialog contract", () => {
       expect(bodyBtn.closest('[aria-hidden="true"]')).toBe(content);
 
       pointer(panel, "pointerdown", 60, 220, 2);
+      flush();
       expect(panel.getAttribute("data-swiping")).toBe("true");
       expect(content.hasAttribute("aria-hidden")).toBe(false);
       expect(panel.getAttribute("data-state")).toBe("open");
       pointer(window, "pointermove", 60, 200, 2);
+      flush();
       pointer(window, "pointerup", 60, 200, 2);
+      flush();
       for (const a of Array.from(anims.running)) a.finish();
       expect(document.querySelector('[role="dialog"]')).not.toBeNull();
       expect(content.hasAttribute("aria-hidden")).toBe(false);
 
       setOpen(false);
+      flush();
       await Promise.resolve();
       expect(host.hasAttribute("inert")).toBe(false);
       expect(panel.getAttribute("data-exiting")).toBe("true");
@@ -575,15 +596,20 @@ describe("Dialog contract", () => {
       expect(anims.running.size).toBeGreaterThan(0);
 
       pointer(panel, "pointerdown", 60, 320, 3);
+      flush();
       expect(panel.hasAttribute("data-swiping")).toBe(false);
       pointer(window, "pointerup", 60, 320, 3);
+      flush();
 
       pointer(panel, "pointerdown", 60, 220, 4);
+      flush();
       expect(panel.getAttribute("data-swiping")).toBe("true");
       expect(content.getAttribute("aria-hidden")).toBe("true");
       expect(content.hasAttribute("inert")).toBe(false);
       pointer(window, "pointerup", 60, 220, 4);
+      flush();
       for (const a of Array.from(anims.running)) a.finish();
+      flush();
       expect(document.querySelector('[role="dialog"]')).toBeNull();
     } finally {
       Element.prototype.animate = orig;
@@ -632,11 +658,16 @@ describe("Dialog contract", () => {
       expect(anims.animations).toHaveLength(0);
 
       pointer(panel, "pointerdown", 60, 100, 1);
+      flush();
       pointer(window, "pointermove", 60, 240, 1);
+      flush();
       pointer(window, "pointermove", 60, 380, 1);
+      flush();
       pointer(window, "pointerup", 60, 380, 1);
+      flush();
       expect(panel.getAttribute("data-catchable")).toBe("true");
       vi.runAllTimers();
+      flush();
       expect(onClose).toHaveBeenCalledTimes(1);
       expect(document.querySelector('[role="dialog"]')).toBeNull();
     } finally {
@@ -684,21 +715,26 @@ describe("Dialog contract", () => {
       expect(backdrop.dataset.state).toBe("open");
       press(backdrop);
       setFirst(false);
+      flush();
       await Promise.resolve();
       setSecond(true);
       setLocked(false);
+      flush();
       backdrop.click();
+      flush();
       expect(
         document.querySelector('[aria-label="Second"]')?.parentElement?.hasAttribute("aria-hidden"),
       ).toBe(false);
       expect(scrim()).toBe(backdrop);
       expect(backdrop.dataset.state).toBe("open");
-      batch(() => {
+      flush(() => {
         setSecond(false);
         setFirst(true);
       });
       setLocked(true);
+      flush();
       setSecond(true);
+      flush();
       frames.flush();
       frames.flush();
       expect(document.querySelectorAll("[data-dialog-backdrop]")).toHaveLength(1);
@@ -707,12 +743,15 @@ describe("Dialog contract", () => {
       expect(lower.inert).toBe(true);
       press(backdrop);
       backdrop.click();
+      flush();
       expect(
         document.querySelector('[aria-label="Second"]')?.parentElement?.hasAttribute("aria-hidden"),
       ).toBe(false);
       setLocked(false);
+      flush();
       press(backdrop);
       backdrop.click();
+      flush();
       expect(
         document.querySelector('[aria-label="Second"]')?.parentElement?.getAttribute("aria-hidden"),
       ).toBe("true");
@@ -722,14 +761,19 @@ describe("Dialog contract", () => {
       expect(backdrop.dataset.state).toBe("open");
       press(backdrop);
       backdrop.click();
+      flush();
       expect(lower.isConnected).toBe(false);
       expect(backdrop.dataset.state).toBe("closed");
       vi.advanceTimersByTime(50);
+      flush();
       setFirst(true);
+      flush();
       expect(scrim()).toBe(backdrop);
       expect(backdrop.dataset.state).toBe("open");
       setFirst(false);
+      flush();
       vi.advanceTimersByTime(SHEET_EXIT_MS);
+      flush();
       expect(scrim()).toBeNull();
       expect(document.querySelector("[data-dialog-host]")).toBeNull();
     } finally {
@@ -772,16 +816,23 @@ describe("Dialog contract", () => {
       const history = vi.spyOn(meta, "setAttribute");
       for (let i = 0; i < 10; i++) {
         setA(false);
+        flush();
         setB(true);
+        flush();
         setA(true);
+        flush();
         setB(false);
+        flush();
       }
       expect(history).not.toHaveBeenCalled();
       expect(document.querySelectorAll("[data-dialog-backdrop]")).toHaveLength(1);
       setA(false);
+      flush();
       vi.advanceTimersByTime(SHEET_EXIT_MS);
+      flush();
       expect(meta.content).toBe("#161a20");
       setB(true);
+      flush();
       expect(meta.content).toBe("#0b0d10");
       dispose();
       dispose = null;
@@ -825,17 +876,19 @@ describe("Dialog contract", () => {
       expect(backdrop.getAttribute("data-state")).toBe("open");
 
       pointer(panel, "pointerdown", 60, 100, 1);
+      flush();
       pointer(window, "pointermove", 60, 260, 1);
+      flush();
       pointer(window, "pointermove", 60, 340, 1);
+      flush();
       frames.flush();
       pointer(window, "pointerup", 60, 340, 1);
+      flush();
 
       expect(backdrop.getAttribute("data-state")).toBe("closed");
       expect(backdrop.getAttribute("data-active")).toBe("true");
 
-      vi.runAllTimers();
-      await Promise.resolve();
-      await Promise.resolve();
+      await vi.runAllTimersAsync();
       expect(document.querySelector("[data-dialog-backdrop]")).toBeNull();
     } finally {
       vi.useRealTimers();

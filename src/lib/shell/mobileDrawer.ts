@@ -1,12 +1,4 @@
-import {
-  batch,
-  createEffect,
-  createMemo,
-  createRoot,
-  createSignal,
-  onCleanup,
-  untrack,
-} from "solid-js";
+import { createEffect, createMemo, createRoot, createSignal, untrack } from "solid-js";
 import { createDeferredClose } from "../interaction/dialog";
 import { focusFirstAvailable, isFocusLost } from "../interaction/focusHandoff";
 import { attachFocusTrap, isModalOpen } from "../interaction/overlay";
@@ -74,6 +66,7 @@ interface MobileDrawerRefs {
 interface MobileDrawerControllerOptions {
   isMobile: () => boolean;
   hasBooted: () => boolean;
+  mounted?: () => boolean;
   refs: MobileDrawerRefs;
 }
 
@@ -120,7 +113,11 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
 
   const flushPendingMainFocus = () => {
     const mainEl = options.refs.main();
-    if (!pendingMainFocus || mainEl?.inert || (options.isMobile() && mobileLeftSidebarOpen())) {
+    if (
+      !pendingMainFocus ||
+      mainEl?.inert ||
+      (untrack(options.isMobile) && untrack(mobileLeftSidebarOpen))
+    ) {
       return;
     }
     const run = pendingMainFocus;
@@ -260,20 +257,19 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
     }
   };
 
-  const applyOpen = (next: boolean | ((prev: boolean) => boolean), motion?: "none") =>
-    batch(() => {
-      deferredClose.cancel();
-      const prevOpen = untrack(mobileLeftSidebarOpen);
-      const target = typeof next === "function" ? next(prevOpen) : next;
-      if (target) {
-        dispatch({ type: "open", motion });
-        return true;
-      }
-      const immediate =
-        !untrack(options.isMobile) || !prevOpen || prefersReducedMotion() || motion === "none";
-      dispatch({ type: immediate ? "close-immediate" : "close-animated", motion });
-      return false;
-    });
+  const applyOpen = (next: boolean | ((prev: boolean) => boolean), motion?: "none") => {
+    deferredClose.cancel();
+    const prevOpen = untrack(mobileLeftSidebarOpen);
+    const target = typeof next === "function" ? next(prevOpen) : next;
+    if (target) {
+      dispatch({ type: "open", motion });
+      return true;
+    }
+    const immediate =
+      !untrack(options.isMobile) || !prevOpen || prefersReducedMotion() || motion === "none";
+    dispatch({ type: immediate ? "close-immediate" : "close-animated", motion });
+    return false;
+  };
 
   const setMobileLeftSidebarOpen = (next: boolean | ((prev: boolean) => boolean)) =>
     applyOpen(next, undefined);
@@ -319,124 +315,128 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
     });
   };
 
-  createEffect(() => {
-    const mobile = options.isMobile();
-    const isOpen = mobileLeftSidebarOpen();
-    const settled = mobileLeftSidebarSettled();
-    const overlayLeft = mobile && isOpen;
-    const hideAside = mobile && !isOpen;
-    const openingOnMobile = mobile && isOpen && (!lastOpen || !lastIsMobile);
-    const closingOnMobile = mobile && lastIsMobile && !isOpen && lastOpen;
-    lastIsMobile = mobile;
-    lastOpen = isOpen;
+  createEffect(
+    () => ({
+      mobile: options.isMobile(),
+      isOpen: mobileLeftSidebarOpen(),
+      settled: mobileLeftSidebarSettled(),
+    }),
+    ({ mobile, isOpen, settled }) => {
+      const overlayLeft = mobile && isOpen;
+      const hideAside = mobile && !isOpen;
+      const openingOnMobile = mobile && isOpen && (!lastOpen || !lastIsMobile);
+      const closingOnMobile = mobile && lastIsMobile && !isOpen && lastOpen;
+      lastIsMobile = mobile;
+      lastOpen = isOpen;
 
-    const mainEl = options.refs.main();
-    const asideEl = options.refs.aside();
+      const mainEl = options.refs.main();
+      const asideEl = options.refs.aside();
 
-    if (overlayLeft) pendingMainFocus = null;
-    setAriaHidden(mainEl, overlayLeft);
-    setAriaHidden(asideEl, hideAside);
+      if (overlayLeft) pendingMainFocus = null;
+      setAriaHidden(mainEl, overlayLeft);
+      setAriaHidden(asideEl, hideAside);
 
-    if (!overlayLeft) {
-      pendingReveal = null;
-      clearMainInert();
-    }
+      if (!overlayLeft) {
+        pendingReveal = null;
+        clearMainInert();
+      }
 
-    const maybeRestoreMobileFocus = () => {
-      const shouldRestore = closingOnMobile && restoreOnClose && !pendingMainFocus;
-      const savedOpener = opener;
-      const byKeyboard = closeByKeyboard || openedByKeyboard;
-      opener = null;
-      openedByKeyboard = false;
-      closeByKeyboard = false;
-      restoreOnClose = true;
-      if (shouldRestore) restoreOpener(savedOpener, byKeyboard);
-    };
+      const maybeRestoreMobileFocus = () => {
+        const shouldRestore = closingOnMobile && restoreOnClose && !pendingMainFocus;
+        const savedOpener = opener;
+        const byKeyboard = closeByKeyboard || openedByKeyboard;
+        opener = null;
+        openedByKeyboard = false;
+        closeByKeyboard = false;
+        restoreOnClose = true;
+        if (shouldRestore) restoreOpener(savedOpener, byKeyboard);
+      };
 
-    if (!mobile) {
-      maybeRestoreMobileFocus();
-      cancelFocusFrame();
-      settle();
-      if (asideEl) asideEl.inert = false;
-      flushPendingMainFocus();
-      return;
-    }
+      if (!mobile) {
+        maybeRestoreMobileFocus();
+        cancelFocusFrame();
+        settle();
+        if (asideEl) asideEl.inert = false;
+        flushPendingMainFocus();
+        return undefined;
+      }
 
-    if (overlayLeft) {
-      blurMainFocus();
-      if (asideEl) asideEl.inert = false;
-      if (openingOnMobile) focusEntry();
-      settle();
-    } else if (settled) {
-      if (closingOnMobile) {
+      if (overlayLeft) {
+        blurMainFocus();
+        if (asideEl) asideEl.inert = false;
+        if (openingOnMobile) focusEntry();
+        settle();
+      } else if (settled) {
+        if (closingOnMobile) {
+          blurLeftSidebarFocus();
+          clearSettleTimer();
+        }
+        if (asideEl) asideEl.inert = true;
+        flushPendingMainFocus();
+        if (closingOnMobile) maybeRestoreMobileFocus();
+        return undefined;
+      } else if (closingOnMobile) {
         blurLeftSidebarFocus();
         clearSettleTimer();
+        settleTimer = setTimeout(settle, 900);
+        flushPendingMainFocus();
+        maybeRestoreMobileFocus();
+      } else {
+        flushPendingMainFocus();
       }
-      if (asideEl) asideEl.inert = true;
-      flushPendingMainFocus();
-      if (closingOnMobile) maybeRestoreMobileFocus();
-      return;
-    } else if (closingOnMobile) {
-      blurLeftSidebarFocus();
-      clearSettleTimer();
-      settleTimer = setTimeout(settle, 900);
-      flushPendingMainFocus();
-      maybeRestoreMobileFocus();
-    } else {
-      flushPendingMainFocus();
-    }
 
-    const unbindTrap = attachFocusTrap({
-      allowed: () => (isOpen ? options.refs.aside() : options.refs.main()),
-      blocked: () => (isOpen ? options.refs.main() : options.refs.aside()),
-      onReachesPage: overlayLeft ? engageMainInert : undefined,
+      return attachFocusTrap({
+        allowed: () => (isOpen ? options.refs.aside() : options.refs.main()),
+        blocked: () => (isOpen ? options.refs.main() : options.refs.aside()),
+        onReachesPage: overlayLeft ? engageMainInert : undefined,
+      });
+    },
+  );
+
+  const bindDrag = () => {
+    const shellEl = options.refs.shell();
+    const mainEl = options.refs.main();
+    const asideEl = options.refs.aside();
+    if (!shellEl || !mainEl || !asideEl) return undefined;
+    return bindMobileDrawerDrag({
+      shellEl,
+      mainEl,
+      asideEl,
+      getScrimEl: options.refs.scrim,
+      isDrawer: options.isMobile,
+      isEnabled: () => options.isMobile() && options.hasBooted() && !isModalOpen(),
+      isOpen: mobileLeftSidebarOpen,
+      ignoreTarget: (target) => {
+        if (target.closest("[data-picker-popover], [data-sidebar-menu]") !== null) return true;
+        const dialog = target.closest('[role="dialog"]');
+        return dialog !== null && dialog !== asideEl;
+      },
+      onOpen: () => {
+        blurMainFocus();
+        setMobileLeftSidebarOpen(true);
+      },
+      onClose: () => setMobileLeftSidebarOpen(false),
+      onOpenCommit: blurMainFocus,
+      onDragStart: () => {
+        dispatch({ type: "clear-motion" });
+        deferredClose.cancel();
+      },
+      onSettle: (open) => {
+        settle();
+        if (open && pendingReveal && pendingReveal === document.activeElement) {
+          pendingReveal.scrollIntoView({ block: "nearest" });
+        }
+        pendingReveal = null;
+      },
     });
-    onCleanup(unbindTrap);
-  });
+  };
 
   const mountDrag = () =>
     createRoot((dispose) => {
-      createEffect(() => {
-        if (!options.isMobile()) return;
-        const unbind = untrack(() => {
-          const shellEl = options.refs.shell();
-          const mainEl = options.refs.main();
-          const asideEl = options.refs.aside();
-          if (!shellEl || !mainEl || !asideEl) return undefined;
-          return bindMobileDrawerDrag({
-            shellEl,
-            mainEl,
-            asideEl,
-            getScrimEl: options.refs.scrim,
-            isDrawer: options.isMobile,
-            isEnabled: () => options.isMobile() && options.hasBooted() && !isModalOpen(),
-            isOpen: mobileLeftSidebarOpen,
-            ignoreTarget: (target) => {
-              if (target.closest("[data-picker-popover], [data-sidebar-menu]") !== null)
-                return true;
-              const dialog = target.closest('[role="dialog"]');
-              return dialog !== null && dialog !== asideEl;
-            },
-            onOpen: () => {
-              blurMainFocus();
-              setMobileLeftSidebarOpen(true);
-            },
-            onClose: () => setMobileLeftSidebarOpen(false),
-            onOpenCommit: blurMainFocus,
-            onDragStart: () => {
-              dispatch({ type: "clear-motion" });
-              deferredClose.cancel();
-            },
-            onSettle: (open) => {
-              settle();
-              if (open && pendingReveal && pendingReveal === document.activeElement) {
-                pendingReveal.scrollIntoView({ block: "nearest" });
-              }
-              pendingReveal = null;
-            },
-          });
-        });
-        if (unbind) onCleanup(unbind);
+      const active = createMemo(() => (options.mounted?.() ?? true) && options.isMobile());
+      createEffect(active, (enabled) => {
+        if (!enabled) return undefined;
+        return bindDrag();
       });
       return dispose;
     });

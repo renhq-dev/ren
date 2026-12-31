@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal } from "solid-js";
+import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DaemonConnState } from "../daemon/daemon";
 import { makeTimelineEntry, makeTimelinePage } from "../../test/builders";
@@ -34,12 +34,12 @@ function scene(start: string | null = "a") {
       settled: () => !cold().includes(selectedId() ?? ""),
     });
     const shownSlot = stage.createHeld(slot);
-    const go = (id: string | null) =>
-      batch(() => {
-        setDraftOpen(false);
-        setSelectedId(id);
-        setSlot(id);
-      });
+    const go = (id: string | null) => {
+      setDraftOpen(false);
+      setSelectedId(id);
+      setSlot(id);
+      flushSync();
+    };
     const shown = () => {
       const { kind, threadId } = stage.presented();
       return threadId ? `${kind}:${threadId}` : kind;
@@ -47,6 +47,7 @@ function scene(start: string | null = "a") {
     const load = (id: string) => {
       const run = vi.fn(() => stage.gate.commit(id));
       stage.gate.whenOpen(run);
+      flushSync();
       return run;
     };
     return {
@@ -77,6 +78,7 @@ describe("createStageSwitch", () => {
       true,
     ]);
     vi.advanceTimersByTime(1000);
+    flushSync();
     expect([s.shown(), s.shownSlot()]).toEqual(["thread:a", "a"]);
     s.load("b");
     expect([s.shown(), s.shownSlot(), s.stage.holding()]).toEqual(["thread:b", "b", false]);
@@ -85,35 +87,45 @@ describe("createStageSwitch", () => {
   it("waits for cold details up to the settle limit, counted from the switch and not from the timeline", () => {
     const s = scene();
     s.setCold(["b", "c"]);
+    flushSync();
     s.go("b");
     vi.advanceTimersByTime(100);
+    flushSync();
     const ready = s.load("b");
     expect([ready.mock.calls.length, s.shown()]).toEqual([0, "thread:a"]);
     vi.advanceTimersByTime(STAGE_SETTLE_MS - 101);
+    flushSync();
     expect(s.shown()).toBe("thread:a");
     vi.advanceTimersByTime(1);
+    flushSync();
     expect(s.shown()).toBe("thread:b");
 
     s.go("c");
     vi.advanceTimersByTime(40);
+    flushSync();
     s.load("c");
     expect(s.shown()).toBe("thread:b");
     s.setCold([]);
+    flushSync();
     expect(s.shown()).toBe("thread:c");
   });
 
   it("stays on the first thread through a quick second switch and never commits the skipped one", () => {
     const s = scene();
     s.setCold(["b", "c"]);
+    flushSync();
     s.go("b");
     const skipped = s.load("b");
     vi.advanceTimersByTime(STAGE_SETTLE_MS - 10);
+    flushSync();
     s.go("c");
     s.stage.gate.commit("b");
     s.load("c");
     vi.advanceTimersByTime(STAGE_SETTLE_MS - 1);
+    flushSync();
     expect([s.shown(), skipped.mock.calls.length]).toEqual(["thread:a", 0]);
     vi.advanceTimersByTime(1);
+    flushSync();
     expect([s.shown(), skipped.mock.calls.length]).toEqual(["thread:c", 0]);
   });
 
@@ -121,6 +133,7 @@ describe("createStageSwitch", () => {
     const s = scene();
     s.go("b");
     s.setCold(["a"]);
+    flushSync();
     s.go(null);
     expect(s.shown()).toBe("none");
 
@@ -134,30 +147,37 @@ describe("createStageSwitch", () => {
       "a",
     ]);
     s.setCold([]);
+    flushSync();
     s.setCold(["a"]);
+    flushSync();
     expect(s.stage.held()).toBe(false);
   });
 
   it("flips at once for drafts, launches, an empty stage, boot, and unreachable threads", () => {
     const s = scene();
     s.setDraftOpen(true);
+    flushSync();
     expect(s.shown()).toBe("draft");
-    batch(() => {
-      s.setPending(["new"]);
-      s.setSentThreadId("new");
-      s.go("new");
-    });
+
+    s.setPending(["new"]);
+    s.setSentThreadId("new");
+    s.go("new");
+
+    flushSync();
     expect(s.shown()).toBe("pending:new");
     s.setPending([]);
+    flushSync();
     expect([s.shown(), s.stage.holding()]).toEqual(["thread:new", false]);
 
     s.go("b");
     s.setOffline(["b"]);
+    flushSync();
     expect(s.shown()).toBe("thread:b");
     s.go(null);
     s.go("c");
     expect(s.shown()).toBe("thread:c");
     s.setHasBooted(false);
+    flushSync();
     s.go("d");
     expect(s.shown()).toBe("thread:d");
   });
@@ -165,11 +185,13 @@ describe("createStageSwitch", () => {
   it("follows a launch that lands under another id, but holds a later switch back to it", () => {
     const s = scene();
     s.setPending(["temp"]);
+    flushSync();
     s.go("temp");
-    batch(() => {
-      s.setSentThreadId("real");
-      s.setSelectedId("real");
-    });
+
+    s.setSentThreadId("real");
+    s.setSelectedId("real");
+
+    flushSync();
     expect(s.shown()).toBe("thread:real");
     s.go("b");
     s.load("b");
@@ -179,13 +201,15 @@ describe("createStageSwitch", () => {
 
   it("keeps holding when a launch the reader switched away from finishes", () => {
     const s = scene();
-    batch(() => {
-      s.setPending(["new"]);
-      s.setSentThreadId("new");
-      s.go("new");
-    });
+
+    s.setPending(["new"]);
+    s.setSentThreadId("new");
+    s.go("new");
+
+    flushSync();
     s.go("b");
     s.setPending([]);
+    flushSync();
     expect([s.shown(), s.stage.holding()]).toEqual(["pending:new", true]);
     s.go("c");
     expect([s.shown(), s.stage.holding()]).toEqual(["pending:new", true]);
@@ -196,17 +220,20 @@ describe("createStageSwitch", () => {
   it("moves on at once from a launch that was dismissed", () => {
     const s = scene();
     s.setPending(["failed"]);
+    flushSync();
     s.go("failed");
-    batch(() => {
-      s.setPending([]);
-      s.go("b");
-    });
+
+    s.setPending([]);
+    s.go("b");
+
+    flushSync();
     expect(s.shown()).toBe("thread:b");
   });
 
   it("holds a draft for a live thread and keeps what a removed thread last showed", () => {
     const s = scene();
     s.setDraftOpen(true);
+    flushSync();
     s.go("b");
     expect([s.shown(), s.stage.holding()]).toEqual(["draft", true]);
     s.load("b");
@@ -214,10 +241,11 @@ describe("createStageSwitch", () => {
 
     const [name, setName] = createSignal<string | null>("B");
     const kept = createRoot(() => s.stage.createRetained(name));
-    batch(() => {
-      setName(null);
-      s.go("c");
-    });
+
+    setName(null);
+    s.go("c");
+
+    flushSync();
     expect(kept()).toBe("B");
     s.load("c");
     expect(kept()).toBeNull();
@@ -269,11 +297,12 @@ describe("createStageSwitch", () => {
       s.stage.holdRecord({ alpha, beta, label: "raw" }, ["alpha", "beta"]),
     );
     expect([held.alpha(), held.beta()]).toEqual(["a1", 1]);
-    batch(() => {
-      setAlpha("b1");
-      setBeta(2);
-      s.go("b");
-    });
+
+    setAlpha("b1");
+    setBeta(2);
+    s.go("b");
+
+    flushSync();
     expect([held.alpha(), held.beta()]).toEqual(["a1", 1]);
     s.load("b");
     expect([held.alpha(), held.beta()]).toEqual(["b1", 2]);
@@ -452,10 +481,12 @@ describe("createStageSwitch", () => {
         { seq: 50, seqStart: 50 },
       );
       while (frames.length) frames.shift()?.();
+      flushSync();
       await drain();
       expect(session.behind()).toBe(true);
 
       setSelectedId("t2");
+      flushSync();
       await drain();
       subs.forEach((s) => s.ready.resolve());
       await drain();
@@ -468,12 +499,16 @@ describe("createStageSwitch", () => {
       expect(subs.filter((s) => !s.released).length).toBeLessThanOrEqual(1);
 
       setDraftOpen(true);
+      flushSync();
       expect(stage.presented().kind).toBe("draft");
       setDraftOpen(false);
+      flushSync();
       setSelectedId(null);
+      flushSync();
       expect(stage.presented().kind).toBe("none");
 
       setSelectedId("t1");
+      flushSync();
       await drain();
       expect([session.renderedThreadId(), session.behind()]).toEqual(["t1", true]);
       for (let guard = 0; guard < 4; guard++) {

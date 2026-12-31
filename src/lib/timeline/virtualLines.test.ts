@@ -1,4 +1,4 @@
-import { createRoot, createSignal, untrack } from "solid-js";
+import { flush as flushSync, createRoot, createSignal, untrack } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFrames } from "../../test/domStubs";
 import { runSeeded } from "../../test/prng";
@@ -120,8 +120,10 @@ describe("computeVirtualWindow", () => {
     }));
     try {
       scroller.setViewportHeight(1200);
+      flushSync();
       scroller.scrollTo(90_000);
       setItems((rows) => rows.slice(0, 3000));
+      flushSync();
       expect(scroller.visibleItems()).toContain(2940);
       expect(scroller.visibleItems().at(-1)).toBe(2999);
     } finally {
@@ -484,16 +486,19 @@ describe("virtualLines stateful and property fuzz", () => {
               clientHeightVal = nextVh;
               trace.push(`viewport(${clientHeightVal})`);
               scroller.setViewportHeight(clientHeightVal);
+              flushSync();
             } else if (roll < 80) {
               const nextCount = rng.pick([0, 120, 2500, 2501, 3200]);
               trace.push(`items(${nextCount})`);
               setItems(makeItems(nextCount));
+              flushSync();
               prevExpectedWin = null;
             } else {
               trace.push("resetScroll");
               scroller.resetScroll();
             }
 
+            flushSync();
             const list = untrack(items);
             const isVirt = scroller.virtualized();
             const win = scroller.window();

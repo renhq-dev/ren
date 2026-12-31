@@ -1,4 +1,5 @@
-import { render } from "solid-js/web";
+import { flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale, t } from "../../lib/i18n/runtime";
 import { clearNameRequest, requestName } from "../../lib/interaction/namePrompt";
@@ -58,6 +59,7 @@ const type = (value: string) => {
   const input = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
   input.value = value;
   input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  flush();
 };
 
 describe("NameDialog", () => {
@@ -105,6 +107,7 @@ describe("NameDialog", () => {
     form.requestSubmit();
     escape();
     form.requestSubmit();
+    flush();
     expect(submit).toHaveBeenCalledExactlyOnceWith("");
     expect(input.disabled).toBe(true);
     expect(button("Save")?.getAttribute("aria-busy")).toBe("true");
@@ -261,6 +264,7 @@ describe("NameDialog", () => {
       const formEl = host.querySelector<HTMLFormElement>("form")!;
       const input = host.querySelector<HTMLInputElement>("input")!;
       formEl.requestSubmit();
+      flush();
       expect(host.querySelector('[role="alert"]')?.textContent).toBe("Enter an API key.");
 
       await setLocale("en-XA", "en");
@@ -269,6 +273,7 @@ describe("NameDialog", () => {
       await setLocale("en", "en");
       input.value = "valid-key";
       input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      flush();
       formEl.requestSubmit();
       await settle();
       expect(host.querySelector('[role="alert"]')?.textContent).toBe("Couldn't save the key.");

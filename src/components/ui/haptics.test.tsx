@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChoiceRow } from "./ChoiceRow";
 import { DialogFooter } from "./DialogFooter";
@@ -39,6 +39,7 @@ describe("haptics in shared controls", () => {
     const el = root.querySelectorAll<HTMLElement>(selector)[index];
     if (!el) throw new Error(`Expected element ${selector}[${index}]`);
     el.click();
+    flush();
   };
 
   it("ticks once when a value changes, and not when it stays the same", () => {
@@ -178,6 +179,7 @@ describe("haptics in shared controls", () => {
     expect(mounts).toBe(0);
     expect(root.querySelector("[data-card-child]")).toBeNull();
     setChecked(true);
+    flush();
     expect(mounts).toBe(1);
     expect(root.querySelectorAll("[data-card-child]")).toHaveLength(1);
   });

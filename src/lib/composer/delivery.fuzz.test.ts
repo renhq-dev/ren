@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal, untrack } from "solid-js";
+import { createRoot, createSignal, flush, untrack } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenAgentQueueItem } from "@ren/client";
 import { DaemonConnectionError } from "@ren/client/internal/daemon-client";
@@ -23,7 +23,9 @@ const DELIVERY_SEEDS = [
 const STEPS_PER_SEED = 35;
 
 const drain = async () => {
+  flush();
   for (let i = 0; i < 10; i++) await Promise.resolve();
+  flush();
 };
 
 function assertInvariant(condition: boolean, context: string, detail: string): void {
@@ -641,11 +643,10 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
                 setUpcoming({ threadId: nextTid, client, clientEpoch: untrack(clientEpoch) });
               } else {
                 trace.push(`switch(${nextTid ?? "null"})`);
-                batch(() => {
-                  setActiveThreadId(nextTid);
-                  setUpcoming(null);
-                  syncActiveTimeline();
-                });
+                setActiveThreadId(nextTid);
+                setUpcoming(null);
+                flush();
+                syncActiveTimeline();
               }
             } else if (roll < 96) {
               const nextConn = rng.pick<DaemonConnState>(["connected", "reconnecting", "error"]);
@@ -691,11 +692,10 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
           }
 
           for (const tid of threads) {
-            batch(() => {
-              setActiveThreadId(tid);
-              setUpcoming(null);
-              syncActiveTimeline();
-            });
+            setActiveThreadId(tid);
+            setUpcoming(null);
+            flush();
+            syncActiveTimeline();
             await drain();
             serverQueue.set(tid, []);
             pushQueue(tid);

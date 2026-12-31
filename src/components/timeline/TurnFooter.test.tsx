@@ -1,4 +1,5 @@
-import { render } from "solid-js/web";
+import { flush as flushSync } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TurnFooter } from "./TurnFooter";
 
@@ -16,6 +17,7 @@ describe("TurnFooter", () => {
     vi.useFakeTimers();
     const start = new Date("2026-12-25T10:00:00.000Z");
     vi.setSystemTime(start);
+    flushSync();
     const setIntervalSpy = vi.spyOn(window, "setInterval");
     const clearIntervalSpy = vi.spyOn(window, "clearInterval");
 
@@ -39,6 +41,7 @@ describe("TurnFooter", () => {
     expect(setIntervalSpy).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(60_000);
+    flushSync();
     expect(hostA.textContent).toContain("1m");
     expect(hostB.textContent).toContain("1m");
 
@@ -50,6 +53,7 @@ describe("TurnFooter", () => {
     expect(vi.getTimerCount()).toBe(0);
 
     vi.setSystemTime(new Date(start.getTime() + 5 * 60_000));
+    flushSync();
     const disposeC = render(
       () => <TurnFooter text="Again" timestamp={start.toISOString()} />,
       hostA,
@@ -91,11 +95,13 @@ describe("TurnFooter", () => {
 
     const forkBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Fork from here"]')!;
     forkBtn.click();
+    flushSync();
     await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
 
     const dismissBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!;
     dismissBtn.focus();
     dismissBtn.click();
+    flushSync();
     await Promise.resolve();
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(document.activeElement).toBe(forkBtn);

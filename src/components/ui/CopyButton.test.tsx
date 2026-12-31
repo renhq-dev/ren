@@ -1,4 +1,5 @@
-import { render } from "solid-js/web";
+import { flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearCopyAnnouncement,
@@ -74,6 +75,7 @@ describe("CopyButton", () => {
     pathBtn.focus();
     pathBtn.click();
     await Promise.resolve();
+    flush();
     expect(copiedTexts).toEqual(["/Users/dev/ren"]);
     expect(pathBtn.getAttribute("aria-label")).toBe("Copied path");
     expect(pathBtn.getAttribute("data-tooltip")).toBe("Copied");
@@ -84,6 +86,7 @@ describe("CopyButton", () => {
 
     branchBtn.click();
     await Promise.resolve();
+    flush();
     expect(copiedTexts).toEqual(["/Users/dev/ren", "feat/ds-buttons"]);
     expect(pathBtn.getAttribute("data-copied")).toBeNull();
     expect(branchBtn.getAttribute("aria-label")).toBe("Copied branch");
@@ -93,11 +96,14 @@ describe("CopyButton", () => {
 
     branchBtn.click();
     await Promise.resolve();
+    flush();
     expect(announcer.textContent).toBe("");
     await vi.advanceTimersByTimeAsync(COPY_REANNOUNCE_DELAY_MS);
+    flush();
     expect(announcer.textContent).toBe("Copied branch");
 
     await vi.advanceTimersByTimeAsync(COPY_FEEDBACK_MS);
+    flush();
     expect(branchBtn.getAttribute("data-copied")).toBeNull();
     expect(branchBtn.getAttribute("aria-label")).toBe("Copy branch");
     expect(branchBtn.getAttribute("data-tooltip")).toBe("Copy branch");
@@ -105,12 +111,16 @@ describe("CopyButton", () => {
 
     branchBtn.click();
     await Promise.resolve();
+    flush();
     branchBtn.click();
     await Promise.resolve();
+    flush();
     expect(announcer.textContent).toBe("");
     announcePolite("Confirm remove", Symbol("arm"));
+    flush();
     expect(announcer.textContent).toBe("Confirm remove");
     await vi.advanceTimersByTimeAsync(COPY_REANNOUNCE_DELAY_MS);
+    flush();
     expect(announcer.textContent).toBe("Confirm remove");
   });
 });

@@ -1,4 +1,4 @@
-import { splitProps } from "solid-js";
+import { omit } from "solid-js";
 import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import { haptic } from "../../lib/platform/platform";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
@@ -13,22 +13,22 @@ interface SwitchProps extends Omit<
 }
 
 export function Switch(props: SwitchProps) {
-  const [local, rest] = splitProps(props, ["checked", "onChange", "class", "onKeyDown"]);
+  const rest = omit(props, "checked", "onChange", "class", "onKeyDown");
   return (
     <BaseButton
       {...rest}
       role="switch"
-      aria-checked={local.checked}
-      class={`${styles.switch} ${local.class ?? ""}`}
+      aria-checked={props.checked ? "true" : "false"}
+      class={[styles.switch, props.class]}
       onKeyDown={(e) => {
         if (blockRepeatedEnter(e)) return;
-        const handler = local.onKeyDown;
+        const handler = props.onKeyDown;
         if (typeof handler === "function") handler(e);
         else if (Array.isArray(handler)) handler[0](handler[1], e);
       }}
       onClick={() => {
         haptic("select");
-        local.onChange(!local.checked);
+        props.onChange(!props.checked);
       }}
     >
       <span class={styles.thumb} />

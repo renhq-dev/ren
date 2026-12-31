@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   resetRegisteredAlternateAccounts,
@@ -101,18 +101,22 @@ describe("PromptPredictionsSection", () => {
     expect(trigger.textContent).toContain("Alternate");
 
     trigger.click();
+    flush();
     const popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
     popover
       .querySelector<HTMLButtonElement>('[role="listbox"][aria-label="Auto"] [role="option"]')!
       .click();
+    flush();
     expect(savePredictionModel).toHaveBeenCalledWith(null, false);
 
     expect([guard!("close"), guard!("escape")]).toEqual([false, false]);
     setSaving(true);
+    flush();
     expect(trigger.getAttribute("aria-disabled")).toBe("true");
     expect([guard!("close"), guard!("escape")]).toEqual([true, true]);
     setSaving(false);
     setConnected(false);
+    flush();
     expect(trigger.getAttribute("aria-disabled")).toBe("true");
     dispose?.();
     dispose = null;
@@ -160,30 +164,38 @@ describe("PromptPredictionsSection", () => {
     expect(trigger()!.textContent).toContain("None available");
 
     setAutoPick({ kind: "model", provider: "claude", model: "claude-haiku-5-5" });
+    flush();
     expect([isOn(), toggle.disabled]).toEqual([true, false]);
     expect(document.querySelector("[data-auto-hint]")?.textContent).toContain("Haiku 5.5");
     expect(document.body.textContent).not.toContain("No fast model installed");
 
     setEnabled(false);
+    flush();
     expect([isOn(), toggle.disabled, trigger() !== null]).toEqual([false, false, true]);
 
     setAutoPick({ kind: "not-installed" });
+    flush();
     expect([isOn(), toggle.disabled]).toEqual([false, true]);
     trigger()!.click();
+    flush();
     const popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
     popover
       .querySelector<HTMLButtonElement>('[role="listbox"][aria-label="Auto"] [role="option"]')!
       .click();
+    flush();
     expect(savePredictionModel).toHaveBeenLastCalledWith(null, false);
     expect(isOn()).toBe(false);
     trigger()!.click();
+    flush();
     const reopened = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
     [...reopened.querySelectorAll<HTMLElement>('[role="tab"], [role="radio"]')]
       .find((el) => (el.getAttribute("aria-label") ?? el.textContent)?.includes("Codex"))!
       .click();
+    flush();
     [...reopened.querySelectorAll<HTMLButtonElement>('[role="option"]')]
       .find((el) => el.textContent?.includes("GPT-6"))!
       .click();
+    flush();
     expect(savePredictionModel).toHaveBeenCalledWith("codex/gpt-6", true);
     expect([isOn(), toggle.disabled]).toEqual([true, false]);
     expect(togglePredictions).not.toHaveBeenCalled();
@@ -218,6 +230,7 @@ describe("PromptPredictionsSection", () => {
 
     expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
     setConnected(false);
+    flush();
     expect(document.body.textContent).toContain("Not connected");
   });
 });

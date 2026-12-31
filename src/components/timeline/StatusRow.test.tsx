@@ -1,5 +1,5 @@
-import { batch, createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StatusRow, TurnStatusRow } from "./StatusRow";
 import { must } from "../../test/assert";
@@ -84,16 +84,19 @@ describe("StatusRow header", () => {
     expect(view.copy()!.contains(must(targets[0], "tooltip target"))).toBe(false);
 
     view.setExpanded(true);
+    flushSync();
     expect(host.querySelectorAll("[data-tooltip]")).toHaveLength(0);
   });
 
   it("keeps the copy's timer and label on the same text as the row", () => {
     const view = mount();
     vi.advanceTimersByTime(1_000);
+    flushSync();
     expect(view.base()[1]?.textContent).toBe("24s");
     expect(view.copy()!.children[1]?.textContent).toBe("24s");
 
     view.setLabel("Reading App.tsx");
+    flushSync();
     expect(view.base()[0]?.textContent).toContain("Reading App.tsx");
     expect(view.copy()!.children[0]?.textContent).toContain("Reading App.tsx");
   });
@@ -101,6 +104,7 @@ describe("StatusRow header", () => {
   it("holds the copy still while a running row pauses its shimmer and keeps the timer in place", () => {
     const view = mount();
     view.setShimmer(false);
+    flushSync();
     expect(view.unit().hasAttribute("data-shimmer")).toBe(false);
     expect(view.unit().style.getPropertyValue("--shimmer-delay")).toBe("");
     expect([...view.copy()!.children].map((el) => el.textContent)).toEqual(["Working", "23s"]);
@@ -111,11 +115,13 @@ describe("StatusRow header", () => {
     const view = mount({ shimmer: false, label: "Waiting for approval…" });
     const button = host.querySelector("button")!;
     button.focus();
-    batch(() => {
-      view.setShimmer(true);
-      view.setLabel("Working…");
-    });
+
+    view.setShimmer(true);
+    view.setLabel("Working…");
+
+    flushSync();
     view.setLabel("Reading App.tsx");
+    flushSync();
     expect(view.base()[0]?.textContent).toBe("Reading App.tsx");
     expect(view.copy()!.children[0]?.textContent).toBe("Reading App.tsx");
     expect(document.activeElement).toBe(button);
@@ -277,6 +283,7 @@ it("keeps checklist focus through live snapshots, returns on Escape and dismisse
   button.dispatchEvent(repeat);
   expect(repeat.defaultPrevented).toBe(true);
   button.click();
+  flushSync();
   vi.advanceTimersToNextFrame();
   const list = dialog()!.querySelector("ol")!;
   expect(dialog()?.getAttribute("data-host-id")).toBe("peer");
@@ -286,18 +293,22 @@ it("keeps checklist focus through live snapshots, returns on Escape and dismisse
     { text: "Check", completed: true },
     { text: "Ship", completed: true },
   ]);
+  flushSync();
   expect(list.textContent).toContain("Ship");
   expect(button.textContent).toContain("2/2");
   expect(document.activeElement).toBe(list);
   list.dispatchEvent(
     new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
   );
+  flushSync();
   expect(document.activeElement).toBe(button);
   expect(button.getAttribute("aria-expanded")).toBe("false");
   button.click();
+  flushSync();
   expect(button.getAttribute("aria-expanded")).toBe("true");
   vi.advanceTimersToNextFrame();
   setItems([]);
+  flushSync();
   expect(dialog()).toBeNull();
   expect(document.activeElement).toBe(host);
   expect(button.isConnected).toBe(false);

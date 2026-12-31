@@ -1,5 +1,5 @@
-import { createSignal, For } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush, For } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CopyPathButton } from "./FileActions";
 import { FileChip } from "./FileChip";
@@ -90,6 +90,7 @@ describe("MiddleTruncate", () => {
     const el = document.body.firstElementChild!;
     for (const text of ["src/cache/lru.ts", "lru.ts", "feat/stream-cache"]) {
       setValue(text);
+      flush();
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       const exposed = [];
       while (walker.nextNode()) {

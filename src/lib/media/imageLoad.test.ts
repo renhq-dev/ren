@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isLocalImageUrl, isLocalVideoUrl, stripImageRetryParam } from "../platform/edgeContract";
 import {
@@ -371,13 +371,16 @@ describe("createImageLoad", () => {
     expect(wake.count()).toBe(0);
 
     img.handleError(must(img.imgMountKey() ?? undefined));
+    flushSync();
     expect(img.state()).toEqual({ status: "retrying", attempt: 1, reloadKey: 0, scheduled: true });
     expect(isImageFetchActive(img.state())).toBe(false);
     expect(wake.count()).toBe(1);
 
     vi.advanceTimersByTime(IMAGE_RETRY_DELAYS_MS[0] - 1);
+    flushSync();
     expect(img.state()).toEqual({ status: "retrying", attempt: 1, reloadKey: 0, scheduled: true });
     vi.advanceTimersByTime(1);
+    flushSync();
     expect(img.state()).toEqual({
       status: "retrying",
       attempt: 1,
@@ -387,8 +390,10 @@ describe("createImageLoad", () => {
     expect(isImageFetchActive(img.state())).toBe(true);
 
     img.handleError(must(img.imgMountKey() ?? undefined));
+    flushSync();
     expect(img.state()).toEqual({ status: "retrying", attempt: 2, reloadKey: 1, scheduled: true });
     vi.advanceTimersByTime(IMAGE_RETRY_DELAYS_MS[1]);
+    flushSync();
     expect(img.state()).toEqual({
       status: "retrying",
       attempt: 2,
@@ -397,8 +402,10 @@ describe("createImageLoad", () => {
     });
 
     img.handleError(must(img.imgMountKey() ?? undefined));
+    flushSync();
     expect(img.state()).toEqual({ status: "retrying", attempt: 3, reloadKey: 2, scheduled: true });
     vi.advanceTimersByTime(IMAGE_RETRY_DELAYS_MS[2]);
+    flushSync();
     expect(img.state()).toEqual({
       status: "retrying",
       attempt: 3,
@@ -407,11 +414,13 @@ describe("createImageLoad", () => {
     });
 
     img.handleError(must(img.imgMountKey() ?? undefined));
+    flushSync();
     expect(img.state()).toEqual({ status: "error", attempt: 3, reloadKey: 3, retryKind: "idle" });
     expect(isImageFetchActive(img.state())).toBe(false);
     expect(wake.count()).toBe(1);
 
     img.retry();
+    flushSync();
     expect(img.state()).toEqual({
       status: "error",
       attempt: 4,
@@ -421,13 +430,16 @@ describe("createImageLoad", () => {
     expect(isImageFetchActive(img.state())).toBe(true);
 
     img.handleError(must(img.imgMountKey() ?? undefined));
+    flushSync();
     expect(img.state()).toEqual({ status: "error", attempt: 4, reloadKey: 4, retryKind: "idle" });
 
     wake.fire();
+    flushSync();
     expect(img.state()).toEqual({ status: "error", attempt: 5, reloadKey: 5, retryKind: "auto" });
     expect(isImageFetchActive(img.state())).toBe(true);
 
     img.retry();
+    flushSync();
     expect(img.state()).toEqual({
       status: "error",
       attempt: 5,
@@ -436,6 +448,7 @@ describe("createImageLoad", () => {
     });
 
     img.handleLoad(must(img.imgMountKey() ?? undefined));
+    flushSync();
     expect(img.state()).toEqual({ status: "loaded", attempt: 5, reloadKey: 5 });
     expect(wake.count()).toBe(0);
 
@@ -457,9 +470,11 @@ describe("createImageLoad", () => {
     });
 
     img.handleError(must(img.imgMountKey() ?? undefined));
+    flushSync();
     expect(img.state()).toEqual({ status: "retrying", attempt: 1, reloadKey: 0, scheduled: true });
 
     setConnected(true);
+    flushSync();
     expect(img.state()).toEqual({
       status: "retrying",
       attempt: 1,
@@ -468,8 +483,10 @@ describe("createImageLoad", () => {
     });
 
     img.handleError(must(img.imgMountKey() ?? undefined));
+    flushSync();
     expect(img.state()).toEqual({ status: "retrying", attempt: 2, reloadKey: 1, scheduled: true });
     wake.fire();
+    flushSync();
     expect(img.state()).toEqual({
       status: "retrying",
       attempt: 2,
@@ -478,6 +495,7 @@ describe("createImageLoad", () => {
     });
 
     img.handleLoad(must(img.imgMountKey() ?? undefined));
+    flushSync();
     expect(img.state()).toEqual({ status: "loaded", attempt: 2, reloadKey: 2 });
     expect(wake.count()).toBe(0);
 
@@ -495,23 +513,30 @@ describe("createImageLoad", () => {
     });
 
     img.handleError(must(img.imgMountKey() ?? undefined));
+    flushSync();
     expect(wake.count()).toBe(1);
     setSrc("/local-image?path=%2Ftmp%2Fb.png");
+    flushSync();
     expect(wake.count()).toBe(0);
     expect(img.state()).toEqual({ status: "loading", attempt: 0, reloadKey: 0 });
 
     vi.advanceTimersByTime(10_000);
+    flushSync();
     expect(img.state()).toEqual({ status: "loading", attempt: 0, reloadKey: 0 });
 
     img.handleError(must(img.imgMountKey() ?? undefined));
+    flushSync();
     expect(wake.count()).toBe(1);
     const stateBeforeDispose = img.state();
     dispose();
     expect(wake.count()).toBe(0);
 
     vi.advanceTimersByTime(10_000);
+    flushSync();
     wake.fire();
+    flushSync();
     img.retry();
+    flushSync();
     expect(img.state()).toEqual(stateBeforeDispose);
   });
 

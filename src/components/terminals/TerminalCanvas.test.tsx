@@ -1,5 +1,5 @@
-import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createEffect, createSignal, untrack } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { bindSurface, setSurface } from "../../lib/surface";
@@ -87,12 +87,17 @@ vi.mock("../../lib/terminals/terminalProtocol", async (importOriginal) => {
       screen: () => unknown;
       attach: (client: unknown, screen: unknown, onStatus: (status: unknown) => void) => () => void;
     }) => {
-      createEffect(() => {
-        const client = options.client();
-        const screen = options.screen();
-        if (!client || !screen || !untrack(options.open)) return;
-        onCleanup(options.attach(client, screen, () => {}));
-      });
+      createEffect(
+        () => {
+          const client = options.client();
+          const screen = options.screen();
+          return { client, screen, open: untrack(options.open) };
+        },
+        ({ client, screen, open }) => {
+          if (!client || !screen || !open) return undefined;
+          return options.attach(client, screen, () => {});
+        },
+      );
       return {
         status: mockStatus,
         live: () => mockStatus().kind === "live",
@@ -118,6 +123,7 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     keyHandler = null;
     lastTextarea = null;
     setMockStatus({ kind: "live" });
+    flushSync();
     observers.length = 0;
     size = { w: 700, h: 400 };
 
@@ -162,6 +168,7 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
       input,
     });
     setMockStatus({ kind: "attaching" });
+    flushSync();
     dispose = render(
       () => (
         <TerminalCanvas
@@ -181,16 +188,21 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     expect(attachMock).not.toHaveBeenCalled();
     typeData("first");
     setStartup({ kind: "attaching", input });
+    flushSync();
     expect(attachMock).toHaveBeenCalledOnce();
     for (let i = 1; i <= 512; i++) typeData(String(i));
     expect(sendTerminalInput).not.toHaveBeenCalled();
+    flushSync();
     expect(input.count()).toBe(512);
     setMockStatus({ kind: "live" });
+    flushSync();
     expect(lastTextarea).toBe(textarea);
     expect(input.count()).toBe(0);
     setMockStatus({ kind: "attaching" });
+    flushSync();
     typeData("ignored");
     setMockStatus({ kind: "live" });
+    flushSync();
     typeData("last");
     expect(sendTerminalInput.mock.calls.map(([, msg]) => msg.data)).toEqual([
       "first",
@@ -229,12 +241,14 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     expect(layoutMock).toHaveBeenCalledTimes(1);
 
     setRailGliding(true);
+    flushSync();
     size = { w: 908, h: 400 };
     observer.callback([], {} as ResizeObserver);
     frames.flush();
     expect(fitMock).toHaveBeenCalledTimes(1);
 
     setRailGliding(false);
+    flushSync();
     frames.flush();
     expect(fitMock).toHaveBeenCalledTimes(2);
     expect(layoutMock).toHaveBeenCalledTimes(2);
@@ -245,8 +259,10 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     expect(layoutMock).toHaveBeenCalledTimes(2);
 
     setRailGliding(true);
+    flushSync();
     size = { w: 700, h: 400 };
     setRailGliding(false);
+    flushSync();
     observer.callback([], {} as ResizeObserver);
     frames.flush();
     expect(fitMock).toHaveBeenCalledTimes(3);
@@ -386,6 +402,7 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     )!;
     pasteBtn.focus();
     pasteBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flushSync();
 
     const textarea = host.querySelector<HTMLTextAreaElement>("textarea")!;
     expect(textarea).not.toBeNull();
@@ -393,6 +410,7 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
 
     textarea.value = "rm -rf /tmp/demo";
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
 
     const heldEnterAfterOpen = new KeyboardEvent("keydown", {
       key: "Enter",
@@ -401,10 +419,12 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
       cancelable: true,
     });
     textarea.dispatchEvent(heldEnterAfterOpen);
+    flushSync();
     expect(heldEnterAfterOpen.defaultPrevented).toBe(true);
     expect(onPaste).not.toHaveBeenCalled();
 
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    flushSync();
 
     const submitEnter = new KeyboardEvent("keydown", {
       key: "Enter",
@@ -413,6 +433,7 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
       cancelable: true,
     });
     textarea.dispatchEvent(submitEnter);
+    flushSync();
     expect(submitEnter.defaultPrevented).toBe(true);
     expect(onPaste).toHaveBeenCalledExactlyOnceWith("rm -rf /tmp/demo");
     expect(onDone).toHaveBeenCalledTimes(1);
@@ -424,9 +445,11 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
       cancelable: true,
     });
     host.dispatchEvent(leakedRepeat);
+    flushSync();
     expect(leakedRepeat.defaultPrevented).toBe(true);
 
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    flushSync();
     const freshEnter = new KeyboardEvent("keydown", {
       key: "Enter",
       repeat: false,
@@ -434,6 +457,7 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
       cancelable: true,
     });
     host.dispatchEvent(freshEnter);
+    flushSync();
     expect(freshEnter.defaultPrevented).toBe(false);
   });
 
@@ -463,20 +487,26 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     expect(paletteMock).not.toHaveBeenCalled();
 
     setSurface("amoled", null);
+    flushSync();
     expect(paletteMock).toHaveBeenCalledTimes(1);
 
     setClient(null);
+    flushSync();
     setSurface("slate", null);
+    flushSync();
     expect(paletteMock).toHaveBeenCalledTimes(1);
 
     setClient(fakeClient);
+    flushSync();
     expect(attachMock).toHaveBeenCalledTimes(2);
     setSurface("amoled", null);
+    flushSync();
     expect(paletteMock).toHaveBeenCalledTimes(2);
 
     dispose();
     dispose = null;
     setSurface("slate", null);
+    flushSync();
     expect(paletteMock).toHaveBeenCalledTimes(2);
 
     unbindSurface();
@@ -490,6 +520,7 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     const [client, setClient] = createSignal<RenDaemonClient | null>(fakeClient);
     const published: Array<TerminalPaneNotice | null> = [];
     setMockStatus({ kind: "error", message: "Stream closed" });
+    flushSync();
 
     dispose = render(
       () => (
@@ -512,14 +543,18 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     expect(typeof published.at(-1)?.retry).toBe("function");
 
     setClient(null);
+    flushSync();
     expect(published.at(-1)).toBeNull();
 
     setClient(fakeClient);
+    flushSync();
     setMockStatus({ kind: "exited" });
+    flushSync();
     expect(published.at(-1)?.kind).toBe("exited");
     expect(published.at(-1)?.message).toBe("Process exited");
 
     published.at(-1)?.dismiss?.();
+    flushSync();
     expect(published.at(-1)).toBeNull();
   });
 });

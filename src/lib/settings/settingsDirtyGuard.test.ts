@@ -1,4 +1,4 @@
-import { createRoot } from "solid-js";
+import { createRoot, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createDirtyGuard,
@@ -13,12 +13,45 @@ afterEach(() => dispose());
 function setup(initial: { dirty?: boolean; saving?: boolean } = {}) {
   const state = { dirty: initial.dirty ?? false, saving: initial.saving ?? false };
   const left: string[] = [];
-  const leaving = createDirtyGuard({
+  const raw = createDirtyGuard({
     saving: () => state.saving,
     dirty: () => state.dirty,
     back: () => void left.push("back"),
     close: () => void left.push("close"),
   });
+  const leaving = {
+    ...raw,
+    back: () => {
+      raw.back();
+      flush();
+    },
+    guard: (reason: "escape" | "close") => {
+      const res = raw.guard(reason);
+      flush();
+      return res;
+    },
+    hold: (leave: () => void) => {
+      const res = raw.hold(leave);
+      flush();
+      return res;
+    },
+    confirm: () => {
+      const res = raw.confirm();
+      return res
+        ? {
+            ...res,
+            onKeep: () => {
+              res.onKeep();
+              flush();
+            },
+            onConfirm: () => {
+              res.onConfirm();
+              flush();
+            },
+          }
+        : null;
+    },
+  };
   return { state, left, leaving };
 }
 
@@ -85,6 +118,7 @@ describe("close guard registration", () => {
       dispose = disposeRoot;
       return usePageCloseGuard((guard) => (registered = guard), { isNested: () => nested, back });
     });
+    flush();
     return { guard: () => registered, registerChild, back };
   }
 
@@ -96,6 +130,7 @@ describe("close guard registration", () => {
       useCloseGuard(registerChild, (...args) => (asked.push(args), holds));
       return disposeRoot;
     });
+    flush();
     expect(guard()!("close", true)).toBe(true);
     expect(guard()!("escape")).toBe(true);
     expect(asked).toEqual([

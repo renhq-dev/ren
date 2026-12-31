@@ -2,8 +2,8 @@ import { asHostKey } from "../../lib/daemon/hostRef";
 import * as tooltip from "../../lib/interaction/tooltip";
 import { TooltipHost } from "../ui/TooltipHost";
 import { HostLabelContext } from "../ui/HostTag";
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
@@ -164,8 +164,8 @@ describe("WaitingMenu stability", () => {
 
     dispose = render(
       () => (
-        <HostLabelContext.Provider value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
-          <PrWatchContext.Provider value={() => prStore}>
+        <HostLabelContext value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
+          <PrWatchContext value={() => prStore}>
             <WaitingMenu
               open={open()}
               anchor={() => anchor}
@@ -176,8 +176,8 @@ describe("WaitingMenu stability", () => {
               onOpenSubagent={openSubagent}
               onClose={() => setOpen(false)}
             />
-          </PrWatchContext.Provider>
-        </HostLabelContext.Provider>
+          </PrWatchContext>
+        </HostLabelContext>
       ),
       host,
     );
@@ -222,6 +222,7 @@ describe("WaitingMenu stability", () => {
       commands: [],
     });
     setStopError("Couldn't stop task.");
+    flushSync();
 
     const threadRows = [...menu().querySelectorAll<HTMLElement>("[data-thread-id]")];
     expect(threadRows.map((el) => el.dataset.threadId)).toEqual(["c1", "srv_gpu:c2"]);
@@ -253,6 +254,7 @@ describe("WaitingMenu stability", () => {
     must(threadRows[1], "slot 2").dispatchEvent(
       new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
     );
+    flushSync();
     expect(peek).toHaveBeenCalledExactlyOnceWith("srv_gpu:c2", anchor);
   });
 
@@ -373,6 +375,7 @@ describe("WaitingMenu stability", () => {
     const checklist = host.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
     expect(pill().contains(checklist)).toBe(false);
     checklist.click();
+    flushSync();
     expect(checklist.getAttribute("aria-expanded")).toBe("true");
     expect(menu()).toBeNull();
     checklist.click();
@@ -420,9 +423,7 @@ describe("WaitingMenu stability", () => {
     const reveal = vi.fn();
     dispose = render(
       () => (
-        <WorkflowContext.Provider
-          value={{ store: () => store, reveal, target: () => null, clear: vi.fn() }}
-        >
+        <WorkflowContext value={{ store: () => store, reveal, target: () => null, clear: vi.fn() }}>
           <TooltipHost />
           <WaitingMenu
             open={open()}
@@ -435,7 +436,7 @@ describe("WaitingMenu stability", () => {
             onPeek={vi.fn()}
             onOpenSubagent={vi.fn()}
           />
-        </WorkflowContext.Provider>
+        </WorkflowContext>
       ),
       host,
     );
@@ -470,6 +471,7 @@ describe("WaitingMenu stability", () => {
     ]);
     const second = { ...run, id: "b", title: "Refresh the list" };
     setRuns([run, second]);
+    flushSync();
     const [first, next] = menu()!.querySelectorAll<HTMLButtonElement>(
       'button[role="menuitem"]:not([data-arm])',
     );
@@ -488,6 +490,7 @@ describe("WaitingMenu stability", () => {
     const { menu, setRuns } = await openTasks([workflowTask]);
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
     setRuns([run]);
+    flushSync();
     const jump = menu()!.querySelector<HTMLButtonElement>('[role="menuitem"]')!;
     jump.focus();
     await vi.advanceTimersByTimeAsync(tooltip.TOOLTIP_FOCUS_DELAY_MS + 50);
@@ -521,12 +524,14 @@ describe("WaitingMenu stability", () => {
       calls: [{ ...worker, profileId: "astra" }],
     };
     setRuns([other, run]);
+    flushSync();
     const [jump, stopButton, next] = actions();
     expect(actions()).toHaveLength(4);
     expect(jump?.getAttribute("aria-label")).toBe(run.title);
     jump!.focus();
     expect(menu()!.textContent).toContain("review (astra)");
     setRuns([other, { ...run, phase: "Review", calls: [worker] }]);
+    flushSync();
     expect(document.activeElement).toBe(jump);
     expect(menu()!.textContent).toContain("build › Review (neon)");
     jump!.dispatchEvent(
@@ -534,15 +539,19 @@ describe("WaitingMenu stability", () => {
     );
     expect(document.activeElement).toBe(stopButton);
     stopButton!.click();
+    flushSync();
     expect(stop).not.toHaveBeenCalled();
     stopButton!.click();
+    flushSync();
     expect(stop).toHaveBeenCalledExactlyOnceWith("p", workflowTask);
     expect(reveal).not.toHaveBeenCalled();
     setBgItems([second]);
+    flushSync();
     expect(menu()!.textContent).toContain(run.title);
     expect(actions()).toHaveLength(2);
     expect(document.activeElement).toBe(next);
     next!.click();
+    flushSync();
     expect(reveal).toHaveBeenCalledExactlyOnceWith("p", "b");
     await vi.waitFor(() => expect(menu()).toBeNull());
   });
@@ -570,11 +579,13 @@ describe("WaitingMenu stability", () => {
 
     setBgItems([task2]);
     setTargets({ threadIds: [], harnessSubagentIds: [], bgItemIds: ["bg2"], commands: [] });
+    flushSync();
     expect(stop1.isConnected).toBe(false);
     expect(document.activeElement).toBe(stop2);
 
     setBgItems([]);
     setTargets({ threadIds: [], harnessSubagentIds: [], bgItemIds: [], commands: [] });
+    flushSync();
     expect(stop2.isConnected).toBe(false);
     expect(menu()!.querySelector("button")).toBeNull();
     expect(menu()!.contains(document.activeElement)).toBe(true);

@@ -1,24 +1,17 @@
-import {
-  createMemo,
-  createSignal,
-  onCleanup,
-  Show,
-  untrack,
-  type Accessor,
-  type JSX,
-} from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { ownedRef } from "../../lib/ownedRef";
+import type { JSX } from "@solidjs/web";
+import { dynamicComponent, createMemo, createSignal, Show, untrack, type Accessor } from "solid-js";
 import { instructionsEntry } from "@ren/protocol/ren/instructions";
-import ChevronRight from "lucide-solid/icons/chevron-right";
-import ExternalLink from "lucide-solid/icons/external-link";
-import Folder from "lucide-solid/icons/folder";
-import FolderGit2 from "lucide-solid/icons/folder-git-2";
-import FolderOpen from "lucide-solid/icons/folder-open";
-import GitBranch from "lucide-solid/icons/git-branch";
-import GitCommitHorizontal from "lucide-solid/icons/git-commit-horizontal";
-import GitCompareArrows from "lucide-solid/icons/git-compare-arrows";
-import GitPullRequest from "lucide-solid/icons/git-pull-request";
-import ScrollText from "lucide-solid/icons/scroll-text";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import ExternalLink from "@lucide/solid/icons/external-link";
+import Folder from "@lucide/solid/icons/folder";
+import FolderGit2 from "@lucide/solid/icons/folder-git-2";
+import FolderOpen from "@lucide/solid/icons/folder-open";
+import GitBranch from "@lucide/solid/icons/git-branch";
+import GitCommitHorizontal from "@lucide/solid/icons/git-commit-horizontal";
+import GitCompareArrows from "@lucide/solid/icons/git-compare-arrows";
+import GitPullRequest from "@lucide/solid/icons/git-pull-request";
+import ScrollText from "@lucide/solid/icons/scroll-text";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
 import { formatGitCount } from "../../lib/git/locationDiff";
@@ -112,6 +105,7 @@ interface NavRowProps {
 }
 
 function NavRow(props: NavRowProps) {
+  const Icon = dynamicComponent(() => props.icon);
   const onClick = createMemo(() => props.onClick);
   const metaText = createMemo(() => props.metaText || undefined);
   const metaOverflow = createMemo(() => (props.metaText ? "true" : undefined));
@@ -125,7 +119,7 @@ function NavRow(props: NavRowProps) {
     >
       <span class={styles.gitLead}>
         <span class={styles.gitIcon} aria-hidden="true">
-          <Dynamic component={props.icon} size={14} strokeWidth={1.85} aria-hidden="true" />
+          <Icon size={14} strokeWidth={1.85} aria-hidden="true" />
         </span>
         <span class={styles.gitLabel}>{props.label}</span>
       </span>
@@ -290,17 +284,18 @@ export function RightSidebarDetails(
     <>
       <Show when={location()}>
         {(info) => {
+          const ProjectIcon = dynamicComponent(() => projectIcon(info()));
           const rows = createMemo(() => describeLocationRows(info()));
           const showFiles = createMemo(() => Boolean(info().rawCwd.trim() || props.worktreeBase));
           const filesDisabled = createMemo(() => !info().rawCwd.trim());
           return (
             <section
-              ref={(el) => {
+              ref={ownedRef<HTMLElement>((el) => {
                 locationSectionEl = el;
-                onCleanup(() => {
+                return () => {
                   if (locationSectionEl === el) locationSectionEl = undefined;
-                });
-              }}
+                };
+              })}
               class={styles.section}
               aria-label={t("rightSidebar.section.location")}
             >
@@ -336,14 +331,7 @@ export function RightSidebarDetails(
                     fallback={
                       <MetaRow
                         label={t("rightSidebar.location.project")}
-                        icon={
-                          <Dynamic
-                            component={projectIcon(info())}
-                            size={14}
-                            strokeWidth={1.85}
-                            aria-hidden="true"
-                          />
-                        }
+                        icon={<ProjectIcon size={14} strokeWidth={1.85} aria-hidden="true" />}
                         actions={
                           <Show when={rows().project.path}>
                             {(path) => pathActions(path, "project-path")}
@@ -372,12 +360,7 @@ export function RightSidebarDetails(
                       >
                         <span class={styles.repoLead}>
                           <span class={styles.metaIcon} aria-hidden="true">
-                            <Dynamic
-                              component={projectIcon(info())}
-                              size={14}
-                              strokeWidth={1.85}
-                              aria-hidden="true"
-                            />
+                            <ProjectIcon size={14} strokeWidth={1.85} aria-hidden="true" />
                           </span>
                           <span class={styles.metaVal}>{repo().label}</span>
                         </span>
@@ -457,20 +440,13 @@ export function RightSidebarDetails(
             fallback={
               <Show when={props.worktreeBase}>
                 {(base) => {
-                  const baseIcon = createMemo(() =>
+                  const BaseIcon = dynamicComponent(() =>
                     base().kind === "pr" ? GitPullRequest : GitBranch,
                   );
                   return (
                     <MetaRow
                       label={base().label}
-                      icon={
-                        <Dynamic
-                          component={baseIcon()}
-                          size={14}
-                          strokeWidth={1.85}
-                          aria-hidden="true"
-                        />
-                      }
+                      icon={<BaseIcon size={14} strokeWidth={1.85} aria-hidden="true" />}
                     >
                       <TailVal value={base().value} />
                     </MetaRow>
@@ -499,7 +475,7 @@ export function RightSidebarDetails(
                   {(behind) => (
                     <span
                       class={`${styles.behind} ${behind().blocked ? styles.behindWarn : ""}`}
-                      tabIndex={0}
+                      tabindex={0}
                       data-tooltip={behind().tooltip}
                       data-tooltip-detail={behind().detail}
                       data-tooltip-tone={behind().blocked ? "warn" : undefined}

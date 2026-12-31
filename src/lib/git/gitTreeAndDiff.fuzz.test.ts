@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DiffState } from "@ren/client";
 import type { RenDaemonClient } from "../daemon/daemon";
@@ -441,95 +441,92 @@ describe("fileTree fuzz", () => {
           .map((item) => item.key);
         const navHistory: string[] = [];
 
-        createRoot((dispose) => {
-          const [scope, setScope] = createSignal("s1");
-          const collapseState = createTreeCollapseState(scope);
+        const [scope, setScope] = createSignal("s1");
+        const collapseState = createTreeCollapseState(scope);
 
-          for (let step = 0; step < 18; step++) {
-            const op = rng.int(5);
-            const target = folderKeys.length > 0 ? rng.pick(folderKeys) : null;
-            const nextScope = rng.pick(["s1", "s2"]);
+        for (let step = 0; step < 18; step++) {
+          const op = rng.int(5);
+          const target = folderKeys.length > 0 ? rng.pick(folderKeys) : null;
+          const nextScope = rng.pick(["s1", "s2"]);
+          if (target !== null) {
+            if (op === 0) navHistory.push(`toggle(${target})`);
+            else if (op === 1) navHistory.push(`collapse(${target})`);
+            else if (op === 2) navHistory.push(`expand(${target})`);
+            else if (op === 3) navHistory.push(`expandMany(${target})`);
+            else navHistory.push(`scope(${nextScope})`);
+          }
+
+          const selectedPath = rng.bool(0.3) ? null : rng.pick(files).path;
+          const idx = rng.pick([
+            -5,
+            -1,
+            0,
+            Math.max(0, allItems.length - 1),
+            allItems.length,
+            allItems.length + 10,
+          ]);
+          const key = rng.pick(keys);
+          const ctx = `${baseCtx} step=${step} key=${JSON.stringify(key)} idx=${idx} ops=${navHistory.join(" -> ")}`;
+
+          withContext(ctx, () => {
             if (target !== null) {
-              if (op === 0) navHistory.push(`toggle(${target})`);
-              else if (op === 1) navHistory.push(`collapse(${target})`);
-              else if (op === 2) navHistory.push(`expand(${target})`);
-              else if (op === 3) navHistory.push(`expandMany(${target})`);
-              else navHistory.push(`scope(${nextScope})`);
+              if (op === 0) collapseState.toggle(target);
+              else if (op === 1) collapseState.collapse(target);
+              else if (op === 2) collapseState.expand(target);
+              else if (op === 3) collapseState.expandMany([target]);
+              else setScope(nextScope);
             }
 
-            const selectedPath = rng.bool(0.3) ? null : rng.pick(files).path;
-            const idx = rng.pick([
-              -5,
-              -1,
-              0,
-              Math.max(0, allItems.length - 1),
-              allItems.length,
-              allItems.length + 10,
-            ]);
-            const key = rng.pick(keys);
-            const ctx = `${baseCtx} step=${step} key=${JSON.stringify(key)} idx=${idx} ops=${navHistory.join(" -> ")}`;
+            flushSync();
+            const visible = flattenVisibleNavItems([tree], collapseState.collapsed());
+            const visibleKeys = new Set(visible.map((item) => item.key));
+            assertInvariant(
+              visibleKeys.size === visible.length,
+              ctx,
+              `flattenVisibleNavItems emitted duplicate keys`,
+            );
 
-            withContext(ctx, () => {
-              if (target !== null) {
-                if (op === 0) collapseState.toggle(target);
-                else if (op === 1) collapseState.collapse(target);
-                else if (op === 2) collapseState.expand(target);
-                else if (op === 3) collapseState.expandMany([target]);
-                else setScope(nextScope);
-              }
-
-              const visible = flattenVisibleNavItems([tree], collapseState.collapsed());
-              const visibleKeys = new Set(visible.map((item) => item.key));
+            const ancestors = selectedPath ? ancestorFolderKeys([tree], selectedPath) : [];
+            const focusedKey = rng.bool(0.4)
+              ? null
+              : rng.bool(0.5) && visible.length > 0
+                ? rng.pick(visible).key
+                : "missing:key";
+            const tabbable = resolveTreeTabbableKey(visible, focusedKey, selectedPath, ancestors);
+            if (visible.length === 0) {
+              assertInvariant(tabbable === null, ctx, `non-null tabbable on empty tree`);
+            } else {
               assertInvariant(
-                visibleKeys.size === visible.length,
+                tabbable !== null && visibleKeys.has(tabbable),
                 ctx,
-                `flattenVisibleNavItems emitted duplicate keys`,
+                `tabbable key ${String(tabbable)} not in visible items`,
               );
+            }
 
-              const ancestors = selectedPath ? ancestorFolderKeys([tree], selectedPath) : [];
-              const focusedKey = rng.bool(0.4)
-                ? null
-                : rng.bool(0.5) && visible.length > 0
-                  ? rng.pick(visible).key
-                  : "missing:key";
-              const tabbable = resolveTreeTabbableKey(visible, focusedKey, selectedPath, ancestors);
-              if (visible.length === 0) {
-                assertInvariant(tabbable === null, ctx, `non-null tabbable on empty tree`);
-              } else {
-                assertInvariant(
-                  tabbable !== null && visibleKeys.has(tabbable),
-                  ctx,
-                  `tabbable key ${String(tabbable)} not in visible items`,
-                );
-              }
-
-              const intent = treeKeyIntent(
-                {
-                  key,
-                  altKey: rng.bool(0.1),
-                  ctrlKey: rng.bool(0.1),
-                  metaKey: rng.bool(0.1),
-                  shiftKey: rng.bool(0.1),
-                },
-                visible,
-                idx,
-                { drill: rng.bool(0.5), back: rng.bool(0.5) },
+            const intent = treeKeyIntent(
+              {
+                key,
+                altKey: rng.bool(0.1),
+                ctrlKey: rng.bool(0.1),
+                metaKey: rng.bool(0.1),
+                shiftKey: rng.bool(0.1),
+              },
+              visible,
+              idx,
+              { drill: rng.bool(0.5), back: rng.bool(0.5) },
+            );
+            if (intent?.kind === "move") {
+              assertInvariant(
+                Number.isInteger(intent.index) &&
+                  intent.index >= 0 &&
+                  intent.index < visible.length,
+                ctx,
+                `treeKeyIntent move index out of bounds: ${intent.index} for len=${visible.length}`,
               );
-              if (intent?.kind === "move") {
-                assertInvariant(
-                  Number.isInteger(intent.index) &&
-                    intent.index >= 0 &&
-                    intent.index < visible.length,
-                  ctx,
-                  `treeKeyIntent move index out of bounds: ${intent.index} for len=${visible.length}`,
-                );
-              }
-            });
-            navSteps++;
-          }
-          dispose();
-        });
-
+            }
+          });
+          navSteps++;
+        }
         const rawValue = rng.pick([
           null,
           "",
@@ -568,6 +565,7 @@ describe("fileTree fuzz", () => {
           writeDiffLayoutMode(rng.pick(["tree", "list"]), corruptStorage);
           setDiffLayoutMode(rng.pick(["tree", "list"]), corruptStorage);
           const synced = syncDiffLayoutMode(corruptStorage);
+          flushSync();
           assertInvariant(
             synced === diffLayoutMode() && (synced === "tree" || synced === "list"),
             storageCtx,
@@ -615,6 +613,7 @@ describe("locationDiff cache budget and pure helpers fuzz", () => {
           return { setCwd, setHostId, setBaseRef, dispose: d };
         });
 
+        flushSync();
         try {
           const history: string[] = [];
           for (let step = 0; step < 25; step++) {
@@ -642,6 +641,7 @@ describe("locationDiff cache budget and pure helpers fuzz", () => {
                 setHostId(nextHost);
                 setBaseRef(nextRef);
                 setCwd(nextCwd);
+                flushSync();
 
                 const files = targetBytes === 0 ? [] : makeSizedDiff(`f-${step}.ts`, targetBytes);
                 const est = estimateDiffFilesBytes(files);

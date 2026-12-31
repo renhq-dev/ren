@@ -1,4 +1,4 @@
-import { batch, createRenderEffect, createRoot, createSignal } from "solid-js";
+import { flush, createRenderEffect, createRoot, createSignal } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DaemonConnState } from "../daemon/daemon";
@@ -38,12 +38,12 @@ function setup() {
       },
       newThread: { visibleThreads: threads, visibleLocations: locations, newThreadOpen },
     });
-    const dropHost = () =>
-      batch(() => {
-        setChannel(null);
-        setThreads((all) => all.filter((t) => !t.id.startsWith("srv_gpu:")));
-        setLocations((all) => all.filter((w) => !w.id.startsWith("srv_gpu:")));
-      });
+    const dropHost = () => {
+      setChannel(null);
+      setThreads((all) => all.filter((t) => !t.id.startsWith("srv_gpu:")));
+      setLocations((all) => all.filter((w) => !w.id.startsWith("srv_gpu:")));
+      flush();
+    };
     return {
       selected,
       dropHost,
@@ -63,9 +63,12 @@ describe("createSelectedThread", () => {
     const { selected, setChannel } = setup();
     const [connected, setConnected] = createSignal(true);
     setChannel(fakePeer("srv_gpu", {} as never, { connected }));
+    flush();
     setConnected(false);
+    flush();
     expect([selected.hostOffline(), selected.thread()?.id]).toEqual([true, REMOTE]);
     setConnected(true);
+    flush();
     expect(selected.hostOffline()).toBe(false);
   });
 
@@ -81,11 +84,10 @@ describe("createSelectedThread", () => {
     expect([selected.thread()?.id, selected.location()?.id]).toEqual([REMOTE, "srv_gpu:w1"]);
 
     const back = thread(REMOTE, "srv_gpu:w2");
-    batch(() => {
-      setChannel(fakePeer("srv_gpu", {} as never));
-      setThreads([back]);
-      setLocations([location("srv_gpu:w2")]);
-    });
+    setChannel(fakePeer("srv_gpu", {} as never));
+    setThreads([back]);
+    setLocations([location("srv_gpu:w2")]);
+    flush();
     expect(selected.hostOffline()).toBe(false);
     expect(selected.thread()).toBe(back);
     expect(selected.location()?.id).toBe("srv_gpu:w2");
@@ -93,13 +95,13 @@ describe("createSelectedThread", () => {
 
   it("keeps the retained copy while the host is pending and drops it once the host is back without the thread", () => {
     const { selected, setPending, setThreads } = setup();
-    batch(() => {
-      setPending(true);
-      setThreads([]);
-    });
+    setPending(true);
+    setThreads([]);
+    flush();
     expect(selected.hostOffline()).toBe(false);
     expect(selected.thread()?.id).toBe(REMOTE);
     setPending(false);
+    flush();
     expect([selected.thread(), selected.location()]).toEqual([null, null]);
   });
 
@@ -107,16 +109,20 @@ describe("createSelectedThread", () => {
     const { selected, dropHost, setSelectedId, setThreads } = setup();
     dropHost();
     setSelectedId("srv_gpu:t2");
+    flush();
     expect(selected.thread()).toBeNull();
     setSelectedId(REMOTE);
+    flush();
     expect(selected.thread()).toBeNull();
     setSelectedId("a");
+    flush();
     expect([selected.thread()?.id, selected.location()?.id, selected.remoteHostId()]).toEqual([
       "a",
       "wa",
       null,
     ]);
     setThreads([]);
+    flush();
     expect(selected.thread()).toBeNull();
   });
 
@@ -124,10 +130,13 @@ describe("createSelectedThread", () => {
     const { selected, dropHost, setConnState, setNewThreadOpen } = setup();
     dropHost();
     setConnState("reconnecting");
+    flush();
     expect(selected.hostOffline()).toBe(false);
     setConnState("connected");
+    flush();
     expect(selected.hostOffline()).toBe(true);
     setNewThreadOpen(true);
+    flush();
     expect([selected.hostOffline(), selected.remoteHostId()]).toEqual([false, null]);
   });
 
@@ -138,8 +147,18 @@ describe("createSelectedThread", () => {
     let stopObserver = () => {};
     createRoot((d) => {
       stopObserver = d;
-      createRenderEffect(() => threadIds.push(selected.thread()?.id ?? null));
-      createRenderEffect(() => locationIds.push(selected.location()?.id ?? null));
+      createRenderEffect(
+        () => selected.thread()?.id ?? null,
+        (id) => {
+          threadIds.push(id);
+        },
+      );
+      createRenderEffect(
+        () => selected.location()?.id ?? null,
+        (id) => {
+          locationIds.push(id);
+        },
+      );
     });
     try {
       threadIds.length = 0;
@@ -147,6 +166,7 @@ describe("createSelectedThread", () => {
 
       const currentRemote = selected.thread()!;
       setThreads([thread("other", "wa"), currentRemote, thread("srv_gpu:t2")]);
+      flush();
       expect(threadIds).toEqual([]);
       expect(locationIds).toEqual([]);
 
@@ -156,6 +176,7 @@ describe("createSelectedThread", () => {
       expect([selected.thread()?.id, selected.location()?.id]).toEqual([REMOTE, "srv_gpu:w1"]);
 
       setSelectedId("srv_gpu:t2");
+      flush();
       expect(threadIds).toEqual([null]);
       expect(locationIds).toEqual([null]);
     } finally {

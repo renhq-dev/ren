@@ -1,5 +1,5 @@
-import { ErrorBoundary } from "solid-js";
-import { render } from "solid-js/web";
+import { Errored } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import { TimelineRow } from "./TimelineRow";
@@ -45,7 +45,7 @@ describe("TimelineRow lazy plugin failure", () => {
 
     dispose = render(
       () => (
-        <ErrorBoundary fallback={<div data-outer-crash="" />}>
+        <Errored fallback={<div data-outer-crash="" />}>
           <div data-timeline-root="">
             <TimelineRow item={wakeItem} />
             <TimelineRow
@@ -54,7 +54,7 @@ describe("TimelineRow lazy plugin failure", () => {
             />
             <TimelineRow item={siblingItem} />
           </div>
-        </ErrorBoundary>
+        </Errored>
       ),
       host,
     );

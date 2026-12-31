@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildThreadUrl,
@@ -86,18 +86,14 @@ describe("router contract", () => {
       const [settled, setSettled] = createSignal(false);
       const [selectedId, setSelectedId] = createSignal(savedId);
       const [newThreadOpen, setDraftOpen] = createSignal(false);
-      const showThread = vi.fn((id: string) =>
-        batch(() => {
-          setDraftOpen(false);
-          setSelectedId(id);
-        }),
-      );
-      const showDraft = vi.fn((opts?: { clearSelection?: boolean }) =>
-        batch(() => {
-          if (opts?.clearSelection) setSelectedId(null);
-          setDraftOpen(true);
-        }),
-      );
+      const showThread = vi.fn((id: string) => {
+        setDraftOpen(false);
+        setSelectedId(id);
+      });
+      const showDraft = vi.fn((opts?: { clearSelection?: boolean }) => {
+        if (opts?.clearSelection) setSelectedId(null);
+        setDraftOpen(true);
+      });
       const router = createThreadRouter({
         ready: () => loaded() && settled(),
         currentThreadId: () => (newThreadOpen() ? null : selectedId()),
@@ -168,6 +164,7 @@ describe("router contract", () => {
     for (const id of ["gone", "constructor", "__proto__"]) {
       const ctx = setup([{ url: `/?thread=${id}&debug=1` }]);
       ctx.boot();
+      flush();
       expect(ctx.showThread).not.toHaveBeenCalled();
       expect(ctx.showDraft).toHaveBeenCalledWith({ clearSelection: true });
       expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([true, null]);
@@ -178,18 +175,21 @@ describe("router contract", () => {
 
     const rootRestore = setup([{ url: "/" }], "a2");
     rootRestore.boot();
+    flush();
     expect(rootRestore.showThread.mock.calls).toEqual([["a2"]]);
     expect(rootRestore.win.writes()).toEqual(["replace /?thread=a2"]);
     rootRestore.dispose();
 
     const rootEmpty = setup([{ url: "/" }], null);
     rootEmpty.boot();
+    flush();
     expect([rootEmpty.newThreadOpen(), rootEmpty.selectedId()]).toEqual([true, null]);
     expect(rootEmpty.showDraft).toHaveBeenCalledWith({ clearSelection: false });
     rootEmpty.dispose();
 
     const reloadDraft = setup([{ url: "/", state: DRAFT }], "a2");
     reloadDraft.boot();
+    flush();
     expect([reloadDraft.newThreadOpen(), reloadDraft.showThread.mock.calls.length]).toEqual([
       true,
       0,
@@ -198,10 +198,14 @@ describe("router contract", () => {
 
     const nav = setup([{ url: "/?thread=a1" }, { url: "/", state: DRAFT }, { url: "/?thread=a3" }]);
     nav.win.go(-1);
+    flush();
     nav.setLoaded(true);
+    flush();
     expect(nav.selectedId()).toBe("a2");
     nav.win.go(-1);
+    flush();
     nav.setSettled(true);
+    flush();
     expect(nav.showThread.mock.calls).toEqual([["a1"]]);
     expect(nav.win.writes()).toEqual([]);
     nav.dispose();
@@ -210,15 +214,22 @@ describe("router contract", () => {
   it("keeps user switches over initial links, restores drafts, and lands on draft on Back onto archived entries", () => {
     const ctx = setup([{ url: "/?thread=a1" }]);
     ctx.setLoaded(true);
+    flush();
     ctx.open("a3");
+    flush();
     ctx.setSettled(true);
+    flush();
     expect(ctx.selectedId()).toBe("a3");
     ctx.openDraft();
+    flush();
     ctx.win.go(-1);
+    flush();
     expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([false, "a3"]);
     ctx.setAgents(["a2"]);
+    flush();
     ctx.win.writes();
     ctx.win.go(-1);
+    flush();
     expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([true, null]);
     expect(ctx.win.writes()).toEqual(["replace /"]);
     ctx.dispose();
@@ -228,39 +239,49 @@ describe("router contract", () => {
     const phone = { media: { [PHONE_MEDIA_QUERY]: true } };
     const ctx = setup([{ url: "/?thread=a1" }], "a2", phone);
     ctx.boot();
+    flush();
     expect(ctx.selectedId()).toBe("a1");
     ctx.win.writes();
 
     ctx.open("a3");
+    flush();
     ctx.openDraft();
+    flush();
     ctx.open("a2");
+    flush();
     expect(ctx.win.writes()).toEqual(["replace /?thread=a3", "replace /", "replace /?thread=a2"]);
     expect(ctx.win.entries()).toEqual([{ url: "/?thread=a2", state: null }]);
 
     ctx.openDraft();
+    flush();
     expect(ctx.win.entries()).toEqual([{ url: "/", state: DRAFT }]);
     ctx.dispose();
 
     const dead = setup([{ url: "/?thread=gone" }], "a2", phone);
     dead.boot();
+    flush();
     expect([dead.newThreadOpen(), dead.selectedId()]).toEqual([true, null]);
     expect(dead.win.entries()).toEqual([{ url: "/", state: DRAFT }]);
     dead.dispose();
 
     const reload = setup([{ url: "/" }], "a2", phone);
     reload.boot();
+    flush();
     expect(reload.selectedId()).toBe("a2");
     expect(reload.win.entries()).toEqual([{ url: "/?thread=a2", state: null }]);
     reload.dispose();
 
     const preExisting = setup([{ url: "/?thread=a1" }, { url: "/?thread=a2" }], "a2", phone);
     preExisting.boot();
+    flush();
     preExisting.open("a3");
+    flush();
     expect(preExisting.win.entries()).toEqual([
       { url: "/?thread=a1", state: null },
       { url: "/?thread=a3", state: null },
     ]);
     preExisting.win.go(-1);
+    flush();
     expect(preExisting.selectedId()).toBe("a1");
     preExisting.dispose();
   });
@@ -275,9 +296,12 @@ describe("router contract", () => {
     for (const mode of modes) {
       const ctx = setup([{ url: "/?thread=a1" }], "a2", mode);
       ctx.boot();
+      flush();
       ctx.win.writes();
       ctx.open("a3");
+      flush();
       ctx.openDraft();
+      flush();
       expect(ctx.win.writes()).toEqual(["replace /?thread=a3", "replace /"]);
       expect(ctx.win.entries()).toEqual([{ url: "/", state: DRAFT }]);
       ctx.dispose();
@@ -289,16 +313,22 @@ describe("router contract", () => {
       media: { [PHONE_MEDIA_QUERY]: false },
       navigator: { standalone: false },
     });
+    flush();
     ctx.boot();
+    flush();
     ctx.win.writes();
 
     ctx.open("a2");
+    flush();
     expect(ctx.win.writes()).toEqual(["push /?thread=a2"]);
     expect(ctx.win.entries()).toHaveLength(2);
 
     ctx.win.setMedia(PHONE_MEDIA_QUERY, true);
+    flush();
     ctx.open("a3");
+    flush();
     ctx.openDraft();
+    flush();
     expect(ctx.win.writes()).toEqual(["replace /?thread=a3", "replace /"]);
     expect(ctx.win.entries()).toEqual([
       { url: "/?thread=a1", state: null },
@@ -306,16 +336,21 @@ describe("router contract", () => {
     ]);
 
     ctx.win.setMedia(PHONE_MEDIA_QUERY, false);
+    flush();
     ctx.open("a2");
+    flush();
     expect(ctx.win.writes()).toEqual(["push /?thread=a2"]);
     expect(ctx.win.entries()).toHaveLength(3);
 
     ctx.win.go(-1);
+    flush();
     expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([true, "a2"]);
     expect(ctx.showDraft).toHaveBeenLastCalledWith({ clearSelection: false });
     ctx.win.go(-1);
+    flush();
     expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([false, "a1"]);
     ctx.win.go(2);
+    flush();
     expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([false, "a2"]);
     ctx.dispose();
   });

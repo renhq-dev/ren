@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import type { CollapsedSections } from "../sidebar/sidebarStore";
@@ -186,11 +186,11 @@ describe("createThreadNavigation contract", () => {
         setOfflinePeers,
         setLoaded,
         setSettled,
-        settle: () =>
-          batch(() => {
-            setLoaded(true);
-            setSettled(true);
-          }),
+        settle: () => {
+          setLoaded(true);
+          setSettled(true);
+          flush();
+        },
         dispose,
       };
     });
@@ -199,18 +199,24 @@ describe("createThreadNavigation contract", () => {
   it("holds early deep links until settled, pushes before selecting, and restores popstate without pushing", () => {
     const ctx = setup([{ url: "/?thread=a" }, { url: "/?thread=b" }], { booted: true });
     ctx.setLoaded(true);
+    flush();
     expect(ctx.selectedId()).toBeNull();
     ctx.win.go(-1);
+    flush();
     ctx.setSettled(true);
+    flush();
     expect(ctx.selectedId()).toBe("a");
     expect(ctx.win.writes()).toEqual([]);
 
     ctx.nav.selectThread("b", true);
+    flush();
     ctx.nav.openNewThread();
+    flush();
     expect(ctx.win.writes()).toEqual(["push /?thread=b", "push /"]);
     expect(ctx.markThreadRead).toHaveBeenLastCalledWith("b");
     expect(ctx.closeMobileLeftSidebar).toHaveBeenCalledTimes(2);
     ctx.win.go(-1);
+    flush();
     expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([false, "b"]);
     expect(ctx.win.writes()).toEqual([]);
     ctx.dispose();
@@ -222,6 +228,7 @@ describe("createThreadNavigation contract", () => {
     const att = { type: "text", text: "ctx" } as ForkContextAttachment;
     const stale = ctx.nav.forkThread("a");
     ctx.nav.selectThread("b");
+    flush();
     must(ctx.forks[0]).resolve(att);
     await stale;
     expect(ctx.startForkDraft).not.toHaveBeenCalled();
@@ -275,10 +282,9 @@ describe("createThreadNavigation contract", () => {
       savedId: "srv_gpu:t1",
     });
     onlyPeer.settle();
-    batch(() => {
-      onlyPeer.setOfflinePeers(["srv_gpu"]);
-      onlyPeer.setThreads([]);
-    });
+    onlyPeer.setOfflinePeers(["srv_gpu"]);
+    onlyPeer.setThreads([]);
+    flush();
     expect(onlyPeer.openDraft).not.toHaveBeenCalled();
     expect(onlyPeer.selectedId()).toBe("srv_gpu:t1");
     onlyPeer.dispose();
@@ -294,8 +300,10 @@ describe("createThreadNavigation contract", () => {
     top.settle();
     top.opened();
     top.setThreads([makeThread("b")]);
+    flush();
     expect(top.nav.reconcileSelectedId("a")).toBeNull();
     top.setSelectedId(null);
+    flush();
     expect([top.selectedId(), top.newThreadOpen(), top.opened(), top.nav.canCloseDraft()]).toEqual([
       null,
       true,
@@ -314,9 +322,11 @@ describe("createThreadNavigation contract", () => {
     sub.settle();
     expect(sub.selectedId()).toBe("s1");
     sub.setThreads([makeThread("p1")]);
+    flush();
     const nextForSub = sub.nav.reconcileSelectedId("s1");
     expect(nextForSub).toBe("p1");
     sub.setSelectedId(nextForSub);
+    flush();
     expect([sub.selectedId(), sub.newThreadOpen()]).toEqual(["p1", false]);
     sub.dispose();
 
@@ -328,9 +338,11 @@ describe("createThreadNavigation contract", () => {
     ]);
     orphanSub.settle();
     orphanSub.setThreads([makeThread("other")]);
+    flush();
     const nextForOrphan = orphanSub.nav.reconcileSelectedId("s1");
     expect(nextForOrphan).toBeNull();
     orphanSub.setSelectedId(nextForOrphan);
+    flush();
     expect([orphanSub.selectedId(), orphanSub.newThreadOpen()]).toEqual([null, true]);
     expect(orphanSub.openDraft).toHaveBeenLastCalledWith("", undefined, { focus: false });
     orphanSub.dispose();
@@ -353,25 +365,34 @@ describe("createThreadNavigation contract", () => {
     ctx.settle();
     ctx.opened();
     ctx.setCollapsedSections(ALL_COLLAPSED);
+    flush();
     ctx.nav.selectThread("c");
+    flush();
     expect(ctx.collapsedSections()).toEqual({ pinned: false, folders: true, inbox: true });
     ctx.nav.selectThread("b");
+    flush();
     expect(ctx.collapsedSections()).toEqual({ pinned: false, folders: false, inbox: true });
     ctx.nav.selectThread("d");
+    flush();
     expect(ctx.collapsedSections()).toEqual({ pinned: false, folders: false, inbox: false });
 
     ctx.setCollapsedSections(ALL_COLLAPSED);
+    flush();
     ctx.opened();
     ctx.setThreads((threads) =>
       threads.map((t) =>
         makeThread(t.id, { requiresAttention: true, attentionReason: "permission" }),
       ),
     );
+    flush();
     ctx.setSidebarState((s) => ({ ...s, agentFolders: { b: "f1", d: "f1" } }));
+    flush();
     ctx.setSidebarState((s) => ({ ...s, pinnedIds: ["c", "d"] }));
+    flush();
     expect(ctx.opened()).toEqual([]);
 
     ctx.nav.selectThread("d");
+    flush();
     expect(ctx.opened()).toEqual(["pinned"]);
     ctx.dispose();
   });
@@ -384,6 +405,7 @@ describe("createThreadNavigation contract", () => {
     });
     reload.settle();
     reload.setBooted(true);
+    flush();
     expect([reload.selectedId(), reload.opened()]).toEqual(["a", []]);
     reload.dispose();
 
@@ -412,9 +434,13 @@ describe("createThreadNavigation contract", () => {
       sidebar: FOLDERS,
       collapsed: ALL_COLLAPSED,
     });
+    flush();
     ctx.setLoaded(true);
+    flush();
     ctx.win.go(-1);
+    flush();
     ctx.setSettled(true);
+    flush();
     expect([ctx.selectedId(), ctx.opened()]).toEqual(["c", ["pinned"]]);
     ctx.dispose();
   });
@@ -430,13 +456,14 @@ describe("createThreadNavigation contract", () => {
       });
       ctx.settle();
       ctx.nav.selectThread("srv_gpu:t1");
+      flush();
       if (withDraft) ctx.nav.openNewThread();
       ctx.setCollapsedSections(ALL_COLLAPSED);
+      flush();
       ctx.opened();
-      batch(() => {
-        ctx.setOfflinePeers([]);
-        ctx.setThreads([makeThread("a"), makeThread("srv_gpu:t1")]);
-      });
+      ctx.setOfflinePeers([]);
+      ctx.setThreads([makeThread("a"), makeThread("srv_gpu:t1")]);
+      flush();
       const opened = ctx.opened();
       ctx.dispose();
       return opened;
@@ -448,9 +475,12 @@ describe("createThreadNavigation contract", () => {
     const ctx = setup([{ url: "/?thread=a" }], { ids: ["a"], savedId: "a", booted: true });
     ctx.settle();
     ctx.nav.openNewThread();
+    flush();
     ctx.setCollapsedSections(ALL_COLLAPSED);
+    flush();
     ctx.opened();
     ctx.setThreads([]);
+    flush();
     expect([ctx.newThreadOpen(), ctx.opened()]).toEqual([true, []]);
     ctx.dispose();
   });
@@ -464,14 +494,19 @@ describe("createThreadNavigation contract", () => {
     ctx.settle();
     expect([ctx.newThreadOpen(), ctx.opened()]).toEqual([true, []]);
     ctx.setBooted(true);
+    flush();
     ctx.nav.openNewThread();
+    flush();
     expect(ctx.opened()).toEqual([]);
     ctx.setDraftFolderId("f1");
+    flush();
     ctx.nav.openNewThread("", "f1");
+    flush();
     expect(ctx.opened()).toEqual([]);
     expect(ctx.openDraft).toHaveBeenLastCalledWith("", "f1");
 
     ctx.nav.openLocation({ kind: "workspace", workspaceId: "w1" });
+    flush();
     expect(ctx.selectLocation).toHaveBeenCalledWith({ kind: "workspace", workspaceId: "w1" });
     expect(ctx.opened()).toEqual([]);
     expect(ctx.nav.canCloseDraft()).toBe(true);
@@ -487,10 +522,15 @@ describe("createThreadNavigation contract", () => {
     ctx.win.writes();
 
     ctx.nav.selectThread("b", true);
+    flush();
     ctx.nav.openNewThread();
+    flush();
     ctx.nav.selectThread("c", true);
+    flush();
     ctx.nav.openLocation({ kind: "workspace", workspaceId: "w1" });
+    flush();
     ctx.nav.selectThread("a", true);
+    flush();
     const fork = ctx.nav.forkThread("a");
     must(ctx.forks[0]).resolve({ type: "text", text: "ctx" } as ForkContextAttachment);
     await fork;

@@ -1,4 +1,4 @@
-import { batch, createEffect, createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { isPhoneViewport, isStandaloneApp } from "../platform/media";
 
 interface UrlParts {
@@ -69,35 +69,36 @@ export function createThreadRouter(options: ThreadRouterOptions) {
     else if (plan) window.history.replaceState(plan.state, "", plan.url);
   };
 
-  const apply = ({ threadId, isDraft }: ThreadRoute) => {
-    const id =
-      threadId !== null
-        ? options.isSelectable(threadId)
-          ? threadId
-          : null
-        : isDraft
-          ? null
-          : options.fallbackId();
+  const resolveRoute = ({ threadId, isDraft }: ThreadRoute) =>
+    threadId !== null
+      ? options.isSelectable(threadId)
+        ? threadId
+        : null
+      : isDraft
+        ? null
+        : options.fallbackId();
+  const apply = (route: ThreadRoute, id = resolveRoute(route)) => {
     if (id) options.showThread(id);
-    else options.showDraft({ clearSelection: threadId !== null });
+    else options.showDraft({ clearSelection: route.threadId !== null });
     sync(id, "replace");
   };
-
-  createEffect(() => {
-    const route = pendingRoute();
-    const threadId = options.currentThreadId();
-    if (!options.ready()) return;
-    if (!route) {
-      sync(threadId, "replace");
-      return;
-    }
-    untrack(() =>
-      batch(() => {
-        apply(route);
-        setPendingRoute(null);
-      }),
-    );
-  });
+  createEffect(
+    () => {
+      if (!options.ready()) return null;
+      const route = pendingRoute();
+      return { route, id: route ? resolveRoute(route) : options.currentThreadId() };
+    },
+    (state) => {
+      if (!state) return;
+      if (!state.route) {
+        sync(state.id, "replace");
+        return;
+      }
+      const { route, id } = state;
+      untrack(() => apply(route, id));
+      setPendingRoute(null);
+    },
+  );
 
   const onPopState = () => {
     if (pendingRoute()) setPendingRoute(readCurrent());

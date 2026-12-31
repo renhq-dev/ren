@@ -1,4 +1,4 @@
-import Workflow from "lucide-solid/icons/workflow";
+import Workflow from "@lucide/solid/icons/workflow";
 import { harnessSubagentKind } from "../../lib/threads/activeWork";
 import { GlyphSlot } from "./StateGlyph";
 import styles from "./SubagentStatusIcon.module.css";

@@ -1,5 +1,5 @@
 import { shortDisplayPath } from "../links";
-import { batch, createMemo, createSignal, type Accessor } from "solid-js";
+import { createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type {
   FetchAgentHistoryEntry,
@@ -386,11 +386,12 @@ export function createHistoryList<T extends HistoryItem, C>(
 ) {
   const seed = cache?.read();
   const [items, setItems] = createSignal<readonly T[]>(seed?.items ?? []);
-  const [next, setNext] = createSignal<C | null>(seed?.next ?? null);
+  const [next, setNext] = createSignal<C | null>(() => seed?.next ?? null);
   const [notice, setNotice] = createSignal<string | null>(seed?.notice ?? null);
   const [loading, setLoading] = createSignal<"list" | "more" | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [loadedQuery, setLoadedQuery] = createSignal<string | null>(seed ? "" : null);
+  let fetching = false;
   let requestedQuery: string | null = null;
   let requestId = 0;
   let indexed: readonly T[] | null = null;
@@ -408,31 +409,28 @@ export function createHistoryList<T extends HistoryItem, C>(
   const request = async (query: string, cursor: C | null, background = false) => {
     const id = ++requestId;
     const writeVersion = cursor === null && query === "" ? cache?.version() : undefined;
+    fetching = !background;
     requestedQuery = query;
     retry = () => request(query, cursor);
-    batch(() => {
-      if (!background) setLoading(cursor === null ? "list" : "more");
-      setError(null);
-    });
+    if (!background) setLoading(cursor === null ? "list" : "more");
+    setError(null);
     try {
       const page = await load(query, cursor);
       if (id !== requestId) return;
       if (cursor === null && query === "") cache?.write(page, writeVersion);
-      batch(() => {
-        setItems((prev) =>
-          mergeHistoryItems(cursor === null || page.replacesPrevious ? [] : prev, page.items),
-        );
-        setNext(() => page.next);
-        setNotice(page.notice ?? null);
-        setLoadedQuery(query);
-        setLoading(null);
-      });
+      setItems((prev) =>
+        mergeHistoryItems(cursor === null || page.replacesPrevious ? [] : prev, page.items),
+      );
+      setNext(() => page.next);
+      setNotice(page.notice ?? null);
+      setLoadedQuery(query);
+      setLoading(null);
     } catch (err) {
       if (id !== requestId || (background && !reportRefreshErrors)) return;
-      batch(() => {
-        setError(describeHistoryError(err));
-        setLoading(null);
-      });
+      setError(describeHistoryError(err));
+      setLoading(null);
+    } finally {
+      if (id === requestId) fetching = false;
     }
   };
 
@@ -454,17 +452,17 @@ export function createHistoryList<T extends HistoryItem, C>(
     loadMore: () => {
       const cursor = next();
       const query = loadedQuery();
-      if (cursor === null || query === null || loading() !== null) return Promise.resolve();
+      if (fetching || cursor === null || query === null || loading() !== null)
+        return Promise.resolve();
       return request(query, cursor);
     },
     retry: () => retry(),
     invalidate: () => {
       requestId++;
+      fetching = false;
       requestedQuery = null;
-      batch(() => {
-        setLoading("list");
-        setError(null);
-      });
+      setLoading("list");
+      setError(null);
     },
   };
 }
@@ -563,10 +561,10 @@ export function createHeldRows<T extends Record<string, readonly unknown[]>>(
   lists: readonly { loading: Accessor<"list" | "more" | null> }[] = [],
 ): Accessor<T> {
   const isEmpty = (rows: T) => Object.values(rows).every((group) => group.length === 0);
-  const isPartlyLoaded = createMemo<boolean>((wasPartlyLoaded) => {
+  const isPartlyLoaded = createMemo<boolean>((wasPartlyLoaded = true) => {
     const loadingCount = lists.filter((list) => list.loading() === "list").length;
     return loadingCount > 0 && (wasPartlyLoaded || loadingCount < lists.length);
-  }, true);
+  });
   return createMemo<T>((shown) => {
     const rows = read();
     if (!shown) return rows;

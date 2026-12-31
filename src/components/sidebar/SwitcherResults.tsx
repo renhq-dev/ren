@@ -1,32 +1,25 @@
-import {
-  createMemo,
-  createSelector,
-  onCleanup,
-  Show,
-  untrack,
-  type Accessor,
-  type JSX,
-} from "solid-js";
-import { Dynamic } from "solid-js/web";
-import BellDot from "lucide-solid/icons/bell-dot";
-import CalendarClock from "lucide-solid/icons/calendar-clock";
-import Folder from "lucide-solid/icons/folder";
-import GitCompareArrows from "lucide-solid/icons/git-compare-arrows";
-import Info from "lucide-solid/icons/info";
-import Keyboard from "lucide-solid/icons/keyboard";
-import MessageSquare from "lucide-solid/icons/message-square";
-import PanelLeft from "lucide-solid/icons/panel-left";
-import PanelRight from "lucide-solid/icons/panel-right";
-import RefreshCw from "lucide-solid/icons/refresh-cw";
-import type Search from "lucide-solid/icons/search";
-import Settings from "lucide-solid/icons/settings";
-import SquarePen from "lucide-solid/icons/square-pen";
-import Terminal from "lucide-solid/icons/terminal";
+import type { JSX } from "@solidjs/web";
+import { createMemo, onSettled, Show, type Accessor } from "solid-js";
+
+import BellDot from "@lucide/solid/icons/bell-dot";
+import CalendarClock from "@lucide/solid/icons/calendar-clock";
+import Folder from "@lucide/solid/icons/folder";
+import GitCompareArrows from "@lucide/solid/icons/git-compare-arrows";
+import Info from "@lucide/solid/icons/info";
+import Keyboard from "@lucide/solid/icons/keyboard";
+import MessageSquare from "@lucide/solid/icons/message-square";
+import PanelLeft from "@lucide/solid/icons/panel-left";
+import PanelRight from "@lucide/solid/icons/panel-right";
+import RefreshCw from "@lucide/solid/icons/refresh-cw";
+import type Search from "@lucide/solid/icons/search";
+import Settings from "@lucide/solid/icons/settings";
+import SquarePen from "@lucide/solid/icons/square-pen";
+import Terminal from "@lucide/solid/icons/terminal";
 import { i18n, t } from "../../lib/i18n/runtime";
-import { bindObserver, bindSelectionSnap, createKeyedSignal } from "../../lib/interaction/reactive";
+import { bindObserver, selectionSnapRef, createKeyedSignal } from "../../lib/interaction/reactive";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
-import { Keyed } from "../../lib/keyed";
+import { createKeyMatcher, Keyed } from "../../lib/keyed";
 import { messageSearchHint } from "../../lib/interaction/keyboardShortcuts";
 import {
   buildQuickSwitcherItems,
@@ -117,11 +110,11 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
   const select = createMemo(() => props.onSelect);
   const emptyHint = createMemo(() => (props.isMobile ? null : messageSearchHint() || null));
   let lastPointerPos: { x: number; y: number } | null = null;
-  const liveItems = createMemo<readonly QuickSwitcherItem[]>((prev) => {
+  const liveItems = createMemo<readonly QuickSwitcherItem[]>((prev = []) => {
     if (!props.open || props.pending) return prev;
     const source = props.items;
     return "sections" in source ? buildQuickSwitcherItems(source) : source;
-  }, []);
+  });
   const liveItemsByKey = createMemo(() => {
     const map = new Map<string, QuickSwitcherItem>();
     for (const item of liveItems()) map.set(item.key, item);
@@ -132,7 +125,7 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
     () => props.open,
     () => [props.tab, query()].join("\0"),
   );
-  const groups = createMemo<ReturnType<typeof searchQuickSwitcher>>((prev) => {
+  const groups = createMemo<ReturnType<typeof searchQuickSwitcher>>((prev = []) => {
     if (!props.open || props.pending) return prev;
     const byKey = liveItemsByKey();
     const refreshed = pinnedGroups().map((group) => ({
@@ -145,17 +138,17 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
       }),
     }));
     return disambiguateVisibleForPhone(refreshed);
-  }, []);
+  });
   const results = createMemo(() =>
     groups().flatMap((group) => group.items.filter((item) => liveItemsByKey().has(item.key))),
   );
   const pinnedRows = createMemo(() => pinnedGroups().flatMap((group) => group.items));
   const [limit, setLimit] = createKeyedSignal(pinnedRows, () => ROWS_PER_FRAME);
+  const frames = createAnimationFrames();
   bindObserver(
     () => props.open && !props.pending && props.tab === "active" && pinnedRows(),
     (rows) => {
-      if (rows.length <= ROWS_PER_FRAME) return;
-      const frames = createAnimationFrames();
+      if (rows.length <= ROWS_PER_FRAME) return undefined;
       const append = () => {
         if (limit() >= rows.length) return;
         const next = limit() + ROWS_PER_FRAME;
@@ -163,22 +156,21 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
         if (next < rows.length) frames.schedule(append);
       };
       frames.schedule(() => frames.schedule(append));
+      return frames.cancel;
     },
   );
-  bindObserver(
-    () => {
-      const rows = pinnedRows();
-      if (limit() >= rows.length) return null;
-      const key = props.activeKey;
-      const required = rows.findIndex((row) => row.key === key) + 1;
-      return required > limit() ? required : null;
-    },
-    (required) => {
-      setLimit(required);
-    },
-  );
+  const revealLimit = createMemo(() => {
+    const rows = pinnedRows();
+    if (limit() >= rows.length) return null;
+    const key = props.activeKey;
+    const required = rows.findIndex((row) => row.key === key) + 1;
+    return required > limit() ? required : null;
+  });
+  bindObserver(revealLimit, (required) => {
+    setLimit(required);
+  });
   const visibleGroups = createMemo(() => {
-    let remaining = limit();
+    let remaining = revealLimit() ?? limit();
     if (remaining >= pinnedRows().length) return groups();
     const visible: QuickSwitcherGroup[] = [];
     for (const group of groups()) {
@@ -192,9 +184,11 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
     }
     return visible;
   });
-  const isActive = createSelector<string | undefined, string>(() => props.activeKey);
-  untrack(() => props.register(results));
-  onCleanup(() => props.register(null));
+  const isActive = createKeyMatcher(() => props.activeKey ?? results()[0]?.key);
+  onSettled(() => {
+    props.register(results);
+    return () => props.register(null);
+  });
   const renderLeading = (item: Accessor<QuickSwitcherItem>): JSX.Element => {
     const current = item();
     if (current.kind === "terminal") {
@@ -209,22 +203,17 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
       return <SubagentStatusIcon status={subagent().status} />;
     }
     if (current.kind !== "thread") {
-      return (
-        <Dynamic
-          component={iconFor(current)}
-          size={16}
-          strokeWidth={1.85}
-          class={styles.icon ?? ""}
-        />
-      );
+      const Icon = iconFor(current);
+      return <Icon size={16} strokeWidth={1.85} class={styles.icon ?? ""} />;
     }
     const thread = () => item() as typeof current;
     return <StateGlyph kind={thread().status} model={thread().model} harness={thread().harness} />;
   };
 
   const renderItem = (item: Accessor<QuickSwitcherItem>) => {
-    const { key, kind } = item();
-    const active = () => isActive(key);
+    const key = () => item().key;
+    const kind = () => item().kind;
+    const active = () => isActive(key());
     const status = () => {
       const current = item();
       return current.kind === "thread" ? formatThreadStatusLabel(current.status, i18n()) : null;
@@ -255,22 +244,22 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
     const compactDetail = () => item().compactDetail ?? null;
     return (
       <BaseButton
-        ref={(el) => bindSelectionSnap(el, active)}
-        id={props.optionId(key)}
+        ref={selectionSnapRef(active)}
+        id={props.optionId(key())}
         role="option"
-        tabIndex={-1}
-        aria-selected={active()}
-        aria-disabled={!liveItemsByKey().has(key) || undefined}
-        data-thread-row={kind === "thread" ? "true" : undefined}
-        data-thread-row-active={kind === "thread" && active() ? "true" : undefined}
-        class={`${styles.row} ${active() ? styles.rowActive : ""} ${kind === "action" ? styles.rowAction : ""}`}
+        tabindex={-1}
+        aria-selected={active() ? "true" : "false"}
+        aria-disabled={!liveItemsByKey().has(key()) ? "true" : undefined}
+        data-thread-row={kind() === "thread" ? "true" : undefined}
+        data-thread-row-active={kind() === "thread" && active() ? "true" : undefined}
+        class={`${styles.row} ${active() ? styles.rowActive : ""} ${kind() === "action" ? styles.rowAction : ""}`}
         onMouseDown={(e) => e.preventDefault()}
         onPointerMove={(e) => {
           if (e.pointerType !== "mouse") return;
           const moved =
             lastPointerPos && (lastPointerPos.x !== e.clientX || lastPointerPos.y !== e.clientY);
           lastPointerPos = { x: e.clientX, y: e.clientY };
-          if (moved && !isActionLocked() && liveItemsByKey().has(key)) setActiveKey()(key);
+          if (moved && !isActionLocked() && liveItemsByKey().has(key())) setActiveKey()(key());
         }}
         onClick={() => select()(item(), false)}
       >

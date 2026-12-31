@@ -1,4 +1,3 @@
-import { batch } from "solid-js";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import type { FileDraft } from "../composer/fileAttachments";
 import { imagePreviewRefs, outgoingAttachments } from "../composer/images";
@@ -147,25 +146,23 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
 
   const finalize = () => {
     clearIfPending(threadId);
-    batch(() => {
-      optimistic.ackSend(threadId, clientMessageId);
-      const finalFolderId = pendingThreads.pendingCreations()[threadId]?.folderId ?? null;
-      const isPinned = sidebar.state().pinnedIds.includes(threadId);
-      if (hostId) {
-        if (finalFolderId) sidebar.moveThreadToFolder(threadId, finalFolderId);
-        sidebar.peer?.(hostId)?.recordHarnessPref(harnessId, pref);
-      } else {
-        sidebar.recordNewThreadChoice({
-          location: target,
-          threadId,
-          folderId: finalFolderId,
-          harness: harnessId,
-          pref,
-        });
-      }
-      if (finalFolderId && !isPinned) sidebar.expandFolder(finalFolderId);
-      pendingThreads.clearPending(threadId);
-    });
+    optimistic.ackSend(threadId, clientMessageId);
+    const finalFolderId = pendingThreads.pendingCreations()[threadId]?.folderId ?? null;
+    const isPinned = sidebar.state().pinnedIds.includes(threadId);
+    if (hostId) {
+      if (finalFolderId) sidebar.moveThreadToFolder(threadId, finalFolderId);
+      sidebar.peer?.(hostId)?.recordHarnessPref(harnessId, pref);
+    } else {
+      sidebar.recordNewThreadChoice({
+        location: target,
+        threadId,
+        folderId: finalFolderId,
+        harness: harnessId,
+        pref,
+      });
+    }
+    if (finalFolderId && !isPinned) sidebar.expandFolder(finalFolderId);
+    pendingThreads.clearPending(threadId);
   };
 
   const startingPhase = () => (target.kind === "worktree" ? "worktree" : "starting");
@@ -174,8 +171,9 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
     void attempt();
   };
 
-  const attempt = async () => {
-    const attemptFolderId = pendingThreads.pendingCreations()[threadId]?.folderId ?? null;
+  const attempt = async (
+    attemptFolderId = pendingThreads.pendingCreations()[threadId]?.folderId ?? null,
+  ) => {
     if (sidebar.state().pinnedIds.includes(threadId)) sidebar.expandSection("pinned");
     else if (attemptFolderId) sidebar.expandFolder(attemptFolderId);
     else sidebar.expandSection("inbox");
@@ -200,13 +198,11 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
       });
     } catch (err) {
       if (!daemon.threads().some((a) => a.id === threadId)) {
-        batch(() => {
-          optimistic.clearStarting(threadId);
-          pendingThreads.patchPending(threadId, {
-            phase: "failed",
-            error: errorText(err),
-            onRetry: retry,
-          });
+        optimistic.clearStarting(threadId);
+        pendingThreads.patchPending(threadId, {
+          phase: "failed",
+          error: errorText(err),
+          onRetry: retry,
         });
         return;
       }
@@ -225,18 +221,16 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
     pendingHadAttachments: attachments.length > 0,
   });
   onLaunch?.();
-  batch(() => {
-    optimistic.startSend({ ...optimisticMessage, threadId });
-    closeDraft();
-    daemon.setSelectedId(threadId);
-    pendingThreads.register({
-      threadId,
-      clientMessageId,
-      folderId: startFolderId,
-      phase: startingPhase(),
-      error: null,
-      input,
-    });
+  optimistic.startSend({ ...optimisticMessage, threadId });
+  closeDraft();
+  daemon.setSelectedId(threadId);
+  pendingThreads.register({
+    threadId,
+    clientMessageId,
+    folderId: startFolderId,
+    phase: startingPhase(),
+    error: null,
+    input,
   });
-  await attempt();
+  await attempt(startFolderId);
 }

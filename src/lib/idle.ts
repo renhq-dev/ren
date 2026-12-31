@@ -48,15 +48,19 @@ function drain(): void {
 }
 
 export function preloadSoon(load: () => Promise<unknown>): void {
+  onCleanup(schedulePreload(load));
+}
+
+export function schedulePreload(load: () => Promise<unknown>): () => void {
   const entry = () => load();
   queue.push(entry);
   scheduleNext(true);
-  onCleanup(() => {
+  return () => {
     const index = queue.indexOf(entry);
     if (index !== -1) queue.splice(index, 1);
     if (queue.length === 0 && cancelScheduled) {
       cancelScheduled();
       cancelScheduled = null;
     }
-  });
+  };
 }

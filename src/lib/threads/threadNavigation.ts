@@ -1,4 +1,5 @@
-import { batch, createEffect, createMemo, on, untrack } from "solid-js";
+import type { StoreAccessors } from "../storeAccessors";
+import { createEffect, createMemo, untrack } from "solid-js";
 import type { NewThreadStore } from "./newThreadStore";
 import type { DaemonStore } from "../daemon/daemon";
 import { hostIdFromKey } from "../daemon/hostRef";
@@ -49,7 +50,7 @@ interface ThreadNavigationOptions {
   refreshCatalog: () => void;
 }
 
-export type ThreadNavigation = ReturnType<typeof createThreadNavigation>;
+export type ThreadNavigation = StoreAccessors<ReturnType<typeof createThreadNavigation>>;
 
 export function createThreadNavigation(options: ThreadNavigationOptions) {
   const { daemon, sidebar, newThread } = options;
@@ -82,15 +83,19 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
   const canSelect = (id: string) => isSelectable(id) || !!peerFor(id)?.protectSelection;
 
   let trackedParent: { threadId: string; parentId: string | null } | null = null;
-  createEffect(() => {
-    const id = daemon.selectedId();
-    if (!id) {
-      trackedParent = null;
-      return;
-    }
-    const node = sidebarNodeMap().get(id);
-    if (node) trackedParent = { threadId: id, parentId: node.parentId };
-  });
+  createEffect(
+    () => {
+      const id = daemon.selectedId();
+      return { id, node: id ? sidebarNodeMap().get(id) : undefined };
+    },
+    ({ id, node }) => {
+      if (!id) {
+        trackedParent = null;
+        return;
+      }
+      if (node) trackedParent = { threadId: id, parentId: node.parentId };
+    },
+  );
 
   const resolveParentId = (id: string): string | null => {
     const liveParent = sidebarNodeMap().get(id)?.parentId;
@@ -133,12 +138,10 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     if (!untrack(sidebar.collapsedSections).folders) sidebar.expandFolder(folderId);
   };
 
-  const restoredThreadId = daemon.selectedId();
+  const restoredThreadId = untrack(daemon.selectedId);
   let awaitingReveal: string | null = null;
-  const revealSelected = () => {
-    const id = daemon.selectedId();
-    const slot = id && id === awaitingReveal ? slotOf(id) : null;
-    if (!slot) return;
+  const revealSelected = (id: string, slot: ReturnType<typeof slotOf>) => {
+    if (id !== awaitingReveal || !slot) return;
     awaitingReveal = null;
     if (slot.folderId) sidebar.expandFolder(slot.folderId);
     else sidebar.expandSection(slot.section);
@@ -148,11 +151,9 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     const opensLink =
       id !== restoredThreadId && id === parseThreadIdFromSearch(window.location.search);
     awaitingReveal = options.hasBooted() || opensLink ? id : null;
-    batch(() => {
-      newThread.closeDraft();
-      daemon.setSelectedId(id);
-    });
-    revealSelected();
+    newThread.closeDraft();
+    daemon.setSelectedId(id);
+    if (id === awaitingReveal) revealSelected(id, slotOf(id));
     if (options.hasBooted()) options.markThreadRead(id);
   };
 
@@ -164,11 +165,10 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     if (focus) options.closeMobileLeftSidebar();
   };
 
-  const showPassiveDraft = (clearSelection = false) =>
-    batch(() => {
-      if (clearSelection) daemon.setSelectedId(null);
-      showDraft(() => newThread.openDraft("", undefined, { focus: false }), { focus: false });
-    });
+  const showPassiveDraft = (clearSelection = false) => {
+    if (clearSelection) daemon.setSelectedId(null);
+    showDraft(() => newThread.openDraft("", undefined, { focus: false }), { focus: false });
+  };
 
   const router = createThreadRouter({
     ready: () =>
@@ -185,18 +185,25 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     showDraft: (routeOpts) => showPassiveDraft(Boolean(routeOpts?.clearSelection)),
   });
 
-  createEffect(() => {
-    if (!daemon.initialLoaded() || !sidebar.initialSettled() || !router.settled()) return;
-    if (daemon.selectedId() !== null || untrack(newThread.newThreadOpen)) return;
-    showPassiveDraft(false);
-  });
+  createEffect(
+    () =>
+      daemon.initialLoaded() &&
+      sidebar.initialSettled() &&
+      router.settled() &&
+      daemon.selectedId() === null,
+    (ready) => {
+      if (!ready || untrack(newThread.newThreadOpen)) return;
+      showPassiveDraft(false);
+    },
+  );
 
-  const focusTier = createMemo<LockedFocusTier | null>(
-    on(daemon.selectedId, (id) => {
+  const focusTier = createMemo<LockedFocusTier | null>(() => {
+    const id = daemon.selectedId();
+    return untrack(() => {
       const node = id ? sidebarNodeMap().get(id) : undefined;
       return node ? { threadId: node.thread.id, rank: statusRank(node.effectiveStatus) } : null;
-    }),
-  );
+    });
+  });
   const displayedSections = createMemo(() =>
     applyFocusLock(sidebarSections(), newThread.effectiveSidebarState().sortMode, focusTier()),
   );
@@ -212,23 +219,27 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
   );
 
   let revealedState: { id: string; folderId: string | null } | null = null;
-  createEffect(() => {
-    const id = daemon.selectedId();
-    if (!id) {
-      revealedState = null;
-      return;
-    }
-    if (!revealedState || revealedState.id !== id) {
-      revealedState = { id, folderId: null };
-    }
-    const slot = slotOf(id);
-    if (!slot) return;
-    revealSelected();
-    if (slot.folderId && revealedState.folderId !== slot.folderId) {
-      revealedState.folderId = slot.folderId;
-      expandFolderInOpenSection(slot.folderId);
-    }
-  });
+  createEffect(
+    () => {
+      const id = daemon.selectedId();
+      return { id, slot: id ? slotOf(id) : null };
+    },
+    ({ id, slot }) => {
+      if (!id) {
+        revealedState = null;
+        return;
+      }
+      if (!revealedState || revealedState.id !== id) {
+        revealedState = { id, folderId: null };
+      }
+      if (!slot) return;
+      revealSelected(id, slot);
+      if (slot.folderId && revealedState.folderId !== slot.folderId) {
+        revealedState.folderId = slot.folderId;
+        expandFolderInOpenSection(slot.folderId);
+      }
+    },
+  );
 
   const selectThread = (id: string, closeLeftSidebar = false) => {
     router.push(id);
@@ -250,13 +261,11 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
 
   let latestFork = 0;
   createEffect(
-    on(
-      [daemon.selectedId, newThread.newThreadOpen],
-      () => {
-        latestFork++;
-      },
-      { defer: true },
-    ),
+    () => [daemon.selectedId(), newThread.newThreadOpen()] as const,
+    () => {
+      latestFork++;
+    },
+    { defer: true },
   );
 
   const forkThread = async (threadId: string, boundary?: ForkBoundary) => {

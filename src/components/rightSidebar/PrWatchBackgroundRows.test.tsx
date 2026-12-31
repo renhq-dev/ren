@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
@@ -37,12 +37,12 @@ describe("PR watch Background rows", () => {
     const store = { stop } as unknown as PrWatchStore;
     dispose = render(
       () => (
-        <PrWatchContext.Provider value={() => store}>
+        <PrWatchContext value={() => store}>
           <PrWatchBackgroundRows
             threadKey="srv_peer:t1"
             rows={[row(10, { word: "test failed", danger: true }), row(4)]}
           />
-        </PrWatchContext.Provider>
+        </PrWatchContext>
       ),
       document.body,
     );
@@ -62,6 +62,7 @@ describe("PR watch Background rows", () => {
     vi.spyOn(labelSpan, "scrollWidth", "get").mockReturnValue(240);
     vi.spyOn(labelSpan, "clientWidth", "get").mockReturnValue(100);
     link.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    flush();
     expect(link.getAttribute("data-tooltip")).toBe("#10 PR 10");
     expect(link.getAttribute("data-tooltip-detail")).toBe(
       "Wakes on failures\nStops quietly on merge, wakes on close",
@@ -71,12 +72,14 @@ describe("PR watch Background rows", () => {
     const button = firstCard.querySelector("button")!;
     expect(button.getAttribute("data-tooltip")).toBe("Stop watching");
     button.click();
+    flush();
     expect(stop).not.toHaveBeenCalled();
     expect(button.getAttribute("aria-label")).toBe("Stop watching #10 PR 10?");
     expect(button.hasAttribute("data-tooltip")).toBe(false);
     button.click();
     expect(stop).toHaveBeenCalledWith("srv_peer", "pw_a", "https://github.com/acme/app/pull/10");
     await Promise.resolve();
+    flush();
     expect(button.getAttribute("aria-label")).toBe("Stop watching #10 PR 10");
   });
 
@@ -95,9 +98,9 @@ describe("PR watch Background rows", () => {
     const [threadKey, setThreadKey] = createSignal("t1");
     dispose = render(
       () => (
-        <PrWatchContext.Provider value={() => store}>
+        <PrWatchContext value={() => store}>
           <PrWatchBackgroundRows threadKey={threadKey()} rows={[row(10)]} />
-        </PrWatchContext.Provider>
+        </PrWatchContext>
       ),
       document.body,
     );
@@ -113,9 +116,11 @@ describe("PR watch Background rows", () => {
     expect(document.body.textContent).toContain("Couldn't stop watching #10.");
 
     setThreadKey("t2");
+    flush();
     expect(document.body.textContent).not.toContain("Couldn't stop watching #10");
     press();
     press();
+    flush();
     expect(stop).toHaveBeenCalledTimes(2);
     expect(stopButton().getAttribute("aria-label")).toBe("Stopping #10 PR 10");
     expect([stopButton().getAttribute("aria-disabled"), stopButton().disabled]).toEqual([
@@ -124,6 +129,7 @@ describe("PR watch Background rows", () => {
     ]);
 
     setThreadKey("t1");
+    flush();
     expect(stopButton().getAttribute("aria-label")).toBe("Stop watching #10 PR 10");
     rejectSecond(new Error("late failure"));
     await Promise.resolve();

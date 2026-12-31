@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLocationFlow, type LocationHost } from "../locations/locationFlow";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
@@ -38,7 +38,7 @@ function setup() {
     })),
     searchRepositories: vi.fn(async () => []),
   } as LocationHost;
-  return createRoot((disposeRoot) => {
+  const out = createRoot((disposeRoot) => {
     dispose = disposeRoot;
     const [open] = createSignal(true);
     const flow = createLocationFlow({
@@ -52,7 +52,11 @@ function setup() {
       onSelect: () => {},
       onDone: () => {},
     });
-    const guard = (reason: "escape" | "close") => guardAddProject(reason, flow);
+    const guard = (reason: "escape" | "close") => {
+      const held = guardAddProject(reason, flow);
+      flush();
+      return held;
+    };
     return {
       flow,
       guard,
@@ -60,18 +64,23 @@ function setup() {
       finish: (l: NewThreadLocation) => finish(l),
     };
   });
+  flush();
+  return out;
 }
 
 describe("guardAddProject", () => {
   it("keeps Settings open on its tab while a clone runs, so a failure and the entered URL stay visible", async () => {
     const { flow, guard, fail } = setup();
     flow.openAdd();
+    flush();
     flow.patch({
       source: "github",
       repository: "https://github.com/a/b",
       targetDirectory: "/code",
     });
+    flush();
     flow.submit();
+    flush();
     expect(flow.busy()).toBe(true);
 
     expect(guard("close")).toBe(true);
@@ -93,8 +102,11 @@ describe("guardAddProject", () => {
   it("lets Settings close again once the clone lands", async () => {
     const { flow, guard, finish } = setup();
     flow.openAdd();
+    flush();
     flow.patch({ source: "github", repository: "a/b", targetDirectory: "/code" });
+    flush();
     flow.submit();
+    flush();
     expect(guard("close")).toBe(true);
     finish(added);
     await settle();

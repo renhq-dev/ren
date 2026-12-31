@@ -1,4 +1,5 @@
-import { render } from "solid-js/web";
+import { flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { clearCopyAnnouncement, copyAnnouncement } from "../../lib/copyFeedback";
@@ -71,12 +72,14 @@ describe("FileActionsMenu", () => {
     document.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
+    flush();
     expect(document.activeElement).toBe(trigger);
     expect(trigger.hasAttribute("aria-controls")).toBe(false);
 
     trigger.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
     );
+    flush();
     const reopened = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]'),
     ];
@@ -90,9 +93,11 @@ describe("FileActionsMenu", () => {
     document.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
+    flush();
     trigger.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
     );
+    flush();
     const first = document.querySelector<HTMLButtonElement>('[role="menuitem"]')!;
     first.focus();
     await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -131,9 +136,10 @@ describe("FileActionsMenu", () => {
     const body = document.querySelector<HTMLElement>("[data-test-body]")!;
     const trigger = body.querySelector<HTMLButtonElement>('button[aria-label="File actions"]')!;
     trigger.click();
+    flush();
 
     const menu = document.querySelector<HTMLElement>('[role="menu"][aria-label="File actions"]')!;
-    expect(menu.parentElement?.parentElement).toBe(dialog);
+    expect(menu.parentElement).toBe(dialog);
     expect(body.contains(menu)).toBe(false);
   });
 });

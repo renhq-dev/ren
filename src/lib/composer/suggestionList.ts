@@ -26,12 +26,17 @@ export function createSuggestionList<T>(items: Accessor<readonly T[]>, by: (item
     if (item !== undefined) setSelection({ index, key: by(item), source });
   };
 
-  createEffect(() => {
-    const item = selected();
-    if (item !== undefined && by(item) !== selection().key) {
-      setSelection((prev) => ({ ...prev, index: selectedIndex(), key: by(item) }));
-    }
-  });
+  createEffect(
+    () => {
+      const item = selected();
+      const idx = selectedIndex();
+      const key = item !== undefined ? by(item) : null;
+      return key !== null && key !== selection().key ? { index: idx, key } : null;
+    },
+    (next) => {
+      if (next) setSelection((prev) => ({ ...prev, index: next.index, key: next.key }));
+    },
+  );
 
   return {
     selectedIndex,
@@ -41,6 +46,8 @@ export function createSuggestionList<T>(items: Accessor<readonly T[]>, by: (item
       select(moveListIndex(allEnabled(items().length), selectedIndex(), move, true), "keyboard"),
     hover: (index: number) => select(index, "pointer"),
     reset: () => setSelection(UNSELECTED),
+    resetSource: () =>
+      setSelection((prev) => (prev.source === "keyboard" ? prev : { ...prev, source: "keyboard" })),
   };
 }
 

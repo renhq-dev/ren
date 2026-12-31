@@ -53,9 +53,12 @@ export function ReasoningPicker(props: ReasoningPickerProps) {
   const options = createMemo(() => props.activeModel?.thinkingOptions ?? []);
   const hasOptions = createMemo(() => options().length > 0);
 
-  createEffect(() => {
-    if (props.open && !hasOptions()) props.onOpenChange(false);
-  });
+  createEffect(
+    () => props.open && !hasOptions(),
+    (shouldClose) => {
+      if (shouldClose) props.onOpenChange(false);
+    },
+  );
 
   const activeLabel = () => {
     const id = props.value;

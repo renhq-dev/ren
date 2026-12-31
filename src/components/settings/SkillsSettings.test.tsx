@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BuiltInSkill, HostSkill, HostSkills } from "@ren/protocol/ren/skills";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
@@ -93,6 +93,7 @@ describe("SkillsSettings", () => {
       2,
     ]);
     s.toggle("ren-panel").click();
+    flush();
     expect(isOn(s.toggle("ren-panel"))).toBe(false);
     await settle();
     expect([isOn(s.toggle("ren-panel")), isOn(s.toggle("ren")), s.set.mock.calls.length]).toEqual([
@@ -111,6 +112,7 @@ describe("SkillsSettings", () => {
     document.activeElement!.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
+    await settle();
     expect(s.button("Delete edits")).toBeUndefined();
     expect([document.activeElement, isOn(s.toggle("ren-panel"))]).toEqual([
       s.toggle("ren-panel"),
@@ -157,6 +159,7 @@ describe("SkillsSettings", () => {
     expect(document.activeElement).toBe(search);
     search.value = "nothing";
     search.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
     expect(s.names()).toEqual([]);
     expect(escapeConsumed()).toBe(false);
   });
@@ -193,6 +196,7 @@ describe("SkillsSettings", () => {
     await settle();
     expect(escapeConsumed()).toBe(false);
     s.setConnected(true);
+    flush();
     expect(s.button("Delete edits")).toBeUndefined();
     expect(escapeConsumed()).toBe(false);
   });
@@ -258,6 +262,7 @@ describe("SkillsSettings", () => {
     const type = (value: string) => {
       search.value = value;
       search.dispatchEvent(new Event("input", { bubbles: true }));
+      flush();
     };
     type("RELEASE");
     expect(s.names()).toEqual(["ship"]);
@@ -270,7 +275,9 @@ describe("SkillsSettings", () => {
       [],
       expect.stringContaining("nothing like this"),
     ]);
-    expect([s.escape(), s.names().length, s.escape()]).toEqual([true, 4, false]);
+    const cleared = s.escape();
+    flush();
+    expect([cleared, s.names().length, s.escape()]).toEqual([true, 4, false]);
   });
 
   it("keeps a read-only built-in skill open through a client change", async () => {
@@ -289,6 +296,7 @@ describe("SkillsSettings", () => {
       personal: [skill("ship", { modelInvocable: false, providers: ["codex", "claude"] })],
     });
     s.click('[data-skill="ship"]');
+    flush();
     expect(s.title()).toBe("ship");
     await vi.waitFor(() => expect(s.container.textContent).toContain("Steps to follow"));
     for (const fact of ["Claude Code, Codex", "/ship", "~/.agents/skills/ship"])

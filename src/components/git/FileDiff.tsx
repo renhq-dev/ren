@@ -1,4 +1,4 @@
-import { createEffect, createMemo, on, Show } from "solid-js";
+import { createEffect, createMemo, Show } from "solid-js";
 import {
   fileChangeTag,
   keyedDiffLines,
@@ -16,7 +16,7 @@ import {
   lineColumns,
   VirtualRows,
 } from "../../lib/timeline/virtualLines";
-import { DiffLines, DiffRow } from "../timeline/ToolDetail";
+import { DiffRow } from "../timeline/ToolDetail";
 import { DiffCounts } from "../ui/DiffCounts";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
@@ -40,7 +40,7 @@ interface FileDiffProps {
 export function FileDiff(props: FileDiffProps) {
   const diffKey = createMemo(() => (props.file ? (props.path ?? props.file.path) : null));
   const keyed = createMemo<{ path: string | null; lines: KeyedDiffLine[] }>(
-    (previous) => {
+    (previous = { path: null, lines: [] }) => {
       if (!props.file) return { path: null, lines: [] };
       const path = props.path ?? props.file.path;
       const next = keyedDiffLines(props.file);
@@ -49,7 +49,6 @@ export function FileDiff(props: FileDiffProps) {
         lines: previous.path === path ? reuseDiffLines(previous.lines, next) : next,
       };
     },
-    { path: null, lines: [] },
   );
   const lines = createMemo(() => keyed().lines.map((entry) => entry.line));
   const virtual = createVirtualLineScroller({
@@ -75,11 +74,9 @@ export function FileDiff(props: FileDiffProps) {
   });
 
   createEffect(
-    on(
-      createMemo(() => props.path),
-      () => virtual.resetScroll(),
-      { defer: true },
-    ),
+    createMemo(() => props.path),
+    () => virtual.resetScroll(),
+    { defer: true },
   );
 
   return (
@@ -117,7 +114,7 @@ export function FileDiff(props: FileDiffProps) {
             ...(virtual.virtualized() ? { "--max-cols": String(virtual.maxCols()) } : {}),
           }}
           data-virtualized={virtual.virtualized() ? "true" : undefined}
-          tabIndex={0}
+          tabindex={0}
           role="region"
           aria-label={
             props.path
@@ -163,9 +160,11 @@ export function FileDiff(props: FileDiffProps) {
               <Show
                 when={virtual.window()}
                 fallback={
-                  <div class={styles.lines}>
-                    <DiffLines lines={lines()} />
-                  </div>
+                  <VirtualRows
+                    class={styles.lines ?? ""}
+                    items={lines()}
+                    render={(line) => <DiffRow line={line} />}
+                  />
                 }
               >
                 {(win) => (

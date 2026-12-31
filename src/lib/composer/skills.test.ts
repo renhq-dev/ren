@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DaemonConnState } from "../daemon/daemon";
 import {
@@ -224,18 +224,19 @@ function setup(initial: SkillSource | null = claude, cache = createSkillCache())
     settle: (skills: SkillEntry[]) => Promise<void>;
     fail: () => Promise<void>;
   }[] = [];
-  const flush = async () => {
+  const drain = async () => {
     for (let i = 0; i < 5; i++) await Promise.resolve();
+    flush();
   };
   const listSkills = (source: SkillSource) =>
     new Promise<SkillEntry[]>((resolve, reject) =>
       requests.push({
         source,
-        settle: (skills) => (resolve(skills), flush()),
-        fail: () => (reject(new Error("Agent does not support listing commands")), flush()),
+        settle: (skills) => (resolve(skills), drain()),
+        fail: () => (reject(new Error("Agent does not support listing commands")), drain()),
       }),
     );
-  return createRoot((disposeRoot) => {
+  const out = createRoot((disposeRoot) => {
     dispose = disposeRoot;
     const [source, setSource] = createSignal(initial);
     const [hostId, setHostId] = createSignal<string | null>(null);
@@ -250,23 +251,37 @@ function setup(initial: SkillSource | null = claude, cache = createSkillCache())
       source,
       cache,
     });
+    const wrap =
+      <T>(setter: (v: T) => void) =>
+      (v: T) => {
+        setter(v);
+        flush();
+      };
     return {
       skills,
       requests,
-      setSource,
-      setHostId,
-      replaceClient: () => setClient({ listSkills }),
-      setConnState,
+      setSource: wrap(setSource),
+      setHostId: wrap(setHostId),
+      replaceClient: () => {
+        setClient({ listSkills });
+        flush();
+      },
+      setConnState: wrap(setConnState),
       cache,
-      openThread: (threadId: string) =>
-        batch(() => {
-          setSession(threadId);
-          setSource({ threadId, harnessId: "claude" });
-        }),
-      type: (text: string) => skills.sync(text, text.length),
+      openThread: (threadId: string) => {
+        setSession(threadId);
+        setSource({ threadId, harnessId: "claude" });
+        flush();
+      },
+      type: (text: string) => {
+        skills.sync(text, text.length);
+        flush();
+      },
       names: () => skills.items().map((c) => c.name),
     };
   });
+  flush();
+  return out;
 }
 
 describe("createSkills & createSkillCache", () => {
@@ -420,6 +435,7 @@ describe("createSkills & createSkillCache", () => {
     type("/re");
     expect(skills.open()).toBe(true);
     skills.close({ dismiss: true });
+    flush();
     await must(requests[0]).settle([action("review"), skill("my-yeet"), skill("my-review")]);
     expect(skills.open()).toBe(false);
     type("");
@@ -428,12 +444,15 @@ describe("createSkills & createSkillCache", () => {
     type("/");
     expect(names()).toEqual(["review", "my-yeet", "my-review"]);
     skills.move("previous");
+    flush();
     expect(skills.selectedIndex()).toBe(2);
     skills.hover(1);
+    flush();
     expect([skills.selectedIndex(), skills.selectionSource()]).toEqual([1, "pointer"]);
     type("/r");
     expect([skills.selectedIndex(), skills.selectionSource()]).toEqual([0, "keyboard"]);
     skills.followSelection("/re\nmore text", 7, 7);
+    flush();
     expect(skills.trigger()).toBeNull();
   });
 
@@ -441,13 +460,16 @@ describe("createSkills & createSkillCache", () => {
     const cache = createSkillCache();
     const thread = { id: "a1", provider: "codex", cwd: "/ren" };
     cache.write(cache.keyFor(codexDraft, null), [skill("draft")]);
+    flush();
     expect(cache.forThread(thread)?.map((c) => c.name)).toEqual(["draft"]);
     expect(cache.forThread({ ...thread, cwd: "/other" })).toBeNull();
     cache.write(cache.keyFor({ threadId: thread.id, harnessId: thread.provider }, null), [
       skill("own"),
     ]);
+    flush();
     expect(cache.forThread(thread)?.map((c) => c.name)).toEqual(["own"]);
     cache.write(cache.keyFor({ threadId: thread.id, harnessId: thread.provider }, null), []);
+    flush();
     expect(cache.forThread(thread)?.map((c) => c.name)).toEqual(["draft"]);
   });
 
@@ -483,15 +505,16 @@ describe("createSkills & createSkillCache", () => {
       settle: (skills: SkillEntry[]) => Promise<void>;
       fail: () => Promise<void>;
     }> = [];
-    const flush = async () => {
+    const drain = async () => {
       for (let i = 0; i < 5; i++) await Promise.resolve();
+      flush();
     };
     const peerClient = {
       listSkills: () =>
         new Promise<SkillEntry[]>((resolve, reject) =>
           requests.push({
-            settle: (list) => (resolve(list), flush()),
-            fail: () => (reject(new Error("peer disconnected")), flush()),
+            settle: (list) => (resolve(list), drain()),
+            fail: () => (reject(new Error("peer disconnected")), drain()),
           }),
         ),
       admin: {
@@ -511,28 +534,36 @@ describe("createSkills & createSkillCache", () => {
         source: () => ({ threadId: "srv_gpu:a1", harnessId: "claude" }),
       });
     });
+    flush();
 
     skills.sync("/", 1);
+    flush();
     await must(requests[0]).settle([action("plan")]);
     expect(skills.items().map((c) => c.name)).toEqual(["plan"]);
 
     vi.advanceTimersByTime(60_000);
     skills.sync("", 0);
+    flush();
     skills.sync("/", 1);
+    flush();
     expect(requests).toHaveLength(2);
 
     peerClient.admin.isConnected = false;
     for (const listener of statusListeners) listener({ status: "disconnected" });
+    flush();
     await must(requests[1]).fail();
     expect([skills.open(), skills.items().map((c) => c.name)]).toEqual([true, ["plan"]]);
 
     peerClient.admin.isConnected = true;
     for (const listener of statusListeners) listener({ status: "connected" });
+    flush();
     expect(requests).toHaveLength(3);
     await must(requests[2]).settle([action("plan"), action("review")]);
     expect(skills.items().map((c) => c.name)).toEqual(["plan"]);
     skills.sync("", 0);
+    flush();
     skills.sync("/", 1);
+    flush();
     expect(skills.items().map((c) => c.name)).toEqual(["plan", "review"]);
   });
 });

@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FileChip } from "./FileChip";
 import { Kbd, ShortcutHint } from "./Kbd";
@@ -38,6 +38,7 @@ describe("FileChip", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
 
     setDisabled(true);
+    flush();
     expect(button.disabled).toBe(false);
     expect(button.getAttribute("aria-disabled")).toBe("true");
     button.click();
@@ -70,6 +71,7 @@ describe("FileChip", () => {
 
     expect(document.body.querySelector("svg circle")).toBeNull();
     setBusy(true);
+    flush();
     expect(document.body.querySelector("svg circle")).not.toBeNull();
     expect(document.body.querySelector("svg")?.getAttribute("width")).toBe("13");
   });

@@ -1,4 +1,5 @@
-import { splitProps, type ComponentProps, type JSX } from "solid-js";
+import type { ComponentProps, JSX } from "@solidjs/web";
+import { omit } from "solid-js";
 import { Dialog, type DialogProps } from "./Dialog";
 import { DialogHeader, type DialogHeaderProps } from "./DialogHeader";
 import { ErrorBanner } from "./States";
@@ -20,13 +21,13 @@ interface ReadingDialogProps<T> extends Omit<
 }
 
 export function ReadingDialog<T>(props: ReadingDialogProps<T>) {
-  const [local, dialog] = splitProps(props, ["kind"]);
+  const dialog = omit(props, "kind");
   return (
     <Dialog
       {...dialog}
       motion={dialog.motion ?? (dialog.byKeyboard ? "none" : undefined)}
       tone="canvas"
-      class={`${styles.panel} ${WIDTH_CLASS[local.kind] ?? ""}`}
+      class={`${styles.panel} ${WIDTH_CLASS[props.kind] ?? ""}`}
     />
   );
 }
@@ -55,7 +56,7 @@ export function ReadingTranscript(props: ReadingTranscriptProps) {
   return (
     <div class={styles.transcriptFrame}>
       <div
-        ref={(el) => props.ref(el)}
+        ref={props.ref}
         class={`${styles.transcript} ${props.class ?? ""}`}
         data-safe-bottom={props.safeBottom ? "" : undefined}
       >

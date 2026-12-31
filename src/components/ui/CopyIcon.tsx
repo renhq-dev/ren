@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
-import Check from "lucide-solid/icons/check";
-import Copy from "lucide-solid/icons/copy";
+import Check from "@lucide/solid/icons/check";
+import Copy from "@lucide/solid/icons/copy";
 import { createCopyIconState } from "../../lib/motion/copyIcon";
 import styles from "./CopyIcon.module.css";
 

@@ -1,8 +1,8 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { TextAttachmentSchema } from "@ren/protocol/messages";
 import { prepareForkAttachment } from "../../lib/threads/threadActions";
-import { createSignal, For } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal, For } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
 import { actionFailure, clearActionFailures } from "../../lib/actionFailure";
@@ -66,7 +66,9 @@ describe("TimelineRow user images", () => {
     for (const img of beforeImgs) {
       img.dispatchEvent(new Event("load"));
     }
+    flushSync();
     expect(beforeImgs.map((img) => img.dataset.imageState)).toEqual(["loaded", "loaded", "loaded"]);
+    flushSync();
     expect(beforeImgs.map((img) => img.alt)).toEqual(["a.png", "a-dup.png", "b.png"]);
 
     setItem({
@@ -78,6 +80,7 @@ describe("TimelineRow user images", () => {
         { id: "srv-img-3", path: "/local-image?path=%2Ftmp%2Fb.png", fileName: "b.png" },
       ],
     });
+    flushSync();
 
     const afterImgs = [...host.querySelectorAll<HTMLImageElement>("img")];
     expect(afterImgs).toHaveLength(3);
@@ -118,6 +121,7 @@ describe("TimelineRow user images", () => {
     });
     const beforeImg = host.querySelector<HTMLImageElement>("img")!;
     beforeImg.dispatchEvent(new Event("load"));
+    flushSync();
     expect(readFile).toHaveBeenCalledTimes(1);
 
     setItem({
@@ -125,6 +129,7 @@ describe("TimelineRow user images", () => {
       messageId: "srv-r1",
       images: [{ id: "img-1", path: "/remote/shot.png", fileName: "shot.png" }],
     });
+    flushSync();
 
     const afterImg = host.querySelector<HTMLImageElement>("img")!;
     expect(afterImg).toBe(beforeImg);
@@ -163,6 +168,7 @@ describe("TimelineRow user images", () => {
           clientY: 10,
         }),
       );
+      flushSync();
       const copyItem = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) =>
         el.textContent?.includes("Copy message"),
       )!;
@@ -182,6 +188,7 @@ describe("TimelineRow user images", () => {
           clientY: 10,
         }),
       );
+      flushSync();
       const retryItem = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
         (el) => el.textContent?.includes("Copy message"),
       )!;
@@ -217,6 +224,7 @@ it("omits peer-local assistant video and keeps external video and code mounted a
   expect(host.querySelector("[data-file-path]")).toBeNull();
   expect(code?.textContent).toContain("first");
   setTail("first\nsecond\n```\nDone");
+  flushSync();
   expect(host.querySelector("video")).toBe(video);
   expect(host.querySelector("pre")).toBe(code);
   expect(code?.textContent).toContain("second");
@@ -232,6 +240,7 @@ it("keeps primary draft links distinct from peer-authored links in a remote time
   };
   const threadId = "gpu:owner";
   store.startSend({ id: "m", threadId, item, startWorking: true });
+  flushSync();
   const [row, setRow] = createSignal(store.messagesFor(threadId)[0]!.item);
   const threads = [{ id: "abc" }, { id: "gpu:abc" }] as RenAgent[];
   dispose = render(() => <TimelineRow item={row()} hostId="gpu" threads={threads} />, host);
@@ -241,6 +250,7 @@ it("keeps primary draft links distinct from peer-authored links in a remote time
     );
   expect(ids()).toEqual(["abc", "gpu:abc"]);
   setRow(item);
+  flushSync();
   expect(ids()).toEqual(["gpu:abc", "gpu:abc"]);
 });
 
@@ -257,6 +267,7 @@ it("preserves explicit primary, peer and absent origins on authored links", () =
     link.click();
     host.dataset.hostId = "gpu";
     link.click();
+    flushSync();
     expect(follow.mock.calls.map((call) => call[2])).toEqual([undefined, "", "gpu"]);
   } finally {
     release();
@@ -328,6 +339,7 @@ describe("ForkChapterRule and forked Turn 1", () => {
       expect(link.textContent).toBe("@Stream cache latency");
       expect(link.dataset.hostId).toBe("");
       link.click();
+      flushSync();
       expect(follow).toHaveBeenCalledWith("src-live", "peek", RESOLVED_THREAD, true);
 
       const bubble = host.querySelector<HTMLElement>("[data-user-message]")!;
@@ -402,6 +414,7 @@ describe("ForkChapterRule and forked Turn 1", () => {
       expect(remoteLink.textContent).toBe("@Remote cache thread");
       expect(remoteLink.dataset.hostId).toBe("srv_gpu");
       remoteLink.click();
+      flushSync();
       expect(follow).toHaveBeenCalledWith("srv_gpu:src-remote", "peek", RESOLVED_THREAD, true);
 
       dispose();

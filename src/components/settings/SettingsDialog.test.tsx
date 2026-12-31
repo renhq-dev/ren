@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
@@ -207,10 +207,13 @@ const button = (name: string) =>
 const title = () => all("h2").at(-1)?.textContent;
 const crumbs = () => all('nav[aria-label="Breadcrumb"] button').map((el) => el.textContent);
 const back = () => dialog().querySelector<HTMLElement>("[data-crumb-back]")!;
-const key = (name: string) =>
-  (document.activeElement ?? dialog()).dispatchEvent(
+const key = (name: string) => {
+  const result = (document.activeElement ?? dialog()).dispatchEvent(
     new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }),
   );
+  flush();
+  return result;
+};
 const step = async (run: () => void) => {
   run();
   await settle();
@@ -381,6 +384,7 @@ describe("SettingsDialog", () => {
     opener.focus();
     opener.onclick = () => settings.openSettings(null, opener);
     settings.openSettings(null, opener, undefined, true);
+    flush();
     expect(dialog()).not.toBeNull();
     key("Escape");
     await vi.advanceTimersByTimeAsync(1000);
@@ -413,9 +417,11 @@ describe("SettingsDialog", () => {
     vi.advanceTimersToNextFrame();
     expect(snapped()).toEqual([]);
     row("shortcuts").click();
+    flush();
     expect(snapped()).toEqual([row("instructions"), row("shortcuts")]);
     await settle();
     row("about").click();
+    flush();
     expect(snapped()).toEqual([row("shortcuts"), row("about")]);
   });
 
@@ -433,6 +439,7 @@ describe("SettingsDialog", () => {
       "Home",
     ]) {
       key(name);
+      await Promise.resolve();
       visited.push(settings.tab());
       expect(document.activeElement).toBe(row(settings.tab() as SettingsTab));
     }
@@ -741,6 +748,7 @@ describe("SettingsDialog", () => {
     const field = name();
     field.value = "Night shift";
     field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush();
     back().focus();
 
     await step(() => setMobile(false));
@@ -780,6 +788,7 @@ describe("SettingsDialog", () => {
     const field = dialog().querySelector<HTMLInputElement>("#project-name-p1")!;
     field.value = "Edited";
     field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush();
     await step(() => button("New profile").click());
     await step(() => button("Keep editing").click());
     expect(settings.tab()).toBe("projects");
@@ -861,6 +870,7 @@ describe("SettingsDialog", () => {
     const field = dialog().querySelector<HTMLInputElement>("#project-name-rp1")!;
     field.value = "Remote edit";
     field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush();
     expect(isDisabled(button("Save"))).toBe(false);
     await step(() => setPeerOnline(false));
     expect(settings.selectedHostId()).toBe("srv_gpu");
@@ -1113,8 +1123,10 @@ describe("SettingsDialog", () => {
     onShowUpdateInSidebar.mockClear();
     releaseAnswer = () => pendingRelease.promise;
     button("Check for updates").click();
+    flush();
     expect(appUpdates.manualChecking()).toBe(true);
     settings.close();
+    flush();
     expect(settings.open()).toBe(false);
 
     pendingRelease.resolve({ latestVersion: "0.3.0", checkedAt: 2 });
@@ -1131,6 +1143,7 @@ describe("SettingsDialog", () => {
     releaseAnswer = () => pendingSwipe.promise;
     await step(() => settings.openSettings("about"));
     button("Check for updates").click();
+    flush();
     expect(appUpdates.manualChecking()).toBe(true);
     dialog().dataset.catchable = "true";
     pendingSwipe.resolve({ latestVersion: "0.4.0", checkedAt: 3 });
@@ -1176,6 +1189,7 @@ describe("SettingsDialog", () => {
 
       loaded.length = 0;
       settings.openSettings();
+      flush();
       await Promise.resolve();
       expect(new Set(loaded)).toEqual(new Set(Object.keys(SETTINGS_PAGE_DESCRIPTORS)));
     } finally {
@@ -1199,6 +1213,7 @@ describe("SettingsDialog", () => {
     expect(imeDown.defaultPrevented).toBe(false);
     expect(settings.tab()).toBe("shortcuts");
     key("ArrowDown");
+    await Promise.resolve();
     expect(settings.tab()).toBe("instructions");
     expect(document.activeElement).toBe(row("instructions"));
   });

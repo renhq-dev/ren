@@ -1,22 +1,15 @@
 import { effectiveVisibleLimit } from "../../../lib/collapsibleList";
-import {
-  createMemo,
-  createSignal,
-  createUniqueId,
-  onCleanup,
-  Show,
-  untrack,
-  type Accessor,
-  type JSX,
-} from "solid-js";
-import Check from "lucide-solid/icons/check";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, createUniqueId, Show, untrack, type Accessor } from "solid-js";
+import Check from "@lucide/solid/icons/check";
 import type { RegisteredAlternateAccount } from "../../../lib/harnesses/accountRegistry";
 import { resolveHarnessIdentity } from "../../../lib/harnesses/harnessAccounts";
 import { i18n, t } from "../../../lib/i18n/runtime";
 import { createArmConfirm } from "../../../lib/interaction/confirm";
 import { focusFirstAvailable, isFocusLost } from "../../../lib/interaction/focusHandoff";
-import { attachHoverGlide } from "../../../lib/motion/hoverGlide";
+import { hoverGlideRef } from "../../../lib/motion/hoverGlide";
 import { Keyed } from "../../../lib/keyed";
+import { ownedRef } from "../../../lib/ownedRef";
 import {
   resolveModelBrand,
   resolveModelIconLabel,
@@ -85,13 +78,13 @@ function Prompt(props: { text: string }) {
   const promptId = createUniqueId();
   const [overflows, setOverflows] = createSignal(false);
 
-  const watchOverflow = (el: HTMLElement) => {
+  const watchOverflow = ownedRef<HTMLElement>((el) => {
     const observer = new ResizeObserver(() => {
       if (!expanded()) setOverflows(el.scrollHeight > el.clientHeight + 1);
     });
     observer.observe(el);
-    onCleanup(() => observer.disconnect());
-  };
+    return () => observer.disconnect();
+  });
 
   return (
     <>
@@ -107,7 +100,7 @@ function Prompt(props: { text: string }) {
         <BaseButton
           class={styles.promptToggle}
           aria-controls={promptId}
-          aria-expanded={expanded()}
+          aria-expanded={expanded() ? "true" : "false"}
           onClick={() => setExpanded((open) => !open)}
         >
           {expanded()
@@ -160,7 +153,7 @@ function RunRow(props: {
       <BaseButton
         class={styles.run}
         aria-controls={expanded() ? outputId : undefined}
-        aria-expanded={expanded()}
+        aria-expanded={expanded() ? "true" : "false"}
         onClick={() => setExpanded((open) => !open)}
       >
         <span class={styles.runLead} aria-hidden="true">
@@ -374,7 +367,7 @@ export function ScheduleReadout(props: {
         }
       >
         <div
-          ref={(el) => attachHoverGlide(el, { rows: `button.${styles.run}` })}
+          ref={hoverGlideRef({ rows: `button.${styles.run}` })}
           class={list.groupCard}
           role="list"
           aria-label={t("settings.schedules.detail.runs")}

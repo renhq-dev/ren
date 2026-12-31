@@ -2,9 +2,8 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
-  Index,
+  For,
   Match,
-  onCleanup,
   Show,
   Switch,
   untrack,
@@ -45,6 +44,7 @@ import { Switch as Toggle } from "../ui/Switch";
 import { ArmedButton } from "../ui/ArmedButton";
 import styles from "./ApiKeySection.module.css";
 import { ExplainerHeading } from "./ExplainerHeading";
+import { ownedRef } from "../../lib/ownedRef";
 import { ApiKeyForm } from "../ui/ApiKeyForm";
 import parts from "./SettingsParts.module.css";
 
@@ -297,6 +297,13 @@ export function ApiKeySection(props: {
     }
   };
 
+  const removeBtnRef = ownedRef<HTMLButtonElement>((el) => {
+    removeBtn = el;
+    return () => {
+      if (removeBtn === el) removeBtn = undefined;
+    };
+  });
+
   return (
     <>
       <Show when={!view() && props.store.loadError()}>
@@ -317,7 +324,9 @@ export function ApiKeySection(props: {
               title={t("settings.apiKey.howItWorks")}
             >
               <ol>
-                <Index each={copy().steps}>{(step) => <li>{t(step())}</li>}</Index>
+                <For keyed={false} each={copy().steps}>
+                  {(step) => <li>{t(step())}</li>}
+                </For>
               </ol>
             </ExplainerHeading>
             <ErrorBanner
@@ -343,12 +352,12 @@ export function ApiKeySection(props: {
             <Switch>
               <Match when={editingKey()}>
                 <div
-                  ref={(el) => {
+                  ref={ownedRef((el) => {
                     formCardEl = el;
-                    onCleanup(() => {
+                    return () => {
                       if (formCardEl === el) formCardEl = undefined;
-                    });
-                  }}
+                    };
+                  })}
                   class={list.groupCard}
                   data-api-key="form"
                 >
@@ -366,12 +375,12 @@ export function ApiKeySection(props: {
               </Match>
               <Match when={current().hasKey}>
                 <div
-                  ref={(el) => {
+                  ref={ownedRef((el) => {
                     savedCardEl = el;
-                    onCleanup(() => {
+                    return () => {
                       if (savedCardEl === el) savedCardEl = undefined;
-                    });
-                  }}
+                    };
+                  })}
                   class={list.groupCard}
                   data-api-key="saved"
                 >
@@ -493,12 +502,7 @@ export function ApiKeySection(props: {
                         {t("settings.apiKey.replace")}
                       </Button>
                       <ArmedButton
-                        ref={(el) => {
-                          removeBtn = el;
-                          onCleanup(() => {
-                            if (removeBtn === el) removeBtn = undefined;
-                          });
-                        }}
+                        ref={removeBtnRef}
                         class={parts.action}
                         disabled={removing() || change.busy() || !props.connected || onKey()}
                         data-tooltip={

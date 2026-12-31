@@ -1,4 +1,5 @@
-import { batch, createContext, createSignal, untrack, useContext, type Accessor } from "solid-js";
+import { createContext, createSignal, untrack, useContext, type Accessor } from "solid-js";
+import type { StoreAccessors } from "../storeAccessors";
 import type {
   AppliedOpen,
   InstructionsChange,
@@ -22,7 +23,7 @@ type OpenInstructions = (
   byKeyboard?: boolean,
 ) => void;
 
-export type InstructionsStore = ReturnType<typeof createInstructionsStore>;
+export type InstructionsStore = StoreAccessors<ReturnType<typeof createInstructionsStore>>;
 
 export function createInstructionsStore(options: {
   api: InstructionsApi;
@@ -50,28 +51,22 @@ export function createInstructionsStore(options: {
     try {
       const next = await api.load();
       if (mine !== generation) return;
-      batch(() => {
-        setFile(next);
-        setError(null);
-        setStatus("ready");
-      });
+      setFile(next);
+      setError(null);
+      setStatus("ready");
     } catch (err) {
       if (mine !== generation) return;
-      batch(() => {
-        setError(errorText(err));
-        if (!file()) setStatus("error");
-      });
+      setError(errorText(err));
+      if (!file()) setStatus("error");
     }
   };
 
   const save = async (change: InstructionsChange) => {
     const next = await api.save(change);
     generation++;
-    batch(() => {
-      setFile(next);
-      setError(null);
-      setStatus("ready");
-    });
+    setFile(next);
+    setError(null);
+    setStatus("ready");
     return next;
   };
 

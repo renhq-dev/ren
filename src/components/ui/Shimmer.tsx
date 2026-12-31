@@ -1,4 +1,5 @@
-import { createMemo, Show, untrack, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, Show, untrack } from "solid-js";
 import styles from "./Shimmer.module.css";
 
 interface ShimmerProps {

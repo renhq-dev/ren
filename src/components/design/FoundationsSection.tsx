@@ -1,6 +1,6 @@
-import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { prefersReducedMotion, subscribeMediaQuery } from "../../lib/platform/media";
-import { glassSheen } from "../../lib/motion/glassSheen";
+import { glassSheenRef } from "../../lib/motion/glassSheen";
 import { onSurfaceChange, surface } from "../../lib/surface";
 import { Caption, Section, Specimen } from "./Specimen";
 import s from "./Specimen.module.css";
@@ -343,16 +343,16 @@ export function FoundationsSection() {
   const lengthTokens = [...SPACES, ...LADDER.map((row) => row.token)];
   const [values, setValues] = createSignal<Record<string, string>>({});
   const [lengths, setLengths] = createSignal<Record<string, string>>({});
-  onMount(() => {
+  onSettled(() => {
     setValues(readTokens(all));
     setLengths(measureLengths(lengthTokens));
     const refresh = () => setValues(readTokens(all));
     const offContrast = subscribeMediaQuery("(prefers-contrast: more)", refresh);
     const offSurface = onSurfaceChange(refresh);
-    onCleanup(() => {
+    return () => {
       offContrast();
       offSurface();
-    });
+    };
   });
   const value = (token: string) => values()[token] ?? "";
   const length = (token: string) => lengths()[token] ?? "";
@@ -591,10 +591,11 @@ export function FoundationsSection() {
                   {MATERIAL_PROSE}
                 </p>
                 <div
-                  ref={(el) => {
-                    if (row.kind !== "opaque" && row.kind !== "micro" && row.kind !== "rail")
-                      glassSheen(el);
-                  }}
+                  ref={
+                    row.kind !== "opaque" && row.kind !== "micro" && row.kind !== "rail"
+                      ? glassSheenRef()
+                      : undefined
+                  }
                   class={`${styles.material} ${MATERIAL_RIM[row.kind]}`}
                   data-material={row.kind}
                 >
@@ -634,9 +635,7 @@ export function FoundationsSection() {
                   {MATERIAL_PROSE}
                 </p>
                 <div
-                  ref={(el) => {
-                    if (row.tier === "A") glassSheen(el);
-                  }}
+                  ref={row.tier === "A" ? glassSheenRef() : undefined}
                   class={`${styles.rimSample} ${row.tier === "A" ? styles.rimGlass : ""}`}
                   data-tier={row.tier}
                 >
@@ -651,7 +650,7 @@ export function FoundationsSection() {
                   <span class={styles.tierUse}>{row.use}</span>
                   <Show when={row.tier === "B"}>
                     <span
-                      ref={(el) => glassSheen(el, { perimeter: true })}
+                      ref={glassSheenRef({ perimeter: true })}
                       class={styles.rimGlint}
                       aria-hidden="true"
                     />

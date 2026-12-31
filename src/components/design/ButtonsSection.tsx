@@ -1,10 +1,10 @@
 import { MIN_COLLAPSIBLE_LIST_ITEMS } from "../../lib/collapsibleList";
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
-import Pin from "lucide-solid/icons/pin";
-import Plus from "lucide-solid/icons/plus";
-import ShieldQuestionMark from "lucide-solid/icons/shield-question-mark";
-import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
-import X from "lucide-solid/icons/x";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import Pin from "@lucide/solid/icons/pin";
+import Plus from "@lucide/solid/icons/plus";
+import ShieldQuestionMark from "@lucide/solid/icons/shield-question-mark";
+import SlidersHorizontal from "@lucide/solid/icons/sliders-horizontal";
+import X from "@lucide/solid/icons/x";
 import { copyAnnouncement, createCopyFeedback } from "../../lib/copyFeedback";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { focusFirstAvailable } from "../../lib/interaction/focusHandoff";
@@ -93,13 +93,11 @@ function LiveAnnouncementDemo() {
   const localCopy = createCopyFeedback(async () => true);
 
   createEffect(
-    on(
-      copyAnnouncement,
-      (next) => {
-        if (next?.message) record("copyFeedback", next.message);
-      },
-      { defer: true },
-    ),
+    copyAnnouncement,
+    (next) => {
+      if (next?.message) record("copyFeedback", next.message);
+    },
+    { defer: true },
   );
 
   const armConfirm = createArmConfirm({
@@ -112,13 +110,11 @@ function LiveAnnouncementDemo() {
 
   const armed = createMemo(() => armConfirm.isArmed("design-live-arm"));
   createEffect(
-    on(
-      armed,
-      (isArmed) => {
-        if (isArmed) record("useArmAnnouncement", "Confirm discard");
-      },
-      { defer: true },
-    ),
+    armed,
+    (isArmed) => {
+      if (isArmed) record("useArmAnnouncement", "Confirm discard");
+    },
+    { defer: true },
   );
 
   const announceMove = () => {
@@ -222,7 +218,7 @@ function PendingDemo(props: { variant: ButtonVariant; label: string }) {
       pending={slow()}
       done={done()}
       aria-disabled={busy() ? "true" : undefined}
-      aria-busy={busy() || undefined}
+      aria-busy={busy() ? "true" : undefined}
       onKeyDown={(e) => void blockRepeatedEnter(e)}
       onClick={start}
     >
@@ -671,7 +667,7 @@ export function ButtonsSection() {
               data-selectable="true"
               tooltip
             />
-            <span class={styles.copyStatus} tabIndex={0} data-tooltip="3 commits behind main">
+            <span class={styles.copyStatus} tabindex={0} data-tooltip="3 commits behind main">
               3 behind
             </span>
             <CopyButton
@@ -805,7 +801,7 @@ export function ButtonsSection() {
             <div class={styles.focusPaneFrame}>
               <div
                 class={styles.focusPaneScroller}
-                tabIndex={0}
+                tabindex={0}
                 role="region"
                 aria-label="Sample reading pane"
               >

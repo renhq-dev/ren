@@ -1,4 +1,5 @@
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+
 import { DisclosureChevron } from "./DisclosureChevron";
 import styles from "./CollapseToggle.module.css";
 
@@ -16,7 +17,7 @@ export function CollapseToggle(props: CollapseToggleProps) {
     <button
       type="button"
       class={`${styles.toggle} ${props.bleed ? styles.bleed : ""} ${props.class ?? ""}`}
-      aria-expanded={props.open}
+      aria-expanded={props.open ? "true" : "false"}
       aria-controls={props.open ? props.controlsId : undefined}
       onClick={() => props.onToggle()}
     >

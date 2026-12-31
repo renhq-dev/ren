@@ -1,15 +1,9 @@
-import {
-  createComputed,
-  createEffect,
-  createMemo,
-  createUniqueId,
-  onCleanup,
-  Show,
-  untrack,
-} from "solid-js";
-import ChevronDown from "lucide-solid/icons/chevron-down";
-import ChevronUp from "lucide-solid/icons/chevron-up";
-import X from "lucide-solid/icons/x";
+import { ownedRef } from "../../lib/ownedRef";
+import { createEffect, createMemo, createUniqueId, Show, untrack } from "solid-js";
+import ChevronDown from "@lucide/solid/icons/chevron-down";
+import ChevronUp from "@lucide/solid/icons/chevron-up";
+import X from "@lucide/solid/icons/x";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { isFocusLost } from "../../lib/interaction/focusHandoff";
 import { t } from "../../lib/i18n/runtime";
 import {
@@ -19,7 +13,7 @@ import {
   isKeyboardActivation,
 } from "../../lib/interaction/inputGuards";
 import {
-  bindOverlay,
+  attachOverlay,
   canTakeFocus,
   popoverOpener,
   type OverlayCloseReason,
@@ -30,7 +24,7 @@ import {
   formatMatchStatus,
   type TimelineSearch,
 } from "../../lib/timeline/timelineSearch";
-import { glassSheen } from "../../lib/motion/glassSheen";
+import { glassSheenRef } from "../../lib/motion/glassSheen";
 import { Button } from "../ui/Button";
 import { SearchField } from "../ui/SearchField";
 import { measureTopOverlaysBottom } from "./timelineSearchView";
@@ -117,22 +111,15 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
   let inputEl: HTMLInputElement | undefined;
   let retryBtnEl: HTMLButtonElement | undefined;
   let previousFocus: HTMLElement | null = null;
-  let prevCanRetry = false;
-
-  createComputed(() => {
-    const nextCanRetry = canRetry();
-    untrack(() => {
-      const leavingRetry = prevCanRetry && !nextCanRetry;
-      prevCanRetry = nextCanRetry;
-      if (!leavingRetry) return;
-      const retryEl = retryBtnEl;
-      if (!retryEl || document.activeElement !== retryEl) return;
+  bindObserver(
+    () => !canRetry() && document.activeElement === retryBtnEl && retryBtnEl,
+    (retryEl) => {
       queueMicrotask(() => {
         if (!isFocusLost(retryEl)) return;
         inputEl?.focus({ preventScroll: true });
       });
-    });
-  });
+    },
+  );
 
   const focusInput = () => {
     inputEl?.focus({ preventScroll: true });
@@ -166,26 +153,32 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
     }
   };
 
-  createEffect(() => {
-    if (!props.open) {
-      search.reset();
-      return;
-    }
-    if (!focusIsInside()) {
-      const active = document.activeElement;
-      const focused = active instanceof HTMLElement && active !== document.body ? active : null;
-      previousFocus = (focused && popoverOpener(focused)) ?? focused;
-    }
-    bindOverlay({
-      modal: false,
-      persistent: true,
-      contains: () => true,
-      opener: () => (focusIsInside() ? (previousFocus ?? undefined) : undefined),
-      onClose: close,
-    });
-    const frame = requestAnimationFrame(focusInput);
-    onCleanup(() => cancelAnimationFrame(frame));
-  });
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (!open) {
+        search.reset();
+        return undefined;
+      }
+      if (!focusIsInside()) {
+        const active = document.activeElement;
+        const focused = active instanceof HTMLElement && active !== document.body ? active : null;
+        previousFocus = (focused && popoverOpener(focused)) ?? focused;
+      }
+      const remove = attachOverlay({
+        modal: false,
+        persistent: true,
+        contains: () => true,
+        opener: () => (focusIsInside() ? (previousFocus ?? undefined) : undefined),
+        onClose: close,
+      });
+      const frame = requestAnimationFrame(focusInput);
+      return () => {
+        cancelAnimationFrame(frame);
+        remove();
+      };
+    },
+  );
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (!props.open || e.key !== "Enter" || isImeComposing(e)) return;
@@ -206,19 +199,23 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
   return (
     <Show when={bar.mounted()}>
       <search
-        ref={(el) => {
+        ref={ownedRef((el) => {
           barEl = el;
           props.barRef(el);
-          onCleanup(() => {
-            if (barEl === el) barEl = undefined;
-          });
-        }}
+          return () => {
+            if (barEl === el) {
+              barEl = undefined;
+              inputEl = undefined;
+              retryBtnEl = undefined;
+            }
+          };
+        })}
         class={styles.wrap}
         aria-label={t("timeline.search.regionLabel")}
         inert={bar.exiting()}
       >
         <div
-          ref={glassSheen}
+          ref={glassSheenRef()}
           class={styles.bar}
           data-state={bar.entered() ? "open" : "closed"}
           data-enter={bar.animated() && props.motion !== "none" ? "true" : undefined}
@@ -230,9 +227,6 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
               variant="bare"
               inputRef={(el) => {
                 inputEl = el;
-                onCleanup(() => {
-                  if (inputEl === el) inputEl = undefined;
-                });
               }}
               query={bar.query()}
               onQuery={(value) => search.setQuery(value)}
@@ -293,9 +287,6 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
                   <Button
                     ref={(el) => {
                       retryBtnEl = el;
-                      onCleanup(() => {
-                        if (retryBtnEl === el) retryBtnEl = undefined;
-                      });
                     }}
                     size="sm"
                     variant="ghost"

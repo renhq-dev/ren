@@ -1,4 +1,5 @@
-import { batch, createEffect, createSignal, untrack } from "solid-js";
+import type { StoreAccessors } from "../storeAccessors";
+import { createEffect, createSignal, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import {
   CREDENTIALS_PLUGIN_ID,
@@ -119,7 +120,7 @@ interface ApiKeyStoreHooks<T extends ApiKeyThread> {
   findUsageReport: (reports: readonly UsageReportEntry[]) => UsageReportEntry | null | undefined;
 }
 
-export type ApiKeyStore = ReturnType<typeof createApiKeyStore>;
+export type ApiKeyStore = StoreAccessors<ReturnType<typeof createApiKeyStore>>;
 
 export function isAntigravityThread(
   thread: Pick<RenAgent, "provider"> | null | undefined,
@@ -297,8 +298,9 @@ function createApiKeyStore<T extends ApiKeyThread>(
   let failedThreadIds: readonly string[] | null = null;
   let activeClient = untrack(options.client);
   const [hostEpoch, setHostEpoch] = createSignal(0);
-  const currentEpoch = () => untrack(hostEpoch);
-  const bumpEpoch = () => setHostEpoch((n) => n + 1);
+  let generation = 0;
+  const currentEpoch = () => generation;
+  const bumpEpoch = () => setHostEpoch(++generation);
   let loadSeq = 0;
 
   const isLive = (thread: T) =>
@@ -356,16 +358,15 @@ function createApiKeyStore<T extends ApiKeyThread>(
     }
   };
 
-  const commit = ({ hasKey, hint, mode, keySince }: HarnessKeyView) =>
-    batch(() => {
-      setView({ hasKey, hint, mode, keySince });
-      setLoadError(null);
-      setSwitchFailure((failure) => {
-        if (failure?.target === mode) return failure;
-        failedThreadIds = null;
-        return null;
-      });
+  const commit = ({ hasKey, hint, mode, keySince }: HarnessKeyView) => {
+    setView({ hasKey, hint, mode, keySince });
+    setLoadError(null);
+    setSwitchFailure((failure) => {
+      if (failure?.target === mode) return failure;
+      failedThreadIds = null;
+      return null;
     });
+  };
 
   const load = async (): Promise<HarnessKeyView | null> => {
     const epoch = currentEpoch();
@@ -594,26 +595,24 @@ function createApiKeyStore<T extends ApiKeyThread>(
     }
   };
 
-  const refresh = () => {
-    const client = options.client();
-    const connected = options.connected();
-    if (client !== activeClient) {
-      activeClient = client;
-      bumpEpoch();
-      loadSeq += 1;
-      failedThreadIds = null;
-      batch(() => {
+  createEffect(
+    () => [options.client(), options.connected()] as const,
+    ([client, connected]) => {
+      if (client !== activeClient) {
+        activeClient = client;
+        bumpEpoch();
+        loadSeq += 1;
+        failedThreadIds = null;
         setView(null);
         setLoadError(null);
         setSwitchFailure(null);
         setContinuations(new Map());
-      });
-    } else if (!connected) {
-      loadSeq += 1;
-    }
-    if (client && connected) void untrack(load).catch(() => {});
-  };
-  createEffect(refresh);
+      } else if (!connected) {
+        loadSeq += 1;
+      }
+      if (client && connected) void untrack(load).catch(() => {});
+    },
+  );
 
   return {
     view,
@@ -671,20 +670,18 @@ export function createModeSwitch(store: ModeSwitchStore, options: { harnessLabel
   let planSeq = 0;
 
   const readEpoch = () => untrack(() => store.epoch?.() ?? 0);
-  let lastEpoch = readEpoch();
 
   if (store.epoch) {
-    createEffect(() => {
-      const nextEpoch = store.epoch?.() ?? 0;
-      if (nextEpoch === lastEpoch) return;
-      lastEpoch = nextEpoch;
-      planSeq += 1;
-      pendingEpoch = null;
-      batch(() => {
+    createEffect(
+      store.epoch,
+      () => {
+        planSeq += 1;
+        pendingEpoch = null;
         setPending(null);
         setError(null);
-      });
-    });
+      },
+      { defer: true },
+    );
   }
 
   const apply = (target: HarnessKeyMode, expectedEpoch: number) => {

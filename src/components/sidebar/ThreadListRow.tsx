@@ -1,5 +1,5 @@
-import { createEffect, createMemo, on, Show } from "solid-js";
-import Ellipsis from "lucide-solid/icons/ellipsis";
+import { createEffect, createMemo, Show } from "solid-js";
+import Ellipsis from "@lucide/solid/icons/ellipsis";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { snapSelection } from "../../lib/interaction/reactive";
 import type { ThreadPeek } from "../../lib/threads/threadPeek";
@@ -65,7 +65,7 @@ export function ThreadListRow(props: ThreadListRowProps) {
   let actionEl: HTMLButtonElement | undefined;
   let wrapEl: HTMLDivElement | undefined;
 
-  createEffect(on(active, () => snapSelection(wrapEl), { defer: true }));
+  createEffect(active, () => snapSelection(wrapEl), { defer: true });
 
   return (
     <div
@@ -152,7 +152,7 @@ export function ThreadListRow(props: ThreadListRowProps) {
         aria-label={t("sidebar.thread.actionsFor", { name: name() })}
         data-tooltip={t("sidebar.thread.actions")}
         aria-haspopup="dialog"
-        aria-expanded={menuActive()}
+        aria-expanded={menuActive() ? "true" : "false"}
         aria-controls={props.menuId}
         onClick={(e) => {
           e.stopPropagation();

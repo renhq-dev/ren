@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import type { EditorDraft } from "../../lib/settings/profileEditor";
@@ -96,6 +96,7 @@ describe("ProfileEditor", () => {
         defaultValue: false,
       },
     ]);
+    flush();
 
     const optionSwitch = document.querySelector<HTMLElement>(
       '[role="switch"][aria-label="Fast mode"]',
@@ -110,6 +111,7 @@ describe("ProfileEditor", () => {
 
     setAvailable([]);
     setError("Timed out");
+    flush();
     const errorAlert = document.querySelector<HTMLElement>('[role="alert"]')!;
     expect(errorAlert.textContent).toContain("Timed out");
     expect(

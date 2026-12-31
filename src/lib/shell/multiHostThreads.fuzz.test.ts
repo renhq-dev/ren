@@ -1,5 +1,5 @@
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
-import { createRoot, createSignal, untrack } from "solid-js";
+import { createRoot, createSignal, flush, untrack } from "solid-js";
 import { expect, it } from "vitest";
 import { must } from "../../test/assert";
 import { makeThread } from "../../test/builders";
@@ -196,11 +196,14 @@ it("accepts only the newest fork response through portable switches, errors and 
         };
         select(hostId);
         fork.startFork("Source", ref, transcript("initial"));
+        flush();
         for (let j = 2 + rng.int(5); j > 0; j--) {
           const next = rng.pick(hosts.filter((id) => id !== untrack(activeHostId)));
           select(next);
           setFiles((prev) => ({ ...prev, attachments: [] }));
+          flush();
           fork.refreshForkForHost(next);
+          flush();
           expect(fork.forkContext()).toMatchObject({
             refreshing: true,
             portable: next !== hostId,
@@ -214,6 +217,7 @@ it("accepts only the newest fork response through portable switches, errors and 
           if (rng.bool()) old.resolve(transcript("stale"));
           else old.reject(new Error("stale"));
           await Promise.resolve();
+          flush();
         };
         if (rng.bool()) await stale();
         expect(fork.forkPending()).toBe(true);
@@ -222,15 +226,18 @@ it("accepts only the newest fork response through portable switches, errors and 
         for (let attempts = rng.int(3); attempts > 0; attempts--) {
           latest.reject(new Error("retryable"));
           await Promise.resolve();
+          flush();
           expect(fork.forkContext()).toMatchObject({ refreshing: false, error: "retryable" });
           expect(fork.forkBlockedReason()).toBe("retryable");
           expect(untrack(error)).toBe("retryable");
           fork.retryForkContext();
+          flush();
           expect(untrack(error)).toBeNull();
           latest = must(requests.pop());
         }
         latest.resolve(transcript("current"));
         await Promise.resolve();
+        flush();
         while (requests.length) await stale();
         const portable = untrack(activeHostId) !== hostId;
         expect(fork.forkContext()).toMatchObject({

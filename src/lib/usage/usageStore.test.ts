@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import type { UsageReportEntry } from "./usageReconcile";
@@ -61,7 +61,7 @@ function controlledClient() {
 
 function setup(peer?: RenDaemonClient, expected = true) {
   const { client, calls, pushes } = controlledClient();
-  return createRoot((d) => {
+  const result = createRoot((d) => {
     dispose = d;
     const [active, setPeer] = createSignal(peer);
     const [second, setSecond] = createSignal<RenDaemonClient>();
@@ -83,6 +83,8 @@ function setup(peer?: RenDaemonClient, expected = true) {
     const push = (entry: UsageReportEntry) => pushes.forEach((listener) => listener(entry));
     return { store, calls, ids, push, setPeer, setSecond };
   });
+  flush();
+  return result;
 }
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve));
@@ -92,8 +94,10 @@ describe("createUsageStore", () => {
     const { store, calls, ids } = setup();
     const seen: string[][] = [];
     must(calls[0]).onReport(report("codex"));
+    flush();
     seen.push(ids());
     must(calls[0]).onReport(report("claude"));
+    flush();
     seen.push(ids());
     expect(seen).toEqual([[], []]);
     expect(store.loaded()).toBe(false);
@@ -112,12 +116,14 @@ describe("createUsageStore", () => {
     void store.refreshAll();
     expect(calls).toHaveLength(2);
     must(calls[1]).onReport(report("claude", "2026-12-13T14:00:00.000Z"));
+    flush();
     expect(ids()).toEqual(["claude", "codex"]);
   });
 
   it("keeps what streamed in when the first list fails", async () => {
     const { store, calls, ids } = setup();
     must(calls[0]).onReport(report("codex"));
+    flush();
     must(calls[0]).reject(new Error("offline"));
     await settle();
     expect(store.error()).toBe("offline");
@@ -128,8 +134,10 @@ describe("createUsageStore", () => {
   it("recovers only reports the failed first list sent, at their newest value", async () => {
     const { store, calls, ids, push } = setup();
     must(calls[0]).onReport(report("codex"));
+    flush();
     push(report("claude"));
     push(report("codex", "2026-12-13T15:00:00.000Z"));
+    flush();
     must(calls[0]).reject(new Error("offline"));
     await settle();
     expect(ids()).toEqual(["codex"]);
@@ -141,6 +149,7 @@ describe("createUsageStore", () => {
     const { calls, ids, store } = setup(peer.client);
     const request = must(peer.calls[0]);
     request.onReport(report("claude"));
+    flush();
     expect(ids()).toEqual(["claude"]);
     expect(store.loaded()).toBe(true);
     must(calls[0]).resolve([report("claude")]);
@@ -156,16 +165,24 @@ describe("createUsageStore", () => {
     const request = must(peer.calls[0]);
     const newer = "2026-12-13T14:00:00.000Z";
     push(report("claude", newer));
+    flush();
     push(report("claude"));
     push(report("codex", newer));
+    flush();
     push(report("opencode"));
+    flush();
     push(report("unknown"));
+    flush();
     expect(ids()).toEqual([]);
     request.onReport(report("claude"));
+    flush();
     expect(store.reports()).toMatchObject([{ id: "claude:1@gpu", fetchedAt: newer }]);
     request.onReport(report("copilot"));
+    flush();
     push(report("copilot", newer));
+    flush();
     request.onReport(report("opencode", newer));
+    flush();
     request.resolve([report("claude"), report("codex"), report("copilot"), report("opencode")]);
     await settle();
     expect(store.reports().map(({ id, fetchedAt }) => [id, fetchedAt])).toEqual([
@@ -183,13 +200,17 @@ describe("createUsageStore", () => {
     const push = must(peer.pushes[0]);
     const newer = "2026-12-13T14:00:00.000Z";
     push(report("claude", newer));
+    flush();
     void store.refreshAll();
     push(report("codex", newer));
+    flush();
     must(peer.calls[0]).onReport(report("claude", newer));
+    flush();
     must(peer.calls[0]).resolve([report("claude", newer)]);
     await settle();
     const next = must(peer.calls[1]);
     next.onReport(report("claude"));
+    flush();
     next.resolve([report("claude"), report("codex")]);
     await settle();
     expect(store.reports()).toMatchObject([
@@ -203,21 +224,28 @@ describe("createUsageStore", () => {
     const other = controlledClient();
     const { store, setPeer, setSecond } = setup(peer.client, false);
     setSecond(other.client);
+    flush();
     setSecond(undefined);
+    flush();
     expect(other.release).toHaveBeenCalledOnce();
     expect(peer.pushes).toHaveLength(1);
     expect(peer.release).not.toHaveBeenCalled();
     must(peer.calls[0]).onReport(report("claude"));
+    flush();
     const refresh = store.refreshReport("claude:1@gpu");
     const newer = report("codex", "2026-12-13T14:00:00.000Z");
     must(peer.pushes[0])(newer);
     setPeer(undefined);
+    flush();
     setPeer(peer.client);
+    flush();
     expect(peer.release).toHaveBeenCalledOnce();
     expect(peer.pushes).toHaveLength(2);
     must(peer.calls[2]).onReport(report("codex"));
+    flush();
     must(peer.pushes[0])(newer);
     must(peer.calls[1]).onReport(report("claude"));
+    flush();
     must(peer.calls[1]).resolve([report("claude")]);
     await refresh;
     expect(store.reports()).toMatchObject([
@@ -225,6 +253,7 @@ describe("createUsageStore", () => {
     ]);
     store.dispose();
     setSecond(other.client);
+    flush();
     expect(other.pushes).toHaveLength(1);
     expect(peer.release).toHaveBeenCalledTimes(2);
   });
@@ -245,10 +274,12 @@ describe("createUsageStore", () => {
     must(peer.calls[1]).resolve([report("claude")]);
     await settle();
     setPeer(undefined);
+    flush();
     expect(ids()).toEqual(["claude"]);
     const next = controlledClient();
     clock.mockReturnValue(now + 59_999);
     setPeer(next.client);
+    flush();
     next.restored();
     expect(next.calls).toHaveLength(0);
     void store.refreshReport("claude:1@gpu");
@@ -265,6 +296,7 @@ describe("createUsageStore", () => {
       expect.any(Function),
     );
     void store.refreshAll();
+    flush();
     expect(next.listUsageReports).toHaveBeenLastCalledWith(
       { forceRefresh: true },
       expect.any(Function),
@@ -281,13 +313,16 @@ describe("createUsageStore", () => {
     const current = controlledClient();
     const { store, setPeer, ids } = setup(old.client);
     must(old.calls[0]).onReport(report("claude"));
+    flush();
     void store.refreshReport("claude:1@gpu");
     expect(old.calls).toHaveLength(2);
     setPeer(current.client);
+    flush();
     must(current.calls[0]).resolve([report("codex")]);
     await settle();
     for (const call of old.calls) {
       call.onReport(report("claude"));
+      flush();
       expect(ids()).toEqual(["codex"]);
       call.resolve([report("claude")]);
       await settle();
@@ -304,14 +339,17 @@ describe("createUsageStore", () => {
     await settle();
     const refresh = store.refreshReport("claude:1@gpu");
     setPeer(undefined);
+    flush();
     expect(ids()).toEqual([]);
     must(peer.pushes[0])(report("claude"));
     must(peer.calls[1]).onReport(report("claude"));
+    flush();
     must(peer.calls[1]).resolve([report("claude")]);
     await refresh;
     expect(ids()).toEqual([]);
     const next = controlledClient();
     setPeer(next.client);
+    flush();
     expect(next.calls).toHaveLength(1);
   });
 
@@ -347,6 +385,7 @@ describe("createUsageStore", () => {
 
       primary.list.mockRejectedValueOnce(new Error("Connection lost"));
       void store.refreshAll();
+      flush();
       setConnState("reconnecting");
       await settle();
       expect([store.reports().map((entry) => entry.sourceId), store.error()]).toEqual([
@@ -355,6 +394,7 @@ describe("createUsageStore", () => {
       ]);
 
       setConnState("connected");
+      flush();
       const peerCalls = peer.list.mock.calls.length;
       must(peer.subs[0]).onRestored?.();
       await settle();
@@ -409,6 +449,7 @@ describe("createUsageStore", () => {
       });
     const first = mount(true);
     expect([first.store.loaded(), first.shown()]).toEqual([false, []]);
+    flush();
     primary.open();
     gpu.open();
     await settle();
@@ -428,12 +469,15 @@ describe("createUsageStore", () => {
       ],
     ]);
     second.setConnected(true);
+    flush();
     expect(second.shown()).toEqual([
       ["claude", "GPU"],
       ["codex", null],
     ]);
     second.setConnected(false);
+    flush();
     second.setExpected(false);
+    flush();
     expect(second.shown()).toEqual([["codex", null]]);
     dispose();
 
@@ -468,14 +512,17 @@ describe("createUsageStore", () => {
       }),
     );
     const peerOnly = mount(false);
+    flush();
     expect([peerOnly.store.loaded(), peerOnly.store.refreshingAll(), peerOnly.shown()]).toEqual([
       true,
       true,
       [["claude", "GPU"]],
     ]);
     peerOnly.setExpected(false);
+    flush();
     expect(peerOnly.shown()).toEqual([]);
     dispose();
+    flush();
     expect(mount(false).shown()).toEqual([]);
   });
 
@@ -488,6 +535,7 @@ describe("createUsageStore", () => {
       vi.setSystemTime(Date.parse("2026-12-14T04:04:00Z"));
       expect(store.nowMs()).toBe(before);
       store.syncClock();
+      flush();
       expect(store.nowMs()).toBe(Date.parse("2026-12-14T04:04:00Z"));
     } finally {
       vi.useRealTimers();
@@ -548,6 +596,7 @@ describe("createUsageStore", () => {
       });
       return { store, cleanup: d };
     });
+    flush();
     dispose = cleanup;
     await settle();
     expect(store.reports().map((entry) => [entry.sourceId, entry.hostLabel ?? null])).toEqual([
@@ -560,7 +609,9 @@ describe("createUsageStore", () => {
     const peerSubCallsBefore = peerSubscribe.mock.calls.length;
     const peerListCallsBefore = peerList.mock.calls.length;
     setHostDirTick(1);
+    flush();
     setHostDirTick(2);
+    flush();
     expect([peerClientReads, peerSubscribe.mock.calls.length, peerList.mock.calls.length]).toEqual([
       0,
       peerSubCallsBefore,
@@ -572,12 +623,15 @@ describe("createUsageStore", () => {
     ]);
 
     setPeersOpen(false);
+    flush();
     bumpPeerEpoch();
     setHostDirTick(3);
+    flush();
     expect([peerClientReads, peerSubscribe.mock.calls.length]).toEqual([0, peerSubCallsBefore]);
     expect(store.reports().map((entry) => entry.sourceId)).toEqual(["claude", "codex"]);
 
     setExpected(false);
+    flush();
     expect(store.reports().map((entry) => entry.sourceId)).toEqual(["codex"]);
 
     cleanup();

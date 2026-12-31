@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FADE_MS } from "../../lib/timeline/streamFade";
 import { Markdown } from "./Markdown";
@@ -51,6 +51,7 @@ describe("Markdown streaming wide table focus", () => {
     setText(
       "| Col A | Col B | Col C |\n| --- | --- | --- |\n| one | two | three |\n| four | five | six |",
     );
+    flush();
     const removedFocusAttrs = removeAttr.mock.calls
       .map(([name]) => name)
       .filter((name) => name === "tabindex" || name === "role" || name === "aria-label");
@@ -76,6 +77,7 @@ describe("Markdown streaming wide table focus", () => {
 
     setStreaming(true);
     setText("Hello **world**\n\nSecond paragraph. Added");
+    flush();
     const spans = document.body.querySelectorAll("span[data-word]");
     expect(spans.length).toBeGreaterThan(0);
     expect(document.body.textContent).toContain("Added");
@@ -109,6 +111,7 @@ describe("Markdown streaming wide table focus", () => {
     const scanIntro = vi.spyOn(root.firstElementChild!, "querySelectorAll");
     setHydrating(false);
     setBlocks([intro, code("echo hi"), "<p>more words</p>"]);
+    flush();
     expect(scanRoot).not.toHaveBeenCalled();
     expect(scanIntro).not.toHaveBeenCalled();
     expect(root.querySelector("a")).toBe(link);
@@ -131,12 +134,14 @@ describe("Markdown streaming wide table focus", () => {
     selection.setBaseAndExtent(word, 0, word, 3);
     now.mockReturnValue(FADE_MS + 1);
     setText(`${intro} Next burst`);
+    flush();
     const live = document.querySelector("p > span[data-word]:last-of-type");
     expect(live?.textContent).toBe("Next burst");
     expect(selection.anchorNode).toBe(word);
     expect(selection.toString()).toBe("the");
     selection.removeAllRanges();
     setText(`${intro} Next burst continues`);
+    flush();
     expect(document.querySelector("strong span[data-word]")).toBeNull();
     expect(document.querySelector("span[data-word]")).toBe(live);
     const after = document.querySelectorAll("strong, em, a, code");
@@ -155,6 +160,7 @@ describe("Markdown streaming wide table focus", () => {
     Object.defineProperty(img, "naturalWidth", { configurable: true, value: 320 });
     Object.defineProperty(img, "naturalHeight", { configurable: true, value: 180 });
     img.dispatchEvent(new Event("load"));
+    flush();
 
     const zoomBtn = document.body.querySelector<HTMLButtonElement>("button")!;
     expect(zoomBtn).not.toBeNull();
@@ -162,6 +168,7 @@ describe("Markdown streaming wide table focus", () => {
     expect(document.activeElement).toBe(zoomBtn);
 
     setText("![shot](/assets/demo.png)\n\nRead [guide](https://example.com) updated.");
+    flush();
     expect(document.body.querySelector("button")).toBe(zoomBtn);
     expect(document.activeElement).toBe(zoomBtn);
 
@@ -170,6 +177,7 @@ describe("Markdown streaming wide table focus", () => {
     expect(document.activeElement).toBe(link);
 
     setText("![shot](/assets/demo.png)\n\nRead [guide](https://example.com) again.");
+    flush();
     expect(document.body.querySelector("a")).toBe(link);
     expect(document.activeElement).toBe(link);
     expect(document.body.textContent).toContain("again.");

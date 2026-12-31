@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import {
@@ -21,7 +21,11 @@ describe("trailMove", () => {
 describe("createDialogTrail", () => {
   let dispose = () => {};
   afterEach(() => dispose());
-  const settle = () => new Promise<void>((r) => queueMicrotask(r));
+  const settle = async () => {
+    flush();
+    await Promise.resolve();
+    flush();
+  };
 
   function setup() {
     return createRoot((disposeRoot) => {
@@ -60,7 +64,9 @@ describe("createDialogTrail", () => {
     const a = setup();
     a.plain("Morning sweep");
     const edit = a.dirty("Edit");
+    flush();
     a.trail.backTo(0, true);
+    flush();
     expect([a.depth(), edit.prompt()]).toEqual([2, true]);
     edit.discard();
     await settle();
@@ -70,7 +76,9 @@ describe("createDialogTrail", () => {
     const b = setup();
     b.plain("Projects");
     const proj = b.dirty("ren");
+    flush();
     b.trail.backTo(1, false);
+    flush();
     proj.discard();
     await settle();
     expect([b.depth(), b.calls]).toEqual([1, ["ren", "ren:discard"]]);
@@ -81,7 +89,9 @@ describe("createDialogTrail", () => {
       const ctx = setup();
       ctx.plain("Morning sweep");
       const edit = ctx.dirty("Edit");
+      flush();
       ctx.trail.backTo(0, true);
+      flush();
       edit[dismiss]();
       await settle();
       edit.discard();
@@ -93,7 +103,9 @@ describe("createDialogTrail", () => {
     const cross = setup();
     const d = cross.plain("Detail");
     const edit = cross.dirty("Edit");
+    flush();
     cross.trail.backTo(0, false);
+    flush();
     d.remove();
     edit.discard();
     cross.trail.push({ label: () => "Voice", back: () => cross.calls.push("voice") }, 50);
@@ -104,7 +116,9 @@ describe("createDialogTrail", () => {
     const busy = setup();
     busy.plain("Projects");
     busy.trail.push({ label: () => "Add", back: () => busy.calls.push("busy") }, 99);
+    flush();
     busy.trail.backTo(0, false);
+    flush();
     await settle();
     expect([busy.depth(), busy.calls]).toEqual([2, ["busy"]]);
   });
@@ -168,6 +182,7 @@ describe("bindTrailSlide", () => {
       dispose = d;
       bindTrailSlide({ host: () => host, content: () => content, place, open });
     });
+    flush();
     const go = (
       depth: number,
       kind: "pointer" | "keyboardClick" | "keydown" | null = "pointer",
@@ -180,6 +195,7 @@ describe("bindTrailSlide", () => {
         for (const fn of listeners.get("keydown") ?? []) fn({ key: "Escape" });
       }
       setPlace({ tab: "general", depth });
+      flush();
       vi.advanceTimersByTime(16);
     };
     return { animations, go, setOpen, listeners, setPlace };
@@ -189,8 +205,10 @@ describe("bindTrailSlide", () => {
     const { animations, listeners, setPlace, setOpen } = setup();
     for (const fn of listeners.get("click") ?? []) fn({ detail: 1 });
     setPlace({ tab: "general", depth: 1 });
+    flush();
     expect(animations).toHaveLength(0);
     setOpen(false);
+    flush();
     vi.advanceTimersByTime(16);
     expect(animations).toHaveLength(0);
   });
@@ -212,6 +230,7 @@ describe("bindTrailSlide", () => {
     go(1, "pointer");
     expect(animations).toHaveLength(2);
     setOpen(false);
+    flush();
     expect(animations[1]?.playState).toBe("idle");
     dispose();
     expect([listeners.get("click")?.size ?? 0, listeners.get("keydown")?.size ?? 0]).toEqual([

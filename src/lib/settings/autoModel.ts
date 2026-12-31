@@ -1,5 +1,5 @@
 import { AUTO_MODEL_PLUGIN_ID, type AutoPick } from "@ren/protocol/ren/auto-model";
-import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js";
+import { createEffect, createSignal, type Accessor } from "solid-js";
 import { invokeRenRpc, type DaemonRpcClient } from "../daemon/daemonRpc";
 import {
   formatTargetDisplayText,
@@ -63,19 +63,18 @@ export function createAutoPick<Source extends object>(
   load: (source: Source) => Promise<AutoPick | null>,
 ): Accessor<AutoPick | null> {
   const [answer, setAnswer] = createSignal<{ source: Source; pick: AutoPick | null } | null>(null);
-  createEffect(() => {
-    const current = source();
+  createEffect(source, (current) => {
     if (!current) {
       setAnswer(null);
-      return;
+      return undefined;
     }
     let live = true;
     void load(current).then((pick) => {
       if (live) setAnswer({ source: current, pick });
     });
-    onCleanup(() => {
+    return () => {
       live = false;
-    });
+    };
   });
   return () => {
     const known = answer();

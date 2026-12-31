@@ -1,8 +1,8 @@
 import { createMemo, createUniqueId, Match, Show, Switch } from "solid-js";
-import ListTodo from "lucide-solid/icons/list-todo";
-import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
-import Workflow from "lucide-solid/icons/workflow";
-import Zap from "lucide-solid/icons/zap";
+import ListTodo from "@lucide/solid/icons/list-todo";
+import SlidersHorizontal from "@lucide/solid/icons/sliders-horizontal";
+import Workflow from "@lucide/solid/icons/workflow";
+import Zap from "@lucide/solid/icons/zap";
 import {
   activeChoiceLabel,
   countActiveOptions,
@@ -25,6 +25,7 @@ import {
 import { haptic } from "../../lib/platform/platform";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { ownedRef } from "../../lib/ownedRef";
 import { Button } from "../ui/Button";
 import { ChoiceRow } from "../ui/ChoiceRow";
 import rows from "../ui/MenuRows.module.css";
@@ -225,7 +226,7 @@ function ToggleButton(props: {
         haptic("select");
         props.onToggle();
       }}
-      aria-pressed={props.on}
+      aria-pressed={props.on ? "true" : "false"}
       data-labeled={labeled() ? "" : undefined}
       aria-label={props.option.label}
       data-tooltip={props.option.label}
@@ -324,7 +325,10 @@ function SelectButton(props: {
 
 export function OptionButtons(props: OptionButtonsProps) {
   return (
-    <div class={`${styles.buttons} ${props.class ?? ""}`} aria-busy={props.pending}>
+    <div
+      class={`${styles.buttons} ${props.class ?? ""}`}
+      aria-busy={props.pending ? "true" : undefined}
+    >
       <Keyed each={props.options} by={(option) => option.key}>
         {(option) => {
           const pick = (next: boolean | string) => props.onChange({ [option().key]: next });
@@ -428,13 +432,17 @@ export function OptionsPicker(props: OptionsPickerProps) {
           </Show>
         </div>
         <div
-          ref={(el) => {
-            attachScrollFade(el);
-            attachHoverGlide(el, { rows: "label:not(:has(:disabled))" });
-          }}
+          ref={ownedRef((el) => {
+            const fade = attachScrollFade(el);
+            const glide = attachHoverGlide(el, { rows: "label:not(:has(:disabled))" });
+            return () => {
+              glide.stop();
+              fade.stop();
+            };
+          })}
           class={`${list.scroll} ${styles.list} ${slow() ? styles.listSlow : ""}`}
           inert={props.pending}
-          aria-busy={props.pending}
+          aria-busy={props.pending ? "true" : undefined}
         >
           <Keyed each={props.options} by={(option) => option.key}>
             {(option) => {

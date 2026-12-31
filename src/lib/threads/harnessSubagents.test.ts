@@ -217,22 +217,29 @@ describe("createHarnessSubagentStore", () => {
       expect(store.forThread("peeked").map((s) => s.id)).toEqual(["peeked-done"]);
 
       lifecycle.onFailed(null);
-      const timeline = createSubagentTimeline({
-        client: () => client,
-        subscription: () => store.subscription("a"),
-        recover: store.recover,
-        parentThreadId: () => "a",
-        subagentId: () => "a-done",
-        onTimeline: store.onTimeline,
-      });
+      const { timeline, disposeTimeline } = createRoot((disposeTimeline) => ({
+        disposeTimeline,
+        timeline: createSubagentTimeline({
+          client: () => client,
+          subscription: () => store.subscription("a"),
+          recover: store.recover,
+          parentThreadId: () => "a",
+          subagentId: () => "a-done",
+          onTimeline: store.onTimeline,
+        }),
+      }));
+      await flush();
       expect(timeline()!.state().error).toBe("Couldn't load this subagent.");
       timeline()!.refresh();
+      await flush();
       must(readies[1]).resolve();
       await flush();
       expect([fetched.mock.calls.length, timeline()!.state().loaded]).toEqual([1, true]);
       setConnState("error");
+      await flush();
       timeline()!.refresh();
       expect(reconnect).toHaveBeenCalledOnce();
+      disposeTimeline();
       dispose();
     });
   });
@@ -266,6 +273,7 @@ describe("createHarnessSubagentStore", () => {
       expect([...store.runningThreadIds()]).toEqual(["a", "srv_gpu:b"]);
 
       setConnState("reconnecting");
+      await flush();
       expect([[...store.runningThreadIds()], store.subscription("a")]).toEqual([
         ["a", "srv_gpu:b"],
         "pending",
@@ -274,6 +282,7 @@ describe("createHarnessSubagentStore", () => {
       list.mockClear();
       setConnState("connected");
       lifecycle.onRestored(null);
+      await flush();
       expect([store.subscription("a"), store.subscription("srv_gpu:b")]).toEqual([
         "ready",
         "pending",
@@ -293,22 +302,26 @@ describe("createHarnessSubagentStore", () => {
       expect([subscribe.mock.calls.length, release.mock.calls.length]).toEqual([1, 0]);
 
       lifecycle.onFailed("srv_gpu");
+      await flush();
       expect([store.subscription("a"), store.subscription("srv_gpu:b")]).toEqual([
         "ready",
         "failed",
       ]);
       list.mockClear();
       lifecycle.onRestored("srv_gpu");
+      await flush();
       expect([store.subscription("srv_gpu:b"), list.mock.calls]).toEqual([
         "ready",
         [["srv_gpu:b"]],
       ]);
       lifecycle.onFailed(null);
+      await flush();
       expect([store.subscription("a"), store.subscription("srv_gpu:b")]).toEqual([
         "failed",
         "failed",
       ]);
       lifecycle.onRestored(null);
+      await flush();
       expect([store.subscription("a"), store.subscription("srv_gpu:b")]).toEqual([
         "ready",
         "ready",

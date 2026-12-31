@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DictationBar, type DictationView } from "./DictationBar";
 
@@ -85,31 +85,37 @@ describe("DictationBar", () => {
     bar.micEl().blur();
     expect(document.activeElement).toBe(document.body);
     bar.setView({ ...recording, phase: "starting", seconds: 0 });
+    flush();
 
-    expect(bar.toolbarEl().inert).toBe(true);
+    expect(bar.toolbarEl().hasAttribute("inert")).toBe(true);
     expect(document.activeElement).toBe(bar.finishEl());
 
     bar.discardEl()!.focus();
     expect(document.activeElement).toBe(bar.discardEl());
 
     bar.setView(recording);
+    flush();
     expect(document.activeElement).toBe(bar.discardEl());
   });
 
   it("announces host transcription in the bar only when the draft has content", () => {
     const bar = mountBar(false);
     bar.setView(recording);
+    flush();
     const region = host!.querySelector('[role="status"]')!;
     expect(region.textContent).toBe("");
 
     const transcribing: DictationView = { ...recording, phase: "transcribing" };
     bar.setView(transcribing);
+    flush();
     expect(region.textContent).toBeTruthy();
     expect(bar.finishEl()!.getAttribute("aria-disabled")).toBe("true");
 
     bar.setView({ ...transcribing, listening: true });
+    flush();
     expect(host!.querySelector('[role="status"]')).toBeNull();
     bar.setView({ ...transcribing, live: true });
+    flush();
     expect(host!.querySelector('[role="status"]')).toBeNull();
   });
 
@@ -117,6 +123,7 @@ describe("DictationBar", () => {
     const bar = mountBar(false);
     bar.micEl().focus();
     bar.setView({ ...recording, phase: "starting", seconds: 0 });
+    flush();
     expect(document.activeElement).not.toBe(bar.finishEl());
   });
 
@@ -124,6 +131,7 @@ describe("DictationBar", () => {
     const bar = mountBar(true);
     bar.micEl().focus();
     bar.setView(recording);
+    flush();
 
     const finish = bar.finishEl()!;
     const discard = bar.discardEl()!;

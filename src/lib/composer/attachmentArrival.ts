@@ -15,17 +15,15 @@ export function createAttachmentArrival(sessionKey: Accessor<string | null | und
     });
   };
 
-  const syncSession = () => {
-    const current = untrack(sessionKey);
+  const syncSession = (current = untrack(sessionKey)) => {
     if (current === lastSession) return;
     lastSession = current;
     suppress();
   };
 
   suppress();
-  createRenderEffect(() => {
-    sessionKey();
-    syncSession();
+  createRenderEffect(sessionKey, (current) => {
+    syncSession(current);
   });
   onCleanup(() => {
     disposed = true;

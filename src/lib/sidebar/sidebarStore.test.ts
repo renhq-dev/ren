@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { fakePeer } from "../../test/fakeDaemon";
@@ -37,12 +37,27 @@ function fakeHost(initial: Partial<SidebarState> = {}) {
     host.state = { ...next, rev: next.rev + 1 };
     return { saved: true, state: host.state };
   });
-  return Object.assign(host, { plugin, sync: () => plugin.push(host.state) });
+  return Object.assign(host, {
+    plugin,
+    sync: () => {
+      plugin.push(host.state);
+      flush();
+    },
+  });
 }
 
 function mount(initial: PluginRpcClient | null) {
-  const [client, setClient] = createSignal(initial);
-  return createRoot((dispose) => ({ store: createSidebarStore(client), setClient, dispose }));
+  const [client, rawSetClient] = createSignal(initial);
+  const result = createRoot((dispose) => ({
+    store: createSidebarStore(client),
+    setClient: (next: PluginRpcClient | null) => {
+      rawSetClient(next);
+      flush();
+    },
+    dispose,
+  }));
+  flush();
+  return result;
 }
 
 describe("createSidebarStore", () => {
@@ -73,9 +88,11 @@ describe("createSidebarStore", () => {
       store: createSidebarStore(() => null, channels),
       dispose,
     }));
+    flush();
     const read = vi.spyOn(localStorage, "getItem");
     const write = vi.spyOn(localStorage, "setItem");
     setChannels([fakePeer("peer", { admin: host.plugin.client } as RenDaemonClient)]);
+    flush();
     expect(store.peer("peer")).toBeNull();
     host.sync();
     const peer = store.peer("peer")!;
@@ -93,8 +110,10 @@ describe("createSidebarStore", () => {
     });
     expect(store.state().defaultProjectId).toBeUndefined();
     setChannels([]);
+    flush();
     expect(host.plugin.subs[0]?.released).toBe(true);
     peer.setDefaultProject("orphan");
+    flush();
     expect(peer.state().defaultProjectId).toBe("p");
     expect(read).not.toHaveBeenCalled();
     expect(write).not.toHaveBeenCalled();
@@ -119,6 +138,7 @@ describe("createSidebarStore", () => {
 
     host.plugin.push({ ...host.state, rev: 4, pinnedIds: ["a1", "a2"] });
     host.plugin.push({ ...host.state, rev: 3, pinnedIds: [] });
+    flush();
     expect(store.state().pinnedIds).toEqual(["a1", "a2"]);
     expect(JSON.parse(storage.get(STATE_KEY)!)).toMatchObject({ rev: 4, pinnedIds: ["a1", "a2"] });
     dispose();
@@ -200,6 +220,7 @@ describe("createSidebarStore", () => {
     await settle();
     expect(store.collapsedFolders()).toEqual({ work: true });
     host.plugin.push({ ...host.state, rev: 4, folders: [] });
+    flush();
     expect(store.collapsedFolders()).toEqual({});
     expect(JSON.parse(storage.get(UI_KEY)!)).toEqual({
       collapsedFolders: {},
@@ -221,8 +242,10 @@ describe("createSidebarStore", () => {
     expect(reloaded.collapsedSections()).toEqual({ folders: true, inbox: true });
     expect(reloaded.collapsedFolders()).toEqual({ work: true, home: true });
     reloaded.expandSection("pinned");
+    flush();
     expect(reloaded.collapsedSections()).toEqual({ folders: true, inbox: true });
     reloaded.expandFolder("home");
+    flush();
     expect(reloaded.collapsedSections()).toEqual({ folders: false, inbox: true });
     expect(reloaded.collapsedFolders()).toEqual({ work: true, home: false });
     expect(JSON.parse(storage.get(UI_KEY)!)).toEqual({

@@ -42,7 +42,7 @@
     "src/components/composer/ModelPicker.tsx": {
       "jsx:Picker:jsx-attr:popoverClass:template": 1,
       "return:template": 1,
-      "template": 2,
+      "template": 1,
       "var:value:literal": 1
     },
     "src/components/composer/NewThreadLocationBar.tsx": {
@@ -91,8 +91,7 @@
       "prop:subject:template": 1
     },
     "src/components/git/GitFrame.tsx": {
-      "literal": 6,
-      "template": 1
+      "literal": 6
     },
     "src/components/git/gitNav.tsx": {
       "literal": 4,
@@ -139,8 +138,7 @@
       "template": 1
     },
     "src/components/settings/DictationSettings.tsx": {
-      "prop:targetKey:literal": 2,
-      "template": 1
+      "prop:targetKey:literal": 2
     },
     "src/components/settings/GeneralSettings.tsx": {
       "prop:predictions:literal": 1,
@@ -158,9 +156,6 @@
       "template": 1
     },
     "src/components/settings/HostSystemActions.tsx": {
-      "template": 1
-    },
-    "src/components/settings/InstructionsSettings.tsx": {
       "template": 1
     },
     "src/components/settings/ModelField.tsx": {
@@ -188,8 +183,7 @@
       "var:value:literal": 1
     },
     "src/components/settings/settingsGlide.ts": {
-      "prop:rows:template": 1,
-      "template": 1
+      "template": 2
     },
     "src/components/settings/SettingsNav.tsx": {
       "jsx:BaseButton:template": 1,
@@ -216,8 +210,7 @@
       "literal": 10
     },
     "src/components/sidebar/QuickSwitcher.tsx": {
-      "literal": 1,
-      "template": 3
+      "literal": 1
     },
     "src/components/sidebar/SidebarUpdateCard.tsx": {
       "literal": 1
@@ -251,7 +244,7 @@
       "prop:transform:template": 4
     },
     "src/components/terminals/TerminalKeybar.tsx": {
-      "literal": 4
+      "literal": 3
     },
     "src/components/terminals/TerminalLocationMenu.tsx": {
       "literal": 1
@@ -292,7 +285,6 @@
       "jsx:Show:template": 3,
       "jsx:span:jsx-attr:data-tooltip:template": 2,
       "jsx:span:template": 3,
-      "template": 1,
       "var:data-tooltip:template": 4
     },
     "src/components/timeline/RewindDialog.tsx": {
@@ -306,9 +298,6 @@
     "src/components/timeline/StepsGroup.tsx": {
       "jsx:span:jsx-text": 1,
       "literal": 1,
-      "template": 1
-    },
-    "src/components/timeline/ThreadMessageCard.tsx": {
       "template": 1
     },
     "src/components/timeline/Timeline.tsx": {
@@ -460,7 +449,7 @@
     },
     "src/components/ui/ModelPickerBody.tsx": {
       "literal": 13,
-      "template": 2
+      "template": 1
     },
     "src/components/ui/Popover.tsx": {
       "literal": 2,
@@ -468,8 +457,7 @@
       "template": 1
     },
     "src/components/ui/Select.tsx": {
-      "literal": 11,
-      "template": 1
+      "literal": 11
     },
     "src/components/ui/Spinner.tsx": {
       "jsx:svg:jsx-attr:viewBox:template": 1,

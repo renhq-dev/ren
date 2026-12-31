@@ -1,14 +1,4 @@
-import {
-  createEffect,
-  createMemo,
-  For,
-  Match,
-  on,
-  onCleanup,
-  onMount,
-  Show,
-  Switch,
-} from "solid-js";
+import { createEffect, createMemo, For, Match, onSettled, Show, Switch } from "solid-js";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { Keyed } from "../../lib/keyed";
 import { t } from "../../lib/i18n/runtime";
@@ -90,34 +80,32 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
   let scroller: HTMLDivElement | undefined;
   let fadeHandle: ScrollFadeHandle | null = null;
 
-  onMount(() => {
-    if (!scroller) return;
+  onSettled(() => {
+    if (!scroller) return undefined;
     const fade = attachScrollFade(scroller, { observeMutations: false });
     fadeHandle = fade;
-    onCleanup(() => {
+    return () => {
       fadeHandle = null;
       fade.stop();
-    });
+    };
   });
 
-  createEffect(on(doc, () => fadeHandle?.update(), { defer: true }));
+  createEffect(doc, () => fadeHandle?.update(), { defer: true });
 
   createEffect(
-    on(
-      () => ({ identity: fileIdentity(), fragment: fragment(), doc: doc() }),
-      ({ identity, fragment: activeFragment }, previous) => {
-        if (!scroller) return;
-        const fileChanged = previous !== undefined && previous.identity !== identity;
-        if (activeFragment) {
-          const heading = findHeadingElement(scroller, activeFragment);
-          if (heading) {
-            scrollToHeading(scroller, heading);
-            return;
-          }
+    () => ({ identity: fileIdentity(), fragment: fragment(), doc: doc() }),
+    ({ identity, fragment: activeFragment }, previous) => {
+      if (!scroller) return;
+      const fileChanged = previous !== undefined && previous.identity !== identity;
+      if (activeFragment) {
+        const heading = findHeadingElement(scroller, activeFragment);
+        if (heading) {
+          scrollToHeading(scroller, heading);
+          return;
         }
-        if (fileChanged) scroller.scrollTop = 0;
-      },
-    ),
+      }
+      if (fileChanged) scroller.scrollTop = 0;
+    },
   );
 
   const onContentClick = (e: MouseEvent) => {
@@ -181,7 +169,7 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
       <div
         ref={(el) => (scroller = el)}
         class={styles.scroller}
-        tabIndex={0}
+        tabindex={0}
         role="region"
         aria-label={regionLabel()}
         data-selectable="true"

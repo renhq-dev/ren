@@ -1,4 +1,4 @@
-import { createMemo, createRoot, createSignal } from "solid-js";
+import { createMemo, createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import { createProfileOptions } from "./profileOptions";
 import { dropDraftOptions, profileDraft, setDraftOption, type EditorDraft } from "./profileEditor";
@@ -29,7 +29,7 @@ function setup(saved: Record<string, unknown> = {}) {
         fail: () => (reject(new Error("offline")), tick()),
       }),
     );
-  return createRoot((disposeRoot) => {
+  const result = createRoot((disposeRoot) => {
     dispose = disposeRoot;
     const [editor, setEditor] = createSignal<EditorDraft | null>(
       profileDraft({ id: "p", name: "P", provider: "claude", model: "opus", options: saved }),
@@ -50,15 +50,24 @@ function setup(saved: Record<string, unknown> = {}) {
       options,
       requests,
       editor,
-      setConnected,
-      edit: (update: (cur: EditorDraft) => EditorDraft) => setEditor((cur) => cur && update(cur)),
+      setConnected: (next: boolean) => {
+        setConnected(next);
+        flush();
+      },
+      edit: (update: (cur: EditorDraft) => EditorDraft) => {
+        setEditor((cur) => cur && update(cur));
+        flush();
+      },
       close: () => {
         options.reset();
         setEditor(null);
+        flush();
       },
       keys: () => options.available().map((c) => c.key),
     };
   });
+  flush();
+  return result;
 }
 
 describe("createProfileOptions", () => {
@@ -140,6 +149,7 @@ describe("createProfileOptions", () => {
     expect(options.holdsSave(editor()!.options)).toBe(true);
 
     options.retry();
+    flush();
     expect(requests).toHaveLength(3);
     expect(must(requests[2]).input).toEqual({ provider: "claude/sonnet", cwd: "/ren" });
     expect(options.error()).toBeNull();
@@ -195,6 +205,7 @@ describe("createProfileOptions", () => {
     const { requests, editor, edit, keys, options } = setup();
     await must(requests[0]).settle({ controls: [toggle("fast_mode")] });
     options.reset();
+    flush();
     edit((cur) => ({ ...cur, provider: "codex", model: "gpt", options: { fast_mode: true } }));
     expect(keys()).toEqual([]);
     await must(requests[1]).settle({ controls: [toggle("web")] });

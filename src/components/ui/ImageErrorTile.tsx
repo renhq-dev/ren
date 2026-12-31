@@ -1,6 +1,7 @@
-import { createMemo, onCleanup, Show } from "solid-js";
-import ImageOff from "lucide-solid/icons/image-off";
+import { createMemo, Show } from "solid-js";
+import ImageOff from "@lucide/solid/icons/image-off";
 import { t } from "../../lib/i18n/runtime";
+import { ownedRef } from "../../lib/ownedRef";
 import type { ImageErrorLayout } from "../../lib/timeline/imageErrorLayout";
 import { BaseButton } from "./BaseButton";
 import { Button } from "./Button";
@@ -39,14 +40,14 @@ export function ImageErrorTile(props: ImageErrorTileProps) {
   const tileClass = createMemo(() =>
     [styles.tile, bordered() ? styles.tileBordered : ""].filter(Boolean).join(" "),
   );
-  const bindRetry = (el: HTMLButtonElement) => {
+  const bindRetry = ownedRef<HTMLButtonElement>((el) => {
     const onClick = (e: MouseEvent) => {
       if (retrying()) return;
       onRetry()?.(e);
     };
     el.addEventListener("click", onClick);
-    onCleanup(() => el.removeEventListener("click", onClick));
-  };
+    return () => el.removeEventListener("click", onClick);
+  });
 
   return (
     <Show
@@ -84,7 +85,7 @@ export function ImageErrorTile(props: ImageErrorTileProps) {
         class={tileClass()}
         data-image-error-tile=""
         disabled={retrying()}
-        aria-busy={retrying() || undefined}
+        aria-busy={retrying() ? "true" : undefined}
         aria-label={t("ui.imageError.retryAria")}
         data-tooltip={t("ui.imageError.loadFailed")}
         data-tooltip-detail={t("ui.imageError.clickToRetry")}

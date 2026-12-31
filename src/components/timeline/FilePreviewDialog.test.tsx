@@ -1,6 +1,6 @@
 import { HostLabelContext } from "../ui/HostTag";
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { asHostId } from "../../lib/daemon/hostRef";
@@ -37,7 +37,7 @@ const renderDialog = (
 ) =>
   (dispose = render(
     () => (
-      <HostLabelContext.Provider value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
+      <HostLabelContext value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
         <FilePreviewDialog
           target={target}
           isMobile={false}
@@ -47,7 +47,7 @@ const renderDialog = (
           onOpenMediaViewer={() => {}}
           onClose={() => {}}
         />
-      </HostLabelContext.Provider>
+      </HostLabelContext>
     ),
     host,
   ));
@@ -134,19 +134,24 @@ describe("FilePreviewDialog", () => {
     expect(document.querySelector("[data-host-tag]")).toBeNull();
     const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="File actions"]')!;
     trigger.click();
+    flushSync();
     const press = (key: string) =>
       document.activeElement!.dispatchEvent(
         new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
       );
     trigger.focus();
     press("ArrowDown");
+    flushSync();
     const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')];
     expect(document.activeElement).toBe(items[0]);
     press("ArrowUp");
+    flushSync();
     expect(document.activeElement).toBe(items.at(-1));
     press("Home");
+    flushSync();
     expect(document.activeElement).toBe(items[0]);
     press("End");
+    flushSync();
     expect(document.activeElement).toBe(items.at(-1));
   });
 
@@ -201,6 +206,7 @@ describe("FilePreviewDialog", () => {
       scroller.scrollTop += 20;
       scroller.scrollLeft = 650;
       scroller.dispatchEvent(new Event("scroll"));
+      flushSync();
       expect(scroller.querySelector('[data-line="950"]')).toBe(row950);
 
       setTarget({ path: bPath, line: 950, endLine: 952, origin: LOCAL_FILE_ORIGIN });
@@ -382,6 +388,7 @@ describe("FilePreviewDialog directories", () => {
     expect(crumbs().map((el) => el.textContent)).toEqual(["evidence", "raw"]);
 
     escape();
+    flushSync();
     await vi.waitFor(() => expect(names()).toEqual(["deep", "log.txt"]));
     expect(document.activeElement).toBe(row("log.txt"));
 
@@ -396,6 +403,7 @@ describe("FilePreviewDialog directories", () => {
     ]);
     expect(calls.onClose).not.toHaveBeenCalled();
     escape();
+    flushSync();
     expect(calls.onClose).toHaveBeenCalledTimes(1);
     forgetPreview(previewCacheKey("/Users/me/evidence/raw/log.txt", null));
   });
@@ -410,6 +418,7 @@ describe("FilePreviewDialog directories", () => {
       entries: [entry("raw", "directory"), entry("shot-2.png", "directory")],
     });
     escape();
+    flushSync();
     await vi.waitFor(() => expect(names()).toEqual(["raw", "shot-2.png"]));
     expect(row("shot-2.png").querySelector('[role="img"]')).not.toBeNull();
     expect(document.activeElement).toBe(row("raw"));
@@ -422,6 +431,7 @@ describe("FilePreviewDialog directories", () => {
     });
     await vi.waitFor(() => expect(names()).toContain("shot-10.png"));
     row("shot-10.png").click();
+    flushSync();
     const file = (name: string) => ({
       path: `/Users/me/evidence/${name}`,
       origin: remoteOrigin,
@@ -451,6 +461,7 @@ describe("FilePreviewDialog directories", () => {
     await vi.waitFor(() => expect(names()).toContain("notes.md"));
     const menu = () => {
       document.querySelector<HTMLButtonElement>('button[aria-label="File actions"]')!.click();
+      flushSync();
       return [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map(
         (el) => el.textContent,
       );
@@ -719,6 +730,7 @@ describe("FilePreviewDialog markdown preview", () => {
 
     const anchorLink = preview.querySelector<HTMLAnchorElement>('a[href="#processes"]')!;
     anchorLink.click();
+    flushSync();
     expect(window.location.hash).toBe(initialHash);
     expect(preview.scrollTop).toBe(404);
     expect(processesHeading.tabIndex).toBe(-1);
@@ -731,7 +743,9 @@ describe("FilePreviewDialog markdown preview", () => {
     img.click();
     expect(onOpenMediaViewer).not.toHaveBeenCalled();
     img.dispatchEvent(new Event("load"));
+    flushSync();
     img.click();
+    flushSync();
     expect(onOpenMediaViewer).toHaveBeenCalledTimes(1);
 
     const fileLink = preview.querySelector<HTMLButtonElement>(
@@ -905,7 +919,9 @@ describe("FilePreviewDialog markdown preview", () => {
         '[aria-label="README.md preview"] img[src="blob:linked-one"]',
       )!;
       linkedImg.dispatchEvent(new Event("load"));
+      flushSync();
       linkedImg.click();
+      flushSync();
       expect(onOpenMediaViewer).toHaveBeenCalledTimes(1);
       expect(document.querySelector('[aria-label="README.md preview"]')).not.toBeNull();
 

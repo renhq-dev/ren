@@ -1,4 +1,4 @@
-import { batch, createEffect, createMemo, createSignal, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { baseName, createCheckoutStatusStore, createGitHistoryStore } from "./gitHistory";
 import { type HostInfo, hostIdFromKey, type HostId } from "../daemon/hostRef";
@@ -21,7 +21,8 @@ import {
 } from "./locationDiff";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
-import type { createDaemonStore } from "../daemon/daemon";
+import type { StoreAccessors } from "../storeAccessors";
+import type { DaemonStore } from "../daemon/daemon";
 import { AMBIENT_LOADING_DELAY_MS, createDelayedPending } from "../pending";
 
 export interface GitSummary extends DiffStats {
@@ -36,7 +37,7 @@ export type ChangesLine =
   | (Pick<GitSummary, "files" | "additions" | "deletions"> & { kind: "files" });
 
 export type RightSidebarView = Pick<
-  ReturnType<typeof createRightSidebarView>,
+  StoreAccessors<ReturnType<typeof createRightSidebarView>>,
   "location" | "isGit" | "baseRef" | "changes" | "error" | "retry"
 >;
 
@@ -189,7 +190,7 @@ export function createRightSidebarView(options: {
 
 interface LocationGitStoreOptions {
   daemon: Pick<
-    ReturnType<typeof createDaemonStore>,
+    DaemonStore,
     | "getClient"
     | "getClientForThread"
     | "getClientForHost"
@@ -243,7 +244,7 @@ const NO_DRAFT: DraftView = { details: null, hostId: null };
 const focusedElement = () =>
   document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
-export type LocationGitStore = ReturnType<typeof createLocationGitStore>;
+export type LocationGitStore = StoreAccessors<ReturnType<typeof createLocationGitStore>>;
 
 export function createLocationGitStore(options: LocationGitStoreOptions) {
   const { daemon } = options;
@@ -298,7 +299,6 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
       if (!pending || pending.phase === "failed" || options.readyThread()) return null;
       return { provider: pending.input.harnessId, model: pending.input.modelId };
     },
-    null,
     {
       equals: (a, b) =>
         a === b || (a !== null && b !== null && a.provider === b.provider && a.model === b.model),
@@ -331,12 +331,13 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     if (id) return hostIdFromKey(id);
     return newThreadHostId();
   });
-  createEffect(() => {
-    options.readyThreadId();
-    threadHostId();
-    diffCwd();
-    closeChanges();
-  });
+  createEffect(
+    () => [options.readyThreadId(), threadHostId(), diffCwd()],
+    () => {
+      closeChanges();
+    },
+    { defer: true },
+  );
   const threadClient = createMemo(() => {
     const id = options.readyThreadId();
     if (id) return daemon.getClientForThread(id);
@@ -354,7 +355,7 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     return Boolean(id && id !== daemon.hostPool.primaryHost()?.serverId);
   });
   const peerLink = createMemo<{ hostId: HostId | null; reachable: boolean }>(
-    (prev) => {
+    (prev = { hostId: null, reachable: true }) => {
       const hostId = threadHostId();
       if (!hostId || threadClient()) return { hostId, reachable: true };
       const { link } = daemon.hostPool.peerSnapshot(hostId);
@@ -364,7 +365,6 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
         reachable: link === "loading" || link === "online" || (link === "connecting" && !retrying),
       };
     },
-    { hostId: null, reachable: true },
   );
   const hostConnState = createMemo(() => {
     const base = daemon.connState();
@@ -382,24 +382,21 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     branch: gitBranch,
     enabled: diffEnabled,
   });
-  const gitBase = createMemo<GitBase>(
-    (prev) => {
-      const checkout = checkoutKey(threadHostId(), diffCwd());
-      const baseBranch = rightSidebarLocation()?.baseBranch;
-      if (baseBranch) return { checkout, ref: baseBranch, known: true };
-      const status = checkoutStatus.status();
-      if (status)
-        return {
-          checkout,
-          ref: status.baseRefBranch?.isCurrent ? null : status.baseRef,
-          known: true,
-        };
-      const resolved = checkoutStatus.resolved();
-      if (!resolved && prev.known && prev.checkout === checkout) return prev;
-      return { checkout, ref: null, known: resolved };
-    },
-    { checkout: null, ref: null, known: false },
-  );
+  const gitBase = createMemo<GitBase>((prev = { checkout: null, ref: null, known: false }) => {
+    const checkout = checkoutKey(threadHostId(), diffCwd());
+    const baseBranch = rightSidebarLocation()?.baseBranch;
+    if (baseBranch) return { checkout, ref: baseBranch, known: true };
+    const status = checkoutStatus.status();
+    if (status)
+      return {
+        checkout,
+        ref: status.baseRefBranch?.isCurrent ? null : status.baseRef,
+        known: true,
+      };
+    const resolved = checkoutStatus.resolved();
+    if (!resolved && prev.known && prev.checkout === checkout) return prev;
+    return { checkout, ref: null, known: resolved };
+  });
   const gitBaseRef = createMemo(() => gitBase().ref);
   const gitHistory = createGitHistoryStore({
     client: () => threadClient()?.git ?? null,
@@ -407,12 +404,22 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     hostId: threadHostId,
     connected: () => hostConnState() === "connected",
   });
-  createEffect(() => {
-    if (selectedLocation() && (rightSidebarShown() || changesView() !== null) && diffCwd())
-      gitHistory.warm();
-  });
+  createEffect(
+    () => {
+      return (
+        diffEnabled() &&
+        diffCwd() &&
+        gitHistory.commits() === null &&
+        gitHistory.error() === null &&
+        hostConnState() === "connected"
+      );
+    },
+    (warm) => {
+      if (warm) gitHistory.warm();
+    },
+  );
   const baseKnown = () => gitBase().known;
-  const locationDiff = createLocationDiffStore({
+  const locationDiff: LocationDiffStore = createLocationDiffStore({
     client: () => threadClient(),
     clientEpoch: threadEpoch,
     connState: hostConnState,
@@ -435,26 +442,29 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
       branchFiles: locationDiff.branch.files().length,
     });
   let scopePending = false;
-  const openGit = (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard = false) =>
-    batch(() => {
-      scopePending = tab === "changes";
-      if (tab === "changes") locationDiff.setMode(pickScope());
-      openChanges({ tab, path: null, sha: null }, returnFocusEl, byKeyboard);
-    });
-  createEffect(() => {
-    const view = changesView();
-    if (!scopePending) return;
-    const waiting =
-      view?.tab === "changes" && view.path === null && locationDiff.mode() === "uncommitted";
-    const noBase = !locationDiff.baseRef() && baseKnown();
-    if (!waiting || noBase || locationDiff.uncommitted.files().length > 0) {
+  const openGit = (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard = false) => {
+    scopePending = tab === "changes";
+    if (tab === "changes") locationDiff.setMode(pickScope());
+    openChanges({ tab, path: null, sha: null }, returnFocusEl, byKeyboard);
+  };
+  createEffect(
+    () => {
+      const view = changesView();
+      if (!scopePending) return null;
+      const waiting =
+        view?.tab === "changes" && view.path === null && locationDiff.mode() === "uncommitted";
+      const noBase = !locationDiff.baseRef() && baseKnown();
+      if (!waiting || noBase || locationDiff.uncommitted.files().length > 0) return false;
+      if (!locationDiff.baseRef() || !uncommittedClean() || !locationDiff.branch.settled())
+        return null;
+      return pickScope() === "branch";
+    },
+    (useBranch) => {
+      if (useBranch === null) return;
       scopePending = false;
-      return;
-    }
-    if (!locationDiff.baseRef() || !uncommittedClean() || !locationDiff.branch.settled()) return;
-    scopePending = false;
-    if (pickScope() === "branch") locationDiff.setMode("branch");
-  });
+      if (useBranch) locationDiff.setMode("branch");
+    },
+  );
   const hasGit = createMemo(() => diffCwd() !== null);
 
   return {

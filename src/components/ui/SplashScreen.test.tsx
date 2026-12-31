@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SPLASH_EXIT_MS, type BootPhase } from "../../lib/boot";
 import { COPY_FEEDBACK_MS } from "../../lib/copyFeedback";
@@ -50,7 +50,13 @@ function mount(initial: BootPhase) {
     () => <SplashScreen phase={phase()} error={null} onRetry={() => {}} onExited={onExited} />,
     document.getElementById("root")!,
   );
-  return { setPhase, onExited };
+  return {
+    setPhase: (next: BootPhase) => {
+      setPhase(next);
+      flush();
+    },
+    onExited,
+  };
 }
 
 describe("SplashScreen", () => {
@@ -132,6 +138,7 @@ describe("SplashScreen", () => {
     expect(splash()?.querySelector("code")?.textContent).toBe("pnpm run up");
     expect(text()).toContain("Retrying…");
     setRetrying(false);
+    flush();
     expect(text()).not.toContain("Retrying…");
     expect(retryButton()?.textContent).toBe("Retry");
   });

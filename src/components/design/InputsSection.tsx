@@ -1,14 +1,15 @@
+import { ownedRef } from "../../lib/ownedRef";
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
-import { Portal } from "solid-js/web";
-import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
-import ChevronRight from "lucide-solid/icons/chevron-right";
-import ExternalLink from "lucide-solid/icons/external-link";
-import GitCompareArrows from "lucide-solid/icons/git-compare-arrows";
-import GripVertical from "lucide-solid/icons/grip-vertical";
-import Mic from "lucide-solid/icons/mic";
-import Plus from "lucide-solid/icons/plus";
-import Sparkles from "lucide-solid/icons/sparkles";
-import Tags from "lucide-solid/icons/tags";
+import { Portal } from "@solidjs/web";
+import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import ExternalLink from "@lucide/solid/icons/external-link";
+import GitCompareArrows from "@lucide/solid/icons/git-compare-arrows";
+import GripVertical from "@lucide/solid/icons/grip-vertical";
+import Mic from "@lucide/solid/icons/mic";
+import Plus from "@lucide/solid/icons/plus";
+import Sparkles from "@lucide/solid/icons/sparkles";
+import Tags from "@lucide/solid/icons/tags";
 import { resolveModelBrand } from "../../lib/harnesses/models";
 import { Keyed } from "../../lib/keyed";
 import { createFlipController } from "../../lib/motion/flip";
@@ -100,35 +101,37 @@ function ReorderCardSpecimen() {
     moveTo(id, to);
     focusMoved(cardEl(), id, delta, to, rows().length);
   };
-  createEffect(() => {
-    const el = cardEl();
-    if (!el || !canDragSpecimen()) return;
-    const controller = createListDragController({
-      listEl: el,
-      getIndicatorOriginEl: () => listWrap ?? el,
-      canStart: canDragSpecimen,
-      getItemIds: rowIds,
-      measureGhost: (itemEl) => {
-        const rect = itemEl.getBoundingClientRect();
-        const notes = itemEl.querySelector<HTMLElement>("[data-specimen-notes]");
-        const notesHeight = notes ? notes.getBoundingClientRect().height + 2 : 0;
-        const height = Math.max(48, Math.round(rect.height - notesHeight));
-        const top = rect.top + Math.round((rect.height - height) / 2);
-        return { left: rect.left, top, width: rect.width, height };
-      },
-      onDragStart: () => {
-        flip.cancel();
-        glide?.reset();
-      },
-      onStateChange: setDragState,
-      onDrop: moveTo,
-    });
-    dragController = controller;
-    onCleanup(() => {
-      controller.dispose();
-      if (dragController === controller) dragController = undefined;
-    });
-  });
+  createEffect(
+    () => (canDragSpecimen() ? cardEl() : undefined),
+    (el) => {
+      if (!el) return undefined;
+      const controller = createListDragController({
+        listEl: el,
+        getIndicatorOriginEl: () => listWrap ?? el,
+        canStart: canDragSpecimen,
+        getItemIds: rowIds,
+        measureGhost: (itemEl) => {
+          const rect = itemEl.getBoundingClientRect();
+          const notes = itemEl.querySelector<HTMLElement>("[data-specimen-notes]");
+          const notesHeight = notes ? notes.getBoundingClientRect().height + 2 : 0;
+          const height = Math.max(48, Math.round(rect.height - notesHeight));
+          const top = rect.top + Math.round((rect.height - height) / 2);
+          return { left: rect.left, top, width: rect.width, height };
+        },
+        onDragStart: () => {
+          flip.cancel();
+          glide?.reset();
+        },
+        onStateChange: setDragState,
+        onDrop: moveTo,
+      });
+      dragController = controller;
+      return () => {
+        controller.dispose();
+        if (dragController === controller) dragController = undefined;
+      };
+    },
+  );
   return (
     <WidthFrame>
       <div class={s.stack}>
@@ -137,25 +140,26 @@ function ReorderCardSpecimen() {
         </div>
         <div class={s.recessed}>
           <div
-            ref={(el) => {
+            ref={ownedRef((el) => {
               listWrap = el;
-              onCleanup(() => {
+              return () => {
                 if (listWrap === el) listWrap = undefined;
-              });
-            }}
+              };
+            })}
             class={`${list.list} ${reorder.dragList}`}
           >
             <div
-              ref={(el) => {
+              ref={ownedRef((el) => {
                 setCardEl(el);
                 glide = glideSplitRows(el, {
                   suspended: () => flip.isCapturing() || flip.isActive() || dragBusy(),
                 });
-                onCleanup(() => {
+                return () => {
+                  glide?.stop();
                   glide = undefined;
                   if (untrack(cardEl) === el) setCardEl(undefined);
-                });
-              }}
+                };
+              })}
               class={`${list.groupCard} ${reorder.dragCard}`}
             >
               <Keyed each={rows()} by={(row) => row.id}>
@@ -210,10 +214,10 @@ function ReorderCardSpecimen() {
             {(ghost) => (
               <Portal>
                 <div
-                  ref={(el) => {
+                  ref={ownedRef((el) => {
                     dragController?.setGhostEl(el);
-                    onCleanup(() => dragController?.setGhostEl(undefined));
-                  }}
+                    return () => dragController?.setGhostEl(undefined);
+                  })}
                   class={reorder.dragGhost}
                   data-drag-ghost="true"
                   aria-hidden="true"

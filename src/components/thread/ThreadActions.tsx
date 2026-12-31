@@ -1,29 +1,22 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  Match,
-  onCleanup,
-  Show,
-  Switch,
-  type JSX,
-} from "solid-js";
+import { ownedRef } from "../../lib/ownedRef";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { t } from "../../lib/i18n/runtime";
-import Archive from "lucide-solid/icons/archive";
-import ChevronLeft from "lucide-solid/icons/chevron-left";
-import ChevronRight from "lucide-solid/icons/chevron-right";
-import CircleDot from "lucide-solid/icons/circle-dot";
-import Eye from "lucide-solid/icons/eye";
-import FolderInput from "lucide-solid/icons/folder-input";
-import Pencil from "lucide-solid/icons/pencil";
-import Pin from "lucide-solid/icons/pin";
-import PinOff from "lucide-solid/icons/pin-off";
-import RefreshCw from "lucide-solid/icons/refresh-cw";
-import Search from "lucide-solid/icons/search";
-import Split from "lucide-solid/icons/split";
-import LinkBroken from "lucide-solid/icons/link-broken";
+import Archive from "@lucide/solid/icons/archive";
+import ChevronLeft from "@lucide/solid/icons/chevron-left";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import CircleDot from "@lucide/solid/icons/circle-dot";
+import Eye from "@lucide/solid/icons/eye";
+import FolderInput from "@lucide/solid/icons/folder-input";
+import Pencil from "@lucide/solid/icons/pencil";
+import Pin from "@lucide/solid/icons/pin";
+import PinOff from "@lucide/solid/icons/pin-off";
+import RefreshCw from "@lucide/solid/icons/refresh-cw";
+import Search from "@lucide/solid/icons/search";
+import Split from "@lucide/solid/icons/split";
+import LinkBroken from "@lucide/solid/icons/link-broken";
 import { createDeferredClose } from "../../lib/interaction/dialog";
 import {
   blockRepeatedEnter,
@@ -161,12 +154,27 @@ export function ThreadActions(props: ThreadActionsProps) {
     });
   };
 
+  const bindMenu = (el: HTMLDivElement) => {
+    const fade = attachScrollFade(el);
+    const glide = attachMenuGlide(el);
+    const release = attachRovingTabIndex(el, { items: MENU_ITEMS });
+    return () => {
+      release();
+      glide.stop();
+      fade.stop();
+    };
+  };
   const stepBack = () => {
     switchView("main", () => moveToEl);
     return true;
   };
-  createEffect(() => props.onRegisterEscape?.(view() === "folders" ? stepBack : null));
-  onCleanup(() => props.onRegisterEscape?.(null));
+  createEffect(
+    () => [props.onRegisterEscape, view()] as const,
+    ([register, current]) => {
+      register?.(current === "folders" ? stepBack : null);
+      return () => register?.(null);
+    },
+  );
 
   const rename = () => {
     const id = props.thread.id;
@@ -311,12 +319,10 @@ export function ThreadActions(props: ThreadActionsProps) {
               </BaseButton>
             </div>
             <div
-              ref={(el) => {
+              ref={ownedRef<HTMLDivElement>((el) => {
                 foldersMenuEl = el;
-                attachScrollFade(el);
-                attachMenuGlide(el);
-                attachRovingTabIndex(el, { items: MENU_ITEMS });
-              }}
+                return bindMenu(el);
+              })}
               class={rows.scroll}
               role="menu"
               aria-label={t("thread.actions.moveTo")}
@@ -350,12 +356,10 @@ export function ThreadActions(props: ThreadActionsProps) {
         <Match when={view() === "main"}>
           <div class={styles.subview}>
             <div
-              ref={(el) => {
+              ref={ownedRef<HTMLDivElement>((el) => {
                 mainEl = el;
-                attachMenuGlide(el);
-                attachScrollFade(el);
-                attachRovingTabIndex(el, { items: MENU_ITEMS });
-              }}
+                return bindMenu(el);
+              })}
               class={rows.scroll}
               role="menu"
               aria-label={t("thread.actions.menuLabel")}

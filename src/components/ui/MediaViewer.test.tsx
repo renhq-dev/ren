@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as mediaStage from "../../lib/media/mediaViewerStage";
 import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
@@ -201,6 +201,7 @@ describe("MediaViewer loading", () => {
       host,
     );
     setIndex(0);
+    flush();
 
     const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Shot 1"]')!;
     const slide0 = dialog.querySelector<HTMLImageElement>('[data-slide-index="0"] img')!;
@@ -224,6 +225,7 @@ describe("MediaViewer loading", () => {
     expect(slide1.style.getPropertyValue("--nh")).toBe("2532");
 
     dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    flush();
     const activeAfterNext = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
     expect(activeAfterNext).toBe(slide1);
     expect(activeAfterNext.style.getPropertyValue("--nw")).toBe("1170");
@@ -260,6 +262,7 @@ describe("MediaViewer loading", () => {
         host,
       );
       setImage({ src: "/local-image?path=%2Ftmp%2FIMG_3.png", alt: "Shot 3", sourceEl: thumb });
+      flush();
 
       const slide = document.querySelector<HTMLImageElement>("img[data-active-slide]")!;
       expect(slide.getAttribute("src")).toBe("/local-image?path=%2Ftmp%2FIMG_3.png&view=lightbox");
@@ -291,14 +294,18 @@ describe("MediaViewer loading", () => {
         );
         const src = "/local-image?path=/tmp/late.png";
         setImage({ src });
+        flush();
         const slide = document.querySelector<HTMLImageElement>("img[data-active-slide]")!;
         slide.dispatchEvent(new Event("error"));
+        flush();
         expect(slide.getAttribute("src")).toBe(src);
         setImage(null);
+        flush();
         expect(document.querySelector('[data-closing="true"]')).not.toBeNull();
         expect(slide.getAttribute("src")).toBe(src);
         slide.dispatchEvent(new Event(event, { bubbles: true, cancelable: true }));
         for (const animation of motion.running) animation.finish();
+        flush();
         expect(document.querySelector('[role="dialog"]')).toBeNull();
       } finally {
         Reflect.deleteProperty(HTMLElement.prototype, "animate");
@@ -328,6 +335,7 @@ describe("MediaViewer loading", () => {
         host,
       );
       setImage({ src: "/local-image?path=%2Ftmp%2FIMG_4.png", alt: "Shot 4", sourceEl: thumb });
+      flush();
 
       const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Shot 4"]')!;
       const slide = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
@@ -343,6 +351,7 @@ describe("MediaViewer loading", () => {
 
       await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1));
       slide.dispatchEvent(new Event("error"));
+      flush();
       expect(slide.getAttribute("src")).toBe("/local-image?path=%2Ftmp%2FIMG_4.png");
 
       saveBtn.click();
@@ -353,9 +362,11 @@ describe("MediaViewer loading", () => {
       expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(2);
 
       setImage(null);
+      flush();
       await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
 
       setImage({ src: "/local-image?path=%2Ftmp%2FIMG_4.png", alt: "Shot 4", sourceEl: thumb });
+      flush();
       const reopened = document.querySelector<HTMLImageElement>("img[data-active-slide]")!;
       expect(reopened.getAttribute("src")).toBe(
         "/local-image?path=%2Ftmp%2FIMG_4.png&view=lightbox",
@@ -439,6 +450,7 @@ describe("MediaViewer gestures", () => {
         host,
       );
       setImage({ src: "https://example.test/pan.png", alt: "Pan" });
+      flush();
 
       const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Pan"]')!;
       const img = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
@@ -528,6 +540,7 @@ describe("MediaViewer gestures", () => {
         host,
       );
       setImage({ src: source.src, alt: "Locked", sourceEl: source });
+      flush();
 
       const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Locked"]')!;
       const img = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
@@ -611,12 +624,13 @@ describe("MediaViewer gestures", () => {
       host,
     );
     setImage({ src: "https://example.test/pinch.png", alt: "Pinch" });
+    flush();
 
     const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Pinch"]')!;
     const img = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
     const stage = dialog.querySelector<HTMLElement>("[data-media-viewer-track]")!.parentElement!;
     stubViewportSize(stage, img, 400, 600);
-    const pinch = (type: string, scale: number) =>
+    const pinch = (type: string, scale: number) => {
       img.dispatchEvent(
         Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
           scale,
@@ -624,6 +638,8 @@ describe("MediaViewer gestures", () => {
           clientY: 300,
         }),
       );
+      flush();
+    };
 
     const measure = vi.spyOn(stage, "getBoundingClientRect");
     const live = dialog.querySelector<HTMLElement>("[data-media-viewer-status]")!;
@@ -659,6 +675,7 @@ describe("MediaViewer gestures", () => {
       expect(parseTransform(img.style.transform).scale).toBeCloseTo(Math.exp(0.3), 4);
       expect(live.textContent).toBe(previous);
       vi.advanceTimersByTime(200);
+      flush();
       expect(reset.textContent).toContain("135%");
       expect(live.textContent).toContain("135%");
     } finally {
@@ -702,8 +719,10 @@ describe("MediaViewer gestures", () => {
     expect(prevBtn.getAttribute("aria-disabled")).toBe("true");
     expect(nextBtn.getAttribute("aria-disabled")).toBeNull();
 
-    const press = (key: string) =>
+    const press = (key: string) => {
       dialog.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      flush();
+    };
 
     press("+");
     expect(parseTransform(img().style.transform).scale).toBeCloseTo(1.5, 4);
@@ -723,6 +742,7 @@ describe("MediaViewer gestures", () => {
 
     nextBtn.focus();
     nextBtn.click();
+    flush();
     expect(currentIndex).toBe(1);
     expect(dialog.getAttribute("aria-label")).toBe("Two");
     expect(parseTransform(img().style.transform).scale).toBeCloseTo(1, 4);
@@ -749,6 +769,7 @@ describe("MediaViewer gestures", () => {
       host,
     );
     setImage({ src: "https://example.test/solo.png", alt: "Solo" });
+    flush();
     const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Solo"]')!;
     expect(dialog.querySelector('button[aria-label="Previous image"]')).toBeNull();
     expect(dialog.querySelector('button[aria-label="Next image"]')).toBeNull();
@@ -775,6 +796,7 @@ describe("MediaViewer gestures", () => {
         host,
       );
       setImage({ src: "https://example.test/zoom-pan.png", alt: "ZoomPan" });
+      flush();
 
       const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="ZoomPan"]')!;
       const img = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
@@ -854,20 +876,21 @@ describe("MediaViewer unified video and mixed galleries", () => {
       expect(dialog().querySelector("[data-media-viewer-counter]")?.textContent).toBe("1 / 2");
       expect(dialog().querySelector('button[aria-label="Save image"]')).not.toBeNull();
       const adjacentSlide = dialog().querySelector<HTMLElement>('[data-slide-index="1"]')!;
-      expect(adjacentSlide.inert).toBe(true);
+      expect(adjacentSlide.hasAttribute("inert")).toBe(true);
       expect(adjacentSlide.getAttribute("aria-hidden")).toBe("true");
       expect(adjacentSlide.querySelector("video")?.tabIndex).toBe(-1);
       const nextBtn = dialog().querySelector<HTMLButtonElement>('button[aria-label="Next item"]')!;
       expect(nextBtn).not.toBeNull();
 
       nextBtn.click();
+      flush();
       expect(currentIndex).toBe(1);
       expect(dialog().getAttribute("aria-label")).toBe("clip.mp4");
       expect(dialog().querySelector("[data-media-viewer-counter]")?.textContent).toBe("2 / 2");
       expect(readFile).not.toHaveBeenCalled();
 
       const activeSlide = dialog().querySelector<HTMLElement>('[data-slide-index="1"]')!;
-      expect(activeSlide.inert).toBe(false);
+      expect(activeSlide.hasAttribute("inert")).toBe(false);
       expect(activeSlide.getAttribute("aria-hidden")).toBeNull();
 
       const video = dialog().querySelector<HTMLVideoElement>("video[data-active-slide]")!;
@@ -875,6 +898,7 @@ describe("MediaViewer unified video and mixed galleries", () => {
       expect(video.getAttribute("src")).toBe("/local-video?path=%2FUsers%2Fme%2Fclip.mp4");
       expect(video.controls).toBe(true);
       const pauseSpy = vi.spyOn(video, "pause").mockImplementation(() => {});
+      pauseSpy.mockClear();
       const play = vi
         .spyOn(video, "play")
         .mockRejectedValue(new DOMException("Paused", "AbortError"));
@@ -913,12 +937,14 @@ describe("MediaViewer unified video and mixed galleries", () => {
       dialog().dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }),
       );
+      flush();
       expect(currentIndex).toBe(0);
       expect(pauseSpy).toHaveBeenCalledTimes(1);
 
       dialog().dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
       );
+      flush();
       expect(currentIndex).toBe(1);
       const reopenedVideo = dialog().querySelector<HTMLVideoElement>("video[data-active-slide]")!;
       const closePauseSpy = vi.spyOn(reopenedVideo, "pause").mockImplementation(() => {});
@@ -928,6 +954,7 @@ describe("MediaViewer unified video and mixed galleries", () => {
       dialog().dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
       );
+      flush();
       expect(currentIndex).toBeNull();
       expect(closePauseSpy).toHaveBeenCalled();
     } finally {
@@ -984,11 +1011,13 @@ describe("MediaViewer unified video and mixed galleries", () => {
       expect(dialog.getAttribute("data-chrome")).toBeNull();
       tap();
       await vi.advanceTimersByTimeAsync(350);
+      flush();
       expect(dialog.getAttribute("data-chrome")).toBe("hidden");
 
       dialog.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
       );
+      flush();
       expect(currentIndex).toBe(1);
       expect(dialog.getAttribute("data-chrome")).toBeNull();
     } finally {
@@ -1033,16 +1062,19 @@ describe("MediaViewer unified video and mixed galleries", () => {
     expect(resetZoom().textContent).toBe("100%");
 
     zoomIn().click();
+    flush();
     expect(resetZoom().textContent).toBe("150%");
     expect(zoomOut().getAttribute("aria-disabled")).toBeNull();
     expect(resetZoom().getAttribute("aria-disabled")).toBeNull();
     expect(status().textContent).toBe("Zoom 150%");
 
     resetZoom().click();
+    flush();
     expect(resetZoom().textContent).toBe("100%");
     expect(status().textContent).toBe("Zoom reset to fit");
 
     dialog.querySelector<HTMLButtonElement>('button[aria-label="Next item"]')!.click();
+    flush();
     expect(status().textContent).toBe("Video 2 of 2");
     expect(dialog.querySelector('button[aria-label="Zoom in"]')).toBeNull();
   });
@@ -1141,6 +1173,7 @@ describe("MediaViewer unified video and mixed galleries", () => {
 
       const plus = new KeyboardEvent("keydown", { key: "+", bubbles: true, cancelable: true });
       dialog.dispatchEvent(plus);
+      flush();
       expect(plus.defaultPrevented).toBe(true);
       expect(dialog.querySelector('button[aria-label^="Reset zoom"]')?.textContent).toBe("150%");
       expect(animateSpy).not.toHaveBeenCalled();
@@ -1150,11 +1183,13 @@ describe("MediaViewer unified video and mixed galleries", () => {
       const panLeft = dialog.querySelector<HTMLButtonElement>('button[aria-label="Pan left"]')!;
       panLeft.focus();
       panLeft.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      flush();
       expect(img.style.transform).toContain("translate3d(");
       expect(img.style.transform).not.toBe("translate3d(0.00px, 0.00px, 0) scale(1.5000)");
 
       const zero = new KeyboardEvent("keydown", { key: "0", bubbles: true, cancelable: true });
       panLeft.dispatchEvent(zero);
+      flush();
       expect(zero.defaultPrevented).toBe(true);
       expect(dialog.querySelector('button[aria-label^="Reset zoom"]')?.textContent).toBe("100%");
       expect(dialog.querySelector('[role="group"][aria-label="Pan"]')).toBeNull();
@@ -1163,6 +1198,7 @@ describe("MediaViewer unified video and mixed galleries", () => {
 
       const plusAgain = new KeyboardEvent("keydown", { key: "+", bubbles: true, cancelable: true });
       document.activeElement!.dispatchEvent(plusAgain);
+      flush();
       expect(plusAgain.defaultPrevented).toBe(true);
       expect(dialog.querySelector('button[aria-label^="Reset zoom"]')?.textContent).toBe("150%");
     } finally {

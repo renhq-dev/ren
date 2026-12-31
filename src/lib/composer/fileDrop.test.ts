@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { createFileDrop, guardFileDrops } from "./fileDrop";
 
@@ -49,6 +49,7 @@ const element = () => ({ isConnected: true });
 
 function bubble(event: Event, ...targets: EventTarget[]) {
   for (const target of targets) target.dispatchEvent(event);
+  flush();
   return event;
 }
 
@@ -56,7 +57,7 @@ function setup(blocked = { current: false }) {
   const zone = new EventTarget();
   const win = new EventTarget();
   const onFiles = vi.fn<(files: File[]) => void>();
-  return createRoot((dispose) => {
+  const out = createRoot((dispose) => {
     const [session, setSession] = createSignal("thread-a");
     const drop = createFileDrop({ blocked: () => blocked.current, onFiles, resetKey: session });
     const unbind = drop.bind(zone, win);
@@ -67,14 +68,20 @@ function setup(blocked = { current: false }) {
       onFiles,
       drop,
       blocked,
-      switchSession: setSession,
+      switchSession: (next: string) => {
+        setSession(next);
+        flush();
+      },
       teardown: () => {
         unbind();
         unguard();
         dispose();
+        flush();
       },
     };
   });
+  flush();
+  return out;
 }
 
 describe("createFileDrop", () => {
@@ -177,6 +184,7 @@ describe("createFileDrop", () => {
     bubble(drag("dragenter", data, element()), zone, win);
     expect(drop.active()).toBe(true);
     win.dispatchEvent(drag(type, data));
+    flush();
     expect(drop.active()).toBe(false);
     teardown();
   });

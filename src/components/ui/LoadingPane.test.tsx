@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { COPY_ICON_EXIT_MS } from "../../lib/motion/copyIcon";
@@ -38,14 +38,18 @@ describe("LoadingPane", () => {
   it("shows a labelled spinner first, then names a stalled wait once in visible text", () => {
     dispose = render(() => <LoadingPane label="Loading thread" />, document.body);
     vi.advanceTimersByTime(PANE_LOADING_DELAY_MS - 1);
+    flush();
     expect(spinner()).toBeNull();
 
     vi.advanceTimersByTime(1);
+    flush();
     expect(spinnerLabel()).toBe("Loading thread");
     vi.advanceTimersByTime(SLOW_LOADING_DELAY_MS - PANE_LOADING_DELAY_MS - 1);
+    flush();
     expect(caption()).toBe("");
 
     vi.advanceTimersByTime(1);
+    flush();
     expect(caption()).toBe("Loading thread…");
     expect(spinner()).not.toBeNull();
     expect(spinnerLabel()).toBeNull();
@@ -57,15 +61,17 @@ describe("LoadingPane", () => {
     vi.advanceTimersByTime(1500);
     dispose = render(
       () => (
-        <LoadingStartContext.Provider value={() => startedAt}>
+        <LoadingStartContext value={() => startedAt}>
           <LoadingPane label="Loading diff…" />
-        </LoadingStartContext.Provider>
+        </LoadingStartContext>
       ),
       document.body,
     );
     vi.advanceTimersByTime(SLOW_LOADING_DELAY_MS - 1501);
+    flush();
     expect(caption()).toBe("");
     vi.advanceTimersByTime(1);
+    flush();
     expect(caption()).toBe("Loading diff…");
   });
 
@@ -73,8 +79,10 @@ describe("LoadingPane", () => {
     const [shown, setShown] = createSignal(false);
     dispose = render(() => <LoadingPane label="Loading thread" shown={shown()} />, document.body);
     vi.advanceTimersByTime(SLOW_LOADING_DELAY_MS);
+    flush();
     expect(caption()).toBe("");
     setShown(true);
+    flush();
     expect(caption()).toBe("Loading thread…");
   });
 });
@@ -114,15 +122,18 @@ describe("PaneAction and BusyLabel", () => {
     const labelSpan = document.body.querySelector("span > span")!;
     expect(labelSpan.getAttribute("aria-hidden")).toBeNull();
     vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS);
+    flush();
     expect(labelSpan.getAttribute("aria-hidden")).toBe("true");
     expect(document.body.querySelector('[role="status"]')?.getAttribute("aria-label")).toBe(
       "Restoring thread",
     );
     setBusy(false);
+    flush();
     expect(labelSpan.getAttribute("aria-hidden")).toBeNull();
     expect(document.body.querySelector('[role="status"]')).toBeNull();
     expect(document.body.querySelector('[data-shown="false"]')).not.toBeNull();
     vi.advanceTimersByTime(COPY_ICON_EXIT_MS);
+    flush();
     expect(document.body.querySelector('[data-shown="false"]')).toBeNull();
   });
 });

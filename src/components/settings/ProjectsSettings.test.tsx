@@ -1,5 +1,5 @@
-import { createRoot, createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createRoot, createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenProject } from "@ren/client";
 import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
@@ -81,7 +81,7 @@ function mount(remote = false) {
   const root = document.createElement("div");
   document.body.append(root);
   const [state, setState] = createSignal(DEFAULT_SIDEBAR_STATE);
-  dispose = createRoot((disposeRoot) => {
+  const { settings, disposeRoot } = createRoot((disposeRoot) => {
     const settings = createSettingsController({
       daemon: fakeDaemon({ getClient: () => client, connState, projects, hostPool }),
       sidebar: {
@@ -101,29 +101,33 @@ function mount(remote = false) {
       beforeOpen: () => {},
       isMobile: () => false,
     });
-    if (remote) settings.setSelectedHostId("gpu");
-    const disposeView = render(
-      () => (
-        <ProjectsSettings
-          client={settings.client()}
-          connected={settings.connected()}
-          defaults={settings.projectDefaults}
-          harnessCatalog={[]}
-          profiles={[]}
-          onNewProfile={() => {}}
-          alternateAccounts={[]}
-          isMobile={false}
-          onRegisterCloseGuard={() => {}}
-          onRequestDialogClose={() => {}}
-        />
-      ),
-      root,
-    );
-    return () => {
-      disposeView();
-      disposeRoot();
-    };
+    return { settings, disposeRoot };
   });
+  if (remote) {
+    settings.setSelectedHostId("gpu");
+    flush();
+  }
+  const disposeView = render(
+    () => (
+      <ProjectsSettings
+        client={settings.client()}
+        connected={settings.connected()}
+        defaults={settings.projectDefaults}
+        harnessCatalog={[]}
+        profiles={[]}
+        onNewProfile={() => {}}
+        alternateAccounts={[]}
+        isMobile={false}
+        onRegisterCloseGuard={() => {}}
+        onRequestDialogClose={() => {}}
+      />
+    ),
+    root,
+  );
+  dispose = () => {
+    disposeView();
+    disposeRoot();
+  };
   return {
     root,
     state,
@@ -142,17 +146,22 @@ describe("ProjectsSettings", () => {
     const { root } = mount();
     const row = () => root.querySelector<HTMLButtonElement>("[data-project-row]")!;
     row().click();
+    flush();
     const save = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     const choices = root.querySelectorAll<HTMLButtonElement>('[role="radio"]');
     expect(save.disabled).toBe(true);
     choices[1]!.click();
+    flush();
     expect(save.disabled).toBe(false);
     choices[0]!.click();
+    flush();
     expect(save.disabled).toBe(true);
     choices[1]!.click();
+    flush();
     save.click();
     await vi.waitFor(() => expect(row().textContent).toContain("Main checkout"));
     row().click();
+    flush();
     expect(root.querySelectorAll('[role="radio"]')[1]?.getAttribute("aria-checked")).toBe("true");
   });
 
@@ -162,26 +171,35 @@ describe("ProjectsSettings", () => {
       rev: 4,
       projectDefaults: { p1: { kind: "profile", profileId: "removed" } },
     });
+    flush();
     const row = () => root.querySelector<HTMLButtonElement>("[data-project-row]");
     const select = root.querySelector<HTMLButtonElement>("#default-project")!;
     expect(select.textContent).toContain("None");
     select.click();
+    flush();
     const option = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find((el) =>
       el.textContent?.includes("ren"),
     )!;
     option.click();
+    flush();
     expect(state().defaultProjectId).toBe("gpu:p1");
     expect(select.textContent).toContain("ren");
     expect(row()!.querySelector('[role="img"][aria-label="Default project"]')).toBeTruthy();
     row()!.click();
+    flush();
     const profile = root.querySelector<HTMLButtonElement>("#default-profile-p1")!;
     expect(profile.textContent).toContain("Removed profile");
     profile.click();
+    flush();
     document.querySelector<HTMLButtonElement>('[role="option"]')!.click();
+    flush();
     expect(profile.textContent).toContain("Last used");
     profile.click();
+    flush();
     document.querySelectorAll<HTMLButtonElement>('[role="option"]')[1]!.click();
+    flush();
     root.querySelectorAll<HTMLButtonElement>('[role="radio"]')[1]!.click();
+    flush();
     root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     await vi.waitFor(() => expect(row()?.textContent).toContain("Main checkout"));
     expect(plugin.invoke).toHaveBeenCalledWith(
@@ -190,8 +208,10 @@ describe("ProjectsSettings", () => {
       expect.objectContaining({ rev: 4, projectLocationDefaults: { p1: "main" } }),
     );
     row()!.click();
+    flush();
     const remove = root.querySelector<HTMLButtonElement>('[data-arm="p1"]')!;
     remove.click();
+    flush();
     remove.click();
     await vi.waitFor(() => expect(plugin.invoke).toHaveBeenCalledTimes(2));
     expect(removeProject).toHaveBeenCalledOnce();
@@ -204,6 +224,7 @@ describe("ProjectsSettings", () => {
     await vi.advanceTimersByTimeAsync(40);
     expect(listed).toHaveBeenCalledTimes(1);
     setConnState("reconnecting");
+    flush();
     setConnState("connected");
     await vi.advanceTimersByTimeAsync(40);
     expect(listed).toHaveBeenCalledTimes(2);
@@ -255,6 +276,7 @@ describe("ProjectsSettings", () => {
     const { root, configReads } = mount();
     const row = [...root.querySelectorAll("button")].find((b) => b.textContent?.includes("ren"));
     row!.click();
+    flush();
     await vi.advanceTimersByTimeAsync(60);
     const field = root.querySelector<HTMLTextAreaElement>("#setup-p1")!;
     expect(field.disabled).toBe(false);
@@ -266,15 +288,18 @@ describe("ProjectsSettings", () => {
     const { root, setDefaultBaseBranch, setProjects } = mount();
     await vi.advanceTimersByTimeAsync(40);
     setProjects([{ ...ren(), projectDefaultBaseBranch: "develop" }]);
+    flush();
     const row = () =>
       [...root.querySelectorAll("button")].find((b) => b.textContent?.includes("ren"));
     row()!.click();
+    flush();
     await vi.advanceTimersByTimeAsync(60);
     const field = () =>
       root.querySelector<HTMLInputElement>('input[placeholder="Repository default"]');
     expect(field()!.value).toBe("develop");
     field()!.value = "release";
     field()!.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush();
     setDefaultBaseBranch.mockRejectedValueOnce(new Error("Project not found"));
     const save = () =>
       [...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save")!;
@@ -298,6 +323,7 @@ describe("ProjectsSettings", () => {
     const { root } = mount();
     const row = [...root.querySelectorAll("button")].find((b) => b.textContent?.includes("ren"));
     row!.click();
+    flush();
     await vi.advanceTimersByTimeAsync(60);
     expect(root.querySelector("[data-project-path]")?.textContent).toBe("/ren");
   });
@@ -368,6 +394,7 @@ describe("ProjectsSettings", () => {
     )!;
     expect(sw.getAttribute("aria-checked")).toBe("true");
     sw.click();
+    flush();
     await vi.advanceTimersByTimeAsync(30);
     expect(toggle).toHaveBeenCalledWith({ ren: { mainCheckoutAutoUpdate: { enabled: false } } });
   });
@@ -457,6 +484,7 @@ describe("ProjectsSettings", () => {
     )!;
     expect(sw1.getAttribute("aria-checked")).toBe("true");
     sw1.click();
+    flush();
     await vi.advanceTimersByTimeAsync(30);
     expect(arePromptPredictionsEnabled()).toBe(true);
     expect(remoteAutoUpdate).toBe(false);
@@ -565,6 +593,7 @@ describe("ProjectsSettings", () => {
       const nameInput = root.querySelector<HTMLInputElement>("#project-name-p1")!;
       nameInput.value = "BadName";
       nameInput.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      flush();
       root
         .querySelector<HTMLFormElement>("form")!
         .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
@@ -575,10 +604,12 @@ describe("ProjectsSettings", () => {
         (b) => b.textContent === "Cancel",
       )!;
       cancelBtn.click();
+      flush();
       const discardBtn = [...root.querySelectorAll("button")].find(
         (b) => b.textContent === "Discard",
       )!;
       discardBtn.click();
+      flush();
       vi.advanceTimersToNextFrame();
       expect(root.querySelector<HTMLDivElement>("[class*='scroll']")!.scrollTop).toBe(90);
       expect(document.activeElement).toBe(root.querySelector('[data-project-row="p1"]'));
@@ -588,6 +619,7 @@ describe("ProjectsSettings", () => {
       await vi.advanceTimersByTimeAsync(30);
       const removeBtn = root.querySelector<HTMLButtonElement>('[data-arm="p1"]')!;
       removeBtn.click();
+      flush();
       removeBtn.click();
       await vi.advanceTimersByTimeAsync(30);
       vi.advanceTimersToNextFrame();

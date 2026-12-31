@@ -1,6 +1,6 @@
 import { hydrateDraftFromWireText } from "./mentions";
 import { DaemonRpcError } from "@ren/client/internal/daemon-client";
-import { createComponent } from "solid-js";
+import { createComponent, createRoot } from "solid-js";
 import { PrimaryHostContext, asHostId } from "../daemon/hostRef";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -134,6 +134,12 @@ describe("prompt history", () => {
     connection: "1:0",
     client: { fetchAgentPrompts: vi.fn() },
   });
+  const historyFor = (source: Parameters<typeof createPromptHistory>[0]) =>
+    createRoot((dispose) => {
+      const read = createPromptHistory(source);
+      dispose();
+      return read;
+    });
 
   it("projects confirmed and paged remote prompts into the draft frame, keeping optimistic IDs", async () => {
     const source = local();
@@ -149,12 +155,16 @@ describe("prompt history", () => {
     });
     const pending = { key: "sending", type: "user_message", text: `next ${draft}` };
     let read!: ReturnType<typeof createPromptHistory>;
-    createComponent(PrimaryHostContext.Provider, {
-      value: () => asHostId("srv_mac"),
-      get children() {
-        read = createPromptHistory(() => ({ ...source, items: [...source.items, pending] }));
-        return null;
-      },
+    createRoot((dispose) => {
+      const mount = createComponent(PrimaryHostContext, {
+        value: () => asHostId("srv_mac"),
+        get children() {
+          read = createPromptHistory(() => ({ ...source, items: [...source.items, pending] }));
+          return null;
+        },
+      }) as unknown as () => unknown;
+      mount();
+      dispose();
     });
     expect(await read("srv_mini:thread", 2)?.pending).toBe(true);
     const prompts = read("srv_mini:thread", 2)!.prompts;
@@ -196,7 +206,7 @@ describe("prompt history", () => {
         hasOlder: false,
         nextBeforeSeq: null,
       });
-    const read = createPromptHistory(() => source);
+    const read = historyFor(() => source);
     expect(fetch).not.toHaveBeenCalled();
     expect(read("srv:one", 0)?.prompts.map((item) => item.text)).toEqual(["optimistic", "recent"]);
     expect(fetch).toHaveBeenCalledWith({ agentId: "srv:one", beforeSeq: 10 });
@@ -224,7 +234,7 @@ describe("prompt history", () => {
 
   it("discards stale responses, mismatched epochs and cached pages after a rewind", async () => {
     const source = local();
-    const read = createPromptHistory(() => source);
+    const read = historyFor(() => source);
     source.client.fetchAgentPrompts.mockResolvedValue({
       epoch: "ep",
       prompts: [{ seqStart: 8, text: "old" }],
@@ -246,7 +256,7 @@ describe("prompt history", () => {
   it("resumes the latest empty-history request after a client change even if the old page is pending", async () => {
     const source = local();
     source.items = [];
-    const read = createPromptHistory(() => source);
+    const read = historyFor(() => source);
     const recall = createPromptRecall();
     const input = { text: "", selectionStart: 0, selectionEnd: 0 };
     const old = Promise.withResolvers<unknown>();
@@ -275,7 +285,7 @@ describe("prompt history", () => {
   it("uses local prompts offline and stops retrying an unsupported peer until reconnect", async () => {
     const source = local();
     let online = false;
-    const read = createPromptHistory(() => ({ ...source, client: online ? source.client : null }));
+    const read = historyFor(() => ({ ...source, client: online ? source.client : null }));
     const fetch = source.client.fetchAgentPrompts
       .mockRejectedValueOnce(
         new DaemonRpcError({ requestId: "r", error: "Unknown request", code: "unknown_schema" }),
@@ -299,7 +309,7 @@ describe("prompt history", () => {
 
   it("keeps healthy threads available after a thread error or timeout", async () => {
     const source = local();
-    const read = createPromptHistory(() => source);
+    const read = historyFor(() => source);
     source.client.fetchAgentPrompts
       .mockRejectedValueOnce(new Error("Unknown agent"))
       .mockRejectedValueOnce(new Error("Timeout"))

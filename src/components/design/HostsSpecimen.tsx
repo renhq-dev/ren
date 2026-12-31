@@ -155,7 +155,7 @@ export function HostsSpecimen() {
       wide
     >
       <WidthFrame>
-        <DialogTrailContext.Provider value={trail}>
+        <DialogTrailContext value={trail}>
           <div class={styles.frame}>
             <DialogHeader
               title={current()?.label() ?? "Hosts"}
@@ -178,7 +178,7 @@ export function HostsSpecimen() {
               onRequestDialogClose={() => {}}
             />
           </div>
-        </DialogTrailContext.Provider>
+        </DialogTrailContext>
       </WidthFrame>
     </Specimen>
   );

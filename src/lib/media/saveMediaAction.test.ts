@@ -1,4 +1,4 @@
-import { createRoot } from "solid-js";
+import { flush as flushSync, createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACTION_PENDING_DELAY_MS } from "../pending";
 import { createSaveMediaAction, SAVED_DONE_MS } from "./saveMediaAction";
@@ -42,8 +42,10 @@ describe("createSaveMediaAction", () => {
     expect(saveMedia).toHaveBeenCalledWith("/local-image?path=%2Fa.png", "image", undefined);
     expect([save.busy(), save.done(), save.failed()]).toEqual([false, true, false]);
     vi.advanceTimersByTime(SAVED_DONE_MS - 1);
+    flushSync();
     expect(save.done()).toBe(true);
     vi.advanceTimersByTime(1);
+    flushSync();
     expect(save.done()).toBe(false);
   });
 
@@ -69,6 +71,7 @@ describe("createSaveMediaAction", () => {
     const save = mount();
     await save.start();
     save.reset();
+    flushSync();
     expect([save.done(), save.failed()]).toEqual([false, false]);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -89,6 +92,7 @@ describe("createSaveMediaAction", () => {
     expect([save.busy(), save.slow()]).toEqual([true, true]);
     show("/local-image?path=%2Fb.png");
     save.reset();
+    flushSync();
     expect([save.busy(), save.slow(), save.done(), save.failed()]).toEqual([
       false,
       false,
@@ -109,6 +113,7 @@ describe("createSaveMediaAction", () => {
     await vi.advanceTimersByTimeAsync(0);
     show("/local-image?path=%2Fb.png");
     save.reset();
+    flushSync();
     first.reject(new Error("offline"));
     await pending;
     expect([save.busy(), save.done(), save.failed()]).toEqual([false, false, false]);
@@ -123,6 +128,7 @@ describe("createSaveMediaAction", () => {
     await vi.advanceTimersByTimeAsync(0);
     show("/local-image?path=%2Fb.png");
     save.reset();
+    flushSync();
     const newer = save.start();
     await vi.advanceTimersByTimeAsync(0);
     expect(saveMedia).toHaveBeenLastCalledWith("/local-image?path=%2Fb.png", "image", undefined);

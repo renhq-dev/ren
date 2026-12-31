@@ -1,6 +1,6 @@
 import { createMemo, Match, Show, Switch, untrack } from "solid-js";
-import Check from "lucide-solid/icons/check";
-import X from "lucide-solid/icons/x";
+import Check from "@lucide/solid/icons/check";
+import X from "@lucide/solid/icons/x";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { t } from "../../lib/i18n/runtime";
 import {
@@ -100,12 +100,12 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
   const isCheckPending = createMemo(() => Boolean(props.checkPending));
 
   type ErrorFeedback = Extract<ManualCheckFeedback, { kind: "error" }>;
-  const activeError = createMemo<ErrorFeedback | null>((prev) => {
+  const activeError = createMemo<ErrorFeedback | null>((prev = null) => {
     const current = feedback();
     if (current.kind === "error") return current;
     if (current.kind === "checking") return prev ?? null;
     return null;
-  }, null);
+  });
 
   const dismissWithHandoff = (trigger: HTMLButtonElement, run: (() => void) | undefined) => {
     const slot = slotEl;
@@ -210,14 +210,14 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
   const retainedNativeError = createMemo<{
     notice: AppUpdateNotice;
     error: string;
-  } | null>((prev) => {
+  } | null>((prev = null) => {
     const notice = props.notice;
     if (notice !== "native-update-ready" && notice !== "native-update-required") return null;
     const current = rawNativeError();
     if (current) return { notice, error: current };
     if (isChecking() && prev?.notice === notice) return prev;
     return null;
-  }, null);
+  });
 
   const showNativeError = createMemo(() => retainedNativeError()?.error ?? null);
 
@@ -230,7 +230,15 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
   };
 
   const repeatErrorState = createMemo<RepeatErrorState>(
-    (prev) => {
+    (
+      prev = {
+        prevFeedback: untrack(feedback),
+        prevRetainedError: untrack(activeError),
+        prevChecking: untrack(isChecking),
+        nativeErrorBeforeCheck: null,
+        announcement: null,
+      },
+    ) => {
       const current = feedback();
       const retained = activeError();
       const checkingNow = isChecking();
@@ -273,13 +281,6 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
         nativeErrorBeforeCheck,
         announcement,
       };
-    },
-    {
-      prevFeedback: untrack(feedback),
-      prevRetainedError: untrack(activeError),
-      prevChecking: untrack(isChecking),
-      nativeErrorBeforeCheck: null,
-      announcement: null,
     },
   );
 

@@ -21,6 +21,7 @@ interface SurfaceWindow {
 }
 
 const [surfaceSignal, setSurfaceSignal] = createSignal<Surface>(DEFAULT_SURFACE);
+let currentSurface: Surface = DEFAULT_SURFACE;
 const listeners = new Set<(surface: Surface) => void>();
 
 let boundDoc: SurfaceDocument | null = null;
@@ -72,9 +73,10 @@ function syncDocument(next: Surface, doc?: SurfaceDocument | null): void {
 }
 
 function commitSurface(next: Surface, doc?: SurfaceDocument | null): void {
-  const prev = surfaceSignal();
+  const prev = currentSurface;
   syncDocument(next, doc);
   if (next === prev) return;
+  currentSurface = next;
   setSurfaceSignal(next);
   for (const listener of listeners) listener(next);
 }
@@ -130,7 +132,7 @@ export function bindSurface(
     "nodeType" in root
   ) {
     vibrancyObserver = new MutationObserver(() => {
-      syncDocument(surfaceSignal(), doc);
+      syncDocument(currentSurface, doc);
     });
     vibrancyObserver.observe(root as Node, {
       attributes: true,

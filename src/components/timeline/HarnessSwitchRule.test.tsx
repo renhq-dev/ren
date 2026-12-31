@@ -1,4 +1,4 @@
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   resetRegisteredAlternateAccounts,
@@ -12,9 +12,9 @@ import { TimelineRow } from "./TimelineRow";
 const mountRow = (item: TimelineItem, scope: HarnessScope) =>
   render(
     () => (
-      <HarnessScopeContext.Provider value={scope}>
+      <HarnessScopeContext value={scope}>
         <TimelineRow item={item} />
-      </HarnessScopeContext.Provider>
+      </HarnessScopeContext>
     ),
     document.body,
   );

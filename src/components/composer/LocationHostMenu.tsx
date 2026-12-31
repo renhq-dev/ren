@@ -1,6 +1,6 @@
-import { createEffect, createMemo, createSignal, on, Show } from "solid-js";
-import Check from "lucide-solid/icons/check";
-import Server from "lucide-solid/icons/server";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import Check from "@lucide/solid/icons/check";
+import Server from "@lucide/solid/icons/server";
 import type { DraftHostPicker } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
@@ -40,6 +40,7 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
   const [hostByKeyboard, setHostByKeyboard] = createSignal(false);
   let hostTriggerEl: HTMLButtonElement | undefined;
 
+  const bottomInset = createMemo(() => props.bottomInset);
   const menuOpen = createMemo(
     () => Boolean(props.hostOnly) && hostOpen() && Boolean(props.hostPicker),
   );
@@ -66,9 +67,12 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
       : undefined,
   );
 
-  createEffect(() => {
-    if (props.pickerOpen || !props.hostOnly) setHostOpen(false);
-  });
+  createEffect(
+    () => props.pickerOpen || !props.hostOnly,
+    (shouldClose) => {
+      if (shouldClose) setHostOpen(false);
+    },
+  );
 
   return (
     <>
@@ -83,7 +87,7 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
             class={`${styles.selector} ${styles.hostSelector} ${hostOpen() ? styles.selectorOpen : ""}`}
             data-host-picker=""
             aria-haspopup="menu"
-            aria-expanded={hostOpen()}
+            aria-expanded={hostOpen() ? "true" : "false"}
             aria-label={t("composer.location.hostValue", { host: hostPicker().label })}
             data-tooltip={hostPicker().label}
             data-tooltip-overflow="true"
@@ -102,12 +106,10 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
 
       <MenuPopover
         when={menuOpen()}
-        anchor={() =>
-          on(
-            () => props.bottomInset,
-            () => hostTriggerEl,
-          )(undefined)
-        }
+        anchor={() => {
+          void bottomInset();
+          return hostTriggerEl;
+        }}
         place={placeLocationList}
         portal
         byKeyboard={hostByKeyboard()}
@@ -131,7 +133,7 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
                   return (
                     <BaseButton
                       role="menuitemradio"
-                      aria-checked={active()}
+                      aria-checked={active() ? "true" : "false"}
                       disabled={disabled()}
                       class={`${rows.row} ${styles.hostRow} ${active() ? rows.rowActive : ""}`}
                       onClick={() => {

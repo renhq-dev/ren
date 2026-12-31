@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   resetRegisteredAlternateAccounts,
@@ -102,12 +102,14 @@ describe("ThreadTitlesSection", () => {
     const fallback = document.querySelector<HTMLButtonElement>("#thread-titles-fallback")!;
     expect(fallback.textContent?.trim()).toBe("None");
     fallback.click();
+    flush();
 
     const popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
     const altTab = [
       ...popover.querySelectorAll<HTMLElement>('[role="radiogroup"] [role="radio"]'),
     ].find((el) => el.textContent?.trim() === "Alternate")!;
     altTab.click();
+    flush();
     const haikuOption = popover.querySelector<HTMLButtonElement>(
       '[role="listbox"][aria-label="Fallback model"] [role="option"]',
     )!;
@@ -161,10 +163,12 @@ describe("ThreadTitlesSection", () => {
       [...document.querySelectorAll("button")].find((el) => el.textContent?.trim() === label);
     const choose = () => {
       primary.click();
+      flush();
       const popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
       [...popover.querySelectorAll<HTMLButtonElement>('[role="option"]')]
         .find((el) => el.textContent?.includes("Sonnet 5.5"))!
         .click();
+      flush();
     };
 
     expect([toggle.getAttribute("aria-checked"), toggle.disabled, primary.disabled]).toEqual([
@@ -196,9 +200,11 @@ describe("ThreadTitlesSection", () => {
     expect(button("Save")).toBeUndefined();
 
     setTitles((current) => ({ ...current, enabled: true, primary: null }));
+    flush();
     const style = document.querySelector<HTMLTextAreaElement>("#thread-titles-style")!;
     style.value = "Prefer Linear keys.";
     style.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush();
     choose();
     settle();
     await vi.waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));

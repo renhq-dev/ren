@@ -1,8 +1,9 @@
-import { children, createEffect, Index, on, Show, type JSX } from "solid-js";
-import ChevronLeft from "lucide-solid/icons/chevron-left";
-import X from "lucide-solid/icons/x";
+import type { JSX } from "@solidjs/web";
+import { children, createEffect, For, Show } from "solid-js";
+import ChevronLeft from "@lucide/solid/icons/chevron-left";
+import X from "@lucide/solid/icons/x";
 import { t } from "../../lib/i18n/runtime";
-import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
+import { scrollFadeRef, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import { scheduleAnimationFrame } from "../../lib/platform/clock";
 import { revealScrollLeft } from "../../lib/interaction/tabs";
 import { BaseButton } from "./BaseButton";
@@ -56,7 +57,10 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
   const drilled = () => (props.trail?.length ?? 0) > 0;
   const tabs = () => (drilled() ? undefined : props.tabs);
 
-  createEffect(on([() => props.tab, drilled], () => scheduleAnimationFrame(revealTab)));
+  createEffect(
+    () => [props.tab, drilled()] as const,
+    () => scheduleAnimationFrame(revealTab),
+  );
 
   const twoLine = () => subtitle.toArray().length > 0;
   const title = () => (
@@ -79,7 +83,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
       when={typeof subtitle() === "string"}
       fallback={
         <div class={styles.subtitle}>
-          <Index each={subtitle.toArray()}>
+          <For keyed={false} each={subtitle.toArray()}>
             {(part) => (
               <Show when={subtitleText(part())} fallback={part()}>
                 {(label) => (
@@ -93,7 +97,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
                 )}
               </Show>
             )}
-          </Index>
+          </For>
         </div>
       }
     >
@@ -103,7 +107,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
 
   return (
     <div
-      ref={(el) => props.ref?.(el)}
+      ref={props.ref}
       class={`${styles.header} ${props.compact ? styles.sm : ""} ${tabs() ? styles.tabbed : ""} ${props.class ?? ""}`}
     >
       <div class={styles.top}>
@@ -123,14 +127,16 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
         >
           <div class={twoLine() ? styles.titles : styles.trailOnly}>
             <nav class={styles.trail} aria-label={t("ui.dialogHeader.breadcrumbAriaLabel")}>
-              <Index each={props.trail}>
+              <For keyed={false} each={props.trail}>
                 {(crumb, index) => {
                   const isParent = () => index === (props.trail?.length ?? 0) - 1;
                   return (
                     <>
                       <BaseButton
-                        class={styles.crumb}
-                        classList={styles.ancestor ? { [styles.ancestor]: !isParent() } : undefined}
+                        class={[
+                          styles.crumb,
+                          styles.ancestor ? { [styles.ancestor]: !isParent() } : undefined,
+                        ]}
                         data-crumb-back={isParent() ? "" : undefined}
                         disabled={crumb().disabled}
                         aria-label={
@@ -163,7 +169,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
                     </>
                   );
                 }}
-              </Index>
+              </For>
               <Show when={props.titleIcon}>
                 <span class={styles.titleIcon} aria-hidden="true">
                   {props.titleIcon}
@@ -201,10 +207,12 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
       <Show when={tabs()}>
         {(tabs) => (
           <div
-            ref={(el) => {
-              tabScrollEl = el;
-              attachScrollFade(el, { axis: "x", size: SCROLL_FADE_SM });
-            }}
+            ref={[
+              (el) => {
+                tabScrollEl = el;
+              },
+              scrollFadeRef({ axis: "x", size: SCROLL_FADE_SM }),
+            ]}
             class={styles.tabScroll}
           >
             <Tabs

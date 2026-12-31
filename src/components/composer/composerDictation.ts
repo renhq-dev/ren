@@ -10,7 +10,7 @@ import {
 } from "../../lib/voice/dictation";
 import { dictationAvailable } from "../../lib/voice/hostDictation";
 import { ignoreHeldKey } from "../../lib/interaction/inputGuards";
-import { bindOverlay } from "../../lib/interaction/overlay";
+import { attachOverlay } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
@@ -135,15 +135,15 @@ export function createComposerDictation(input: {
       input.field()?.focusRange(anchor.range.start, anchor.range.end);
   };
 
-  bindObserver(active, () => {
-    bindOverlay({
+  bindObserver(active, () =>
+    attachOverlay({
       modal: false,
       contains: () => true,
       onClose: (reason) => {
         if (reason === "escape") discard();
       },
-    });
-  });
+    }),
+  );
 
   bindDictationGuards(dictation, {
     sessionKey: input.sessionKey,

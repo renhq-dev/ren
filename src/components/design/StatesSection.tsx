@@ -1,18 +1,18 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
-import CalendarClock from "lucide-solid/icons/calendar-clock";
-import CircleAlert from "lucide-solid/icons/circle-exclamation-point";
-import Download from "lucide-solid/icons/download";
-import ExternalLink from "lucide-solid/icons/external-link";
-import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
-import PanelLeft from "lucide-solid/icons/panel-left";
-import PanelRight from "lucide-solid/icons/panel-right";
-import Plus from "lucide-solid/icons/plus";
-import ScrollText from "lucide-solid/icons/scroll-text";
-import Server from "lucide-solid/icons/server";
-import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
-import SquareCode from "lucide-solid/icons/square-code";
-import TimerReset from "lucide-solid/icons/timer-reset";
-import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
+import CalendarClock from "@lucide/solid/icons/calendar-clock";
+import CircleAlert from "@lucide/solid/icons/circle-exclamation-point";
+import Download from "@lucide/solid/icons/download";
+import ExternalLink from "@lucide/solid/icons/external-link";
+import MonitorSmartphone from "@lucide/solid/icons/monitor-smartphone";
+import PanelLeft from "@lucide/solid/icons/panel-left";
+import PanelRight from "@lucide/solid/icons/panel-right";
+import Plus from "@lucide/solid/icons/plus";
+import ScrollText from "@lucide/solid/icons/scroll-text";
+import Server from "@lucide/solid/icons/server";
+import SlidersHorizontal from "@lucide/solid/icons/sliders-horizontal";
+import SquareCode from "@lucide/solid/icons/square-code";
+import TimerReset from "@lucide/solid/icons/timer-reset";
+import TriangleAlert from "@lucide/solid/icons/triangle-exclamation-point";
 import {
   formatHarnessLabel,
   resolveHarnessBrand,
@@ -863,7 +863,7 @@ export function StatesSection() {
       </Specimen>
 
       <Specimen title="Thread status" source="StateGlyph.tsx THREAD_STATUS_KEYS" wide>
-        <div class={styles.glyphGrid} role="group" aria-label="Thread status glyphs" tabIndex={0}>
+        <div class={styles.glyphGrid} role="group" aria-label="Thread status glyphs" tabindex={0}>
           <span />
           <For each={STATUSES}>{(kind) => <Caption>{formatThreadStatusLabel(kind)}</Caption>}</For>
           <For each={GLYPH_MODELS}>

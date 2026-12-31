@@ -1,12 +1,4 @@
-import {
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  type Accessor,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { describeHistoryError } from "../threads/archiveHistory";
 import type { DaemonConnState } from "../daemon/daemon";
 import { t } from "../i18n/runtime";
@@ -72,14 +64,34 @@ export function createSchedulesStore(options: {
 }) {
   const [schedules, setSchedules] = createSignal<readonly Schedule[] | null>(null);
   const [loadState, setLoadState] = createSignal<SchedulesLoadState>({ kind: "idle" });
-  const [mutationState, setMutationState] = createSignal<ScheduleMutationState>({
+  const [mutationState, setMutationStateSignal] = createSignal<ScheduleMutationState>({
     kind: "idle",
     error: null,
   });
-  const [runsLoadState, setRunsLoadState] = createSignal<ScheduleRunsLoadState>({
+  let latestMutation: ScheduleMutationState = { kind: "idle", error: null };
+  const setMutationState = (
+    next: ScheduleMutationState | ((prev: ScheduleMutationState) => ScheduleMutationState),
+  ) => {
+    setMutationStateSignal((prev) => {
+      const value = typeof next === "function" ? next(prev) : next;
+      latestMutation = value;
+      return value;
+    });
+  };
+  const [runsLoadState, setRunsLoadStateSignal] = createSignal<ScheduleRunsLoadState>({
     kind: "idle",
     error: null,
   });
+  let latestRunsLoad: ScheduleRunsLoadState = { kind: "idle", error: null };
+  const setRunsLoadState = (
+    next: ScheduleRunsLoadState | ((prev: ScheduleRunsLoadState) => ScheduleRunsLoadState),
+  ) => {
+    setRunsLoadStateSignal((prev) => {
+      const value = typeof next === "function" ? next(prev) : next;
+      latestRunsLoad = value;
+      return value;
+    });
+  };
   const [nowMs, setNowMs] = createSignal(Date.now());
   let token = 0;
   let loadedFromMs = 0;
@@ -117,16 +129,15 @@ export function createSchedulesStore(options: {
     const runs = runsLoadState();
     return runs.kind === "idle" ? runs.error : null;
   };
-  const clearActionError = () =>
-    batch(() => {
-      clearMutationError();
-      clearRunsError();
-    });
+  const clearActionError = () => {
+    clearMutationError();
+    clearRunsError();
+  };
 
   const connected = createMemo(() => options.connState() === "connected");
 
   const requireClient = () => {
-    const client = options.client();
+    const client = untrack(options.client);
     if (!client) throw new Error(t("errors.common.notConnected"));
     return client;
   };
@@ -136,7 +147,7 @@ export function createSchedulesStore(options: {
     t("settings.schedules.fallbackTitle");
 
   const refresh = async () => {
-    if (!options.isOpen() || !connected()) return;
+    if (!untrack(options.isOpen) || !untrack(connected)) return;
     const current = ++token;
     const startedMs = Date.now();
     setLoadState({ kind: "loading" });
@@ -144,7 +155,7 @@ export function createSchedulesStore(options: {
       const list = await requireClient().scheduleList();
       if (current !== token) return;
       if (list.error) throw new Error(list.error);
-      const known = new Map(schedules()?.map((schedule) => [schedule.id, schedule]));
+      const known = new Map(untrack(schedules)?.map((schedule) => [schedule.id, schedule]));
       const loaded = list.schedules.filter(isThreadSchedule).map((stored) => {
         const previous = known.get(stored.id);
         if (previous?.revision === stored.updatedAt) return previous;
@@ -152,11 +163,9 @@ export function createSchedulesStore(options: {
         return next && keepEarlierRuns(next, previous);
       });
       loadedFromMs = startedMs;
-      batch(() => {
-        setSchedules(sortSchedules(loaded.filter((schedule) => schedule !== null)));
-        setNowMs(Date.now());
-        setLoadState({ kind: "ready" });
-      });
+      setSchedules(sortSchedules(loaded.filter((schedule) => schedule !== null)));
+      setNowMs(Date.now());
+      setLoadState({ kind: "ready" });
     } catch (err) {
       if (current !== token) return;
       setLoadState({ kind: "error", message: describeHistoryError(err) });
@@ -164,12 +173,10 @@ export function createSchedulesStore(options: {
   };
 
   const act = async (id: string, action: ScheduleAction) => {
-    if (mutationState().kind !== "idle") return;
+    if (latestMutation.kind !== "idle") return;
     const title = titleOf(id);
-    batch(() => {
-      clearRunsError();
-      setMutationState({ kind: "acting", id, action });
-    });
+    clearRunsError();
+    setMutationState({ kind: "acting", id, action });
     try {
       const result = await requireClient()[ACTION_RPCS[action]]({ id });
       if (result.error) throw new Error(result.error);
@@ -201,13 +208,12 @@ export function createSchedulesStore(options: {
       error: string | null;
     }>,
   ): Promise<ScheduleSaveResult> => {
-    if (saving()) return { id: null, error: t("settings.schedules.alreadySaving") };
-    if (mutationState().kind !== "idle")
+    if (latestMutation.kind === "saving")
+      return { id: null, error: t("settings.schedules.alreadySaving") };
+    if (latestMutation.kind !== "idle")
       return { id: null, error: t("settings.schedules.alreadyBusy") };
-    batch(() => {
-      clearRunsError();
-      setMutationState({ kind: "saving" });
-    });
+    clearRunsError();
+    setMutationState({ kind: "saving" });
     try {
       const { schedule: stored, error } = await send(requireClient());
       if (error) throw new Error(error);
@@ -232,12 +238,10 @@ export function createSchedulesStore(options: {
   const update = (input: ScheduleUpdateInput) => commit((client) => client.scheduleUpdate(input));
 
   const runNow = async (id: string) => {
-    if (mutationState().kind !== "idle") return;
+    if (latestMutation.kind !== "idle") return;
     const title = titleOf(id);
-    batch(() => {
-      clearRunsError();
-      setMutationState({ kind: "starting", id });
-    });
+    clearRunsError();
+    setMutationState({ kind: "starting", id });
     try {
       const { schedule, error } = await requireClient().scheduleRunOnce({ id });
       if (error) throw new Error(error);
@@ -256,12 +260,10 @@ export function createSchedulesStore(options: {
   };
 
   const loadEarlierRuns = async (id: string): Promise<boolean> => {
-    if (runsLoadState().kind !== "idle") return false;
+    if (latestRunsLoad.kind !== "idle") return false;
     const title = titleOf(id);
-    batch(() => {
-      clearMutationError();
-      setRunsLoadState({ kind: "loading", id });
-    });
+    clearMutationError();
+    setRunsLoadState({ kind: "loading", id });
     try {
       const { schedule, error } = await requireClient().scheduleInspect({ id });
       if (error) throw new Error(error);
@@ -292,7 +294,8 @@ export function createSchedulesStore(options: {
   };
 
   createEffect(
-    on([options.isOpen, connected, options.clientEpoch], ([isOpen, isConnected], previous) => {
+    () => [options.isOpen(), connected(), options.clientEpoch()] as const,
+    ([isOpen, isConnected], previous) => {
       if (isOpen) {
         if (!previous?.[0]) clearActionError();
         setNowMs(Date.now());
@@ -302,40 +305,47 @@ export function createSchedulesStore(options: {
         token++;
         setLoadState((prev) => (prev.kind === "loading" ? { kind: "idle" } : prev));
       }
-    }),
+    },
   );
 
   const hasActiveRun = createMemo(
     () => schedules()?.some((schedule) => schedule.isRunning) ?? false,
   );
 
-  createEffect(() => {
-    if (!options.isOpen() || !connected() || !hasActiveRun() || loading()) return;
-    const timer = setTimeout(() => void refresh(), RUN_POLL_MS);
-    onCleanup(() => clearTimeout(timer));
-  });
+  createEffect(
+    () => options.isOpen() && connected() && hasActiveRun() && !loading(),
+    (shouldPoll) => {
+      if (!shouldPoll) return undefined;
+      const timer = setTimeout(() => void refresh(), RUN_POLL_MS);
+      return () => clearTimeout(timer);
+    },
+  );
 
-  createEffect(() => {
-    if (!options.isOpen() || !connected()) return;
-    const checks = (schedules() ?? [])
-      .flatMap((schedule) =>
-        schedule.status === "active" ? [schedule.nextRunAt, schedule.expiresAt] : [],
-      )
-      .map((due) => Date.parse(due ?? "") + DUE_GRACE_MS)
-      .filter((check) => check > loadedFromMs);
-    if (checks.length === 0) return;
-    const due = Math.min(...checks);
-    let timer: ReturnType<typeof setTimeout>;
-    const scheduleCheck = () => {
-      const wait = due - Date.now();
-      timer =
-        wait > MAX_DUE_WAIT_MS
-          ? setTimeout(scheduleCheck, MAX_DUE_WAIT_MS)
-          : setTimeout(() => void refresh(), Math.max(0, wait));
-    };
-    scheduleCheck();
-    onCleanup(() => clearTimeout(timer));
-  });
+  createEffect(
+    () => {
+      if (!options.isOpen() || !connected()) return null;
+      const checks = (schedules() ?? [])
+        .flatMap((schedule) =>
+          schedule.status === "active" ? [schedule.nextRunAt, schedule.expiresAt] : [],
+        )
+        .map((due) => Date.parse(due ?? "") + DUE_GRACE_MS)
+        .filter((check) => check > loadedFromMs);
+      return checks.length > 0 ? Math.min(...checks) : null;
+    },
+    (due) => {
+      if (due === null) return undefined;
+      let timer: ReturnType<typeof setTimeout>;
+      const scheduleCheck = () => {
+        const wait = due - Date.now();
+        timer =
+          wait > MAX_DUE_WAIT_MS
+            ? setTimeout(scheduleCheck, MAX_DUE_WAIT_MS)
+            : setTimeout(() => void refresh(), Math.max(0, wait));
+      };
+      scheduleCheck();
+      return () => clearTimeout(timer);
+    },
+  );
 
   createInterval(() => setNowMs(Date.now()), CLOCK_TICK_MS, { when: options.isOpen });
 

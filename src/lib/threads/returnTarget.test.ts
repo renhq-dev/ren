@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 import {
   createReturnTarget,
@@ -37,11 +37,11 @@ function scene(start: string | null = "root") {
       parent: () => parentOf(stage()),
       describe: (id) => (live().has(id) ? { id, title: must(titles[id]) } : null),
     });
-    const open = (to: string) =>
-      batch(() => {
-        store.record(stage(), to);
-        setStage(to);
-      });
+    const open = (to: string) => {
+      store.record(stage(), to);
+      setStage(to);
+      flush();
+    };
     return { store, stage, setStage, setLive, open, dispose };
   });
 }
@@ -120,6 +120,7 @@ describe("createReturnTarget", () => {
     const s = scene("child");
     expect(s.store.target()).toEqual(target("root", "parent"));
     s.setStage("grandchild");
+    flush();
     expect(s.store.target()).toEqual(target("child", "parent"));
     s.dispose();
   });
@@ -136,6 +137,7 @@ describe("createReturnTarget", () => {
     s.open("child");
     expect(s.store.target()).toEqual(target("other", "origin"));
     s.setLive(new Set(["root", "child"]));
+    flush();
     expect(s.store.target()).toEqual(target("root", "parent"));
     s.dispose();
   });
@@ -145,6 +147,7 @@ describe("createReturnTarget", () => {
     s.open("child");
     expect(s.store.target()).toEqual(target("root", "origin"));
     s.setLive(new Set(["child"]));
+    flush();
     expect(s.store.target()).toEqual(target("root", "parent"));
     s.dispose();
   });
@@ -153,6 +156,7 @@ describe("createReturnTarget", () => {
     const s = scene("origin");
     s.open("other");
     s.setLive(new Set(["other"]));
+    flush();
     expect(s.store.target()).toBeNull();
     s.dispose();
   });
@@ -161,8 +165,10 @@ describe("createReturnTarget", () => {
     const s = scene("origin");
     s.open("other");
     s.setStage("root");
+    flush();
     expect(s.store.target()).toBeNull();
     s.setStage("other");
+    flush();
     expect(s.store.target()).toBeNull();
     s.dispose();
   });
@@ -171,8 +177,10 @@ describe("createReturnTarget", () => {
     const s = scene("origin");
     s.open("other");
     s.setStage(null);
+    flush();
     expect(s.store.target()).toBeNull();
     s.setStage("other");
+    flush();
     expect(s.store.target()).toBeNull();
     s.dispose();
   });
@@ -182,9 +190,11 @@ describe("createReturnTarget", () => {
     s.open("other");
     const back = s.store.target()!;
     s.setStage(back.id);
+    flush();
     expect(s.stage()).toBe("origin");
     expect(s.store.target()).toBeNull();
     s.setStage("other");
+    flush();
     expect(s.store.target()).toBeNull();
     s.dispose();
   });
@@ -197,7 +207,9 @@ describe("createReturnTarget", () => {
 
     const same = scene("origin");
     same.open("other");
+    flush();
     same.open("other");
+    flush();
     expect(same.store.target()).toEqual(target("origin", "origin"));
     same.dispose();
   });
@@ -206,6 +218,7 @@ describe("createReturnTarget", () => {
     const a = scene("origin");
     const b = scene("origin");
     a.open("other");
+    flush();
     expect(a.store.target()).toEqual(target("origin", "origin"));
     expect(b.store.target()).toBeNull();
     a.dispose();

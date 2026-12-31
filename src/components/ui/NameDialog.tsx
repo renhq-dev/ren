@@ -4,7 +4,7 @@ import {
   createSignal,
   createUniqueId,
   onCleanup,
-  onMount,
+  onSettled,
   Show,
   untrack,
 } from "solid-js";
@@ -58,6 +58,7 @@ function NameForm(props: NameFormProps) {
   const [discard, setDiscard] = createSignal(false);
   let inputEl: HTMLInputElement | undefined;
   let disposed = false;
+  let submitting = false;
 
   const guard: NameGuard = (reason) => {
     if (reason === "escape" && discard()) {
@@ -68,18 +69,20 @@ function NameForm(props: NameFormProps) {
     setDiscard(true);
     return true;
   };
-  createEffect(() => {
-    const register = props.onRegisterGuard;
-    register(guard);
-    onCleanup(() => register(null));
-  });
+  createEffect(
+    () => props.onRegisterGuard,
+    (register) => {
+      register(guard);
+      return () => register(null);
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     const raf = requestAnimationFrame(() => {
       inputEl?.focus();
       inputEl?.select();
     });
-    onCleanup(() => cancelAnimationFrame(raf));
+    return () => cancelAnimationFrame(raf);
   });
   onCleanup(() => {
     disposed = true;
@@ -88,17 +91,19 @@ function NameForm(props: NameFormProps) {
   const submit = async () => {
     setDiscard(false);
     const next = normalized();
-    if (saving() || !canSubmit() || next === null) return;
+    if (submitting || !canSubmit() || next === null) return;
     if (next === initialValue) {
       props.onDone();
       return;
     }
+    submitting = true;
     props.onSaving(true);
     setSubmitError(null);
     try {
       await props.request.onSubmit(next);
       if (!disposed) props.onDone();
     } catch (err) {
+      submitting = false;
       props.onSaving(false);
       if (disposed) return;
       setSubmitError({ err });
@@ -135,7 +140,7 @@ function NameForm(props: NameFormProps) {
           type="text"
           class={form.input}
           enterkeyhint="done"
-          maxLength={props.request.maxLength}
+          maxlength={props.request.maxLength}
           placeholder={props.request.placeholder}
           aria-label={props.request.inputLabel}
           aria-describedby={
@@ -178,7 +183,7 @@ function NameForm(props: NameFormProps) {
           size="sm"
           disabled={saving() || !canSubmit()}
           pending={slow()}
-          aria-busy={saving() || undefined}
+          aria-busy={saving() ? "true" : undefined}
         >
           {props.request.submitLabel}
         </Button>

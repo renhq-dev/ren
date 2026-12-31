@@ -1,5 +1,5 @@
 import { createMemo, createSignal, Show, untrack } from "solid-js";
-import Settings from "lucide-solid/icons/settings";
+import Settings from "@lucide/solid/icons/settings";
 import type { HarnessKeyView } from "@ren/protocol/ren/credentials";
 import { hostIdFromKey, type HostKeyInput } from "../../lib/daemon/hostRef";
 import type { NewThreadStore } from "../../lib/threads/newThreadStore";

@@ -190,13 +190,7 @@ export function createMediaViewerGestures(
       stage.pauseVideos(nextIndex);
       stage.restoreFocusFromSlide();
       const rebased = ended.dragOffset + delta * stride;
-      runtime.setShown((cur) => (cur ? { ...cur, index: nextIndex } : null));
-      transitions.awaitActiveFile();
-      runtime.onIndexChange?.(nextIndex);
-      runtime.onSlideReset?.();
-      runtime.commitView(FIT_VIEW);
-      stage.stageGeometry.invalidate();
-      transitions.syncActiveConcealer();
+      transitions.activateSlide(nextIndex);
       carousel.rebaseAndSettle(rebased, vx);
       return;
     }
@@ -753,15 +747,16 @@ export function createMediaViewerGestures(
   };
 
   const bindStage = (el: HTMLDivElement) => {
-    stage.setStageEl(el);
+    const release = stage.setStageEl(el);
     el.addEventListener("gesturestart", onWebkitGestureStart);
     el.addEventListener("gesturechange", onWebkitGestureChange);
     window.addEventListener("gestureend", onWebkitGestureEnd, true);
-    onCleanup(() => {
+    return () => {
+      release();
       el.removeEventListener("gesturestart", onWebkitGestureStart);
       el.removeEventListener("gesturechange", onWebkitGestureChange);
       window.removeEventListener("gestureend", onWebkitGestureEnd, true);
-    });
+    };
   };
 
   return {

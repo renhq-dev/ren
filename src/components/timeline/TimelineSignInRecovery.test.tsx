@@ -1,4 +1,4 @@
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HarnessScopeContext, type HarnessScope } from "../../lib/harnesses/harnessScopeContext";
@@ -58,7 +58,7 @@ function mountRow(options: {
   document.body.append(host);
   dispose = render(
     () => (
-      <HarnessScopeContext.Provider value={SCOPE}>
+      <HarnessScopeContext value={SCOPE}>
         <TimelineRow
           item={item}
           threadId="t1"
@@ -68,7 +68,7 @@ function mountRow(options: {
           onSignInHarness={onSignInHarness}
           canSignInHarness={() => options.canSignIn ?? true}
         />
-      </HarnessScopeContext.Provider>
+      </HarnessScopeContext>
     ),
     host,
   );

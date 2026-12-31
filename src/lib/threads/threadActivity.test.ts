@@ -1,5 +1,5 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
-import { createRoot, createSignal } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import { expect, it, vi } from "vitest";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
 import type { RoutedRenDaemonClient } from "../daemon/daemon";
@@ -40,21 +40,30 @@ it("follows one thread's background work and shows its last known items at once 
     });
     return { store, setThreadId, dispose: d };
   });
+  flush();
   const shown = () => store.bgItems().map((item) => item.id);
   expect(store.bgKnown()).toBe(false);
   must(subs[0]).emit([{ id: "bash_1" } as RenAgentBackgroundWorkItem]);
+  flush();
   expect(store.bgKnown()).toBe(true);
   setThreadId("srv_off:x");
+  flush();
   must(subs[0]).emit([]);
+  flush();
   expect([shown(), subs.length]).toEqual([[], 1]);
   expect(must(subs[0]).release).toHaveBeenCalledOnce();
   setThreadId("a");
+  flush();
   expect([shown(), must(subs[1]).threadId, store.bgKnown()]).toEqual([["bash_1"], "a", true]);
   setThreadId("b");
+  flush();
   expect(store.bgKnown()).toBe(false);
   must(subs[2]).emit([]);
+  flush();
   setThreadId("a");
+  flush();
   setThreadId("b");
+  flush();
   expect([shown(), store.bgKnown()]).toEqual([[], true]);
   const item = {
     id: "bash_1",
@@ -67,12 +76,18 @@ it("follows one thread's background work and shows its last known items at once 
   expect([ref.mock.calls, stop.mock.calls]).toEqual([[["b"]], [[item]]]);
   for (let i = 0; i < 128; i++) {
     setThreadId(String(i));
+    flush();
     must(subs.at(-1)).emit([]);
-    if (i === 100) setThreadId("a");
+    if (i === 100) {
+      setThreadId("a");
+      flush();
+    }
   }
   setThreadId("a");
+  flush();
   expect(shown()).toEqual(["bash_1"]);
   setThreadId("b");
+  flush();
   expect(store.bgKnown()).toBe(false);
   dispose();
   expect(subs.every((sub) => vi.mocked(sub.release).mock.calls.length === 1)).toBe(true);
@@ -90,6 +105,7 @@ it("follows one thread's background work and shows its last known items at once 
     });
     return { nextStore, dispose: d };
   });
+  flush();
   expect([isolated.nextStore.bgItems(), isolated.nextStore.bgKnown()]).toEqual([[], false]);
   isolated.dispose();
 });
@@ -140,49 +156,66 @@ it("clears stale cached background work on return when the node reports none wit
     });
     return { store, setThreadId, setNodes, dispose: d };
   });
+  flush();
   const shown = () => store.bgItems().map((item) => item.id);
 
   must(subs[0]).emit([{ id: "heartbeat:1" } as RenAgentBackgroundWorkItem]);
+  flush();
   expect(shown()).toEqual(["heartbeat:1"]);
 
   setThreadId("stale-zero");
+  flush();
   must(subs[1]).emit([{ id: "heartbeat:2" } as RenAgentBackgroundWorkItem]);
+  flush();
 
   setThreadId("active-cached");
+  flush();
   must(subs[2]).emit([{ id: "heartbeat:3" } as RenAgentBackgroundWorkItem]);
+  flush();
 
   setThreadId("null-node");
+  flush();
   must(subs[3]).emit([{ id: "heartbeat:4" } as RenAgentBackgroundWorkItem]);
+  flush();
 
   setThreadId("other");
+  flush();
   setNodes((prev) => ({
     ...prev,
     "stale-undef": nodeWith("stale-undef", undefined),
     "stale-zero": nodeWith("stale-zero", 0),
   }));
+  flush();
 
   setThreadId("stale-undef");
+  flush();
   expect([shown(), store.bgKnown()]).toEqual([[], true]);
 
   setThreadId("stale-zero");
+  flush();
   expect([shown(), store.bgKnown()]).toEqual([[], true]);
 
   setThreadId("active-cached");
+  flush();
   expect([shown(), store.bgKnown()]).toEqual([["heartbeat:3"], true]);
 
   setThreadId("null-node");
+  flush();
   expect([shown(), store.bgKnown()]).toEqual([["heartbeat:4"], true]);
 
   const subsBeforeLiveUpdate = subs.length;
   setThreadId("stale-undef");
+  flush();
   const liveSub = subs[subs.length - 1];
   must(liveSub).emit([{ id: "heartbeat:new" } as RenAgentBackgroundWorkItem]);
+  flush();
   expect(shown()).toEqual(["heartbeat:new"]);
 
   setNodes((prev) => ({
     ...prev,
     "stale-undef": nodeWith("stale-undef", 0),
   }));
+  flush();
   expect([shown(), subs.length]).toEqual([["heartbeat:new"], subsBeforeLiveUpdate + 1]);
 
   dispose();
@@ -209,10 +242,12 @@ it("surfaces offline or disconnected errors when stopping cached work without a 
     });
     return { store, setThreadId, setClient, dispose: d };
   });
+  flush();
   try {
     await store.stopWork("srv_mini:t1", item);
     expect(store.stopError()).toBe("Host is offline.");
     setThreadId("local-1");
+    flush();
     await store.stopWork("local-1", item);
     expect(store.stopError()).toBe("Not connected");
     setClient(
@@ -221,6 +256,7 @@ it("surfaces offline or disconnected errors when stopping cached work without a 
         subscribeBackgroundWork: () => () => {},
       }),
     );
+    flush();
     expect(store.stopError()).toBeNull();
   } finally {
     dispose();

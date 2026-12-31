@@ -1,11 +1,11 @@
-import { createEffect, createMemo, on, Show, useContext } from "solid-js";
+import { createEffect, createMemo, Show, untrack, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import ArrowUp from "lucide-solid/icons/arrow-up";
-import ListPlus from "lucide-solid/icons/list-plus";
-import Mic from "lucide-solid/icons/mic";
-import Plus from "lucide-solid/icons/plus";
-import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
-import Square from "lucide-solid/icons/square";
+import ArrowUp from "@lucide/solid/icons/arrow-up";
+import ListPlus from "@lucide/solid/icons/list-plus";
+import Mic from "@lucide/solid/icons/mic";
+import Plus from "@lucide/solid/icons/plus";
+import SlidersHorizontal from "@lucide/solid/icons/sliders-horizontal";
+import Square from "@lucide/solid/icons/square";
 import { deliveryPlan, type DeliveryMode } from "../../lib/composer/composerDelivery";
 import { t } from "../../lib/i18n/runtime";
 import type { createComposerDrafts } from "../../lib/composer/composerDrafts";
@@ -114,14 +114,23 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
     ),
   );
 
+  let prevOptionsMode = untrack(optionsMode);
   createEffect(
-    on(
-      optionsMode,
-      (mode, previous) => {
-        if (closesOptionsMenu(props.openMenu, previous ?? null, mode)) props.onSetOpenMenu(null);
-      },
-      { defer: true },
-    ),
+    optionsMode,
+    (mode) => {
+      const previous = prevOptionsMode;
+      prevOptionsMode = mode;
+      if (
+        closesOptionsMenu(
+          untrack(() => props.openMenu),
+          previous,
+          mode,
+        )
+      ) {
+        props.onSetOpenMenu(null);
+      }
+    },
+    { defer: true },
   );
 
   const contextOpen = createMemo(() => props.openMenu === "context");
@@ -361,7 +370,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
               icon
               disabled={sendDisabled()}
               pending={createSlow()}
-              aria-busy={createBusy() || undefined}
+              aria-busy={createBusy() ? "true" : undefined}
               aria-label={sendButton().label}
               data-tooltip={sendTooltip()}
             >

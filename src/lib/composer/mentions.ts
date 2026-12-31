@@ -461,7 +461,7 @@ export function createMentions(input: {
   const items = createMemo(() =>
     open() ? searchMentionCandidates(candidates(), trigger()?.query ?? "", input.threadId()) : [],
   );
-  const { reset, ...list } = createSuggestionList(items, (candidate) => candidate.id);
+  const { reset, resetSource, ...list } = createSuggestionList(items, (candidate) => candidate.id);
 
   const close = (options?: { dismiss: boolean }) => {
     dismissedStart = options?.dismiss ? (trigger()?.start ?? null) : null;
@@ -474,22 +474,28 @@ export function createMentions(input: {
     items,
     open,
     close,
-    sync: (text: string, caret: number, bindings: readonly DraftMentionBinding[]) => {
+    sync: (
+      text: string,
+      caret: number,
+      bindings: readonly DraftMentionBinding[],
+    ): MentionTrigger | null => {
       const next =
         input.locked() || input.threads().length === 0
           ? null
           : detectMentionTrigger(text, caret, bindings);
       if (!next) {
         close();
-        return;
+        return null;
       }
       if (next.start === dismissedStart) {
         setTrigger(null);
-        return;
+        return null;
       }
       const prev = trigger();
-      if (prev?.query !== next.query || prev.start !== next.start) reset();
+      if (!prev || prev.start !== next.start) reset();
+      else if (prev.query !== next.query) resetSource();
       setTrigger(next);
+      return next;
     },
   };
 }

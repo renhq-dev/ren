@@ -1,5 +1,5 @@
-import { createSignal, Show } from "solid-js";
-import { render } from "solid-js/web";
+import { flush, createSignal, Show } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it } from "vitest";
 import { DialogFooter } from "./DialogFooter";
 
@@ -17,7 +17,7 @@ describe("DialogFooter", () => {
     document.body.append(host);
     dispose = render(
       () => (
-        <div role="dialog" tabIndex={-1} data-probe-dialog>
+        <div role="dialog" tabindex={-1} data-probe-dialog>
           <Show when={shown()}>
             <DialogFooter status="Unsaved">
               <button type="button">Discard</button>
@@ -30,6 +30,7 @@ describe("DialogFooter", () => {
     expect(host.querySelector('[role="status"]')?.textContent).toBe("Unsaved");
     host.querySelector("button")!.focus();
     setShown(false);
+    flush();
     await Promise.resolve();
     expect(document.activeElement).toBe(host.querySelector("[data-probe-dialog]"));
   });

@@ -1,4 +1,5 @@
-import { render } from "solid-js/web";
+import { flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearCopyAnnouncement,
@@ -56,6 +57,7 @@ describe("CodeBlock accessibility", () => {
     const announcer = document.body.querySelector<HTMLElement>("[data-live-announce]")!;
     button.click();
     await Promise.resolve();
+    flush();
     expect(copyMock).toHaveBeenCalledExactlyOnceWith("const x = 1;");
     expect(button.getAttribute("aria-label")).toBe("Copied typescript code");
     expect(button.getAttribute("data-tooltip")).toBe("Copied");
@@ -63,6 +65,7 @@ describe("CodeBlock accessibility", () => {
 
     button.click();
     await Promise.resolve();
+    flush();
     expect(announcer.textContent).toBe("");
     await vi.advanceTimersByTimeAsync(COPY_REANNOUNCE_DELAY_MS);
     expect(announcer.textContent).toBe("Copied typescript code");
@@ -92,6 +95,7 @@ describe("CodeBlock accessibility", () => {
     const announcer = document.body.querySelector<HTMLElement>("[data-live-announce]")!;
     button.click();
     await Promise.resolve();
+    flush();
     expect(button.getAttribute("aria-label")).toBe("Copied code");
     expect(button.getAttribute("data-tooltip")).toBe("Copied");
     expect(announcer.textContent).toBe("Copied code");
@@ -143,6 +147,7 @@ describe("CodeBlock accessibility", () => {
     expect(regions[0]?.hasAttribute("data-arrive")).toBe(false);
     expect(regions[1]?.getAttribute("data-arrive")).toBe("materialize");
     regions[1]?.dispatchEvent(new Event("animationend"));
+    flush();
     expect(regions[1]?.hasAttribute("data-arrive")).toBe(false);
   });
 });

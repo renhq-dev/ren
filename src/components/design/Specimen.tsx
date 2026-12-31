@@ -1,4 +1,5 @@
-import { createSignal, Show, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createSignal, Show } from "solid-js";
 import styles from "./Specimen.module.css";
 
 export type WorkbenchWidth = "full" | "820" | "390";

@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import {
   resetRegisteredAlternateAccounts,
@@ -67,6 +67,7 @@ describe("describeAutoPick", () => {
     setRegisteredAlternateAccounts([
       { id: "claude-alt", parentHarnessId: "claude", label: "Alternate", enabled: true },
     ]);
+    flush();
     try {
       const line = describeAutoPick(
         { kind: "model", provider: "claude-alt", model: "claude-haiku-5-5" },
@@ -76,6 +77,7 @@ describe("describeAutoPick", () => {
       expect(line?.target?.harnessLabel).toBe("Claude Code");
     } finally {
       resetRegisteredAlternateAccounts();
+      flush();
     }
   });
 });
@@ -102,34 +104,38 @@ describe("createAutoPick", () => {
       pick: createAutoPick(host, load),
       dispose,
     }));
-    const flush = () => new Promise((resolve) => setTimeout(resolve));
+    const settle = () => new Promise((resolve) => setTimeout(resolve));
     const first = {};
     const second = {};
 
+    flush();
     expect(load).not.toHaveBeenCalled();
     setHost(first);
-    await flush();
+    await settle();
     expect(pick()).toEqual({ kind: "model", provider: "claude", model: "claude-haiku-5-5" });
 
     setHost(second);
+    flush();
     expect(pick()).toBeNull();
-    await flush();
+    await settle();
     expect(pick()).toEqual({ kind: "model", provider: "codex", model: "gpt-6.1-terra" });
     expect(load.mock.calls).toEqual([[first], [second]]);
 
     load.mockImplementationOnce(() => new Promise((resolve) => (settleLate = resolve)));
     setHost(first);
+    flush();
     setHost(null);
+    flush();
     settleLate({ kind: "none" });
-    await flush();
+    await settle();
     expect(pick()).toBeNull();
     dispose();
   });
 
   it("keeps the last answer on screen while the same host is asked again", async () => {
-    let settle: (pick: AutoPick | null) => void = () => {};
+    let settleLate: (pick: AutoPick | null) => void = () => {};
     const load = vi.fn(
-      (_host: object) => new Promise<AutoPick | null>((resolve) => (settle = resolve)),
+      (_host: object) => new Promise<AutoPick | null>((resolve) => (settleLate = resolve)),
     );
     const [catalog, setCatalog] = createSignal<readonly string[]>([]);
     const host = {};
@@ -137,17 +143,19 @@ describe("createAutoPick", () => {
       pick: createAutoPick(() => (catalog() ? host : null), load),
       dispose,
     }));
-    const flush = () => new Promise((resolve) => setTimeout(resolve));
+    const settle = () => new Promise((resolve) => setTimeout(resolve));
 
-    settle({ kind: "none" });
-    await flush();
+    flush();
+    settleLate({ kind: "none" });
+    await settle();
     expect(pick()).toEqual({ kind: "none" });
 
     setCatalog(["codex"]);
+    flush();
     expect(load).toHaveBeenCalledTimes(2);
     expect(pick()).toEqual({ kind: "none" });
-    settle({ kind: "model", provider: "codex", model: "gpt-5.4-mini" });
-    await flush();
+    settleLate({ kind: "model", provider: "codex", model: "gpt-5.4-mini" });
+    await settle();
     expect(pick()).toEqual({ kind: "model", provider: "codex", model: "gpt-5.4-mini" });
     dispose();
   });

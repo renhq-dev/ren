@@ -1,4 +1,5 @@
-import { createContext, createSignal, Show, splitProps, useContext, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createContext, createSignal, omit, Show, useContext } from "solid-js";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
 import { ACTION_PENDING_DELAY_MS, createDelayedPending } from "../../lib/pending";
@@ -8,22 +9,15 @@ import { Popover } from "../ui/Popover";
 import { Spinner } from "../ui/Spinner";
 import styles from "./Picker.module.css";
 
-export const ComposerPopoverContext = createContext<
-  (() => HTMLElement | null | undefined) | undefined
->(undefined);
+export const ComposerPopoverContext = createContext<(() => HTMLElement | null | undefined) | null>(
+  null,
+);
 
 export interface ComposerPopoverProps extends Pick<
   ButtonProps,
-  | "variant"
-  | "tone"
-  | "size"
-  | "icon"
-  | "class"
-  | "disabled"
-  | "pending"
-  | "aria-busy"
-  | "aria-label"
+  "variant" | "tone" | "size" | "icon" | "disabled" | "pending" | "aria-busy" | "aria-label"
 > {
+  class?: string | undefined;
   popoverName: string;
   triggerName?: string | undefined;
   haspopup?: "listbox" | "dialog" | undefined;
@@ -52,7 +46,8 @@ export interface ComposerPopoverProps extends Pick<
 const placePicker = createAnchoredPlacer({ side: "above", maxHeight: 480 });
 
 export function ComposerPopover(props: ComposerPopoverProps) {
-  const [local, button] = splitProps(props, [
+  const button = omit(
+    props,
     "class",
     "popoverName",
     "triggerName",
@@ -68,7 +63,7 @@ export function ComposerPopover(props: ComposerPopoverProps) {
     "popoverRole",
     "popoverLabel",
     "children",
-  ]);
+  );
   const returnFocus = useContext(ComposerPopoverContext);
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   let triggerEl: HTMLButtonElement | undefined;
@@ -80,48 +75,46 @@ export function ComposerPopover(props: ComposerPopoverProps) {
         type="button"
         ref={(el) => {
           triggerEl = el;
-          local.triggerRef?.(el);
+          props.triggerRef?.(el);
         }}
-        class={`${styles.focusGhost} ${local.class ?? ""}`}
+        class={`${styles.focusGhost} ${props.class ?? ""}`}
         onMouseDown={(e) => {
-          if (local.open) e.preventDefault();
+          if (props.open) e.preventDefault();
         }}
         onClick={(e) => {
-          if (!local.open) setOpenedByKeyboard(isKeyboardActivation(e));
-          local.onOpenChange(!local.open);
+          if (!props.open) setOpenedByKeyboard(isKeyboardActivation(e));
+          props.onOpenChange(!props.open);
         }}
-        aria-expanded={local.open}
-        aria-haspopup={local.haspopup ?? "dialog"}
-        data-picker-trigger={local.triggerName}
+        aria-expanded={props.open ? "true" : "false"}
+        aria-haspopup={props.haspopup ?? "dialog"}
+        data-picker-trigger={props.triggerName}
       >
-        {local.trigger}
+        {props.trigger}
       </Button>
 
       <Popover
-        when={local.open}
+        when={props.open}
         anchor={() => triggerEl}
         returnFocus={returnFocus ? () => returnFocus() ?? triggerEl : undefined}
-        place={local.place ?? placePicker}
+        place={props.place ?? placePicker}
         byKeyboard={openedByKeyboard()}
         motion={openedByKeyboard() ? "none" : undefined}
-        instantOpen={local.instantOpen}
-        onClose={() => local.onOpenChange(false)}
-        initialFocus={local.initialFocus}
-        class={local.popoverClass}
-        role={local.popoverRole}
-        aria-label={local.popoverLabel}
-        data-picker-popover={local.popoverName}
+        instantOpen={props.instantOpen}
+        onClose={() => props.onOpenChange(false)}
+        initialFocus={props.initialFocus}
+        class={props.popoverClass}
+        role={props.popoverRole}
+        aria-label={props.popoverLabel}
+        data-picker-popover={props.popoverName}
       >
-        {() => local.children}
+        {() => props.children}
       </Popover>
     </>
   );
 }
 
-interface PickerProps extends Pick<
-  ButtonProps,
-  "variant" | "tone" | "icon" | "class" | "disabled"
-> {
+interface PickerProps extends Pick<ButtonProps, "variant" | "tone" | "icon" | "disabled"> {
+  class?: string | undefined;
   name: "model" | "reasoning" | "permissions";
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -148,7 +141,8 @@ interface PickerProps extends Pick<
 }
 
 export function Picker(props: PickerProps) {
-  const [local, button] = splitProps(props, [
+  const button = omit(
+    props,
     "class",
     "name",
     "open",
@@ -173,47 +167,47 @@ export function Picker(props: PickerProps) {
     "popoverLabel",
     "popoverClass",
     "children",
-  ]);
-  const applyingSlow = createDelayedPending(() => Boolean(local.applying), ACTION_PENDING_DELAY_MS);
+  );
+  const applyingSlow = createDelayedPending(() => Boolean(props.applying), ACTION_PENDING_DELAY_MS);
 
   return (
     <ComposerPopover
       {...button}
-      popoverName={local.name}
-      triggerName={local.name}
-      haspopup={local.haspopup ?? "listbox"}
-      popoverRole={local.popoverRole}
-      popoverLabel={local.popoverLabel}
-      open={local.open}
-      onOpenChange={local.onOpenChange}
-      triggerRef={local.triggerRef}
-      class={`${local.class ?? ""} ${applyingSlow() ? styles.triggerApplying : ""}`}
-      aria-busy={applyingSlow() || undefined}
-      aria-label={applyingSlow() ? local.applyingLabel : local.label}
-      data-tooltip={applyingSlow() ? local.applyingTooltip : local.tooltip}
-      data-tooltip-detail={local.applying ? undefined : local["data-tooltip-detail"]}
-      data-tooltip-tone={local.applying ? undefined : local["data-tooltip-tone"]}
-      data-tooltip-overflow={applyingSlow() ? undefined : local["data-tooltip-overflow"]}
-      data-tooltip-overflow-text={local.applying ? undefined : local["data-tooltip-overflow-text"]}
+      popoverName={props.name}
+      triggerName={props.name}
+      haspopup={props.haspopup ?? "listbox"}
+      popoverRole={props.popoverRole}
+      popoverLabel={props.popoverLabel}
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      triggerRef={props.triggerRef}
+      class={`${props.class ?? ""} ${applyingSlow() ? styles.triggerApplying : ""}`}
+      aria-busy={applyingSlow() ? "true" : undefined}
+      aria-label={applyingSlow() ? props.applyingLabel : props.label}
+      data-tooltip={applyingSlow() ? props.applyingTooltip : props.tooltip}
+      data-tooltip-detail={props.applying ? undefined : props["data-tooltip-detail"]}
+      data-tooltip-tone={props.applying ? undefined : props["data-tooltip-tone"]}
+      data-tooltip-overflow={applyingSlow() ? undefined : props["data-tooltip-overflow"]}
+      data-tooltip-overflow-text={props.applying ? undefined : props["data-tooltip-overflow-text"]}
       data-tooltip-overflow-detail={
-        local.applying ? undefined : local["data-tooltip-overflow-detail"]
+        props.applying ? undefined : props["data-tooltip-overflow-detail"]
       }
-      place={local.place}
+      place={props.place}
       instantOpen
       initialFocus={SELECTED_OPTION_FIRST}
-      popoverClass={local.popoverClass}
+      popoverClass={props.popoverClass}
       trigger={
         <>
-          <Show when={applyingSlow()} fallback={local.glyph}>
+          <Show when={applyingSlow()} fallback={props.glyph}>
             <span class={styles.spinnerSlot}>
-              <Spinner fade size={local.spinnerSize ?? 15} />
+              <Spinner fade size={props.spinnerSize ?? 15} />
             </span>
           </Show>
-          {local.trigger}
+          {props.trigger}
         </>
       }
     >
-      {local.children}
+      {props.children}
     </ComposerPopover>
   );
 }

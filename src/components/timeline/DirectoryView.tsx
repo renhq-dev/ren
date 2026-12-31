@@ -1,17 +1,17 @@
-import { createMemo, onCleanup, onMount, Show } from "solid-js";
-import { Dynamic } from "solid-js/web";
-import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
-import ChevronRight from "lucide-solid/icons/chevron-right";
-import FileText from "lucide-solid/icons/file-text";
-import Film from "lucide-solid/icons/film";
-import Folder from "lucide-solid/icons/folder";
-import ImageIcon from "lucide-solid/icons/image";
+import { dynamicComponent, createMemo, onSettled, Show } from "solid-js";
+
+import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import FileText from "@lucide/solid/icons/file-text";
+import Film from "@lucide/solid/icons/film";
+import Folder from "@lucide/solid/icons/folder";
+import ImageIcon from "@lucide/solid/icons/image";
 import { formatBytes } from "../../lib/composer/queue";
 import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import { fileBaseName, isVideoPath } from "../../lib/links";
 import { isImageEntry, type DirectoryEntry } from "../../lib/media/directoryPreview";
-import { attachHoverGlide } from "../../lib/motion/hoverGlide";
+import { hoverGlideRef } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { BaseButton } from "../ui/BaseButton";
 import { FileName } from "../ui/FileName";
@@ -35,6 +35,8 @@ function entryIcon(entry: DirectoryEntry) {
 }
 
 function EntryRow(props: { entry: DirectoryEntry; onSelect: () => void }) {
+  const Icon = dynamicComponent(() => entryIcon(props.entry));
+  const Arrow = dynamicComponent(() => (isImageEntry(props.entry) ? ArrowUpRight : ChevronRight));
   const directory = createMemo(() => props.entry.kind === "directory");
   return (
     <BaseButton
@@ -44,8 +46,7 @@ function EntryRow(props: { entry: DirectoryEntry; onSelect: () => void }) {
       data-tooltip-overflow="true"
       onClick={() => props.onSelect()}
     >
-      <Dynamic
-        component={entryIcon(props.entry)}
+      <Icon
         size={14}
         strokeWidth={1.85}
         class={styles.icon ?? ""}
@@ -64,13 +65,7 @@ function EntryRow(props: { entry: DirectoryEntry; onSelect: () => void }) {
         <FileName class={styles.name} name={props.entry.name} />
         <span class={styles.size}>{formatBytes(props.entry.size) || "—"}</span>
       </Show>
-      <Dynamic
-        component={isImageEntry(props.entry) ? ArrowUpRight : ChevronRight}
-        size={14}
-        strokeWidth={1.85}
-        class={styles.arrow ?? ""}
-        aria-hidden="true"
-      />
+      <Arrow size={14} strokeWidth={1.85} class={styles.arrow ?? ""} aria-hidden="true" />
     </BaseButton>
   );
 }
@@ -78,23 +73,25 @@ function EntryRow(props: { entry: DirectoryEntry; onSelect: () => void }) {
 function EntryList(props: DirectoryViewProps) {
   let scroller: HTMLDivElement | undefined;
 
-  onMount(() => {
-    if (!scroller) return;
+  onSettled(() => {
+    if (!scroller) return undefined;
     scroller.scrollTop = props.scrollTop;
     const fade = attachScrollFade(scroller);
-    onCleanup(() => fade.stop());
-    if (props.focusName === null) return;
-    scroller
-      .querySelector<HTMLElement>(`[data-entry="${CSS.escape(props.focusName)}"]`)
-      ?.focus({ preventScroll: true });
+    if (props.focusName !== null)
+      scroller
+        .querySelector<HTMLElement>(`[data-entry="${CSS.escape(props.focusName)}"]`)
+        ?.focus({ preventScroll: true });
+    return () => fade.stop();
   });
 
   return (
     <div
-      ref={(el) => {
-        scroller = el;
-        attachHoverGlide(el, { rows: `.${styles.row}` });
-      }}
+      ref={[
+        (el) => {
+          scroller = el;
+        },
+        hoverGlideRef({ rows: `.${styles.row}` }),
+      ]}
       class={styles.scroller}
       role="group"
       aria-label={t("timeline.directory.contents", { name: fileBaseName(props.path) })}

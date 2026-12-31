@@ -1,5 +1,6 @@
-import { createMemo, Show, splitProps, type JSX } from "solid-js";
-import X from "lucide-solid/icons/x";
+import type { JSX } from "@solidjs/web";
+import { createMemo, omit, Show } from "solid-js";
+import X from "@lucide/solid/icons/x";
 import type { QueueAttachmentKind } from "../../lib/composer/queue";
 import { t } from "../../lib/i18n/runtime";
 import { AttachmentKindIcon } from "./AttachmentKindIcon";
@@ -46,32 +47,31 @@ type FileChipStaticProps = FileChipSharedProps &
 export type FileChipProps = FileChipInteractiveProps | FileChipStaticProps;
 
 export function FileChip(props: FileChipProps) {
-  const [local, rest] = splitProps(
-    props as FileChipSharedProps & {
-      interactive?: boolean;
-      onClick?: BaseButtonProps["onClick"];
-      disabled?: boolean;
-      onRemove?: () => void;
-      removeLabel?: string;
-      removeTooltip?: string;
-    },
-    [
-      "compact",
-      "label",
-      "detail",
-      "kind",
-      "icon",
-      "thumb",
-      "busy",
-      "enter",
-      "class",
-      "interactive",
-      "onClick",
-      "disabled",
-      "onRemove",
-      "removeLabel",
-      "removeTooltip",
-    ],
+  const local = props as FileChipSharedProps & {
+    interactive?: boolean;
+    onClick?: BaseButtonProps["onClick"];
+    disabled?: boolean;
+    onRemove?: () => void;
+    removeLabel?: string;
+    removeTooltip?: string;
+  };
+  const rest = omit(
+    local,
+    "compact",
+    "label",
+    "detail",
+    "kind",
+    "icon",
+    "thumb",
+    "busy",
+    "enter",
+    "class",
+    "interactive",
+    "onClick",
+    "disabled",
+    "onRemove",
+    "removeLabel",
+    "removeTooltip",
   );
 
   const compact = createMemo(() => Boolean(local.compact));

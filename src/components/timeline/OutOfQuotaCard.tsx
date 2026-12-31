@@ -1,5 +1,5 @@
 import { createMemo, Show } from "solid-js";
-import TimerReset from "lucide-solid/icons/timer-reset";
+import TimerReset from "@lucide/solid/icons/timer-reset";
 import type { OutOfQuotaCard as OutOfQuotaCardModel } from "../../lib/usage/apiKeyStore";
 import { formatUsageReset, formatUsageResetPhrase } from "../../lib/usage/usageFormat";
 import { t } from "../../lib/i18n/runtime";
@@ -104,7 +104,7 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
           size="sm"
           disabled={props.continuing || !props.connected}
           pending={slow()}
-          aria-busy={props.continuing || undefined}
+          aria-busy={props.continuing ? "true" : undefined}
           onClick={() => {
             haptic("commit");
             void onContinue()();

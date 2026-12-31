@@ -1,5 +1,6 @@
-import { lazy, Suspense, type JSX } from "solid-js";
-import { render } from "solid-js/web";
+import type { JSX } from "@solidjs/web";
+import { lazy, Loading } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyInitialBootLocale,
@@ -153,9 +154,9 @@ describe("RootErrorBoundary", () => {
     dispose = render(
       () => (
         <RootErrorBoundary onReload={onReload}>
-          <Suspense>
+          <Loading>
             <BrokenScreen />
-          </Suspense>
+          </Loading>
         </RootErrorBoundary>
       ),
       host,

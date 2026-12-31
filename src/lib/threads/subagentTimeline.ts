@@ -1,12 +1,4 @@
-import {
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  untrack,
-  type Accessor,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import type {
   HarnessSubagentRow,
   HarnessSubagentTimelineEvent,
@@ -350,70 +342,72 @@ export function createSubagentTimeline(options: {
       : current;
   });
 
-  createEffect(() => {
-    const threadId = parentThreadId();
-    const id = subagentId();
-    if (!id) {
-      batch(() => {
+  createEffect(
+    () => [parentThreadId(), subagentId()] as const,
+    ([threadId, id]) => {
+      if (!id) {
         setActiveLoader(null);
         setLoaderState(INITIAL_SUBAGENT_TIMELINE);
         if (!hadOpenSubagent) setTimeline(null);
+        hadOpenSubagent = false;
+        return undefined;
+      }
+      hadOpenSubagent = true;
+
+      let currentLoader: SubagentTimelineLoader | null = createSubagentTimelineLoader({
+        fetchPage: async (request) => {
+          const client = options.client();
+          if (!client) throw new Error(i18n().t("errors.common.notConnected"));
+          return client.fetchProviderSubagentTimeline(threadId, id, request);
+        },
+        prepare: options.prepare,
+        onChange: setLoaderState,
       });
-      hadOpenSubagent = false;
-      return;
-    }
-    hadOpenSubagent = true;
+      const loader = currentLoader;
+      const unsubscribe = options.onTimeline(
+        ({ parentAgentId, subagentId: eventSubagentId, row }) => {
+          if (parentAgentId !== threadId || eventSubagentId !== id) return;
+          if (row) loader.applyRow(row);
+          else loader.scheduleRefresh();
+        },
+      );
 
-    let currentLoader: SubagentTimelineLoader | null = createSubagentTimelineLoader({
-      fetchPage: async (request) => {
-        const client = options.client();
-        if (!client) throw new Error(i18n().t("errors.common.notConnected"));
-        return client.fetchProviderSubagentTimeline(threadId, id, request);
-      },
-      prepare: options.prepare,
-      onChange: setLoaderState,
-    });
-    const loader = currentLoader;
-    const unsubscribe = options.onTimeline(
-      ({ parentAgentId, subagentId: eventSubagentId, row }) => {
-        if (parentAgentId !== threadId || eventSubagentId !== id) return;
-        if (row) loader.applyRow(row);
-        else loader.scheduleRefresh();
-      },
-    );
+      let frozen: SubagentTimelineState | null = null;
+      const handle: SubagentTimeline = {
+        state: () => frozen ?? liveState(),
+        refresh: () => {
+          if (!currentLoader) return;
+          if (options.subscription() === "failed") options.recover();
+          else void currentLoader.refresh();
+        },
+        loadOlder: async (commit) => {
+          if (!currentLoader) return;
+          await currentLoader.loadOlder(commit);
+        },
+      };
 
-    let frozen: SubagentTimelineState | null = null;
-    const handle: SubagentTimeline = {
-      state: () => frozen ?? liveState(),
-      refresh: () => {
-        if (!currentLoader) return;
-        if (options.subscription() === "failed") options.recover();
-        else void currentLoader.refresh();
-      },
-      loadOlder: async (commit) => {
-        if (!currentLoader) return;
-        await currentLoader.loadOlder(commit);
-      },
-    };
-
-    batch(() => {
       setLoaderState(INITIAL_SUBAGENT_TIMELINE);
       setActiveLoader(loader);
       setTimeline(handle);
-    });
 
-    onCleanup(() => {
-      frozen = untrack(liveState);
-      currentLoader = null;
-      loader.dispose();
-      unsubscribe();
-    });
-  });
+      return () => {
+        frozen = untrack(liveState);
+        currentLoader = null;
+        loader.dispose();
+        unsubscribe();
+      };
+    },
+  );
 
-  createEffect(() => {
-    const loader = activeLoader();
-    if (loader && options.subscription() === "ready") void loader.refresh();
-  });
+  createEffect(
+    () => {
+      const loader = activeLoader();
+      return loader && options.subscription() === "ready" ? loader : null;
+    },
+    (loader) => {
+      if (loader) void loader.refresh();
+    },
+  );
 
   return timeline;
 }

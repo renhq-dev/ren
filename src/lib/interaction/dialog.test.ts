@@ -1,10 +1,10 @@
 import {
-  batch,
   createEffect,
   createMemo,
   createRenderEffect,
   createRoot,
   createSignal,
+  flush,
   onCleanup,
   untrack,
 } from "solid-js";
@@ -236,19 +236,23 @@ function mountDialog(
         if (!veto) setOpen(false);
       },
     });
-    createRenderEffect(() => {
-      host.inert = !isOpen();
+    createRenderEffect(isOpen, (open) => {
+      host.inert = !open;
     });
   });
+  flush();
   return {
     host,
     panel,
     contents: opts.contents ?? panel.children,
     isOpen,
-    setOpen,
-    open: () => (setOpen(true), frames.flush()),
-    close: () => (close("dismiss"), frames.flush()),
-    escape: () => (key("Escape"), frames.flush()),
+    setOpen: (next: boolean) => {
+      setOpen(next);
+      flush();
+    },
+    open: () => (setOpen(true), flush(), frames.flush()),
+    close: () => (close("dismiss"), flush(), frames.flush()),
+    escape: () => (key("Escape"), flush(), frames.flush()),
     refuse: (next: boolean) => (veto = next),
   };
 }
@@ -501,6 +505,7 @@ describe("Tab trap and passKey", () => {
     events.dispatchEvent(handled);
     expect(active).toBe(other);
     expect(key("Escape").defaultPrevented).toBe(true);
+    flush();
     expect(pass.isOpen()).toBe(false);
   });
 
@@ -521,25 +526,32 @@ describe("Tab trap and passKey", () => {
         returnFocus: () => asEl(trigger),
         onClose: () => setOpen(false),
       });
-      createEffect(() => {
-        if (surface() !== "popover") return;
-        bindOverlay({
-          modal: false,
-          contains: () => false,
-          onClose: () => {
-            if (untrack(surface) === "popover") setOpen(false);
-          },
-        });
-      });
+      createEffect(
+        () => surface() === "popover",
+        (isPopover) => {
+          if (!isPopover) return undefined;
+          return bindOverlay({
+            modal: false,
+            contains: () => false,
+            onClose: () => {
+              if (untrack(surface) === "popover") setOpen(false);
+            },
+          });
+        },
+      );
     });
+    flush();
     setOpen(true);
+    flush();
     frames.flush();
     expect([untrack(surface), pageHidden()]).toEqual(["popover", false]);
     setShort(true);
+    flush();
     frames.flush();
     expect([untrack(surface), pageHidden()]).toEqual(["sheet", true]);
     mountDialog().open();
     setShort(false);
+    flush();
     expect([untrack(open), pageHidden()]).toEqual([false, true]);
   });
 });
@@ -553,17 +565,21 @@ describe("lifecycle helpers", () => {
       disposers.push(dispose);
       entered = createEnterPhase({ mounted, visible, immediate: () => false });
     });
-    batch(() => {
-      setMounted(true);
-      setVisible(true);
-    });
+    flush();
+    setMounted(true);
+    setVisible(true);
+    flush();
     expect(entered()).toBe(false);
     frames.flush();
+    flush();
     expect(entered()).toBe(false);
     frames.flush();
+    flush();
     expect(entered()).toBe(true);
     setVisible(false);
+    flush();
     setVisible(true);
+    flush();
     expect(entered()).toBe(true);
   });
 
@@ -573,16 +589,21 @@ describe("lifecycle helpers", () => {
     const dismissal = createRoot(
       (dispose) => (disposers.push(dispose), createDragDismissal(isOpen, onClose)),
     );
+    flush();
     const onKey = vi.fn();
     const fwd = forwardKeyDown(() => onKey, dismissal.isActive);
     dismissal.start(200);
+    flush();
     fwd({ key: "Enter" } as Parameters<typeof fwd>[0]);
     expect(onKey).not.toHaveBeenCalled();
     dismissal.cancel();
+    flush();
     fwd({ key: "Enter" } as Parameters<typeof fwd>[0]);
     expect(onKey).toHaveBeenCalledTimes(1);
     dismissal.start(200);
+    flush();
     vi.advanceTimersByTime(200);
+    flush();
     expect([onClose.mock.calls.length, untrack(isOpen)]).toEqual([1, false]);
   });
 
@@ -615,14 +636,17 @@ describe("lifecycle helpers", () => {
       );
       activeExit = createExitVariant(presence.exiting, variant);
     });
-    batch(() => {
-      setVariant("promote");
-      setOpen(false);
-    });
+    flush();
+    setVariant("promote");
+    setOpen(false);
+    flush();
     setVariant("dismiss");
+    flush();
     vi.advanceTimersByTime(249);
+    flush();
     expect([presence.mounted(), activeExit()]).toEqual([true, "promote"]);
     vi.advanceTimersByTime(1);
+    flush();
     expect([presence.mounted(), activeExit()]).toEqual([false, undefined]);
   });
 

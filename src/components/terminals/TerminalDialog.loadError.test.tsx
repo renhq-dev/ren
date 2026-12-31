@@ -1,4 +1,4 @@
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
 import { TerminalDialog } from "./TerminalDialog";

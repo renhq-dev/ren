@@ -1,16 +1,18 @@
+import type { JSX } from "@solidjs/web";
 import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
-  onMount,
+  onFlush,
+  onSettled,
   Show,
-  type JSX,
+  untrack,
 } from "solid-js";
 import { Keyed } from "../../lib/keyed";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
+import { ownedRef } from "../../lib/ownedRef";
 import { haptic } from "../../lib/platform/platform";
 import {
   createTabIndicator,
@@ -60,6 +62,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
   const buttons = new Map<T, HTMLButtonElement>();
   const inkTabs = new Map<T, HTMLSpanElement>();
   let intent: T | null = null;
+  let focusTarget: T | null = null;
   const [visited, setVisited] = createSignal<T | null>(null);
 
   const role = (): TabsRole => (props.variant === "rail" ? "radiogroup" : "tablist");
@@ -172,44 +175,45 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
     controller.stop();
   });
 
-  onMount(() => {
-    if (list) {
-      observer.observe(list);
-      if (props.scrollable) attachScrollFade(list, { axis: "x", size: SCROLL_FADE_SM });
-    }
+  onSettled(() => {
+    if (!list) return undefined;
+    observer.observe(list);
+    const fade = untrack(() => props.scrollable)
+      ? attachScrollFade(list, { axis: "x", size: SCROLL_FADE_SM })
+      : null;
+    return () => fade?.stop();
   });
 
   createEffect(
-    on(
-      () => props.value,
-      (value) => {
-        place(intent === value, true);
-        intent = null;
-      },
-      { defer: true },
-    ),
+    () => props.value,
+    (value) => {
+      untrack(() => place(intent === value, true));
+      intent = null;
+      if (focusTarget === value) {
+        focusTarget = null;
+        buttons.get(value)?.focus();
+      }
+    },
+    { defer: true },
   );
 
   const ids = createMemo(() => props.items.map((item) => item.id).join("\n"));
-  createEffect(on(ids, () => place(false), { defer: true }));
+  createEffect(ids, () => untrack(() => place(false)), { defer: true });
   createEffect(
-    on(
-      () => [props.variant, props.stretch, props.scrollable] as const,
-      () => place(false),
-      { defer: true },
-    ),
+    () => [props.variant, props.stretch, props.scrollable] as const,
+    () => untrack(() => place(false)),
+    { defer: true },
   );
 
   const select = (id: T, animate: boolean) => {
-    if (id !== props.value) {
-      intent = animate ? id : null;
-      if (animate) {
-        queueMicrotask(() => {
-          if (intent === id) intent = null;
-        });
-      }
-    }
+    const switching = id !== props.value;
+    if (switching) intent = animate ? id : null;
     props.onChange(id);
+    if (switching && animate) {
+      onFlush(() => {
+        if (intent === id) intent = null;
+      });
+    }
   };
 
   const enabled = (item: TabItem<T>) => !props.disabled && !item.disabled;
@@ -230,8 +234,19 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
       buttons.get(target.id)?.focus();
       return;
     }
-    if (target.id !== props.value) select(target.id, false);
-    buttons.get(props.value)?.focus();
+    if (target.id === props.value) {
+      buttons.get(target.id)?.focus();
+      return;
+    }
+    focusTarget = target.id;
+    select(target.id, false);
+    onFlush(() => {
+      if (focusTarget !== target.id) return;
+      focusTarget = null;
+      const current = untrack(() => props.value);
+      const btn = buttons.get(current);
+      if (btn?.isConnected) btn.focus();
+    });
   };
 
   const roving = createMemo(() => {
@@ -252,9 +267,18 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
   };
 
   const onClick = (id: T, el: HTMLButtonElement, event: MouseEvent) => {
-    if (props.variant === "rail" && id !== props.value) haptic("select");
+    const current = props.value;
+    if (props.variant === "rail" && id !== current) haptic("select");
     select(id, isPointerTabActivation(event));
-    if (id !== props.value && document.activeElement === el) buttons.get(props.value)?.focus();
+    if (id !== current) {
+      onFlush(() => {
+        const next = untrack(() => props.value);
+        if (id !== next && document.activeElement === el) {
+          const btn = buttons.get(next);
+          if (btn?.isConnected) btn.focus();
+        }
+      });
+    }
   };
 
   const tabs = (
@@ -266,7 +290,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
       aria-label={props["aria-label"]}
       aria-labelledby={props["aria-labelledby"]}
       aria-describedby={props["aria-describedby"]}
-      aria-disabled={props.disabled || undefined}
+      aria-disabled={props.disabled ? "true" : undefined}
       aria-invalid={props.variant === "rail" && props.invalid ? "true" : undefined}
       class={`${styles.tabs} ${styles[props.variant]} ${props.stretch ? styles.stretch : ""} ${props.scrollable ? styles.scroller : (props.class ?? "")}`}
       onKeyDown={onKeyDown}
@@ -283,32 +307,33 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
       <Keyed each={props.items} by={(item) => item.id}>
         {(item, index) => {
           const active = () => item().id === props.value;
+          const buttonRef = ownedRef<HTMLButtonElement>((el) => {
+            const id = untrack(item).id;
+            buttons.set(id, el);
+            observer.observe(el);
+            return () => {
+              observer.unobserve(el);
+              if (buttons.get(id) !== el) return;
+              buttons.delete(id);
+              if (untrack(visited) === id) setVisited(null);
+            };
+          });
           return (
             <BaseButton
-              ref={(el) => {
-                const id = item().id;
-                buttons.set(id, el);
-                observer.observe(el);
-                onCleanup(() => {
-                  observer.unobserve(el);
-                  if (buttons.get(id) !== el) return;
-                  buttons.delete(id);
-                  if (visited() === id) setVisited(null);
-                });
-              }}
+              ref={buttonRef}
               role={role() === "radiogroup" ? "radio" : "tab"}
               id={role() === "tablist" ? props.tabId?.(item().id) : undefined}
               aria-controls={role() === "tablist" ? props.panelId?.(item().id) : undefined}
-              aria-selected={role() === "tablist" ? active() : undefined}
-              aria-checked={role() === "radiogroup" ? active() : undefined}
+              aria-selected={role() === "tablist" ? (active() ? "true" : "false") : undefined}
+              aria-checked={role() === "radiogroup" ? (active() ? "true" : "false") : undefined}
               aria-label={item().ariaLabel}
               data-tooltip={item().tooltip}
               disabled={!enabled(item())}
-              tabIndex={index() === roving() ? 0 : -1}
+              tabindex={index() === roving() ? 0 : -1}
               class={`${styles.tab} ${active() ? styles.active : ""}`}
               onClick={(e) => onClick(item().id, e.currentTarget, e)}
             >
-              <Show when={item().icon}>{(icon) => icon()()}</Show>
+              <Show when={item().icon}>{(icon) => <>{icon()()}</>}</Show>
               <span class={styles.label} translate={item().noTranslate ? "no" : undefined}>
                 {item().label}
               </span>
@@ -324,39 +349,43 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
         }}
       </Keyed>
       <Show when={props.variant === "rail"}>
-        <div
-          ref={(el) => {
+        {(() => {
+          const inkLayerRef = ownedRef<HTMLDivElement>((el) => {
             inkLayer = el;
-            onCleanup(() => {
+            return () => {
               if (inkLayer === el) inkLayer = undefined;
-            });
-          }}
-          class={styles.inkLayer}
-          aria-hidden="true"
-        >
-          <Keyed each={props.items} by={(item) => item.id}>
-            {(item) => (
-              <span
-                ref={(el) => {
-                  const id = item().id;
-                  inkTabs.set(id, el);
-                  onCleanup(() => {
-                    if (inkTabs.get(id) === el) inkTabs.delete(id);
+            };
+          });
+          return (
+            <div ref={inkLayerRef} class={styles.inkLayer} aria-hidden="true">
+              <Keyed each={props.items} by={(item) => item.id}>
+                {(item) => {
+                  const inkTabRef = ownedRef<HTMLSpanElement>((el) => {
+                    const id = untrack(item).id;
+                    inkTabs.set(id, el);
+                    return () => {
+                      if (inkTabs.get(id) === el) inkTabs.delete(id);
+                    };
                   });
+                  return (
+                    <span
+                      ref={inkTabRef}
+                      class={`${styles.inkTab} ${!enabled(item()) ? styles.inkTabDisabled : ""}`}
+                    >
+                      <Show when={item().icon}>{(icon) => <>{icon()()}</>}</Show>
+                      <span class={styles.label} translate={item().noTranslate ? "no" : undefined}>
+                        {item().label}
+                      </span>
+                      <Show when={item().count}>
+                        {(count) => <span class={styles.count}>{count()}</span>}
+                      </Show>
+                    </span>
+                  );
                 }}
-                class={`${styles.inkTab} ${!enabled(item()) ? styles.inkTabDisabled : ""}`}
-              >
-                <Show when={item().icon}>{(icon) => icon()()}</Show>
-                <span class={styles.label} translate={item().noTranslate ? "no" : undefined}>
-                  {item().label}
-                </span>
-                <Show when={item().count}>
-                  {(count) => <span class={styles.count}>{count()}</span>}
-                </Show>
-              </span>
-            )}
-          </Keyed>
-        </div>
+              </Keyed>
+            </div>
+          );
+        })()}
       </Show>
     </div>
   );

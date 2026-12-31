@@ -1,5 +1,5 @@
 import { Show } from "solid-js";
-import KeyRound from "lucide-solid/icons/key-round";
+import KeyRound from "@lucide/solid/icons/key-round";
 import { t } from "../../lib/i18n/runtime";
 import { Pill } from "../ui/Pill";
 

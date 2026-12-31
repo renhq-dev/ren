@@ -1,4 +1,4 @@
-import { batch, createSignal } from "solid-js";
+import { createSignal } from "solid-js";
 import { errorText } from "../errorText";
 import type { ProfileInput } from "../daemon/daemon";
 import {
@@ -24,25 +24,40 @@ export function createProfileSession(input: {
   onRequestDialogClose: () => void;
   onClosed: (focusProfileId: string | null) => void;
 }) {
-  const [editor, setEditor] = createSignal<EditorDraft | null>(null);
-  const [pending, setPending] = createSignal<Pending | null>(null);
+  const [editor, setEditorSignal] = createSignal<EditorDraft | null>(null);
+  let latestEditor: EditorDraft | null = null;
+  const setEditor = (
+    next: EditorDraft | null | ((prev: EditorDraft | null) => EditorDraft | null),
+  ) => {
+    setEditorSignal((prev) => {
+      const value = typeof next === "function" ? next(prev) : next;
+      latestEditor = value;
+      return value;
+    });
+  };
+  const [pending, setPendingSignal] = createSignal<Pending | null>(null);
+  let latestPending: Pending | null = null;
+  const setPending = (next: Pending | null) => {
+    latestPending = next;
+    setPendingSignal(next);
+  };
   const [error, setError] = createSignal<string | null>(null);
 
   const saving = () => pending() !== null;
+  const isSaving = () => latestPending !== null;
   const canMutate = () => input.ready() && !saving();
+  const canMutateNow = () => input.ready() && !isSaving();
 
   const replace = (next: EditorDraft | null) => {
     input.resetOptions();
-    batch(() => {
-      setEditor(next);
-      leaving.keep();
-      setError(null);
-    });
+    setEditor(next);
+    leaving.keep();
+    setError(null);
   };
 
   const close = (focusProfileId?: string | null) => {
     const fallback =
-      focusProfileId !== undefined ? focusProfileId : (editor()?.original?.id ?? null);
+      focusProfileId !== undefined ? focusProfileId : (latestEditor?.original?.id ?? null);
     replace(null);
     input.onClosed(fallback);
   };
@@ -53,21 +68,21 @@ export function createProfileSession(input: {
   };
 
   const edit = (update: (cur: EditorDraft) => EditorDraft) => {
-    const cur = editor();
-    if (!cur || saving()) return;
+    const cur = latestEditor;
+    if (!cur || isSaving()) return;
     const next = update(cur);
     if (next.provider !== cur.provider) input.resetOptions();
     leaving.keep();
     setEditor(next);
   };
 
-  const dirty = () => {
-    const cur = editor();
+  const dirtyNow = () => {
+    const cur = latestEditor;
     return cur !== null && isDraftDirty(cur);
   };
   const leaving = createDirtyGuard({
-    saving,
-    dirty,
+    saving: isSaving,
+    dirty: dirtyNow,
     back: () => close(),
     close: () => {
       drop();
@@ -76,7 +91,7 @@ export function createProfileSession(input: {
   });
 
   const guard: SettingsCloseGuard = (reason, departing = false) => {
-    if (!editor()) return false;
+    if (!latestEditor) return false;
     const held = leaving.guard(reason);
     if (!held && !departing) drop();
     return held;
@@ -96,24 +111,24 @@ export function createProfileSession(input: {
   };
 
   const save = async () => {
-    const cur = editor();
-    const upsert = cur && canMutate() && !input.holdsSave?.() ? profileUpsertInput(cur) : null;
+    const cur = latestEditor;
+    const upsert = cur && canMutateNow() && !input.holdsSave?.() ? profileUpsertInput(cur) : null;
     if (!cur || !upsert) return;
     const saved = await run("save", () => input.upsert(upsert, cur.original));
     if (saved) close(savedProfileId(cur, upsert, saved));
   };
 
   const remove = async (profileId: string) => {
-    if (!canMutate()) return;
+    if (!canMutateNow()) return;
     if (await run("delete", () => input.remove(profileId))) close(null);
   };
 
   const move = (profileId: string, delta: -1 | 1) =>
-    canMutate() ? run("move", () => input.move(profileId, delta)) : Promise.resolve(null);
+    canMutateNow() ? run("move", () => input.move(profileId, delta)) : Promise.resolve(null);
 
   const moveTo = (profileId: string, toIndex: number) => {
     const fn = input.moveTo;
-    return canMutate() && fn ? run("move", () => fn(profileId, toIndex)) : Promise.resolve(null);
+    return canMutateNow() && fn ? run("move", () => fn(profileId, toIndex)) : Promise.resolve(null);
   };
 
   return {

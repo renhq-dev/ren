@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../../lib/i18n/runtime";
 import { liveQuotaFallbackMessage, type DictationAnchor } from "../../lib/voice/dictation";
@@ -66,7 +66,7 @@ vi.mock("../../lib/voice/dictationAudio", async (importOriginal) => ({
   ...(await importOriginal<typeof DictationAudioModule>()),
   canDictate: () => true,
 }));
-vi.mock("../../lib/interaction/overlay", () => ({ bindOverlay: vi.fn() }));
+vi.mock("../../lib/interaction/overlay", () => ({ attachOverlay: vi.fn() }));
 vi.mock("../../lib/voice/voiceConfigStore", () => ({
   getVoiceConfigStore: () => ({
     geminiActive: () => false,
@@ -85,6 +85,7 @@ afterEach(() => {
   fake.setWaveform([]);
   fake.setSeconds(0);
   fake.setNotice(null);
+  flush();
   setPrimaryHostConfigStore(null);
 });
 
@@ -104,7 +105,7 @@ function setup(draft: { text: string; mentions: DraftMentionBinding[] }, caret: 
   };
   const onStart = vi.fn();
   const onError = vi.fn();
-  return createRoot((disposeRoot) => {
+  const mounted = createRoot((disposeRoot) => {
     dispose = disposeRoot;
     const [sessionKey, setSessionKey] = createSignal<string | null>("a");
     const [locked, setLocked] = createSignal(false);
@@ -123,6 +124,8 @@ function setup(draft: { text: string; mentions: DraftMentionBinding[] }, caret: 
     });
     return { dictation, field, onStart, onError, setSessionKey, setLocked, setHeld };
   });
+  flush();
+  return mounted;
 }
 
 describe("createComposerDictation", () => {
@@ -156,10 +159,12 @@ describe("createComposerDictation", () => {
     } as unknown as RenDaemonClient);
     setPrimaryHostConfigStore(primary);
     await primary.refresh();
+    flush();
     const t = setup({ text: "hello", mentions: [] }, 5);
     t.dictation.toggle(true);
     expect(fake.start).not.toHaveBeenCalled();
     await primary.patch({ features: { dictation: { enabled: true } } });
+    flush();
     t.dictation.toggle(true);
     expect(fake.start).toHaveBeenCalledTimes(1);
   });
@@ -171,6 +176,7 @@ describe("createComposerDictation", () => {
     const anchor = fake.start.mock.calls[0]?.[0] as DictationAnchor;
 
     t.setSessionKey("b");
+    flush();
     expect(fake.cancel).toHaveBeenCalledTimes(1);
 
     fake.options!.onTranscript("stale words", anchor);
@@ -187,6 +193,7 @@ describe("createComposerDictation", () => {
     const anchor = fake.start.mock.calls[0]?.[0] as DictationAnchor;
 
     t.setLocked(true);
+    flush();
     expect(fake.cancel).toHaveBeenCalledTimes(1);
 
     fake.options!.onTranscript("late words", anchor);
@@ -198,6 +205,7 @@ describe("createComposerDictation", () => {
     expect(t.dictation.ready()).toBe(false);
 
     t.setLocked(false);
+    flush();
     expect(fake.cancel).toHaveBeenCalledTimes(1);
     fake.options!.onTranscript("fresh words", anchor);
     expect(t.field.replace).toHaveBeenCalledTimes(1);
@@ -207,10 +215,12 @@ describe("createComposerDictation", () => {
     const t = setup({ text: "hello", mentions: [] }, 5);
     t.dictation.toggle(true);
     t.setHeld(true);
+    flush();
     expect(fake.cancel).toHaveBeenCalledTimes(1);
     t.dictation.toggle(true);
     expect(fake.start).toHaveBeenCalledTimes(1);
     t.setHeld(false);
+    flush();
     t.dictation.toggle(true);
     expect(fake.start).toHaveBeenCalledTimes(2);
   });
@@ -220,16 +230,20 @@ describe("createComposerDictation", () => {
     expect(t.dictation.listening()).toBe(false);
 
     fake.setPhase("recording");
+    flush();
     expect(t.dictation.listening()).toBe(true);
 
     fake.setPartial("hello there");
+    flush();
     expect(t.dictation.listening()).toBe(false);
     fake.setPartial("");
 
     fake.setPhase("transcribing");
+    flush();
     expect(t.dictation.listening()).toBe(true);
 
     fake.setPhase("idle");
+    flush();
     expect(t.dictation.listening()).toBe(false);
   });
 
@@ -240,6 +254,7 @@ describe("createComposerDictation", () => {
     fake.setWaveform(levels);
     fake.setSeconds(8);
     fake.setPhase("transcribing");
+    flush();
     expect(t.dictation.view()).toEqual({
       phase: "transcribing",
       live: false,
@@ -252,6 +267,7 @@ describe("createComposerDictation", () => {
   it("never shows the listening hint inside existing text", () => {
     const t = setup({ text: "hello", mentions: [] }, 5);
     fake.setPhase("recording");
+    flush();
     expect(t.dictation.listening()).toBe(false);
   });
 
@@ -384,19 +400,23 @@ describe("createComposerDictation", () => {
   it("re-evaluates dictation notices and errors reactively on live locale switch", async () => {
     const t = setup({ text: "hello", mentions: [] }, 5);
     fake.setNotice(liveQuotaFallbackMessage);
+    flush();
     const english = t.dictation.notice();
     expect(english).toContain("Gemini's API key");
 
     try {
       const switched = await setLocale("en-XA");
+      flush();
       expect(switched.ok).toBe(true);
       expect(t.dictation.notice()).not.toBe(english);
     } finally {
       await setLocale("en");
+      flush();
     }
 
     expect(t.dictation.notice()).toBe(english);
     expect(t.dictation.dismissNotice()).toBe(true);
+    flush();
     expect(t.dictation.notice()).toBeNull();
   });
 });

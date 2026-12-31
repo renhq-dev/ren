@@ -1,4 +1,4 @@
-import { createRoot } from "solid-js";
+import { flush, createRoot } from "solid-js";
 import { expect, it, vi } from "vitest";
 import { createConnectionLifecycle } from "./connectionLifecycle";
 
@@ -28,11 +28,13 @@ it("connects on mount, recovers on wake, and stops recovering before it disposes
     });
     return d;
   });
+  flush();
   expect(log.splice(0)).toEqual(["connect daemon"]);
 
   for (const handler of wake.handlers) handler();
   expect(log.splice(0)).toEqual(["verify"]);
 
   dispose();
+  flush();
   expect(log).toEqual(["dispose daemon (0 waking)", "dispose usage (0 waking)"]);
 });

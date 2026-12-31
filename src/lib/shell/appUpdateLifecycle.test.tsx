@@ -1,4 +1,4 @@
-import { createRoot } from "solid-js";
+import { createRoot, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../i18n/runtime";
 import type { BundleManifest } from "../platform/bundleManifest";
@@ -67,6 +67,7 @@ describe("createAppUpdateLifecycle", () => {
     expect(lifecycle.postUpdateNotes()).toEqual(META);
 
     lifecycle.markWhatsNewViewed();
+    flush();
     expect(lifecycle.postUpdateNotes()).toBeNull();
     expect(localStorage.getItem(WHATS_NEW_SEEN_VERSION_KEY)).toBe("0.3.0");
     expect(openOverlay).not.toHaveBeenCalled();
@@ -116,6 +117,7 @@ describe("createAppUpdateLifecycle", () => {
     expect(openOverlay).toHaveBeenLastCalledWith(null, true);
 
     lifecycle.dismissPostUpdate();
+    flush();
     expect(lifecycle.postUpdateNotes()).toBeNull();
     expect(localStorage.getItem(WHATS_NEW_SEEN_VERSION_KEY)).toBe("0.3.0");
 

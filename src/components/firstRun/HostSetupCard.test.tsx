@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import type { HostSetupStep } from "../../lib/threads/hostSetup";
@@ -50,20 +50,25 @@ describe("HostSetupCard", () => {
     expect(labels()).toEqual(["Add project"]);
     expect(addProjectRef).toHaveBeenLastCalledWith(root.querySelector("button"));
     root.querySelector("button")!.click();
+    flushSync();
     expect(onAddProject).toHaveBeenCalledOnce();
 
     setSteps([harness, { id: "project", done: true }, { id: "remote-access", done: false }]);
+    flushSync();
     expect(addProjectRef).toHaveBeenLastCalledWith(undefined);
     expect(root.textContent).toContain("2 of 3");
     const buttons = root.querySelectorAll("button");
     const dismiss = must(buttons[0], "dismiss button");
     const remote = must(buttons[1], "remote button");
     remote.click();
+    flushSync();
     expect(onOpen).toHaveBeenCalledWith("remote-access", remote);
     dismiss.click();
+    flushSync();
     expect(onDismiss).toHaveBeenCalledOnce();
 
     setSteps([harness, { id: "project", done: true }, { id: "remote-access", done: true }]);
+    flushSync();
     expect(root.querySelector("section")).toBeNull();
   });
 });

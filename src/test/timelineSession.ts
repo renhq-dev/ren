@@ -1,5 +1,5 @@
 import { fakeRoutedClient } from "./fakeDaemon";
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
 import type { DaemonConnState, RoutedRenDaemonClient } from "../lib/daemon/daemon";
@@ -84,14 +84,16 @@ export function mount(
                 threadId,
                 ready,
                 release,
-                emit: (event, meta = {}) =>
+                emit: (event, meta = {}) => {
                   handler({
                     agentId: threadId,
                     event,
                     epoch: EPOCH,
                     timestamp: "2026-12-16T00:00:00.000Z",
                     ...meta,
-                  }),
+                  });
+                  flush();
+                },
               });
               return Object.assign(() => release(), { ready: ready.promise });
             },
@@ -181,11 +183,13 @@ export function mount(
     });
   });
 
+  flush();
   const flushFrames = () => {
     while (frames.size > 0) {
       const [id, run] = frames.entries().next().value!;
       frames.delete(id);
       run();
+      flush();
     }
   };
   const live = (seq: number, item: Record<string, unknown>, seqStart?: number) =>
@@ -197,7 +201,10 @@ export function mount(
     session,
     stage: stage!,
     client,
-    setRoute,
+    setRoute: (next: RoutedRenDaemonClient | null) => {
+      setRoute(next);
+      flush();
+    },
     subs,
     requests,
     statuses,
@@ -221,10 +228,19 @@ export function mount(
     flushFrames,
     live,
     texts,
-    setThreadId,
+    setThreadId: (next: string | null) => {
+      setThreadId(next);
+      flush();
+    },
     unmount,
-    resync: () => setRefresh({ threadId: threadId()! }),
-    reconnect: () => setClientEpoch((n) => n + 1),
+    resync: () => {
+      setRefresh({ threadId: threadId()! });
+      flush();
+    },
+    reconnect: () => {
+      setClientEpoch((n) => n + 1);
+      flush();
+    },
     relistHosts: () => setPrimaryHost({}),
   };
 }

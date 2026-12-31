@@ -1,12 +1,12 @@
 import { createMemo, Show } from "solid-js";
-import ArrowUpCircle from "lucide-solid/icons/circle-arrow-up";
-import ChevronRight from "lucide-solid/icons/chevron-right";
-import Laptop from "lucide-solid/icons/laptop";
-import Monitor from "lucide-solid/icons/monitor";
+import ArrowUpCircle from "@lucide/solid/icons/circle-arrow-up";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import Laptop from "@lucide/solid/icons/laptop";
+import Monitor from "@lucide/solid/icons/monitor";
 import { Select } from "../ui/Select";
 import type { primaryHostOptions } from "../../lib/settings/primaryHost";
-import Pencil from "lucide-solid/icons/pencil";
-import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
+import Pencil from "@lucide/solid/icons/pencil";
+import MonitorSmartphone from "@lucide/solid/icons/monitor-smartphone";
 import type { HostDirectory } from "@ren/client";
 import type { createAction } from "../../lib/actionStatus";
 import { primaryHostLabel } from "../../lib/daemon/hostOptions";
@@ -33,7 +33,7 @@ import list from "../ui/SettingsList.module.css";
 import { DelayedSpinner } from "../ui/States";
 import { HostSystemActions } from "./HostSystemActions";
 import styles from "./PrimaryHostCard.module.css";
-import { glideSettingsRows } from "./settingsGlide";
+import { glideSettingsRowsRef } from "./settingsGlide";
 import parts from "./SettingsParts.module.css";
 
 interface RemoteAccessRowSummary {
@@ -202,7 +202,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
   const onRestart = createMemo(() => (localServiceRestart() ? triggerLocalRestart : undefined));
 
   return (
-    <div ref={glideSettingsRows} class={`${list.groupCard} ${styles.card}`} data-self-host="">
+    <div ref={glideSettingsRowsRef()} class={`${list.groupCard} ${styles.card}`} data-self-host="">
       <div class={`${list.row} ${styles.header}`}>
         <span class={styles.glyph}>
           <HostGlyph tone={props.connected ? "online" : "offline"} size={15} />

@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal, untrack } from "solid-js";
+import { flush as flushSync, createRoot, createSignal, untrack } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
 import type { DaemonConnState } from "../daemon/daemon";
@@ -244,20 +244,22 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
             if (roll < 24) {
               const target = rng.pick(threads);
               trace.push(`select(${target})`);
-              batch(() => {
-                setDraftOpen(false);
-                setSelectedId(target);
-              });
+
+              setDraftOpen(false);
+              setSelectedId(target);
+
+              flushSync();
             } else if (roll < 32) {
               const open = rng.bool();
               trace.push(`draft(${open})`);
               setDraftOpen(open);
             } else if (roll < 37) {
               trace.push("select(null)");
-              batch(() => {
-                setDraftOpen(false);
-                setSelectedId(null);
-              });
+
+              setDraftOpen(false);
+              setSelectedId(null);
+
+              flushSync();
             } else if (roll < 45) {
               const nextConn = rng.pick<DaemonConnState>(["connected", "reconnecting", "error"]);
               trace.push(`conn(${nextConn})`);
@@ -342,13 +344,14 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
           }
 
           const finalThread = rng.pick(threads);
-          batch(() => {
-            setConnState("connected");
-            setColdSet(new Set<string>());
-            setDraftOpen(false);
-            setSelectedId(finalThread);
-            setClientEpoch((n) => n + 1);
-          });
+
+          setConnState("connected");
+          setColdSet(new Set<string>());
+          setDraftOpen(false);
+          setSelectedId(finalThread);
+          setClientEpoch((n) => n + 1);
+
+          flushSync();
           await drain();
 
           for (let guard = 0; guard < 12; guard++) {

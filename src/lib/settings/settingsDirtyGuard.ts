@@ -1,4 +1,4 @@
-import { createSignal, onCleanup } from "solid-js";
+import { createSignal, onSettled } from "solid-js";
 import { t } from "../i18n/runtime";
 import type { DialogFooterConfirm } from "../interaction/dialog";
 
@@ -6,8 +6,10 @@ export type SettingsCloseGuard = (reason: "escape" | "close", departing?: boolea
 export type RegisterCloseGuard = (guard: SettingsCloseGuard | null) => void;
 
 export function useCloseGuard(register: RegisterCloseGuard, guard: SettingsCloseGuard) {
-  register(guard);
-  onCleanup(() => register(null));
+  onSettled(() => {
+    register(guard);
+    return () => register(null);
+  });
 }
 
 export function usePageCloseGuard(
@@ -35,7 +37,12 @@ export interface DirtyGuardInput {
 }
 
 export function createDirtyGuard(input: DirtyGuardInput) {
-  const [held, setHeld] = createSignal<{ leave: () => void } | null>(null);
+  const [held, setHeldSignal] = createSignal<{ leave: () => void } | null>(null);
+  let latestHeld: { leave: () => void } | null = null;
+  const setHeld = (next: { leave: () => void } | null) => {
+    latestHeld = next;
+    setHeldSignal(next);
+  };
   const keep = () => {
     setHeld(null);
   };
@@ -53,7 +60,7 @@ export function createDirtyGuard(input: DirtyGuardInput) {
 
   const guard: SettingsCloseGuard = (reason) => {
     if (reason === "close") return hold(input.close);
-    if (held() && !input.saving()) keep();
+    if (latestHeld && !input.saving()) keep();
     else back();
     return true;
   };

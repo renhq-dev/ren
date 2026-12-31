@@ -1,4 +1,5 @@
-import { createMemo, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo } from "solid-js";
 import { imageZoomLabel } from "../../lib/media/mediaViewerGallery";
 
 interface ImageZoomTriggerProps {
@@ -17,7 +18,7 @@ export function ImageZoomTrigger(props: ImageZoomTriggerProps) {
       class={props.class}
       data-zoom-trigger={active() ? "true" : undefined}
       disabled={!active()}
-      tabIndex={active() ? 0 : -1}
+      tabindex={active() ? 0 : -1}
       aria-hidden={!active() ? "true" : undefined}
       aria-label={label()}
     >

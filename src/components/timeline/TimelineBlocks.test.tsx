@@ -1,6 +1,6 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
@@ -88,6 +88,7 @@ describe("TimelineBlocks", () => {
     resolve.mockClear();
     parse.mockClear();
     setTail("first chunk");
+    flushSync();
     expect(document.body.textContent).toContain("first chunk");
     expect(resolve).not.toHaveBeenCalled();
     setThreads([
@@ -100,8 +101,10 @@ describe("TimelineBlocks", () => {
       document.querySelector("[data-thread-id]")?.getAttribute("data-thread-id");
     expect(mention()).toBe(other.id);
     setThreads([thread]);
+    flushSync();
     expect(mention()).toBe(other.id.slice(0, 13));
     setThreads([{ ...thread, provider: "claude" }, other]);
+    flushSync();
     expect(resolve.mock.calls.some(([id]) => id === "claude")).toBe(true);
   });
 
@@ -129,6 +132,7 @@ describe("TimelineBlocks", () => {
     );
     expect(document.body.querySelector("strong")?.textContent).toBe("bold text");
     setStreamingKey(null);
+    flushSync();
     expect([
       document.body.querySelector("strong"),
       document.body.textContent?.includes("**bold text"),
@@ -158,6 +162,7 @@ describe("TimelineBlocks", () => {
     );
     expect(readFile).not.toHaveBeenCalled();
     setClientThreadId("srv_gpu:remote-1");
+    flushSync();
     expect(readFile).toHaveBeenCalledWith(
       "/home/peer",
       "plot.png",
@@ -219,9 +224,11 @@ describe("TimelineBlocks", () => {
       document.body.querySelector<HTMLElement>("[data-steps-group] button[aria-expanded]")!;
     expect(header().getAttribute("aria-expanded")).toBe("false");
     header().click();
+    flushSync();
     const row0 = document.body.querySelector("[class*='stepRow']")!;
     setBlocks(turn(true));
     setWorking(false);
+    flushSync();
     expect([
       document.body.querySelector("[data-steps-group]") === group,
       header().getAttribute("aria-expanded"),
@@ -234,8 +241,10 @@ describe("TimelineBlocks", () => {
     ).toEqual([false, true]);
 
     setRenderedId("fold-b");
+    flushSync();
     expect(header().getAttribute("aria-expanded")).toBe("false");
     setRenderedId("fold-a");
+    flushSync();
     expect(header().getAttribute("aria-expanded")).toBe("true");
     dispose();
     dispose = mountOnce();
@@ -284,6 +293,7 @@ describe("TimelineBlocks", () => {
         { epoch: "e1", seqStart: 1, seqEnd: 1 },
       ),
     );
+    flushSync();
     expect([...footer().children]).toHaveLength(4);
     expect(directReserves()).toHaveLength(0);
     expect(footer().querySelector('button[aria-label="Fork from here"]')).not.toBeNull();
@@ -303,7 +313,7 @@ describe("TimelineBlocks", () => {
     const blocks = groupTimelineBlocks([step]);
     dispose = render(
       () => (
-        <InvokedSubagentContext.Provider
+        <InvokedSubagentContext
           value={{
             forThread: () => [
               {
@@ -328,7 +338,7 @@ describe("TimelineBlocks", () => {
             ],
           }}
         >
-          <HarnessScopeContext.Provider
+          <HarnessScopeContext
             value={{
               catalog: () => [
                 {
@@ -346,8 +356,8 @@ describe("TimelineBlocks", () => {
               renderedId="srv_gpu:remote-1"
               clientThreadId="srv_gpu:remote-1"
             />
-          </HarnessScopeContext.Provider>
-        </InvokedSubagentContext.Provider>
+          </HarnessScopeContext>
+        </InvokedSubagentContext>
       ),
       document.body,
     );
@@ -356,11 +366,13 @@ describe("TimelineBlocks", () => {
     expect(document.body.textContent).not.toContain("Local model");
     const stepTrigger = document.body.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
     stepTrigger.click();
+    flushSync();
     const openBtn = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
       (btn) => btn.textContent?.trim() === "Open subagent",
     )!;
     expect(openBtn).toBeDefined();
     openBtn.click();
+    flushSync();
     expect(open).toHaveBeenCalledWith("sub-1", openBtn, true, "srv_gpu:remote-1");
   });
 });

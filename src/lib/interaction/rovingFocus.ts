@@ -185,6 +185,21 @@ export function attachRovingTabIndex(
     container.removeEventListener("focusin", onFocusIn);
     observer.disconnect();
   };
-  if (getOwner()) onCleanup(cleanup);
   return cleanup;
+}
+
+export function rovingTabIndexRef(
+  options: RovingTabIndexOptions,
+): (container: HTMLElement) => void {
+  let cleanup: (() => void) | null = null;
+  if (getOwner()) {
+    onCleanup(() => {
+      cleanup?.();
+      cleanup = null;
+    });
+  }
+  return (container) => {
+    cleanup?.();
+    cleanup = attachRovingTabIndex(container, options);
+  };
 }

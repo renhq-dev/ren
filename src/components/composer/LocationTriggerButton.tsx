@@ -1,5 +1,5 @@
 import { Show } from "solid-js";
-import Plus from "lucide-solid/icons/plus";
+import Plus from "@lucide/solid/icons/plus";
 import type { describeLocationTrigger } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
 import { HostTag } from "../ui/HostTag";
@@ -30,7 +30,7 @@ export function LocationTriggerButton(props: LocationTriggerButtonProps) {
       data-pill="target"
       data-project-cue={props.view.addsProject ? "primary" : undefined}
       aria-haspopup="dialog"
-      aria-expanded={props.open}
+      aria-expanded={props.open ? "true" : "false"}
       data-tooltip={
         props.view.addsProject
           ? undefined

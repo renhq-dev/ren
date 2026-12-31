@@ -1,17 +1,18 @@
 import {
   createMemo,
   createSignal,
+  flush,
   Match,
   onCleanup,
-  onMount,
+  onSettled,
   Show,
   Switch,
   untrack,
 } from "solid-js";
-import { Portal } from "solid-js/web";
-import ExternalLink from "lucide-solid/icons/external-link";
-import FileIcon from "lucide-solid/icons/file";
-import Folder from "lucide-solid/icons/folder";
+import { Portal } from "@solidjs/web";
+import ExternalLink from "@lucide/solid/icons/external-link";
+import FileIcon from "@lucide/solid/icons/file";
+import Folder from "@lucide/solid/icons/folder";
 import { clipsAround, createHoverSurface } from "../../lib/interaction/hoverSurface";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import {
@@ -27,6 +28,7 @@ import {
   type LinkPreviewText,
 } from "../../lib/interaction/linkPreview";
 import { createPresenceController } from "../../lib/motion/presence";
+import { ownedRef } from "../../lib/ownedRef";
 import { claimTooltipEscape, TOOLTIP_EXIT_MS } from "../../lib/interaction/tooltip";
 import { hasAnyHover } from "../../lib/platform/media";
 import {
@@ -219,13 +221,17 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
       if (pointerY !== null && !hasAnyHover()) return false;
       const next = link.isConnected && !link.closest("[inert]") ? previewSource(link) : null;
       if (!next) return false;
+      const resolved =
+        "threadRef" in next ? describeThread(next.threadRef, next.threadSource) : next;
+      if (!resolved) return false;
       setSource(next);
-      if (!text()) return false;
       presence.setOpen(true, 0);
-      if (state() === "open") {
+      if (untrack(state) === "open") {
+        flush();
         place(link, fragmentAt(link, pointerY));
       } else {
         setInstant(true);
+        flush();
         place(link, fragmentAt(link, pointerY));
         if (el) getComputedStyle(el).getPropertyValue("transform");
       }
@@ -247,56 +253,67 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
     channel: SHARED_HOVER_CHANNEL,
   });
 
-  onMount(() => {
+  onSettled(() => {
     const unmountSurface = surface.mount();
-    onCleanup(() => {
+    return () => {
       unmountSurface();
       stopTracking();
-    });
+    };
   });
 
   return (
     <Show when={presence.mounted()}>
-      <Portal>
-        <div
-          ref={(node) => {
-            el = node;
-            onCleanup(() => {
-              el = undefined;
-            });
-          }}
-          class={styles.preview}
-          data-state={state()}
-          data-kind={text()?.kind}
-          data-instant={instant() ? "" : undefined}
-          aria-hidden="true"
-        >
-          <span class={styles.glass} aria-hidden="true" />
-          <Switch fallback={<ExternalLink size={11} strokeWidth={2} class={styles.icon ?? ""} />}>
-            <Match when={text()?.kind === "thread"}>
-              <Show when={text()?.glyph}>
-                {(glyph) => (
-                  <StateGlyph kind={glyph().kind} model={glyph().model} harness={glyph().harness} />
-                )}
-              </Show>
-            </Match>
-            <Match when={text()?.kind === "folder"}>
-              <Folder size={11} strokeWidth={2} class={styles.icon ?? ""} />
-            </Match>
-            <Match when={text()?.kind === "file"}>
-              <FileIcon size={11} strokeWidth={2} class={styles.icon ?? ""} />
-            </Match>
-          </Switch>
-          <span class={styles.target}>
-            <Show when={text()?.head}>
-              <span class={styles.head}>{text()?.head}</span>
-            </Show>
-            <Show when={text()?.tail}>
-              <span class={styles.tail}>{text()?.tail}</span>
-            </Show>
-          </span>
-        </div>
-      </Portal>
+      {(_mounted) => {
+        const previewRef = ownedRef<HTMLDivElement>((node) => {
+          el = node;
+          return () => {
+            if (el === node) el = undefined;
+          };
+        });
+        return (
+          <Portal>
+            <div
+              ref={previewRef}
+              class={styles.preview}
+              data-state={state()}
+              data-kind={text()?.kind}
+              data-instant={instant() ? "" : undefined}
+              aria-hidden="true"
+            >
+              <span class={styles.glass} aria-hidden="true" />
+              <Switch
+                fallback={<ExternalLink size={11} strokeWidth={2} class={styles.icon ?? ""} />}
+              >
+                <Match when={text()?.kind === "thread"}>
+                  <Show when={text()?.glyph}>
+                    {(glyph) => (
+                      <StateGlyph
+                        kind={glyph().kind}
+                        model={glyph().model}
+                        harness={glyph().harness}
+                      />
+                    )}
+                  </Show>
+                </Match>
+                <Match when={text()?.kind === "folder"}>
+                  <Folder size={11} strokeWidth={2} class={styles.icon ?? ""} />
+                </Match>
+                <Match when={text()?.kind === "file"}>
+                  <FileIcon size={11} strokeWidth={2} class={styles.icon ?? ""} />
+                </Match>
+              </Switch>
+              <span class={styles.target}>
+                <Show when={text()?.head}>
+                  <span class={styles.head}>{text()?.head}</span>
+                </Show>
+                <Show when={text()?.tail}>
+                  <span class={styles.tail}>{text()?.tail}</span>
+                </Show>
+              </span>
+            </div>
+          </Portal>
+        );
+      }}
     </Show>
   );
 }

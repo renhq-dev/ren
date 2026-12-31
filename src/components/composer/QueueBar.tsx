@@ -1,11 +1,11 @@
-import { createMemo, ErrorBoundary, lazy, onCleanup, Show, Suspense, useContext } from "solid-js";
+import { createMemo, Errored, lazy, Show, Loading, useContext } from "solid-js";
 import type { RenAgent, RenAgentQueueItem } from "@ren/client";
-import ArrowUp from "lucide-solid/icons/arrow-up";
-import Clock from "lucide-solid/icons/clock";
-import Ellipsis from "lucide-solid/icons/ellipsis";
-import Pencil from "lucide-solid/icons/pencil";
-import Play from "lucide-solid/icons/play";
-import X from "lucide-solid/icons/x";
+import ArrowUp from "@lucide/solid/icons/arrow-up";
+import Clock from "@lucide/solid/icons/clock";
+import Ellipsis from "@lucide/solid/icons/ellipsis";
+import Pencil from "@lucide/solid/icons/pencil";
+import Play from "@lucide/solid/icons/play";
+import X from "@lucide/solid/icons/x";
 import { workflowWakeId } from "../../lib/workflows/workflow";
 import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
 import { stripMentionIdsForDisplay } from "../../lib/composer/mentions";
@@ -39,7 +39,8 @@ import { placeMenu } from "../../lib/interaction/placement";
 import { Keyed } from "../../lib/keyed";
 import { isAbsoluteFsPath } from "../../lib/links";
 import { imageZoomLabel, videoPlayLabel } from "../../lib/media/mediaViewerGallery";
-import { glassSheen } from "../../lib/motion/glassSheen";
+import { glassSheen, glassSheenRef } from "../../lib/motion/glassSheen";
+import { ownedRef } from "../../lib/ownedRef";
 import { createDelayedPending } from "../../lib/pending";
 import { createSenderModel } from "../../lib/threads/senderLookup";
 import { formatThreadMessageText, type ThreadMessage } from "../../lib/timeline/timeline";
@@ -176,10 +177,10 @@ export function QueueBar(props: QueueBarProps) {
     <>
       <Show when={ctrl.mounted()}>
         <div
-          ref={(el) => {
+          ref={ownedRef((el) => {
             ctrl.setZoneEl(el);
-            onCleanup(() => ctrl.clearZoneEl(el));
-          }}
+            return () => ctrl.clearZoneEl(el);
+          })}
           class={`${styles.zone} ${queue().items().length === 0 ? styles.zoneEmpty : ""}`}
           style={{
             height:
@@ -193,40 +194,51 @@ export function QueueBar(props: QueueBarProps) {
           onKeyDown={ctrl.onZoneKeyDown}
         >
           <div
-            ref={(el) => {
+            ref={ownedRef((el) => {
               ctrl.setBarEl(el);
-              onCleanup(() => ctrl.clearBarEl(el));
-            }}
+              return () => ctrl.clearBarEl(el);
+            })}
             class={styles.surface}
           >
             <div
-              ref={(el) => {
+              ref={ownedRef((el) => {
                 ctrl.setGhostLayerEl(el);
-                onCleanup(() => ctrl.clearGhostLayerEl(el));
-              }}
+                return () => ctrl.clearGhostLayerEl(el);
+              })}
               class={styles.ghostLayer}
               aria-hidden="true"
             />
             <Show when={ctrl.deck().expanded}>
-              <div class={styles.deckBar}>
-                <Button
-                  ref={(el) => {
-                    ctrl.setCollapseBtnEl(el);
-                    glassSheen(el);
-                    onCleanup(() => ctrl.clearCollapseBtnEl(el));
-                  }}
-                  size="sm"
-                  variant="ghost"
-                  class={styles.deckToggle}
-                  aria-expanded="true"
-                  onClick={(e) => ctrl.collapseDeck(isKeyboardActivation(e))}
-                >
-                  {t("composer.queue.collapseStack", { count: ctrl.deck().total })}
-                </Button>
-              </div>
+              {(() => {
+                const collapseBtnRef = ownedRef<HTMLButtonElement>((el) => {
+                  ctrl.setCollapseBtnEl(el);
+                  const stopSheen = glassSheen(el);
+                  return () => {
+                    stopSheen();
+                    ctrl.clearCollapseBtnEl(el);
+                  };
+                });
+                return (
+                  <div class={styles.deckBar}>
+                    <Button
+                      ref={collapseBtnRef}
+                      size="sm"
+                      variant="ghost"
+                      class={styles.deckToggle}
+                      aria-expanded="true"
+                      onClick={(e) => ctrl.collapseDeck(isKeyboardActivation(e))}
+                    >
+                      {t("composer.queue.collapseStack", { count: ctrl.deck().total })}
+                    </Button>
+                  </div>
+                );
+              })()}
             </Show>
             <div
-              ref={ctrl.bindListEl}
+              ref={ownedRef((el) => {
+                ctrl.bindListEl(el);
+                return () => ctrl.clearListEl(el);
+              })}
               class={`${styles.list} ${ctrl.deck().expanded ? styles.listExpanded : ""}`}
             >
               <Keyed each={ctrl.deck().cards} by={(entry) => entry.item.id}>
@@ -281,25 +293,26 @@ export function QueueBar(props: QueueBarProps) {
                       onClick={(e) => ctrl.onCardClick(e, isInteractiveFront())}
                     >
                       <span class={styles.glass} aria-hidden="true" />
-                      <span
-                        ref={(el) => glassSheen(el)}
-                        class={styles.cardRim}
-                        aria-hidden="true"
-                      />
+                      <span ref={glassSheenRef()} class={styles.cardRim} aria-hidden="true" />
                       <Show when={isInteractiveFront() && !ctrl.locked()}>
-                        <BaseButton
-                          ref={(el) => {
+                        {(() => {
+                          const deckHitRef = ownedRef<HTMLButtonElement>((el) => {
                             ctrl.setDeckHitEl(el);
-                            onCleanup(() => ctrl.clearDeckHitEl(el));
-                          }}
-                          class={styles.deckHit}
-                          aria-expanded="false"
-                          aria-label={t("composer.queue.showAll", { count: ctrl.deck().total })}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            ctrl.expandDeck(isKeyboardActivation(e));
-                          }}
-                        />
+                            return () => ctrl.clearDeckHitEl(el);
+                          });
+                          return (
+                            <BaseButton
+                              ref={deckHitRef}
+                              class={styles.deckHit}
+                              aria-expanded="false"
+                              aria-label={t("composer.queue.showAll", { count: ctrl.deck().total })}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                ctrl.expandDeck(isKeyboardActivation(e));
+                              }}
+                            />
+                          );
+                        })()}
                       </Show>
                       <div
                         class={`${styles.row} ${threadMessage() ? styles.rowThreadMessage : ""}`}
@@ -329,22 +342,22 @@ export function QueueBar(props: QueueBarProps) {
                           </Show>
                           <Show when={workflow()}>
                             {(id) => (
-                              <ErrorBoundary fallback={null}>
-                                <Suspense>
+                              <Errored fallback={null}>
+                                <Loading>
                                   <QueuedWorkflow thread={props.threadId ?? null} id={id()} />
-                                </Suspense>
-                              </ErrorBoundary>
+                                </Loading>
+                              </Errored>
                             )}
                           </Show>
                           <Show when={prWake()}>
-                            <ErrorBoundary fallback={null}>
-                              <Suspense>
+                            <Errored fallback={null}>
+                              <Loading>
                                 <QueuedPrWake
                                   messageId={item().id}
                                   hostId={hostIdFromKey(props.threadId)}
                                 />
-                              </Suspense>
-                            </ErrorBoundary>
+                              </Loading>
+                            </Errored>
                           </Show>
                           <Show when={switchTarget()}>
                             {(target) => (
@@ -510,7 +523,7 @@ export function QueueBar(props: QueueBarProps) {
                               data-queue-action="send-now"
                               class={styles.action}
                               disabled={busy()}
-                              aria-busy={isDispatching(item()) || undefined}
+                              aria-busy={isDispatching(item()) ? "true" : undefined}
                               onKeyDown={(e) => {
                                 blockRepeatedEnter(e);
                               }}
@@ -547,7 +560,7 @@ export function QueueBar(props: QueueBarProps) {
                               disabled={busy()}
                               pending={menuSlow()}
                               aria-haspopup="menu"
-                              aria-expanded={ctrl.rowMenu()?.id === item().id}
+                              aria-expanded={ctrl.rowMenu()?.id === item().id ? "true" : "false"}
                               aria-label={t("composer.queue.actionsLabel")}
                               data-tooltip={t("composer.queue.messageActions")}
                               onKeyDown={(e) => {

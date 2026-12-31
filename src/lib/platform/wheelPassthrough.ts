@@ -1,4 +1,4 @@
-import { createEffect, getOwner, onCleanup } from "solid-js";
+import { createEffect } from "solid-js";
 
 export const WHEEL_LINE_PX = 40;
 
@@ -86,33 +86,21 @@ export function forwardWheelToScroller(
   return true;
 }
 
-export function bindWheelPassthrough(
-  host: Pick<HTMLElement, "addEventListener" | "removeEventListener">,
+type WheelHost = Pick<HTMLElement, "addEventListener" | "removeEventListener">;
+
+export function wheelPassthroughRef(
   getForward: () => ((e: WheelEvent) => void) | null | undefined,
-): () => void {
-  let attached: ((e: WheelEvent) => void) | null = null;
-  const detach = () => {
-    if (!attached) return;
-    host.removeEventListener("wheel", attached);
-    attached = null;
+) {
+  let el: WheelHost;
+  createEffect(
+    () => getForward() ?? null,
+    (listener) => {
+      if (!listener) return undefined;
+      el.addEventListener("wheel", listener, { passive: false });
+      return () => el.removeEventListener("wheel", listener);
+    },
+  );
+  return (host: WheelHost) => {
+    el = host;
   };
-  const sync = () => {
-    const next = getForward() ?? null;
-    if (next === attached) return;
-    detach();
-    if (!next) return;
-    host.addEventListener("wheel", next, { passive: false });
-    attached = next;
-  };
-  if (getOwner()) {
-    createEffect(sync);
-    onCleanup(detach);
-    return detach;
-  }
-  const onWheel = (e: WheelEvent) => {
-    getForward()?.(e);
-  };
-  host.addEventListener("wheel", onWheel, { passive: false });
-  attached = onWheel;
-  return detach;
 }

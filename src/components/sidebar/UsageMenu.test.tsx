@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import type { HarnessKeyView } from "@ren/protocol/ren/credentials";
@@ -137,7 +137,7 @@ function mount(
   return {
     trigger,
     tags: () => trigger.querySelectorAll("[data-api-key-tag]"),
-    openRow: () => (trigger.click(), apiKeyRow()),
+    openRow: () => (trigger.click(), flushSync(), apiKeyRow()),
   };
 }
 
@@ -177,37 +177,48 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     const row = t.openRow()!;
     expect(row.dataset.usageApiKey).toBe("on");
     row.querySelector("a")!.click();
+    flushSync();
     expect(links).toEqual(["https://aistudio.google.com/spend"]);
 
     edit();
+    flushSync();
     expect(apiKeyRow()!.querySelector("a")).toBeNull();
     btn("Pin Antigravity API key")!.click();
+    flushSync();
     expect(t.trigger.textContent).toBe("0%80%");
     btn("Pin Antigravity API key")!.click();
+    flushSync();
     expect(t.trigger.textContent).toBe("0%On80%");
 
     btn("Hide Antigravity API key")!.click();
+    flushSync();
     expect(btn("Pin Antigravity API key")!.getAttribute("aria-disabled")).toBeNull();
     expect(btn("Pin Antigravity API key")!.getAttribute("aria-pressed")).toBe("false");
     expect(t.trigger.textContent).toBe("0%80%");
     btn("Pin Antigravity API key")!.click();
+    flushSync();
     expect(btn("Hide Antigravity API key")).not.toBeNull();
     expect(btn("Pin Antigravity API key")!.getAttribute("aria-pressed")).toBe("true");
     expect(t.trigger.textContent).toBe("0%On80%");
 
     btn("Hide Antigravity API key")!.click();
+    flushSync();
     expect(t.trigger.textContent).toBe("0%80%");
     btn("Show Antigravity API key")!.click();
+    flushSync();
     expect(t.trigger.textContent).toBe("0%On80%");
 
     btn("Hide Antigravity Weekly")!.click();
+    flushSync();
     expect(t.trigger.textContent).toBe("On80%");
     expect(btn("Pin Antigravity Weekly")!.getAttribute("aria-disabled")).toBeNull();
     btn("Pin Antigravity Weekly")!.click();
+    flushSync();
     expect(btn("Hide Antigravity Weekly")).not.toBeNull();
     expect(t.trigger.textContent).toBe("0%On80%");
 
     btn("Hide Antigravity")!.click();
+    flushSync();
     expect(t.trigger.textContent).toBe("80%");
   });
 
@@ -215,9 +226,11 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     const t = mount(keyView(true, "subscription"), [CLAUDE_PIN]);
     t.openRow();
     edit();
+    flushSync();
     expect(btn("Pin Antigravity API key")).toBeNull();
     expect(btn("Hide Antigravity API key")).not.toBeNull();
     btn("Hide Antigravity API key")!.click();
+    flushSync();
     expect(btn("Show Antigravity API key")).not.toBeNull();
 
     for (const d of disposers.splice(0)) d();
@@ -285,6 +298,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     const trigger = host.querySelector<HTMLButtonElement>("button")!;
     expect(trigger.textContent).toBe("80%On90%");
     trigger.click();
+    flushSync();
     const sections = [...document.querySelectorAll<HTMLElement>("[role=dialog] section")];
     expect(
       sections
@@ -333,6 +347,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
         { id: "opus", label: "Opus", remainingPct: 0 },
       ]),
     ]).trigger.click();
+    flushSync();
     const resets = [
       ...document.querySelectorAll<HTMLElement>(
         '[role=dialog] [role="img"][aria-label^="Resets "]',
@@ -450,6 +465,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
 
     const [clockMs, setClockMs] = createSignal(nowMs);
     mount(null, undefined, [multiEntry, singleEntry], { nowMs: clockMs }).trigger.click();
+    flushSync();
     const sections = [...document.querySelectorAll<HTMLElement>("[role=dialog] section")];
     const multiSection = must(
       sections.find((el) => el.dataset.flipKey === "antigravity:1"),
@@ -479,6 +495,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     ).toBeGreaterThan(0);
 
     setClockMs(nowMs + 30_000);
+    flushSync();
     expect(multiSection.querySelectorAll<HTMLElement>('[data-pace-caret="true"]')).toHaveLength(3);
 
     const singleSection = must(
@@ -499,7 +516,9 @@ describe("UsageMenu API key, pin/hide & captions", () => {
   it("gates header drag handles behind Edit mode with >1 source and updates footer order on reorder", () => {
     const single = mount(null, undefined, [report("claude", "Claude", 80)]);
     single.trigger.click();
+    flushSync();
     edit();
+    flushSync();
     expect(document.querySelectorAll("[data-reorder-handle]")).toHaveLength(0);
     for (const d of disposers.splice(0)) d();
     document.body.innerHTML = "";
@@ -510,34 +529,43 @@ describe("UsageMenu API key, pin/hide & captions", () => {
       report("codex", "Codex", 55),
     ]);
     t.trigger.click();
+    flushSync();
     expect(document.querySelectorAll("[data-reorder-handle]")).toHaveLength(0);
     expect(t.trigger.textContent).toBe("10%80%55%");
 
     edit();
+    flushSync();
     expect(document.querySelectorAll("[data-reorder-handle]")).toHaveLength(3);
     btn("Move Codex up")!.click();
+    flushSync();
     expect(t.trigger.textContent).toBe("10%55%80%");
 
     edit();
+    flushSync();
     expect(document.querySelectorAll("[data-reorder-handle]")).toHaveLength(0);
   });
 
   it("uses zero-motion when opened from keyboard and preserves pointer motion on pointer click", () => {
     const desktop = mount(null);
     desktop.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flushSync();
     let popover = document.querySelector<HTMLElement>("[data-popover]")!;
     expect(popover.getAttribute("data-motion")).toBeNull();
     expect(document.getElementById(desktop.trigger.getAttribute("aria-controls")!)).toBe(popover);
     desktop.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flushSync();
 
     desktop.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flushSync();
     popover = document.querySelector<HTMLElement>("[data-popover]")!;
     expect(popover.getAttribute("data-motion")).toBe("none");
     desktop.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flushSync();
     expect(document.querySelector<HTMLElement>("[data-popover]")).toBeNull();
 
     const mobile = mount(null, undefined, REPORTS, { isMobile: true });
     mobile.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flushSync();
     const sheet = document.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(sheet.getAttribute("data-motion")).toBe("none");
     expect(document.getElementById(mobile.trigger.getAttribute("aria-controls")!)).toBe(sheet);
@@ -623,6 +651,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     );
     expect(single.trigger.textContent).toBe("98%");
     single.trigger.click();
+    flushSync();
 
     const singleFooter = document.querySelector<HTMLElement>('[data-unresolved-footer="single"]')!;
     expect(singleFooter).not.toBeNull();
@@ -632,6 +661,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     expect(dialogText()).not.toContain("Couldn't read Keychain login");
 
     singleFooter.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    flushSync();
     expect(singleFooter.textContent).toContain("Couldn't read Keychain login");
     expect(singleFooter.textContent).toContain(
       "Needs a Claude subscription login with Keychain access.",
@@ -640,17 +670,21 @@ describe("UsageMenu API key, pin/hide & captions", () => {
       (el) => el.textContent === "Retry",
     )!;
     retryBtn.click();
+    flushSync();
     expect(refreshed).toEqual(["claude:__unresolved__"]);
 
     const openBtn = [...singleFooter.querySelectorAll<HTMLButtonElement>("button")].find((el) =>
       el.textContent?.includes("Harness settings"),
     )!;
     openBtn.click();
+    flushSync();
     expect(opened).toEqual([{ harnessId: "claude", hostId: null }]);
     expect(single.trigger.getAttribute("aria-expanded")).toBe("false");
 
     single.trigger.click();
+    flushSync();
     edit();
+    flushSync();
     const notReporting = document.querySelector<HTMLElement>('[data-not-reporting="true"]')!;
     expect(notReporting).not.toBeNull();
     expect(notReporting.textContent).toContain("Not reporting");
@@ -660,16 +694,23 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     expect(notReporting.textContent).toContain("No OpenCode Go login");
 
     btn("Hide Claude Code")!.click();
+    flushSync();
     edit();
+    flushSync();
     expect(document.querySelector("[data-unresolved-footer]")).toBeNull();
 
     edit();
+    flushSync();
     btn("Show Claude Code")!.click();
+    flushSync();
     edit();
+    flushSync();
     expect(document.querySelector('[data-unresolved-footer="single"]')).not.toBeNull();
 
     edit();
+    flushSync();
     btn("Open OpenCode harness")!.click();
+    flushSync();
     expect(opened.at(-1)).toEqual({ harnessId: "opencode", hostId: null });
 
     for (const d of disposers.splice(0)) d();
@@ -682,10 +723,12 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     ]);
     expect(multi.trigger.textContent).toBe("98%");
     multi.trigger.click();
+    flushSync();
     const multiFooter = document.querySelector<HTMLElement>('[data-unresolved-footer="multi"]')!;
     expect(multiFooter).not.toBeNull();
     expect(multiFooter.textContent).toContain("2 harnesses without usage");
     multiFooter.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    flushSync();
     expect(multiFooter.textContent).toContain("Claude Code");
     expect(multiFooter.textContent).toContain("Codex");
 
@@ -695,6 +738,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     const zeroActive = mount(null, undefined, [claudeFail]);
     expect(zeroActive.trigger.textContent).toBe("Usage");
     zeroActive.trigger.click();
+    flushSync();
     expect(dialogText()).not.toContain("No usage data yet");
     expect(document.querySelector('[data-unresolved-footer="single"]')).not.toBeNull();
 
@@ -703,9 +747,11 @@ describe("UsageMenu API key, pin/hide & captions", () => {
 
     const onlyIntentional = mount(null, undefined, [claudeApiKey, openCodeNonGo]);
     onlyIntentional.trigger.click();
+    flushSync();
     expect(dialogText()).toContain("No usage data yet");
     expect(document.querySelector("[data-unresolved-footer]")).toBeNull();
     edit();
+    flushSync();
     expect(document.querySelector('[data-not-reporting="true"]')!.textContent).toContain(
       "Using API key",
     );
@@ -726,12 +772,15 @@ describe("UsageMenu API key, pin/hide & captions", () => {
       onOpenHarness: (harnessId, _opener, hostId) => remoteOpened.push({ harnessId, hostId }),
     });
     remote.trigger.click();
+    flushSync();
     const remoteFooter = document.querySelector<HTMLElement>('[data-unresolved-footer="single"]')!;
     expect(remoteFooter.dataset.hostId).toBe("srv_gpu");
     remoteFooter.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    flushSync();
     [...remoteFooter.querySelectorAll<HTMLButtonElement>("button")]
       .find((el) => el.textContent?.includes("Harness settings"))!
       .click();
+    flushSync();
     expect(remoteOpened).toEqual([{ harnessId: "claude", hostId: "srv_gpu" }]);
   });
 
@@ -839,6 +888,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
       );
 
     trigger.click();
+    flushSync();
     expect(cardIds()).toEqual(["claude:1", "antigravity:1"]);
     expect(document.querySelector('[data-unresolved-footer="single"]')).not.toBeNull();
 
@@ -859,6 +909,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     ]);
     setHidden(["claude:1"]);
     setError("Couldn't refresh usage.");
+    flushSync();
 
     expect(cardIds()).toEqual(["claude:1", "antigravity:1"]);
     const antigravityCard = document.querySelector<HTMLElement>(
@@ -871,6 +922,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     expect(unresolvedFooter).not.toBeNull();
     expect(unresolvedFooter.dataset.recovered).toBe("true");
     unresolvedFooter.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    flushSync();
     expect(unresolvedFooter.textContent).not.toContain("No login");
     const retiredRetry = [...unresolvedFooter.querySelectorAll<HTMLButtonElement>("button")].find(
       (el) => el.textContent === "Retry",
@@ -886,12 +938,16 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     ).toBeTruthy();
 
     edit();
+    flushSync();
     btn("Move Antigravity up")!.click();
+    flushSync();
     expect(cardIds()).toEqual(["antigravity:1", "claude:1"]);
     expect(savedOrder).toEqual(["antigravity:1", "claude:1"]);
 
     trigger.click();
+    flushSync();
     trigger.click();
+    flushSync();
     expect(cardIds()).toEqual(["antigravity:1", "codex:acct-1", "copilot:1"]);
   });
 
@@ -959,17 +1015,22 @@ describe("UsageMenu API key, pin/hide & captions", () => {
         (el) => el.dataset.reorderItem,
       );
     trigger.click();
+    flushSync();
     expect(cardIds()).toEqual(["claude:1", "codex:1", "antigravity:1"]);
 
     setHidden((cur) => [...cur, "claude:1"]);
+    flushSync();
     savedHidden = [...savedHidden, "claude:1"];
 
     edit();
+    flushSync();
     btn("Hide Claude Code")!.click();
+    flushSync();
     expect(onToggleHidden).toHaveBeenCalledWith("claude:1", true);
     expect(savedHidden).toContain("claude:1");
 
     edit();
+    flushSync();
     expect(cardIds()).toEqual(["codex:1", "antigravity:1"]);
 
     setLiveReports([
@@ -977,10 +1038,13 @@ describe("UsageMenu API key, pin/hide & captions", () => {
       report("codex", "Codex", 70),
       report("antigravity", "Antigravity", 50),
     ]);
+    flushSync();
     expect(cardIds()).toEqual(["codex:1", "antigravity:1"]);
 
     trigger.click();
+    flushSync();
     trigger.click();
+    flushSync();
     expect(cardIds()).toEqual(["codex:1"]);
   });
 
@@ -1052,6 +1116,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
 
     const trigger = host.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!;
     trigger.click();
+    flushSync();
 
     const footer = () => document.querySelector<HTMLElement>('[data-unresolved-footer="multi"]')!;
     expect(footer().textContent).toContain("2 harnesses without usage");
@@ -1062,6 +1127,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
       report("codex", "Codex", 90, { id: "codex:acct-1" }),
       copilotUnresolved,
     ]);
+    flushSync();
     expect(footer().textContent).toContain("1 harness without usage");
     expect(footer().dataset.recovered).toBeUndefined();
 
@@ -1070,6 +1136,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
       report("codex", "Codex", 90, { id: "codex:acct-1" }),
       report("copilot", "Copilot", 75, { id: "copilot:acct-1" }),
     ]);
+    flushSync();
     expect(footer().dataset.recovered).toBe("true");
     expect(footer().textContent).toContain("Ready");
     expect(footer().textContent).not.toContain("without usage");
@@ -1128,9 +1195,11 @@ describe("UsageMenu API key, pin/hide & captions", () => {
 
     const trigger = host.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!;
     trigger.click();
+    flushSync();
 
     const footer = () => document.querySelector<HTMLElement>('[data-unresolved-footer="single"]')!;
     footer().querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    flushSync();
 
     setLiveReports([
       report("claude", "Claude", 80),
@@ -1143,6 +1212,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
         report: { status: "error", error: "Usage fetch timed out" },
       },
     ]);
+    flushSync();
 
     expect(footer().dataset.recovered).toBeUndefined();
     expect(footer().textContent).not.toContain("Ready");
@@ -1154,6 +1224,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     expect(onRefreshReport).not.toHaveBeenCalled();
 
     setLiveReports([report("claude", "Claude", 80)]);
+    flushSync();
     expect(footer().dataset.recovered).toBeUndefined();
     expect(footer().textContent).not.toContain("Ready");
     expect(retryBtn.disabled).toBe(true);

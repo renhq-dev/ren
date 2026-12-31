@@ -1,4 +1,5 @@
-import { render } from "solid-js/web";
+import { flush as flushSync } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   resetRegisteredAlternateAccounts,
@@ -55,6 +56,7 @@ describe("ModelField", () => {
     setRegisteredAlternateAccounts([
       { id: "claude-work", parentHarnessId: "claude", label: "Work", enabled: true },
     ]);
+    flushSync();
     const onSelect = vi.fn();
     dispose = render(
       () => (
@@ -81,6 +83,7 @@ describe("ModelField", () => {
     expect(trigger.textContent).not.toContain("·");
 
     trigger.click();
+    flushSync();
     const popover = dialog.querySelector<HTMLElement>("[data-popover]")!;
     expect(popover).toBeTruthy();
     expect(document.getElementById(trigger.getAttribute("aria-controls")!)).toBe(popover);
@@ -90,6 +93,7 @@ describe("ModelField", () => {
     popover
       .querySelector<HTMLButtonElement>('[role="listbox"][aria-label="Auto"] [role="option"]')!
       .click();
+    flushSync();
     expect(onSelect).toHaveBeenCalledWith(null);
   });
 
@@ -115,6 +119,7 @@ describe("ModelField", () => {
     const trigger = document.querySelector<HTMLButtonElement>("#mf-single")!;
     expect(trigger.textContent).toContain("Harness default");
     trigger.click();
+    flushSync();
     const popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
     expect(popover.querySelector('[role="tablist"]')).toBeNull();
     expect(popover.textContent).toContain("Harness default");
@@ -125,6 +130,7 @@ describe("ModelField", () => {
       el.textContent?.includes("Opus 5.5"),
     )!;
     opus.click();
+    flushSync();
     expect(onSelect).toHaveBeenCalledWith("claude-opus-5-5");
   });
 
@@ -133,6 +139,7 @@ describe("ModelField", () => {
     setRegisteredAlternateAccounts([
       { id: "claude-work", parentHarnessId: "claude", label: "Work", enabled: false },
     ]);
+    flushSync();
     dispose = render(
       () => (
         <div role="dialog">
@@ -155,6 +162,7 @@ describe("ModelField", () => {
     expect(trigger.textContent).toContain("Work");
 
     trigger.click();
+    flushSync();
     const popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
     expect(popover.querySelector('[role="radiogroup"]')).toBeNull();
     expect(popover.textContent).not.toContain("Work");
@@ -180,14 +188,17 @@ describe("ModelField", () => {
 
     const trigger = document.querySelector<HTMLButtonElement>("#mf-motion")!;
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flushSync();
     let popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
     expect(popover.hasAttribute("data-instant-open")).toBe(true);
     expect(popover.hasAttribute("data-motion")).toBe(false);
 
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flushSync();
     trigger.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flushSync();
     popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
     expect(popover.getAttribute("data-motion")).toBe("none");
     expect(popover.hasAttribute("data-instant-open")).toBe(true);
@@ -197,6 +208,7 @@ describe("ModelField", () => {
     setRegisteredAlternateAccounts([
       { id: "claude-work", parentHarnessId: "claude", label: "Work", enabled: true },
     ]);
+    flushSync();
     const bigCatalog: HarnessCatalogEntry[] = [
       {
         provider: "claude",
@@ -249,6 +261,7 @@ describe("ModelField", () => {
 
     const trigger = document.querySelector<HTMLButtonElement>("#mf-apg")!;
     trigger.click();
+    flushSync();
     const popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
 
     const toggle = [...popover.querySelectorAll("button")].find((el) =>
@@ -271,16 +284,19 @@ describe("ModelField", () => {
     special.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(document.activeElement?.textContent).toContain("Model 0");
 
     document.activeElement!.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(document.activeElement).toBe(special);
 
     const search = popover.querySelector<HTMLInputElement>('input[aria-label="Search models"]')!;
     search.value = "nomatch";
     search.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     expect(popover.querySelector('[role="status"]')?.textContent).toBe("No matching models");
 
     const firstEsc = new KeyboardEvent("keydown", {
@@ -289,16 +305,19 @@ describe("ModelField", () => {
       cancelable: true,
     });
     search.dispatchEvent(firstEsc);
+    flushSync();
     expect(firstEsc.defaultPrevented).toBe(true);
     expect(search.value).toBe("");
     expect(document.querySelector('[role="dialog"] [data-popover]')).not.toBeNull();
 
     search.value = "Model 1";
     search.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     search.focus();
     search.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(document.activeElement?.getAttribute("role")).toBe("option");
 
     const escFromOption = new KeyboardEvent("keydown", {
@@ -307,6 +326,7 @@ describe("ModelField", () => {
       cancelable: true,
     });
     document.activeElement!.dispatchEvent(escFromOption);
+    flushSync();
     expect(escFromOption.defaultPrevented).toBe(true);
     expect(search.value).toBe("");
     expect(document.activeElement).toBe(search);
@@ -314,10 +334,12 @@ describe("ModelField", () => {
 
     search.value = "Model 1";
     search.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     const workRadio = [...popover.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
       (el) => el.textContent?.includes("Work"),
     )!;
     workRadio.click();
+    flushSync();
     expect(
       popover.querySelector<HTMLInputElement>('input[aria-label="Search models"]')!.value,
     ).toBe("");
@@ -376,6 +398,7 @@ describe("ModelField", () => {
     trigger.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flushSync();
     const popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
     expect(popover.getAttribute("role")).toBe("dialog");
     expect(popover.getAttribute("data-motion")).toBe("none");

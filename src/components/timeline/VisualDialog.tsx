@@ -1,5 +1,6 @@
-import { createMemo, createSignal, lazy, onCleanup, Show } from "solid-js";
-import LayoutPanelTop from "lucide-solid/icons/layout-panel-top";
+import { ownedRef } from "../../lib/ownedRef";
+import { createMemo, createSignal, lazy, Show } from "solid-js";
+import LayoutPanelTop from "@lucide/solid/icons/layout-panel-top";
 import { t } from "../../lib/i18n/runtime";
 import { addVisualDraft, type VisualDialogTarget } from "../../lib/visuals/visualInteract";
 import { LazyBoundary } from "../ui/LazyBoundary";
@@ -17,13 +18,11 @@ const VisualDialogView = lazy(() => import("./VisualDialogView"));
 
 export function VisualDialog(props: VisualDialogProps) {
   const [panelEl, setPanelEl] = createSignal<HTMLDivElement>();
-  const openedByKeyboard = createMemo<boolean>(
-    (prev) => (props.target ? Boolean(props.target.byKeyboard) : prev),
-    false,
+  const openedByKeyboard = createMemo<boolean>((prev = false) =>
+    props.target ? Boolean(props.target.byKeyboard) : prev,
   );
-  const hostId = createMemo<string | null>(
-    (previous) => (props.target ? (props.target.hostId ?? null) : previous),
-    null,
+  const hostId = createMemo<string | null>((previous = null) =>
+    props.target ? (props.target.hostId ?? null) : previous,
   );
   const close = createMemo(() => props.onClose);
   let headerEl: HTMLDivElement | undefined;
@@ -47,12 +46,12 @@ export function VisualDialog(props: VisualDialogProps) {
           {(_key) => (
             <>
               <ReadingHeader
-                ref={(el) => {
+                ref={ownedRef((el) => {
                   headerEl = el;
-                  onCleanup(() => {
+                  return () => {
                     if (headerEl === el) headerEl = undefined;
-                  });
-                }}
+                  };
+                })}
                 title={target().title || t("timeline.visual.title")}
                 leading={
                   <LayoutPanelTop

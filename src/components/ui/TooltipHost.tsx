@@ -1,13 +1,6 @@
-import {
-  createEffect,
-  createSignal,
-  createUniqueId,
-  onCleanup,
-  onMount,
-  Show,
-  untrack,
-} from "solid-js";
-import { Portal } from "solid-js/web";
+import { createEffect, createSignal, createUniqueId, onSettled, Show, untrack } from "solid-js";
+import { Portal } from "@solidjs/web";
+import { ownedRef } from "../../lib/ownedRef";
 import { clipsAround, createHoverSurface } from "../../lib/interaction/hoverSurface";
 import { isImeComposing } from "../../lib/interaction/inputGuards";
 import {
@@ -267,11 +260,25 @@ export function TooltipHost() {
 
     const scope =
       target.closest<HTMLElement>("[role='dialog'], main, aside, header, footer") ?? document.body;
-    const domObserver = new MutationObserver(() => {
+    const isOwnNode = (node: Node) =>
+      positionerEl !== undefined && (node === positionerEl || positionerEl.contains(node));
+    const isOwnTooltipMutation = (record: MutationRecord): boolean => {
+      if (!positionerEl) return false;
+      if (positionerEl.contains(record.target)) return true;
+      const added = Array.from(record.addedNodes);
+      const removed = Array.from(record.removedNodes);
+      return (
+        (added.length > 0 || removed.length > 0) &&
+        added.every(isOwnNode) &&
+        removed.every(isOwnNode)
+      );
+    };
+    const domObserver = new MutationObserver((records) => {
       if (!target.isConnected) {
         intent.dismiss();
         return;
       }
+      if (records.every(isOwnTooltipMutation)) return;
       schedule();
     });
     domObserver.observe(scope, { childList: true, subtree: true });
@@ -359,26 +366,27 @@ export function TooltipHost() {
     allowWarm: (target) => target.getAttribute("data-tooltip-overflow") !== "true",
   });
 
-  createEffect(() => {
-    const current = active();
-    const el = panel();
-    if (!current || !el) return;
-    applyPlacement(el, current.target, current.content, current.glide);
+  createEffect(
+    () => [active(), panel()] as const,
+    ([current, el]) => {
+      if (!current || !el) return;
+      applyPlacement(el, current.target, current.content, current.glide);
+    },
+  );
+
+  createEffect(presence.mounted, (mounted) => {
+    if (!mounted) setCached(null);
   });
 
-  createEffect(() => {
-    if (!presence.mounted()) setCached(null);
-  });
-
-  onMount(() => {
+  onSettled(() => {
     const unmountSurface = surface.mount();
-    onCleanup(() => {
+    return () => {
       unmountSurface();
       clearHandoff();
       glideMotion.stop();
       stopTracking();
       clearDescribedBy();
-    });
+    };
   });
 
   const shownContent = () => active()?.content ?? cached();
@@ -386,39 +394,42 @@ export function TooltipHost() {
   return (
     <Portal>
       <Show when={presence.mounted() && shownContent()}>
-        {(content) => (
-          <div ref={(node) => (positionerEl = node)} class={styles.positioner}>
-            <div
-              ref={(node) => {
-                setPanel(node);
-                onCleanup(() => {
-                  clearHandoff();
-                  glideMotion.stop();
-                  morph.cancel();
-                  anchorPos = null;
-                  currentPos = null;
-                  setPanel(undefined);
-                });
-              }}
-              id={tooltipId}
-              role="tooltip"
-              class={styles.tooltip}
-              data-state={entered() ? "open" : "closed"}
-              data-tone={content().tone ?? undefined}
-              data-instant={instant() ? "" : undefined}
-            >
-              <span class={styles.glass} aria-hidden="true" />
-              <div class={styles.content}>
-                <div ref={(node) => (linesEl = node)} class={styles.lines}>
-                  <span class={styles.primary}>{content().text}</span>
-                  <Show when={content().detail}>
-                    {(detail) => <span class={styles.detail}>{detail()}</span>}
-                  </Show>
+        {(content) => {
+          const panelRef = ownedRef<HTMLDivElement>((node) => {
+            setPanel(node);
+            return () => {
+              clearHandoff();
+              glideMotion.stop();
+              morph.cancel();
+              anchorPos = null;
+              currentPos = null;
+              setPanel(undefined);
+            };
+          });
+          return (
+            <div ref={(node) => (positionerEl = node)} class={styles.positioner}>
+              <div
+                ref={panelRef}
+                id={tooltipId}
+                role="tooltip"
+                class={styles.tooltip}
+                data-state={entered() ? "open" : "closed"}
+                data-tone={content().tone ?? undefined}
+                data-instant={instant() ? "" : undefined}
+              >
+                <span class={styles.glass} aria-hidden="true" />
+                <div class={styles.content}>
+                  <div ref={(node) => (linesEl = node)} class={styles.lines}>
+                    <span class={styles.primary}>{content().text}</span>
+                    <Show when={content().detail}>
+                      {(detail) => <span class={styles.detail}>{detail()}</span>}
+                    </Show>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        }}
       </Show>
     </Portal>
   );

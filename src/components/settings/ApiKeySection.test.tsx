@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isDisabled } from "../../lib/interaction/inputGuards";
 import type {
@@ -99,6 +99,7 @@ describe("KeySection contracts", () => {
     t.toggle().click();
     await flush();
     t.button("Remove")!.click();
+    flushSync();
     expect([Boolean(t.button("Confirm remove")), Boolean(t.button("Cancel"))]).toEqual([
       true,
       true,
@@ -125,11 +126,14 @@ describe("KeySection contracts", () => {
     t.toggle().click();
     await flush();
     t.setMode("key");
+    flushSync();
     expect(t.button("Cancel")).toBeNull();
     expect(isDisabled(t.button("Replace")!)).toBe(true);
     t.button("Retry")!.click();
+    flushSync();
     expect(t.retrySwitch).toHaveBeenCalledOnce();
     t.setHasKey(false);
+    flushSync();
     expect(t.host.querySelector("[role=alert]")?.textContent).toContain("1 thread failed");
   });
 
@@ -166,6 +170,7 @@ describe("KeySection contracts", () => {
     disposers.push(render(() => <ApiKeySection harness="claude" store={store} connected />, host));
 
     host.querySelector<HTMLButtonElement>('button[aria-label="How the API key works"]')!.click();
+    flushSync();
     const explainer = document.querySelector<HTMLElement>(
       '[role="dialog"][aria-label="How the API key works"]',
     );
@@ -232,18 +237,22 @@ describe("KeySection contracts", () => {
     expect(document.activeElement).toBe(host.querySelector("[role=switch]"));
 
     setView({ hasKey: true, hint: "…Q7xZ", mode: "subscription", keySince: null });
+    flushSync();
     outside.focus();
     host.querySelector<HTMLButtonElement>("[role=switch]")!.click();
     await flush();
     expect(document.activeElement).toBe(outside);
 
     setView({ hasKey: true, hint: "…Q7xZ", mode: "subscription", keySince: null });
+    flushSync();
     btn("Replace")!.click();
+    flushSync();
     const input = host.querySelector<HTMLInputElement>('input[type="password"]')!;
     expect(document.activeElement).toBe(input);
 
     input.value = "bad-key";
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
     const saveBtn = btn("Save")!;
     saveBtn.focus();
     expect(document.activeElement).toBe(saveBtn);
@@ -257,10 +266,13 @@ describe("KeySection contracts", () => {
     expect(document.activeElement).toBe(btn("Replace"));
 
     btn("Replace")!.click();
+    flushSync();
     const nextInput = host.querySelector<HTMLInputElement>('input[type="password"]')!;
     nextInput.value = "good-key";
     nextInput.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
     host.querySelector<HTMLFormElement>("form")!.requestSubmit();
+    flushSync();
     await flush();
     expect(document.activeElement).toBe(btn("Replace"));
   });
@@ -275,6 +287,7 @@ describe("KeySection contracts", () => {
       'button[aria-label="How the API key works"]',
     )!;
     explainerTrigger.click();
+    flushSync();
     const dialog = document.querySelector('[role="dialog"][aria-label="How the API key works"]');
     expect(dialog).not.toBeNull();
     expect(document.getElementById(explainerTrigger.getAttribute("aria-controls")!)).toBe(dialog);
@@ -364,7 +377,9 @@ describe("KeySection contracts", () => {
     input.focus();
     input.value = "bad-key";
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
     host.querySelector<HTMLFormElement>("form")!.requestSubmit();
+    flushSync();
     helpLink.focus();
     rejectSave(new Error("Invalid key"));
     await flush();
@@ -373,7 +388,9 @@ describe("KeySection contracts", () => {
     input.focus();
     input.value = "good-key";
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
     host.querySelector<HTMLFormElement>("form")!.requestSubmit();
+    flushSync();
     resolveSave();
     await flush();
     expect(document.activeElement).toBe(host.querySelector("[role=switch]"));
@@ -381,14 +398,18 @@ describe("KeySection contracts", () => {
     const removeBtn = btn("Remove")!;
     removeBtn.focus();
     removeBtn.click();
+    flushSync();
     removeBtn.click();
+    flushSync();
     rejectRemove(new Error("Network error"));
     await flush();
     expect(document.activeElement).toBe(removeBtn);
 
     removeBtn.focus();
     removeBtn.click();
+    flushSync();
     removeBtn.click();
+    flushSync();
     resolveRemove();
     await flush();
     expect(document.activeElement).toBe(host.querySelector('input[type="password"]'));
@@ -438,11 +459,13 @@ describe("KeySection contracts", () => {
     input.focus();
     input.value = "AIza-first-key";
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
     );
     await Promise.resolve();
     host.querySelector<HTMLFormElement>("form")!.requestSubmit();
+    flushSync();
     await flush();
 
     const toggle = host.querySelector<HTMLButtonElement>("[role=switch]")!;
@@ -466,13 +489,16 @@ describe("KeySection contracts", () => {
     expect(switchMode).not.toHaveBeenCalled();
 
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    flushSync();
     const replaceBtn = [...host.querySelectorAll("button")].find(
       (el) => el.textContent?.trim() === "Replace",
     )!;
     replaceBtn.click();
+    flushSync();
     const replaceInput = host.querySelector<HTMLInputElement>('input[type="password"]')!;
     replaceInput.value = "AIza-second-key";
     replaceInput.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
     const saveBtn = [...host.querySelectorAll("button")].find(
       (el) => el.textContent?.trim() === "Save",
     )!;
@@ -494,6 +520,7 @@ describe("KeySection contracts", () => {
     expect(repeatAfterButtonSubmit.defaultPrevented).toBe(true);
 
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    flushSync();
     plan = { restart: 2, busy: 0 };
     const nextToggle = host.querySelector<HTMLButtonElement>("[role=switch]")!;
     nextToggle.focus();
@@ -570,6 +597,7 @@ describe("KeySection contracts", () => {
     const toggle = host.querySelector<HTMLButtonElement>("[role=switch]")!;
     toggle.focus();
     toggle.click();
+    flushSync();
     expect(toggle.disabled).toBe(false);
     expect(toggle.getAttribute("aria-disabled")).toBe("true");
     expect(document.activeElement).toBe(toggle);
@@ -589,6 +617,7 @@ describe("KeySection contracts", () => {
     const reenteredToggle = host.querySelector<HTMLButtonElement>("[role=switch]")!;
     reenteredToggle.focus();
     reenteredToggle.click();
+    flushSync();
     outside.focus();
     reenteredToggle.focus();
     resolvePlan({ restart: 2, busy: 0 });

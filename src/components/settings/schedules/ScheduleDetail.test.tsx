@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   resetRegisteredAlternateAccounts,
@@ -174,7 +174,10 @@ describe("ScheduleDetail earlier runs", () => {
     expect(shown()).toBe(25);
     more()!.click();
     await vi.waitFor(() => expect(shown()).toBe(count === 76 ? 76 : 75));
-    if (count === 77) more()!.click();
+    if (count === 77) {
+      more()!.click();
+      flush();
+    }
     expect(shown()).toBe(count);
     expect(more()).toBeUndefined();
     expect(loadEarlierRuns).toHaveBeenCalledTimes(1);
@@ -229,6 +232,7 @@ describe("ScheduleDetail earlier runs", () => {
         { ...baseRun, id: "r1", text: "First run output" },
       ],
     }));
+    flush();
 
     expect(rowButtons()).toEqual([r2Btn, r1Btn]);
     expect(host.querySelectorAll('[role="listitem"]')).toHaveLength(2);
@@ -238,6 +242,7 @@ describe("ScheduleDetail earlier runs", () => {
     )!;
     expect(refreshBtn).toBeDefined();
     refreshBtn.click();
+    flush();
 
     expect(host.querySelectorAll('[role="listitem"]')).toHaveLength(3);
     expect(host.querySelector('[role="listitem"]')?.textContent).toContain("Running");
@@ -281,12 +286,14 @@ describe("ScheduleDetail earlier runs", () => {
     expect(rowTexts()[24]).toContain("Run 6");
 
     setCurrent((prev) => ({ ...prev, isRunning: true, runs: windowShifted }));
+    flush();
     expect(rowTexts()).toHaveLength(25);
     expect(rowTexts()[0]).toContain("Run 30");
     expect(rowTexts()[24]).toContain("Run 6");
 
     const windowRolledOver = Array.from({ length: 25 }, (_, i) => run(55 - i));
     setCurrent((prev) => ({ ...prev, isRunning: true, runs: windowRolledOver }));
+    flush();
     expect(rowTexts()).toHaveLength(25);
     expect(rowTexts()[0]).toContain("Run 30");
     expect(rowTexts()[24]).toContain("Run 6");
@@ -418,6 +425,7 @@ describe("ScheduleDetail Model fact", () => {
     );
     const toggle = host.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
     toggle.click();
+    flush();
     const block = host.querySelector<HTMLElement>('[role="list"] [data-selectable="true"]');
     expect(block?.tagName).toBe("DIV");
     expect(block?.textContent).toBe("Error: exit code 1");
@@ -425,6 +433,7 @@ describe("ScheduleDetail Model fact", () => {
       true,
     );
     toggle.click();
+    flush();
     expect(toggle.hasAttribute("aria-controls")).toBe(false);
 
     dispose();
@@ -476,6 +485,7 @@ describe("ScheduleDetail Model fact", () => {
       (b) => b.textContent?.trim() === "Delete",
     )!;
     deleteBtn.click();
+    flush();
     expect(host.querySelector('[data-dialog-footer] [role="status"]')?.textContent).toContain(
       "Threads it created stay intact.",
     );
@@ -485,6 +495,7 @@ describe("ScheduleDetail Model fact", () => {
       (b) => b.textContent?.trim() === "Delete",
     )!;
     runningDeleteBtn.click();
+    flush();
     expect(host.querySelector('[data-dialog-footer] [role="status"]')?.textContent).toContain(
       "The current run and past threads stay intact.",
     );

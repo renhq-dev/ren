@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { createEnterPhase } from "../motion/presence";
 import { isImeKeyEvent } from "../interaction/inputGuards";
 import { prefersReducedMotion } from "../platform/media";
@@ -74,15 +74,14 @@ export function createMediaViewerController(input: MediaViewerControllerInput) {
   const isActiveVideo = createMemo(() => isMediaViewerVideo(activeItem()));
   const visibleSlides = createMemo(() => visibleSlideIndices(activeIndex(), activeItems().length));
 
-  createEffect(() => {
-    const items = activeItems();
-    if (items.length === 0) return;
+  createEffect(activeItems, (items) => {
+    if (items.length === 0) return undefined;
     const releases = items
       .filter((item) => !isMediaViewerVideo(item))
       .map((item) => pinRemoteImageUrl(item.src));
-    onCleanup(() => {
+    return () => {
       for (const release of releases) release();
-    });
+    };
   });
 
   const activeIsVideo = () => isMediaViewerVideo(untrack(activeItem));
@@ -213,20 +212,23 @@ export function createMediaViewerController(input: MediaViewerControllerInput) {
     requestClose,
   );
 
-  createEffect(() => {
-    const nextImage = input.image();
-    const nextItems = input.items();
-    const nextIndexProp = input.index();
-    untrack(() => {
+  createEffect(
+    () => {
+      const nextImage = input.image();
+      const nextItems = input.items();
+      const nextIndexProp = input.index();
+      return { nextImage, nextItems, nextIndexProp };
+    },
+    ({ nextImage, nextItems, nextIndexProp }) => {
+      const current = untrack(shown);
       if (!nextImage) {
-        if (shown() && !closing()) transitions.beginClose();
+        if (current && !untrack(closing)) transitions.beginClose();
         else setHoldsPage(false);
         return;
       }
       const items = nextItems && nextItems.length > 0 ? [...nextItems] : [nextImage];
       const index = clampIndex(nextIndexProp ?? 0, items.length);
-      const current = shown();
-      if (current && !closing() && sameGalleryItems(current.items, items)) {
+      if (current && !untrack(closing) && sameGalleryItems(current.items, items)) {
         if (index !== current.index) transitions.jumpToSlide(index);
         return;
       }
@@ -235,17 +237,15 @@ export function createMediaViewerController(input: MediaViewerControllerInput) {
       setHoldsPage(true);
       setShown({ items, index });
       setOpenToken((n) => n + 1);
-    });
-  });
+    },
+  );
 
   createEffect(
-    on(
-      openToken,
-      (token) => {
-        if (token > 0 && untrack(shown) && !untrack(closing)) transitions.openImage();
-      },
-      { defer: true },
-    ),
+    openToken,
+    (token) => {
+      if (token > 0 && untrack(shown) && !untrack(closing)) transitions.openImage();
+    },
+    { defer: true },
   );
 
   const onWindowBlur = () => gestures.cancelActivePointers();

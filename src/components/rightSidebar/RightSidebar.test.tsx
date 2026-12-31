@@ -1,8 +1,8 @@
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import { HostLabelContext } from "../ui/HostTag";
 import { emptyInstructions, type AppliedOpen } from "@ren/protocol/ren/instructions";
-import { batch, createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import type { HostInfo } from "../../lib/daemon/hostRef";
@@ -155,7 +155,7 @@ function mount(
   const activity = { ...baseActivity, ...opts.activity };
   const current = opts.thread ?? (() => thread);
   const sidebar = () => (
-    <HostLabelContext.Provider value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
+    <HostLabelContext value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
       <RightSidebar
         class=""
         thread={current()}
@@ -185,22 +185,18 @@ function mount(
           onOpenSetup: opts.onOpenSetup,
         }}
       />
-    </HostLabelContext.Provider>
+    </HostLabelContext>
   );
   const withInstructions = () =>
     opts.instructions ? (
-      <InstructionsContext.Provider value={opts.instructions}>
-        {sidebar()}
-      </InstructionsContext.Provider>
+      <InstructionsContext value={opts.instructions}>{sidebar()}</InstructionsContext>
     ) : (
       sidebar()
     );
   dispose = render(
     () =>
       opts.prWatch !== undefined ? (
-        <PrWatchContext.Provider value={() => opts.prWatch ?? null}>
-          {withInstructions()}
-        </PrWatchContext.Provider>
+        <PrWatchContext value={() => opts.prWatch ?? null}>{withInstructions()}</PrWatchContext>
       ) : (
         withInstructions()
       ),
@@ -271,7 +267,7 @@ describe("RightSidebar", () => {
         }),
       };
       return (
-        <InvokedSubagentContext.Provider value={invoked}>
+        <InvokedSubagentContext value={invoked}>
           <RightSidebarPanel
             thread={{ ...thread, id: presentedId() }}
             rightSidebar={{
@@ -296,7 +292,7 @@ describe("RightSidebar", () => {
             actions={actions}
             onClick={() => {}}
           />
-        </InvokedSubagentContext.Provider>
+        </InvokedSubagentContext>
       );
     }
     dispose = render(() => <Scene />, host);
@@ -314,9 +310,11 @@ describe("RightSidebar", () => {
       "Subagent completedclaude model",
     ]);
     select("srv_b:t2");
+    flush();
     expect(stage!.holding()).toBe(true);
     expect(labels()).toEqual(first);
     stage!.gate.commit("srv_b:t2");
+    flush();
     expect(labels()).toEqual([
       "Subagent runningcodex model",
       "Subagent runningcustom",
@@ -363,11 +361,26 @@ describe("RightSidebar", () => {
       },
       provider,
     ]);
+    flush();
     expect(buttons()[0]).toBe(card);
     expect(background.textContent).toContain("Every hour");
+    setItems([
+      {
+        ...item,
+        schedule: {
+          cadence: { type: "every", everyMs: 3600000 },
+          nextRunAt: new Date(Date.now() - 60000).toISOString(),
+        },
+      },
+      provider,
+    ]);
+    flush();
+    expect(buttons()[0]).toBe(card);
+    expect(background.textContent).toContain("Due now");
     stop.click();
     expect(stopWork).not.toHaveBeenCalled();
     setItems([provider]);
+    flush();
     expect(background.textContent).toContain("Completed");
     expect(buttons()).toHaveLength(0);
     expect(onOpenHeartbeat).toHaveBeenCalledTimes(1);
@@ -396,6 +409,7 @@ describe("RightSidebar", () => {
 
     for (const quiet of [{ kind: "loading" }, { kind: "pending" }, { kind: "error" }] as const) {
       setLine(quiet);
+      flush();
       expect(changesRow().children).toHaveLength(2);
       expect(changesRow().textContent).toBe("Changes");
       expect(changesRow().querySelector('[aria-label="Loading changes"]')).toBeNull();
@@ -403,12 +417,14 @@ describe("RightSidebar", () => {
     }
 
     setLine({ kind: "files", files: 1, additions: 0, deletions: 0 });
+    flush();
     expect(changesRow().children).toHaveLength(2);
     expect(changesRow().textContent).toBe("Changes1 file");
     expect(changesRow().getAttribute("data-tooltip-detail")).toBeNull();
     expect(overflowTooltips()).toEqual(["1 file"]);
 
     setLine({ kind: "files", files: 1_024, additions: 12_480, deletions: 3_910 });
+    flush();
     expect(changesRow().children).toHaveLength(2);
     expect(changesRow().textContent).toBe("Changes+12,480−3,91012,480 additions, 3,910 deletions");
     expect(changesRow().getAttribute("data-tooltip")).toBe(
@@ -418,16 +434,19 @@ describe("RightSidebar", () => {
     expect(overflowTooltips()).toEqual([]);
 
     setLine({ kind: "files", files: 2, additions: 5, deletions: 0 });
+    flush();
     expect(changesRow().children).toHaveLength(2);
     expect(changesRow().textContent).toBe("Changes+55 additions");
     expect(changesRow().getAttribute("data-tooltip-detail")).toBe("2 files");
 
     setLine({ kind: "files", files: 2, additions: 0, deletions: 4 });
+    flush();
     expect(changesRow().children).toHaveLength(2);
     expect(changesRow().textContent).toBe("Changes−44 deletions");
     expect(changesRow().getAttribute("data-tooltip-detail")).toBe("2 files");
 
     setLine({ kind: "summary", text: "18 vs main", additions: 312, deletions: 48 });
+    flush();
     expect(changesRow().children).toHaveLength(2);
     expect(changesRow().textContent).toBe("Changes+312−48312 additions, 48 deletions");
     expect(changesRow().getAttribute("data-tooltip")).toBe(
@@ -437,6 +456,7 @@ describe("RightSidebar", () => {
     expect(overflowTooltips()).toEqual([]);
 
     setLine({ kind: "summary", text: "2 uncommitted", additions: 0, deletions: 0 });
+    flush();
     expect(changesRow().children).toHaveLength(2);
     expect(changesRow().textContent).toBe("Changes2 uncommitted");
     expect(changesRow().getAttribute("data-tooltip-detail")).toBeNull();
@@ -449,6 +469,7 @@ describe("RightSidebar", () => {
       additions: 312,
       deletions: 48,
     });
+    flush();
     expect(changesRow().children).toHaveLength(2);
     expect(changesRow().textContent).toBe("Changes+312−48312 additions, 48 deletions");
     expect(changesRow().getAttribute("data-tooltip")).toBe(
@@ -464,6 +485,7 @@ describe("RightSidebar", () => {
       additions: 0,
       deletions: 0,
     });
+    flush();
     expect(changesRow().children).toHaveLength(2);
     expect(changesRow().textContent).toBe("Changes2 uncommitted");
     expect(changesRow().getAttribute("data-tooltip")).toBe(
@@ -786,6 +808,7 @@ describe("RightSidebar", () => {
     expect(draftActs).toEqual([]);
 
     setLoc({ rawCwd: "/Users/dev/wt/pr-42", branch: "feat/pr-42" });
+    flush();
     expect(isDisabled(files()!)).toBe(false);
     expect(section("Git")!.querySelector('[role="img"][aria-label="Branch"]')).not.toBeNull();
     expect(section("Git")!.textContent).toContain("feat/pr-42");
@@ -864,12 +887,14 @@ describe("RightSidebar", () => {
     expect(section("Git")!.textContent).toContain("#42");
 
     setNewThreadOpen(false);
+    flush();
     expect(gitIcon().getAttribute("aria-label")).toBe("Pull request");
     expect(gitIcon().querySelector("svg")!.innerHTML).toBe(draftSvg);
     expect(section("Git")!.textContent).toContain("#42");
 
     setLoc({ ...baseLoc, rawCwd: "/Users/dev/wt/pr-42", branch: "feat/pr-42" });
     setCurrentThread(thread);
+    flush();
     expect(gitIcon().getAttribute("aria-label")).toBe("Branch");
     expect(gitIcon().querySelector("svg")!.innerHTML).not.toBe(draftSvg);
     expect(section("Git")!.textContent).toContain("feat/pr-42");
@@ -950,6 +975,7 @@ describe("RightSidebar", () => {
     setCurrent({ ...thread, id: "b" });
     await vi.waitFor(() => expect(hasReloadNote()).toBe(false));
     setCurrent({ ...thread, id: "a" });
+    flush();
     expect(hasReloadNote()).toBe(true);
     void store.loadApplied("a");
     pending.get("a")!({ provider: "claude", at: "2026-12-21T00:00:00.000Z" });
@@ -1114,10 +1140,13 @@ describe("RightSidebar", () => {
     expect(toggle()).toBeUndefined();
     const single = findRow("Subagent completed")!;
     single.focus();
+    flush();
     setDone(["completed", "canceled"]);
+    flush();
     expect(document.activeElement).toBe(single);
     expect(toggle()).toBeUndefined();
     single.blur();
+    flush();
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
     expect(toggle().getAttribute("aria-controls")).toBeNull();
     expect(toggle().firstElementChild?.textContent).toBe("Completed");
@@ -1125,6 +1154,7 @@ describe("RightSidebar", () => {
     expect(findRow("Subagent completed")).toBeUndefined();
 
     toggle().click();
+    flush();
     expect(toggle().getAttribute("aria-expanded")).toBe("true");
     const controlledId = toggle().getAttribute("aria-controls");
     expect(controlledId).toBeTruthy();
@@ -1139,6 +1169,7 @@ describe("RightSidebar", () => {
     expect(onSelectThread).not.toHaveBeenCalled();
 
     setCurrent({ ...thread, id: "t2", title: "Other" });
+    flush();
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
   });
 
@@ -1221,7 +1252,7 @@ describe("RightSidebar", () => {
       );
     expect(bgLabels()).toEqual([]);
     setBgItems((prev) => [must(prev[1], "second bg item")]);
-    batch(() => {
+    flush(() => {
       setPrRows([makePr(4, "Checks running"), makePr(9, "In review")]);
       setLoaded(true);
     });
@@ -1230,6 +1261,7 @@ describe("RightSidebar", () => {
 
     setSiblings([makeNode("sib-b", "Beta", "working"), makeNode("sib-a", "Alpha", "idle")]);
     setPrRows([makePr(9, "Ready"), makePr(4, "test failed")]);
+    flush();
 
     expect(siblingLabels()).toEqual(["Alpha", "Betaworking"]);
     expect(section("Background")!.textContent).toContain("Build");
@@ -1239,11 +1271,13 @@ describe("RightSidebar", () => {
     expect(section("Background")!.textContent).toContain("Ready");
 
     setSiblings([makeNode("sib-b", "Beta", "failed"), makeNode("sib-a", "Alpha", "needs_input")]);
+    flush();
     expect(siblingLabels()).toEqual(["Alphaneeds input", "Betafailed"]);
     setFreezeReset(2);
+    flush();
     expect(siblingLabels()).toEqual(["Betafailed", "Alphaneeds input"]);
     expect(bgLabels()).toEqual(["acme/ren#9", "acme/ren#4"]);
-    batch(() => {
+    flush(() => {
       setCurrent({ ...thread, id: "another" });
       setSiblings([]);
       setPrRows([]);
@@ -1367,8 +1401,10 @@ describe("RightSidebar", () => {
     expect(activeSubagentLabels()).toEqual(["Worker 1working", "Worker 2working"]);
 
     rootEl.dispatchEvent(new Event("pointerenter"));
+    flush();
     setSiblings([makeNode("sib-b", "Beta", "working"), makeNode("sib-a", "Alpha", "idle")]);
     setSubStatus("completed");
+    flush();
 
     expect(siblingLabels()).toEqual(["Alpha", "Betaworking"]);
     expect(activeSubagentLabels()).toEqual(["Worker 1", "Worker 2working"]);
@@ -1377,11 +1413,13 @@ describe("RightSidebar", () => {
     const alphaBtn = section("Same worktree")!.querySelector<HTMLButtonElement>("button")!;
     alphaBtn.focus();
     rootEl.dispatchEvent(new Event("pointerleave"));
+    flush();
 
     expect(siblingLabels()).toEqual(["Alpha", "Betaworking"]);
     expect(activeSubagentLabels()).toEqual(["Worker 1", "Worker 2working"]);
 
     alphaBtn.blur();
+    flush();
     expect(siblingLabels()).toEqual(["Betaworking", "Alpha"]);
     expect(activeSubagentLabels()).toEqual(["Worker 2working", "Worker 1"]);
     expect(section("Subagent tree")!.textContent).toContain("Completed");
@@ -1501,6 +1539,7 @@ describe("RightSidebar", () => {
     setSiblings([makeNode("sib-b", "Beta", "idle")]);
     setBgItems([]);
     setPrRows([]);
+    flush();
 
     expect(section("Subagent tree")).toBeNull();
 
@@ -1528,6 +1567,7 @@ describe("RightSidebar", () => {
     expect(stopPr).not.toHaveBeenCalled();
 
     setFreezeReset(2);
+    flush();
     expect(section("Subagent tree")).not.toBeNull();
     expect(section("Subagent tree")!.textContent).toContain("First child");
     expect(
@@ -1577,9 +1617,11 @@ describe("RightSidebar", () => {
     expect(section("Location")).toBeNull();
 
     setShowEmpty(false);
+    flush();
     expect(host.querySelector('[role="status"]')).toBeNull();
 
     setShowEmpty(true);
+    flush();
     expect(host.querySelector('[role="status"]')?.textContent).toBe(
       "Choose a location to see its details",
     );
@@ -1591,6 +1633,7 @@ describe("RightSidebar", () => {
       projectLabel: "ren",
       worktreeBase: null,
     });
+    flush();
     expect(host.querySelector('[role="status"]')).toBeNull();
     await vi.waitUntil(() => section("Location"));
     expect(section("Git")).not.toBeNull();
@@ -1646,6 +1689,7 @@ describe("RightSidebar", () => {
       },
       error: null,
     });
+    flush();
     const runningRow = locSection().querySelector<HTMLButtonElement>(
       '[data-worktree-setup-row="running"]',
     )!;
@@ -1677,6 +1721,7 @@ describe("RightSidebar", () => {
       },
       error: null,
     });
+    flush();
     const completedRow = locSection().querySelector<HTMLButtonElement>(
       '[data-worktree-setup-row="completed"]',
     )!;
@@ -1704,6 +1749,7 @@ describe("RightSidebar", () => {
       },
       error: null,
     });
+    flush();
     const failedCard = locSection().querySelector<HTMLElement>(
       '[data-worktree-setup-card="failed"]',
     )!;
@@ -1723,6 +1769,7 @@ describe("RightSidebar", () => {
     )!;
     dismissFailed.focus();
     dismissFailed.click();
+    flush();
     await Promise.resolve();
     const foldedFailedRow = locSection().querySelector<HTMLButtonElement>(
       '[data-worktree-setup-row="failed"]',
@@ -1751,6 +1798,7 @@ describe("RightSidebar", () => {
       },
       error: null,
     });
+    flush();
     const blockedCard = locSection().querySelector<HTMLElement>(
       '[data-worktree-setup-card="blocked"]',
     )!;
@@ -1764,8 +1812,10 @@ describe("RightSidebar", () => {
       (b) => b.textContent?.trim() === "Run setup",
     )!;
     runBtn.click();
+    flush();
     expect(rerun).toHaveBeenCalledTimes(1);
     setRerunError("Couldn't start setup.");
+    flush();
     expect(blockedCard.textContent).toContain("Couldn't start setup.");
   });
 
@@ -1806,6 +1856,7 @@ describe("RightSidebar", () => {
 
     const root = host.firstElementChild as HTMLElement;
     root.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+    flush();
 
     setSnapshot({
       status: "failed",
@@ -1827,18 +1878,22 @@ describe("RightSidebar", () => {
       },
       error: null,
     });
+    flush();
     expect(section("Location")!.querySelector('[data-worktree-setup-card="failed"]')).toBeNull();
     expect(section("Location")!.querySelector('[data-worktree-setup-row="failed"]')).not.toBeNull();
 
     root.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
+    flush();
     expect(
       section("Location")!.querySelector('[data-worktree-setup-card="failed"]'),
     ).not.toBeNull();
 
     root.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+    flush();
     section("Location")!
       .querySelector<HTMLButtonElement>('button[aria-label="Dismiss setup status"]')!
       .click();
+    flush();
     expect(section("Location")!.querySelector('[data-worktree-setup-card="failed"]')).toBeNull();
     expect(section("Location")!.querySelector('[data-worktree-setup-row="failed"]')).not.toBeNull();
   });
@@ -1882,6 +1937,7 @@ describe("RightSidebar", () => {
       '[data-worktree-setup-row="running"]',
     )!;
     runningRow.focus();
+    flush();
     expect(document.activeElement).toBe(runningRow);
 
     setSnapshot({
@@ -1895,6 +1951,7 @@ describe("RightSidebar", () => {
       },
       error: null,
     });
+    flush();
     await Promise.resolve();
 
     expect(locSection().querySelector("[data-worktree-setup-row]")).toBeNull();
@@ -1987,15 +2044,19 @@ describe("RightSidebar", () => {
 
       queued = [];
       setSelectedThreadId("t2");
+      flush();
       expect(currentLabels()).toEqual(["Focus build"]);
       expect(snappedLabels()).toEqual(["Captain", "Focus build"]);
 
       flushFrame();
+      flush();
       expect(snappedLabels()).toEqual(["Captain", "Focus build"]);
       flushFrame();
+      flush();
       expect(snappedLabels()).toEqual([]);
 
       setSelectedThreadId("unrelated");
+      flush();
       expect(currentLabels()).toEqual(["Captain"]);
       expect(snappedLabels()).toEqual(["Captain", "Focus build"]);
     } finally {

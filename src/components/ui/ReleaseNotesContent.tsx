@@ -1,8 +1,9 @@
-import { createEffect, createMemo, Match, Show, Switch, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, Match, Show, Switch } from "solid-js";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { startupText } from "../../lib/i18n/startup";
 import type { WhatsNewViewState } from "../../lib/i18n/whats-new/loader";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { Button } from "./Button";
 import { Markdown } from "./Markdown";
 import styles from "./ReleaseNotesContent.module.css";
@@ -43,17 +44,19 @@ export function ReleaseNotesContent(props: ReleaseNotesContentProps) {
     onRetry()?.();
   };
 
-  createEffect(() => {
-    const kind = props.state.kind;
-    if (!restoreFocusAfterRetry) return;
-    if (kind === "ready") {
-      restoreFocusAfterRetry = false;
-      bodyEl?.focus({ preventScroll: true });
-    } else if (kind === "error") {
-      restoreFocusAfterRetry = false;
-      retryBtnEl?.focus({ preventScroll: true });
-    }
-  });
+  createEffect(
+    () => props.state.kind,
+    (kind) => {
+      if (!restoreFocusAfterRetry) return;
+      if (kind === "ready") {
+        restoreFocusAfterRetry = false;
+        bodyEl?.focus({ preventScroll: true });
+      } else if (kind === "error") {
+        restoreFocusAfterRetry = false;
+        retryBtnEl?.focus({ preventScroll: true });
+      }
+    },
+  );
 
   return (
     <div class={`${styles.root} ${inline() ? styles.inline : styles.bodyFrame}`}>
@@ -104,12 +107,14 @@ export function ReleaseNotesContent(props: ReleaseNotesContentProps) {
               when={inline()}
               fallback={
                 <div
-                  ref={(el) => {
-                    bodyEl = el;
-                    attachScrollFade(el);
-                  }}
+                  ref={[
+                    (el) => {
+                      bodyEl = el;
+                    },
+                    scrollFadeRef(),
+                  ]}
                   class={styles.body}
-                  tabIndex={0}
+                  tabindex={0}
                   role="region"
                   aria-label={t("ui.releaseNotes.regionLabel")}
                   data-selectable="true"
@@ -126,7 +131,7 @@ export function ReleaseNotesContent(props: ReleaseNotesContentProps) {
                   bodyEl = el;
                 }}
                 class={styles.inlineBody}
-                tabIndex={-1}
+                tabindex={-1}
                 role="region"
                 aria-label={t("ui.releaseNotes.regionLabel")}
                 data-selectable="true"

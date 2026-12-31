@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createPresence,
@@ -41,12 +41,16 @@ describe("createPresenceController", () => {
     const presence = createPresenceController(false);
     expect(read(presence)).toEqual(CLOSED);
     presence.setOpen(true, 160);
+    flush();
     expect(read(presence)).toEqual(OPEN);
     presence.setOpen(false, 160);
+    flush();
     expect(read(presence)).toEqual(EXITING);
     vi.advanceTimersByTime(159);
+    flush();
     expect(read(presence)).toEqual(EXITING);
     vi.advanceTimersByTime(1);
+    flush();
     expect(read(presence)).toEqual(CLOSED);
   });
 
@@ -56,18 +60,22 @@ describe("createPresenceController", () => {
     presence.setOpen(false, 160);
     vi.advanceTimersByTime(80);
     presence.setOpen(true, 160);
+    flush();
     expect(read(presence)).toEqual(OPEN);
     vi.advanceTimersByTime(1000);
+    flush();
     expect(read(presence)).toEqual(OPEN);
   });
 
   it("unmounts at once without an exit time, even when already exiting", () => {
     const presence = createPresenceController(true);
     presence.setOpen(false, 0);
+    flush();
     expect(read(presence)).toEqual(CLOSED);
     presence.setOpen(true, 160);
     presence.setOpen(false, 160);
     presence.setOpen(false, 0);
+    flush();
     expect(read(presence)).toEqual(CLOSED);
   });
 
@@ -77,14 +85,17 @@ describe("createPresenceController", () => {
     vi.advanceTimersByTime(80);
     presence.setOpen(false, 160);
     vi.advanceTimersByTime(79);
+    flush();
     expect(read(presence)).toEqual(EXITING);
     vi.advanceTimersByTime(1);
+    flush();
     expect(read(presence)).toEqual(CLOSED);
   });
 
   it("stays closed when it is closed again", () => {
     const presence = createPresenceController(false);
     presence.setOpen(false, 160);
+    flush();
     expect(read(presence)).toEqual(CLOSED);
   });
 
@@ -92,11 +103,13 @@ describe("createPresenceController", () => {
     const presence = createPresenceController(true);
     presence.setOpen(false, 160);
     presence.reset(false);
+    flush();
     expect(read(presence)).toEqual(CLOSED);
     presence.setOpen(true, 160);
     presence.setOpen(false, 160);
     presence.reset(true);
     vi.advanceTimersByTime(1000);
+    flush();
     expect(read(presence)).toEqual(OPEN);
   });
 
@@ -104,11 +117,14 @@ describe("createPresenceController", () => {
     const presence = createPresenceController(true);
     expect(presence.animated()).toBe(false);
     presence.setOpen(true, 160);
+    flush();
     expect(presence.animated()).toBe(false);
     presence.setOpen(false, 0);
     presence.setOpen(true, 160);
+    flush();
     expect(presence.animated()).toBe(true);
     presence.reset(true);
+    flush();
     expect(presence.animated()).toBe(false);
   });
 });
@@ -118,26 +134,35 @@ describe("createPresence", () => {
     const [open, setOpen] = createSignal(false);
     const [exitMs, setExitMs] = createSignal(PRESENCE_EXIT_MS);
     const presence = mount(() => createPresence(open, exitMs));
+    flush();
     setOpen(true);
+    flush();
     expect(read(presence)).toEqual(OPEN);
     expect(presence.animated()).toBe(true);
     setExitMs(320);
     setOpen(false);
+    flush();
     vi.advanceTimersByTime(319);
+    flush();
     expect(read(presence)).toEqual(EXITING);
     vi.advanceTimersByTime(1);
+    flush();
     expect(read(presence)).toEqual(CLOSED);
 
     setOpen(true);
+    flush();
     setExitMs(0);
     setOpen(false);
+    flush();
     expect(read(presence)).toEqual(CLOSED);
   });
 
   it("leaves no exit timer behind once disposed", () => {
     const [open, setOpen] = createSignal(true);
     mount(() => createPresence(open));
+    flush();
     setOpen(false);
+    flush();
     expect(vi.getTimerCount()).toBe(1);
     dispose();
     expect(vi.getTimerCount()).toBe(0);
@@ -151,6 +176,7 @@ describe("createPresenceValue", () => {
     const presence = mount(() =>
       createPresenceValue(value, PRESENCE_EXIT_MS, resettable ? key : undefined),
     );
+    flush();
     return { presence, setValue, setKey };
   };
 
@@ -158,44 +184,56 @@ describe("createPresenceValue", () => {
     const { presence, setValue } = setup(null);
     expect(presence.value()).toBeNull();
     setValue("first");
+    flush();
     expect([presence.value(), presence.visible()]).toEqual(["first", true]);
     setValue("second");
+    flush();
     expect(presence.value()).toBe("second");
     setValue(undefined);
+    flush();
     expect([presence.value(), presence.exiting()]).toEqual(["second", true]);
     vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+    flush();
     expect([presence.value(), presence.exiting()]).toEqual([null, false]);
   });
 
   it("shows the new value when it reopens during the exit", () => {
     const { presence, setValue } = setup("first");
     setValue(null);
+    flush();
     vi.advanceTimersByTime(80);
     setValue("second");
+    flush();
     expect([presence.value(), presence.visible(), presence.exiting()]).toEqual([
       "second",
       true,
       false,
     ]);
     vi.advanceTimersByTime(1000);
+    flush();
     expect(presence.value()).toBe("second");
   });
 
   it("swaps or drops the value without motion when the reset key changes", () => {
     const { presence, setValue, setKey } = setup(null, true);
     setValue("first");
+    flush();
     expect(presence.animated()).toBe(true);
     setKey("thread-b");
+    flush();
     expect([presence.value(), presence.visible(), presence.animated()]).toEqual([
       "first",
       true,
       false,
     ]);
     setValue(null);
+    flush();
     expect([presence.value(), presence.exiting()]).toEqual(["first", true]);
     setKey("thread-c");
+    flush();
     expect([presence.value(), presence.exiting()]).toEqual([null, false]);
     setValue("next");
+    flush();
     expect(presence.animated()).toBe(true);
   });
 });

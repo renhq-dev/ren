@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { COPY_ICON_EXIT_MS } from "../../lib/motion/copyIcon";
@@ -69,10 +69,13 @@ const labels = () =>
 describe("ArmedButton", () => {
   it("acts on the second press, and only for the row that was armed", () => {
     buttonAt(0).click();
+    flush();
     expect([labels(), removed]).toEqual([["Confirm a", "Remove b"], []]);
     buttonAt(1).click();
+    flush();
     expect([labels(), removed]).toEqual([["Remove a", "Confirm b"], []]);
     buttonAt(1).click();
+    flush();
     expect([labels(), removed]).toEqual([["Remove a", "Remove b"], ["b"]]);
   });
 
@@ -85,8 +88,10 @@ describe("ArmedButton", () => {
     for (const disarm of disarms) {
       buttonAt(0).focus();
       buttonAt(0).click();
+      flush();
       expect(labels()[0]).toBe("Confirm a");
       disarm();
+      flush();
       expect(labels()[0]).toBe("Remove a");
     }
     expect(removed).toEqual([]);
@@ -94,6 +99,7 @@ describe("ArmedButton", () => {
 
   it("keeps the confirming label while the action runs", () => {
     setActing(true);
+    flush();
     expect(labels()).toEqual(["Confirm a", "Remove b"]);
   });
 
@@ -104,6 +110,7 @@ describe("ArmedButton", () => {
     expect(compact.querySelector('[data-icon="x"]')).not.toBeNull();
 
     compact.click();
+    flush();
     expect(compact.textContent).toBe("Confirm discard");
     expect(compact.getAttribute("aria-label")).toBe("Confirm discard");
     expect(compact.getAttribute("data-tooltip")).toBeNull();
@@ -111,11 +118,14 @@ describe("ArmedButton", () => {
     expect(removed).toEqual([]);
 
     compact.click();
+    flush();
     expect(removed).toEqual(["draft"]);
     expect(compact.getAttribute("data-tooltip")).toBe("Discard draft");
 
     setImmediateMode(true);
+    flush();
     compact.click();
+    flush();
     expect(immediates).toBe(1);
     expect(compact.getAttribute("data-armed")).toBeNull();
   });
@@ -126,6 +136,7 @@ describe("ArmedButton", () => {
     expect(compact.querySelector('[data-status="pending"]')).toBeNull();
 
     setCompactPending(true);
+    flush();
     expect(compact.getAttribute("aria-busy")).toBe("true");
     expect(compact.getAttribute("data-armed")).toBe("true");
     expect(compact.querySelector('[data-status="pending"] svg')).not.toBeNull();
@@ -171,6 +182,7 @@ describe("ArmedButton", () => {
     expect(repeatUnarmed.defaultPrevented).toBe(true);
 
     btn.click();
+    flush();
     expect(document.activeElement).toBe(btn);
     expect(labels()[0]).toBe("Confirm a");
     expect(live()?.getAttribute("role")).toBe("status");
@@ -196,6 +208,7 @@ describe("ArmedButton", () => {
     btn.dispatchEvent(freshEnter);
     expect(freshEnter.defaultPrevented).toBe(false);
     btn.click();
+    flush();
     expect(removed).toEqual(["a"]);
     expect(live()?.textContent).toBe("");
 
@@ -209,11 +222,15 @@ describe("ArmedButton", () => {
     compact.dispatchEvent(repeatCompact);
     expect(repeatCompact.defaultPrevented).toBe(true);
     compact.click();
+    flush();
     expect(live()?.textContent).toBe("Confirm discard");
     compact.click();
+    flush();
     setCompactActing(true);
+    flush();
     expect(live()?.textContent).toBe("");
     setCompactPending(true);
+    flush();
     expect(live()?.textContent).toBe("");
   });
 
@@ -237,8 +254,10 @@ describe("ArmedButton", () => {
       const btn = extra.querySelector<HTMLButtonElement>("button")!;
       expect(btn.getAttribute("aria-label")).toBe("Delete schedule");
       btn.click();
+      flush();
       expect(btn.getAttribute("aria-label")).toBe("Confirm delete");
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      flush();
       expect(btn.getAttribute("aria-label")).toBe("Delete schedule");
     } finally {
       stop?.();
@@ -279,6 +298,7 @@ describe("ArmedButton", () => {
       const iconArm = must(extraButtons[1], "iconArm");
       const saveBtn = must(extraButtons[2], "saveBtn");
       textArm.click();
+      flush();
       expect(textArm.textContent).toBe("Confirm");
       expect(textArm.querySelector('[data-shown="false"]')?.textContent).toBe("Confirm");
       expect(textArm.querySelector('[data-prev="Remove"]')?.getAttribute("data-leaving")).toBe(
@@ -286,40 +306,49 @@ describe("ArmedButton", () => {
       );
       frames.flush();
       frames.flush();
+      flush();
       expect(textArm.querySelector('[data-shown="true"]')?.textContent).toBe("Confirm");
       expect(textArm.querySelector('[data-prev="Remove"]')?.getAttribute("data-leaving")).toBe(
         "true",
       );
       vi.advanceTimersByTime(COPY_ICON_EXIT_MS);
+      flush();
       expect(textArm.querySelector('[data-prev="Remove"]')).toBeNull();
 
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      flush();
       expect(textArm.textContent).toBe("Remove");
       expect(textArm.querySelector("[data-prev]")).toBeNull();
       expect(textArm.querySelector('[data-shown="true"]')?.textContent).toBe("Remove");
 
       iconArm.click();
+      flush();
       expect(iconArm.textContent).toBe("Confirm discard");
       expect(iconArm.querySelector('[data-icon="trash"]')).not.toBeNull();
       expect(iconArm.querySelector('[data-shown="false"]')?.textContent).not.toBeNull();
       frames.flush();
       frames.flush();
       vi.advanceTimersByTime(COPY_ICON_EXIT_MS);
+      flush();
       expect(iconArm.querySelector('[data-icon="trash"]')).toBeNull();
 
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      flush();
       expect(iconArm.querySelector("[data-prev]")).toBeNull();
       expect(iconArm.querySelector('[data-icon="trash"]')).not.toBeNull();
       expect(iconArm.querySelector('[data-shown="true"]')).not.toBeNull();
 
       stubMatchMedia((q) => q === "(prefers-reduced-motion: reduce)");
       setPending(true);
+      flush();
       frames.flush();
       frames.flush();
+      flush();
       expect(saveBtn.querySelector('[data-status="pending"]')).not.toBeNull();
 
       setPending(false);
       setDone(true);
+      flush();
       const overlays = [...saveBtn.querySelectorAll('[aria-hidden="true"]')];
       expect(overlays.filter((el) => el.hasAttribute("data-shown"))).toHaveLength(2);
       expect(saveBtn.querySelector('[data-status="pending"]')).toBeNull();
@@ -328,10 +357,12 @@ describe("ArmedButton", () => {
       );
       frames.flush();
       frames.flush();
+      flush();
       expect(saveBtn.querySelector('[data-status="done"]')?.getAttribute("data-shown")).toBe(
         "true",
       );
       vi.advanceTimersByTime(COPY_ICON_EXIT_MS);
+      flush();
       expect(saveBtn.querySelectorAll("[data-shown]")).toHaveLength(1);
     } finally {
       stop?.();

@@ -1,9 +1,9 @@
 import {
-  createComputed,
   createEffect,
   createMemo,
+  createRenderEffect,
   createSignal,
-  Index,
+  For,
   Match,
   onCleanup,
   Show,
@@ -26,7 +26,7 @@ import {
   isKeyboardActivation,
 } from "../../lib/interaction/inputGuards";
 import { announcePolite } from "../../lib/interaction/liveAnnouncement";
-import { attachHoverGlide } from "../../lib/motion/hoverGlide";
+import { hoverGlideRef } from "../../lib/motion/hoverGlide";
 import { createEnterPhase, createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import {
   buildAnswerResponse,
@@ -45,7 +45,7 @@ import {
 } from "../../lib/composer/prompts";
 import { createDelayedPending } from "../../lib/pending";
 import { haptic } from "../../lib/platform/platform";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { CodeBlock } from "../timeline/CodeBlock";
 import { Markdown } from "../ui/Markdown";
@@ -201,7 +201,7 @@ function PromptBody(props: PromptBodyProps) {
   });
 
   return (
-    <div role="group" aria-label={title()} tabIndex={-1} class={styles.body}>
+    <div role="group" aria-label={title()} tabindex={-1} class={styles.body}>
       <div class={styles.header}>
         <span class={styles.headerIcon} aria-hidden="true">
           <AlertGlyph size={16} />
@@ -226,9 +226,9 @@ function PromptBody(props: PromptBodyProps) {
                   {(body) => (
                     <div class={styles.codeFrame}>
                       <pre
-                        ref={attachScrollFade}
+                        ref={scrollFadeRef()}
                         class={styles.code}
-                        tabIndex={0}
+                        tabindex={0}
                         role="region"
                         aria-label={t("composer.prompt.permissionDetails")}
                         data-selectable="true"
@@ -248,9 +248,9 @@ function PromptBody(props: PromptBodyProps) {
               }
             >
               <div
-                ref={attachScrollFade}
+                ref={scrollFadeRef()}
                 class={styles.plan}
-                tabIndex={0}
+                tabindex={0}
                 role="region"
                 aria-label={t("composer.prompt.planPreview")}
                 data-selectable="true"
@@ -283,23 +283,21 @@ function PromptBody(props: PromptBodyProps) {
             </Show>
             <Show when={alwaysScopeParts().length > 0}>
               <div
-                ref={(el) =>
-                  attachScrollFade(el, {
-                    observeMutations: false,
-                    focusLabel: t("composer.prompt.alwaysAllowScopeLabel"),
-                  })
-                }
+                ref={scrollFadeRef({
+                  observeMutations: false,
+                  focusLabel: t("composer.prompt.alwaysAllowScopeLabel"),
+                })}
                 class={styles.scope}
                 data-selectable="true"
                 translate="no"
               >
-                <Index each={alwaysScopeParts()}>
+                <For keyed={false} each={alwaysScopeParts()}>
                   {(part) => (
                     <Show when={part().translate} fallback={part().text}>
                       <span translate="yes">{part().text}</span>
                     </Show>
                   )}
-                </Index>
+                </For>
               </div>
             </Show>
             <div class={styles.footer}>
@@ -311,7 +309,7 @@ function PromptBody(props: PromptBodyProps) {
                     disabled={props.disabled}
                     aria-disabled={inFlight() ? "true" : undefined}
                     pending={pendingFor(action().id)}
-                    aria-busy={busy() === action().id || undefined}
+                    aria-busy={busy() === action().id ? "true" : undefined}
                     onKeyDown={(e) => {
                       blockRepeatedEnter(e);
                     }}
@@ -333,14 +331,12 @@ function PromptBody(props: PromptBodyProps) {
         }
       >
         <div
-          ref={(el) =>
-            attachScrollFade(el, {
-              focusLabel: () => t("composer.prompt.questions", { count: questions().length }),
-            })
-          }
+          ref={scrollFadeRef({
+            focusLabel: () => t("composer.prompt.questions", { count: questions().length }),
+          })}
           class={styles.questions}
         >
-          <Index each={questions()}>
+          <For keyed={false} each={questions()}>
             {(question, index) => (
               <fieldset
                 class={styles.question}
@@ -354,11 +350,9 @@ function PromptBody(props: PromptBodyProps) {
                   </Show>
                 </legend>
                 <div
-                  ref={(el) =>
-                    attachHoverGlide(el, {
-                      rows: 'label:not(:has(:disabled, [aria-disabled="true"]))',
-                    })
-                  }
+                  ref={hoverGlideRef({
+                    rows: 'label:not(:has(:disabled, [aria-disabled="true"]))',
+                  })}
                   class={styles.options}
                 >
                   <Keyed each={question().options} by={(option) => option.label}>
@@ -391,9 +385,9 @@ function PromptBody(props: PromptBodyProps) {
                     autocomplete="off"
                     autocapitalize={question().secret ? "off" : undefined}
                     autocorrect={question().secret ? "off" : undefined}
-                    spellcheck={question().secret ? false : undefined}
+                    spellcheck={question().secret ? "false" : undefined}
                     enterkeyhint="send"
-                    readOnly={inFlight()}
+                    readonly={inFlight()}
                     aria-disabled={inFlight() ? "true" : undefined}
                     value={answerAt(index).other}
                     onInput={(e) => setOther(index, question(), e.currentTarget.value)}
@@ -407,7 +401,7 @@ function PromptBody(props: PromptBodyProps) {
                 </Show>
               </fieldset>
             )}
-          </Index>
+          </For>
         </div>
         <div class={styles.footer}>
           <Button
@@ -436,7 +430,7 @@ function PromptBody(props: PromptBodyProps) {
             disabled={sendDisabled()}
             aria-disabled={inFlight() ? "true" : undefined}
             pending={pendingFor("send")}
-            aria-busy={busy() === "send" || undefined}
+            aria-busy={busy() === "send" ? "true" : undefined}
             onKeyDown={(e) => {
               blockRepeatedEnter(e);
             }}
@@ -527,10 +521,9 @@ export function PromptCard(props: PromptCardProps) {
     clearPendingFocusOwner();
   });
 
-  createComputed(() => {
-    const nextId = requestId();
-    const nextExiting = presence.exiting();
-    untrack(() => {
+  createRenderEffect(
+    () => ({ nextId: requestId(), nextExiting: presence.exiting() }),
+    ({ nextId, nextExiting }) => {
       const previousId = prevPromptId;
       const replaced = previousId !== null && nextId !== previousId;
       const startedExit = nextExiting && !prevExiting;
@@ -564,13 +557,13 @@ export function PromptCard(props: PromptCardProps) {
         const scrollRegion = scope?.querySelector<HTMLElement>("[data-timeline-scroll]") ?? null;
         focusFirstAvailable([composer, scrollRegion, scope]);
       });
-    });
-  });
+    },
+  );
 
-  createEffect(() => {
+  createEffect(requestId, (id) => {
     const card = cardEl;
-    const group = requestId() ? card?.querySelector<HTMLElement>('[role="group"]') : null;
-    if (!card || !group) return;
+    const group = id ? card?.querySelector<HTMLElement>('[role="group"]') : null;
+    if (!card || !group) return undefined;
     const sync = () => {
       let floor = card.offsetHeight - card.clientHeight;
       for (const child of group.children) {
@@ -586,44 +579,50 @@ export function PromptCard(props: PromptCardProps) {
     const observer = new ResizeObserver(sync);
     for (const child of group.children) observer.observe(child);
     sync();
-    onCleanup(() => observer.disconnect());
+    return () => observer.disconnect();
   });
 
   let lastAnnouncedThreadId = untrack(() => props.threadId);
   let lastAnnouncedId = untrack(() => activeRequest().request?.id ?? null);
-  createEffect(() => {
-    const tid = props.threadId;
-    const req = activeRequest().request;
-    if (tid !== lastAnnouncedThreadId) {
-      lastAnnouncedThreadId = tid;
-      lastAnnouncedId = req?.id ?? null;
-      return;
-    }
-    if (!req || req.id === lastAnnouncedId) {
-      lastAnnouncedId = req?.id ?? null;
-      return;
-    }
-    lastAnnouncedId = req.id;
-    const questions = readQuestions(req);
-    const label =
-      questions.length > 0
-        ? t("composer.prompt.questions", { count: questions.length })
-        : readPlanText(req)
-          ? t("composer.prompt.reviewPlan")
-          : describePrompt(req, props.cwd).title;
-    announcePolite(label);
-  });
+  createEffect(
+    () => ({ tid: props.threadId, req: activeRequest().request }),
+    ({ tid, req }) => {
+      if (tid !== lastAnnouncedThreadId) {
+        lastAnnouncedThreadId = tid;
+        lastAnnouncedId = req?.id ?? null;
+        return;
+      }
+      if (!req || req.id === lastAnnouncedId) {
+        lastAnnouncedId = req?.id ?? null;
+        return;
+      }
+      lastAnnouncedId = req.id;
+      const questions = readQuestions(req);
+      const label = untrack(() =>
+        questions.length > 0
+          ? t("composer.prompt.questions", { count: questions.length })
+          : readPlanText(req)
+            ? t("composer.prompt.reviewPlan")
+            : describePrompt(req, props.cwd).title,
+      );
+      announcePolite(label);
+    },
+  );
 
-  createEffect(() => {
-    const permissionsOf = (thread: { pendingPermissions?: RenAgent["pendingPermissions"] }) =>
-      thread.pendingPermissions ?? [];
-    const pending = new Set(
-      [...props.requests, ...props.threads.flatMap(permissionsOf)].map((request) => request.id),
-    );
-    for (const id of answerDrafts.keys()) {
-      if (!pending.has(id)) answerDrafts.delete(id);
-    }
-  });
+  createEffect(
+    () => {
+      const permissionsOf = (thread: { pendingPermissions?: RenAgent["pendingPermissions"] }) =>
+        thread.pendingPermissions ?? [];
+      return new Set(
+        [...props.requests, ...props.threads.flatMap(permissionsOf)].map((request) => request.id),
+      );
+    },
+    (pending) => {
+      for (const id of answerDrafts.keys()) {
+        if (!pending.has(id)) answerDrafts.delete(id);
+      }
+    },
+  );
 
   return (
     <Show when={requestId()}>

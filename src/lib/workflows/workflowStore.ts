@@ -47,18 +47,21 @@ export function createWorkflowStore(options: {
       };
     },
   );
-  createEffect(() => {
-    const retained = new Set([
-      options.primaryHostId(),
-      ...options.hosts().map((h) => h.serverId),
-      ...(options.registeredPeers?.() ?? []),
-    ]);
-    setStates((prev) => {
-      const next = new Map(prev);
-      for (const key of next.keys()) if (!retained.has(key)) next.delete(key);
-      return next.size === prev.size ? prev : next;
-    });
-  });
+  createEffect(
+    () =>
+      new Set([
+        options.primaryHostId(),
+        ...options.hosts().map((h) => h.serverId),
+        ...(options.registeredPeers?.() ?? []),
+      ]),
+    (retained) => {
+      setStates((prev) => {
+        const next = new Map(prev);
+        for (const key of next.keys()) if (!retained.has(key)) next.delete(key);
+        return next.size === prev.size ? prev : next;
+      });
+    },
+  );
   const resolve = (host: string | null) => host || options.primaryHostId() || "";
   const state = (host: string | null) => states().get(resolve(host));
   const available = (host: string | null) =>

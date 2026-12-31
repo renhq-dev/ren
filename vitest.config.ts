@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { Plugin } from "vite";
-import solid from "vite-plugin-solid";
+import solid from "@solidjs/vite-plugin";
 import { configDefaults, defineConfig } from "vitest/config";
 import pkg from "./package.json" with { type: "json" };
 import { createPseudoCatalogPlugin } from "./scripts/i18n/pseudo.mjs";
@@ -63,8 +63,20 @@ export default defineConfig({
         extends: true,
         resolve: {
           alias: [
-            { find: /^solid-js$/, replacement: "solid-js/dist/solid.js" },
-            { find: /^solid-js\/store$/, replacement: "solid-js/store/dist/store.js" },
+            {
+              find: /^solid-js$/,
+              replacement: path.join(
+                import.meta.dirname,
+                "node_modules/solid-js/dist/solid.dev.js",
+              ),
+            },
+            {
+              find: /^@solidjs\/web$/,
+              replacement: path.join(
+                import.meta.dirname,
+                "node_modules/@solidjs/web/dist/web.dev.js",
+              ),
+            },
           ],
         },
         test: {
@@ -72,7 +84,7 @@ export default defineConfig({
           include: ["{src,server,scripts}/**/*.test.ts"],
           exclude: [...configDefaults.exclude, ...HEAVY_SCRIPT_TESTS],
           setupFiles: ["src/test/i18nSetup.ts"],
-          server: { deps: { inline: [/solid-js/] } },
+          server: { deps: { inline: [/solid-js/, /@solidjs\//] } },
         },
       },
       {

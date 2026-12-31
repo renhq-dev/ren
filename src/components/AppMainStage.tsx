@@ -1,13 +1,5 @@
-import {
-  createMemo,
-  createSignal,
-  Match,
-  onCleanup,
-  Show,
-  Switch,
-  untrack,
-  type Accessor,
-} from "solid-js";
+import { ownedRef } from "../lib/ownedRef";
+import { createMemo, createSignal, Match, onSettled, Show, Switch, type Accessor } from "solid-js";
 import { dismissActionFailure } from "../lib/actionFailure";
 import type { ComposerStageAnchor } from "../lib/composer/composerStage";
 import { hostHomeDir } from "../lib/daemon/client";
@@ -31,7 +23,7 @@ import { createKeyedSignal } from "../lib/interaction/reactive";
 import { Keyed } from "../lib/keyed";
 import { createPresence, PRESENCE_EXIT_MS } from "../lib/motion/presence";
 import { chromeDragRegion } from "../lib/platform/platform";
-import { bindWheelPassthrough } from "../lib/platform/wheelPassthrough";
+import { wheelPassthroughRef } from "../lib/platform/wheelPassthrough";
 import type { LatestReply } from "../lib/settings/promptPredictions";
 import { createInlineNotice } from "../lib/shell/appNotices";
 import { resolveWaitingActivity } from "../lib/threads/activeWork";
@@ -291,7 +283,7 @@ export function AppMainStage(props: AppMainStageProps) {
     alternateAccounts: () => app.presentedScope.alternateAccounts(),
   };
 
-  untrack(() =>
+  onSettled(() => {
     props.handleRef({
       findInThread,
       armLaunch: () => {
@@ -307,14 +299,14 @@ export function AppMainStage(props: AppMainStageProps) {
       canAppendDraft: (threadId, text) => composer?.canAppendDraft(threadId, text) ?? false,
       appendDraft: (threadId, text) => composer?.appendDraft(threadId, text) ?? false,
       hasTimelineNotice,
-    }),
-  );
-  onCleanup(() => props.handleRef(null));
+    });
+    return () => props.handleRef(null);
+  });
 
   return (
     <main
       id="main-content"
-      tabIndex={-1}
+      tabindex={-1}
       aria-label={
         app.draftPresented()
           ? t("chrome.main.newThreadAriaLabel")
@@ -332,7 +324,7 @@ export function AppMainStage(props: AppMainStageProps) {
     >
       <Show when={chromeDrag}>
         <div
-          ref={(el) => bindWheelPassthrough(el, forwardTimelineWheel)}
+          ref={wheelPassthroughRef(forwardTimelineWheel)}
           class={styles.dragBand}
           data-tauri-drag-region={chromeDrag}
           aria-hidden="true"
@@ -393,7 +385,7 @@ export function AppMainStage(props: AppMainStageProps) {
 
               <Show when={connection.value() && inlineNotice() !== "connection"}>
                 <div
-                  ref={(el) => topOverlays.observe(el, connection.visible)}
+                  ref={topOverlays.createObserver(connection.visible)}
                   class={styles.connOverlay}
                 >
                   {connectionNotice(false)}
@@ -409,7 +401,7 @@ export function AppMainStage(props: AppMainStageProps) {
                 }
               >
                 <div
-                  ref={(el) => topOverlays.observe(el, app.notices.offline.visible)}
+                  ref={topOverlays.createObserver(app.notices.offline.visible)}
                   class={styles.connOverlay}
                 >
                   {offlineNotice(false)}
@@ -419,7 +411,7 @@ export function AppMainStage(props: AppMainStageProps) {
               <Show when={app.notices.failure.value()} keyed>
                 {(message) => (
                   <div
-                    ref={(el) => topOverlays.observe(el, app.notices.failure.visible)}
+                    ref={topOverlays.createObserver(app.notices.failure.visible)}
                     class={styles.connOverlay}
                   >
                     <FloatingNotice
@@ -462,7 +454,7 @@ export function AppMainStage(props: AppMainStageProps) {
                 />
               </Show>
               <Show when={timelineMounted()}>
-                <HarnessScopeContext.Provider value={presentedHarnessScope}>
+                <HarnessScopeContext value={presentedHarnessScope}>
                   <Timeline
                     client={app.threadScope.client()}
                     clientEpoch={app.threadScope.epoch()}
@@ -522,7 +514,7 @@ export function AppMainStage(props: AppMainStageProps) {
                         app.daemon.patchThreadStatus(id, status);
                     }}
                   />
-                </HarnessScopeContext.Provider>
+                </HarnessScopeContext>
               </Show>
               <Composer
                 client={app.composerScope().client()}
@@ -566,10 +558,10 @@ export function AppMainStage(props: AppMainStageProps) {
       </div>
       <Show when={app.layout.leftSidebarGliding()}>
         <div
-          ref={(el) => {
+          ref={ownedRef((el) => {
             app.layout.refs.leftDivider(el);
-            onCleanup(() => app.layout.refs.leftDivider(undefined));
-          }}
+            return () => app.layout.refs.leftDivider(undefined);
+          })}
           class={`${styles.glideDivider} ${styles.glideDividerLeft}`}
           data-glide-divider="left"
           aria-hidden="true"
@@ -577,10 +569,10 @@ export function AppMainStage(props: AppMainStageProps) {
       </Show>
       <Show when={app.layout.rightSidebarGliding()}>
         <div
-          ref={(el) => {
+          ref={ownedRef((el) => {
             app.layout.refs.rightDivider(el);
-            onCleanup(() => app.layout.refs.rightDivider(undefined));
-          }}
+            return () => app.layout.refs.rightDivider(undefined);
+          })}
           class={`${styles.glideDivider} ${styles.glideDividerRight}`}
           data-glide-divider="right"
           aria-hidden="true"

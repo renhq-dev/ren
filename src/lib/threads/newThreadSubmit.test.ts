@@ -1,5 +1,5 @@
 import { asHostKey } from "../daemon/hostRef";
-import { createRoot, createSignal, untrack } from "solid-js";
+import { flush, createRoot, createSignal, untrack } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import {
@@ -176,6 +176,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
           const store = makeStore(optimistic);
           return { optimistic, store };
         });
+        flush();
 
         const stores = [store];
 
@@ -254,19 +255,25 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                   msgId: saved.pendingClientMessageId!,
                 };
                 failedForSaved.store.dismissFailed(failedForSaved.entry.threadId);
+                flush();
                 saveNewThreadDraft(saved);
                 const reloaded = createRoot((d) => {
                   disposers.push(d);
                   return makeStore(optimistic);
                 });
+                flush();
                 stores.push(reloaded);
                 reloaded.openDraft();
+                flush();
                 inflightSubmits.push(reloaded.composerDraft()!.onSubmit());
               } else {
                 expectedReuse = null;
                 store.openDraft();
+                flush();
                 store.selectLocation(dest);
+                flush();
                 store.composerDraft()!.onTextChange(`prompt-${seed}-${step}`);
+                flush();
                 inflightSubmits.push(store.composerDraft()!.onSubmit());
               }
             } else if (roll < 62) {
@@ -288,6 +295,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                       status: "idle",
                     } as RenAgent,
                   ]);
+                  flush();
                   rpc.resolve();
                 } else if (outcome === 2) {
                   trace.push(`createFailNoThread(${rpc.threadId})`);
@@ -303,6 +311,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                       status: "idle",
                     } as RenAgent,
                   ]);
+                  flush();
                   rpc.reject(new Error("timeout after create"));
                 }
               }
@@ -323,6 +332,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
             } else if (roll < 90) {
               const nextConn = rng.pick<DaemonConnState>(["connected", "reconnecting"]);
               setConnState(nextConn);
+              flush();
               trace.push(`conn(${nextConn})`);
             } else {
               const items = allPending();
@@ -341,6 +351,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
           }
 
           setConnState("connected");
+          flush();
           for (const rpc of pendingRpcs) {
             if (!rpc.settled) {
               setThreads((prev) =>
@@ -356,6 +367,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                       } as RenAgent,
                     ],
               );
+              flush();
               rpc.resolve();
             }
           }
@@ -383,6 +395,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                       } as RenAgent,
                     ],
               );
+              flush();
               rpc.resolve();
             }
           }

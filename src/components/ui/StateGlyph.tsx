@@ -1,4 +1,5 @@
-import { createMemo, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo } from "solid-js";
 import type { ThreadStatusKind } from "../../lib/daemon/threads";
 import {
   modelIconLabel,

@@ -130,22 +130,20 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
     };
   });
   const blockKey = (block: TimelineBlock) => `${renderedId() ?? ""}:${block.key}`;
-  const threadNames = createMemo(() => buildThreadNameMap(props.threads), undefined, {
+  const threadNames = createMemo(() => buildThreadNameMap(props.threads), {
     equals: sameThreadNames,
   });
-  const mentionThreads = createMemo<readonly { id: string }[]>((prev) => {
+  const mentionThreads = createMemo<readonly { id: string }[]>((prev = []) => {
     const names = threadNames();
     if (prev.length === names.size && prev.every(({ id }) => names.has(id))) return prev;
     return Array.from(names.keys(), (id) => ({ id }));
-  }, []);
+  });
   const provider = createMemo(() =>
     renderedId() ? (props.threads?.find((t) => t.id === renderedId())?.provider ?? null) : null,
   );
-  const rowHarnessIds = createMemo(
-    () => resolveBlockHarnessIds(props.blocks, provider()),
-    undefined,
-    { equals: sameThreadNames },
-  );
+  const rowHarnessIds = createMemo(() => resolveBlockHarnessIds(props.blocks, provider()), {
+    equals: sameThreadNames,
+  });
 
   const waitingBackground = createMemo(() => Boolean(props.waitingActivity) && !props.working);
   const statusStartMs = createMemo(() =>
@@ -156,7 +154,7 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
     <>
       <Keyed each={props.blocks} by={blockKey}>
         {(block, index) => {
-          const key = untrack(() => blockKey(block()));
+          const key = createMemo(() => blockKey(block()));
           const isLast = createMemo(() => index() === props.blocks.length - 1);
           const message = () => {
             const b = block();
@@ -175,7 +173,10 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
           const holdPosition = (apply: () => void) =>
             props.holdToggle(apply, { isLast: isLast() && !props.showWorking });
           const arrival = untrack(() => props.arrivalFor?.(block()) ?? null);
-          const toggle = () => holdPosition(() => stepsGroupOpen.toggle(key));
+          const toggle = () => {
+            const currentKey = key();
+            holdPosition(() => stepsGroupOpen.toggle(currentKey));
+          };
           return (
             <>
               <Show when={message()}>
@@ -225,7 +226,7 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
                     prWatches={prWatches()}
                     subagentOpener={subagentOpener()}
                     subagentModel={subagentModel()}
-                    open={stepsGroupOpen.isOpen(key)}
+                    open={stepsGroupOpen.isOpen(key())}
                     arrival={arrival}
                     paused={pausedSteps()}
                     onToggle={toggle}

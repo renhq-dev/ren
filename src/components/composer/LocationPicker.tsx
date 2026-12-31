@@ -1,16 +1,6 @@
 import { shouldCollapseList } from "../../lib/collapsibleList";
-import {
-  batch,
-  createMemo,
-  createRenderEffect,
-  createSignal,
-  lazy,
-  on,
-  onCleanup,
-  onMount,
-  Show,
-  type JSX,
-} from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createRenderEffect, createSignal, lazy, onSettled, Show } from "solid-js";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { isCoarsePointer } from "../../lib/platform/media";
 import { createAnimationFrames } from "../../lib/platform/clock";
@@ -55,6 +45,7 @@ import {
 } from "../../lib/locations/locationSurface";
 import { isCustomWorktree } from "../../lib/locations/worktreeOptions";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { ownedRef } from "../../lib/ownedRef";
 import { haptic } from "../../lib/platform/platform";
 import {
   getSafeTopInset,
@@ -211,9 +202,7 @@ export default function LocationPicker(
     keyboardWasOpen = isKeyboardOpen();
   };
   bindEvent(() => window, "resize", syncShort);
-  onMount(() => {
-    onCleanup(onVisualViewportResize(syncShort));
-  });
+  onSettled(() => onVisualViewportResize(syncShort));
 
   const finishPicker = () => {
     setPresentation("closed");
@@ -267,19 +256,17 @@ export default function LocationPicker(
   };
   const formDialogOpen = createMemo(() => presentation() === "detached-form" && !inList());
   const formTitle = createMemo(() => locationFormTitle(flow.formView()));
-  const surface = createMemo<LocationSurface | null>(
-    (last) =>
-      pickLocationSurface(pickerOpen(), isMobile(), isShort(), last === "sheet" && !inList()),
-    null,
+  const surface = createMemo<LocationSurface | null>((last = null) =>
+    pickLocationSurface(pickerOpen(), isMobile(), isShort(), last === "sheet" && !inList()),
   );
   const sheetOpen = createMemo(() => surface() === "sheet");
-  const sheetIsShort = createMemo<boolean>((last) => (sheetOpen() ? isShort() : last), false);
+  const sheetIsShort = createMemo<boolean>((last = false) => (sheetOpen() ? isShort() : last));
   const listDepth = createMemo(() =>
     sheetStep() === "locations" && browseChoice()?.isGit ? 1 : 0,
   );
   const sheetDepth = createMemo(() => (inList() ? listDepth() : 2));
-  const shownSheetDepth = createMemo<number>((last) => (sheetOpen() ? sheetDepth() : last), 0);
-  const shownInList = createMemo<boolean>((last) => (sheetOpen() ? inList() : last), true);
+  const shownSheetDepth = createMemo<number>((last = 0) => (sheetOpen() ? sheetDepth() : last));
+  const shownInList = createMemo<boolean>((last = true) => (sheetOpen() ? inList() : last));
   const formTrail = createMemo(() => [
     {
       label: listDepth() === 1 ? browseLabel() : t("composer.location.projects"),
@@ -307,28 +294,26 @@ export default function LocationPicker(
     },
   );
 
-  createRenderEffect(() => {
-    wasTyping = surface() !== null && isEditableElement(document.activeElement);
+  createRenderEffect(surface, (current) => {
+    wasTyping = current !== null && isEditableElement(document.activeElement);
   });
 
   bindObserver(inList, () => {
     if (presentation() === "detached-form") setPresentation("closed");
   });
 
-  const openForm = (group: PickerGroup | undefined, show: () => void) => {
+  const openForm = (group: PickerGroup | undefined, show: (target: PickerGroup) => void) => {
     if (!group) return;
-    batch(() => {
-      setFormTarget(group);
-      show();
-      setPresentation(openLocationPresentation(surface(), inList()));
-    });
+    setFormTarget(group);
+    show(group);
+    setPresentation(openLocationPresentation(surface(), false));
   };
 
-  const closeForm = () =>
-    batch(() => {
-      flow.back();
-      setPresentation(afterDetachedFormBack(inList(), picker.grouped()));
-    });
+  const closeForm = () => {
+    const canLeave = !flow.busy();
+    flow.back();
+    setPresentation(afterDetachedFormBack(canLeave ? true : inList(), picker.grouped()));
+  };
 
   const shouldAutoFocus = () => openedByKeyboard() || !isCoarsePointer();
 
@@ -398,25 +383,27 @@ export default function LocationPicker(
     void preloadForm().catch(() => {});
     lastProjectEl = null;
     lastLocation = null;
-    batch(() => {
-      setOpenedByKeyboard(byKeyboard);
-      setQuery("");
-      setBrowsePick(null);
-      setSheetStep(!hostPicker() && triggerView().projectPill.isGit ? "locations" : "projects");
-      if (selectedDormant()) setShowAllProjects(true);
-      else if (hostPicker()) setShowAllProjects(undefined);
-    });
+    setOpenedByKeyboard(byKeyboard);
+    setQuery("");
+    setBrowsePick(null);
+    setSheetStep(!hostPicker() && triggerView().projectPill.isGit ? "locations" : "projects");
+    if (selectedDormant()) setShowAllProjects(true);
+    else if (hostPicker()) setShowAllProjects(undefined);
+    const reopenedToList = !flow.busy() && !flow.error();
     flow.reopen();
-    if (inList()) {
+    const nowInList = inList() || reopenedToList;
+    let willBeInList = nowInList;
+    if (nowInList) {
       setFormTarget(undefined);
       if (triggerView().projectCue && connected() && !hostPicker()) {
         setFormTarget(picker.draftGroup());
-        flow.openAdd();
+        flow.openAdd(picker.draftGroup());
+        willBeInList = false;
       }
     }
     const next = openLocationPresentation(
       pickLocationSurface(true, isMobile(), isShort()),
-      inList(),
+      willBeInList,
     );
     const focused = document.activeElement;
     if (next === "picker" && !byKeyboard && isCoarsePointer() && isEditableElement(focused))
@@ -454,10 +441,8 @@ export default function LocationPicker(
     if (!choice.isGit) {
       pickProject(choice);
     } else if (mode === "sheet") {
-      batch(() => {
-        setBrowsePick(choice);
-        setSheetStep("locations");
-      });
+      setBrowsePick(choice);
+      setSheetStep("locations");
     } else if (
       !sameProject(browseChoice(), choice) ||
       (choice.hostId !== draftHostId() && !sameProject(browsePick(), choice))
@@ -540,9 +525,11 @@ export default function LocationPicker(
       query={query()}
       onPick={pick}
       onPickProject={pickProject}
-      onOpenWorktree={(id, label) => openForm(browseGroup(), () => flow.openWorktree(id, label))}
+      onOpenWorktree={(id, label) =>
+        openForm(browseGroup(), (target) => flow.openWorktree(id, label, target))
+      }
       onOpenBase={(locationId, title) =>
-        openForm(browseGroup(), () => flow.openBase(locationId, title))
+        openForm(browseGroup(), (target) => flow.openBase(locationId, title, target))
       }
       onKeyDown={onColumnKeyDown}
       onFocusRow={(row) => {
@@ -575,7 +562,7 @@ export default function LocationPicker(
   );
 
   const renderPickerContent = (mode: LocationSurface, content: () => JSX.Element) => {
-    onMount(() => {
+    onSettled(() => {
       const isSheet = mode === "sheet";
       const keyboardClosed = keyboardWasOpen && !isKeyboardOpen();
       const keepTyping = wasTyping && (isSheet || !keyboardClosed);
@@ -589,7 +576,7 @@ export default function LocationPicker(
         }
         if (focusSearch) activeInput()?.focus({ preventScroll: true });
       });
-      onCleanup(() => cancelAnimationFrame(raf));
+      return () => cancelAnimationFrame(raf);
     });
     return content();
   };
@@ -633,7 +620,10 @@ export default function LocationPicker(
     <>
       <Popover
         when={surface() === "popover"}
-        anchor={() => on(bottomInset, () => props.trigger())(undefined)}
+        anchor={() => {
+          void bottomInset();
+          return props.trigger();
+        }}
         place={placeTargetPicker}
         portal
         byKeyboard={openedByKeyboard()}
@@ -678,10 +668,7 @@ export default function LocationPicker(
         exitMs={pickerOpen() ? 0 : undefined}
         grabber={!sheetIsShort()}
         expandForKeyboard
-        ref={(el) => {
-          setSheetPanel(el);
-          onCleanup(() => setSheetPanel(undefined));
-        }}
+        onPanelChange={setSheetPanel}
         class={styles.sheet}
         data-short={sheetIsShort() ? "true" : undefined}
         aria-label={t("composer.location.chooseLocation")}
@@ -690,12 +677,12 @@ export default function LocationPicker(
       >
         {() => (
           <div
-            ref={(el) => {
+            ref={ownedRef((el) => {
               setSheetBodyEl(el);
-              onCleanup(() => {
+              return () => {
                 setSheetBodyEl((current) => (current === el ? undefined : current));
-              });
-            }}
+              };
+            })}
             data-host-id={(shownInList() ? browseChoice()?.hostId : formHostId()) ?? ""}
             class={styles.sheetBody}
             data-view={

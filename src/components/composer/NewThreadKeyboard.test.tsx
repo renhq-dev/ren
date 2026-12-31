@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
@@ -215,8 +215,10 @@ function mountStage(options: { height: number; centered: boolean }) {
     headingBottom,
     outer: () => parts().outer as HTMLElement,
     slotTop: () => parts().slot!.getBoundingClientRect().top,
-    keyboard: (inset: number, duration = 383) =>
-      window.dispatchEvent(new CustomEvent("ren-native-keyboard", { detail: { inset, duration } })),
+    keyboard: (inset: number, duration = 383) => {
+      window.dispatchEvent(new CustomEvent("ren-native-keyboard", { detail: { inset, duration } }));
+      flush();
+    },
     sample: () =>
       [0, 0.25, 0.5, 0.75, 1].map((at) => {
         progress = at;
@@ -307,7 +309,9 @@ describe("new-thread composer under the native keyboard", () => {
       stage.keyboard(KEYBOARD);
       progress = 0.9;
       stage.setCentered(!centered);
+      flush();
       await Promise.resolve();
+      flush();
       expect(glides.size).toBe(0);
       const landed = stage.composerTop();
       expect(landed).toBeCloseTo(centered ? 844 - KEYBOARD + DROP - DOCK : stage.slotTop(), 0);
@@ -322,6 +326,7 @@ describe("new-thread composer under the native keyboard", () => {
     progress = 0.3;
     const travelled = readTranslateY(getComputedStyle(stage.outer()).translate);
     stage.send();
+    flush();
     await Promise.resolve();
     const samples = stage.sample();
     expect(samples[0]?.composer).toBeCloseTo(844 - DOCK + travelled, 5);

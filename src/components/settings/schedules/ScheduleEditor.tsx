@@ -3,7 +3,8 @@ import {
   createMemo,
   createSignal,
   onCleanup,
-  onMount,
+  onFlush,
+  onSettled,
   Show,
   untrack,
 } from "solid-js";
@@ -57,6 +58,7 @@ import {
   SCROLL_FADE_SM,
   type ScrollFadeHandle,
 } from "../../../lib/motion/scrollFade";
+import { ownedRef } from "../../../lib/ownedRef";
 import { AccountTag } from "../../ui/AccountTag";
 import { Button } from "../../ui/Button";
 import { DialogFooter } from "../../ui/DialogFooter";
@@ -247,19 +249,21 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
   };
 
   useCloseGuard((next) => props.onRegisterCloseGuard(next), guard);
-  createEffect(() => {
-    const register = props.onRegisterStep;
-    register({ back, confirming: leaving.confirming });
-    onCleanup(() => register(null));
-  });
+  createEffect(
+    () => props.onRegisterStep,
+    (register) => {
+      register({ back, confirming: leaving.confirming });
+      return () => register(null);
+    },
+  );
 
-  onMount(() => {
-    if (!props.openedByKeyboard && isCoarsePointer()) return;
+  onSettled(() => {
+    if (!props.openedByKeyboard && isCoarsePointer()) return undefined;
     const before = document.activeElement;
     const frame = requestAnimationFrame(() => {
       if (document.activeElement === before) nameEl?.focus({ preventScroll: true });
     });
-    onCleanup(() => cancelAnimationFrame(frame));
+    return () => cancelAnimationFrame(frame);
   });
 
   const pickPreset = (next: CadencePreset) => {
@@ -312,7 +316,9 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
       return;
     }
     setError(result.error);
-    if (document.activeElement === document.body) focused?.focus({ preventScroll: true });
+    if (document.activeElement === document.body) {
+      onFlush(() => focused?.focus({ preventScroll: true }));
+    }
   };
 
   const fieldError = (field: ScheduleDraftField) => (
@@ -406,13 +412,18 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
             </label>
             <div class={form.textareaFrame}>
               <textarea
-                ref={(el) => {
-                  promptFade = attachScrollFade(el, {
+                ref={ownedRef((el) => {
+                  const fade = attachScrollFade(el, {
                     size: SCROLL_FADE_SM,
                     observeMutations: false,
                     framedFocus: true,
                   });
-                }}
+                  promptFade = fade;
+                  return () => {
+                    fade.stop();
+                    if (promptFade === fade) promptFade = undefined;
+                  };
+                })}
                 id={FIELD_IDS.prompt}
                 class={form.textarea}
                 rows={3}
@@ -617,7 +628,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
           size="sm"
           disabled={!store.connected() || store.saving() || (schedule !== null && !dirty())}
           pending={saveSlow()}
-          aria-busy={store.saving() || undefined}
+          aria-busy={store.saving() ? "true" : undefined}
           onPointerDown={() => {
             submitByKeyboard = false;
           }}

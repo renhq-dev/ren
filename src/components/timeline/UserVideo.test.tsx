@@ -1,4 +1,5 @@
-import { render } from "solid-js/web";
+import { flush as flushSync } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createContentClicks } from "../../lib/shell/contentClicks";
 import { TimelineRow } from "./TimelineRow";
@@ -90,12 +91,14 @@ describe("an attached user video", () => {
 
     const img = host.querySelector<HTMLImageElement>("img")!;
     img.dispatchEvent(new Event("load"));
+    flushSync();
 
     const videoTrigger = host.querySelector<HTMLButtonElement>('button[aria-label="Play video"]')!;
     expect(videoTrigger).not.toBeNull();
     expect(videoTrigger.dataset.tooltip).toBe("Play video");
 
     videoTrigger.click();
+    flushSync();
     expect(openMediaViewer).toHaveBeenCalledTimes(1);
     const gallery = openMediaViewer.mock.calls[0]?.[0];
     expect(gallery?.index).toBe(1);

@@ -1,15 +1,6 @@
-import {
-  createEffect,
-  createMemo,
-  createRenderEffect,
-  createSignal,
-  on,
-  onCleanup,
-  Show,
-  splitProps,
-  type JSX,
-} from "solid-js";
-import CircleAlert from "lucide-solid/icons/circle-exclamation-point";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, omit, Show } from "solid-js";
+import CircleAlert from "@lucide/solid/icons/circle-exclamation-point";
 import {
   createDelayedPending,
   PANE_LOADING_DELAY_MS,
@@ -24,10 +15,12 @@ import {
   focusFirstAvailable,
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
+import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { createSwapState } from "../../lib/motion/copyIcon";
 import { bindFloatingNoticeDrag } from "../../lib/motion/gestures";
-import { glassSheen } from "../../lib/motion/glassSheen";
-import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
+import { glassSheenRef } from "../../lib/motion/glassSheen";
+import { attachScrollFade, SCROLL_FADE_SM, scrollFadeRef } from "../../lib/motion/scrollFade";
+import { ownedRef } from "../../lib/ownedRef";
 import { Button } from "./Button";
 import { Callout, DiagnosticBlock } from "./Callout";
 import { Shimmer } from "./Shimmer";
@@ -37,23 +30,23 @@ import styles from "./States.module.css";
 type ActionProps = Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "title">;
 
 export function PaneAction(props: ActionProps & { primary?: boolean }) {
-  const [local, rest] = splitProps(props, ["class", "primary"]);
+  const rest = omit(props, "class", "primary");
   return (
     <Button
-      variant={local.primary ? "primary" : "secondary"}
-      class={`${styles.paneAction} ${local.class ?? ""}`}
+      variant={props.primary ? "primary" : "secondary"}
+      class={[styles.paneAction, props.class]}
       {...rest}
     />
   );
 }
 
 export function NoticeAction(props: ActionProps & { danger?: boolean | undefined }) {
-  const [local, rest] = splitProps(props, ["class", "danger"]);
+  const rest = omit(props, "class", "danger");
   return (
     <Button
-      variant={local.danger ? "danger" : "secondary"}
+      variant={props.danger ? "danger" : "secondary"}
       size="sm"
-      class={`${styles.noticeAction} ${local.class ?? ""}`}
+      class={[styles.noticeAction, props.class]}
       {...rest}
     />
   );
@@ -187,16 +180,16 @@ export function MessagePane(props: MessagePaneProps) {
         )}
       </Show>
       <Show when={diagnostic()}>
-        {(text) => (
-          <DiagnosticBlock class={styles.diagnostic}>
-            <div
-              class={styles.diagnosticText}
-              ref={(el) => attachScrollFade(el, { size: SCROLL_FADE_SM, focusLabel: title })}
-            >
-              {text()}
-            </div>
-          </DiagnosticBlock>
-        )}
+        {(text) => {
+          const diagnosticFadeRef = scrollFadeRef({ size: SCROLL_FADE_SM, focusLabel: title });
+          return (
+            <DiagnosticBlock class={styles.diagnostic}>
+              <div class={styles.diagnosticText} ref={diagnosticFadeRef}>
+                {text()}
+              </div>
+            </DiagnosticBlock>
+          );
+        }}
       </Show>
       {props.children}
     </div>
@@ -252,8 +245,10 @@ interface ErrorBannerProps {
 
 export function ErrorBanner(props: ErrorBannerProps) {
   let bannerEl: HTMLDivElement | undefined;
-  const [hidden, setHidden] = createSignal(false);
-  createRenderEffect(on([() => props.message, () => props.action], () => setHidden(false)));
+  const [hidden, setHidden] = createKeyedSignal(
+    () => `${props.message ?? ""}\0${props.action ?? ""}`,
+    () => false,
+  );
   const shown = () => (hidden() ? null : props.message);
   const actionLabel = createMemo(() => props.action);
   const hasAction = createMemo(() => Boolean(actionLabel()));
@@ -302,31 +297,35 @@ export function ErrorBanner(props: ErrorBannerProps) {
   const onDismiss = createMemo(() => (props.dismissible || onDismissProp() ? dismiss : undefined));
   return (
     <Show when={shown()}>
-      {(message) => (
-        <Callout
-          ref={(el) => {
-            bannerEl = el;
-            props.ref?.(el);
-            onCleanup(() => {
-              if (bannerEl === el) bannerEl = undefined;
-              props.ref?.(undefined);
-            });
-          }}
-          variant="banner"
-          tone="danger"
-          role="alert"
-          class={props.class}
-          action={action()}
-          onDismiss={onDismiss()}
-        >
-          <span id={props.messageId} class={styles.noticeText} data-selectable="true">
-            <Show when={props.title}>
-              <span class={styles.noticeTitle}>{props.title}</span>
-            </Show>
-            {message()}
-          </span>
-        </Callout>
-      )}
+      {(message) => {
+        const propRef = props.ref;
+        const calloutRef = ownedRef<HTMLDivElement>((el) => {
+          bannerEl = el;
+          propRef?.(el);
+          return () => {
+            if (bannerEl === el) bannerEl = undefined;
+            propRef?.(undefined);
+          };
+        });
+        return (
+          <Callout
+            ref={calloutRef}
+            variant="banner"
+            tone="danger"
+            role="alert"
+            class={props.class}
+            action={action()}
+            onDismiss={onDismiss()}
+          >
+            <span id={props.messageId} class={styles.noticeText} data-selectable="true">
+              <Show when={props.title}>
+                <span class={styles.noticeTitle}>{props.title}</span>
+              </Show>
+              {message()}
+            </span>
+          </Callout>
+        );
+      }}
     </Show>
   );
 }
@@ -355,48 +354,58 @@ export function FloatingNotice(props: FloatingNoticeProps) {
   });
 
   createEffect(
-    on([textEl, swipeable, () => props.children], ([el, canSwipe]) => {
+    () => [textEl(), swipeable(), props.children] as const,
+    ([el, canSwipe]) => {
       if (!el || !canSwipe) {
         setTextScrollable(false);
-        return;
+        return undefined;
       }
       const sync = () => setTextScrollable(el.scrollHeight > el.clientHeight + 1);
       sync();
-      if (typeof ResizeObserver !== "function") return;
+      if (typeof ResizeObserver !== "function") return undefined;
       const observer = new ResizeObserver(sync);
       observer.observe(el);
-      onCleanup(() => observer.disconnect());
-    }),
+      return () => observer.disconnect();
+    },
   );
 
-  createEffect(() => {
-    const el = textEl();
-    if (!el || props.inline) return;
-    attachScrollFade(el, {
-      size: SCROLL_FADE_SM,
-      focusLabel: () => t("timeline.markers.notice"),
-    });
-  });
+  createEffect(
+    () => (props.inline ? undefined : textEl()),
+    (el) => {
+      if (!el) return undefined;
+      const fade = attachScrollFade(el, {
+        size: SCROLL_FADE_SM,
+        focusLabel: () => t("timeline.markers.notice"),
+      });
+      return fade.stop;
+    },
+  );
 
-  createEffect(() => {
-    const el = noticeEl();
-    if (!el || !swipeable()) return;
-    onCleanup(
-      bindFloatingNoticeDrag({
+  createEffect(
+    () => (swipeable() ? noticeEl() : undefined),
+    (el) => {
+      if (!el) return undefined;
+      return bindFloatingNoticeDrag({
         noticeEl: el,
         canDismiss: () => !props.inert && (props.state ?? "open") === "open",
         onDismiss: () => props.onDismiss?.(el),
-      }),
-    );
+      });
+    },
+  );
+
+  const noticeMountRef = ownedRef<HTMLDivElement>((el) => {
+    setNoticeEl(el);
+    return () => setNoticeEl(undefined);
   });
+  const textMountRef = ownedRef<HTMLSpanElement>((el) => {
+    setTextEl(el);
+    return () => setTextEl(undefined);
+  });
+  const sheenRef = glassSheenRef();
 
   return (
     <div
-      ref={(el) => {
-        setNoticeEl(el);
-        glassSheen(el);
-        onCleanup(() => setNoticeEl(undefined));
-      }}
+      ref={[noticeMountRef, sheenRef]}
       class={`${styles.floating} ${props.inline ? styles.floatingInline : styles.floatingSmoked} ${props.danger ? styles.floatingDanger : ""}`}
       data-state={entered() ? "open" : "closed"}
       data-enter={(props.animated ?? true) ? "true" : undefined}
@@ -411,10 +420,7 @@ export function FloatingNotice(props: FloatingNoticeProps) {
           <Spinner size={14} />
         </Show>
         <span
-          ref={(el) => {
-            setTextEl(el);
-            onCleanup(() => setTextEl(undefined));
-          }}
+          ref={textMountRef}
           class={styles.noticeText}
           data-selectable="true"
           data-scrollable={textScrollable() ? "true" : undefined}
@@ -442,7 +448,7 @@ export function BusyLabel(props: BusyLabelProps) {
     <span class={styles.busyLabel}>
       <span
         class={`${styles.busyLabelContent} ${shown() ? styles.busyLabelHidden : ""}`}
-        aria-hidden={shown() || undefined}
+        aria-hidden={shown() ? "true" : undefined}
       >
         {props.children}
       </span>

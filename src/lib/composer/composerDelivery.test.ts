@@ -1,4 +1,4 @@
-import { createComponent, createRoot } from "solid-js";
+import { createComponent, createRoot, flush } from "solid-js";
 import { PrimaryHostContext, asHostId } from "../daemon/hostRef";
 import { DaemonConnectionError, DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -84,13 +84,14 @@ function setup() {
   const delivery = createRoot((d) => {
     dispose = d;
     let result!: ReturnType<typeof createComposerDelivery>;
-    createComponent(PrimaryHostContext.Provider, {
+    const mount = createComponent(PrimaryHostContext, {
       value: () => asHostId("srv_mac"),
       get children() {
         result = createComposerDelivery(ops);
         return null;
       },
-    });
+    }) as unknown as () => unknown;
+    mount();
     return result;
   });
   const request = (patch: Partial<DeliveryRequest> = {}): DeliveryRequest => ({
@@ -213,10 +214,12 @@ describe("composerDelivery contract", () => {
     const next = t.delivery.deliver(
       t.request({ draft: { ...EMPTY_DRAFT, text: "again" }, plan: planFor(target) }),
     );
+    flush();
     const patched = t.pendingHarnessSwitch();
     expect(t.delivery.sendState("a")).toBe("switch");
     must(t.switches[0]).resolve({});
     await next;
+    flush();
     expect(t.ops.clearPendingHarnessSwitch).toHaveBeenCalledWith("a", patched);
     expect(t.pendingHarnessSwitch()).toBeNull();
     expect(t.delivery.sendState("a")).toBe("idle");
@@ -291,13 +294,16 @@ describe("composerDelivery contract", () => {
     t.switchTo(null);
 
     const s1 = t.delivery.deliver(t.request({ running: true }));
+    flush();
     await t.delivery.deliver(t.request({ draft: { ...EMPTY_DRAFT, text: "dup" } }));
     const s2 = t.delivery.deliver(t.request({ threadId: "b", mode: "queue" }));
+    flush();
     expect(t.client.sendAgentMessage).toHaveBeenCalledTimes(2);
     expect(t.delivery.sendState("a")).toBe("ordinary");
     must(t.sends[0]).resolve({ deliveryStatus: "queued", messageId: "srv-q" });
     must(t.sends[1]).resolve({ messageId: "srv-b" });
     await Promise.all([s1, s2]);
+    flush();
     expect(t.ops.optimistic.ackQueue).toHaveBeenCalledOnce();
     expect(t.ops.optimistic.dismissQueue).toHaveBeenCalledOnce();
     expect(t.delivery.sendState("a")).toBe("idle");
@@ -394,6 +400,7 @@ describe("composerDelivery contract", () => {
     const delivery = t.delivery.deliver(
       t.request({ draft: { ...EMPTY_DRAFT, text: "2 kurumafu" } }),
     );
+    flush();
     const sentArgs = t.client.sendAgentMessage.mock.calls[0] as unknown as [
       string,
       string,
@@ -406,6 +413,7 @@ describe("composerDelivery contract", () => {
       new DaemonConnectionError("Transport closed (code 1006)", "DAEMON_CONNECTION_LOST"),
     );
     await delivery;
+    flush();
     expect(t.delivery.sendState("a")).toBe("idle");
     expect(t.drafts.a).toMatchObject({
       text: "2 kurumafu",
@@ -415,9 +423,11 @@ describe("composerDelivery contract", () => {
     });
 
     const next = t.delivery.deliver(t.request({ draft: must(t.drafts.a) }));
+    flush();
     expect(must(t.drafts.a).rejectedSend).toBeNull();
     must(t.sends[1]).reject(new Error("agent_request_outcome_unknown"));
     await next;
+    flush();
     expect(t.delivery.sendState("a")).toBe("idle");
     expect(t.drafts.a).toMatchObject({
       text: "2 kurumafu",

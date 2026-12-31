@@ -1,6 +1,6 @@
 import type { ProjectDefault } from "@ren/protocol/ren/sidebar";
-import { createSignal, untrack } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush, untrack } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
@@ -74,8 +74,10 @@ describe("ModelPicker contract", () => {
     const tabs = () => document.querySelectorAll<HTMLElement>('[role="tab"]');
     expect(options()).toHaveLength(1);
     must(tabs()[1], "models tab").click();
+    flush();
     expect(options()).toHaveLength(3);
     must(tabs()[3], "codex tab").click();
+    flush();
     expect(options()).toHaveLength(1);
     must(options()[0], "codex model").click();
     expect(onSelectModel).toHaveBeenCalledExactlyOnceWith("codex", "gpt");
@@ -103,6 +105,7 @@ describe("ModelPicker contract", () => {
     )!;
     action.focus();
     action.click();
+    flush();
     expect(untrack(value)).toEqual({ kind: "profile", profileId: "p1" });
     expect(document.activeElement).toBe(action);
     expect(action.textContent).toContain("Reset to last used");
@@ -110,10 +113,12 @@ describe("ModelPicker contract", () => {
       document.querySelector('[role="option"]')?.textContent?.includes("Default for ren"),
     ).toBe(true);
     action.click();
+    flush();
     expect(untrack(value)).toBeNull();
     expect(onOpenChange).not.toHaveBeenCalled();
     const tabs = document.querySelectorAll<HTMLElement>('[role="tab"]');
     must(tabs[1], "models tab").click();
+    flush();
     expect(action.isConnected).toBe(false);
   });
 
@@ -174,6 +179,7 @@ describe("ModelPicker contract", () => {
     expect(tabs.map((t) => t.textContent?.trim())).toEqual(["Default", "Work"]);
     expect(tabs.some((t) => t.textContent?.includes("%"))).toBe(false);
     must(tabs[1], "Work tab").click();
+    flush();
     expect(onSelectModel).not.toHaveBeenCalled();
     const opts = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
     const firstOpt = must(opts[0], "first work option");
@@ -203,23 +209,29 @@ describe("ModelPicker contract", () => {
     ];
     expect(lines()).toEqual(["Claude", null]);
     setState({ harness: "claude", pending: true, applying: false });
+    flush();
     expect(lines()).toEqual(["New settings on next message", null]);
     setState({ harness: "codex", pending: true, applying: false });
+    flush();
     expect(lines()).toEqual(["Switching to Codex on next message", null]);
     setState({ harness: "codex", pending: true, applying: true });
+    flush();
     expect(lines()).toEqual([null, null]);
 
     setState({ harness: "codex", pending: false, applying: false });
+    flush();
     expect(lines()).toEqual([null, null]);
 
     const harnessTag = trigger.querySelector<HTMLElement>("[class*='triggerHarnessTag']")!;
     const modelLabel = trigger.querySelector<HTMLElement>("[class*='triggerLabel']")!;
     harnessTag.style.display = "none";
     trigger.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    flush();
     expect(lines()).toEqual(["Codex", null]);
 
     modelLabel.style.display = "none";
     trigger.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    flush();
     expect(lines()).toEqual(["Opus", "Codex"]);
 
     dispose?.();
@@ -251,9 +263,11 @@ describe("ModelPicker contract", () => {
     const noModelLabel = noModelTrigger.querySelector<HTMLElement>("[class*='triggerLabel']")!;
     accountWrap.style.display = "none";
     noModelTrigger.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    flush();
     expect(noModelLines()).toEqual(["Work", null]);
     noModelLabel.style.display = "none";
     noModelTrigger.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    flush();
     expect(noModelLines()).toEqual(["Claude (Work)", null]);
   });
 
@@ -272,8 +286,10 @@ describe("ModelPicker contract", () => {
       const trigger = document.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
       expect(trigger.getAttribute("aria-busy")).toBeNull();
       vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS);
+      flush();
       expect(trigger.getAttribute("aria-busy")).toBe("true");
       setApplying(false);
+      flush();
       expect(trigger.getAttribute("aria-busy")).toBeNull();
     } finally {
       vi.useRealTimers();
@@ -340,9 +356,11 @@ describe("ModelPicker contract", () => {
         mode: null,
       },
     ]);
+    flush();
     expect(profileNames()).toEqual(["Fast Renamed", "Deep Renamed"]);
 
     setProfiles([]);
+    flush();
     expect(
       document.querySelector('[role="tablist"][aria-label="Model picker view"]'),
     ).not.toBeNull();

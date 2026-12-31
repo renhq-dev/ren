@@ -1,5 +1,5 @@
-import { createSignal, Show } from "solid-js";
-import { render } from "solid-js/web";
+import { flush, createSignal, Show } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it } from "vitest";
 import { AccountTag } from "./AccountTag";
 import { DialogHeader } from "./DialogHeader";
@@ -38,6 +38,7 @@ describe("DialogHeader title stack", () => {
     expect(text.getAttribute("data-tooltip")).toBe("Working");
     const next = "Reading the project instructions";
     setActivity(next);
+    flush();
     expect(tag.isConnected).toBe(true);
     expect(tag.previousElementSibling).toBe(text);
     expect(text.textContent).toBe(next);
@@ -47,6 +48,7 @@ describe("DialogHeader title stack", () => {
     expect(document.activeElement).toBe(copy);
 
     setActivity(" ");
+    flush();
     expect(tag.previousElementSibling).toBeNull();
     expect(document.activeElement).toBe(copy);
   });
@@ -85,11 +87,13 @@ describe("DialogHeader title stack", () => {
     expect(built).toBe(1);
 
     setSubtitle("worker / dev");
+    flush();
     expect(document.body.textContent).toBe("BackQueue fixbuildboxworker / dev");
     expect(built).toBe(1);
 
     setSubtitle(null);
     setHost(null);
+    flush();
     expect(document.body.textContent).toBe("BackQueue fix");
   });
 
@@ -110,8 +114,10 @@ describe("DialogHeader title stack", () => {
     );
     expect(document.body.textContent).toBe("IconCurrentDetails");
     setDrilled(true);
+    flush();
     expect(document.body.textContent).toBe("Root/CurrentDetails");
     setDrilled(false);
+    flush();
     expect(document.body.textContent).toBe("IconCurrentDetails");
   });
 });
@@ -134,6 +140,7 @@ describe("DialogHeader custom title content", () => {
     const toggle = () => document.body.querySelector<HTMLButtonElement>("h2 button")!;
     expect(toggle().textContent).toBe("AVeryLongComponentName.module.css");
     setLabel("other.ts");
+    flush();
     expect(toggle().textContent).toBe("other.ts");
   });
 

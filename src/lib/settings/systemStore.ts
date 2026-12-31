@@ -1,4 +1,4 @@
-import { batch, createSignal } from "solid-js";
+import { createSignal } from "solid-js";
 import { fetchAutoPick, type AutoPluginId } from "./autoModel";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
@@ -52,16 +52,46 @@ const FEATURE_ERROR_KEYS = {
 export function createSystemStore(client: RenDaemonClient) {
   const hostConfig = getHostConfigStore(client);
   const [loaded, setLoaded] = createSignal(false);
-  const [pendingDictation, setPendingDictation] = createSignal<boolean | null>(null);
-  const [models, setModels] = createSignal<readonly SpeechModel[] | null>(null);
+  const [pendingDictation, setPendingDictationSignal] = createSignal<boolean | null>(null);
+  let activePendingDictation: boolean | null = null;
+  const setPendingDictation = (next: boolean | null) => {
+    activePendingDictation = next;
+    setPendingDictationSignal(next);
+  };
+  const [models, setModelsSignal] = createSignal<readonly SpeechModel[] | null>(null);
+  let latestModels: readonly SpeechModel[] | null = null;
+  const setModels = (
+    next:
+      | readonly SpeechModel[]
+      | null
+      | ((prev: readonly SpeechModel[] | null) => readonly SpeechModel[] | null),
+  ) => {
+    setModelsSignal((prev) => {
+      const value = typeof next === "function" ? next(prev) : next;
+      latestModels = value;
+      return value;
+    });
+  };
   const [pendingModels, setPendingModels] = createSignal<ReadonlySet<string>>(new Set());
+  const activePendingModels = new Set<string>();
   const [summary, setSummary] = createSignal<DaemonSummary | null>(null);
   const [pendingFeatures, setPendingFeatures] = createSignal<
     ReadonlyMap<SystemToggleFeature, boolean>
   >(new Map());
+  const activePendingFeatures = new Set<SystemToggleFeature>();
   const pendingFeature = (feature: SystemToggleFeature) => pendingFeatures().get(feature) ?? null;
-  const [savingPredictions, setSavingPredictions] = createSignal(false);
-  const [savingTitles, setSavingTitles] = createSignal(false);
+  const [savingPredictions, setSavingPredictionsSignal] = createSignal(false);
+  let activeSavingPredictions = false;
+  const setSavingPredictions = (next: boolean) => {
+    activeSavingPredictions = next;
+    setSavingPredictionsSignal(next);
+  };
+  const [savingTitles, setSavingTitlesSignal] = createSignal(false);
+  let activeSavingTitles = false;
+  const setSavingTitles = (next: boolean) => {
+    activeSavingTitles = next;
+    setSavingTitlesSignal(next);
+  };
   const [diagnostics, setDiagnostics] = createSignal<string | null>(null);
   const [modelError, setModelError] = createSignal<string | null>(null);
   const [statusError, setStatusError] = createSignal<string | null>(null);
@@ -111,7 +141,7 @@ export function createSystemStore(client: RenDaemonClient) {
     return ++modelSeq;
   };
   const pollModels = (seq: number) => {
-    if (seq === modelSeq && isOpen && models()?.some(isInstalling)) {
+    if (seq === modelSeq && isOpen && latestModels?.some(isInstalling)) {
       pollTimer = setTimeout(() => void loadModels().catch(() => {}), MODEL_POLL_MS);
     }
   };
@@ -120,10 +150,8 @@ export function createSystemStore(client: RenDaemonClient) {
     try {
       const next = await client.admin.listLocalSpeechModels();
       if (seq !== modelSeq) return;
-      batch(() => {
-        setModels(next);
-        setModelError(null);
-      });
+      setModels(next);
+      setModelError(null);
     } finally {
       pollModels(seq);
     }
@@ -134,18 +162,17 @@ export function createSystemStore(client: RenDaemonClient) {
   const applySummary = (
     status: PromiseSettledResult<Awaited<ReturnType<typeof readStatus>>>,
     clients: PromiseSettledResult<Awaited<ReturnType<typeof readClients>>>,
-  ) =>
-    batch(() => {
-      setSummary(
-        readDaemonSummary(
-          serverInfo(),
-          status.status === "fulfilled" ? status.value : null,
-          clients.status === "fulfilled" ? clients.value.sessions : null,
-        ),
-      );
-      setStatusError(status.status === "rejected" ? errorText(status.reason) : null);
-      setClientsError(clients.status === "rejected" ? errorText(clients.reason) : null);
-    });
+  ) => {
+    setSummary(
+      readDaemonSummary(
+        serverInfo(),
+        status.status === "fulfilled" ? status.value : null,
+        clients.status === "fulfilled" ? clients.value.sessions : null,
+      ),
+    );
+    setStatusError(status.status === "rejected" ? errorText(status.reason) : null);
+    setClientsError(clients.status === "rejected" ? errorText(clients.reason) : null);
+  };
   const refreshSummary = async () => {
     const seq = ++summarySeq;
     const [status, clients] = await Promise.allSettled([readStatus(), readClients()]);
@@ -156,11 +183,9 @@ export function createSystemStore(client: RenDaemonClient) {
     const seq = ++loadSeq;
     const summaryAt = ++summarySeq;
     const modelsAt = startModels();
-    batch(() => {
-      setModelError(null);
-      setStatusError(null);
-      setClientsError(null);
-    });
+    setModelError(null);
+    setStatusError(null);
+    setClientsError(null);
     const [configCapture, modelList, status, clients] = await Promise.allSettled([
       hostConfig.capture(
         options?.reuseConfig !== undefined ? { reuseLoaded: options.reuseConfig } : undefined,
@@ -172,22 +197,20 @@ export function createSystemStore(client: RenDaemonClient) {
     if (seq !== loadSeq) return;
     const captured = configCapture.status === "fulfilled" ? configCapture.value : null;
     const configCurrent = captured?.isCurrent() ?? false;
-    batch(() => {
-      if (modelsAt === modelSeq) {
-        if (modelList.status === "fulfilled") setModels(modelList.value);
-        else setModelError(errorText(modelList.reason));
-      }
-      captured?.commit();
-      if (summaryAt === summarySeq) applySummary(status, clients);
-      if (
-        (configCurrent && captured?.status === "fulfilled") ||
-        hostConfig.loaded() ||
-        status.status === "fulfilled" ||
-        models()
-      ) {
-        setLoaded(true);
-      }
-    });
+    if (modelsAt === modelSeq) {
+      if (modelList.status === "fulfilled") setModels(modelList.value);
+      else setModelError(errorText(modelList.reason));
+    }
+    captured?.commit();
+    if (summaryAt === summarySeq) applySummary(status, clients);
+    if (
+      (configCurrent && captured?.status === "fulfilled") ||
+      hostConfig.loaded() ||
+      status.status === "fulfilled" ||
+      latestModels
+    ) {
+      setLoaded(true);
+    }
     pollModels(modelsAt);
   };
 
@@ -223,14 +246,16 @@ export function createSystemStore(client: RenDaemonClient) {
 
   const toggleFeature = async (feature: SystemToggleFeature) => {
     const current = readFeature(feature);
-    if (!current || pendingFeatures().has(feature)) return;
+    if (!current || activePendingFeatures.has(feature)) return;
     const next = !current.enabled;
+    activePendingFeatures.add(feature);
     setPendingFeatures((prev) => new Map(prev).set(feature, next));
     try {
       await act(t(FEATURE_ERROR_KEYS[feature][next ? "on" : "off"]), () =>
         patchFeature(feature, { enabled: next }),
       );
     } finally {
+      activePendingFeatures.delete(feature);
       setPendingFeatures((prev) => {
         const copy = new Map(prev);
         copy.delete(feature);
@@ -246,7 +271,8 @@ export function createSystemStore(client: RenDaemonClient) {
     send: () => Promise<void>,
     refreshAfter?: boolean,
   ) => {
-    if (pendingModels().has(id)) return;
+    if (activePendingModels.has(id)) return;
+    activePendingModels.add(id);
     setPendingModels((prev) => new Set(prev).add(id));
     const settle = () =>
       refreshAfter ? Promise.allSettled([refreshDictation(), loadModels()]) : loadModels();
@@ -256,6 +282,7 @@ export function createSystemStore(client: RenDaemonClient) {
     } else if (refreshAfter) {
       await settle().catch(() => {});
     }
+    activePendingModels.delete(id);
     setPendingModels((prev) => {
       const next = new Set(prev);
       next.delete(id);
@@ -340,7 +367,7 @@ export function createSystemStore(client: RenDaemonClient) {
       };
     },
     setDictationEnabled: async (enabled: boolean) => {
-      if (pendingDictation() !== null)
+      if (activePendingDictation !== null)
         throw new Error(t("settings.system.error.dictationChanging"));
       setPendingDictation(enabled);
       try {
@@ -357,7 +384,7 @@ export function createSystemStore(client: RenDaemonClient) {
     togglePredictions: () => toggleFeature("promptPredictions"),
     autoPick: (pluginId: AutoPluginId) => fetchAutoPick(client.admin, pluginId),
     savePredictionModel: async (model: string | null, turnOn = false) => {
-      if (savingPredictions()) return;
+      if (activeSavingPredictions) return;
       setSavingPredictions(true);
       await act(t("settings.system.error.savePredictionsModel"), () =>
         patchFeature("promptPredictions", { model, ...(turnOn ? { enabled: true } : {}) }),
@@ -366,7 +393,7 @@ export function createSystemStore(client: RenDaemonClient) {
     },
     saveTitles: async (edit: ThreadTitlesEdit, turnOn = false): Promise<ThreadTitlesEdit> => {
       const current = titles();
-      if (!current || savingTitles()) return edit;
+      if (!current || activeSavingTitles) return edit;
       const changes = titlesChanges(current, edit);
       if (!changes.models && changes.instructions === null) return NO_TITLES_EDIT;
       setSavingTitles(true);
@@ -394,7 +421,7 @@ export function createSystemStore(client: RenDaemonClient) {
       ),
     deleteModel: async (model: SpeechModel) => {
       const held = model.inUse;
-      if (held && pendingDictation() !== null) return;
+      if (held && activePendingDictation !== null) return;
       const problem = t("settings.system.error.deleteModel", { model: model.label });
       return held && dictation()?.enabled === true
         ? changeModel(model.id, problem, "not_installed", () => deleteInUse(model), true)

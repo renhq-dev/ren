@@ -2,8 +2,8 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
+  onSettled,
   untrack,
   type Accessor,
 } from "solid-js";
@@ -62,18 +62,17 @@ export interface DirectoryListing {
 export function useHighlightLanguage(
   language: Accessor<Language | null>,
 ): Accessor<Language | null> {
-  const [loaded, setLoaded] = createSignal<Language | null>(null);
-  createEffect(() => {
+  const loaded = createMemo(() => {
     const lang = language();
-    if (!lang || isLanguageLoaded(lang)) return;
-    void loadLanguage(lang)
-      .then(() => setLoaded(lang))
-      .catch(() => {});
+    return lang && isLanguageLoaded(lang) ? lang : null;
   });
-  return () => {
-    const lang = language();
-    return lang && (loaded() === lang || isLanguageLoaded(lang)) ? lang : null;
-  };
+  createEffect(
+    () => (loaded() ? null : language()),
+    (lang) => {
+      if (lang) void loadLanguage(lang);
+    },
+  );
+  return loaded;
 }
 
 interface MeasuredLine {
@@ -227,80 +226,78 @@ export function bindLineRangeScroll(options: {
   paddingTop: number;
 }): void {
   createEffect(
-    on(
-      () => ({
-        target: options.viewTarget(),
-        virtualized: options.virtualized(),
-        wrap: options.wrap?.() ?? false,
-      }),
-      ({ target, virtualized: isVirt, wrap: isWrap }, previous) => {
-        const scroller = options.element();
-        if (!scroller) return;
-        const { identity, range: current } = target;
-        const fileChanged = previous !== undefined && previous.target.identity !== identity;
-        const targetChanged = previous === undefined || previous.target !== target;
-        const wrapChanged = previous !== undefined && previous.wrap !== isWrap;
-        if (wrapChanged && !targetChanged) {
-          if (isWrap) scroller.scrollLeft = 0;
-          const anchor = options.consumeWrapAnchor?.() ?? null;
-          if (!anchor) return;
-          if (isVirt) {
-            const room = scroller.clientHeight || options.viewportHeight();
-            if (room !== options.viewportHeight()) options.setViewportHeight(room);
-            options.scrollTo(
-              resolveWrapAnchorScrollTop({
-                anchor,
-                viewStart: options.viewStart(),
-                paddingTop: options.paddingTop,
-              }),
-            );
-            return;
-          }
-          const el = scroller.querySelector<HTMLElement>(`[data-line="${anchor.lineNumber}"]`);
-          if (!el) return;
-          const elTop = offsetInScroller(el, scroller);
-          const lineBox =
-            elTop > 0 || el.offsetHeight > 0 ? { top: elTop, height: el.offsetHeight } : null;
+    () => ({
+      target: options.viewTarget(),
+      virtualized: options.virtualized(),
+      wrap: options.wrap?.() ?? false,
+    }),
+    ({ target, virtualized: isVirt, wrap: isWrap }, previous) => {
+      const scroller = untrack(options.element);
+      if (!scroller) return;
+      const { identity, range: current } = target;
+      const fileChanged = previous !== undefined && previous.target.identity !== identity;
+      const targetChanged = previous === undefined || previous.target !== target;
+      const wrapChanged = previous !== undefined && previous.wrap !== isWrap;
+      if (wrapChanged && !targetChanged) {
+        if (isWrap) scroller.scrollLeft = 0;
+        const anchor = options.consumeWrapAnchor?.() ?? null;
+        if (!anchor) return;
+        if (isVirt) {
+          const room = scroller.clientHeight || untrack(options.viewportHeight);
+          if (room !== untrack(options.viewportHeight)) options.setViewportHeight(room);
           options.scrollTo(
             resolveWrapAnchorScrollTop({
               anchor,
-              viewStart: options.viewStart(),
+              viewStart: untrack(options.viewStart),
               paddingTop: options.paddingTop,
-              lineBox,
             }),
           );
           return;
         }
-        if (targetChanged) options.consumeWrapAnchor?.();
-        if (fileChanged || isWrap) scroller.scrollLeft = 0;
-        if (!current) {
-          if (fileChanged) options.scrollTo(0);
-          return;
-        }
-        if (isVirt) {
-          const room = scroller.clientHeight || options.viewportHeight();
-          if (room !== options.viewportHeight()) options.setViewportHeight(room);
-          const nextTop = computeLineRangeScrollTop({
-            startLine: current.start - options.viewStart(),
-            endLine: current.end - options.viewStart(),
-            viewportHeight: room,
-            rowHeight: LINE_HEIGHT_PX,
-            paddingTop: options.paddingTop,
-          });
-          options.scrollTo(nextTop);
-          return;
-        }
-        const first = scroller.querySelector<HTMLElement>(`[data-line="${current.start}"]`);
-        const last = scroller.querySelector<HTMLElement>(`[data-line="${current.end}"]`) ?? first;
-        if (!first || !last) return;
-        const top = offsetInScroller(first, scroller);
-        const span = offsetInScroller(last, scroller) + last.offsetHeight - top;
-        const room = scroller.clientHeight;
+        const el = scroller.querySelector<HTMLElement>(`[data-line="${anchor.lineNumber}"]`);
+        if (!el) return;
+        const elTop = offsetInScroller(el, scroller);
+        const lineBox =
+          elTop > 0 || el.offsetHeight > 0 ? { top: elTop, height: el.offsetHeight } : null;
         options.scrollTo(
-          Math.max(0, span < room * 0.6 ? top - (room - span) / 3 : top - LINE_HEIGHT_PX * 2),
+          resolveWrapAnchorScrollTop({
+            anchor,
+            viewStart: untrack(options.viewStart),
+            paddingTop: options.paddingTop,
+            lineBox,
+          }),
         );
-      },
-    ),
+        return;
+      }
+      if (targetChanged) options.consumeWrapAnchor?.();
+      if (fileChanged || isWrap) scroller.scrollLeft = 0;
+      if (!current) {
+        if (fileChanged) options.scrollTo(0);
+        return;
+      }
+      if (isVirt) {
+        const room = scroller.clientHeight || untrack(options.viewportHeight);
+        if (room !== untrack(options.viewportHeight)) options.setViewportHeight(room);
+        const nextTop = computeLineRangeScrollTop({
+          startLine: current.start - untrack(options.viewStart),
+          endLine: current.end - untrack(options.viewStart),
+          viewportHeight: room,
+          rowHeight: LINE_HEIGHT_PX,
+          paddingTop: options.paddingTop,
+        });
+        options.scrollTo(nextTop);
+        return;
+      }
+      const first = scroller.querySelector<HTMLElement>(`[data-line="${current.start}"]`);
+      const last = scroller.querySelector<HTMLElement>(`[data-line="${current.end}"]`) ?? first;
+      if (!first || !last) return;
+      const top = offsetInScroller(first, scroller);
+      const span = offsetInScroller(last, scroller) + last.offsetHeight - top;
+      const room = scroller.clientHeight;
+      options.scrollTo(
+        Math.max(0, span < room * 0.6 ? top - (room - span) / 3 : top - LINE_HEIGHT_PX * 2),
+      );
+    },
   );
 }
 
@@ -349,7 +346,18 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
     }
     return current;
   });
-  const [cameFrom, setCameFrom] = createSignal<string | null>(null);
+  const location = createMemo<{ path: string; host: string | null; cameFrom: string | null }>(
+    (prev) => {
+      const path = options.target().path;
+      const host = readHostId();
+      if (prev?.path === path && prev.host === host) return prev;
+      return {
+        path,
+        host,
+        cameFrom: prev?.host === host ? childNameWithin(path, prev.path) : null,
+      };
+    },
+  );
   const [reveal, setReveal] = createSignal(false);
   let token = 0;
   let refreshPending = false;
@@ -482,16 +490,16 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
   );
 
   createEffect(
-    on(
-      () =>
-        [
-          options.target().path,
-          readHostId(),
-          options.connected(),
-          options.readFile() !== null,
-          localVideoFile() !== null,
-        ] as const,
-      ([path, hostId, connected, , isVideo], previous) => {
+    () =>
+      [
+        location().path,
+        location().host,
+        options.connected(),
+        options.readFile() !== null,
+        localVideoFile() !== null,
+      ] as const,
+    ([path, hostId, connected, , isVideo], previous) =>
+      untrack(() => {
         if (isVideo) return;
         if (previous?.[0] === path && previous[1] === hostId && !previous[4]) {
           const current = state();
@@ -502,15 +510,14 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
           if (connected && reload) void load(reload === "background");
           return;
         }
-        setCameFrom(previous ? childNameWithin(path, previous[0]) : null);
+
         const cached = previous ? cachedState() : null;
         if (cached) {
           setReveal(false);
           setState(cached);
         }
-        void load(state().status === "ready" && (!previous || cached !== null));
-      },
-    ),
+        void load((cached ?? state()).status === "ready" && (!previous || cached !== null));
+      }),
   );
 
   const ready = createMemo(() => {
@@ -531,14 +538,13 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
       (options.mode() ?? defaultFilePreviewMode(options.target())) === "preview",
   );
 
-  createEffect(() => {
-    const shown = listing();
+  createEffect(listing, (shown) => {
     options.onListing(shown && { path: shown.path, count: shown.entries.length });
   });
-  createEffect(() => {
-    options.onMarkdownAvailable?.(markdownAvailable());
+  createEffect(markdownAvailable, (available) => {
+    options.onMarkdownAvailable?.(available);
   });
-  onCleanup(() => {
+  onSettled(() => () => {
     options.onMarkdownAvailable?.(false);
   });
 
@@ -553,7 +559,7 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
   return {
     listsDirectory,
     effectiveState,
-    cameFrom,
+    cameFrom: () => location().cameFrom,
     reveal,
     localVideoFile,
     ready,

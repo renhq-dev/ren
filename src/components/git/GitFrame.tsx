@@ -1,9 +1,10 @@
-import { children, createUniqueId, Show, type JSX } from "solid-js";
-import { attachHoverGlide } from "../../lib/motion/hoverGlide";
+import type { JSX } from "@solidjs/web";
+import { children, createUniqueId, Show } from "solid-js";
+import { hoverGlideRef } from "../../lib/motion/hoverGlide";
 import { Keyed } from "../../lib/keyed";
 import type { GitViewItem, GitViewKey } from "../../lib/git/locationDiff";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
-import { bindSelectionSnap } from "../../lib/interaction/reactive";
+import { selectionSnapRef } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import { resolveTabKey } from "../../lib/interaction/tabs";
 import { BaseButton } from "../ui/BaseButton";
@@ -52,10 +53,12 @@ function GitNav(
 
   return (
     <div
-      ref={(el) => {
-        navEl = el;
-        attachHoverGlide(el, { rows: `.${split.railRow}` });
-      }}
+      ref={[
+        (el) => {
+          navEl = el;
+        },
+        hoverGlideRef({ rows: `.${split.railRow}` }),
+      ]}
       class={`${split.railNav} ${styles.nav}`}
       role="tablist"
       aria-orientation="vertical"
@@ -67,14 +70,16 @@ function GitNav(
           const active = () => item().id === props.value;
           return (
             <BaseButton
-              ref={(el) => bindSelectionSnap(el, active)}
+              ref={selectionSnapRef(active)}
               role="tab"
               id={props.tabId(item().id)}
               aria-controls={active() ? props.panelId : undefined}
-              class={split.railRow}
-              classList={split.railRowActive ? { [split.railRowActive]: active() } : undefined}
-              aria-selected={active()}
-              tabIndex={active() ? 0 : -1}
+              class={[
+                split.railRow,
+                split.railRowActive ? { [split.railRowActive]: active() } : undefined,
+              ]}
+              aria-selected={active() ? "true" : "false"}
+              tabindex={active() ? 0 : -1}
               data-git-view={item().id}
               aria-label={
                 item().count

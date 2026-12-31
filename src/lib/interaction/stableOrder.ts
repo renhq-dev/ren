@@ -1,4 +1,4 @@
-import { createMemo, untrack, type Accessor } from "solid-js";
+import { createMemo, type Accessor } from "solid-js";
 
 interface StableOrderOptions<T> {
   items: Accessor<readonly T[]>;
@@ -153,29 +153,9 @@ export function createOpenSnapshot<T>(
 ): Accessor<T> {
   const state = createMemo<SnapshotState<T>>((prev) => {
     const active = when();
-    const hasResetKey = resetKey !== undefined;
-    const nextResetKey = hasResetKey ? resetKey() : undefined;
-
-    if (!active) {
-      return {
-        active: false,
-        resetKey: nextResetKey,
-        value: source(),
-      };
-    }
-
-    const shouldCapture =
-      !prev || !prev.active || (hasResetKey && !Object.is(prev.resetKey, nextResetKey));
-
-    if (shouldCapture) {
-      return {
-        active: true,
-        resetKey: nextResetKey,
-        value: untrack(source),
-      };
-    }
-
-    return prev;
+    const nextResetKey = resetKey?.();
+    if (active && prev?.active && Object.is(prev.resetKey, nextResetKey)) return prev;
+    return { active, resetKey: nextResetKey, value: source() };
   });
 
   return createMemo(() => state().value);

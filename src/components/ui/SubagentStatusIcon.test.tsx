@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { HostStatusTone } from "../../lib/daemon/hostsAdmin";
 import type { ThreadStatusKind } from "../../lib/daemon/threads";
@@ -57,10 +57,13 @@ describe("SubagentStatusIcon", () => {
     const setStatus = mount("running");
     const icon = host.querySelector("svg.lucide-workflow");
     setStatus("waiting");
+    flush();
     expect(marks()).toEqual(WAITING);
     setStatus("completed");
+    flush();
     expect(marks()).toEqual(PLAIN);
     setStatus("failed");
+    flush();
     expect(marks()).toEqual(FAILED);
     expect(host.querySelector("svg.lucide-workflow")).toBe(icon);
   });
@@ -95,6 +98,7 @@ describe("SubagentStatusIcon", () => {
 
     setRow({ kind: "working", title: "Updated" });
     setHostStatus({ tone: "connecting", tick: 1 });
+    flush();
 
     const [threadDotAfter, hostDotAfter] = [...host.querySelectorAll("[data-live-dot]")];
     expect(threadDotAfter).toBe(threadDot);

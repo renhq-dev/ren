@@ -1,6 +1,6 @@
-import ChevronDown from "lucide-solid/icons/chevron-down";
-import ChevronRight from "lucide-solid/icons/chevron-right";
-import { Dynamic } from "solid-js/web";
+import ChevronDown from "@lucide/solid/icons/chevron-down";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import { dynamic } from "@solidjs/web";
 import styles from "./DisclosureChevron.module.css";
 
 interface DisclosureChevronProps {
@@ -13,9 +13,9 @@ interface DisclosureChevronProps {
 
 export function DisclosureChevron(props: DisclosureChevronProps) {
   const size = () => props.size ?? (props.down ? 14 : 13);
+  const Icon = dynamic(() => (props.down ? ChevronDown : ChevronRight));
   return (
-    <Dynamic
-      component={props.down ? ChevronDown : ChevronRight}
+    <Icon
       size={size()}
       strokeWidth={size() <= 12 ? 2 : 1.85}
       class={`${styles.chevron} ${props.down ? styles.down : ""} ${props.class ?? ""}`}

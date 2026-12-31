@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js";
+import { createEffect, createSignal, onFlush, untrack, type Accessor } from "solid-js";
 
 export const VISUAL_LOAD_EVENT = "renvisualload";
 
@@ -19,7 +19,7 @@ export function createVisualFrameState<D>(options: {
 }) {
   const initialPath = untrack(options.path);
   const initialHit = options.docs.peek(initialPath);
-  const [doc, setDoc] = createSignal<D | null | undefined>(initialHit ?? undefined);
+  const [doc, setDoc] = createSignal<D | null | undefined>(() => initialHit ?? undefined);
   const [arriving, setArriving] = createSignal(
     initialVisualArrival(options.arrive, Boolean(initialHit)),
   );
@@ -27,24 +27,26 @@ export function createVisualFrameState<D>(options: {
     if (e.target === e.currentTarget) setArriving(false);
   };
 
-  createEffect(
-    on(options.path, (path) => {
-      const hit = options.docs.peek(path);
-      if (hit) {
-        if (path !== initialPath) setArriving(false);
-        setDoc(() => hit);
-        return;
+  createEffect(options.path, (path) => {
+    const hit = options.docs.peek(path);
+    if (hit) {
+      if (path !== initialPath) setArriving(false);
+      setDoc(() => hit);
+      return undefined;
+    }
+    setDoc(undefined);
+    const load = new AbortController();
+    void options.docs.fetchDoc(path, load.signal).then((next) => {
+      if (load.signal.aborted) return;
+      setDoc(() => next);
+      if (options.onLateDoc) {
+        onFlush(() => {
+          if (!load.signal.aborted) options.onLateDoc?.();
+        });
       }
-      setDoc(undefined);
-      const load = new AbortController();
-      void options.docs.fetchDoc(path, load.signal).then((next) => {
-        if (load.signal.aborted) return;
-        setDoc(() => next);
-        options.onLateDoc?.();
-      });
-      onCleanup(() => load.abort());
-    }),
-  );
+    });
+    return () => load.abort();
+  });
 
   return { doc, arriving, settle };
 }

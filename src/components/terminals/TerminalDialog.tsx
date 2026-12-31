@@ -1,9 +1,9 @@
-import { batch, createMemo, createSignal, lazy, onCleanup, Show, type Accessor } from "solid-js";
-import TerminalIcon from "lucide-solid/icons/terminal";
+import { createMemo, createSignal, lazy, onCleanup, Show, type Accessor } from "solid-js";
+import TerminalIcon from "@lucide/solid/icons/terminal";
 import type { OfflineHostPresentation } from "../../lib/harnesses/hostScope";
 import { isCoarsePointer, prefersReducedMotion } from "../../lib/platform/media";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
-import { preloadSoon } from "../../lib/idle";
+import { preloadSoon, schedulePreload } from "../../lib/idle";
 import { t } from "../../lib/i18n/runtime";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
@@ -102,10 +102,10 @@ export function TerminalDialog(props: TerminalDialogProps) {
     if (!isSplit() || !host || prefersReducedMotion() || typeof host.animate !== "function") {
       railMotion.stop();
       unlockXterm();
-      batch(() => {
-        setRailCollapsed(nextCollapsed);
-        setRailGliding(false);
-      });
+
+      setRailCollapsed(nextCollapsed);
+      setRailGliding(false);
+
       return;
     }
     const live = railMotion.stop();
@@ -124,10 +124,8 @@ export function TerminalDialog(props: TerminalDialogProps) {
       }
     }
 
-    batch(() => {
-      setRailCollapsed(nextCollapsed);
-      setRailGliding(true);
-    });
+    setRailCollapsed(nextCollapsed);
+    setRailGliding(true);
 
     const railGlassEl = host.querySelector<HTMLElement>(`.${split.railGlass}`) ?? undefined;
     const layers: SpringLayer[] = [];
@@ -181,16 +179,15 @@ export function TerminalDialog(props: TerminalDialogProps) {
     railMotion.stop();
     unlockXterm();
   });
-  const signInShown = createMemo<boolean>(
-    (shown) => (props.store.isOpen() ? Boolean(props.signInSession) : shown),
-    false,
+  const signInShown = createMemo<boolean>((shown = false) =>
+    props.store.isOpen() ? Boolean(props.signInSession) : shown,
   );
   const isSplit = createMemo(() => !props.isMobile && !signInShown());
   const loadingStageClass = createMemo(() => (isSplit() ? split.paneOnly : undefined));
   const hasTerminals = createMemo(
     () => props.store.groups().local.length + props.store.groups().other.length > 0,
   );
-  bindObserver(hasTerminals, () => preloadSoon(preloadTerminalCanvas));
+  bindObserver(hasTerminals, () => schedulePreload(preloadTerminalCanvas));
 
   const setChrome = (el: HTMLDivElement) => {
     chromeEl = el;

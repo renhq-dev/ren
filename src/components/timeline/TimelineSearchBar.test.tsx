@@ -1,5 +1,5 @@
-import { createRoot, createSignal, Show } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createRoot, createSignal, Show } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindOverlay } from "../../lib/interaction/overlay";
 import { clearSearchHighlights, paintSearchHighlights } from "../../lib/timeline/searchHighlight";
@@ -74,14 +74,17 @@ describe("TimelineSearchBar overlay persistence and focus return", () => {
     expect(searchEl?.getAttribute("role")).toBeNull();
     expect(searchEl?.getAttribute("aria-label")).toBe("Search this thread");
     setMenuOpen(true);
+    flushSync();
     expect(document.querySelector("search")).not.toBeNull();
     expect(document.querySelector("[data-test-menu]")).not.toBeNull();
 
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flushSync();
     expect(document.querySelector("[data-test-menu]")).toBeNull();
     expect(document.querySelector("search")).not.toBeNull();
 
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flushSync();
     expect(document.querySelector("search")).toBeNull();
   });
 
@@ -135,17 +138,21 @@ describe("TimelineSearchBar overlay persistence and focus return", () => {
 
       opener.focus();
       setOpen(true);
+      flushSync();
       await frame();
       expect(document.activeElement?.tagName).toBe("INPUT");
 
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      flushSync();
       expect(document.activeElement).toBe(opener);
 
       opener.focus();
       setOpen(true);
+      flushSync();
       await frame();
       openerRect = new DOMRect(40, -240, 100, 32);
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      flushSync();
       expect(document.activeElement).toBe(scroll);
 
       const jumpBtn = document.createElement("button");
@@ -155,24 +162,30 @@ describe("TimelineSearchBar overlay persistence and focus return", () => {
       openerRect = new DOMRect(360, 470, 80, 32);
       opener.focus();
       setOpen(true);
+      flushSync();
       await frame();
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      flushSync();
       expect(document.activeElement).toBe(scroll);
 
       openerRect = new DOMRect(40, 470, 100, 32);
       opener.focus();
       setOpen(true);
+      flushSync();
       await frame();
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      flushSync();
       expect(document.activeElement).toBe(opener);
       jumpBtn.remove();
 
       openerRect = new DOMRect(40, 120, 100, 32);
       opener.focus();
       setOpen(true);
+      flushSync();
       await frame();
       outside.focus();
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      flushSync();
       expect(document.activeElement).toBe(outside);
     } finally {
       if (offsetParent) Object.defineProperty(HTMLElement.prototype, "offsetParent", offsetParent);
@@ -251,6 +264,7 @@ describe("TimelineSearchBar overlay persistence and focus return", () => {
 
     retryBtn.focus();
     retryBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flushSync();
     expect(retry).toHaveBeenCalledOnce();
     expect(document.activeElement).toBe(input);
 
@@ -461,6 +475,7 @@ describe("paintSearchHighlights and timelineSearchView efficiency", () => {
         return d;
       });
 
+      flushSync();
       view.search.setQuery("anchor");
       await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
 
@@ -475,6 +490,7 @@ describe("paintSearchHighlights and timelineSearchView efficiency", () => {
       revealedTops.length = 0;
       nextRangeRect = new DOMRect(0, 900, 60, 20);
       view.search.step(1);
+      flushSync();
 
       expect(constructs()).toBe(initialConstructs);
       expect(setSpy).toHaveBeenCalledTimes(initialSets);
@@ -488,6 +504,7 @@ describe("paintSearchHighlights and timelineSearchView efficiency", () => {
       revealedTops.length = 0;
       nextRangeRect = new DOMRect(0, 10, 60, 20);
       view.search.step(1);
+      flushSync();
 
       expect(constructs()).toBe(initialConstructs);
       expect(setSpy).toHaveBeenCalledTimes(initialSets);
@@ -499,6 +516,7 @@ describe("paintSearchHighlights and timelineSearchView efficiency", () => {
       holdOffset.mockClear();
       nextRangeRect = new DOMRect(0, 10, 60, 20);
       view.search.step(1);
+      flushSync();
 
       expect(holdOffset).not.toHaveBeenCalled();
       expect(barRectSpy).toHaveBeenCalledTimes(1);

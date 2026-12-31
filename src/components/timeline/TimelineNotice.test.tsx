@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it } from "vitest";
 import { findRowRanges } from "../../lib/timeline/searchHighlight";
 import { buildSearchPattern } from "../../lib/timeline/timelineSearch";
@@ -86,11 +86,13 @@ describe("TimelineNotice", () => {
     expect(root?.querySelector('section[data-tone="danger"]')).toBeNull();
 
     setLevel("warning");
+    flushSync();
     expect(document.body.querySelector('[data-timeline-key="notice-1"]')).toBe(root);
     expect(root?.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe("Warning");
     expect(root?.querySelector('section[data-tone="danger"]')).toBeNull();
 
     setLevel("error");
+    flushSync();
     expect(document.body.querySelector('[data-timeline-key="notice-1"]')).toBe(root);
     expect(root?.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe("Error");
     expect(root?.querySelector('section[data-tone="danger"]')).not.toBeNull();

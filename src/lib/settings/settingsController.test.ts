@@ -1,5 +1,5 @@
 import { asHostId, type HostId } from "../daemon/hostRef";
-import { createEffect, createRoot, createSignal, on } from "solid-js";
+import { createEffect, createRoot, createSignal, flush as flushSolid } from "solid-js";
 import type { RenProject, RenWorkspace } from "@ren/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HarnessCatalogEntry } from "../harnesses/models";
@@ -45,7 +45,10 @@ vi.mock("../harnesses/harnesses", () => ({
 }));
 
 const entry = (provider: string) => ({ provider }) as unknown as HarnessCatalogEntry;
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+const flush = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  flushSolid();
+};
 
 function fakeClient() {
   let ready!: () => void;
@@ -87,11 +90,18 @@ describe("createHarnessCatalogSync", () => {
       const [conn, setConn] = createSignal<DaemonConnState>("connecting");
       return {
         sync: createHarnessCatalogSync(fakeDaemon({ getClient: client, connState: conn })),
-        setClient,
-        setConn,
+        setClient: (next: RenDaemonClient | null) => {
+          setClient(next);
+          flushSolid();
+        },
+        setConn: (next: DaemonConnState) => {
+          setConn(next);
+          flushSolid();
+        },
         dispose,
       };
     });
+    flushSolid();
     expect(catalogs.pending).toHaveLength(0);
     setClient(first.client);
     must(catalogs.pending[0])([entry("claude")]);
@@ -135,11 +145,18 @@ describe("createHarnessCatalogSync", () => {
       const [conn, setConn] = createSignal<DaemonConnState>("connected");
       return {
         sync: createHarnessCatalogSync(fakeDaemon({ getClient: currentClient, connState: conn })),
-        setClient,
-        setConn,
+        setClient: (next: RenDaemonClient | null) => {
+          setClient(next);
+          flushSolid();
+        },
+        setConn: (next: DaemonConnState) => {
+          setConn(next);
+          flushSolid();
+        },
         dispose,
       };
     });
+    flushSolid();
     const update = async (entries: HarnessCatalogEntry[], loading: string[]) => {
       for (const fn of listeners) fn();
       catalogs.pending.at(-1)!(entries, true, loading);
@@ -175,10 +192,14 @@ describe("createHarnessCatalogSync", () => {
       const [currentClient, setClient] = createSignal<RenDaemonClient | null>(firstClient);
       return {
         sync: createHarnessCatalogSync(fakeDaemon({ getClient: currentClient })),
-        setClient,
+        setClient: (next: RenDaemonClient | null) => {
+          setClient(next);
+          flushSolid();
+        },
         dispose,
       };
     });
+    flushSolid();
     must(catalogs.pending[0])([], false);
     await flush();
     expect(sync.loaded()).toBe(false);
@@ -227,6 +248,7 @@ describe("createHarnessCatalogSync", () => {
       createHarnessCatalogSync(fakeDaemon({ getClient: () => client }));
       return { dispose };
     });
+    flushSolid();
 
     expect(waitForReady).toHaveBeenCalledTimes(1);
     for (const fn of restored) fn();
@@ -254,7 +276,7 @@ describe("createSettingsController", () => {
       mobile?: boolean;
     } = {},
   ) {
-    return createRoot((dispose) => {
+    const out = createRoot((dispose) => {
       const [workspace, setWorkspace] = createSignal<RenWorkspace | null>(null);
       const [state, setState] = createSignal<SidebarState>(DEFAULT_SIDEBAR_STATE);
       const [isMobile, setMobile] = createSignal(options.mobile ?? false);
@@ -319,11 +341,16 @@ describe("createSettingsController", () => {
         sidebar: {
           peer,
           state,
-          setDefaultProject: (id) => setState(setDefaultProject(state(), id)),
+          setDefaultProject: (id) => {
+            setState(setDefaultProject(state(), id));
+            flushSolid();
+          },
           setProjectLocation: () => {},
           clearProjectDefaults: () => {},
-          setProjectDefault: (projectId, value) =>
-            setState(setProjectDefault(state(), projectId, value)),
+          setProjectDefault: (projectId, value) => {
+            setState(setProjectDefault(state(), projectId, value));
+            flushSolid();
+          },
         },
         harnessCatalog: () => [entry("claude")],
         refreshCatalog,
@@ -333,14 +360,54 @@ describe("createSettingsController", () => {
         beforeOpen,
         isMobile,
       });
+      const wrap =
+        <Args extends unknown[], R>(fn: (...args: Args) => R) =>
+        (...args: Args): R => {
+          const res = fn(...args);
+          flushSolid();
+          return res;
+        };
+      const wrappedSettings = {
+        ...settings,
+        openSettings: wrap(settings.openSettings),
+        clearEntryPage: wrap(settings.clearEntryPage),
+        close: wrap(settings.close),
+        toggle: wrap(settings.toggle),
+        requestClose: wrap(settings.requestClose),
+        completeDiscard: wrap(settings.completeDiscard),
+        setTab: wrap(settings.setTab),
+        setSelectedHostId: wrap(settings.setSelectedHostId),
+        guard: wrap(settings.guard),
+        get projectDefaults() {
+          return settings.projectDefaults;
+        },
+      };
       return {
-        settings,
-        setOnline,
-        setRegistered,
-        plugin,
+        settings: wrappedSettings,
+        setOnline: (next: boolean) => {
+          setOnline(next);
+          flushSolid();
+        },
+        setRegistered: (next: boolean) => {
+          setRegistered(next);
+          flushSolid();
+        },
+        plugin: {
+          ...plugin,
+          push: (...args: Parameters<typeof plugin.push>) => {
+            plugin.push(...args);
+            flushSolid();
+          },
+        },
         state,
-        setMobile,
-        setWorkspace,
+        setMobile: (next: boolean) => {
+          setMobile(next);
+          flushSolid();
+        },
+        setWorkspace: (next: RenWorkspace | null) => {
+          setWorkspace(next);
+          flushSolid();
+        },
         refreshProfiles,
         refreshCatalog,
         beforeOpen,
@@ -348,6 +415,8 @@ describe("createSettingsController", () => {
         dispose,
       };
     });
+    flushSolid();
+    return out;
   }
 
   it("opens on requested tab/page, refreshes catalog/profiles once when connected, and tracks host scope", () => {
@@ -468,6 +537,16 @@ describe("createSettingsController", () => {
     settings.completeDiscard();
     expect(settings.selectedHostId()).toBeNull();
     dispose();
+
+    const closedAfterGuard = setup({ onlinePeer: "srv_gpu" });
+    closedAfterGuard.settings.openSettings("projects", null, "srv_gpu");
+    closedAfterGuard.settings.registerCloseGuard(() => true);
+    closedAfterGuard.setRegistered(false);
+    expect(closedAfterGuard.settings.selectedHostId()).toBe("srv_gpu");
+    closedAfterGuard.settings.registerCloseGuard(null);
+    closedAfterGuard.settings.requestClose();
+    expect(closedAfterGuard.settings.selectedHostId()).toBeNull();
+    closedAfterGuard.dispose();
   });
 
   it("guards dirty pages before tab switch or close, passes departing flag, and handles mobile index", () => {
@@ -525,9 +604,11 @@ describe("createSettingsController", () => {
     expect(defaults.profiles).toEqual({});
     defaults.setProfile("p1", { kind: "profile", profileId: "build" });
     defaults.setProjectLocation("p1", "main");
+    flushSolid();
     settings.setSelectedHostId(null);
     expect(settings.projectDefaultsFor("gpu")?.locations.p1).toBe("main");
     defaults.clearProjectDefaults("p1");
+    flushSolid();
     expect(settings.projectDefaultsFor("gpu")).toMatchObject({
       defaultProjectId: null,
       locations: {},
@@ -574,16 +655,20 @@ describe("createSettingsController", () => {
       expect(ctx.openThread).toHaveBeenCalledTimes(1);
       expect(ctx.openThread).toHaveBeenCalledWith("a");
       frames.flush();
+      flushSolid();
       expect(ctx.settings.open()).toBe(true);
       frames.flush();
+      flushSolid();
       expect([ctx.settings.open(), ctx.settings.restoreFocus()]).toEqual([false, false]);
 
       ctx.settings.openSettings("schedules");
       ctx.settings.schedulesForHost(PRIMARY_HOST_VALUE).onOpenThread("a");
       frames.flush();
+      flushSolid();
       ctx.settings.setTab("general");
       frames.flush();
       frames.flush();
+      flushSolid();
       expect([ctx.settings.open(), ctx.settings.restoreFocus()]).toEqual([true, true]);
 
       ctx.settings.schedulesForHost(PRIMARY_HOST_VALUE).onOpenThread("a");
@@ -638,11 +723,12 @@ describe("settings host accessors & remote catalog", () => {
         beforeOpen: () => {},
         isMobile: () => false,
       });
-      createEffect(on(() => settings.profiles.defaultCwd, count("profilesCwd")));
-      createEffect(on(settings.connected, count("connected")));
-      createEffect(on(settings.client, count("client")));
+      createEffect(() => settings.profiles.defaultCwd, count("profilesCwd"));
+      createEffect(settings.connected, count("connected"));
+      createEffect(settings.client, count("client"));
       createEffect(
-        on(() => settings.schedulesForHost(PRIMARY_HOST_VALUE).connState, count("schedules")),
+        () => settings.schedulesForHost(PRIMARY_HOST_VALUE).connState,
+        count("schedules"),
       );
       return () => {
         expect(settings.schedulesForHost(PRIMARY_HOST_VALUE)).toBe(
@@ -654,9 +740,14 @@ describe("settings host accessors & remote catalog", () => {
         disposeRoot();
       };
     });
-    for (let i = 0; i < 3; i++) setProjects([{ projectId: `p${i}` } as RenProject]);
+    flushSolid();
+    for (let i = 0; i < 3; i++) {
+      setProjects([{ projectId: `p${i}` } as RenProject]);
+      flushSolid();
+    }
     expect(runs).toEqual({ connected: 1, client: 1, schedules: 1, profilesCwd: 1 });
     setConnState("reconnecting");
+    flushSolid();
     expect(runs.connected).toBe(2);
     dispose();
   });
@@ -681,10 +772,13 @@ describe("settings host accessors & remote catalog", () => {
       });
       return { hostCatalog, setHostId, setEnabled, dispose };
     });
+    flushSolid();
     expect(hostCatalog.catalog()).toBe(primaryEntries);
     setHostId(asHostId("srv_remote"));
+    flushSolid();
     expect([hostCatalog.catalog(), catalogs.hostPending.length]).toEqual([[], 0]);
     setEnabled(true);
+    flushSolid();
     catalogs.hostPending.shift()?.(remoteEntries, true);
     await flush();
     expect([hostCatalog.catalog(), hostCatalog.remoteCatalogLoaded()]).toEqual([
@@ -692,6 +786,7 @@ describe("settings host accessors & remote catalog", () => {
       true,
     ]);
     setHostId(null);
+    flushSolid();
     expect(hostCatalog.catalog()).toBe(primaryEntries);
     dispose();
   });

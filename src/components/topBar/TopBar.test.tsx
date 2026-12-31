@@ -1,5 +1,6 @@
-import { createSignal, type JSX } from "solid-js";
-import { render } from "solid-js/web";
+import type { JSX } from "@solidjs/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DraftDetails } from "../../lib/locations/newThreadSidebar";
@@ -295,6 +296,7 @@ describe("TopBar & TopChrome", () => {
 
     scene.setDraftOpen(false);
     scene.setPending(starting);
+    flushSync();
     const titleBtn = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Actions for Ship the release"]',
     )!;
@@ -303,16 +305,17 @@ describe("TopBar & TopChrome", () => {
     };
     expect([
       host.querySelector('button[aria-label="Open right sidebar"]') === rightSidebarBtn,
-      titleSlot.inert,
+      titleSlot.hasAttribute("inert"),
       titleBtn.querySelector("svg"),
     ]).toEqual([true, true, null]);
 
     scene.setSelected(starting);
     scene.setPending(null);
     scene.setDraft(null);
+    flushSync();
     expect([
       host.querySelector('button[aria-label="Open right sidebar"]') === rightSidebarBtn,
-      titleSlot.inert,
+      titleSlot.hasAttribute("inert"),
       titleBtn.querySelector("svg") !== null,
     ]).toEqual([true, false, true]);
 
@@ -321,6 +324,7 @@ describe("TopBar & TopChrome", () => {
     host.querySelector<HTMLButtonElement>('button[aria-label="Open right sidebar"]')!.click();
     titleBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     titleBtn.click();
+    flushSync();
     expect([
       calls.toggleLeftSidebar.mock.calls.length,
       calls.openTerminals.mock.calls.length,
@@ -359,9 +363,11 @@ describe("TopBar & TopChrome", () => {
     for (let el: HTMLElement | null = button; el && el !== host; el = el.parentElement)
       expect(el.inert ?? false).toBe(false);
     button.click();
+    flushSync();
     expect(retry).toHaveBeenCalledTimes(1);
 
     scene.setPending(thread);
+    flushSync();
     expect([
       host.querySelector('[role="alert"]'),
       host.querySelector('button[aria-label="Actions for Ship the release"]') !== null,
@@ -389,6 +395,7 @@ describe("TopBar & TopChrome", () => {
     expect([back.dataset.tooltip, back.dataset.tooltipDetail]).toEqual(["Back", "Captain"]);
     back.focus();
     back.click();
+    flushSync();
     expect(calls.selectThread).toHaveBeenCalledWith("origin");
     await new Promise((r) => requestAnimationFrame(() => r(null)));
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Actions for Captain in Plan");
@@ -408,15 +415,18 @@ describe("TopBar & TopChrome", () => {
     expect(host.querySelector('button[aria-label="Back to Plan"]')).toBeNull();
 
     scene.setRightSidebarSlot(false);
+    flushSync();
     const parentBack = host.querySelector<HTMLButtonElement>('button[aria-label="Back to Plan"]')!;
     expect(parentBack).not.toBeNull();
     expect(parentBack.closest("header > div:nth-child(2)")).not.toBeNull();
     expect(cluster(2).querySelector('button[aria-label^="Back to "]')).toBeNull();
 
     scene.setRightSidebarSlot(true);
+    flushSync();
     expect(host.querySelector('button[aria-label="Back to Plan"]')).toBeNull();
 
     scene.setReturnTarget({ id: "origin", title: "Captain", source: "origin" });
+    flushSync();
     const originBack = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Back to Captain"]',
     )!;
@@ -429,6 +439,7 @@ describe("TopBar & TopChrome", () => {
     expect(host.querySelector('button[aria-label="Settings"]')).toBeNull();
     expect(host.querySelector('button[aria-label^="Back to "]')).toBeNull();
     host.querySelector<HTMLButtonElement>('button[aria-label="Terminals"]')!.click();
+    flushSync();
     expect(calls.openTerminals).toHaveBeenCalledTimes(1);
   });
 
@@ -451,6 +462,7 @@ describe("TopBar & TopChrome", () => {
       header.dispatchEvent(
         new WheelEvent("wheel", { deltaY: 60, bubbles: true, cancelable: true }),
       );
+      flushSync();
       expect(forward).toHaveBeenCalledTimes(1);
     } finally {
       delete document.documentElement.dataset.shell;
@@ -465,14 +477,18 @@ describe("TopBar & TopChrome", () => {
 
     expect(host.querySelector("[data-update-mark]")).toBeNull();
     setLeftOpen(false);
+    flushSync();
     expect(host.querySelector("[data-update-mark]")).toBeNull();
     setLeftPresent(false);
+    flushSync();
     expect(host.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe(
       "accent",
     );
     setUpdateDot("warn");
+    flushSync();
     expect(host.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe("warn");
     setUpdateDot(null);
+    flushSync();
     expect(host.querySelector("[data-update-mark]")).toBeNull();
     dispose?.();
     dispose = null;
@@ -489,6 +505,7 @@ describe("TopBar & TopChrome", () => {
     expect(host.querySelector("[data-draft-active]")).toBeNull();
     expect(host.querySelector("[data-terminal-active]")).toBeNull();
     setHasDraft(true);
+    flushSync();
     const draftBtn = host.querySelector<HTMLButtonElement>(
       'button[aria-label="New thread, draft in progress"]',
     );
@@ -498,6 +515,7 @@ describe("TopBar & TopChrome", () => {
     expect(draftBtn?.querySelector("[data-live-dot]")).toBeNull();
 
     setHasTerminals(true);
+    flushSync();
     const terminalsBtn = host.querySelector<HTMLButtonElement>(
       'button[data-focus-key="terminals"]',
     );
@@ -505,10 +523,12 @@ describe("TopBar & TopChrome", () => {
     expect(terminalsBtn?.querySelector("[data-terminal-active] rect")).not.toBeNull();
     expect(terminalsBtn?.querySelector("[data-live-dot]")).toBeNull();
     setHasTerminals(false);
+    flushSync();
     expect(terminalsBtn?.querySelector("[data-terminal-active]")).toBeNull();
     expect(terminalsBtn?.querySelector("svg rect")).toBeNull();
 
     setNewThreadOpen(true);
+    flushSync();
     expect(host.querySelector("[data-draft-active]")).toBeNull();
     const rightToggle = host.querySelector('button[aria-label="Open right sidebar"]');
     expect(rightToggle?.closest("[hidden]")).toBeNull();
@@ -526,6 +546,7 @@ describe("TopBar & TopChrome", () => {
     expect(host.querySelector("[data-draft-active]")).not.toBeNull();
     expect(host.querySelector("[data-terminal-active]")).not.toBeNull();
     phone.setHasDraft(false);
+    flushSync();
     expect(host.querySelector("[data-draft-active]")).toBeNull();
   });
 
@@ -538,16 +559,20 @@ describe("TopBar & TopChrome", () => {
       host.querySelector<HTMLButtonElement>('button[aria-label="Open right sidebar"]')!;
     expect(toggleBtn().closest("[hidden]")).toBeNull();
     toggleBtn().click();
+    flushSync();
     expect(toggleRight).toHaveBeenCalledTimes(1);
 
     setHarnessBlocked(true);
+    flushSync();
     expect(toggleBtn().closest("[hidden]")).not.toBeNull();
 
     setHarnessBlocked(false);
     setDockable(false);
+    flushSync();
     expect(toggleBtn().closest("[hidden]")).not.toBeNull();
 
     setHasRightSidebarContent(true);
+    flushSync();
     expect(toggleBtn().closest("[hidden]")).toBeNull();
 
     const unmount = () => {
@@ -566,9 +591,11 @@ describe("TopBar & TopChrome", () => {
     });
     expect(cluster(2).querySelectorAll("span")).toHaveLength(2);
     desktopBar.setHarnessBlocked(true);
+    flushSync();
     expect(cluster(2).querySelectorAll("span")).toHaveLength(1);
     desktopBar.setHarnessBlocked(false);
     desktopBar.setRightSidebarDockable(false);
+    flushSync();
     expect(cluster(2).querySelectorAll("span")).toHaveLength(1);
 
     unmount();
@@ -587,8 +614,10 @@ describe("TopBar & TopChrome", () => {
       location: null,
       locationRecord: null,
     } as unknown as DraftDetails);
+    flushSync();
     expect(buttons(2)).toEqual(["Terminals", "Open right sidebar"]);
     mobileBar.setDraft(null);
+    flushSync();
     expect(buttons(2)).toEqual(["Terminals"]);
   });
 
@@ -705,10 +734,12 @@ describe("TopBar & TopChrome", () => {
       },
       error: null,
     });
+    flushSync();
     expect(btn().getAttribute("data-tooltip-detail")).toBe("Setting up worktree…");
     expect(btn().getAttribute("data-tooltip-tone")).toBeNull();
 
     setTree({ hasTree: true, needsInput: false, activeCount: 1 });
+    flushSync();
     expect(btn().getAttribute("data-tooltip-detail")).toBe("Active subagents");
 
     setSnapshot({
@@ -722,6 +753,7 @@ describe("TopBar & TopChrome", () => {
       },
       error: null,
     });
+    flushSync();
     expect(btn().getAttribute("data-tooltip-detail")).toBe("Setup didn't run");
     expect(btn().getAttribute("data-tooltip-tone")).toBe("warn");
     expect(btn().querySelector("[data-alert-glyph]")).not.toBeNull();
@@ -739,33 +771,41 @@ describe("TopBar & TopChrome", () => {
       },
       error: null,
     });
+    flushSync();
     expect(btn().getAttribute("data-tooltip-detail")).toBe("Worktree setup failed");
     expect(btn().getAttribute("data-tooltip-tone")).toBe("danger");
 
     setTree({ hasTree: true, needsInput: true, activeCount: 1 });
+    flushSync();
     expect(btn().getAttribute("data-tooltip-detail")).toBe("Subagent needs input");
     expect(btn().getAttribute("data-tooltip-tone")).toBe("warn");
 
     setTree({ hasTree: false, needsInput: false, activeCount: 0 });
+    flushSync();
     expect(btn().getAttribute("data-tooltip-detail")).toBe("Worktree setup failed");
 
     setFolded(true);
+    flushSync();
     expect(btn().getAttribute("data-tooltip-detail")).toBeNull();
     expect(btn().getAttribute("data-tooltip-tone")).toBeNull();
 
     setFolded(false);
+    flushSync();
     expect(btn().getAttribute("data-tooltip-detail")).toBe("Worktree setup failed");
     setDocked(true);
+    flushSync();
     expect(btn().getAttribute("data-tooltip-detail")).toBeNull();
 
     setDocked(false);
     setPopover("rightSidebar");
+    flushSync();
     const viewLogBtn = await vi.waitUntil(() =>
       [...document.querySelectorAll<HTMLButtonElement>("[data-worktree-setup-trigger]")].find(
         (b) => b.textContent?.trim() === "View log",
       ),
     );
     viewLogBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flushSync();
     expect(onOpenSetup).toHaveBeenCalledWith(btn(), false);
     expect(lastPopover).toBeNull();
   });

@@ -40,6 +40,7 @@ export function createDelayedPending(
   let shownAt: number | null = initiallyShown ? performance.now() : null;
   let showTimer: ReturnType<typeof setTimeout> | undefined;
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  let disposed = false;
 
   const clearTimers = () => {
     clearTimeout(showTimer);
@@ -49,19 +50,18 @@ export function createDelayedPending(
   };
 
   onCleanup(() => {
+    disposed = true;
     clearTimers();
     shownAt = null;
-    setShown(false);
   });
 
-  createEffect(() => {
-    const active = isBusy();
+  createEffect(isBusy, (active) => {
     const remainingMs = delayMs - waitedMs;
     waitedMs = 0;
     if (active) {
       clearTimeout(holdTimer);
       holdTimer = undefined;
-      if (untrack(shown)) return;
+      if (shownAt !== null) return;
       if (remainingMs <= 0) {
         shownAt = performance.now();
         setShown(true);
@@ -77,12 +77,8 @@ export function createDelayedPending(
     }
     clearTimeout(showTimer);
     showTimer = undefined;
-    if (!untrack(shown)) {
-      shownAt = null;
-      return;
-    }
-    const holdRemainingMs =
-      minVisibleMs > 0 && shownAt !== null ? minVisibleMs - (performance.now() - shownAt) : 0;
+    if (shownAt === null) return;
+    const holdRemainingMs = minVisibleMs > 0 ? minVisibleMs - (performance.now() - shownAt) : 0;
     if (holdRemainingMs <= 0) {
       clearTimeout(holdTimer);
       holdTimer = undefined;
@@ -99,6 +95,6 @@ export function createDelayedPending(
     }
   });
 
-  if (minVisibleMs > 0) return shown;
-  return () => isBusy() && shown();
+  if (minVisibleMs > 0) return () => !disposed && shown();
+  return () => !disposed && isBusy() && shown();
 }

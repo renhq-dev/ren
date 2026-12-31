@@ -1,4 +1,4 @@
-import { createRenderEffect, createRoot } from "solid-js";
+import { createRenderEffect, createRoot, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { getHostConfigStore, setPrimaryHostConfigStore } from "../daemon/hostConfigStore";
@@ -10,10 +10,14 @@ import { prime } from "./systemWarm";
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
   setPrimaryHostConfigStore(null);
+  flush();
   vi.useRealTimers();
 });
 
-const settle = () => vi.advanceTimersByTimeAsync(0);
+const settle = async () => {
+  await vi.advanceTimersByTimeAsync(0);
+  flush();
+};
 const SAVED = NO_TITLES_EDIT;
 const models = (primary: ModelPick | null) => ({ primary, fallback: null, rest: [] });
 const model = (id: string, status: string, patch: Partial<SpeechModel> = {}): SpeechModel => ({
@@ -119,11 +123,16 @@ describe("createSystemStore", () => {
       () => new Promise((resolve) => (answerConfig = () => resolve(reply()))),
     );
     const seen: string[] = [];
-    createRoot(() =>
-      createRenderEffect(() =>
-        seen.push(`${store.loaded()}:${store.models()?.length ?? 0}:${store.dictation() ? 1 : 0}`),
-      ),
-    );
+    const dispose = createRoot((d) => {
+      createRenderEffect(
+        () => `${store.loaded()}:${store.models()?.length ?? 0}:${store.dictation() ? 1 : 0}`,
+        (snapshot) => {
+          seen.push(snapshot);
+        },
+      );
+      return d;
+    });
+    flush();
     const close = store.open();
     await settle();
     expect(store.models()).toBeNull();
@@ -133,10 +142,13 @@ describe("createSystemStore", () => {
 
     admin.restartServer.mockRejectedValueOnce(new Error("Not allowed"));
     expect(await store.restart()).toBe(false);
+    flush();
     expect(store.actionError()).toContain("Not allowed");
     close();
     store.open();
+    flush();
     expect(store.actionError()).toBeNull();
+    dispose();
 
     const partial = setup();
     partial.config.get.mockRejectedValueOnce(new Error("locked"));
@@ -171,6 +183,7 @@ describe("createSystemStore", () => {
     admin.getDaemonStatus.mockRejectedValueOnce(new Error("slow"));
     admin.listConnectedClients.mockRejectedValueOnce(new Error("slow"));
     await store.load();
+    flush();
     expect(store.summary()).toMatchObject({
       hostname: "Peer",
       version: "0.22.2",
@@ -196,6 +209,7 @@ describe("createSystemStore", () => {
     expect(config.get).not.toHaveBeenCalled();
     answerStatus();
     await loading;
+    flush();
     expect(store.summary()?.version).toBe("0.22.3");
   });
 
@@ -211,6 +225,7 @@ describe("createSystemStore", () => {
     await store.setDictationEnabled(false);
     answer(stale);
     await loading;
+    flush();
     expect([store.dictation()?.enabled, store.loadError()]).toEqual([false, null]);
 
     let fail!: (err: Error) => void;
@@ -228,10 +243,12 @@ describe("createSystemStore", () => {
     await store.setDictationEnabled(true);
     resolveStatus();
     await failing;
+    flush();
     expect([store.dictation()?.enabled, store.loadError()]).toEqual([true, null]);
 
     config.patch.mockRejectedValueOnce(new Error("read-only"));
     await expect(store.setDictationEnabled(false)).rejects.toThrow("read-only");
+    flush();
     expect([store.pendingDictation(), store.dictation()?.enabled]).toEqual([null, true]);
   });
 
@@ -239,6 +256,7 @@ describe("createSystemStore", () => {
     const { client, config } = setup();
     const hostConfig = getHostConfigStore(client);
     await hostConfig.refresh();
+    flush();
     expect(config.get).toHaveBeenCalledTimes(1);
 
     prime(client);
@@ -252,11 +270,13 @@ describe("createSystemStore", () => {
     await settle();
     admin.listLocalSpeechModels.mockRejectedValueOnce(new Error("blip"));
     await store.downloadModel(model("b", "not_installed"));
+    flush();
     expect([store.actionError(), statusOf(store, "b")]).toEqual([null, "downloading"]);
     admin.listLocalSpeechModels.mockRejectedValueOnce(new Error("blip"));
     await vi.advanceTimersByTimeAsync(1000);
     setStatus("b", "installed");
     await vi.advanceTimersByTimeAsync(1000);
+    flush();
     expect(statusOf(store, "b")).toBe("installed");
     const calls = admin.listLocalSpeechModels.mock.calls.length;
     await vi.advanceTimersByTimeAsync(5000);
@@ -281,6 +301,7 @@ describe("createSystemStore", () => {
     await expect(store.setDictationEnabled(true)).rejects.toThrow("still changing");
     answerPatch();
     await deleting;
+    flush();
     expect([
       admin.deleteLocalSpeechModel.mock.calls.length,
       statusOf(store, "a"),
@@ -293,6 +314,7 @@ describe("createSystemStore", () => {
     await settle();
     held.admin.deleteLocalSpeechModel.mockRejectedValueOnce(heldBy("a"));
     await held.store.deleteModel(model("a", "installed", { inUse: true }));
+    flush();
     expect(held.admin.deleteLocalSpeechModel).toHaveBeenCalledTimes(1);
     expect(held.store.actionError()).toContain("The host still uses it for dictation.");
   });
@@ -307,12 +329,17 @@ describe("createSystemStore", () => {
   it("switches each feature through the config and isolates peer hosts from primary predictions", async () => {
     const { store, client, config } = setup();
     setPrimaryHostConfigStore(getHostConfigStore(client));
+    flush();
     store.open();
     await settle();
     await store.toggleTitles();
+    flush();
     await store.toggleVisuals();
+    flush();
     await store.toggleMainCheckoutAutoUpdate();
+    flush();
     await store.togglePredictions();
+    flush();
     expect(config.patch.mock.calls.map(([patch]) => patch)).toEqual([
       { ren: { threadTitles: { enabled: false } } },
       { ren: { visuals: { enabled: false } } },
@@ -331,6 +358,7 @@ describe("createSystemStore", () => {
     peer.store.open();
     await settle();
     await peer.store.togglePredictions();
+    flush();
     expect(peer.store.predictions()?.enabled).toBe(false);
     expect(arePromptPredictionsEnabled()).toBe(true);
 
@@ -340,12 +368,14 @@ describe("createSystemStore", () => {
       (patch) => new Promise((resolve) => (finishToggle = () => resolve(patchImpl(patch)))),
     );
     const toggling = store.toggleFeature("visuals");
+    flush();
     expect(store.pendingFeature("visuals")).toBe(true);
     expect(store.pendingVisuals()).toBe(true);
     await store.toggleFeature("visuals");
     expect(config.patch).toHaveBeenCalledTimes(5);
     finishToggle();
     await toggling;
+    flush();
     expect(store.pendingFeature("visuals")).toBeNull();
     expect(store.visuals()?.enabled).toBe(true);
   });
@@ -357,6 +387,7 @@ describe("createSystemStore", () => {
 
     config.patch.mockRejectedValueOnce(new Error("timed out"));
     await store.toggleTitles();
+    flush();
     expect(store.titles()?.enabled).toBe(true);
     expect(store.pendingTitles()).toBeNull();
     expect(store.actionError()).toBe("Couldn't turn thread titles off. timed out");
@@ -365,8 +396,10 @@ describe("createSystemStore", () => {
     config.patch.mockRejectedValueOnce(new Error("timed out"));
     const edit = { models: models(primary), instructions: "Short." };
     expect(await store.saveTitles(edit)).toEqual(edit);
+    flush();
     expect(store.titles()).toMatchObject({ instructions: "Prefer Linear keys." });
     expect(await store.saveTitles(edit)).toEqual(SAVED);
+    flush();
     expect(store.titles()).toMatchObject({ primary, instructions: "Short." });
 
     const stale = await config.get();
@@ -376,6 +409,7 @@ describe("createSystemStore", () => {
     await store.saveTitles({ models: models(null), instructions: "Fresh." });
     answer(stale);
     await loading;
+    flush();
     expect(store.titles()).toMatchObject({ primary: null, instructions: "Fresh." });
   });
 
@@ -387,19 +421,23 @@ describe("createSystemStore", () => {
     const primary = { provider: "claude", model: "claude-opus-5-6" };
 
     await store.savePredictionModel("codex/gpt-6");
+    flush();
     expect(store.predictions()).toMatchObject({
       enabled: false,
       model: { provider: "codex", model: "gpt-6" },
     });
     config.patch.mockRejectedValueOnce(new Error("disk full"));
     await store.savePredictionModel("claude/claude-opus-5-6", true);
+    flush();
     expect(store.predictions()?.enabled).toBe(false);
     expect(store.actionError()).toContain("disk full");
     await store.savePredictionModel("claude/claude-opus-5-6", true);
+    flush();
     expect(store.predictions()).toMatchObject({ enabled: true, model: primary });
 
     config.patch.mockClear();
     await store.saveTitles({ models: models(primary), instructions: null }, true);
+    flush();
     expect(config.patch.mock.calls).toEqual([
       [{ metadataGeneration: { providers: [primary] }, ren: { threadTitles: { enabled: true } } }],
     ]);
@@ -471,6 +509,7 @@ describe("createSystemStore", () => {
       new Error("Local speech models are unavailable"),
     );
     await store.load();
+    flush();
     expect(store.loadError()).toBe("Local speech models are unavailable");
     expect(store.loadError(["status", "clients"])).toBeNull();
 
@@ -479,17 +518,22 @@ describe("createSystemStore", () => {
     );
     admin.getDaemonStatus.mockRejectedValueOnce(new Error("status failed"));
     await store.load();
+    flush();
     expect(store.loadError(["status", "clients"])).toBe("status failed");
     await store.refreshSummary();
+    flush();
     expect(store.loadError()).toBe("Local speech models are unavailable");
     await store.setDictationEnabled(false);
+    flush();
     expect(store.loadError()).toBeNull();
 
     const shared = setup();
     shared.config.get.mockRejectedValueOnce(new Error("locked"));
     await shared.store.load();
+    flush();
     expect(shared.store.loadError()).toBe("locked");
     await getHostConfigStore(shared.client).patch({ appendSystemPrompt: "Saved elsewhere." });
+    flush();
     expect(shared.store.loadError()).toBeNull();
   });
 });

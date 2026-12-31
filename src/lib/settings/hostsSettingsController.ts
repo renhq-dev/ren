@@ -1,4 +1,12 @@
-import { createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onFlush,
+  onSettled,
+  untrack,
+} from "solid-js";
 import type { HostSummary, HostUpdate } from "@ren/client";
 import { peerControlEnabled } from "@ren/protocol/ren/sidebar";
 import { switchPrimaryHost } from "../platform/platform";
@@ -102,7 +110,7 @@ export function createAddHostController(options: AddHostControllerOptions) {
     } finally {
       setSubmitting(false);
     }
-    if (failed) connectionInputEl?.focus();
+    if (failed) queueMicrotask(() => connectionInputEl?.focus());
   };
 
   return {
@@ -287,7 +295,7 @@ export function createEditHostController(options: EditHostControllerOptions) {
     } finally {
       setPending(null);
     }
-    if (failed && nextConn) connectionInputEl?.focus();
+    if (failed && nextConn) onFlush(() => connectionInputEl?.focus());
   };
 
   return {
@@ -371,14 +379,12 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     return client ? getSystemStore(client) : null;
   });
 
-  onMount(() => onCleanup(remoteAccess.open()));
+  onSettled(() => remoteAccess.open());
 
-  createEffect(() => {
-    if (options.entryPage() !== "remote-access") return;
-    untrack(() => {
-      options.onEntryPageShown?.();
-      setPage({ kind: "remote-access" });
-    });
+  createEffect(options.entryPage, (entry) => {
+    if (entry !== "remote-access") return;
+    options.onEntryPageShown?.();
+    setPage({ kind: "remote-access" });
   });
 
   const needsCountdown = createMemo(() => hasPendingRetryCountdown(options.data().hosts, nowMs()));

@@ -15,7 +15,7 @@ export default {
             context.report({
               node,
               message:
-                "Use <Keyed> for daemon lists or <For> for stable items instead of mapping JSX.",
+                "Use <Keyed> for daemon rows, <For> for stable identities or <For keyed={false}> for stable positions.",
             });
           },
         });

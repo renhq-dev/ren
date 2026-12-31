@@ -1,4 +1,11 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  untrack,
+  type Accessor,
+} from "solid-js";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
 import type { RenDaemonClient, SchedulesClient } from "../daemon/client";
 import { hostIdFromKey, rawIdFromKey } from "../daemon/hostRef";
@@ -42,12 +49,15 @@ export function createHeartbeatDialog(
   const id = target.scheduleId;
   const hostId = hostIdFromKey(target.threadId);
   const client = createMemo(() => options.getClientForHost(hostId));
-  const [state, setState] = createSignal<State>({ kind: "loading" });
+  let latest: State = { kind: "loading" };
+  const [state, publish] = createSignal<State>(latest);
+  const setState = (next: State) => {
+    latest = next;
+    publish(next);
+  };
+  const readSnapshot = (value: State) => (value.kind === "loading" ? null : value.snapshot);
   const [nowMs, setNowMs] = createSignal(Date.now());
-  const snapshot = createMemo(() => {
-    const current = state();
-    return current.kind === "loading" ? null : current.snapshot;
-  });
+  const snapshot = createMemo(() => readSnapshot(state()));
   const pending = createMemo(() => {
     const current = state();
     return current.kind === "writing" ? current.action : null;
@@ -57,7 +67,8 @@ export function createHeartbeatDialog(
   const running = createMemo(
     () => snapshot()?.runs.some((run) => run.status === "running") ?? false,
   );
-  const active = () => options.open() && !removed() && !finished();
+  const active = (value: State) =>
+    options.open() && value.kind !== "removed" && readSnapshot(value)?.status !== "completed";
   let request = 0;
   let inspecting = false;
   onCleanup(() => request++);
@@ -66,8 +77,8 @@ export function createHeartbeatDialog(
     const missing = err instanceof Error && /^Schedule not found(?:$|:)/.test(err.message);
     setState(
       missing
-        ? { kind: "removed", snapshot: snapshot() }
-        : { kind: "error", snapshot: snapshot(), message: errorText(err) },
+        ? { kind: "removed", snapshot: readSnapshot(latest) }
+        : { kind: "error", snapshot: readSnapshot(latest), message: errorText(err) },
     );
   };
 
@@ -76,14 +87,14 @@ export function createHeartbeatDialog(
       schedule?.target.type !== "agent" ||
       schedule.target.agentId !== rawIdFromKey(target.threadId)
     ) {
-      setState({ kind: "removed", snapshot: snapshot() });
+      setState({ kind: "removed", snapshot: readSnapshot(latest) });
       return;
     }
     setState({ kind: "ready", snapshot: schedule });
   };
 
   const inspect = async () => {
-    if (!active() || pending()) return;
+    if (!active(latest) || latest.kind === "writing") return;
     const current = ++request;
     const api = client()?.schedules;
     if (!api) {
@@ -91,7 +102,7 @@ export function createHeartbeatDialog(
       return;
     }
     inspecting = true;
-    if (!snapshot()) setState({ kind: "loading" });
+    if (!readSnapshot(latest)) setState({ kind: "loading" });
     try {
       const { schedule, error } = await api.scheduleInspect({ id });
       if (current !== request || !options.open()) return;
@@ -104,7 +115,10 @@ export function createHeartbeatDialog(
     }
   };
 
-  createEffect(on([client, options.bgItems], () => void inspect()));
+  createEffect(
+    () => [client(), options.bgItems()] as const,
+    () => void untrack(inspect),
+  );
   createInterval(
     () => {
       const now = Date.now();
@@ -118,13 +132,20 @@ export function createHeartbeatDialog(
         void inspect();
     },
     3000,
-    { when: active },
+    { when: () => active(state()) },
   );
 
   const write = async (action: Write) => {
     const api = client()?.schedules;
-    const previous = snapshot();
-    if (!active() || !api || !previous || pending() || (action === "run" && running())) return;
+    const previous = readSnapshot(latest);
+    if (
+      !active(latest) ||
+      !api ||
+      !previous ||
+      latest.kind === "writing" ||
+      (action === "run" && running())
+    )
+      return;
     const current = ++request;
     inspecting = false;
     setState({ kind: "writing", action, snapshot: previous });

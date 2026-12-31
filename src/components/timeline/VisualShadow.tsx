@@ -1,4 +1,4 @@
-import { createMemo, onCleanup, onMount } from "solid-js";
+import { createMemo, onSettled } from "solid-js";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import { mountVisualShadow, type SanitizedVisual } from "../../lib/visuals/visualShadow";
 import styles from "./VisualShadow.module.css";
@@ -13,21 +13,21 @@ interface VisualShadowProps {
 export function VisualShadow(props: VisualShadowProps) {
   let host: HTMLDivElement | undefined;
   const onAddDraft = createMemo(() => props.onAddDraft);
-  onMount(() => {
-    if (!host) return;
-    onCleanup(
-      mountVisualShadow(host, props.visual, {
-        onAddDraft: (text) => onAddDraft()?.(text),
-      }),
-    );
+  onSettled(() => {
+    if (!host) return undefined;
+    return mountVisualShadow(host, props.visual, {
+      onAddDraft: (text) => onAddDraft()?.(text),
+    });
   });
   return (
     <div class={props.class ? `${styles.container} ${props.class}` : styles.container}>
       <div
-        ref={(el) => {
-          host = el;
-          props.ref?.(el);
-        }}
+        ref={[
+          (el) => {
+            host = el;
+          },
+          props.ref,
+        ]}
         {...{ [SHADOW_FOCUS_HOST]: "" }}
       />
     </div>

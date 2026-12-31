@@ -1,4 +1,4 @@
-import { batch, createSignal } from "solid-js";
+import { createSignal } from "solid-js";
 import { SKILLS_PLUGIN_ID, type HostSkills } from "@ren/protocol/ren/skills";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { daemonErrorText, invokeRenRpc } from "../daemon/daemonRpc";
@@ -15,10 +15,8 @@ export function createHostSkillsStore(client: RenDaemonClient) {
 
   const show = (next: HostSkills) => {
     revision++;
-    batch(() => {
-      setSkills(next);
-      setLoadError(null);
-    });
+    setSkills(next);
+    setLoadError(null);
   };
 
   const markSwitching = (names: readonly string[], on: boolean | null) =>

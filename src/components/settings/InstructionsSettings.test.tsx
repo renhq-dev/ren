@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { flush as flushSync, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PANE_LOADING_DELAY_MS } from "../../lib/pending";
 import {
@@ -88,7 +88,7 @@ function mount(
   const shown = vi.fn(() => setEntryPage(null));
   const openHarnesses = vi.fn();
   view = mountSettings((g) => (
-    <InstructionsContext.Provider value={store}>
+    <InstructionsContext value={store}>
       <InstructionsSettings
         client={client}
         connected
@@ -100,7 +100,7 @@ function mount(
         onRegisterCloseGuard={g}
         onRequestDialogClose={() => {}}
       />
-    </InstructionsContext.Provider>
+    </InstructionsContext>
   ));
   return { view, save, patch, shown, openHarnesses };
 }
@@ -122,7 +122,9 @@ describe("InstructionsSettings", () => {
     );
     expect(row(view.container, "harness:gemini")).toBeNull();
     btn(view.container, "Inactive (2)")!.click();
+    flushSync();
     row(view.container, "harness:gemini")!.click();
+    flushSync();
     btn(view.container, "Cancel")!.click();
     await vi.waitFor(() =>
       expect(document.activeElement).toBe(row(view.container, "harness:gemini")),
@@ -141,9 +143,12 @@ describe("InstructionsSettings", () => {
 
     view.click('[data-instructions-row="harness:claude"]');
     type(view.container, "Changed");
+    flushSync();
     btn(view.container, "Cancel")?.click();
+    flushSync();
     expect(view.container.textContent).toContain("Discard unsaved changes?");
     btn(view.container, "Discard")?.click();
+    flushSync();
     expect(save).not.toHaveBeenCalled();
 
     expect(row(view.container, "harness:antigravity")).toBeNull();
@@ -156,6 +161,7 @@ describe("InstructionsSettings", () => {
     view.click('[data-instructions-row="add:entry"]');
     view.click('[data-instructions-row="harness:antigravity"]');
     type(view.container, "Use orchestrator.");
+    flushSync();
     btn(view.container, "Save")?.click();
     await vi.waitFor(() =>
       expect(save).toHaveBeenCalledWith({
@@ -172,6 +178,7 @@ describe("InstructionsSettings", () => {
 
     view.click('[data-instructions-row="harness:antigravity"]');
     btn(view.container, "Remove")?.click();
+    flushSync();
     btn(view.container, "Confirm remove")?.click();
     await vi.waitFor(() =>
       expect(save).toHaveBeenCalledWith({ scope: "harness", key: "antigravity", remove: true }),
@@ -181,6 +188,7 @@ describe("InstructionsSettings", () => {
 
     view.click('[data-instructions-row="thread:all"]');
     type(view.container, "Reply in English.");
+    flushSync();
     btn(view.container, "Save")?.click();
     await vi.waitFor(() =>
       expect(patch).toHaveBeenCalledWith({ appendSystemPrompt: "Reply in English." }),
@@ -202,6 +210,7 @@ describe("InstructionsSettings", () => {
     await vi.waitFor(() => expect(row(view.container, "family:opus")).not.toBeNull());
     view.click('[data-instructions-row="family:opus"]');
     btn(view.container, "Remove")?.click();
+    flushSync();
     expect(save).not.toHaveBeenCalled();
     btn(view.container, "Confirm remove")?.click();
     await vi.waitFor(() =>
@@ -212,6 +221,7 @@ describe("InstructionsSettings", () => {
     view.click('[data-instructions-row="add:entry"]');
     view.click('[data-instructions-row="model:orchestrator"]');
     type(view.container, "Plan first.");
+    flushSync();
     btn(view.container, "Save")?.click();
     await vi.waitFor(() =>
       expect(save).toHaveBeenCalledWith({
@@ -274,7 +284,7 @@ describe("InstructionsSettings", () => {
     vi.useFakeTimers();
     try {
       const cold = (view = mountSettings((g) => (
-        <InstructionsContext.Provider value={store}>
+        <InstructionsContext value={store}>
           <InstructionsSettings
             client={client}
             connected
@@ -284,12 +294,13 @@ describe("InstructionsSettings", () => {
             onRegisterCloseGuard={g}
             onRequestDialogClose={() => {}}
           />
-        </InstructionsContext.Provider>
+        </InstructionsContext>
       )));
       expect(cold.container.querySelector('[aria-busy="true"]')).toBeNull();
       expect(row(cold.container, "thread:all")).toBeNull();
       expect(row(cold.container, "harness:claude")).toBeNull();
       vi.advanceTimersByTime(100);
+      flushSync();
       expect(cold.container.querySelector('[aria-busy="true"]')).toBeNull();
       expect(row(cold.container, "harness:claude")).toBeNull();
       resolvePrompt({ config: { appendSystemPrompt: "Be concise." } });
@@ -315,7 +326,7 @@ describe("InstructionsSettings", () => {
       } as unknown as RenDaemonClient;
       const [connected, setConnected] = createSignal(true);
       const revisit = (view = mountSettings((g) => (
-        <InstructionsContext.Provider value={store}>
+        <InstructionsContext value={store}>
           <InstructionsSettings
             client={connected() ? client : null}
             connected={connected()}
@@ -325,26 +336,31 @@ describe("InstructionsSettings", () => {
             onRegisterCloseGuard={g}
             onRequestDialogClose={() => {}}
           />
-        </InstructionsContext.Provider>
+        </InstructionsContext>
       )));
       expect(row(revisit.container, "thread:all")?.textContent).toContain("Be concise.");
       expect(row(revisit.container, "harness:claude")).not.toBeNull();
       expect(revisit.container.querySelector('[aria-busy="true"]')).toBeNull();
 
       revisit.click('[data-instructions-row="thread:all"]');
+      flushSync();
       type(revisit.container, "");
+      flushSync();
       setConnected(false);
       setActiveClient(null);
       await vi.waitFor(() => expect(store.threadPrompt()).toBeNull());
       btn(revisit.container, "Cancel")?.click();
+      flushSync();
       expect(revisit.container.textContent).toContain("Discard unsaved changes?");
       btn(revisit.container, "Discard")?.click();
+      flushSync();
       revisit.close();
       view = null;
 
       setActiveClient(revisitClient);
+      flushSync();
       const switched = (view = mountSettings((g) => (
-        <InstructionsContext.Provider value={store}>
+        <InstructionsContext value={store}>
           <InstructionsSettings
             client={revisitClient}
             connected
@@ -354,13 +370,15 @@ describe("InstructionsSettings", () => {
             onRegisterCloseGuard={g}
             onRequestDialogClose={() => {}}
           />
-        </InstructionsContext.Provider>
+        </InstructionsContext>
       )));
       expect(row(switched.container, "thread:all")).toBeNull();
       expect(row(switched.container, "harness:claude")).toBeNull();
       vi.advanceTimersByTime(PANE_LOADING_DELAY_MS - 1);
+      flushSync();
       expect(switched.container.querySelector('[aria-label="Loading instructions"]')).toBeNull();
       vi.advanceTimersByTime(1);
+      flushSync();
       expect(
         switched.container.querySelector('[aria-label="Loading instructions"]'),
       ).not.toBeNull();
@@ -370,6 +388,7 @@ describe("InstructionsSettings", () => {
       );
       expect(switched.container.querySelector('[aria-busy="true"]')).toBeNull();
       setActiveClient(null);
+      flushSync();
       expect(store.threadPrompt()).toBeNull();
     } finally {
       vi.useRealTimers();
@@ -397,7 +416,7 @@ describe("InstructionsSettings", () => {
       hostConfig: () => (connected() ? getHostConfigStore(client) : null),
     });
     const current = (view = mountSettings((g) => (
-      <InstructionsContext.Provider value={store}>
+      <InstructionsContext value={store}>
         <InstructionsSettings
           client={connected() ? client : null}
           connected={connected()}
@@ -407,14 +426,17 @@ describe("InstructionsSettings", () => {
           onRegisterCloseGuard={g}
           onRequestDialogClose={() => {}}
         />
-      </InstructionsContext.Provider>
+      </InstructionsContext>
     )));
     await vi.waitFor(() =>
       expect(row(current.container, "thread:all")?.textContent).toContain("Initial prompt."),
     );
     current.click('[data-instructions-row="thread:all"]');
+    flushSync();
     type(current.container, "Edited prompt.");
+    flushSync();
     type(current.container, "Initial prompt.");
+    flushSync();
     expect(btn(current.container, "Save")?.disabled).toBe(true);
 
     setConnected(false);

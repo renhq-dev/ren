@@ -1,6 +1,6 @@
 import type { ProjectLocationMode } from "@ren/protocol/ren/sidebar";
 import type { ProjectDefaults } from "./settingsData";
-import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onFlush, untrack } from "solid-js";
 import type { ProjectsHost, RenDaemonClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
@@ -146,11 +146,9 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
         return;
       }
       const next = rebaseSetupCommand(setup(), savedSetup(), readSetupCommand(res.config));
-      batch(() => {
-        setSetup(next.draft);
-        setSavedSetup(next.saved);
-        setSnapshot({ config: res.config, revision: res.revision });
-      });
+      setSetup(next.draft);
+      setSavedSetup(next.saved);
+      setSnapshot({ config: res.config, revision: res.revision });
       frames.schedule(() => updateSetupFade?.());
     } catch (err) {
       if (isCurrent()) setConfigError(errorText(err));
@@ -196,10 +194,8 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
     );
     if (res.ok) {
       const command = readSetupCommand(res.config);
-      batch(() => {
-        setSnapshot({ config: res.config, revision: res.revision });
-        setSavedSetup(command);
-      });
+      setSnapshot({ config: res.config, revision: res.revision });
+      setSavedSetup(command);
       return null;
     }
     if (res.error.code === "stale_project_config") await loadConfig();
@@ -213,13 +209,11 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
     const editedBase = baseChanged() ? baseEdit() : null;
     if (locationChanged()) options.defaults()?.setProjectLocation(row.projectId, defaultLocation());
     if (defaultChanged()) options.defaults()?.setProfile(row.projectId, defaultEdit() ?? null);
-    batch(() => {
-      setPending("save");
-      setError(null);
-      setNameError(null);
-      setBaseError(null);
-      setSetupError(null);
-    });
+    setPending("save");
+    setError(null);
+    setNameError(null);
+    setBaseError(null);
+    setSetupError(null);
     const [renameProblem, baseProblem, setupProblem] = await Promise.all([
       customName === undefined
         ? null
@@ -241,28 +235,26 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
         : null,
     ]);
     if (disposed) return;
-    batch(() => {
-      setPending(null);
-      setNameError(renameProblem);
-      setBaseError(baseProblem);
-      setSetupError(setupProblem);
-    });
+    setPending(null);
+    setNameError(renameProblem);
+    setBaseError(baseProblem);
+    setSetupError(setupProblem);
     if (!renameProblem && !baseProblem && !setupProblem) {
       options.onDone();
       return;
     }
-    if (renameProblem) nameInputEl?.focus();
-    else if (baseProblem) baseInputEl?.focus();
-    else if (setupProblem) setupInputEl?.focus();
+    onFlush(() => {
+      if (renameProblem) nameInputEl?.focus();
+      else if (baseProblem) baseInputEl?.focus();
+      else if (setupProblem) setupInputEl?.focus();
+    });
   };
 
   const remove = async () => {
     const defaults = options.defaults();
     const row = options.row();
-    batch(() => {
-      setPending("remove");
-      setError(null);
-    });
+    setPending("remove");
+    setError(null);
     try {
       const outcome = await removeProjectSafely({
         remove: (opts) => host.removeProject(row.projectId, opts),
@@ -285,10 +277,8 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
       if (!disposed) options.onDone();
     } catch (err) {
       if (disposed) return;
-      batch(() => {
-        setPending(null);
-        setError(t("settings.projects.removeFailed", { error: errorText(err) }));
-      });
+      setPending(null);
+      setError(t("settings.projects.removeFailed", { error: errorText(err) }));
     }
   };
 
@@ -424,13 +414,11 @@ export function createProjectsViewController(options: ProjectsViewControllerOpti
   });
 
   createEffect(
-    on(
-      () => flow.view().kind,
-      (kind) => {
-        if (kind === "list" && view().kind === "add") showList();
-      },
-      { defer: true },
-    ),
+    () => flow.view().kind,
+    (kind) => {
+      if (kind === "list" && untrack(view).kind === "add") showList();
+    },
+    { defer: true },
   );
 
   const openAdd = () => {

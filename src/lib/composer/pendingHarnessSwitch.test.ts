@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { describe, expect, it } from "vitest";
 import { createLiveSettings, type LiveSettings } from "./liveSettings";
@@ -393,6 +394,7 @@ describe("pick while switching and settle rules", () => {
 
     const live = createLiveSettings(() => {});
     void live.apply("a", "claude", { permissionId: "default" }, () => new Promise(() => {}));
+    flush();
     expect(
       switchTarget(
         pick(

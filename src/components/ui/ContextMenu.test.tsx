@@ -1,4 +1,5 @@
-import { render } from "solid-js/web";
+import { flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { actionFailure, clearActionFailures } from "../../lib/actionFailure";
@@ -217,6 +218,7 @@ describe("ContextMenu focus return", () => {
       document.activeElement!.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
       );
+      flush();
       expect(document.activeElement).toBe(copyMessage);
     } finally {
       if (offsetParent) Object.defineProperty(HTMLElement.prototype, "offsetParent", offsetParent);
@@ -342,6 +344,7 @@ describe("ContextMenu instant open and dismissal", () => {
           clientY: 10,
         }),
       );
+      flush();
       const menuEl = document.querySelector<HTMLElement>("[data-context-menu]")!;
       expect(menuEl.hasAttribute("data-instant-open")).toBe(true);
 
@@ -350,13 +353,16 @@ describe("ContextMenu instant open and dismissal", () => {
         "copyItem",
       );
       copyItem.click();
+      flush();
       expect(copyRun).toHaveBeenCalledTimes(1);
       copyItem.click();
+      flush();
       expect(copyRun).toHaveBeenCalledTimes(1);
 
       expect(menuEl.dataset.state).toBe("closed");
 
       vi.advanceTimersByTime(250);
+      flush();
       row.dispatchEvent(
         new MouseEvent("contextmenu", {
           bubbles: true,
@@ -365,15 +371,18 @@ describe("ContextMenu instant open and dismissal", () => {
           clientY: 10,
         }),
       );
+      flush();
       const rewindItem = must(
         document.querySelectorAll<HTMLElement>('[role="menuitem"]')[1],
         "rewindItem",
       );
       rewindItem.click();
+      flush();
       expect(rewindRun).toHaveBeenCalledTimes(1);
       expect(document.querySelector('[data-context-menu][data-state="open"]')).toBeNull();
 
       vi.advanceTimersByTime(250);
+      flush();
       stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
       row.dispatchEvent(
         new MouseEvent("contextmenu", {
@@ -383,11 +392,13 @@ describe("ContextMenu instant open and dismissal", () => {
           clientY: 10,
         }),
       );
+      flush();
       const reducedCopy = must(
         document.querySelectorAll<HTMLElement>('[role="menuitem"]')[0],
         "reducedCopy",
       );
       reducedCopy.click();
+      flush();
       expect(copyRun).toHaveBeenCalledTimes(2);
       expect(document.querySelector("[data-context-menu]")).toBeNull();
     } finally {
@@ -444,6 +455,7 @@ describe("ContextMenu keyboard Shift+F10 and Copy thread ID", () => {
     });
     linkBtn.dispatchEvent(nativeDup);
     expect(nativeDup.defaultPrevented).toBe(true);
+    flush();
 
     const menuEl = document.querySelector<HTMLElement>("[data-context-menu]")!;
     expect(menuEl).not.toBeNull();
@@ -457,6 +469,7 @@ describe("ContextMenu keyboard Shift+F10 and Copy thread ID", () => {
     expect(document.activeElement).toBe(menuEl.querySelector('[role="menuitem"]'));
 
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flush();
     expect(document.querySelector("[data-context-menu]")).toBeNull();
     expect(document.activeElement).toBe(linkBtn);
   });
@@ -488,6 +501,7 @@ describe("ContextMenu keyboard Shift+F10 and Copy thread ID", () => {
         cancelable: true,
       }),
     );
+    flush();
 
     const menuEl = document.querySelector<HTMLElement>("[data-context-menu]")!;
     expect(menuEl).not.toBeNull();
@@ -497,6 +511,7 @@ describe("ContextMenu keyboard Shift+F10 and Copy thread ID", () => {
     expect(document.activeElement).toBe(menuEl.querySelector('[role="menuitem"]'));
 
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flush();
     expect(document.querySelector("[data-context-menu]")).toBeNull();
     expect(document.activeElement).toBe(linkBtn);
   });

@@ -1,6 +1,6 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
-import { createSignal, untrack } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush, untrack } from "solid-js";
+import { render } from "@solidjs/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HostLabelContext } from "../ui/HostTag";
@@ -141,10 +141,9 @@ async function openPeek(
   let peek!: ReturnType<typeof createThreadPeek>;
   dispose = render(() => {
     peek = createThreadPeek();
-    peek.peek(opts.id ?? ID, false, opts.opener);
     return (
-      <HostLabelContext.Provider value={(id) => id ?? "MBP"}>
-        <HarnessScopeContext.Provider
+      <HostLabelContext value={(id) => id ?? "MBP"}>
+        <HarnessScopeContext
           value={opts.outerCatalog ? { catalog: () => opts.outerCatalog! } : null}
         >
           <ThreadPeekDialog
@@ -168,10 +167,12 @@ async function openPeek(
             onRespond={opts.onRespond ?? (() => Promise.resolve())}
             onRestore={opts.onRestore ?? (() => Promise.resolve())}
           />
-        </HarnessScopeContext.Provider>
-      </HostLabelContext.Provider>
+        </HarnessScopeContext>
+      </HostLabelContext>
     );
   }, host);
+  peek.peek(opts.id ?? ID, false, opts.opener);
+  flush();
   const body = await vi.waitFor(() => {
     const el = document.querySelector<HTMLElement>("[data-peek-body]");
     expect(el).not.toBeNull();
@@ -224,10 +225,13 @@ describe("ThreadPeekDialog", () => {
     expect(body.querySelector('[aria-busy="true"]')).toBeNull();
     expect(body.textContent).toMatch(/reconnect/i);
     setConnState("error");
+    flush();
     expect(body.textContent).toMatch(/not connected/i);
     setConnState("connected");
+    flush();
     expect(request).not.toHaveBeenCalled();
     setClient(fakeTimelineClient());
+    flush();
     expect(request).toHaveBeenCalledWith(id);
   });
 
@@ -274,6 +278,7 @@ describe("ThreadPeekDialog", () => {
     expect(request).not.toHaveBeenCalled();
     expect(body.querySelector('[aria-busy="true"]')).not.toBeNull();
     setClient(fakeTimelineClient());
+    flush();
     expect(request).toHaveBeenCalledExactlyOnceWith(id);
     expect(body.querySelector('[aria-busy="true"]')).toBeNull();
   });
@@ -317,6 +322,7 @@ describe("ThreadPeekDialog", () => {
     expect(onOpen).toHaveBeenCalledTimes(3);
     expect(onOpen).toHaveBeenCalledWith(ID);
     t.peek.promote(() => {});
+    flush();
     t.dialog.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }),
     );
@@ -352,14 +358,17 @@ describe("ThreadPeekDialog", () => {
     const back = () => dialog.querySelector<HTMLButtonElement>('button[aria-label^="Back to"]');
     expect(back()).toBeNull();
     peek.peek("bbbbbbbb-1111-4111-8111-111111111111");
+    flush();
     expect(back()?.getAttribute("aria-label")).toBe("Back to Live peek thread");
     back()!.click();
+    flush();
     expect([peek.threadId(), back()]).toEqual([ID, null]);
     expect(
       [...dialog.querySelector("h2")!.parentElement!.children].map((el) => el.textContent),
     ).toEqual(["Live peek thread", "GPU Box"]);
     expect(dialog.textContent).toContain("worker / main");
     dialog.querySelector<HTMLButtonElement>('button[aria-label="Close peek"]')!.click();
+    flush();
     expect(peek.threadId()).toBeNull();
   });
 
@@ -377,15 +386,20 @@ describe("ThreadPeekDialog", () => {
           new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
         );
       peek.peek(remote);
+      flush();
       expect(contentHostId(body)).toBe("srv_gpu");
       expect(peek.presentedTargetId()).toBe(remote);
       escape();
+      flush();
       expect([peek.threadId(), contentHostId(body)]).toEqual([ID, null]);
       peek.peekHarness(remote, "worker");
+      flush();
       expect(peek.presentedTargetId()).toBe(remote);
       peek.close();
+      flush();
       expect(peek.presentedTargetId()).toBe(remote);
       peek.peek(remote, true, opener);
+      flush();
       escape();
       await vi.advanceTimersByTimeAsync(500);
       expect(document.activeElement).toBe(opener);
@@ -424,6 +438,7 @@ describe("ThreadPeekDialog", () => {
     expect(openButton(dialog)).not.toBeNull();
     expect(body.querySelector("[data-safe-bottom]")).not.toBeNull();
     setThread(liveThread(bashPrompt()));
+    flush();
     expect(openButton(dialog)).not.toBeNull();
     expect(body.querySelector("[data-safe-bottom]")).toBeNull();
     openButton(dialog)!.click();
@@ -440,6 +455,7 @@ describe("ThreadPeekDialog", () => {
     [...body.querySelectorAll("button")]
       .find((b) => b.getAttribute("aria-label")?.startsWith("Dismiss"))!
       .click();
+    flush();
     expect([
       Boolean(openButton(dialog)),
       Boolean(body.querySelector("[data-safe-bottom]")),
@@ -462,11 +478,13 @@ describe("ThreadPeekDialog", () => {
     });
     setThread(liveThread({ ...bashPrompt(), id: child }));
     peek.peek(child);
+    flush();
     await vi.waitFor(() => expect(body.textContent).toContain("Allow"));
     [...body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Allow")!.click();
     expect(onRespond).toHaveBeenCalledWith(child, "p1", expect.anything());
     setThread(liveThread());
     peek.back();
+    flush();
     fail(new Error("Host went away"));
     await vi.waitFor(() => expect(openButton(dialog)).not.toBeNull());
     await new Promise((r) => setTimeout(r, PRESENCE_EXIT_MS + 40));
@@ -528,10 +546,12 @@ describe("ThreadPeekDialog", () => {
         modes: [],
       },
     ]);
+    flush();
     expect(dialog.textContent).toContain("Opus 5.5");
     setRemoteThread(
       liveThread({ id: `srv_remote:${ID}`, provider: "opencode", model: "acme/custom-1" }),
     );
+    flush();
     expect(
       dialog.querySelector("[data-state-glyph] [data-lettermark]")?.getAttribute("data-lettermark"),
     ).toBe("Z");
@@ -583,8 +603,11 @@ describe("ThreadPeekDialog", () => {
     const { peek, dialog } = await openPeek(archived, { onRestore });
     const button = () => dialog.querySelector<HTMLButtonElement>("[data-peek-body] button")!;
     button().click();
+    flush();
     peek.peekHarness(ID, "worker");
+    flush();
     peek.back();
+    flush();
     button().click();
     expect(onRestore).toHaveBeenCalledTimes(1);
     fail(new Error("Unavailable"));
@@ -603,6 +626,7 @@ describe("ThreadPeekDialog", () => {
     const other = { ...archived, id: "second" };
     setThread(other);
     peek.peek(other.id);
+    flush();
     expect(body.textContent).not.toContain("First restore failed");
     body.querySelector("button")!.click();
     expect(onRestore).toHaveBeenLastCalledWith(other);
@@ -726,7 +750,6 @@ describe("ThreadPeekDialog", () => {
     let peek!: ReturnType<typeof createThreadPeek>;
     dispose = render(() => {
       peek = createThreadPeek();
-      peek.peekHarness(ID, "sub-1");
       return (
         <ThreadPeekDialog
           peek={peek}
@@ -754,6 +777,8 @@ describe("ThreadPeekDialog", () => {
         />
       );
     }, host);
+    peek.peekHarness(ID, "sub-1");
+    flush();
 
     await vi.waitFor(() => {
       expect(document.body.textContent).toContain("Subagent message");
@@ -807,9 +832,9 @@ describe("ThreadPeekDialog", () => {
       hostLabel: () => "GPU Box",
       offlineNotice: () => null,
     };
+    let peek!: ReturnType<typeof createThreadPeek>;
     dispose = render(() => {
-      const peek = createThreadPeek();
-      peek.peekHarness(remoteParentId, subagent.id);
+      peek = createThreadPeek();
       return (
         <ThreadPeekDialog
           peek={peek}
@@ -838,6 +863,8 @@ describe("ThreadPeekDialog", () => {
         />
       );
     }, host);
+    peek.peekHarness(remoteParentId, subagent.id);
+    flush();
 
     await vi.waitFor(() => expect(readFile).toHaveBeenCalled());
     expect(contentHostId(document.querySelector('[role="region"]'))).toBe("srv_gpu");
@@ -877,9 +904,9 @@ describe("ThreadPeekDialog", () => {
         hostLabel: () => null,
         offlineNotice: () => null,
       };
+      let peek!: ReturnType<typeof createThreadPeek>;
       dispose = render(() => {
-        const peek = createThreadPeek();
-        peek.peekHarness(ID, subagent.id);
+        peek = createThreadPeek();
         return (
           <ThreadPeekDialog
             peek={peek}
@@ -908,6 +935,8 @@ describe("ThreadPeekDialog", () => {
           />
         );
       }, host);
+      peek.peekHarness(ID, subagent.id);
+      flush();
     };
 
     mountSubagent(
@@ -967,7 +996,6 @@ describe("ThreadPeekDialog", () => {
     let peek!: ReturnType<typeof createThreadPeek>;
     dispose = render(() => {
       peek = createThreadPeek();
-      peek.peek(ID);
       return (
         <ThreadPeekDialog
           peek={peek}
@@ -994,9 +1022,12 @@ describe("ThreadPeekDialog", () => {
         />
       );
     }, host);
+    peek.peek(ID);
+    flush();
 
     expect(fetchThread).toHaveBeenCalledTimes(1);
     lookup.reset();
+    flush();
     expect(fetchThread).toHaveBeenCalledTimes(2);
 
     first.resolve(archived);
@@ -1007,6 +1038,7 @@ describe("ThreadPeekDialog", () => {
     );
 
     lookup.reset();
+    flush();
     expect(fetchThread).toHaveBeenCalledTimes(3);
     third.resolve({ ...archived, title: "Refetched release" });
     await vi.waitFor(() =>
@@ -1020,7 +1052,6 @@ describe("ThreadPeekDialog", () => {
     let peek!: ReturnType<typeof createThreadPeek>;
     dispose = render(() => {
       peek = createThreadPeek();
-      peek.peek(ID);
       return (
         <ThreadPeekDialog
           peek={peek}
@@ -1047,6 +1078,8 @@ describe("ThreadPeekDialog", () => {
         />
       );
     }, host);
+    peek.peek(ID);
+    flush();
 
     const restoreBtn = await vi.waitFor(() => {
       const btn = Array.from(

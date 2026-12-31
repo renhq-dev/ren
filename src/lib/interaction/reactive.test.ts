@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal, untrack } from "solid-js";
+import { createRoot, createSignal, flush, untrack } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   bindDeferredFocus,
@@ -14,62 +14,72 @@ afterEach(() => {
 
 describe("createKeyedSignal", () => {
   it("resets synchronously when the key changes, including when returning to a previous key", () => {
-    createRoot((dispose) => {
+    const { value, setKey, setValue, dispose } = createRoot((dispose) => {
       const [key, setKey] = createSignal("a");
       const [value, setValue] = createKeyedSignal<string | null, string>(key, () => null);
-
-      expect(value()).toBeNull();
-      setValue("draft-a");
-      expect(value()).toBe("draft-a");
-
-      setKey("b");
-      expect(value()).toBeNull();
-
-      setValue("draft-b");
-      expect(value()).toBe("draft-b");
-
-      setKey("a");
-      expect(value()).toBeNull();
-
-      dispose();
+      return { value, setKey, setValue, dispose };
     });
+
+    expect(value()).toBeNull();
+    setValue("draft-a");
+    flush();
+    expect(value()).toBe("draft-a");
+
+    setKey("b");
+    flush();
+    expect(value()).toBeNull();
+
+    setValue("draft-b");
+    flush();
+    expect(value()).toBe("draft-b");
+
+    setKey("a");
+    flush();
+    expect(value()).toBeNull();
+
+    dispose();
   });
 
-  it("supports functional updates and preserves writes made after a key change in the same batch", () => {
-    createRoot((dispose) => {
+  it("supports functional updates and resets cleanly before subsequent writes on a new key", () => {
+    const { count, setKey, setCount, dispose } = createRoot((dispose) => {
       const [key, setKey] = createSignal("k1");
       const [count, setCount] = createKeyedSignal(key, (k) => k.length);
-
-      expect(count()).toBe(2);
-      setCount((prev) => prev + 3);
-      expect(count()).toBe(5);
-
-      batch(() => {
-        setKey("next");
-        setCount((prev) => prev + 10);
-      });
-      expect(count()).toBe(14);
-
-      dispose();
+      return { count, setKey, setCount, dispose };
     });
+
+    expect(count()).toBe(2);
+    setCount((prev) => prev + 3);
+    flush();
+    expect(count()).toBe(5);
+
+    setKey("next");
+    flush();
+    setCount((prev) => prev + 10);
+    flush();
+    expect(count()).toBe(14);
+
+    dispose();
   });
 
   it("does not subscribe resets to signals read inside initial", () => {
-    createRoot((dispose) => {
+    const { value, setKey, setValue, setFallback, dispose } = createRoot((dispose) => {
       const [key, setKey] = createSignal("a");
       const [fallback, setFallback] = createSignal("init-1");
       const [value, setValue] = createKeyedSignal(key, () => fallback());
-
-      expect(value()).toBe("init-1");
-      setValue("edited");
-      setFallback("init-2");
-      expect(value()).toBe("edited");
-
-      setKey("b");
-      expect(value()).toBe("init-2");
-
-      dispose();
+      return { value, setKey, setValue, setFallback, dispose };
     });
+
+    expect(value()).toBe("init-1");
+    setValue("edited");
+    setFallback("init-2");
+    flush();
+    expect(value()).toBe("edited");
+
+    setKey("b");
+    flush();
+    expect(value()).toBe("init-2");
+
+    dispose();
   });
 });
 
@@ -85,20 +95,24 @@ describe("bindEvent", () => {
       bindEvent(target, "ping", onEvent);
       return { setTarget, dispose: stop };
     });
+    flush();
 
     a.dispatchEvent(new Event("ping"));
     expect(received).toEqual(["ping"]);
 
     setTarget(b);
+    flush();
     a.dispatchEvent(new Event("ping"));
     b.dispatchEvent(new Event("ping"));
     expect(received).toEqual(["ping", "ping"]);
 
     setTarget(null);
+    flush();
     b.dispatchEvent(new Event("ping"));
     expect(received).toEqual(["ping", "ping"]);
 
     setTarget(a);
+    flush();
     dispose();
     a.dispatchEvent(new Event("ping"));
     expect(received).toEqual(["ping", "ping"]);
@@ -118,21 +132,27 @@ describe("bindObserver", () => {
       });
       return { setSource, dispose: stop };
     });
+    flush();
 
     expect(events).toEqual([]);
     setSource("one");
+    flush();
     expect(events).toEqual(["attach:one:0"]);
 
     setInner(1);
+    flush();
     expect(events).toEqual(["attach:one:0"]);
 
     setSource("two");
+    flush();
     expect(events).toEqual(["attach:one:0", "detach:one", "attach:two:1"]);
 
     setSource(false);
+    flush();
     expect(events).toEqual(["attach:one:0", "detach:one", "attach:two:1", "detach:two"]);
 
     setSource("three");
+    flush();
     dispose();
     expect(events).toEqual([
       "attach:one:0",
@@ -157,9 +177,11 @@ describe("bindObserver", () => {
       );
       return { setSource, dispose: stop };
     });
+    flush();
 
     expect(seen).toEqual([]);
     setSource("next");
+    flush();
     expect(seen).toEqual(["next"]);
     dispose();
   });
@@ -177,9 +199,11 @@ describe("bindObserver", () => {
       );
       return { setDetail, dispose: stop };
     });
+    flush();
 
     expect(attach).toHaveBeenCalledTimes(1);
     setDetail({ id: 2, ready: true });
+    flush();
     expect(attach).toHaveBeenCalledTimes(1);
     dispose();
   });
@@ -192,10 +216,15 @@ describe("bindObserver", () => {
       bindObserver(trigger, callback);
       return { setTrigger, state, dispose: stop };
     });
+    flush();
 
     setTrigger(true);
+    flush();
     expect(untrack(state)).toEqual({ value: 1 });
-    expect(() => setTrigger(false)).not.toThrow();
+    expect(() => {
+      setTrigger(false);
+      flush();
+    }).not.toThrow();
     expect(() => dispose()).not.toThrow();
   });
 });
@@ -221,11 +250,14 @@ describe("bindDeferredFocus", () => {
       );
       return { setDepth, dispose: stop };
     });
+    flush();
 
     expect(queue).toHaveLength(0);
     setDepth(1);
+    flush();
     expect(queue).toHaveLength(1);
     setDepth(2);
+    flush();
     expect(queue).toHaveLength(2);
 
     for (const cb of queue) cb(0);
@@ -233,6 +265,7 @@ describe("bindDeferredFocus", () => {
     expect(second.focus).toHaveBeenCalledWith({ preventScroll: true });
 
     setDepth(3);
+    flush();
     dispose();
     queue.at(-1)?.(0);
     expect(second.focus).toHaveBeenCalledTimes(1);
@@ -247,9 +280,11 @@ describe("bindScrollReset", () => {
       bindScrollReset(() => el, key);
       return { setKey, dispose: stop };
     });
+    flush();
 
     expect(el.scrollTop).toBe(120);
     setKey("c2");
+    flush();
     expect(el.scrollTop).toBe(0);
     dispose();
   });

@@ -1,4 +1,5 @@
-import { createMemo, Index, Show, splitProps, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, For, omit, Show } from "solid-js";
 import styles from "./Kbd.module.css";
 
 type KbdSize = "sm" | "md";
@@ -8,13 +9,11 @@ interface KbdProps extends Omit<JSX.HTMLAttributes<HTMLElement>, "title"> {
 }
 
 export function Kbd(props: KbdProps) {
-  const [local, rest] = splitProps(props, ["size", "class", "children"]);
-  const classes = () =>
-    [styles.kbd, styles[local.size ?? "md"], local.class ?? ""].filter(Boolean).join(" ");
+  const rest = omit(props, "size", "class", "children");
 
   return (
-    <kbd class={classes()} translate="no" {...rest}>
-      {local.children}
+    <kbd class={[styles.kbd, styles[props.size ?? "md"], props.class]} translate="no" {...rest}>
+      {props.children}
     </kbd>
   );
 }
@@ -32,24 +31,20 @@ type ShortcutHintProps =
     });
 
 export function ShortcutHint(props: ShortcutHintProps) {
-  const [local, rest] = splitProps(
-    props as ShortcutHintBaseProps & {
-      variant: "caps" | "plain";
-      keys?: readonly string[];
-      children?: JSX.Element;
-    },
-    ["variant", "keys", "children", "class"],
-  );
+  const local = props as ShortcutHintBaseProps & {
+    variant: "caps" | "plain";
+    keys?: readonly string[];
+    children?: JSX.Element;
+  };
+  const rest = omit(local, "variant", "keys", "children", "class");
   const keys = createMemo(() => local.keys ?? []);
-  const classes = () =>
-    [local.variant === "plain" ? styles.plain : styles.caps, local.class ?? ""]
-      .filter(Boolean)
-      .join(" ");
 
   return (
-    <span class={classes()} {...rest}>
+    <span class={[local.variant === "plain" ? styles.plain : styles.caps, local.class]} {...rest}>
       <Show when={local.variant === "caps"} fallback={local.children}>
-        <Index each={keys()}>{(token) => <Kbd size="sm">{token()}</Kbd>}</Index>
+        <For keyed={false} each={keys()}>
+          {(token) => <Kbd size="sm">{token()}</Kbd>}
+        </For>
       </Show>
     </span>
   );

@@ -1,10 +1,11 @@
-import { createEffect, createMemo, Match, onCleanup, onMount, Show, Switch } from "solid-js";
-import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
-import Check from "lucide-solid/icons/check";
-import Folder from "lucide-solid/icons/folder";
-import Mic from "lucide-solid/icons/mic";
-import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
-import Server from "lucide-solid/icons/server";
+import { ownedRef } from "../../lib/ownedRef";
+import { createEffect, createMemo, Match, onSettled, Show, Switch } from "solid-js";
+import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
+import Check from "@lucide/solid/icons/check";
+import Folder from "@lucide/solid/icons/folder";
+import Mic from "@lucide/solid/icons/mic";
+import MonitorSmartphone from "@lucide/solid/icons/monitor-smartphone";
+import Server from "@lucide/solid/icons/server";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
@@ -134,11 +135,11 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
                       </span>
                     </span>
                     <Button
-                      ref={(button) => {
+                      ref={ownedRef((button) => {
                         const register = props.addProjectRef;
                         register?.(button);
-                        onCleanup(() => register?.(undefined));
-                      }}
+                        return () => register?.(undefined);
+                      })}
                       variant="primary"
                       size="sm"
                       onClick={(e) => props.onAddProject(isKeyboardActivation(e))}
@@ -194,11 +195,16 @@ export default function HostSetupCard(
   const voice = getVoiceConfigStore();
   const system = createMemo(() => (props.client ? getSystemStore(props.client) : null));
 
-  onMount(() => onCleanup(access.open()));
-  createEffect(() => {
-    const store = system();
-    if (store && !store.loaded()) void store.load({ reuseConfig: true });
-  });
+  onSettled(() => access.open());
+  createEffect(
+    () => {
+      const store = system();
+      return store?.loaded() ? null : store;
+    },
+    (store) => {
+      if (store) void store.load({ reuseConfig: true });
+    },
+  );
 
   const settled = createMemo(
     () =>

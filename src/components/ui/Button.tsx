@@ -1,5 +1,5 @@
-import { Show, splitProps } from "solid-js";
-import Check from "lucide-solid/icons/check";
+import { omit, Show } from "solid-js";
+import Check from "@lucide/solid/icons/check";
 import { createSwapState } from "../../lib/motion/copyIcon";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import { Spinner } from "./Spinner";
@@ -31,7 +31,8 @@ const TONE_CLASSES: Record<ButtonTone, string | undefined> = {
 };
 
 export function Button(props: ButtonProps | IconButtonProps) {
-  const [local, rest] = splitProps(props, [
+  const rest = omit(
+    props,
     "variant",
     "tone",
     "size",
@@ -40,38 +41,33 @@ export function Button(props: ButtonProps | IconButtonProps) {
     "pending",
     "done",
     "children",
-  ]);
+  );
 
-  const variant = () => local.variant ?? "ghost";
-  const size = () => local.size ?? "md";
-  const isPending = () => Boolean(local.pending);
-  const isDone = () => !local.pending && Boolean(local.done);
+  const variant = () => props.variant ?? "ghost";
+  const size = () => props.size ?? "md";
+  const isPending = () => Boolean(props.pending);
+  const isDone = () => !props.pending && Boolean(props.done);
   const covered = () => isPending() || isDone();
   const pendingState = createSwapState(isPending);
   const doneState = createSwapState(isDone);
 
-  const classes = () =>
-    [
-      styles.button,
-      styles[variant()],
-      local.tone ? TONE_CLASSES[local.tone] : "",
-      styles[size()],
-      local.icon ? styles.icon : "",
-      covered() ? styles.covered : "",
-      local.pending ? styles.pending : "",
-      local.class ?? "",
-    ]
-      .filter(Boolean)
-      .join(" ");
-
   return (
     <BaseButton
-      class={classes()}
-      data-tone={local.tone}
-      aria-busy={local.pending || undefined}
+      class={[
+        styles.button,
+        styles[variant()],
+        props.tone ? TONE_CLASSES[props.tone] : undefined,
+        styles[size()],
+        props.icon && styles.icon,
+        covered() && styles.covered,
+        props.pending && styles.pending,
+        props.class,
+      ]}
+      data-tone={props.tone}
+      aria-busy={props.pending ? "true" : undefined}
       {...rest}
     >
-      <span class={styles.label}>{local.children}</span>
+      <span class={styles.label}>{props.children}</span>
       <Show when={pendingState.engaged()}>
         <span
           class={styles.overlay}

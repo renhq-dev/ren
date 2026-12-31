@@ -1,9 +1,7 @@
 import {
-  batch,
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
   untrack,
   type Accessor,
@@ -121,6 +119,11 @@ export function createRetainedForm(): RetainedForm {
 
 export const retainedAddProject = createRetainedForm();
 
+interface FormTarget {
+  projects: Accessor<LocationHost>;
+  catalog: Accessor<NewThreadCatalog>;
+}
+
 interface LocationFlowOptions {
   host: LocationHost | Accessor<LocationHost>;
   retainAdd?: RetainedForm | undefined;
@@ -163,7 +166,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
     typeof options.host === "function" ? options.host() : options.host;
   const [view, setView] = createSignal<LocationView>(LIST);
   const inList = createMemo(() => view().kind === "list");
-  const [form, setForm] = createSignal(createForm(options.catalog()));
+  const [form, setForm] = createSignal(createForm(untrack(options.catalog)));
   const [field, setField] = createSignal<LocationField>("branchName");
   const [pickedRef, setPickedRef] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
@@ -194,38 +197,40 @@ export function createLocationFlow(options: LocationFlowOptions) {
   const operationHost = () =>
     options.connected() && getHost() === viewHost ? viewHost : offlineLocationHost;
 
-  const show = (next: LocationView, worktree: NewWorktreeOptions | null = null) =>
-    batch(() => {
-      viewHost = getHost();
-      const retained = next.kind === "add" ? options.retainAdd?.read(viewHost) : null;
-      const value = retained ?? createForm(options.catalog(), worktree);
-      setForm(value);
-      setField(firstField(next.kind, value));
-      setPickedRef(null);
-      clearError();
-      setView(next);
-    });
+  const currentTarget: FormTarget = { projects: getHost, catalog: options.catalog };
+  const show = (
+    next: LocationView,
+    worktree: NewWorktreeOptions | null = null,
+    target = currentTarget,
+  ) => {
+    viewHost = target.projects();
+    const retained = next.kind === "add" ? options.retainAdd?.read(viewHost) : null;
+    const value = retained ?? createForm(target.catalog(), worktree);
+    setForm(value);
+    setField(firstField(next.kind, value));
+    setPickedRef(null);
+    clearError();
+    setView(next);
+  };
 
   createEffect(
-    on(
-      getHost,
-      (next) => {
-        if (next === viewHost) return;
-        untrack(() => {
-          workToken++;
-          failedWhileClosed = false;
-          setBusy(false);
-          show(LIST);
-        });
-      },
-      { defer: true },
-    ),
+    getHost,
+    (next) => {
+      if (next === viewHost) return;
+      untrack(() => {
+        workToken++;
+        failedWhileClosed = false;
+        setBusy(false);
+        show(LIST);
+      });
+    },
+    { defer: true },
   );
 
-  const formView = createMemo<LocationFormKind>((last) => {
+  const formView = createMemo<LocationFormKind>((last = ADD) => {
     const current = view();
     return current.kind === "list" ? last : current;
-  }, ADD);
+  });
 
   const currentBase = createMemo(() => {
     const current = formView();
@@ -296,7 +301,6 @@ export function createLocationFlow(options: LocationFlowOptions) {
           })),
       };
     },
-    null,
     { equals: isSameQuery },
   );
   const suggestions = createSuggestions(query, options.connected);
@@ -320,7 +324,6 @@ export function createLocationFlow(options: LocationFlowOptions) {
       if (!targetPath) return null;
       return buildProbeQuery(options.catalog().hostId ?? "self", targetPath);
     },
-    null,
     { equals: isSameQuery },
   );
   const probe = createSuggestions(probeQuery, options.connected);
@@ -336,7 +339,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
 
   const settled = () => inList() || !options.isOpen();
   const retain = <T>(read: Accessor<T>) =>
-    createMemo<T>((last) => (settled() ? last : read()), untrack(read));
+    createMemo<T>((last = untrack(read)) => (settled() ? last : read()));
   const shownForm = retain(form);
   const shownError = retain(error);
   const shownErrorField = retain(errorField);
@@ -350,14 +353,13 @@ export function createLocationFlow(options: LocationFlowOptions) {
     retry: suggestions.retry,
   };
 
-  const patch = (next: Partial<LocationForm>) =>
-    batch(() => {
-      setForm((prev) => ({ ...prev, ...next }));
-      clearError();
-      if (next.baseRef !== undefined) setPickedRef(null);
-      if (next.mode || next.source) setField(firstField(formView().kind, form()));
-      if (view().kind === "add") options.retainAdd?.write(viewHost, form());
-    });
+  const patch = (next: Partial<LocationForm>) => {
+    const value = setForm((prev) => ({ ...prev, ...next }));
+    clearError();
+    if (next.baseRef !== undefined) setPickedRef(null);
+    if (next.mode || next.source) setField(firstField(formView().kind, value));
+    if (view().kind === "add") options.retainAdd?.write(viewHost, value);
+  };
 
   const pick = (item: Suggestion) => {
     const target = suggestionField();
@@ -374,10 +376,8 @@ export function createLocationFlow(options: LocationFlowOptions) {
     if (busy()) return;
     const token = workToken;
     const live = () => !disposed && token === workToken && viewHost === getHost();
-    batch(() => {
-      setBusy(true);
-      clearError();
-    });
+    setBusy(true);
+    clearError();
     try {
       await task(live);
     } catch (err) {
@@ -389,10 +389,8 @@ export function createLocationFlow(options: LocationFlowOptions) {
       }
       if (!live()) return;
       failedWhileClosed = unseen;
-      batch(() => {
-        setError(errorText(err));
-        setErrorField(err instanceof OnboardingFieldError ? err.field : null);
-      });
+      setError(errorText(err));
+      setErrorField(err instanceof OnboardingFieldError ? err.field : null);
     } finally {
       if (live()) setBusy(false);
     }
@@ -447,10 +445,8 @@ export function createLocationFlow(options: LocationFlowOptions) {
     }
     const parsed = parseWorktreeForm(form());
     if (parsed.error !== null) {
-      batch(() => {
-        setError(parsed.error);
-        setErrorField(null);
-      });
+      setError(parsed.error);
+      setErrorField(null);
       return;
     }
     options.onSelect(newWorktreeLocation(current, options.catalog().hostId), parsed.options);
@@ -473,7 +469,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
     error,
     shownError,
     shownErrorField,
-    dismissError: () => batch(clearError),
+    dismissError: () => clearError(),
     suggestions,
     shownSuggestions,
     currentBase,
@@ -483,16 +479,21 @@ export function createLocationFlow(options: LocationFlowOptions) {
         ? (options.defaultBaseBranch?.(current.projectId) ?? "")
         : "";
     },
-    openWorktree: (projectId: string, label: string) => {
+    openWorktree: (projectId: string, label: string, target = currentTarget) => {
       const location = options.location();
       const isCurrent =
         location?.kind === "worktree" &&
         location.projectId === projectId &&
-        locationHostId(location) === (options.catalog().hostId ?? null);
-      show({ kind: "worktree", projectId, label }, isCurrent ? options.worktreeOptions() : null);
+        locationHostId(location) === (target.catalog().hostId ?? null);
+      show(
+        { kind: "worktree", projectId, label },
+        isCurrent ? options.worktreeOptions() : null,
+        target,
+      );
     },
-    openBase: (worktreeId: string, label: string) => show({ kind: "base", worktreeId, label }),
-    openAdd: () => show(ADD),
+    openBase: (worktreeId: string, label: string, target = currentTarget) =>
+      show({ kind: "base", worktreeId, label }, null, target),
+    openAdd: (target = currentTarget) => show(ADD, null, target),
     back: () => {
       if (busy()) return;
       if (view().kind === "add") options.retainAdd?.write(viewHost, null);

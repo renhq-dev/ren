@@ -1,10 +1,11 @@
-import { createEffect, createMemo, onCleanup, Show, type JSX } from "solid-js";
-import { Portal } from "solid-js/web";
-import CircleExclamationPoint from "lucide-solid/icons/circle-exclamation-point";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, Show } from "solid-js";
+import { Portal } from "@solidjs/web";
+import CircleExclamationPoint from "@lucide/solid/icons/circle-exclamation-point";
 import { loaderPhaseDelay, scheduleSplashExit, type BootPhase } from "../../lib/boot";
 import { isDiagnosticText } from "../../lib/errorText";
 import { t } from "../../lib/i18n/runtime";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { Button } from "./Button";
 import { DiagnosticBlock } from "./Callout";
 import { EditorialCommand, EditorialCompactCard, EditorialStatus } from "./EditorialCard";
@@ -122,28 +123,34 @@ export function SplashScreen(props: SplashScreenProps) {
     return loaderPhaseDelay(anim) ?? "0ms";
   };
 
-  createEffect(() => {
-    if (!splash) return;
-    splash.dataset.phase = props.phase;
-    splash.setAttribute("aria-busy", String(props.phase !== "ready" && !isError()));
-    splash.setAttribute(
-      "aria-label",
-      isError() ? t("platform.splash.errorAriaLabel") : t("startup.splash.ariaLabel"),
-    );
-  });
+  createEffect(
+    () => ({
+      phase: props.phase,
+      error: isError(),
+      label: isError() ? t("platform.splash.errorAriaLabel") : t("startup.splash.ariaLabel"),
+    }),
+    ({ phase, error, label }) => {
+      if (!splash) return;
+      splash.dataset.phase = phase;
+      splash.setAttribute("aria-busy", String(phase !== "ready" && !error));
+      splash.setAttribute("aria-label", label);
+    },
+  );
 
-  createEffect(() => {
-    if (props.phase !== "ready") return;
-    const cancel = scheduleSplashExit(window, {
-      start: () => splash?.setAttribute("data-exit", ""),
-      remove: () => {
-        splash?.remove();
-        document.getElementById("ren-boot-splash-style")?.remove();
-        props.onExited();
-      },
-    });
-    onCleanup(cancel);
-  });
+  createEffect(
+    () => props.phase === "ready",
+    (ready) => {
+      if (!ready) return undefined;
+      return scheduleSplashExit(window, {
+        start: () => splash?.setAttribute("data-exit", ""),
+        remove: () => {
+          splash?.remove();
+          document.getElementById("ren-boot-splash-style")?.remove();
+          props.onExited();
+        },
+      });
+    },
+  );
 
   return (
     <Show when={anchor && (isError() || props.phase === "slow") ? anchor : undefined}>
@@ -163,7 +170,7 @@ export function SplashScreen(props: SplashScreenProps) {
               <SplashErrorCard
                 class={styles.card}
                 bodyClass={styles.body}
-                bodyRef={(el) => attachScrollFade(el)}
+                bodyRef={scrollFadeRef()}
                 error={props.error}
                 diagnostic={props.diagnostic}
                 command={props.command}

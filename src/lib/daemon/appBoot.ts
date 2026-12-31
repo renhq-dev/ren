@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
 import { resolveBootPhase, SLOW_BOOT_MS } from "../boot";
 import type { DaemonStore } from "./daemon";
 import { createReachProbe, describeUnreachable } from "./reachability";
@@ -46,20 +46,22 @@ export function createAppBoot(options: AppBootOptions) {
       : describeUnreachable(unreachable(), import.meta.env.DEV);
   });
 
-  createEffect(() => {
-    if (!hasBooted() && phase() === "ready") options.onReady();
-  });
+  createEffect(
+    () => !hasBooted() && phase() === "ready",
+    (ready) => {
+      if (ready) options.onReady();
+    },
+  );
 
-  createEffect(() => {
-    void daemon.clientEpoch();
-    if (hasBooted()) {
+  createEffect(
+    () => [daemon.clientEpoch(), hasBooted()] as const,
+    ([, booted]) => {
       setSlowBootElapsed(false);
-      return;
-    }
-    setSlowBootElapsed(false);
-    const timer = setTimeout(() => setSlowBootElapsed(true), SLOW_BOOT_MS);
-    onCleanup(() => clearTimeout(timer));
-  });
+      if (booted) return undefined;
+      const timer = setTimeout(() => setSlowBootElapsed(true), SLOW_BOOT_MS);
+      return () => clearTimeout(timer);
+    },
+  );
 
   return { phase, splashError };
 }

@@ -2,7 +2,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
+  getOwner,
   onCleanup,
   untrack,
   type Accessor,
@@ -19,33 +19,10 @@ export function createKeyedSignal<T, K>(
   initial: (key: K) => T,
 ): [Accessor<T>, Setter<T>] {
   const resolvedKey = createMemo(key);
-  const keyVersion = createMemo<number>((prev) => {
-    resolvedKey();
-    return prev + 1;
-  }, 0);
-  const [entry, setEntry] = createSignal<{ version: number; value: T } | null>(null);
-  const initialValue = createMemo(() => {
+  return createSignal<T>(() => {
     const currentKey = resolvedKey();
-    keyVersion();
     return untrack(() => initial(currentKey));
   });
-  const read = createMemo<T>(() => {
-    const version = keyVersion();
-    const current = entry();
-    return current?.version === version ? current.value : initialValue();
-  });
-  const write = ((next: T | ((prev: T) => T)) => {
-    const version = untrack(keyVersion);
-    const prev = untrack(read);
-    const value = typeof next === "function" ? (next as (prev: T) => T)(prev) : next;
-    setEntry((current) =>
-      current?.version === version && Object.is(current.value, value)
-        ? current
-        : { version, value },
-    );
-    return value;
-  }) as Setter<T>;
-  return [read, write];
 }
 
 export function bindEvent<K extends keyof WindowEventMap>(
@@ -78,11 +55,10 @@ export function bindEvent(
   listener: EventListener,
   options?: boolean | AddEventListenerOptions,
 ): void {
-  createEffect(() => {
-    const el = target();
-    if (!el) return;
+  createEffect(target, (el) => {
+    if (!el) return undefined;
     el.addEventListener(type, listener, options);
-    onCleanup(() => el.removeEventListener(type, listener, options));
+    return () => el.removeEventListener(type, listener, options);
   });
 }
 
@@ -93,35 +69,42 @@ export function bindObserver<T>(
 ): void {
   const resolved = createMemo(source);
   createEffect(
-    on(
-      resolved,
-      (value) => {
-        if (value === null || value === undefined || value === false) return;
-        const cleanup = untrack(() => attach(value));
-        if (typeof cleanup === "function") onCleanup(cleanup);
-      },
-      { defer: options?.defer ?? false },
-    ),
+    resolved,
+    (value) => {
+      if (value === null || value === undefined || value === false) return undefined;
+      const cleanup = untrack(() => attach(value));
+      return typeof cleanup === "function" ? cleanup : undefined;
+    },
+    { defer: options?.defer ?? false },
   );
 }
 
-export function snapSelection(el: HTMLElement | undefined): void {
-  if (!el) return;
+export function snapSelection(el: HTMLElement | undefined): () => void {
+  if (!el) return () => {};
   el.dataset.selectionSnap = "";
   let frame = requestAnimationFrame(() => {
     frame = requestAnimationFrame(() => {
       delete el.dataset.selectionSnap;
     });
   });
-  onCleanup(() => cancelAnimationFrame(frame));
+  return () => cancelAnimationFrame(frame);
 }
 
-export function bindSelectionSnap(el: HTMLElement, active: Accessor<boolean>): void {
-  bindObserver(
-    () => (active() ? 1 : 0),
-    () => snapSelection(el),
-    { defer: true },
-  );
+export function selectionSnapRef(active: Accessor<boolean>): (el: HTMLElement) => void {
+  let current: HTMLElement | undefined;
+  if (getOwner()) {
+    bindObserver(
+      () => (active() ? 1 : 0),
+      () => snapSelection(current),
+      { defer: true },
+    );
+    onCleanup(() => {
+      current = undefined;
+    });
+  }
+  return (el) => {
+    current = el;
+  };
 }
 
 interface DeferredFocusOptions {
@@ -134,21 +117,22 @@ export function bindDeferredFocus<T>(
   options?: DeferredFocusOptions,
 ): void {
   const frames = createAnimationFrames();
+  let prev: T | undefined = untrack(source);
   createEffect(
-    on(
-      source,
-      (value, prev) => {
-        frames.cancel();
-        if (options?.sync) {
-          resolve(value, prev)?.focus({ preventScroll: true });
-          return;
-        }
-        frames.replace(() => {
-          resolve(value, prev)?.focus({ preventScroll: true });
-        });
-      },
-      { defer: true },
-    ),
+    source,
+    (value) => {
+      const previous = prev;
+      prev = value;
+      frames.cancel();
+      if (options?.sync) {
+        untrack(() => resolve(value, previous))?.focus({ preventScroll: true });
+        return;
+      }
+      frames.replace(() => {
+        resolve(value, previous)?.focus({ preventScroll: true });
+      });
+    },
+    { defer: true },
   );
 }
 
@@ -157,13 +141,11 @@ export function bindScrollReset(
   key: Accessor<unknown>,
 ): void {
   createEffect(
-    on(
-      key,
-      () => {
-        const el = element();
-        if (el) el.scrollTop = 0;
-      },
-      { defer: true },
-    ),
+    key,
+    () => {
+      const el = untrack(element);
+      if (el) el.scrollTop = 0;
+    },
+    { defer: true },
   );
 }

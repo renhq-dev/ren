@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal, untrack } from "solid-js";
+import { flush as flushSync, createRoot, createSignal, untrack } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { hostIdFromKey } from "../daemon/hostRef";
@@ -497,6 +497,7 @@ describe("createTerminalsStore lifecycle state-machine fuzz", () => {
           dispose: d,
         }));
 
+        flushSync();
         let termSeq = 1;
         const makeTerms = (prefix: string, n: number): TerminalInfo[] =>
           Array.from({ length: n }, (_, i) => ({
@@ -580,49 +581,58 @@ describe("createTerminalsStore lifecycle state-machine fuzz", () => {
               const nextConn = rng.pick<DaemonConnState>(["connected", "reconnecting", "error"]);
               trace.push(`conn(${nextConn})`);
               setConnState(nextConn);
+              flushSync();
             } else if (roll < 22) {
               const nextRemotes = rng.bool(0.5) ? [remoteHost] : [];
               trace.push(`remotes(${nextRemotes.length})`);
               setRemoteHosts(nextRemotes);
+              flushSync();
             } else if (roll < 36) {
               const target = rng.bool(0.65) ? primaryApi : remoteApi;
               const n = rng.int(4);
               if (rng.bool(0.6)) {
                 trace.push(`snap(${target.prefix},${n})`);
                 target.emitSnapshot(makeTerms(target.prefix, n));
+                flushSync();
               } else if (rng.bool(0.75)) {
                 trace.push(`upd(${target.prefix},${n})`);
                 target.emitUpdate(makeTerms(target.prefix, n));
+                flushSync();
               } else {
                 trace.push(`listErr(${target.prefix})`);
                 target.emitError(new Error(`list fail ${step}`));
+                flushSync();
               }
             } else if (roll < 42) {
               trace.push("retryList");
               store.retryList();
+              flushSync();
             } else if (roll < 52) {
               const list = store.list();
               const pickId = list.length > 0 && rng.bool(0.5) ? rng.pick(list).id : null;
               trace.push(`open(${pickId ?? "auto"})`);
               store.open(pickId);
+              flushSync();
             } else if (roll < 58) {
               trace.push("close");
               store.close();
+              flushSync();
               assertFuzz(!store.isOpen() && !store.creating(), ctx(), `close did not reset`);
             } else if (roll < 64) {
               const prevTid = untrack(threadId);
               const nextTid = pickMaybe(rng, [undefined, "th-1", "th-2", "srv_gpu:th-3"]);
               trace.push(`thread(${nextTid ?? "none"})`);
-              batch(() => {
-                setThreadId(nextTid);
-                setScope(
-                  rng.pick([
-                    null,
-                    { locationId: null, cwd: "/home/me/ren" },
-                    { locationId: null, cwd: "/srv/gpu/app", hostId: "srv_gpu" },
-                  ]),
-                );
-              });
+
+              setThreadId(nextTid);
+              setScope(
+                rng.pick([
+                  null,
+                  { locationId: null, cwd: "/home/me/ren" },
+                  { locationId: null, cwd: "/srv/gpu/app", hostId: "srv_gpu" },
+                ]),
+              );
+
+              flushSync();
               if (nextTid !== prevTid) {
                 assertFuzz(
                   !store.isOpen() && !store.creating(),
@@ -636,6 +646,7 @@ describe("createTerminalsStore lifecycle state-machine fuzz", () => {
                 const picked = rng.pick(list);
                 trace.push(`select(${picked.id})`);
                 store.select(picked.id);
+                flushSync();
               }
             } else if (roll < 80) {
               const sc = untrack(scope) ?? { locationId: null, cwd: "/home/me/ren" };
@@ -708,6 +719,7 @@ describe("createTerminalsStore lifecycle state-machine fuzz", () => {
             } else {
               trace.push("clearError");
               store.clearError();
+              flushSync();
             }
 
             await drain();

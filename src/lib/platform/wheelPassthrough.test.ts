@@ -1,7 +1,7 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  bindWheelPassthrough,
+  wheelPassthroughRef,
   forwardWheelToScroller,
   isWheelTargetBlocked,
   normalizeWheelDeltaY,
@@ -178,16 +178,15 @@ describe("wheelPassthrough", () => {
     const remove = vi.fn();
     const handler = vi.fn();
     const [enabled, setEnabled] = createSignal(false);
-    const dispose = createRoot(
-      (d) => (
-        bindWheelPassthrough({ addEventListener: add, removeEventListener: remove }, () =>
-          enabled() ? handler : null,
-        ),
-        d
-      ),
-    );
+    const dispose = createRoot((d) => {
+      const attach = wheelPassthroughRef(() => (enabled() ? handler : null));
+      attach({ addEventListener: add, removeEventListener: remove });
+      return d;
+    });
+    flush();
     expect(add).not.toHaveBeenCalled();
     setEnabled(true);
+    flush();
     expect(add).toHaveBeenLastCalledWith("wheel", handler, { passive: false });
     dispose();
     expect(remove).toHaveBeenLastCalledWith("wheel", handler);

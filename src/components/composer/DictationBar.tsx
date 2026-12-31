@@ -1,6 +1,6 @@
-import { createEffect, createMemo, Index, onCleanup, Show } from "solid-js";
-import Check from "lucide-solid/icons/check";
-import X from "lucide-solid/icons/x";
+import { createEffect, createMemo, For, Show, untrack } from "solid-js";
+import Check from "@lucide/solid/icons/check";
+import X from "@lucide/solid/icons/x";
 import {
   blockRepeatedEnter,
   ignoreHeldKey,
@@ -10,6 +10,7 @@ import { formatDictationTime, type DictationPhase } from "../../lib/voice/dictat
 import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import { createEnterPhase, createPresenceValue } from "../../lib/motion/presence";
+import { ownedRef } from "../../lib/ownedRef";
 import { Button } from "../ui/Button";
 import { StatusDot } from "../ui/StatusDot";
 import { DictationStatus } from "./DictationStatus";
@@ -59,9 +60,8 @@ export function DictationBar(props: DictationBarProps) {
   const transcribeSlow = createDelayedPending(
     () => props.view?.phase === "transcribing" && !props.view.live,
   );
-  const showSpinner = createMemo<boolean>(
-    (shown) => (props.view ? transcribeSlow() : shown),
-    false,
+  const showSpinner = createMemo<boolean>((shown = false) =>
+    props.view ? transcribeSlow() : shown,
   );
 
   const focusable = createMemo(
@@ -69,19 +69,22 @@ export function DictationBar(props: DictationBarProps) {
   );
   const mounted = createMemo(() => presence.value() !== null);
 
-  createEffect(() => {
-    if (!focusable() || !mounted() || !props.shouldFocusFinish()) return;
-    finishEl?.focus({ preventScroll: true });
-  });
+  createEffect(
+    () => focusable() && mounted(),
+    (ready) => {
+      if (!ready || !untrack(() => props.shouldFocusFinish())) return;
+      finishEl?.focus({ preventScroll: true });
+    },
+  );
 
   return (
     <Show when={presence.value()}>
       {(view) => (
         <div
-          ref={(el) => {
+          ref={ownedRef((el) => {
             barRef()?.(el);
-            onCleanup(() => barRef()?.(undefined));
-          }}
+            return () => barRef()?.(undefined);
+          })}
           class={styles.row}
           data-state={entered() ? "open" : "closed"}
           data-enter={presence.animated() ? "true" : undefined}
@@ -113,17 +116,17 @@ export function DictationBar(props: DictationBarProps) {
               <DictationStatus transcribing={isTranscribing()} />
             </Show>
             <span class={styles.wave} aria-hidden="true">
-              <Index each={view().waveform}>
+              <For keyed={false} each={view().waveform}>
                 {(level) => (
                   <i style={{ "--bar": (BAR_REST + level() * (1 - BAR_REST)).toFixed(3) }} />
                 )}
-              </Index>
+              </For>
             </span>
             <span
               class={styles.time}
               role="timer"
               aria-label={t("composer.dictation.recordingTime")}
-              aria-hidden={isTranscribing() || undefined}
+              aria-hidden={isTranscribing() ? "true" : undefined}
             >
               {formatDictationTime(view().seconds)}
             </span>
@@ -137,7 +140,7 @@ export function DictationBar(props: DictationBarProps) {
             icon
             pending={showSpinner()}
             disabled={isTranscribing()}
-            aria-busy={isTranscribing() || undefined}
+            aria-busy={isTranscribing() ? "true" : undefined}
             onKeyDown={(e) => {
               blockRepeatedEnter(e);
             }}

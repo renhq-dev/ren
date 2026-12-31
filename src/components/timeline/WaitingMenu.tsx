@@ -1,15 +1,15 @@
+import { ownedRef } from "../../lib/ownedRef";
 import {
   createEffect,
   createMemo,
   createSignal,
   lazy,
-  on,
-  onCleanup,
   Show,
-  Suspense,
+  Loading,
+  untrack,
   useContext,
 } from "solid-js";
-import SquareTerminal from "lucide-solid/icons/square-terminal";
+import SquareTerminal from "@lucide/solid/icons/square-terminal";
 import {
   workflowWorkItemId,
   selectWaitingThreads,
@@ -23,7 +23,7 @@ import { t } from "../../lib/i18n/runtime";
 import { crossHostLabel, hostIdFromKey } from "../../lib/daemon/hostRef";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
-import { attachHoverGlide } from "../../lib/motion/hoverGlide";
+import { hoverGlideRef } from "../../lib/motion/hoverGlide";
 import { createInterval } from "../../lib/platform/clock";
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
@@ -40,7 +40,7 @@ import {
   TOOLBAR_ITEMS,
 } from "../../lib/interaction/rovingFocus";
 import { createFrozenSection, createOpenSnapshot } from "../../lib/interaction/stableOrder";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { threadLinkIntent } from "../../lib/threads/threadLinks";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import {
@@ -243,43 +243,42 @@ export default function WaitingMenu(props: WaitingMenuProps) {
   );
 
   createEffect(
-    on(
+    () =>
       [
-        threadsSection.items,
-        harnessSection.items,
-        tasksSection.items,
-        workflowRuns,
-        prSection.items,
-        commandsSection.items,
-        popupRole,
-        tasksSection.settledKeys,
-        prSection.settledKeys,
-      ],
-      () => {
-        if (!isOpen()) return;
-        const recover = () => {
-          if (!listEl?.isConnected) return;
-          const panel = listEl.closest<HTMLElement>("[data-waiting-menu]");
-          const active = document.activeElement;
-          const strandedOnDisabled =
-            active !== null && listEl.contains(active) && isDisabledEl(active);
-          if (
-            !strandedOnDisabled &&
-            active &&
-            active !== document.body &&
-            active !== listEl &&
-            active !== panel
-          ) {
-            return;
-          }
-          focusPopupTarget();
-        };
-        recover();
-        const frame = requestAnimationFrame(recover);
-        onCleanup(() => cancelAnimationFrame(frame));
-      },
-      { defer: true },
-    ),
+        threadsSection.items(),
+        harnessSection.items(),
+        tasksSection.items(),
+        workflowRuns(),
+        prSection.items(),
+        commandsSection.items(),
+        popupRole(),
+        tasksSection.settledKeys(),
+        prSection.settledKeys(),
+      ] as const,
+    () => {
+      if (!untrack(isOpen)) return undefined;
+      const recover = () => {
+        if (!listEl?.isConnected) return;
+        const panel = listEl.closest<HTMLElement>("[data-waiting-menu]");
+        const active = document.activeElement;
+        const strandedOnDisabled =
+          active !== null && listEl.contains(active) && isDisabledEl(active);
+        if (
+          !strandedOnDisabled &&
+          active &&
+          active !== document.body &&
+          active !== listEl &&
+          active !== panel
+        ) {
+          return;
+        }
+        untrack(focusPopupTarget);
+      };
+      recover();
+      const frame = requestAnimationFrame(recover);
+      return () => cancelAnimationFrame(frame);
+    },
+    { defer: true },
   );
 
   return (
@@ -296,24 +295,27 @@ export default function WaitingMenu(props: WaitingMenuProps) {
       data-waiting-menu=""
       data-host-id={hostId() ?? ""}
       role={popupRole()}
-      tabIndex={-1}
+      tabindex={-1}
       aria-label={t("timeline.waiting.menuLabel")}
     >
       {() => (
         <div
-          ref={(el) => {
-            listEl = el;
-            setListNode(el);
-            attachScrollFade(el);
-            attachHoverGlide(el, { rows: ACTIVITY_ROW_SELECTOR });
-            onCleanup(() => {
-              if (listEl === el) listEl = undefined;
-              setListNode((prev) => (prev === el ? undefined : prev));
-            });
-          }}
+          ref={[
+            ownedRef((el) => {
+              listEl = el;
+              setListNode(el);
+
+              return () => {
+                if (listEl === el) listEl = undefined;
+                setListNode((prev) => (prev === el ? undefined : prev));
+              };
+            }),
+            scrollFadeRef(),
+            hoverGlideRef({ rows: ACTIVITY_ROW_SELECTOR }),
+          ]}
           class={`${rows.scroll} ${styles.list}`}
           role={asMenu() ? "none" : undefined}
-          tabIndex={asMenu() ? undefined : -1}
+          tabindex={asMenu() ? undefined : -1}
           onKeyDown={(e) => {
             if (asMenu()) move(e);
           }}
@@ -392,13 +394,13 @@ export default function WaitingMenu(props: WaitingMenuProps) {
           />
           <Show when={prSection.items().length > 0 && props.threadId}>
             {(threadKey) => (
-              <Suspense>
+              <Loading>
                 <PrWatchBackgroundRows
                   threadKey={threadKey()}
                   rows={prSection.items()}
                   endedKeys={prSection.settledKeys()}
                 />
-              </Suspense>
+              </Loading>
             )}
           </Show>
           <Keyed each={commandsSection.items()} by={(c) => c.key}>

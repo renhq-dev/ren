@@ -1,6 +1,6 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HarnessSubagentInfo, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import SubagentView from "./SubagentView";
@@ -381,6 +381,7 @@ describe("SubagentView", () => {
     expect(groupBtn().textContent).toContain("Ran tests, read 2 files");
 
     setStatus("completed");
+    flush();
     expect(region.querySelector("[data-working-status]")).toBeNull();
     expect(groupBtn().textContent).toContain("Ran tests, read 2 files");
 

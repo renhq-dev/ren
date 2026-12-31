@@ -1,5 +1,5 @@
-import { onMount } from "solid-js";
-import { render } from "solid-js/web";
+import { flush, onSettled } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it } from "vitest";
 import { catalog as enCatalog } from "../../lib/i18n/generated/catalogs/en.ts";
 import { catalog as esCatalog } from "../../lib/i18n/generated/catalogs/es.ts";
@@ -69,7 +69,7 @@ describe("Localized", () => {
     let parentMounts = 0;
 
     function ParentRow() {
-      onMount(() => {
+      onSettled(() => {
         parentMounts++;
       });
       return (
@@ -89,6 +89,7 @@ describe("Localized", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     dispose = render(() => <ParentRow />, container);
+    flush();
 
     const initialRow = container.querySelector<HTMLDivElement>("[data-row='help']");
     expect(initialRow).not.toBeNull();

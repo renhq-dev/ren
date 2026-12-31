@@ -1,17 +1,8 @@
-import {
-  createMemo,
-  createSignal,
-  lazy,
-  Match,
-  onCleanup,
-  Show,
-  Switch,
-  untrack,
-  useContext,
-} from "solid-js";
+import { ownedRef } from "../../lib/ownedRef";
+import { createMemo, createSignal, lazy, Match, Show, Switch, untrack, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
-import ChevronLeft from "lucide-solid/icons/chevron-left";
+import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
+import ChevronLeft from "@lucide/solid/icons/chevron-left";
 import type { HarnessSubagentInfo, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { crossHostLabel, hostIdFromKey } from "../../lib/daemon/hostRef";
 import { errorText } from "../../lib/errorText";
@@ -116,7 +107,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     open: () => peek.open(),
   });
 
-  const displayEntry = createMemo<PeekEntry | null>((last) => peek.entry() ?? last, null);
+  const displayEntry = createMemo<PeekEntry | null>((last = null) => peek.entry() ?? last);
   const displayThreadId = createMemo<string | null>(() => {
     const entry = displayEntry();
     return entry?.kind === "thread" ? entry.threadId : null;
@@ -125,10 +116,9 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     const entry = displayEntry();
     return entry?.kind === "harness" ? entry : null;
   });
-  const displayDepth = createMemo<number>((last) => (peek.open() ? peek.depth() : last), 0);
-  const displayPreviousEntry = createMemo<PeekEntry | null>(
-    (last) => (peek.open() ? peek.previousEntry() : last),
-    null,
+  const displayDepth = createMemo<number>((last = 0) => (peek.open() ? peek.depth() : last));
+  const displayPreviousEntry = createMemo<PeekEntry | null>((last = null) =>
+    peek.open() ? peek.previousEntry() : last,
   );
   const onRestore = createMemo(() => props.onRestore);
   const [restores, setRestores] = createSignal<readonly RenAgent[]>([]);
@@ -174,7 +164,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     if (looked !== undefined) return looked;
     if (prev?.id === id && prev.archivedAt) return prev;
     return null;
-  }, null);
+  });
   const live = createMemo(() => {
     const thread = target();
     return thread && !thread.archivedAt ? thread : null;
@@ -309,13 +299,9 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
           ? t("thread.peek.subagentDialogLabel", { title: title() })
           : t("thread.peek.dialogLabel", { title: title() })
       }
-      ref={(el) => {
+      onPanelChange={(el) => {
         setPanel(el);
         peek.setPanel(el);
-        onCleanup(() => {
-          setPanel((current) => (current === el ? undefined : current));
-          peek.setPanel(undefined);
-        });
       }}
       onKeyDown={onKeyDown}
       onClick={(e) => {
@@ -326,12 +312,12 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     >
       {(entry) => (
         <div
-          ref={(el) => {
+          ref={ownedRef<HTMLDivElement>((el) => {
             contentEl = el;
-            onCleanup(() => {
+            return () => {
               contentEl = undefined;
-            });
-          }}
+            };
+          })}
           class={styles.content}
           data-host-id={hostIdFromKey(entryTargetId(entry())) ?? ""}
         >

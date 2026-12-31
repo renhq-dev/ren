@@ -1,5 +1,6 @@
 import {
   createMemo,
+  createRoot,
   createSignal,
   getOwner,
   lazy,
@@ -8,11 +9,11 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { Dynamic } from "solid-js/web";
 import { PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
 import { t } from "../../lib/i18n/runtime";
-import { preloadSoon } from "../../lib/idle";
+import { preloadSoon, schedulePreload } from "../../lib/idle";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { ownedRef } from "../../lib/ownedRef";
 import { bindHostResource } from "../../lib/settings/hostResource";
 import type { SchedulesStore } from "../../lib/settings/schedulesStore";
 import { bindSettingsDialogFocus } from "../../lib/settings/settingsDialogLifecycle";
@@ -105,13 +106,22 @@ interface SettingsDialogProps extends AdminSettingsProps, AppSettingsInputs, Hos
 }
 
 export function SettingsDialog(props: SettingsDialogProps) {
-  const owner = getOwner();
+  let disposeSchedules: (() => void) | undefined;
+  const keptSchedules = new Map<string, SchedulesStore>();
+  const schedulesOwner = createRoot((dispose) => {
+    disposeSchedules = dispose;
+    return getOwner();
+  });
+  onCleanup(() => {
+    keptSchedules.clear();
+    disposeSchedules?.();
+  });
   const trail = createDialogTrail();
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   const [schedulesStores, setSchedulesStores] = createSignal<ReadonlyMap<string, SchedulesStore>>(
     new Map(),
   );
-  const hostScopeKey = () => props.hostScope?.value ?? PRIMARY_HOST_VALUE;
+  const hostScopeKey = createMemo(() => props.hostScope?.value ?? PRIMARY_HOST_VALUE);
   const activePage = createMemo<ActiveSettingsPage | null>(
     () => {
       const tab = props.tab;
@@ -121,7 +131,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
       }
       return { scope: "app", page: tab };
     },
-    null,
     {
       equals: (prev, next) =>
         prev === next ||
@@ -179,14 +188,14 @@ export function SettingsDialog(props: SettingsDialogProps) {
   });
 
   const keepSchedulesStore = (key: string, create: () => SchedulesStore) => {
-    const kept = untrack(schedulesStores).get(key);
+    const kept = keptSchedules.get(key);
     if (kept) return kept;
-    const store = runWithOwner(owner, create);
-    if (!store) throw new Error(t("settings.schedules.initStoreFailed"));
-    setSchedulesStores((prev) => {
-      const next = new Map(prev);
-      next.set(key, store);
-      return next;
+    if (!schedulesOwner) throw new Error(t("settings.schedules.initStoreFailed"));
+    const store = runWithOwner(schedulesOwner, create);
+    keptSchedules.set(key, store);
+    queueMicrotask(() => {
+      if (keptSchedules.get(key) !== store) return;
+      setSchedulesStores(new Map(keptSchedules));
     });
     return store;
   };
@@ -253,13 +262,12 @@ export function SettingsDialog(props: SettingsDialogProps) {
 
   bindHostResource(
     () => (props.primaryConnected ? props.primaryClient : null),
-    (primary, isLive) => {
-      preloadSoon(() =>
+    (primary, isLive) =>
+      schedulePreload(() =>
         loadSystem().then((mod) => {
           if (isLive()) mod.prime(primary);
         }),
-      );
-    },
+      ),
   );
 
   const activeHostWarmTarget = createMemo(
@@ -267,7 +275,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
       props.open && props.connected && props.client
         ? { client: props.client, key: hostScopeKey(), remote: isRemoteHost() }
         : null,
-    null,
     {
       equals: (a, b) =>
         a === b ||
@@ -321,9 +328,9 @@ export function SettingsDialog(props: SettingsDialogProps) {
   const onShowUpdateInSidebar = createMemo(() => props.onShowUpdateInSidebar);
   const onWhatsNewViewed = createMemo(() => props.onWhatsNewViewed);
   const isDialogInteractive = () => {
-    const panelEl = panel();
+    const panelEl = untrack(panel);
     return Boolean(
-      dialogOpen() &&
+      untrack(dialogOpen) &&
       panelEl &&
       panelEl.dataset.catchable !== "true" &&
       !contentEl?.closest("[inert]"),
@@ -331,11 +338,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
   };
   const showUpdateInSidebar = () => {
     if (!isDialogInteractive()) return;
-    onShowUpdateInSidebar()();
+    untrack(onShowUpdateInSidebar)();
   };
   const markWhatsNewViewed = () => {
     if (!isDialogInteractive()) return;
-    onWhatsNewViewed()?.();
+    untrack(onWhatsNewViewed)?.();
   };
 
   return (
@@ -351,164 +358,167 @@ export function SettingsDialog(props: SettingsDialogProps) {
       restoreFocus={props.restoreFocus}
       class={`${styles.panel} ${props.isMobile ? styles.panelSheet : ""}`}
       aria-label={title()}
-      ref={(el) => {
-        setPanel(el);
-        onCleanup(() => setPanel(undefined));
-      }}
+      onPanelChange={setPanel}
       onClick={(e) => props.onClick?.(e)}
       canDismiss={() => !busy()}
       requestDismiss={() => !props.onBeforeClose?.("close", null, true)}
       onClose={(reason) => requestClose(reason === "escape" ? "escape" : "close")}
     >
-      {() => (
-        <DialogTrailContext.Provider value={trail}>
-          <LazyBoundary
-            title={t("settings.dialog.loadPageFailed", { page: t("settings.nav.settings") })}
-            label={t("settings.dialog.loadingPage", { page: t("settings.nav.settings") })}
-            header={
-              <DialogHeader
-                title={title()}
-                closeLabel={t("settings.dialog.close")}
-                onClose={() => requestClose("close")}
-                class={props.isMobile ? undefined : split.paneOnly}
-              />
-            }
-            stageClass={props.isMobile ? undefined : split.paneOnly}
-          >
-            <SettingsBody
-              isMobile={props.isMobile}
-              view={props.tab}
-              badges={badges()}
-              hostScope={props.hostScope}
-              disabled={busy()}
-              onSelect={requestTab}
-              contentRef={(el) => {
-                contentEl = el;
-                onCleanup(() => {
-                  contentEl = undefined;
-                });
-              }}
+      {() => {
+        const contentRef = ownedRef<HTMLDivElement>((el) => {
+          contentEl = el;
+          return () => {
+            if (contentEl === el) contentEl = undefined;
+          };
+        });
+        return (
+          <DialogTrailContext value={trail}>
+            <LazyBoundary
+              title={t("settings.dialog.loadPageFailed", { page: t("settings.nav.settings") })}
+              label={t("settings.dialog.loadingPage", { page: t("settings.nav.settings") })}
               header={
                 <DialogHeader
-                  ref={(el) => {
-                    headerEl = el;
-                    trail.setHeader(el);
-                  }}
                   title={title()}
-                  titleIcon={current()?.icon?.()}
-                  meta={
-                    <Show when={!props.isMobile && isHostSettingsTab(props.tab)}>
-                      <HostTag label={remoteHostLabel()} />
-                    </Show>
-                  }
-                  trail={crumbs()}
                   closeLabel={t("settings.dialog.close")}
-                  closeDisabled={busy()}
-                  action={(current() ?? trail.root())?.action?.()}
-                  class={props.isMobile ? undefined : split.paneHeader}
                   onClose={() => requestClose("close")}
+                  class={props.isMobile ? undefined : split.paneOnly}
                 />
               }
+              stageClass={props.isMobile ? undefined : split.paneOnly}
             >
-              <Show when={activePage()} keyed>
-                {(active) => {
-                  const name = settingsPageLoadingName(active.page);
-                  if (active.scope === "host") {
+              <SettingsBody
+                isMobile={props.isMobile}
+                view={props.tab}
+                badges={badges()}
+                hostScope={props.hostScope}
+                disabled={busy()}
+                onSelect={requestTab}
+                contentRef={contentRef}
+                header={
+                  <DialogHeader
+                    ref={(el) => {
+                      headerEl = el;
+                      trail.setHeader(el);
+                    }}
+                    title={title()}
+                    titleIcon={current()?.icon?.()}
+                    meta={
+                      <Show when={!props.isMobile && isHostSettingsTab(props.tab)}>
+                        <HostTag label={remoteHostLabel()} />
+                      </Show>
+                    }
+                    trail={crumbs()}
+                    closeLabel={t("settings.dialog.close")}
+                    closeDisabled={busy()}
+                    action={(current() ?? trail.root())?.action?.()}
+                    class={props.isMobile ? undefined : split.paneHeader}
+                    onClose={() => requestClose("close")}
+                  />
+                }
+              >
+                <Show when={activePage()} keyed>
+                  {(active) => {
+                    const name = () => settingsPageLoadingName(active.page);
+                    if (active.scope === "host") {
+                      const descriptor = SETTINGS_PAGE_DESCRIPTORS[active.page];
+                      const Page = descriptor.render;
+                      const pageClient = createMemo<RenDaemonClient | null>((previous = null) => {
+                        const client = props.client;
+                        if (!previous || active.hostKey === PRIMARY_HOST_VALUE) return client;
+                        if (active.page === "projects" && props.hostScope?.catalogLoaded === false)
+                          return previous;
+                        return client ?? previous;
+                      });
+                      const pageConnected = createMemo(
+                        () => props.connected && pageClient() === props.client,
+                      );
+                      return (
+                        <LazyBoundary
+                          title={t("settings.dialog.loadPageFailed", { page: name() })}
+                          label={t("settings.dialog.loadingPage", { page: name() })}
+                        >
+                          <Show when={props.hostScope?.offlineNotice}>
+                            {(notice) => (
+                              <Callout
+                                class={parts.banner}
+                                variant="banner"
+                                tone="warn"
+                                role="status"
+                                action={
+                                  <NoticeAction
+                                    disabled={busy()}
+                                    onClick={() => requestTab("hosts")}
+                                  >
+                                    {t("chrome.notice.openHosts")}
+                                  </NoticeAction>
+                                }
+                              >
+                                {notice()}
+                              </Callout>
+                            )}
+                          </Show>
+                          <Page
+                            isActiveHost={props.open && hostScopeKey() === active.hostKey}
+                            client={pageClient()}
+                            connected={pageConnected()}
+                            hostId={remoteHostId()}
+                            isRemote={isRemoteHost()}
+                            remoteHostLabel={remoteHostLabel()}
+                            isMobile={props.isMobile}
+                            panelEl={panel}
+                            projectDefaults={props.projectDefaults}
+                            harnessCatalog={props.harnessCatalog}
+                            instructionsCatalog={hostInstructionsCatalog()}
+                            alternateAccounts={props.alternateAccounts}
+                            usageReports={hostUsageReports()}
+                            apiKeys={hostApiKeys()}
+                            profiles={props.profiles}
+                            schedulesData={props.schedulesForHost(active.hostKey)}
+                            keepSchedulesStore={(create) =>
+                              keepSchedulesStore(active.hostKey, create)
+                            }
+                            entryPage={hostEntryPage()}
+                            onEntryPageShown={props.onEntryPageShown}
+                            onSignInAccount={hostSignInAccount()}
+                            onAccountsChanged={props.onAccountsChanged}
+                            onNavigateTab={requestTab}
+                            onRegisterCloseGuard={props.onRegisterCloseGuard}
+                            onRequestDialogClose={props.onRequestDialogClose}
+                          />
+                        </LazyBoundary>
+                      );
+                    }
                     const descriptor = SETTINGS_PAGE_DESCRIPTORS[active.page];
-                    const pageClient = createMemo<RenDaemonClient | null>((previous) => {
-                      const client = props.client;
-                      if (!previous || active.hostKey === PRIMARY_HOST_VALUE) return client;
-                      if (active.page === "projects" && props.hostScope?.catalogLoaded === false)
-                        return previous;
-                      return client ?? previous;
-                    }, null);
-                    const pageConnected = createMemo(
-                      () => props.connected && pageClient() === props.client,
-                    );
+                    const Page = descriptor.render;
                     return (
                       <LazyBoundary
-                        title={t("settings.dialog.loadPageFailed", { page: name })}
-                        label={t("settings.dialog.loadingPage", { page: name })}
+                        title={t("settings.dialog.loadPageFailed", { page: name() })}
+                        label={t("settings.dialog.loadingPage", { page: name() })}
                       >
-                        <Show when={props.hostScope?.offlineNotice}>
-                          {(notice) => (
-                            <Callout
-                              class={parts.banner}
-                              variant="banner"
-                              tone="warn"
-                              role="status"
-                              action={
-                                <NoticeAction disabled={busy()} onClick={() => requestTab("hosts")}>
-                                  {t("chrome.notice.openHosts")}
-                                </NoticeAction>
-                              }
-                            >
-                              {notice()}
-                            </Callout>
-                          )}
-                        </Show>
-                        <Dynamic
-                          component={descriptor.render}
-                          isActiveHost={props.open && hostScopeKey() === active.hostKey}
-                          client={pageClient()}
-                          connected={pageConnected()}
-                          hostId={remoteHostId()}
-                          isRemote={isRemoteHost()}
-                          remoteHostLabel={remoteHostLabel()}
+                        <Page
+                          primaryClient={props.primaryClient}
+                          primaryConnected={props.primaryConnected}
+                          primaryHarnessCatalog={props.primaryHarnessCatalog}
                           isMobile={props.isMobile}
-                          panelEl={panel}
-                          projectDefaults={props.projectDefaults}
-                          harnessCatalog={props.harnessCatalog}
-                          instructionsCatalog={hostInstructionsCatalog()}
-                          alternateAccounts={props.alternateAccounts}
-                          usageReports={hostUsageReports()}
-                          apiKeys={hostApiKeys()}
-                          profiles={props.profiles}
-                          schedulesData={props.schedulesForHost(active.hostKey)}
-                          keepSchedulesStore={(create) =>
-                            keepSchedulesStore(active.hostKey, create)
-                          }
-                          entryPage={hostEntryPage()}
+                          hosts={props.hosts}
+                          appUpdates={props.appUpdates}
+                          entryPage={appEntryPage()}
                           onEntryPageShown={props.onEntryPageShown}
-                          onSignInAccount={hostSignInAccount()}
-                          onAccountsChanged={props.onAccountsChanged}
                           onNavigateTab={requestTab}
+                          onShowUpdateInSidebar={showUpdateInSidebar}
+                          onWhatsNewViewed={markWhatsNewViewed}
                           onRegisterCloseGuard={props.onRegisterCloseGuard}
                           onRequestDialogClose={props.onRequestDialogClose}
                         />
                       </LazyBoundary>
                     );
-                  }
-                  const descriptor = SETTINGS_PAGE_DESCRIPTORS[active.page];
-                  return (
-                    <LazyBoundary
-                      title={t("settings.dialog.loadPageFailed", { page: name })}
-                      label={t("settings.dialog.loadingPage", { page: name })}
-                    >
-                      <Dynamic
-                        component={descriptor.render}
-                        primaryClient={props.primaryClient}
-                        primaryConnected={props.primaryConnected}
-                        primaryHarnessCatalog={props.primaryHarnessCatalog}
-                        isMobile={props.isMobile}
-                        hosts={props.hosts}
-                        appUpdates={props.appUpdates}
-                        entryPage={appEntryPage()}
-                        onEntryPageShown={props.onEntryPageShown}
-                        onNavigateTab={requestTab}
-                        onShowUpdateInSidebar={showUpdateInSidebar}
-                        onWhatsNewViewed={markWhatsNewViewed}
-                        onRegisterCloseGuard={props.onRegisterCloseGuard}
-                        onRequestDialogClose={props.onRequestDialogClose}
-                      />
-                    </LazyBoundary>
-                  );
-                }}
-              </Show>
-            </SettingsBody>
-          </LazyBoundary>
-        </DialogTrailContext.Provider>
-      )}
+                  }}
+                </Show>
+              </SettingsBody>
+            </LazyBoundary>
+          </DialogTrailContext>
+        );
+      }}
     </Dialog>
   );
 }

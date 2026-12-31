@@ -1,5 +1,5 @@
-import { batch, createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   RELEASES_URL,
@@ -84,6 +84,7 @@ describe("SidebarUpdateCard", () => {
     expect(host.firstElementChild).toBeNull();
 
     setFeedback({ kind: "checking" });
+    flushSync();
     const checkingOverlay = host.querySelector<HTMLElement>("[data-sidebar-update-status]");
     expect(checkingOverlay?.dataset.sidebarUpdateStatus).toBe("checking");
     expect(checkingOverlay?.dataset.floating).toBe("true");
@@ -92,6 +93,7 @@ describe("SidebarUpdateCard", () => {
     expect(button("Dismiss update status")).toBeUndefined();
 
     setFeedback({ kind: "up-to-date" });
+    flushSync();
     const upToDateOverlay = host.querySelector<HTMLElement>("[data-sidebar-update-status]");
     expect(upToDateOverlay?.dataset.sidebarUpdateStatus).toBe("up-to-date");
     expect(upToDateOverlay?.dataset.floating).toBe("true");
@@ -103,6 +105,7 @@ describe("SidebarUpdateCard", () => {
       title: "Couldn't check for updates",
       detail: "HTTP 502",
     });
+    flushSync();
     expect(host.querySelector("[data-sidebar-update-status]")).toBeNull();
     expect(host.querySelector('[role="alert"]')?.textContent).toContain(
       "Couldn't check for updates",
@@ -113,7 +116,9 @@ describe("SidebarUpdateCard", () => {
     expect(onRetryCheck).toHaveBeenCalledOnce();
 
     setFeedback({ kind: "checking" });
+    flushSync();
     setChecking(true);
+    flushSync();
     expect(host.querySelector('[role="alert"]')?.textContent).toContain(
       "Couldn't check for updates",
     );
@@ -122,32 +127,41 @@ describe("SidebarUpdateCard", () => {
     expect((button("Retry") as HTMLButtonElement).getAttribute("aria-busy")).toBeNull();
 
     setCheckPending(true);
+    flushSync();
     expect((button("Retry") as HTMLButtonElement).getAttribute("aria-busy")).toBe("true");
 
     setCheckPending(false);
+    flushSync();
     setChecking(false);
+    flushSync();
     setFeedback({
       kind: "error",
       title: "Couldn't check for updates",
       detail: "HTTP 502",
     });
+    flushSync();
     const liveAnnounce = () =>
       document.querySelector<HTMLElement>("[data-live-announce]")?.textContent ?? "";
     expect(liveAnnounce().trim()).toBe("Couldn't check for updates. HTTP 502");
     const firstAnnouncement = liveAnnounce();
 
     setFeedback({ kind: "checking" });
+    flushSync();
     setChecking(true);
+    flushSync();
     setChecking(false);
+    flushSync();
     setFeedback({
       kind: "error",
       title: "Couldn't check for updates",
       detail: "HTTP 502",
     });
+    flushSync();
     expect(liveAnnounce()).not.toBe(firstAnnouncement);
     expect(liveAnnounce().trim()).toBe("Couldn't check for updates. HTTP 502");
 
     setFeedback({ kind: "up-to-date" });
+    flushSync();
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.querySelector('[role="status"]')?.textContent).toContain("Up to date");
 
@@ -156,7 +170,9 @@ describe("SidebarUpdateCard", () => {
       title: "Couldn't check for updates",
       detail: "HTTP 503",
     });
+    flushSync();
     button("Dismiss update status")!.click();
+    flushSync();
     expect(onDismissError).toHaveBeenCalledOnce();
   });
 
@@ -187,36 +203,47 @@ describe("SidebarUpdateCard", () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("Signature verification failed");
 
     setFeedback({ kind: "checking" });
+    flushSync();
     setChecking(true);
+    flushSync();
     setNativeError(null);
+    flushSync();
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("Signature verification failed");
 
-    batch(() => {
-      setNativeError("Signature verification failed");
-      setChecking(false);
-    });
+    setNativeError("Signature verification failed");
+    setChecking(false);
+
+    flushSync();
     setFeedback({ kind: "idle" });
+    flushSync();
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("Signature verification failed");
     expect(document.querySelector("[data-live-announce]")?.textContent?.trim()).toBe(
       "Signature verification failed",
     );
 
     setFeedback({ kind: "checking" });
+    flushSync();
     setChecking(true);
+    flushSync();
     setNativeError(null);
+    flushSync();
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("Signature verification failed");
 
     setChecking(false);
+    flushSync();
     setFeedback({ kind: "idle" });
+    flushSync();
     expect(host.querySelector('[role="alert"]')).toBeNull();
 
     setNativeError("Couldn't restart ren.");
+    flushSync();
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("Couldn't restart ren.");
-    batch(() => {
-      setNotice("native-update-ready");
-      setChecking(true);
-      setNativeError(null);
-    });
+
+    setNotice("native-update-ready");
+    setChecking(true);
+    setNativeError(null);
+
+    flushSync();
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
@@ -247,50 +274,57 @@ describe("SidebarUpdateCard", () => {
       host,
     );
 
-    batch(() => {
-      setFeedback({ kind: "checking" });
-      setChecking(true);
-      setNativeError(null);
-    });
-    batch(() => {
-      setNativeError("Download failed");
-      setChecking(false);
-    });
+    setFeedback({ kind: "checking" });
+    setChecking(true);
+    setNativeError(null);
+
+    flushSync();
+
+    setNativeError("Download failed");
+    setChecking(false);
+
+    flushSync();
     setFeedback({
       kind: "error",
       title: "Couldn't check for updates",
       detail: "HTTP 502",
     });
+    flushSync();
     expect(liveAnnounce().trim()).toBe("Couldn't check for updates. HTTP 502");
 
     const afterRepeat = liveAnnounce();
-    batch(() => {
-      setFeedback({ kind: "checking" });
-      setChecking(true);
-      setNativeError(null);
-    });
-    batch(() => {
-      setNativeError("Download failed");
-      setChecking(false);
-    });
+
+    setFeedback({ kind: "checking" });
+    setChecking(true);
+    setNativeError(null);
+
+    flushSync();
+
+    setNativeError("Download failed");
+    setChecking(false);
+
+    flushSync();
     setFeedback({
       kind: "error",
       title: "Couldn't check for updates",
       detail: "HTTP 503",
     });
+    flushSync();
     expect(liveAnnounce()).toBe(afterRepeat);
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("HTTP 503");
 
-    batch(() => {
-      setFeedback({ kind: "checking" });
-      setChecking(true);
-      setNativeError(null);
-    });
-    batch(() => {
-      setNativeError("Download failed");
-      setChecking(false);
-    });
+    setFeedback({ kind: "checking" });
+    setChecking(true);
+    setNativeError(null);
+
+    flushSync();
+
+    setNativeError("Download failed");
+    setChecking(false);
+
+    flushSync();
     setFeedback({ kind: "idle" });
+    flushSync();
     expect(liveAnnounce()).toBe(afterRepeat);
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("Download failed");
   });
@@ -328,8 +362,11 @@ describe("SidebarUpdateCard", () => {
     );
 
     setFeedback({ kind: "checking" });
+    flushSync();
     setChecking(true);
+    flushSync();
     setCheckPending(true);
+    flushSync();
     expect(host.querySelector("[data-sidebar-update-status]")).toBeNull();
     const reloadBtn = button("Reload ren") as HTMLButtonElement;
     expect(reloadBtn.disabled).toBe(true);
@@ -337,8 +374,11 @@ describe("SidebarUpdateCard", () => {
 
     dispose?.();
     setFeedback({ kind: "idle" });
+    flushSync();
     setChecking(false);
+    flushSync();
     setCheckPending(false);
+    flushSync();
 
     dispose = render(
       () => (
@@ -356,7 +396,9 @@ describe("SidebarUpdateCard", () => {
     );
 
     setFeedback({ kind: "checking" });
+    flushSync();
     setChecking(true);
+    flushSync();
     expect(host.textContent).toContain("ren server v0.28.4");
     expect(host.querySelector("code")?.textContent).toBe("ren update");
     const floatingStatus = host.querySelector<HTMLElement>("[data-sidebar-update-status]");
@@ -385,6 +427,7 @@ describe("SidebarUpdateCard", () => {
     );
     expect(host.textContent).toContain("Couldn't reach npm");
     button("Dismiss update status")!.click();
+    flushSync();
     expect(host.textContent).toContain("ren server v0.28.4");
   });
 
@@ -494,7 +537,9 @@ describe("SidebarUpdateCard", () => {
     expect(onInstallNative).toHaveBeenCalledOnce();
 
     setNativeStatus({ status: "installing", version: "0.29.0" });
+    flushSync();
     setNativeBusy(true);
+    flushSync();
     expect(host.textContent).toContain("Downloading…");
     expect((button("Install & restart") as HTMLButtonElement).disabled).toBe(true);
     expect((button("Open Releases ↗") as HTMLButtonElement).disabled).toBe(false);
@@ -593,6 +638,7 @@ describe("SidebarUpdateCard", () => {
     expect(onDismissWhatsNew).toHaveBeenCalledOnce();
 
     setFeedback({ kind: "checking" });
+    flushSync();
     expect(host.querySelector('[role="status"]')?.textContent).toContain("Checking for updates…");
     expect(host.querySelector<HTMLElement>("[data-sidebar-update-status]")?.dataset.floating).toBe(
       "true",
@@ -600,15 +646,19 @@ describe("SidebarUpdateCard", () => {
     expect(host.textContent).toContain("Updated to v0.2.0");
 
     setFeedback({ kind: "up-to-date" });
+    flushSync();
     expect(host.querySelector('[role="status"]')?.textContent).toContain("Up to date");
     expect(host.textContent).toContain("Updated to v0.2.0");
 
     setFeedback({ kind: "idle" });
+    flushSync();
     setNotice("update-ready");
+    flushSync();
     expect(host.textContent).toContain("Update ready");
     expect(host.textContent).not.toContain("Updated to v0.2.0");
 
     setNotice(null);
+    flushSync();
     expect(host.textContent).toContain("Updated to v0.2.0");
 
     mount({

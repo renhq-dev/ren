@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { stubMatchMedia } from "../../test/domStubs";
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
 import { TerminalDialog } from "./TerminalDialog";
 

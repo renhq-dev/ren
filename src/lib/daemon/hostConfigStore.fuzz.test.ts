@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { runSeeded } from "../../test/prng";
 import type { RenDaemonClient } from "./client";
@@ -234,6 +235,7 @@ describe("createHostConfigStore state-machine fuzz", () => {
             );
           } else if (roll < 95) {
             store.clear();
+            flush();
             modelSeq++;
             clearedAfterWrite = patchCounter;
             lastCommittedPatchOrder = patchCounter;
@@ -256,6 +258,7 @@ describe("createHostConfigStore state-machine fuzz", () => {
               `capture.isCurrent()=${old.result.isCurrent()} disagreed with model expected=${expectedCurrent} (seqAtStart=${old.seqAtStart}, modelSeq=${modelSeq})`,
             );
             old.result.commit();
+            flush();
             if (!expectedCurrent) {
               assertInvariant(
                 store.config() === beforeCfg && store.error() === beforeErr,

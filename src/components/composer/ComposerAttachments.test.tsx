@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   settleUpload,
@@ -51,10 +51,12 @@ describe("ComposerAttachments instructions chip", () => {
 
     expect(chip()).toBeNull();
     setInstructions({ label: "Instructions: Opus", onOpen });
+    flush();
     expect(chip()?.textContent).toBe("Instructions: Opus");
     chip()?.click();
     expect(onOpen).toHaveBeenCalledWith(chip());
     setInstructions(null);
+    flush();
     expect(chip()).toBeNull();
   });
 });
@@ -82,8 +84,10 @@ describe("ComposerAttachments uploads", () => {
       document.body,
     );
     vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
+    flush();
     expect(document.body.textContent).not.toContain("Uploading…");
     vi.advanceTimersByTime(1);
+    flush();
     expect(document.body.textContent).toContain("Uploading…");
     vi.useRealTimers();
   });
@@ -136,8 +140,10 @@ describe("ComposerAttachments uploads", () => {
     expect(cancelVideo).not.toBeNull();
     const videoWrap = cancelVideo.parentElement!;
     vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
+    flush();
     expect(videoWrap.getAttribute("data-tooltip")).toBe("clip.mov");
     vi.advanceTimersByTime(1);
+    flush();
     expect(videoWrap.getAttribute("data-tooltip")).toBe("Uploading…");
 
     const cancelNote = document.body.querySelector<HTMLButtonElement>(
@@ -156,6 +162,7 @@ describe("ComposerAttachments uploads", () => {
       },
     });
     setDraft(currentDraft);
+    flush();
 
     expect(document.body.querySelector("[data-media-viewer-gallery]")).toBe(gallery);
     expect(gallery.querySelector('button[aria-label="Play clip.mov"]')).not.toBeNull();
@@ -214,6 +221,7 @@ describe("ComposerAttachments uploads", () => {
       },
     });
     setDraft(currentDraft);
+    flush();
 
     expect(chipNames()).toEqual(["alpha.txt", "beta.txt"]);
     expect(document.body.querySelector('button[aria-label="Cancel upload of alpha.txt"]')).toBe(
@@ -232,6 +240,7 @@ describe("ComposerAttachments uploads", () => {
       },
     });
     setDraft(currentDraft);
+    flush();
     expect(chipNames()).toEqual(["alpha.txt", "beta.txt"]);
   });
 
@@ -271,8 +280,10 @@ describe("ComposerAttachments uploads", () => {
     expect(trigger.getAttribute("aria-label")).toBe("View shot.png");
     const wrapper = trigger.parentElement!;
     vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
+    flush();
     expect(wrapper.getAttribute("data-tooltip")).toBeNull();
     vi.advanceTimersByTime(1);
+    flush();
     expect(wrapper.getAttribute("data-tooltip")).toBe("Uploading…");
     expect(wrapper.querySelectorAll('[data-tooltip="Uploading…"]')).toHaveLength(0);
     vi.useRealTimers();
@@ -326,10 +337,12 @@ describe("ComposerAttachments remote reactivity", () => {
     expect(document.body.querySelector('[data-tooltip="notes.txt (512 B)"]')).not.toBeNull();
 
     setRemote(true);
+    flush();
     expect(thumbWrap.querySelector("img")).toBeNull();
     expect(thumbWrap.querySelector("svg")).not.toBeNull();
 
     setRemote(false);
+    flush();
     expect(thumbWrap.querySelector("img")?.getAttribute("src")).toContain("/local-image?path=");
   });
 });
@@ -472,9 +485,11 @@ describe("ComposerAttachments video tiles", () => {
     });
 
     setRemote(true);
+    flush();
     expect(document.body.querySelector('button[aria-label="Play clip.mp4"]')).toBeNull();
 
     setRemote(false);
+    flush();
     expect(document.body.querySelector('button[aria-label="Play clip.mp4"]')).not.toBeNull();
 
     document.body.querySelector<HTMLButtonElement>('button[aria-label="Remove clip.mp4"]')!.click();
@@ -546,6 +561,7 @@ describe("ComposerAttachments FileChip FLIP removal", () => {
       );
 
       setFiles([fileA, fileB, fileC]);
+      flush();
       expect(animated).toHaveLength(0);
 
       document.body
@@ -556,6 +572,7 @@ describe("ComposerAttachments FileChip FLIP removal", () => {
 
       animated.length = 0;
       setFiles([fileC]);
+      flush();
       expect(animated).toHaveLength(0);
     } finally {
       rectSpy.mockRestore();
@@ -602,6 +619,7 @@ describe("ComposerAttachments FileChip FLIP removal", () => {
     expect(document.activeElement).toBe(removeBtn);
 
     setImageAttachments([makeImage("shot-renamed.png")]);
+    flush();
     expect(
       document.body.querySelector<HTMLButtonElement>(
         'button[aria-label="Remove shot-renamed.png"]',
@@ -664,12 +682,14 @@ describe("ComposerAttachments FileChip FLIP removal", () => {
     expect(document.body.querySelector("[data-flip-key]")).toBeNull();
 
     setAttachments([forkAtt, pastedAtt, uploadedAtt]);
+    flush();
     expect(document.body.textContent).not.toContain("Transcript");
     expect(document.body.textContent).not.toContain("Chat history");
     expect(document.body.textContent).toContain("Pasted notes");
     expect(document.body.textContent).toContain("spec.md");
 
     setHideForkTranscript(false);
+    flush();
     expect(document.body.textContent).toContain("Transcript");
     const removeTranscript = document.body.querySelector<HTMLButtonElement>(
       'button[aria-label="Remove Transcript"]',

@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import {
@@ -16,6 +16,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 
 afterEach(() => {
   setPrimaryHostConfigStore(null);
+  flush();
 });
 
 const fullConfig = (overrides: Partial<DaemonConfig> = {}): DaemonConfig =>
@@ -56,6 +57,7 @@ it("reads daemon config once on connect for prompt predictions, dictation, syste
     });
     return d;
   });
+  flush();
 
   const drops: ((err: Error) => void)[] = [];
   const loaded = respond;
@@ -64,7 +66,9 @@ it("reads daemon config once on connect for prompt predictions, dictation, syste
       drops.push(reject);
     });
   setConnState("connected");
+  flush();
   setConnState("reconnecting");
+  flush();
   expect(drops).toHaveLength(1);
   for (const drop of drops) drop(new Error("Connection lost"));
   await settle();
@@ -73,6 +77,7 @@ it("reads daemon config once on connect for prompt predictions, dictation, syste
   get.mockClear();
   respond = loaded;
   setConnState("connected");
+  flush();
   await settle();
   expect(get).toHaveBeenCalledTimes(1);
   expect([
@@ -85,6 +90,7 @@ it("reads daemon config once on connect for prompt predictions, dictation, syste
 
   const calls = get.mock.calls.length;
   setConnState("reconnecting");
+  flush();
   expect([
     instructions.threadPrompt(),
     arePromptPredictionsEnabled(),
@@ -99,6 +105,7 @@ it("reads daemon config once on connect for prompt predictions, dictation, syste
     }),
   });
   setConnState("connected");
+  flush();
   expect(instructions.threadPrompt()).toBe("Be brief.");
   expect(get.mock.calls.length).toBe(calls + 1);
   await settle();
@@ -109,6 +116,7 @@ it("reads daemon config once on connect for prompt predictions, dictation, syste
   ]).toEqual(["Updated.", false, false]);
 
   setConnState("error");
+  flush();
   expect([
     instructions.threadPrompt(),
     arePromptPredictionsEnabled(),
@@ -170,6 +178,7 @@ it("isolates peer host config patches from primary prompt predictions, dictation
     features: { dictation: { enabled: false } },
     ren: { promptPredictions: { enabled: false } },
   });
+  flush();
   expect(peerStore.config()?.appendSystemPrompt).toBe("Peer prompt.");
   expect([
     instructions.threadPrompt(),
@@ -177,5 +186,6 @@ it("isolates peer host config patches from primary prompt predictions, dictation
     primaryHostConfig()?.features?.dictation.enabled,
   ]).toEqual(["Be brief.", true, true]);
   setConnState("error");
+  flush();
   dispose();
 });

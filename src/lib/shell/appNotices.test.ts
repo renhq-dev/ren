@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DaemonConnState } from "../daemon/daemon";
 import { PRESENCE_EXIT_MS } from "../motion/presence";
@@ -50,11 +50,26 @@ function setup(probeServerReachable: () => Promise<boolean> = async () => false)
       reload,
       actions: () => notices.connection.value()?.actions.map((action) => action.id),
       shown,
-      setHasBooted,
-      setConnState,
-      setOfflineNotice,
-      setTimelineNotice,
-      setActionFailure,
+      setHasBooted: (v: boolean) => {
+        setHasBooted(v);
+        flush();
+      },
+      setConnState: (v: DaemonConnState) => {
+        setConnState(v);
+        flush();
+      },
+      setOfflineNotice: (v: string | null) => {
+        setOfflineNotice(v);
+        flush();
+      },
+      setTimelineNotice: (v: boolean) => {
+        setTimelineNotice(v);
+        flush();
+      },
+      setActionFailure: (v: string | null) => {
+        setActionFailure(v);
+        flush();
+      },
     };
   });
 }
@@ -68,24 +83,29 @@ describe("createAppNotices", () => {
     n.setOfflineNotice("buildbox is offline");
     expect(n.notices.failure.exiting()).toBe(true);
     vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+    flush();
     expect(n.shown()).toEqual(["offline"]);
 
     n.setConnState("error");
     vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+    flush();
     expect(n.shown()).toEqual(["connection"]);
 
     n.setConnState("connected");
     expect(n.notices.connection.exiting()).toBe(true);
     expect(n.shown()).toEqual(["connection"]);
     vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+    flush();
     expect(n.shown()).toEqual(["offline"]);
     n.setOfflineNotice(null);
     expect(n.shown()).toEqual(["offline"]);
     vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+    flush();
     expect(n.shown()).toEqual(["failure"]);
     n.setActionFailure(null);
     expect(n.shown()).toEqual(["failure"]);
     vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+    flush();
     expect(n.shown()).toEqual([]);
   });
 
@@ -102,8 +122,10 @@ describe("createAppNotices", () => {
     const n = setup();
     n.setConnState("reconnecting");
     vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS - 1);
+    flush();
     expect(n.shown()).toEqual([]);
     vi.advanceTimersByTime(1);
+    flush();
     expect(n.shown()).toEqual(["connection"]);
     expect(n.actions()).toEqual([]);
 
@@ -111,6 +133,7 @@ describe("createAppNotices", () => {
     n.setConnState("error");
     n.setActionFailure("Couldn't archive");
     vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+    flush();
     expect(n.shown()).toEqual([]);
   });
 
@@ -131,6 +154,7 @@ describe("createAppNotices", () => {
     n.setConnState("connected");
     expect(n.notices.connection.value()).toBe(notice);
     vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+    flush();
     expect(n.notices.connection.value()).toBeNull();
   });
 
@@ -138,12 +162,16 @@ describe("createAppNotices", () => {
     const n = setup();
     n.setConnState("reconnecting");
     vi.advanceTimersByTime(RECONNECT_RETRY_DELAY_MS - 1);
+    flush();
     expect(n.actions()).toEqual([]);
     vi.advanceTimersByTime(1);
+    flush();
     expect(n.actions()).toEqual(["retry-connection"]);
     vi.advanceTimersByTime(RECONNECT_RELOAD_DELAY_MS - RECONNECT_RETRY_DELAY_MS - 1);
+    flush();
     expect(n.actions()).toEqual(["retry-connection"]);
     vi.advanceTimersByTime(1);
+    flush();
     expect(n.actions()).toEqual(["retry-connection", "reload"]);
 
     n.notices.connectionNotice()?.actions[1]?.run();
@@ -152,6 +180,7 @@ describe("createAppNotices", () => {
     expect(n.actions()).toEqual(["retry-connection", "reload"]);
     expect(n.notices.connectionNotice()).toBeNull();
     vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+    flush();
     expect(n.notices.connection.value()).toBeNull();
   });
 
@@ -160,23 +189,29 @@ describe("createAppNotices", () => {
     const n = setup(probe);
     n.setConnState("reconnecting");
     vi.advanceTimersByTime(RECONNECT_RETRY_DELAY_MS);
+    flush();
     expect(n.actions()).toEqual(["retry-connection"]);
     expect(probe).toHaveBeenCalledTimes(1);
 
     n.notices.connectionNotice()?.actions[0]?.run();
+    flush();
     expect(n.connect).toHaveBeenCalledOnce();
     expect(probe).toHaveBeenCalledTimes(2);
     vi.advanceTimersByTime(RECONNECT_RETRY_RELOAD_DELAY_MS - 1);
+    flush();
     expect(n.actions()).toEqual(["retry-connection"]);
     vi.advanceTimersByTime(1);
+    flush();
     expect(n.actions()).toEqual(["retry-connection", "reload"]);
 
     n.setConnState("connected");
     vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+    flush();
 
     probe.mockResolvedValue(true);
     n.setConnState("reconnecting");
     await vi.advanceTimersByTimeAsync(RECONNECT_RETRY_DELAY_MS);
+    flush();
     expect(n.actions()).toEqual(["retry-connection", "reload"]);
   });
 });
@@ -201,15 +236,21 @@ describe("createInlineNotice", () => {
           connectionMounted() ? { actions: hasConnectionAction() ? ["retry"] : [] } : null,
         offline: { mounted: offlineMounted },
       });
+      const wrap =
+        <T>(setter: (value: T) => void) =>
+        (value: T) => {
+          setter(value);
+          flush();
+        };
       return {
         inline,
-        setIsMobile,
-        setHasBarTitle,
-        setHasReturn,
-        setHasConnectionAction,
-        setConnectionMounted,
-        setOfflineMounted,
-        setOfflineConnecting,
+        setIsMobile: wrap(setIsMobile),
+        setHasBarTitle: wrap(setHasBarTitle),
+        setHasReturn: wrap(setHasReturn),
+        setHasConnectionAction: wrap(setHasConnectionAction),
+        setConnectionMounted: wrap(setConnectionMounted),
+        setOfflineMounted: wrap(setOfflineMounted),
+        setOfflineConnecting: wrap(setOfflineConnecting),
       };
     });
   }

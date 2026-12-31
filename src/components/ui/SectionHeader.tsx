@@ -1,5 +1,6 @@
-import { children, Show, splitProps, type JSX } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import type { JSX } from "@solidjs/web";
+import { dynamic } from "@solidjs/web";
+import { children, omit, Show } from "solid-js";
 import type { BaseButtonProps } from "./BaseButton";
 import { Button } from "./Button";
 import { DisclosureChevron } from "./DisclosureChevron";
@@ -22,12 +23,18 @@ interface SectionHeaderProps {
 export function SectionHeader(props: SectionHeaderProps) {
   const meta = children(() => props.meta);
   const action = children(() => props.action);
+  const Tag = dynamic(() => props.as ?? "div");
   return (
-    <Dynamic
-      component={props.as ?? "div"}
+    <Tag
       id={props.id}
       class={`${styles.header} ${props.class ?? ""}`}
-      aria-hidden={props["aria-hidden"]}
+      aria-hidden={
+        props["aria-hidden"] === true || props["aria-hidden"] === "true"
+          ? "true"
+          : props["aria-hidden"] === false || props["aria-hidden"] === "false"
+            ? "false"
+            : undefined
+      }
       data-flip-key={props["data-flip-key"]}
       data-disclosure={props.onToggle ? "" : undefined}
     >
@@ -35,7 +42,7 @@ export function SectionHeader(props: SectionHeaderProps) {
         <button
           type="button"
           class={styles.toggle}
-          aria-expanded={Boolean(props.open)}
+          aria-expanded={props.open ? "true" : "false"}
           aria-controls={props.open ? props.controlsId : undefined}
           onClick={() => props.onToggle?.()}
         >
@@ -49,19 +56,19 @@ export function SectionHeader(props: SectionHeaderProps) {
       <Show when={action.toArray().length > 0}>
         <span class={styles.action}>{action()}</span>
       </Show>
-    </Dynamic>
+    </Tag>
   );
 }
 
 export function SectionAction(props: BaseButtonProps) {
-  const [local, rest] = splitProps(props, ["class", "data-tooltip"]);
+  const rest = omit(props, "class", "data-tooltip");
   return (
     <Button
       icon
       size="xs"
       variant="ghost"
-      class={`${styles.button} ${local.class ?? ""}`}
-      data-tooltip={local["data-tooltip"]}
+      class={[styles.button, props.class]}
+      data-tooltip={props["data-tooltip"]}
       {...rest}
     />
   );

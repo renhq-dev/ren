@@ -1,4 +1,5 @@
-import { batch, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import type { StoreAccessors } from "../storeAccessors";
 import type { RenAgentQueueItem } from "@ren/client";
 import { PROMOTE_HANDOFF_DELAY_MS, queueNotFoundError, type OptimisticStore } from "./optimistic";
 import type { DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
@@ -34,7 +35,7 @@ interface ThreadQueueOptions {
 
 type QueueAction = "sendNow" | "edit" | "remove";
 
-export type ThreadQueue = ReturnType<typeof createThreadQueue>;
+export type ThreadQueue = StoreAccessors<ReturnType<typeof createThreadQueue>>;
 
 function reuseQueueItems(
   prev: readonly RenAgentQueueItem[],
@@ -91,44 +92,42 @@ export function createThreadQueue(options: ThreadQueueOptions) {
     const all = allItems();
     return masked.size === 0 ? all : all.filter((it) => !masked.has(it.id));
   });
-  const localFill = createMemo<{ empty: boolean; filled: boolean }>(
-    (prev) => {
+  const localFill = createMemo(
+    (prev: { empty: boolean; filled: boolean } = { empty: false, filled: false }) => {
       if (hydratedId() !== threadId()) return { empty: false, filled: false };
       if (items().length === 0) return { empty: true, filled: false };
       const visibleServer = serverItems().some((it) => !sendingNowIds().has(it.id));
       return { empty: false, filled: prev.filled || (prev.empty && !visibleServer) };
     },
-    { empty: false, filled: false },
   );
   const animateIn = createMemo(() => serverFilled() || localFill().filled);
   const queuedSwitch = createMemo(
     () => allItems().findLast((it) => it.providerSwitch)?.providerSwitch ?? null,
   );
 
-  createEffect(() => {
-    const client = sourceClient();
-    void sourceEpoch();
-    const id = sourceId();
-    batch(() => {
+  createEffect(
+    () => ({
+      client: sourceClient(),
+      epoch: sourceEpoch(),
+      id: sourceId(),
+    }),
+    ({ client, id }) => {
       setServerFilled(false);
       setHydratedId(null);
-    });
-    if (!client || !id) return;
+      if (!client || !id) return undefined;
 
-    let active = true;
-    let hydrated = false;
-    const onState = (state: { items: RenAgentQueueItem[] }) => {
-      if (!active) return;
-      untrack(() => {
-        const known = serverItemsFor(id);
-        const same = sameQueue(known, state.items);
-        const wasMasked = optimistic.sendingNowMaskFor(id);
-        const wasEmpty = [...known, ...pendingItemsFor(id)].every((it) => wasMasked.has(it.id));
-        const wasHydrated = hydrated;
-        hydrated = true;
-        batch(() => {
-          optimistic.syncQueueSnapshot(id, state.items);
-          const masked = optimistic.sendingNowMaskFor(id);
+      let active = true;
+      let hydrated = false;
+      const onState = (state: { items: RenAgentQueueItem[] }) => {
+        if (!active) return;
+        untrack(() => {
+          const known = serverItemsFor(id);
+          const same = sameQueue(known, state.items);
+          const wasMasked = optimistic.sendingNowMaskFor(id);
+          const wasEmpty = [...known, ...pendingItemsFor(id)].every((it) => wasMasked.has(it.id));
+          const wasHydrated = hydrated;
+          hydrated = true;
+          const masked = optimistic.syncQueueSnapshot(id, state.items);
           const visibleCount = state.items.filter((it) => !masked.has(it.id)).length;
           const shouldAnimate = threadId() === id && wasHydrated && wasEmpty && visibleCount > 0;
           setHydratedId(id);
@@ -144,28 +143,30 @@ export function createThreadQueue(options: ThreadQueueOptions) {
             }));
           }
         });
-      });
-    };
+      };
 
-    const attach = (lost?: () => void) => {
-      try {
-        return client.agents.ref(id).queue.subscribe(onState, lost ? { onError: lost } : undefined);
-      } catch {
-        lost?.();
-        return () => {};
-      }
-    };
-    const statusSource = client.admin;
-    const unsub =
-      statusSource && typeof statusSource.subscribeConnectionStatus === "function"
-        ? subscribeWithRenewal(statusSource, (lost) => attach(lost))
-        : attach();
+      const attach = (lost?: () => void) => {
+        try {
+          return client.agents
+            .ref(id)
+            .queue.subscribe(onState, lost ? { onError: lost } : undefined);
+        } catch {
+          lost?.();
+          return () => {};
+        }
+      };
+      const statusSource = client.admin;
+      const unsub =
+        statusSource && typeof statusSource.subscribeConnectionStatus === "function"
+          ? subscribeWithRenewal(statusSource, (lost) => attach(lost))
+          : attach();
 
-    onCleanup(() => {
-      active = false;
-      unsub();
-    });
-  });
+      return () => {
+        active = false;
+        unsub();
+      };
+    },
+  );
 
   const serverItem = (id: string, messageId: string): RenAgentQueueItem | null =>
     (serverByThread()[id] ?? []).find((it) => it.id === messageId) ?? null;

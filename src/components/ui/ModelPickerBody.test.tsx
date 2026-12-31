@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import type { HarnessCatalogEntry, ModelOption } from "../../lib/harnesses/models";
@@ -116,15 +116,19 @@ describe("ModelPickerBody", () => {
     const initialClaudeHarnessChildren = claudeHarnessTab.children.length;
 
     workTab.click();
+    flush();
     expect(onSelectModel).not.toHaveBeenCalled();
     expect(defaultAccountTab.children.length).toBe(initialDefaultAccountChildren);
     list.querySelector<HTMLButtonElement>('[role="option"]')!.click();
+    flush();
     expect(onSelectModel).toHaveBeenCalledWith("claude-work", "sonnet");
 
     codexHarnessTab.click();
+    flush();
     expect(claudeHarnessTab.children.length).toBe(initialClaudeHarnessChildren);
 
     specialList.querySelector<HTMLButtonElement>('[role="option"]')!.click();
+    flush();
     expect(onSelectSpecial).toHaveBeenCalledTimes(1);
   });
 
@@ -166,12 +170,14 @@ describe("ModelPickerBody", () => {
 
     search.value = "vintage";
     search.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
     expect(document.body.textContent).toContain("Vintage X");
     expect(document.body.textContent).not.toContain("Harness default");
     expect(document.querySelector("button[aria-expanded=true]")).not.toBeNull();
 
     search.value = "vintage x";
     search.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
     expect(document.querySelector("button[aria-expanded]")).toBeNull();
     expect(document.querySelector('[role="listbox"][aria-label="Select model"]')?.textContent).toBe(
       "Vintage X",
@@ -235,6 +241,7 @@ describe("ModelPickerBody", () => {
     const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
     search.value = "no-such-model";
     search.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
 
     const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
     search.dispatchEvent(enter);
@@ -304,6 +311,7 @@ describe("ModelPickerBody", () => {
 
     setEntries([CODEX, CLAUDE]);
     setShowTabs(true);
+    flush();
     expect(primaryLabels()).toEqual(["GPT-5"]);
     expect(document.querySelector('[role="tablist"][aria-label="Select harness"]')).toBeNull();
 
@@ -340,6 +348,7 @@ describe("ModelPickerBody", () => {
         ],
       },
     ]);
+    flush();
 
     expect(primaryLabels()).toEqual(["Opus Updated", "Sonnet Updated"]);
     expect(document.querySelector('input[type="search"]')).toBeNull();
@@ -369,9 +378,11 @@ describe("ModelPickerBody", () => {
     expect(options()).toHaveLength(0);
 
     setEntries([CLAUDE]);
+    flush();
     expect(options().map((el) => el.textContent)).toEqual(["Opus", "Sonnet", "Old Opus"]);
 
     setEntries([{ ...CLAUDE, models: [model("sonnet", "Sonnet")] }]);
+    flush();
     expect(options().map((el) => el.textContent)).toEqual(["Opus", "Sonnet", "Old Opus"]);
     expect(must(options()[0], "removed opus").disabled).toBe(true);
     must(options()[0], "removed opus").click();

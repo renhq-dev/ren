@@ -1,4 +1,4 @@
-import { createEffect, onCleanup, onMount } from "solid-js";
+import { createEffect, onSettled } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { createAnimationFrames } from "../platform/clock";
 import { isCoarsePointer } from "../platform/media";
@@ -67,8 +67,8 @@ function escapeSelectorValue(value: string): string {
 export function createAppShortcuts(options: AppShortcutsOptions) {
   const frames = createAnimationFrames();
   const switcherHandoff = createDeferredClose();
-  createEffect(() => {
-    if (!options.quickSwitcherOpen()) switcherHandoff.cancel();
+  createEffect(options.quickSwitcherOpen, (open) => {
+    if (!open) switcherHandoff.cancel();
   });
 
   const focusField = () => queryComposerInput(options.mainEl())?.focus({ preventScroll: true });
@@ -295,8 +295,8 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     } else runShortcut(action);
   };
 
-  onMount(() => {
+  onSettled(() => {
     window.addEventListener("keydown", onKeyDown);
-    onCleanup(() => window.removeEventListener("keydown", onKeyDown));
+    return () => window.removeEventListener("keydown", onKeyDown);
   });
 }

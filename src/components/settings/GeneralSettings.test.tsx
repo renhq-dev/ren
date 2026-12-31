@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { flush as flushSync, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import {
@@ -135,6 +135,7 @@ describe("GeneralSettings contract", () => {
       systemStore(() => toggles.push("c2"), {}, { toggleTitles: titleToggles }),
     );
     setClient(c1);
+    flushSync();
     const s = mount();
 
     const dictation = s.container.querySelector("[data-dictation]")!;
@@ -167,6 +168,7 @@ describe("GeneralSettings contract", () => {
     );
 
     setClient(c2);
+    flushSync();
     s.click('[data-predictions] [role="switch"]');
     expect(toggles).toEqual(["c1", "c2"]);
     expect(s.errors).toEqual([]);
@@ -200,11 +202,13 @@ describe("GeneralSettings contract", () => {
     expect(blackRadio.getAttribute("aria-checked")).toBe("false");
 
     blackRadio.click();
+    flushSync();
     expect(surface()).toBe("amoled");
     expect(document.documentElement.dataset.surface).toBe("amoled");
     expect(blackRadio.getAttribute("aria-checked")).toBe("true");
 
     slateRadio.click();
+    flushSync();
     expect(surface()).toBe("slate");
     expect(document.documentElement.dataset.surface).toBeUndefined();
     expect(slateRadio.getAttribute("aria-checked")).toBe("true");
@@ -218,6 +222,7 @@ describe("GeneralSettings contract", () => {
     setRegisteredAlternateAccounts([
       { id: "claude-alt", parentHarnessId: "claude", label: "Alternate", enabled: true },
     ]);
+    flushSync();
     const configured = mountWith({ model: { provider: "claude-alt", model: "h" } }, {}, catalog);
     const configuredRow = configured.container.querySelector("[data-predictions]")!;
     expect(configuredRow.textContent).toContain("Claude Code / Haiku 5.5");
@@ -255,6 +260,7 @@ describe("GeneralSettings contract", () => {
     );
     await flush();
     old.click('[data-predictions] button:not([role="switch"])');
+    flushSync();
     expect(old.container.textContent).toContain("Auto prefers the fastest available model");
     expect(old.errors).toEqual([]);
   });
@@ -294,6 +300,7 @@ describe("GeneralSettings contract", () => {
     expect([s.escape(), s.requestClose()]).toEqual([true, true]);
     expect(s.title()).toBe("Prompt predictions");
     setSaving(false);
+    flushSync();
     expect(s.requestClose()).toBe(false);
     expect(s.escape()).toBe(true);
     expect(s.title()).toBe("Settings");
@@ -321,6 +328,7 @@ describe("GeneralSettings contract", () => {
     expect(trigger.textContent).toContain("System language");
 
     trigger.click();
+    flushSync();
     const options = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
     const labels = options.map((opt) => opt.textContent?.trim());
     expect(labels).toEqual([
@@ -345,6 +353,7 @@ describe("GeneralSettings contract", () => {
     expect(document.activeElement).toBe(trigger);
 
     trigger.click();
+    flushSync();
     const jaOptions = [
       ...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'),
     ];
@@ -373,6 +382,7 @@ describe("GeneralSettings contract", () => {
     );
 
     trigger.click();
+    flushSync();
     const deOption = must(
       [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')].find(
         (opt) => opt.textContent?.trim() === "Deutsch",
@@ -395,6 +405,7 @@ describe("GeneralSettings contract", () => {
       "Dismiss button",
     );
     dismiss.click();
+    flushSync();
     expect(s.container.querySelector('[role="alert"]')).toBeNull();
     expect(s.errors).toEqual([]);
   });
@@ -457,12 +468,14 @@ describe("GeneralSettings contract", () => {
     );
 
     firstTrigger.click();
+    flushSync();
     must(
       [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')].find(
         (opt) => opt.textContent?.trim() === "日本語",
       ),
       "Japanese option",
     ).click();
+    flushSync();
     expect(firstTrigger.textContent).toContain("日本語");
     first.close();
 
@@ -476,6 +489,7 @@ describe("GeneralSettings contract", () => {
     expect(reopenedTrigger.textContent).toContain("日本語");
 
     reopenedTrigger.click();
+    flushSync();
     must(
       [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')].find(
         (opt) => opt.textContent?.trim() === "System language",

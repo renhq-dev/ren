@@ -1,7 +1,7 @@
 import { createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
-import RotateCcw from "lucide-solid/icons/rotate-ccw";
-import Split from "lucide-solid/icons/split";
-import X from "lucide-solid/icons/x";
+import RotateCcw from "@lucide/solid/icons/rotate-ccw";
+import Split from "@lucide/solid/icons/split";
+import X from "@lucide/solid/icons/x";
 import { createDelayedPending } from "../../lib/pending";
 import { t } from "../../lib/i18n/runtime";
 import {

@@ -1,4 +1,5 @@
-import { batch, createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createSignal, untrack } from "solid-js";
+import type { StoreAccessors } from "../storeAccessors";
 import { errorText } from "../errorText";
 import type { AgentOptionChoice, AgentOptionControl } from "@ren/protocol/agent-types";
 import type { RenDaemonClient } from "../daemon/daemon";
@@ -54,62 +55,60 @@ export function createProfileOptions(input: {
   let previousKeys: Set<string> | null = null;
   let harness: string | null = null;
 
-  const clear = () =>
-    batch(() => {
-      setAvailable([]);
-      setDefaults({});
-      setLoading(false);
-    });
+  const clear = () => {
+    setAvailable([]);
+    setDefaults({});
+    setLoading(false);
+  };
 
-  createEffect(() => {
-    void attempt();
-    const target = input.target();
-    const client = input.client();
-    const cwd = input.cwd();
-    const nextHarness = target ? target.slice(0, target.indexOf("/")) : null;
-    if (nextHarness !== harness) clear();
-    harness = nextHarness;
-    batch(() => {
+  createEffect(
+    () => ({
+      attempt: attempt(),
+      target: input.target(),
+      client: input.client(),
+      cwd: input.cwd(),
+      connected: input.connected(),
+    }),
+    ({ target, client, cwd, connected }) => {
+      const nextHarness = target ? target.slice(0, target.indexOf("/")) : null;
+      if (nextHarness !== harness) clear();
+      harness = nextHarness;
       setError(null);
       setUnchecked(target === null ? null : previousKeys);
-    });
-    if (!target) return;
-    setLoading(true);
-    if (!client || !input.connected()) return;
-    let stale = false;
-    const fail = (err: unknown) => {
-      if (stale) return;
-      batch(() => {
-        clear();
-        setError(errorText(err));
-      });
-    };
-    try {
-      void client.providers.listControls({ provider: target, cwd }).then((res) => {
+      if (!target) return undefined;
+      setLoading(true);
+      if (!client || !connected) return undefined;
+      let stale = false;
+      const fail = (err: unknown) => {
         if (stale) return;
-        if (res.error) {
-          fail(res.error);
-          return;
-        }
-        const mapped = mapOptions(res);
-        const nextKeys = new Set(mapped.map((c) => c.key));
-        const removed = previousKeys ? [...previousKeys].filter((k) => !nextKeys.has(k)) : [];
-        if (removed.length > 0) input.onRemovedKeys(removed);
-        previousKeys = nextKeys;
-        batch(() => {
+        clear();
+        setError(untrack(() => errorText(err)));
+      };
+      try {
+        void client.providers.listControls({ provider: target, cwd }).then((res) => {
+          if (stale) return;
+          if (res.error) {
+            fail(res.error);
+            return;
+          }
+          const mapped = mapOptions(res);
+          const nextKeys = new Set(mapped.map((c) => c.key));
+          const removed = previousKeys ? [...previousKeys].filter((k) => !nextKeys.has(k)) : [];
+          if (removed.length > 0) input.onRemovedKeys(removed);
+          previousKeys = nextKeys;
           setAvailable(mapped);
           setDefaults(res.options && typeof res.options === "object" ? { ...res.options } : {});
           setLoading(false);
           setUnchecked(null);
-        });
-      }, fail);
-    } catch (err) {
-      fail(err);
-    }
-    onCleanup(() => {
-      stale = true;
-    });
-  });
+        }, fail);
+      } catch (err) {
+        fail(err);
+      }
+      return () => {
+        stale = true;
+      };
+    },
+  );
 
   const reset = () => {
     previousKeys = null;
@@ -130,4 +129,4 @@ export function createProfileOptions(input: {
   };
 }
 
-export type ProfileOptions = ReturnType<typeof createProfileOptions>;
+export type ProfileOptions = StoreAccessors<ReturnType<typeof createProfileOptions>>;

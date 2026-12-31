@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { flush as flushSolid, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EDGE_ROUTES } from "../platform/edgeContract";
 import {
@@ -92,6 +92,7 @@ describe("createServerMode", () => {
     const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
     const opened = createRoot((dispose) => ({ mode: createServerMode(connected, load), dispose }));
+    flushSolid();
     expect(opened.mode()).toBe("terminal");
     await flush();
     expect(load).toHaveBeenCalledTimes(1);
@@ -104,6 +105,7 @@ describe("createServerMode", () => {
     expect([load.mock.calls.length, opened.mode()]).toEqual([2, "service"]);
 
     setConnected(false);
+    flushSolid();
     setConnected(true);
     await flush();
     expect([load.mock.calls.length, opened.mode()]).toEqual([3, "service"]);
@@ -114,6 +116,7 @@ describe("createServerMode", () => {
       mode: createServerMode(connected, async () => "terminal"),
       dispose,
     }));
+    flushSolid();
     expect(reopened.mode()).toBe("service");
     await flush();
     expect(reopened.mode()).toBe("terminal");
@@ -171,6 +174,7 @@ describe("createReachProbe", () => {
       result: createReachProbe(failing, probe),
       dispose,
     }));
+    flushSolid();
 
     expect(probe).not.toHaveBeenCalled();
     setFailing(true);
@@ -200,6 +204,7 @@ describe("createReachProbe", () => {
     }));
     await Promise.resolve();
     setFailing(false);
+    flushSolid();
     settle({ kind: "server" });
     await Promise.resolve();
     expect(result()).toBeNull();

@@ -1,4 +1,4 @@
-import { createEffect, createRoot, createSignal } from "solid-js";
+import { flush, createEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSenderLookup, createSenderModel, type SenderLookupClient } from "./senderLookup";
 import { must } from "../../test/assert";
@@ -107,6 +107,7 @@ describe("createSenderLookup", () => {
     const before = lookup.generation();
     down = false;
     lookup.reconnected(api);
+    flush();
     expect(lookup.generation()).toBe(before + 1);
     expect(lookup.peek(api, "broken", [])).toBeUndefined();
     expect(lookup.peek(api, "found", [])).toEqual({ model: "gpt-5.5", provider: "codex" });
@@ -125,6 +126,7 @@ describe("createSenderLookup", () => {
     const { api } = client(async () => archived("gpt-5.5"));
     await lookup.resolve(api, "found", []);
     lookup.reconnected(api);
+    flush();
     expect(lookup.generation()).toBe(0);
   });
 
@@ -271,6 +273,7 @@ describe("createSenderModel", () => {
       dispose = d;
       return createSenderModel(() => api, id, threads, lookup);
     });
+    flush();
     return { model, setId, setThreads, lookup };
   };
 
@@ -288,11 +291,15 @@ describe("createSenderModel", () => {
     const { model, setId, setThreads } = setup(api, "gone");
     await vi.waitFor(() => expect(model()?.title).toBe("Archived sender"));
     setThreads(LIVE);
+    flush();
     setId("live");
+    flush();
     expect(model()?.title).toBe("Live sender");
     setThreads([{ ...must(LIVE[0]), title: "Renamed sender" }]);
+    flush();
     expect(model()?.title).toBe("Renamed sender");
     setThreads([]);
+    flush();
     expect(model()?.title).toBe("Renamed sender");
     expect(fetchAgent).toHaveBeenCalledTimes(1);
   });
@@ -302,7 +309,9 @@ describe("createSenderModel", () => {
     const { fetchAgent, api } = client(() => reply.promise);
     const { model, setId, setThreads } = setup(api, "gone");
     setThreads(LIVE);
+    flush();
     setId("live");
+    flush();
     expect(model()).toEqual({ title: "Live sender", model: "claude-opus-5-5", provider: "claude" });
     reply.resolve(archived("gpt-5.5"));
     await reply.promise;
@@ -323,6 +332,7 @@ describe("createSenderModel", () => {
     expect(model()).toBeNull();
     down = false;
     lookup.reconnected(api);
+    flush();
     await vi.waitFor(() => expect(model()).toEqual({ model: "gpt-5.5", provider: "codex" }));
     expect(fetchAgent).toHaveBeenCalledTimes(2);
   });
@@ -350,12 +360,12 @@ describe("createSenderModel", () => {
         threads,
         lookup,
       );
-      createEffect(() => {
-        result();
+      createEffect(result, () => {
         observerRuns += 1;
       });
       return result;
     });
+    flush();
     expect(model()).toEqual({
       title: "Live sender",
       model: "claude-opus-5-5",
@@ -366,12 +376,16 @@ describe("createSenderModel", () => {
 
     const live0 = must(LIVE[0]);
     setThreads([live0, { ...other, title: "Other renamed" }]);
+    flush();
     setThreads([{ ...other, title: "Other reordered" }, live0]);
+    flush();
     setThreads([{ ...live0 }, { id: "third", title: "Third", model: "o4", provider: "codex" }]);
+    flush();
     expect(peekSpy).toHaveBeenCalledTimes(peeksAfterMount);
     expect(observerRuns).toBe(1);
 
     setThreads([{ ...live0, title: "Renamed live" }, other]);
+    flush();
     expect(model()).toEqual({
       title: "Renamed live",
       model: "claude-opus-5-5",
@@ -380,6 +394,7 @@ describe("createSenderModel", () => {
     expect(observerRuns).toBe(2);
 
     setThreads([{ ...live0, title: "Renamed live", model: "gpt-5.5", provider: "codex" }, other]);
+    flush();
     expect(model()).toEqual({
       title: "Renamed live",
       model: "gpt-5.5",
@@ -388,6 +403,7 @@ describe("createSenderModel", () => {
     expect(observerRuns).toBe(3);
 
     setThreads([other]);
+    flush();
     expect(model()).toEqual({
       title: "Renamed live",
       model: "gpt-5.5",
@@ -412,12 +428,12 @@ describe("createSenderModel", () => {
         threads,
         lookup,
       );
-      createEffect(() => {
-        result();
+      createEffect(result, () => {
         observerRuns += 1;
       });
       return result;
     });
+    flush();
     await vi.waitFor(() =>
       expect(model()).toEqual({ title: "Archived", model: "gpt-5.5", provider: "codex" }),
     );
@@ -425,13 +441,17 @@ describe("createSenderModel", () => {
     const runsAfterResolve = observerRuns;
 
     setThreads([{ ...other, title: "Other updated" }]);
+    flush();
     setThreads([other, { id: "third", title: "Third", model: "o4", provider: "codex" }]);
+    flush();
     setThreads([]);
+    flush();
     expect(peekSpy).toHaveBeenCalledTimes(peeksAfterResolve);
     expect(observerRuns).toBe(runsAfterResolve);
     expect(fetchAgent).toHaveBeenCalledTimes(1);
 
     setThreads([{ id: "gone", title: "Back live", model: "claude-opus-5-5", provider: "claude" }]);
+    flush();
     expect(model()).toEqual({
       title: "Back live",
       model: "claude-opus-5-5",
@@ -451,10 +471,13 @@ describe("createSenderModel", () => {
       dispose = d;
       return createSenderModel(() => api, id, threads, createSenderLookup());
     });
+    flush();
     expect(model()).toEqual({ title: "Bot", model: "gpt-5.5", provider: "codex" });
     setId("second");
+    flush();
     expect(model()).toEqual({ title: "Bot", model: "gpt-5.5", provider: "codex" });
     setThreads([first]);
+    flush();
     expect(model()).toEqual({ title: "Bot", model: "gpt-5.5", provider: "codex" });
     expect(fetchAgent).not.toHaveBeenCalled();
   });

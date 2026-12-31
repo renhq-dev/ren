@@ -1,8 +1,8 @@
 import { Match, Switch } from "solid-js";
-import FileText from "lucide-solid/icons/file-text";
-import Film from "lucide-solid/icons/film";
-import ImageIcon from "lucide-solid/icons/image";
-import Paperclip from "lucide-solid/icons/paperclip";
+import FileText from "@lucide/solid/icons/file-text";
+import Film from "@lucide/solid/icons/film";
+import ImageIcon from "@lucide/solid/icons/image";
+import Paperclip from "@lucide/solid/icons/paperclip";
 import type { QueueAttachmentKind } from "../../lib/composer/queue";
 
 interface AttachmentKindIconProps {

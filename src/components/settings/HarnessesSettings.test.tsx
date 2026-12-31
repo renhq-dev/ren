@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { flush as flushSync, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { isDisabled } from "../../lib/interaction/inputGuards";
@@ -100,9 +100,11 @@ const updatable: HarnessDetail = {
 describe("HarnessesSettings", () => {
   it("refreshes on root list only, handles empty list with Add harness, and keeps live updates without remounting", async () => {
     setHarnessList(null);
+    flushSync();
     const loading = mount();
     expect(loading.container.querySelector('[aria-label="Refresh harnesses"]')).toBeNull();
     setHarnessList([]);
+    flushSync();
     expect(loading.container.querySelector("[data-add-harness]")).not.toBeNull();
     expect(loading.container.querySelector('[data-harness-group="installed"]')).toBeNull();
     setHarnessList([
@@ -120,10 +122,12 @@ describe("HarnessesSettings", () => {
         ],
       ]),
     );
+    flushSync();
     expect(loading.container.textContent).toContain("1 off");
     expect(loading.container.textContent).toContain("1 harness is installed on the primary host");
     setDetails(new Map());
     setHarnessList(harnesses.map((h) => ({ ...h, enabled: false })));
+    flushSync();
     expect(loading.container.textContent).toContain("Turn on a harness to start threads");
     expect(loading.container.textContent).toContain(
       "2 harnesses are installed on the primary host",
@@ -132,6 +136,7 @@ describe("HarnessesSettings", () => {
       (b) => b.textContent?.trim() === "Refresh",
     )!;
     refreshBtn.click();
+    flushSync();
     expect(refresh).toHaveBeenCalledOnce();
     await vi.waitFor(() =>
       expect(isDisabled(loading.container.querySelector('[aria-label="Refresh harnesses"]')!)).toBe(
@@ -140,25 +145,31 @@ describe("HarnessesSettings", () => {
     );
     refresh.mockClear();
     setHarnessList(harnesses);
+    flushSync();
     loading.click('[aria-label="Refresh harnesses"]');
+    flushSync();
     expect(refresh).toHaveBeenCalledOnce();
 
     loading.click('[data-harness="antigravity"]');
+    flushSync();
     expect(loading.container.querySelector('[aria-label="Refresh harnesses"]')).toBeNull();
     const body = loading.container.querySelector("[data-probe-header] + * > *");
     setHarnessList(
       harnesses.map((h) => (h.provider === "antigravity" ? { ...h, label: "Antigravity 2" } : h)),
     );
+    flushSync();
     expect([
       loading.title(),
       loading.container.querySelector("[data-probe-header] + * > *") === body,
     ]).toEqual(["Antigravity 2", true]);
     setHarnessList(harnesses.filter((h) => h.provider !== "antigravity"));
+    flushSync();
     expect([loading.title(), loading.depth()]).toEqual(["Settings", 0]);
   });
 
   it("updates harness from Version row and keeps button disabled until update completes", () => {
     setDetails(new Map([["claude", updatable]]));
+    flushSync();
     const s = mount();
     s.click('[data-harness="claude"]');
     expect(s.container.querySelector("[data-version-row]")!.textContent).toContain("0.46 → 0.48");
@@ -166,10 +177,12 @@ describe("HarnessesSettings", () => {
     s.click('[aria-label="Update Claude"]');
     expect(update).toHaveBeenCalledWith("claude");
     setPhases(new Map([["claude", "updating"]]));
+    flushSync();
     expect(s.container.querySelector("[data-version-row] button")).toBe(btn);
     expect(isDisabled(btn)).toBe(true);
     setDetails(new Map());
     setPhases(new Map());
+    flushSync();
     expect(s.container.querySelector("[data-version-row] button")).toBeNull();
   });
 
@@ -189,11 +202,13 @@ describe("HarnessesSettings", () => {
     const name = s.container.querySelector<HTMLInputElement>("[data-account-name-input]")!;
     name.value = "Alt";
     name.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     const submit = () =>
       s.container
         .querySelector("form")!
         .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
     setConnected(false);
+    flushSync();
     submit();
     expect(addAccount).not.toHaveBeenCalled();
     const replacement = {} as RenDaemonClient;
@@ -205,8 +220,10 @@ describe("HarnessesSettings", () => {
     );
     setClient(replacement);
     setConnected(true);
+    flushSync();
     expect(name.isConnected).toBe(true);
     setFresh([...harnesses]);
+    flushSync();
     expect(name.value).toBe("Alt");
     submit();
     await vi.waitFor(() =>
@@ -219,6 +236,34 @@ describe("HarnessesSettings", () => {
     expect(addAccount).not.toHaveBeenCalled();
   });
 
+  it("moves focus to an added environment key and returns it to Add variable on removal", () => {
+    const s = mount();
+    s.click('[data-harness="claude"]');
+    s.click('[data-edit-environment="claude"]');
+    const add = must(
+      [...s.container.querySelectorAll("button")].find(
+        (button) => button.textContent.trim() === "Add variable",
+      ),
+      "add variable",
+    );
+    add.focus();
+    add.click();
+    flushSync();
+    const added = must(
+      s.container.querySelectorAll<HTMLInputElement>("[data-env-key]")[1],
+      "added key",
+    );
+    expect(document.activeElement).toBe(added);
+    const remove = must(
+      added.parentElement?.querySelector("button") ?? undefined,
+      "remove variable",
+    );
+    remove.focus();
+    remove.click();
+    flushSync();
+    expect(document.activeElement).toBe(add);
+  });
+
   it("guards environment edits, rejects invalid entries, and saves the replacement map", async () => {
     const s = mount();
     s.click('[data-harness="claude"]');
@@ -227,6 +272,7 @@ describe("HarnessesSettings", () => {
       const field = s.container.querySelector<HTMLInputElement>(selector)!;
       field.value = value;
       field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      flushSync();
     };
     expect(s.requestClose()).toBe(false);
     fill('[inputmode="url"]', "file:///tmp");
@@ -270,6 +316,7 @@ describe("HarnessesSettings", () => {
     const name = s.container.querySelector<HTMLInputElement>("[data-account-name-input]")!;
     name.value = "Work";
     name.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     s.click('form [type="submit"]');
     await vi.waitFor(() =>
       expect(addAccount).toHaveBeenCalledWith(
@@ -294,6 +341,7 @@ describe("HarnessesSettings", () => {
         enabled: true,
       },
     ]);
+    flushSync();
     const s = mount();
     s.click('[data-harness="claude"]');
     for (const row of s.container.querySelectorAll("[data-account-row]"))
@@ -309,6 +357,7 @@ describe("HarnessesSettings", () => {
     const name = s.container.querySelector<HTMLInputElement>("[data-account-name-input]")!;
     name.value = "Alt";
     name.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     expect(s.escape()).toBe(true);
     expect(s.container.textContent).toContain("Discard unsaved changes?");
     s.back();
@@ -346,9 +395,11 @@ describe("HarnessesSettings", () => {
     });
     n2.value = "Team";
     n2.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     expect(n2.getAttribute("aria-invalid")).toBeNull();
     d2.value = "/";
     d2.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     s.container
       .querySelector<HTMLFormElement>("[data-add-account-form]")!
       .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
@@ -363,11 +414,13 @@ describe("HarnessesSettings", () => {
     addAccount.mockImplementationOnce(() => new Promise((r) => (finish = r)));
     d2.value = "~/.claude-team";
     d2.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
     expect(d2.getAttribute("aria-invalid")).toBeNull();
     expect(s.requestClose()).toBe(true);
     s.container
       .querySelector<HTMLFormElement>("[data-add-account-form]")!
       .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+    flushSync();
     const { isActive } = must(addAccount.mock.calls[2], "third addAccount call")[2] as {
       isActive: () => boolean;
     };
@@ -398,7 +451,7 @@ describe("HarnessesSettings", () => {
       open,
     }) as unknown as InstructionsStore;
     view = mountSettings((onRegisterCloseGuard) => (
-      <InstructionsContext.Provider value={store}>
+      <InstructionsContext value={store}>
         <HarnessesSettings
           client={{} as RenDaemonClient}
           connected
@@ -406,7 +459,7 @@ describe("HarnessesSettings", () => {
           onRegisterCloseGuard={onRegisterCloseGuard}
           onRequestDialogClose={() => {}}
         />
-      </InstructionsContext.Provider>
+      </InstructionsContext>
     ));
     view.click('[data-harness="claude"]');
     expect(view.container.querySelector("[data-instructions-pointer]")?.textContent).toContain(
@@ -417,7 +470,7 @@ describe("HarnessesSettings", () => {
     view.close();
 
     view = mountSettings((onRegisterCloseGuard) => (
-      <InstructionsContext.Provider value={store}>
+      <InstructionsContext value={store}>
         <HarnessesSettings
           client={{} as RenDaemonClient}
           connected
@@ -425,7 +478,7 @@ describe("HarnessesSettings", () => {
           onRegisterCloseGuard={onRegisterCloseGuard}
           onRequestDialogClose={() => {}}
         />
-      </InstructionsContext.Provider>
+      </InstructionsContext>
     ));
     view.click('[data-harness="claude"]');
     expect(view.container.querySelector("[data-instructions-pointer]")).toBeNull();
@@ -465,6 +518,7 @@ describe("HarnessesSettings", () => {
     expect(infoBtn.getAttribute("aria-haspopup")).toBe("dialog");
     infoBtn.focus();
     infoBtn.click();
+    flushSync();
 
     const dialog = document.querySelector<HTMLElement>(
       '[role="dialog"][aria-label="Why only one account"]',
@@ -476,6 +530,7 @@ describe("HarnessesSettings", () => {
     document.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
+    flushSync();
     expect(infoBtn.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(infoBtn);
     expect(s.depth()).toBe(1);
@@ -505,6 +560,7 @@ describe("HarnessesSettings", () => {
         enabled: true,
       },
     ]);
+    flushSync();
     const onSignInAccount = vi.fn();
     const [reports, setReports] = createSignal<readonly UsageReportEntry[]>([
       {
@@ -554,12 +610,14 @@ describe("HarnessesSettings", () => {
         },
       },
     ]);
+    flushSync();
 
     expect(document.activeElement).toBe(signInBtn);
     expect(signInBtn.textContent).toBe("Try again");
     expect(signInBtn.getAttribute("aria-label")).toBeNull();
     expect(signInBtn.getAttribute("data-tooltip")).toBeNull();
     signInBtn.click();
+    flushSync();
     expect(onSignInAccount).toHaveBeenCalledWith(
       expect.objectContaining({ accountId: "claude-work", label: "Work" }),
     );
@@ -590,6 +648,7 @@ describe("HarnessesSettings", () => {
       { ...must(harnesses[0], "harness 0"), enabled: false },
       { ...must(harnesses[1], "harness 1"), enabled: false, status: "unavailable" },
     ]);
+    flushSync();
 
     expect(rowIds()).toEqual(["antigravity", "claude"]);
     const groupCard = s.container.querySelector('[data-harness-group="installed"]')!;
@@ -620,6 +679,7 @@ describe("HarnessesSettings", () => {
         ],
       ]),
     );
+    flushSync();
     expect(rowIds()).toEqual(["antigravity", "claude"]);
     expect(s.container.textContent).not.toContain("Turn on a harness to start threads");
   });

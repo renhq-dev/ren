@@ -1,4 +1,5 @@
-import { Show, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { Show } from "solid-js";
 import { haptic } from "../../lib/platform/platform";
 import styles from "./ChoiceRow.module.css";
 

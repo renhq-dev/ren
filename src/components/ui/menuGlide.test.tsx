@@ -1,4 +1,5 @@
-import { render } from "solid-js/web";
+import { flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Select } from "./Select";
 import rows from "./MenuRows.module.css";
@@ -58,6 +59,7 @@ it("glides over Select options, rests on the selected one, and hands off to the 
   );
   const trigger = host.querySelector("button")!;
   trigger.click();
+  flush();
   const list = document.querySelector<HTMLElement>('[role="listbox"]')!;
   const options = list.querySelectorAll('[role="option"]');
   const a = must(options[0], "option a");
@@ -66,18 +68,22 @@ it("glides over Select options, rests on the selected one, and hands off to the 
   expect(list.getAttribute("data-hover-glide")).toBe("cursor");
   move(a);
   move(a);
+  flush();
   await Promise.resolve();
   expect(shown()).toBe(true);
   expect(a.hasAttribute("data-hover-glide-row")).toBe(true);
   move(b);
+  flush();
   await Promise.resolve();
   expect(shown()).toBe(false);
   move(c);
+  flush();
   await Promise.resolve();
   expect(shown()).toBe(true);
   trigger.dispatchEvent(
     new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
   );
+  flush();
   await Promise.resolve();
   expect(shown()).toBe(false);
   expect(list.querySelector("[data-hover-glide-row]")).toBeNull();

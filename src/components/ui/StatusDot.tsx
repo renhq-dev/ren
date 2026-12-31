@@ -1,4 +1,5 @@
-import { createMemo, splitProps, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { omit } from "solid-js";
 import styles from "./StatusDot.module.css";
 
 export type StatusDotTone = "neutral" | "accent" | "success" | "warn" | "danger";
@@ -14,23 +15,20 @@ interface StatusDotProps extends Omit<
 }
 
 export function StatusDot(props: StatusDotProps) {
-  const [local, rest] = splitProps(props, ["tone", "pulse", "class", "aria-hidden"]);
-  const classes = createMemo(() =>
-    [
-      styles.dot,
-      styles[local.tone ?? "neutral"],
-      local.pulse ? styles.pulse : "",
-      local.class ?? "",
-    ]
-      .filter(Boolean)
-      .join(" "),
-  );
+  const rest = omit(props, "tone", "pulse", "class", "aria-hidden");
 
   return (
     <span
       data-status-dot=""
-      class={classes()}
-      aria-hidden={local["aria-hidden"] ?? true}
+      class={[
+        styles.dot,
+        styles[props.tone ?? "neutral"],
+        props.pulse && styles.pulse,
+        props.class,
+      ]}
+      aria-hidden={
+        props["aria-hidden"] === false || props["aria-hidden"] === "false" ? "false" : "true"
+      }
       {...rest}
     />
   );

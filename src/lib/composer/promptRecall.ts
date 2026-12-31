@@ -58,15 +58,15 @@ export function createPromptRecall<T extends RecallEntry>(
   blocked?: () => boolean,
 ): PromptRecall<T> {
   let recalled: { index: number; text: string } | null = null;
-  let applying = false;
+  let applying = 0;
   let pending: (RecallInput & { page: Promise<boolean> }) | null = null;
   const cancelPending = () => {
     pending = null;
   };
 
   if (blocked) {
-    createEffect(() => {
-      if (blocked()) cancelPending();
+    createEffect(blocked, (isBlocked) => {
+      if (isBlocked) cancelPending();
     });
   }
 
@@ -131,14 +131,14 @@ export function createPromptRecall<T extends RecallEntry>(
     },
     cancelPending,
     beginApply() {
-      applying = true;
+      applying += 1;
     },
     endApply() {
-      applying = false;
+      applying = Math.max(0, applying - 1);
     },
     noteEdit() {
       cancelPending();
-      if (!applying) recalled = null;
+      if (applying === 0) recalled = null;
     },
     reset() {
       cancelPending();

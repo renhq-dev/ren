@@ -1,6 +1,7 @@
-import { createMemo, Match, onCleanup, Switch, untrack } from "solid-js";
-import Maximize2 from "lucide-solid/icons/maximize-2";
-import Play from "lucide-solid/icons/play";
+import { ownedRef } from "../../lib/ownedRef";
+import { createMemo, Match, Switch, untrack } from "solid-js";
+import Maximize2 from "@lucide/solid/icons/maximize-2";
+import Play from "@lucide/solid/icons/play";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { t } from "../../lib/i18n/runtime";
 import { createVisualFrameState, VISUAL_LOAD_EVENT } from "../../lib/visuals/visualArrival";
@@ -51,7 +52,7 @@ function StaticVisual(props: StaticVisualProps) {
 
   return (
     <div
-      ref={(el) => {
+      ref={ownedRef((el) => {
         cardEl = el;
         props.frameRef(el);
         const unbind = bindVisualInspect(el, {
@@ -60,8 +61,8 @@ function StaticVisual(props: StaticVisualProps) {
           hasSelection: () => shadowSelectionActive(hostEl),
           onOpen: () => props.onOpen(openBtnEl ?? el, false),
         });
-        onCleanup(unbind);
-      }}
+        return unbind;
+      })}
       class={styles.card}
       data-arrive={props.arrive ? "materialize" : undefined}
       onAnimationEnd={(e) => props.onSettle?.(e)}

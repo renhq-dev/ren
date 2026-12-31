@@ -1,6 +1,6 @@
 import { asHostId } from "../daemon/hostRef";
 import type { HostSummary, RenAgent, RenWorkspace } from "@ren/client";
-import { batch, createEffect, createRoot, createSignal } from "solid-js";
+import { flush as flushSync, createEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveThreadLocation } from "../locations/location";
 import {
@@ -63,26 +63,26 @@ function comparison(initial: DiffSource, files: readonly LocationDiffFile[]) {
   const retry = vi.fn();
   return {
     store: { files: shown, loading, settled, source, error, retry },
-    load: (next: DiffSource = source()) =>
-      batch(() => {
-        setSource(next);
-        setFiles([]);
-        setError(null);
-        setLoading(true);
-        setSettled(false);
-      }),
-    settle: (...next: LocationDiffFile[]) =>
-      batch(() => {
-        setFiles(next);
-        setLoading(false);
-        setSettled(true);
-      }),
-    fail: (msg: string) =>
-      batch(() => {
-        setError(msg);
-        setLoading(false);
-        setSettled(false);
-      }),
+    load: (next: DiffSource = source()) => {
+      setSource(next);
+      setFiles([]);
+      setError(null);
+      setLoading(true);
+      setSettled(false);
+      flushSync();
+    },
+    settle: (...next: LocationDiffFile[]) => {
+      setFiles(next);
+      setLoading(false);
+      setSettled(true);
+      flushSync();
+    },
+    fail: (msg: string) => {
+      setError(msg);
+      setLoading(false);
+      setSettled(false);
+      flushSync();
+    },
     retry,
   };
 }
@@ -119,8 +119,10 @@ describe("locationGitStore & detailsView contract", () => {
 
     expect(view.isGit()).toBe(true);
     setWorkspace(ws("non_git"));
+    flushSync();
     expect(view.isGit()).toBe(false);
     setWorkspace(ws("git"));
+    flushSync();
     expect(view.uncommitted()).toMatchObject({
       state: "changed",
       files: 2,
@@ -130,20 +132,25 @@ describe("locationGitStore & detailsView contract", () => {
 
     uncommitted.load();
     vi.advanceTimersByTime(AMBIENT_LOADING_DELAY_MS - 1);
+    flushSync();
     expect(view.uncommitted().state).toBe("changed");
     vi.advanceTimersByTime(1);
+    flushSync();
     expect(view.uncommitted().state).toBe("loading");
     uncommitted.load({ hostId: null, cwd: "/b", baseRef: null });
     uncommitted.settle();
     expect(view.uncommitted().state).toBe("pending");
     setThread({ cwd: "/b" });
+    flushSync();
     expect(view.uncommitted().state).toBe("clean");
 
     branch.fail("bad revision");
     view.retry();
+    flushSync();
     expect(branch.retry).toHaveBeenCalledOnce();
     expect(uncommitted.retry).not.toHaveBeenCalled();
     setBaseRef(null);
+    flushSync();
     expect(
       describeChanges(summary("changed", 5, 42, 18), summary("changed", 5, 42, 18), MAIN),
     ).toEqual({ kind: "files", files: 5, additions: 42, deletions: 18 });
@@ -230,12 +237,20 @@ describe("locationGitStore & detailsView contract", () => {
         location: () => resolveThreadLocation({ cwd: "/dirty" }, ws("git")),
         diff,
       });
-      createEffect(() => states.push(view.uncommitted().state));
+      createEffect(
+        () => view.uncommitted().state,
+        (value) => {
+          states.push(value);
+        },
+      );
       return { setEnabled, setIsClean };
     });
     setIsClean(false);
+    flushSync();
     setEnabled(true);
+    flushSync();
     vi.advanceTimersByTime(AMBIENT_LOADING_DELAY_MS);
+    flushSync();
     expect(states).not.toContain("clean");
     must(observers[0]).snapshot({
       phase: "ready",
@@ -244,6 +259,7 @@ describe("locationGitStore & detailsView contract", () => {
       diffTooLarge: false,
       files: [file("dirty.ts", 2, 0)],
     });
+    flushSync();
     expect(states).not.toContain("clean");
     expect(states.at(-1)).toBe("changed");
   });
@@ -321,18 +337,18 @@ describe("locationGitStore & detailsView contract", () => {
       rightSidebarSlot: () => true,
     });
     const view = createRightSidebarView({ location: git.location, diff: git.locationDiff });
-    const open = (id: string, cwd: string, branch = "main") =>
-      batch(() => {
-        setReady({ id, cwd } as RenAgent);
-        setLocation({
-          ...ws("git"),
-          id: cwd,
-          workspaceDirectory: cwd,
-          branch,
-          gitRuntime: { currentBranch: branch, isDirty: dirty },
-          ...opts,
-        } as unknown as RenWorkspace);
-      });
+    const open = (id: string, cwd: string, branch = "main") => {
+      setReady({ id, cwd } as RenAgent);
+      setLocation({
+        ...ws("git"),
+        id: cwd,
+        workspaceDirectory: cwd,
+        branch,
+        gitRuntime: { currentBranch: branch, isDirty: dirty },
+        ...opts,
+      } as unknown as RenWorkspace);
+      flushSync();
+    };
     return {
       git,
       view,
@@ -351,65 +367,71 @@ describe("locationGitStore & detailsView contract", () => {
     };
   }
 
-  it("keeps a pending thread's location and host through navigation, suppresses draft details when harnesses are blocked, and drops failed pending", () =>
-    createRoot((d) => {
+  it("keeps a pending thread's location and host through navigation, suppresses draft details when harnesses are blocked, and drops failed pending", () => {
+    const {
+      git,
+      open,
+      setDraftOpen,
+      setHarnessBlocked,
+      setPendings,
+      setSelected,
+      setReady,
+      setMultiHost,
+    } = createRoot((d) => {
       dispose = d;
-      const {
-        git,
-        open,
-        setDraftOpen,
-        setHarnessBlocked,
-        setPendings,
-        setSelected,
-        setReady,
-        setMultiHost,
-      } = setupGit();
-      setHarnessBlocked(true);
-      setDraftOpen(true);
-      expect([git.draft(), git.location()]).toEqual([null, null]);
-      setHarnessBlocked(false);
-      const sent = git.draft();
-      expect([git.remote(), git.host()?.hostId, git.location()?.rawCwd, git.draftTarget()]).toEqual(
-        [true, "srv_gpu", "/repo", { provider: "claude", model: "claude-opus-4-1" }],
-      );
-      const pending = {
-        threadId: "srv_gpu:a",
-        phase: "worktree" as const,
-        input: { details: sent, harnessId: "codex", modelId: "gpt-5" },
-      };
-      const showPending = () =>
-        batch(() => {
-          setDraftOpen(false);
-          setPendings([pending]);
-          setSelected("srv_gpu:a");
-          setReady(null);
-        });
-      showPending();
-      expect([
-        git.draft() === sent,
-        git.location()?.rawCwd,
-        git.remote(),
-        git.draftTarget(),
-      ]).toEqual([true, "/repo", true, { provider: "codex", model: "gpt-5" }]);
+      return setupGit();
+    });
+    setHarnessBlocked(true);
+    flushSync();
+    setDraftOpen(true);
+    flushSync();
+    expect([git.draft(), git.location()]).toEqual([null, null]);
+    setHarnessBlocked(false);
+    flushSync();
+    const sent = git.draft();
+    expect([git.remote(), git.host()?.hostId, git.location()?.rawCwd, git.draftTarget()]).toEqual([
+      true,
+      "srv_gpu",
+      "/repo",
+      { provider: "claude", model: "claude-opus-4-1" },
+    ]);
+    const pending = {
+      threadId: "srv_gpu:a",
+      phase: "worktree" as const,
+      input: { details: sent, harnessId: "codex", modelId: "gpt-5" },
+    };
+    const showPending = () => {
+      setDraftOpen(false);
+      setPendings([pending]);
+      setSelected("srv_gpu:a");
+      setReady(null);
+      flushSync();
+    };
+    showPending();
+    expect([git.draft() === sent, git.location()?.rawCwd, git.remote(), git.draftTarget()]).toEqual(
+      [true, "/repo", true, { provider: "codex", model: "gpt-5" }],
+    );
 
-      open("other", "/other");
-      expect([git.draft(), git.draftTarget(), git.location()?.rawCwd]).toEqual([
-        null,
-        null,
-        "/other",
-      ]);
-      showPending();
-      expect([git.draft() === sent, git.location()?.rawCwd, git.host()?.hostId]).toEqual([
-        true,
-        "/repo",
-        "srv_gpu",
-      ]);
+    open("other", "/other");
+    expect([git.draft(), git.draftTarget(), git.location()?.rawCwd]).toEqual([
+      null,
+      null,
+      "/other",
+    ]);
+    showPending();
+    expect([git.draft() === sent, git.location()?.rawCwd, git.host()?.hostId]).toEqual([
+      true,
+      "/repo",
+      "srv_gpu",
+    ]);
 
-      setMultiHost(false);
-      expect([git.host(), git.remote()]).toEqual([null, true]);
-      setPendings([{ ...pending, phase: "failed" }]);
-      expect([git.draft(), git.draftTarget()]).toEqual([null, null]);
-    }));
+    setMultiHost(false);
+    flushSync();
+    expect([git.host(), git.remote()]).toEqual([null, true]);
+    setPendings([{ ...pending, phase: "failed" }]);
+    flushSync();
+    expect([git.draft(), git.draftTarget()]).toEqual([null, null]);
+  });
 
   it("holds the settled changes line while a new branch's base resolves, and never across worktrees", async () => {
     clearLocationDiffCache();
@@ -425,6 +447,7 @@ describe("locationGitStore & detailsView contract", () => {
     statuses.at(-1)!.resolve({ baseRef: MAIN });
     await flush();
     settleAll();
+    flushSync();
     const settled = view.changes();
     expect([settled.kind, view.baseRef()]).toEqual(["files", MAIN]);
 
@@ -435,7 +458,12 @@ describe("locationGitStore & detailsView contract", () => {
         d();
         stop();
       };
-      createEffect(() => seen.push(view.changes().kind));
+      createEffect(
+        () => view.changes().kind,
+        (value) => {
+          seen.push(value);
+        },
+      );
     });
     open("a", "/a", "feat-2");
     await flush();
@@ -444,6 +472,7 @@ describe("locationGitStore & detailsView contract", () => {
     await flush();
     expect(view.changes()).toEqual(settled);
     settleAll();
+    flushSync();
     expect([...new Set(seen)]).toEqual(["files"]);
 
     open("a", "/a", "feat-3");
@@ -466,20 +495,26 @@ describe("locationGitStore & detailsView contract", () => {
     open("srv_gpu:a", "/a");
     expect([view.changes().kind, view.error()]).toEqual(["pending", null]);
     setPeerStatus("offline");
+    flushSync();
     expect([view.changes().kind, view.error()]).toEqual(["error", "Not connected"]);
     setPeerStatus("connecting");
+    flushSync();
     expect(view.error()).toBe("Not connected");
     setPeerStatus("online");
+    flushSync();
     expect([view.changes().kind, view.error()]).toEqual(["pending", null]);
 
     setPeerOpen(true);
+    flushSync();
     diffs.forEach((diff) => diff.settle([file("a.ts", 3, 1)]));
+    flushSync();
     const settled = view.changes();
     expect(settled.kind).toBe("files");
-    batch(() => {
-      setPeerOpen(false);
-      setPeerStatus("offline");
-    });
+
+    setPeerOpen(false);
+    setPeerStatus("offline");
+
+    flushSync();
     expect([view.changes(), view.error()]).toEqual([settled, null]);
   });
 
@@ -491,6 +526,7 @@ describe("locationGitStore & detailsView contract", () => {
     });
     open("a", "/repo");
     diffs.forEach((diff) => diff.settle([file("a.ts", 3, 1)]));
+    flushSync();
     expect(view.changes().kind).toBe("files");
     const seen: ChangesLine["kind"][] = [];
     createRoot((d) => {
@@ -499,10 +535,16 @@ describe("locationGitStore & detailsView contract", () => {
         d();
         stop();
       };
-      createEffect(() => seen.push(view.changes().kind));
+      createEffect(
+        () => view.changes().kind,
+        (value) => {
+          seen.push(value);
+        },
+      );
     });
     open("srv_gpu:a", "/repo");
     vi.advanceTimersByTime(AMBIENT_LOADING_DELAY_MS);
+    flushSync();
     expect([seen.slice(1).includes("files"), view.uncommitted().files]).toEqual([false, 0]);
   });
 
@@ -513,6 +555,7 @@ describe("locationGitStore & detailsView contract", () => {
       return setupGit({ dirty: false });
     });
     setPeerStatus("offline");
+    flushSync();
     open("srv_gpu:a", "/a");
     expect([view.changes().kind, view.error()]).toEqual(["error", "Not connected"]);
   });
@@ -523,6 +566,7 @@ describe("locationGitStore & detailsView contract", () => {
       return setupGit();
     });
     setPeerOpen(true);
+    flushSync();
     setPendings(
       ["local", "srv_gpu:remote"].map((threadId) => ({
         threadId,
@@ -530,11 +574,16 @@ describe("locationGitStore & detailsView contract", () => {
         input: { details: { location: { rawCwd: "/repo", isGit: true } } },
       })),
     );
+    flushSync();
     setSelected("local");
+    flushSync();
     git.openGit("commits", null);
+    flushSync();
     git.setChangesView({ tab: "commits", sha: "abc", path: "local.ts" });
+    flushSync();
     const previous = must(diffs.at(-1));
     setSelected("srv_gpu:remote");
+    flushSync();
     expect(git.changesView()).toBeNull();
     expect(git.locationDiff.source().hostId).toBe("srv_gpu");
     previous.settle([file("local.ts")]);
@@ -548,10 +597,13 @@ describe("locationGitStore & detailsView contract", () => {
       return setupGit();
     });
     git.openGit("changes", null, true);
+    flushSync();
     expect(git.changesMotion()).toBe("none");
     git.closeChanges();
+    flushSync();
     expect(git.changesMotion()).toBe("none");
     git.openGit("changes", null, false);
+    flushSync();
     expect(git.changesMotion()).toBeUndefined();
   });
 });

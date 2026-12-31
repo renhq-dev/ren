@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import type { Rect } from "../platform/geometry";
 import {
   animateSpring,
@@ -181,7 +182,10 @@ export function createFlipController(options: FlipOptions = {}) {
       const armed = capture(container);
       try {
         const result = mutate();
-        if (armed) commit(container);
+        if (armed) {
+          flush();
+          commit(container);
+        }
         return result;
       } finally {
         capturing = false;

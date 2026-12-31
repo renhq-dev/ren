@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { createVisualFrameState, type VisualDocsReader } from "../../lib/visuals/visualArrival";
 
@@ -71,8 +71,10 @@ describe("VisualFrame arrival", () => {
     }));
     expect(hydratedAsync.state.doc()).toBeUndefined();
     expect(hydratedAsync.state.arriving()).toBe(false);
+    flushSync();
     resolveHydrated(interactiveDoc);
     await Promise.resolve();
+    flushSync();
     expect(hydratedAsync.state.doc()).toBe(interactiveDoc);
     expect(hydratedAsync.state.arriving()).toBe(false);
     hydratedAsync.dispose();
@@ -83,15 +85,19 @@ describe("VisualFrame arrival", () => {
     }));
     expect(liveStatic.state.doc()).toBeUndefined();
     expect(liveStatic.state.arriving()).toBe(true);
+    flushSync();
     resolveStatic(staticDoc);
     await Promise.resolve();
+    flushSync();
     expect(liveStatic.state.doc()).toBe(staticDoc);
     expect(liveStatic.state.arriving()).toBe(true);
     const el = {} as EventTarget;
     const child = {} as EventTarget;
     liveStatic.state.settle({ target: child, currentTarget: el });
+    flushSync();
     expect(liveStatic.state.arriving()).toBe(true);
     liveStatic.state.settle({ target: el, currentTarget: el });
+    flushSync();
     expect(liveStatic.state.arriving()).toBe(false);
     liveStatic.dispose();
 
@@ -102,11 +108,14 @@ describe("VisualFrame arrival", () => {
     });
     expect(liveInteractive.state.doc()).toBeUndefined();
     expect(liveInteractive.state.arriving()).toBe(true);
+    flushSync();
     resolveInteractive(interactiveDoc);
     await Promise.resolve();
+    flushSync();
     expect(liveInteractive.state.doc()).toBe(interactiveDoc);
     expect(liveInteractive.state.arriving()).toBe(true);
     liveInteractive.setPath("/cached-static.html");
+    flushSync();
     expect(liveInteractive.state.doc()).toBe(staticDoc);
     expect(liveInteractive.state.arriving()).toBe(false);
     liveInteractive.dispose();
@@ -132,11 +141,17 @@ describe("VisualFrame arrival", () => {
       });
       return { setPath, dispose };
     });
+    flushSync();
     frame.setPath("/cached.html");
+    flushSync();
     pending.get("/abandoned.html")!(lateDoc);
     await Promise.resolve();
+    flushSync();
     frame.setPath("/late.html");
+    flushSync();
     pending.get("/late.html")!(lateDoc);
+    await Promise.resolve();
+    flushSync();
     await Promise.resolve();
     expect(announced).toEqual([lateDoc]);
     frame.dispose();

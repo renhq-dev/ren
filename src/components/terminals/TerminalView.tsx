@@ -1,9 +1,10 @@
-import { createMemo, createUniqueId, Match, onCleanup, Show, Switch, untrack } from "solid-js";
-import ChevronsUpDown from "lucide-solid/icons/chevrons-up-down";
-import PanelLeft from "lucide-solid/icons/panel-left";
-import Pencil from "lucide-solid/icons/pencil";
-import Square from "lucide-solid/icons/square";
-import TerminalIcon from "lucide-solid/icons/terminal";
+import { ownedRef } from "../../lib/ownedRef";
+import { createMemo, createUniqueId, Match, Show, Switch, untrack } from "solid-js";
+import ChevronsUpDown from "@lucide/solid/icons/chevrons-up-down";
+import PanelLeft from "@lucide/solid/icons/panel-left";
+import Pencil from "@lucide/solid/icons/pencil";
+import Square from "@lucide/solid/icons/square";
+import TerminalIcon from "@lucide/solid/icons/terminal";
 import { hostValue } from "../../lib/daemon/hostOptions";
 import { hostIdFromKey, rawIdFromKey } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
@@ -25,11 +26,11 @@ import {
   MENU_ORIGIN_INSET,
   placeClippedMenu,
 } from "../../lib/interaction/placement";
-import { bindSelectionSnap } from "../../lib/interaction/reactive";
+import { selectionSnapRef } from "../../lib/interaction/reactive";
 import { Keyed } from "../../lib/keyed";
-import { attachHoverGlide } from "../../lib/motion/hoverGlide";
+import { hoverGlideRef } from "../../lib/motion/hoverGlide";
 import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { isCoarsePointer } from "../../lib/platform/media";
 import type { TerminalInfo } from "../../lib/terminals/terminalProtocol";
 import {
@@ -143,7 +144,7 @@ function TerminalListItem(props: TerminalListItemProps) {
 
   return (
     <div
-      ref={(el) => bindSelectionSnap(el, selected)}
+      ref={selectionSnapRef(selected)}
       class={rowClass()}
       role={inMenu() ? "none" : undefined}
       data-active={selected() ? "true" : undefined}
@@ -153,11 +154,11 @@ function TerminalListItem(props: TerminalListItemProps) {
     >
       <BaseButton
         role={inMenu() ? "menuitemradio" : undefined}
-        aria-checked={inMenu() ? selected() : undefined}
+        aria-checked={inMenu() ? (selected() ? "true" : "false") : undefined}
         data-focus-key={`terminal:${props.terminal.id}`}
         aria-current={selected() ? "true" : undefined}
         aria-keyshortcuts="F2"
-        tabIndex={inMenu() || !props.tabbable ? -1 : 0}
+        tabindex={inMenu() || !props.tabbable ? -1 : 0}
         class={styles.railRowMain}
         data-tooltip={inMenu() ? undefined : tip().title}
         data-tooltip-detail={inMenu() ? undefined : tip().detail}
@@ -216,7 +217,7 @@ function TerminalListItem(props: TerminalListItemProps) {
       <Show when={showClose()}>
         <StopButton
           role={inMenu() ? "menuitem" : undefined}
-          tabIndex={-1}
+          tabindex={-1}
           class={`${styles.railClose} ${props.armed || props.stopping ? styles.railCloseArmed : ""}`}
           data-arm={props.terminal.id}
           disabled={props.stopping || (!props.connected && !props.terminal.startup)}
@@ -458,6 +459,14 @@ export default function TerminalView(props: TerminalViewProps) {
     </Pill>
   );
 
+  const bindTrigger = (key: "createBtn" | "create") => (el: HTMLButtonElement) => {
+    const clear = ctrl.bindRef(key, el);
+    const detach = ctrl.actions.pickerTriggerRef(el);
+    return () => {
+      clear();
+      detach();
+    };
+  };
   const createButton = (variant?: "ghost") => (
     <TerminalCreateButton
       variant={variant}
@@ -465,10 +474,7 @@ export default function TerminalView(props: TerminalViewProps) {
       creatingSlow={ctrl.creatingSlow()}
       opensPicker={ctrl.opensPicker()}
       pickerTrigger={ctrl.actions.picker()}
-      triggerRef={(el) => {
-        ctrl.bindRef("createBtn", el, true);
-        ctrl.actions.pickerTriggerRef(el);
-      }}
+      triggerRef={bindTrigger("createBtn")}
       onPress={ctrl.pressCreate}
     />
   );
@@ -517,10 +523,7 @@ export default function TerminalView(props: TerminalViewProps) {
                 location={ctrl.currentLocation()}
                 opensPicker={ctrl.opensPicker()}
                 pickerTrigger={ctrl.actions.picker()}
-                triggerRef={(el) => {
-                  ctrl.bindRef("create", el);
-                  ctrl.actions.pickerTriggerRef(el);
-                }}
+                triggerRef={bindTrigger("create")}
                 onPress={ctrl.pressEmptyCreate}
               />
             }
@@ -618,10 +621,10 @@ export default function TerminalView(props: TerminalViewProps) {
         fallback={
           <>
             <DialogHeader
-              ref={(el) => {
+              ref={ownedRef((el) => {
                 props.chromeRef(el);
-                ctrl.bindRef("header", el, true);
-              }}
+                return ctrl.bindRef("header", el);
+              })}
               class={styles.bar}
               title={
                 signInLabel() ??
@@ -641,7 +644,7 @@ export default function TerminalView(props: TerminalViewProps) {
                 !signInLabel() && ctrl.tabs().length > 0 ? (
                   <span class={styles.strip}>
                     <BaseButton
-                      ref={(el) => ctrl.bindRef("switcherBtn", el, true)}
+                      ref={ownedRef((el) => ctrl.bindRef("switcherBtn", el))}
                       class={styles.switcher}
                       aria-haspopup="menu"
                       aria-expanded={ctrl.switcher() !== null ? "true" : "false"}
@@ -696,11 +699,11 @@ export default function TerminalView(props: TerminalViewProps) {
           <Show when={!props.railCollapsed || props.railGliding}>
             <div
               id={railId}
-              ref={(el) => {
+              ref={ownedRef((el) => {
                 const railRef = props.railRef;
                 railRef?.(el);
-                onCleanup(() => railRef?.(undefined));
-              }}
+                return () => railRef?.(undefined);
+              })}
               class={split.rail}
               inert={props.railCollapsed}
             >
@@ -709,14 +712,16 @@ export default function TerminalView(props: TerminalViewProps) {
                 {createButton("ghost")}
               </div>
               <div
-                ref={(el) => {
-                  ctrl.bindRef("list", el);
-                  attachScrollFade(el);
-                  attachHoverGlide(el, {
+                ref={[
+                  (el) => {
+                    ctrl.bindRef("list", el);
+                  },
+                  scrollFadeRef(),
+                  hoverGlideRef({
                     rows: `.${styles.railRowWrap}`,
                     isSelected: (row) => row.dataset.active === "true",
-                  });
-                }}
+                  }),
+                ]}
                 class={`${split.railNav} ${styles.railNav}`}
                 role="group"
                 aria-label={t("terminals.title")}
@@ -738,21 +743,21 @@ export default function TerminalView(props: TerminalViewProps) {
             </div>
           </Show>
           <div
-            ref={(el) => {
+            ref={ownedRef((el) => {
               const stageRef = props.stageRef;
               stageRef?.(el);
-              onCleanup(() => stageRef?.(undefined));
-            }}
+              return () => stageRef?.(undefined);
+            })}
             class={`${split.pane} ${styles.pane}`}
           >
             <DialogHeader
-              ref={(el) => {
+              ref={ownedRef((el) => {
                 props.chromeRef(el);
                 ctrl.setSplitHeaderEl(el);
-                onCleanup(() => {
+                return () => {
                   ctrl.setSplitHeaderEl((prev) => (prev === el ? undefined : prev));
-                });
-              }}
+                };
+              })}
               class={`${split.paneHeader} ${styles.paneHeader}`}
               leading={
                 <>
@@ -760,18 +765,21 @@ export default function TerminalView(props: TerminalViewProps) {
                     icon
                     size="xs"
                     variant="ghost"
-                    ref={(el) => {
-                      ctrl.bindRef("toggleBtn", el, true);
+                    ref={ownedRef((el) => {
+                      const clear = ctrl.bindRef("toggleBtn", el);
                       const stageToggleRef = props.stageToggleRef;
                       stageToggleRef?.(el);
-                      onCleanup(() => stageToggleRef?.(undefined));
-                    }}
+                      return () => {
+                        clear();
+                        stageToggleRef?.(undefined);
+                      };
+                    })}
                     aria-label={
                       props.railCollapsed
                         ? t("terminals.actions.showList")
                         : t("terminals.actions.hideList")
                     }
-                    aria-expanded={!props.railCollapsed}
+                    aria-expanded={!props.railCollapsed ? "true" : "false"}
                     aria-controls={!props.railCollapsed ? railId : undefined}
                     data-tooltip={t("terminals.actions.toggleList")}
                     onClick={() => onToggleRail()()}
@@ -829,7 +837,7 @@ export default function TerminalView(props: TerminalViewProps) {
               target.scrollIntoView({ block: "nearest", inline: "nearest" });
             }
           });
-          onCleanup(() => cancelAnimationFrame(frame));
+          return () => cancelAnimationFrame(frame);
         }}
       >
         {(terminal) => {

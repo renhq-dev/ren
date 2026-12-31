@@ -1,5 +1,6 @@
-import { createMemo, Show, splitProps, type JSX } from "solid-js";
-import X from "lucide-solid/icons/x";
+import type { JSX } from "@solidjs/web";
+import { createMemo, omit, Show } from "solid-js";
+import X from "@lucide/solid/icons/x";
 import { t } from "../../lib/i18n/runtime";
 import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
@@ -8,15 +9,15 @@ import styles from "./Callout.module.css";
 export type CalloutTone = "danger" | "warn";
 
 export function NoticeDismiss(props: Omit<BaseButtonProps, "children"> & { "aria-label": string }) {
-  const [local, rest] = splitProps(props, ["class", "onKeyDown"]);
+  const rest = omit(props, "class", "onKeyDown");
   return (
     <BaseButton
-      class={`${styles.dismiss} ${local.class ?? ""}`}
+      class={[styles.dismiss, props.class]}
       data-notice-dismiss=""
       data-tooltip={t("ui.actions.dismiss")}
       onKeyDown={(e) => {
         if (blockRepeatedEnter(e)) return;
-        const handler = local.onKeyDown;
+        const handler = props.onKeyDown;
         if (typeof handler === "function") handler(e);
         else if (Array.isArray(handler)) handler[0](handler[1], e);
       }}
@@ -51,7 +52,8 @@ interface BannerCalloutProps extends CalloutBaseProps {
 type CalloutProps = FilledCalloutProps | BannerCalloutProps;
 
 export function Callout(props: CalloutProps) {
-  const [local, rest] = splitProps(props, [
+  const rest = omit(
+    props,
     "variant",
     "tone",
     "icon",
@@ -61,31 +63,31 @@ export function Callout(props: CalloutProps) {
     "ref",
     "class",
     "children",
-  ]);
-  const variant = createMemo(() => local.variant ?? "filled");
+  );
+  const variant = createMemo(() => props.variant ?? "filled");
   const isBanner = createMemo(() => variant() === "banner");
-  const icon = createMemo(() => local.icon);
-  const action = createMemo(() => (isBanner() ? local.action : undefined));
-  const onDismiss = createMemo(() => (isBanner() ? local.onDismiss : undefined));
+  const icon = createMemo(() => props.icon);
+  const action = createMemo(() => (isBanner() ? props.action : undefined));
+  const onDismiss = createMemo(() => (isBanner() ? props.onDismiss : undefined));
   const hasDismiss = createMemo(() => Boolean(onDismiss()));
   const hasControls = createMemo(() => Boolean(action() || hasDismiss()));
   const classes = createMemo(() =>
     [
       styles.callout,
       styles[variant()],
-      styles[local.tone ?? "danger"],
+      styles[props.tone ?? "danger"],
       icon() ? styles.withIcon : "",
       hasControls() ? styles.withControls : "",
-      local.class ?? "",
+      props.class ?? "",
     ]
       .filter(Boolean)
       .join(" "),
   );
 
   return (
-    <div ref={local.ref} class={classes()} role={local.role} {...rest}>
+    <div ref={props.ref} class={classes()} role={props.role} {...rest}>
       <Show when={icon()}>{(el) => <span class={styles.icon}>{el()}</span>}</Show>
-      <div class={styles.body}>{local.children}</div>
+      <div class={styles.body}>{props.children}</div>
       <Show when={hasControls()}>
         <span class={styles.controls}>
           {action()}
@@ -105,16 +107,16 @@ interface DiagnosticBlockProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 
 }
 
 export function DiagnosticBlock(props: DiagnosticBlockProps) {
-  const [local, rest] = splitProps(props, ["danger", "class", "children"]);
+  const rest = omit(props, "danger", "class", "children");
   const classes = createMemo(() =>
-    [styles.diagnostic, local.danger ? styles.diagnosticDanger : "", local.class ?? ""]
+    [styles.diagnostic, props.danger ? styles.diagnosticDanger : "", props.class ?? ""]
       .filter(Boolean)
       .join(" "),
   );
 
   return (
     <div class={classes()} data-selectable="true" translate="no" {...rest}>
-      {local.children}
+      {props.children}
     </div>
   );
 }

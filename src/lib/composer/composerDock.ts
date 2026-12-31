@@ -2,7 +2,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
   untrack,
   type Accessor,
@@ -46,9 +45,8 @@ export function createComposerDock(options: ComposerDockOptions) {
     return options.measureHeight(el, blockSize, cachedPaddingTop);
   };
 
-  createEffect(() => {
-    const el = outerEl();
-    if (!el) return;
+  createEffect(outerEl, (el) => {
+    if (!el) return undefined;
     let resizeFrame = 0;
     const cancelResize = () => {
       if (!resizeFrame) return;
@@ -94,7 +92,7 @@ export function createComposerDock(options: ComposerDockOptions) {
       settle: sync,
     });
     window.addEventListener("resize", scheduleSync);
-    onCleanup(() => {
+    return () => {
       cancelResize();
       ro?.disconnect();
       offViewport();
@@ -104,7 +102,7 @@ export function createComposerDock(options: ComposerDockOptions) {
         cachedPaddingEl = null;
         cachedPaddingTop = undefined;
       }
-    });
+    };
   });
 
   const anchoredTop = createMemo<number | null>(() => {
@@ -133,40 +131,40 @@ export function createComposerDock(options: ComposerDockOptions) {
   let launchTop: number | null = null;
   let lastLift = 0;
 
-  createEffect(() => {
-    const lift = centerLift();
+  createEffect(centerLift, (lift) => {
     if (lift > 0) lastLift = lift;
   });
 
-  createEffect(
-    on(isLifted, (next, previous) => {
-      const launching = launchArmed;
-      const fromTop = launchTop;
-      launchArmed = false;
-      launchTop = null;
-      endGlide();
-      const el = untrack(columnEl);
-      const wasLifted = Boolean(previous);
-      const from = wasLifted ? lastLift : 0;
-      const to = next ? untrack(centerLift) : 0;
-      const glides = Boolean(el) && glidesToDock(from, to, launching);
-      if (next !== wasLifted) retargetFlight(glides);
-      if (!el || !glides) return;
-      const rect = el.getBoundingClientRect();
-      const dockedTop = rect.height > 0 ? rect.top : null;
-      const distance = glideDistance(fromTop, dockedTop, from);
-      if (distance <= 0) return;
-      setGliding(true);
-      glide = glideToDock(el, distance, {
-        reducedMotion: prefersReducedMotion,
-        onRest: () => {
-          glide = null;
-          setGliding(false);
-        },
-      });
-    }),
-  );
-  onCleanup(endGlide);
+  createEffect(isLifted, (next, previous) => {
+    const launching = launchArmed;
+    const fromTop = launchTop;
+    launchArmed = false;
+    launchTop = null;
+    endGlide();
+    const el = untrack(columnEl);
+    const wasLifted = Boolean(previous);
+    const from = wasLifted ? lastLift : 0;
+    const to = next ? untrack(centerLift) : 0;
+    const glides = Boolean(el) && glidesToDock(from, to, launching);
+    if (next !== wasLifted) retargetFlight(glides);
+    if (!el || !glides) return;
+    const rect = el.getBoundingClientRect();
+    const dockedTop = rect.height > 0 ? rect.top : null;
+    const distance = glideDistance(fromTop, dockedTop, from);
+    if (distance <= 0) return;
+    setGliding(true);
+    glide = glideToDock(el, distance, {
+      reducedMotion: prefersReducedMotion,
+      onRest: () => {
+        glide = null;
+        setGliding(false);
+      },
+    });
+  });
+  onCleanup(() => {
+    glide?.stop();
+    glide = null;
+  });
 
   const flushHeight = () => {
     const el = outerEl();
@@ -176,31 +174,27 @@ export function createComposerDock(options: ComposerDockOptions) {
   };
 
   createEffect(
-    on(
-      options.sessionKey,
-      () => {
-        const expected = options.sessionKey();
-        queueMicrotask(() => {
-          if (untrack(options.sessionKey) !== expected) return;
-          flushHeight();
-        });
-      },
-      { defer: true },
-    ),
+    options.sessionKey,
+    (expected) => {
+      queueMicrotask(() => {
+        if (untrack(options.sessionKey) !== expected) return;
+        flushHeight();
+      });
+    },
+    { defer: true },
   );
 
-  createEffect(() => {
-    const el = columnEl();
-    if (!el) return;
+  createEffect(columnEl, (el) => {
+    if (!el) return undefined;
     if (typeof ResizeObserver !== "function") {
       setColumnWidth(el.clientWidth);
-      return;
+      return undefined;
     }
     const ro = new ResizeObserver((entries) => {
       setColumnWidth(entries[0]?.contentBoxSize[0]?.inlineSize ?? el.clientWidth);
     });
     ro.observe(el);
-    onCleanup(() => ro.disconnect());
+    return () => ro.disconnect();
   });
 
   const armLaunchGlide = () => {

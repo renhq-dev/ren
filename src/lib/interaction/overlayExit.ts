@@ -1,4 +1,3 @@
-import { onCleanup } from "solid-js";
 import {
   createSpringSlot,
   playOverlaySpring,
@@ -132,7 +131,7 @@ export function createOverlayMotion() {
 export function bindExitingFocus(
   exiting: HTMLElement,
   onTab: (e: KeyboardEvent, inExiting: (node: Node | null) => boolean) => void,
-): void {
+): () => void {
   const inExiting = (node: Node | null) => Boolean(node && containsAcrossShadows(exiting, node));
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Tab" && !e.defaultPrevented && !isImeKeyEvent(e)) onTab(e, inExiting);
@@ -148,8 +147,8 @@ export function bindExitingFocus(
   };
   document.addEventListener("keydown", onKeyDown, true);
   document.addEventListener("focusin", onFocusIn, true);
-  onCleanup(() => {
+  return () => {
     document.removeEventListener("keydown", onKeyDown, true);
     document.removeEventListener("focusin", onFocusIn, true);
-  });
+  };
 }

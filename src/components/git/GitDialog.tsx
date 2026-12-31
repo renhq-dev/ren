@@ -1,5 +1,6 @@
+import { ownedRef } from "../../lib/ownedRef";
 import { asHostId } from "../../lib/daemon/hostRef";
-import { createMemo, createSignal, lazy, onCleanup, Show, useContext } from "solid-js";
+import { createMemo, createSignal, lazy, Show, useContext } from "solid-js";
 import { pickCommit, type GitHistoryStore } from "../../lib/git/gitHistory";
 import { blockRepeatedEnter, isImeComposing } from "../../lib/interaction/inputGuards";
 import { preloadSoon } from "../../lib/idle";
@@ -109,10 +110,12 @@ export function GitDialog(props: GitDialogProps) {
     place,
     open: () => props.view !== null,
   });
-  const bindStage = (el: HTMLElement) => {
+  const bindStage = ownedRef((el: HTMLElement) => {
     setStage(el);
-    onCleanup(() => setStage((current) => (current === el ? undefined : current)));
-  };
+    return () => {
+      setStage((current) => (current === el ? undefined : current));
+    };
+  });
 
   return (
     <Dialog
@@ -122,10 +125,10 @@ export function GitDialog(props: GitDialogProps) {
       tone="canvas"
       motion={props.motion}
       data-host-id={props.diff.hostId() ?? ""}
-      ref={(el) => {
+      ref={ownedRef((el) => {
         setPanel(el);
-        onCleanup(() => setPanel(undefined));
-      }}
+        return () => setPanel(undefined);
+      })}
       class={`${styles.panel} ${props.isMobile ? styles.panelSheet : ""}`}
       aria-label={GIT_BRAND}
       returnFocus={props.getReturnFocusEl}

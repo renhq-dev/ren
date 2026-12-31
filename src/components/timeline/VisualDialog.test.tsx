@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { flush as flushSync, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { actionFailure, clearActionFailures } from "../../lib/actionFailure";
 import * as clipboard from "../../lib/platform/clipboard";
@@ -67,6 +67,7 @@ it("closes a pending visual and restores the opener on keyboard and pointer reop
       host,
     );
     open(true);
+    flushSync();
     expect(dialog()?.querySelector("button")).toBeTruthy();
     escape();
     await vi.waitFor(() => {
@@ -76,6 +77,7 @@ it("closes a pending visual and restores the opener on keyboard and pointer reop
     for (const keyboard of [false, true]) {
       if (keyboard) open(true);
       else opener.click();
+      flushSync();
       await vi.waitFor(() => {
         expect(dialog()?.querySelector("[data-shadow-focus]")?.shadowRoot?.textContent).toContain(
           "Latency",
@@ -84,6 +86,7 @@ it("closes a pending visual and restores the opener on keyboard and pointer reop
       });
       if (keyboard) escape();
       else dialog()!.querySelector<HTMLButtonElement>("button")!.click();
+      flushSync();
       await vi.waitFor(() => {
         expect(dialog()).toBeNull();
         expect(document.activeElement).toBe(opener);
@@ -112,6 +115,7 @@ it("resolves the visual's content to the host it was read from", () => {
 
   expect(contentHost()).toBe("srv_gpu");
   setTarget({ title: "Local", path: "/v/b.html", hostId: null });
+  flushSync();
   expect(contentHost()).toBeNull();
 });
 
@@ -152,12 +156,13 @@ it("keeps an interactive iframe inert and untabbable until verified handshake, a
     "";
   expect(token).not.toBe("");
   expect(iframe.tabIndex).toBe(-1);
-  expect(iframe.inert).toBe(true);
+  expect(iframe.hasAttribute("inert")).toBe(true);
 
   iframe.dispatchEvent(new Event("load"));
+  flushSync();
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   expect(iframe.tabIndex).toBe(-1);
-  expect(iframe.inert).toBe(true);
+  expect(iframe.hasAttribute("inert")).toBe(true);
 
   window.dispatchEvent(
     new MessageEvent("message", {
@@ -166,15 +171,17 @@ it("keeps an interactive iframe inert and untabbable until verified handshake, a
       data: { type: "ren-visual:ready", token },
     }),
   );
+  flushSync();
   await vi.waitFor(() => {
     expect(iframe.tabIndex).toBe(0);
-    expect(iframe.inert).toBe(false);
+    expect(iframe.hasAttribute("inert")).toBe(false);
   });
 
   iframe.dispatchEvent(new Event("load"));
+  flushSync();
   await vi.waitFor(() => {
     expect(iframe.tabIndex).toBe(-1);
-    expect(iframe.inert).toBe(true);
+    expect(iframe.hasAttribute("inert")).toBe(true);
   });
 });
 
@@ -205,6 +212,7 @@ it("keeps StaticVisual as a non-button figure with a distinct Open visual button
     expect(openBtn).not.toBeNull();
     expect(openBtn.getAttribute("data-tooltip")).toBe("Open visual");
     openBtn.click();
+    flushSync();
     expect(onOpen).toHaveBeenCalledTimes(1);
     const target = must(onOpen.mock.calls[0], "onOpen call")[0] as VisualDialogTarget;
     expect(target.path).toBe("/v/chart.html");
@@ -260,9 +268,10 @@ it("reveals the frame on ready before load and announces copy success or failure
         data: { type: "ren-visual:ready", token },
       }),
     );
+    flushSync();
 
     await new Promise((resolve) => requestAnimationFrame(resolve));
-    expect(iframe.inert).toBe(false);
+    expect(iframe.hasAttribute("inert")).toBe(false);
     expect(iframe.tabIndex).toBe(0);
 
     copySpy.mockResolvedValueOnce(true);
@@ -273,6 +282,7 @@ it("reveals the frame on ready before load and announces copy success or failure
         data: { type: "ren-visual:copy-text", token, text: "hello" },
       }),
     );
+    flushSync();
     await vi.waitFor(() => {
       expect(document.querySelector("[data-live-announce]")?.textContent?.trim()).toBe("Copied");
     });
@@ -285,6 +295,7 @@ it("reveals the frame on ready before load and announces copy success or failure
         data: { type: "ren-visual:copy-text", token, text: "hello" },
       }),
     );
+    flushSync();
     await vi.waitFor(() => {
       expect(actionFailure()).toBe("Couldn't copy");
     });
@@ -301,6 +312,7 @@ it("syncs Black surface into interactive iframe srcdoc before scripts and posts 
   document.documentElement.style.setProperty("--bg-raised", "#0f1217");
   document.documentElement.style.setProperty("--bg-group-card", "#151920");
   setSurface("amoled", null);
+  flushSync();
   visualDocs.clear();
   vi.stubGlobal(
     "fetch",
@@ -354,6 +366,7 @@ it("syncs Black surface into interactive iframe srcdoc before scripts and posts 
         data: { type: "ren-visual:ready", token },
       }),
     );
+    flushSync();
     await vi.waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith(
         {
@@ -367,6 +380,7 @@ it("syncs Black surface into interactive iframe srcdoc before scripts and posts 
     });
 
     setSurface("slate", null);
+    flushSync();
     await vi.waitFor(() => {
       expect(postSpy).toHaveBeenLastCalledWith(
         { type: "ren-visual:surface", token, surface: "slate", vars: null },
@@ -377,6 +391,7 @@ it("syncs Black surface into interactive iframe srcdoc before scripts and posts 
     document.documentElement.style.removeProperty("--bg-raised");
     document.documentElement.style.removeProperty("--bg-group-card");
     setSurface("slate", null);
+    flushSync();
     visualDocs.clear();
   }
 });
@@ -390,6 +405,7 @@ it("dispatches inline [data-ren-draft] clicks from VisualFrame with thread prove
   const btn = document.createElement("button");
   btn.type = "button";
   btn.setAttribute("data-ren-draft", "Use Balanced (32px row).");
+  flushSync();
   btn.textContent = "Use Balanced";
   content.append(btn);
   const peekSpy = vi.spyOn(visualDocs, "peek").mockReturnValue({
@@ -446,6 +462,7 @@ it("dispatches inline [data-ren-draft] clicks from VisualFrame with thread prove
       'button[aria-label="Open visual Density"]',
     )!;
     openBtn.click();
+    flushSync();
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect((must(onOpen.mock.calls[0])[0] as VisualDialogTarget).threadId).toBe("t-active");
   } finally {
@@ -497,6 +514,7 @@ it("routes [data-ren-draft] from interactive and expanded static VisualDialog th
   const staticBtn = document.createElement("button");
   staticBtn.type = "button";
   staticBtn.setAttribute("data-ren-draft", "Use Compact.");
+  flushSync();
   staticBtn.textContent = "Use Compact";
   staticContent.append(staticBtn);
   const staticShadowClicks = new WeakMap<ShadowRoot, (event: Event) => void>();
@@ -541,6 +559,7 @@ it("routes [data-ren-draft] from interactive and expanded static VisualDialog th
         data: { type: "ren-visual:ready", token },
       }),
     );
+    flushSync();
 
     window.dispatchEvent(
       new MessageEvent("message", {
@@ -549,6 +568,7 @@ it("routes [data-ren-draft] from interactive and expanded static VisualDialog th
         data: { type: "ren-visual:add-draft", token: "wrong-token", text: "ignored" },
       }),
     );
+    flushSync();
     expect(received).toEqual([]);
 
     window.dispatchEvent(
@@ -558,6 +578,7 @@ it("routes [data-ren-draft] from interactive and expanded static VisualDialog th
         data: { type: "ren-visual:add-draft", token, text: "Use 14px inner gap." },
       }),
     );
+    flushSync();
 
     await vi.waitFor(() => {
       expect(received).toEqual([

@@ -2,20 +2,22 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  omit,
   onCleanup,
+  onFlush,
   Show,
-  splitProps,
   untrack,
 } from "solid-js";
-import { Portal } from "solid-js/web";
-import { glassSheen } from "../../lib/motion/glassSheen";
+import { Portal } from "@solidjs/web";
+import { glassSheenRef } from "../../lib/motion/glassSheen";
 import { cancelHoverGlidesWithin } from "../../lib/motion/hoverGlide";
+import { ownedRef } from "../../lib/ownedRef";
 import { focusFirstMenuItem } from "../../lib/interaction/menuKeys";
 import { createOpenSession } from "../../lib/interaction/openSession";
 import { hasAnyHover, isCoarsePointer, prefersReducedMotion } from "../../lib/platform/media";
 import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import {
-  bindOverlay,
+  attachOverlay,
   tabbableIn,
   tabLeaves,
   topModalPanel,
@@ -133,7 +135,7 @@ function measure(
   };
 }
 
-function bindPlacement(panel: HTMLElement, anchor: VirtualAnchor, place: Place): void {
+function bindPlacement(panel: HTMLElement, anchor: VirtualAnchor, place: Place): () => void {
   const apply = () => {
     const container = panel.offsetParent;
     const main = findMain(panel, anchor);
@@ -193,7 +195,7 @@ function bindPlacement(panel: HTMLElement, anchor: VirtualAnchor, place: Place):
   document.addEventListener("scroll", onScroll, true);
   const stopViewport = onVisualViewportResize(schedule);
   vv?.addEventListener("scroll", schedule);
-  onCleanup(() => {
+  return () => {
     cancelAnimationFrame(raf);
     rowChanges.disconnect();
     resizes.disconnect();
@@ -201,11 +203,12 @@ function bindPlacement(panel: HTMLElement, anchor: VirtualAnchor, place: Place):
     document.removeEventListener("scroll", onScroll, true);
     stopViewport();
     vv?.removeEventListener("scroll", schedule);
-  });
+  };
 }
 
 export function Popover<T>(props: PopoverProps<T>) {
-  const [local, rest] = splitProps(props, [
+  const rest = omit(
+    props,
     "when",
     "anchor",
     "onClose",
@@ -218,8 +221,8 @@ export function Popover<T>(props: PopoverProps<T>) {
     "instantOpen",
     "children",
     "class",
-  ]);
-  const session = createOpenSession<T>(() => local.when);
+  );
+  const session = createOpenSession<T>(() => props.when);
   const presence = createPresenceController(untrack(session.isOpen));
   onCleanup(presence.dispose);
   const [panel, setPanel] = createSignal<HTMLDivElement>();
@@ -238,7 +241,7 @@ export function Popover<T>(props: PopoverProps<T>) {
   const usesWaapiExit = () =>
     canAnimate(untrack(panel)) &&
     !prefersReducedMotion() &&
-    untrack(() => local.motion) !== "none" &&
+    untrack(() => props.motion) !== "none" &&
     hasEntered;
 
   const cancelRestore = () => {
@@ -263,10 +266,10 @@ export function Popover<T>(props: PopoverProps<T>) {
     }
   };
 
-  const anchorElement = () => toVirtualAnchor(untrack(local.anchor))?.element;
+  const anchorElement = () => toVirtualAnchor(untrack(() => props.anchor()))?.element;
 
   const host = createMemo<HTMLElement | undefined>((last) => {
-    const portal = local.portal;
+    const portal = props.portal;
     if (!portal) return undefined;
     if (!session.isOpen()) return last;
     const dialog =
@@ -282,7 +285,7 @@ export function Popover<T>(props: PopoverProps<T>) {
   };
 
   const returnOrigin = () =>
-    untrack(() => (local.returnFocus ? local.returnFocus() : local.anchor())) ?? undefined;
+    untrack(() => (props.returnFocus ? props.returnFocus() : props.anchor())) ?? undefined;
   const originElement = (origin: HTMLElement | VirtualAnchor | undefined) =>
     origin && "rect" in origin ? origin.element : origin;
   const returnTarget = () => originElement(returnOrigin());
@@ -305,23 +308,28 @@ export function Popover<T>(props: PopoverProps<T>) {
   let keyboardAction = false;
   let closeByKeyboard = false;
   let pointerDismiss = false;
+  let closeToken = 0;
   let reconcileFrame = 0;
 
   const close = (reason: OverlayCloseReason, pressed?: Element) => {
     if (!untrack(session.isOpen)) return;
+    const token = ++closeToken;
     const target = returnTarget();
     closeByKeyboard = reason === "escape";
     pointerDismiss = Boolean(pressed);
     if (reason === "escape") restoreMode = "now";
     else if (pressed) restoreMode = pressed.closest(PRESSABLE) ? "none" : "press";
-    local.onClose(reason);
-    if (reason === "escape" && !untrack(session.isOpen)) {
-      cancelRestore();
-      restoreFocus(target, true);
-    }
-    restoreMode = "frame";
-    closeByKeyboard = false;
-    pointerDismiss = false;
+    props.onClose(reason);
+    onFlush(() => {
+      if (token !== closeToken) return;
+      if (reason === "escape" && !untrack(session.isOpen)) {
+        cancelRestore();
+        restoreFocus(target, true);
+      }
+      restoreMode = "frame";
+      closeByKeyboard = false;
+      pointerDismiss = false;
+    });
   };
 
   const movePastExiting = (
@@ -372,8 +380,7 @@ export function Popover<T>(props: PopoverProps<T>) {
         : returnTarget();
     restoreMode = "none";
     close("dismiss");
-    restoreMode = "frame";
-    if (untrack(session.isOpen)) return;
+    restoreMode = "none";
     cancelRestore();
     if (target?.isConnected && !target.matches(":disabled")) {
       target.focus({ preventScroll: true });
@@ -400,9 +407,9 @@ export function Popover<T>(props: PopoverProps<T>) {
     close("dismiss");
   };
 
-  createEffect(() => {
-    const open = session.isOpen();
+  createEffect(session.isOpen, (open) => {
     if (open) {
+      closeToken++;
       cancelRestore();
     } else if (untrack(presence.mounted)) {
       const panelEl = untrack(panel);
@@ -411,7 +418,7 @@ export function Popover<T>(props: PopoverProps<T>) {
       blurInside();
     }
     const budget =
-      !hasEntered || prefersReducedMotion() || untrack(() => local.motion) === "none"
+      !hasEntered || prefersReducedMotion() || untrack(() => props.motion) === "none"
         ? 0
         : usesWaapiExit()
           ? WAAPI_SAFETY_EXIT_MS
@@ -419,45 +426,72 @@ export function Popover<T>(props: PopoverProps<T>) {
     presence.setOpen(open, budget);
   });
 
-  createEffect(() => {
-    if (!presence.mounted()) {
-      hasEntered = false;
-      if (!restoreAfterPress) flushRestore();
-    } else if (presence.visible() && placed()) {
-      hasEntered = true;
-    }
-  });
+  createEffect(
+    () => [presence.mounted(), presence.visible(), placed()] as const,
+    ([mounted, visible, isPlaced]) => {
+      if (!mounted) {
+        hasEntered = false;
+        if (!restoreAfterPress) flushRestore();
+      } else if (visible && isPlaced) {
+        hasEntered = true;
+      }
+    },
+  );
 
-  createEffect(() => {
-    if (!session.isOpen()) return;
+  createEffect(session.isOpen, (open) => {
+    if (!open) return undefined;
     focusedInside = false;
     keyboardAction = false;
-    const openedByKbd = Boolean(untrack(() => local.byKeyboard));
+    const openedByKbd = Boolean(untrack(() => props.byKeyboard));
     const origin = returnOrigin();
     const anchor = anchorElement();
-    const initialFocus = untrack(() => local.initialFocus);
-    if (initialFocus) {
-      const target = originElement(origin);
-      const openers = target && target !== anchor ? [anchor, target] : anchor;
-      onCleanup(focusFirstMenuItem(() => untrack(panel), openers, undefined, initialFocus));
-    }
+    const initialFocus = untrack(() => props.initialFocus);
+    const stopInitialFocus = initialFocus
+      ? focusFirstMenuItem(
+          () => untrack(panel),
+          (() => {
+            const target = originElement(origin);
+            return target && target !== anchor ? [anchor, target] : anchor;
+          })(),
+          undefined,
+          initialFocus,
+        )
+      : undefined;
     anchor?.addEventListener("focusout", leaveByFocus);
-    onCleanup(() => {
+    const removeOverlay = attachOverlay({
+      modal: false,
+      contains: (target) => untrack(panel)?.contains(target) || anchorOwns(target),
+      panel: () => untrack(panel),
+      opener: () => {
+        const currentAnchor = anchorElement();
+        return currentAnchor && currentAnchor.tabIndex >= 0
+          ? currentAnchor
+          : (returnTarget() ?? currentAnchor);
+      },
+      onClose: close,
+    });
+    return () => {
+      stopInitialFocus?.();
+      removeOverlay();
       anchor?.removeEventListener("focusout", leaveByFocus);
       const shouldRestore = focusedInside;
       const restoreByKeyboard =
         closeByKeyboard || keyboardAction || (openedByKbd && !pointerDismiss && !pressingInside);
+      const mode = restoreMode;
       focusedInside = false;
       keyboardAction = false;
+      restoreMode = "frame";
+      closeByKeyboard = false;
+      pointerDismiss = false;
       const target = originElement(origin);
       blurInside();
-      if (!shouldRestore || restoreMode === "none") return;
+      if (!shouldRestore || mode === "none") return;
       cancelRestore();
-      if (restoreMode === "now") {
+      if (mode === "now") {
         restoreFocus(target, restoreByKeyboard);
       } else {
         pendingRestore = () => restoreFocus(target, restoreByKeyboard);
-        restoreAfterPress = restoreMode === "press";
+        restoreAfterPress = mode === "press";
         if (!restoreAfterPress) {
           const token = restoreToken;
           queueMicrotask(() => {
@@ -466,218 +500,217 @@ export function Popover<T>(props: PopoverProps<T>) {
         }
         restoreFrame = requestAnimationFrame(flushRestore);
       }
-    });
-    bindOverlay({
-      modal: false,
-      contains: (target) => untrack(panel)?.contains(target) || anchorOwns(target),
-      panel: () => untrack(panel),
-      opener: () => {
-        const anchor = anchorElement();
-        return anchor && anchor.tabIndex >= 0 ? anchor : (returnTarget() ?? anchor);
-      },
-      onClose: close,
-    });
+    };
   });
 
-  createEffect(() => {
-    if (!presence.exiting()) return;
-    const panelEl = panel();
-    if (!panelEl) return;
-    bindExitingFocus(panelEl, (e) => {
-      flushRestore();
-      if (movePastExiting(panelEl, document.activeElement as HTMLElement | null, e.shiftKey)) {
-        e.preventDefault();
+  createEffect(
+    () => (presence.exiting() ? panel() : undefined),
+    (panelEl) => {
+      if (!panelEl) return undefined;
+      return bindExitingFocus(panelEl, (e) => {
+        flushRestore();
+        if (movePastExiting(panelEl, document.activeElement as HTMLElement | null, e.shiftKey)) {
+          e.preventDefault();
+        }
+      });
+    },
+  );
+
+  createEffect(
+    () => {
+      const el = panel();
+      if (!el || !session.isOpen()) return null;
+      return { el, anchor: props.anchor(), place: props.place };
+    },
+    (target) => {
+      if (!target) return undefined;
+      const anchor = toVirtualAnchor(target.anchor);
+      const stopPlacement = anchor ? bindPlacement(target.el, anchor, target.place) : undefined;
+      if (typeof target.el.animate !== "function" && untrack(() => props.motion) !== "none") {
+        flushReflow(target.el.offsetHeight);
       }
-    });
-  });
+      setPlaced(true);
+      return stopPlacement;
+    },
+  );
 
-  createEffect(() => {
-    const el = panel();
-    if (!el || !session.isOpen()) return;
-    const anchor = toVirtualAnchor(local.anchor());
-    if (anchor) bindPlacement(el, anchor, local.place);
-    if (!canAnimate(panel()) && untrack(() => local.motion) !== "none") {
-      flushReflow(el.offsetHeight);
-    }
-    setPlaced(true);
-  });
-
-  createEffect(() => {
-    const isMounted = presence.mounted();
-    const open = presence.visible() && placed();
-    const panelEl = panel();
-    const instantOpen = Boolean(untrack(() => local.instantOpen));
-    popoverMotion.sync({
-      mounted: isMounted,
-      open,
-      panelEl,
-      reduced: prefersReducedMotion() || local.motion === "none",
-      exiting: untrack(presence.exiting),
-      hasEntered,
-      instantOpen,
-      preset: open ? SPRING_OVERLAY_IN : SPRING_OVERLAY_OUT,
-      isSessionOpen: () => untrack(session.isOpen),
-      onExitRest: presence.finishExit,
-      buildLayers: (el) => {
-        const rawShift = Number.parseFloat(el.style.getPropertyValue("--popover-shift"));
-        const shift = Number.isFinite(rawShift) ? rawShift : 4;
-        return layeredSurfaceLayers({
-          panelEl: el,
-          panelPose: instantOpen
-            ? undefined
-            : ([p = 0]) => {
-                const ty = (1 - p) * shift;
-                const scale = 0.97 + p * 0.03;
-                return {
-                  transform: `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`,
-                };
-              },
-          opacityEls: [glassEl, bodyEl, hasAnyHover() ? rimEl : undefined],
-        });
-      },
-    });
-  });
+  createEffect(
+    () => ({
+      isMounted: presence.mounted(),
+      open: presence.visible() && placed(),
+      panelEl: panel(),
+      motion: props.motion,
+    }),
+    ({ isMounted, open, panelEl, motion }) => {
+      const instantOpen = Boolean(untrack(() => props.instantOpen));
+      popoverMotion.sync({
+        mounted: isMounted,
+        open,
+        panelEl,
+        reduced: prefersReducedMotion() || motion === "none",
+        exiting: untrack(presence.exiting),
+        hasEntered,
+        instantOpen,
+        preset: open ? SPRING_OVERLAY_IN : SPRING_OVERLAY_OUT,
+        isSessionOpen: () => untrack(session.isOpen),
+        onExitRest: presence.finishExit,
+        buildLayers: (el) => {
+          const rawShift = Number.parseFloat(el.style.getPropertyValue("--popover-shift"));
+          const shift = Number.isFinite(rawShift) ? rawShift : 4;
+          return layeredSurfaceLayers({
+            panelEl: el,
+            panelPose: instantOpen
+              ? undefined
+              : ([p = 0]) => {
+                  const ty = (1 - p) * shift;
+                  const scale = 0.97 + p * 0.03;
+                  return {
+                    transform: `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`,
+                  };
+                },
+            opacityEls: [glassEl, bodyEl, hasAnyHover() ? rimEl : undefined],
+          });
+        },
+      });
+    },
+  );
 
   onCleanup(() => {
     popoverMotion.stop();
     cancelRestore();
   });
 
-  const view = () => (
-    <div
-      {...rest}
-      ref={(el) => {
-        setPanel(el);
-        const cancelReconcile = () => {
-          cancelAnimationFrame(reconcileFrame);
+  const view = () => {
+    const panelRef = ownedRef<HTMLDivElement>((el) => {
+      setPanel(el);
+      const cancelReconcile = () => {
+        cancelAnimationFrame(reconcileFrame);
+        reconcileFrame = 0;
+      };
+      const startPress = (e: MouseEvent) => {
+        cancelReconcile();
+        pressingInside = true;
+        keyboardAction = false;
+        lostFocusDuringPress = false;
+        const target = e.target instanceof Element ? e.target : null;
+        pressedControl =
+          target?.closest<HTMLElement>("button, [role='menuitem'], [tabindex]") ?? null;
+      };
+      const onPanelKeyDown = (e: KeyboardEvent) => {
+        if (isImeKeyEvent(e)) return;
+        if (e.key === "Enter" || e.key === " ") keyboardAction = true;
+      };
+      const onPanelClick = (e: MouseEvent) => {
+        keyboardAction = isKeyboardActivation(e);
+      };
+      const finishPress = (e: MouseEvent, cancelled: boolean) => {
+        if (!pressingInside) return;
+        pressingInside = false;
+        const lost = lostFocusDuringPress;
+        const control = pressedControl;
+        lostFocusDuringPress = false;
+        pressedControl = null;
+        if (!lost) return;
+        const endedInside = !cancelled && e.target instanceof Node && el.contains(e.target);
+        cancelReconcile();
+        reconcileFrame = requestAnimationFrame(() => {
           reconcileFrame = 0;
-        };
-        const startPress = (e: MouseEvent) => {
-          cancelReconcile();
-          pressingInside = true;
-          keyboardAction = false;
-          lostFocusDuringPress = false;
-          const target = e.target instanceof Element ? e.target : null;
-          pressedControl =
-            target?.closest<HTMLElement>("button, [role='menuitem'], [tabindex]") ?? null;
-        };
-        const onPanelKeyDown = (e: KeyboardEvent) => {
-          if (isImeKeyEvent(e)) return;
-          if (e.key === "Enter" || e.key === " ") keyboardAction = true;
-        };
-        const onPanelClick = (e: MouseEvent) => {
-          keyboardAction = isKeyboardActivation(e);
-        };
-        const finishPress = (e: MouseEvent, cancelled: boolean) => {
-          if (!pressingInside) return;
-          pressingInside = false;
-          const lost = lostFocusDuringPress;
-          const control = pressedControl;
-          lostFocusDuringPress = false;
-          pressedControl = null;
-          if (!lost) return;
-          const endedInside = !cancelled && e.target instanceof Node && el.contains(e.target);
-          cancelReconcile();
-          reconcileFrame = requestAnimationFrame(() => {
-            reconcileFrame = 0;
-            if (!untrack(session.isOpen) || untrack(panel) !== el) return;
-            const active = document.activeElement;
-            if (active instanceof Node && (el.contains(active) || anchorOwns(active))) return;
-            if (!endedInside) {
-              focusedInside = false;
-              close("dismiss");
-              return;
-            }
-            if (
-              control &&
-              control.isConnected &&
-              el.contains(control) &&
-              !control.matches(":disabled")
-            ) {
-              control.focus({ preventScroll: true });
-            } else {
-              (tabbableIn(el).at(0) ?? anchorElement())?.focus({ preventScroll: true });
-            }
-          });
-        };
-        const onPressEnd = (e: MouseEvent) => finishPress(e, false);
-        const onPointerCancel = (e: PointerEvent) => finishPress(e, true);
-        const onFocusIn = () => {
-          focusedInside = true;
-        };
-        el.addEventListener("pointerdown", startPress, true);
-        el.addEventListener("mousedown", startPress, true);
-        el.addEventListener("keydown", onPanelKeyDown, true);
-        el.addEventListener("click", onPanelClick, true);
-        el.addEventListener("keydown", leaveByTab);
-        el.addEventListener("focusout", leaveByFocus);
-        el.addEventListener("focusin", onFocusIn);
-        document.addEventListener("pointerup", onPressEnd, true);
-        document.addEventListener("mouseup", onPressEnd, true);
-        document.addEventListener("pointercancel", onPointerCancel, true);
-        onCleanup(() => {
-          cancelReconcile();
-          pressingInside = false;
-          lostFocusDuringPress = false;
-          pressedControl = null;
-          el.removeEventListener("pointerdown", startPress, true);
-          el.removeEventListener("mousedown", startPress, true);
-          el.removeEventListener("keydown", onPanelKeyDown, true);
-          el.removeEventListener("click", onPanelClick, true);
-          el.removeEventListener("keydown", leaveByTab);
-          el.removeEventListener("focusout", leaveByFocus);
-          el.removeEventListener("focusin", onFocusIn);
-          document.removeEventListener("pointerup", onPressEnd, true);
-          document.removeEventListener("mouseup", onPressEnd, true);
-          document.removeEventListener("pointercancel", onPointerCancel, true);
-          setPanel(undefined);
-          setPlaced(false);
+          if (!untrack(session.isOpen) || untrack(panel) !== el) return;
+          const active = document.activeElement;
+          if (active instanceof Node && (el.contains(active) || anchorOwns(active))) return;
+          if (!endedInside) {
+            focusedInside = false;
+            close("dismiss");
+            return;
+          }
+          if (
+            control &&
+            control.isConnected &&
+            el.contains(control) &&
+            !control.matches(":disabled")
+          ) {
+            control.focus({ preventScroll: true });
+          } else {
+            (tabbableIn(el).at(0) ?? anchorElement())?.focus({ preventScroll: true });
+          }
         });
-      }}
-      class={`${styles.popover} ${host() === document.body ? styles.popoverFixed : ""} ${local.class ?? ""}`}
-      data-popover=""
-      data-motion={local.motion}
-      data-instant-open={local.instantOpen ? "" : undefined}
-      data-popover-exiting={presence.exiting() ? "true" : undefined}
-      data-state={presence.visible() && placed() ? "open" : "closed"}
-      aria-hidden={presence.exiting() ? "true" : undefined}
-    >
-      <span
-        ref={(el) => {
-          glassEl = el;
-          onCleanup(() => {
-            if (glassEl === el) glassEl = undefined;
-          });
-        }}
-        class={styles.popoverGlass}
-        aria-hidden="true"
-      />
+      };
+      const onPressEnd = (e: MouseEvent) => finishPress(e, false);
+      const onPointerCancel = (e: PointerEvent) => finishPress(e, true);
+      const onFocusIn = () => {
+        focusedInside = true;
+      };
+      el.addEventListener("pointerdown", startPress, true);
+      el.addEventListener("mousedown", startPress, true);
+      el.addEventListener("keydown", onPanelKeyDown, true);
+      el.addEventListener("click", onPanelClick, true);
+      el.addEventListener("keydown", leaveByTab);
+      el.addEventListener("focusout", leaveByFocus);
+      el.addEventListener("focusin", onFocusIn);
+      document.addEventListener("pointerup", onPressEnd, true);
+      document.addEventListener("mouseup", onPressEnd, true);
+      document.addEventListener("pointercancel", onPointerCancel, true);
+      return () => {
+        cancelReconcile();
+        pressingInside = false;
+        lostFocusDuringPress = false;
+        pressedControl = null;
+        el.removeEventListener("pointerdown", startPress, true);
+        el.removeEventListener("mousedown", startPress, true);
+        el.removeEventListener("keydown", onPanelKeyDown, true);
+        el.removeEventListener("click", onPanelClick, true);
+        el.removeEventListener("keydown", leaveByTab);
+        el.removeEventListener("focusout", leaveByFocus);
+        el.removeEventListener("focusin", onFocusIn);
+        document.removeEventListener("pointerup", onPressEnd, true);
+        document.removeEventListener("mouseup", onPressEnd, true);
+        document.removeEventListener("pointercancel", onPointerCancel, true);
+        setPanel(undefined);
+        setPlaced(false);
+      };
+    });
+    const glassRef = ownedRef<HTMLSpanElement>((el) => {
+      glassEl = el;
+      return () => {
+        if (glassEl === el) glassEl = undefined;
+      };
+    });
+    const bodyRef = ownedRef<HTMLDivElement>((el) => {
+      bodyEl = el;
+      return () => {
+        if (bodyEl === el) bodyEl = undefined;
+      };
+    });
+    const rimMountRef = ownedRef<HTMLSpanElement>((el) => {
+      rimEl = el;
+      return () => {
+        if (rimEl === el) rimEl = undefined;
+      };
+    });
+    const rimSheenRef = glassSheenRef();
+
+    return (
       <div
-        ref={(el) => {
-          bodyEl = el;
-          onCleanup(() => {
-            if (bodyEl === el) bodyEl = undefined;
-          });
-        }}
-        class={styles.popoverBody}
+        {...rest}
+        ref={panelRef}
+        class={[styles.popover, host() === document.body && styles.popoverFixed, props.class]}
+        data-popover=""
+        data-motion={props.motion}
+        data-instant-open={props.instantOpen ? "" : undefined}
+        data-popover-exiting={presence.exiting() ? "true" : undefined}
+        data-state={presence.visible() && placed() ? "open" : "closed"}
+        aria-hidden={presence.exiting() ? "true" : undefined}
       >
-        <Show when={session.id()} keyed>
-          {(_session) => local.children(session.value)}
-        </Show>
+        <span ref={glassRef} class={styles.popoverGlass} aria-hidden="true" />
+        <div ref={bodyRef} class={styles.popoverBody}>
+          <Show when={session.id()} keyed>
+            {(_session) => props.children(session.value)}
+          </Show>
+        </div>
+        <span ref={[rimMountRef, rimSheenRef]} class={styles.popoverRim} aria-hidden="true" />
       </div>
-      <span
-        ref={(el) => {
-          rimEl = el;
-          glassSheen(el);
-          onCleanup(() => {
-            if (rimEl === el) rimEl = undefined;
-          });
-        }}
-        class={styles.popoverRim}
-        aria-hidden="true"
-      />
-    </div>
-  );
+    );
+  };
 
   return (
     <Show when={presence.mounted()}>

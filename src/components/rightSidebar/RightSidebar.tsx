@@ -1,16 +1,15 @@
+import { ownedRef } from "../../lib/ownedRef";
 import {
   createEffect,
-  ErrorBoundary,
+  Errored,
   createMemo,
   createSignal,
   createUniqueId,
   lazy,
   Match,
-  on,
-  onCleanup,
-  onMount,
+  onSettled,
   Show,
-  Suspense,
+  Loading,
   Switch,
   useContext,
   type Accessor,
@@ -98,7 +97,7 @@ export function RightSidebar(props: RightSidebarProps) {
   const [pointerInside, setPointerInside] = createSignal(false);
   const [focusInside, setFocusInside] = createSignal(false);
   let rootEl: HTMLDivElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (rootEl?.closest(props.docked ? "aside" : '[role="dialog"]') === document.activeElement) {
       focusFirstAvailable(focusablesInScope(rootEl), { reveal: true });
     }
@@ -189,28 +188,29 @@ export function RightSidebar(props: RightSidebarProps) {
     );
   };
   createEffect(
-    on(
-      threadId,
-      () => {
-        glide?.reset();
-      },
-      { defer: true },
-    ),
+    threadId,
+    () => {
+      glide?.reset();
+    },
+    { defer: true },
   );
 
   return (
     <div
-      ref={(el) => {
+      ref={ownedRef<HTMLDivElement>((el) => {
         rootEl = el;
-        attachScrollFade(el);
-        glide = attachHoverGlide(el, {
+        const fade = attachScrollFade(el);
+        const handle = attachHoverGlide(el, {
           rows: ACTIVITY_ROW_SELECTOR,
         });
-        onCleanup(() => {
+        glide = handle;
+        return () => {
+          fade.stop();
+          handle.stop();
           if (rootEl === el) rootEl = undefined;
           glide = undefined;
-        });
-      }}
+        };
+      })}
       class={`${props.class} ${styles.root} ${props.docked ? styles.docked : ""}`}
       inert={props.held}
       data-host-id={worktreeHostId() ?? (props.remote ? undefined : "")}
@@ -285,7 +285,7 @@ export function RightSidebar(props: RightSidebarProps) {
               >
                 <BaseButton
                   class={styles.completedToggle}
-                  aria-expanded={completedOpen()}
+                  aria-expanded={completedOpen() ? "true" : "false"}
                   aria-controls={completedOpen() ? completedListId : undefined}
                   onClick={() => setCompletedOpen((open) => !open)}
                 >
@@ -320,15 +320,15 @@ export function RightSidebar(props: RightSidebarProps) {
         </section>
       </Show>
 
-      <ErrorBoundary fallback={null}>
-        <Suspense>
+      <Errored fallback={null}>
+        <Loading>
           <WorkflowSection
             thread={threadId()}
             frozen={stabilizeDynamic()}
             resetKey={orderResetKey()}
           />
-        </Suspense>
-      </ErrorBoundary>
+        </Loading>
+      </Errored>
       <Show when={hasBackground()}>
         <section class={styles.section} aria-label={t("rightSidebar.section.background")}>
           <SectionHeader>{t("rightSidebar.section.background")}</SectionHeader>
@@ -343,13 +343,13 @@ export function RightSidebar(props: RightSidebarProps) {
 
           <Show when={prs.items().length > 0 && props.thread}>
             {(shown) => (
-              <Suspense>
+              <Loading>
                 <PrWatchBackgroundRows
                   threadKey={shown().id}
                   rows={prs.items()}
                   endedKeys={prs.settledKeys()}
                 />
-              </Suspense>
+              </Loading>
             )}
           </Show>
         </section>

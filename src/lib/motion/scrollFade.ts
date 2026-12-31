@@ -1,4 +1,4 @@
-import { createEffect, getOwner, on, onCleanup } from "solid-js";
+import { createEffect, getOwner, onCleanup, untrack } from "solid-js";
 import { onVisualViewportResize } from "../platform/viewport";
 
 type ScrollFadeAxis = "y" | "x";
@@ -278,7 +278,6 @@ function observeScroll(
     mo?.disconnect();
     options.clear();
   };
-  if (getOwner()) onCleanup(stop);
 
   return { update: schedule, refresh, stop };
 }
@@ -300,7 +299,7 @@ function applyOverflowFocus(el: HTMLElement, overflows: boolean, label: string):
 }
 
 function resolveFocusLabel(label: FocusLabel | undefined): string | undefined {
-  return typeof label === "function" ? label() : label;
+  return typeof label === "function" ? untrack(label) : label;
 }
 
 function createOverflowFocusSync(el: HTMLElement, focusLabel: FocusLabel | undefined) {
@@ -444,10 +443,6 @@ export function attachScrollFade(
     },
   });
 
-  if (getOwner() && typeof focusLabel === "function") {
-    createEffect(on(focusLabel, () => handle.refresh(), { defer: true }));
-  }
-
   if (!framedFocus) {
     el.addEventListener("focus", onFocusChange);
     el.addEventListener("blur", onFocusChange);
@@ -456,6 +451,29 @@ export function attachScrollFade(
   }
 
   return handle;
+}
+
+export function scrollFadeRef(
+  options: ScrollFadeOptions = {},
+  onHandle?: (handle: ScrollFadeHandle | null) => void,
+): (el: HTMLElement) => void {
+  let handle: ScrollFadeHandle | null = null;
+  const dispose = () => {
+    handle?.stop();
+    handle = null;
+    onHandle?.(null);
+  };
+  if (getOwner()) {
+    onCleanup(dispose);
+    if (typeof options.focusLabel === "function") {
+      createEffect(options.focusLabel, () => handle?.refresh(), { defer: true });
+    }
+  }
+  return (el) => {
+    handle?.stop();
+    handle = attachScrollFade(el, options);
+    onHandle?.(handle);
+  };
 }
 
 interface EdgeFadeState {
@@ -468,9 +486,9 @@ type EdgeFadeSuppress = Partial<EdgeFadeState>;
 interface EdgeFadeOptions {
   frameEl: HTMLElement;
   contentEl?: HTMLElement | null;
-  suppressStart?: () => boolean;
-  suppressEnd?: () => boolean;
-  focusLabel?: FocusLabel;
+  suppressStart?: (() => boolean) | undefined;
+  suppressEnd?: (() => boolean) | undefined;
+  focusLabel?: FocusLabel | undefined;
 }
 
 export function computeEdgeFade(
@@ -502,8 +520,8 @@ export function attachEdgeFade(scrollEl: HTMLElement, options: EdgeFadeOptions):
       const metrics = readAxisMetrics(scrollEl, "y");
       overflowFocus?.sync(metrics);
       const next = computeEdgeFade(metrics, {
-        start: suppressStart?.() ?? false,
-        end: suppressEnd?.() ?? false,
+        start: suppressStart ? untrack(suppressStart) : false,
+        end: suppressEnd ? untrack(suppressEnd) : false,
       });
       toggleFadeAttr(frameEl, "data-fade-start", next.start);
       toggleFadeAttr(frameEl, "data-fade-end", next.end);
@@ -514,16 +532,53 @@ export function attachEdgeFade(scrollEl: HTMLElement, options: EdgeFadeOptions):
       overflowFocus?.clear();
     },
   });
-  if (getOwner() && (suppressStart || suppressEnd || typeof focusLabel === "function")) {
-    createEffect(
-      on(
-        () => [suppressStart?.(), suppressEnd?.(), resolveFocusLabel(focusLabel)],
-        () => handle.refresh(),
-        { defer: true },
-      ),
-    );
-  }
   return handle;
+}
+
+export function edgeFadeRef(
+  options: Omit<EdgeFadeOptions, "frameEl" | "contentEl"> & {
+    frameEl: () => HTMLElement | null | undefined;
+    contentEl?: (() => HTMLElement | null | undefined) | undefined;
+  },
+  onHandle?: (handle: ScrollFadeHandle | null) => void,
+): (el: HTMLElement) => void {
+  let handle: ScrollFadeHandle | null = null;
+  const dispose = () => {
+    handle?.stop();
+    handle = null;
+    onHandle?.(null);
+  };
+  if (getOwner()) {
+    onCleanup(dispose);
+    if (options.suppressStart || options.suppressEnd || typeof options.focusLabel === "function") {
+      createEffect(
+        () => [
+          options.suppressStart?.(),
+          options.suppressEnd?.(),
+          typeof options.focusLabel === "function" ? options.focusLabel() : options.focusLabel,
+        ],
+        () => handle?.refresh(),
+        { defer: true },
+      );
+    }
+  }
+  return (el) => {
+    handle?.stop();
+    const frameEl = options.frameEl();
+    if (!frameEl) {
+      handle = null;
+      onHandle?.(null);
+      return;
+    }
+    handle = attachEdgeFade(el, {
+      frameEl,
+      contentEl: options.contentEl?.() ?? null,
+      suppressStart: options.suppressStart,
+      suppressEnd: options.suppressEnd,
+      focusLabel: options.focusLabel,
+    });
+    onHandle?.(handle);
+  };
 }
 
 export function bindScrollFadeRefresh(
@@ -538,17 +593,15 @@ export function bindScrollFadeRefresh(
     });
   }
   createEffect(
-    on(
-      source,
-      () => {
-        if (queued) return;
-        queued = true;
-        queueMicrotask(() => {
-          queued = false;
-          if (active) getHandle()?.refresh();
-        });
-      },
-      { defer: true },
-    ),
+    source,
+    () => {
+      if (queued) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        if (active) getHandle()?.refresh();
+      });
+    },
+    { defer: true },
   );
 }

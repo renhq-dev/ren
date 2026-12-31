@@ -3,9 +3,8 @@ import {
   createMemo,
   createSignal,
   getOwner,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
   runWithOwner,
   type ParentProps,
   Show,
@@ -183,13 +182,11 @@ export default function App() {
   });
   const primaryHostId = createMemo(daemon.primaryHostId);
   const HostProvider = (props: ParentProps) => (
-    <PrimaryHostContext.Provider value={primaryHostId}>
-      <HostLabelContext.Provider value={daemon.hostPool.hostLabelFor}>
-        <WorkflowContext.Provider value={workflowContext}>
-          {props.children}
-        </WorkflowContext.Provider>
-      </HostLabelContext.Provider>
-    </PrimaryHostContext.Provider>
+    <PrimaryHostContext value={primaryHostId}>
+      <HostLabelContext value={daemon.hostPool.hostLabelFor}>
+        <WorkflowContext value={workflowContext}>{props.children}</WorkflowContext>
+      </HostLabelContext>
+    </PrimaryHostContext>
   );
   const messageFileReader = (hostId: string | null) =>
     daemon.connState() === "connected" ? (daemon.getClientForHost(hostId)?.readFile ?? null) : null;
@@ -211,15 +208,15 @@ export default function App() {
   onCleanup(() => {
     prWatchDisposed = true;
   });
-  onMount(() => {
+  onSettled(() => {
     void Promise.all([
       import("./lib/prWatch/prWatchStore"),
       import("./components/rightSidebar/PrWatchBackgroundRows"),
     ])
       .then(([{ createAppPrWatchStore }]) => {
         if (!prWatchDisposed)
-          runWithOwner(prWatchOwner, () =>
-            setPrWatch(createAppPrWatchStore(daemon, primaryHostId)),
+          setPrWatch(
+            runWithOwner(prWatchOwner, () => createAppPrWatchStore(daemon, primaryHostId)),
           );
       })
       .catch(() => {});
@@ -237,13 +234,11 @@ export default function App() {
   });
   const workingThreadIds = createMemo<ReadonlySet<string>>(
     () => new Set(optimistic.startingThreadIds()),
-    new Set<string>(),
     { equals: isSameIdSet },
   );
   const waitingThreadIds = harnessSubagents.runningThreadIds;
   const unreadThreadIds = createMemo<ReadonlySet<string>>(
     () => new Set(sidebar.state().unreadIds),
-    new Set<string>(),
     { equals: isSameIdSet },
   );
   const navigation = createThreadNavigation({
@@ -355,9 +350,12 @@ export default function App() {
     readyThreadId,
   });
 
-  createEffect(() => {
-    document.title = formatDocumentTitle(selectedThread(), newThread.newThreadOpen());
-  });
+  createEffect(
+    () => formatDocumentTitle(selectedThread(), newThread.newThreadOpen()),
+    (title) => {
+      document.title = title;
+    },
+  );
 
   const threadActivity = createThreadActivityStore({
     client: threadScope.client,
@@ -431,7 +429,13 @@ export default function App() {
   });
   const { rightSidebar } = rightSidebarState;
   const worktreeSetup = rightSidebar.worktreeSetup ?? targetWorktreeSetup;
-  createEffect(on(worktreeSetup.worktreeId, () => overlays.closeWorktreeSetup(), { defer: true }));
+  createEffect(
+    worktreeSetup.worktreeId,
+    () => {
+      overlays.closeWorktreeSetup();
+    },
+    { defer: true },
+  );
   const worktreeSetupName = createMemo(() => rightSidebar.view.location()?.pathLabel ?? null);
   const worktreeHostId = createMemo(() =>
     worktreeSetupHostId(rightSidebar.host(), presentedReadyThread()?.id, rightSidebar.remote()),
@@ -454,9 +458,11 @@ export default function App() {
     (id) => daemon.connState() === "connected" && daemon.getClientForThread(id) !== null,
   );
   createEffect(
-    on(() => [daemon.clientEpoch(), daemon.hostPool.peerEpoch()] as const, threadLookup.reset, {
-      defer: true,
-    }),
+    () => [daemon.clientEpoch(), daemon.hostPool.peerEpoch()] as const,
+    () => {
+      threadLookup.reset();
+    },
+    { defer: true },
   );
   const peekThread = createMemo(() => {
     const id = peek.threadId();
@@ -549,7 +555,6 @@ export default function App() {
         isSubagent: Boolean(presentedNode()?.parentId),
         hasReturn: Boolean(presentedReturnTarget()),
       }),
-    null,
     {
       equals: (a, b) =>
         a === b ||
@@ -610,11 +615,9 @@ export default function App() {
       return next;
     });
 
-  createEffect(
-    on(daemon.selectedId, (_selected, previous) => {
-      if (previous) setDiverged(previous, false);
-    }),
-  );
+  createEffect(daemon.selectedId, (_selected, previous) => {
+    if (previous) setDiverged(previous, false);
+  });
 
   const threadRefresh = createThreadRefresh({
     refreshThread: daemon.refreshThread,
@@ -648,13 +651,19 @@ export default function App() {
     connected: () => daemon.connState() === "connected",
   });
 
-  createEffect(() => {
-    const starting = optimistic.startingThreadIds();
-    if (starting.size === 0) return;
-    for (const a of daemon.threads()) {
-      if (starting.has(a.id) && isTurnActive(a.status)) optimistic.clearStarting(a.id);
-    }
-  });
+  createEffect(
+    () => {
+      const starting = optimistic.startingThreadIds();
+      return starting.size
+        ? daemon
+            .threads()
+            .filter((thread) => starting.has(thread.id) && isTurnActive(thread.status))
+        : [];
+    },
+    (started) => {
+      for (const thread of started) optimistic.clearStarting(thread.id);
+    },
+  );
 
   const boot = createAppBoot({
     daemon,
@@ -669,7 +678,7 @@ export default function App() {
     },
   });
 
-  onMount(() => onCleanup(guardFileDrops(window)));
+  onSettled(() => guardFileDrops(window));
 
   createAppShortcuts({
     hasBooted,
@@ -772,11 +781,9 @@ export default function App() {
     daemon,
     disposables: [usage, apiKeys.antigravity, apiKeys.claude, optimistic],
   });
-  onMount(() => {
+  onSettled(() => {
     window.addEventListener("storage", newThread.handleStorageEvent);
-    onCleanup(() => {
-      window.removeEventListener("storage", newThread.handleStorageEvent);
-    });
+    return () => window.removeEventListener("storage", newThread.handleStorageEvent);
   });
 
   const { onDialogClick, onMainClick } = createContentClicks({
@@ -862,9 +869,13 @@ export default function App() {
 
   onCleanup(setThreadLinkHandler(threadLinks.linkHandler));
   onCleanup(setVisualDialogHandler(overlays.openVisualDialog));
-  onMount(() => {
-    onCleanup(bindThreadLinks(document));
-    onCleanup(setVisualDraftHandler(handleVisualDraft));
+  onSettled(() => {
+    const unbind = bindThreadLinks(document);
+    const reset = setVisualDraftHandler(handleVisualDraft);
+    return () => {
+      reset();
+      unbind();
+    };
   });
 
   const threadActions = createThreadActionHandlers({
@@ -993,15 +1004,15 @@ export default function App() {
 
   return (
     <HostProvider>
-      <InstructionsContext.Provider value={instructions}>
-        <PrWatchContext.Provider value={prWatch}>
-          <InvokedSubagentContext.Provider value={invokedSubagents}>
-            <AppContext.Provider value={appContext}>
+      <InstructionsContext value={instructions}>
+        <PrWatchContext value={prWatch}>
+          <InvokedSubagentContext value={invokedSubagents}>
+            <AppContext value={appContext}>
               <div
                 ref={layout.refs.shell}
                 class={`${styles.shell} ${layout.draggingPane() ? styles.isDragging : ""}`}
               >
-                <a href="#main-content" tabIndex={0} class={styles.skipLink} onClick={skipToMain}>
+                <a href="#main-content" tabindex={0} class={styles.skipLink} onClick={skipToMain}>
                   {t("chrome.app.skipToMainContent")}
                 </a>
                 <Show when={!layout.isMobile()}>
@@ -1079,9 +1090,9 @@ export default function App() {
                   />
                 </Show>
 
-                <MessageFileReaderContext.Provider value={messageFileReader}>
+                <MessageFileReaderContext value={messageFileReader}>
                   <AppMainStage handleRef={setMainStage} />
-                </MessageFileReaderContext.Provider>
+                </MessageFileReaderContext>
 
                 <Show when={layout.rightSidebarPresent()}>
                   <>
@@ -1115,13 +1126,13 @@ export default function App() {
                   </>
                 </Show>
               </div>
-              <MessageFileReaderContext.Provider value={messageFileReader}>
+              <MessageFileReaderContext value={messageFileReader}>
                 <AppOverlays />
-              </MessageFileReaderContext.Provider>
-            </AppContext.Provider>
-          </InvokedSubagentContext.Provider>
-        </PrWatchContext.Provider>
-      </InstructionsContext.Provider>
+              </MessageFileReaderContext>
+            </AppContext>
+          </InvokedSubagentContext>
+        </PrWatchContext>
+      </InstructionsContext>
     </HostProvider>
   );
 }

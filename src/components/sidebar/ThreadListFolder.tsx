@@ -1,9 +1,9 @@
 import type { HostKeyInput } from "../../lib/daemon/hostRef";
 import { createMemo, createUniqueId, Show } from "solid-js";
-import Ellipsis from "lucide-solid/icons/ellipsis";
-import Folder from "lucide-solid/icons/folder";
-import FolderOpen from "lucide-solid/icons/folder-open";
-import Plus from "lucide-solid/icons/plus";
+import Ellipsis from "@lucide/solid/icons/ellipsis";
+import Folder from "@lucide/solid/icons/folder";
+import FolderOpen from "@lucide/solid/icons/folder-open";
+import Plus from "@lucide/solid/icons/plus";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import type { ThreadPeek } from "../../lib/threads/threadPeek";
 import { t } from "../../lib/i18n/runtime";
@@ -143,7 +143,7 @@ export function ThreadListFolder(props: ThreadListFolderProps) {
           aria-label={t("sidebar.folder.actionsFor", { name: folderName() })}
           data-tooltip={t("sidebar.folder.actions")}
           aria-haspopup="menu"
-          aria-expanded={menuActive()}
+          aria-expanded={menuActive() ? "true" : "false"}
           aria-controls={props.menuId}
           onClick={(e) => {
             e.stopPropagation();

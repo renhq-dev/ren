@@ -4,7 +4,7 @@ import {
   type NewThreadLocation,
   type SidebarState,
 } from "@ren/protocol/ren/sidebar";
-import { createRoot, createSignal } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createOptimisticStore } from "../composer/optimistic";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
@@ -791,9 +791,11 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
           for (let round = 0; round < 5; round++) {
             const label = `seed=${seed} round=${round}`;
             ctx.store.openDraft();
+            flush();
             const useRemote = rng.bool(0.35);
             if (useRemote) {
               ctx.store.selectHost(asHostId("srv_gpu"));
+              flush();
               for (let i = 0; i < 6; i++) await Promise.resolve();
               ctx.store.selectLocation({
                 kind: "workspace",
@@ -803,17 +805,21 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
               });
             } else {
               ctx.store.selectHost(null);
+              flush();
               ctx.store.selectLocation(
                 rng.bool(0.5)
                   ? { kind: "workspace", workspaceId: "w1", projectId: "p1", label: "w1" }
                   : { kind: "directory", directoryPath: "/ren", projectId: "p1", label: "ren" },
               );
+              flush();
               const pickClaude = rng.bool(0.5);
               ctx.store
                 .composerDraft()!
                 .onModelChange(pickClaude ? "claude" : "codex", pickClaude ? "opus" : "gpt");
+              flush();
             }
             ctx.store.composerDraft()!.onTextChange(`Attempt ${seed}-${round}`);
+            flush();
             await ctx.store.composerDraft()!.onSubmit();
             const first = ctx.calls.at(-1);
             assertInvariant(Boolean(first), label, `initial submit did not call createThread`);
@@ -822,6 +828,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
             ctx.dispose();
             ctx = makeStore();
             ctx.store.openDraft();
+            flush();
             if (useRemote) {
               for (let i = 0; i < 6; i++) await Promise.resolve();
             }
@@ -840,6 +847,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
             } else {
               if (mutate === 1) {
                 ctx.store.selectHost(useRemote ? null : asHostId("srv_gpu"));
+                flush();
                 for (let i = 0; i < 6; i++) await Promise.resolve();
                 ctx.store.selectLocation(
                   useRemote
@@ -882,7 +890,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
               } else {
                 ctx.store.composerDraft()!.onTextChange(`Mutated ${seed}-${round}`);
               }
-
+              flush();
               assertInvariant(
                 loadNewThreadDraft(storage).pendingAgentId === null,
                 label,

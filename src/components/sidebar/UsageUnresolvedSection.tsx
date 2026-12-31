@@ -1,5 +1,5 @@
-import { createEffect, createMemo, createSignal, createUniqueId, Show } from "solid-js";
-import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
+import { createMemo, createSignal, createUniqueId, Show } from "solid-js";
+import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import type { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
@@ -122,7 +122,10 @@ export function UsageUnresolvedFooter(props: {
     | ((harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void)
     | undefined;
 }) {
-  const [expanded, setExpanded] = createSignal(false);
+  const canExpand = createMemo(() => props.open && props.items.length > 0);
+  const [expanded, setExpanded] = createSignal<boolean>(
+    (previous = false) => canExpand() && previous,
+  );
   const unresolvedId = createUniqueId();
   const single = createMemo(() => (props.items.length === 1 ? props.items[0] : null));
   const remainingUnresolved = createMemo(
@@ -132,12 +135,6 @@ export function UsageUnresolvedFooter(props: {
   const allRetired = createMemo(
     () => props.items.length > 0 && props.items.every((entry) => props.retiredIds?.has(entry.id)),
   );
-
-  createEffect(() => {
-    if (!props.open || props.items.length === 0) {
-      setExpanded(false);
-    }
-  });
 
   return (
     <Show
@@ -150,7 +147,7 @@ export function UsageUnresolvedFooter(props: {
         >
           <BaseButton
             class={styles.unresolvedToggle}
-            aria-expanded={expanded()}
+            aria-expanded={expanded() ? "true" : "false"}
             aria-controls={expanded() ? unresolvedId : undefined}
             onClick={() => setExpanded((cur) => !cur)}
           >
@@ -210,7 +207,7 @@ export function UsageUnresolvedFooter(props: {
           >
             <BaseButton
               class={styles.unresolvedToggle}
-              aria-expanded={expanded()}
+              aria-expanded={expanded() ? "true" : "false"}
               aria-controls={expanded() ? unresolvedId : undefined}
               onClick={() => setExpanded((cur) => !cur)}
             >

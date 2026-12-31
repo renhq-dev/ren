@@ -1,4 +1,4 @@
-import { batch, createRenderEffect, createRoot, createSignal } from "solid-js";
+import { flush as flushSync, createRenderEffect, createRoot, createSignal } from "solid-js";
 import { must } from "../../test/assert";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenProject, RenWorkspace } from "@ren/client";
@@ -294,6 +294,7 @@ describe("createTerminalsStore", () => {
         multiHost: extra.multiHost ?? (() => remoteHosts().length > 0),
       });
     });
+    flushSync();
     return {
       api,
       store,
@@ -314,29 +315,39 @@ describe("createTerminalsStore", () => {
     const first = client();
     expect(store.listState()).toBe("pending");
     replaceClient();
+    flushSync();
     expect(store.client()).not.toBe(first);
     snapshot([local("zsh"), terminal("dev")]);
+    flushSync();
     expect(store.listState()).toBe("ready");
     expect(store.hasTerminals()).toBe(true);
 
     setConnState("reconnecting");
+    flushSync();
     expect([store.listState(), store.client(), api.release.mock.calls.length]).toEqual([
       "offline",
       null,
       2,
     ]);
     setConnState("connected");
+    flushSync();
     expect([store.listState(), api.observeTerminals.mock.calls.length]).toEqual(["pending", 3]);
 
     fail({ message: "Raw requestType=x code=y", userMessage: "Timed out" });
+    flushSync();
     expect([store.listState(), store.error()]).toEqual(["failed", "Timed out"]);
     store.open("dev");
+    flushSync();
     store.clearError();
+    flushSync();
     store.close();
+    flushSync();
     store.open();
+    flushSync();
     expect([store.listState(), store.listError()]).toEqual(["failed", "Timed out"]);
 
     store.retryList();
+    flushSync();
     expect([store.listState(), store.error(), api.observeTerminals.mock.calls.length]).toEqual([
       "pending",
       null,
@@ -344,6 +355,7 @@ describe("createTerminalsStore", () => {
     ]);
     expect([ids(store.groups().local), ids(store.groups().other)]).toEqual([["zsh"], ["dev"]]);
     snapshot([local("zsh")]);
+    flushSync();
     expect(store.listState()).toBe("ready");
   });
 
@@ -351,8 +363,10 @@ describe("createTerminalsStore", () => {
     const { store, snapshot, setConnState } = setup();
     const home = terminal("zsh", { cwd: "/home/me" });
     snapshot([home]);
+    flushSync();
     expect(store.summarizeLocation(home)?.label).toBe("~");
     setConnState("reconnecting");
+    flushSync();
     expect(store.summarizeLocation(home)?.label).toBe("~");
   });
 
@@ -362,45 +376,65 @@ describe("createTerminalsStore", () => {
       throw new Error("Update the host to list terminals across workspaces.");
     });
     setConnState("reconnecting");
-    expect(() => setConnState("connected")).not.toThrow();
+    flushSync();
+    expect(() => {
+      setConnState("connected");
+      flushSync();
+    }).not.toThrow();
     expect(store.listState()).toBe("failed");
     setConnState("reconnecting");
+    flushSync();
     setConnState("connected");
+    flushSync();
     snapshot([local("zsh")]);
+    flushSync();
     expect(store.listState()).toBe("ready");
   });
 
   it("restores a list failure after an action error clears until recovery", async () => {
     const { api, store, fail, snapshot } = setup();
     snapshot([local("one"), local("two")]);
+    flushSync();
     fail(new Error("Timed out"));
+    flushSync();
     api.killTerminal.mockResolvedValue({ success: false });
     store.open();
+    flushSync();
     await store.stop("two");
     expect(store.actionError()).not.toBeNull();
     store.clearError();
+    flushSync();
     expect([store.actionError(), store.listError(), store.listState()]).toEqual([
       null,
       "Timed out",
       "failed",
     ]);
     snapshot([local("one")]);
+    flushSync();
     expect(store.error()).toBeNull();
   });
 
   it("never swaps a disappeared active terminal for another shell, and selects adjacent on stop", async () => {
     const { store, snapshot, update } = setup();
     snapshot([local("a"), local("b"), terminal("c", { createdAt: "2026-12-01T10:00:00.000Z" })]);
+    flushSync();
     store.open("b");
+    flushSync();
     update([local("a"), terminal("c")]);
+    flushSync();
     expect(store.activeId()).toBeNull();
     store.close();
+    flushSync();
     store.open("gone");
+    flushSync();
     expect(store.activeId()).toBeNull();
     store.close();
+    flushSync();
 
     snapshot([local("a"), local("b"), terminal("c")]);
+    flushSync();
     store.open("b");
+    flushSync();
     await store.stop("b");
     expect(store.activeId()).toBe("a");
     await store.stop("a");
@@ -412,43 +446,58 @@ describe("createTerminalsStore", () => {
   it("remembers synchronous selection before effects flush and resolves delayed targets by ID", () => {
     const { store, snapshot, update } = setup();
     store.open("b");
+    flushSync();
     expect(store.activeId()).toBeNull();
     snapshot([local("a"), local("b"), local("c")]);
+    flushSync();
     store.close();
+    flushSync();
     store.open();
+    flushSync();
     expect(store.activeId()).toBe("b");
 
-    batch(() => {
-      store.select("c");
-      store.close();
-      store.open();
-    });
+    store.select("c");
+    store.close();
+    store.open();
+
+    flushSync();
     expect(store.activeId()).toBe("c");
     const changes: (string | null)[] = [];
-    createRoot((dispose) => {
-      createRenderEffect(() => {
-        changes.push(store.activeId());
+    const dispose = createRoot((dispose) => {
+      createRenderEffect(store.activeId, (value) => {
+        changes.push(value);
       });
-      update([local("a"), local("b"), { ...local("c"), title: "build" }]);
-      expect(store.active()?.title).toBe("build");
-      expect(changes).toEqual(["c"]);
-      dispose();
+      return dispose;
     });
+    update([local("a"), local("b"), { ...local("c"), title: "build" }]);
+    flushSync();
+    expect(store.active()?.title).toBe("build");
+    expect(changes).toEqual(["c"]);
+    dispose();
   });
 
   it("keeps a closed session's neighbor but forgets the killed ID even if it returns", async () => {
     const { store, snapshot, setThreadId } = setup();
     snapshot([local("a"), local("b"), local("c")]);
+    flushSync();
     store.open("a");
+    flushSync();
     store.select("c");
+    flushSync();
     store.close();
+    flushSync();
     await store.stop("c");
     store.open();
+    flushSync();
     expect(store.activeId()).toBe("b");
     store.close();
+    flushSync();
     snapshot([local("a"), local("c")]);
+    flushSync();
     setThreadId("other");
+    flushSync();
     store.open();
+    flushSync();
     expect(store.activeId()).toBe("a");
   });
 
@@ -457,52 +506,71 @@ describe("createTerminalsStore", () => {
     const first = terminal("first", { cwd: "/home/me/acme" });
     const second = terminal("second", { cwd: "/home/me/ren" });
     snapshot([local("a1"), local("a2"), first, second]);
+    flushSync();
     store.open();
+    flushSync();
     expect(store.activeId()).toBe("a1");
     store.close();
+    flushSync();
 
-    batch(() => {
-      setThreadId("thread-b");
-      setScope({ locationId: null, cwd: "/home/me/acme" });
-    });
+    setThreadId("thread-b");
+    setScope({ locationId: null, cwd: "/home/me/acme" });
+
+    flushSync();
     store.open();
+    flushSync();
     store.select("a2");
+    flushSync();
     store.close();
-    batch(() => {
-      setThreadId("thread");
-      setScope(SCOPE);
-    });
-    store.open();
-    expect(store.activeId()).toBe("a2");
-    store.close();
+    flushSync();
 
-    batch(() => {
-      setThreadId("thread-empty");
-      setScope({ locationId: null, cwd: "/home/me/empty" });
-    });
+    setThreadId("thread");
+    setScope(SCOPE);
+
+    flushSync();
     store.open();
+    flushSync();
     expect(store.activeId()).toBe("a2");
     store.close();
+    flushSync();
+
+    setThreadId("thread-empty");
+    setScope({ locationId: null, cwd: "/home/me/empty" });
+
+    flushSync();
+    store.open();
+    flushSync();
+    expect(store.activeId()).toBe("a2");
+    store.close();
+    flushSync();
     setConnState("reconnecting");
+    flushSync();
     setConnState("connected");
+    flushSync();
     expect(store.listState()).toBe("pending");
     store.open();
+    flushSync();
     expect(store.activeId()).toBe("a2");
     snapshot([first, second]);
+    flushSync();
     expect(store.activeId()).toBe("first");
   });
 
   it("creates terminals in a workspace or standalone, and ignores late starts after thread switch or selection", async () => {
     const { api, store, snapshot, update, setScope, setThreadId } = setup();
     snapshot([local("one"), terminal("dev")]);
+    flushSync();
     store.open();
+    flushSync();
 
     let respond!: (value: { terminal: TerminalInfo | null; error: string | null }) => void;
     api.createTerminal.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)));
     const created = store.create(SCOPE);
     void store.create(SCOPE);
+    flushSync();
     expect([store.creating(), store.active()?.id]).toEqual([true, "one"]);
     update([local("one"), terminal("dev"), local("new")]);
+    flushSync();
     respond({ terminal: local("new"), error: null });
     await created;
     expect(api.createTerminal).toHaveBeenCalledWith(TREE, undefined, undefined, {
@@ -514,20 +582,28 @@ describe("createTerminalsStore", () => {
     let finishFirst!: (value: { terminal: TerminalInfo | null; error: string | null }) => void;
     api.createTerminal.mockReturnValueOnce(new Promise((resolve) => (finishFirst = resolve)));
     const first = store.create(SCOPE);
+    flushSync();
     store.select("dev");
+    flushSync();
     finishFirst({ terminal: local("late"), error: null });
     await first;
     expect(store.activeId()).toBe("dev");
 
     const shown: Array<string | null> = [];
-    createRoot(() => createRenderEffect(() => shown.push(store.activeId())));
+    createRoot(() =>
+      createRenderEffect(store.activeId, (value) => {
+        shown.push(value);
+      }),
+    );
     let finishSecond!: (value: { terminal: TerminalInfo | null; error: string | null }) => void;
     api.createTerminal.mockReturnValueOnce(new Promise((resolve) => (finishSecond = resolve)));
     const second = store.create(SCOPE);
-    batch(() => {
-      setThreadId("other");
-      setScope({ locationId: null, cwd: "/home/me/ren" });
-    });
+    flushSync();
+
+    setThreadId("other");
+    setScope({ locationId: null, cwd: "/home/me/ren" });
+
+    flushSync();
     expect([store.isOpen(), shown[0]]).toEqual([false, "dev"]);
     finishSecond({ terminal: local("later"), error: null });
     await second;
@@ -539,6 +615,7 @@ describe("createTerminalsStore", () => {
 
     const home: TerminalScope = { locationId: null, cwd: "/home/me" };
     store.open();
+    flushSync();
     api.createTerminal.mockResolvedValueOnce({
       terminal: terminal("home", { cwd: "/home/me" }),
       error: null,
@@ -563,14 +640,21 @@ describe("createTerminalsStore", () => {
   it("never starts a terminal on opening empty, before or after the list loads, and still selects one that exists", () => {
     const { api, store, snapshot } = setup();
     store.open();
+    flushSync();
     snapshot([]);
+    flushSync();
     expect([store.listState(), store.creating(), store.activeId()]).toEqual(["ready", false, null]);
     store.close();
+    flushSync();
     store.open();
+    flushSync();
     expect([store.creating(), store.activeId()]).toEqual([false, null]);
     store.close();
+    flushSync();
     snapshot([terminal("dev"), local("zsh")]);
+    flushSync();
     store.open();
+    flushSync();
     expect(store.activeId()).toBe("zsh");
     expect(api.createTerminal).not.toHaveBeenCalled();
   });
@@ -578,12 +662,15 @@ describe("createTerminalsStore", () => {
   it("keeps rename optimistic-free, allows concurrent renames on distinct terminals, and preserves title on failure", async () => {
     const { api, store, snapshot } = setup();
     snapshot([local("one"), local("two")]);
+    flushSync();
     store.open();
+    flushSync();
     let respondOne!: (value: { success: boolean; error: string | null }) => void;
     api.renameTerminal
       .mockReturnValueOnce(new Promise((resolve) => (respondOne = resolve)))
       .mockResolvedValueOnce({ success: true, error: null });
     const first = store.rename("one", "logs");
+    flushSync();
     expect([store.isRenaming("one"), store.active()?.title]).toEqual([true, undefined]);
     expect(await store.rename("one", "again")).toBe(false);
     expect(await store.rename("two", "build")).toBe(true);
@@ -602,11 +689,15 @@ describe("createTerminalsStore", () => {
   it("isolates runInTerminal and openDedicatedFailure from unrelated local terminals", async () => {
     const { api, store, snapshot } = setup();
     snapshot([local("existing")]);
+    flushSync();
     store.open("existing");
+    flushSync();
     store.close();
+    flushSync();
     let respond!: (value: { terminal: TerminalInfo | null; error: string | null }) => void;
     api.createTerminal.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)));
     store.runInTerminal(SCOPE, "claude auth login", "Sign in");
+    flushSync();
     expect([store.isOpen(), store.creating(), store.activeId()]).toEqual([true, true, null]);
     respond({ terminal: local("signin-1"), error: null });
     await Promise.resolve();
@@ -614,17 +705,23 @@ describe("createTerminalsStore", () => {
     expect([store.creating(), store.activeId()]).toEqual([false, "signin-1"]);
 
     store.close();
+    flushSync();
     api.createTerminal.mockResolvedValueOnce({ terminal: null, error: "Spawn failed" });
     store.runInTerminal(SCOPE, "claude auth login", "Sign in");
+    flushSync();
     await Promise.resolve();
     await Promise.resolve();
     expect([store.active(), store.error()]).toEqual([null, "Spawn failed"]);
 
     store.close();
+    flushSync();
     store.openDedicatedFailure("No dir");
+    flushSync();
     expect([store.isOpen(), store.active(), store.error()]).toEqual([true, null, "No dir"]);
     store.close();
+    flushSync();
     store.open();
+    flushSync();
     expect(store.activeId()).toBe("existing");
   });
 
@@ -634,17 +731,22 @@ describe("createTerminalsStore", () => {
       local("one"),
       terminal("elsewhere", { cwd: "/home/me/acme", workspaceId: "wks_tree" }),
     ]);
+    flushSync();
     store.open("elsewhere");
+    flushSync();
     expect(store.quickCreateScope()).toEqual(SCOPE);
     setScope({ locationId: "wks_tree", cwd: `${TREE}/packages/sub` });
+    flushSync();
     expect(store.quickCreateScope()).toEqual({ locationId: null, cwd: `${TREE}/packages/sub` });
     setScope({ locationId: "srv_gpu:wks_app", cwd: "/srv/app", hostId: "srv_gpu" });
+    flushSync();
     expect(store.quickCreateScope()).toEqual({
       locationId: null,
       cwd: "/srv/app",
       hostId: "srv_gpu",
     });
     setScope(null);
+    flushSync();
     expect(store.quickCreateScope()).toEqual({ locationId: null, cwd: "/home/me" });
   });
 
@@ -677,12 +779,15 @@ describe("createTerminalsStore", () => {
     const { api, store, snapshot, setScope, setThreadId, setRemoteHosts } = setup([peer], {
       multiHost: () => true,
     });
-    batch(() => {
-      setThreadId("srv_gpu:a1");
-      setScope({ locationId: "srv_gpu:wks_gpu", cwd: "/srv/gpu/app", hostId: "srv_gpu" });
-    });
+
+    setThreadId("srv_gpu:a1");
+    setScope({ locationId: "srv_gpu:wks_gpu", cwd: "/srv/gpu/app", hostId: "srv_gpu" });
+
+    flushSync();
     snapshot([terminal("t1", { cwd: "/srv/gpu/app" })]);
+    flushSync();
     peerApi.emitSnapshot([terminal("t1", { cwd: "/srv/gpu/app", workspaceId: "wks_gpu" })]);
+    flushSync();
 
     expect([ids(store.groups().local), ids(store.groups().other)]).toEqual([
       ["srv_gpu:t1"],
@@ -694,6 +799,7 @@ describe("createTerminalsStore", () => {
     ]);
     expect(store.clientForTerminal("srv_gpu:t1")).toBe(peer.client);
     store.open();
+    flushSync();
     expect(store.activeId()).toBe("srv_gpu:t1");
 
     await store.rename("srv_gpu:t1", "train");
@@ -710,9 +816,13 @@ describe("createTerminalsStore", () => {
     expect(api.killTerminal).not.toHaveBeenCalled();
 
     store.close();
+    flushSync();
     snapshot([]);
+    flushSync();
     setRemoteHosts([]);
+    flushSync();
     store.open();
+    flushSync();
     await store.create({ locationId: "srv_gpu:wks_gpu", cwd: "/srv/gpu/app", hostId: "srv_gpu" });
     expect(store.error()).toBe("Host is offline.");
     expect(api.createTerminal).not.toHaveBeenCalled();
@@ -725,13 +835,16 @@ describe("createTerminalsStore", () => {
     locationSources: () => places,
   });
 
-  it("selects the optimistic tab synchronously and keeps one row across list echoes and attach", async () => {
+  it("selects the optimistic tab before the create reply and keeps one row across list echoes and attach", async () => {
     const { store, api, snapshot, update } = setup([], { withId: true });
     snapshot([local("old")]);
+    flushSync();
     store.open();
+    flushSync();
     const reply = Promise.withResolvers<Awaited<ReturnType<typeof api.createTerminal>>>();
     api.createTerminal.mockReturnValueOnce(reply.promise);
     const creating = store.create(SCOPE);
+    flushSync();
     const id = must(store.activeId() ?? undefined);
     expect(id).toMatch(/^trm_[a-f0-9]{16}$/);
     expect(api.createTerminal).toHaveBeenCalledWith(
@@ -744,13 +857,16 @@ describe("createTerminalsStore", () => {
     if (start?.kind !== "creating") throw new Error("expected an optimistic tab");
     start.input?.push("a");
     update([local("old")]);
+    flushSync();
     expect(store.activeId()).toBe(id);
     update([local("old"), local(id)]);
+    flushSync();
     expect(ids(store.list())).toEqual(["old", id]);
     reply.resolve({ terminal: local(id), error: null });
     await creating;
     expect(store.active()?.startup).toEqual({ kind: "attaching", input: start.input });
     store.finishStartup(id, { kind: "live" });
+    flushSync();
     expect(store.active()).toEqual(local(id));
   });
 
@@ -758,8 +874,11 @@ describe("createTerminalsStore", () => {
     const peer = makeApi(local("peer"), true);
     const { store, api, snapshot } = setup([remote("srv_gpu", peer)]);
     snapshot([local("old")]);
+    flushSync();
     peer.emitSnapshot([]);
+    flushSync();
     store.open();
+    flushSync();
     const reply = Promise.withResolvers<Awaited<ReturnType<typeof peer.createTerminal>>>();
     peer.createTerminal.mockReturnValueOnce(reply.promise);
     const creating = store.create({
@@ -767,6 +886,7 @@ describe("createTerminalsStore", () => {
       hostId: "srv_gpu",
       locationId: "srv_gpu:wks_gpu",
     });
+    flushSync();
     const id = must(store.activeId() ?? undefined);
     expect(id).toMatch(/^srv_gpu:trm_/);
     const raw = id.slice("srv_gpu:".length);
@@ -778,6 +898,7 @@ describe("createTerminalsStore", () => {
     );
     await store.stop(id);
     peer.emitUpdate([terminal(raw)]);
+    flushSync();
     expect(ids(store.list())).toEqual(["old"]);
     expect(store.activeId()).toBe("old");
     reply.resolve({ terminal: terminal(raw), error: null });
@@ -790,7 +911,9 @@ describe("createTerminalsStore", () => {
   it("retains a failed tab, retries with a fresh id and closes failures without killing an existing terminal", async () => {
     const { store, api, snapshot } = setup([], { withId: true });
     snapshot([]);
+    flushSync();
     store.open();
+    flushSync();
     api.createTerminal.mockResolvedValueOnce({ terminal: null, error: "terminal_id_in_use" });
     await store.create(SCOPE);
     const failed = must(store.active() ?? undefined);
@@ -798,10 +921,12 @@ describe("createTerminalsStore", () => {
     expect(store.error()).toBeNull();
     api.createTerminal.mockRejectedValueOnce(new Error("Missing path"));
     store.retryCreate(failed);
+    flushSync();
     const next = must(store.activeId() ?? undefined);
     expect(next).not.toBe(failed.id);
     expect(ids(store.list())).toEqual([next]);
     await Promise.resolve();
+    flushSync();
     expect(store.active()?.startup).toEqual({ kind: "failed", message: "Missing path" });
     await store.stop(next);
     expect(store.activeId()).toBeNull();
@@ -811,13 +936,18 @@ describe("createTerminalsStore", () => {
   it("keeps a missing directory failure when the terminal disappears before its create reply", async () => {
     const { store, api, snapshot, update } = setup([], { withId: true });
     snapshot([]);
+    flushSync();
     store.open();
+    flushSync();
     const reply = Promise.withResolvers<Awaited<ReturnType<typeof api.createTerminal>>>();
     api.createTerminal.mockReturnValueOnce(reply.promise);
     const creating = store.create(SCOPE);
+    flushSync();
     const id = must(store.activeId() ?? undefined);
     update([local(id)]);
+    flushSync();
     update([]);
+    flushSync();
     reply.resolve({ terminal: local(id), error: null });
     await creating;
     expect(store.active()?.startup?.kind).toBe("failed");
@@ -831,21 +961,27 @@ describe("createTerminalsStore", () => {
     async (phase) => {
       const { store, api, snapshot, update } = setup([], { withId: true });
       snapshot([local("old")]);
+      flushSync();
       store.open();
+      flushSync();
       const reply = Promise.withResolvers<Awaited<ReturnType<typeof api.createTerminal>>>();
       api.createTerminal.mockReturnValueOnce(reply.promise);
       const creating = store.create(SCOPE);
+      flushSync();
       const id = must(store.activeId() ?? undefined);
       const start = store.active()?.startup;
       if (start?.kind !== "creating" || !start.input) throw new Error("expected an optimistic tab");
       start.input.push("pwd");
       if (phase === "creating") store.select("old");
+      flushSync();
       reply.resolve({ terminal: local(id), error: null });
       await creating;
       if (phase === "attaching") store.close();
+      flushSync();
       expect(start.input.count()).toBe(0);
       expect(store.list().find((t) => t.id === id)).toEqual(local(id));
       update([local("old")]);
+      flushSync();
       expect(ids(store.list())).toEqual(["old"]);
       expect(api.killTerminal).not.toHaveBeenCalled();
     },
@@ -854,16 +990,21 @@ describe("createTerminalsStore", () => {
   it("discards early input across a disconnect even when creation succeeds after reconnect", async () => {
     const { store, api, snapshot, setConnState } = setup([], { withId: true });
     snapshot([]);
+    flushSync();
     store.open();
+    flushSync();
     const reply = Promise.withResolvers<Awaited<ReturnType<typeof api.createTerminal>>>();
     api.createTerminal.mockReturnValueOnce(reply.promise);
     const creating = store.create(SCOPE);
+    flushSync();
     const id = must(store.activeId() ?? undefined);
     const start = store.active()?.startup;
     if (start?.kind !== "creating") throw new Error("expected an optimistic tab");
     start.input?.push("pwd");
     setConnState("reconnecting");
+    flushSync();
     setConnState("connected");
+    flushSync();
     expect(store.active()?.startup).toEqual({ kind: "creating", input: null });
     reply.resolve({ terminal: local(id), error: null });
     await creating;
@@ -878,14 +1019,20 @@ describe("createTerminalsStore", () => {
         remote("srv_gpu", peer),
       ]);
       setThreadId("srv_gpu:thread");
+      flushSync();
       setScope({ ...SCOPE, hostId: "srv_gpu" });
+      flushSync();
       snapshot([local("primary")]);
+      flushSync();
       store.open();
+      flushSync();
       expect(store.activeId()).toBeNull();
       if (outcome === "manual") store.select("primary");
+      flushSync();
       if (outcome === "offline") setRemoteHosts([]);
       else if (outcome === "failure") peer.emitError(new Error("unsupported"));
       else peer.emitSnapshot([local("shell")]);
+      flushSync();
       expect(store.activeId()).toBe(outcome === "snapshot" ? "srv_gpu:shell" : "primary");
     },
   );
@@ -894,10 +1041,14 @@ describe("createTerminalsStore", () => {
     const peer = makeApi();
     const { store, setConnState, snapshot } = setup([remote("srv_gpu", peer)]);
     snapshot([local("shell")]);
+    flushSync();
     peer.emitSnapshot([terminal("one")]);
+    flushSync();
 
     peer.setReady(false);
+    flushSync();
     setConnState("reconnecting");
+    flushSync();
     expect(store.listState()).toBe("offline");
     expect(store.onlineHosts()).toEqual([]);
     expect(store.isTerminalOnline("srv_gpu:one")).toBe(false);
@@ -905,14 +1056,20 @@ describe("createTerminalsStore", () => {
     await store.stop("srv_gpu:one");
     expect(peer.killTerminal).not.toHaveBeenCalled();
 
-    expect(() => setConnState("connected")).not.toThrow();
+    expect(() => {
+      setConnState("connected");
+      flushSync();
+    }).not.toThrow();
     expect(peer.admin.getLastServerInfoMessage()).toBeNull();
     peer.setReady(true);
+    flushSync();
     expect(peer.release).not.toHaveBeenCalled();
     expect(peer.observeTerminals).toHaveBeenCalledTimes(1);
     peer.emitSnapshot([terminal("two")]);
+    flushSync();
     expect(ids(store.list())).toEqual(["shell", "srv_gpu:two"]);
     peer.emitUpdate([terminal("three")]);
+    flushSync();
     expect(ids(store.list())).toEqual(["shell", "srv_gpu:three"]);
   });
 
@@ -923,16 +1080,22 @@ describe("createTerminalsStore", () => {
     const { store, setRemoteHosts } = setup([remote("gpu", peer)]);
     const stale = peer.observer();
     peer.emitSnapshot([terminal("old")]);
+    flushSync();
     setRemoteHosts([{ ...remote("gpu", peer), hostLabel: "New" }, remote("box", other)]);
+    flushSync();
     expect(store.keyHostLabelFor("gpu:old")).toBe("New");
     expect(peer.observeTerminals).toHaveBeenCalledOnce();
     expect(peer.release).not.toHaveBeenCalled();
     other.emitSnapshot([terminal("keep")]);
+    flushSync();
     setRemoteHosts([remote("gpu", next), remote("box", other)]);
+    flushSync();
     expect(peer.release).toHaveBeenCalledOnce();
     expect(ids(store.list())).toEqual(["box:keep"]);
     next.emitSnapshot([terminal("new")]);
+    flushSync();
     stale.update({ terminals: [terminal("late")] });
+    flushSync();
     expect(ids(store.list())).toEqual(["gpu:new", "box:keep"]);
     expect(other.observeTerminals).toHaveBeenCalledOnce();
     expect(other.release).not.toHaveBeenCalled();
@@ -945,14 +1108,19 @@ describe("createTerminalsStore", () => {
     const peer = makeApi();
     const { store } = setup([remote("srv_gpu", peer)]);
     peer.emitSnapshot([terminal("one")]);
+    flushSync();
     peer.emitError(new Error("Subscription request failed"));
+    flushSync();
     peer.setReady(false);
+    flushSync();
     expect(peer.observeTerminals).toHaveBeenCalledTimes(1);
 
     peer.setReady(true);
+    flushSync();
     expect(peer.observeTerminals).toHaveBeenCalledTimes(2);
     expect(peer.release).toHaveBeenCalledTimes(1);
     peer.emitSnapshot([terminal("two")]);
+    flushSync();
     expect(ids(store.list())).toEqual(["srv_gpu:two"]);
   });
 
@@ -963,6 +1131,7 @@ describe("createTerminalsStore", () => {
     });
     const pending = makeApi();
     pending.setReady(false);
+    flushSync();
     const healthy = makeApi();
     const { store, snapshot, setRemoteHosts } = setup([
       remote("srv_old", old),
@@ -970,18 +1139,24 @@ describe("createTerminalsStore", () => {
       remote("srv_gpu", healthy),
     ]);
     snapshot([local("shell")]);
+    flushSync();
     healthy.emitSnapshot([terminal("one")]);
+    flushSync();
     expect(store.listState()).toBe("ready");
     expect(ids(store.list())).toEqual(["shell", "srv_gpu:one"]);
     expect(old.observeTerminals).toHaveBeenCalledTimes(1);
     expect(pending.observeTerminals).toHaveBeenCalledTimes(1);
 
     pending.setReady(true);
+    flushSync();
     pending.emitSnapshot([terminal("two")]);
+    flushSync();
     expect(ids(store.list())).toEqual(["shell", "srv_pending:two", "srv_gpu:one"]);
     expect(healthy.observeTerminals).toHaveBeenCalledTimes(1);
     setRemoteHosts([]);
+    flushSync();
     old.setReady(true);
+    flushSync();
     expect(old.observeTerminals).toHaveBeenCalledTimes(1);
     expect(pending.release).toHaveBeenCalledTimes(1);
   });
@@ -1003,17 +1178,16 @@ describe("createTerminalsStore", () => {
     let listRuns = 0;
     let hostRuns = 0;
     const stopTracking = createRoot((d) => {
-      createRenderEffect(() => {
-        store.list();
+      createRenderEffect(store.list, () => {
         listRuns++;
       });
-      createRenderEffect(() => {
-        store.onlineHosts();
+      createRenderEffect(store.onlineHosts, () => {
         hostRuns++;
       });
       return d;
     });
     peerApi.emitSnapshot([terminal("t1", { cwd: "/srv/gpu/app" })]);
+    flushSync();
     expect([
       ids(store.list()),
       peerApi.observeTerminals.mock.calls.length,
@@ -1041,11 +1215,14 @@ describe("createTerminalsStore", () => {
         },
       ],
     });
+    flushSync();
     expect([peerApi.observeTerminals.mock.calls.length, listRuns, hostRuns]).toEqual([1, 2, 1]);
     expect(store.locations("srv_gpu").worktrees.map((w) => w.label)).toEqual(["gpu-branch"]);
 
     setPrimaryHostId("srv_gpu");
+    flushSync();
     peerApi.emitUpdate([terminal("t1", { cwd: "/srv/gpu/app" })]);
+    flushSync();
     expect([peerApi.observeTerminals.mock.calls.length, ids(store.list())]).toEqual([1, ["t1"]]);
     stopTracking();
   });
@@ -1063,13 +1240,17 @@ describe("createTerminalsStore", () => {
       remoteHostLabel: (id) => (id === "srv_gpu" ? "GPU Box" : id),
     });
     snapshot([local("local-1")]);
+    flushSync();
     peerApi.emitSnapshot([terminal("t1", { cwd: "/srv/gpu/app", title: "train" })]);
+    flushSync();
 
     store.open("srv_gpu:t1");
+    flushSync();
     expect(store.activeId()).toBe("srv_gpu:t1");
     expect(store.keyHostLabelFor("srv_gpu:t1")).toBe("GPU Box");
 
     setRemoteHosts([]);
+    flushSync();
     expect(store.activeId()).toBe("srv_gpu:t1");
     expect(store.clientForTerminal("srv_gpu:t1")).toBeNull();
     expect(store.isTerminalOnline("srv_gpu:t1")).toBe(false);
@@ -1078,21 +1259,27 @@ describe("createTerminalsStore", () => {
     expect(ids(store.list())).toContain("srv_gpu:t1");
 
     setRemoteHosts([peer]);
+    flushSync();
     expect(store.activeId()).toBe("srv_gpu:t1");
     expect(store.clientForTerminal("srv_gpu:t1")).toBe(peer.client);
     expect(store.isTerminalOnline("srv_gpu:t1")).toBe(true);
 
     peerApi.emitSnapshot([]);
+    flushSync();
     expect(store.activeId()).toBeNull();
     expect(ids(store.list())).toEqual(["local-1"]);
 
     peerApi.emitSnapshot([terminal("t2", { cwd: "/srv/gpu/app", title: "eval" })]);
+    flushSync();
     store.select("srv_gpu:t2");
+    flushSync();
     expect(store.activeId()).toBe("srv_gpu:t2");
     setRemoteHosts([]);
+    flushSync();
     expect(store.activeId()).toBe("srv_gpu:t2");
 
     store.close();
+    flushSync();
     expect(ids(store.list())).toEqual(["local-1"]);
   });
 
@@ -1146,10 +1333,13 @@ describe("createTerminalsStore", () => {
     let resolveCreate!: (value: { terminal: TerminalInfo | null; error: string | null }) => void;
     api.createTerminal.mockReturnValueOnce(new Promise((resolve) => (resolveCreate = resolve)));
     store.open();
+    flushSync();
     const pending = store.create({ locationId: null, cwd: "/home/me/ren" });
+    flushSync();
     expect(store.creating()).toBe(true);
 
     setConnState("reconnecting");
+    flushSync();
     expect([store.listState(), store.creating()]).toEqual(["offline", false]);
 
     resolveCreate({ terminal: terminal("late-1", { cwd: "/home/me/ren" }), error: null });

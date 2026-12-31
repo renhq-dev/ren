@@ -1,7 +1,8 @@
-import { createMemo, Match, onCleanup, Show, Switch } from "solid-js";
-import ChevronRight from "lucide-solid/icons/chevron-right";
-import Terminal from "lucide-solid/icons/terminal";
-import X from "lucide-solid/icons/x";
+import { ownedRef } from "../../lib/ownedRef";
+import { createMemo, Match, Show, Switch } from "solid-js";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import Terminal from "@lucide/solid/icons/terminal";
+import X from "@lucide/solid/icons/x";
 import { t } from "../../lib/i18n/runtime";
 import {
   blockRepeatedEnter,
@@ -56,9 +57,9 @@ export function SidebarSetup(props: {
           when={props.expanded}
           fallback={
             <BaseButton
-              ref={(el) => {
+              ref={ownedRef<HTMLButtonElement>((el) => {
                 setupRowEl = el;
-                onCleanup(() => {
+                return () => {
                   const hadFocus = el.contains(document.activeElement) || setupRowOwnedFocus;
                   setupRowOwnedFocus = false;
                   if (setupRowEl === el) setupRowEl = undefined;
@@ -69,8 +70,8 @@ export function SidebarSetup(props: {
                         null,
                     );
                   }
-                });
-              }}
+                };
+              })}
               class={styles.navRow}
               data-worktree-setup-row={setup().status}
               data-worktree-setup-trigger=""
@@ -145,17 +146,17 @@ export function SidebarSetup(props: {
           }
         >
           <div
-            ref={(el) => {
+            ref={ownedRef<HTMLDivElement>((el) => {
               setupCardEl = el;
-              onCleanup(() => {
+              return () => {
                 const hadFocus = el.contains(document.activeElement) || setupCardOwnedFocus;
                 setupCardOwnedFocus = false;
                 if (setupCardEl === el) setupCardEl = undefined;
                 if (hadFocus) {
                   recoverFocus()(el, setupRowEl ?? null);
                 }
-              });
-            }}
+              };
+            })}
             class={styles.setupCard}
             data-worktree-setup-card={setup().status}
             data-tone={setup().status === "failed" ? "danger" : "warn"}
@@ -255,7 +256,7 @@ export function SidebarSetup(props: {
                   size="sm"
                   class={styles.setupActionBtn}
                   aria-disabled={setupStarting() ? "true" : undefined}
-                  aria-busy={setupStarting() || undefined}
+                  aria-busy={setupStarting() ? "true" : undefined}
                   pending={setupStartingSlow()}
                   onKeyDown={(e) => {
                     blockRepeatedEnter(e);

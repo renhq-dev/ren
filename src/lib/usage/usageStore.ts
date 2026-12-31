@@ -1,4 +1,4 @@
-import { batch, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
@@ -107,10 +107,8 @@ export function createUsageStore(options: UsageStoreOptions) {
   };
 
   const applyPeerReport = (peer: UsagePeerClient, report: UsageReportEntry) => {
-    batch(() => {
-      setPeerList(peer, (prev) => mergeUsageReport(prev, report));
-      setNowMs(Date.now());
-    });
+    setPeerList(peer, (prev) => mergeUsageReport(prev, report));
+    setNowMs(Date.now());
   };
 
   const bufferReport = (buffer: Map<string, UsageReportEntry>, report: UsageReportEntry) =>
@@ -140,10 +138,8 @@ export function createUsageStore(options: UsageStoreOptions) {
       if (!current()) return;
       const now = Date.now();
       peerFetchedAt.set(serverId, now);
-      batch(() => {
-        setPeerList(peer, (prev) => reconcileUsageReportList(prev, res.reports, pending));
-        setNowMs(now);
-      });
+      setPeerList(peer, (prev) => reconcileUsageReportList(prev, res.reports, pending));
+      setNowMs(now);
     } catch {
       return;
     } finally {
@@ -155,10 +151,8 @@ export function createUsageStore(options: UsageStoreOptions) {
     if (disposed) return;
     const resolved = pickNewerUsageReport(report, bufferedPushes.get(report.id));
     bufferedPushes.delete(report.id);
-    batch(() => {
-      setPrimaryReports((prev) => mergeUsageReport(prev, resolved));
-      setNowMs(Date.now());
-    });
+    setPrimaryReports((prev) => mergeUsageReport(prev, resolved));
+    setNowMs(Date.now());
   };
 
   const fetchAll = async (forceRefresh: boolean) => {
@@ -186,21 +180,17 @@ export function createUsageStore(options: UsageStoreOptions) {
       lastFetchedAt = Date.now();
       const pending = new Map(bufferedPushes);
       bufferedPushes.clear();
-      batch(() => {
-        setPrimaryReports((prev) => reconcileUsageReportList(prev, res.reports, pending));
-        setListed(true);
-        setNowMs(lastFetchedAt);
-      });
+      setPrimaryReports((prev) => reconcileUsageReportList(prev, res.reports, pending));
+      setListed(true);
+      setNowMs(lastFetchedAt);
     } catch (err) {
       if (disposed || seq !== fullFetchSeq) return;
       const partial = [...streamedIds].flatMap((id) => bufferedPushes.get(id) ?? []);
       bufferedPushes.clear();
-      batch(() => {
-        if (partial.length > 0) setPrimaryReports((prev) => partial.reduce(mergeUsageReport, prev));
-        if (options.connState() !== "reconnecting") {
-          setError(errorText(err, { fallback: t("usage.store.loadFailed") }));
-        }
-      });
+      if (partial.length > 0) setPrimaryReports((prev) => partial.reduce(mergeUsageReport, prev));
+      if (options.connState() !== "reconnecting") {
+        setError(errorText(err, { fallback: t("usage.store.loadFailed") }));
+      }
     } finally {
       if (!disposed && seq === fullFetchSeq) {
         fullFetchInFlight = false;
@@ -241,19 +231,17 @@ export function createUsageStore(options: UsageStoreOptions) {
         },
       );
       if (!current()) return;
-      batch(() => {
-        const replaceSourceId = entry.unresolved ? entry.sourceId : undefined;
-        if (peer) {
-          setPeerList(peer, (prev) =>
-            reconcileTargetedUsageRefresh(prev, targetId, res.reports, replaceSourceId),
-          );
-        } else {
-          setPrimaryReports((prev) =>
-            reconcileTargetedUsageRefresh(prev, reportId, res.reports, replaceSourceId),
-          );
-        }
-        setNowMs(Date.now());
-      });
+      const replaceSourceId = entry.unresolved ? entry.sourceId : undefined;
+      if (peer) {
+        setPeerList(peer, (prev) =>
+          reconcileTargetedUsageRefresh(prev, targetId, res.reports, replaceSourceId),
+        );
+      } else {
+        setPrimaryReports((prev) =>
+          reconcileTargetedUsageRefresh(prev, reportId, res.reports, replaceSourceId),
+        );
+      }
+      setNowMs(Date.now());
     } catch (err) {
       if (!current()) return;
       setError(errorText(err, { fallback: t("usage.store.refreshFailed") }));
@@ -277,28 +265,29 @@ export function createUsageStore(options: UsageStoreOptions) {
     }
   };
 
-  createEffect(() => {
-    void options.clientEpoch();
-    const client = options.getClient();
-    if (!client) return;
-    unsubChanges = client.subscribeUsageReportChanges((report) => {
-      if (disposed) return;
-      if (fullFetchInFlight && !untrack(primaryReports).some((entry) => entry.id === report.id)) {
-        bufferReport(bufferedPushes, report);
-        return;
-      }
-      batch(() => {
+  createEffect(
+    () => [options.clientEpoch(), options.getClient()] as const,
+    ([, client]) => {
+      if (!client) return undefined;
+      unsubChanges = client.subscribeUsageReportChanges((report) => {
+        if (disposed) return;
+        if (fullFetchInFlight && !untrack(primaryReports).some((entry) => entry.id === report.id)) {
+          bufferReport(bufferedPushes, report);
+          return;
+        }
         setPrimaryReports((prev) => applyPushedUsageReport(prev, report));
         setNowMs(Date.now());
       });
-    });
-    onCleanup(stopChanges);
-  });
+      return stopChanges;
+    },
+  );
 
-  createEffect(() => {
-    void options.clientEpoch();
-    if (options.connState() === "connected") untrack(() => void fetchAll(false));
-  });
+  createEffect(
+    () => [options.clientEpoch(), options.connState()] as const,
+    ([, state]) => {
+      if (state === "connected") void untrack(() => fetchAll(false));
+    },
+  );
 
   const readSubscriptionPeers = () => {
     if (!options.peerEpoch) return options.getPeers?.() ?? [];
@@ -320,10 +309,8 @@ export function createUsageStore(options: UsageStoreOptions) {
             bufferReport(refresh.pending, report);
             return;
           }
-          batch(() => {
-            setPeerList(peer, (prev) => applyPushedUsageReport(prev, report));
-            setNowMs(Date.now());
-          });
+          setPeerList(peer, (prev) => applyPushedUsageReport(prev, report));
+          setNowMs(Date.now());
         },
         () => void fetchPeerReports(refresh, false),
       );
@@ -335,24 +322,31 @@ export function createUsageStore(options: UsageStoreOptions) {
     },
   );
 
-  createEffect(() => {
-    const activeIds = new Set(readSubscriptionPeers().map((peer) => peer.serverId));
-    const isGone = (id: string) => !activeIds.has(id) && !options.isPeerExpected?.(id);
-    const current = untrack(peerUsageById);
-    const gone = [...current.keys()].filter(isGone);
-    if (!gone.length) return;
-    const peers = new Map(current);
-    for (const id of gone) {
-      peerFetchedAt.delete(id);
-      peers.delete(id);
-    }
-    setPeerUsageById(peers);
-    if (!untrack(listed)) saveUsageCache({ primary: [], peers });
-  });
+  createEffect(
+    () => {
+      const activeIds = new Set(readSubscriptionPeers().map((peer) => peer.serverId));
+      const isGone = (id: string) => !activeIds.has(id) && !options.isPeerExpected?.(id);
+      const current = untrack(peerUsageById);
+      return [...current.keys()].filter(isGone);
+    },
+    (gone) => {
+      if (!gone.length) return;
+      for (const id of gone) peerFetchedAt.delete(id);
+      const peers = setPeerUsageById((current) => {
+        const next = new Map(current);
+        for (const id of gone) next.delete(id);
+        return next;
+      });
+      if (!untrack(listed)) saveUsageCache({ primary: [], peers });
+    },
+  );
 
-  createEffect(() => {
-    if (listed()) saveUsageCache({ primary: primaryReports(), peers: peerUsageById() });
-  });
+  createEffect(
+    () => (listed() ? { primary: primaryReports(), peers: peerUsageById() } : null),
+    (cache) => {
+      if (cache) saveUsageCache(cache);
+    },
+  );
 
   createInterval(() => setNowMs(Date.now()), CLOCK_TICK_MS, {
     when: clockActive,

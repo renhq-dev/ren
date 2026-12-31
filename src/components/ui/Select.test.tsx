@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Select } from "./Select";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -38,8 +38,12 @@ function setup(disabled = false) {
     document.body,
   );
   const trigger = document.body.querySelector<HTMLButtonElement>('[role="combobox"]')!;
-  const press = (key: string) =>
-    trigger.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  const press = (key: string) => {
+    const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    trigger.dispatchEvent(ev);
+    flush();
+    return ev;
+  };
   const active = () => {
     const id = trigger.getAttribute("aria-activedescendant");
     return id ? document.getElementById(id)?.textContent : null;
@@ -130,8 +134,10 @@ describe("Select keyboard", () => {
     const trigger = document.body.querySelector<HTMLButtonElement>(
       'button[aria-haspopup="dialog"]',
     )!;
-    const press = (key: string) =>
+    const press = (key: string) => {
       trigger.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      flush();
+    };
     trigger.focus();
     for (const key of "Rome") press(key);
     expect(document.body.querySelector<HTMLInputElement>('input[aria-label="Search"]')!.value).toBe(
@@ -155,6 +161,7 @@ describe("Select keyboard", () => {
     expect(trigger.getAttribute("aria-activedescendant")).toBeNull();
 
     trigger.click();
+    flush();
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog).not.toBeNull();
     expect(document.getElementById(trigger.getAttribute("aria-controls")!)).toBe(dialog);
@@ -167,6 +174,7 @@ describe("Select keyboard", () => {
 
     search.value = "nonexistent";
     search.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush();
     expect(search.getAttribute("aria-expanded")).toBe("true");
     const emptyListbox = document.querySelector<HTMLElement>('[role="listbox"]')!;
     expect(emptyListbox).not.toBeNull();
@@ -180,6 +188,7 @@ describe("Select keyboard", () => {
     search.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
+    flush();
     expect(document.activeElement).toBe(trigger);
     expect(trigger.hasAttribute("aria-controls")).toBe(false);
   });
@@ -199,13 +208,16 @@ describe("Select keyboard", () => {
     expect(chevron()?.hasAttribute("data-open")).toBe(false);
 
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flush();
     popover = document.querySelector<HTMLElement>("[data-popover]")!;
     expect(popover.hasAttribute("data-instant-open")).toBe(true);
     expect(popover.hasAttribute("data-motion")).toBe(false);
     expect(chevron()?.getAttribute("data-open")).toBe("true");
 
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flush();
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flush();
     popover = document.querySelector<HTMLElement>("[data-popover]")!;
     expect(popover.getAttribute("data-motion")).toBe("none");
     expect(popover.hasAttribute("data-instant-open")).toBe(true);
@@ -258,6 +270,7 @@ describe("Select keyboard", () => {
     )!;
     trigger.focus();
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flush();
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     const searchAfterPointer = document.querySelector<HTMLInputElement>(
       'input[aria-label="Search"]',
@@ -266,9 +279,11 @@ describe("Select keyboard", () => {
     expect(document.activeElement).not.toBe(searchAfterPointer);
 
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flush();
     trigger.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flush();
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     const searchAfterKeyboard = document.querySelector<HTMLInputElement>(
       'input[aria-label="Search"]',
@@ -289,6 +304,7 @@ describe("Select keyboard", () => {
     const press = (key: string, init: KeyboardEventInit = {}) => {
       const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
       trigger.dispatchEvent(ev);
+      flush();
       return ev;
     };
 
@@ -308,11 +324,13 @@ describe("Select keyboard", () => {
     expect(secondActive).not.toBe(firstActive);
 
     setOptions([{ value: "opus", label: "Opus" }]);
+    flush();
     expect(trigger.getAttribute("aria-activedescendant")).toBe(
       document.querySelector('[role="option"]')!.id,
     );
 
     setOptions(OPTIONS);
+    flush();
     press("ArrowDown");
     expect(press("ArrowUp", { altKey: true }).defaultPrevented).toBe(true);
     expect(onChange).toHaveBeenCalledWith("haiku", OPTIONS[2]);
@@ -324,6 +342,7 @@ describe("Select keyboard", () => {
     trigger.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flush();
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
 
     const repeatWhileOpen = new KeyboardEvent("keydown", {
@@ -333,12 +352,14 @@ describe("Select keyboard", () => {
       cancelable: true,
     });
     trigger.dispatchEvent(repeatWhileOpen);
+    flush();
     expect(repeatWhileOpen.defaultPrevented).toBe(true);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
 
     trigger.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
+    flush();
     trigger.dispatchEvent(
       new KeyboardEvent("keydown", {
         key: "Enter",
@@ -347,6 +368,7 @@ describe("Select keyboard", () => {
         cancelable: true,
       }),
     );
+    flush();
     expect(onChange).toHaveBeenCalledWith("haiku", OPTIONS[2]);
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(trigger);
@@ -358,6 +380,7 @@ describe("Select keyboard", () => {
       cancelable: true,
     });
     trigger.dispatchEvent(repeatAfterClose);
+    flush();
     expect(repeatAfterClose.defaultPrevented).toBe(true);
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
 
@@ -405,6 +428,7 @@ describe("Select keyboard", () => {
       const search = document.querySelector<HTMLInputElement>('input[aria-label="Search"]')!;
       search.value = "ha";
       search.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      flush();
 
       const clearBtn = document.querySelector<HTMLButtonElement>(
         'button[aria-label="Clear search"]',
@@ -412,15 +436,18 @@ describe("Select keyboard", () => {
       expect(clearBtn).not.toBeNull();
 
       search.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      flush();
       expect(trigger.getAttribute("aria-expanded")).toBe("true");
 
       clearBtn.focus();
       clearBtn.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true }),
       );
+      flush();
       expect(trigger.getAttribute("aria-expanded")).toBe("true");
 
       clearBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      flush();
       expect(trigger.getAttribute("aria-expanded")).toBe("false");
       expect(document.activeElement).toBe(trigger);
     } finally {
@@ -441,8 +468,10 @@ describe("Select keyboard", () => {
     );
 
     const trigger = document.body.querySelector<HTMLButtonElement>('[role="combobox"]')!;
-    const press = (key: string) =>
+    const press = (key: string) => {
       trigger.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      flush();
+    };
     const optionTexts = () =>
       [...document.querySelectorAll<HTMLElement>('[role="option"]')].map((el) => el.textContent);
     const activeText = () => {
@@ -463,6 +492,7 @@ describe("Select keyboard", () => {
       { value: "beta", label: "Beta (updated)" },
       { value: "alpha", label: "Alpha" },
     ]);
+    flush();
     expect(optionTexts()).toEqual(["Alpha", "Beta (updated)", "Gamma"]);
     expect(activeText()).toBe("Beta (updated)");
 
@@ -471,6 +501,7 @@ describe("Select keyboard", () => {
       { value: "gamma", label: "Gamma" },
       { value: "beta", label: "Beta (updated)" },
     ]);
+    flush();
     expect(optionTexts()).toEqual(["Beta (updated)", "Gamma"]);
     expect(activeText()).toBe("Beta (updated)");
 
@@ -502,15 +533,18 @@ describe("Select keyboard", () => {
     const rows = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
 
     trigger.click();
+    flush();
     expect(rows().map((el) => el.textContent)).toEqual(["Mac", "Build", "Lab"]);
 
     setOptions([
       { value: "mac", label: "Mac" },
       { value: "lab", label: "Lab" },
     ]);
+    flush();
     expect(rows().map((el) => el.textContent)).toEqual(["Mac", "Build", "Lab"]);
     expect(rows()[1]?.getAttribute("aria-disabled")).toBe("true");
     rows()[1]?.click();
+    flush();
     expect(onChange).not.toHaveBeenCalled();
 
     setOptions([
@@ -518,14 +552,51 @@ describe("Select keyboard", () => {
       { value: "build", label: "Build" },
       { value: "lab", label: "Lab" },
     ]);
+    flush();
     expect(rows()[1]?.getAttribute("aria-disabled")).toBeNull();
 
     setOptions([
       { value: "mac", label: "Mac" },
       { value: "lab", label: "Lab" },
     ]);
+    flush();
     trigger.click();
+    flush();
     trigger.click();
+    flush();
     expect(rows().map((el) => el.textContent)).toEqual(["Mac", "Lab"]);
+  });
+
+  it("starts a fresh search query when typing on a closed searchable trigger after a prior search", () => {
+    dispose = render(
+      () => (
+        <Select aria-label="Model" searchable value="opus" options={OPTIONS} onChange={() => {}} />
+      ),
+      document.body,
+    );
+
+    const trigger = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-haspopup="dialog"]',
+    )!;
+    trigger.focus();
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "h", bubbles: true, cancelable: true }),
+    );
+    flush();
+    const firstSearch = document.querySelector<HTMLInputElement>('input[aria-label="Search"]')!;
+    expect(firstSearch.value).toBe("h");
+
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    flush();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "s", bubbles: true, cancelable: true }),
+    );
+    flush();
+    const secondSearch = document.querySelector<HTMLInputElement>('input[aria-label="Search"]')!;
+    expect(secondSearch.value).toBe("s");
   });
 });

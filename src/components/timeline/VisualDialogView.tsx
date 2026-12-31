@@ -1,10 +1,11 @@
+import { ownedRef } from "../../lib/ownedRef";
 import {
   createEffect,
   createMemo,
   createSignal,
   Match,
   onCleanup,
-  onMount,
+  onSettled,
   Show,
   Switch,
   untrack,
@@ -103,21 +104,23 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
     setTrusted(session.isTrusted());
   };
 
-  createEffect(() => {
-    const nextSurface = surface();
-    if (!trusted()) return;
-    frameEl?.contentWindow?.postMessage(
-      {
-        type: "ren-visual:surface",
-        token: frameToken,
-        surface: nextSurface,
-        vars: nextSurface === "amoled" ? readBlackVisualThemeVars(document) : null,
-      },
-      "*",
-    );
-  });
+  createEffect(
+    () => (trusted() ? surface() : null),
+    (nextSurface) => {
+      if (nextSurface === null) return;
+      frameEl?.contentWindow?.postMessage(
+        {
+          type: "ren-visual:surface",
+          token: frameToken,
+          surface: nextSurface,
+          vars: nextSurface === "amoled" ? readBlackVisualThemeVars(document) : null,
+        },
+        "*",
+      );
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     window.addEventListener("message", onMessage);
     messageBound = true;
     setMounted(true);
@@ -162,14 +165,14 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
       </Show>
       <Show when={mounted() && doc() !== undefined && !(isRemote() && doc() === null)}>
         <iframe
-          ref={(el) => {
+          ref={ownedRef((el) => {
             frameEl = el;
             const clearFallback = revealGate.onFrameMount(untrack(doc) !== null);
-            onCleanup(() => {
+            return () => {
               if (frameEl === el) frameEl = undefined;
               clearFallback();
-            });
-          }}
+            };
+          })}
           class={`${styles.frame} ${ready() ? styles.frameReady : ""}`}
           title={title()}
           src={
@@ -182,7 +185,7 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
           }
           srcdoc={untrack(doc) ?? undefined}
           sandbox="allow-scripts"
-          tabIndex={interactive() ? 0 : -1}
+          tabindex={interactive() ? 0 : -1}
           inert={!interactive()}
           onLoad={() => {
             session.onFrameLoad();
@@ -206,7 +209,7 @@ export default function VisualDialogView(props: VisualDialogFrameProps) {
   const docLoad = new AbortController();
   let bodyEl: HTMLDivElement | undefined;
 
-  onMount(() => {
+  onSettled(() => {
     if (entry() !== undefined) return;
     void visualDocs.fetchDoc(props.target.path, docLoad.signal, remoteSource()).then((next) => {
       if (!docLoad.signal.aborted) setEntry(next);
@@ -228,14 +231,15 @@ export default function VisualDialogView(props: VisualDialogFrameProps) {
             >
               <VisualShadow
                 class={styles.shadowHost}
-                ref={(contentEl) => {
-                  if (bodyEl) {
+                ref={ownedRef((contentEl) => {
+                  const fade =
+                    bodyEl &&
                     attachScrollFade(bodyEl, {
                       contentEl,
                       focusLabel: () => t("timeline.visual.title"),
                     });
-                  }
-                }}
+                  return () => fade?.stop();
+                })}
                 visual={visual()}
                 onAddDraft={props.onAddDraft}
               />

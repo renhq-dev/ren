@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { initI18n } from "../lib/i18n/runtime";
@@ -41,6 +41,7 @@ function createTestContext(
 ) {
   const overlays = opts.overlays ?? createAppOverlayStore();
   overlays.removeSplash();
+  flush();
   const emptyCatalog = buildNewThreadCatalog([], [], []);
   const daemon = fakeDaemon({ connState: () => "connected" });
 
@@ -225,9 +226,9 @@ describe("AppOverlays", () => {
 
     dispose = render(
       () => (
-        <AppContext.Provider value={appContext}>
+        <AppContext value={appContext}>
           <AppOverlays />
-        </AppContext.Provider>
+        </AppContext>
       ),
       document.body,
     );
@@ -236,17 +237,20 @@ describe("AppOverlays", () => {
 
     setSections({ pinned: [], folders: [], inbox: [] });
     setHasGit(true);
+    flush();
     expect(buildSpy).not.toHaveBeenCalled();
 
     overlays.setQuickSwitcherOpen(true);
     await vi.waitFor(() => expect(buildSpy).toHaveBeenCalledTimes(1));
 
     setHasGit(false);
+    flush();
     expect(buildSpy).toHaveBeenCalledTimes(2);
 
     overlays.setQuickSwitcherOpen(false);
     setSections({ pinned: [], folders: [], inbox: [] });
     setHasGit(true);
+    flush();
     expect(buildSpy).toHaveBeenCalledTimes(2);
   });
 
@@ -262,18 +266,18 @@ describe("AppOverlays", () => {
       sourceDigest: "digest-030",
     };
 
+    const withNews = createTestContext({ overlays, whatsNew: whatsNewMeta, onOpenWhatsNew });
     dispose = render(
       () => (
-        <AppContext.Provider
-          value={createTestContext({ overlays, whatsNew: whatsNewMeta, onOpenWhatsNew })}
-        >
+        <AppContext value={withNews}>
           <AppOverlays />
-        </AppContext.Provider>
+        </AppContext>
       ),
       document.body,
     );
 
     overlays.setQuickSwitcherOpen(true);
+    flush();
     const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     input.value = "changelog";
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -286,6 +290,7 @@ describe("AppOverlays", () => {
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
     );
+    flush();
     expect(overlays.quickSwitcherOpen()).toBe(false);
     expect(onOpenWhatsNew).toHaveBeenCalledWith(null, true);
     expect(overlays.whatsNewOpen()).toBe(true);
@@ -301,11 +306,12 @@ describe("AppOverlays", () => {
     document.body.replaceChildren();
     overlays.closeWhatsNew();
 
+    const withoutNews = createTestContext({ overlays, whatsNew: null });
     dispose = render(
       () => (
-        <AppContext.Provider value={createTestContext({ overlays, whatsNew: null })}>
+        <AppContext value={withoutNews}>
           <AppOverlays />
-        </AppContext.Provider>
+        </AppContext>
       ),
       document.body,
     );
@@ -321,22 +327,26 @@ describe("AppOverlays", () => {
     vi.useFakeTimers();
     const overlays = createAppOverlayStore();
     try {
+      const context = createTestContext({ overlays });
       dispose = render(
         () => (
-          <AppContext.Provider value={createTestContext({ overlays })}>
+          <AppContext value={context}>
             <AppOverlays />
-          </AppContext.Provider>
+          </AppContext>
         ),
         document.body,
       );
 
       overlays.openVisualDialog({ title: "Visual", path: "/v/a.html", threadId: "t1" });
+      flush();
       expect(overlays.visualDialogRestoreFocus()).toBe(true);
       overlays.closeVisualDialog({ restoreFocus: false });
+      flush();
       expect(overlays.visualDialog()).toBeNull();
       expect(overlays.visualDialogRestoreFocus()).toBe(false);
 
       overlays.showCopiedNotice("Copied", 1500);
+      flush();
       const notice = document.querySelector<HTMLElement>('[role="status"][data-floating-notice]');
       expect(notice?.textContent?.trim()).toBe("Copied");
 

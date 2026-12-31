@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, flush } from "solid-js";
 import { expect, it, vi } from "vitest";
 import { makeTimelineEntry, makeTimelinePage } from "./builders";
 import { runSeeded, type SeededPrng } from "./prng";
@@ -58,6 +58,7 @@ async function exercise(rng: SeededPrng) {
     const id = `${threadId}-${seq}`;
     if (queued) {
       optimistic.startQueue({ threadId, id, text: id });
+      flush();
       const item = optimistic.queueFor(threadId).at(-1)!;
       const send = optimistic.startSendNow({ threadId, item, delayMs: 0, startWorking: false });
       send.settle({
@@ -144,8 +145,10 @@ async function exercise(rng: SeededPrng) {
     },
     () => {
       setConnState("reconnecting");
+      flush();
       stream(false);
       setConnState("connected");
+      flush();
       sub().emit({ type: "subscription_restored" });
     },
     () => {

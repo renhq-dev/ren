@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { createSignal, flush } from "solid-js";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubFrames } from "../../test/domStubs";
 import { SettingsScroll } from "./SettingsParts";
@@ -58,7 +58,7 @@ describe("SettingsScroll", () => {
           <SettingsScroll
             ref={(el) => (scrollEl = el)}
             hidden={hidden()}
-            tabIndex={0}
+            tabindex={0}
             role="region"
             aria-label="Shortcuts"
           >
@@ -77,20 +77,24 @@ describe("SettingsScroll", () => {
 
     short = true;
     for (const listener of listeners) listener();
+    flush();
     frames.flush();
     expect(scrollEl.getAttribute("data-scroll-fade")).toBeNull();
     expect(viewEl.getAttribute("data-scroll-fade")).toBe("y");
 
     setHidden(true);
+    flush();
     frames.flush();
     expect(viewEl.getAttribute("data-scroll-fade")).toBeNull();
 
     setHidden(false);
+    flush();
     frames.flush();
     expect(viewEl.getAttribute("data-scroll-fade")).toBe("y");
 
     short = false;
     for (const listener of listeners) listener();
+    flush();
     frames.flush();
     expect(viewEl.getAttribute("data-scroll-fade")).toBeNull();
     expect(scrollEl.getAttribute("data-scroll-fade")).toBe("y");

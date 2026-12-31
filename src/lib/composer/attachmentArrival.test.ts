@@ -1,4 +1,4 @@
-import { batch, createEffect, createRoot, createSignal } from "solid-js";
+import { createEffect, createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import { createAttachmentArrival } from "./attachmentArrival";
 import { settleUpload, startUploads } from "./fileAttachments";
@@ -26,42 +26,45 @@ describe("createAttachmentArrival", () => {
       dispose = d;
       const arrival = createAttachmentArrival(session);
       const seen = new Set<string>();
-      createEffect(() => {
-        const current = session();
-        const nextItems = items();
-        for (const item of nextItems) {
-          const key = `${current}:${item}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          observed.push({ session: current, item, enter: arrival.shouldAnimate() });
-        }
-      });
+      createEffect(
+        () => ({ current: session(), nextItems: items() }),
+        ({ current, nextItems }) => {
+          for (const item of nextItems) {
+            const key = `${current}:${item}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            observed.push({ session: current, item, enter: arrival.shouldAnimate() });
+          }
+        },
+      );
     });
+    flush();
 
     expect(observed).toEqual([{ session: "thread-a", item: "img-a1", enter: false }]);
     await flushMicrotasks();
 
     setItems(["img-a1", "img-a2"]);
+    flush();
     expect(observed.at(-1)).toEqual({ session: "thread-a", item: "img-a2", enter: true });
 
-    batch(() => {
-      setSession("thread-b");
-      setItems(["img-b1"]);
-    });
+    setSession("thread-b");
+    setItems(["img-b1"]);
+    flush();
     expect(observed.at(-1)).toEqual({ session: "thread-b", item: "img-b1", enter: false });
 
     await flushMicrotasks();
     setItems(["img-b1", "img-b2"]);
+    flush();
     expect(observed.at(-1)).toEqual({ session: "thread-b", item: "img-b2", enter: true });
 
-    batch(() => {
-      setSession("draft:1");
-      setItems(["sys-1"]);
-    });
+    setSession("draft:1");
+    setItems(["sys-1"]);
+    flush();
     expect(observed.at(-1)).toEqual({ session: "draft:1", item: "sys-1", enter: false });
 
     await flushMicrotasks();
     setItems(["sys-1", "file-1"]);
+    flush();
     expect(observed.at(-1)).toEqual({ session: "draft:1", item: "file-1", enter: true });
   });
 
@@ -77,10 +80,8 @@ describe("createAttachmentArrival", () => {
     await flushMicrotasks();
     expect(arrival.shouldAnimate()).toBe(true);
 
-    batch(() => {
-      setSession("thread-b");
-      expect(arrival.shouldAnimate()).toBe(false);
-    });
+    setSession("thread-b");
+    flush();
     expect(arrival.shouldAnimate()).toBe(false);
 
     await flushMicrotasks();
@@ -100,8 +101,10 @@ describe("createAttachmentArrival", () => {
     expect(arrival.shouldAnimate()).toBe(true);
 
     setSession("thread-b");
+    flush();
     expect(arrival.shouldAnimate()).toBe(false);
     setSession("thread-c");
+    flush();
     expect(arrival.shouldAnimate()).toBe(false);
 
     dispose();

@@ -1,4 +1,4 @@
-import { createRoot } from "solid-js";
+import { flush, createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACTION_PENDING_DELAY_MS } from "./pending";
 import { createAction } from "./actionStatus";
@@ -26,16 +26,20 @@ describe("createAction", () => {
     const work = Promise.withResolvers<boolean>();
     const run = vi.fn(() => work.promise);
     const action = mount(() => createAction(run));
+    flush();
     void action.start();
     void action.start();
+    flush();
     expect(run).toHaveBeenCalledTimes(1);
     expect([action.busy(), action.slow(), action.done()]).toEqual([true, false, false]);
     vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS);
+    flush();
     expect(action.slow()).toBe(true);
     work.resolve(true);
     await vi.advanceTimersByTimeAsync(0);
     expect([action.busy(), action.slow(), action.done()]).toEqual([false, false, true]);
     vi.advanceTimersByTime(1600);
+    flush();
     expect(action.done()).toBe(false);
   });
 
@@ -48,6 +52,7 @@ describe("createAction", () => {
   it("starts no timer when the work ends after disposal", async () => {
     const work = Promise.withResolvers<boolean>();
     const action = mount(() => createAction(() => work.promise));
+    flush();
     const run = action.start();
     dispose();
     work.resolve(true);
@@ -59,7 +64,9 @@ describe("createAction", () => {
   it("returns to rest without a done state when the work fails", async () => {
     const work = Promise.withResolvers<boolean>();
     const action = mount(() => createAction(() => work.promise));
+    flush();
     void action.start();
+    flush();
     work.reject(new Error("no"));
     await vi.advanceTimersByTimeAsync(0);
     expect([action.busy(), action.done()]).toEqual([false, false]);

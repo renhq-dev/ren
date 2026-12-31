@@ -1,4 +1,4 @@
-import { batch, createEffect, createMemo, createSignal, on, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { deriveProvisionalAgentTitle } from "@ren/protocol/agent-title-limits";
 import {
@@ -161,11 +161,9 @@ export function createPendingThreadsOverlay(options: PendingThreadsOverlayOption
   >({});
   const [sentThreadId, setSentThreadId] = createSignal<string | null>(null);
 
-  createEffect(
-    on(options.selectedId, (id) => {
-      if (id !== sentThreadId()) setSentThreadId(null);
-    }),
-  );
+  createEffect(options.selectedId, (id) => {
+    setSentThreadId((current) => (current === id ? current : null));
+  });
 
   const pendingList = createMemo(() =>
     Object.values(pendingCreations()).filter(
@@ -228,23 +226,27 @@ export function createPendingThreadsOverlay(options: PendingThreadsOverlayOption
   });
 
   let prevSent: { id: string; folderId: string | null } | null = null;
-  createEffect(() => {
-    const id = sentThreadId();
-    if (!id) {
-      prevSent = null;
-      return;
-    }
-    const state = effectiveSidebarState();
-    const folderId = state.folders.find((f) => f.id === state.agentFolders[id])?.id ?? null;
-    const moved =
-      state.pinnedIds.includes(id) || (prevSent?.id === id && prevSent.folderId !== folderId);
-    if (moved) {
-      prevSent = null;
-      setSentThreadId(null);
-      return;
-    }
-    prevSent = { id, folderId };
-  });
+  createEffect(
+    () => {
+      const id = sentThreadId();
+      return { id, state: id ? effectiveSidebarState() : null };
+    },
+    ({ id, state }) => {
+      if (!id || !state) {
+        prevSent = null;
+        return;
+      }
+      const folderId = state.folders.find((f) => f.id === state.agentFolders[id])?.id ?? null;
+      const moved =
+        state.pinnedIds.includes(id) || (prevSent?.id === id && prevSent.folderId !== folderId);
+      if (moved) {
+        prevSent = null;
+        setSentThreadId(null);
+        return;
+      }
+      prevSent = { id, folderId };
+    },
+  );
 
   const selectedPending = createMemo(() => {
     const id = options.selectedId();
@@ -276,19 +278,16 @@ export function createPendingThreadsOverlay(options: PendingThreadsOverlayOption
     options.clearDraftIfFor(threadId);
     options.optimistic.rejectSend(threadId, entry.clientMessageId);
     const sidebar = options.sidebarState();
-    batch(() => {
-      if (sidebar.pinnedIds.includes(threadId)) options.setThreadPinned(threadId, false);
-      if (sidebar.unreadIds.includes(threadId)) options.setThreadUnread(threadId, false);
-      clearPending(threadId);
-      if (options.selectedId() === threadId) {
-        options.setSelectedId(null);
-      }
-    });
+    if (sidebar.pinnedIds.includes(threadId)) options.setThreadPinned(threadId, false);
+    if (sidebar.unreadIds.includes(threadId)) options.setThreadUnread(threadId, false);
+    clearPending(threadId);
+    if (options.selectedId() === threadId) {
+      options.setSelectedId(null);
+    }
   };
 
-  const reconcileFailedThreads = () => {
-    const threads = options.threads();
-    for (const p of pendingList()) {
+  const reconcileFailedThreads = (threads = options.threads(), pending = pendingList()) => {
+    for (const p of pending) {
       if (!threads.some((a) => a.id === p.threadId)) continue;
       options.clearDraftIfFor(p.threadId);
       if (p.phase === "failed") {

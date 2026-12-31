@@ -1,6 +1,6 @@
-import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
-import FolderTree from "lucide-solid/icons/folder-tree";
-import TriangleExclamationPoint from "lucide-solid/icons/triangle-exclamation-point";
+import { createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import FolderTree from "@lucide/solid/icons/folder-tree";
+import TriangleExclamationPoint from "@lucide/solid/icons/triangle-exclamation-point";
 import {
   pendingArchiveConfirm,
   type PendingArchiveConfirm,
@@ -15,7 +15,7 @@ import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { haptic } from "../../lib/platform/platform";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { Button } from "../ui/Button";
 import { Callout } from "../ui/Callout";
 import { Dialog } from "../ui/Dialog";
@@ -129,7 +129,7 @@ function ArchiveWarningPanel(props: {
   onCleanup(() => {
     disposed = true;
   });
-  onMount(() => onCleanup(focusWithinDialog(cancelEl ?? closeEl)));
+  onSettled(() => focusWithinDialog(cancelEl ?? closeEl));
 
   const proceed = async () => {
     const entry = props.entry;
@@ -163,9 +163,9 @@ function ArchiveWarningPanel(props: {
       />
       <div class={styles.bodyFrame}>
         <div
-          ref={(el) => attachScrollFade(el)}
+          ref={scrollFadeRef()}
           class={styles.body}
-          tabIndex={0}
+          tabindex={0}
           role="region"
           aria-label={bodyLabel()}
         >
@@ -247,7 +247,7 @@ function ArchiveWarningPanel(props: {
                 size="sm"
                 disabled={props.running}
                 pending={slow()}
-                aria-busy={props.running || undefined}
+                aria-busy={props.running ? "true" : undefined}
                 onClick={() => void proceed()}
               >
                 {copy().confirm}
