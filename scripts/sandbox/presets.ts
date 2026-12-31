@@ -187,6 +187,15 @@ export function buildPresetHostPlans(
             exitCode: 0,
             output: "2 passed (2)",
           }),
+          {
+            type: "tool_call",
+            callId: "d-c4",
+            name: "agent_message",
+            status: "completed",
+            detail: { type: "unknown", input: null, output: null },
+            error: null,
+            agentMessage: { event: "message", sender: { id: tSub1 }, text: "Checks passed." },
+          },
           say(
             [
               "Replaced the per-token array copy in `StreamCoalescer` with per-message chunk buckets flushed once per frame:",

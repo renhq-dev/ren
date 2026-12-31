@@ -750,7 +750,6 @@
 
 .threadMessageCard[data-open="true"] {
   grid-template-rows: auto auto;
-  padding-bottom: 14px;
 }
 
 .threadMessageToggleWrap {
@@ -760,10 +759,6 @@
   margin: -10px -14px;
   border-radius: inherit;
   corner-shape: inherit;
-}
-
-.threadMessageCard[data-open="true"] .threadMessageToggleWrap {
-  margin-bottom: -14px;
 }
 
 .threadMessageSummary {
@@ -951,6 +946,11 @@
   margin-left: auto;
 }
 
+.threadMessagePreview,
+.threadMessageBody {
+  line-height: var(--text-sm-prose-leading);
+}
+
 .threadMessagePreview {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -967,7 +967,7 @@
 }
 
 .threadMessageBody {
-  padding-top: 2px;
+  padding-top: var(--gap-list);
 }
 
 .threadMessageSegments {

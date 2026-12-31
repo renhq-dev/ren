@@ -124,6 +124,16 @@ export const sidebarAndKeyboardFlowScenario: QaScenario = {
     await selectSidebarThread(page, isMobile, "Stream cache latency");
     await waitForVisible(main.getByText("Replaced the per-token array copy"));
 
+    const message = main.getByRole("button", { name: /message from cache review/i });
+    await waitForVisible(message);
+    const height = () => message.evaluate((el) => el.getBoundingClientRect().height);
+    const previewHeight = await height();
+    for (const expanded of ["true", "false"]) {
+      await message.press("Space");
+      assertScenario((await message.getAttribute("aria-expanded")) === expanded, "message toggle");
+      assertScenario((await height()) === previewHeight, "one-line message changed height");
+    }
+
     const switcher = await openQuickSwitcher(page, isMobile);
     const searchInput = switcher.getByRole("combobox");
     await waitForVisible(searchInput);
