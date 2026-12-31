@@ -29,6 +29,7 @@ import {
 
 export { extractToolOutputText, formatToolErrorSummary };
 
+const ROLE = { user_message: "User", assistant_message: "Assistant", error: "Error" };
 const DEFAULT_HANDOFF_BUNDLE_TTL_MS = 7 * 24 * 60 * 60 * 1_000;
 const DEFAULT_MAX_HANDOFF_BUNDLES = 256;
 const MAX_BUNDLE_FILE_BYTES = 4 * 1024 * 1024;
@@ -184,10 +185,6 @@ function isVerifiedOutputsDir(outputsDir: string): boolean {
   } catch {
     return false;
   }
-}
-
-function isNodeErrorWithCode(error: unknown, code: string): boolean {
-  return isRecord(error) && error.code === code;
 }
 
 function isContainedRealpath(parentReal: string, targetPath: string): boolean {
@@ -409,22 +406,9 @@ export async function materializeHandoffBundle(
   let baseReal: string | undefined;
 
   try {
-    let rootStat = null;
-    try {
-      rootStat = lstatSync(baseDir);
-    } catch (error) {
-      if (!isNodeErrorWithCode(error, "ENOENT")) {
-        throw error;
-      }
-      rootStat = null;
-    }
-    if (rootStat) {
-      if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
-        return null;
-      }
-    } else {
-      mkdirSync(baseDir, { recursive: true, mode: 0o700 });
-    }
+    const rootStat = lstatSync(baseDir, { throwIfNoEntry: false });
+    if (!rootStat) mkdirSync(baseDir, { recursive: true, mode: 0o700 });
+    else if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) return null;
     baseReal = realpathSync(baseDir);
     mkdirSync(stagingDir, { recursive: true, mode: 0o700 });
     const stagingSentinel = path.join(stagingDir, STAGING_SENTINEL_FILE);
@@ -447,7 +431,6 @@ export async function materializeHandoffBundle(
     ];
 
     const outputPathBySeq = new Map<number, string>();
-    let outputsDirCreated = false;
     let outputFileCount = 0;
     let totalOutputBytes = 0;
     let dialogueTurnCount = 0;
@@ -466,33 +449,46 @@ export async function materializeHandoffBundle(
       indexLines.length = 0;
     };
 
+    const writeOutput = (seq: number, suffix: string, text: string) => {
+      if (!text) return "";
+      const room = Math.min(MAX_BUNDLE_FILE_BYTES, MAX_BUNDLE_TOTAL_BYTES - totalOutputBytes);
+      if (room <= 0) {
+        bundleTruncated = true;
+        return "";
+      }
+      const clipped = clipUtf8Bytes(text, room);
+      if (clipped.clipped) bundleTruncated = true;
+      if (!outputFileCount) mkdirSync(stagingOutputsDir, { recursive: true, mode: 0o700 });
+      const prefix = `seq-${padSeq(seq)}-`;
+      let fileName = prefix + suffix;
+      if (existsSync(path.join(stagingOutputsDir, fileName)))
+        fileName = `${prefix}${outputFileCount + 1}-${suffix}`;
+      const stagingFile = path.join(stagingOutputsDir, fileName);
+      writeFileSync(stagingFile, clipped.text, { encoding: "utf8", mode: 0o400 });
+      chmodSync(stagingFile, 0o400);
+      totalOutputBytes += clipped.bytes;
+      outputFileCount++;
+      const finalFile = path.join(finalOutputsDir, fileName);
+      outputPathBySeq.set(seq, finalFile);
+      return ` -> ${finalFile} (${text.length} chars)`;
+    };
+
     let hasRows = false;
     for await (const row of scopedRows) {
       hasRows = true;
       if (indexLines.length >= 32) flush();
-      const seq = row.seqStart;
-      const item = row.item;
-      if (item.type === "user_message") {
-        const text = item.text.trim();
+      const { seqStart: seq, item } = row;
+      if (
+        item.type === "user_message" ||
+        item.type === "assistant_message" ||
+        item.type === "error"
+      ) {
+        const text = (item.type === "error" ? item.message : item.text).trim();
         if (!text) continue;
-        dialogueTurnCount += 1;
-        conversationLines.push(`## [seq ${seq}] User`, text, "");
-        indexLines.push(`- [seq ${seq}] user: ${oneLinePreview(text)}`);
-        continue;
-      }
-      if (item.type === "assistant_message") {
-        const text = item.text.trim();
-        if (!text) continue;
-        dialogueTurnCount += 1;
-        conversationLines.push(`## [seq ${seq}] Assistant`, text, "");
-        indexLines.push(`- [seq ${seq}] assistant: ${oneLinePreview(text)}`);
-        continue;
-      }
-      if (item.type === "error") {
-        const msg = item.message.trim();
-        if (!msg) continue;
-        conversationLines.push(`## [seq ${seq}] Error`, msg, "");
-        indexLines.push(`- [seq ${seq}] error: ${oneLinePreview(msg)}`);
+        const role = ROLE[item.type];
+        if (item.type !== "error") dialogueTurnCount++;
+        conversationLines.push(`## [seq ${seq}] ${role}`, text, "");
+        indexLines.push(`- [seq ${seq}] ${role.toLowerCase()}: ${oneLinePreview(text)}`);
         continue;
       }
       if (item.type === "todo") {
@@ -530,43 +526,19 @@ export async function materializeHandoffBundle(
           continue;
         }
         const label = describeToolCallLabel(item);
-        const primaryText = extractToolOutputText(item);
         const errText = formatToolErrorSummary(item.error);
-        const rawText = primaryText.length > 0 ? primaryText : errText;
-        let outputRef = "";
-        if (rawText.length > 0 && totalOutputBytes < MAX_BUNDLE_TOTAL_BYTES) {
-          const remaining = Math.min(
-            MAX_BUNDLE_FILE_BYTES,
-            MAX_BUNDLE_TOTAL_BYTES - totalOutputBytes,
-          );
-          const clipped = clipUtf8Bytes(rawText, remaining);
-          if (clipped.clipped) bundleTruncated = true;
-          if (!outputsDirCreated) {
-            mkdirSync(stagingOutputsDir, { recursive: true, mode: 0o700 });
-            outputsDirCreated = true;
-          }
-          let fileName = `seq-${padSeq(seq)}-${item.detail.type}-${label.slug}.txt`;
-          let stagingFile = path.join(stagingOutputsDir, fileName);
-          if (existsSync(stagingFile)) {
-            fileName = `seq-${padSeq(seq)}-${outputFileCount + 1}-${item.detail.type}-${label.slug}.txt`;
-            stagingFile = path.join(stagingOutputsDir, fileName);
-          }
-          writeFileSync(stagingFile, clipped.text, { encoding: "utf8", mode: 0o400 });
-          chmodSync(stagingFile, 0o400);
-          totalOutputBytes += clipped.bytes;
-          outputFileCount += 1;
-          const finalFile = path.join(finalOutputsDir, fileName);
-          outputPathBySeq.set(seq, finalFile);
-          outputRef = ` -> ${finalFile} (${rawText.length} chars)`;
-        } else if (rawText.length > 0) {
-          bundleTruncated = true;
-        }
+        const outputRef = writeOutput(
+          seq,
+          `${item.detail.type}-${label.slug}.txt`,
+          extractToolOutputText(item) || errText,
+        );
         const errSuffix =
           item.status === "failed" || errText
             ? ` [FAILED${errText ? `: ${oneLinePreview(errText, 160)}` : ""}]`
             : "";
-        conversationLines.push(`[seq ${seq}] ${label.summary}${errSuffix}${outputRef}`, "");
-        indexLines.push(`- [seq ${seq}] ${label.summary}${errSuffix}${outputRef}`);
+        const line = `[seq ${seq}] ${label.summary}${errSuffix}${outputRef}`;
+        conversationLines.push(line, "");
+        indexLines.push(`- ${line}`);
       }
     }
 
@@ -593,7 +565,7 @@ export async function materializeHandoffBundle(
     chmodSync(stagingConversation, 0o400);
     chmodSync(stagingIndex, 0o400);
     chmodSync(stagingMeta, 0o400);
-    if (outputsDirCreated) {
+    if (outputFileCount) {
       chmodSync(stagingOutputsDir, 0o500);
     }
     rmSync(stagingSentinel, { force: true });
@@ -605,7 +577,7 @@ export async function materializeHandoffBundle(
       dir: finalDir,
       conversationPath: path.join(finalDir, "conversation.md"),
       indexPath: path.join(finalDir, "index.md"),
-      outputsDir: outputsDirCreated ? finalOutputsDir : null,
+      outputsDir: outputFileCount ? finalOutputsDir : null,
       outputFileCount,
       conversationChars,
       dialogueTurnCount,

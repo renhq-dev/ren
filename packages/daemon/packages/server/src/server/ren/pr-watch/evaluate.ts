@@ -132,49 +132,48 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
     const { events, ...result } = detect(previous ?? emptyCursor(), snap, options);
     const sha = result.cursor.mergeCommitSha;
     let latestRun: WorkflowRun | null = null;
-    if (snap.state === "merged" && sha) {
-      for (const check of postMergeChecks(options)) {
-        if (result.cursor.done) break;
-        try {
-          let next: DetectResult | undefined;
-          if (check.kind === "workflow_finished") {
-            const key = check.workflow + "\0" + sha;
-            const runs =
-              cache.runs.get(key) ??
-              (await fetchWorkflowRuns(deps.run, snap.repo, check.workflow, sha, signal));
-            cache.runs.set(key, runs);
-            const detected = detectWorkflow(result.cursor, snap, runs, options);
-            latestRun = detected.latestRun;
-            next = detected;
-          } else {
-            const commit = await commitTargetsFor(snap.repo, sha, cache.commits, signal);
-            if (commit) next = detectAfterMerge(result.cursor, snap, commit, options);
-          }
-          if (next) {
-            result.cursor = next.cursor;
-            result.done = next.done;
-            result.error ??= next.error;
-            events.push(...next.events);
-          }
-        } catch (failure) {
-          signal.throwIfAborted();
-          const kind = failure instanceof GhError ? failure.kind : "transient";
-          if (check.kind === "after_merge") {
-            deps.log(`Couldn't read the runs after merge for ${url}`, failure);
-          } else if (kind !== "not_found") {
-            deps.log(`Couldn't read ${check.workflow} runs for ${url}`, failure);
-            if (
-              (kind === "auth" || kind === "missing") &&
-              detectWorkflow(result.cursor, snap, [], options).error
-            ) {
-              result.error = `Couldn't read ${check.workflow} runs. ${errorText(failure)}`;
-            }
-          }
-          if (kind === "not_found") result.error = errorText(failure);
+    const checks = snap.state === "merged" ? postMergeChecks(options) : [];
+    for (const check of checks) {
+      if (!sha || result.cursor.done) break;
+      try {
+        let next: DetectResult | undefined;
+        if (check.kind === "workflow_finished") {
+          const key = check.workflow + "\0" + sha;
+          const runs =
+            cache.runs.get(key) ??
+            (await fetchWorkflowRuns(deps.run, snap.repo, check.workflow, sha, signal));
+          cache.runs.set(key, runs);
+          const detected = detectWorkflow(result.cursor, snap, runs, options);
+          latestRun = detected.latestRun;
+          next = detected;
+        } else {
+          const commit = await commitTargetsFor(snap.repo, sha, cache.commits, signal);
+          if (commit) next = detectAfterMerge(result.cursor, snap, commit, options);
         }
+        if (next) {
+          result.cursor = next.cursor;
+          result.done = next.done;
+          result.error ??= next.error;
+          events.push(...next.events);
+        }
+      } catch (failure) {
         signal.throwIfAborted();
-        if (!active()) return null;
+        const kind = failure instanceof GhError ? failure.kind : "transient";
+        if (check.kind === "after_merge") {
+          deps.log(`Couldn't read the runs after merge for ${url}`, failure);
+        } else if (kind !== "not_found") {
+          deps.log(`Couldn't read ${check.workflow} runs for ${url}`, failure);
+          if (
+            (kind === "auth" || kind === "missing") &&
+            detectWorkflow(result.cursor, snap, [], options).error
+          ) {
+            result.error = `Couldn't read ${check.workflow} runs. ${errorText(failure)}`;
+          }
+        }
+        if (kind === "not_found") result.error = errorText(failure);
       }
+      signal.throwIfAborted();
+      if (!active()) return null;
     }
     const { cursor, done, error } = result;
     watch.cursors[url] = cursor;
