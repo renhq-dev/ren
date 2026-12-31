@@ -24,7 +24,8 @@
   },
   "include": [
     "packages/server/src/executable-resolution/which.d.ts",
-    "packages/*/src/**/ren/**/*.ts"
+    "packages/*/src/**/ren/**/*.ts",
+    "packages/*/src/**/*.ren.test.ts"
   ],
   "exclude": ["**/node_modules/**", "**/dist/**"]
 }

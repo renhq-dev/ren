@@ -6,7 +6,7 @@ import { watchCommands } from "./command-group.ts";
 const ROOT = path.resolve(import.meta.dirname, "..");
 
 export const bin = (name) => path.join(ROOT, "node_modules/.bin", name);
-const node = (script, ...args) => [process.execPath, [path.join(ROOT, script), ...args]];
+const node = (script) => [process.execPath, [path.join(ROOT, script)]];
 
 const PKG_SCRIPTS = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")).scripts;
 
@@ -28,9 +28,6 @@ export const TASKS = {
   "tsc:app": [[bin("tsc"), ["--noEmit"]]],
   "tsc:node": [[bin("tsc"), ["--noEmit", "-p", "tsconfig.node.json"]]],
   "tsc:daemon-ren": [node("scripts/check-daemon-ren-types.mjs")],
-  "tsc:daemon-ren-tests": [
-    node("scripts/check-daemon-ren-types.mjs", "packages/daemon/tsconfig.ren-tests.json"),
-  ],
   oxfmt: [pkgBin("fmt", ["--check"])],
   oxlint: [pkgBin("lint:oxlint")],
   stylelint: [pkgBin("lint:css")],
@@ -39,43 +36,17 @@ export const TASKS = {
   "vite:build": [[bin("vite"), ["build"]], node("scripts/check-bundle.mjs")],
 };
 
+const typecheck = ["tsc:app", "tsc:node", "tsc:daemon-ren"];
+const lint = ["oxfmt", "oxlint", "stylelint", "css-modules", "knip"];
+const checks = [...typecheck, ...lint];
+
 export const GROUPS = {
   "fmt:check": { prereqs: [], parallel: ["oxfmt"] },
-  typecheck: {
-    prereqs: [],
-    parallel: ["tsc:app", "tsc:node", "tsc:daemon-ren", "tsc:daemon-ren-tests"],
-  },
-  lint: { prereqs: [], parallel: ["oxfmt", "oxlint", "stylelint", "css-modules", "knip"] },
-  static: {
-    prereqs: [],
-    parallel: [
-      "tsc:app",
-      "tsc:node",
-      "tsc:daemon-ren",
-      "tsc:daemon-ren-tests",
-      "oxfmt",
-      "oxlint",
-      "stylelint",
-      "css-modules",
-      "knip",
-    ],
-  },
+  typecheck: { prereqs: [], parallel: typecheck },
+  lint: { prereqs: [], parallel: lint },
+  static: { prereqs: [], parallel: checks },
   build: { prereqs: ["build:daemon"], parallel: ["tsc:app", "vite:build"] },
-  verify: {
-    prereqs: ["build:daemon"],
-    parallel: [
-      "tsc:app",
-      "tsc:node",
-      "tsc:daemon-ren",
-      "tsc:daemon-ren-tests",
-      "oxfmt",
-      "oxlint",
-      "stylelint",
-      "css-modules",
-      "knip",
-      "vite:build",
-    ],
-  },
+  verify: { prereqs: ["build:daemon"], parallel: [...checks, "vite:build"] },
 };
 
 function runCommand(cmd, args, commands) {

@@ -63,8 +63,7 @@ export function partitionTscOutput(output, root = ROOT) {
 export function checkDaemonRenTypes(options = {}) {
   const root = options.root ?? ROOT;
   const tscBin = options.tscBin ?? path.join(root, "node_modules/.bin/tsc");
-  const tsconfig = options.tsconfig ?? TSCONFIG;
-  const result = spawnSync(tscBin, ["--noEmit", "--pretty", "false", "-p", tsconfig], {
+  const result = spawnSync(tscBin, ["--noEmit", "--pretty", "false", "-p", TSCONFIG], {
     cwd: root,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
@@ -94,7 +93,7 @@ export function checkDaemonRenTypes(options = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const outcome = checkDaemonRenTypes({ tsconfig: process.argv[2] });
+  const outcome = checkDaemonRenTypes();
   if (!outcome.ok) {
     console.error(outcome.output);
     process.exit(1);
