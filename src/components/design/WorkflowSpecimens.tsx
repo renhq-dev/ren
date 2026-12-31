@@ -23,6 +23,7 @@ export function WorkflowSpecimens() {
     const base: WorkflowRun = {
       id: "build",
       name: copy("build", long),
+      title: copy("Cache invalidation", "invalidation".repeat(10)),
       originAgentId: "origin",
       description: "Verify cache invalidation",
       status: "running",
@@ -76,6 +77,7 @@ export function WorkflowSpecimens() {
         ...base,
         id: "armed",
         name: "review",
+        title: copy("Reconnect handling", long),
         totalCalls: 2,
         completedCalls: 1,
         phase: "Review",
@@ -97,6 +99,25 @@ export function WorkflowSpecimens() {
           },
         ],
       },
+      {
+        ...base,
+        id: "parallel",
+        title: "Workflow shimmer",
+        calls: [base.calls[2]!],
+        totalCalls: 1,
+        completedCalls: 0,
+      },
+      {
+        ...base,
+        id: "untitled",
+        title: undefined,
+        name: "audit-imports",
+        phases: [],
+        phase: undefined,
+        calls: [],
+        totalCalls: 0,
+        completedCalls: 0,
+      },
       settled("ready", "succeeded", {
         display: {
           verdict: { label: "ready", tone: "ok" },
@@ -109,6 +130,9 @@ export function WorkflowSpecimens() {
       }),
       settled("review", "succeeded", {
         name: "review",
+        title: "Isolate the login shell",
+        phase: "Review",
+        phases: [{ title: "Review", status: "succeeded" }],
         description: "Review cache changes",
         calls: ["Neon", "Astra"].map((name, i) => ({
           ...base.calls[i]!,
@@ -141,6 +165,7 @@ export function WorkflowSpecimens() {
       }),
       settled("audit", "succeeded", {
         name: "audit-imports",
+        title: undefined,
         phase: "Scan src/lib",
         calls: [{ ...base.calls[0]!, label: "Scan imports", summaryBadge: undefined }],
         phases: [],
@@ -151,6 +176,7 @@ export function WorkflowSpecimens() {
         error: "Error: Review blocked at c891e04. The cache still serves stale entries.",
       }),
       settled("interrupted", "interrupted", {
+        title: "Stream reconnects",
         cachedCallCount: 2,
         errorSummary: "The host restarted during Fix.",
       }),
@@ -228,6 +254,7 @@ export function WorkflowSpecimens() {
               launch={{
                 runId: "review",
                 name: "review",
+                title: "Isolate the login shell",
                 description: "Review cache changes",
                 resumeRunId: "",
               }}
@@ -250,6 +277,7 @@ export function WorkflowSpecimens() {
               launch={{
                 runId: "build",
                 name: copy("build", long),
+                title: copy("Cache invalidation", "invalidation".repeat(10)),
                 description: "Verify cache invalidation",
                 resumeRunId: "",
               }}
@@ -261,6 +289,7 @@ export function WorkflowSpecimens() {
               launch={{
                 runId: "armed",
                 name: "review",
+                title: copy("Reconnect handling", long),
                 description: copy("Check reconnects", long),
                 resumeRunId: "previous",
               }}
@@ -269,7 +298,10 @@ export function WorkflowSpecimens() {
               {(open) => (
                 <>
                   <Caption>{open ? "Expanded" : "Closed"}</Caption>
-                  <Keyed each={runs().slice(2)} by={(run) => run.id}>
+                  <Keyed
+                    each={runs().filter((run) => run.status !== "running")}
+                    by={(run) => run.id}
+                  >
                     {(run) => (
                       <WorkflowRow
                         thread={thread}

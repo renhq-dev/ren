@@ -13,6 +13,11 @@ import {
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { createWorkflowStore } from "../../lib/workflows/workflowStore";
 import { copyText } from "../../lib/platform/clipboard";
+import {
+  PEER_RECONNECT_NOTICE_DELAY_MS,
+  PENDING_MIN_VISIBLE_MS,
+  RECONNECT_NOTICE_DELAY_MS,
+} from "../../lib/pending";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import WorkflowSection from "../rightSidebar/WorkflowSection";
 import { TimelineRow } from "./TimelineRow";
@@ -30,6 +35,7 @@ const launch: TimelineItem = {
       structuredContent: {
         runId: "r",
         name: "check-cache",
+        title: "Key migration",
         description: "Review stale cache keys",
       },
     },
@@ -67,11 +73,16 @@ const cleanup: (() => void)[] = [];
 afterEach(() => {
   for (const off of cleanup.splice(0)) off();
   document.body.replaceChildren();
+  vi.useRealTimers();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
 const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!;
-function mount(mode: "sidebar" | "wake" | "launch" | "queue", changes: Partial<WorkflowRun> = {}) {
+function mount(
+  mode: "sidebar" | "wake" | "launch" | "queue",
+  changes: Partial<WorkflowRun> = {},
+  thread = "peer:a",
+) {
   const peer = fakePluginClient(async (_, method, input) => {
     if (method === "resume") return { runId: "new" };
     if (method === "get-history")
@@ -82,13 +93,14 @@ function mount(mode: "sidebar" | "wake" | "launch" | "queue", changes: Partial<W
   });
   const reveal = vi.fn();
   const [frozen, setFrozen] = createSignal(false);
-  const thread = "peer:a";
+  const [connected, setConnected] = createSignal(true);
   const [target, setTarget] = createSignal<{ thread: string; id: string } | null>(null);
   cleanup.push(
     render(() => {
       const store = createWorkflowStore({
         hosts: () => [{ serverId: "peer", client: peer.client }],
-        primaryHostId: () => "local",
+        primaryHostId: () => (thread === "a" ? "peer" : "local"),
+        connected,
       });
       return (
         <WorkflowContext.Provider
@@ -110,7 +122,14 @@ function mount(mode: "sidebar" | "wake" | "launch" | "queue", changes: Partial<W
   const update = (extra: Partial<WorkflowRun>) =>
     peer.push({ runs: [{ ...base, ...changes, ...extra }] });
   update({});
-  return { peer, reveal, update, setFrozen, jump: (id: string) => setTarget({ thread, id }) };
+  return {
+    peer,
+    reveal,
+    update,
+    setFrozen,
+    setConnected,
+    jump: (id: string) => setTarget({ thread, id }),
+  };
 }
 
 it("keeps a historical launch outside Steps and readable through settlement and pruning", async () => {
@@ -125,6 +144,7 @@ it("keeps a historical launch outside Steps and readable through settlement and 
   const link = button("button");
   const initial = link.textContent;
   expect(initial).toContain("check-cache");
+  expect(initial).toContain("Key migration");
   expect(initial).toContain("Review stale cache keys");
   expect(link.querySelector("[aria-current]")).toBeNull();
   const receipt = link.parentElement!;
@@ -174,6 +194,7 @@ it("discloses plain text, copies the full badge and peeks at the peer worker", (
   );
   const { reveal, peer } = mount("wake", {
     status: "succeeded",
+    title: "Key migration",
     calls: [{ ...base.calls[0]!, status: "succeeded" }],
     resultOmitted: true,
     display: {
@@ -184,6 +205,7 @@ it("discloses plain text, copies the full badge and peeks at the peer worker", (
   });
   expect(document.body.textContent).not.toContain(wake.text);
   expect(document.body.textContent).toContain("2 fixes");
+  expect(document.body.textContent).toContain("Key migration");
   const toggle = button("[aria-expanded]");
   expect(document.querySelectorAll("button")).toHaveLength(1);
   const summary = [...document.querySelectorAll("div")].find((el) => el.textContent === "2 fixes");
@@ -359,11 +381,70 @@ it("pins live order, reveals newly added work and disables stale actions offline
   setFrozen(false);
   expect(rows()).toEqual(["other", "pause"]);
   peer.close();
-  expect(document.querySelector("[data-host-tag]")?.textContent).toContain("peer");
+  expect(document.querySelector("[data-host-tag]")).toBeNull();
   for (const action of [button("[data-arm]"), button('[data-workflow-id="pause"] button')]) {
     expect(action.getAttribute("aria-disabled")).toBe("true");
     action.click();
     action.click();
   }
   expect(peer.invoke).not.toHaveBeenCalled();
+});
+
+it("distinguishes parallel runs without repeating a matching template name", () => {
+  const { peer } = mount("sidebar");
+  peer.push({
+    runs: [
+      { ...base, title: base.name },
+      { ...base, id: "second", title: "Cache keys" },
+    ],
+  });
+  expect(button('[data-workflow-id="r"]').textContent.match(/build/g)).toHaveLength(1);
+  expect(button('[data-workflow-id="second"]').textContent).toContain("Cache keys");
+  expect(button('[data-workflow-id="second"] [data-arm]').getAttribute("aria-label")).toContain(
+    "Cache keys",
+  );
+});
+
+it.each([
+  ["a", RECONNECT_NOTICE_DELAY_MS, undefined],
+  ["peer:a", PEER_RECONNECT_NOTICE_DELAY_MS, "peer"],
+] as const)(
+  "buffers offline presentation for %s while guarding actions immediately",
+  (thread, delay, hostTag) => {
+    vi.useFakeTimers();
+    const { setConnected, peer } = mount("sidebar", {}, thread);
+    const section = document.querySelector("section")!;
+    const online = section.textContent;
+    setConnected(false);
+    vi.advanceTimersByTime(delay - 1);
+    expect(section.hasAttribute("data-offline")).toBe(false);
+    expect(section.textContent).toBe(online);
+    button("[data-arm]").click();
+    button("[data-arm]").click();
+    expect(peer.invoke).not.toHaveBeenCalled();
+    setConnected(true);
+    vi.advanceTimersByTime(delay);
+    expect(section.hasAttribute("data-offline")).toBe(false);
+    setConnected(false);
+    vi.advanceTimersByTime(delay);
+    expect(section.hasAttribute("data-offline")).toBe(true);
+    expect(section.querySelector("[data-host-tag]")?.textContent).toBe(hostTag);
+    setConnected(true);
+    vi.advanceTimersByTime(PENDING_MIN_VISIBLE_MS - 1);
+    expect(section.hasAttribute("data-offline")).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(section.hasAttribute("data-offline")).toBe(false);
+  },
+);
+
+it("does not carry a pending notice from an empty section into the first online snapshot", () => {
+  vi.useFakeTimers();
+  const { peer, setConnected, update } = mount("sidebar");
+  peer.push({ runs: [] });
+  setConnected(false);
+  vi.advanceTimersByTime(PEER_RECONNECT_NOTICE_DELAY_MS);
+  setConnected(true);
+  update({});
+  expect(document.querySelector("[data-workflow-id]")).toBeTruthy();
+  expect(document.querySelector("[data-offline]")).toBeNull();
 });

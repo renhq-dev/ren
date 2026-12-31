@@ -419,6 +419,7 @@
   "timeline.waiting.watchingPr": "PR を監視中…",
   "timeline.waiting.watchingPrNumber": "#{number} を監視中…",
   "timeline.waiting.watchingPrs": "{count} 件の PR を監視中…",
+  "timeline.workflow.stages": "ステージ",
   "timeline.workflow.subagents": "サブエージェント",
   "timeline.workflow.title": "ワークフロー",
   "timeline.workflow.running": "実行中",

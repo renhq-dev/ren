@@ -4,6 +4,10 @@ import type { ProviderSnapshotEntry } from "@ren/protocol/agent-types";
 import { isRecord } from "@ren/protocol/ren/records";
 import { Ajv } from "ajv";
 import { z } from "zod";
+import {
+  resolveWorkspaceDisplayName,
+  type PersistedWorkspaceRecord,
+} from "../../workspace-registry.js";
 import { defineRenTool, type RenTool } from "../tools.js";
 import { errorText, raceAbort, sliceSafeHead } from "../utils.js";
 import { WorkflowError } from "./scripts.js";
@@ -37,7 +41,9 @@ export interface Origin {
 }
 export interface WorkerHost {
   workflowOrigin(agentId: string): Promise<Origin>;
-  workflowWorkspace(id: string): Promise<{ cwd: string; archivedAt: string | null } | null>;
+  workflowWorkspace(
+    id: string,
+  ): Promise<Pick<PersistedWorkspaceRecord, "cwd" | "archivedAt" | "title" | "displayName"> | null>;
   profiles(): AgentProfile[];
   workflowProvider(provider: string, cwd: string): Promise<ProviderSnapshotEntry>;
   canSubmit(provider: string): boolean;
@@ -46,7 +52,7 @@ export interface WorkerHost {
 export async function workspace(host: WorkerHost, workspaceId: string) {
   const target = await host.workflowWorkspace(workspaceId);
   if (!target || target.archivedAt) throw new WorkflowError("UNKNOWN_WORKSPACE", workspaceId);
-  return { workspaceId, cwd: target.cwd };
+  return { workspaceId, cwd: target.cwd, name: resolveWorkspaceDisplayName(target) };
 }
 
 export function profile(host: WorkerHost, id: string) {

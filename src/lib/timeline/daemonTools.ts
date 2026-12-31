@@ -378,6 +378,7 @@ export function workflowLaunch(item: TimelineItem) {
   if (typeof result?.runId !== "string" || !result.runId) return undefined;
   return {
     runId: result.runId,
+    title: readText(result.title) || inputLine(input, "title"),
     name: readText(result.name) || inputLine(input, "name"),
     description: readText(result.description),
     resumeRunId: readText(result.resumeRunId) || inputLine(input, "resumeRunId"),

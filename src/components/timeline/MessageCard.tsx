@@ -54,6 +54,7 @@ interface MessageCardProps extends MessageCardMotion {
   expandable: boolean;
   toggleLabel: (open: boolean) => string;
   head: JSX.Element;
+  subhead?: JSX.Element;
   persistentPreview?: boolean;
   preview?: string | null | undefined;
   peek?: MessageCardPeek | null | undefined;
@@ -181,6 +182,7 @@ export function MessageCard(props: MessageCardProps) {
               <DisclosureChevron down open={open()} class={styles.threadMessageChevron} />
             </Show>
           </div>
+          {props.subhead}
           <Show when={(props.persistentPreview || !open()) && props.preview}>
             <div class={styles.threadMessagePreview}>{props.preview}</div>
           </Show>

@@ -2772,6 +2772,7 @@ export const catalog: CompiledCatalog = {
     other: "{count} ステップ中 {saved} ステップを保存済み",
   },
   "timeline.workflow.single": "ワークフロー",
+  "timeline.workflow.stages": "ステージ",
   "timeline.workflow.started": "開始",
   "timeline.workflow.stopped": "停止",
   "timeline.workflow.subagents": "サブエージェント",

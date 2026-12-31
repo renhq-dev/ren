@@ -12,6 +12,7 @@ import {
   activeWorkflows,
   workerLabel,
   workflowStatus,
+  workflowTitle,
   workflowVerdict,
 } from "../../lib/workflows/workflow";
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
@@ -29,7 +30,20 @@ export interface WorkflowProps {
   thread: string;
 }
 
+export function WorkflowTitle(props: { run: Pick<WorkflowRun, "name" | "title"> }) {
+  return (
+    <Show when={workflowTitle(props.run)}>
+      {(title) => (
+        <span class={styles.title} translate="no">
+          {title()}
+        </span>
+      )}
+    </Show>
+  );
+}
+
 export function WorkflowHeading(props: {
+  titled?: boolean;
   name: string;
   label: string | undefined;
   tone?: string | undefined;
@@ -40,6 +54,7 @@ export function WorkflowHeading(props: {
       <ListTree size={14} strokeWidth={1.85} aria-hidden="true" />
       <span
         class={styles.name}
+        data-muted={props.titled || undefined}
         translate="no"
         data-tooltip={props.name}
         data-tooltip-overflow="true"
@@ -74,6 +89,7 @@ export function RunHeading(props: {
   return (
     <WorkflowHeading
       name={run().name}
+      titled={Boolean(workflowTitle(run()))}
       label={
         props.sidebar && run().status === "running"
           ? undefined
@@ -86,36 +102,42 @@ export function RunHeading(props: {
 }
 
 export function WorkflowPhases(props: { run: WorkflowRun; live: boolean }) {
+  const headingId = createUniqueId();
   const phases = createMemo(() => props.run.phases);
   const multiple = createMemo(() => phases().length > 1);
   return (
     <Show when={multiple()}>
-      <ol class={styles.trail}>
-        <Index each={phases()}>
-          {(phase) => {
-            const status = createMemo(() => phase().status);
-            const current = createMemo(
-              () => status() === "running" || status() === "interrupted" || status() === "failed",
-            );
-            return (
-              <li
-                class={styles.phase}
-                tabIndex={0}
-                aria-label={[phase().title, workflowStatus(status())].join(" ")}
-                data-tone={status()}
-                data-tooltip={phase().title}
-                data-tooltip-detail={phase().detail || workflowStatus(status())}
-                aria-current={current() ? "step" : undefined}
-                translate="no"
-              >
-                <Shimmer active={props.live && status() === "running"}>
-                  {() => <span>{phase().title}</span>}
-                </Shimmer>
-              </li>
-            );
-          }}
-        </Index>
-      </ol>
+      <div class={styles.group}>
+        <SectionHeader id={headingId} class={styles.groupHeading}>
+          {t("timeline.workflow.stages")}
+        </SectionHeader>
+        <ol class={styles.trail} aria-labelledby={headingId}>
+          <Index each={phases()}>
+            {(phase) => {
+              const status = createMemo(() => phase().status);
+              const current = createMemo(
+                () => status() === "running" || status() === "interrupted" || status() === "failed",
+              );
+              return (
+                <li
+                  class={styles.phase}
+                  tabIndex={0}
+                  aria-label={[phase().title, workflowStatus(status())].join(" ")}
+                  data-tone={status()}
+                  data-tooltip={phase().title}
+                  data-tooltip-detail={phase().detail || workflowStatus(status())}
+                  aria-current={current() ? "step" : undefined}
+                  translate="no"
+                >
+                  <Shimmer active={props.live && status() === "running"}>
+                    {() => <span>{phase().title}</span>}
+                  </Shimmer>
+                </li>
+              );
+            }}
+          </Index>
+        </ol>
+      </div>
     </Show>
   );
 }
@@ -131,7 +153,7 @@ export function WorkflowWorkers(props: WorkflowProps & { live?: boolean }) {
         role="group"
         aria-labelledby={headingId}
       >
-        <SectionHeader id={headingId} class={styles.workersHeading}>
+        <SectionHeader id={headingId} class={styles.groupHeading}>
           {t("timeline.workflow.subagents")}
         </SectionHeader>
         <Keyed each={props.run.calls} by={(call) => call.id}>
@@ -213,6 +235,7 @@ export function WorkflowAction(props: WorkflowProps & { initialArmed?: boolean }
   };
   const confirm = createArmConfirm({ targetKey: key, onConfirm: perform });
   const armed = createMemo(() => confirm.isArmed() || props.initialArmed === true);
+  const target = createMemo(() => workflowTitle(run()) ?? run().name);
   const interrupted = createMemo(() => run().status === "interrupted");
   const resumable = createMemo(() =>
     activeWorkflows(context.store()?.runsFor(thread()) ?? []).some(
@@ -228,8 +251,8 @@ export function WorkflowAction(props: WorkflowProps & { initialArmed?: boolean }
           class={`${sidebar.bgStop} ${armed() || pending() ? sidebar.bgStopArmed : ""}`}
           aria-label={
             armed()
-              ? t("timeline.waiting.stopConfirm", { label: run().name })
-              : t("rightSidebar.activity.stopTarget", { label: run().name })
+              ? t("timeline.waiting.stopConfirm", { label: target() })
+              : t("rightSidebar.activity.stopTarget", { label: target() })
           }
           data-tooltip={
             !available()

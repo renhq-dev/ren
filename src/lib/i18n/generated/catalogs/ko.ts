@@ -2727,6 +2727,7 @@ export const catalog: CompiledCatalog = {
     other: "{count}단계 중 {saved}단계 저장됨",
   },
   "timeline.workflow.single": "워크플로",
+  "timeline.workflow.stages": "단계",
   "timeline.workflow.started": "시작됨",
   "timeline.workflow.stopped": "정지됨",
   "timeline.workflow.subagents": "서브에이전트",

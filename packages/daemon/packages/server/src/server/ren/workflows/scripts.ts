@@ -6,6 +6,7 @@ import { WorkflowMetaSchema, type WorkflowTemplate } from "@ren/protocol/ren/wor
 import { z } from "zod";
 
 export const LaunchInput = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
   workspaceId: z.string().trim().min(1).max(256).optional(),
   name: z.string().min(1).optional(),
   script: z.string().min(1).optional(),

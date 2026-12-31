@@ -1,6 +1,6 @@
 import { mkdtempSync, mkdirSync, symlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import { createRenApi, type RenApi, type RenAgentCreateOptions } from "@ren/client";
 import { getAgentProviderDefinition } from "@ren/protocol/provider-manifest";
 import { parseWakeMessageId, wakeMessageId, type WorkflowRun } from "@ren/protocol/ren/workflows";
@@ -252,7 +252,7 @@ it("recovers stale calls, sends a stable terminal wake and resumes only matching
     }),
   ).rejects.toThrow("UNKNOWN_PROFILE");
   const script = header + 'await agent("one");return await agent("two");';
-  const started = await service.launch("a", { script });
+  const started = await service.launch("a", { script, title: "Cache invalidation" });
   if (!("runId" in started)) throw new Error("Expected launch");
   const id = started.runId;
   await vi.waitFor(() => expect(service.status(id, "a").status).toBe("succeeded"));
@@ -272,6 +272,7 @@ it("recovers stale calls, sends a stable terminal wake and resumes only matching
   const restored = createService(deps, ren, dir);
   try {
     expect(restored.status(id, "a")).toMatchObject({
+      title: "Cache invalidation",
       status: "interrupted",
       cachedCallCount: 1,
       resumeFromCallIndex: 1,
@@ -281,6 +282,7 @@ it("recovers stale calls, sends a stable terminal wake and resumes only matching
       "RESUME_MISMATCH",
     );
     const resumed = await restored.resume(id);
+    expect(resumed.title).toBe("Cache invalidation");
     await vi.waitFor(() =>
       expect(restored.status(resumed.runId, "a")).toMatchObject({
         status: "succeeded",
@@ -289,7 +291,7 @@ it("recovers stale calls, sends a stable terminal wake and resumes only matching
       }),
     );
     expect(create).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledWith(expect.stringContaining("interrupted"), {
+    expect(send).toHaveBeenCalledWith(expect.stringContaining("Cache invalidation) interrupted"), {
       activeTurnBehavior: "queue",
       messageId: wakeMessageId(id),
     });
@@ -400,7 +402,14 @@ function fixture() {
     workflowOrigin: async () => ({ ...origin, workspaceId: "main", cwd: roots.get("main")! }),
     workflowWorkspace: async (id: string) => {
       const cwd = roots.get(id);
-      return cwd ? { cwd, archivedAt: id === "archived" ? "yesterday" : null } : null;
+      return cwd
+        ? {
+            cwd,
+            title: id === "nested" ? "Nested work" : null,
+            displayName: id === "other" ? "" : id,
+            archivedAt: id === "archived" ? "yesterday" : null,
+          }
+        : null;
     },
     workflowProvider: vi.fn(host.workflowProvider),
     isThreadActive: vi.fn(async (_id: string) => true),
@@ -438,6 +447,21 @@ function fixture() {
   }
   return { service, deps, roots, client, start, finish };
 }
+
+it("names only cross-workspace runs automatically and lets a resume override the saved title", async () => {
+  const { service, roots, start, finish } = fixture();
+  const script = header + 'throw new Error("retry");';
+  expect((await finish(await start({ script }))).title).toBeUndefined();
+  const id = await start({ script, workspaceId: "nested" });
+  expect((await finish(id)).title).toBe("Nested work");
+  const resumed = await service.resume(id);
+  expect(resumed.title).toBe("Nested work");
+  await finish(resumed.runId);
+  const override = await start({ resumeRunId: resumed.runId, title: "Retry fixes" });
+  expect((await finish(override)).title).toBe("Retry fixes");
+  const unnamed = await start({ script, workspaceId: "other" });
+  expect((await finish(unnamed)).title).toBe(basename(roots.get("other")!));
+});
 
 it("runs the bundled ren-workflow example and fails closed on a missing reply", async () => {
   const skills = await readBundledSkills(resolveBundledSkillsDir());

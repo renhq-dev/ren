@@ -2910,6 +2910,7 @@ export const catalog: CompiledCatalog = {
     other: "{saved} de {count} etapas salvas",
   },
   "timeline.workflow.single": "Fluxo de trabalho",
+  "timeline.workflow.stages": "Etapas",
   "timeline.workflow.started": "iniciado",
   "timeline.workflow.stopped": "parado",
   "timeline.workflow.subagents": "Subagentes",

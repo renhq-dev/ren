@@ -326,15 +326,20 @@ describe("native ren features", () => {
       return a;`;
     const start = await callMcp(daemon, thread.id, "tools/call", {
       name: "run_workflow",
-      arguments: { script },
+      arguments: { script, title: "  Cache keys  " },
     });
-    expect(start.structuredContent).toMatchObject({ name: "review", status: "running" });
+    expect(start.structuredContent).toMatchObject({
+      name: "review",
+      title: "Cache keys",
+      status: "running",
+    });
     const { runId } = start.structuredContent as { runId: string };
     const latest = () => states.at(-1)?.runs[0];
     await expect.poll(() => latest()?.totalCalls, { timeout: 8000 }).toBe(2);
     if (latest()?.error) throw new Error(latest()?.error);
     expect(latest()).toMatchObject({
       id: runId,
+      title: "Cache keys",
       phase: "Review",
       completedCalls: 1,
       totalCalls: 2,

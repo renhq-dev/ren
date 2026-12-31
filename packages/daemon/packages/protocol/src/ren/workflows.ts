@@ -71,6 +71,7 @@ export const WorkflowPhaseSchema = z.object({
   status: z.union([WorkflowStatusSchema, z.literal("pending")]),
 });
 const WorkflowProgress = WorkflowMetaSchema.extend({
+  title: Title.optional(),
   phases: z.array(WorkflowPhaseSchema),
   startedAt: z.string(),
   originAgentId: Id,

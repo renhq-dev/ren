@@ -965,8 +965,12 @@
   user-select: text;
 }
 
+[data-persistent] .threadMessageMain {
+  gap: var(--space-1);
+}
+
 [data-persistent] .threadMessageBody {
-  padding-top: var(--space-3);
+  padding-top: 14px;
 }
 
 .threadMessageDisclosure {

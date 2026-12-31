@@ -419,6 +419,7 @@
   "timeline.waiting.watchingPr": "正在追蹤 PR…",
   "timeline.waiting.watchingPrNumber": "正在追蹤 #{number}…",
   "timeline.waiting.watchingPrs": "正在追蹤 {count} 個 PR…",
+  "timeline.workflow.stages": "階段",
   "timeline.workflow.subagents": "子代理",
   "timeline.workflow.title": "工作流程",
   "timeline.workflow.running": "執行中",

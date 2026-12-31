@@ -11,6 +11,10 @@ export function workflowStatus(status: WorkflowRun["status"] | "pending") {
   return t(`timeline.workflow.${status}`);
 }
 
+export function workflowTitle(run: Pick<WorkflowRun, "title" | "name">) {
+  return run.title !== run.name ? run.title : undefined;
+}
+
 export function workflowPreview(run: WorkflowRun) {
   return run.display?.summary || run.errorSummary;
 }

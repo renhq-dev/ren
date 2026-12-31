@@ -4,6 +4,12 @@ import { t } from "../../lib/i18n/runtime";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { createStableOrder } from "../../lib/interaction/stableOrder";
 import { Keyed } from "../../lib/keyed";
+import {
+  createDelayedPending,
+  PEER_RECONNECT_NOTICE_DELAY_MS,
+  PENDING_MIN_VISIBLE_MS,
+  RECONNECT_NOTICE_DELAY_MS,
+} from "../../lib/pending";
 import { createInterval } from "../../lib/platform/clock";
 import { activeWorkflows, workflowPreview } from "../../lib/workflows/workflow";
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
@@ -13,6 +19,7 @@ import {
   WorkflowAction,
   RunHeading,
   WorkflowPhases,
+  WorkflowTitle,
   WorkflowWorkers,
   type WorkflowProps,
 } from "./WorkflowParts";
@@ -51,19 +58,24 @@ function Run(
       data-host-id={hostIdFromKey(thread()) ?? ""}
       data-workflow-id={id()}
     >
-      <div class={styles.line}>
-        <RunHeading sidebar run={props.run} now={props.now} />
-        <Show when={running()}>
-          <WorkflowAction {...props} />
-        </Show>
+      <div class={styles.group}>
+        <div class={styles.line}>
+          <RunHeading sidebar run={props.run} now={props.now} />
+          <Show when={running()}>
+            <WorkflowAction {...props} />
+          </Show>
+        </div>
+        <WorkflowTitle run={props.run} />
       </div>
       <WorkflowPhases run={props.run} live={props.live} />
       <Show when={!running()}>
-        <Show when={workflowPreview(props.run)}>
-          {(reason) => <div class={styles.reason}>{reason()}</div>}
-        </Show>
-        <div class={styles.line}>
-          <WorkflowAction {...props} />
+        <div class={styles.group}>
+          <Show when={workflowPreview(props.run)}>
+            {(reason) => <div class={styles.reason}>{reason()}</div>}
+          </Show>
+          <div class={styles.line}>
+            <WorkflowAction {...props} />
+          </div>
         </div>
       </Show>
       <WorkflowWorkers {...props} />
@@ -89,6 +101,15 @@ export default function WorkflowSection(props: {
     resetKey: () => props.resetKey ?? thread(),
     onAdd: "append",
   });
+  const notice = createMemo(() =>
+    createDelayedPending(
+      () => !available() && active().length > 0,
+      host() ? PEER_RECONNECT_NOTICE_DELAY_MS : RECONNECT_NOTICE_DELAY_MS,
+      undefined,
+      { minVisibleMs: PENDING_MIN_VISIBLE_MS },
+    ),
+  );
+  const offline = createMemo(() => notice()());
   const [now, setNow] = createSignal(Date.now());
   const live = createMemo(() =>
     Boolean(available() && active().some((r) => r.status === "running")),
@@ -100,10 +121,10 @@ export default function WorkflowSection(props: {
         class={sidebar.section}
         aria-label={t("timeline.workflow.title")}
         data-host-id={host() ?? ""}
-        data-offline={!available() || undefined}
+        data-offline={offline() || undefined}
       >
         <SectionHeader>{t("timeline.workflow.title")}</SectionHeader>
-        <Show when={!available()}>
+        <Show when={offline()}>
           <div class={styles.offline}>
             {t("timeline.workflow.offline")}
             <Show when={host()}>
@@ -118,7 +139,7 @@ export default function WorkflowSection(props: {
               run={run()}
               initialArmed={run().id === props.armedId}
               live={live() && run().status === "running"}
-              now={available() ? now() : undefined}
+              now={offline() ? undefined : now()}
             />
           )}
         </Keyed>

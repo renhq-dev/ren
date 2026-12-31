@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { RenAgentConfig, RenApi } from "@ren/client";
 import {
@@ -49,7 +50,8 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
         run.display?.summary ??
         run.errorSummary ??
         `${run.completedCalls}/${run.totalCalls} calls completed`;
-      const message = `Workflow ${run.name} ${run.status}. ${summary}\nUse workflow_status with runId ${run.id} for the result.`;
+      const label = run.title && run.title !== run.name ? `${run.name} (${run.title})` : run.name;
+      const message = `Workflow ${label} ${run.status}. ${summary}\nUse workflow_status with runId ${run.id} for the result.`;
       await ren.agents
         .ref(run.originAgentId)
         .send(message, { activeTurnBehavior: "queue", messageId: wakeMessageId(run.id) });
@@ -111,7 +113,8 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
     if (saved && input.workspaceId && input.workspaceId !== workspaceId)
       throw new WorkflowError("RESUME_MISMATCH", "Workspace changed");
     const targetId = input.workspaceId ?? workspaceId;
-    const target = targetId ? { ...origin, ...(await workspace(host, targetId)) } : origin;
+    const resolved = targetId ? await workspace(host, targetId) : null;
+    const target = resolved ? { ...origin, ...resolved } : origin;
     const script = count ? await source(input, target.cwd) : saved?.script;
     if (!script) throw new Error("Missing script");
     const program: Program = {
@@ -143,8 +146,14 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
     if (input.validateOnly) return { ...meta, valid: true };
     if (disposed || !(await host.isThreadActive(agentId)))
       throw new Error("Origin thread is inactive");
+    const workspaceTitle =
+      resolved && resolved.workspaceId !== origin.workspaceId
+        ? sliceSafeHead(resolved.name.trim() || basename(resolved.cwd).trim(), 120).trimEnd() ||
+          undefined
+        : undefined;
     const run: WorkflowRun = {
       ...meta,
+      title: input.title ?? previous?.title ?? workspaceTitle,
       phases: meta.phases.map((p) => ({ ...p, status: "pending" })),
       id: randomUUID(),
       originAgentId: agentId,

@@ -2473,6 +2473,7 @@ export interface PlainMessageArgs {
   "timeline.workflow.running": never;
   "timeline.workflow.saved": { readonly count: number; readonly saved: number };
   "timeline.workflow.single": never;
+  "timeline.workflow.stages": never;
   "timeline.workflow.started": never;
   "timeline.workflow.stopped": never;
   "timeline.workflow.subagents": never;

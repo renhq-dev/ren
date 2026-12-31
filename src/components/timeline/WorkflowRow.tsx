@@ -12,11 +12,18 @@ import {
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
-import { activeWorkflows, workflowPreview, workflowVerdict } from "../../lib/workflows/workflow";
+import {
+  activeWorkflows,
+  workflowPreview,
+  workflowTitle,
+  workflowVerdict,
+} from "../../lib/workflows/workflow";
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import {
   WorkflowAction,
   WorkflowHeading,
+  WorkflowPhases,
+  WorkflowTitle,
   RunHeading,
   WorkflowWorkers,
   type WorkflowProps,
@@ -51,7 +58,12 @@ export function QueuedWorkflow(props: Reference) {
   return (
     <div class={styles.queued} data-host-id={hostIdFromKey(props.thread) ?? ""}>
       <Show when={run()} fallback={t("timeline.workflow.single")}>
-        {(current) => <RunHeading run={current()} />}
+        {(current) => (
+          <>
+            <RunHeading run={current()} />
+            <WorkflowTitle run={current()} />
+          </>
+        )}
       </Show>
     </div>
   );
@@ -102,6 +114,7 @@ function diagnostic(run: WorkflowRun) {
 
 function hasDetails(run: WorkflowRun) {
   return Boolean(
+    run.phases.length > 1 ||
     run.calls.length ||
     run.display?.items?.length ||
     run.display?.badge ||
@@ -187,6 +200,7 @@ function Result(props: WorkflowProps) {
         <OmittedResult {...props} />
       </Show>
       <Show when={diagnostic(run())}>{(text) => <DiagnosticBlock>{text()}</DiagnosticBlock>}</Show>
+      <WorkflowPhases run={run()} live={false} />
       <WorkflowWorkers {...props} />
       <Show when={run().status === "interrupted"}>
         <div class={styles.line}>
@@ -235,27 +249,34 @@ export default function WorkflowRow(
         <Match when={props.launch}>
           {(launch) => {
             const content = () => (
-              <>
-                <WorkflowHeading
-                  name={launch().name || t("timeline.workflow.single")}
-                  label={
-                    launch().resumeRunId
-                      ? t("timeline.workflow.resumed")
-                      : t("timeline.workflow.started")
-                  }
-                />
-                <Show when={launch().description}>
-                  {(description) => (
-                    <span
-                      class={styles.description}
-                      data-tooltip={description()}
-                      data-tooltip-overflow="true"
-                    >
-                      {description()}
-                    </span>
-                  )}
-                </Show>
-              </>
+              <span class={styles.group}>
+                <span class={styles.receipt}>
+                  <WorkflowHeading
+                    titled={Boolean(workflowTitle(launch()))}
+                    name={launch().name || t("timeline.workflow.single")}
+                    label={
+                      launch().resumeRunId
+                        ? t("timeline.workflow.resumed")
+                        : t("timeline.workflow.started")
+                    }
+                  />
+                  <Show when={launch().description}>
+                    {(description) => (
+                      <span
+                        class={styles.description}
+                        data-tooltip={description()}
+                        data-tooltip-overflow="true"
+                      >
+                        {description()}
+                      </span>
+                    )}
+                  </Show>
+                  <Show when={active()}>
+                    <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />
+                  </Show>
+                </span>
+                <WorkflowTitle run={launch()} />
+              </span>
             );
             return (
               <div class={`${row.threadMessageCard} ${styles.launch}`} tabIndex={-1}>
@@ -271,7 +292,6 @@ export default function WorkflowRow(
                     }
                   >
                     {content()}
-                    <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />
                   </BaseButton>
                 </Show>
               </div>
@@ -292,11 +312,15 @@ export default function WorkflowRow(
                 toggleLabel={() =>
                   [
                     current().name,
+                    workflowTitle(current()),
                     workflowVerdict(current().display?.verdict?.label, current().status),
-                  ].join(" ")
+                  ]
+                    .filter(Boolean)
+                    .join(" ")
                 }
                 preview={workflowPreview(current())}
                 head={<RunHeading run={current()} />}
+                subhead={<WorkflowTitle run={current()} />}
               >
                 <Result thread={thread() ?? ""} run={current()} />
               </MessageCard>

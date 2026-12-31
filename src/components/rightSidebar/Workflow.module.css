@@ -1,5 +1,6 @@
 .heading,
 .line,
+.receipt,
 .launch,
 .jump,
 .badge,
@@ -18,9 +19,19 @@
 }
 
 .queued {
-  display: flex;
-  min-width: 0;
   flex: 1 1 auto;
+}
+
+.group,
+.queued {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.launch .group {
+  width: 100%;
 }
 
 .line {
@@ -33,7 +44,7 @@
 }
 
 .heading > svg,
-.jump > svg {
+.receipt > svg {
   flex: none;
   color: var(--text-muted);
 }
@@ -77,8 +88,19 @@
   min-width: 0;
 }
 
-.name {
+.name,
+.title {
+  color: var(--text-primary);
   font-weight: 500;
+}
+
+.title {
+  overflow-wrap: anywhere;
+}
+
+.name[data-muted] {
+  color: var(--text-muted);
+  font-weight: 400;
 }
 
 .status {
@@ -127,7 +149,6 @@
 .launch .heading {
   flex: 0 1 auto;
   max-width: 65%;
-  color: var(--text-secondary);
 }
 
 .description {
@@ -136,7 +157,7 @@
 
 .run[data-workflow-id] {
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--gap-inline);
+  gap: 14px;
   min-width: 0;
   scroll-margin-block: var(--space-4);
 }
@@ -205,14 +226,20 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--gap-list);
-  margin-inline: calc(-1 * var(--space-1));
 }
 
-.workersHeading {
-  padding: var(--space-1) var(--space-1) 0;
+.groupHeading {
+  padding: 0;
+}
+
+.workers .groupHeading {
+  margin-bottom: var(--gap-list);
 }
 
 .workers .worker {
+  width: auto;
+  margin-inline: calc(-1 * var(--gap-inline));
+  padding-inline: var(--gap-inline);
   color: var(--text-secondary);
   gap: var(--gap-row);
 }
@@ -259,7 +286,7 @@
 }
 
 .body {
-  gap: var(--space-3);
+  gap: 14px;
   overflow-wrap: anywhere;
   user-select: text;
   -webkit-user-select: text;

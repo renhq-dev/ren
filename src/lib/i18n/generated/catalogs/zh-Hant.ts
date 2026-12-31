@@ -2638,6 +2638,7 @@ export const catalog: CompiledCatalog = {
     other: "已儲存 {saved}/{count} 個步驟",
   },
   "timeline.workflow.single": "工作流程",
+  "timeline.workflow.stages": "階段",
   "timeline.workflow.started": "已啟動",
   "timeline.workflow.stopped": "已停止",
   "timeline.workflow.subagents": "子代理",
