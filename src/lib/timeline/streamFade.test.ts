@@ -184,6 +184,23 @@ describe("createBlockPatcher", () => {
     ]).toEqual([true, true]);
   });
 
+  it("staggers one burst across blocks and counts a nested file chip once", () => {
+    const root = mountDom();
+    const patch = createBlockPatcher(root, "block", "fade");
+    const first = '<p>Try <button class="ren-file-link"><code>a b</code></button></p>\n';
+    patch([first, "<p>then continue</p>"], false, true);
+    const runs = Array.from(root.querySelectorAll<HTMLElement>("[data-word]"));
+    expect(runs.map((el) => [el.textContent, el.style.animationDelay])).toEqual([
+      ["Try", ""],
+      ["a b", ""],
+      ["then continue", "30ms"],
+    ]);
+    patch([first, "<p>then continue here</p>"], false, true);
+    expect(root.querySelector("button")).toBe(runs[1]);
+    expect(root.querySelectorAll("[data-word]")[2]).toBe(runs[2]);
+    patch.dispose();
+  });
+
   it("unwraps spans after streaming ends, defers unwrap during active selection, and clears timers on dispose", () => {
     vi.useFakeTimers();
     try {

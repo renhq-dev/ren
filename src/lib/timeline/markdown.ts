@@ -35,23 +35,37 @@ interface TrustedElement {
   attrs: Readonly<Record<string, string>>;
 }
 
-let activeTrustedMap: Map<string, TrustedElement> | null = null;
+type RenderMode =
+  | { kind: "timeline" | "stream" | "isolated"; remote: boolean }
+  | { kind: "document"; ctx: DocumentMarkdownContext };
+
+interface ActiveRender {
+  trusted: Map<string, TrustedElement> | null;
+  document: (DocumentMarkdownContext & { inHeading: boolean }) | null;
+  remote: boolean;
+}
+
+let active: ActiveRender = { trusted: null, document: null, remote: false };
 let trustedSeq = 0;
 
-function withTrustedRender<T>(active: boolean, run: () => T): T {
-  const prev = activeTrustedMap;
-  activeTrustedMap = active ? new Map() : null;
+function withTrustedRender<T>(mode: RenderMode, run: () => T): T {
+  const prev = active;
+  active = {
+    trusted: getPurify() ? new Map() : null,
+    document: mode.kind === "document" ? { ...mode.ctx, inHeading: false } : null,
+    remote: mode.kind !== "document" && mode.remote,
+  };
   try {
     return run();
   } finally {
-    activeTrustedMap = prev;
+    active = prev;
   }
 }
 
 function registerTrustedAttrs(tag: string, attrs: Readonly<Record<string, string>>): string {
-  if (activeTrustedMap !== null) {
+  if (active.trusted !== null) {
     const id = `${TRUST_PREFIX}:${++trustedSeq}`;
-    activeTrustedMap.set(id, { tag: tag.toUpperCase(), attrs });
+    active.trusted.set(id, { tag: tag.toUpperCase(), attrs });
     return [TRUST_ATTR, '="', id, '"'].join("");
   }
   return Object.entries(attrs)
@@ -59,19 +73,15 @@ function registerTrustedAttrs(tag: string, attrs: Readonly<Record<string, string
     .join(" ");
 }
 
-function hydrateTrustedElements(
-  root: ParentNode,
-  options?: { allowStyle?: boolean },
-): Set<Element> {
+function hydrateTrustedElements(root: ParentNode, allowStyle: boolean): Set<Element> {
   const hydrated = new Set<Element>();
-  const allowStyle = options?.allowStyle ?? false;
-  for (const el of Array.from(root.querySelectorAll(`[${TRUST_ATTR}]`))) {
+  for (const el of root.querySelectorAll(`[${TRUST_ATTR}]`)) {
     const id = el.getAttribute(TRUST_ATTR);
     el.removeAttribute(TRUST_ATTR);
-    if (!id || !activeTrustedMap) continue;
-    const entry = activeTrustedMap.get(id);
+    if (!id || !active.trusted) continue;
+    const entry = active.trusted.get(id);
     if (!entry) continue;
-    activeTrustedMap.delete(id);
+    active.trusted.delete(id);
     if (el.tagName !== entry.tag) continue;
     for (const [name, value] of Object.entries(entry.attrs)) {
       if (name === "style" && !allowStyle) continue;
@@ -106,23 +116,21 @@ export function resolveImageSrc(href: string, remote = false): string {
   return resolveImageUrl(href, { remote, allowBlob: false });
 }
 
-let renderRemoteImages = false;
-
 const renderer = createBaseMarkdownRenderer();
 
 renderer.image = ({ href, text }) => {
-  const file = renderRemoteImages
+  const file = active.remote
     ? remoteImageFile(href)
     : (parseFileHref(href) ??
       (isLocalPath(href) ? { path: href, line: null, endLine: null } : null));
   if (file && !hasControlChar(file.path) && isVideoPath(file.path))
     return renderFileLink(file, escapeAttr(text || ""), text || "");
   const altAttr = escapeAttr(text || "");
-  if (renderRemoteImages && file) {
+  if (active.remote && file) {
     const trust = registerTrustedAttrs("IMG", { "data-remote-image-path": file.path });
     return `<img ${trust} alt="${altAttr}" decoding="async" />`;
   }
-  const src = resolveImageSrc(href, renderRemoteImages);
+  const src = resolveImageSrc(href, active.remote);
   if (!src) {
     const trust = registerTrustedAttrs("IMG", { "data-image-blocked": "true" });
     return `<img alt="${altAttr}" ${trust} decoding="async" />`;
@@ -249,7 +257,7 @@ function renderFileLink(
 export function renderVideoFileBlock(video: VideoSegment): string | null {
   const path = parseLocalVideoQueryPath(video.src);
   if (!path || !isAbsoluteFsPath(path) || hasControlChar(path) || !isVideoPath(path)) return null;
-  return withTrustedRender(getPurify() !== null, () => {
+  return withTrustedRender({ kind: "timeline", remote: false }, () => {
     const link = { path, line: null, endLine: null };
     const button = renderFileLink(link, escapeAttr(video.caption), video.caption);
     return sanitizeHtml(`<p>${button}</p>`);
@@ -368,12 +376,10 @@ marked.use({
   tokenizer: { del: (src) => (src.startsWith("~~") ? false : undefined) },
 });
 
-let activeDocumentCtx: (DocumentMarkdownContext & { inHeading: boolean }) | null = null;
-
 const documentRenderer = createBaseMarkdownRenderer();
 
 documentRenderer.heading = function ({ tokens, depth }) {
-  const ctx = activeDocumentCtx;
+  const ctx = active.document;
   if (!ctx) return `<h${depth}>${this.parser.parseInline(tokens)}</h${depth}>\n`;
   const prev = ctx.inHeading;
   ctx.inHeading = true;
@@ -386,7 +392,7 @@ documentRenderer.heading = function ({ tokens, depth }) {
 
 documentRenderer.link = function ({ href, tokens }) {
   const label = this.parser.parseInline(tokens);
-  const ctx = activeDocumentCtx;
+  const ctx = active.document;
   const resolved = ctx && href ? ctx.resolveLink(href, ctx.baseDir) : null;
   if (resolved?.kind === "file") {
     return renderFileLink(
@@ -401,7 +407,7 @@ documentRenderer.link = function ({ href, tokens }) {
 
 documentRenderer.image = ({ href, text }) => {
   const altAttr = escapeAttr(text || "");
-  const ctx = activeDocumentCtx;
+  const ctx = active.document;
   const resolved = ctx
     ? ctx.resolveImage(href, ctx.baseDir, ctx.hostMode)
     : { kind: "blocked" as const };
@@ -558,22 +564,62 @@ function getPurify() {
   return cachedPurify;
 }
 
-function postProcessFragment(
-  fragment: DocumentFragment,
-  docCtx: DocumentMarkdownContext | null,
+function timelineImageSource(src: string): DocumentMarkdownImageTarget {
+  const file = active.remote ? remoteImageFile(src) : null;
+  if (file && !isVideoPath(file.path)) return { kind: "remote", path: file.path };
+  const safe = resolveImageSrc(src, active.remote);
+  return safe ? { kind: "external", src: safe } : { kind: "blocked" };
+}
+
+function processImage(
+  img: HTMLImageElement,
+  ctx: DocumentMarkdownContext | null,
+  trusted: boolean,
 ): void {
+  if (ctx && img.hasAttribute("data-remote-image-path")) {
+    const raw = img.getAttribute("data-remote-image-path")?.trim();
+    const path =
+      trusted && ctx.hostMode === "remote" && raw ? resolvePosixPath(ctx.baseDir, raw) : "";
+    if (!path || path === "/" || hasControlChar(path)) {
+      img.removeAttribute("data-remote-image-path");
+    } else {
+      img.setAttribute("data-remote-image-path", path);
+      img.removeAttribute("src");
+    }
+  }
+
+  const src = img.getAttribute("src");
+  if (src === null) return;
+  const target = ctx ? ctx.resolveImage(src, ctx.baseDir, ctx.hostMode) : timelineImageSource(src);
+  if (target.kind === "local" || target.kind === "external") {
+    img.setAttribute("src", target.src);
+    if (ctx) img.removeAttribute("data-remote-image-path");
+    return;
+  }
+  img.removeAttribute("src");
+  if (target.kind === "remote" && !hasControlChar(target.path)) {
+    img.removeAttribute("data-image-blocked");
+    img.setAttribute("data-remote-image-path", target.path);
+    return;
+  }
+  img.removeAttribute("data-remote-image-path");
+  if (!ctx) img.setAttribute("data-image-blocked", "true");
+}
+
+function postProcessFragment(fragment: DocumentFragment): void {
+  const docCtx = active.document;
   const doc = fragment.ownerDocument;
-  const trusted = hydrateTrustedElements(fragment, { allowStyle: !docCtx });
+  const trusted = hydrateTrustedElements(fragment, !docCtx);
 
   if (docCtx) {
-    for (const heading of Array.from(fragment.querySelectorAll("h1, h2, h3, h4, h5, h6"))) {
+    for (const heading of fragment.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
       const slug = docCtx.nextHeadingSlug(headingSlugText(heading), docCtx.slugCounts);
       if (slug) heading.setAttribute("data-md-heading", slug);
       else heading.removeAttribute("data-md-heading");
     }
   }
 
-  for (const input of Array.from(fragment.querySelectorAll("input"))) {
+  for (const input of fragment.querySelectorAll("input")) {
     if (!trusted.has(input)) {
       input.remove();
       continue;
@@ -581,75 +627,12 @@ function postProcessFragment(
     input.removeAttribute("src");
   }
 
-  for (const img of Array.from(fragment.querySelectorAll("img"))) {
-    if (docCtx) {
-      if (img.hasAttribute("data-remote-image-path")) {
-        const rawRemote = (img.getAttribute("data-remote-image-path") ?? "").trim();
-        if (!trusted.has(img) || docCtx.hostMode !== "remote" || !rawRemote) {
-          img.removeAttribute("data-remote-image-path");
-        } else {
-          const normalizedRemote = resolvePosixPath(docCtx.baseDir, rawRemote);
-          if (normalizedRemote === "/" || hasControlChar(normalizedRemote)) {
-            img.removeAttribute("data-remote-image-path");
-          } else {
-            img.setAttribute("data-remote-image-path", normalizedRemote);
-            img.removeAttribute("src");
-          }
-        }
-      }
-      if (img.hasAttribute("src")) {
-        const resolved = docCtx.resolveImage(
-          img.getAttribute("src") ?? "",
-          docCtx.baseDir,
-          docCtx.hostMode,
-        );
-        if (resolved.kind === "local" || resolved.kind === "external") {
-          img.setAttribute("src", resolved.src);
-          img.removeAttribute("data-remote-image-path");
-        } else if (resolved.kind === "remote" && !hasControlChar(resolved.path)) {
-          img.removeAttribute("src");
-          img.setAttribute("data-remote-image-path", resolved.path);
-        } else {
-          img.removeAttribute("src");
-          img.removeAttribute("data-remote-image-path");
-        }
-      }
-      img.setAttribute("decoding", "async");
-      continue;
-    }
-
-    const src = img.getAttribute("src");
-    if (src !== null) {
-      if (renderRemoteImages) {
-        const remoteFile = remoteImageFile(src);
-        if (remoteFile && !isVideoPath(remoteFile.path)) {
-          img.removeAttribute("src");
-          img.removeAttribute("data-image-blocked");
-          img.setAttribute("data-remote-image-path", remoteFile.path);
-        } else {
-          const safeSrc = resolveImageSrc(src, true);
-          if (safeSrc) {
-            img.setAttribute("src", safeSrc);
-          } else {
-            img.removeAttribute("src");
-            img.removeAttribute("data-remote-image-path");
-            img.setAttribute("data-image-blocked", "true");
-          }
-        }
-      } else {
-        const safeSrc = resolveImageSrc(src, false);
-        if (safeSrc) {
-          img.setAttribute("src", safeSrc);
-        } else {
-          img.removeAttribute("src");
-          img.setAttribute("data-image-blocked", "true");
-        }
-      }
-    }
-    if (!img.hasAttribute("decoding")) img.setAttribute("decoding", "async");
+  for (const img of fragment.querySelectorAll("img")) {
+    processImage(img, docCtx, trusted.has(img));
+    if (docCtx || !img.hasAttribute("decoding")) img.setAttribute("decoding", "async");
   }
 
-  for (const anchor of Array.from(fragment.querySelectorAll("a"))) {
+  for (const anchor of fragment.querySelectorAll("a")) {
     const rawHref = anchor.getAttribute("href");
     if (!docCtx || rawHref === null) {
       applyAnchorHref(anchor, rawHref === null ? null : safeTimelineHref(rawHref));
@@ -671,31 +654,28 @@ function postProcessFragment(
   }
 }
 
-function sanitizeHtml(rawHtml: string, docCtx: DocumentMarkdownContext | null = null): string {
+function sanitizeHtml(rawHtml: string): string {
   const inst = getPurify();
   if (!inst) return rawHtml;
   const fragment = inst.purify.sanitize(rawHtml, BATCH_SANITIZE_CONFIG);
   if (!fragment) return "";
-  postProcessFragment(fragment, docCtx);
+  postProcessFragment(fragment);
   const host = fragment.ownerDocument.createElement("div");
   host.append(fragment);
   return host.innerHTML;
 }
 
-function sanitizeHtmlBlocks(
-  rawBlocks: readonly string[],
-  docCtx: DocumentMarkdownContext | null = null,
-): string[] {
+function sanitizeHtmlBlocks(rawBlocks: readonly string[]): string[] {
   const inst = rawBlocks.length > 1 ? getPurify() : null;
   if (inst) {
     const wrapped = rawBlocks.map((html) => `<div>${html}</div>`).join("");
     const fragment = inst.purify.sanitize(wrapped, BATCH_SANITIZE_CONFIG);
     if (fragment?.children.length === rawBlocks.length) {
-      postProcessFragment(fragment, docCtx);
+      postProcessFragment(fragment);
       return Array.from(fragment.children, (el) => el.innerHTML);
     }
   }
-  return rawBlocks.map((html) => sanitizeHtml(html, docCtx));
+  return rawBlocks.map(sanitizeHtml);
 }
 
 function fallbackPlainBlock(markdown: string): string[] {
@@ -709,21 +689,26 @@ function fallbackPlainBlock(markdown: string): string[] {
   return [escapeAttr(text)];
 }
 
-function lexWithLinks(markdown: string, links: MarkdownLinks, defaults: typeof marked.defaults) {
-  const lexer = new Lexer(defaults);
-  lexer.tokens.links = Object.assign(Object.create(null) as MarkdownLinks, links);
-  const tokens = lexer.lex(markdown);
-  return {
-    meaningful: tokens.filter((t) => t.type !== "space" && t.type !== "def"),
-    links: tokens.links,
-  };
+function extractLinks(markdown: string, parser: Marked | typeof marked): MarkdownLinks {
+  try {
+    return parser.lexer(markdown).links;
+  } catch (err) {
+    if (err instanceof RangeError) return new Lexer().tokens.links;
+    throw err;
+  }
 }
 
-export function extractDocumentMarkdownLinks(markdown: string): MarkdownLinks {
+export const extractDocumentMarkdownLinks = (markdown: string) =>
+  extractLinks(markdown, documentMarked);
+export const extractMarkdownLinks = (markdown: string) => extractLinks(markdown, marked);
+
+function renderWithLinks(markdown: string, links: MarkdownLinks, mode: RenderMode): string[] {
   try {
-    return documentMarked.lexer(markdown).links;
+    const lexer = new Lexer(mode.kind === "document" ? documentMarked.defaults : marked.defaults);
+    Object.assign(lexer.tokens.links, links);
+    return renderTokens(lexer.lex(markdown), mode);
   } catch (err) {
-    if (err instanceof RangeError) return Object.create(null) as MarkdownLinks;
+    if (err instanceof RangeError) return fallbackPlainBlock(markdown);
     throw err;
   }
 }
@@ -733,23 +718,7 @@ export function renderDocumentMarkdownBlocks(
   docLinks: MarkdownLinks,
   ctx: DocumentMarkdownContext,
 ): string[] {
-  const prev = activeDocumentCtx;
-  activeDocumentCtx = { ...ctx, inHeading: false };
-  try {
-    return withTrustedRender(getPurify() !== null, () => {
-      const { meaningful, links } = lexWithLinks(markdown, docLinks, documentMarked.defaults);
-      if (meaningful.length === 0) return [];
-      const raw = meaningful.map((tok) => documentMarked.parser(Object.assign([tok], { links })));
-      return hasHtmlToken(meaningful)
-        ? raw.map((html) => sanitizeHtml(html, ctx))
-        : sanitizeHtmlBlocks(raw, ctx);
-    });
-  } catch (err) {
-    if (err instanceof RangeError) return fallbackPlainBlock(markdown);
-    throw err;
-  } finally {
-    activeDocumentCtx = prev;
-  }
+  return renderWithLinks(markdown, docLinks, { kind: "document", ctx });
 }
 
 const DOC_CACHE_MAX = 400;
@@ -777,15 +746,6 @@ interface RenderMarkdownOptions {
   links?: MarkdownLinks | undefined;
 }
 
-export function extractMarkdownLinks(markdown: string): MarkdownLinks {
-  try {
-    return marked.lexer(markdown).links;
-  } catch (err) {
-    if (err instanceof RangeError) return Object.create(null) as MarkdownLinks;
-    throw err;
-  }
-}
-
 export interface StreamingMarkdownState {
   locale: string;
   remote: boolean;
@@ -798,83 +758,84 @@ export interface StreamingMarkdownState {
 
 const BLANK_LINE_RE = /\n[ \t]*\n/;
 
-function withRenderRemote<T>(remote: boolean, run: () => T): T {
-  const prev = renderRemoteImages;
-  renderRemoteImages = remote;
-  try {
-    return run();
-  } finally {
-    renderRemoteImages = prev;
-  }
-}
+type TokenBranch = Pick<Token, "type"> & {
+  tokens?: Token[];
+  items?: Tokens.ListItem[];
+  header?: Tokens.TableCell[];
+  rows?: Tokens.TableCell[][];
+};
 
-function parseTokensHtml(tokens: TokensList, remote: boolean): string {
-  return withRenderRemote(remote, () =>
-    withTrustedRender(getPurify() !== null, () => sanitizeHtml(marked.parser(tokens))),
-  );
-}
-
-function hasHtmlToken(tokens: readonly unknown[]): boolean {
-  const stack: (readonly unknown[])[] = [tokens];
-  while (stack.length > 0) {
-    const list = stack.pop();
-    if (!list) continue;
-    for (const raw of list) {
-      if (!raw || typeof raw !== "object") continue;
-      const tok = raw as {
-        type?: unknown;
-        tokens?: readonly unknown[];
-        items?: readonly unknown[];
-        header?: readonly unknown[];
-        rows?: readonly (readonly unknown[])[];
-      };
-      if (tok.type === "html") return true;
-      if (Array.isArray(tok.tokens)) stack.push(tok.tokens);
-      if (Array.isArray(tok.items)) stack.push(tok.items);
-      if (Array.isArray(tok.header)) stack.push(tok.header);
-      if (Array.isArray(tok.rows)) {
-        for (const row of tok.rows) {
-          if (Array.isArray(row)) stack.push(row);
-        }
+function hasHtmlToken(tokens: Token[]): boolean {
+  const stack: TokenBranch[][] = [tokens];
+  while (stack.length) {
+    for (const token of stack.pop() ?? []) {
+      if (token.type === "html") return true;
+      if (token.tokens) stack.push(token.tokens);
+      if (token.items) stack.push(token.items);
+      for (const cell of token.header ?? []) stack.push(cell.tokens);
+      for (const row of token.rows ?? []) {
+        for (const cell of row) stack.push(cell.tokens);
       }
     }
   }
   return false;
 }
 
-function isIndentedCode(token: { type: string; codeBlockStyle?: string }): boolean {
-  return token.type === "code" && token.codeBlockStyle === "indented";
+function renderTokens(tokens: TokensList, mode: RenderMode): string[] {
+  const meaningful = tokens.filter((token) => token.type !== "space" && token.type !== "def");
+  return withTrustedRender(mode, () => {
+    if ((mode.kind === "timeline" || mode.kind === "stream") && meaningful.length <= 1) {
+      return [sanitizeHtml(marked.parser(tokens))];
+    }
+    const parser = active.document ? documentMarked : marked;
+    const parse = (token: Token) => parser.parser(Object.assign([token], { links: tokens.links }));
+    if (mode.kind === "isolated" || mode.kind === "stream") {
+      return meaningful.map((token) => sanitizeHtml(parse(token)));
+    }
+    const hasHtml = hasHtmlToken(meaningful);
+    const raw = meaningful.map(parse);
+    return hasHtml ? raw.map(sanitizeHtml) : sanitizeHtmlBlocks(raw);
+  });
 }
 
-function canFreezeStreamingToken(token: { type: string; codeBlockStyle?: string }): boolean {
-  if (
-    token.type === "paragraph" ||
-    token.type === "heading" ||
-    token.type === "table" ||
-    token.type === "hr"
-  ) {
-    return true;
+const FREEZE_AFTER_BLANK = new Set(["paragraph", "heading", "table", "hr", "code"]);
+
+function stablePrefix(tail: string, tokens: TokensList) {
+  let length = 0;
+  let settled = 0;
+  let count = 0;
+  for (const [i, token] of tokens.entries()) {
+    if (!tail.startsWith(token.raw, length)) break;
+    if (token.type === "space") {
+      if (i + 1 < tokens.length) length += token.raw.length;
+      continue;
+    }
+    const sep = tokens.at(i + 1);
+    if (sep?.type !== "space" || !BLANK_LINE_RE.test(sep.raw)) break;
+    const end = length + token.raw.length;
+    if (!tail.startsWith(sep.raw, end)) break;
+    let nextStart = end + sep.raw.length;
+    let j = i + 2;
+    let next = tokens[j];
+    while (next?.type === "space") {
+      nextStart += next.raw.length;
+      next = tokens[++j];
+    }
+    if (!next) break;
+    if (
+      token.type === "list" ||
+      token.type === "blockquote" ||
+      (token.type === "code" && token.codeBlockStyle === "indented")
+    ) {
+      if (!tail.startsWith(next.raw, nextStart)) break;
+      const lineEnd = tail.indexOf("\n", nextStart);
+      if (lineEnd === -1) break;
+      settled = lineEnd + 1;
+    } else if (!FREEZE_AFTER_BLANK.has(token.type)) break;
+    count++;
+    length = end;
   }
-  return token.type === "code" && !isIndentedCode(token);
-}
-
-function freezesOnceNextLineSettles(token: { type: string; codeBlockStyle?: string }): boolean {
-  return token.type === "list" || token.type === "blockquote" || isIndentedCode(token);
-}
-
-function renderTokenList(
-  tokens: readonly TokensList[number][],
-  links: TokensList["links"],
-  remote: boolean,
-): string[] {
-  return withRenderRemote(remote, () =>
-    withTrustedRender(getPurify() !== null, () =>
-      tokens.map((tok) => {
-        const single: TokensList = Object.assign([tok], { links });
-        return sanitizeHtml(marked.parser(single));
-      }),
-    ),
-  );
+  return { length, settled, count };
 }
 
 export function renderStreamingMarkdownBlocks(
@@ -884,140 +845,51 @@ export function renderStreamingMarkdownBlocks(
 ): StreamingMarkdownState {
   const locale = i18n().locale;
   const remote = Boolean(options?.remote);
-  if (prev?.locale === locale && prev.remote === remote && prev.source === markdown) return prev;
-  if (markdown.includes("\r")) {
-    const blocks = renderMarkdownBlocks(markdown, { remote, streaming: true });
-    return {
-      locale,
-      remote,
-      source: markdown,
-      stableRaw: "",
-      settledRaw: "",
-      stableBlocks: [],
-      blocks,
-    };
-  }
+  const prior = prev?.locale === locale && prev.remote === remote ? prev : null;
+  if (prior?.source === markdown) return prior;
+  const source = { locale, remote, source: markdown };
+  const empty = { stableRaw: "", settledRaw: "", stableBlocks: [] };
+  const full = () => ({
+    ...source,
+    ...empty,
+    blocks: renderMarkdownBlocks(markdown, { remote, streaming: true }),
+  });
+  if (markdown.includes("\r")) return full();
 
-  const canReuse =
-    prev?.locale === locale && prev.remote === remote && markdown.startsWith(prev.settledRaw);
-  const baseRaw = canReuse ? prev.stableRaw : "";
-  const baseBlocks = canReuse ? prev.stableBlocks : [];
-  const tail = markdown.slice(baseRaw.length);
-  let tailTokens: TokensList;
+  const base = prior && markdown.startsWith(prior.settledRaw) ? prior : empty;
+  const offset = base.stableRaw.length;
+  const tail = markdown.slice(offset);
   try {
-    tailTokens = marked.lexer(tail);
+    const tokens = marked.lexer(tail);
+    if (Object.keys(tokens.links).length || hasHtmlToken(tokens)) return full();
+
+    const { length, settled, count } = stablePrefix(tail, tokens);
+    const stableRaw = markdown.slice(0, offset + length);
+    const settledRaw = markdown.slice(
+      0,
+      Math.max(stableRaw.length, base.settledRaw.length, offset + settled),
+    );
+    const previous = base.stableBlocks;
+    const rendered = renderTokens(tokens, {
+      kind: previous.length || count ? "isolated" : "stream",
+      remote,
+    });
+    const blocks = previous.length ? [...previous, ...rendered] : rendered;
+    const stableBlocks = count ? blocks.slice(0, previous.length + count) : previous;
+    return { ...source, stableRaw, settledRaw, stableBlocks, blocks };
   } catch (err) {
-    if (err instanceof RangeError) {
-      return {
-        locale,
-        remote,
-        source: markdown,
-        stableRaw: "",
-        settledRaw: "",
-        stableBlocks: [],
-        blocks: fallbackPlainBlock(markdown),
-      };
-    }
+    if (err instanceof RangeError)
+      return { ...source, ...empty, blocks: fallbackPlainBlock(markdown) };
     throw err;
   }
-  const hasRefLinks = Object.keys(tailTokens.links).length > 0;
-  if (hasRefLinks || hasHtmlToken(tailTokens)) {
-    const blocks = renderMarkdownBlocks(markdown, { remote, streaming: true });
-    return {
-      locale,
-      remote,
-      source: markdown,
-      stableRaw: "",
-      settledRaw: "",
-      stableBlocks: [],
-      blocks,
-    };
-  }
-
-  let consumedLen = 0;
-  let settledLen = 0;
-  let i = 0;
-  const newlyFrozen: TokensList[number][] = [];
-  while (i < tailTokens.length) {
-    const tok = tailTokens[i] as TokensList[number] & { codeBlockStyle?: string };
-    if (tok.type === "space") {
-      if (i + 1 >= tailTokens.length || !tail.startsWith(tok.raw, consumedLen)) break;
-      consumedLen += tok.raw.length;
-      i++;
-      continue;
-    }
-    const sep = tailTokens.at(i + 1);
-    if (sep?.type !== "space" || !BLANK_LINE_RE.test(sep.raw)) break;
-    let afterIdx = i + 2;
-    while (afterIdx < tailTokens.length && tailTokens[afterIdx]?.type === "space") afterIdx++;
-    const nextMeaningful = tailTokens.at(afterIdx);
-    if (!nextMeaningful) break;
-    const candidateRaw = tok.raw + sep.raw;
-    if (!tail.startsWith(candidateRaw, consumedLen)) break;
-    if (!canFreezeStreamingToken(tok)) {
-      if (!freezesOnceNextLineSettles(tok)) break;
-      let nextStart = consumedLen + candidateRaw.length;
-      for (let k = i + 2; k < afterIdx; k++) nextStart += tailTokens[k]?.raw.length ?? 0;
-      if (!tail.startsWith(nextMeaningful.raw, nextStart)) break;
-      const lineEnd = tail.indexOf("\n", nextStart);
-      if (lineEnd === -1) break;
-      settledLen = Math.max(settledLen, lineEnd + 1);
-    }
-    newlyFrozen.push(tok);
-    consumedLen += candidateRaw.length;
-    i += 2;
-  }
-
-  const stableRaw = consumedLen > 0 ? baseRaw + tail.slice(0, consumedLen) : baseRaw;
-  const settledRaw = markdown.slice(
-    0,
-    Math.max(stableRaw.length, canReuse ? prev.settledRaw.length : 0, baseRaw.length + settledLen),
-  );
-  const remaining = tailTokens.slice(i).filter((t) => t.type !== "space" && t.type !== "def");
-  let stableBlocks: string[];
-  let blocks: string[];
-  try {
-    stableBlocks =
-      newlyFrozen.length > 0
-        ? [...baseBlocks, ...renderTokenList(newlyFrozen, tailTokens.links, remote)]
-        : baseBlocks;
-    if (stableBlocks.length === 0 && remaining.length <= 1) {
-      blocks = [parseTokensHtml(tailTokens, remote)];
-    } else {
-      const tailBlocks = renderTokenList(remaining, tailTokens.links, remote);
-      blocks = stableBlocks.length > 0 ? [...stableBlocks, ...tailBlocks] : tailBlocks;
-    }
-  } catch (err) {
-    if (err instanceof RangeError) {
-      return {
-        locale,
-        remote,
-        source: markdown,
-        stableRaw: "",
-        settledRaw: "",
-        stableBlocks: [],
-        blocks: fallbackPlainBlock(markdown),
-      };
-    }
-    throw err;
-  }
-  return { locale, remote, source: markdown, stableRaw, settledRaw, stableBlocks, blocks };
 }
 
 export function renderMarkdownBlocks(markdown: string, options?: RenderMarkdownOptions): string[] {
   const locale = i18n().locale;
   const remote = Boolean(options?.remote);
-  const streaming = Boolean(options?.streaming);
-  const sharedLinks = options?.links;
-  if (sharedLinks && Object.keys(sharedLinks).length > 0) {
-    try {
-      const { meaningful, links } = lexWithLinks(markdown, sharedLinks, marked.defaults);
-      if (meaningful.length === 0) return [];
-      return renderTokenList(meaningful, links, remote);
-    } catch (err) {
-      if (err instanceof RangeError) return fallbackPlainBlock(markdown);
-      throw err;
-    }
+  const links = options?.links;
+  if (links && Object.keys(links).length) {
+    return renderWithLinks(markdown, links, { kind: "isolated", remote });
   }
   const docKey = `${locale}\0${remote ? "r\0" : ""}${markdown}`;
   const cachedDoc = docBlocksCache.get(docKey);
@@ -1025,27 +897,11 @@ export function renderMarkdownBlocks(markdown: string, options?: RenderMarkdownO
 
   let result: string[];
   try {
-    const tokens: TokensList = marked.lexer(markdown);
-    const meaningful = tokens.filter((t) => t.type !== "space" && t.type !== "def");
-    if (meaningful.length <= 1) {
-      result = [parseTokensHtml(tokens, remote)];
-    } else {
-      const hasHtml = hasHtmlToken(meaningful);
-      result = withRenderRemote(remote, () =>
-        withTrustedRender(getPurify() !== null, () => {
-          const raw = meaningful.map((tok) =>
-            marked.parser(Object.assign([tok], { links: tokens.links })),
-          );
-          return hasHtml ? raw.map((html) => sanitizeHtml(html)) : sanitizeHtmlBlocks(raw);
-        }),
-      );
-    }
+    result = renderTokens(marked.lexer(markdown), { kind: "timeline", remote });
   } catch (err) {
-    if (err instanceof RangeError) result = fallbackPlainBlock(markdown);
-    else throw err;
+    if (!(err instanceof RangeError)) throw err;
+    result = fallbackPlainBlock(markdown);
   }
-  if (!streaming) {
-    docBlocksCache.set(docKey, result);
-  }
+  if (!options?.streaming) docBlocksCache.set(docKey, result);
   return result;
 }

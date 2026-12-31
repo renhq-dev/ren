@@ -155,6 +155,18 @@ describe("markdown rendering & security", () => {
     expect(htmlAdded.stableRaw).toBe("");
   });
 
+  it.each(["- outer\n  - <kbd>x</kbd>", "| Title |\n| --- |\n| **<kbd>x</kbd>** |"])(
+    "invalidates the settled prefix for nested HTML in %s",
+    (tail) => {
+      const prior = renderStreamingMarkdownBlocks(null, "Intro\n\nTail");
+      expect(prior.stableRaw).toBe("Intro\n\n");
+      const source = `Intro\n\n${tail}`;
+      const next = renderStreamingMarkdownBlocks(prior, source);
+      expect(next.stableRaw).toBe("");
+      expect(next.blocks).toEqual(renderMarkdownBlocks(source));
+    },
+  );
+
   it("matches full renders at every streamed prefix across lists, quotes, code, and mid-stream edits", () => {
     const fragments = [
       "- one\n- two with `code`\n",

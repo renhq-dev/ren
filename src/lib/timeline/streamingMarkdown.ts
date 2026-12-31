@@ -34,247 +34,181 @@ function runLength(text: string, at: number, ch: string): number {
 }
 
 function findCodeClose(text: string, from: number, len: number): number {
-  for (let i = from; i < text.length;) {
-    if (text[i] !== "`") {
-      i++;
-      continue;
-    }
-    const run = runLength(text, i, "`");
-    if (run === len) return i;
-    i += run;
+  const runs = /`+/g;
+  runs.lastIndex = from;
+  for (const match of text.matchAll(runs)) {
+    if (match[0].length === len) return match.index;
   }
   return -1;
 }
 
-function findBracketClose(text: string, from: number, open: string, close: string): number {
+function findDestinationEnd(text: string, from: number): number {
   let depth = 0;
   for (let i = from; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === "`" && open === "[") {
-      const run = runLength(text, i, "`");
-      const close = findCodeClose(text, i + run, run);
-      if (close === -1) return -1;
-      i = close + run - 1;
-    } else if (ch === "\\") i++;
-    else if (ch === open) depth++;
-    else if (ch === close && depth-- === 0) return i;
+    if (text[i] === "\\") i++;
+    else if (text[i] === "(") depth++;
+    else if (text[i] === ")" && depth-- === 0) return i;
   }
   return -1;
-}
-
-function isPartialLink(text: string, at: number): boolean {
-  const labelStart = at + (text[at] === "!" ? 2 : 1);
-  const labelEnd = findBracketClose(text, labelStart, "[", "]");
-  if (labelEnd === -1 || labelEnd === text.length - 1) return true;
-  return text[labelEnd + 1] === "(" && findBracketClose(text, labelEnd + 2, "(", ")") === -1;
 }
 
 function buildBracketCloseMap(text: string): Map<number, number> {
   const lastBacktickRun = new Map<number, number>();
-  for (let i = 0; i < text.length;) {
-    if (text[i] === "`") {
-      const run = runLength(text, i, "`");
-      lastBacktickRun.set(run, i);
-      i += run;
-    } else {
-      i++;
-    }
-  }
+  for (const match of text.matchAll(/`+/g)) lastBacktickRun.set(match[0].length, match.index);
+
   const map = new Map<number, number>();
   const stack: number[] = [];
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
-    if (ch === "`") {
+    if (ch === "\\") i++;
+    else if (ch === "`") {
       const run = runLength(text, i, "`");
       if ((lastBacktickRun.get(run) ?? -1) > i) {
-        const close = findCodeClose(text, i + run, run);
-        if (close !== -1) {
-          i = close + run - 1;
-          continue;
-        }
+        i = findCodeClose(text, i + run, run) + run - 1;
+      } else {
+        stack.length = 0;
+        i += run - 1;
       }
-      stack.length = 0;
-      i += run - 1;
-    } else if (ch === "\\") {
-      i++;
-    } else if (ch === "[") {
-      stack.push(i);
-    } else if (ch === "]") {
-      const openIdx = stack.pop();
-      if (openIdx !== undefined) {
-        map.set(openIdx, i);
-        if (stack.length === 0 && text[i + 1] === "(") {
-          const close = findBracketClose(text, i + 2, "(", ")");
-          if (close === -1) return map;
-          i = close;
-        }
-      }
+    } else if (ch === "[") stack.push(i);
+    else if (ch === "]") {
+      const open = stack.pop();
+      if (open === undefined) continue;
+      map.set(open, i);
+      if (stack.length || text[i + 1] !== "(") continue;
+      i = findDestinationEnd(text, i + 2);
+      if (i === -1) break;
     }
   }
   return map;
 }
 
-function isFileLabelRange(text: string, start: number, end: number, closed: boolean): boolean {
+function isFileLabel(text: string, start: number, end: number, closed: boolean): boolean {
   let from = start;
-  while (from < end && /\s/.test(text[from] ?? "")) from++;
-  let to = end;
-  if (closed) {
-    while (to > from && /\s/.test(text[to - 1] ?? "")) to--;
-  }
-  const len = to - from;
-  if (len <= 0) return !closed;
-  const head = text.slice(from, Math.min(to, from + 10)).toLowerCase();
+  while (from < end && /\s/.test(text.charAt(from))) from++;
+  const head = text.slice(from, Math.min(end, from + 10)).toLowerCase();
   return FILE_LABEL_PREFIXES.some(
-    (prefix) =>
-      head.startsWith(prefix) || (!closed && len <= prefix.length && prefix.startsWith(head)),
+    (prefix) => head.startsWith(prefix) || (!closed && prefix.startsWith(head)),
   );
 }
 
+type Link =
+  | { kind: "open" }
+  | { kind: "partial"; labelEnd: number; pending: boolean }
+  | { kind: "copy"; end: number };
+
+function readLink(line: string, at: number, closes: Map<number, number>): Link {
+  const labelEnd = closes.get(line.indexOf("[", at));
+  if (labelEnd === undefined) return { kind: "open" };
+  const after = line.at(labelEnd + 1);
+  if (after === undefined) return { kind: "partial", labelEnd, pending: false };
+  if (after !== "(") return { kind: "copy", end: at + 1 };
+  const close = findDestinationEnd(line, labelEnd + 2);
+  return close === -1
+    ? { kind: "partial", labelEnd, pending: true }
+    : { kind: "copy", end: close + 1 };
+}
+
+type Marker = "*" | "_" | "~";
+
+function flanks(inner: string | undefined, outer: string | undefined): boolean {
+  return !isSpace(inner) && (!isPunct(inner) || isSpace(outer) || isPunct(outer));
+}
+
 function completeInline(line: string): string {
-  let out = "";
-  const open: string[] = [];
-  const openCounts: Record<string, number> = { "*": 0, _: 0, "~": 0 };
-  let bracketCloses: Map<number, number> | null = null;
-  let trimmedEnd = -1;
+  const open: { ch: Marker; marker: string }[] = [];
+  const counts = { "*": 0, _: 0, "~": 0 };
+  let bracketCloses: Map<number, number> | undefined;
+  let trimmedEnd: number | undefined;
   let openedAt = -1;
-  let i = 0;
-  const popOpenTo = (target: number) => {
-    while (open.length > target) {
-      const popped = open.pop();
-      const key = popped?.[0];
-      if (key && key in openCounts) openCounts[key] = (openCounts[key] ?? 1) - 1;
+  let out = "";
+
+  function consumeMarker(ch: Marker, at: number, end: number): boolean {
+    const run = end - at;
+    const prev = line[at - 1];
+    const next = line.at(end);
+    const partialStrike = ch === "~" && run === 1 && !next;
+    if (ch === "~" && run !== 2 && !partialStrike) return true;
+    const left = flanks(next, prev);
+    const right = flanks(prev, next);
+    const canClose = partialStrike || (right && (ch !== "_" || !left || isPunct(next)));
+    if (canClose && counts[ch]) {
+      let remaining = run;
+      while (remaining > 0 && counts[ch]) {
+        const top = open.pop();
+        if (!top) break;
+        counts[top.ch]--;
+        if (top.ch === ch) remaining -= top.marker.length;
+      }
+      if (!next && remaining < 0) out += ch.repeat(-remaining);
+      return true;
     }
-  };
-  const finish = (initial: string, code = ""): string => {
-    if (code) return initial + code + open.reverse().join("");
-    let text = initial;
-    while (text.length === openedAt && open.length > 0) {
-      const marker = open.pop();
-      if (!marker) break;
-      const key = marker[0];
-      if (key && key in openCounts) openCounts[key] = (openCounts[key] ?? 1) - 1;
-      text = text.slice(0, -marker.length);
-      const top = open[open.length - 1];
-      if (top !== undefined && text.endsWith(top)) openedAt = text.length;
+    if (!next) return false;
+    if (left && (ch !== "_" || !right || isPunct(prev))) {
+      open.push({ ch, marker: ch.repeat(Math.min(run, 3)) });
+      counts[ch]++;
+      openedAt = out.length + run;
     }
-    return open.length > 0 ? text.trimEnd() + open.reverse().join("") : text;
-  };
-  while (i < line.length) {
+    return true;
+  }
+
+  for (let i = 0; i < line.length;) {
     const ch = line[i];
     const prev = line[i - 1];
-    if (ch === "\\") {
-      out += line.slice(i, i + 2);
-      i += 2;
-      continue;
-    }
-    if (ch === "`") {
+    let end = i + 1;
+    if (ch === "\\") end++;
+    else if (ch === "`") {
       const run = runLength(line, i, "`");
       const close = findCodeClose(line, i + run, run);
-      if (close !== -1) {
-        out += line.slice(i, close + run);
-        i = close + run;
-        continue;
+      if (close === -1) {
+        if (line.slice(i + run).trim()) out += line.slice(i) + "`".repeat(run);
+        break;
       }
-      if (!line.slice(i + run).trim()) return finish(out);
-      return finish(out + line.slice(i), "`".repeat(run));
-    }
-    if (ch === "!" && line.at(i + 1) === undefined && isSpace(prev)) {
-      return finish(out);
-    }
-    if (ch === "[" || (ch === "!" && line[i + 1] === "[")) {
-      const image = ch === "!";
-      const openAt = image ? i + 1 : i;
-      const labelStart = openAt + 1;
+      end = close + run;
+    } else if (ch === "!" && end === line.length && isSpace(prev)) break;
+    else if (ch === "[" || (ch === "!" && line[end] === "[")) {
       bracketCloses ??= buildBracketCloseMap(line);
-      const labelEnd = bracketCloses.get(openAt) ?? -1;
-      if (labelEnd === -1) {
-        if (trimmedEnd === -1) trimmedEnd = line.trimEnd().length;
-        if (image || isFileLabelRange(line, labelStart, trimmedEnd, false)) return finish(out);
-        i = labelStart;
-        continue;
-      }
-      const after = line.at(labelEnd + 1);
-      if (after === undefined) {
-        if (image || isFileLabelRange(line, labelStart, labelEnd, true)) return finish(out);
-        out += line.slice(labelStart, labelEnd);
-        i = labelEnd + 1;
-        continue;
-      }
-      if (after === "(") {
-        const close = findBracketClose(line, labelEnd + 2, "(", ")");
-        if (close !== -1) {
-          out += line.slice(i, close + 1);
-          i = close + 1;
-          continue;
-        }
-        if (image || isFileLabelRange(line, labelStart, labelEnd, true)) return finish(out);
-        return finish(`${out}[${line.slice(labelStart, labelEnd)}](${PENDING_LINK_HREF})`);
-      }
-      out += ch;
-      i++;
-      continue;
-    }
-    if (ch === "<" && PARTIAL_TAG_RE.test(line.slice(i))) return finish(out);
-    if (isSpace(prev) || prev === "(" || prev === "<") {
-      const url = URL_START_RE.exec(line.slice(i, i + 8));
-      if (url) {
-        let end = i + url[0].length;
-        while (end < line.length && !/[\s<]/.test(line[end] ?? "")) end++;
-        while (end > i + url[0].length && URL_TRAILING_RE.test(line[end - 1] ?? "")) end--;
-        out += line.slice(i, end);
+      const link = readLink(line, i, bracketCloses);
+      if (link.kind === "open") {
+        trimmedEnd ??= line.trimEnd().length;
+        if (ch === "!" || isFileLabel(line, end, trimmedEnd, false)) break;
         i = end;
         continue;
       }
+      if (link.kind === "partial") {
+        if (ch === "!" || isFileLabel(line, end, link.labelEnd, true)) break;
+        const label = line.slice(end, link.labelEnd);
+        out += link.pending ? `[${label}](${PENDING_LINK_HREF})` : label;
+        break;
+      }
+      end = link.end;
+    } else if (ch === "<" && PARTIAL_TAG_RE.test(line.slice(i))) break;
+    else if (ch === "*" || ch === "_" || ch === "~") {
+      end = i + runLength(line, i, ch);
+      if (!consumeMarker(ch, i, end)) break;
+    } else if (isSpace(prev) || prev === "(" || prev === "<") {
+      const url = URL_START_RE.exec(line.slice(i, i + 8));
+      if (url) {
+        const start = i + url[0].length;
+        end = start;
+        while (end < line.length && !/[\s<]/.test(line.charAt(end))) end++;
+        while (end > start && URL_TRAILING_RE.test(line.charAt(end - 1))) end--;
+      }
     }
-    if (ch === "*" || ch === "_" || ch === "~") {
-      const run = runLength(line, i, ch);
-      const raw = line.slice(i, i + run);
-      i += run;
-      const next = line.at(i);
-      if (ch === "~" && run !== 2) {
-        if (run !== 1 || next !== undefined) {
-          out += raw;
-          continue;
-        }
-        const strike = (openCounts["~"] ?? 0) > 0 ? open.lastIndexOf("~~") : -1;
-        if (strike === -1) break;
-        out += "~~";
-        popOpenTo(strike);
-        continue;
-      }
-      const left = !isSpace(next) && (!isPunct(next) || isSpace(prev) || isPunct(prev));
-      const right = !isSpace(prev) && (!isPunct(prev) || isSpace(next) || isPunct(next));
-      const canOpen = ch === "_" ? left && (!right || isPunct(prev)) : left;
-      const canClose = ch === "_" ? right && (!left || isPunct(next)) : right;
-      const sameChar = (token: string) => token[0] === ch;
-      let opener = canClose && (openCounts[ch] ?? 0) > 0 ? open.findLastIndex(sameChar) : -1;
-      if (opener !== -1) {
-        let remaining = run;
-        while (remaining > 0 && opener !== -1) {
-          remaining -= open[opener]?.length ?? 0;
-          popOpenTo(opener);
-          if (remaining > 0) {
-            opener = (openCounts[ch] ?? 0) > 0 ? open.findLastIndex(sameChar) : -1;
-          }
-        }
-        out += raw + (next === undefined && remaining < 0 ? ch.repeat(-remaining) : "");
-        continue;
-      }
-      if (canOpen) {
-        open.push(ch === "~" ? "~~" : ch.repeat(Math.min(run, 3)));
-        openCounts[ch] = (openCounts[ch] ?? 0) + 1;
-        out += raw;
-        openedAt = out.length;
-        continue;
-      }
-      if (next === undefined) break;
-      out += raw;
-      continue;
-    }
-    out += ch;
-    i++;
+    out += line.slice(i, end);
+    i = end;
   }
-  return finish(out);
+  while (out.length === openedAt && open.length) {
+    const top = open.pop();
+    if (!top) break;
+    out = out.slice(0, -top.marker.length);
+    if (out.endsWith(open.at(-1)?.marker ?? "")) openedAt = out.length;
+  }
+  if (!open.length) return out;
+  const suffix = open
+    .reverse()
+    .map(({ marker }) => marker)
+    .join("");
+  return out.trimEnd() + suffix;
 }
 
 function splitCells(row: string): string[] {
@@ -312,7 +246,8 @@ function isHeldLine(line: string): boolean {
   if (BARE_URL_LINE_RE.test(trimmed)) return true;
   const bare = trimmed.replace(/^</, "");
   if (bare && URL_PREFIXES.some((prefix) => prefix.startsWith(bare.toLowerCase()))) return true;
-  return (trimmed.startsWith("[") || trimmed.startsWith("![")) && isPartialLink(trimmed, 0);
+  if (!trimmed.startsWith("[") && !trimmed.startsWith("![")) return false;
+  return readLink(trimmed, 0, buildBracketCloseMap(trimmed)).kind !== "copy";
 }
 
 function fenceLine(line: string): string {
@@ -356,9 +291,8 @@ export function completeStreamingMarkdown(text: string): string {
   const tableStart = holdsTableStart(lines, last !== "");
   if (tableStart !== null) return keepLines(tableStart);
   if (!last.trim()) return text;
-  if (isHeldLine(last)) return keepLines(lines.length - 1);
-
-  const head = lines.slice(0, -1).join("\n") + (lines.length > 1 ? "\n" : "");
+  const head = text.slice(0, -last.length);
+  if (isHeldLine(last)) return head;
   if (PIPE_ROW_RE.test(last)) {
     const cell = last.lastIndexOf("|") + 1;
     return head + last.slice(0, cell) + completeInline(last.slice(cell));

@@ -17,19 +17,9 @@ interface BlockSummary {
   fades?: Map<number, HTMLElement>;
 }
 
-interface ParsedBlock extends BlockSummary {
-  content: DocumentFragment;
-}
-
 interface BlockPatcher {
   (blocks: readonly string[], hydrating: boolean, streaming?: boolean): Element[];
   dispose: () => void;
-}
-
-interface WordEntry {
-  index: number;
-  length: number;
-  at: number;
 }
 
 export const mountedContent = new WeakMap<Node, (next: HTMLElement) => void>();
@@ -37,8 +27,8 @@ export const mountedContent = new WeakMap<Node, (next: HTMLElement) => void>();
 const CHROME_TAGS = new Set(["LI", "BLOCKQUOTE", "HR", "TR"]);
 
 type BlockTarget =
-  | { kind: "text"; node: Text; words: WordEntry[] }
-  | { kind: "chip"; el: HTMLElement; at: number; fresh: boolean };
+  | { kind: "text"; node: Text; index: number; end: number; at: number }
+  | { kind: "chip"; el: HTMLElement; at: number };
 
 export function burstDelayMs(index: number, freshCount: number): number {
   if (freshCount < BURST_STAGGER_MIN_WORDS) return 0;
@@ -66,12 +56,10 @@ export function planFade(
   };
 }
 
-function parseBlock(html: string): ParsedBlock {
+function parseBlock(html: string): DocumentFragment {
   const template = document.createElement("template");
   template.innerHTML = html;
-  const content = template.content;
-  const text = content.textContent;
-  return { html, text, content };
+  return template.content;
 }
 
 function isAtomicChip(node: HTMLElement): boolean {
@@ -80,122 +68,82 @@ function isAtomicChip(node: HTMLElement): boolean {
 }
 
 function collectBlockTargets(
-  block: ParsedBlock,
+  targets: BlockTarget[],
+  content: DocumentFragment,
   start: number,
   plan: FadePlan,
   previous: BlockSummary["fades"],
-): BlockTarget[] {
-  const walker = document.createTreeWalker(
-    block.content,
-    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
-  );
-  const result: BlockTarget[] = [];
+): void {
+  const walker = document.createTreeWalker(content, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
   let offset = start;
-  let skipInside: HTMLElement | null = null;
-  let activeChip: HTMLElement | null = null;
-
+  let chip: { el: HTMLElement; fresh: boolean } | null = null;
   while (walker.nextNode()) {
     const node = walker.currentNode;
-    if (node instanceof Text) {
-      const { length } = node;
-      if (skipInside) {
-        if (skipInside.contains(node)) {
-          offset += length;
-          continue;
-        }
-        skipInside = null;
-      }
-      const { wrapFrom } = plan;
-      if (offset + length > wrapFrom && !(node.parentNode instanceof SVGElement)) {
-        const words: WordEntry[] = [];
-        const pattern = /\S+/g;
-        pattern.lastIndex = Math.max(0, wrapFrom - offset);
-        for (const match of node.data.matchAll(pattern)) {
-          const at = offset + match.index;
-          if (at < plan.fresh) {
-            const prior = previous?.get(at);
-            if (!prior || isAtomicChip(prior)) {
-              const last = words.at(-1);
-              if (last) last.length = match.index + match[0].length - last.index;
-              continue;
-            }
-          }
-          words.push({ index: match.index, length: match[0].length, at });
-        }
-        if (words.length > 0) result.push({ kind: "text", node, words });
-      }
-      offset += length;
+    if (chip && !chip.el.contains(node)) chip = null;
+    if (node instanceof HTMLElement) {
+      if (chip || !isAtomicChip(node)) continue;
+      const length = node.textContent.length;
+      if (!length || offset + length <= plan.wrapFrom) continue;
+      chip = { el: node, fresh: offset >= plan.fresh };
+      if (offset >= plan.wrapFrom) targets.push({ kind: "chip", el: node, at: offset });
       continue;
     }
+    if (!(node instanceof Text)) continue;
+    const base = offset;
+    offset += node.length;
+    if (chip?.fresh || offset <= plan.wrapFrom || node.parentNode instanceof SVGElement) continue;
 
-    if (node instanceof HTMLElement) {
-      if (skipInside) {
-        if (skipInside.contains(node)) continue;
-        skipInside = null;
-      }
-      if (activeChip && !activeChip.contains(node)) {
-        activeChip = null;
-      }
-      if (!activeChip && isAtomicChip(node)) {
-        const chipLength = node.textContent.length;
-        const chipStart = offset;
-        const chipEnd = chipStart + chipLength;
-        if (chipLength > 0 && chipEnd > plan.wrapFrom) {
-          if (chipStart >= plan.fresh) {
-            result.push({ kind: "chip", el: node, at: chipStart, fresh: true });
-            skipInside = node;
-          } else {
-            if (chipStart >= plan.wrapFrom) {
-              result.push({ kind: "chip", el: node, at: chipStart, fresh: false });
-            }
-            activeChip = node;
-          }
-        }
+    const pattern = /\S+/g;
+    pattern.lastIndex = Math.max(0, plan.wrapFrom - base);
+    for (const match of node.data.matchAll(pattern)) {
+      const at = base + match.index;
+      const prior = at < plan.fresh ? previous?.get(at) : undefined;
+      const end = match.index + match[0].length;
+      if (at >= plan.fresh || (prior && !isAtomicChip(prior))) {
+        targets.push({ kind: "text", node, index: match.index, end, at });
+      } else {
+        const last = targets.at(-1);
+        if (last?.kind === "text" && last.node === node) last.end = end;
       }
     }
   }
-  return result;
 }
 
-function applyTargets(
-  targets: readonly BlockTarget[],
-  plan: FadePlan,
-  fadeClass: string,
-  freshCount: number,
-  nextFreshIndex: () => number,
-): void {
+function applyTargets(targets: BlockTarget[], fresh: number, fadeClass: string): void {
+  let freshCount = 0;
   for (const target of targets) {
-    if (target.kind === "chip") {
-      target.el.dataset.word = String(target.at);
-      if (target.fresh) {
-        target.el.classList.add(fadeClass);
-        const delayMs = burstDelayMs(nextFreshIndex(), freshCount);
-        if (delayMs > 0) target.el.style.animationDelay = `${delayMs}ms`;
-      }
-      continue;
+    if (target.at >= fresh) freshCount++;
+  }
+  let index = 0;
+  const runs: (BlockTarget & { delay: number })[] = [];
+  for (const target of targets) {
+    const delay = target.at >= fresh ? burstDelayMs(index++, freshCount) : -1;
+    const last = runs.at(-1);
+    if (
+      target.kind === "text" &&
+      last?.kind === "text" &&
+      last.node === target.node &&
+      delay >= 0 &&
+      last.delay === delay
+    ) {
+      last.end = target.end;
+    } else {
+      runs.push({ ...target, delay });
     }
-    const { node, words } = target;
-    const runs: (WordEntry & { delay: number })[] = [];
-    for (const word of words) {
-      const delay = word.at >= plan.fresh ? burstDelayMs(nextFreshIndex(), freshCount) : -1;
-      const last = runs.at(-1);
-      if (last && delay >= 0 && last.delay === delay) {
-        last.length = word.index + word.length - last.index;
-      } else {
-        runs.push({ ...word, delay });
-      }
+  }
+  for (const run of runs.reverse()) {
+    const el = run.kind === "chip" ? run.el : document.createElement("span");
+    el.dataset.word = String(run.at);
+    if (run.delay >= 0) {
+      if (run.kind === "chip") el.classList.add(fadeClass);
+      else el.className = fadeClass;
     }
-    for (const run of runs.reverse()) {
-      const word = node.splitText(run.index);
-      word.splitText(run.length);
-      const span = document.createElement("span");
-      span.dataset.word = String(run.at);
-      if (run.delay >= 0) {
-        span.className = fadeClass;
-        if (run.delay > 0) span.style.animationDelay = `${run.delay}ms`;
-      }
-      word.replaceWith(span);
-      span.append(word);
+    if (run.delay > 0) el.style.animationDelay = `${run.delay}ms`;
+    if (run.kind === "text") {
+      const word = run.node.splitText(run.index);
+      word.splitText(run.end - run.index);
+      word.replaceWith(el);
+      el.append(word);
     }
   }
 }
@@ -236,28 +184,10 @@ function sameBaseElement(
     return false;
   }
   if (!ignoredAttrs?.has("style") && stripFadeStyle(live) !== stripFadeStyle(next)) return false;
-  const names = new Set<string>();
-  for (const attr of live.attributes) {
-    if (
-      attr.name !== "class" &&
-      attr.name !== "style" &&
-      attr.name !== "data-word" &&
-      !ignoredAttrs?.has(attr.name)
-    ) {
-      names.add(attr.name);
-    }
-  }
-  for (const attr of next.attributes) {
-    if (
-      attr.name !== "class" &&
-      attr.name !== "style" &&
-      attr.name !== "data-word" &&
-      !ignoredAttrs?.has(attr.name)
-    ) {
-      names.add(attr.name);
-    }
-  }
+  const names = new Set([...live.getAttributeNames(), ...next.getAttributeNames()]);
   for (const name of names) {
+    if (name === "class" || name === "style" || name === "data-word" || ignoredAttrs?.has(name))
+      continue;
     if (live.getAttribute(name) !== next.getAttribute(name)) return false;
   }
   return true;
@@ -280,24 +210,13 @@ function canReuse(
 ): boolean {
   if (live instanceof Text) return next instanceof Text;
   if (live instanceof HTMLElement && next instanceof HTMLElement) {
-    if (
-      live.tagName === "SPAN" &&
-      (live.dataset.word !== undefined || next.dataset.word !== undefined)
-    ) {
-      return (
-        next.tagName === "SPAN" &&
-        live.dataset.word !== undefined &&
-        live.dataset.word === next.dataset.word
-      );
+    const word = live.dataset.word;
+    const nextWord = next.dataset.word;
+    if (live.tagName === "SPAN" && (word !== undefined || nextWord !== undefined)) {
+      return next.tagName === "SPAN" && word === nextWord;
     }
-    if (fadeClass !== "" && next.classList.contains(fadeClass)) return false;
-    if (
-      live.dataset.word !== undefined &&
-      next.dataset.word !== undefined &&
-      live.dataset.word !== next.dataset.word
-    ) {
-      return false;
-    }
+    if (fadeClass && next.classList.contains(fadeClass)) return false;
+    if (word !== undefined && nextWord !== undefined && word !== nextWord) return false;
     const ignoredAttrs = ignoredAttrsFor?.(live);
     if (
       !ignoredAttrs &&
@@ -419,11 +338,12 @@ export function createBlockPatcher(
   fadeClass: string,
   chromeClass = "",
   ignoredAttrsFor?: IgnoredAttrsFor,
-  initialBlocks?: readonly string[],
+  initialBlocks: readonly string[] = [],
 ): BlockPatcher {
-  let shown: BlockSummary[] = initialBlocks
-    ? initialBlocks.map((html) => ({ html, text: parseBlock(html).text }))
-    : [];
+  let shown: BlockSummary[] = initialBlocks.map((html) => ({
+    html,
+    text: parseBlock(html).textContent,
+  }));
   let shownText = shown.map((block) => block.text).join("");
   let batches: FadePlan["batches"] = [];
   let unwrapTimer: ReturnType<typeof setTimeout> | null = null;
@@ -463,19 +383,15 @@ export function createBlockPatcher(
     hydrating: boolean,
     streaming = false,
   ): Element[] => {
-    const parsed: (ParsedBlock | null)[] = [];
-    const next: BlockSummary[] = [];
-    for (const [i, html] of blocks.entries()) {
-      const existing = shown.at(i);
-      if (existing?.html === html) {
-        parsed.push(null);
-        next.push(existing);
-      } else {
-        const block = parseBlock(html);
-        parsed.push(block);
-        next.push({ html: block.html, text: block.text });
-      }
-    }
+    const parsed = new Map<BlockSummary, DocumentFragment>();
+    const next = blocks.map((html, i) => {
+      const existing = shown[i];
+      if (existing?.html === html) return existing;
+      const content = parseBlock(html);
+      const summary = { html, text: content.textContent };
+      parsed.set(summary, content);
+      return summary;
+    });
     const nextText = next.map((block) => block.text).join("");
     const now = performance.now();
     const plan = planFade(shownText, nextText, hydrating, batches, now);
@@ -485,19 +401,17 @@ export function createBlockPatcher(
       normalizeTextPrefix(nextText).startsWith(normalizeTextPrefix(shownText));
     const changed: Element[] = [];
     const images: HTMLImageElement[] = [];
-    const pending: {
-      block: ParsedBlock;
-      el: Element;
-      summary: BlockSummary;
-      targets: BlockTarget[];
-    }[] = [];
-    let freshCount = 0;
-    let start = 0;
+    const pending: { el: Element; summary: BlockSummary; content: DocumentFragment }[] = [];
+    const targets: BlockTarget[] = [];
+    const update = (el: Element, content: DocumentFragment) =>
+      patchChildren(el, content, fadeClass, chromeClass, animateChrome, ignoredAttrsFor);
+    let offset = 0;
     for (const [i, summary] of next.entries()) {
-      const freshBlock = parsed[i];
+      const start = offset;
+      offset += summary.text.length;
       const previous = shown[i]?.fades;
       let blockPlan = plan;
-      const oldest = previous?.size ? previous.keys().next().value : undefined;
+      const oldest = previous?.keys().next().value;
       if (previous && oldest !== undefined && oldest < plan.wrapFrom) {
         if (selectionIntersectsNode(root.children[i] ?? root, root.ownerDocument)) {
           blockPlan = { ...plan, wrapFrom: oldest };
@@ -505,41 +419,22 @@ export function createBlockPatcher(
           releaseFades(previous, plan.wrapFrom, fadeClass);
         }
       }
-      if (freshBlock) {
-        const el = root.children[i] ?? root.appendChild(document.createElement("div"));
-        changed.push(el);
-        images.push(...el.querySelectorAll("img"));
-        el.className = blockClass;
-        if (blockPlan.wrapFrom < start + freshBlock.text.trimEnd().length) {
-          const targets = collectBlockTargets(freshBlock, start, blockPlan, previous);
-          for (const target of targets) {
-            if (target.kind === "chip") {
-              if (target.fresh) freshCount++;
-            } else {
-              for (const word of target.words) {
-                if (word.at >= plan.fresh) freshCount++;
-              }
-            }
-          }
-          pending.push({ block: freshBlock, el, summary, targets });
-        } else {
-          patchChildren(
-            el,
-            freshBlock.content,
-            fadeClass,
-            chromeClass,
-            animateChrome,
-            ignoredAttrsFor,
-          );
-        }
+      const content = parsed.get(summary);
+      if (!content) continue;
+      const el = root.children[i] ?? root.appendChild(document.createElement("div"));
+      changed.push(el);
+      images.push(...el.querySelectorAll("img"));
+      el.className = blockClass;
+      if (blockPlan.wrapFrom >= start + summary.text.trimEnd().length) {
+        update(el, content);
+        continue;
       }
-      start += summary.text.length;
+      collectBlockTargets(targets, content, start, blockPlan, previous);
+      pending.push({ el, summary, content });
     }
-    let freshIndex = 0;
-    const nextFreshIndex = () => freshIndex++;
-    for (const { block, el, summary, targets } of pending) {
-      applyTargets(targets, plan, fadeClass, freshCount, nextFreshIndex);
-      patchChildren(el, block.content, fadeClass, chromeClass, animateChrome, ignoredAttrsFor);
+    applyTargets(targets, plan.fresh, fadeClass);
+    for (const { el, summary, content } of pending) {
+      update(el, content);
       const fades = new Map<number, HTMLElement>();
       for (const word of el.querySelectorAll<HTMLElement>("[data-word]")) {
         fades.set(Number(word.dataset.word), word);
