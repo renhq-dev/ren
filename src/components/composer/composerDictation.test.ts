@@ -243,6 +243,7 @@ describe("createComposerDictation", () => {
     expect(t.dictation.view()).toEqual({
       phase: "transcribing",
       live: false,
+      listening: true,
       seconds: 8,
       waveform: levels,
     });

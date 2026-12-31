@@ -68,6 +68,14 @@ function mountBar(initialByKeyboard: boolean) {
   };
 }
 
+const recording: DictationView = {
+  phase: "recording",
+  live: false,
+  listening: false,
+  seconds: 1,
+  waveform: [0.2, 0.4, 0.3],
+};
+
 describe("DictationBar", () => {
   it("focuses Finish as soon as keyboard dictation enters starting, even if the inert toolbar blurs focus to body, and keeps user focus on Discard during recording", () => {
     const bar = mountBar(true);
@@ -76,7 +84,7 @@ describe("DictationBar", () => {
 
     bar.micEl().blur();
     expect(document.activeElement).toBe(document.body);
-    bar.setView({ phase: "starting", live: false, seconds: 0, waveform: [0, 0, 0] });
+    bar.setView({ ...recording, phase: "starting", seconds: 0 });
 
     expect(bar.toolbarEl().inert).toBe(true);
     expect(document.activeElement).toBe(bar.finishEl());
@@ -84,21 +92,38 @@ describe("DictationBar", () => {
     bar.discardEl()!.focus();
     expect(document.activeElement).toBe(bar.discardEl());
 
-    bar.setView({ phase: "recording", live: false, seconds: 1, waveform: [0.2, 0.4, 0.3] });
+    bar.setView(recording);
     expect(document.activeElement).toBe(bar.discardEl());
+  });
+
+  it("announces host transcription in the bar only when the draft has content", () => {
+    const bar = mountBar(false);
+    bar.setView(recording);
+    const region = host!.querySelector('[role="status"]')!;
+    expect(region.textContent).toBe("");
+
+    const transcribing: DictationView = { ...recording, phase: "transcribing" };
+    bar.setView(transcribing);
+    expect(region.textContent).toBeTruthy();
+    expect(bar.finishEl()!.getAttribute("aria-disabled")).toBe("true");
+
+    bar.setView({ ...transcribing, listening: true });
+    expect(host!.querySelector('[role="status"]')).toBeNull();
+    bar.setView({ ...transcribing, live: true });
+    expect(host!.querySelector('[role="status"]')).toBeNull();
   });
 
   it("does not focus Finish when dictation is started by pointer", () => {
     const bar = mountBar(false);
     bar.micEl().focus();
-    bar.setView({ phase: "starting", live: false, seconds: 0, waveform: [0, 0, 0] });
+    bar.setView({ ...recording, phase: "starting", seconds: 0 });
     expect(document.activeElement).not.toBe(bar.finishEl());
   });
 
   it("blocks repeated Enter on Finish and Discard while allowing deliberate Enter", () => {
     const bar = mountBar(true);
     bar.micEl().focus();
-    bar.setView({ phase: "recording", live: false, seconds: 2, waveform: [0.1, 0.3, 0.2] });
+    bar.setView(recording);
 
     const finish = bar.finishEl()!;
     const discard = bar.discardEl()!;

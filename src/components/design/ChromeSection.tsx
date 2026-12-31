@@ -46,7 +46,7 @@ import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import { usageApiKeyKey, usageWindowPinKey } from "../../lib/usage/usagePrefs";
 import { setUsagePin, setUsageUnpinned } from "../../lib/usage/usageSidebar";
-import { DictationStatus } from "../composer/ComposerInput";
+import { DictationStatus } from "../composer/DictationStatus";
 import { ComposerTransferBar } from "../composer/ComposerTransferBar";
 import { ContextMeter } from "../composer/ContextMeter";
 import { DictationBar, type DictationView } from "../composer/DictationBar";
@@ -224,13 +224,14 @@ function ComposerDictationSpecimen() {
   const [phase, setPhase] = createSignal<"recording" | "transcribing">("recording");
   const [draft, setDraft] = createSignal("empty");
 
+  const listening = createMemo(() => draft() === "empty");
   const view = createMemo((): DictationView => ({
     phase: phase(),
     live: false,
+    listening: listening(),
     seconds: 12,
     waveform: STATIC_WAVEFORM,
   }));
-  const listening = () => draft() === "empty";
   const text = () => (draft() === "empty" ? "" : DICTATION_DRAFT_TEXT);
   const spoken = () => (draft() === "live" ? DICTATION_LIVE_WORDS : "");
 
@@ -278,11 +279,8 @@ function ComposerDictationSpecimen() {
                       }`}
                       aria-hidden="true"
                     />
-                    <DictationStatus
-                      transcribing={phase() === "transcribing"}
-                      overlay={listening()}
-                    />
                     <Show when={listening()}>
+                      <DictationStatus transcribing={phase() === "transcribing"} />
                       <span
                         class={`${composer.dictationHint} ${
                           phase() === "transcribing" ? composer.dictationHintHidden : ""
@@ -1930,7 +1928,7 @@ export function ChromeSection() {
       <Specimen
         title="Composer dictation"
         source="Composer.tsx DictationBar.tsx"
-        note="Dictation happens inside the card at its resting height, where Discard takes the Attach slot and Finish dictation takes Send's, and the toolbar and the row crossfade in lockstep. An empty draft shows a blinking caret and Listening… until words arrive, and a draft or live words stay open in place. Recording tints the edge toward the accent and lifts the card to the floating shadow. Transcribing crossfades the caret and Listening… into a breathing dot and a shimmering Transcribing… at the insertion point, inline after a draft, while the row keeps the captured waveform dimmed and the final time muted, and Finish holds a spinner."
+        note="Dictation happens inside the card at its resting height, where Discard takes the Attach slot and Finish dictation takes Send's, and the toolbar and the row crossfade in lockstep. An empty draft shows a blinking caret and Listening… until words arrive, and a draft or live words stay open in place. Recording tints the edge toward the accent and lifts the card to the floating shadow. Transcribing… replaces Listening… on an empty draft and appears beside the waveform when text is present. The waveform dims, the final time stays muted, and Finish shows a spinner."
         wide
       >
         <ComposerDictationSpecimen />

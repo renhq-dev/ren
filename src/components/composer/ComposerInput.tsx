@@ -69,7 +69,7 @@ import { SkillPopover } from "./SkillPopover";
 import { createComposerSizing } from "./composerSizing";
 import { HostLabelContext } from "../ui/HostTag";
 import { Button } from "../ui/Button";
-import { Shimmer } from "../ui/Shimmer";
+import { DictationStatus } from "./DictationStatus";
 import { MentionPopover } from "./MentionPopover";
 import slash from "./SlashToken.module.css";
 import styles from "./Composer.module.css";
@@ -133,7 +133,6 @@ export function ComposerInput(props: ComposerInputProps) {
   let mentionLayerEl: HTMLDivElement | undefined;
   let dictationLayerEl: HTMLDivElement | undefined;
   let dictationCaretEl: HTMLSpanElement | undefined;
-  let dictationStatusEl: HTMLSpanElement | undefined;
   let inputFade: ScrollFadeHandle | undefined;
   let mentionFade: ScrollFadeHandle | undefined;
   const mentionHistory = new Map<string, DraftMentionBinding[]>();
@@ -461,11 +460,9 @@ export function ComposerInput(props: ComposerInputProps) {
     focusKey: () => props.focusKey,
     creating,
     preview: () => props.preview,
-    transcribing: () => props.transcribing,
     textarea: () => textareaEl,
     dictationLayer: () => dictationLayerEl,
     dictationCaret: () => dictationCaretEl,
-    dictationStatus: () => dictationStatusEl,
     syncMentionLayerScroll: sizing.syncMentionLayerScroll,
     scheduleSettle: sizing.scheduleSettle,
     clearComposing: sizing.clearComposing,
@@ -596,14 +593,8 @@ export function ComposerInput(props: ComposerInputProps) {
                   }`}
                   aria-hidden="true"
                 />
-                <DictationStatus
-                  ref={(el) => {
-                    dictationStatusEl = el;
-                  }}
-                  transcribing={props.transcribing}
-                  overlay={props.listening}
-                />
                 <Show when={props.listening}>
+                  <DictationStatus transcribing={props.transcribing} />
                   <span
                     class={`${styles.dictationHint} ${
                       props.transcribing ? styles.dictationHintHidden : ""
@@ -870,29 +861,5 @@ export function ComposerInput(props: ComposerInputProps) {
         </div>
       </div>
     </>
-  );
-}
-
-interface DictationStatusProps {
-  transcribing: boolean;
-  overlay: boolean;
-  ref?: (el: HTMLSpanElement) => void;
-}
-
-export function DictationStatus(props: DictationStatusProps) {
-  return (
-    <span
-      ref={(el) => props.ref?.(el)}
-      class={`${styles.dictationStatus} ${props.overlay ? styles.dictationStatusOverlay : ""}`}
-      role="status"
-    >
-      <Show when={props.transcribing}>
-        <span class={styles.transcribing}>
-          <Shimmer active class={styles.transcribingLabel}>
-            {() => t("composer.input.transcribing")}
-          </Shimmer>
-        </span>
-      </Show>
-    </span>
   );
 }

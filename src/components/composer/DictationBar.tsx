@@ -12,11 +12,13 @@ import { createDelayedPending } from "../../lib/pending";
 import { createEnterPhase, createPresenceValue } from "../../lib/motion/presence";
 import { Button } from "../ui/Button";
 import { StatusDot } from "../ui/StatusDot";
+import { DictationStatus } from "./DictationStatus";
 import styles from "./DictationBar.module.css";
 
 export interface DictationView {
   phase: Exclude<DictationPhase, "idle">;
   live: boolean;
+  listening: boolean;
   seconds: number;
   waveform: readonly number[];
 }
@@ -49,6 +51,10 @@ export function DictationBar(props: DictationBarProps) {
     immediate: () => !presence.animated(),
   });
   const isTranscribing = () => presence.value()?.phase === "transcribing";
+  const statusInBar = createMemo(() => {
+    const view = presence.value();
+    return view && !view.live && !view.listening;
+  });
   const isRecording = createMemo(() => presence.value()?.phase === "recording");
   const transcribeSlow = createDelayedPending(
     () => props.view?.phase === "transcribing" && !props.view.live,
@@ -103,6 +109,9 @@ export function DictationBar(props: DictationBarProps) {
           </Button>
           <StatusDot tone="danger" pulse={isRecording()} class={styles.dot} />
           <span class={styles.meter}>
+            <Show when={statusInBar()}>
+              <DictationStatus transcribing={isTranscribing()} />
+            </Show>
             <span class={styles.wave} aria-hidden="true">
               <Index each={view().waveform}>
                 {(level) => (

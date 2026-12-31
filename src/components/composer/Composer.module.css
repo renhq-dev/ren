@@ -621,23 +621,16 @@
   white-space: nowrap;
 }
 
-.dictationStatusOverlay {
+.dictationLayer .dictationStatus {
   position: absolute;
+  padding-inline: 3px;
 }
 
 .transcribing {
-  padding-inline: 6px;
   color: var(--text-muted);
   -webkit-user-select: none;
   user-select: none;
   animation: global(ren-fade-in) var(--dur-press) var(--ease-out);
-}
-
-.dictationStatusOverlay .transcribing {
-  padding-inline: 3px;
-}
-
-.transcribingLabel {
   display: inline-flex;
   vertical-align: top;
 }
@@ -719,6 +712,11 @@
   }
 }
 
+.controls,
+.toolbar {
+  --composer-btn-size: 36px;
+}
+
 .controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -729,7 +727,6 @@
 }
 
 .toolbar {
-  --composer-btn-size: 36px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -909,6 +906,7 @@
 }
 
 @container composer-toolbar (max-width: 310px) {
+  .controls,
   .toolbar {
     --composer-btn-size: 30px;
   }

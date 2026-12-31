@@ -90,6 +90,7 @@ export function createComposerDictation(input: {
     return {
       phase,
       live: dictation.engine() === "live",
+      listening: listening(),
       seconds: dictation.seconds(),
       waveform: dictation.waveform(),
     };

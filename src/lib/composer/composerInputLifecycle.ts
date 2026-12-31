@@ -16,11 +16,9 @@ interface ComposerInputLifecycleOptions {
   focusKey: Accessor<number>;
   creating: Accessor<boolean>;
   preview: Accessor<unknown>;
-  transcribing: Accessor<boolean>;
   textarea: () => HTMLTextAreaElement | undefined;
   dictationLayer: () => HTMLDivElement | undefined;
   dictationCaret: () => HTMLSpanElement | undefined;
-  dictationStatus: () => HTMLSpanElement | undefined;
   syncMentionLayerScroll: () => void;
   scheduleSettle: () => void;
   clearComposing: () => void;
@@ -85,7 +83,7 @@ export function bindComposerInputLifecycle(options: ComposerInputLifecycleOption
   );
 
   createEffect(() => {
-    const anchor = options.transcribing() ? options.dictationStatus() : options.dictationCaret();
+    const anchor = options.dictationCaret();
     const layer = options.dictationLayer();
     if (!options.preview() || !layer || !anchor) return;
     layer.scrollTop =
