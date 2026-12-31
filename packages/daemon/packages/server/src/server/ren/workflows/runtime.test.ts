@@ -98,3 +98,10 @@ it("replays out-of-order parallel completions before issuing dependent pipeline 
   });
   expect(prompts).toEqual(["a", "b", "b!", "a!"]);
 });
+
+it("logs absent values as text and rejects non-JSON results inside QuickJS", async () => {
+  const log = vi.fn();
+  expect(await run("log(args.note);return true", { log })).toBe(true);
+  expect(log).toHaveBeenCalledWith("undefined");
+  await expect(run("return Symbol()")).rejects.toThrow("Expected JSON for result");
+});

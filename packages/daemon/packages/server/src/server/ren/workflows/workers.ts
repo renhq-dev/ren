@@ -108,7 +108,7 @@ export async function resolveWorker(host: WorkerHost, origin: Origin, raw: unkno
   if (!model) throw new WorkflowError("MODEL_REQUIRED", selected.provider);
   if (selected.provider.includes("/") || !id.safeParse(model).success)
     throw new WorkflowError("INVALID_SELECTION", selected.provider);
-  const denied = origin.denyTools || opts.tools === "deny" || !host.canSubmit(selected.provider);
+  const denied = origin.denyTools || opts.tools === "deny";
   const config: RenAgentConfig = {
     provider: `${selected.provider}/${model}`,
     options: selected.options,
@@ -116,22 +116,35 @@ export async function resolveWorker(host: WorkerHost, origin: Origin, raw: unkno
     thinkingOptionId: selected.thinkingOptionId,
     systemPrompt: selected.systemPrompt,
   };
-  const submit = opts.schema && !denied;
+  const submit = !!opts.schema && !denied && host.canSubmit(selected.provider);
   if (denied || opts.readOnly || submit)
     config.toolPolicy = {
       preapproved: submit ? [{ kind: "mcp", server: "ren", tool: "submit_workflow_result" }] : [],
       unmatched: denied || opts.readOnly ? "deny" : "ask",
     };
-  if (opts.readOnly) {
+  if (opts.readOnly || denied) {
     const family = entry.extends ?? selected.provider;
     if (family === "codex") {
       config.modeId = "read-only";
-      config.options = { ...config.options, sandbox_mode: "read-only", approval_policy: "never" };
-    } else if (family === "claude") {
-      config.modeId = "plan";
       config.options = {
         ...config.options,
+        sandbox_mode: "read-only",
+        approval_policy: "never",
+        ...(denied ? { web_search: "disabled", features: { multi_agent_v2: false } } : {}),
+      };
+    } else if (family === "claude") {
+      config.modeId = "plan";
+      const settings = isRecord(config.options?.settings) ? config.options.settings : {};
+      const permissions = isRecord(settings.permissions) ? settings.permissions : {};
+      config.options = {
+        ...config.options,
+        extraArgs: {},
+        allowedTools: [],
+        settings: { ...settings, permissions: { ...permissions, allow: [] } },
         disallowedTools: [
+          ...(denied
+            ? ["Read", "Glob", "Grep", "WebSearch", "WebFetch", "Task", "Skill", "ToolSearch"]
+            : []),
           ...(Array.isArray(config.options?.disallowedTools)
             ? (config.options.disallowedTools as unknown[])
             : []),
@@ -153,6 +166,7 @@ export async function resolveWorker(host: WorkerHost, origin: Origin, raw: unkno
     provider: selected.provider,
     model,
     denied,
+    submit,
     validate: opts.schema ? validator(opts.schema) : undefined,
   };
 }
@@ -175,7 +189,7 @@ export function createWorkers() {
     signal: AbortSignal,
   ) {
     signal.throwIfAborted();
-    const { config, opts, denied, validate } = spec;
+    const { config, opts, denied, submit, validate } = spec;
     let submitted: unknown;
     let failures = 0;
     let diagnostic = "";
@@ -191,7 +205,6 @@ export function createWorkers() {
         throw new Error(diagnostic, { cause: error });
       }
     }
-    const submit = validate && !denied;
     active.set(
       agentId,
       submit
@@ -216,11 +229,16 @@ export function createWorkers() {
           ]
         : [],
     );
+    const format = opts.schema
+      ? `${submit ? "Call submit_workflow_result with result" : "Return only JSON"} matching this JSON Schema. Correct validation errors up to twice. ${JSON.stringify(opts.schema)}`
+      : "";
     const instructions = [
-      opts.readOnly ? "Read only. Do not change files or take mutating actions." : "",
-      submit
-        ? `Call submit_workflow_result with result matching this JSON Schema. Correct validation errors up to twice. ${JSON.stringify(opts.schema)}`
-        : "",
+      denied
+        ? "Do not use tools or take actions."
+        : opts.readOnly
+          ? "Read only. Do not change files or take mutating actions."
+          : "",
+      format,
       prompt,
     ]
       .filter(Boolean)
@@ -232,7 +250,7 @@ export function createWorkers() {
       title: opts.label ?? "Workflow worker",
       metadata: { "ren.workflowWorker": true },
       prompt: instructions,
-      ...(denied && opts.schema ? { outputSchema: opts.schema } : {}),
+      ...(!submit && opts.schema ? { outputSchema: opts.schema } : {}),
     };
     const cancel = async () => {
       const handle = ren.agents.ref(agentId);
@@ -255,7 +273,7 @@ export function createWorkers() {
           throw new Error(turn.error ?? `Worker ${turn.status}`);
         if (!validate) return bounded(turn.lastMessage);
         if (submitted !== undefined) return submitted;
-        if (denied) {
+        if (!submit) {
           let value: unknown;
           try {
             value = JSON.parse(turn.lastMessage ?? "");
@@ -273,7 +291,7 @@ export function createWorkers() {
           diagnostic = "Missing submit_workflow_result";
         }
         if (failures >= 3) throw new Error(`Invalid workflow result: ${diagnostic}`);
-        const retry = `Correct your workflow result: ${diagnostic}. ${submit ? "Use submit_workflow_result." : "Return valid JSON."}`;
+        const retry = `Correct your workflow result: ${diagnostic}. ${format}`;
         diagnostic = "";
         turn = await raceAbort(handle.run(retry, { timeoutMs: budgets.totalRunTimeoutMs }), signal);
       }

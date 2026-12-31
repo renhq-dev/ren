@@ -18,6 +18,7 @@ export interface Request {
 
 export interface RuntimeHost {
   replayOrder?: number[];
+  delivered?(index: number): void;
   agent(request: Request): Promise<unknown>;
   log(message: string): void;
   phase(title: string): void;
@@ -66,6 +67,7 @@ export async function executeScript(
         else order.length = 0;
         waiting = false;
         arm();
+        host.delivered?.(index);
         worker.postMessage({ index, ...replies.get(index) }, []);
         replies.delete(index);
       }

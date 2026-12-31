@@ -57,7 +57,11 @@ const program = `
   delete globalThis.Date;
   delete globalThis.performance;
   delete Math.random;
-  const emit = (kind, value) => send(kind, stringify(value ?? null));
+  const emit = (kind, value) => {
+    const json = stringify(value ?? null);
+    if (json === undefined) throw new TypeError("Expected JSON for " + kind);
+    send(kind, json);
+  };
   const waiting = [];
   let currentPhase;
   const agent = async (prompt, options = {}) => {
@@ -80,7 +84,7 @@ const program = `
     return item;
   }));
   const phase = title => { currentPhase=title; emit("phase", title); };
-  const log = value => emit("log", typeof value === "string" ? value : stringify(value));
+  const log = value => emit("log", typeof value === "string" ? value : stringify(value) ?? String(value));
   const meta = parse(${JSON.stringify(JSON.stringify(meta))});
   const args = parse(${JSON.stringify(JSON.stringify(args))});
   run(args,agent,parallel,pipeline,phase,log,meta)

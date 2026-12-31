@@ -138,9 +138,10 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
       totalCalls: 0,
     };
     const replayOrder = (previous?.calls ?? [])
-      .filter((call) => call.completionIndex !== undefined)
+      .filter((call) => call.status === "succeeded" && call.completionIndex !== undefined)
       .sort((a, b) => Number(a.completionIndex) - Number(b.completionIndex))
       .map((call) => call.callIndex);
+    let delivered = 0;
     const controller = new AbortController();
     const { signal } = controller;
     store.create(run, program);
@@ -202,7 +203,6 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
         }
         call.status = "succeeded";
         call.finishedAt = cached?.finishedAt ?? now();
-        call.completionIndex = cached?.completionIndex ?? run.completedCalls;
         run.completedCalls++;
         record(result);
         return result;
@@ -211,7 +211,6 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
           call.status = "failed";
           call.error = sliceSafeHead(errorText(error), 1024);
           call.finishedAt = now();
-          call.completionIndex = cached?.completionIndex ?? run.completedCalls;
           run.completedCalls++;
           record();
         }
@@ -225,6 +224,13 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
       {
         agent,
         replayOrder,
+        delivered(index) {
+          const call = run.calls.find((c) => c.callIndex === index);
+          if (call) {
+            call.completionIndex = delivered++;
+            store.save(run);
+          }
+        },
         phase(title) {
           run.phase = z.string().trim().min(1).max(120).parse(title);
           for (const phase of run.phases) {

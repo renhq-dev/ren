@@ -131,7 +131,8 @@ export async function source(input: z.output<typeof LaunchInput>, cwd: string) {
     const file = await realpath(resolve(cwd, input.scriptPath));
     if (
       !file.startsWith((await realpath(cwd)) + sep) &&
-      dirname(file) !== join(homedir(), ".config", "ren", "workflows")
+      dirname(file) !==
+        (await realpath(join(homedir(), ".config", "ren", "workflows")).catch(() => null))
     ) {
       throw new Error("Workflow path must be in the workspace or user workflows directory");
     }
