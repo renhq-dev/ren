@@ -8,13 +8,10 @@ import type { TerminalInfo } from "./terminalProtocol";
 import {
   createTerminalsStore,
   partitionTerminals,
-  reduceTerminalSession,
   type TerminalRemoteHost,
-  type TerminalSessionEvent,
-  type TerminalSessionState,
 } from "./terminalsStore";
 
-const REDUCER_SEEDS = Array.from({ length: 12 }, (_, i) => 0x81e0_0001 + i * 7103);
+const SESSION_SEEDS = Array.from({ length: 12 }, (_, i) => 0x81e0_0001 + i * 7103);
 const PARTITION_SEEDS = Array.from({ length: 12 }, (_, i) => 0x82f0_0001 + i * 6317);
 const STORE_SEEDS = Array.from({ length: 10 }, (_, i) => 0x83a0_0001 + i * 5237);
 
@@ -26,83 +23,6 @@ function assertFuzz(condition: boolean, ctx: string, detail: string): void {
   if (!condition) {
     throw new Error(`TerminalsStore fuzz invariant failed (${ctx}): ${detail}`);
   }
-}
-
-function assertValidSessionState(state: TerminalSessionState, ctx: string): void {
-  const keys = Object.keys(state).sort();
-  if (state.kind === "closed") {
-    assertFuzz(
-      JSON.stringify(keys) === '["kind"]',
-      ctx,
-      `closed session leaked extra fields: ${JSON.stringify(keys)}`,
-    );
-  } else if (state.kind === "normal") {
-    assertFuzz(
-      JSON.stringify(keys) === '["kind","pendingCascade","selectedId","threadId"]' &&
-        (state.threadId === undefined || typeof state.threadId === "string") &&
-        (state.selectedId === null || typeof state.selectedId === "string") &&
-        (state.pendingCascade === null || typeof state.pendingCascade.sameThread === "boolean"),
-      ctx,
-      `invalid normal session state: ${JSON.stringify(state)}`,
-    );
-  } else if (state.kind === "dedicated") {
-    assertFuzz(
-      JSON.stringify(keys) === '["kind","terminalId","threadId"]' &&
-        (state.threadId === undefined || typeof state.threadId === "string") &&
-        (state.terminalId === null || typeof state.terminalId === "string"),
-      ctx,
-      `invalid dedicated session state: ${JSON.stringify(state)}`,
-    );
-  } else {
-    assertFuzz(false, ctx, `unknown session kind: ${JSON.stringify(state)}`);
-  }
-}
-
-function refReduceSession(
-  prev: TerminalSessionState,
-  event: TerminalSessionEvent,
-): TerminalSessionState {
-  if (event.type === "open-normal") {
-    return {
-      kind: "normal",
-      threadId: event.threadId,
-      selectedId: event.selectedId,
-      pendingCascade: event.pendingCascade,
-    };
-  }
-  if (event.type === "open-dedicated") {
-    return { kind: "dedicated", threadId: event.threadId, terminalId: null };
-  }
-  if (event.type === "select") {
-    return prev.kind === "normal"
-      ? { ...prev, selectedId: event.terminalId, pendingCascade: null }
-      : prev;
-  }
-  if (event.type === "clear-cascade") {
-    return prev.kind === "normal" && prev.pendingCascade !== null
-      ? { ...prev, pendingCascade: null }
-      : prev;
-  }
-  if (event.type === "resolve-cascade") {
-    if (prev.kind !== "normal" || prev.pendingCascade === null) return prev;
-    return {
-      ...prev,
-      selectedId: event.selectedId ?? prev.selectedId,
-      pendingCascade: event.clearCascade ? null : prev.pendingCascade,
-    };
-  }
-  if (event.type === "created") {
-    if (event.dedicated) {
-      return prev.kind === "dedicated" ? { ...prev, terminalId: event.terminalId } : prev;
-    }
-    return prev.kind === "normal"
-      ? { ...prev, selectedId: event.terminalId, pendingCascade: null }
-      : prev;
-  }
-  if (event.type === "close") {
-    return prev.kind === "closed" ? prev : { kind: "closed" };
-  }
-  return prev;
 }
 
 function cleanPosixPathOracle(raw: string | undefined | null): string {
@@ -161,72 +81,6 @@ function randomPath(rng: SeededPrng): string | undefined {
     "/srv/gpu/app2",
   ]);
 }
-
-describe("terminalsStore pure reducer fuzz", () => {
-  it("keeps reduceTerminalSession structurally valid and matching reference model", async () => {
-    let totalSteps = 0;
-
-    for (const seed of REDUCER_SEEDS) {
-      await runSeeded("terminal-reducers", seed, (rng) => {
-        let session: TerminalSessionState = { kind: "closed" };
-        let refSession: TerminalSessionState = { kind: "closed" };
-
-        const threadIds = [undefined, "t1", "t2", "srv_gpu:t3"] as const;
-        const termIds = [null, "term-1", "term-2", "srv_gpu:term-3"] as const;
-        const trace: string[] = [];
-
-        for (let step = 0; step < 35; step++) {
-          totalSteps++;
-          const ctx = () => `seed=${seed} step=${step} trace=${trace.slice(-8).join(",")}`;
-          const ev: TerminalSessionEvent = rng.pick([
-            {
-              type: "open-normal",
-              threadId: pickMaybe(rng, threadIds),
-              selectedId: rng.pick(termIds),
-              pendingCascade: rng.bool(0.5) ? { sameThread: rng.bool() } : null,
-            },
-            { type: "open-dedicated", threadId: pickMaybe(rng, threadIds) },
-            { type: "select", terminalId: rng.pick(termIds) },
-            { type: "clear-cascade" },
-            {
-              type: "resolve-cascade",
-              selectedId: rng.pick(termIds),
-              clearCascade: rng.bool(),
-            },
-            {
-              type: "created",
-              terminalId: `created-${step}`,
-              dedicated: rng.bool(),
-            },
-            { type: "close" },
-            { type: "unknown-session" } as unknown as TerminalSessionEvent,
-          ]);
-          trace.push(`session:${ev.type}`);
-          const prev = session;
-          session = reduceTerminalSession(session, ev);
-          refSession = refReduceSession(refSession, ev);
-          assertValidSessionState(session, ctx());
-          assertFuzz(
-            JSON.stringify(session) === JSON.stringify(refSession),
-            ctx(),
-            `session=${JSON.stringify(session)} != ${JSON.stringify(refSession)}`,
-          );
-          if (ev.type === "close" && prev.kind === "closed") {
-            assertFuzz(session === prev, ctx(), `idempotent close broke ref identity`);
-          }
-          if (
-            (ev.type === "clear-cascade" || ev.type === "resolve-cascade") &&
-            (prev.kind !== "normal" || prev.pendingCascade === null)
-          ) {
-            assertFuzz(session === prev, ctx(), `${ev.type} mutated state without pendingCascade`);
-          }
-        }
-      });
-    }
-
-    expect(totalSteps).toBe(REDUCER_SEEDS.length * 35);
-  });
-});
 
 describe("partitionTerminals differential-oracle fuzz", () => {
   it("preserves exact count, disjointness, host isolation, folder boundaries, and age order across mixed terminals", async () => {
@@ -456,6 +310,81 @@ const EMPTY_SOURCES: Omit<LocationSources, "scopeCwd"> = {
   projects: [],
 };
 
+function setup(api: ReturnType<typeof makeFakeHostApi>, peers: readonly TerminalRemoteHost[] = []) {
+  const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+  const [threadId, setThreadId] = createSignal<string | undefined>("th-1");
+  const [scope, setScope] = createSignal<TerminalScope | null>({
+    locationId: null,
+    cwd: "/home/me/ren",
+  });
+  const [remoteHosts, setRemoteHosts] = createSignal(peers);
+  const { store, dispose } = createRoot((dispose) => ({
+    dispose,
+    store: createTerminalsStore({
+      client: () => api as unknown as RenDaemonClient,
+      connState,
+      threadId,
+      scope,
+      locationSources: () => EMPTY_SOURCES,
+      remoteHosts,
+      primaryHostId: () => "srv_mac",
+      primaryHostLabel: () => "Mac",
+      multiHost: () => remoteHosts().length > 0,
+    }),
+  }));
+  flushSync();
+  return { store, dispose, threadId, scope, setThreadId, setScope, setConnState, setRemoteHosts };
+}
+
+it("restores the last normal selection across closed and dedicated sessions", async () => {
+  for (const seed of SESSION_SEEDS) {
+    await runSeeded("terminal-sessions", seed, async (rng) => {
+      const api = makeFakeHostApi("p");
+      const { store, dispose } = setup(api);
+      try {
+        const ids = ["a", "b", "c"];
+        api.emitSnapshot(ids.map((id) => ({ id, name: id })));
+        flushSync();
+        let mode: "normal" | "dedicated" | "closed" = "closed";
+        let last = "a";
+        let shown: string | null = null;
+        for (let step = 0; step < 35; step++) {
+          const id = rng.pick(ids);
+          const action = rng.pick(["open", "restore", "select", "fail", "run", "close"]);
+          if (action === "open" || action === "restore") {
+            if (action === "open") last = id;
+            mode = "normal";
+            shown = last;
+            store.open(action === "open" ? id : null);
+          } else if (action === "select") {
+            if (mode === "normal") {
+              last = id;
+              shown = id;
+            }
+            store.select(id);
+          } else if (action === "close") {
+            mode = "closed";
+            store.close();
+          } else {
+            mode = "dedicated";
+            shown = action === "run" ? id : null;
+            if (shown) {
+              store.runInTerminal({ cwd: "/", locationId: null }, "echo hi");
+              api.createCalls.at(-1)?.resolve({ terminal: { id, name: id }, error: null });
+              await drain();
+            } else store.openDedicatedFailure("offline");
+          }
+          flushSync();
+          expect(store.isOpen()).toBe(mode !== "closed");
+          expect(store.activeId()).toBe(shown);
+        }
+      } finally {
+        dispose();
+      }
+    });
+  }
+});
+
 describe("createTerminalsStore lifecycle state-machine fuzz", () => {
   it("never throws, prevents loading/error contradictions, resets cleanly on disconnect/close, and leaks zero subscriptions", async () => {
     let totalSteps = 0;
@@ -471,33 +400,16 @@ describe("createTerminalsStore lifecycle state-machine fuzz", () => {
           locationSources: () => EMPTY_SOURCES,
         };
 
-        const [client] = createSignal(primaryApi as unknown as RenDaemonClient);
-        const [connState, setConnState] = createSignal<DaemonConnState>("connected");
-        const [threadId, setThreadId] = createSignal<string | undefined>("th-1");
-        const [scope, setScope] = createSignal<TerminalScope | null>({
-          locationId: null,
-          cwd: "/home/me/ren",
-        });
-        const [remoteHosts, setRemoteHosts] = createSignal<readonly TerminalRemoteHost[]>([
-          remoteHost,
-        ]);
-
-        const { store, dispose } = createRoot((d) => ({
-          store: createTerminalsStore({
-            client,
-            connState,
-            threadId,
-            scope,
-            locationSources: () => EMPTY_SOURCES,
-            remoteHosts,
-            primaryHostId: () => "srv_mac",
-            primaryHostLabel: () => "Mac",
-            multiHost: () => remoteHosts().length > 0,
-          }),
-          dispose: d,
-        }));
-
-        flushSync();
+        const {
+          store,
+          dispose,
+          threadId,
+          scope,
+          setThreadId,
+          setScope,
+          setConnState,
+          setRemoteHosts,
+        } = setup(primaryApi, [remoteHost]);
         let termSeq = 1;
         const makeTerms = (prefix: string, n: number): TerminalInfo[] =>
           Array.from({ length: n }, (_, i) => ({

@@ -1,6 +1,6 @@
 import { flush as flushSync, createRenderEffect, createRoot, createSignal } from "solid-js";
 import { must } from "../../test/assert";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { RenProject, RenWorkspace } from "@ren/client";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
 import { hostHomeDir } from "../daemon/client";
@@ -15,7 +15,6 @@ import {
   draftTerminalScope,
   partitionTerminals,
   readTerminalRename,
-  reduceTerminalSession,
   terminalAlias,
   terminalLocationTag,
   terminalShortLabel,
@@ -346,7 +345,11 @@ describe("createTerminalsStore", () => {
     flushSync();
     expect([store.listState(), store.listError()]).toEqual(["failed", "Timed out"]);
 
+    const stale = api.observer();
     store.retryList();
+    flushSync();
+    stale.snapshot({ terminals: [] });
+    stale.error(new Error("late"));
     flushSync();
     expect([store.listState(), store.error(), api.observeTerminals.mock.calls.length]).toEqual([
       "pending",
@@ -372,6 +375,8 @@ describe("createTerminalsStore", () => {
 
   it("turns an old host's throwing observeTerminals into a list failure without throwing", () => {
     const { api, store, setConnState, snapshot } = setup();
+    const warn = vi.spyOn(console, "warn");
+    onTestFinished(() => warn.mockRestore());
     api.observeTerminals.mockImplementationOnce(() => {
       throw new Error("Update the host to list terminals across workspaces.");
     });
@@ -382,6 +387,7 @@ describe("createTerminalsStore", () => {
       flushSync();
     }).not.toThrow();
     expect(store.listState()).toBe("failed");
+    expect(warn.mock.calls.flat().join(" ")).not.toContain("STRICT_READ_UNTRACKED");
     setConnState("reconnecting");
     flushSync();
     setConnState("connected");
@@ -441,6 +447,23 @@ describe("createTerminalsStore", () => {
     expect(store.activeId()).toBe("c");
     await store.stop("c");
     expect(store.activeId()).toBeNull();
+  });
+
+  it("selects the surviving neighbor when a stop broadcast precedes the reply", async () => {
+    const { api, store, snapshot, update } = setup();
+    snapshot([local("a"), local("b"), local("c")]);
+    flushSync();
+    store.open("c");
+    flushSync();
+    const reply = Promise.withResolvers<{ success: boolean }>();
+    api.killTerminal.mockReturnValueOnce(reply.promise);
+    const stopping = store.stop("c");
+    update([local("a"), local("b")]);
+    flushSync();
+    expect(store.activeId()).toBeNull();
+    reply.resolve({ success: true });
+    await stopping;
+    expect(store.activeId()).toBe("b");
   });
 
   it("remembers synchronous selection before effects flush and resolves delayed targets by ID", () => {
@@ -1109,6 +1132,7 @@ describe("createTerminalsStore", () => {
     const { store } = setup([remote("srv_gpu", peer)]);
     peer.emitSnapshot([terminal("one")]);
     flushSync();
+    const stale = peer.observer();
     peer.emitError(new Error("Subscription request failed"));
     flushSync();
     peer.setReady(false);
@@ -1120,6 +1144,7 @@ describe("createTerminalsStore", () => {
     expect(peer.observeTerminals).toHaveBeenCalledTimes(2);
     expect(peer.release).toHaveBeenCalledTimes(1);
     peer.emitSnapshot([terminal("two")]);
+    stale.update({ terminals: [terminal("late")] });
     flushSync();
     expect(ids(store.list())).toEqual(["srv_gpu:two"]);
   });
@@ -1283,36 +1308,30 @@ describe("createTerminalsStore", () => {
     expect(ids(store.list())).toEqual(["local-1"]);
   });
 
-  it("ignores invalid terminal session state-machine transitions", () => {
-    const closed = { kind: "closed" as const };
-    expect(reduceTerminalSession(closed, { type: "select", terminalId: "t1" })).toBe(closed);
-    expect(reduceTerminalSession(closed, { type: "clear-cascade" })).toBe(closed);
-    expect(
-      reduceTerminalSession(closed, { type: "created", terminalId: "t1", dedicated: false }),
-    ).toBe(closed);
+  it("ignores normal selection and creation while closed or dedicated", async () => {
+    const { store, snapshot, api } = setup();
+    snapshot([local("first"), local("second")]);
+    flushSync();
+    store.select("second");
+    await store.create(SCOPE);
+    expect(store.isOpen()).toBe(false);
+    store.openDedicatedFailure("No dir");
+    flushSync();
+    store.select("second");
+    await store.create(SCOPE);
+    expect(store.activeId()).toBeNull();
 
-    const dedicated = reduceTerminalSession(closed, { type: "open-dedicated", threadId: "a1" });
-    expect(reduceTerminalSession(dedicated, { type: "select", terminalId: "t1" })).toBe(dedicated);
-    expect(
-      reduceTerminalSession(dedicated, { type: "created", terminalId: "t1", dedicated: false }),
-    ).toBe(dedicated);
-    expect(
-      reduceTerminalSession(dedicated, { type: "created", terminalId: "t1", dedicated: true }),
-    ).toEqual({ kind: "dedicated", threadId: "a1", terminalId: "t1" });
-
-    const steady = {
-      kind: "normal" as const,
-      threadId: "t1",
-      selectedId: "term-1",
-      pendingCascade: null,
-    };
-    expect(
-      reduceTerminalSession(steady, {
-        type: "resolve-cascade",
-        selectedId: "term-2",
-        clearCascade: true,
-      }),
-    ).toBe(steady);
+    const reply = Promise.withResolvers<Awaited<ReturnType<typeof api.createTerminal>>>();
+    api.createTerminal.mockReturnValueOnce(reply.promise);
+    store.runInTerminal(SCOPE, "echo hi");
+    flushSync();
+    store.open();
+    flushSync();
+    expect(store.activeId()).toBe("first");
+    reply.resolve({ terminal: local("late"), error: null });
+    await reply.promise;
+    flushSync();
+    expect(store.activeId()).toBe("first");
   });
 
   it("classifies root-scope descendants as local with host isolation and clears creating state on disconnect during creation", async () => {
