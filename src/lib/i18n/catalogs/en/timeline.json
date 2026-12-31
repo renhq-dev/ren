@@ -945,5 +945,9 @@
     },
     "allowMissingCount": true,
     "description": "Counted workflows in a waiting status label"
-  }
+  },
+  "timeline.workflow.started": "started",
+  "timeline.workflow.resumed": "resumed",
+  "timeline.workflow.recent": "Recent",
+  "timeline.workflow.offline": "Host offline"
 }

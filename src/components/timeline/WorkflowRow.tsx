@@ -16,7 +16,7 @@ import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import {
   WorkflowAction,
   WorkflowHeading,
-  WorkflowPhases,
+  RunHeading,
   WorkflowWorkers,
   type WorkflowProps,
 } from "../rightSidebar/WorkflowParts";
@@ -26,6 +26,8 @@ import { Button } from "../ui/Button";
 import { CopyButton } from "../ui/CopyButton";
 import { MessageCard, type MessageCardRowProps } from "./MessageCard";
 import row from "./TimelineRow.module.css";
+import inline from "../ui/InlineLink.module.css";
+import type { workflowLaunch } from "../../lib/timeline/daemonTools";
 import { TurnFooter } from "./TurnFooter";
 
 type Reference = { thread: string | null; id: string };
@@ -45,7 +47,7 @@ export function QueuedWorkflow(props: Reference) {
   return (
     <div class={styles.queued} data-host-id={hostIdFromKey(props.thread) ?? ""}>
       <Show when={run()} fallback={t("timeline.workflow.single")}>
-        {(current) => <WorkflowHeading run={current()} />}
+        {(current) => <RunHeading run={current()} />}
       </Show>
     </div>
   );
@@ -139,7 +141,7 @@ function Result(props: WorkflowProps) {
           {JSON.stringify(run().result, null, 2)}
         </pre>
       </Show>
-      <Show when={run().resultOmitted}>
+      <Show when={!display() && run().resultOmitted}>
         <OmittedResult {...props} />
       </Show>
       <Show when={diagnostic()}>
@@ -158,7 +160,7 @@ function Result(props: WorkflowProps) {
 export default function WorkflowRow(
   props: Reference &
     MessageCardRowProps & {
-      launch: boolean;
+      launch?: ReturnType<typeof workflowLaunch>;
       initialOpen?: boolean;
       searchActive?: boolean | undefined;
     },
@@ -167,11 +169,14 @@ export default function WorkflowRow(
   const run = useRun(props);
   const thread = createMemo(() => props.thread);
   const host = createMemo(() => hostIdFromKey(thread()));
+  const id = createMemo(() => props.id);
+  const description = createMemo(() => props.launch?.description || run()?.description);
+  const resumed = createMemo(() => Boolean(props.launch?.resumeRunId || run()?.resumeRunId));
+  const terminal = createMemo(() => (run()?.status === "running" ? undefined : run()));
   const bodyId = createUniqueId();
   const open = () => {
     const owner = thread();
-    const current = run();
-    if (owner && current) ctx.reveal(owner, current.id);
+    if (owner) ctx.reveal(owner, id());
   };
   return (
     <div
@@ -180,14 +185,35 @@ export default function WorkflowRow(
       data-timeline-key={props.itemKey}
       data-search-match={props.searchActive ? "active" : undefined}
     >
-      <Show
-        when={run()}
+      <Switch
         fallback={<div class={row.threadMessageCard}>{t("timeline.workflow.unavailable")}</div>}
       >
-        {(current) => (
-          <Show
-            when={props.launch}
-            fallback={
+        <Match when={props.launch}>
+          {(launch) => (
+            <BaseButton
+              class={`${row.threadMessageCard} ${styles.launch}`}
+              onClick={open}
+              aria-disabled={!run()}
+              data-tooltip={!run() ? t("timeline.workflow.unavailable") : undefined}
+            >
+              <span class={styles.line}>
+                <WorkflowHeading
+                  name={launch().name || run()?.name || t("timeline.workflow.single")}
+                  label={
+                    resumed() ? t("timeline.workflow.resumed") : t("timeline.workflow.started")
+                  }
+                />
+                <ChevronRight size={14} aria-hidden="true" />
+              </span>
+              <Show when={description()}>
+                <span class={row.threadMessagePreview}>{description()}</span>
+              </Show>
+            </BaseButton>
+          )}
+        </Match>
+        <Match when={terminal()}>
+          {(current) => (
+            <>
               <MessageCard
                 bodyId={bodyId}
                 bodyHostId={host()}
@@ -202,30 +228,27 @@ export default function WorkflowRow(
                   ].join(" ")
                 }
                 preview={workflowPreview(current())}
-                head={<WorkflowHeading run={current()} />}
+                head={
+                  <RunHeading run={current()}>
+                    <BaseButton
+                      class={`${row.threadMessageSenderLink} ${inline.link} ${styles.runLink}`}
+                      onClick={open}
+                      data-host-id={host() ?? ""}
+                      data-tooltip={current().name}
+                      data-tooltip-overflow="true"
+                    >
+                      <span translate="no">{current().name}</span>
+                    </BaseButton>
+                  </RunHeading>
+                }
               >
                 <Result thread={thread() ?? ""} run={current()} />
               </MessageCard>
-            }
-          >
-            <BaseButton class={`${row.threadMessageCard} ${styles.launch}`} onClick={open}>
-              <span class={styles.line}>
-                <WorkflowHeading run={current()} />
-                <ChevronRight size={14} aria-hidden="true" />
-              </span>
-              <WorkflowPhases run={current()} compact />
-              <span class={row.threadMessagePreview}>
-                {current().status === "running"
-                  ? current().phase || current().description
-                  : current().description || current().phase || workflowPreview(current())}
-              </span>
-            </BaseButton>
-          </Show>
-        )}
-      </Show>
-      <Show when={!props.launch}>
-        <TurnFooter text="" align="right" timestamp={props.timestamp} />
-      </Show>
+              <TurnFooter text="" align="right" timestamp={props.timestamp} />
+            </>
+          )}
+        </Match>
+      </Switch>
     </div>
   );
 }

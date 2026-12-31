@@ -1,5 +1,6 @@
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
-import { Show } from "solid-js";
+import { stubFrames } from "../../test/domStubs";
+import { createSignal, Show } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, expect, it, vi } from "vitest";
 import { groupTimelineBlocks } from "../../lib/timeline/turns";
@@ -23,7 +24,16 @@ const launch: TimelineItem = {
   type: "tool_call",
   name: "mcp__ren__run_workflow",
   status: "completed",
-  detail: { type: "unknown", output: { structuredContent: { runId: "r" } } },
+  detail: {
+    type: "unknown",
+    output: {
+      structuredContent: {
+        runId: "r",
+        name: "check-cache",
+        description: "Review stale cache keys",
+      },
+    },
+  },
 };
 const wake: TimelineItem = {
   key: "wake",
@@ -58,6 +68,7 @@ afterEach(() => {
   for (const off of cleanup.splice(0)) off();
   document.body.replaceChildren();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!;
 function mount(mode: "sidebar" | "wake" | "launch" | "queue", changes: Partial<WorkflowRun> = {}) {
@@ -71,6 +82,7 @@ function mount(mode: "sidebar" | "wake" | "launch" | "queue", changes: Partial<W
   });
   const reveal = vi.fn();
   const thread = "peer:a";
+  const [target, setTarget] = createSignal<{ thread: string; id: string } | null>(null);
   cleanup.push(
     render(() => {
       const store = createWorkflowStore({
@@ -79,7 +91,7 @@ function mount(mode: "sidebar" | "wake" | "launch" | "queue", changes: Partial<W
       });
       return (
         <WorkflowContext.Provider
-          value={{ store: () => store, reveal, target: () => null, clear: () => {} }}
+          value={{ store: () => store, reveal, target, clear: () => setTarget(null) }}
         >
           <Show when={mode === "sidebar"}>
             <WorkflowSection thread={thread} />
@@ -97,25 +109,35 @@ function mount(mode: "sidebar" | "wake" | "launch" | "queue", changes: Partial<W
   const update = (extra: Partial<WorkflowRun>) =>
     peer.push({ runs: [{ ...base, ...changes, ...extra }] });
   update({});
-  return { peer, reveal, update };
+  return { peer, reveal, update, jump: (id: string) => setTarget({ thread, id }) };
 }
 
-it("promotes real launches out of Steps and follows the run through settlement", async () => {
+it("keeps a historical launch outside Steps and readable through settlement and pruning", async () => {
   const validated = {
     ...launch,
     key: "check",
     detail: { type: "unknown" as const, output: { valid: true } },
   };
   expect(groupTimelineBlocks([validated, launch]).map((b) => b.kind)).toEqual(["steps", "item"]);
-  const { reveal, update } = mount("launch");
+  const { reveal, update, peer } = mount("launch");
   await vi.waitFor(() => expect(button("button")).toBeTruthy());
   const link = button("button");
+  const initial = link.textContent;
+  expect(initial).toContain("check-cache");
+  expect(initial).toContain("Review stale cache keys");
+  expect(link.querySelector("[aria-current]")).toBeNull();
   link.focus();
   update({ status: "succeeded", display: { verdict: { label: "ship" } } });
   expect(document.activeElement).toBe(link);
-  expect(link.textContent).toContain("ship");
+  expect(link.textContent).toBe(initial);
   link.click();
   expect(reveal).toHaveBeenCalledWith("peer:a", "r");
+  peer.push({ runs: [] });
+  peer.close();
+  expect(link.isConnected).toBe(true);
+  expect(link.textContent).toBe(initial);
+  link.click();
+  expect(reveal).toHaveBeenCalledTimes(1);
 });
 
 it("recognizes a text-only MCP launch without promoting validation or another server", () => {
@@ -141,8 +163,9 @@ it("discloses plain text, copies the full badge and peeks at the peer worker", (
     setThreadLinkHandler({ follow, describe: vi.fn(), resolve: vi.fn() }),
     bindThreadLinks(document),
   );
-  mount("wake", {
+  const { reveal, peer } = mount("wake", {
     status: "succeeded",
+    resultOmitted: true,
     display: {
       summary: "2 fixes",
       badge: { text: "sha", copy: "full sha" },
@@ -152,10 +175,17 @@ it("discloses plain text, copies the full badge and peeks at the peer worker", (
   expect(document.body.textContent).not.toContain(wake.text);
   expect(document.body.textContent).toContain("2 fixes");
   const toggle = button("[aria-expanded]");
+  const name = button('button[data-host-id="peer"]');
+  name.click();
+  expect(reveal).toHaveBeenCalledWith("peer:a", "r");
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
   toggle.focus();
   toggle.click();
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(document.activeElement).toBe(toggle);
+  name.click();
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(peer.invoke).not.toHaveBeenCalled();
   expect(document.body.textContent).toContain("<img src=x>");
   expect(document.querySelector("img")).toBeNull();
   button("[data-copied]").click();
@@ -200,7 +230,7 @@ it("keeps an armed stop focused through snapshots and cancels it with Escape", (
 it.each(["sidebar", "wake"] as const)("reveals the new run after resume from %s", async (mode) => {
   const { peer, reveal } = mount(mode, { status: "interrupted", calls: [] });
   if (mode === "wake") button("[aria-expanded]").click();
-  button("button:not([aria-expanded])").click();
+  button("button:not([aria-expanded],[data-host-id])").click();
   await vi.waitFor(() => expect(reveal).toHaveBeenCalledWith("peer:a", "new"));
   expect(peer.invoke).toHaveBeenCalledWith("ren-workflows", "resume", { runId: "r" });
 });
@@ -208,4 +238,39 @@ it.each(["sidebar", "wake"] as const)("reveals the new run after resume from %s"
 it("keeps queued workflow updates on their source host", () => {
   mount("queue");
   expect(document.querySelector('[data-host-id="peer"]')?.textContent).toContain(base.name);
+});
+
+it("shows live work first and expands a targeted result outside the three most recent runs", () => {
+  stubFrames();
+  const { peer, jump } = mount("sidebar");
+  const done = ["succeeded", "failed", "stopped", "succeeded"].map((status, i) => ({
+    ...base,
+    status,
+    id: String(i),
+    errorSummary: i === 1 ? "stale result" : undefined,
+  }));
+  peer.push({ runs: [...done, base, { ...base, id: "pause", status: "interrupted" }] });
+  const rows = () =>
+    [...document.querySelectorAll<HTMLElement>("[data-workflow-id]")].map(
+      (el) => el.dataset.workflowId,
+    );
+  expect(rows()).toEqual(["r", "pause", "0", "1", "2"]);
+  expect(document.querySelectorAll("[data-thread-id]")).toHaveLength(2);
+  const failed = button('[data-workflow-id="1"] button[aria-expanded]');
+  failed.click();
+  expect(failed.getAttribute("aria-expanded")).toBe("true");
+  expect(document.body.textContent).toContain("stale result");
+  failed.click();
+  const recent = button("button[aria-expanded]");
+  recent.click();
+  expect(rows()).toEqual(["r", "pause"]);
+  jump("3");
+  expect(recent.getAttribute("aria-expanded")).toBe("true");
+  expect(button('[data-workflow-id="3"] button').getAttribute("aria-expanded")).toBe("true");
+  expect(document.querySelectorAll("[data-thread-id]")).toHaveLength(3);
+  peer.close();
+  expect(document.querySelector("[data-host-tag]")?.textContent).toContain("peer");
+  expect(button("[data-arm]").getAttribute("aria-disabled")).toBe("true");
+  expect(button('[data-workflow-id="pause"] button').disabled).toBe(true);
+  expect(rows()).toContain("3");
 });

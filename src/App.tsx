@@ -195,6 +195,10 @@ export default function App() {
     daemon.connState() === "connected" ? (daemon.getClientForHost(hostId)?.readFile ?? null) : null;
   const workflows = createWorkflowStore({
     hosts: createPluginHosts(daemon, primaryHostId),
+    registeredPeers: () =>
+      daemon.hostPool
+        .hosts()
+        .flatMap((host) => (host.enabled && host.serverId ? [host.serverId] : [])),
     primaryHostId,
     connected: () => daemon.connState() === "connected",
   });

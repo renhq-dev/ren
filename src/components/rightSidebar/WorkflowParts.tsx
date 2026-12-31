@@ -1,6 +1,6 @@
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import GitFork from "lucide-solid/icons/git-fork";
-import { createMemo, createSignal, onCleanup, Show, useContext } from "solid-js";
+import { createMemo, createSignal, onCleanup, Show, useContext, type JSX } from "solid-js";
 import { hostIdFromKey, toHostKey } from "../../lib/daemon/hostRef";
 import { daemonErrorText } from "../../lib/daemon/daemonRpc";
 import { resolveModelBrand } from "../../lib/harnesses/models";
@@ -8,7 +8,6 @@ import { t } from "../../lib/i18n/runtime";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
-import { createInterval } from "../../lib/platform/clock";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
 import { workflowStatus } from "../../lib/workflows/workflow";
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
@@ -24,43 +23,64 @@ export interface WorkflowProps {
   thread: string;
 }
 
-export function WorkflowHeading(props: { run: WorkflowRun }) {
-  const run = createMemo(() => props.run);
-  const [now, setNow] = createSignal(Date.now());
-  const live = createMemo(() => run().status === "running");
-  createInterval(() => setNow(Date.now()), 1000, { when: live, immediate: true });
-  const elapsed = createMemo(() => {
-    const end = run().finishedAt;
-    return (end ? Date.parse(end) : now()) - Date.parse(run().startedAt);
-  });
-  const verdict = createMemo(() => run().display?.verdict);
-  const label = createMemo(() => verdict()?.label ?? workflowStatus(run().status));
+export function WorkflowHeading(props: {
+  name: string;
+  label: string;
+  tone?: string | undefined;
+  elapsed?: number | undefined;
+  children?: JSX.Element;
+}) {
   return (
-    <span class={styles.heading} data-tone={verdict()?.tone ?? run().status}>
+    <span class={styles.heading} data-tone={props.tone}>
       <GitFork size={14} strokeWidth={1.85} aria-hidden="true" />
-      <span
-        class={styles.name}
-        translate="no"
-        data-tooltip={run().name}
-        data-tooltip-overflow="true"
-      >
-        {run().name}
+      {props.children ?? (
+        <span
+          class={styles.name}
+          translate="no"
+          data-tooltip={props.name}
+          data-tooltip-overflow="true"
+        >
+          {props.name}
+        </span>
+      )}
+      <span class={styles.status} data-tooltip={props.label} data-tooltip-overflow="true">
+        {props.label}
       </span>
-      <span class={styles.status} data-tooltip={label()} data-tooltip-overflow="true">
-        {label()}
-      </span>
-      <Show when={Number.isFinite(elapsed())}>
-        <span class={styles.age}>{formatElapsedSeconds(elapsed())}</span>
+      <Show when={Number.isFinite(props.elapsed)}>
+        <span class={styles.age}>{formatElapsedSeconds(props.elapsed ?? 0)}</span>
       </Show>
     </span>
   );
 }
 
-export function WorkflowPhases(props: { run: WorkflowRun; compact?: boolean }) {
+export function RunHeading(props: {
+  run: WorkflowRun;
+  now?: number | undefined;
+  children?: JSX.Element;
+}) {
+  const run = createMemo(() => props.run);
+  const elapsed = createMemo(() => {
+    const end = run().finishedAt;
+    return (end ? Date.parse(end) : (props.now ?? Number.NaN)) - Date.parse(run().startedAt);
+  });
+  const verdict = createMemo(() => run().display?.verdict);
+  return (
+    <WorkflowHeading
+      name={run().name}
+      label={verdict()?.label ?? workflowStatus(run().status)}
+      tone={verdict()?.tone ?? run().status}
+      elapsed={elapsed()}
+    >
+      {props.children}
+    </WorkflowHeading>
+  );
+}
+
+export function WorkflowPhases(props: { run: WorkflowRun }) {
   const phases = createMemo(() => props.run.phases);
   return (
     <Show when={phases().length}>
-      <div class={styles.rail} data-compact={props.compact || undefined}>
+      <div class={styles.rail}>
         <Keyed each={phases()} by={(phase) => phase.title}>
           {(phase) => (
             <span
@@ -70,9 +90,7 @@ export function WorkflowPhases(props: { run: WorkflowRun; compact?: boolean }) {
               data-tooltip-overflow="true"
               aria-current={phase().status === "running" ? "step" : undefined}
             >
-              <span class={props.compact ? sidebar.srOnly : undefined} translate="no">
-                {phase().title}
-              </span>
+              <span translate="no">{phase().title}</span>
               <span class={sidebar.srOnly}>{workflowStatus(phase().status)}</span>
             </span>
           )}

@@ -441,5 +441,9 @@
       "other": "워크플로 {count}개"
     },
     "allowMissingCount": true
-  }
+  },
+  "timeline.workflow.started": "시작됨",
+  "timeline.workflow.resumed": "재개됨",
+  "timeline.workflow.recent": "최근 실행",
+  "timeline.workflow.offline": "호스트 오프라인"
 }

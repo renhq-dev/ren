@@ -461,5 +461,9 @@
       "other": "{count} flujos de trabajo"
     },
     "allowMissingCount": true
-  }
+  },
+  "timeline.workflow.started": "iniciado",
+  "timeline.workflow.resumed": "reanudado",
+  "timeline.workflow.recent": "Recientes",
+  "timeline.workflow.offline": "Host sin conexión"
 }

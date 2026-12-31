@@ -441,5 +441,9 @@
       "other": "{count} 個工作流程"
     },
     "allowMissingCount": true
-  }
+  },
+  "timeline.workflow.started": "已啟動",
+  "timeline.workflow.resumed": "已繼續",
+  "timeline.workflow.recent": "最近執行",
+  "timeline.workflow.offline": "主機離線"
 }

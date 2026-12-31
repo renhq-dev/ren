@@ -4,7 +4,7 @@ import type {
   WorkflowSnapshot,
   WORKFLOWS_PLUGIN_ID,
 } from "@ren/protocol/ren/workflows";
-import { createSignal, type Accessor } from "solid-js";
+import { createEffect, createSignal, type Accessor } from "solid-js";
 import { invokeRenRpc } from "../daemon/daemonRpc";
 import { parseHostKey } from "../daemon/hostRef";
 import { observeHosts } from "../daemon/observeHosts";
@@ -17,6 +17,7 @@ const plugin: typeof WORKFLOWS_PLUGIN_ID = "ren-workflows";
 export function createWorkflowStore(options: {
   hosts: Accessor<readonly PluginHost[]>;
   primaryHostId: Accessor<string | null>;
+  registeredPeers?: Accessor<readonly string[]>;
   connected?: Accessor<boolean>;
 }) {
   type State = { available: boolean; runs: WorkflowRun[] };
@@ -40,16 +41,24 @@ export function createWorkflowStore(options: {
       return () => {
         close();
         setStates((prev) => {
-          const next = new Map(prev);
           const last = prev.get(key);
-          if (last && options.hosts().some((host) => host.serverId === key))
-            next.set(key, { ...last, available: false });
-          else next.delete(key);
-          return next;
+          return last ? new Map(prev).set(key, { ...last, available: false }) : prev;
         });
       };
     },
   );
+  createEffect(() => {
+    const retained = new Set([
+      options.primaryHostId(),
+      ...options.hosts().map((h) => h.serverId),
+      ...(options.registeredPeers?.() ?? []),
+    ]);
+    setStates((prev) => {
+      const next = new Map(prev);
+      for (const key of next.keys()) if (!retained.has(key)) next.delete(key);
+      return next.size === prev.size ? prev : next;
+    });
+  });
   const resolve = (host: string | null) => host || options.primaryHostId() || "";
   const state = (host: string | null) => states().get(resolve(host));
   const available = (host: string | null) =>

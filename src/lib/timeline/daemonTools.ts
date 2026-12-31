@@ -350,27 +350,38 @@ function readDaemonTool(
   return tool && Object.prototype.hasOwnProperty.call(REN_TOOLS, tool) ? tool : null;
 }
 
-export function workflowLaunchId(item: TimelineItem) {
+function workflowOutput(raw: unknown) {
+  const value = asRecord(raw)?.output ?? raw;
+  const output = asRecord(value);
+  const result = asRecord(output?.structuredContent) ?? output;
+  if (typeof result?.runId === "string") return result;
+  const blocks = output?.content ?? value;
+  const text = Array.isArray(blocks) ? asRecord(blocks[0])?.text : blocks;
+  if (typeof text !== "string") return null;
+  try {
+    return asRecord(JSON.parse(text.slice(text.indexOf("{"))));
+  } catch {
+    return null;
+  }
+}
+
+export function workflowLaunch(item: TimelineItem) {
   if (
     item.type !== "tool_call" ||
     item.status !== "completed" ||
-    readDaemonTool(item, readMcpTool(item)) !== "run_workflow" ||
-    asRecord(item.detail?.input)?.validateOnly
+    readDaemonTool(item, readMcpTool(item)) !== "run_workflow"
   )
     return undefined;
-  const value = asRecord(item.detail?.output)?.output ?? item.detail?.output;
-  const output = asRecord(value);
-  const result = asRecord(output?.structuredContent) ?? output;
-  if (typeof result?.runId === "string") return result.runId;
-  const blocks = output?.content ?? value;
-  const text = Array.isArray(blocks) ? asRecord(blocks[0])?.text : blocks;
-  if (typeof text !== "string") return undefined;
-  try {
-    const parsed = asRecord(JSON.parse(text.slice(text.indexOf("{"))));
-    return typeof parsed?.runId === "string" ? parsed.runId : undefined;
-  } catch {
-    return undefined;
-  }
+  const input = asRecord(item.detail?.input);
+  if (input?.validateOnly) return undefined;
+  const result = workflowOutput(item.detail?.output);
+  if (typeof result?.runId !== "string" || !result.runId) return undefined;
+  return {
+    runId: result.runId,
+    name: readText(result.name) || inputLine(input, "name"),
+    description: readText(result.description),
+    resumeRunId: readText(result.resumeRunId) || inputLine(input, "resumeRunId"),
+  };
 }
 
 export function describeDaemonTool(

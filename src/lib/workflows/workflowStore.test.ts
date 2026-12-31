@@ -21,10 +21,12 @@ it("routes identical thread and run IDs by host and drops retired streams", asyn
   const remote = fakePluginClient();
   const primary = { serverId: "home", client: local.client };
   const peer = { serverId: "peer", client: remote.client };
-  const { store, setHosts, dispose } = createRoot((dispose) => {
+  const { store, setHosts, setRegistered, dispose } = createRoot((dispose) => {
     const [hosts, setHosts] = createSignal([primary, peer]);
+    const [registeredPeers, setRegistered] = createSignal(["peer"]);
     return {
-      store: createWorkflowStore({ hosts, primaryHostId: () => "home" }),
+      setRegistered,
+      store: createWorkflowStore({ hosts, registeredPeers, primaryHostId: () => "home" }),
       setHosts,
       dispose,
     };
@@ -52,6 +54,10 @@ it("routes identical thread and run IDs by host and drops retired streams", asyn
     await expect(store.resume("peer", "1")).rejects.toThrow(Error);
     setHosts([primary]);
     remote.push(snap("late"));
+    expect(store.runsFor("peer:a")[0]?.name).toBe("latest");
+    expect(store.available("peer")).toBe(false);
+    await expect(store.resume("peer", "1")).rejects.toThrow(Error);
+    setRegistered([]);
     expect(store.runsFor("peer:a")).toEqual([]);
     expect(store.available(null)).toBe(true);
     await expect(store.result("peer", "1")).rejects.toThrow(Error);

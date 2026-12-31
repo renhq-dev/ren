@@ -32,7 +32,7 @@ import {
 import { PrimaryHostContext } from "../../lib/daemon/hostRef";
 import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { workflowWakeId } from "../../lib/workflows/workflow";
-import { workflowLaunchId } from "../../lib/timeline/daemonTools";
+import { workflowLaunch } from "../../lib/timeline/daemonTools";
 import { isPrWakeMessage } from "../../lib/prWatch/prWatchCore";
 import {
   parseMessageSegments,
@@ -439,8 +439,9 @@ export function TimelineRow(props: TimelineRowProps) {
       ? handleStartSignIn
       : undefined;
   });
+  const launch = createMemo(() => workflowLaunch(item()));
   const workflowId = createMemo(() =>
-    item().type === "user_message" ? workflowWakeId(item().messageId) : workflowLaunchId(item()),
+    item().type === "user_message" ? workflowWakeId(item().messageId) : launch()?.runId,
   );
   const messageMenu: MessageMenuBuilder = (text, canFork, rewind) => {
     const forkNow = canFork && !fork.forking() ? forkAction() : undefined;
@@ -468,7 +469,7 @@ export function TimelineRow(props: TimelineRowProps) {
               <WorkflowRow
                 thread={props.threadId ?? null}
                 id={id()}
-                launch={item().type === "tool_call"}
+                launch={launch()}
                 itemKey={item().key}
                 timestamp={item().timestamp}
                 isTurnStart={props.isTurnStart}

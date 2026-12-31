@@ -2462,10 +2462,14 @@ export interface PlainMessageArgs {
   "timeline.workflow.failed": never;
   "timeline.workflow.interrupted": never;
   "timeline.workflow.loading": never;
+  "timeline.workflow.offline": never;
   "timeline.workflow.pending": never;
+  "timeline.workflow.recent": never;
   "timeline.workflow.resume": never;
+  "timeline.workflow.resumed": never;
   "timeline.workflow.running": never;
   "timeline.workflow.single": never;
+  "timeline.workflow.started": never;
   "timeline.workflow.stopped": never;
   "timeline.workflow.succeeded": never;
   "timeline.workflow.title": never;

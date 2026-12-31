@@ -461,5 +461,9 @@
       "other": "{count} flux de travail"
     },
     "allowMissingCount": true
-  }
+  },
+  "timeline.workflow.started": "lancé",
+  "timeline.workflow.resumed": "repris",
+  "timeline.workflow.recent": "Récents",
+  "timeline.workflow.offline": "Hôte hors ligne"
 }

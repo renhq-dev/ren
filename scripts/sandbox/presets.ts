@@ -227,8 +227,16 @@ export function buildPresetHostPlans(
           tool("review-cache", "mcp__ren__run_workflow", {
             type: "unknown",
             input: { name: "review" },
-            output: { structuredContent: { runId: reviewId, name: "review", status: "running" } },
+            output: {
+              structuredContent: {
+                runId: reviewId,
+                name: "review",
+                description: "Review cache changes",
+                status: "running",
+              },
+            },
           }),
+          say("I started the cache review. I’ll follow up when the checks finish."),
           {
             type: "user_message",
             text: "Workflow review succeeded. Cache invalidation verified.",

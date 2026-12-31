@@ -1,14 +1,17 @@
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
-import { createMemo, For } from "solid-js";
+import { createMemo, createSignal, For } from "solid-js";
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed } from "../../lib/keyed";
 import WorkflowSection from "../rightSidebar/WorkflowSection";
+import { TimelineRow } from "../timeline/TimelineRow";
 import WorkflowRow from "../timeline/WorkflowRow";
 import { Caption, Specimen, useCopy, WidthFrame } from "./Specimen";
 import styles from "./PrWatchSpecimens.module.css";
 
 const thread = "buildbox:origin";
+const offline = "mini:origin";
+const actions = "buildbox:actions";
 const long = "review-long-running-distributed-cache-invalidation-" + "performance".repeat(7);
 
 export function WorkflowSpecimens() {
@@ -89,9 +92,11 @@ export function WorkflowSpecimens() {
       }),
       settled("review", "succeeded", {
         name: "review",
+        description: "Review cache changes",
         display: {
           verdict: { label: "2 findings", tone: "warn" },
           summary: "Review found two issues with isolated fixtures",
+          badge: { text: "a2179d3", mono: true },
           items: [
             {
               tag: { label: "P1", tone: "danger" },
@@ -126,22 +131,61 @@ export function WorkflowSpecimens() {
       settled("stopped", "stopped", { phase: "Stopped during Fix" }),
     ];
   });
+  const [target, setTarget] = createSignal<{ thread: string; id: string } | null>(null);
   const store = {
-    runsFor: () => runs(),
-    available: () => true,
+    runsFor: (key: string | null) => {
+      const all = runs();
+      if (key === offline)
+        return all.filter((run) => run.id === "interrupted" || run.id === "build");
+      if (key === actions)
+        return all.filter((run) => ["armed", "interrupted", "failed"].includes(run.id));
+      return all;
+    },
+    available: (host: string | null) => host !== "mini",
     result: async () => null,
     stop: async () => runs()[0]!,
-    resume: async () => ({ ...runs()[0]!, status: "running" as const, runId: "resumed" }),
+    resume: async () => ({ ...runs()[0]!, status: "running" as const, runId: "build" }),
+  };
+  const context = {
+    store: () => store,
+    reveal: (owner: string, id: string) => setTarget({ thread: owner, id }),
+    target,
+    clear: () => setTarget(null),
   };
   return (
-    <WorkflowContext.Provider
-      value={{ store: () => store, reveal: () => {}, target: () => null, clear: () => {} }}
-    >
+    <WorkflowContext.Provider value={context}>
       <Specimen title="Workflows" source="WorkflowRow.tsx MessageCard.tsx" wide>
         <WidthFrame>
           <div class={styles.thread} data-host-id={hostIdFromKey(thread) ?? ""}>
-            <Caption>Launch</Caption>
-            <WorkflowRow thread={thread} id="build" itemKey="launch" launch />
+            <TimelineRow
+              item={{
+                key: "workflow-user",
+                type: "user_message",
+                text: "Review cache invalidation and check reconnects.",
+              }}
+              isTurnStart
+            />
+            <WorkflowRow
+              thread={thread}
+              id="review"
+              itemKey="launch"
+              launch={{
+                runId: "review",
+                name: "review",
+                description: "Review cache changes",
+                resumeRunId: "",
+              }}
+            />
+            <TimelineRow
+              item={{
+                key: "workflow-reply",
+                type: "assistant_message",
+                text: "I started the review. I’ll follow up when the checks finish.",
+                timestamp: start,
+              }}
+              isTurnEnd
+            />
+            <WorkflowRow thread={thread} id="review" itemKey="end" timestamp={finish} />
             <For each={[false, true]}>
               {(open) => (
                 <>
@@ -152,7 +196,6 @@ export function WorkflowSpecimens() {
                         thread={thread}
                         id={run().id}
                         itemKey={run().id + String(open)}
-                        launch={false}
                         initialOpen={open}
                         timestamp={finish}
                       />
@@ -167,6 +210,16 @@ export function WorkflowSpecimens() {
       <Specimen title="Workflows in the right sidebar" source="WorkflowSection.tsx">
         <div class={styles.pane} data-host-id={hostIdFromKey(thread) ?? ""}>
           <WorkflowSection thread={thread} armedId="armed" />
+        </div>
+      </Specimen>
+      <Specimen title="Workflow actions" source="WorkflowSection.tsx">
+        <div class={styles.pane} data-host-id={hostIdFromKey(actions) ?? ""}>
+          <WorkflowSection thread={actions} armedId="armed" initialOpenId="failed" />
+        </div>
+      </Specimen>
+      <Specimen title="Workflows offline" source="WorkflowSection.tsx">
+        <div class={styles.pane} data-host-id={hostIdFromKey(offline) ?? ""}>
+          <WorkflowSection thread={offline} />
         </div>
       </Specimen>
     </WorkflowContext.Provider>

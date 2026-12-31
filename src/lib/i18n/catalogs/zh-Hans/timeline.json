@@ -441,5 +441,9 @@
       "other": "{count} 个工作流"
     },
     "allowMissingCount": true
-  }
+  },
+  "timeline.workflow.started": "已启动",
+  "timeline.workflow.resumed": "已继续",
+  "timeline.workflow.recent": "最近运行",
+  "timeline.workflow.offline": "主机离线"
 }

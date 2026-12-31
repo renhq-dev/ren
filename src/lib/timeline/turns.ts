@@ -1,4 +1,4 @@
-import { workflowLaunchId } from "./daemonTools";
+import { workflowLaunch } from "./daemonTools";
 import { parseMessageSegments } from "./segments";
 import {
   API_KEY_SWITCH_TYPE,
@@ -76,7 +76,7 @@ export function readToolImage(item: TimelineItem): ToolImage | null {
 export function isStepItem(item: TimelineItem): boolean {
   return (
     item.type === "reasoning" ||
-    (item.type === "tool_call" && !item.threadMessage && !workflowLaunchId(item))
+    (item.type === "tool_call" && !item.threadMessage && !workflowLaunch(item))
   );
 }
 
@@ -303,7 +303,7 @@ export function groupTimelineBlocks(items: readonly TimelineItem[]): TimelineBlo
       callImages.push(item);
       continue;
     }
-    if (!isMessageItem(item) && !isMarkerItem(item) && !workflowLaunchId(item)) continue;
+    if (!isMessageItem(item) && !isMarkerItem(item) && !workflowLaunch(item)) continue;
     if (item.type === "assistant_message" && !item.text?.trim()) continue;
     flushSteps();
     const previous = blocks.at(-1);
