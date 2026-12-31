@@ -22,8 +22,11 @@ function sortDeep(value) {
   return value;
 }
 
-function parseSource(rootDir, relPath) {
-  const code = fs.readFileSync(path.join(rootDir, relPath), "utf8");
+function parseSource(
+  rootDir,
+  relPath,
+  code = fs.readFileSync(path.join(rootDir, relPath), "utf8"),
+) {
   const result = parseSync(relPath, code, { lang: relPath.endsWith(".tsx") ? "tsx" : "ts" });
   if (result.errors.length > 0) throw new Error(`feature-map: failed to parse ${relPath}`);
   return result;
@@ -234,7 +237,7 @@ function extractDynamicImportSpecifier(node) {
   return body?.type === "ImportExpression" ? readString(body.source, "dynamic import") : null;
 }
 
-function extractSettingsPages(rootDir) {
+export function extractSettingsPages(rootDir, registrySource) {
   const tabsPath = "src/lib/settings/settingsTabs.ts";
   const tabsParsed = parseSource(rootDir, tabsPath);
   const settingsCatalogPath = path.join(rootDir, "src/lib/i18n/catalogs/en/settings.json");
@@ -253,77 +256,39 @@ function extractSettingsPages(rootDir) {
       throw new Error(`feature-map: expected array for ${varName} in ${tabsPath}`);
     }
     for (const el of arr.elements) {
-      const fields = Object.fromEntries(readObjectEntries(el, `${varName} entry`));
-      const id = readString(fields.id, `${varName}.id`);
-      let label;
-      if (fields.labelKey) {
-        const key = readString(fields.labelKey, `${varName}.labelKey`);
-        const entry = settingsCatalog[key];
-        const resolved = typeof entry === "string" ? entry : entry?.message;
-        if (typeof resolved !== "string") {
-          throw new Error(`feature-map: missing settings catalog key "${key}" for ${varName}`);
-        }
-        label = resolved;
-      } else {
-        label = readString(fields.label, `${varName}.label`);
+      const id = readString(el, varName);
+      const key = `settings.nav.${id}`;
+      const entry = settingsCatalog[key];
+      const label = typeof entry === "string" ? entry : entry?.message;
+      if (typeof label !== "string") {
+        throw new Error(`feature-map: missing settings catalog key "${key}" for ${varName}`);
       }
       metaById.set(id, { group, label });
     }
   }
 
   const descriptorsPath = "src/components/settings/settingsTabs.tsx";
-  const descriptorsParsed = parseSource(rootDir, descriptorsPath);
-  const loaders = new Map();
-  for (const stmt of descriptorsParsed.program.body ?? []) {
-    const decl =
-      stmt.type === "VariableDeclaration"
-        ? stmt
-        : stmt.type === "ExportNamedDeclaration" && stmt.declaration?.type === "VariableDeclaration"
-          ? stmt.declaration
-          : null;
-    for (const item of decl?.declarations ?? []) {
-      if (item.id?.type !== "Identifier" || !item.init) continue;
-      const spec = extractDynamicImportSpecifier(item.init);
-      if (spec) loaders.set(item.id.name, spec);
-    }
-  }
-
+  const { program } = parseSource(rootDir, descriptorsPath, registrySource);
+  const registry = "SETTINGS_PAGE_DESCRIPTORS";
   const pages = {};
   for (const [pageId, value] of readObjectEntries(
-    findVarInit(descriptorsParsed.program, "SETTINGS_PAGE_DESCRIPTORS", descriptorsPath),
-    "SETTINGS_PAGE_DESCRIPTORS",
+    findVarInit(program, registry, descriptorsPath),
+    registry,
   )) {
-    if (value?.type !== "CallExpression" || value.callee?.type !== "Identifier") {
-      throw new Error(
-        `feature-map: expected define*Page call for SETTINGS_PAGE_DESCRIPTORS.${pageId}`,
-      );
-    }
-    const scope =
-      value.callee.name === "defineAppPage"
-        ? "app"
-        : value.callee.name === "defineHostPage"
-          ? "host"
-          : null;
-    if (!scope) {
-      throw new Error(
-        `feature-map: unexpected settings page helper ${value.callee.name} for ${pageId}`,
-      );
-    }
-    const loaderArg = unwrapExpr(value.arguments[2]);
-    const specifier =
-      loaderArg?.type === "Identifier"
-        ? loaders.get(loaderArg.name)
-        : extractDynamicImportSpecifier(loaderArg);
-    if (!specifier) {
-      throw new Error(`feature-map: missing loader import for SETTINGS_PAGE_DESCRIPTORS.${pageId}`);
-    }
+    if (value?.type !== "CallExpression" || value.callee?.name !== "definePage")
+      throw new Error(`feature-map: expected definePage for ${registry}.${pageId}`);
+    const loader = unwrapExpr(value.arguments[1]);
+    const specifier = extractDynamicImportSpecifier(
+      loader?.type === "Identifier" ? findVarInit(program, loader.name, descriptorsPath) : loader,
+    );
+    if (!specifier) throw new Error(`feature-map: missing loader import for ${registry}.${pageId}`);
     const meta = metaById.get(pageId);
     if (!meta) throw new Error(`feature-map: page ${pageId} missing from ${tabsPath}`);
     pages[pageId] = {
       group: meta.group,
       label: meta.label,
       module: resolveRepoModule(rootDir, descriptorsPath, specifier),
-      scope,
+      scope: meta.group === "host" ? "host" : "app",
     };
   }
 

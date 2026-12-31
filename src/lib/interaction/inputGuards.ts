@@ -21,6 +21,16 @@ export function isModKey(e: Pick<KeyboardEvent, "metaKey" | "ctrlKey">, mac = is
   return mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
 }
 
+export function isPlainKey(
+  e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "altKey"> & { shiftKey?: boolean },
+): boolean {
+  return !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+}
+
+export function canHandlePlainKey(e: KeyboardEvent): boolean {
+  return !e.defaultPrevented && !isImeKeyEvent(e) && isPlainKey(e);
+}
+
 export function isKeyboardActivation(
   e: Pick<MouseEvent, "detail"> & { pointerType?: string },
 ): boolean {
@@ -43,27 +53,17 @@ export function ignoreHeldKey(
   if (!target || typeof target.addEventListener !== "function") return;
   const held = new AbortController();
   const options = { capture: true, signal: held.signal };
-  target.addEventListener(
-    "keydown",
-    (e) => {
-      const key = e as KeyboardEvent;
-      if (key.key !== keyName) return;
-      if (!key.repeat) {
-        held.abort();
-        return;
-      }
-      e.preventDefault();
-      e.stopPropagation();
-    },
-    options,
-  );
-  target.addEventListener(
-    "keyup",
-    (e) => {
-      if ((e as KeyboardEvent).key === keyName) held.abort();
-    },
-    options,
-  );
+  const handle = (e: Event & Partial<Pick<KeyboardEvent, "key" | "repeat">>) => {
+    if (e.key !== keyName) return;
+    if (e.type === "keyup" || !e.repeat) {
+      held.abort();
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  target.addEventListener("keydown", handle, options);
+  target.addEventListener("keyup", handle, options);
 }
 
 export function activateOnEnter(

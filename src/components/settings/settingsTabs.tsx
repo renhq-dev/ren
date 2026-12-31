@@ -53,28 +53,8 @@ export type {
   SettingsEntryPage,
 };
 
-type AppEntryPageFor<T extends AppSettingsEntryPage["tab"]> = Extract<
-  AppSettingsEntryPage,
-  { tab: T }
->["page"];
-
-type HostEntryPageFor<T extends HostSettingsEntryPage["tab"]> = Extract<
-  HostSettingsEntryPage,
-  { tab: T }
->["page"];
-
 export const isHostEntryPage = (entry: SettingsEntryPage): entry is HostSettingsEntryPage =>
   isHostSettingsTab(entry.tab);
-
-const appEntryPageFor = <T extends AppSettingsEntryPage["tab"]>(
-  entry: AppSettingsEntryPage | null,
-  tab: T,
-) => (entry?.tab === tab ? entry.page : null) as AppEntryPageFor<T> | null;
-
-const hostEntryPageFor = <T extends HostSettingsEntryPage["tab"]>(
-  entry: HostSettingsEntryPage | null,
-  tab: T,
-) => (entry?.tab === tab ? entry.page : null) as HostEntryPageFor<T> | null;
 
 export type { SignInAccountRequest };
 
@@ -89,10 +69,6 @@ type SettingsNavIcon = Component<{
   strokeWidth: number;
   "aria-hidden": "true";
 }>;
-
-interface LazySettingsComponent {
-  preload: () => Promise<unknown>;
-}
 
 interface SettingsPageInputs {
   readonly isMobile: boolean;
@@ -140,65 +116,30 @@ export interface HostSettingsPageDeps extends HostSettingsInputs, Readonly<Admin
   readonly onNavigateTab: (tab: SettingsView | HostSettingsEntryPage) => void;
 }
 
-interface SettingsPageDescriptor<T, Scope, Deps extends object> {
-  readonly id: T;
-  readonly scope: Scope;
+interface SettingsPageDescriptor<D extends object> {
   readonly icon: SettingsNavIcon;
-  readonly component: LazySettingsComponent;
-  readonly render: Component<Deps>;
+  readonly component: { preload: () => Promise<unknown> };
+  readonly render: Component<D>;
 }
 
-export type AppSettingsPageDescriptor<T extends AppSettingsPage = AppSettingsPage> =
-  SettingsPageDescriptor<T, "app", AppSettingsPageDeps>;
-
-export type HostSettingsPageDescriptor<T extends HostSettingsPage = HostSettingsPage> =
-  SettingsPageDescriptor<T, "host", HostSettingsPageDeps>;
-
-export type SettingsPageRegistry = {
-  readonly [K in AppSettingsPage]: AppSettingsPageDescriptor<K>;
-} & {
-  readonly [K in HostSettingsPage]: HostSettingsPageDescriptor<K>;
-};
+type SettingsPageRegistry = Record<AppSettingsPage, SettingsPageDescriptor<AppSettingsPageDeps>> &
+  Record<HostSettingsPage, SettingsPageDescriptor<HostSettingsPageDeps>>;
 
 export const loadHarnesses = () => import("./HarnessesSettings");
 export const loadSystem = () => import("../../lib/settings/systemWarm");
 export const loadSchedules = () => import("./schedules/SchedulesSettings");
 
-function defineAppPage<T extends AppSettingsPage, P extends object = Record<string, never>>(
-  id: T,
+function definePage<D extends object, P extends object>(
   icon: SettingsNavIcon,
   load: () => Promise<{ default: Component<P> }>,
-  render: (Page: Component<P>, deps: AppSettingsPageDeps) => JSX.Element,
-): AppSettingsPageDescriptor<T> {
+  render: (Page: Component<P>, deps: D) => JSX.Element,
+): SettingsPageDescriptor<D> {
   const Page = lazy(load);
-  return {
-    id,
-    scope: "app",
-    icon,
-    component: Page,
-    render: (deps) => render(Page, deps),
-  };
+  return { icon, component: Page, render: (deps) => render(Page, deps) };
 }
 
-function defineHostPage<T extends HostSettingsPage, P extends object = Record<string, never>>(
-  id: T,
-  icon: SettingsNavIcon,
-  load: () => Promise<{ default: Component<P> }>,
-  render: (Page: Component<P>, deps: HostSettingsPageDeps) => JSX.Element,
-): HostSettingsPageDescriptor<T> {
-  const Page = lazy(load);
-  return {
-    id,
-    scope: "host",
-    icon,
-    component: Page,
-    render: (deps) => render(Page, deps),
-  };
-}
-
-export const SETTINGS_PAGE_DESCRIPTORS = {
-  general: defineAppPage(
-    "general",
+export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {
+  general: definePage(
     SlidersHorizontal,
     () => import("./GeneralSettings"),
     (Page, deps) => (
@@ -206,15 +147,14 @@ export const SETTINGS_PAGE_DESCRIPTORS = {
         client={deps.primaryClient}
         connected={deps.primaryConnected}
         harnessCatalog={deps.primaryHarnessCatalog}
-        entryPage={appEntryPageFor(deps.entryPage, "general")}
+        entryPage={deps.entryPage?.tab === "general" ? deps.entryPage.page : null}
         onEntryPageShown={deps.onEntryPageShown}
         onRequestDialogClose={deps.onRequestDialogClose}
         onRegisterCloseGuard={deps.onRegisterCloseGuard}
       />
     ),
   ),
-  instructions: defineAppPage(
-    "instructions",
+  instructions: definePage(
     ScrollText,
     () => import("./InstructionsSettings"),
     (Page, deps) => (
@@ -224,15 +164,14 @@ export const SETTINGS_PAGE_DESCRIPTORS = {
         onOpenHarnesses={() => deps.onNavigateTab("harnesses")}
         onOpenSkills={() => deps.onNavigateTab("skills")}
         harnessCatalog={deps.primaryHarnessCatalog}
-        entryPage={appEntryPageFor(deps.entryPage, "instructions")}
+        entryPage={deps.entryPage?.tab === "instructions" ? deps.entryPage.page : null}
         onEntryPageShown={deps.onEntryPageShown}
         onRegisterCloseGuard={deps.onRegisterCloseGuard}
         onRequestDialogClose={deps.onRequestDialogClose}
       />
     ),
   ),
-  hosts: defineAppPage(
-    "hosts",
+  hosts: definePage(
     Server,
     () => import("./HostsSettings"),
     (Page, deps) => (
@@ -244,14 +183,14 @@ export const SETTINGS_PAGE_DESCRIPTORS = {
         serverUpdateVersion={deps.appUpdates.serverUpdateVersion()}
         connected={deps.primaryConnected}
         isMobile={deps.isMobile}
-        entryPage={appEntryPageFor(deps.entryPage, "hosts")}
+        entryPage={deps.entryPage?.tab === "hosts" ? deps.entryPage.page : null}
         onEntryPageShown={deps.onEntryPageShown}
         onRegisterCloseGuard={deps.onRegisterCloseGuard}
         onRequestDialogClose={deps.onRequestDialogClose}
       />
     ),
   ),
-  harnesses: defineHostPage("harnesses", SquareCode, loadHarnesses, (Page, deps) => (
+  harnesses: definePage(SquareCode, loadHarnesses, (Page, deps) => (
     <Page
       client={deps.client}
       connected={deps.connected}
@@ -261,7 +200,7 @@ export const SETTINGS_PAGE_DESCRIPTORS = {
       apiKeys={deps.apiKeys}
       instructionsCatalog={deps.instructionsCatalog}
       syncGlobalRegistry={!deps.isRemote}
-      entryPage={hostEntryPageFor(deps.entryPage, "harnesses")}
+      entryPage={deps.entryPage?.tab === "harnesses" ? deps.entryPage.page : null}
       onEntryPageShown={deps.onEntryPageShown}
       onOpenProfiles={() => deps.onNavigateTab("profiles")}
       onSignInAccount={deps.onSignInAccount}
@@ -270,15 +209,14 @@ export const SETTINGS_PAGE_DESCRIPTORS = {
       onRequestDialogClose={deps.onRequestDialogClose}
     />
   )),
-  profiles: defineHostPage(
-    "profiles",
+  profiles: definePage(
     Layers,
     () => import("./ProfilesSettings"),
     (Page, deps) => (
       <Page
         {...deps.profiles}
         isMobile={deps.isMobile}
-        entryPage={hostEntryPageFor(deps.entryPage, "profiles")}
+        entryPage={deps.entryPage?.tab === "profiles" ? deps.entryPage.page : null}
         onEntryPageShown={deps.onEntryPageShown}
         onOpenInstructions={() => deps.onNavigateTab("instructions")}
         onRequestDialogClose={deps.onRequestDialogClose}
@@ -286,8 +224,7 @@ export const SETTINGS_PAGE_DESCRIPTORS = {
       />
     ),
   ),
-  projects: defineHostPage(
-    "projects",
+  projects: definePage(
     Folder,
     () => import("./ProjectsSettings"),
     (Page, deps) => (
@@ -306,8 +243,7 @@ export const SETTINGS_PAGE_DESCRIPTORS = {
       />
     ),
   ),
-  skills: defineHostPage(
-    "skills",
+  skills: definePage(
     Puzzle,
     () => import("./SkillsSettings"),
     (Page, deps) => (
@@ -321,7 +257,7 @@ export const SETTINGS_PAGE_DESCRIPTORS = {
       />
     ),
   ),
-  schedules: defineHostPage("schedules", CalendarClock, loadSchedules, (Page, deps) => (
+  schedules: definePage(CalendarClock, loadSchedules, (Page, deps) => (
     <Page
       {...deps.schedulesData}
       open={deps.isActiveHost}
@@ -332,14 +268,12 @@ export const SETTINGS_PAGE_DESCRIPTORS = {
       onRequestDialogClose={deps.onRequestDialogClose}
     />
   )),
-  shortcuts: defineAppPage(
-    "shortcuts",
+  shortcuts: definePage(
     Keyboard,
     () => import("./ShortcutsView"),
     (Page) => <Page />,
   ),
-  about: defineAppPage(
-    "about",
+  about: definePage(
     Info,
     () => import("./AboutView"),
     (Page, deps) => (
@@ -350,7 +284,7 @@ export const SETTINGS_PAGE_DESCRIPTORS = {
       />
     ),
   ),
-} satisfies SettingsPageRegistry;
+};
 
 const SETTINGS_PRELOAD_PRIORITY: readonly SettingsPage[] = ["general", "harnesses"];
 

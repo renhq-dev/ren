@@ -28,7 +28,7 @@ import { LazyBoundary } from "../ui/LazyBoundary";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./SettingsDialog.module.css";
 import parts from "./SettingsParts.module.css";
-import type { SettingsBadges, SettingsHostScope } from "./SettingsNav";
+import type { SettingsHostScope } from "./SettingsNav";
 import {
   isHostSettingsTab,
   settingsPageLoadingName,
@@ -80,8 +80,8 @@ export type {
 const SettingsBody = lazy(() => import("./SettingsNav"));
 
 type ActiveSettingsPage =
-  | { readonly scope: "app"; readonly page: AppSettingsPage }
-  | { readonly scope: "host"; readonly page: HostSettingsPage; readonly hostKey: string };
+  | { readonly hostKey: null; readonly page: AppSettingsPage }
+  | { readonly hostKey: string; readonly page: HostSettingsPage };
 
 interface SettingsDialogProps extends AdminSettingsProps, AppSettingsInputs, HostSettingsInputs {
   open: boolean;
@@ -126,20 +126,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
     () => {
       const tab = props.tab;
       if (tab === "index") return null;
-      if (isHostSettingsTab(tab)) {
-        return { scope: "host", page: tab, hostKey: hostScopeKey() };
-      }
-      return { scope: "app", page: tab };
+      return isHostSettingsTab(tab)
+        ? { page: tab, hostKey: hostScopeKey() }
+        : { page: tab, hostKey: null };
     },
-    {
-      equals: (prev, next) =>
-        prev === next ||
-        (prev !== null &&
-          next !== null &&
-          prev.page === next.page &&
-          prev.scope === next.scope &&
-          (prev.scope === "app" || (next.scope === "host" && prev.hostKey === next.hostKey))),
-    },
+    { equals: (prev, next) => prev?.page === next?.page && prev?.hostKey === next?.hostKey },
   );
   const isRemoteHost = () => Boolean(props.hostScope?.isRemote);
   const remoteHostId = createMemo(() => (props.hostScope?.isRemote ? props.hostScope.value : null));
@@ -239,16 +230,12 @@ export function SettingsDialog(props: SettingsDialogProps) {
     ];
   });
 
-  const badges = createMemo<SettingsBadges>(() => {
-    const schedules = schedulesStore()?.schedules() ?? [];
-    return {
-      schedules: {
-        live: schedules.some((schedule) => schedule.isRunning)
-          ? t("settings.schedules.liveBadge")
-          : null,
-      },
-    };
-  });
+  const schedulesRunning = createMemo(
+    () =>
+      schedulesStore()
+        ?.schedules()
+        ?.some((schedule) => schedule.isRunning) ?? false,
+  );
 
   for (const preload of SETTINGS_PRELOADERS) preloadSoon(preload);
   preloadSoon(() => SettingsBody.preload());
@@ -389,7 +376,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
               <SettingsBody
                 isMobile={props.isMobile}
                 view={props.tab}
-                badges={badges()}
+                schedulesRunning={schedulesRunning()}
                 hostScope={props.hostScope}
                 disabled={busy()}
                 onSelect={requestTab}
@@ -419,9 +406,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 <Show when={activePage()} keyed>
                   {(active) => {
                     const name = () => settingsPageLoadingName(active.page);
-                    if (active.scope === "host") {
-                      const descriptor = SETTINGS_PAGE_DESCRIPTORS[active.page];
-                      const Page = descriptor.render;
+                    if (active.hostKey !== null) {
+                      const Page = SETTINGS_PAGE_DESCRIPTORS[active.page].render;
                       const pageClient = createMemo<RenDaemonClient | null>((previous = null) => {
                         const client = props.client;
                         if (!previous || active.hostKey === PRIMARY_HOST_VALUE) return client;
@@ -488,8 +474,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                         </LazyBoundary>
                       );
                     }
-                    const descriptor = SETTINGS_PAGE_DESCRIPTORS[active.page];
-                    const Page = descriptor.render;
+                    const Page = SETTINGS_PAGE_DESCRIPTORS[active.page].render;
                     return (
                       <LazyBoundary
                         title={t("settings.dialog.loadPageFailed", { page: name() })}

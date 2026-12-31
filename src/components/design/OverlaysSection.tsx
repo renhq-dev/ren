@@ -58,7 +58,7 @@ import { SectionAction, SectionHeader } from "../ui/SectionHeader";
 import overlay from "../ui/Overlay.module.css";
 import split from "../ui/SplitDialog.module.css";
 import { Tabs, type TabItem } from "../ui/Tabs";
-import { SettingsIndex, SettingsRail, type SettingsBadges } from "../settings/SettingsNav";
+import { SettingsIndex, SettingsRail } from "../settings/SettingsNav";
 import { settingsTabLabel, type SettingsView } from "../../lib/settings/settingsTabs";
 import { RewindDialog, type RewindTarget } from "../timeline/RewindDialog";
 import type { RenArchiveWarning } from "@ren/client";
@@ -101,10 +101,6 @@ const HEADER_TABS = [
 type HeaderTab = (typeof HEADER_TABS)[number]["id"];
 
 const TRAIL = ["Settings", "Projects", "ren"];
-
-const SETTINGS_BADGES: SettingsBadges = {
-  schedules: { live: "Running" },
-};
 
 const REWIND_PREVIEW = "Retune the composer shadow and keep the stage matte.";
 
@@ -547,7 +543,7 @@ function SplitDemo(props: { open: boolean; onClose: () => void }) {
       {() => (
         <div class={phone() ? styles.splitBody : split.split}>
           <Show when={!phone()}>
-            <SettingsRail view={view()} badges={SETTINGS_BADGES} onSelect={setView} />
+            <SettingsRail view={view()} schedulesRunning onSelect={setView} />
           </Show>
           <div class={`${styles.splitStage} ${phone() ? "" : split.pane}`}>
             <DialogHeader
@@ -564,7 +560,7 @@ function SplitDemo(props: { open: boolean; onClose: () => void }) {
             <div ref={(el) => (bodyEl = el)} class={styles.splitBody}>
               <Show
                 when={view() !== "index"}
-                fallback={<SettingsIndex badges={SETTINGS_BADGES} onSelect={setView} />}
+                fallback={<SettingsIndex schedulesRunning onSelect={setView} />}
               >
                 <div class={styles.dialogBody}>
                   <p class={styles.dialogText}>
