@@ -79,6 +79,7 @@
   }
 
   .preview[data-kind="external"] .head,
+  .preview[data-kind="folder"] .tail,
   .preview[data-kind="file"] .tail {
     flex-shrink: 0;
     max-width: 100%;

@@ -62,7 +62,6 @@
 
 .pillButton:focus-visible .body {
   color: var(--text-primary);
-  --shimmer-crest: var(--text-primary);
   --shimmer-crest-muted: var(--text-secondary);
 }
 
@@ -74,7 +73,6 @@
 
   .pillButton:hover .body {
     color: var(--text-primary);
-    --shimmer-crest: var(--text-primary);
     --shimmer-crest-muted: var(--text-secondary);
     transition-duration: 0ms;
   }
@@ -87,7 +85,6 @@
 
 .pillButton:active:not(:disabled, [aria-disabled="true"]) .body {
   color: var(--text-primary);
-  --shimmer-crest: var(--text-primary);
   --shimmer-crest-muted: var(--text-secondary);
   transition-duration: var(--dur-press-in);
 }
@@ -106,7 +103,7 @@
 }
 
 .pill .body {
-  --shimmer-crest: var(--text-secondary);
+  --shimmer-crest: var(--text-primary);
   --shimmer-crest-muted: var(--text-muted-raised);
   display: inline-flex;
   align-items: center;
@@ -114,7 +111,7 @@
   flex: 0 1 auto;
   max-width: 100%;
   gap: var(--gap-inline);
-  color: var(--text-muted-raised);
+  color: var(--text-secondary);
 }
 
 .labelTrack {

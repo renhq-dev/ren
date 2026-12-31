@@ -308,8 +308,8 @@ export function changedFiles(count: number): LocationDiffFile[] {
   );
 }
 
-export const INLINE_TOKENS_SAMPLE = `Start in [Composer.tsx](file:///Users/sam/Developer/ren/src/components/composer/Composer.tsx#L120) beside \`createDraftStore()\`, then compare \`--bg-control\` with \`--bg-surface-3\` in [tokens.css](file:///Users/sam/Developer/ren/src/styles/tokens.css#L12-L40) and follow [\`resolveStageBar\`](https://github.com/sam/ren/blob/main/src/lib/layout.ts) until \`data-stage-bar\` reaches [layout.ts](file:///Users/sam/Developer/ren/src/lib/layout.ts).
-Every token here sits on its own line box: \`atLatest\` in [scrollAnchor.ts](file:///Users/sam/Developer/ren/src/lib/scrollAnchor.ts#L48) and [\`markdown.ts\`](file:///Users/sam/Developer/ren/src/lib/markdown.ts).`;
+export const INLINE_TOKENS_SAMPLE = `Start in [src/components/composer/](file:///Users/sam/Developer/ren/src/components/composer/) and check \`createDraftStore()\` in [Composer.tsx](file:///Users/sam/Developer/ren/src/components/composer/Composer.tsx#L120). Compare \`--bg-control\` with \`--bg-surface-3\` in [tokens.css](file:///Users/sam/Developer/ren/src/styles/tokens.css#L12-L40).
+Follow [\`resolveStageBar\`](https://github.com/sam/ren/blob/main/src/lib/layout.ts) in [layout.ts](file:///Users/sam/Developer/ren/src/lib/layout.ts) and send [@Token audit](thread://b71e0a44-design-sender) the [design doc](https://github.com/sam/ren/blob/main/docs/DESIGN_SYSTEM.md).`;
 
 export const MARKDOWN_SAMPLE = `# Ship the \`w38\` pass
 

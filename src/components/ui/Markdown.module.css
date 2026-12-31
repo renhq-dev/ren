@@ -223,61 +223,79 @@
     color: var(--text-primary);
   }
 
-  .prose a[href] {
+  .prose li::marker {
+    color: var(--text-muted);
+  }
+
+  .prose :not(pre) > code,
+  .prose :global(.ren-file-link) {
+    font-family: var(--font-mono);
+    font-size: var(--text-code-inline);
+    line-height: 1.25;
+    letter-spacing: 0;
+  }
+
+  .prose :not(pre) > code {
+    color: var(--prose-code-ink);
+  }
+
+  .prose :is(a[href], :global(.ren-thread-link), :global(.ren-file-link)) {
+    display: inline;
     margin-inline: -2px;
     padding-inline: 2px;
-    color: var(--accent);
-    text-decoration: none;
-    transition: color var(--dur-press) var(--ease-out);
-  }
-
-  .prose a[href]:has(> code) {
-    margin-inline: 0;
-    padding-inline: 0;
-  }
-
-  @media (any-hover: hover) {
-    .prose a[href]:hover {
-      text-decoration: underline;
-      text-underline-offset: 2px;
-    }
-  }
-
-  .prose a[href]:active {
-    color: var(--text-primary);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-    transition-duration: var(--dur-press-in);
-  }
-
-  .prose :global(.ren-thread-link) {
-    display: inline;
-    margin: 0 -2px;
-    padding: 0 2px;
-    border: none;
-    background: transparent;
-    font: inherit;
-    letter-spacing: inherit;
-    line-height: inherit;
+    border-radius: var(--radius-2xs);
     color: var(--accent);
     text-align: inherit;
     text-decoration: none;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    transition: color var(--dur-press) var(--ease-out);
+    text-underline-offset: 2px;
+    overflow-wrap: anywhere;
+    transition: background-color var(--dur-press) var(--ease-out);
+  }
+
+  .prose
+    :is(a[href], :global(.ren-pending-link), :global(.ren-thread-link), :global(.ren-file-link))
+    :is(code, strong, b) {
+    color: inherit;
+  }
+
+  .prose :global(.ren-file-link) code {
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  .prose :global(.ren-file-link)::before {
+    --link-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z'/%3E%3Cpath d='M14 2v5a1 1 0 0 0 1 1h5'/%3E%3C/svg%3E");
+    margin-inline-end: var(--space-1);
+  }
+
+  .prose :global(.ren-file-link)[data-file-folder]::before {
+    --link-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'/%3E%3C/svg%3E");
+  }
+
+  .prose a[target="_blank"]::after {
+    --link-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6'/%3E%3Cpath d='M10 14 21 3'/%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3C/svg%3E");
+    margin-inline-start: var(--space-1);
+  }
+
+  .prose :global(.ren-file-link)::before,
+  .prose a[target="_blank"]::after {
+    content: "";
+    padding-inline-start: 11px;
+    background-color: currentColor;
+    -webkit-mask: var(--link-icon) center / 100% 100% no-repeat;
+    mask: var(--link-icon) center / 100% 100% no-repeat;
   }
 
   @media (any-hover: hover) {
-    .prose :global(.ren-thread-link):hover {
+    .prose :is(a[href], :global(.ren-thread-link), :global(.ren-file-link)):hover {
+      background-color: var(--accent-tint);
       text-decoration: underline;
-      text-underline-offset: 2px;
     }
   }
 
-  .prose :global(.ren-thread-link):active {
-    color: var(--text-primary);
+  .prose :is(a[href], :global(.ren-thread-link), :global(.ren-file-link)):active {
+    background-color: var(--accent-soft);
     text-decoration: underline;
-    text-underline-offset: 2px;
     transition-duration: var(--dur-press-in);
   }
 
@@ -285,12 +303,6 @@
   .prose :global(.ren-thread-link):focus-visible,
   .prose :global(.ren-file-link):focus-visible {
     outline: 1.5px solid var(--ring);
-    outline-offset: 0;
-    border-radius: var(--radius-2xs);
-  }
-
-  .prose a[href]:has(> code):focus-visible,
-  .prose :global(.ren-file-link):focus-visible {
     outline-offset: 1px;
   }
 
@@ -303,86 +315,12 @@
     color: var(--ring);
   }
 
-  .prose :not(pre) > code,
-  .prose :global(.ren-file-link) {
-    margin: 0;
-    padding: 0.5px 4px;
-    border-radius: var(--radius-2xs);
-    font-family: var(--font-mono);
-    font-size: var(--text-code-inline);
-    line-height: 1.25;
-    letter-spacing: 0;
-    -webkit-box-decoration-break: clone;
-    box-decoration-break: clone;
-  }
-
-  .prose :not(pre) > code {
-    background: var(--code-inline-bg);
-    color: var(--code-inline-text);
-  }
-
-  .prose :global(.ren-file-link) {
-    display: inline;
-    padding: 0.5px 5.5px;
-    background: var(--file-link-bg);
-    box-shadow: inset 0 0 0 1px var(--file-link-ring);
-    color: var(--accent);
-    text-align: inherit;
-    overflow-wrap: anywhere;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    transition: background-color var(--dur-press) var(--ease-out);
-  }
-
-  .prose :global(.ren-file-link)::before {
-    content: "";
-    display: inline-block;
-    width: 11px;
-    height: 11px;
-    margin-right: 4px;
-    vertical-align: -1px;
-    background-color: currentColor;
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/%3E%3Cpath d='M14 2v4a2 2 0 0 0 2 2h4'/%3E%3C/svg%3E")
-      center / contain no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/%3E%3Cpath d='M14 2v4a2 2 0 0 0 2 2h4'/%3E%3C/svg%3E")
-      center / contain no-repeat;
-  }
-
-  .prose :global(.ren-file-link) code {
-    padding: 0;
-    background: none;
-    color: inherit;
-    font-size: inherit;
-    line-height: inherit;
-  }
-
-  .prose a[href] code,
-  .prose a:global(.ren-pending-link) code {
-    background: var(--file-link-bg);
-    color: inherit;
-    transition: background-color var(--dur-press) var(--ease-out);
-  }
-
-  @media (any-hover: hover) {
-    .prose :global(.ren-file-link):hover,
-    .prose a[href]:hover code {
-      background: var(--file-link-bg-hover);
-    }
-  }
-
-  .prose :global(.ren-file-link):active,
-  .prose a[href]:active code {
-    background: var(--file-link-bg-active);
-    transition-duration: var(--dur-press-in);
-  }
-
   .prose pre:not(:global(.ren-list-code) > * *) {
     background: var(--bg-surface);
     border: 1px solid var(--code-card-border);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
     corner-shape: var(--corner-shape, round);
-    box-shadow: var(--shadow-code-card);
-    padding: var(--pad-surface-y) var(--pad-surface-x);
+    padding: var(--pad-compact-y) var(--pad-compact-x);
     font-family: var(--font-mono);
     font-size: var(--text-sm);
     line-height: 1.55;
@@ -400,10 +338,8 @@
   }
 
   .prose blockquote {
-    padding: var(--space-2) var(--space-3);
-    border-left: 2px solid var(--quote-border);
-    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-    background: var(--quote-bg);
+    padding-inline-start: var(--space-3);
+    border-inline-start: 2px solid var(--border-strong);
     color: var(--text-secondary);
   }
 
@@ -424,6 +360,7 @@
       opacity var(--dur-press) var(--ease-out);
   }
 
+  .prose :global(.ren-thread-link):has([data-md-image-host]),
   .prose :global(.ren-file-link):has([data-md-image-host]),
   .prose a:has([data-md-image-host]) {
     display: block;
@@ -432,7 +369,6 @@
     margin: var(--md-block) auto;
     padding: 0;
     background: transparent;
-    box-shadow: none;
   }
 
   .prose a[href]:has([data-md-image-host]):focus-visible {
@@ -441,10 +377,12 @@
     border-radius: var(--radius-lg);
   }
 
-  .prose :global(.ren-file-link):has([data-md-image-host])::before {
+  .prose :global(.ren-file-link):has(img, [data-md-image-host])::before,
+  .prose a:has(img, [data-md-image-host])::after {
     display: none;
   }
 
+  .prose :global(.ren-thread-link):has([data-md-image-host]) .inlineImageHost,
   .prose :global(.ren-file-link):has([data-md-image-host]) .inlineImageHost,
   .prose a:has([data-md-image-host]) .inlineImageHost {
     margin: 0;
@@ -677,17 +615,7 @@
   }
 
   .proseCompact blockquote {
-    padding: var(--space-1) var(--space-2);
-  }
-
-  .proseCompact :not(pre) > code,
-  .proseCompact :global(.ren-file-link) {
-    padding: 0.5px 4px;
-  }
-
-  .proseCompact :global(.ren-file-link)::before {
-    width: 10px;
-    height: 10px;
+    padding-inline-start: var(--space-2);
   }
 
   .newWord {
@@ -705,6 +633,12 @@
     }
   }
 
+  @media (prefers-contrast: more), (forced-colors: active) {
+    .prose :is(a[href], :global(.ren-thread-link), :global(.ren-file-link)) {
+      text-decoration: underline;
+    }
+  }
+
   @media (forced-colors: active) {
     .prose :global(.ren-task) input {
       appearance: auto;
@@ -718,17 +652,13 @@
       content: none;
     }
 
-    .prose :global(.ren-thread-link) {
+    .prose :global(.ren-thread-link),
+    .prose :global(.ren-file-link) {
       color: LinkText;
     }
 
-    .prose :global(.ren-file-link):not(:has([data-md-image-host])) {
-      border: 1px solid LinkText;
-      box-shadow: none;
-      color: LinkText;
-    }
-
-    .prose :global(.ren-file-link):not(:has([data-md-image-host]))::before {
+    .prose :global(.ren-file-link)::before,
+    .prose a[target="_blank"]::after {
       forced-color-adjust: none;
       background-color: LinkText;
     }

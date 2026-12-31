@@ -33,6 +33,7 @@
 
   --text-primary: #eef0f5;
   --text-secondary: #b4bbca;
+  --prose-code-ink: color-mix(in srgb, var(--text-primary) 55%, var(--text-secondary));
   --text-muted: #8f97a6;
   --text-muted-raised: #9ea6b5;
   --surface-muted-ink: var(--text-muted);
@@ -60,12 +61,6 @@
   --accent-border-strong: color-mix(in srgb, var(--accent) 42%, transparent);
   --code-inline-bg: color-mix(in srgb, var(--accent-sky) 7.5%, transparent);
   --code-inline-text: color-mix(in srgb, var(--accent-sky) 24%, var(--text-primary));
-  --file-link-bg: color-mix(in srgb, var(--accent) 10%, transparent);
-  --file-link-bg-hover: color-mix(in srgb, var(--accent) 16%, transparent);
-  --file-link-bg-active: color-mix(in srgb, var(--accent) 21%, transparent);
-  --file-link-ring: color-mix(in srgb, var(--accent) 18%, transparent);
-  --quote-bg: color-mix(in srgb, var(--accent) 4.5%, transparent);
-  --quote-border: color-mix(in srgb, var(--accent) 50%, transparent);
   --code-card-header-bg: rgba(205, 228, 255, 0.028);
   --ring: #6396d6;
   --focus-region-outline: none;
@@ -689,8 +684,6 @@
     --media-ring: var(--border-strong);
     --media-ring-hover: var(--text-muted);
     --meter-tick: var(--text-primary);
-    --file-link-ring: var(--accent);
-    --quote-border: var(--accent);
     --diff-add: #7eb8ff;
     --diff-del: #f0be6a;
     --diff-del-text: var(--diff-del);

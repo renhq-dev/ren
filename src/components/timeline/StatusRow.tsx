@@ -29,6 +29,7 @@ import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { BaseButton } from "../ui/BaseButton";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { createElapsedClock, ElapsedTimer } from "./ElapsedTimer";
+import { StatusDot } from "../ui/StatusDot";
 import { Shimmer } from "../ui/Shimmer";
 import styles from "./StatusRow.module.css";
 import { TodoPopover } from "./TodoPopover";
@@ -71,6 +72,7 @@ interface StatusRowProps {
 export function StatusRow(props: StatusRowProps) {
   const interactive = () => Boolean(props.onClick);
   const opensMenu = () => Boolean(props.haspopup) && props.expanded !== undefined;
+  const live = createMemo(() => props.running && props.tone !== "warn");
   const shouldShimmer = () => props.shimmer ?? props.running;
   const clock = createElapsedClock({
     startedAtMs: () => (props.running ? props.startedAtMs : null),
@@ -130,21 +132,26 @@ export function StatusRow(props: StatusRowProps) {
 
   const renderBody = () => {
     return (
-      <Shimmer active={shouldShimmer()} primed={props.running} class={styles.body}>
-        {(copy) => (
-          <>
-            <SwapLabel
-              text={props.label}
-              resetKey={props.resetKey}
-              class={styles.labelTrack}
-              textClass={styles.label}
-              overflowTooltip={!copy && !props.tooltip && !props.expanded}
-            />
-            {copy ? null : props.trailing}
-            <ElapsedTimer clock={clock} />
-          </>
-        )}
-      </Shimmer>
+      <>
+        <Show when={live()}>
+          <StatusDot tone="accent" />
+        </Show>
+        <Shimmer active={shouldShimmer()} primed={props.running} class={styles.body}>
+          {(copy) => (
+            <>
+              <SwapLabel
+                text={props.label}
+                resetKey={props.resetKey}
+                class={styles.labelTrack}
+                textClass={styles.label}
+                overflowTooltip={!copy && !props.tooltip && !props.expanded}
+              />
+              {copy ? null : props.trailing}
+              <ElapsedTimer clock={clock} />
+            </>
+          )}
+        </Shimmer>
+      </>
     );
   };
 

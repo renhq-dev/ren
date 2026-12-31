@@ -79,12 +79,10 @@
 }
 
 .slashToken {
-  padding: 1px 6px;
-  border-radius: var(--radius-xs);
-  background: var(--code-inline-bg);
-  color: var(--text-primary);
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
+  color: var(--prose-code-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-code-inline);
+  letter-spacing: 0;
 }
 
 .slashPrefix {

@@ -72,6 +72,16 @@ describe("describeFileLink", () => {
     );
   });
 
+  it("keeps the folder name and trailing slash together in a shortened preview", () => {
+    expect(
+      describeFileLink({ path: "/Users/me/ren/src/", line: null, endLine: null }, true),
+    ).toEqual({
+      kind: "folder",
+      head: "~/ren",
+      tail: "/src/",
+    });
+  });
+
   it("handles files right under home or the root", () => {
     expect(describeFileLink({ path: "/Users/me/notes.md", line: null, endLine: null })).toEqual({
       kind: "file",

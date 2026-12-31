@@ -27,7 +27,7 @@ export function isLinkPreviewTrigger(node: EventTarget | null): boolean {
 }
 
 export interface LinkPreviewText {
-  kind: "external" | "file" | "thread";
+  kind: "external" | "file" | "folder" | "thread";
   head: string;
   tail: string;
   glyph?: ThreadLinkGlyph | null;
@@ -73,12 +73,12 @@ export function describeExternalLink(href: string): LinkPreviewText | null {
   };
 }
 
-export function describeFileLink(link: FileLink): LinkPreviewText {
+export function describeFileLink(link: FileLink, folder = false): LinkPreviewText {
   const path = formatHomePath(link.path);
-  const cut = path.lastIndexOf("/");
+  const cut = path.lastIndexOf("/", path.length - 2);
   const range = link.line ? `#L${link.line}${link.endLine ? `-L${link.endLine}` : ""}` : "";
   return {
-    kind: "file",
+    kind: folder ? "folder" : "file",
     head: cut > 0 ? path.slice(0, cut) : "",
     tail: `${cut >= 0 ? path.slice(cut) : path}${range}`,
   };

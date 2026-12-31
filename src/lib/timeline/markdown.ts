@@ -210,7 +210,7 @@ interface DocumentMarkdownContext {
   nextHeadingSlug: (text: string, counts: Map<string, number>) => string;
 }
 
-function fileLinkMeta(link: DocumentFileLink) {
+function fileLinkMeta(link: DocumentFileLink, label: string) {
   const range = formatLineRange(link);
   const fragment = !link.line && link.fragment ? link.fragment : null;
   const description = range
@@ -219,6 +219,9 @@ function fileLinkMeta(link: DocumentFileLink) {
       ? `${link.path}#${fragment}`
       : link.path;
   const attrs: Record<string, string> = { "data-file-path": link.path };
+  if (!link.line && (link.path.endsWith("/") || label.trimEnd().endsWith("/"))) {
+    attrs["data-file-folder"] = "";
+  }
   if (link.line) attrs["data-file-line"] = String(link.line);
   if (link.endLine) attrs["data-file-line-end"] = String(link.endLine);
   if (fragment) attrs["data-file-fragment"] = fragment;
@@ -232,14 +235,15 @@ function renderFileLink(
   rawLabel: string,
   markRange = false,
 ): string {
-  const { attrs: trusted, description } = fileLinkMeta(link);
+  const label = fileLinkLabel(link, rawLabel, labelHtml, markRange);
+  const { attrs: trusted, description } = fileLinkMeta(link, label.replace(/<[^>]*>/g, ""));
   const attrs = [
     `type="button"`,
     `class="ren-file-link"`,
     registerTrustedAttrs("button", trusted),
     `aria-description="${escapeAttr(description)}"`,
   ];
-  return `<button ${attrs.join(" ")}>${fileLinkLabel(link, rawLabel, labelHtml, markRange)}</button>`;
+  return `<button ${attrs.join(" ")}>${label}</button>`;
 }
 
 export function renderVideoFileBlock(video: VideoSegment): string | null {
@@ -252,8 +256,10 @@ export function renderVideoFileBlock(video: VideoSegment): string | null {
   });
 }
 
-function renderThreadLink(threadRef: string, labelHtml: string): string {
-  const label = formatThreadLinkLabel(labelHtml.replace(/^(\s*(?:<[^>]+>\s*)*)@+/, "$1"));
+function renderThreadLink(threadRef: string, labelHtml: string, imageOnly: boolean): string {
+  const label = imageOnly
+    ? labelHtml
+    : formatThreadLinkLabel(labelHtml.replace(/^(\s*(?:<[^>]+>\s*)*)@+/, "$1"));
   const trust = registerTrustedAttrs("button", { "data-thread-id": threadRef });
   return `<button type="button" class="${THREAD_LINK_CLASS}" ${trust}>${label === "@" ? escapeAttr(t("timeline.markdown.threadMentionFallback")) : label}</button>`;
 }
@@ -262,7 +268,8 @@ renderer.link = function ({ href, tokens }) {
   const label = this.parser.parseInline(tokens);
   if (href === PENDING_LINK_HREF) return `<a class="ren-pending-link">${label}</a>`;
   const threadRef = parseThreadHref(href);
-  if (threadRef) return renderThreadLink(threadRef, label);
+  if (threadRef)
+    return renderThreadLink(threadRef, label, tokens.length === 1 && tokens[0]?.type === "image");
   const file = href ? parseFileHref(href) : null;
   if (file && !hasControlChar(file.path)) {
     return renderFileLink(file, label, tokens.map((token) => token.raw).join(""));
@@ -653,7 +660,7 @@ function postProcessFragment(
       applyAnchorHref(anchor, resolved?.href ?? null);
       continue;
     }
-    const { attrs, description } = fileLinkMeta(resolved.link);
+    const { attrs, description } = fileLinkMeta(resolved.link, anchor.textContent);
     const button = doc.createElement("button");
     button.setAttribute("type", "button");
     button.setAttribute("class", "ren-file-link");

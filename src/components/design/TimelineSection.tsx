@@ -339,7 +339,7 @@ export function TimelineSection() {
   const reply = createMemo(() =>
     assistantReply(
       copy(
-        "Tightened the radius ladder in [tokens.css](file:///Users/sam/Developer/ren/src/styles/tokens.css#L12-L40), so every nested corner stays concentric.",
+        "Updated [tokens.css](file:///Users/sam/Developer/ren/src/styles/tokens.css#L12-L40) in [src/styles/](file:///Users/sam/Developer/ren/src/styles/). The nested corners now follow the [radius ladder](https://github.com/sam/ren/blob/main/docs/design/typography-and-layout.md).",
         `Tightened the radius ladder across [${STRESS_PATH}](file://${STRESS_PATH.replace("~", "/Users/sam")}), so every nested corner stays concentric.`,
       ),
     ),
@@ -590,8 +590,8 @@ export function TimelineSection() {
 
       <Specimen
         title="Live activity"
-        source="StatusRow.tsx LiveDot.tsx"
-        note="The bottom turn working row renders at --text-sm with a calm secondary shimmer crest, owns the 26px footer slot below an assistant reply so it swaps into the turn footer with zero layout shift when a turn ends, displays only turn-level status and the turn clock (omitting the clock when no valid turn start is known), turns calm --warn ink with no shimmer when waiting for approval, and opens a menu when waiting on parallel subagents or commands."
+        source="StatusRow.tsx StatusDot.tsx"
+        note="A steady dot marks live work beside the shimmering label and turn clock. Approval pauses the shimmer and uses warning ink. The row shares the 26px footer slot so the reply stays in place when work finishes."
         wide
       >
         <LiveActivity />

@@ -105,6 +105,32 @@ describe("markdown DOMPurify isolation", () => {
     }
   });
 
+  it("marks folders from the path or visible label while line ranges always identify files", () => {
+    const root = dom.window.document.createElement("div");
+    root.innerHTML = renderMarkdown(
+      "[source](file:///repo/src/) [`docs/`](file:///repo/docs) [bin](file:///repo/bin) [src/](file:///repo/src/#L3-L5)",
+      { remote: true },
+    );
+    const links = Array.from(root.querySelectorAll<HTMLButtonElement>("button[data-file-path]"));
+    expect(
+      links.map((link) => [link.dataset.filePath, link.hasAttribute("data-file-folder")]),
+    ).toEqual([
+      ["/repo/src/", true],
+      ["/repo/docs", true],
+      ["/repo/bin", false],
+      ["/repo/src/", false],
+    ]);
+    expect(links[3]?.dataset.fileLineEnd).toBe("5");
+  });
+
+  it("keeps an image-only thread link free of the text mention prefix", () => {
+    const root = dom.window.document.createElement("div");
+    root.innerHTML = renderMarkdown("[![Notes](https://example.org/notes.png)](thread://notes)");
+    const link = root.querySelector("button[data-thread-id]");
+    expect(link?.querySelector("img")?.alt).toBe("Notes");
+    expect(link?.textContent).toBe("");
+  });
+
   it("falls back safely when window lacks a DOM implementation", () => {
     vi.stubGlobal("window", {});
     try {

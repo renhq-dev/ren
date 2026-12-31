@@ -507,12 +507,8 @@
 }
 
 .detailCard {
+  composes: card from "./EmbeddedCard.module.css";
   margin: 4px 6px 6px calc(6px + 15px + var(--gap-inline));
-  border-radius: var(--radius-md);
-  corner-shape: var(--corner-shape, round);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  overflow: hidden;
 }
 
 .group[data-single-step] .detailCard {

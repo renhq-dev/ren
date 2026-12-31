@@ -62,7 +62,7 @@ const ROWS: readonly TimelineItem[] = [
   {
     key: "reading-reply",
     type: "assistant_message",
-    text: "The anchor holds. Loading earlier messages keeps the first visible row in place.",
+    text: "Checked `restoreAnchor()` in [scrollAnchor.ts](file:///Users/h/dev/ren/src/lib/motion/scrollAnchor.ts#L3-L4) under [src/lib/motion/](file:///Users/h/dev/ren/src/lib/motion/). The first row stays put.",
     messageId: "reading-reply",
   },
 ];

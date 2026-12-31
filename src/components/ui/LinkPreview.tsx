@@ -11,6 +11,7 @@ import {
 import { Portal } from "solid-js/web";
 import ExternalLink from "lucide-solid/icons/external-link";
 import FileIcon from "lucide-solid/icons/file";
+import Folder from "lucide-solid/icons/folder";
 import { clipsAround, createHoverSurface } from "../../lib/interaction/hoverSurface";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import {
@@ -54,11 +55,14 @@ function previewSource(link: HTMLElement): PreviewSource | null {
   }
   const filePath = link.dataset.filePath;
   if (filePath) {
-    return describeFileLink({
-      path: filePath,
-      line: Number(link.dataset.fileLine) || null,
-      endLine: Number(link.dataset.fileLineEnd) || null,
-    });
+    return describeFileLink(
+      {
+        path: filePath,
+        line: Number(link.dataset.fileLine) || null,
+        endLine: Number(link.dataset.fileLineEnd) || null,
+      },
+      link.hasAttribute("data-file-folder"),
+    );
   }
   return describeExternalLink(link.getAttribute("href") ?? "");
 }
@@ -275,6 +279,9 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
                   <StateGlyph kind={glyph().kind} model={glyph().model} harness={glyph().harness} />
                 )}
               </Show>
+            </Match>
+            <Match when={text()?.kind === "folder"}>
+              <Folder size={11} strokeWidth={2} class={styles.icon ?? ""} />
             </Match>
             <Match when={text()?.kind === "file"}>
               <FileIcon size={11} strokeWidth={2} class={styles.icon ?? ""} />
