@@ -107,15 +107,19 @@ export class WorkflowStore {
     return entry.kind === "call" && entry.status === "succeeded" ? entry : undefined;
   }
 
-  history(run: WorkflowRun, cursor = 0, limit = 10): WorkflowHistory {
+  history(run: WorkflowRun, cursor = 0, limit = 10, includePrompts = false): WorkflowHistory {
     const rows = this.db
       .prepare("SELECT seq,entry FROM history WHERE run=? AND seq>? ORDER BY seq LIMIT ?")
       .all(run.id, cursor, limit + 1);
     const entries = rows.slice(0, limit).map((row) => {
       const entry = WorkflowHistoryEntrySchema.parse(JSON.parse(String(row.entry)));
-      return entry.kind === "call"
-        ? { ...entry, ...run.calls.find((c) => c.callIndex === entry.callIndex) }
-        : entry;
+      if (entry.kind !== "call") return entry;
+      const merged = { ...entry, ...run.calls.find((c) => c.callIndex === entry.callIndex) };
+      if (!includePrompts) {
+        delete merged.prompt;
+        delete merged.options;
+      }
+      return merged;
     });
     return { entries, nextCursor: rows.length > limit ? Number(rows.at(limit - 1)?.seq) : null };
   }

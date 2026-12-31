@@ -231,6 +231,7 @@ export function createWorkers() {
     spec: Awaited<ReturnType<typeof resolveWorker>>,
     signal: AbortSignal,
     followUp = false,
+    sameSchema = false,
   ) {
     signal.throwIfAborted();
     if (active.has(agentId)) throw new WorkflowError("SESSION_BUSY", agentId);
@@ -238,6 +239,7 @@ export function createWorkers() {
     let submitted: unknown;
     let failures = 0;
     let diagnostic = "";
+    let schemaReminded = !sameSchema;
     function accept(value: unknown) {
       if (failures >= 3 || submitted !== undefined) throw new Error("Submission closed");
       try {
@@ -247,16 +249,25 @@ export function createWorkers() {
       } catch (error) {
         failures++;
         diagnostic = sliceSafeHead(errorText(error), 400);
-        throw new Error(diagnostic, { cause: error });
+        const schemaNote =
+          submit && !schemaReminded && failures < 3 && opts.schema
+            ? ` Expected JSON Schema: ${JSON.stringify(opts.schema)}`
+            : "";
+        if (schemaNote) schemaReminded = true;
+        throw new Error(`${diagnostic}${schemaNote}`, { cause: error });
       }
     }
     active.set(agentId, {
       tools: spec.resultTool ? [resultTool] : [],
       ...(submit ? { accept } : {}),
     });
-    const format = opts.schema
+    const fullFormat = opts.schema
       ? `${submit ? "Call submit_workflow_result with result" : "Return only JSON"} matching this JSON Schema. Correct validation errors up to twice. ${JSON.stringify(opts.schema)}`
       : "";
+    const format =
+      opts.schema && sameSchema
+        ? `${submit ? "Call submit_workflow_result with result" : "Return only JSON"} matching the same JSON Schema as your previous turn. Correct validation errors up to twice.`
+        : fullFormat;
     const instructions = [denied ? "Do not use tools or take actions." : "", format, prompt]
       .filter(Boolean)
       .join("\n");
@@ -314,8 +325,9 @@ export function createWorkers() {
           diagnostic = "Missing submit_workflow_result";
         }
         if (failures >= 3) throw new Error(`Invalid workflow result: ${diagnostic}`);
-        const retry = `Correct your workflow result: ${diagnostic}. ${format}`;
+        const retry = `Correct your workflow result: ${diagnostic}. ${fullFormat}`;
         diagnostic = "";
+        schemaReminded = true;
         turn = await raceAbort(handle.run(retry, { timeoutMs }), signal);
       }
       signal.throwIfAborted();

@@ -386,10 +386,20 @@ describe("native ren features", () => {
       limit: 1,
     })) as { nextCursor: number };
     expect(page).toMatchObject({ entries: [{ kind: "log", message: "begin" }] });
+    const compactCalls = (await client.invokePluginRpc("ren-workflows", "get-history", {
+      runId,
+      cursor: page.nextCursor,
+    })) as { entries: Record<string, unknown>[] };
+    expect(compactCalls).toMatchObject({
+      entries: [{ status: "succeeded" }, { status: "stopped" }],
+    });
+    expect(compactCalls.entries[0]).not.toHaveProperty("prompt");
+    expect(compactCalls.entries[0]).not.toHaveProperty("options");
     expect(
       await client.invokePluginRpc("ren-workflows", "get-history", {
         runId,
         cursor: page.nextCursor,
+        includePrompts: true,
       }),
     ).toMatchObject({ entries: [{ prompt: "hi", status: "succeeded" }, { status: "stopped" }] });
     const resumed = (await client.invokePluginRpc("ren-workflows", "resume", { runId })) as {

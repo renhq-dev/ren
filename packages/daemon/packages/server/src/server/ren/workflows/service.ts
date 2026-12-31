@@ -202,6 +202,7 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
         };
         index: number;
         cached: boolean;
+        schemaKey: string | undefined;
       }
     >();
     async function agent({ index, prompt, options }: Request) {
@@ -225,8 +226,18 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
           ? store.cached(previous.id, index, cacheKey)
           : undefined;
       const childThreadId = prior?.threadId ?? cached?.childThreadId ?? randomUUID();
-      if (session)
-        sessions.set(session, { threadId: childThreadId, fingerprint, index, cached: !!cached });
+      const schemaKey = spec.opts.schema
+        ? hash(JSON.stringify([spec.submit, spec.opts.schema]))
+        : undefined;
+      const sameSchema = Boolean(prior && schemaKey && prior.schemaKey === schemaKey);
+      const sessionState = {
+        threadId: childThreadId,
+        fingerprint,
+        index,
+        cached: !!cached,
+        schemaKey: undefined as string | undefined,
+      };
+      if (session) sessions.set(session, sessionState);
       const call: WorkflowCall = {
         id: randomUUID(),
         callIndex: index,
@@ -252,8 +263,9 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
           throw new WorkflowError("SESSION_UNAVAILABLE", childThreadId);
         const result = cached
           ? cached.result
-          : await workers.run(ren, childThreadId, prompt, spec, signal, !!prior);
+          : await workers.run(ren, childThreadId, prompt, spec, signal, !!prior, sameSchema);
         signal.throwIfAborted();
+        if (session && !cached) sessionState.schemaKey = schemaKey;
         if (cached) {
           call.cached = true;
           run.cachedCallCount++;
@@ -331,9 +343,20 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
       ),
     status: (id: string, agentId: string) => compact(store.get(id, agentId)),
     history: (
-      input: { runId: string; cursor?: number | undefined; limit?: number | undefined },
+      input: {
+        runId: string;
+        cursor?: number | undefined;
+        limit?: number | undefined;
+        includePrompts?: boolean | undefined;
+      },
       agentId?: string,
-    ) => store.history(store.get(input.runId, agentId), input.cursor, input.limit),
+    ) =>
+      store.history(
+        store.get(input.runId, agentId),
+        input.cursor,
+        input.limit,
+        input.includePrompts,
+      ),
     templates: async (agentId: string) => templates((await host.workflowOrigin(agentId)).cwd),
     list: (agentId?: string) => store.list(agentId),
     subscribe(listener: () => void) {

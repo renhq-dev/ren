@@ -766,3 +766,225 @@ it("retries a failed creation and keeps the real session after a failed turn", a
     "continue",
   ]);
 });
+
+it("omits worker prompts and options from history unless includePrompts is set", async () => {
+  const { service, start, finish } = fixture();
+  const id = await start({
+    script: header + 'return await agent("secret prompt", { label: "worker", tools: "deny" });',
+  });
+  await finish(id);
+  const compactHistory = service.history({ runId: id }, "caller");
+  expect(compactHistory.entries).toHaveLength(2);
+  expect(compactHistory.entries[0]).toMatchObject({
+    kind: "call",
+    label: "worker",
+    status: "succeeded",
+    result: "done",
+  });
+  expect(compactHistory.entries[0]).not.toHaveProperty("prompt");
+  expect(compactHistory.entries[0]).not.toHaveProperty("options");
+  const fullHistory = service.history({ runId: id, includePrompts: true }, "caller");
+  expect(fullHistory.entries[0]).toMatchObject({
+    kind: "call",
+    prompt: "secret prompt",
+    options: { label: "worker", tools: "deny" },
+    result: "done",
+  });
+});
+
+it("deduplicates matching schemas on reused sessions and still includes full schema on retry", async () => {
+  const { service, client, start, finish } = fixture();
+  let tool: NonNullable<ReturnType<typeof service.workerTools>>[number] | undefined;
+  const submissions = [1, "bad", 2, "text"];
+  client.waitForFinish.mockImplementation(async (agentId) => {
+    tool ??= service.workerTools(agentId)?.[0];
+    await tool?.execute(
+      { result: submissions.shift() },
+      { agentId, signal: new AbortController().signal },
+    );
+    return { status: "idle", lastMessage: "ignored" };
+  });
+  const run = await finish(
+    await start({
+      script:
+        header +
+        `
+    const intSchema = { type: "integer" };
+    const a = await agent("first", { session: "builder", schema: intSchema });
+    const b = await agent("second", { session: "builder", schema: intSchema });
+    const c = await agent("third", { session: "builder", schema: { type: "string" } });
+    return [a, b, c];
+  `,
+    }),
+  );
+  expect(run).toMatchObject({ status: "succeeded", result: [1, 2, "text"] });
+  const thread = run.calls[0]?.childThreadId;
+  if (!thread) throw new Error("Missing builder");
+  expect(client.createAgent.mock.calls).toMatchObject([
+    [{ initialPrompt: expect.stringContaining('{"type":"integer"}') }],
+  ]);
+  const followUps = client.sendAgentMessage.mock.calls
+    .filter(([id]) => id === thread)
+    .map(([, text]) => text);
+  expect(followUps).toHaveLength(3);
+  expect(followUps[0]).toContain("matching the same JSON Schema as your previous turn");
+  expect(followUps[0]).not.toContain('{"type":"integer"}');
+  expect(followUps[1]).toContain("Correct your workflow result");
+  expect(followUps[1]).toContain('{"type":"integer"}');
+  expect(followUps[2]).toContain('{"type":"string"}');
+});
+
+it("includes full schema on first in-turn tool retry, after caught failures, and after cached resume", async () => {
+  const { service, client, start, finish } = fixture();
+  let tool: NonNullable<ReturnType<typeof service.workerTools>>[number] | undefined;
+  const toolErrors: string[] = [];
+  let turn = 0;
+  client.waitForFinish.mockImplementation(async (agentId) => {
+    tool ??= service.workerTools(agentId)?.[0];
+    const call = async (result: unknown) =>
+      tool?.execute({ result }, { agentId, signal: new AbortController().signal });
+    turn++;
+    if (turn === 1) {
+      await call(1);
+    } else if (turn === 2) {
+      const firstErr = await call("bad1");
+      const secondErr = await call("bad2");
+      if (firstErr?.text) toolErrors.push(firstErr.text);
+      if (secondErr?.text) toolErrors.push(secondErr.text);
+      await call(2);
+    } else if (turn >= 3 && turn <= 5) {
+      await call(999);
+    } else if (turn === 6) {
+      await call(3);
+    }
+    return { status: "idle", lastMessage: "ignored" };
+  });
+  const id = await start({
+    script:
+      header +
+      `
+    const intSchema = { type: "integer" };
+    const a = await agent("one", { session: "builder", schema: intSchema });
+    const b = await agent("two", { session: "builder", schema: intSchema });
+    const failed = await agent("bad", { session: "builder", schema: { type: "string" } }).catch(() => "caught");
+    const c = await agent("three", { session: "builder", schema: intSchema });
+    return [a, b, failed, c];
+  `,
+  });
+  const run = await finish(id);
+  expect(run).toMatchObject({ status: "succeeded", result: [1, 2, "caught", 3] });
+  expect(toolErrors[0]).toContain('Expected JSON Schema: {"type":"integer"}');
+  expect(toolErrors[1]).not.toContain("Expected JSON Schema:");
+  const thread = run.calls[0]?.childThreadId;
+  if (!thread) throw new Error("Missing builder");
+  const prompts = client.sendAgentMessage.mock.calls
+    .filter(([target]) => target === thread)
+    .map(([, text]) => text);
+  expect(prompts.at(-1)).toContain('{"type":"integer"}');
+  expect(prompts.at(-1)).not.toContain("same JSON Schema as your previous turn");
+
+  let reviewFail = true;
+  const resumeClient = fixture();
+  let resumeTool:
+    | NonNullable<ReturnType<typeof resumeClient.service.workerTools>>[number]
+    | undefined;
+  let resumeStep = 0;
+  resumeClient.client.waitForFinish.mockImplementation(async (agentId) => {
+    const activeTool = resumeClient.service.workerTools(agentId)?.[0];
+    if (activeTool) {
+      resumeTool = activeTool;
+      resumeStep++;
+      await resumeTool.execute(
+        { result: resumeStep === 2 ? "fallback" : resumeStep },
+        { agentId, signal: new AbortController().signal },
+      );
+      return { status: "idle", lastMessage: "ok" };
+    }
+    if (reviewFail) {
+      reviewFail = false;
+      throw new Error("review failed");
+    }
+    return { status: "idle", lastMessage: "passed" };
+  });
+  const resumeScript =
+    header +
+    `
+    const intSchema = { type: "integer" };
+    const first = await agent("init", { session: "builder", schema: intSchema });
+    const reviewed = await agent("review").catch(() => null);
+    if (!reviewed) {
+      await agent("fallback", { session: "builder", schema: { type: "string" } });
+      throw new Error("retry later");
+    }
+    return [first, await agent("next", { session: "builder", schema: intSchema })];
+  `;
+  const failedRun = await resumeClient.finish(await resumeClient.start({ script: resumeScript }));
+  expect(failedRun.status).toBe("failed");
+  const resumedBuilder = failedRun.calls[0]?.childThreadId;
+  if (!resumedBuilder) throw new Error("Missing builder");
+  resumeClient.client.sendAgentMessage.mockClear();
+  const resumed = await resumeClient.finish(
+    (await resumeClient.service.resume(failedRun.id)).runId,
+  );
+  expect(resumed).toMatchObject({ status: "succeeded", cachedCallCount: 1 });
+  const resumedFollowUp = resumeClient.client.sendAgentMessage.mock.calls.find(
+    ([target]) => target === resumedBuilder,
+  )?.[1];
+  expect(resumedFollowUp).toContain('{"type":"integer"}');
+  expect(resumedFollowUp).not.toContain("same JSON Schema as your previous turn");
+
+  const deniedFixture = fixture();
+  for (const lastMessage of ["1", "false", "2"])
+    deniedFixture.client.waitForFinish.mockResolvedValueOnce({ status: "idle", lastMessage });
+  const deniedRun = await deniedFixture.finish(
+    await deniedFixture.start({
+      script:
+        header +
+        `
+    const opts = { session: "b", tools: "deny", schema: { type: "integer" } };
+    return [await agent("first", opts), await agent("second", opts)];
+  `,
+    }),
+  );
+  expect(deniedRun).toMatchObject({ status: "succeeded", result: [1, 2] });
+  const deniedThread = deniedRun.calls[0]?.childThreadId;
+  const deniedMessages = deniedFixture.client.sendAgentMessage.mock.calls
+    .filter(([target]) => target === deniedThread)
+    .map(([, text]) => text);
+  expect(deniedMessages[0]).toContain("matching the same JSON Schema as your previous turn");
+  expect(deniedMessages[1]?.split('{"type":"integer"}')).toHaveLength(2);
+
+  const missingFixture = fixture();
+  let missingTool:
+    | NonNullable<ReturnType<typeof missingFixture.service.workerTools>>[number]
+    | undefined;
+  let missingTurn = 0;
+  let secondTurnError = "";
+  missingFixture.client.waitForFinish.mockImplementation(async (agentId) => {
+    missingTool ??= missingFixture.service.workerTools(agentId)?.[0];
+    missingTurn++;
+    if (missingTurn === 1) {
+      await missingTool?.execute({ result: 1 }, { agentId, signal: new AbortController().signal });
+    } else if (missingTurn === 3) {
+      const err = await missingTool?.execute(
+        { result: "bad" },
+        { agentId, signal: new AbortController().signal },
+      );
+      secondTurnError = err?.text ?? "";
+      await missingTool?.execute({ result: 2 }, { agentId, signal: new AbortController().signal });
+    }
+    return { status: "idle", lastMessage: "ignored" };
+  });
+  const missingRun = await missingFixture.finish(
+    await missingFixture.start({
+      script:
+        header +
+        `
+    const opts = { session: "b", schema: { type: "integer" } };
+    return [await agent("first", opts), await agent("second", opts)];
+  `,
+    }),
+  );
+  expect(missingRun).toMatchObject({ status: "succeeded", result: [1, 2] });
+  expect(secondTurnError).not.toContain("Expected JSON Schema:");
+});

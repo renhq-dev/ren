@@ -80,7 +80,8 @@ export function createWorkflows(host: WorkerHost & PrWatchHost) {
       name: "workflow_history",
       title: "Workflow history",
       input: WorkflowHistoryInputSchema,
-      description: "Page through workflow prompts, results and logs using nextCursor.",
+      description:
+        "Page through workflow call results and logs using nextCursor. Pass includePrompts: true to include worker prompts and options.",
       async execute(input, { agentId }) {
         return { structuredContent: current().history(input, agentId) };
       },

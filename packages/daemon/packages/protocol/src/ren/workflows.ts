@@ -99,12 +99,13 @@ export const WorkflowRunInputSchema = z.object({ runId: Id });
 export const WorkflowHistoryInputSchema = WorkflowRunInputSchema.extend({
   cursor: z.number().int().nonnegative().optional(),
   limit: z.number().int().min(1).max(20).optional(),
+  includePrompts: z.boolean().optional(),
 });
 export const WorkflowHistoryEntrySchema = z.discriminatedUnion("kind", [
   WorkflowCallSchema.extend({
     kind: z.literal("call"),
-    prompt: z.string(),
-    options: z.record(z.string(), z.unknown()),
+    prompt: z.string().optional(),
+    options: z.record(z.string(), z.unknown()).optional(),
     result: z.unknown().optional(),
   }),
   z.object({ kind: z.literal("log"), message: z.string(), at: z.string() }),
