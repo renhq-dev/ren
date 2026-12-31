@@ -1,11 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show, type Accessor } from "solid-js";
-import { diffOrderMode, type OrderedDiffFiles } from "../../lib/git/diffOrder";
-import {
-  diffLayoutMode,
-  type BuiltFileTreeSection,
-  type createTreeCollapseState,
-} from "../../lib/git/fileTree";
+import { diffOrderMode } from "../../lib/git/diffOrder";
+import { diffLayoutMode, type createOrderedDiffTree } from "../../lib/git/fileTree";
 import { rovingTabIndexRef, LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
 import { Keyed } from "../../lib/keyed";
 import { hoverGlideRef } from "../../lib/motion/hoverGlide";
@@ -32,14 +28,10 @@ interface DiffFileListProps<T extends FileTreeFileMeta> extends Pick<
   | "back"
   | "ariaLabel"
 > {
-  ordered: OrderedDiffFiles<T>;
-  treeSections: readonly BuiltFileTreeSection<T>[];
-  structureSignature: string;
-  collapse: ReturnType<typeof createTreeCollapseState>;
+  tree: ReturnType<typeof createOrderedDiffTree<T>>;
   tabbablePath: string | null;
   fileTag: NonNullable<FileTreeProps<T>["fileTag"]>;
   fileTooltip?: ((file: T) => { tooltip: string; overflow: boolean }) | undefined;
-  rowDrill?: boolean | undefined;
   listClass?: string | undefined;
   listTabIndex?: number | undefined;
   header?: JSX.Element | undefined;
@@ -53,7 +45,7 @@ export function DiffFileList<T extends FileTreeFileMeta>(props: DiffFileListProp
   const isMobile = createMemo(() => props.isMobile);
   const follow = createMemo(() => props.follow);
   const drill = createMemo(() => props.drill);
-  const rowDrill = createMemo(() => props.rowDrill ?? props.isMobile);
+  const ordered = createMemo(() => props.tree.ordered());
   const back = createMemo(() => props.back);
   const fileTag = createMemo(() => props.fileTag);
   const fileTooltip = createMemo(() => props.fileTooltip);
@@ -61,20 +53,15 @@ export function DiffFileList<T extends FileTreeFileMeta>(props: DiffFileListProp
   const hideCore = createMemo(() => Boolean(props.hideCoreGroupHeader));
   const focusPreserveKey = createMemo(() =>
     isTree()
-      ? `${props.ordered.grouped}:${diffOrderMode()}:${props.structureSignature}`
-      : props.ordered.files,
+      ? `${ordered().grouped}:${diffOrderMode()}:${props.tree.structureSignature()}`
+      : ordered().files,
   );
   createListFocusPreserve(() => listEl, focusPreserveKey);
 
   const treeSections = createMemo<readonly FileTreeSection<T>[]>(() => {
-    const hideCoreHeader = hideCore();
-    return props.treeSections.map((section) => ({
-      id: section.id,
-      label: section.label,
-      hideHeader: hideCoreHeader && section.id === "core",
-      files: section.files,
-      nodes: section.nodes,
-    }));
+    const sections = props.tree.treeSections();
+    if (!hideCore()) return sections;
+    return sections.map((section) => ({ ...section, hideHeader: section.id === "core" }));
   });
 
   const renderFile = (entry: Accessor<T>) => {
@@ -89,7 +76,7 @@ export function DiffFileList<T extends FileTreeFileMeta>(props: DiffFileListProp
         tag={fileTag()(entry())}
         selected={!isMobile() && entry().path === props.selectedPath}
         tabbable={entry().path === props.tabbablePath}
-        drill={rowDrill()}
+        drill={isMobile()}
         onSelect={() => onSelectFile()(entry().path)}
       />
     );
@@ -128,14 +115,14 @@ export function DiffFileList<T extends FileTreeFileMeta>(props: DiffFileListProp
             }}
           >
             <Show
-              when={props.ordered.grouped}
+              when={ordered().grouped}
               fallback={
-                <Keyed each={props.ordered.files} by={(entry) => entry.path}>
+                <Keyed each={ordered().files} by={(entry) => entry.path}>
                   {renderFile}
                 </Keyed>
               }
             >
-              <Keyed each={props.ordered.groups} by={(group) => group.id}>
+              <Keyed each={ordered().groups} by={(group) => group.id}>
                 {(group) => (
                   <div class={styles.groupList} role="group" aria-label={group().label}>
                     <Show when={!hideCore() || group().id !== "core"}>
@@ -159,10 +146,10 @@ export function DiffFileList<T extends FileTreeFileMeta>(props: DiffFileListProp
       >
         <FileTree
           sections={treeSections()}
-          collapsed={props.collapse.collapsed()}
-          onToggleFolder={props.collapse.toggle}
-          onExpandFolder={props.collapse.expand}
-          onCollapseFolder={props.collapse.collapse}
+          collapsed={props.tree.collapse.collapsed()}
+          onToggleFolder={props.tree.collapse.toggle}
+          onExpandFolder={props.tree.collapse.expand}
+          onCollapseFolder={props.tree.collapse.collapse}
           selectedPath={isMobile() ? null : props.selectedPath}
           focusedKey={props.focusedKey}
           onFocusKey={props.onFocusKey}

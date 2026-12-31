@@ -1,4 +1,4 @@
-import { createMemo, createUniqueId, Show, type Accessor } from "solid-js";
+import { createMemo, createUniqueId, Match, Show, Switch } from "solid-js";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
 import {
   ancestorFolderKeys,
@@ -66,16 +66,8 @@ export interface FileTreeProps<T extends FileTreeFileMeta> {
   class?: string;
 }
 
-interface TreeBranchProps<T extends FileTreeFileMeta> extends Pick<
-  FileTreeProps<T>,
-  | "collapsed"
-  | "selectedPath"
-  | "isMobile"
-  | "fileTag"
-  | "onToggleFolder"
-  | "onFocusKey"
-  | "onSelectFile"
-> {
+interface TreeBranchProps<T extends FileTreeFileMeta> {
+  tree: FileTreeProps<T>;
   nodes: readonly FileTreeNode<T>[];
   tabbableKey: string | null;
 }
@@ -90,9 +82,9 @@ function FolderRow<T extends FileTreeFileMeta>(
 ) {
   const groupId = `${createUniqueId()}-group`;
   const nodeKey = createMemo(() => props.node.key);
-  const onFocusKey = createMemo(() => props.onFocusKey);
-  const onToggleFolder = createMemo(() => props.onToggleFolder);
-  const isCollapsed = createMemo(() => props.collapsed.has(nodeKey()));
+  const onFocusKey = createMemo(() => props.tree.onFocusKey);
+  const onToggleFolder = createMemo(() => props.tree.onToggleFolder);
+  const isCollapsed = createMemo(() => props.tree.collapsed.has(nodeKey()));
   const tabbable = createMemo(() => nodeKey() === props.tabbableKey);
   const countLabel = createMemo(() => formatGitCount(props.node.fileCount));
   const countSrLabel = createMemo(() => formatFileCount(props.node.fileCount));
@@ -146,14 +138,8 @@ function FolderRow<T extends FileTreeFileMeta>(
         <div id={groupId} class={styles.branch} role="group">
           <TreeNodes
             nodes={props.node.children}
-            collapsed={props.collapsed}
-            selectedPath={props.selectedPath}
+            tree={props.tree}
             tabbableKey={props.tabbableKey}
-            isMobile={props.isMobile}
-            fileTag={props.fileTag}
-            onToggleFolder={props.onToggleFolder}
-            onFocusKey={props.onFocusKey}
-            onSelectFile={props.onSelectFile}
           />
         </div>
       </Show>
@@ -162,17 +148,19 @@ function FolderRow<T extends FileTreeFileMeta>(
 }
 
 function TreeFileRow<T extends FileTreeFileMeta>(
-  props: Omit<TreeRowProps<T>, "collapsed" | "onToggleFolder"> & { node: FileTreeFileNode<T> },
+  props: TreeRowProps<T> & { node: FileTreeFileNode<T> },
 ) {
   const file = () => props.node.file;
   const nodeKey = createMemo(() => props.node.key);
   const nodePath = createMemo(() => props.node.path);
-  const onFocusKey = createMemo(() => props.onFocusKey);
-  const onSelectFile = createMemo(() => props.onSelectFile);
-  const selected = createMemo(() => !props.isMobile && nodePath() === props.selectedPath);
+  const onFocusKey = createMemo(() => props.tree.onFocusKey);
+  const onSelectFile = createMemo(() => props.tree.onSelectFile);
+  const selected = createMemo(() => !props.tree.isMobile && nodePath() === props.tree.selectedPath);
   const tabbable = createMemo(() => nodeKey() === props.tabbableKey);
   const hasCounts = createMemo(() => file().additions > 0 || file().deletions > 0);
-  const tag = createMemo(() => (props.fileTag ? props.fileTag(file()) : (file().tag ?? null)));
+  const tag = createMemo(() =>
+    props.tree.fileTag ? props.tree.fileTag(file()) : (file().tag ?? null),
+  );
   const tooltip = createMemo(() => {
     const oldPath = file().oldPath;
     return oldPath ? t("git.diff.renamedPath", { from: oldPath, to: nodePath() }) : nodePath();
@@ -192,7 +180,7 @@ function TreeFileRow<T extends FileTreeFileMeta>(
     <BaseButton
       ref={selectionSnapRef(selected)}
       role="treeitem"
-      aria-selected={props.isMobile ? undefined : selected() ? "true" : "false"}
+      aria-selected={props.tree.isMobile ? undefined : selected() ? "true" : "false"}
       aria-level={props.node.depth + 1}
       aria-setsize={props.setSize}
       aria-posinset={props.posInSet}
@@ -218,7 +206,7 @@ function TreeFileRow<T extends FileTreeFileMeta>(
           <DiffCounts added={file().additions} removed={file().deletions} hideZero />
         </Show>
       </span>
-      <Show when={props.isMobile}>
+      <Show when={props.tree.isMobile}>
         <ChevronRight
           size={14}
           strokeWidth={1.85}
@@ -233,38 +221,40 @@ function TreeFileRow<T extends FileTreeFileMeta>(
 function TreeNodes<T extends FileTreeFileMeta>(props: TreeBranchProps<T>) {
   return (
     <Keyed each={props.nodes} by={(node) => node.key}>
-      {(node: Accessor<FileTreeNode<T>>, index: Accessor<number>) => (
-        <Show
-          when={node().kind === "folder"}
-          fallback={
-            <TreeFileRow
-              node={node() as FileTreeFileNode<T>}
-              setSize={props.nodes.length}
-              posInSet={index() + 1}
-              selectedPath={props.selectedPath}
-              tabbableKey={props.tabbableKey}
-              isMobile={props.isMobile}
-              fileTag={props.fileTag}
-              onFocusKey={props.onFocusKey}
-              onSelectFile={props.onSelectFile}
-            />
-          }
-        >
-          <FolderRow
-            node={node() as FileTreeFolderNode<T>}
-            setSize={props.nodes.length}
-            posInSet={index() + 1}
-            collapsed={props.collapsed}
-            selectedPath={props.selectedPath}
-            tabbableKey={props.tabbableKey}
-            isMobile={props.isMobile}
-            fileTag={props.fileTag}
-            onToggleFolder={props.onToggleFolder}
-            onFocusKey={props.onFocusKey}
-            onSelectFile={props.onSelectFile}
-          />
-        </Show>
-      )}
+      {(node, index) => {
+        const folder = createMemo(() => {
+          const value = node();
+          return value.kind === "folder" && value;
+        });
+        const file = createMemo(() => {
+          const value = node();
+          return value.kind === "file" && value;
+        });
+        return (
+          <Switch>
+            <Match when={folder()}>
+              {(entry) => (
+                <FolderRow
+                  {...props}
+                  node={entry()}
+                  setSize={props.nodes.length}
+                  posInSet={index() + 1}
+                />
+              )}
+            </Match>
+            <Match when={file()}>
+              {(entry) => (
+                <TreeFileRow
+                  {...props}
+                  node={entry()}
+                  setSize={props.nodes.length}
+                  posInSet={index() + 1}
+                />
+              )}
+            </Match>
+          </Switch>
+        );
+      }}
     </Keyed>
   );
 }
@@ -277,19 +267,10 @@ export function FileTree<T extends FileTreeFileMeta>(props: FileTreeProps<T>) {
       nodes: section.nodes ?? buildFileTree(section.files, section.id),
     })),
   );
-  const navItems = createMemo(() =>
-    flattenVisibleNavItems(
-      builtSections().map((section) => section.nodes),
-      props.collapsed,
-    ),
-  );
+  const trees = createMemo(() => builtSections().map((section) => section.nodes));
+  const navItems = createMemo(() => flattenVisibleNavItems(trees(), props.collapsed));
   const selectedAncestors = createMemo(() =>
-    props.selectedPath
-      ? ancestorFolderKeys(
-          builtSections().map((section) => section.nodes),
-          props.selectedPath,
-        )
-      : [],
+    props.selectedPath ? ancestorFolderKeys(trees(), props.selectedPath) : [],
   );
   const tabbableKey = createMemo(() =>
     resolveTreeTabbableKey(navItems(), props.focusedKey, props.selectedPath, selectedAncestors()),
@@ -305,7 +286,7 @@ export function FileTree<T extends FileTreeFileMeta>(props: FileTreeProps<T>) {
   const onSelectFile = createMemo(() => props.onSelectFile);
   const scrollContainer = createMemo(() => props.scrollContainer);
 
-  const focusRow = (item: Pick<TreeNavItem, "key" | "kind" | "path">) => {
+  const focusRow = (item: TreeNavItem) => {
     onFocusKey()(item.key);
     const el = treeEl?.querySelector<HTMLElement>(
       `[role="treeitem"][data-tree-key="${CSS.escape(item.key)}"]`,
@@ -319,7 +300,7 @@ export function FileTree<T extends FileTreeFileMeta>(props: FileTreeProps<T>) {
     }
   };
 
-  const handleKeyDown = (e: KeyboardEvent) => {
+  const handleKeyDown = (e: KeyboardEvent): void => {
     if (e.defaultPrevented || isImeComposing(e) || blockRepeatedEnter(e)) return;
     const container = treeEl;
     if (!container) return;
@@ -329,47 +310,41 @@ export function FileTree<T extends FileTreeFileMeta>(props: FileTreeProps<T>) {
       active instanceof HTMLElement && container.contains(active)
         ? active.closest<HTMLElement>('[role="treeitem"][data-tree-key]')
         : null;
-    let current = activeRow
-      ? items.findIndex((item) => item.key === activeRow.dataset.treeKey)
-      : -1;
-    if (current < 0 && active === container) {
-      const targetKey = tabbableKey();
-      current = targetKey ? items.findIndex((item) => item.key === targetKey) : -1;
-    }
+    const key = active === container ? tabbableKey() : activeRow?.dataset.treeKey;
+    const current = items.findIndex((item) => item.key === key);
     const intent = treeKeyIntent(e, items, current, {
       drill: drill(),
       back: Boolean(back()),
     });
     if (!intent) return;
     e.preventDefault();
-    if (intent.kind === "back") {
-      back()?.();
-      return;
+    switch (intent.kind) {
+      case "back":
+        back()?.();
+        break;
+      case "toggle":
+        onToggleFolder()(intent.key);
+        break;
+      case "expand":
+        onExpandFolder()(intent.key);
+        break;
+      case "collapse":
+        onCollapseFolder()(intent.key);
+        break;
+      case "drill": {
+        const item = items[current];
+        if (item?.kind === "file" && item.path) onSelectFile()(item.path);
+        break;
+      }
+      case "focus":
+      case "move": {
+        const target =
+          intent.kind === "move"
+            ? items[intent.index]
+            : items.find((item) => item.key === intent.key);
+        if (target) focusRow(target);
+      }
     }
-    if (intent.kind === "toggle") {
-      onToggleFolder()(intent.key);
-      return;
-    }
-    if (intent.kind === "expand") {
-      onExpandFolder()(intent.key);
-      return;
-    }
-    if (intent.kind === "collapse") {
-      onCollapseFolder()(intent.key);
-      return;
-    }
-    if (intent.kind === "drill") {
-      const target = items.find((item) => item.key === intent.key);
-      if (target?.path) onSelectFile()(target.path);
-      return;
-    }
-    if (intent.kind === "move") {
-      const target = intent.index >= 0 ? items.at(intent.index) : undefined;
-      if (target) focusRow(target);
-      return;
-    }
-    const target = items.find((item) => item.key === intent.key);
-    if (target) focusRow(target);
   };
 
   return (
@@ -388,17 +363,7 @@ export function FileTree<T extends FileTreeFileMeta>(props: FileTreeProps<T>) {
         fallback={
           <Show when={builtSections()[0]}>
             {(section) => (
-              <TreeNodes
-                nodes={section().nodes}
-                collapsed={props.collapsed}
-                selectedPath={props.selectedPath}
-                tabbableKey={tabbableKey()}
-                isMobile={props.isMobile}
-                fileTag={props.fileTag}
-                onToggleFolder={props.onToggleFolder}
-                onFocusKey={props.onFocusKey}
-                onSelectFile={props.onSelectFile}
-              />
+              <TreeNodes nodes={section().nodes} tree={props} tabbableKey={tabbableKey()} />
             )}
           </Show>
         }
@@ -415,17 +380,7 @@ export function FileTree<T extends FileTreeFileMeta>(props: FileTreeProps<T>) {
                   {section().label}
                 </SectionHeader>
               </Show>
-              <TreeNodes
-                nodes={section().nodes}
-                collapsed={props.collapsed}
-                selectedPath={props.selectedPath}
-                tabbableKey={tabbableKey()}
-                isMobile={props.isMobile}
-                fileTag={props.fileTag}
-                onToggleFolder={props.onToggleFolder}
-                onFocusKey={props.onFocusKey}
-                onSelectFile={props.onSelectFile}
-              />
+              <TreeNodes nodes={section().nodes} tree={props} tabbableKey={tabbableKey()} />
             </div>
           )}
         </Keyed>

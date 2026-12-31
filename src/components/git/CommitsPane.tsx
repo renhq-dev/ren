@@ -72,7 +72,6 @@ export function createCommitsState(props: GitViewProps) {
   const active = () => props.view.tab === "commits";
   const held = createHeldRail<{ commits: readonly GitCommit[] | null; baseRef: string | null }>({
     live: () => ({ commits: props.history.commits(), baseRef: props.history.baseRef() }),
-    initial: { commits: null, baseRef: null },
     structureOf: (entry) => commitsStructureKey(entry.commits, entry.baseRef),
     canHold: (prev, live) =>
       live.commits !== null && prev.commits !== null && prev.commits.length > 0,
@@ -168,12 +167,7 @@ export function createCommitsState(props: GitViewProps) {
     groups,
     selection: fileSelection,
     commit,
-    ordered: tree.ordered,
-    treeSections: tree.treeSections,
-    structureSignature: tree.structureSignature,
-    collapse: tree.collapse,
     path,
-    files: tree.files,
     single,
     depth,
     overviewShown,
@@ -192,10 +186,8 @@ export function createCommitsState(props: GitViewProps) {
     pickFile,
     step,
     back,
-    hasPendingCommits: held.hasPending,
-    applyPendingCommits: held.applyPending,
-    setRailPointerInside: held.setRailPointerInside,
-    setRailFocusInside: held.setRailFocusInside,
+    tree,
+    held,
   };
 }
 
@@ -371,10 +363,10 @@ export function CommitsHeader(props: CommitsPaneProps) {
           <Show when={props.state.path()}>
             <DiffViewButton variant="header" resetKey={props.state.commit()?.sha} />
           </Show>
-          <Show when={drilled() && props.state.files().length > 1}>
+          <Show when={drilled() && props.state.tree.files().length > 1}>
             <GitStepper
               index={props.state.selection().index}
-              total={props.state.files().length}
+              total={props.state.tree.files().length}
               onStep={(delta) => props.state.step(delta)}
             />
           </Show>
@@ -542,7 +534,7 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
   );
   const isMobile = createMemo(() => props.isMobile);
   const rovingKey = createMemo(() => {
-    const files = props.state.files();
+    const files = props.state.tree.files();
     const last = opened();
     return files.some((file) => file.path === last) ? last : (files[0]?.path ?? null);
   });
@@ -560,10 +552,7 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
 
   return (
     <DiffFileList
-      ordered={props.state.ordered()}
-      treeSections={props.state.treeSections()}
-      structureSignature={props.state.structureSignature()}
-      collapse={props.state.collapse}
+      tree={props.state.tree}
       selectedPath={null}
       tabbablePath={rovingKey()}
       focusedKey={effectiveFocusedKey()}
@@ -573,7 +562,6 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
       isMobile={isMobile()}
       follow={false}
       drill={true}
-      rowDrill={isMobile()}
       back={isMobile() ? () => props.state.back() : undefined}
       ariaLabel={t("git.commits.filesInCommitAria", { sha: props.commit.shortSha })}
       listClass={isMobile() ? "" : styles.overviewList}

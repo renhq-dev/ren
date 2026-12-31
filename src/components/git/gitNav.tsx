@@ -43,31 +43,8 @@ import split from "../ui/SplitDialog.module.css";
 import type { FileTreeFileDisplay } from "./FileTree";
 import styles from "./GitView.module.css";
 
-const DIFF_LAYOUT_OPTIONS = [
-  {
-    id: "tree" as const,
-    labelKey: "git.viewMenu.layout.tree" as const,
-    descriptionKey: "git.viewMenu.layout.treeDescription" as const,
-  },
-  {
-    id: "list" as const,
-    labelKey: "git.viewMenu.layout.list" as const,
-    descriptionKey: "git.viewMenu.layout.listDescription" as const,
-  },
-];
-
-const DIFF_ORDER_OPTIONS = [
-  {
-    id: "smart" as const,
-    labelKey: "git.viewMenu.order.smart" as const,
-    descriptionKey: "git.viewMenu.order.smartDescription" as const,
-  },
-  {
-    id: "path" as const,
-    labelKey: "git.viewMenu.order.path" as const,
-    descriptionKey: "git.viewMenu.order.pathDescription" as const,
-  },
-];
+const DIFF_LAYOUT_OPTIONS = ["tree", "list"] as const;
+const DIFF_ORDER_OPTIONS = ["smart", "path"] as const;
 
 const CHECKED_ITEM = '[aria-checked="true"]';
 
@@ -82,16 +59,6 @@ const placeDiffViewMenu = createAnchoredPlacer({
   origin: "menu",
   originInset: MENU_ORIGIN_INSET,
 });
-
-function diffLayoutLabel(mode: DiffLayoutMode): string {
-  const opt = DIFF_LAYOUT_OPTIONS.find((item) => item.id === mode);
-  return t(opt ? opt.labelKey : "git.viewMenu.layout.tree");
-}
-
-function diffOrderLabel(mode: DiffOrderMode): string {
-  const opt = DIFF_ORDER_OPTIONS.find((item) => item.id === mode);
-  return t(opt ? opt.labelKey : "git.viewMenu.order.smart");
-}
 
 function ViewOption(props: {
   label: string;
@@ -140,10 +107,10 @@ function DiffViewPicker(props: {
           <For each={DIFF_LAYOUT_OPTIONS}>
             {(opt) => (
               <ViewOption
-                label={t(opt.labelKey)}
-                description={t(opt.descriptionKey)}
-                selected={opt.id === diffLayoutMode()}
-                onPick={() => onSelectLayout()(opt.id)}
+                label={t(`git.viewMenu.layout.${opt}`)}
+                description={t(`git.viewMenu.layout.${opt}Description`)}
+                selected={opt === diffLayoutMode()}
+                onPick={() => onSelectLayout()(opt)}
               />
             )}
           </For>
@@ -156,10 +123,10 @@ function DiffViewPicker(props: {
           <For each={DIFF_ORDER_OPTIONS}>
             {(opt) => (
               <ViewOption
-                label={t(opt.labelKey)}
-                description={t(opt.descriptionKey)}
-                selected={opt.id === diffOrderMode()}
-                onPick={() => onSelectOrder()(opt.id)}
+                label={t(`git.viewMenu.order.${opt}`)}
+                description={t(`git.viewMenu.order.${opt}Description`)}
+                selected={opt === diffOrderMode()}
+                onPick={() => onSelectOrder()(opt)}
               />
             )}
           </For>
@@ -211,8 +178,8 @@ export function DiffViewButton(props: {
     if (!multiple())
       return hidden ? t("git.viewMenu.whitespaceHidden") : t("git.viewMenu.whitespaceShown");
     return t(hidden ? "git.viewMenu.summaryHidden" : "git.viewMenu.summary", {
-      layout: diffLayoutLabel(diffLayoutMode()),
-      order: diffOrderLabel(diffOrderMode()),
+      layout: t(`git.viewMenu.layout.${diffLayoutMode()}`),
+      order: t(`git.viewMenu.order.${diffOrderMode()}`),
     });
   });
   const ariaLabel = createMemo(() => t("git.viewMenu.ariaLabel", { detail: detail() }));

@@ -69,15 +69,7 @@ function createChangesState(props: GitViewProps) {
   );
   const liveShown = createDiffListing(() => props.diff, loadSlow);
   const held = createHeldRail<DiffListing & { mode: DiffMode }>({
-    live: () => {
-      const live = liveShown();
-      return { source: live.source, mode: props.diff.mode(), files: live.files };
-    },
-    initial: {
-      source: { hostId: null, cwd: null, baseRef: null },
-      mode: untrack(() => props.diff.mode()),
-      files: [],
-    },
+    live: () => ({ ...liveShown(), mode: props.diff.mode() }),
     structureOf: (entry) => diffStructureKey(entry.files),
     canHold: (prev, live) =>
       prev.files.length > 0 &&
@@ -137,11 +129,6 @@ function createChangesState(props: GitViewProps) {
   return {
     depth,
     loadSlow,
-    ordered: tree.ordered,
-    treeSections: tree.treeSections,
-    structureSignature: tree.structureSignature,
-    files: tree.files,
-    collapse: tree.collapse,
     path,
     file,
     diffPath,
@@ -149,10 +136,8 @@ function createChangesState(props: GitViewProps) {
     fallback,
     railHidden,
     stageHidden,
-    hasPendingChanges: held.hasPending,
-    applyPendingChanges: held.applyPending,
-    setRailPointerInside: held.setRailPointerInside,
-    setRailFocusInside: held.setRailFocusInside,
+    tree,
+    held,
   };
 }
 
@@ -194,10 +179,10 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   const [focusedKey, setFocusedKey] = createSignal<string | null>(null);
   const isMobile = createMemo(() => props.isMobile);
   const railReturn = createRailReturn(() => props.state.depth());
-  const showDesktopHeader = createMemo(() => !isMobile() && props.state.files().length > 0);
+  const showDesktopHeader = createMemo(() => !isMobile() && props.state.tree.files().length > 0);
   const topHeader = createMemo(() => {
-    const ordered = props.state.ordered();
-    const first = ordered.grouped ? ordered.groups[0] : undefined;
+    const ordered = props.state.tree.ordered();
+    const first = ordered.groups[0];
     if (first) return { label: first.label, count: String(first.files.length) };
     return { label: t("git.changes.filesHeading"), count: String(ordered.files.length) };
   });
@@ -233,7 +218,7 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   };
 
   const tabbablePath = createMemo(() => {
-    const files = props.state.files();
+    const files = props.state.tree.files();
     if (!isMobile()) return props.state.path() ?? files.at(0)?.path ?? null;
     const last = opened();
     return files.some((file) => file.path === last) ? last : (files.at(0)?.path ?? null);
@@ -247,12 +232,9 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   });
 
   return (
-    <Show when={props.state.files().length > 0}>
+    <Show when={props.state.tree.files().length > 0}>
       <DiffFileList
-        ordered={props.state.ordered()}
-        treeSections={props.state.treeSections()}
-        structureSignature={props.state.structureSignature()}
-        collapse={props.state.collapse}
+        tree={props.state.tree}
         selectedPath={props.state.path()}
         tabbablePath={tabbablePath()}
         focusedKey={focusedKey()}
@@ -277,7 +259,7 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
               action={
                 <DiffViewButton
                   variant="section"
-                  multiple={props.state.files().length > 1}
+                  multiple={props.state.tree.files().length > 1}
                   resetKey={orderResetKey()}
                 />
               }
@@ -308,10 +290,11 @@ function ChangesStage(props: GitViewProps & { state: ChangesState }) {
 
 export default function GitView(props: GitViewProps) {
   const tab = createMemo(() => props.view.tab);
+  const history = createMemo(() => props.history);
   bindObserver(
     () => tab() === "commits",
     () => {
-      void props.history.load();
+      void history().load();
     },
   );
   const changes = createChangesState(props);
@@ -330,45 +313,29 @@ export default function GitView(props: GitViewProps) {
       behind: props.behind,
     }),
   );
-  const railHidden = createMemo(() => (isCommits() ? commits.railHidden() : changes.railHidden()));
-  const stageHidden = createMemo(() =>
-    isCommits() ? commits.stageHidden() : changes.stageHidden(),
-  );
+  const active = () => (isCommits() ? commits : changes);
+  const railHidden = createMemo(() => active().railHidden());
+  const stageHidden = createMemo(() => active().stageHidden());
   let railEl: HTMLDivElement | undefined;
-  const hasPendingRefresh = createMemo(() =>
-    isCommits() ? commits.hasPendingCommits() : changes.hasPendingChanges(),
-  );
-  const setActiveRailPointer = (inside: boolean) => {
-    if (isCommits()) commits.setRailPointerInside(inside);
-    else changes.setRailPointerInside(inside);
-  };
-  const setActiveRailFocus = (inside: boolean) => {
-    if (isCommits()) commits.setRailFocusInside(inside);
-    else changes.setRailFocusInside(inside);
-  };
+  const hasPendingRefresh = createMemo(() => active().held.hasPending());
   const clearFocusHold = () => {
-    changes.setRailFocusInside(false);
-    commits.setRailFocusInside(false);
+    changes.held.setRailFocusInside(false);
+    commits.held.setRailFocusInside(false);
   };
   const syncFocusHold = () => {
     const active = document.activeElement;
     const inside = Boolean(active instanceof Node && railEl?.contains(active));
     const commitsTab = untrack(isCommits);
-    changes.setRailFocusInside(inside && !commitsTab);
-    commits.setRailFocusInside(inside && commitsTab);
+    changes.held.setRailFocusInside(inside && !commitsTab);
+    commits.held.setRailFocusInside(inside && commitsTab);
   };
   const applyPendingRefresh = (trigger?: HTMLElement | null) => {
     const wasPending = untrack(hasPendingRefresh);
     const wasFocused = Boolean(trigger && document.activeElement === trigger);
     clearFocusHold();
-    if (isCommits()) {
-      if (wasPending) commits.applyPendingCommits();
-      else void props.history.load();
-    } else if (wasPending) {
-      changes.applyPendingChanges();
-    } else {
-      props.diff.retry();
-    }
+    if (wasPending) active().held.applyPending();
+    else if (isCommits()) void history().load();
+    else diff().retry();
     if (!wasFocused) {
       syncFocusHold();
       return;
@@ -396,7 +363,7 @@ export default function GitView(props: GitViewProps) {
       commits.step(delta);
       return;
     }
-    const next = stepCommitFile(changes.files(), changes.index(), delta);
+    const next = stepCommitFile(changes.tree.files(), changes.index(), delta);
     if (next) onViewChange()({ tab: "changes", sha: null, path: next });
   };
   onSettled(() => {
@@ -405,7 +372,7 @@ export default function GitView(props: GitViewProps) {
       items,
       select,
       shortSha: () => commits.commit()?.shortSha,
-      fileCount: () => (isCommits() ? commits.files() : changes.files()).length,
+      fileCount: () => active().tree.files().length,
       index: () => (isCommits() ? commits.selection().index : changes.index()),
       step,
       pending: hasPendingRefresh,
@@ -427,13 +394,13 @@ export default function GitView(props: GitViewProps) {
         railEl = el;
       }}
       onRailPointerEnter={(e) => {
-        if (e.pointerType !== "touch") setActiveRailPointer(true);
+        if (e.pointerType !== "touch") active().held.setRailPointerInside(true);
       }}
       onRailPointerLeave={() => {
-        changes.setRailPointerInside(false);
-        commits.setRailPointerInside(false);
+        changes.held.setRailPointerInside(false);
+        commits.held.setRailPointerInside(false);
       }}
-      onRailFocusIn={() => setActiveRailFocus(true)}
+      onRailFocusIn={() => active().held.setRailFocusInside(true)}
       onRailFocusOut={(e) => {
         if (props.isMobile && isGitRefreshElement(e.relatedTarget)) return;
         clearFocusHold();

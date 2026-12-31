@@ -240,6 +240,19 @@ describe("orderDiffFiles", () => {
     expect(result.files).toHaveLength(sample.length);
   });
 
+  it("keeps duplicate entries in input order under the first explicit bucket", () => {
+    const files = [
+      { path: "docs/a.md", id: 1 },
+      { path: "b.ts", id: 2 },
+      { path: "docs/a.md", id: 3 },
+    ];
+    const result = orderDiffFiles(files, {
+      mode: "smart",
+      rankedOrder: { core: ["docs/a.md"], supporting: ["docs/a.md", "b.ts"] },
+    });
+    expect(result.groups.map((group) => group.files.map((file) => file.id))).toEqual([[1, 3], [2]]);
+  });
+
   it("reconciles flat rankedOrder arrays inside deterministic buckets without dropping or duplicating paths", () => {
     const result = orderDiffFiles(sample, {
       mode: "smart",

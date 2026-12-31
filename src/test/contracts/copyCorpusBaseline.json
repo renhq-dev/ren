@@ -598,11 +598,11 @@
       "return:literal": 8
     },
     "src/lib/git/diffOrder.ts": {
-      "literal": 4,
-      "return:literal": 12
+      "literal": 2,
+      "return:literal": 6
     },
     "src/lib/git/fileTree.ts": {
-      "literal": 11,
+      "literal": 6,
       "return:literal": 4,
       "return:template": 2
     },
@@ -620,7 +620,6 @@
       "template": 3
     },
     "src/lib/git/locationGitStore.ts": {
-      "literal": 1,
       "return:literal": 2,
       "template": 1
     },

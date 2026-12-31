@@ -172,13 +172,7 @@ export function createCheckoutStatusStore(options: {
     return typeof off === "function" ? off : undefined;
   });
   const connected = createMemo(() => options.connState() === "connected" && clientConnected());
-  let resolvedNullBranch: {
-    epoch: number;
-    restore: number;
-    hostId: string | null;
-    cwd: string;
-    branch: string;
-  } | null = null;
+  let resolvedBranch: { epoch: number; restore: number; key: string } | null = null;
   const keyOf = (hostId: string | null, cwd: string, branch: string | null) =>
     `${hostId ?? ""}\0${cwd}\0${branch ?? ""}`;
   const record = (keys: readonly string[], status: CheckoutStatus | null) => {
@@ -195,55 +189,40 @@ export function createCheckoutStatusStore(options: {
   );
 
   createEffect(
-    () => {
-      const epoch = options.clientEpoch();
-      const restore = restoreEpoch();
-      const client = options.client();
-      const cwd = options.cwd();
-      const hostId = options.hostId?.() ?? null;
-      return {
-        client,
-        cwd,
-        enabled: options.enabled() && untrack(connected),
-        epoch,
-        restore,
-        hostId,
-        branch: options.branch(),
-      };
-    },
+    () => ({
+      client: options.client(),
+      cwd: options.cwd(),
+      enabled: options.enabled() && untrack(connected),
+      epoch: options.clientEpoch(),
+      restore: restoreEpoch(),
+      hostId: options.hostId?.() ?? null,
+      branch: options.branch(),
+    }),
     ({ client, cwd, enabled, epoch, restore, hostId, branch }) => {
-      if (!client || !cwd || !enabled) {
-        resolvedNullBranch = null;
-        return undefined;
-      }
+      const previous = resolvedBranch;
+      resolvedBranch = null;
+      if (!client || !cwd || !enabled) return undefined;
       const key = keyOf(hostId, cwd, branch);
       if (
-        branch !== null &&
-        resolvedNullBranch?.epoch === epoch &&
-        resolvedNullBranch.restore === restore &&
-        resolvedNullBranch.hostId === hostId &&
-        resolvedNullBranch.cwd === cwd &&
-        resolvedNullBranch.branch === branch &&
+        previous?.key === key &&
+        previous.epoch === epoch &&
+        previous.restore === restore &&
         results.has(key)
-      ) {
-        resolvedNullBranch = null;
+      )
         return undefined;
-      }
-      resolvedNullBranch = null;
       let active = true;
       const isActive = () => active;
       void (async () => {
         try {
           const status = await client.getCheckoutStatus(cwd);
           if (!isActive()) return;
-          const currentBranch =
-            branch === null && status.currentBranch ? status.currentBranch : null;
-          if (currentBranch) {
-            resolvedNullBranch = { epoch, restore, hostId, cwd, branch: currentBranch };
-            record([key, keyOf(hostId, cwd, currentBranch)], status);
-          } else {
-            record([key], status);
+          const keys = [key];
+          if (branch === null && status.currentBranch) {
+            const resolved = keyOf(hostId, cwd, status.currentBranch);
+            resolvedBranch = { epoch, restore, key: resolved };
+            keys.push(resolved);
           }
+          record(keys, status);
         } catch {
           if (isActive() && untrack(connected) && !results.has(key)) record([key], null);
         }
@@ -254,20 +233,12 @@ export function createCheckoutStatusStore(options: {
     },
   );
 
-  const status = () => {
+  const result = () => {
     revision();
     const cwd = options.cwd();
-    return cwd
-      ? (results.peek(keyOf(options.hostId?.() ?? null, cwd, options.branch())) ?? null)
-      : null;
+    return cwd ? results.peek(keyOf(options.hostId?.() ?? null, cwd, options.branch())) : undefined;
   };
-  const resolved = () => {
-    revision();
-    const cwd = options.cwd();
-    return cwd !== null && results.has(keyOf(options.hostId?.() ?? null, cwd, options.branch()));
-  };
-
-  return { status, resolved };
+  return { status: () => result() ?? null, resolved: () => result() !== undefined };
 }
 
 interface CommitFileSelection {
@@ -279,7 +250,6 @@ interface CommitFileSelection {
 
 export function createHeldRail<T>(options: {
   live: Accessor<T>;
-  initial: T;
   structureOf: (value: T) => string;
   canHold: (prev: T, live: T) => boolean;
   resetHoldWhen?: Accessor<boolean>;
@@ -300,52 +270,24 @@ export function createHeldRail<T>(options: {
     });
   }
 
-  const liveValue = createMemo(options.live);
-  const structure = createMemo(() => options.structureOf(liveValue()));
-  const state = createMemo<{
-    value: T;
-    structure: string;
-    appliedVersion: number;
-    pending: boolean;
-  }>(
-    (
-      prev = {
-        value: options.initial,
-        structure: "",
-        appliedVersion: 0,
-        pending: false,
-      },
-    ) => {
-      const live = liveValue();
-      const version = applyVersion();
-      const engaged = railEngaged();
-      const liveStructure = structure();
-
-      if (
-        !engaged ||
-        !options.canHold(prev.value, live) ||
-        prev.appliedVersion !== version ||
-        liveStructure === prev.structure
-      ) {
-        return {
-          value: live,
-          structure: liveStructure,
-          appliedVersion: version,
-          pending: false,
-        };
-      }
-
-      return {
-        value: prev.value,
-        structure: prev.structure,
-        appliedVersion: version,
-        pending: true,
-      };
-    },
-  );
-
-  const shown = createMemo(() => state().value);
-  const hasPending = createMemo(() => state().pending);
+  const live = createMemo(() => {
+    const value = options.live();
+    return { value, structure: options.structureOf(value) };
+  });
+  const state = createMemo<{ entry: ReturnType<typeof live>; version: number }>((prev) => {
+    const entry = live();
+    const version = applyVersion();
+    if (
+      railEngaged() &&
+      prev?.version === version &&
+      entry.structure !== prev.entry.structure &&
+      options.canHold(prev.entry.value, entry.value)
+    )
+      return prev;
+    return { entry, version };
+  });
+  const shown = createMemo(() => state().entry.value);
+  const hasPending = createMemo(() => state().entry !== live());
 
   return {
     shown,
@@ -386,7 +328,7 @@ export function stepCommitFile(
   delta: -1 | 1,
 ): string | null {
   const next = index + delta;
-  return index < 0 || next < 0 || next >= files.length ? null : (files[next]?.path ?? null);
+  return index < 0 ? null : (files[next]?.path ?? null);
 }
 
 export function createGitHistoryStore(options: {
@@ -398,12 +340,23 @@ export function createGitHistoryStore(options: {
   const [commits, setCommits] = createSignal<readonly GitCommit[] | null>(null);
   const [baseRef, setBaseRef] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
-  const [selected, setSelected] = createSignal<CommitFileRef | null>(null);
-  const [file, setFile] = createSignal<LocationDiffFile | null>(null);
-  const [fileLoading, setFileLoading] = createSignal(false);
-  const [fileError, setFileError] = createSignal<string | null>(null);
-  let listToken = 0;
-  let fileToken = 0;
+  type FileRequest = { kind: "loading"; ref: CommitFileRef };
+  type FileState =
+    | FileRequest
+    | { kind: "ready"; ref: CommitFileRef; file: LocationDiffFile | null }
+    | { kind: "error"; ref: CommitFileRef; error: string };
+  const [selection, setSelection] = createSignal<FileState | null>(null);
+  const selected = createMemo(() => selection()?.ref ?? null);
+  const file = createMemo(() => {
+    const state = selection();
+    return state?.kind === "ready" ? state.file : null;
+  });
+  const fileError = createMemo(() => {
+    const state = selection();
+    return state?.kind === "error" ? state.error : null;
+  });
+  const fileLoading = createMemo(() => selection()?.kind === "loading");
+  let checkout = 0;
   let listing: Promise<void> | null = null;
   const fileCache = createByteLru<LocationDiffFile>({ maxEntries: MAX_CACHED_FILES });
   const fileKey = (ref: CommitFileRef, hideWhitespace: boolean) =>
@@ -418,12 +371,12 @@ export function createGitHistoryStore(options: {
   const fetchList = async (cwd: string, token: number) => {
     try {
       const result = await requireClient().listCheckoutCommits(cwd);
-      if (token !== listToken) return;
+      if (token !== checkout) return;
 
       setCommits(result.commits);
       setBaseRef(result.baseRef);
     } catch (err) {
-      if (token !== listToken) return;
+      if (token !== checkout) return;
       setError(errorText(err));
     }
   };
@@ -432,9 +385,8 @@ export function createGitHistoryStore(options: {
     const cwd = options.cwd();
     if (!cwd) return Promise.resolve();
     if (listing) return listing;
-    const token = ++listToken;
     setError(null);
-    const request = fetchList(cwd, token);
+    const request = fetchList(cwd, checkout);
     listing = request;
     void request.finally(() => {
       if (listing === request) listing = null;
@@ -450,44 +402,35 @@ export function createGitHistoryStore(options: {
 
   let fetching: Promise<void> = Promise.resolve();
   let fetchRunning = false;
-  let requestedFile: CommitFileRef | null = null;
-  let checkout = 0;
+  let requested: FileRequest | null = null;
 
   const fetchSelected = async (generation: number) => {
     fetchRunning = true;
     try {
-      for (;;) {
+      while (requested) {
         if (generation !== checkout) return;
-        const ref = requestedFile;
+        const request = requested;
+        const { ref } = request;
         const cwd = options.cwd();
-        if (!ref || !cwd) return;
-        requestedFile = null;
+        if (!cwd) return;
         const hideWhitespace = untrack(ignoreWhitespace);
         const key = fileKey(ref, hideWhitespace);
-        const hit = fileCache.get(key);
-        if (hit) {
-          setFile(hit);
-          setFileLoading(false);
-
-          continue;
-        }
-        const token = fileToken;
         try {
-          const result = await requireClient().getCommitFileDiff(cwd, ref.sha, ref.path, {
-            ignoreWhitespace: hideWhitespace,
-          });
+          const cached = fileCache.get(key);
+          const { file } = cached
+            ? { file: cached }
+            : await requireClient().getCommitFileDiff(cwd, ref.sha, ref.path, {
+                ignoreWhitespace: hideWhitespace,
+              });
           if (generation !== checkout) return;
-          if (result.file) fileCache.set(key, result.file);
-          if (token !== fileToken) continue;
-
-          setFile(result.file);
-          setFileLoading(false);
+          if (!cached && file) fileCache.set(key, file);
+          if (requested !== request) continue;
+          setSelection({ kind: "ready", ref, file });
         } catch (err) {
-          if (token !== fileToken) continue;
-
-          setFileError(errorText(err));
-          setFileLoading(false);
+          if (requested !== request) continue;
+          setSelection({ kind: "error", ref, error: errorText(err) });
         }
+        requested = null;
       }
     } finally {
       if (generation === checkout) fetchRunning = false;
@@ -496,33 +439,21 @@ export function createGitHistoryStore(options: {
 
   const openFile = (ref: CommitFileRef) => {
     if (!options.cwd()) return Promise.resolve();
-    fileToken++;
     const cached = fileCache.get(fileKey(ref, untrack(ignoreWhitespace)));
-
-    requestedFile = cached ? null : ref;
-    setSelected(ref);
-    setFile(cached ?? null);
-    setFileError(null);
-    setFileLoading(!cached);
-
-    if (!cached && !fetchRunning) fetching = fetchSelected(checkout);
+    requested = cached ? null : { kind: "loading", ref };
+    setSelection(cached ? { kind: "ready", ref, file: cached } : requested);
+    if (requested && !fetchRunning) fetching = fetchSelected(checkout);
     return fetchRunning ? fetching : Promise.resolve();
   };
 
   const closeFile = () => {
-    fileToken++;
-
-    requestedFile = null;
-    setSelected(null);
-    setFile(null);
-    setFileError(null);
-    setFileLoading(false);
+    requested = null;
+    setSelection(null);
   };
 
   createEffect(
     () => [options.cwd(), options.hostId?.() ?? null] as const,
     () => {
-      listToken++;
       listing = null;
       checkout++;
       fetchRunning = false;
@@ -536,25 +467,24 @@ export function createGitHistoryStore(options: {
     { defer: true },
   );
 
+  const reloadFile = () => {
+    const ref = selected();
+    if (ref) void openFile(ref);
+  };
   createEffect(
     ignoreWhitespace,
     () => {
-      untrack(() => {
-        const ref = selected();
-        if (ref) void openFile(ref);
-      });
+      untrack(reloadFile);
     },
     { defer: true },
   );
-
   createEffect(
     options.connected,
     (connected) => {
       if (!connected) return;
       untrack(() => {
         if (error() !== null) void load();
-        const ref = selected();
-        if (ref && fileError() !== null) void openFile(ref);
+        if (fileError() !== null) reloadFile();
       });
     },
     { defer: true },
@@ -562,8 +492,7 @@ export function createGitHistoryStore(options: {
 
   onCleanup(() => {
     checkout++;
-    listToken++;
-    fileToken++;
+    requested = null;
   });
 
   return {

@@ -302,8 +302,8 @@ describe("treeKeyIntent", () => {
       collapsed: true,
       firstChildKey: "src/git/a.ts",
     },
-    { kind: "file", key: "src/git/a.ts", parentKey: "folder:src/git" },
-    { kind: "file", key: "README.md", parentKey: null },
+    { kind: "file", key: "src/git/a.ts", path: "src/git/a.ts", parentKey: "folder:src/git" },
+    { kind: "file", key: "README.md", path: "README.md", parentKey: null },
   ];
 
   it("handles vertical movement, folder toggle/expand/collapse, parent jump, drill, and back", () => {
@@ -515,8 +515,8 @@ describe("diffLayoutMode persistence and createTreeCollapseState", () => {
     });
 
     const navItems: TreeNavItem[] = [
-      { kind: "file", key: "f:a", parentKey: null },
-      { kind: "file", key: "f:b", parentKey: null },
+      { kind: "file", key: "f:a", path: "a", parentKey: null },
+      { kind: "file", key: "f:b", path: "b", parentKey: null },
     ];
     expect(treeKeyIntent(k("ArrowUp"), navItems, 99, { drill: false, back: false })).toEqual({
       kind: "move",

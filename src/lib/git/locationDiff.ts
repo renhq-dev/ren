@@ -122,10 +122,6 @@ const diffCache = createByteLru<readonly LocationDiffFile[]>({
   sizeOf: estimateDiffFilesBytes,
 });
 
-function setCachedDiff(key: string, files: readonly LocationDiffFile[]): void {
-  diffCache.set(key, files);
-}
-
 const diffCacheKey = (
   hostId: string | null,
   cwd: string,
@@ -143,7 +139,6 @@ export function clearLocationDiffCache(): void {
 
 export function splitFilePath(filePath: string): { dir: string; name: string } {
   const idx = filePath.lastIndexOf("/");
-  if (idx === -1) return { dir: "", name: filePath };
   return { dir: filePath.slice(0, idx + 1), name: filePath.slice(idx + 1) };
 }
 
@@ -359,14 +354,8 @@ export function keyedDiffLines(
   const usedKeys = new Set<string>();
   const pushKeyed = (baseKey: string, line: DiffLine) => {
     let key = baseKey;
-    if (usedKeys.has(key)) {
-      let suffix = 1;
-      key = `${baseKey}\0#${suffix}`;
-      while (usedKeys.has(key)) {
-        suffix++;
-        key = `${baseKey}\0#${suffix}`;
-      }
-    }
+    let suffix = 0;
+    while (usedKeys.has(key)) key = `${baseKey}\0#${++suffix}`;
     usedKeys.add(key);
     lines.push({ key, line });
   };
@@ -436,70 +425,62 @@ interface DiffStoreOptions {
 function createDiffComparison(
   options: Omit<DiffStoreOptions, "baseRef"> & { compareRef: Accessor<string | null> },
 ): DiffComparison {
-  const [shownFiles, setFiles] = createSignal<readonly LocationDiffFile[]>([]);
-  const [error, setError] = createSignal<string | null>(null);
-  const [fetching, setLoading] = createSignal(false);
-  const [answered, setAnswered] = createSignal(false);
+  type Result =
+    | { phase: "idle" | "loading" }
+    | { phase: "ready"; files: readonly LocationDiffFile[] }
+    | { phase: "error"; error: string };
+  const [result, setResult] = createSignal<Result>({ phase: "idle" });
   const baseResolved = () => options.baseResolved?.() ?? true;
-  const files = () => (baseResolved() ? shownFiles() : []);
-  const loading = () => fetching() || (!baseResolved() && error() === null);
+  const files = createMemo(() => {
+    const current = result();
+    return baseResolved() && current.phase === "ready" ? current.files : [];
+  });
+  const error = createMemo(() => {
+    const current = result();
+    return current.phase === "error" ? current.error : null;
+  });
+  const loading = () => result().phase === "loading" || (!baseResolved() && error() === null);
   const [source, setSource] = createSignal<DiffSource>({ hostId: null, cwd: null, baseRef: null });
   const [attempt, setAttempt] = createSignal(0);
   const unavailable = createMemo(() => options.connState() === "error");
 
-  const settle = (nextFiles: readonly LocationDiffFile[], nextError: string | null) => {
-    setFiles(nextFiles);
-    setError(nextError);
-    setLoading(false);
-    setAnswered(nextError === null);
-  };
+  const fail = (err: unknown) =>
+    setResult({
+      phase: "error",
+      error: errorText(err, { fallback: i18n().t("format.git.loadError") }),
+    });
 
   createEffect(
-    () => {
-      const client = options.client();
-      void options.clientEpoch();
-      void attempt();
-      const cwd = options.cwd()?.trim() || null;
-      const hostId = options.hostId?.() ?? null;
-      const enabled = options.enabled();
-      const ref = options.compareRef();
-
-      return {
-        client,
-        cwd,
-        hostId,
-        enabled,
-        ref,
-        hideWhitespace: ignoreWhitespace(),
-        offline: unavailable(),
-      };
-    },
+    () => ({
+      client: options.client(),
+      epoch: options.clientEpoch(),
+      attempt: attempt(),
+      cwd: options.cwd()?.trim() || null,
+      hostId: options.hostId?.() ?? null,
+      enabled: options.enabled(),
+      ref: options.compareRef(),
+      hideWhitespace: ignoreWhitespace(),
+      offline: unavailable(),
+    }),
     ({ client, cwd, hostId, enabled, ref, hideWhitespace, offline }) => {
       if (!cwd) {
         setSource({ hostId, cwd: null, baseRef: null });
-        settle([], null);
-        setAnswered(false);
-
+        setResult({ phase: "idle" });
         return undefined;
       }
 
       const cacheKey = diffCacheKey(hostId, cwd, ref, hideWhitespace);
       const cached = diffCache.get(cacheKey);
       const knownClean = !ref && untrack(() => options.isClean?.() ?? false);
-      const initial = knownClean ? [] : cached;
-
       setSource({ hostId, cwd, baseRef: ref, ignoreWhitespace: hideWhitespace });
-      setFiles(initial ?? []);
-      setError(null);
-      setLoading(!initial);
-      setAnswered(cached !== undefined && (!knownClean || cached.length === 0));
-
-      if (!enabled || !client || offline) {
-        setLoading(enabled && !initial && !offline);
-        if (enabled && !cached && offline) setError(untrack(i18n).t("errors.common.notConnected"));
-
-        return undefined;
+      if (cached && (!knownClean || cached.length === 0)) {
+        setResult({ phase: "ready", files: cached });
+      } else if (enabled && !cached && offline) {
+        setResult({ phase: "error", error: untrack(i18n).t("errors.common.notConnected") });
+      } else {
+        setResult({ phase: enabled && !knownClean && !offline ? "loading" : "idle" });
       }
+      if (!enabled || !client || offline) return undefined;
 
       let active = true;
       let obs: ReturnType<RenDaemonClient["observeDiff"]> | null = null;
@@ -509,21 +490,20 @@ function createDiffComparison(
         obs = client.observeDiff(buildDiffCompare(cwd, ref, hideWhitespace));
         unsub = obs.subscribe({
           snapshot: (state) => {
-            if (!active) return;
-            if (state.phase === "loading") return;
+            if (!active || state.phase === "loading") return;
             if (state.phase === "ready") {
               diffCache.delete(diffCacheKey(hostId, cwd, ref, !hideWhitespace));
-              setCachedDiff(cacheKey, state.files);
-              settle(state.files, null);
+              diffCache.set(cacheKey, state.files);
+              setResult({ phase: "ready", files: state.files });
               return;
             }
             diffCache.delete(cacheKey);
-            settle([], errorText(state.error, { fallback: i18n().t("format.git.loadError") }));
+            fail(state.error);
           },
           update: () => {},
         });
       } catch (err) {
-        settle([], errorText(err, { fallback: i18n().t("format.git.loadError") }));
+        fail(err);
       }
 
       return () => {
@@ -538,7 +518,7 @@ function createDiffComparison(
     files,
     error,
     loading,
-    settled: () => baseResolved() && answered(),
+    settled: () => baseResolved() && result().phase === "ready",
     source,
     retry: () => setAttempt((value) => value + 1),
   };
@@ -555,7 +535,8 @@ export function createLocationDiffStore(options: DiffStoreOptions) {
     cwd: () => (baseRef() ? options.cwd() : null),
     compareRef: baseRef,
   });
-  const active = () => (mode() === "branch" ? branch : uncommitted);
+  const comparisons = { branch, uncommitted };
+  const active = () => comparisons[mode()];
 
   return {
     files: () => active().files(),
@@ -568,7 +549,6 @@ export function createLocationDiffStore(options: DiffStoreOptions) {
     setMode,
     hostId: () => options.hostId?.() ?? null,
     baseRef,
-    uncommitted,
-    branch,
+    ...comparisons,
   };
 }

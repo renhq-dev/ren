@@ -98,50 +98,35 @@ export function describeChanges(
   translator: Translator = i18n(),
 ): ChangesLine {
   const shown = baseRef ? [uncommitted, branch] : [uncommitted];
-  if (shown.some((summary) => summary.state === "error")) return { kind: "error" };
-  if (shown.some((summary) => summary.state === "loading")) return { kind: "loading" };
-  if (shown.some((summary) => summary.state === "pending")) return { kind: "pending" };
-  const files = (summary: GitSummary) => ({
-    kind: "files" as const,
-    files: summary.files,
-    additions: summary.additions,
-    deletions: summary.deletions,
-  });
-  if (!baseRef) return uncommitted.files > 0 ? files(uncommitted) : { kind: "clean" };
-  if (uncommitted.files === 0 && branch.files === 0) return { kind: "clean" };
-  const same =
-    uncommitted.files === branch.files &&
-    uncommitted.additions === branch.additions &&
-    uncommitted.deletions === branch.deletions;
-  if (same) return files(uncommitted);
-  if (uncommitted.files > 0) {
-    const text = translator.t("git.changes.uncommittedCount", { count: uncommitted.files });
-    return branch.files > 0
-      ? {
-          kind: "summary",
-          text,
-          secondary: translator.t("git.changes.vsBaseCount", {
-            count: branch.files,
-            base: baseName(baseRef),
-          }),
-          additions: uncommitted.additions,
-          deletions: uncommitted.deletions,
-        }
-      : {
-          kind: "summary",
-          text,
-          additions: uncommitted.additions,
-          deletions: uncommitted.deletions,
-        };
+  for (const kind of ["error", "loading", "pending"] as const) {
+    if (shown.some((summary) => summary.state === kind)) return { kind };
   }
-  return {
-    kind: "summary",
-    text: translator.t("git.changes.vsBaseCount", {
+  const { files, additions, deletions } = uncommitted;
+  if (!files && (!baseRef || !branch.files)) return { kind: "clean" };
+  if (
+    !baseRef ||
+    (files === branch.files && additions === branch.additions && deletions === branch.deletions)
+  ) {
+    return { kind: "files", files, additions, deletions };
+  }
+  const againstBase = () =>
+    translator.t("git.changes.vsBaseCount", {
       count: branch.files,
       base: baseName(baseRef),
-    }),
-    additions: branch.additions,
-    deletions: branch.deletions,
+    });
+  if (!files)
+    return {
+      kind: "summary",
+      text: againstBase(),
+      additions: branch.additions,
+      deletions: branch.deletions,
+    };
+  return {
+    kind: "summary",
+    text: translator.t("git.changes.uncommittedCount", { count: files }),
+    ...(branch.files ? { secondary: againstBase() } : {}),
+    additions,
+    deletions,
   };
 }
 
@@ -249,21 +234,9 @@ export type LocationGitStore = StoreAccessors<ReturnType<typeof createLocationGi
 export function createLocationGitStore(options: LocationGitStoreOptions) {
   const { daemon } = options;
   const [changesView, setChangesView] = createSignal<ChangesView | null>(null);
-  const [changesOpenedByKeyboard, setChangesOpenedByKeyboard] = createSignal(false);
-  const changesMotion = createMemo<"none" | undefined>(() =>
-    changesOpenedByKeyboard() ? "none" : undefined,
-  );
+  const [changesMotion, setChangesMotion] = createSignal<"none" | undefined>();
   let changesReturnFocusEl: HTMLElement | null = null;
 
-  const openChanges = (
-    view: ChangesView,
-    returnFocusEl?: HTMLElement | null,
-    byKeyboard = false,
-  ) => {
-    if (changesView() === null) setChangesOpenedByKeyboard(byKeyboard);
-    changesReturnFocusEl = returnFocusEl === undefined ? focusedElement() : returnFocusEl;
-    setChangesView(view);
-  };
   const closeChanges = () => {
     changesReturnFocusEl = null;
     setChangesView(null);
@@ -377,14 +350,17 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
   });
   const threadEpoch = createMemo(() => daemon.epochForHost(threadHostId()));
   const gitBranch = createMemo(() => selectedLocation()?.branch ?? null);
-  const checkoutStatus = createCheckoutStatusStore({
+  const checkoutOptions = {
     client: () => threadClient()?.git ?? null,
     clientEpoch: threadEpoch,
     connState: hostConnState,
     cwd: diffCwd,
     hostId: threadHostId,
-    branch: gitBranch,
     enabled: diffEnabled,
+  };
+  const checkoutStatus = createCheckoutStatusStore({
+    ...checkoutOptions,
+    branch: gitBranch,
   });
   const gitBase = createMemo<GitBase>((prev = { checkout: null, ref: null, known: false }) => {
     const checkout = checkoutKey(threadHostId(), diffCwd());
@@ -403,9 +379,7 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
   });
   const gitBaseRef = createMemo(() => gitBase().ref);
   const gitHistory = createGitHistoryStore({
-    client: () => threadClient()?.git ?? null,
-    cwd: diffCwd,
-    hostId: threadHostId,
+    ...checkoutOptions,
     connected: () => hostConnState() === "connected",
   });
   createEffect(
@@ -424,12 +398,8 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
   );
   const baseKnown = () => gitBase().known;
   const locationDiff: LocationDiffStore = createLocationDiffStore({
-    client: () => threadClient(),
-    clientEpoch: threadEpoch,
-    connState: hostConnState,
-    cwd: diffCwd,
-    hostId: threadHostId,
-    enabled: diffEnabled,
+    ...checkoutOptions,
+    client: threadClient,
     isClean: diffKnownClean,
     baseRef: gitBaseRef,
     baseResolved: () => !diffEnabled() || hostConnState() !== "connected" || baseKnown(),
@@ -449,7 +419,9 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
   const openGit = (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard = false) => {
     scopePending = tab === "changes";
     if (tab === "changes") locationDiff.setMode(pickScope());
-    openChanges({ tab, path: null, sha: null }, returnFocusEl, byKeyboard);
+    if (changesView() === null) setChangesMotion(byKeyboard ? "none" : undefined);
+    changesReturnFocusEl = returnFocusEl === undefined ? focusedElement() : returnFocusEl;
+    setChangesView({ tab, path: null, sha: null });
   };
   createEffect(
     () => {

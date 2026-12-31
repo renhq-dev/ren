@@ -264,6 +264,34 @@ describe("createGitHistoryStore", () => {
     }
   });
 
+  it("keeps a cached selection when a superseded request fails and drops the queued pick", async () => {
+    const { history, files, dispose } = setup();
+    flushSync();
+    try {
+      const ref = { sha: "a", path: "cached.ts" };
+      const first = history.openFile(ref);
+      const cached = fileResult(ref.path);
+      must(files[0]).resolve(cached);
+      await first;
+      const pending = history.openFile({ ...ref, path: "slow.ts" });
+      void history.openFile({ ...ref, path: "queued.ts" });
+      void history.openFile(ref);
+      flushSync();
+      expect([history.file(), history.fileLoading()]).toEqual([cached.file, false]);
+      must(files[1]).reject(new Error("offline"));
+      await pending;
+      flushSync();
+      expect(files).toHaveLength(2);
+      expect([history.selected(), history.file(), history.fileError()]).toEqual([
+        ref,
+        cached.file,
+        null,
+      ]);
+    } finally {
+      dispose();
+    }
+  });
+
   it("starts a new checkout immediately and discards late diffs even after returning", async () => {
     const { history, files, setHostId, setCwd, dispose } = setup();
     flushSync();
