@@ -1,5 +1,6 @@
 {
   "desktop": [
+    "switch_primary_host",
     "pick_directory",
     "clipboard_read",
     "clipboard_write",

@@ -142,6 +142,14 @@ impl Runtime {
         format!("http://127.0.0.1:{port}")
     }
 
+    pub async fn probe_local(&self) -> Result<Url, SetupError> {
+        probe(
+            &Self::url_for(self.effective_port()),
+            Duration::from_secs(2),
+        )
+        .await
+    }
+
     fn healthy(url: &str) -> Result<Option<Url>, SetupError> {
         match tauri::async_runtime::block_on(probe(url, Duration::from_secs(2))) {
             Ok(server) => Ok(Some(server)),
@@ -367,6 +375,15 @@ mod tests {
             fixture.runtime(port).ensure().unwrap_err().code,
             "native_update_required"
         );
+        assert_eq!(fixture.calls(), "");
+    }
+
+    #[test]
+    fn checking_a_switch_back_to_this_mac_never_starts_a_service() {
+        let fixture = Fixture::new("switch-local", false);
+        fixture.install();
+        let runtime = fixture.runtime(free_port());
+        assert!(tauri::async_runtime::block_on(runtime.probe_local()).is_err());
         assert_eq!(fixture.calls(), "");
     }
 

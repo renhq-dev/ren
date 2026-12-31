@@ -1586,6 +1586,8 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.loadingDetails": "Chargement des détails de l’hôte",
   "settings.hosts.loadingRemote": "Chargement des hôtes distants",
   "settings.hosts.notReady": "En attente",
+  "settings.hosts.primaryLead":
+    "Choisissez l’hôte dont les dossiers et les fils épinglés apparaissent dans la barre latérale. Les fils restent sur leur hôte d’origine.",
   "settings.hosts.primaryStatus.dev": "Dev sur {host}",
   "settings.hosts.primaryStatus.running": "Actif sur {host}",
   "settings.hosts.primaryStatus.service": "Service d’arrière-plan sur {host}",
@@ -1629,8 +1631,11 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.title": "Gérer les dossiers de la barre latérale",
   "settings.hosts.sidebar.useLocal": "Utiliser la barre latérale locale",
   "settings.hosts.sidebar.waiting": "En attente de connexion et d’acceptation par l’hôte distant",
+  "settings.hosts.tailscale": "Tailscale",
+  "settings.hosts.thisMac": "Ce Mac",
   "settings.hosts.updateFailed": "Impossible de mettre à jour l’hôte.",
   "settings.hosts.updateNamedFailed": "Impossible de mettre à jour « {host} ». {error}",
+  "settings.hosts.useThisMac": "Utiliser ce Mac",
   "settings.instructions.add.emptyDetail":
     "Chaque harness et modèle disponible dispose déjà d’instructions.",
   "settings.instructions.add.emptyTitle": "Tout est ajouté",

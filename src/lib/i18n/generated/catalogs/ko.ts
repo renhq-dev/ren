@@ -1451,6 +1451,8 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.loadingDetails": "호스트 세부 정보 불러오는 중",
   "settings.hosts.loadingRemote": "원격 호스트 불러오는 중",
   "settings.hosts.notReady": "준비 안 됨",
+  "settings.hosts.primaryLead":
+    "사이드바에 폴더와 고정 항목을 표시할 호스트를 선택하세요. 스레드는 시작한 호스트에 그대로 유지됩니다.",
   "settings.hosts.primaryStatus.dev": "{host}에서 개발 모드로 실행 중",
   "settings.hosts.primaryStatus.running": "{host}에서 실행 중",
   "settings.hosts.primaryStatus.service": "{host}에서 백그라운드 서비스 실행 중",
@@ -1490,8 +1492,11 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.title": "사이드바 폴더 관리",
   "settings.hosts.sidebar.useLocal": "로컬 사이드바 사용",
   "settings.hosts.sidebar.waiting": "원격 호스트가 연결되어 제어를 수락하기를 기다리는 중",
+  "settings.hosts.tailscale": "Tailscale",
+  "settings.hosts.thisMac": "이 Mac",
   "settings.hosts.updateFailed": "호스트를 업데이트할 수 없습니다.",
   "settings.hosts.updateNamedFailed": "“{host}”을(를) 업데이트할 수 없습니다. {error}",
+  "settings.hosts.useThisMac": "이 Mac 사용",
   "settings.instructions.add.emptyDetail": "사용 가능한 모든 하네스와 모델에 이미 지침이 있습니다.",
   "settings.instructions.add.emptyTitle": "모두 추가됨",
   "settings.instructions.add.harnessesNote":

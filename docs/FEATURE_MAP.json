@@ -470,7 +470,8 @@
       "native_update_status",
       "pick_directory",
       "relaunch_app",
-      "save_media"
+      "save_media",
+      "switch_primary_host"
     ],
     "mobile": [
       "clipboard_read",
@@ -488,7 +489,8 @@
       "native_update_status",
       "pick_directory",
       "relaunch_app",
-      "save_media"
+      "save_media",
+      "switch_primary_host"
     ]
   },
   "uiPrimitives": {

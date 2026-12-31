@@ -1474,6 +1474,8 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.loadingDetails": "ホスト詳細を読み込み中",
   "settings.hosts.loadingRemote": "リモートホストを読み込み中",
   "settings.hosts.notReady": "未準備",
+  "settings.hosts.primaryLead":
+    "サイドバーに表示するフォルダとピン留め項目のホストを選びます。スレッドは作成したホストに残ります。",
   "settings.hosts.primaryStatus.dev": "{host} で開発モード実行中",
   "settings.hosts.primaryStatus.running": "{host} で実行中",
   "settings.hosts.primaryStatus.service": "{host} でバックグラウンドサービス実行中",
@@ -1516,8 +1518,11 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.title": "サイドバーのフォルダを管理",
   "settings.hosts.sidebar.useLocal": "ローカルのサイドバーを使う",
   "settings.hosts.sidebar.waiting": "リモートホストの接続と管理の承認を待機中",
+  "settings.hosts.tailscale": "Tailscale",
+  "settings.hosts.thisMac": "このMac",
   "settings.hosts.updateFailed": "ホストを更新できませんでした。",
   "settings.hosts.updateNamedFailed": "「{host}」を更新できませんでした。{error}",
+  "settings.hosts.useThisMac": "このMacを使用",
   "settings.instructions.add.emptyDetail":
     "利用可能なすべてのハーネスとモデルに指示が設定済みです。",
   "settings.instructions.add.emptyTitle": "すべて追加済み",

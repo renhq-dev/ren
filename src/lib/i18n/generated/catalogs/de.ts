@@ -1541,6 +1541,8 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.loadingDetails": "Host-Details werden geladen",
   "settings.hosts.loadingRemote": "Entfernte Hosts werden geladen",
   "settings.hosts.notReady": "Nicht bereit",
+  "settings.hosts.primaryLead":
+    "Wähle, von welchem Host die Ordner und angehefteten Threads in der Seitenleiste stammen. Threads bleiben auf dem Host, auf dem sie gestartet wurden.",
   "settings.hosts.primaryStatus.dev": "Dev auf {host}",
   "settings.hosts.primaryStatus.running": "Läuft auf {host}",
   "settings.hosts.primaryStatus.service": "Hintergrunddienst auf {host}",
@@ -1585,8 +1587,11 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.useLocal": "Lokale Seitenleiste verwenden",
   "settings.hosts.sidebar.waiting":
     "Wartet darauf, dass sich der Remote-Host verbindet und die Kontrolle übernimmt",
+  "settings.hosts.tailscale": "Tailscale",
+  "settings.hosts.thisMac": "Dieser Mac",
   "settings.hosts.updateFailed": "Host konnte nicht aktualisiert werden.",
   "settings.hosts.updateNamedFailed": "„{host}“ konnte nicht aktualisiert werden. {error}",
+  "settings.hosts.useThisMac": "Diesen Mac verwenden",
   "settings.instructions.add.emptyDetail":
     "Jedes verfügbare Harness und Modell hat bereits Anweisungen.",
   "settings.instructions.add.emptyTitle": "Alles hinzugefügt",

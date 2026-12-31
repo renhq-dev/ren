@@ -27,6 +27,18 @@
   min-width: 0;
 }
 
+.primaryPicker {
+  width: auto;
+  height: auto;
+  min-height: 28px;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
+  background: var(--bg-active);
+  border-radius: var(--radius-sm);
+}
+
 .version {
   flex-shrink: 0;
   color: var(--text-muted-raised);

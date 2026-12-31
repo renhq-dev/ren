@@ -172,34 +172,75 @@ function UpdateRequired(props: { server?: string; onChangeHost?: () => void }) {
 
 function LocalStartup() {
   const splash = createBootSplash("booting");
-  const [failure, setFailure] = createSignal<{
-    hint: string | null;
-    diagnostic: string | null;
-  } | null>(null);
+  const [failure, setFailure] = createSignal<
+    | { kind: "local"; hint: string | null; diagnostic: string | null }
+    | { kind: "remote" | "update"; message: string }
+    | null
+  >(null);
   const [updateRequired, setUpdateRequired] = createSignal(false);
   let server = "";
 
-  const start = async () => {
+  const start = async (useLocal = false) => {
     setFailure(null);
     splash.wait();
     try {
-      server = await attachLocalServer();
+      server = await attachLocalServer(useLocal);
       if (!isDisposed()) window.location.replace(server);
     } catch (err) {
       if (isDisposed()) return;
+      if (
+        err instanceof SetupCommandError &&
+        (err.params?.primaryHost || err.code === "primary_host_failed")
+      ) {
+        setFailure({ kind: needsUpdate(err) ? "update" : "remote", message: err.message });
+        splash.settle("error");
+        return;
+      }
       if (needsUpdate(err)) {
         setUpdateRequired(true);
         splash.settle("ready");
         return;
       }
-      setFailure(classifyLocalError(errorText(err, { fallback: "" })));
+      setFailure({ kind: "local", ...classifyLocalError(errorText(err, { fallback: "" })) });
       splash.settle("error");
     }
   };
 
   const isDisposed = useSetupNavigation((target) => {
-    setFailure(classifyLocalError(blockedNavigationText(server, target)));
+    const message = blockedNavigationText(server, target);
+    setFailure(
+      server.startsWith("https:")
+        ? { kind: "remote", message }
+        : { kind: "local", ...classifyLocalError(message) },
+    );
     splash.settle("error");
+  });
+
+  const error = createMemo(() => {
+    const state = failure();
+    if (!state) return null;
+    if (state.kind === "local")
+      return { title: t("platform.splash.unreachableTitle"), ...state, actions: undefined };
+    const update = state.kind === "update";
+    return {
+      title: update ? t("platform.updates.updateClientTitle") : state.message,
+      hint: update ? state.message : t("platform.splash.unreachableDetail"),
+      diagnostic: null,
+      actions: (
+        <>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => (update ? openExternalUrl(RELEASES_URL) : void start())}
+          >
+            {update ? t("platform.updates.actionReleases") : t("startup.retry")}
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => void start(true)}>
+            {t("settings.hosts.useThisMac")}
+          </Button>
+        </>
+      ),
+    };
   });
 
   onMount(() => void start());
@@ -211,10 +252,11 @@ function LocalStartup() {
       </Show>
       <SplashScreen
         phase={splash.phase()}
-        error={failure() ? t("platform.splash.unreachableTitle") : null}
-        hint={failure()?.hint ?? null}
-        diagnostic={failure()?.diagnostic ?? null}
+        error={error()?.title ?? null}
+        hint={error()?.hint ?? null}
+        diagnostic={error()?.diagnostic ?? null}
         onRetry={() => void start()}
+        actions={error()?.actions}
         onExited={() => {}}
       />
     </>

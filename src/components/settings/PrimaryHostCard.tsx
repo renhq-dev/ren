@@ -1,6 +1,10 @@
 import { createMemo, Show } from "solid-js";
 import ArrowUpCircle from "lucide-solid/icons/circle-arrow-up";
 import ChevronRight from "lucide-solid/icons/chevron-right";
+import Laptop from "lucide-solid/icons/laptop";
+import Monitor from "lucide-solid/icons/monitor";
+import { Select } from "../ui/Select";
+import type { primaryHostOptions } from "../../lib/settings/primaryHost";
 import Pencil from "lucide-solid/icons/pencil";
 import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
 import type { HostDirectory } from "@ren/client";
@@ -98,6 +102,9 @@ function summarizeRemoteAccess(status: RemoteAccessStatus | null): RemoteAccessR
 }
 
 interface PrimaryHostCardProps {
+  picker: ReturnType<typeof primaryHostOptions> | null;
+  switching: boolean;
+  onChangePrimary: (value: string) => void;
   host: HostDirectory["self"] | null;
   onSetLabel: (label: string | null) => Promise<void>;
   sidebarSummary: string | null;
@@ -202,9 +209,36 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
         </span>
         <div class={list.body}>
           <span class={styles.line}>
-            <span class={list.title} translate="no">
-              {hostLabel()}
-            </span>
+            <Show
+              when={props.picker}
+              fallback={
+                <span class={list.title} translate="no">
+                  {hostLabel()}
+                </span>
+              }
+            >
+              {(picker) => (
+                <Select
+                  class={styles.primaryPicker}
+                  aria-label={primaryHostLabel()}
+                  noTranslate
+                  value={picker().value}
+                  options={picker().options}
+                  keepRemoved
+                  disabled={props.switching}
+                  icon={(option, place) =>
+                    place === "menu" &&
+                    (option.value ? (
+                      <Laptop size={16} aria-hidden="true" />
+                    ) : (
+                      <Monitor size={16} aria-hidden="true" />
+                    ))
+                  }
+                  description={(option) => option.description}
+                  onChange={(value) => props.onChangePrimary(value)}
+                />
+              )}
+            </Show>
             <span
               class={`${styles.version} ${parts.mono}`}
               data-selectable="true"

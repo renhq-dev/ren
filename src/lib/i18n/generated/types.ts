@@ -1312,6 +1312,7 @@ export interface PlainMessageArgs {
   "settings.hosts.loadingDetails": never;
   "settings.hosts.loadingRemote": never;
   "settings.hosts.notReady": never;
+  "settings.hosts.primaryLead": never;
   "settings.hosts.primaryStatus.dev": { readonly host: string };
   "settings.hosts.primaryStatus.running": { readonly host: string };
   "settings.hosts.primaryStatus.service": { readonly host: string };
@@ -1343,8 +1344,11 @@ export interface PlainMessageArgs {
   "settings.hosts.sidebar.title": never;
   "settings.hosts.sidebar.useLocal": never;
   "settings.hosts.sidebar.waiting": never;
+  "settings.hosts.tailscale": never;
+  "settings.hosts.thisMac": never;
   "settings.hosts.updateFailed": never;
   "settings.hosts.updateNamedFailed": { readonly error: string; readonly host: string };
+  "settings.hosts.useThisMac": never;
   "settings.instructions.add.emptyDetail": never;
   "settings.instructions.add.emptyTitle": never;
   "settings.instructions.add.harnessesNote": never;

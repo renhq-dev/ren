@@ -9,6 +9,7 @@
     "core:window:allow-internal-toggle-maximize",
     "allow-probe-server",
     "allow-local-server",
+    "allow-switch-primary-host",
     "allow-pick-directory",
     "allow-clipboard-read",
     "allow-clipboard-write",

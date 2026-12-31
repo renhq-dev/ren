@@ -1,5 +1,6 @@
 import { createMemo, lazy, Match, Show, Switch } from "solid-js";
 import type { AccessorValues } from "../../lib/interaction/reactive";
+import { primaryHostOptions } from "../../lib/settings/primaryHost";
 import { primaryHostLabel } from "../../lib/daemon/hostOptions";
 import { hostDisplayLabel } from "../../lib/daemon/hostRef";
 import { describeHostError, describeHostStatus } from "../../lib/daemon/hostsAdmin";
@@ -360,6 +361,13 @@ export default function HostsSettings(props: HostsSettingsProps) {
     onEntryPageShown: () => props.onEntryPageShown?.(),
   });
 
+  const picker = createMemo(() => {
+    if (props.shell?.platform !== "macos" || !props.shell.commands?.includes("switch_primary_host"))
+      return null;
+    const choices = primaryHostOptions(props.data, new URL(window.location.href));
+    return choices.options.length > 1 ? choices : null;
+  });
+
   useTrailRoot({
     action: () => (
       <Show when={ctrl.showAddHost()}>
@@ -432,12 +440,17 @@ export default function HostsSettings(props: HostsSettingsProps) {
           />
           <SettingsScroll ref={ctrl.setListScrollEl}>
             <div class={list.list}>
-              <p class={parts.lead}>{t("settings.hosts.lead")}</p>
+              <p class={parts.lead}>
+                {picker() ? t("settings.hosts.primaryLead") : t("settings.hosts.lead")}
+              </p>
 
               <section class={styles.section} aria-label={primaryHostLabel()}>
                 <SectionHeader as="h3">{primaryHostLabel()}</SectionHeader>
                 <PrimaryHostCard
                   host={props.data.primaryHost}
+                  picker={picker()}
+                  switching={ctrl.switching()}
+                  onChangePrimary={ctrl.changePrimary}
                   onSetLabel={props.data.onSetPrimaryHostLabel}
                   sidebarSummary={ctrl.sidebarSummary()}
                   useLocalSidebar={ctrl.localSidebarAction()}

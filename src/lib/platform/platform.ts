@@ -228,6 +228,7 @@ function nativeCommandSpec<Args extends Record<string, unknown>, Result>(
 }
 
 const NATIVE_COMMAND_MAP = {
+  switch_primary_host: nativeCommandSpec<{ url: string | null }, void>(() => undefined),
   pick_directory: nativeCommandSpec<Record<string, never>, string | null>((value) =>
     typeof value === "string" && value ? value : null,
   ),
@@ -300,6 +301,11 @@ async function invokeNative<K extends NativeCommand>(
     value: unknown,
   ) => NativeCommandMap[K]["result"];
   return { available: true, value: decode(raw) };
+}
+
+export async function switchPrimaryHost(url: string | null): Promise<void> {
+  const result = await invokeNative("switch_primary_host", { url });
+  if (!result.available) throw new Error(pt("platform.updates.clientRequiredDetail"));
 }
 
 export function isMacShell(): boolean {

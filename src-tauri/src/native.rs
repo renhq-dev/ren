@@ -19,6 +19,7 @@ use auth::authorize;
 
 #[cfg(desktop)]
 pub const SHELL_COMMANDS: &[&str] = &[
+    "switch_primary_host",
     "pick_directory",
     "clipboard_read",
     "clipboard_write",
@@ -35,6 +36,60 @@ pub const SHELL_COMMANDS: &[&str] = &[
     "haptic_tap",
     "save_media",
 ];
+
+#[tauri::command]
+pub async fn switch_primary_host<R: Runtime>(
+    webview: Webview<R>,
+    url: Option<String>,
+) -> Result<(), String> {
+    authorize(&webview)?;
+    #[cfg(target_os = "macos")]
+    {
+        use crate::primary_host;
+        use tauri::Manager;
+        use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+
+        let app = webview.app_handle();
+        let file = primary_host::preference(app)?;
+        let target = if let Some(raw) = url {
+            let remote = primary_host::remote(&raw)?;
+            let dialog = webview
+                .dialog()
+                .message(remote.origin().ascii_serialization())
+                .title("Change primary host?")
+                .parent(&webview.window())
+                .buttons(MessageDialogButtons::OkCancel);
+            if !tauri::async_runtime::spawn_blocking(move || dialog.blocking_show())
+                .await
+                .map_err(|err| err.to_string())?
+            {
+                return Ok(());
+            }
+            authorize(&webview)?;
+            Some(
+                crate::probe::probe(remote.as_str(), std::time::Duration::from_secs(8))
+                    .await
+                    .map_err(|err| err.message)?,
+            )
+        } else {
+            app.state::<std::sync::Arc<crate::runtime::Runtime>>()
+                .probe_local()
+                .await
+                .map_err(|err| err.message)?;
+            None
+        };
+        authorize(&webview)?;
+        primary_host::save(&file, target.as_ref())?;
+        webview
+            .navigate(crate::home_url(app.config()))
+            .map_err(|err| err.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = url;
+        Err("Only available on macOS.".into())
+    }
+}
 
 #[tauri::command]
 pub async fn pick_directory<R: Runtime>(webview: Webview<R>) -> Result<Option<String>, String> {
@@ -116,7 +171,7 @@ pub(crate) mod test_support {
 
     use super::{
         NativeUpdateState, clipboard_read, clipboard_write, focus_composer, haptic_tap, media,
-        pick_directory, updater,
+        pick_directory, switch_primary_host, updater,
     };
 
     pub(crate) fn url(raw: &str) -> Url {
@@ -130,6 +185,7 @@ pub(crate) mod test_support {
             .manage(capability::ServerGrants::default())
             .manage(NativeUpdateState::default())
             .invoke_handler(tauri::generate_handler![
+                switch_primary_host,
                 pick_directory,
                 clipboard_read,
                 clipboard_write,
@@ -283,6 +339,7 @@ mod tests {
     #[test]
     fn every_server_permitted_command_rejects_unpinned_stale_and_launch_callers_at_runtime() {
         let payloads: &[(&str, Value)] = &[
+            ("switch_primary_host", json!({"url": null})),
             ("pick_directory", json!({})),
             ("clipboard_read", json!({})),
             ("clipboard_write", json!({ "text": "hello" })),

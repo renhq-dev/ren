@@ -13,6 +13,8 @@ mod native;
 mod navigation;
 #[cfg(any(target_os = "ios", test))]
 mod network;
+#[cfg(target_os = "macos")]
+mod primary_host;
 mod probe;
 mod recovery;
 #[cfg(target_os = "macos")]
@@ -134,9 +136,27 @@ async fn probe_server<R: Runtime>(
 #[tauri::command]
 async fn local_server(
     app: AppHandle,
+    use_local: Option<bool>,
     runtime: tauri::State<'_, Arc<runtime::Runtime>>,
     pin: tauri::State<'_, ServerPin>,
 ) -> Result<String, probe::SetupError> {
+    let file = primary_host::preference(&app).map_err(primary_host::failure)?;
+    if !use_local.unwrap_or(false)
+        && let Some(remote) = primary_host::read(&file).map_err(primary_host::failure)?
+    {
+        let server = probe::probe(remote.as_str(), Duration::from_secs(8))
+            .await
+            .map_err(|mut err| {
+                err.params.get_or_insert_default().insert(
+                    "primaryHost".into(),
+                    remote.host_str().unwrap_or_default().into(),
+                );
+                err
+            })?;
+        pin.set(&app, server)
+            .map_err(|err| primary_host::failure(err.message))?;
+        return Ok(remote.origin().ascii_serialization());
+    }
     let runtime = runtime.inner().clone();
     let server = tauri::async_runtime::spawn_blocking(move || runtime.ensure())
         .await
@@ -146,6 +166,9 @@ async fn local_server(
         })??;
     let address = server.as_str().trim_end_matches('/').to_string();
     pin.set(&app, server)?;
+    if use_local.unwrap_or(false) {
+        primary_host::save(&file, None).map_err(primary_host::failure)?;
+    }
     Ok(address)
 }
 
@@ -365,6 +388,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             probe_server,
             local_server,
+            native::switch_primary_host,
             native::pick_directory,
             native::clipboard_read,
             native::clipboard_write,

@@ -1561,6 +1561,8 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.loadingDetails": "Carregando detalhes do host",
   "settings.hosts.loadingRemote": "Carregando hosts remotos",
   "settings.hosts.notReady": "Aguardando",
+  "settings.hosts.primaryLead":
+    "Escolha de qual host exibir as pastas e os itens fixados na barra lateral. As threads permanecem no host de origem.",
   "settings.hosts.primaryStatus.dev": "Dev em {host}",
   "settings.hosts.primaryStatus.running": "Em execução em {host}",
   "settings.hosts.primaryStatus.service": "Serviço em segundo plano em {host}",
@@ -1603,8 +1605,11 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.title": "Gerenciar pastas da barra lateral",
   "settings.hosts.sidebar.useLocal": "Usar barra lateral local",
   "settings.hosts.sidebar.waiting": "Aguardando o host remoto conectar e aceitar o controle",
+  "settings.hosts.tailscale": "Tailscale",
+  "settings.hosts.thisMac": "Este Mac",
   "settings.hosts.updateFailed": "Não foi possível atualizar o host.",
   "settings.hosts.updateNamedFailed": "Não foi possível atualizar “{host}”. {error}",
+  "settings.hosts.useThisMac": "Usar este Mac",
   "settings.instructions.add.emptyDetail":
     "Todos os harnesses e modelos disponíveis já têm instruções.",
   "settings.instructions.add.emptyTitle": "Tudo adicionado",

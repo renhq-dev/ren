@@ -1,6 +1,7 @@
 const COMMANDS: &[&str] = &[
     "probe_server",
     "local_server",
+    "switch_primary_host",
     "pick_directory",
     "clipboard_read",
     "clipboard_write",

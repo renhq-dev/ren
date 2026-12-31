@@ -1,4 +1,4 @@
-import { createEffect, createMemo, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, onCleanup, Show, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import CircleExclamationPoint from "lucide-solid/icons/circle-exclamation-point";
 import { loaderPhaseDelay, scheduleSplashExit, type BootPhase } from "../../lib/boot";
@@ -43,7 +43,7 @@ function resolveSplashError(input: Pick<SplashErrorCardProps, "error" | "diagnos
   };
 }
 
-interface SplashErrorCardProps extends Pick<SplashScreenProps, "error" | "onRetry"> {
+interface SplashErrorCardProps extends Pick<SplashScreenProps, "error" | "onRetry" | "actions"> {
   diagnostic?: SplashScreenProps["diagnostic"];
   command?: SplashScreenProps["command"];
   hint?: SplashScreenProps["hint"];
@@ -62,11 +62,14 @@ function SplashErrorCard(props: SplashErrorCardProps) {
       <EditorialStatus live>{t("platform.splash.retrying")}</EditorialStatus>
     ) : undefined,
   );
-  const actions = createMemo(() => (
-    <Button variant="secondary" size="sm" onClick={() => onRetry()()}>
-      {t("startup.retry")}
-    </Button>
-  ));
+  const actions = createMemo(
+    () =>
+      props.actions ?? (
+        <Button variant="secondary" size="sm" onClick={() => onRetry()()}>
+          {t("startup.retry")}
+        </Button>
+      ),
+  );
 
   return (
     <EditorialCompactCard
@@ -101,6 +104,7 @@ interface SplashScreenProps {
   hint?: string | null;
   retrying?: boolean;
   onRetry: () => void;
+  actions?: JSX.Element;
   onExited: () => void;
 }
 
@@ -166,6 +170,7 @@ export function SplashScreen(props: SplashScreenProps) {
                 hint={props.hint}
                 retrying={props.retrying}
                 onRetry={() => props.onRetry()}
+                actions={props.actions}
               />
             </div>
           </Show>

@@ -103,6 +103,24 @@
     cursor: default;
   }
 
+  .body:has(.description) {
+    width: max(var(--select-trigger-w), 264px);
+  }
+
+  .optionLabel,
+  .description {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .description {
+    color: var(--row-muted, var(--surface-muted-ink));
+    font-size: var(--text-sm);
+    letter-spacing: var(--text-sm-tracking);
+    font-weight: 400;
+  }
+
   .optionMain {
     display: inline-flex;
     align-items: center;

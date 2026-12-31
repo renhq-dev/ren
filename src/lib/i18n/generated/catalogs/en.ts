@@ -1482,6 +1482,8 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.loadingDetails": "Loading host details",
   "settings.hosts.loadingRemote": "Loading remote hosts",
   "settings.hosts.notReady": "Not ready",
+  "settings.hosts.primaryLead":
+    "Choose which host’s folders and pins appear in your sidebar. Threads stay on the host where they started.",
   "settings.hosts.primaryStatus.dev": "Dev on {host}",
   "settings.hosts.primaryStatus.running": "Running on {host}",
   "settings.hosts.primaryStatus.service": "Background service on {host}",
@@ -1521,8 +1523,11 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.title": "Manage sidebar folders",
   "settings.hosts.sidebar.useLocal": "Use local sidebar",
   "settings.hosts.sidebar.waiting": "Waiting for the remote host to connect and accept control",
+  "settings.hosts.tailscale": "Tailscale",
+  "settings.hosts.thisMac": "This Mac",
   "settings.hosts.updateFailed": "Couldn't update the host.",
   "settings.hosts.updateNamedFailed": "Couldn't update “{host}”. {error}",
+  "settings.hosts.useThisMac": "Use this Mac",
   "settings.instructions.add.emptyDetail":
     "Every available harness and model already has instructions.",
   "settings.instructions.add.emptyTitle": "Everything added",

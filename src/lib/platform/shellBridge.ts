@@ -222,7 +222,7 @@ export async function probeServer(url: string): Promise<void> {
   });
 }
 
-export async function attachLocalServer(): Promise<string> {
+export async function attachLocalServer(useLocal = false): Promise<string> {
   if (!hasIpc()) {
     throw new SetupCommandError(pt("platform.localServer.macOnly"), {
       code: "local_server_unsupported",
@@ -230,7 +230,7 @@ export async function attachLocalServer(): Promise<string> {
     });
   }
   try {
-    return await invoke<string>("local_server");
+    return await invoke<string>("local_server", { useLocal });
   } catch (err) {
     throw decodeSetupError(err);
   }

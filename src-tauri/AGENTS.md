@@ -26,7 +26,7 @@ Provide a web fallback for older apps. Only when a required command has no fallb
 
 ## macOS
 
-- The app probes `127.0.0.1` on the LaunchAgent's configured `PORT` (default `5173`). If needed, it asks `launchctl` to start `dev.renhq.server`. It never spawns, owns, or stops the server or the daemon.
+- With a saved primary host the app probes its HTTPS edge instead of starting any local service. By default the app probes `127.0.0.1` on the LaunchAgent's configured `PORT` (default `5173`). If needed, it asks `launchctl` to start `dev.renhq.server`. It never spawns, owns, or stops the server or the daemon.
 - `dragDropEnabled` stays `false`, so files dropped from Finder reach the page's HTML5 drop events.
 - Headers set `data-tauri-drag-region="deep"`. Popovers inside them opt out with `"false"`.
 - The shell reports `data-vibrancy="true"`. Use `data-vibrancy-active="true"` for translucent surfaces on Slate.

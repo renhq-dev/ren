@@ -54,7 +54,7 @@ tailscale serve --bg --https=5173 http://127.0.0.1:5173
 ```
 
 Scan the QR code in Settings or open the printed `https://<your-mac>.<your-tailnet>.ts.net:5173` URL in Safari, then tap `Share > Add to Home Screen`. To listen on plain HTTP on your local network instead, pass `HOST=0.0.0.0` to `pnpm run up`.
-- **Native macOS app (`ren.app`):** install [Rust](https://rustup.rs) and Xcode Command Line Tools (`xcode-select --install`), then run `pnpm run deploy:app`. This builds an unsigned `ren.app` into `/Applications` (`REN_APP_DEST=/tmp/ren.app` puts it elsewhere). `ren.app` connects to the local server on the LaunchAgent's configured port (default `5173`), starts that service if needed, and leaves the server and daemon running when you quit.
+- **Native macOS app (`ren.app`):** install [Rust](https://rustup.rs) and Xcode Command Line Tools (`xcode-select --install`), then run `pnpm run deploy:app`. This builds an unsigned `ren.app` into `/Applications` (`REN_APP_DEST=/tmp/ren.app` puts it elsewhere). `ren.app` defaults to the local service (port `5173` unless configured otherwise) and leaves it running when you quit. In `Settings > Hosts > Primary host`, choose a connected host with a `wss://` edge address and confirm its HTTPS origin. The app remembers that choice on this Mac. To switch back, choose `This Mac` in Settings or `Use this Mac` if the host is unreachable at launch.
 - **Native iOS and iPadOS app:** building from `src-tauri/` requires Xcode and your own Apple Developer Team ID and bundle identifier. See [docs/RELEASING.md](RELEASING.md).
 
 ## First steps inside ren

@@ -200,6 +200,37 @@ const button = (name: string) =>
   [...container.querySelectorAll("button")].find((el) => el.textContent?.trim() === name);
 
 describe("HostsSettings contract", () => {
+  it("switches the Mac app to the selected secure edge without changing the host registration", async () => {
+    const shell: NativeShell = {
+      platform: "macos",
+      home: "tauri://localhost",
+      commands: ["switch_primary_host"],
+    };
+    const invoke = vi.fn(async () => undefined);
+    vi.stubGlobal("__REN_SHELL__", shell);
+    vi.stubGlobal("__TAURI_INTERNALS__", { invoke });
+    const secure = { ...PEER_ONLINE, targetDescription: "wss://buildbox.example.test:5173/ws" };
+    const { updateHost } = mountHosts([secure, PEER_ERROR], { shell });
+    const picker = container.querySelector<HTMLButtonElement>("[data-self-host] [role=combobox]")!;
+    picker.click();
+    const choices = document.querySelectorAll<HTMLElement>("[role=option]");
+    expect(choices).toHaveLength(2);
+    choices[1]!.click();
+    await vi.waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("switch_primary_host", {
+        url: "https://buildbox.example.test:5173",
+      }),
+    );
+    expect(updateHost).not.toHaveBeenCalled();
+  });
+
+  it("keeps the primary host fixed on earlier Mac shells", () => {
+    mountHosts([{ ...PEER_ONLINE, targetDescription: "wss://buildbox.test/ws" }], {
+      shell: { platform: "macos", home: "tauri://localhost" },
+    });
+    expect(container.querySelector("[data-self-host] [role=combobox]")).toBeNull();
+  });
+
   it("renames and resets the primary host, keeping the OS hostname visible and targeting the opener", async () => {
     vi.useFakeTimers();
     const { setPrimaryHostLabel, setConnected, setCustomLabel } = mountHosts();

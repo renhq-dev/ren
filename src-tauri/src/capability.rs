@@ -9,6 +9,7 @@ use tauri::{AppHandle, Manager, Runtime, Url};
 pub const SERVER_PERMISSIONS: &[&str] = &[
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
+    "allow-switch-primary-host",
     "allow-pick-directory",
     "allow-clipboard-read",
     "allow-clipboard-write",

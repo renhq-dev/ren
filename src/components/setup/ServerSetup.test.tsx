@@ -105,6 +105,32 @@ describe("ServerSetup", () => {
     expect(splash.textContent).toContain("probe failed: connect ECONNREFUSED 127.0.0.1:5173");
   });
 
+  it("retries the saved Mac primary and returns to the local service only on request", async () => {
+    document.body.innerHTML = '<div id="ren-boot-splash"><div class="ren-boot-anchor"></div></div>';
+    const unavailable = decodeSetupError({
+      code: "unreachable",
+      params: { host: "mac.example", primaryHost: "mac.example" },
+    });
+    attachLocal
+      .mockRejectedValueOnce(unavailable)
+      .mockRejectedValueOnce(unavailable)
+      .mockResolvedValueOnce("http://127.0.0.1:5173");
+    const replace = vi.fn();
+    vi.stubGlobal("location", { replace });
+    try {
+      dispose = render(() => <ServerSetup screen="local" />, document.createElement("div"));
+      const buttons = () => document.querySelectorAll<HTMLButtonElement>("#ren-boot-splash button");
+      await vi.waitFor(() => expect(buttons()).toHaveLength(2));
+      buttons()[0]!.click();
+      await vi.waitFor(() => expect(buttons()).toHaveLength(2));
+      buttons()[1]!.click();
+      await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("http://127.0.0.1:5173"));
+      expect(attachLocal.mock.calls).toEqual([[false], [false], [true]]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("does not navigate when the local server attaches after setup is disposed", async () => {
     const local = Promise.withResolvers<string>();
     attachLocal.mockReturnValueOnce(local.promise);
@@ -214,6 +240,26 @@ describe("ServerSetup", () => {
     action("Change host").click();
     expect(document.activeElement).toBe(root.querySelector("input"));
     expect(localStorage.getItem(SERVER_URL_KEY)).toBe(saved);
+  });
+
+  it("keeps Releases and local recovery available for a newer saved Mac host", async () => {
+    document.body.innerHTML = '<div id="ren-boot-splash"><div class="ren-boot-anchor"></div></div>';
+    attachLocal
+      .mockRejectedValueOnce(
+        decodeSetupError({
+          code: "native_update_required",
+          params: { primaryHost: "mac.example" },
+        }),
+      )
+      .mockRejectedValueOnce(new Error("Unavailable"));
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    dispose = render(() => <ServerSetup screen="local" />, document.createElement("div"));
+    const buttons = () => document.querySelectorAll<HTMLButtonElement>("#ren-boot-splash button");
+    await vi.waitFor(() => expect(buttons()).toHaveLength(2));
+    buttons()[0]!.click();
+    expect(open).toHaveBeenCalledWith(RELEASES_URL, "_blank", "noopener,noreferrer");
+    buttons()[1]!.click();
+    expect(attachLocal).toHaveBeenLastCalledWith(true);
   });
 
   it("offers Releases instead of a connection retry on an incompatible Mac", async () => {

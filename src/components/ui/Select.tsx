@@ -61,6 +61,7 @@ interface SelectProps<O extends SelectOption> {
   emptyLabel?: string;
   menuLabel?: string;
   icon?: (option: O, place: "trigger" | "menu") => JSX.Element;
+  description?: (option: O) => string;
   tag?: (option: O) => JSX.Element;
   class?: string | undefined;
   "aria-label"?: string;
@@ -173,6 +174,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
   const show = (byKeyboard: boolean) => {
     const trigger = triggerEl;
     if (props.disabled || !trigger) return;
+    if (!props.searchable) trigger.focus({ preventScroll: true });
     typed.reset();
     batch(() => {
       setQuery("");
@@ -495,11 +497,18 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                                 {(node) => <span class={styles.icon}>{node()}</span>}
                               </Show>
                               <span class={styles.optionMain}>
-                                <span
-                                  class={rows.rowLabel}
-                                  translate={props.noTranslate ? "no" : undefined}
-                                >
-                                  {item().option.label}
+                                <span class={rows.rowLabel}>
+                                  <span
+                                    class={styles.optionLabel}
+                                    translate={props.noTranslate ? "no" : undefined}
+                                  >
+                                    {item().option.label}
+                                  </span>
+                                  <Show when={props.description?.(item().option)}>
+                                    {(description) => (
+                                      <span class={styles.description}>{description()}</span>
+                                    )}
+                                  </Show>
                                 </span>
                                 {props.tag ? props.tag(item().option) : null}
                               </span>

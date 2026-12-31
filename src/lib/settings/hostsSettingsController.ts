@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js";
 import type { HostSummary, HostUpdate } from "@ren/client";
 import { peerControlEnabled } from "@ren/protocol/ren/sidebar";
+import { switchPrimaryHost } from "../platform/platform";
 import { createAction } from "../actionStatus";
 import { reportActionFailure } from "../actionFailure";
 import { errorText } from "../errorText";
@@ -348,6 +349,21 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     new Map(),
   );
   const [actionError, setActionError] = createSignal<string | null>(null);
+  const [switching, setSwitching] = createSignal(false);
+  const changePrimary = async (value: string) => {
+    if (switching()) return;
+    setActionError(null);
+    setSwitching(true);
+    try {
+      await switchPrimaryHost(value || null);
+    } catch (err) {
+      const message = errorText(err, { fallback: t("settings.hosts.updateFailed") });
+      if (listHidden()) reportActionFailure(message);
+      else setActionError(message);
+    } finally {
+      setSwitching(false);
+    }
+  };
   const [nowMs, setNowMs] = createSignal(Date.now());
   const remoteAccess = getRemoteAccessStore();
   const primaryStore = createMemo(() => {
@@ -572,6 +588,8 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
   return {
     page,
     toggling,
+    switching,
+    changePrimary,
     actionError,
     clearActionError: () => setActionError(null),
     nowMs,
