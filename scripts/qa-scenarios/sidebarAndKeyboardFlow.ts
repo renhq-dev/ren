@@ -65,6 +65,7 @@ async function checkSubagentSwitch(page: Page, targetId: string) {
       };
       const initial = fills();
       button.closest("button")!.click();
+      await Promise.resolve();
       const current = button.getAttribute("aria-current");
       await new Promise((resolve) => win.setTimeout(resolve, 50));
       return {
