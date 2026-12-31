@@ -4,7 +4,7 @@ import { t } from "../../lib/i18n/runtime";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { Keyed } from "../../lib/keyed";
 import { createInterval } from "../../lib/platform/clock";
-import { workflowPreview } from "../../lib/workflows/workflow";
+import { workflowGroups, workflowPreview } from "../../lib/workflows/workflow";
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { BaseButton } from "../ui/BaseButton";
 import { Disclosure } from "../ui/Disclosure";
@@ -130,12 +130,9 @@ export default function WorkflowSection(props: {
   const [showRecent, setShowRecent] = createKeyedSignal(thread, () => true);
   const recentId = createUniqueId();
   const runs = createMemo(() => ctx.store()?.runsFor(thread()) ?? []);
-  const active = createMemo(() =>
-    runs().filter((run) => run.status === "running" || run.status === "interrupted"),
-  );
-  const settled = createMemo(() =>
-    runs().filter((run) => run.status !== "running" && run.status !== "interrupted"),
-  );
+  const groups = createMemo(() => workflowGroups(runs()));
+  const active = () => groups().active;
+  const settled = () => groups().settled;
   const recent = createMemo(() => settled().filter((run, i) => i < 3 || run.id === selected()));
   bindObserver(
     () => {

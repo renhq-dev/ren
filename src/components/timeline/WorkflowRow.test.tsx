@@ -231,8 +231,26 @@ it.each(["sidebar", "wake"] as const)("reveals the new run after resume from %s"
   const { peer, reveal } = mount(mode, { status: "interrupted", calls: [] });
   if (mode === "wake") button("[aria-expanded]").click();
   button("button:not([aria-expanded],[data-host-id])").click();
+  const original = { ...base, status: "interrupted", calls: [] };
+  const replacement = { ...base, id: "new", resumeRunId: "r" };
+  peer.push({ runs: [replacement, original] });
   await vi.waitFor(() => expect(reveal).toHaveBeenCalledWith("peer:a", "new"));
   expect(peer.invoke).toHaveBeenCalledWith("ren-workflows", "resume", { runId: "r" });
+});
+
+it("files a superseded interruption under Recent while its successor runs and after it finishes", () => {
+  const { peer } = mount("sidebar");
+  const original = { ...base, status: "interrupted", calls: [] };
+  const replacement = { ...base, id: "new", resumeRunId: "r" };
+  peer.push({ runs: [replacement, original] });
+  expect(button('[data-workflow-id="r"] button[aria-expanded]').getAttribute("aria-expanded")).toBe(
+    "false",
+  );
+  expect(button('[data-workflow-id="new"] [data-arm]')).toBeTruthy();
+  peer.push({ runs: [{ ...replacement, status: "succeeded" }, original] });
+  expect(document.querySelectorAll("[data-workflow-id] button[aria-expanded=false]")).toHaveLength(
+    2,
+  );
 });
 
 it("keeps queued workflow updates on their source host", () => {

@@ -983,7 +983,7 @@ export default function App() {
         setWorkflowTarget({ thread, id });
       };
       if (thread === presentedReadyThread()?.id && !peek.open()) show();
-      else threadLinks.openThread(thread, show);
+      else if (peek.threadId() === thread) threadLinks.openThread(thread, show);
     },
   };
   const invokedSubagents = {

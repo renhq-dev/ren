@@ -148,10 +148,15 @@
   flex: 1;
   color: var(--text-primary);
 }
+:is(.recentToggle, .worker, .run, .launch):focus-visible {
+  outline-offset: -2px;
+}
+:is(.worker, .launch):is(:disabled, [aria-disabled="true"]) {
+  cursor: default;
+}
 @media (any-hover: hover) {
   .recentToggle:hover,
-  .worker:enabled:hover,
-  .launch:hover {
+  :is(.worker, .launch):not(:disabled, [aria-disabled="true"]):hover {
     background: var(--bg-hover);
   }
 }

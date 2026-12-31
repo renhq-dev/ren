@@ -1,6 +1,6 @@
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import GitFork from "lucide-solid/icons/git-fork";
-import { createMemo, createSignal, onCleanup, Show, useContext, type JSX } from "solid-js";
+import { createMemo, createSignal, Show, useContext, type JSX } from "solid-js";
 import { hostIdFromKey, toHostKey } from "../../lib/daemon/hostRef";
 import { daemonErrorText } from "../../lib/daemon/daemonRpc";
 import { resolveModelBrand } from "../../lib/harnesses/models";
@@ -165,7 +165,7 @@ export function WorkflowAction(props: WorkflowProps & { initialArmed?: boolean }
       if (run().status === "running") await store.stop(host(), id);
       else if (run().status === "interrupted") {
         const launch = await store.resume(host(), id);
-        if (active) context.reveal(owner, launch.runId);
+        context.reveal(owner, launch.runId);
       }
     } catch (e) {
       setError(daemonErrorText(e));
@@ -173,10 +173,6 @@ export function WorkflowAction(props: WorkflowProps & { initialArmed?: boolean }
       setPending(false);
     }
   };
-  let active = true;
-  onCleanup(() => {
-    active = false;
-  });
   const confirm = createArmConfirm({ targetKey: key, onConfirm: perform });
   const armed = createMemo(() => confirm.isArmed() || props.initialArmed === true);
   const interrupted = createMemo(() => run().status === "interrupted");

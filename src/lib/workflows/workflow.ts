@@ -23,3 +23,15 @@ export function workflowPreview(run: WorkflowRun) {
     run.display?.badge?.text
   );
 }
+
+export function workflowGroups(runs: readonly WorkflowRun[]) {
+  const resumed = new Set(runs.map((run) => run.resumeRunId));
+  const active: WorkflowRun[] = [];
+  const settled: WorkflowRun[] = [];
+  for (const run of runs) {
+    if (run.status === "running" || (run.status === "interrupted" && !resumed.has(run.id)))
+      active.push(run);
+    else settled.push(run);
+  }
+  return { active, settled };
+}
