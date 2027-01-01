@@ -42,8 +42,8 @@ describe("imageLoad URL helpers", () => {
     const blobUrl = "blob:http://127.0.0.1:5173/1234-5678";
     expect(resolveImageSrc(blobUrl, false)).toBe(blobUrl);
     expect(resolveImageSrc(blobUrl, true)).toBe(blobUrl);
-    expect(resolveImageUrl(blobUrl, { allowBlob: false })).toBe("");
-    expect(resolveImageUrl(blobUrl, { remote: true, allowBlob: false })).toBe("");
+    expect(resolveImageUrl(blobUrl, { kind: "markdown", remote: false })).toBe("");
+    expect(resolveImageUrl(blobUrl, { kind: "markdown", remote: true })).toBe("");
 
     const defaultBlocked = createRoot((dispose) => {
       const img = createImageLoad({ src: () => blobUrl });

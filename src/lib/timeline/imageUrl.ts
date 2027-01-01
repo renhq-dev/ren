@@ -32,7 +32,6 @@ function currentAppOrigin(): string | null {
 }
 
 export function parseHttpUrlAgainstApp(raw: string): {
-  parsed: URL;
   normalizedPath: string;
   sameOrigin: boolean;
   crossHostRelative: boolean;
@@ -51,7 +50,7 @@ export function parseHttpUrlAgainstApp(raw: string): {
   const normalizedPath = resolvePosixPath("/", safeDecode(parsed.pathname));
   const sameOrigin = appOrigin !== null && parsed.origin === baseUrl.origin;
   const crossHostRelative = !/^https?:\/\//i.test(raw) && parsed.origin !== baseUrl.origin;
-  return { parsed, normalizedPath, sameOrigin, crossHostRelative };
+  return { normalizedPath, sameOrigin, crossHostRelative };
 }
 
 export function safeLocalImageUrl(filePath: string): string {
@@ -62,62 +61,41 @@ export function safeLocalImageUrl(filePath: string): string {
   }
 }
 
-interface ResolveImageUrlOptions {
-  remote?: boolean;
-  allowBlob?: boolean;
-  allowProtocolRelative?: boolean;
-  allowCrossOriginEdgePaths?: boolean;
-}
+type ImageSource =
+  | { kind: "markdown"; remote: boolean }
+  | { kind: "media"; remote: boolean; allowBlob: boolean };
 
-export function resolveImageUrl(href: string, options: ResolveImageUrlOptions = {}): string {
-  const {
-    remote = false,
-    allowBlob = false,
-    allowProtocolRelative = true,
-    allowCrossOriginEdgePaths = false,
-  } = options;
+export function resolveImageUrl(href: string, source: ImageSource): string {
+  const { remote } = source;
   const trimmed = href.trim();
   if (!trimmed || hasControlChar(trimmed)) return "";
   const file = parseFileHref(trimmed);
-  if (file) {
-    if (hasControlChar(file.path)) return "";
-    return remote ? "" : safeLocalImageUrl(file.path);
+  if (file || isLocalPath(trimmed)) {
+    if (remote || hasControlChar(file?.path ?? safeDecode(trimmed))) return "";
+    return safeLocalImageUrl(file?.path ?? trimmed);
   }
-  if (isLocalPath(trimmed)) {
-    if (hasControlChar(safeDecode(trimmed))) return "";
-    return remote ? "" : safeLocalImageUrl(trimmed);
-  }
-  if (/^data:/i.test(trimmed)) {
-    return SAFE_DATA_IMAGE_RE.test(trimmed) ? trimmed : "";
-  }
-  if (/^blob:/i.test(trimmed)) {
-    return allowBlob ? trimmed : "";
-  }
+  if (/^data:/i.test(trimmed)) return SAFE_DATA_IMAGE_RE.test(trimmed) ? trimmed : "";
+  if (/^blob:/i.test(trimmed)) return source.kind === "media" && source.allowBlob ? trimmed : "";
   if (trimmed.startsWith("\\") || trimmed.startsWith("/\\")) return "";
-  const isHttp = /^https?:\/\//i.test(trimmed);
-  const isProtoRelative = trimmed.startsWith("//");
-  if (isProtoRelative && !allowProtocolRelative) return "";
-  if (!isHttp && !isProtoRelative && IMAGE_SCHEME_RE.test(trimmed.replace(/\s+/g, ""))) {
-    return "";
-  }
+  const web = /^(?:https?:)?\/\//i.test(trimmed);
+  if (!web && IMAGE_SCHEME_RE.test(trimmed.replace(/\s+/g, ""))) return "";
   const resolved = parseHttpUrlAgainstApp(trimmed);
   if (!resolved || hasControlChar(resolved.normalizedPath)) return "";
-  const targetsAppOrigin =
-    resolved.sameOrigin || (!isHttp && !isProtoRelative && !resolved.crossHostRelative);
+  const targetsAppOrigin = resolved.sameOrigin || (!web && !resolved.crossHostRelative);
   if (
     isEdgeRoutePathname(resolved.normalizedPath) &&
-    (!allowCrossOriginEdgePaths || targetsAppOrigin)
+    (source.kind === "markdown" || targetsAppOrigin)
   ) {
     if (remote) return "";
     const isExactLocalImage =
       resolved.normalizedPath.toLowerCase() === EDGE_ROUTES.localImage.path &&
       !trimmed.includes("\\") &&
-      (isHttp || isProtoRelative || isLocalImageUrl(trimmed));
+      (web || isLocalImageUrl(trimmed));
     return isExactLocalImage ? trimmed : "";
   }
   if (remote) {
     if (resolved.sameOrigin || isLocalImageUrl(trimmed)) return "";
-    if (!isHttp && !isProtoRelative && (isAbsoluteFsPath(trimmed) || resolved.crossHostRelative)) {
+    if (isAbsoluteFsPath(trimmed) || (!web && resolved.crossHostRelative)) {
       return "";
     }
     return trimmed;

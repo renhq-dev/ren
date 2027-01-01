@@ -34,11 +34,7 @@ type ImageLoadState = { reloadKey: number; attempt: number } & (
 );
 
 export function resolveImageSrc(href: string, remote = false): string {
-  return resolveImageUrl(href, {
-    remote,
-    allowBlob: true,
-    allowCrossOriginEdgePaths: true,
-  });
+  return resolveImageUrl(href, { kind: "media", remote, allowBlob: true });
 }
 
 export function withImageRetryParam(src: string, attempt: number, origin?: string | null): string {
@@ -308,9 +304,9 @@ export function createImageLoad(input: CreateImageLoadInput) {
     const raw = input.src();
     const host = hostId();
     const resolved = resolveImageUrl(raw, {
+      kind: "media",
       remote: Boolean(host),
       allowBlob: Boolean(input.allowBlob?.()),
-      allowCrossOriginEdgePaths: true,
     });
     if (host && isLocalImageUrl(resolved)) return "";
     return stripImageRetryParam(resolved);

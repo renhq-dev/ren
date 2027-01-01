@@ -113,7 +113,7 @@ function remoteImageFile(href: string): FileLink | null {
 }
 
 export function resolveImageSrc(href: string, remote = false): string {
-  return resolveImageUrl(href, { remote, allowBlob: false });
+  return resolveImageUrl(href, { kind: "markdown", remote });
 }
 
 const renderer = createBaseMarkdownRenderer();

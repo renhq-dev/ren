@@ -294,11 +294,7 @@ export function resolveDocumentImage(
   const trimmed = href.trim();
   if (!trimmed || hasControlChar(trimmed)) return { kind: "blocked" };
   if (EXTERNAL_IMAGE_RE.test(trimmed)) {
-    const safe = resolveImageUrl(trimmed, {
-      remote: hostMode !== "local",
-      allowBlob: false,
-      allowProtocolRelative: false,
-    });
+    const safe = resolveImageUrl(trimmed, { kind: "markdown", remote: hostMode !== "local" });
     return safe ? { kind: "external", src: safe } : { kind: "blocked" };
   }
   if (SAFE_DATA_IMAGE_RE.test(trimmed)) {
