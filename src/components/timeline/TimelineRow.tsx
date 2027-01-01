@@ -21,7 +21,7 @@ import { messageMenuItems, type ContextMenuItem } from "../../lib/interaction/co
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { resolveHarnessIdentity } from "../../lib/harnesses/harnessAccounts";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
-import { Keyed } from "../../lib/keyed";
+import { Keyed, ofKind } from "../../lib/keyed";
 import {
   formatUserMessageSegmentsText,
   hasPotentialRichUserText,
@@ -239,21 +239,26 @@ function UserMessageRow(props: MessageRowProps<UserItem>) {
           </Show>
           <Show when={hasText()}>
             <div class={styles.userText} data-search-text="">
-              <For each={userSegments()}>
-                {(seg) => {
-                  if (seg.kind === "mention")
-                    return <ThreadLink threadId={seg.threadId} label={seg.label} />;
-                  if (seg.kind === "slash")
-                    return (
-                      <span class={styles.slashToken}>
-                        <Show when={seg.text.startsWith("/")} fallback={seg.text}>
-                          <span class={styles.slashPrefix}>/</span>
-                          {seg.text.slice(1)}
-                        </Show>
-                      </span>
-                    );
-                  return seg.text;
-                }}
+              <For keyed={false} each={userSegments()}>
+                {(seg) => (
+                  <Switch fallback={ofKind(seg(), "text")?.text}>
+                    <Match when={ofKind(seg(), "mention")}>
+                      {(mention) => (
+                        <ThreadLink threadId={mention().threadId} label={mention().label} />
+                      )}
+                    </Match>
+                    <Match when={ofKind(seg(), "slash")}>
+                      {(slash) => (
+                        <span class={styles.slashToken}>
+                          <Show when={slash().text.startsWith("/")} fallback={slash().text}>
+                            <span class={styles.slashPrefix}>/</span>
+                            {slash().text.slice(1)}
+                          </Show>
+                        </span>
+                      )}
+                    </Match>
+                  </Switch>
+                )}
               </For>
             </div>
           </Show>

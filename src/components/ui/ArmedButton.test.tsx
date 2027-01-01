@@ -1,4 +1,4 @@
-import { createSignal, flush } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createArmConfirm } from "../../lib/interaction/confirm";
@@ -12,10 +12,10 @@ let host: HTMLDivElement;
 let dispose: () => void;
 let removed: string[];
 let immediates: number;
-const [acting, setActing] = createSignal(false);
-const [compactActing, setCompactActing] = createSignal(false);
-const [compactPending, setCompactPending] = createSignal(false);
-const [immediateMode, setImmediateMode] = createSignal(false);
+const [acting, setActing] = createRoot(() => createSignal(false));
+const [compactActing, setCompactActing] = createRoot(() => createSignal(false));
+const [compactPending, setCompactPending] = createRoot(() => createSignal(false));
+const [immediateMode, setImmediateMode] = createRoot(() => createSignal(false));
 
 beforeEach(() => {
   removed = [];

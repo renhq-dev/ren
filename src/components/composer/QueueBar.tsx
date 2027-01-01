@@ -394,29 +394,6 @@ export function QueueBar(props: QueueBarProps) {
                                       ? raw.path
                                       : undefined;
                                   });
-                                  const thumb = createMemo(() =>
-                                    showThumb() ? (
-                                      <img
-                                        src={meta().imageSrc}
-                                        alt={meta().label}
-                                        data-zoomable="true"
-                                        decoding="async"
-                                        onError={() => ctrl.markBrokenImage(brokenKey())}
-                                      />
-                                    ) : undefined,
-                                  );
-                                  const videoThumb = createMemo(() =>
-                                    showVideo() ? (
-                                      <span class={styles.videoThumb} aria-hidden="true">
-                                        <Play
-                                          size={9}
-                                          fill="currentColor"
-                                          strokeWidth={0}
-                                          class={styles.videoThumbIcon ?? ""}
-                                        />
-                                      </span>
-                                    ) : undefined,
-                                  );
                                   const tooltipOverflow = createMemo(() =>
                                     meta().title === meta().label ? "true" : undefined,
                                   );
@@ -443,7 +420,16 @@ export function QueueBar(props: QueueBarProps) {
                                             class={styles.attachmentChip}
                                             kind="video"
                                             label={meta().label}
-                                            thumb={videoThumb()}
+                                            thumb={
+                                              <span class={styles.videoThumb} aria-hidden="true">
+                                                <Play
+                                                  size={9}
+                                                  fill="currentColor"
+                                                  strokeWidth={0}
+                                                  class={styles.videoThumbIcon ?? ""}
+                                                />
+                                              </span>
+                                            }
                                             aria-label={videoPlayLabel(meta().label)}
                                             data-media-viewer-video-src={meta().videoSrc}
                                             data-media-viewer-video-label={meta().label}
@@ -460,7 +446,15 @@ export function QueueBar(props: QueueBarProps) {
                                         class={styles.attachmentChip}
                                         kind={meta().kind}
                                         label={meta().label}
-                                        thumb={thumb()}
+                                        thumb={
+                                          <img
+                                            src={meta().imageSrc}
+                                            alt={meta().label}
+                                            data-zoomable="true"
+                                            decoding="async"
+                                            onError={() => ctrl.markBrokenImage(brokenKey())}
+                                          />
+                                        }
                                         aria-label={imageZoomLabel(meta().label)}
                                         data-zoom-trigger="true"
                                         data-tooltip={meta().title}

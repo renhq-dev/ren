@@ -340,7 +340,8 @@ describe("host status", () => {
     expect(sortMergedLocations(connectOrderA, hostOrder).map((w) => w.id)).toEqual(expected);
     expect(sortMergedLocations(connectOrderB, hostOrder).map((w) => w.id)).toEqual(expected);
 
-    const [local] = createSignal<RenWorkspace[]>([loc("local_2"), loc("local_1")]);
+    const localValue: RenWorkspace[] = [loc("local_2"), loc("local_1")];
+    const local = () => localValue;
     const [peers, setPeers] = createSignal<readonly PeerChannel[]>([]);
     const merged = createMergedList<RenWorkspace>({
       local,

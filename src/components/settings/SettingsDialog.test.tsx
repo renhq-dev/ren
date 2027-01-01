@@ -1,4 +1,4 @@
-import { createSignal, flush } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
@@ -143,7 +143,7 @@ const onError = (event: ErrorEvent) => {
   errors.push(event.error ?? event.message);
   event.preventDefault();
 };
-const [profiles, setProfiles] = createSignal<Profile[]>([]);
+const [profiles, setProfiles] = createRoot(() => createSignal<Profile[]>([]));
 
 beforeEach(async () => {
   errors = [];

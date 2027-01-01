@@ -47,28 +47,30 @@ export function HeartbeatDialog(props: HeartbeatDialogProps) {
               open: () => target() === item,
               onClose: () => close()(),
             });
-            const meta = createMemo(() => {
-              if (store.removed()) return undefined;
-              if (store.finished())
-                return (
-                  <Pill size="xs" tone="neutral">
-                    {t("schedules.state.finished")}
-                  </Pill>
-                );
-              if (store.running())
-                return (
-                  <Pill size="xs" tone="accent">
-                    <LiveDot />
-                    {t("settings.schedules.liveBadge")}
-                  </Pill>
-                );
-              return undefined;
-            });
+            const hasStatus = createMemo(
+              () => !store.removed() && (store.finished() || store.running()),
+            );
             return (
               <>
                 <ReadingHeader
                   title={item.title}
-                  meta={meta()}
+                  meta={
+                    hasStatus() ? (
+                      <Show
+                        when={store.finished()}
+                        fallback={
+                          <Pill size="xs" tone="accent">
+                            <LiveDot />
+                            {t("settings.schedules.liveBadge")}
+                          </Pill>
+                        }
+                      >
+                        <Pill size="xs" tone="neutral">
+                          {t("schedules.state.finished")}
+                        </Pill>
+                      </Show>
+                    ) : undefined
+                  }
                   closeLabel={t("common.actions.close")}
                   onClose={() => close()()}
                 />

@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createSignal } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 
 export interface NameRequest {
   title: string;
@@ -16,7 +16,7 @@ export interface NameRequest {
   onSubmit: (value: string) => void | Promise<void>;
 }
 
-const [request, setRequest] = createSignal<NameRequest | null>(null);
+const [request, setRequest] = createRoot(() => createSignal<NameRequest | null>(null));
 
 export const nameRequest = request;
 

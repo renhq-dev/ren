@@ -132,7 +132,7 @@ it("follows one thread's background work and shows its last known items at once 
   expect(subs.every((sub) => vi.mocked(sub.release).mock.calls.length === 1)).toBe(true);
 
   const isolated = createRoot((d) => {
-    const [threadId] = createSignal("a");
+    const threadId = () => "a";
     const nextStore = createThreadActivityStore({
       client: () => client,
       clientEpoch: () => 1,

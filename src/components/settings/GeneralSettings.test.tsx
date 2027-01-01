@@ -1,4 +1,4 @@
-import { flush as flushSync, createSignal } from "solid-js";
+import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import {
@@ -63,8 +63,8 @@ vi.mock("../../lib/voice/voiceConfigStore", async (load) => ({
   ...(await load<object>()),
   getVoiceConfigStore: () => voiceStore,
 }));
-const [mockPendingPreference, setMockPendingPreference] = createSignal<LanguagePreference | null>(
-  null,
+const [mockPendingPreference, setMockPendingPreference] = createRoot(() =>
+  createSignal<LanguagePreference | null>(null),
 );
 let languageSwitchOverride: ((pref: LanguagePreference) => Promise<I18nSwitchResult>) | null = null;
 const realI18nRuntime = await vi.importActual<typeof I18nRuntime>("../../lib/i18n/runtime");
@@ -95,7 +95,7 @@ afterEach(async () => {
   off();
 });
 const makeClient = () => ({ projects: { projects: () => [] } }) as unknown as RenDaemonClient;
-const [client, setClient] = createSignal(makeClient());
+const [client, setClient] = createRoot(() => createSignal(makeClient()));
 const flush = () => new Promise((r) => setTimeout(r));
 const mount = (catalog: readonly HarnessCatalogEntry[] = []) =>
   (view = mountSettings((onReg) => (

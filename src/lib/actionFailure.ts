@@ -1,6 +1,6 @@
-import { createSignal } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 
-const [failureQueue, setFailureQueue] = createSignal<readonly string[]>([]);
+const [failureQueue, setFailureQueue] = createRoot(() => createSignal<readonly string[]>([]));
 
 export function actionFailure(): string | null {
   return failureQueue()[0] ?? null;

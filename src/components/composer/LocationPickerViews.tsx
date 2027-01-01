@@ -720,7 +720,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
           {(list) => gitLocations(list)}
         </Show>
       </div>
-      <Show when={footer()}>{(action) => <ProjectDefaultFooter {...action()} />}</Show>
+      <Show when={footer()}>{(action) => <ProjectDefaultFooter value={action()} />}</Show>
     </div>
   );
 }

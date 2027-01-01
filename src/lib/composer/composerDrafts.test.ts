@@ -581,7 +581,7 @@ describe("composerDrafts contract", () => {
     let stop = () => {};
     const result = createRoot((d) => {
       stop = d;
-      const [threadId] = createSignal<string | null>("a");
+      const threadId = (): string | null => "a";
       const [threads, setThreads] = createSignal<readonly never[]>([]);
       const [draftText, setDraftText] = createSignal("initial");
       const [draftError, setDraftError] = createSignal<string | null>("stale error");
@@ -861,7 +861,7 @@ describe("composer draft persistence", () => {
 
     const confirmed = new Set(["m-confirmed"]);
     const { drafts: reconciledDrafts, stop } = createRoot((d) => {
-      const [threadId] = createSignal<string | null>("a");
+      const threadId = (): string | null => "a";
       const drafts = createComposerDrafts({
         threadId,
         draft: () => null,

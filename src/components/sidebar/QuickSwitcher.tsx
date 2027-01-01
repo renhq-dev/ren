@@ -529,7 +529,11 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
                 label={t("switcher.history.loading")}
               >
                 <SwitcherHistory
-                  {...props.history}
+                  onResume={props.history.onResume}
+                  onRestore={props.history.onRestore}
+                  onImport={props.history.onImport}
+                  onOpenThread={props.history.onOpenThread}
+                  onOpenWorktree={props.history.onOpenWorktree}
                   client={session.client}
                   peers={session.peers}
                   hostLabel={session.hostLabel}

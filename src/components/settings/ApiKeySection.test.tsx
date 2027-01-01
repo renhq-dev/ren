@@ -565,12 +565,13 @@ describe("KeySection contracts", () => {
     outside.textContent = "Outside";
     document.body.append(outside);
 
-    const [view] = createSignal<HarnessKeyView | null>({
+    const viewValue: HarnessKeyView | null = {
       hasKey: true,
       hint: "…Q7xZ",
       mode: "subscription",
       keySince: null,
-    });
+    };
+    const view = () => viewValue;
     let resolvePlan!: (plan: { restart: number; busy: number }) => void;
     const store: ApiKeyControls = {
       view,

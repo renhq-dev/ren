@@ -1,4 +1,4 @@
-import { flush as flushSync, createEffect, createSignal, untrack } from "solid-js";
+import { flush as flushSync, createEffect, createRoot, createSignal, untrack } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
@@ -23,11 +23,16 @@ const observers: Array<{ callback: ResizeObserverCallback; el: Element }> = [];
 let typeData: (data: string) => void;
 let keyHandler: ((e: KeyboardEvent) => boolean) | null = null;
 let lastTextarea: HTMLTextAreaElement | null = null;
-const [mockStatus, setMockStatus] = createSignal<
-  { kind: "attaching" } | { kind: "live" } | { kind: "exited" } | { kind: "error"; message: string }
->({
-  kind: "live",
-});
+const [mockStatus, setMockStatus] = createRoot(() =>
+  createSignal<
+    | { kind: "attaching" }
+    | { kind: "live" }
+    | { kind: "exited" }
+    | { kind: "error"; message: string }
+  >({
+    kind: "live",
+  }),
+);
 
 vi.mock("../../lib/terminals/terminalRenderer", () => ({
   bindTouchScroll: () => () => {},

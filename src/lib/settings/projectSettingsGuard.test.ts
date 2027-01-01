@@ -1,4 +1,4 @@
-import { createRoot, createSignal, flush } from "solid-js";
+import { createRoot, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLocationFlow, type LocationHost } from "../locations/locationFlow";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
@@ -40,7 +40,7 @@ function setup() {
   } as LocationHost;
   const out = createRoot((disposeRoot) => {
     dispose = disposeRoot;
-    const [open] = createSignal(true);
+    const open = () => true;
     const flow = createLocationFlow({
       host,
       catalog: () => buildNewThreadCatalog([], [], []),

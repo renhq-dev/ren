@@ -1224,7 +1224,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
 
   const dispose = () => {
     current = null;
-    cleanupSub();
+    cleanupSub(true);
   };
   if (getOwner()) onCleanup(dispose);
 

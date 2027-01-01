@@ -173,10 +173,10 @@ function ArchiveWarningPanel(props: {
             when={notice()}
             fallback={
               <ul class={styles.groups} aria-label={t("thread.archiveWarning.warningsListLabel")}>
-                <For each={groups()}>
+                <For keyed={false} each={groups()}>
                   {(group) => (
                     <li class={styles.group}>
-                      <Show when={group.title}>
+                      <Show when={group().title}>
                         {(title) => (
                           <span class={styles.groupTitle}>
                             <span class={styles.groupIcon} aria-hidden="true">
@@ -194,7 +194,9 @@ function ArchiveWarningPanel(props: {
                       </Show>
                       <Callout variant="filled" tone="danger" class={styles.linesCallout}>
                         <ul class={styles.lines}>
-                          <For each={group.lines}>{(line) => <WarningLine line={line} />}</For>
+                          <For keyed={false} each={group().lines}>
+                            {(line) => <WarningLine line={line()} />}
+                          </For>
                         </ul>
                       </Callout>
                     </li>

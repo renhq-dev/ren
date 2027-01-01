@@ -110,9 +110,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
   const hostUpdateLabel = createMemo(() =>
     appUpdates.remoteHostUpdate() ? t("platform.updates.hostAvailable") : undefined,
   );
-  const hostUpdateBadge = createMemo(() =>
-    hostUpdateLabel() ? <StatusDot tone="accent" /> : null,
-  );
+
   const checkSlow = createDelayedPending(() => appUpdates.manualChecking());
   const nativeBusy = createMemo(() => appUpdates.nativeBusy());
   const nativeSlow = createDelayedPending(nativeBusy);
@@ -307,7 +305,10 @@ export function LeftSidebar(props: LeftSidebarProps) {
           data-tooltip-detail={hostUpdateLabel()}
           data-tooltip={t("sidebar.footer.settings")}
         >
-          <IconBadge badge={hostUpdateBadge()} mark={appUpdates.remoteHostUpdate()}>
+          <IconBadge
+            badge={hostUpdateLabel() ? <StatusDot tone="accent" /> : null}
+            mark={appUpdates.remoteHostUpdate()}
+          >
             <Settings size={18} strokeWidth={2} />
           </IconBadge>
         </Button>

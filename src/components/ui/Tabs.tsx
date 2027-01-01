@@ -3,7 +3,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  onCleanup,
   onFlush,
   onSettled,
   Show,
@@ -167,22 +166,23 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
     controller.place(measure(show), animate);
   };
 
-  const observer = new ResizeObserver(() => {
-    controller.resize(measure(!list?.hasAttribute("data-ready")));
-  });
-  onCleanup(() => {
-    observer.disconnect();
-    controller.stop();
-  });
-
+  let observer: ResizeObserver | undefined;
   onSettled(() => {
     if (!list) return undefined;
+    observer = new ResizeObserver(() => {
+      controller.resize(measure(!list?.hasAttribute("data-ready")));
+    });
+    for (const button of buttons.values()) observer.observe(button);
     untrack(() => controller.resize(measure(true)));
     observer.observe(list);
     const fade = untrack(() => props.scrollable)
       ? attachScrollFade(list, { axis: "x", size: SCROLL_FADE_SM })
       : null;
-    return () => fade?.stop();
+    return () => {
+      fade?.stop();
+      observer?.disconnect();
+      controller.stop();
+    };
   });
 
   createEffect(
@@ -306,9 +306,9 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
           const buttonRef = ownedRef<HTMLButtonElement>((el) => {
             const id = untrack(item).id;
             buttons.set(id, el);
-            observer.observe(el);
+            observer?.observe(el);
             return () => {
-              observer.unobserve(el);
+              observer?.unobserve(el);
               if (buttons.get(id) !== el) return;
               buttons.delete(id);
               if (untrack(visited) === id) setVisited(null);

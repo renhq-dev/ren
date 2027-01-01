@@ -1,4 +1,4 @@
-import { createMemo } from "solid-js";
+import { createMemo, Match, Switch } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import PanelRight from "@lucide/solid/icons/panel-right";
 import { t } from "../../lib/i18n/runtime";
@@ -85,12 +85,7 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
     return undefined;
   });
   const hasBadge = createMemo(() => badgeKind() !== null);
-  const badge = createMemo(() => {
-    const tone = badgeTone();
-    if (tone === "warn") return <AlertGlyph size={10} strokeWidth={3.1} />;
-    if (tone === "danger") return <FailedGlyph size={10} />;
-    return hasBadge() ? <LiveDot /> : null;
-  });
+
   const actions = createMemo<RightSidebarActions>(() => {
     const {
       onOpenSubagent,
@@ -162,7 +157,21 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
       triggerFocusKey="right-sidebar"
       triggerRef={(el) => (triggerEl = el)}
       trigger={
-        <IconBadge badge={badge()} mark={Boolean(badgeTone())}>
+        <IconBadge
+          badge={
+            hasBadge() ? (
+              <Switch fallback={<LiveDot />}>
+                <Match when={badgeTone() === "warn"}>
+                  <AlertGlyph size={10} strokeWidth={3.1} />
+                </Match>
+                <Match when={badgeTone() === "danger"}>
+                  <FailedGlyph size={10} />
+                </Match>
+              </Switch>
+            ) : null
+          }
+          mark={Boolean(badgeTone())}
+        >
           <PanelRight size={20} strokeWidth={1.75} />
         </IconBadge>
       }

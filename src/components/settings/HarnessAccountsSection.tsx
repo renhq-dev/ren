@@ -281,25 +281,6 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                 return null;
               };
               const signInAction = createMemo(() => describeAccountSignInAction(state()));
-              const signInButtonProps = createMemo(() =>
-                signInAction().again
-                  ? ({
-                      variant: "ghost",
-                      icon: true,
-                      class: undefined,
-                      "aria-label": t("settings.harnesses.accounts.signInAgainAria", {
-                        account: account().label,
-                      }),
-                      "data-tooltip": t("settings.harnesses.accounts.signInAgain"),
-                    } as const)
-                  : ({
-                      variant: "secondary",
-                      icon: false,
-                      class: parts.action,
-                      "aria-label": undefined,
-                      "data-tooltip": undefined,
-                    } as const),
-              );
               const removing = () => props.store.removingAccounts().has(account().id);
               const removingSlow = createDelayedPending(removing);
               const errorId = createUniqueId();
@@ -408,7 +389,21 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                   <div class={styles.accountTrail}>
                     <Show when={command() && signIn()}>
                       <Button
-                        {...signInButtonProps()}
+                        variant={signInAction().again ? "ghost" : "secondary"}
+                        icon={signInAction().again}
+                        class={signInAction().again ? undefined : parts.action}
+                        aria-label={
+                          signInAction().again
+                            ? t("settings.harnesses.accounts.signInAgainAria", {
+                                account: account().label,
+                              })
+                            : undefined
+                        }
+                        data-tooltip={
+                          signInAction().again
+                            ? t("settings.harnesses.accounts.signInAgain")
+                            : undefined
+                        }
                         size="sm"
                         disabled={!props.connected || removing() || signInAction().disabled}
                         aria-describedby={showsAccountError() ? errorId : undefined}

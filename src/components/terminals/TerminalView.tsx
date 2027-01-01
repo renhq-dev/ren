@@ -247,26 +247,6 @@ export function SignInTerminalFailureCard(props: {
       ? t("terminals.signIn.failedTitleNamed", { label: props.label })
       : t("terminals.signIn.failedTitle"),
   );
-  const actions = createMemo(() => (
-    <>
-      <Button variant="ghost" size="sm" onClick={() => onClose()()}>
-        {t("common.actions.close")}
-      </Button>
-      <Show when={onRetry()}>
-        {(retry) => (
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={props.retrying}
-            pending={props.retrying}
-            onClick={() => retry()()}
-          >
-            {t("terminals.actions.retry")}
-          </Button>
-        )}
-      </Show>
-    </>
-  ));
 
   return (
     <EditorialCompactCard
@@ -274,7 +254,26 @@ export function SignInTerminalFailureCard(props: {
       tone="danger"
       icon={<TerminalIcon size={15} strokeWidth={1.85} aria-hidden="true" />}
       title={title()}
-      actions={actions()}
+      actions={
+        <>
+          <Button variant="ghost" size="sm" onClick={() => onClose()()}>
+            {t("common.actions.close")}
+          </Button>
+          <Show when={onRetry()}>
+            {(retry) => (
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={props.retrying}
+                pending={props.retrying}
+                onClick={() => retry()()}
+              >
+                {t("terminals.actions.retry")}
+              </Button>
+            )}
+          </Show>
+        </>
+      }
     >
       <Show when={props.error}>{(message) => <DiagnosticBlock>{message()}</DiagnosticBlock>}</Show>
     </EditorialCompactCard>

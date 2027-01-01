@@ -121,10 +121,10 @@ interface SettingsNavProps {
   onSelect: (tab: SettingsPage) => void;
 }
 
-function selectionRef(view: () => SettingsView, tab: SettingsPage) {
+function selectionRef(view: () => SettingsView, tab: () => SettingsPage) {
   let row: HTMLElement | undefined;
   bindObserver(
-    () => (view() === tab ? 1 : 0),
+    () => (view() === tab() ? 1 : 0),
     () => snapSelection(row),
     { defer: true },
   );
@@ -153,23 +153,23 @@ function RailGroup(props: RailProps & { group: "app" | "host"; tabStop: Settings
       <Show when={!hideHeading()}>
         <SectionHeader id={id}>{label()}</SectionHeader>
       </Show>
-      <For each={SETTINGS_GROUPS[props.group]}>
+      <For keyed={(page) => page} each={SETTINGS_GROUPS[props.group]}>
         {(tab) => (
           <BaseButton
             ref={selectionRef(view, tab)}
             class={[
               split.railRow,
-              split.railRowActive ? { [split.railRowActive]: props.view === tab } : undefined,
+              split.railRowActive ? { [split.railRowActive]: props.view === tab() } : undefined,
             ]}
-            data-settings-tab={tab}
-            aria-current={props.view === tab ? "page" : undefined}
-            tabindex={tab === props.tabStop ? 0 : -1}
+            data-settings-tab={tab()}
+            aria-current={props.view === tab() ? "page" : undefined}
+            tabindex={tab() === props.tabStop ? 0 : -1}
             disabled={props.disabled}
-            onClick={() => props.onSelect(tab)}
+            onClick={() => props.onSelect(tab())}
           >
-            <TabIcon tab={tab} size={14} />
-            <span class={styles.label}>{settingsTabLabel(tab)}</span>
-            <TabBadge tab={tab} running={props.schedulesRunning} hostUpdate={props.hostUpdate} />
+            <TabIcon tab={tab()} size={14} />
+            <span class={styles.label}>{settingsTabLabel(tab())}</span>
+            <TabBadge tab={tab()} running={props.schedulesRunning} hostUpdate={props.hostUpdate} />
           </BaseButton>
         )}
       </For>
@@ -244,7 +244,7 @@ export function SettingsRail(props: RailProps) {
             styles.footerButton,
             split.railRowActive ? { [split.railRowActive]: props.view === "shortcuts" } : undefined,
           ]}
-          ref={selectionRef(view, "shortcuts")}
+          ref={selectionRef(view, () => "shortcuts")}
           data-settings-utility="shortcuts"
           aria-label={t("settings.nav.shortcuts")}
           aria-current={props.view === "shortcuts" ? "page" : undefined}
@@ -261,7 +261,7 @@ export function SettingsRail(props: RailProps) {
             styles.versionButton,
             split.railRowActive ? { [split.railRowActive]: props.view === "about" } : undefined,
           ]}
-          ref={selectionRef(view, "about")}
+          ref={selectionRef(view, () => "about")}
           data-settings-utility="about"
           data-tooltip={t("settings.nav.about")}
           aria-label={t("settings.nav.aboutVersionAria", { version: __REN_VERSION__ })}
@@ -296,21 +296,25 @@ function IndexGroup(props: SettingsNavProps & { group: keyof typeof SETTINGS_GRO
         aria-labelledby={hideHeading() ? undefined : id}
         aria-label={hideHeading() ? label() : undefined}
       >
-        <For each={SETTINGS_GROUPS[props.group]}>
+        <For keyed={(page) => page} each={SETTINGS_GROUPS[props.group]}>
           {(tab) => (
             <BaseButton
               class={list.row}
-              data-settings-tab={tab}
-              onClick={() => props.onSelect(tab)}
+              data-settings-tab={tab()}
+              onClick={() => props.onSelect(tab())}
             >
               <span class={list.icon}>
-                <TabIcon tab={tab} size={18} />
+                <TabIcon tab={tab()} size={18} />
               </span>
               <span class={list.body}>
-                <span class={list.title}>{settingsTabLabel(tab)}</span>
+                <span class={list.title}>{settingsTabLabel(tab())}</span>
               </span>
-              <TabBadge tab={tab} running={props.schedulesRunning} hostUpdate={props.hostUpdate} />
-              <Show when={tab === "about"}>
+              <TabBadge
+                tab={tab()}
+                running={props.schedulesRunning}
+                hostUpdate={props.hostUpdate}
+              />
+              <Show when={tab() === "about"}>
                 <span class={list.state} translate="no">{`v${__REN_VERSION__}`}</span>
               </Show>
               <ChevronRight

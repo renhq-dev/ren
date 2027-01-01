@@ -98,7 +98,8 @@ function mount(initial: {
 }) {
   const threadId = initial.threadId ?? "p";
   const [children, setChildren] = createSignal(initial.children ?? []);
-  const [harness] = createSignal(initial.harness ?? []);
+  const harnessValue = initial.harness ?? [];
+  const harness = () => harnessValue;
   const [bg, setBg] = createSignal(initial.bg ?? []);
   const [stopError, setStopError] = createSignal<string | null>(null);
   const peek = vi.fn();

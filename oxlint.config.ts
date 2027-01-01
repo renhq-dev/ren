@@ -151,7 +151,13 @@ export default defineConfig({
         ],
       },
     ],
+    "ren/solid-reactivity": "error",
     "ren/jsx-lists": "error",
+    "solid/no-module-scope-reactive-primitive": "error",
+    "solid/no-unused-signal": "error",
+    "solid/prefer-onSettled-for-side-effects": "error",
+    "solid/no-restated-default-options": "error",
+    "solid/no-proxy-apis": "error",
     "solid/removed-api": "error",
     "solid/no-single-arg-create-effect": "error",
     "solid/no-store-mutation-outside-setter": "error",
@@ -236,6 +242,16 @@ export default defineConfig({
     "jsx-a11y/media-has-caption": "off",
   },
   overrides: [
+    {
+      files: [
+        "src/**/*.test.{ts,tsx}",
+        "src/components/settings/settingsTrail.fixtures.tsx",
+        "src/components/settings/settingsTabs.tsx",
+        "src/components/settings/SettingsParts.tsx",
+        "src/components/ui/SplitRow.tsx",
+      ],
+      rules: { "solid/no-proxy-apis": "off" },
+    },
     {
       files: ["packages/daemon/**/*.ts"],
       plugins: ["eslint", "typescript", "unicorn", "oxc", "import", "promise", "vitest"],

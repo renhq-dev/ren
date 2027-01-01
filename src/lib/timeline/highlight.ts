@@ -1,5 +1,5 @@
 import type { HLJSApi, LanguageFn } from "highlight.js";
-import { createSignal, untrack } from "solid-js";
+import { createRoot, createSignal, untrack } from "solid-js";
 import { isRecord, asRecord } from "@ren/protocol/ren/records";
 
 type TokenKind =
@@ -126,7 +126,7 @@ const BUILT_IN_TYPES: Partial<Record<Language, readonly string[]>> = {
 };
 
 const loads = new Map<Language, Promise<void>>();
-const [loaded, setLoaded] = createSignal<ReadonlySet<Language>>(new Set());
+const [loaded, setLoaded] = createRoot(() => createSignal<ReadonlySet<Language>>(new Set()));
 let highlighter: HLJSApi | undefined;
 
 export function normalizeLanguage(info: string): Language | null {

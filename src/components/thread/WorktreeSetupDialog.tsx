@@ -109,16 +109,13 @@ export function WorktreeSetupDialog(props: WorktreeSetupDialogProps) {
         const isBlocked = createMemo(() => status() === "blocked");
         const blockedConfig = () => props.setup.blockedConfig();
         const blockedCommands = () => state().blockedCommands;
-        const subtitle = createMemo(() => {
-          const name = props.worktreeName?.trim();
-          return name ? <span translate="no">{name}</span> : undefined;
-        });
+        const name = createMemo(() => props.worktreeName?.trim());
 
         return (
           <>
             <ReadingHeader
               title={state().title}
-              subtitle={subtitle()}
+              subtitle={name() ? <span translate="no">{name()}</span> : undefined}
               meta={statusMeta(status(), state)}
               closeLabel={t("thread.worktreeSetup.closeLabel")}
               onClose={() => onClose()()}

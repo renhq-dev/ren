@@ -34,12 +34,12 @@ export function pathMark(
 ): Mark {
   return (props) => (
     <BrandFrame size={props.size} optical={optical} fill="currentColor" class={props.class}>
-      <For each={props.monochrome ? mono : color}>
+      <For keyed={false} each={props.monochrome ? mono : color}>
         {(part) => (
           <path
-            d={part.d}
-            fill={props.monochrome ? undefined : part.fill}
-            fill-rule={part.evenodd ? "evenodd" : undefined}
+            d={part().d}
+            fill={props.monochrome ? undefined : part().fill}
+            fill-rule={part().evenodd ? "evenodd" : undefined}
           />
         )}
       </For>

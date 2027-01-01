@@ -278,9 +278,9 @@ describe("createComposerDictation", () => {
     try {
       const dictation = createRoot((disposeRoot) => {
         dispose = disposeRoot;
-        const [sessionKey] = createSignal<string | null>("a");
-        const [locked] = createSignal(false);
-        const [held] = createSignal(false);
+        const sessionKey = (): string | null => "a";
+        const locked = () => false;
+        const held = () => false;
         return createComposerDictation({
           client: () => ({}) as never,
           sessionKey,
@@ -328,9 +328,9 @@ describe("createComposerDictation", () => {
     try {
       const dictation = createRoot((disposeRoot) => {
         dispose = disposeRoot;
-        const [sessionKey] = createSignal<string | null>("a");
-        const [locked] = createSignal(false);
-        const [held] = createSignal(false);
+        const sessionKey = (): string | null => "a";
+        const locked = () => false;
+        const held = () => false;
         return createComposerDictation({
           client: () => ({}) as never,
           sessionKey,

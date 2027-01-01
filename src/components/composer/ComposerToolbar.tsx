@@ -112,11 +112,11 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
       const unavailable =
         (menu === "permissions" && !props.settings.permissions().length) ||
         (menu === "reasoning" && !props.settings.activeModel()?.thinkingOptions.length);
-      return { menu, unavailable, mode: optionsMode() };
+      return { menu, unavailable, mode: optionsMode(), setOpen: setPickerOpen() };
     },
-    ({ menu, unavailable, mode }, previous) => {
+    ({ menu, unavailable, mode, setOpen }, previous) => {
       if (menu && (unavailable || (previous && closesOptionsMenu(menu, previous.mode, mode)))) {
-        setPickerOpen()(menu, false);
+        setOpen(menu, false);
       }
     },
   );

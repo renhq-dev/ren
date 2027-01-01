@@ -1,4 +1,4 @@
-import { flush as flushSync, createSignal } from "solid-js";
+import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
@@ -95,7 +95,7 @@ const setHostFlag = (flag: boolean | null) => {
 const setDictationEnabled = vi.fn(async (enabled: boolean) => {
   await hostConfig.patch({ features: { dictation: { enabled } } });
 });
-const [models, setModels] = createSignal<readonly SpeechModel[] | null>(null);
+const [models, setModels] = createRoot(() => createSignal<readonly SpeechModel[] | null>(null));
 const speechModel = (id: string, patch: Partial<SpeechModel> = {}): SpeechModel => ({
   id,
   label: id,

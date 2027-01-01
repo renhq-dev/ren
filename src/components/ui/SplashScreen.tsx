@@ -58,19 +58,6 @@ function SplashErrorCard(props: SplashErrorCardProps) {
   const onRetry = createMemo(() => props.onRetry);
   const resolved = createMemo(() => resolveSplashError(props));
   const detail = createMemo(() => resolved().detail ?? undefined);
-  const meta = createMemo(() =>
-    props.retrying ? (
-      <EditorialStatus live>{t("platform.splash.retrying")}</EditorialStatus>
-    ) : undefined,
-  );
-  const actions = createMemo(
-    () =>
-      props.actions ?? (
-        <Button variant="secondary" size="sm" onClick={() => onRetry()()}>
-          {t("startup.retry")}
-        </Button>
-      ),
-  );
 
   return (
     <EditorialCompactCard
@@ -82,8 +69,18 @@ function SplashErrorCard(props: SplashErrorCardProps) {
       icon={<CircleExclamationPoint size={15} strokeWidth={1.85} aria-hidden="true" />}
       title={resolved().title}
       detail={detail()}
-      meta={meta()}
-      actions={actions()}
+      meta={
+        props.retrying ? (
+          <EditorialStatus live>{t("platform.splash.retrying")}</EditorialStatus>
+        ) : undefined
+      }
+      actions={
+        props.actions ?? (
+          <Button variant="secondary" size="sm" onClick={() => onRetry()()}>
+            {t("startup.retry")}
+          </Button>
+        )
+      }
     >
       <Show when={props.command}>
         {(command) => (

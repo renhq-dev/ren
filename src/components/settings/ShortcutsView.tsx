@@ -20,22 +20,22 @@ export default function ShortcutsView() {
     <div class={parts.view}>
       <SettingsScroll tabindex={0} role="region" aria-label={t("settings.nav.shortcuts")}>
         <div class={list.list}>
-          <For each={SHORTCUT_GROUPS}>
+          <For keyed={false} each={SHORTCUT_GROUPS}>
             {(group) => (
-              <section class={styles.group} aria-label={group.label}>
-                <SectionHeader as="h3">{group.label}</SectionHeader>
+              <section class={styles.group} aria-label={group().label}>
+                <SectionHeader as="h3">{group().label}</SectionHeader>
                 <ul class={`${list.groupCard} ${styles.rows}`}>
-                  <For each={group.rows}>
+                  <For keyed={false} each={group().rows}>
                     {(row) => (
                       <li class={`${list.row} ${styles.row}`}>
                         <span class={list.body}>
-                          <span class={`${list.title} ${styles.action}`}>{row.action}</span>
-                          <Show when={row.subtitle}>
+                          <span class={`${list.title} ${styles.action}`}>{row().action}</span>
+                          <Show when={row().subtitle}>
                             {(subtitle) => <span class={list.subtitle}>{subtitle()}</span>}
                           </Show>
                         </span>
                         <span class={styles.keys}>
-                          <For keyed={false} each={shortcutRuns(formatShortcut(row, mac))}>
+                          <For keyed={false} each={shortcutRuns(formatShortcut(row(), mac))}>
                             {(run) => (
                               <span class={styles.run}>
                                 <For keyed={false} each={run()}>

@@ -659,6 +659,18 @@ describe("ComposerAttachments FileChip FLIP removal", () => {
     expect(document.body.textContent).toContain("Pasted notes");
     expect(document.body.textContent).toContain("spec.md");
 
+    const removeFile = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Remove spec.md"]',
+    )!;
+    removeFile.focus();
+    const updated = { ...uploadedAtt, fileName: "updated.md" };
+    setAttachments([forkAtt, pastedAtt, updated]);
+    flush();
+    expect(document.activeElement).toBe(removeFile);
+    expect(removeFile.getAttribute("aria-label")).toBe("Remove updated.md");
+    removeFile.click();
+    expect(onRemoveAttachment).toHaveBeenCalledWith(updated);
+
     setHideForkTranscript(false);
     flush();
     expect(document.body.textContent).toContain("Transcript");

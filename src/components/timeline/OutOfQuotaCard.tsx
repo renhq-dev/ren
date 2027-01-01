@@ -42,17 +42,8 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
   const resetInfo = createMemo(() =>
     resetPhrase() ? formatUsageReset(props.card.resetsAt, props.nowMs) : null,
   );
-  const resetBadge = createMemo(() => {
-    const info = resetInfo();
-    return info ? (
-      <span data-out-of-quota-reset="" data-tooltip={info.label}>
-        {info.tooltip}
-      </span>
-    ) : undefined;
-  });
-  const accountTag = createMemo(() =>
-    props.accountTag?.trim() ? <AccountTag label={props.accountTag} /> : undefined,
-  );
+  const hasReset = createMemo(() => Boolean(resetInfo()));
+
   const until = createMemo(() => {
     const reset = resetPhrase();
     return reset
@@ -85,36 +76,7 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
     void onContinue()();
   };
 
-  const actions = createMemo(() => {
-    if (unsupportedModel()) {
-      return (
-        <Button variant="secondary" size="sm" onClick={() => onWait()()}>
-          {t("timeline.quota.dismiss")}
-        </Button>
-      );
-    }
-    if (!props.hasKey) return undefined;
-    return (
-      <>
-        <Button variant="ghost" size="sm" disabled={props.continuing} onClick={() => onWait()()}>
-          {t("timeline.quota.wait")}
-        </Button>
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={props.continuing || !props.connected}
-          pending={slow()}
-          aria-busy={props.continuing ? "true" : undefined}
-          onClick={() => {
-            haptic("commit");
-            void onContinue()();
-          }}
-        >
-          {t("timeline.quota.continueOnApiKey")}
-        </Button>
-      </>
-    );
-  });
+  const hasActions = createMemo(() => unsupportedModel() || props.hasKey);
 
   return (
     <div class={styles.wrap} data-out-of-quota={props.card.harness}>
@@ -123,11 +85,52 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
         tone="warn"
         icon={<TimerReset size={15} strokeWidth={1.85} aria-hidden="true" />}
         title={title()}
-        tag={accountTag()}
-        badge={resetBadge()}
+        tag={props.accountTag?.trim() ? <AccountTag label={props.accountTag} /> : undefined}
+        badge={
+          hasReset() ? (
+            <span data-out-of-quota-reset="" data-tooltip={resetInfo()?.label}>
+              {resetInfo()?.tooltip}
+            </span>
+          ) : undefined
+        }
         detail={detail()}
         meta={meta()}
-        actions={actions()}
+        actions={
+          hasActions() ? (
+            <Show
+              when={unsupportedModel()}
+              fallback={
+                <>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={props.continuing}
+                    onClick={() => onWait()()}
+                  >
+                    {t("timeline.quota.wait")}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={props.continuing || !props.connected}
+                    pending={slow()}
+                    aria-busy={props.continuing ? "true" : undefined}
+                    onClick={() => {
+                      haptic("commit");
+                      void onContinue()();
+                    }}
+                  >
+                    {t("timeline.quota.continueOnApiKey")}
+                  </Button>
+                </>
+              }
+            >
+              <Button variant="secondary" size="sm" onClick={() => onWait()()}>
+                {t("timeline.quota.dismiss")}
+              </Button>
+            </Show>
+          ) : undefined
+        }
       >
         <ErrorBanner message={props.error} />
         <Show when={!unsupportedModel() && !props.hasKey}>

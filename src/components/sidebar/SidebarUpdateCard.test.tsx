@@ -628,7 +628,7 @@ describe("SidebarUpdateCard", () => {
 
     const [nativeStatus, setNativeStatus] = createSignal<NativeUpdateStatus>({ status: "idle" });
     const [nativeBusy, setNativeBusy] = createSignal(false);
-    const [notice] = createSignal<AppUpdateNotice>("native-update-required");
+    const notice = (): AppUpdateNotice => "native-update-required";
     dispose?.();
     dispose = render(
       () => (

@@ -66,7 +66,8 @@ describe("apiKeyStore", () => {
     const order: string[] = [];
     const [connected, setConnected] = createSignal(true);
     const [threads, setThreads] = createSignal<Thread[]>(initialThreads);
-    const [reports] = createSignal<UsageReportEntry[]>([]);
+    const reportsValue: UsageReportEntry[] = [];
+    const reports = () => reportsValue;
     const refreshThread = vi.fn(async (id: string) => {
       order.push(`refresh:${id}:${server.mode}`);
     });

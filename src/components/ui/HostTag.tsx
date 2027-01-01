@@ -22,13 +22,7 @@ export function HostTag(props: HostTagProps) {
   const label = createMemo(() => props.label?.trim());
   const degraded = createMemo(() => (props.status?.tone === "online" ? undefined : props.status));
   const tone = createMemo(() => degraded()?.tone);
-  const dot = createMemo(() => {
-    const state = tone();
-    if (state === "connecting") return <StatusDot tone="accent" />;
-    if (state === "retrying") return <StatusDot tone="warn" />;
-    if (state === "offline" || state === "error") return <StatusDot tone="danger" />;
-    return null;
-  });
+  const showDot = createMemo(() => Boolean(tone() && tone() !== "disabled"));
 
   return (
     <Show when={label()}>
@@ -44,7 +38,17 @@ export function HostTag(props: HostTagProps) {
           data-tooltip-detail={degraded()?.label}
           data-tooltip-overflow={props.tooltip || degraded() ? undefined : "true"}
         >
-          <IconBadge badge={dot()}>
+          <IconBadge
+            badge={
+              showDot() ? (
+                <StatusDot
+                  tone={
+                    tone() === "connecting" ? "accent" : tone() === "retrying" ? "warn" : "danger"
+                  }
+                />
+              ) : null
+            }
+          >
             <Server size={10} strokeWidth={2} aria-hidden="true" />
           </IconBadge>
           <span class={styles.text} translate="no">

@@ -365,7 +365,11 @@ describe("RightSidebarButton", () => {
 
     const trigger = host.querySelector("[data-mock-trigger]")!;
     const popover = host.querySelector("[data-popover]")!;
-    expect(trigger.querySelector("[data-live-dot]")).not.toBeNull();
+    const live = trigger.querySelector("[data-live-dot]");
+    expect(live).not.toBeNull();
+    setTree((previous) => ({ ...previous, activeCount: 2 }));
+    flushSync();
+    expect(trigger.querySelector("[data-live-dot]")).toBe(live);
     expect(trigger.querySelector("[data-alert-glyph]")).toBeNull();
     expect(popover.getAttribute("data-tooltip-detail")).toBe("Active subagents");
     expect(popover.getAttribute("data-tooltip-tone")).toBeNull();

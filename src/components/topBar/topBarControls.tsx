@@ -81,11 +81,8 @@ export function LeftSidebarToggleButton(props: {
   const tooltipDetail = createMemo(() =>
     updateTone() ? t("chrome.topBar.updateAvailable") : undefined,
   );
+  const hasUpdate = createMemo(() => updateTone() !== null);
   const tooltipTone = createMemo(() => (updateTone() === "warn" ? "warn" : undefined));
-  const badge = createMemo(() => {
-    const tone = updateTone();
-    return tone ? <UpdateGlyph size={10} tone={tone} /> : null;
-  });
 
   return (
     <Button
@@ -99,7 +96,14 @@ export function LeftSidebarToggleButton(props: {
       data-tooltip-detail={tooltipDetail()}
       data-tooltip-tone={tooltipTone()}
     >
-      <IconBadge badge={badge()} mark={updateTone() !== null}>
+      <IconBadge
+        badge={
+          hasUpdate() ? (
+            <UpdateGlyph size={10} tone={updateTone() === "warn" ? "warn" : "accent"} />
+          ) : null
+        }
+        mark={hasUpdate()}
+      >
         <PanelLeft size={20} strokeWidth={1.75} />
       </IconBadge>
     </Button>

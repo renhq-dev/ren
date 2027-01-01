@@ -1,8 +1,10 @@
-import { createSignal } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
 
 const key = "ren.gitIgnoreWhitespace.v1";
-const [ignoreWhitespace, setPreference] = createSignal(readStoredItem(key) === "true");
+const [ignoreWhitespace, setPreference] = createRoot(() =>
+  createSignal(readStoredItem(key) === "true"),
+);
 
 export { ignoreWhitespace };
 

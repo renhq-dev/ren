@@ -83,7 +83,7 @@ export default defineConfig({
           name: "node",
           include: ["{src,server,scripts}/**/*.test.ts"],
           exclude: [...configDefaults.exclude, ...HEAVY_SCRIPT_TESTS],
-          setupFiles: ["src/test/i18nSetup.ts"],
+          setupFiles: ["src/test/solidDiagnostics.ts", "src/test/i18nSetup.ts"],
           server: { deps: { inline: [/solid-js/, /@solidjs\//] } },
         },
       },
@@ -103,6 +103,7 @@ export default defineConfig({
           include: ["src/**/*.test.tsx"],
           environment: "jsdom",
           setupFiles: [
+            "src/test/solidDiagnostics.ts",
             "src/test/i18nSetup.ts",
             "src/test/lazyImports.ts",
             "src/test/resizeObserver.ts",

@@ -75,16 +75,18 @@ export function TerminalKeybar(props: TerminalKeybarProps) {
     });
   };
 
+  const keyName = (item: KeycapDef) => ("nameKey" in item ? t(item.nameKey) : undefined);
+  const keyLabel = (item: KeycapDef) => ("labelKey" in item ? t(item.labelKey) : item.glyph);
   const keys = (group: readonly KeycapDef[]) => (
-    <For each={group}>
+    <For keyed={(item) => item.key} each={group}>
       {(item) => (
         <BaseButton
           class={styles.key}
           disabled={props.disabled}
-          aria-label={"nameKey" in item ? t(item.nameKey) : undefined}
-          onClick={() => props.onKey(item.key)}
+          aria-label={keyName(item())}
+          onClick={() => props.onKey(item().key)}
         >
-          {"labelKey" in item ? t(item.labelKey) : item.glyph}
+          {keyLabel(item())}
         </BaseButton>
       )}
     </For>

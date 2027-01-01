@@ -468,14 +468,7 @@ const NOTICE_LABEL_KEYS = {
 } as const satisfies Record<NoticeLevel, string>;
 
 function ErrorCardContent(props: { card: TimelineErrorCardContent }) {
-  const badge = createMemo(() => {
-    const code = props.card.code;
-    return code ? (
-      <code class={styles.errorCode} data-search-text="">
-        {code}
-      </code>
-    ) : undefined;
-  });
+  const hasCode = createMemo(() => Boolean(props.card.code));
   const detail = createMemo(() => props.card.detail ?? undefined);
   return (
     <div data-search-text="">
@@ -488,7 +481,13 @@ function ErrorCardContent(props: { card: TimelineErrorCardContent }) {
           </span>
         }
         title={props.card.title}
-        badge={badge()}
+        badge={
+          hasCode() ? (
+            <code class={styles.errorCode} data-search-text="">
+              {props.card.code}
+            </code>
+          ) : undefined
+        }
         detail={detail()}
       >
         <Show when={props.card.diagnostic}>
@@ -544,19 +543,7 @@ export function TimelineNotice(
   const bannerClass = createMemo(() =>
     level() === "warning" ? styles.noticeWarn : styles.noticeInfo,
   );
-  const bannerIcon = createMemo(() => {
-    const current = level();
-    return (
-      <span class={styles.noticeGlyph} role="img" aria-label={t(NOTICE_LABEL_KEYS[current])}>
-        <Show
-          when={current === "warning"}
-          fallback={<Info size={14} strokeWidth={1.85} aria-hidden="true" />}
-        >
-          <TriangleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
-        </Show>
-      </span>
-    );
-  });
+
   const bodyClass = createMemo(
     () => `${styles.noticeBody} ${props.code ? styles.noticeCoded : ""}`,
   );
@@ -573,7 +560,25 @@ export function TimelineNotice(
       <Show
         when={errorCard()}
         fallback={
-          <Callout variant="banner" tone={calloutTone()} class={bannerClass()} icon={bannerIcon()}>
+          <Callout
+            variant="banner"
+            tone={calloutTone()}
+            class={bannerClass()}
+            icon={
+              <span
+                class={styles.noticeGlyph}
+                role="img"
+                aria-label={t(NOTICE_LABEL_KEYS[level()])}
+              >
+                <Show
+                  when={level() === "warning"}
+                  fallback={<Info size={14} strokeWidth={1.85} aria-hidden="true" />}
+                >
+                  <TriangleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
+                </Show>
+              </span>
+            }
+          >
             <div class={bodyClass()}>
               <span class={styles.noticeText} data-search-text="">
                 {props.text}
@@ -617,9 +622,7 @@ export function TimelineSignInCard(
   const isApiKey = createMemo(() => props.kind === "api_key");
   const onOpenHarnesses = createMemo(() => props.onOpenHarnesses);
   const onSignIn = createMemo(() => (isApiKey() ? undefined : props.onSignIn));
-  const tag = createMemo(() =>
-    props.accountTag?.trim() ? <AccountTag label={props.accountTag} /> : undefined,
-  );
+
   const title = createMemo(() =>
     isApiKey()
       ? t("timeline.signIn.apiKeyRejected", { harness: props.harnessLabel })
@@ -632,30 +635,6 @@ export function TimelineSignInCard(
     return onSignIn() ? t("timeline.signIn.directDetail") : t("timeline.signIn.settingsDetail");
   });
   const hasActions = createMemo(() => Boolean(onOpenHarnesses() || onSignIn()));
-  const actions = createMemo(() =>
-    hasActions() ? (
-      <>
-        <Show when={onOpenHarnesses()}>
-          {(run) => (
-            <Button
-              variant={onSignIn() ? "ghost" : "primary"}
-              size="sm"
-              onClick={(e) => run()(e.currentTarget)}
-            >
-              {t("timeline.signIn.openHarnesses")}
-            </Button>
-          )}
-        </Show>
-        <Show when={onSignIn()}>
-          {(run) => (
-            <Button variant="primary" size="sm" onClick={(e) => run()(e.currentTarget)}>
-              {t("timeline.signIn.signIn")}
-            </Button>
-          )}
-        </Show>
-      </>
-    ) : undefined,
-  );
 
   return (
     <div
@@ -671,9 +650,32 @@ export function TimelineSignInCard(
         tone="warn"
         icon={<KeyRound size={15} strokeWidth={1.85} aria-hidden="true" />}
         title={title()}
-        tag={tag()}
+        tag={props.accountTag?.trim() ? <AccountTag label={props.accountTag} /> : undefined}
         detail={detail()}
-        actions={actions()}
+        actions={
+          hasActions() ? (
+            <>
+              <Show when={onOpenHarnesses()}>
+                {(run) => (
+                  <Button
+                    variant={onSignIn() ? "ghost" : "primary"}
+                    size="sm"
+                    onClick={(e) => run()(e.currentTarget)}
+                  >
+                    {t("timeline.signIn.openHarnesses")}
+                  </Button>
+                )}
+              </Show>
+              <Show when={onSignIn()}>
+                {(run) => (
+                  <Button variant="primary" size="sm" onClick={(e) => run()(e.currentTarget)}>
+                    {t("timeline.signIn.signIn")}
+                  </Button>
+                )}
+              </Show>
+            </>
+          ) : undefined
+        }
       >
         <DiagnosticBlock>{props.diagnostic}</DiagnosticBlock>
       </EditorialCompactCard>

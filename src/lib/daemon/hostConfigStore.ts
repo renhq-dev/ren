@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import type { RenApi } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { errorText } from "../errorText";
@@ -203,7 +203,9 @@ export function getHostConfigStore(client: ConfigClientLike): HostConfigStore {
   return store;
 }
 
-const [primaryStore, setPrimaryStore] = createSignal<HostConfigStore | null>(null);
+const [primaryStore, setPrimaryStore] = createRoot(() =>
+  createSignal<HostConfigStore | null>(null),
+);
 
 export function primaryHostConfigStore(): HostConfigStore | null {
   return primaryStore();

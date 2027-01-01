@@ -227,7 +227,8 @@ describe("pendingThreads & draft storage", () => {
     const clearDraftIfFor = vi.fn();
     const { overlay, dispose, sidebarState, setThreads } = createRoot((dispose) => {
       const [threads, setThreads] = createSignal<RenAgent[]>([]);
-      const [locations] = createSignal<RenWorkspace[]>([]);
+      const locationsValue: RenWorkspace[] = [];
+      const locations = () => locationsValue;
       const [selectedId, setSelectedId] = createSignal<string | null>("ag-p");
       const [sidebarState, setSidebarState] = createSignal({
         ...DEFAULT_SIDEBAR_STATE,
@@ -309,8 +310,10 @@ describe("pendingThreads & draft storage", () => {
       selectedId,
       setSelectedId,
     } = createRoot((dispose) => {
-      const [threads] = createSignal<RenAgent[]>([]);
-      const [locations] = createSignal<RenWorkspace[]>([]);
+      const threadsValue: RenAgent[] = [];
+      const threads = () => threadsValue;
+      const locationsValue: RenWorkspace[] = [];
+      const locations = () => locationsValue;
       const [selectedId, setSelectedId] = createSignal<string | null>("ag-fail");
       const [sidebarState, setSidebarState] = createSignal({
         ...DEFAULT_SIDEBAR_STATE,

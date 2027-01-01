@@ -438,7 +438,7 @@ describe("paintSearchHighlights and timelineSearchView efficiency", () => {
         revealedTops.push(resolveTop());
       });
 
-      const [open] = createSignal(true);
+      const open = () => true;
       let view!: ReturnType<typeof createTimelineSearchView>;
       dispose = createRoot((d) => {
         view = createTimelineSearchView({

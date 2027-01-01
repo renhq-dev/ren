@@ -445,17 +445,6 @@ export function HarnessesOffWarningCard(props: {
       ? t("settings.harnesses.offWarning.detailNamedHost", { count: props.count, host })
       : t("settings.harnesses.offWarning.detailPrimaryHost", { count: props.count });
   });
-  const actions = createMemo(() => (
-    <Button
-      variant="secondary"
-      size="sm"
-      disabled={props.refreshing || !props.connected}
-      pending={props.refreshing}
-      onClick={() => onRefresh()()}
-    >
-      {t("settings.actions.refresh")}
-    </Button>
-  ));
 
   return (
     <EditorialCompactCard
@@ -466,7 +455,17 @@ export function HarnessesOffWarningCard(props: {
       title={t("settings.harnesses.offWarning.title")}
       badge={badge()}
       detail={detail()}
-      actions={actions()}
+      actions={
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={props.refreshing || !props.connected}
+          pending={props.refreshing}
+          onClick={() => onRefresh()()}
+        >
+          {t("settings.actions.refresh")}
+        </Button>
+      }
     />
   );
 }

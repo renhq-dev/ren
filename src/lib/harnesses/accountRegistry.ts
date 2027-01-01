@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import type { AlternateAccount } from "../daemon/hostRouting";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
@@ -9,17 +9,17 @@ export type RegisteredAlternateAccount = Pick<
 > &
   Partial<Pick<AlternateAccount, "enabled">>;
 
-const [registeredAlternateAccounts, setAccountsSignal] = createSignal<
-  readonly RegisteredAlternateAccount[]
->([]);
-const [registeredParentHarnessByAccountId, setRegisteredParentHarnessByAccountId] = createSignal<
-  ReadonlyMap<string, string>
->(new Map());
-const [registeredAccountLabels, setLabelsMapSignal] = createSignal<ReadonlyMap<string, string>>(
-  new Map(),
+const [registeredAlternateAccounts, setAccountsSignal] = createRoot(() =>
+  createSignal<readonly RegisteredAlternateAccount[]>([]),
 );
-const [registeredDisabledBaseHarnesses, setDisabledBaseSignal] = createSignal<ReadonlySet<string>>(
-  new Set(),
+const [registeredParentHarnessByAccountId, setRegisteredParentHarnessByAccountId] = createRoot(() =>
+  createSignal<ReadonlyMap<string, string>>(new Map()),
+);
+const [registeredAccountLabels, setLabelsMapSignal] = createRoot(() =>
+  createSignal<ReadonlyMap<string, string>>(new Map()),
+);
+const [registeredDisabledBaseHarnesses, setDisabledBaseSignal] = createRoot(() =>
+  createSignal<ReadonlySet<string>>(new Set()),
 );
 
 export {

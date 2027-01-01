@@ -1,6 +1,6 @@
 import { isRecord } from "@ren/protocol/ren/records";
 import type { Rect } from "./geometry";
-import { createSignal } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import { createKeyboardFlight, readFlightEasing, type KeyboardSpring } from "./keyboardFlight";
 import { isCoarsePointer, prefersReducedMotion } from "./media";
 
@@ -193,7 +193,7 @@ function toVisualViewportBounds(vv: VisualViewport | null, state: VisualViewport
 
 let activeStateReader: (() => VisualViewportState) | null = null;
 const viewportResizeListeners = new Set<() => void>();
-const [touchKeyboardOpen, setTouchKeyboardOpen] = createSignal(false, { ownedWrite: true });
+const [touchKeyboardOpen, setTouchKeyboardOpen] = createRoot(() => createSignal(false));
 export { touchKeyboardOpen };
 
 function readFallbackState(vv: VisualViewport | null): VisualViewportState {

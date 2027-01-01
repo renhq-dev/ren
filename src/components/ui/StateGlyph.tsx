@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo } from "solid-js";
+import { createMemo, Match, Switch } from "solid-js";
 import type { ThreadStatusKind } from "../../lib/daemon/threads";
 import {
   modelIconLabel,
@@ -106,25 +106,29 @@ export function GlyphSlot(props: { kind: ThreadStatusKind; children: JSX.Element
   const mark = createMemo(
     () => kind() === "waiting" || kind() === "failed" || kind() === "needs_input",
   );
-  const badge = createMemo(() => {
-    switch (kind()) {
-      case "working":
-        return <LiveDot />;
-      case "waiting":
-        return <WaitingGlyph size={BADGE_SIZE} />;
-      case "failed":
-        return <FailedGlyph size={BADGE_SIZE} />;
-      case "needs_input":
-        return <AlertGlyph size={BADGE_SIZE} strokeWidth={3.1} />;
-      case "finished":
-      case "idle":
-      default:
-        return null;
-    }
-  });
+  const hasBadge = createMemo(() => mark() || kind() === "working");
 
   return (
-    <IconBadge badge={badge()} mark={mark()} class={styles.slot} data-state-glyph={kind()}>
+    <IconBadge
+      badge={
+        hasBadge() ? (
+          <Switch fallback={<LiveDot />}>
+            <Match when={kind() === "waiting"}>
+              <WaitingGlyph size={BADGE_SIZE} />
+            </Match>
+            <Match when={kind() === "failed"}>
+              <FailedGlyph size={BADGE_SIZE} />
+            </Match>
+            <Match when={kind() === "needs_input"}>
+              <AlertGlyph size={BADGE_SIZE} strokeWidth={3.1} />
+            </Match>
+          </Switch>
+        ) : null
+      }
+      mark={mark()}
+      class={styles.slot}
+      data-state-glyph={kind()}
+    >
       {props.children}
     </IconBadge>
   );

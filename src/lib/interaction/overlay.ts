@@ -203,7 +203,7 @@ export function createOverlayRegistry(
   getRoot: () => OverlayRoot | null = () => null,
 ) {
   const layers: OverlayLayer[] = [];
-  const [dialogs, setDialogs] = createSignal<PortaledLayer[]>([], { ownedWrite: true });
+  const [dialogs, setDialogs] = createSignal<PortaledLayer[]>([]);
   const modalsClosed = new Set<() => void>();
   let hiddenRoot: OverlayRoot | null = null;
   let inertRoot: OverlayRoot | null = null;
@@ -246,9 +246,10 @@ export function createOverlayRegistry(
     if (root && !root.contains(getTarget().activeElement)) hideRoot(root);
   };
 
-  const syncInert = () => {
+  const syncInert = (changed: OverlayLayer) => {
     const portaled = layers.filter(isPortaled);
-    setDialogs(portaled.filter((layer) => layer.backdrop));
+    if (isPortaled(changed) && changed.backdrop)
+      setDialogs(portaled.filter((layer) => layer.backdrop));
     syncRoot(portaled);
     const top = portaled.at(-1);
     for (const layer of portaled) {
@@ -333,7 +334,7 @@ export function createOverlayRegistry(
       const replaced = transientPopovers();
       layers.push(entry);
       untrack(() => {
-        syncInert();
+        syncInert(entry);
         dismiss(replaced);
       });
 
@@ -341,7 +342,7 @@ export function createOverlayRegistry(
         const index = layers.indexOf(entry);
         if (index < 0) return;
         layers.splice(index, 1);
-        untrack(syncInert);
+        untrack(() => syncInert(entry));
         if (layers.length === 0) {
           getTarget().removeEventListener("pointerdown", onPointerDown);
           getTarget().removeEventListener("keydown", onKeyDown);

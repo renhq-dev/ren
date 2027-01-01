@@ -1,6 +1,6 @@
 import "./lib/platform/polyfills";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, Errored, For, type Component } from "solid-js";
+import { createMemo, createSignal, Errored, Show, type Component } from "solid-js";
 import { render } from "@solidjs/web";
 import "./styles/global.css";
 import App from "./App";
@@ -35,7 +35,7 @@ export function applyInitialBootLocale(doc: Document, locale: RuntimeLocale): vo
   }
 }
 
-function recoveryButton(label: string, onClick: () => void) {
+function recoveryButton(label: () => string | undefined, onClick: () => void) {
   return (
     <button
       type="button"
@@ -53,7 +53,7 @@ function recoveryButton(label: string, onClick: () => void) {
         cursor: "pointer",
       }}
     >
-      {label}
+      {label()}
     </button>
   );
 }
@@ -68,13 +68,6 @@ function RecoveryView(props: {
 }) {
   const onRetry = createMemo(() => props.onRetry);
   const onReload = createMemo(() => props.onReload);
-  const actions = createMemo(() => {
-    const list: { label: string; onClick: () => void }[] = [];
-    const retry = onRetry();
-    if (props.retryLabel && retry) list.push({ label: props.retryLabel, onClick: retry });
-    list.push({ label: props.reloadLabel, onClick: () => onReload()() });
-    return list;
-  });
   return (
     <div
       role="alert"
@@ -111,7 +104,18 @@ function RecoveryView(props: {
           "justify-content": "center",
         }}
       >
-        <For each={actions()}>{(action) => recoveryButton(action.label, action.onClick)}</For>
+        <Show when={props.retryLabel ? onRetry() : undefined}>
+          {(retry) =>
+            recoveryButton(
+              () => props.retryLabel,
+              () => retry()(),
+            )
+          }
+        </Show>
+        {recoveryButton(
+          () => props.reloadLabel,
+          () => onReload()(),
+        )}
       </div>
       {props.children}
     </div>
@@ -168,7 +172,10 @@ function crashDisclosure(locale: RuntimeLocale, error: unknown) {
       >
         {details}
       </pre>
-      {recoveryButton(startupText(locale, "startup.copy"), () => void copy())}
+      {recoveryButton(
+        () => startupText(locale, "startup.copy"),
+        () => void copy(),
+      )}
       <div role="status" style={{ "min-height": "2lh", "margin-top": "var(--space-2)" }}>
         {feedback()}
       </div>

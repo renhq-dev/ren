@@ -120,7 +120,7 @@ function needsUpdate(err: unknown): boolean {
   return err instanceof SetupCommandError && err.code === "native_update_required";
 }
 
-function UpdateRequired(props: { server?: string; onChangeHost?: () => void }) {
+function UpdateRequired(props: { server?: string | undefined; onChangeHost?: () => void }) {
   const server = createMemo(() => props.server);
   let primary: HTMLButtonElement | undefined;
   onSettled(() => primary?.focus({ preventScroll: true }));
@@ -671,7 +671,7 @@ function PairServer(props: { onCancel?: () => void }) {
     <>
       <Show when={view() === "update"}>
         <UpdateRequired
-          {...(!mac && { server: address() })}
+          server={mac ? undefined : address()}
           onChangeHost={() => {
             setView("form");
             onSettled(focusInput);

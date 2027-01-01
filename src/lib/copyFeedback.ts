@@ -1,4 +1,4 @@
-import { createSignal, getOwner, onCleanup } from "solid-js";
+import { createRoot, createSignal, getOwner, onCleanup } from "solid-js";
 import { i18n } from "./i18n/runtime";
 import {
   announcePolite,
@@ -15,10 +15,12 @@ export type CopyFeedback = ReturnType<typeof createCopyFeedback>;
 
 const COPY_ANNOUNCEMENT_OWNER = Symbol("copy-announcement");
 
-const [copyAnnouncement, setCopyAnnouncementSignal] = createSignal<{
-  id: number;
-  message: string;
-} | null>(null);
+const [copyAnnouncement, setCopyAnnouncementSignal] = createRoot(() =>
+  createSignal<{
+    id: number;
+    message: string;
+  } | null>(null),
+);
 let latestAnnouncement: { id: number; message: string } | null = null;
 const setCopyAnnouncement = (next: { id: number; message: string } | null) => {
   latestAnnouncement = next;

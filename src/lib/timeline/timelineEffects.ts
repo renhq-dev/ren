@@ -140,9 +140,7 @@ export function createTimelineAnchor(options: {
 }) {
   const [stickToBottom, setStickToBottom] = createSignal(true);
   const [atLatest, setAtLatest] = createSignal(true);
-  const [jumpTarget, setJumpTarget] = createSignal<"reply" | "latest" | null>(null, {
-    ownedWrite: true,
-  });
+  const [jumpTarget, setJumpTarget] = createSignal<"reply" | "latest" | null>(null);
   const replyTop = () => {
     const key = untrack(options.replyKey);
     if (!key) return null;

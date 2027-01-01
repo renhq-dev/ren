@@ -1,4 +1,4 @@
-import { flush as flushSync, createSignal, untrack } from "solid-js";
+import { flush as flushSync, createRoot, createSignal, untrack } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AcpCatalogEntry } from "@ren/protocol/acp-catalog";
 import type { Harness, HarnessDetail } from "../../lib/harnesses/harnessesAdmin";
@@ -60,11 +60,15 @@ const qwen: Harness = {
   modelCount: 0,
 };
 
-const [harnessList, setHarnessList] = createSignal<Harness[]>(builtIns);
-const [hostDetails, setHostDetails] = createSignal<Map<string, HarnessDetail>>(baseDetails());
-const [acpIds, setAcpIds] = createSignal<ReadonlySet<string>>(new Set(["cursor"]));
-const [removing, setRemoving] = createSignal<string | null>(null);
-const [addedStatus, setAddedStatus] = createSignal<Harness["status"]>("ready");
+const [harnessList, setHarnessList] = createRoot(() => createSignal<Harness[]>(builtIns));
+const [hostDetails, setHostDetails] = createRoot(() =>
+  createSignal<Map<string, HarnessDetail>>(baseDetails()),
+);
+const [acpIds, setAcpIds] = createRoot(() =>
+  createSignal<ReadonlySet<string>>(new Set(["cursor"])),
+);
+const [removing, setRemoving] = createRoot(() => createSignal<string | null>(null));
+const [addedStatus, setAddedStatus] = createRoot(() => createSignal<Harness["status"]>("ready"));
 const addHarness = vi.fn(async (entry: AcpCatalogEntry) => {
   setHarnessList([
     ...builtIns,

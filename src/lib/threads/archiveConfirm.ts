@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import type { ArchiveConfirmRequest } from "./archiveWarnings";
 
 export interface PendingArchiveConfirm {
@@ -6,7 +6,7 @@ export interface PendingArchiveConfirm {
   settle: (confirmed: boolean) => void;
 }
 
-const [queue, setQueue] = createSignal<readonly PendingArchiveConfirm[]>([]);
+const [queue, setQueue] = createRoot(() => createSignal<readonly PendingArchiveConfirm[]>([]));
 
 export const pendingArchiveConfirm = (): PendingArchiveConfirm | null => queue()[0] ?? null;
 

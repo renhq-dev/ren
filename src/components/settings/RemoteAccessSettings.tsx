@@ -376,21 +376,7 @@ function ActionButton(
 
 function ServiceSection(props: AccessProps) {
   const hasCommand = createMemo(() => Boolean(props.status.serviceCommand));
-  const installAction = createMemo(() =>
-    hasCommand() ? (
-      <ActionButton
-        store={props.store}
-        onAct={props.onAct}
-        status={props.status}
-        checking={props.checking}
-        run="install-service"
-        primary
-        compact
-      >
-        {t("settings.harnesses.install")}
-      </ActionButton>
-    ) : undefined,
-  );
+
   return (
     <section>
       <SectionHeader as="h3">{t("settings.remoteAccess.service.heading")}</SectionHeader>
@@ -415,7 +401,21 @@ function ServiceSection(props: AccessProps) {
               ? t("settings.remoteAccess.service.installedDetail")
               : t("settings.remoteAccess.service.terminalDetail")
           }
-          actions={installAction()}
+          actions={
+            hasCommand() ? (
+              <ActionButton
+                store={props.store}
+                onAct={props.onAct}
+                status={props.status}
+                checking={props.checking}
+                run="install-service"
+                primary
+                compact
+              >
+                {t("settings.harnesses.install")}
+              </ActionButton>
+            ) : undefined
+          }
         >
           <Show when={props.status.serviceCommand}>
             {(command) => (

@@ -14,7 +14,8 @@ import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import { prefersReducedMotion } from "../platform/media";
 import { haptic } from "../platform/platform";
-import { canRoundTripEdit, sameQueue, sameQueueItem, type QueueAttachment } from "./queue";
+import { canRoundTripEdit, sameQueue, sameQueueItem } from "./queue";
+import type { FileAttachmentEntry } from "./fileAttachments";
 import type { QueueExit } from "./queueRows";
 
 type ThreadQueueClient = Pick<RoutedRenDaemonClient, "agents"> &
@@ -54,15 +55,17 @@ function reuseQueueItems(
   });
 }
 
-export function keyQueueAttachments(
-  attachments: readonly QueueAttachment[] | undefined,
-): { key: string; attachment: QueueAttachment }[] {
+export function keyQueueAttachments<T extends FileAttachmentEntry>(
+  attachments: readonly T[] | undefined,
+): { key: string; attachment: T }[] {
   const seen = new Map<string, number>();
   return (attachments ?? []).map((attachment, index) => {
     const base =
       attachment.type === "uploaded_file"
         ? `file:${attachment.id || attachment.path}`
-        : `${attachment.type}:${index}`;
+        : attachment.type === "upload"
+          ? `upload:${attachment.id}`
+          : `${attachment.type}:${index}`;
     const count = seen.get(base) ?? 0;
     seen.set(base, count + 1);
     return { key: count === 0 ? base : `${base}:${count}`, attachment };

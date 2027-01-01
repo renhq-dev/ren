@@ -1,4 +1,4 @@
-import { flush, createEffect, createRenderEffect, createRoot, createSignal } from "solid-js";
+import { flush, createEffect, createRenderEffect, createRoot } from "solid-js";
 import { onTestFinished, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostDirectory, RenAgent, RenWorkspace } from "@ren/client";
 import { DaemonRpcError } from "@ren/client/internal/daemon-client";
@@ -498,7 +498,7 @@ describe("createDaemonStore", () => {
           },
         );
         const optimistic = createOptimisticStore();
-        const [sidebarState] = createSignal(DEFAULT_SIDEBAR_STATE);
+        const sidebarState = () => DEFAULT_SIDEBAR_STATE;
         const newThread = createNewThreadStore({
           daemon: store,
           sidebar: {

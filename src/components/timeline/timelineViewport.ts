@@ -192,8 +192,8 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
       scrollEl.addEventListener(VISUAL_LOAD_EVENT, onMediaLoad);
 
       return () => {
+        cancelAnimationFrame(revealFrame);
         threadArrival.cancel();
-        session.dispose();
         scrollEl.removeEventListener("load", onMediaLoad, true);
         scrollEl.removeEventListener(VISUAL_LOAD_EVENT, onMediaLoad);
       };

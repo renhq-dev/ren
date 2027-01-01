@@ -287,13 +287,7 @@ export function ErrorBanner(props: ErrorBannerProps) {
       });
     }
   };
-  const action = createMemo(() =>
-    hasAction() ? (
-      <NoticeAction danger disabled={props.disabled} onClick={(e) => onAction()?.(e)}>
-        {actionLabel()}
-      </NoticeAction>
-    ) : undefined,
-  );
+
   const onDismiss = createMemo(() => (props.dismissible || onDismissProp() ? dismiss : undefined));
   return (
     <Show when={shown()}>
@@ -314,7 +308,13 @@ export function ErrorBanner(props: ErrorBannerProps) {
             tone="danger"
             role="alert"
             class={props.class}
-            action={action()}
+            action={
+              hasAction() ? (
+                <NoticeAction danger disabled={props.disabled} onClick={(e) => onAction()?.(e)}>
+                  {actionLabel()}
+                </NoticeAction>
+              ) : undefined
+            }
             onDismiss={onDismiss()}
           >
             <span id={props.messageId} class={styles.noticeText} data-selectable="true">

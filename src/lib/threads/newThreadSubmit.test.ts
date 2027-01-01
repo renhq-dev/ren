@@ -102,7 +102,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
         const [threads, setThreads] = createSignal<RenAgent[]>([]);
         const [connState, setConnState] = createSignal<DaemonConnState>("connected");
         const [selectedId, setSelectedId] = createSignal<string | null>(null);
-        const [sidebarState] = createSignal<SidebarState>(DEFAULT_SIDEBAR_STATE);
+        const sidebarState = (): SidebarState => DEFAULT_SIDEBAR_STATE;
         const pendingRpcs: PendingCreateRpc[] = [];
         const inflightSubmits: Promise<void>[] = [];
         const recordedChoices: string[] = [];

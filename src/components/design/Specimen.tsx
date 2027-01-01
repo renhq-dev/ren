@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createSignal, Show } from "solid-js";
+import { createRoot, createSignal, Show } from "solid-js";
 import styles from "./Specimen.module.css";
 
 export type WorkbenchWidth = "full" | "820" | "390";
@@ -11,10 +11,10 @@ export function slugifySpecimen(title: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-const [width, setWidth] = createSignal<WorkbenchWidth>("full");
-const [stress, setStress] = createSignal(false);
-const [phone, setPhone] = createSignal(false);
-const [focusedSpecimen, setFocusedSpecimen] = createSignal<string | null>(null);
+const [width, setWidth] = createRoot(() => createSignal<WorkbenchWidth>("full"));
+const [stress, setStress] = createRoot(() => createSignal(false));
+const [phone, setPhone] = createRoot(() => createSignal(false));
+const [focusedSpecimen, setFocusedSpecimen] = createRoot(() => createSignal<string | null>(null));
 
 export const specimenSettings = {
   width,

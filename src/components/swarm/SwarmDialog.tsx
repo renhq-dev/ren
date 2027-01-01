@@ -89,17 +89,7 @@ function Board(props: Props & { run: SwarmRun }) {
   const summary = createMemo(() =>
     swarmSummary(run().peers.map((peer) => peerState(peer, hostId, app.daemon.threads()))),
   );
-  const subtitle = createMemo(() => {
-    if (!mobile()) return undefined;
-    if (!board.active()) return outcomePill();
-    if (!board.online()) return elapsed();
-    return (
-      <span class={styles.clip}>
-        <span data-activity={summary().kind}>{summary().text}</span>{" "}
-        <span class={styles.detail}>{elapsed()}</span>
-      </span>
-    );
-  });
+
   const notice = createMemo(() =>
     board.online()
       ? board.error()
@@ -138,7 +128,18 @@ function Board(props: Props & { run: SwarmRun }) {
         <DialogHeader
           class={mobile() ? styles.header : split.paneHeader}
           title={mobile() ? run().name : t("timeline.swarm.board")}
-          subtitle={subtitle()}
+          subtitle={
+            <Show when={mobile()}>
+              <Show when={board.active()} fallback={outcomePill()}>
+                <Show when={board.online()} fallback={elapsed()}>
+                  <span class={styles.clip}>
+                    <span data-activity={summary().kind}>{summary().text}</span>{" "}
+                    <span class={styles.detail}>{elapsed()}</span>
+                  </span>
+                </Show>
+              </Show>
+            </Show>
+          }
           closeLabel={t("common.actions.close")}
           closeDisabled={busy()}
           onClose={props.store.close}

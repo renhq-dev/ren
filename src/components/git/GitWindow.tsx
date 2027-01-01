@@ -125,22 +125,7 @@ function GitPhoneHeader(props: GitWindowProps & { navigation: GitNavigation }) {
   });
 
   const [pathShown, setPathShown] = createKeyedSignal(titlePath, () => false);
-  const titleContent = createMemo(() => {
-    const path = titlePath();
-    if (!path) return undefined;
-    return (
-      <BaseButton
-        class={styles.titlePath}
-        translate="no"
-        aria-expanded={pathShown() ? "true" : "false"}
-        onClick={() => setPathShown((shown) => !shown)}
-      >
-        <Show when={pathShown()} fallback={<FileName name={title()} />}>
-          {path}
-        </Show>
-      </BaseButton>
-    );
-  });
+  const hasPath = createMemo(() => Boolean(titlePath()));
 
   return (
     <DialogHeader<GitViewKey>
@@ -148,7 +133,20 @@ function GitPhoneHeader(props: GitWindowProps & { navigation: GitNavigation }) {
         headerEl = el;
       }}
       title={title()}
-      titleContent={titleContent()}
+      titleContent={
+        hasPath() ? (
+          <BaseButton
+            class={styles.titlePath}
+            translate="no"
+            aria-expanded={pathShown() ? "true" : "false"}
+            onClick={() => setPathShown((shown) => !shown)}
+          >
+            <Show when={pathShown()} fallback={<FileName name={title()} />}>
+              {titlePath()}
+            </Show>
+          </BaseButton>
+        ) : undefined
+      }
       meta={
         <>
           <Show when={depth() === 0 && props.branch}>

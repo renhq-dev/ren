@@ -1,4 +1,4 @@
-import { flush as flushSync, createSignal } from "solid-js";
+import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { isDisabled } from "../../lib/interaction/inputGuards";
@@ -30,10 +30,12 @@ const harnesses: Harness[] = [
     modelCount: 2,
   },
 ];
-const [harnessList, setHarnessList] = createSignal<Harness[] | null>(harnesses);
-const [storeAccounts, setStoreAccounts] = createSignal<AlternateAccount[]>([]);
-const [details, setDetails] = createSignal<ReadonlyMap<string, HarnessDetail>>(new Map());
-const [phases, setPhases] = createSignal<ReadonlyMap<string, string>>(new Map());
+const [harnessList, setHarnessList] = createRoot(() => createSignal<Harness[] | null>(harnesses));
+const [storeAccounts, setStoreAccounts] = createRoot(() => createSignal<AlternateAccount[]>([]));
+const [details, setDetails] = createRoot(() =>
+  createSignal<ReadonlyMap<string, HarnessDetail>>(new Map()),
+);
+const [phases, setPhases] = createRoot(() => createSignal<ReadonlyMap<string, string>>(new Map()));
 const refresh = vi.fn(async () => {});
 const update = vi.fn(async () => {});
 const addAccount = vi.fn(

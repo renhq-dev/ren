@@ -189,7 +189,7 @@ describe("bindObserver", () => {
   it("does not re-attach when upstream signals change without changing the resolved value", () => {
     const attach = vi.fn();
     const { setDetail, dispose } = createRoot((stop) => {
-      const [connected] = createSignal(true);
+      const connected = () => true;
       const [detail, setDetail] = createSignal({ id: 1, ready: true });
       bindObserver(
         () => connected() && detail().ready,

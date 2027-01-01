@@ -365,7 +365,7 @@ describe("createWorktreeSetupStore", () => {
       const [workspaceDirectory, setWorkspaceDirectory] = createSignal<string | null>(
         "/fork/wt-1/packages/app",
       );
-      const [epoch] = createSignal(1);
+      const epoch = () => 1;
       const observers = new Map<string, (s: WorktreeSetupSnapshot | null) => void>();
       const client = {
         observeWorkspaceSetup: (id: string, next: (s: WorktreeSetupSnapshot | null) => void) => {
@@ -489,7 +489,7 @@ describe("createWorktreeSetupStore", () => {
 
   it("survives an offline observeWorkspaceSetup throw and re-subscribes once the host recovers", () => {
     const disposed = createRoot((disposeRoot) => {
-      const [workspaceId] = createSignal<string | null>("srv_mini:w1");
+      const workspaceId = (): string | null => "srv_mini:w1";
       const [epoch, setEpoch] = createSignal(1);
       let online = false;
       let emit: ((s: WorktreeSetupSnapshot | null) => void) | null = null;

@@ -164,7 +164,7 @@ it("removes a stale reply jump when loading, error or offline panes replace the 
   const anchor = vi
     .spyOn(timelineEffects, "createTimelineAnchor")
     .mockImplementationOnce((options) => {
-      const [jumpTarget] = createSignal("reply" as const);
+      const [jumpTarget] = createSignal(() => "reply" as const);
       return { ...createAnchor(options), jumpTarget };
     });
   const setThreadId = mountThread("long-reply");

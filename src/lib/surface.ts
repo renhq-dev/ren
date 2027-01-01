@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import { browserStorage, readStoredItem, writeStoredItem } from "./platform/browserStorage";
 
 export type Surface = "slate" | "amoled";
@@ -20,7 +20,7 @@ interface SurfaceWindow {
   removeEventListener?: (type: "storage", listener: (event: StorageEvent) => void) => void;
 }
 
-const [surfaceSignal, setSurfaceSignal] = createSignal<Surface>(DEFAULT_SURFACE);
+const [surfaceSignal, setSurfaceSignal] = createRoot(() => createSignal<Surface>(DEFAULT_SURFACE));
 let currentSurface: Surface = DEFAULT_SURFACE;
 const listeners = new Set<(surface: Surface) => void>();
 

@@ -711,17 +711,18 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
         const makeStore = (remoteCatalog: HarnessCatalogEntry[] = [CATALOG[1]!]) =>
           createRoot((dispose) => {
             const [agents, setAgents] = createSignal<RenAgent[]>([]);
-            const [workspaces] = createSignal<RenWorkspace[]>([
+            const workspacesValue: RenWorkspace[] = [
               ws("w1", "p1"),
               ws("w2", "p2"),
               ws(toHostKey("srv_gpu", "r1"), "p1"),
-            ]);
+            ];
+            const workspaces = () => workspacesValue;
             const [selectedId, setSelectedId] = createSignal<string | null>(null);
             const [sidebarState, setSidebarState] = createSignal<SidebarState>({
               ...DEFAULT_SIDEBAR_STATE,
               folders: [{ id: "f1", name: "Work" }],
             });
-            const [profiles] = createSignal<Profile[]>([
+            const profilesValue: Profile[] = [
               {
                 id: "prof-codex",
                 name: "Codex",
@@ -729,11 +730,14 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
                 model: "gpt",
                 modeId: "full",
               },
-            ]);
-            const [harnesses] = createSignal<HarnessCatalogEntry[]>(CATALOG);
-            const [projects] = createSignal<RenProject[]>([P1, P2]);
-            const [remoteProjects] = createSignal<RenProject[]>([P1]);
-            const [connState] = createSignal<DaemonConnState>("connected");
+            ];
+            const profiles = () => profilesValue;
+            const harnesses = (): HarnessCatalogEntry[] => CATALOG;
+            const projectsValue: RenProject[] = [P1, P2];
+            const projects = () => projectsValue;
+            const remoteProjectsValue: RenProject[] = [P1];
+            const remoteProjects = () => remoteProjectsValue;
+            const connState = (): DaemonConnState => "connected";
             const calls: CreateThreadOptions[] = [];
             const optimistic = createOptimisticStore();
             const peers = [

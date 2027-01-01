@@ -191,7 +191,7 @@ describe("send now", () => {
     const out = createRoot((dispose) => {
       const optimistic = createOptimisticStore();
       disposeRoot = () => (optimistic.dispose(), dispose());
-      const [connState] = createSignal<DaemonConnState>("connected");
+      const connState = (): DaemonConnState => "connected";
       const queue = createThreadQueue({
         client: () => client,
         clientEpoch: () => 1,

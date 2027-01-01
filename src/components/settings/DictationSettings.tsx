@@ -587,28 +587,28 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
                 {t("settings.dictation.engineLabel")}
               </span>
               <div class={styles.engines} role="radiogroup" aria-labelledby="voice-engine-label">
-                <For each={VOICE_CHOICES}>
+                <For keyed={(choice) => choice} each={VOICE_CHOICES}>
                   {(id) => (
                     <ChoiceRow
                       type="radio"
                       card
-                      keepOpen={id === "host" && keepHostBodyOpen()}
+                      keepOpen={id() === "host" && keepHostBodyOpen()}
                       name="voice-engine"
-                      checked={shown() === id}
-                      disabled={saving() || unavailable(id)}
-                      label={engineTitle(id)}
-                      description={engineNote(id)}
-                      onChange={() => pick(id)}
+                      checked={shown() === id()}
+                      disabled={saving() || unavailable(id())}
+                      label={engineTitle(id())}
+                      description={engineNote(id())}
+                      onChange={() => pick(id())}
                     >
                       <Switch>
-                        <Match when={id === "host"}>
+                        <Match when={id() === "host"}>
                           <DaemonDictation
                             store={store}
                             connected={props.connected}
                             onReleaseDelete={() => setKeepHostBodyOpen(true)}
                           />
                         </Match>
-                        <Match when={id === "gemini"}>
+                        <Match when={id() === "gemini"}>
                           <GeminiForm
                             voice={voice}
                             view={voice.config()}

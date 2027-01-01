@@ -405,7 +405,7 @@ describe("createStageSwitch", () => {
 
     const [draftOpen, setDraftOpen] = createSignal(false);
     const [selectedId, setSelectedId] = createSignal<string | null>("t1");
-    const [connState] = createSignal<DaemonConnState>("connected");
+    const connState = (): DaemonConnState => "connected";
     const { stage, session, stop } = createRoot((d) => {
       const stage = createStageSwitch({
         newThreadOpen: draftOpen,

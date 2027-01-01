@@ -501,7 +501,9 @@ export function ModelPicker(props: ModelPickerProps) {
               </Keyed>
             </PickerList>
           </Show>
-          <Show when={defaultAction()}>{(action) => <ProjectDefaultFooter {...action()} />}</Show>
+          <Show when={defaultAction()}>
+            {(action) => <ProjectDefaultFooter value={action()} />}
+          </Show>
         </div>
         <Show when={measuring()}>
           <Keyed each={tabEntries()} by={(entry) => entry.provider}>

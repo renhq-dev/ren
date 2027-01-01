@@ -124,18 +124,18 @@ function RewindPanel(props: RewindPanelProps) {
               aria-label={t("timeline.rewind.whatToRewind")}
               class={styles.options}
             >
-              <For each={props.target.modes}>
+              <For keyed={(mode) => mode} each={props.target.modes}>
                 {(option) => (
                   <ChoiceRow
                     type="radio"
                     card
                     name={radioName}
-                    checked={mode() === option}
+                    checked={mode() === option()}
                     disabled={props.running}
-                    label={t(MODE_COPY_KEYS[option].label)}
-                    description={t(MODE_COPY_KEYS[option].description)}
+                    label={t(MODE_COPY_KEYS[option()].label)}
+                    description={t(MODE_COPY_KEYS[option()].description)}
                     onChange={() => {
-                      setMode(option);
+                      setMode(option());
                       setError(null);
                     }}
                   />
