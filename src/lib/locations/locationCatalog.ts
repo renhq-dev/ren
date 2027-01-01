@@ -300,19 +300,6 @@ export function newWorktreeLocation(
   return { kind: "worktree", projectId, label, ...(hostId ? { serverId: hostId } : {}) };
 }
 
-export function projectRootLocation(
-  { projectId, label, rootPath }: Pick<CatalogProject, "projectId" | "label" | "rootPath">,
-  hostId?: string | null,
-): NewThreadLocation {
-  return {
-    kind: "directory",
-    projectId,
-    directoryPath: rootPath,
-    label,
-    ...(hostId ? { serverId: hostId } : {}),
-  };
-}
-
 export function existingNewThreadLocation(
   entry: CatalogLocation,
 ): Extract<NewThreadLocation, { kind: "workspace" }> {
@@ -346,12 +333,18 @@ export function projectNewThreadLocation(
   mode: ProjectLocationMode = "worktree",
   root?: CatalogLocation,
 ): NewThreadLocation {
-  if (project.isGit && mode === "main") {
-    return root ? existingNewThreadLocation(root) : projectRootLocation(project, hostId);
+  if (project.isGit) {
+    if (mode === "worktree") return newWorktreeLocation(project, hostId);
+    if (root) return existingNewThreadLocation(root);
   }
-  return project.isGit
-    ? newWorktreeLocation(project, hostId)
-    : projectRootLocation(project, hostId);
+  const { projectId, label, rootPath } = project;
+  return {
+    kind: "directory",
+    projectId,
+    directoryPath: rootPath,
+    label,
+    ...(hostId ? { serverId: hostId } : {}),
+  };
 }
 
 export function resolveDefaultLocation(
