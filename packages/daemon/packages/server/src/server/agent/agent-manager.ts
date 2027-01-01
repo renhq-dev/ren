@@ -689,6 +689,7 @@ export interface AwaitedAgents {
   localAwaitedCount?(agentId: string): number;
   awaitedAgents?(agentId: string): readonly AwaitedAgent[];
   subscribedTo?(agentId: string): readonly AwaitedAgent[];
+  listAwaitedAgentIds(): string[];
   onAwaitedChange(listener: (agentId: string) => void): () => void;
   beginAgentArchive?(agentId: string): () => void;
 }
@@ -2834,6 +2835,20 @@ export class AgentManager {
 
   getAgentSubscribedTo(agentId: string): AgentSubscriptionTarget[] {
     return toPeers(this.awaitedAgents?.subscribedTo?.(agentId), this.registry);
+  }
+
+  /**
+   * Agent IDs currently holding non-zero counted background work or awaited agents in memory
+   * (`getAgentWaitingOn(id) > 0`), so callers sorting by `status_priority` can merge them without
+   * hydrating archived rows.
+   */
+  listBusyAgentIds(): string[] {
+    const ids = new Set<string>(this.backgroundWork.listRunningAgentIds());
+    for (const agentId of this.awaitedAgents?.listAwaitedAgentIds() ?? []) {
+      ids.add(agentId);
+    }
+    for (const agentId of this.runningProviderSubagents.keys()) ids.add(agentId);
+    return Array.from(ids);
   }
 
   /** Counts the agents each agent awaits, and announces a change in that count. */

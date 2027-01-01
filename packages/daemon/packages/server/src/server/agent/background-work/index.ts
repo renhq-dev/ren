@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { countedBackgroundWork } from "@ren/protocol/agent-state-bucket";
 import type { AgentBackgroundWorkItemPayload, AgentBackgroundWorkSummary } from "@ren/protocol/messages";
 
 export interface AgentBackgroundWorkInput {
@@ -175,6 +176,18 @@ export class AgentBackgroundWorkStore {
       ...(runningCount === count ? {} : { runningCount }),
       ...(heartbeatCount > 0 ? { heartbeatCount } : {}),
     };
+  }
+
+  /** Agent IDs holding at least one background work item that counts as running. */
+  listRunningAgentIds(): string[] {
+    const candidates = new Set<string>([...this.providerItems.keys(), ...this.daemonItems.keys()]);
+    const running: string[] = [];
+    for (const agentId of candidates) {
+      if (countedBackgroundWork(this.summary(agentId)) > 0) {
+        running.push(agentId);
+      }
+    }
+    return running;
   }
 
   clear(agentId: string): AgentBackgroundWorkItem[] | null {
