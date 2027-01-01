@@ -2730,6 +2730,7 @@ export const catalog: CompiledCatalog = {
   "timeline.swarm.released": "a libéré",
   "timeline.swarm.signedOff": "a terminé",
   "timeline.swarm.started": "lancé",
+  "timeline.swarm.statusSentence.stopped": "Arrêté",
   "timeline.swarm.stopped": "arrêté",
   "timeline.swarm.title": "Essaim",
   "timeline.swarm.unavailable": "Tableau indisponible",

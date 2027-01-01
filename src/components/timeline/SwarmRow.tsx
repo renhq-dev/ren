@@ -69,9 +69,7 @@ export default function SwarmRow(
   const progress = createMemo(() => {
     const current = terminal();
     if (!current) return "";
-    return current.status === "stopped"
-      ? t("timeline.tool.verb.stopThread.done")
-      : swarmProgress(current);
+    return current.status === "stopped" ? t("timeline.swarm.stopped") : swarmProgress(current);
   });
   const counts = createMemo(() => {
     const current = run();

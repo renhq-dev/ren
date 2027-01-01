@@ -2430,6 +2430,7 @@ export const catalog: CompiledCatalog = {
   "timeline.swarm.released": "已釋出",
   "timeline.swarm.signedOff": "已確認完成",
   "timeline.swarm.started": "已啟動",
+  "timeline.swarm.statusSentence.stopped": "已停止",
   "timeline.swarm.stopped": "已停止",
   "timeline.swarm.title": "叢集",
   "timeline.swarm.unavailable": "看板無法使用",

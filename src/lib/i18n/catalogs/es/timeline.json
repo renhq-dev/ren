@@ -488,6 +488,7 @@
   "timeline.swarm.released": "liberó",
   "timeline.swarm.signedOff": "ha terminado",
   "timeline.swarm.stopped": "detenido",
+  "timeline.swarm.statusSentence.stopped": "Detenido",
   "timeline.swarm.you": "Tú",
   "timeline.swarm.note": "Deja una nota en el tablero…",
   "timeline.swarm.unavailable": "Tablero no disponible",

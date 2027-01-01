@@ -1,6 +1,7 @@
 import { render } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
+import { attachOverlay } from "../../lib/interaction/overlay";
 import { SwarmContext, createSwarmStore } from "../../lib/swarm/swarmStore";
 import { makeThread } from "../../test/builders";
 import { fakePluginClient } from "../../test/fakePluginClient";
@@ -100,4 +101,34 @@ it("keeps only a board link on a peer, clears unrelated threads and retires coor
   expect(document.querySelector("section")).toBeTruthy();
   push("finished");
   expect(document.querySelector("section")).toBeNull();
+});
+
+it("returns to the sidebar opener when the board replaces a popover", () => {
+  const { setThread, store } = mount();
+  const opener = document.createElement("button");
+  document.body.append(opener);
+  const remove = attachOverlay({
+    modal: false,
+    contains: (target) => Boolean(target.closest("section")),
+    opener: () => opener,
+    onClose: () => {},
+  });
+  try {
+    for (const thread of ["mac:owner", "mac:b"]) {
+      setThread(thread);
+      flush();
+      const action = Array.from(document.querySelectorAll<HTMLButtonElement>("section button")).at(
+        -1,
+      )!;
+      action.click();
+      flush();
+      expect(store.target()?.trigger).toBe(opener);
+    }
+  } finally {
+    remove();
+  }
+  const docked = document.querySelector<HTMLButtonElement>("section button")!;
+  docked.click();
+  flush();
+  expect(store.target()?.trigger).toBe(docked);
 });

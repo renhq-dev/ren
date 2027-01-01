@@ -1,3 +1,4 @@
+import { WAAPI_SAFETY_EXIT_MS } from "../../lib/interaction/overlayExit";
 import { createPresenceValue } from "../../lib/motion/presence";
 import {
   Loading,
@@ -26,7 +27,7 @@ export function SwarmOverlay(props: { env: SwarmEnvironment }) {
   const mobile = app.mobile;
   const [pending, setPending] = createSignal<"post" | "stop" | null>(null);
   const target = () => store?.target();
-  const git = createPresenceValue(() => store?.gitTarget());
+  const git = createPresenceValue(() => store?.gitTarget(), WAAPI_SAFETY_EXIT_MS);
   const name = createMemo(() => {
     const current = target();
     return current && store?.lookup(current.hostId, current.runId)?.name;

@@ -466,6 +466,7 @@
   "timeline.swarm.released": "已釋出",
   "timeline.swarm.signedOff": "已確認完成",
   "timeline.swarm.stopped": "已停止",
+  "timeline.swarm.statusSentence.stopped": "已停止",
   "timeline.swarm.you": "你",
   "timeline.swarm.note": "在看板上留言…",
   "timeline.swarm.unavailable": "看板無法使用",

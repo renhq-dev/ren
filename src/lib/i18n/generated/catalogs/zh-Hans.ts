@@ -2425,6 +2425,7 @@ export const catalog: CompiledCatalog = {
   "timeline.swarm.released": "已释放",
   "timeline.swarm.signedOff": "已确认完成",
   "timeline.swarm.started": "已启动",
+  "timeline.swarm.statusSentence.stopped": "已停止",
   "timeline.swarm.stopped": "已停止",
   "timeline.swarm.title": "集群",
   "timeline.swarm.unavailable": "看板不可用",

@@ -2272,6 +2272,7 @@ export interface PlainMessageArgs {
   "timeline.swarm.released": never;
   "timeline.swarm.signedOff": never;
   "timeline.swarm.started": never;
+  "timeline.swarm.statusSentence.stopped": never;
   "timeline.swarm.stopped": never;
   "timeline.swarm.title": never;
   "timeline.swarm.unavailable": never;

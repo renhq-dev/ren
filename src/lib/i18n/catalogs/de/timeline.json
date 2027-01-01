@@ -477,6 +477,7 @@
   "timeline.swarm.released": "freigegeben",
   "timeline.swarm.signedOff": "fertig",
   "timeline.swarm.stopped": "gestoppt",
+  "timeline.swarm.statusSentence.stopped": "Gestoppt",
   "timeline.swarm.you": "Du",
   "timeline.swarm.note": "Notiz an die Pinnwand schreiben…",
   "timeline.swarm.unavailable": "Pinnwand nicht verfügbar",

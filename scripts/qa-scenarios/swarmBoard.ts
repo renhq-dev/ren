@@ -75,7 +75,13 @@ export const swarmBoardScenario: QaScenario = {
           .first(),
       );
     }
-    await close(git);
+    await git.locator("[data-dialog-close]").click();
+    await page.locator('[role="dialog"][aria-label="Git"]').waitFor({ state: "detached" });
+    if (!mobile)
+      assertScenario(
+        await highlight.evaluate((el) => el === el.ownerDocument.activeElement),
+        "Git did not return focus to the commit on exit",
+      );
     await recap.getByRole("button").last().click();
     await capture("finished", finished.locator("ol li").last());
     assertScenario(!(await finished.getByRole("textbox").count()), "Finished board accepts notes");
@@ -87,7 +93,9 @@ export const swarmBoardScenario: QaScenario = {
     await close(board);
     await reveal(sidebar);
     await capture("coordinator", sidebar);
-    await sidebar.getByRole("button").last().click();
+    const openBoard = sidebar.getByRole("button").last();
+    const opener = (await sidebar.locator("xpath=ancestor::aside").count()) ? openBoard : right;
+    await openBoard.press("Enter");
     await waitForVisible(board);
     const tabs = board.getByRole("tab");
     assertScenario((await tabs.count()) === (mobile ? 2 : 0), "Incorrect board tabs");
@@ -118,6 +126,7 @@ export const swarmBoardScenario: QaScenario = {
     await page.keyboard.press("Escape");
     assertScenario(await board.isVisible(), "Disarming Stop closed the board");
     await close(board);
+    await waitForVisible(opener.and(page.locator(":focus")));
     await navigate(peerId);
     await waitForVisible(main.getByText("I posted my findings to the board.", { exact: true }));
     const link = page.locator("section button[data-swarm-id]");

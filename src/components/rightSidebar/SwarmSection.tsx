@@ -7,6 +7,7 @@ import { hostIdFromKey, rawIdFromKey, toHostKey } from "../../lib/daemon/hostRef
 import { formatThreadStatusLabel } from "../../lib/daemon/threads";
 import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
+import { popoverOpener } from "../../lib/interaction/overlay";
 import { createStableOrder } from "../../lib/interaction/stableOrder";
 import { Keyed } from "../../lib/keyed";
 import { createInterval } from "../../lib/platform/clock";
@@ -69,7 +70,9 @@ function Run(props: SectionProps & { run: SwarmRun }) {
   const onPeek = createMemo(() => props.onPeek);
   const open = (event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
     const owner = thread();
-    if (owner) store?.open(owner, run().id, isKeyboardActivation(event), event.currentTarget);
+    if (!owner) return;
+    const trigger = popoverOpener(event.currentTarget) ?? event.currentTarget;
+    store?.open(owner, run().id, isKeyboardActivation(event), trigger);
   };
   const heading = () => (
     <>

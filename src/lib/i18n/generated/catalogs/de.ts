@@ -2673,6 +2673,7 @@ export const catalog: CompiledCatalog = {
   "timeline.swarm.released": "freigegeben",
   "timeline.swarm.signedOff": "fertig",
   "timeline.swarm.started": "gestartet",
+  "timeline.swarm.statusSentence.stopped": "Gestoppt",
   "timeline.swarm.stopped": "gestoppt",
   "timeline.swarm.title": "Schwarm",
   "timeline.swarm.unavailable": "Pinnwand nicht verfügbar",

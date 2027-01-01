@@ -2519,6 +2519,7 @@ export const catalog: CompiledCatalog = {
   "timeline.swarm.released": "작업 해제",
   "timeline.swarm.signedOff": "완료 보고",
   "timeline.swarm.started": "시작됨",
+  "timeline.swarm.statusSentence.stopped": "중지됨",
   "timeline.swarm.stopped": "중지됨",
   "timeline.swarm.title": "스웜",
   "timeline.swarm.unavailable": "보드를 사용할 수 없음",

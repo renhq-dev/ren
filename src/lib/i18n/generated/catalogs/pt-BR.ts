@@ -2694,6 +2694,7 @@ export const catalog: CompiledCatalog = {
   "timeline.swarm.released": "liberou",
   "timeline.swarm.signedOff": "concluiu",
   "timeline.swarm.started": "iniciado",
+  "timeline.swarm.statusSentence.stopped": "Interrompido",
   "timeline.swarm.stopped": "interrompido",
   "timeline.swarm.title": "Enxame",
   "timeline.swarm.unavailable": "Quadro indisponível",

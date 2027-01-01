@@ -78,14 +78,19 @@ function Board(props: Props & { run: SwarmRun }) {
   createInterval(() => setNow(Date.now()), 1000, { when: board.active });
   const elapsed = createMemo(() => formatElapsedSeconds(now() - Date.parse(run().startedAt)));
   const finished = createMemo(() => run().status === "finished");
-  const outcome = createMemo(() =>
-    finished() ? t("threads.statusSentence.finished") : t("timeline.tool.verb.stopThread.done"),
+  const outcomePill = () => (
+    <Pill size="xs" tone={finished() ? "success" : "muted"}>
+      {finished()
+        ? t("threads.statusSentence.finished")
+        : t("timeline.swarm.statusSentence.stopped")}
+    </Pill>
   );
   const progress = createMemo(() => swarmProgress(run()));
   const subtitle = createMemo(() => {
     if (!mobile()) return undefined;
     if (finished()) return progress();
-    return i18n().format.list([progress(), board.active() ? elapsed() : outcome()], {
+    if (!board.active()) return [progress(), outcomePill()];
+    return i18n().format.list([progress(), elapsed()], {
       type: "unit",
       style: "short",
     });
@@ -120,14 +125,7 @@ function Board(props: Props & { run: SwarmRun }) {
                 {run().name}
               </span>
             </div>
-            <Show
-              when={board.active()}
-              fallback={
-                <Pill size="xs" tone={finished() ? "success" : "muted"}>
-                  {outcome()}
-                </Pill>
-              }
-            >
+            <Show when={board.active()} fallback={outcomePill()}>
               <span class={styles.meta}>{elapsed()}</span>
             </Show>
           </div>

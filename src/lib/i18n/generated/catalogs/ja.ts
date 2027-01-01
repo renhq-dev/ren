@@ -2564,6 +2564,7 @@ export const catalog: CompiledCatalog = {
   "timeline.swarm.released": "担当解除",
   "timeline.swarm.signedOff": "完了報告済み",
   "timeline.swarm.started": "開始",
+  "timeline.swarm.statusSentence.stopped": "停止済み",
   "timeline.swarm.stopped": "停止済み",
   "timeline.swarm.title": "スウォーム",
   "timeline.swarm.unavailable": "ボードを利用できません",

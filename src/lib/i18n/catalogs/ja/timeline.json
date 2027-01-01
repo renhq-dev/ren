@@ -466,6 +466,7 @@
   "timeline.swarm.released": "担当解除",
   "timeline.swarm.signedOff": "完了報告済み",
   "timeline.swarm.stopped": "停止済み",
+  "timeline.swarm.statusSentence.stopped": "停止済み",
   "timeline.swarm.you": "あなた",
   "timeline.swarm.note": "ボードにメモを投稿…",
   "timeline.swarm.unavailable": "ボードを利用できません",
