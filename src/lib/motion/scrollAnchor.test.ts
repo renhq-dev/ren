@@ -1627,23 +1627,23 @@ describe("scrollAnchor", () => {
     });
 
     anchor.wheel(-80);
-    h.scrollEl.scrollTop = mdBlockY(5) - 60;
+    h.scrollEl.scrollTop = mdBlockY(5) + 20;
     h.scrollEl.emit("scroll");
-    expect(mdBlockNodes[5]!.getBoundingClientRect().top).toBe(60);
+    expect(mdBlockNodes[5]!.getBoundingClientRect().top).toBe(-20);
 
-    mdBlocks[0]!.height = 400;
+    mdBlocks[4]!.height = 375;
     h.setScrollHeight(mdTotal());
     h.triggerResize();
-    expect(mdBlockNodes[5]!.getBoundingClientRect().top).toBe(60);
+    expect(mdBlockNodes[5]!.getBoundingClientRect().top).toBe(-20);
 
-    h.scrollEl.scrollTop = listItemY(3) - 60;
+    h.scrollEl.scrollTop = listItemY(3) + 20;
     h.scrollEl.emit("scroll");
-    expect(liNodes[3]!.getBoundingClientRect().top).toBe(60);
+    expect(liNodes[3]!.getBoundingClientRect().top).toBe(-20);
 
-    listItems[0]!.height = 295;
+    listItems[2]!.height = 295;
     h.setScrollHeight(mdTotal());
     h.triggerResize();
-    expect(liNodes[3]!.getBoundingClientRect().top).toBe(60);
+    expect(liNodes[3]!.getBoundingClientRect().top).toBe(-20);
 
     const ulTopBeforeDetach = ulNode.getBoundingClientRect().top;
     listItems[3]!.connected = false;
@@ -1651,6 +1651,179 @@ describe("scrollAnchor", () => {
     h.setScrollHeight(mdTotal());
     h.triggerResize();
     expect(ulNode.getBoundingClientRect().top).toBe(ulTopBeforeDetach);
+
+    anchor.dispose();
+  });
+
+  it("descends into nested lists inside an LI that also has a formatted parent label and retains the outer LI as fallback", () => {
+    const h = makeHarness({ scrollHeight: 1600, clientHeight: 500, scrollTop: 1100 });
+    h.anchor.dispose();
+
+    const headerHeight = 200;
+    const nestedItems = [
+      { height: 225, connected: true },
+      { height: 200, connected: true },
+      { height: 200, connected: true },
+      { height: 600, connected: true },
+    ];
+    const nestedY = (idx: number) => {
+      let y = 300 + headerHeight;
+      for (let i = 0; i < idx; i++) y += nestedItems[i]!.height;
+      return y;
+    };
+    const nestedTotal = () => nestedItems.reduce((sum, item) => sum + item.height, 0);
+    const totalHeight = () => 300 + headerHeight + nestedTotal();
+
+    const innerLiNodes = nestedItems.map((item, idx) => ({
+      tagName: "LI",
+      get isConnected() {
+        return item.connected;
+      },
+      children: [],
+      firstElementChild: null,
+      hasAttribute: () => false,
+      getAttribute: () => null,
+      getBoundingClientRect: () => {
+        const top = nestedY(idx) - h.scrollEl.scrollTop;
+        return { top, bottom: top + item.height, height: item.height };
+      },
+    }));
+    const nestedUl = {
+      tagName: "UL",
+      isConnected: true,
+      children: innerLiNodes,
+      firstElementChild: innerLiNodes[0]!,
+      hasAttribute: () => false,
+      getAttribute: () => null,
+      getBoundingClientRect: () => {
+        const top = nestedY(0) - h.scrollEl.scrollTop;
+        const height = nestedTotal();
+        return { top, bottom: top + height, height };
+      },
+    };
+    const strongLabel = {
+      tagName: "STRONG",
+      isConnected: true,
+      children: [],
+      firstElementChild: null,
+      hasAttribute: () => false,
+      getAttribute: () => null,
+      getBoundingClientRect: () => {
+        const top = 300 - h.scrollEl.scrollTop;
+        return { top, bottom: top + headerHeight, height: headerHeight };
+      },
+    };
+    const outerLi = {
+      tagName: "LI",
+      isConnected: true,
+      children: [strongLabel, nestedUl],
+      firstElementChild: strongLabel,
+      hasAttribute: () => false,
+      getAttribute: () => null,
+      getBoundingClientRect: () => {
+        const top = 300 - h.scrollEl.scrollTop;
+        const height = headerHeight + nestedTotal();
+        return { top, bottom: top + height, height };
+      },
+    };
+    const outerUl = {
+      tagName: "UL",
+      isConnected: true,
+      children: [outerLi],
+      firstElementChild: outerLi,
+      hasAttribute: () => false,
+      getAttribute: () => null,
+      getBoundingClientRect: () => outerLi.getBoundingClientRect(),
+    };
+    const blockEl = {
+      tagName: "DIV",
+      isConnected: true,
+      children: [outerUl],
+      firstElementChild: outerUl,
+      hasAttribute: () => false,
+      getAttribute: () => null,
+      getBoundingClientRect: () => outerUl.getBoundingClientRect(),
+    };
+    let leadHeight = 300;
+    const leadBlock = {
+      tagName: "DIV",
+      isConnected: true,
+      children: [],
+      firstElementChild: null,
+      hasAttribute: () => false,
+      getAttribute: () => null,
+      getBoundingClientRect: () => {
+        const top = -h.scrollEl.scrollTop;
+        return { top, bottom: top + leadHeight, height: leadHeight };
+      },
+    };
+    const markdownEl = {
+      tagName: "DIV",
+      isConnected: true,
+      children: [leadBlock, blockEl],
+      firstElementChild: leadBlock,
+      hasAttribute: (attr: string) => attr === "data-markdown-blocks",
+      getAttribute: () => null,
+      getBoundingClientRect: () => {
+        const top = -h.scrollEl.scrollTop;
+        const height = leadHeight + headerHeight + nestedTotal();
+        return { top, bottom: top + height, height };
+      },
+    };
+    const segmentsEl = {
+      tagName: "DIV",
+      isConnected: true,
+      children: [markdownEl],
+      firstElementChild: markdownEl,
+      hasAttribute: (attr: string) => attr === "data-timeline-segments",
+      getAttribute: () => null,
+      getBoundingClientRect: () => markdownEl.getBoundingClientRect(),
+    };
+    const rowEl = {
+      tagName: "DIV",
+      isConnected: true,
+      children: [segmentsEl],
+      firstElementChild: segmentsEl,
+      hasAttribute: (attr: string) => attr === "data-timeline-anchor-stack",
+      getAttribute: (attr: string) => (attr === "data-timeline-key" ? "row-nested" : null),
+      getBoundingClientRect: () => segmentsEl.getBoundingClientRect(),
+    };
+
+    h.setScrollHeight(totalHeight());
+    (
+      h.scrollEl as unknown as { getBoundingClientRect: () => { top: number } }
+    ).getBoundingClientRect = () => ({ top: 0 });
+    const contentEl = { children: [rowEl] } as unknown as HTMLElement;
+
+    const anchor = bindBottomAnchor({
+      scrollEl: h.scrollEl as unknown as HTMLElement,
+      contentEl,
+      isEnabled: () => true,
+      onChange: () => {},
+    });
+
+    anchor.wheel(-80);
+    h.scrollEl.scrollTop = nestedY(1) + 20;
+    h.scrollEl.emit("scroll");
+    expect(innerLiNodes[1]!.getBoundingClientRect().top).toBe(-20);
+
+    nestedItems[0]!.height = 400;
+    h.setScrollHeight(totalHeight());
+    h.triggerResize();
+    expect(innerLiNodes[1]!.getBoundingClientRect().top).toBe(-20);
+
+    const outerLiTopBeforeDetach = outerLi.getBoundingClientRect().top;
+    nestedItems[1]!.connected = false;
+    nestedUl.isConnected = false;
+    leadHeight = 420;
+    h.setScrollHeight(leadHeight + headerHeight + nestedTotal());
+    outerLi.getBoundingClientRect = () => {
+      const top = leadHeight - h.scrollEl.scrollTop;
+      const height = headerHeight + nestedTotal();
+      return { top, bottom: top + height, height };
+    };
+    h.triggerResize();
+    expect(outerLi.getBoundingClientRect().top).toBe(outerLiTopBeforeDetach);
 
     anchor.dispose();
   });

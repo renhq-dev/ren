@@ -130,7 +130,8 @@ interface ReadingPosition {
 }
 
 const VERTICAL_STACK_TAGS = new Set(["UL", "OL", "BLOCKQUOTE"]);
-const MAX_ANCHOR_DEPTH = 8;
+const LI_ANCHOR_CHILD_TAGS = new Set(["UL", "OL", "BLOCKQUOTE", "P", "DIV", "PRE"]);
+const MAX_ANCHOR_DEPTH = 12;
 
 function findReadingAnchor(
   contentEl: Element,
@@ -190,6 +191,22 @@ function nextAnchorContainer(el: Element): Element | null {
   }
   if (el.children.length === 1 && VERTICAL_STACK_TAGS.has(first.tagName)) return first;
   return null;
+}
+
+function nextAnchorChild(el: Element, viewTop: number, inset: number): ReadingAnchor | null {
+  if (el.tagName === "LI") {
+    for (let i = 0; i < el.children.length; i++) {
+      const child = el.children[i];
+      if (!child || typeof child.getBoundingClientRect !== "function") continue;
+      const rect = child.getBoundingClientRect();
+      if (rect.height <= 0 || rect.bottom <= viewTop + inset + 1) continue;
+      if (!LI_ANCHOR_CHILD_TAGS.has(child.tagName)) return null;
+      return { el: child, key: null, top: rect.top - viewTop };
+    }
+    return null;
+  }
+  const container = nextAnchorContainer(el);
+  return container ? findReadingAnchor(container, viewTop, inset) : null;
 }
 
 function resolveReadingAnchorElement(
@@ -313,9 +330,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     const anchors: ReadingAnchor[] = [row];
     let current = row;
     for (let depth = 0; depth < MAX_ANCHOR_DEPTH && current.top < inset; depth++) {
-      const container = nextAnchorContainer(current.el);
-      if (!container) break;
-      const child = findReadingAnchor(container, top, inset);
+      const child = nextAnchorChild(current.el, top, inset);
       if (!child || child.el === current.el) break;
       anchors.push(child);
       current = child;
