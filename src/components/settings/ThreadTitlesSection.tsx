@@ -26,6 +26,7 @@ import {
   pickForSlot,
   samePick,
   titleModels,
+  type ModelPick,
   type ThreadTitles,
   type ThreadTitlesDraft,
   type ThreadTitlesEdit,
@@ -77,15 +78,25 @@ interface TitlesFormProps extends AutoModelFormProps {
   onInstructions: (instructions: string) => void;
 }
 
+const toModelTarget = (pick: ModelPick | null): ModelFieldTarget | null =>
+  pick
+    ? {
+        harnessId: pick.provider,
+        ...(pick.model !== undefined ? { model: pick.model } : {}),
+      }
+    : null;
+
 function TitlesForm(props: TitlesFormProps) {
   const enabled = () => props.store.pendingTitles() ?? props.titles.enabled;
-  const savedTargets = createMemo<readonly (ModelFieldTarget | null)[]>(() => [
-    props.titles.primary,
-    props.titles.fallback,
-    ...props.titles.rest,
-    props.draft.primary,
-    props.draft.fallback,
-  ]);
+  const savedTargets = createMemo<readonly (ModelFieldTarget | null)[]>(() =>
+    [
+      props.titles.primary,
+      props.titles.fallback,
+      ...props.titles.rest,
+      props.draft.primary,
+      props.draft.fallback,
+    ].map(toModelTarget),
+  );
   const autoLine = createMemo(() =>
     props.draft.primary ? null : describeAutoPick(props.autoPick, props.catalog),
   );
@@ -95,14 +106,14 @@ function TitlesForm(props: TitlesFormProps) {
 
   const choose = (
     slot: "primary" | "fallback",
-    pick: { provider: string; model: string } | null,
+    pick: { harnessId: string; model: string } | null,
   ) => {
     const next = pick
       ? pickForSlot(
           props.titles,
           props.draft,
           slot,
-          { harness: pick.provider, model: pick.model },
+          { harness: pick.harnessId, model: pick.model },
           props.catalog,
         )
       : null;
@@ -151,7 +162,7 @@ function TitlesForm(props: TitlesFormProps) {
               id="thread-titles-primary"
               emptyLabel={t("settings.autoModel.auto")}
               emptyDetail={describeAutoDetail(props.autoPick)}
-              value={props.draft.primary}
+              value={toModelTarget(props.draft.primary)}
               saved={savedTargets()}
               catalog={props.catalog}
               disabled={props.busy}
@@ -171,7 +182,7 @@ function TitlesForm(props: TitlesFormProps) {
               mode="combined"
               id="thread-titles-fallback"
               emptyLabel={t("settings.fields.none")}
-              value={props.draft.fallback}
+              value={toModelTarget(props.draft.fallback)}
               saved={savedTargets()}
               catalog={props.catalog}
               disabled={props.busy || !props.draft.primary}

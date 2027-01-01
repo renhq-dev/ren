@@ -34,10 +34,10 @@ function PredictionsForm(props: PredictionsFormProps) {
   const autoLine = createMemo(() => describeAutoPick(props.autoPick, props.catalog));
   const showsHint = () => !props.predictions.model;
 
-  const chooseModel = (pick: { provider: string; model: string } | null) => {
+  const chooseModel = (pick: { harnessId: string; model: string } | null) => {
     const next = pick
       ? formatModelPickString({
-          provider: pick.provider,
+          provider: pick.harnessId,
           ...(pick.model ? { model: pick.model } : {}),
         })
       : null;
@@ -79,7 +79,16 @@ function PredictionsForm(props: PredictionsFormProps) {
             id="prompt-predictions-model"
             emptyLabel={t("settings.autoModel.auto")}
             emptyDetail={describeAutoDetail(props.autoPick)}
-            value={props.predictions.model}
+            value={
+              props.predictions.model
+                ? {
+                    harnessId: props.predictions.model.provider,
+                    ...(props.predictions.model.model !== undefined
+                      ? { model: props.predictions.model.model }
+                      : {}),
+                  }
+                : null
+            }
             catalog={props.catalog}
             disabled={props.busy}
             menuLabel={t("settings.fields.model")}

@@ -67,7 +67,7 @@ describe("ModelField", () => {
             id="mf-combined"
             disabled={disabled()}
             catalog={catalog}
-            value={{ provider: "claude-work", model: "claude-opus-5-5" }}
+            value={{ harnessId: "claude-work", model: "claude-opus-5-5" }}
             emptyLabel="Auto"
             emptyDetail="Fastest available"
             onSelect={onSelect}
@@ -159,7 +159,7 @@ describe("ModelField", () => {
             mode="combined"
             id="mf-disabled-acct"
             catalog={enabledOnly}
-            value={{ provider: "claude-work", model: "claude-opus-5-5" }}
+            value={{ harnessId: "claude-work", model: "claude-opus-5-5" }}
             emptyLabel="Auto"
             onSelect={() => {}}
           />

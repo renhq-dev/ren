@@ -50,7 +50,7 @@ interface CombinedModelFieldProps extends ModelFieldCommonProps {
   emptyLabel: string;
   emptyDetail?: string | undefined;
   isModelDisabled?: ((harness: string, modelId: string) => boolean) | undefined;
-  onSelect: (pick: { provider: string; model: string } | null) => void;
+  onSelect: (pick: { harnessId: string; model: string } | null) => void;
 }
 
 interface SingleModelFieldProps extends ModelFieldCommonProps {
@@ -104,7 +104,7 @@ export function ModelField(props: ModelFieldProps) {
 
   const showHarnessTabs = createMemo(() => {
     if (props.mode !== "combined") return false;
-    const active = props.value?.provider.trim().toLowerCase();
+    const active = props.value?.harnessId.trim().toLowerCase();
     return catalog().showTabs(active ? (resolveParentHarness(active) ?? active) : null);
   });
 
@@ -115,7 +115,7 @@ export function ModelField(props: ModelFieldProps) {
   const combinedDisplay = createMemo(() => {
     if (props.mode !== "combined" || !props.value) return null;
     const resolved = resolveTargetDisplay({
-      harnessId: props.value.provider,
+      harnessId: props.value.harnessId,
       modelId: props.value.model,
       catalog: props.catalog,
     });
@@ -178,7 +178,7 @@ export function ModelField(props: ModelFieldProps) {
   );
 
   const activeHarnessId = createMemo(() =>
-    props.mode === "combined" ? (props.value?.provider ?? null) : props.harnessId,
+    props.mode === "combined" ? (props.value?.harnessId ?? null) : props.harnessId,
   );
   const activeModelId = createMemo(() =>
     props.mode === "combined"
@@ -225,7 +225,7 @@ export function ModelField(props: ModelFieldProps) {
 
   const handleSelectModel = (harnessId: string, modelId: string) => {
     hide(true);
-    if (props.mode === "combined") props.onSelect({ provider: harnessId, model: modelId });
+    if (props.mode === "combined") props.onSelect({ harnessId, model: modelId });
     else props.onSelect(modelId);
   };
 
