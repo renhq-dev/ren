@@ -3,32 +3,48 @@ import {
   groupCatalogByParent,
   pickParentGroupHarnessId,
 } from "../../lib/harnesses/harnessAccounts";
-import { harnessTabSelection } from "../../lib/settings/harnessFields";
+import {
+  harnessTabSelection,
+  permissionsFieldOptions,
+  reasoningFieldOptions,
+  type HarnessDraft,
+} from "../../lib/settings/harnessFields";
 import { t } from "../../lib/i18n/runtime";
 import {
   formatHarnessLabel,
   resolveHarnessBrand,
   type HarnessCatalogEntry,
 } from "../../lib/harnesses/models";
+import { ModelField } from "./ModelField";
+import { profileHarnesses } from "../../lib/settings/profileEditor";
 import form from "../ui/FormControls.module.css";
 import { HarnessIcon } from "../ui/HarnessIcon";
 import { Select } from "../ui/Select";
 import { Tabs, type TabItem } from "../ui/Tabs";
 
 interface HarnessFieldsProps {
-  idPrefix: string;
-  harnesses: readonly HarnessCatalogEntry[];
-  harnessId: string;
+  editor: "profile" | "schedule";
+  catalog: readonly HarnessCatalogEntry[];
+  draft: HarnessDraft;
+  onModel: (model: string, entry: HarnessCatalogEntry | null) => void;
+  onChange: (
+    patch: Pick<HarnessDraft, "thinkingOptionId"> | Pick<HarnessDraft, "permissionId">,
+  ) => void;
   disabled?: boolean;
   error?: string | undefined;
-  onSelect: (harnessId: string) => void;
+  onSelect: (harnessId: string, entry: HarnessCatalogEntry | null) => void;
 }
 
 export function HarnessFields(props: HarnessFieldsProps) {
-  const id = (name: string) => `${props.idPrefix}-${name}`;
+  const id = (name: string) => `${props.editor}-${name}`;
   const errorId = () => (props.error ? id("harness-error") : undefined);
-  const parentGroups = createMemo(() => groupCatalogByParent(props.harnesses));
-  const selection = createMemo(() => harnessTabSelection(parentGroups(), props.harnessId));
+  const harnesses = createMemo(() => profileHarnesses(props.catalog, props.draft.provider));
+  const findHarness = (provider: string) =>
+    harnesses().find((h) => h.provider === provider) ?? null;
+  const harness = createMemo(() => findHarness(props.draft.provider));
+  const select = (provider: string) => props.onSelect(provider, findHarness(provider));
+  const parentGroups = createMemo(() => groupCatalogByParent(harnesses()));
+  const selection = createMemo(() => harnessTabSelection(parentGroups(), props.draft.provider));
   const harnessTabs = createMemo((): TabItem<string>[] =>
     parentGroups().map((group) => ({
       id: group.parentHarnessId,
@@ -44,10 +60,37 @@ export function HarnessFields(props: HarnessFieldsProps) {
     })),
   );
   const selectParent = (nextParent: string) => {
-    const nextHarnessId = pickParentGroupHarnessId(parentGroups(), nextParent, props.harnessId);
-    if (nextHarnessId) props.onSelect(nextHarnessId);
+    const nextHarnessId = pickParentGroupHarnessId(
+      parentGroups(),
+      nextParent,
+      props.draft.provider,
+    );
+    if (nextHarnessId) select(nextHarnessId);
   };
 
+  const reasoning = createMemo(() => reasoningFieldOptions(props.draft, harness()));
+  const permissions = createMemo(() => permissionsFieldOptions(props.draft, harness()));
+  const profile = createMemo(() => props.editor === "profile");
+  const showReasoning = createMemo(() => profile() || reasoning().length > 1);
+  const model = (
+    <div class={form.field}>
+      <label class={form.label} for={id("model")}>
+        {t("settings.fields.model")}
+      </label>
+      <ModelField
+        mode="single"
+        id={id("model")}
+        harnessId={props.draft.provider}
+        entry={harness()}
+        catalog={props.catalog}
+        value={props.draft.model}
+        defaultLabel={t("settings.harnessFields.harnessDefault")}
+        disabled={props.disabled}
+        menuLabel={t("settings.fields.model")}
+        onSelect={(modelId) => props.onModel(modelId, harness())}
+      />
+    </div>
+  );
   return (
     <>
       <div class={form.field}>
@@ -60,17 +103,22 @@ export function HarnessFields(props: HarnessFieldsProps) {
               </label>
               <Select
                 id={id("harness")}
-                value={props.harnessId}
+                value={props.draft.provider}
                 options={
-                  props.harnessId
-                    ? [{ value: props.harnessId, label: formatHarnessLabel(props.harnessId) }]
+                  props.draft.provider
+                    ? [
+                        {
+                          value: props.draft.provider,
+                          label: formatHarnessLabel(props.draft.provider),
+                        },
+                      ]
                     : []
                 }
                 placeholder={t("settings.harnessFields.chooseHarness")}
                 menuLabel={t("settings.fields.harness")}
                 invalid={Boolean(props.error)}
                 aria-describedby={errorId()}
-                onChange={(harnessId) => props.onSelect(harnessId)}
+                onChange={select}
               />
             </>
           }
@@ -110,11 +158,43 @@ export function HarnessFields(props: HarnessFieldsProps) {
             aria-labelledby={id("account")}
             items={selection().accounts}
             disabled={props.disabled}
-            value={props.harnessId}
-            onChange={(harnessId) => props.onSelect(harnessId)}
+            value={props.draft.provider}
+            onChange={select}
           />
         </div>
       </Show>
+      <Show when={profile()}>{model}</Show>
+      <div class={form.gridTwo}>
+        <Show when={!profile()}>{model}</Show>
+        <Show when={showReasoning()}>
+          <div class={form.field}>
+            <label class={form.label} for={id("reasoning")}>
+              {t("settings.fields.reasoning")}
+            </label>
+            <Select
+              disabled={props.disabled}
+              id={id("reasoning")}
+              value={props.draft.thinkingOptionId}
+              options={reasoning()}
+              menuLabel={t("settings.fields.reasoning")}
+              onChange={(thinkingOptionId) => props.onChange({ thinkingOptionId })}
+            />
+          </div>
+        </Show>
+        <div class={form.field}>
+          <label class={form.label} for={id("permissions")}>
+            {t("settings.fields.permissions")}
+          </label>
+          <Select
+            disabled={props.disabled}
+            id={id("permissions")}
+            value={props.draft.permissionId}
+            options={permissions()}
+            menuLabel={t("settings.fields.permissions")}
+            onChange={(permissionId) => props.onChange({ permissionId })}
+          />
+        </div>
+      </div>
     </>
   );
 }

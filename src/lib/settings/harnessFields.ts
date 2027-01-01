@@ -6,7 +6,10 @@ import { formatReasoningLabel, type HarnessCatalogEntry } from "../harnesses/mod
 import { t } from "../i18n/runtime";
 import { draftModel, withSelected, type EditorDraft } from "./profileEditor";
 
-type HarnessDraft = Pick<EditorDraft, "provider" | "model" | "thinkingOptionId" | "permissionId">;
+export type HarnessDraft = Pick<
+  EditorDraft,
+  "provider" | "model" | "thinkingOptionId" | "permissionId"
+>;
 
 interface FieldOption {
   value: string;

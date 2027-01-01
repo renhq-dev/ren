@@ -12,16 +12,11 @@ import { isCoarsePointer } from "../../../lib/platform/media";
 import { t } from "../../../lib/i18n/runtime";
 import { isImeKeyEvent, isKeyboardActivation } from "../../../lib/interaction/inputGuards";
 import {
-  permissionsFieldOptions,
-  reasoningFieldOptions,
-} from "../../../lib/settings/harnessFields";
-import {
   resolveModelBrand,
   resolveModelIconLabel,
   type HarnessCatalogEntry,
 } from "../../../lib/harnesses/models";
 import { createDelayedPending } from "../../../lib/pending";
-import { profileHarnesses } from "../../../lib/settings/profileEditor";
 import type { Profile } from "../../../lib/harnesses/profiles";
 import {
   applyCadencePreset,
@@ -59,7 +54,6 @@ import { Button } from "../../ui/Button";
 import { DialogFooter } from "../../ui/DialogFooter";
 import { useDialogTrail } from "../../ui/DialogTrail";
 import { HarnessFields } from "../HarnessFields";
-import { ModelField } from "../ModelField";
 import { SettingsScroll } from "../SettingsParts";
 import parts from "../SettingsParts.module.css";
 import { ModelIcon } from "../../ui/ModelIcon";
@@ -172,18 +166,10 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
 
   const projects = createMemo(() => includeScheduleProject(props.projects, initial.cwd));
   const timeZones = createMemo(() => listTimeZones([initial.timeZone, props.timeZone]));
-  const harnessEntries = createMemo(() =>
-    profileHarnesses(props.harnessCatalog, draft().provider || null),
-  );
-  const harness = createMemo(
-    () => harnessEntries().find((entry) => entry.provider === draft().provider) ?? null,
-  );
   const selectHarness = (harnessId: string) => {
     const catalog = props.harnessCatalog;
     pickBundle((current) => pickScheduleHarness(current, harnessId, catalog));
   };
-  const reasoning = createMemo(() => reasoningFieldOptions(draft(), harness()));
-  const permissions = createMemo(() => permissionsFieldOptions(draft(), harness()));
   const profile = createMemo(() => matchScheduleProfile(draft(), props.profiles));
   const projectOptions = createMemo(() =>
     projects().map((project) => ({
@@ -529,59 +515,16 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
           </Show>
 
           <HarnessFields
-            idPrefix="schedule"
-            harnesses={harnessEntries()}
-            harnessId={draft().provider}
+            editor="schedule"
+            catalog={props.harnessCatalog}
+            draft={draft()}
             error={shownError("provider")}
             onSelect={selectHarness}
+            onModel={(model) =>
+              setDraft((current) => pickScheduleModel(current, model, props.harnessCatalog))
+            }
+            onChange={patch}
           />
-
-          <div class={form.gridTwo}>
-            <div class={form.field}>
-              <label class={form.label} for="schedule-model">
-                {t("settings.fields.model")}
-              </label>
-              <ModelField
-                mode="single"
-                id="schedule-model"
-                harnessId={draft().provider}
-                entry={harness()}
-                catalog={props.harnessCatalog}
-                value={draft().model}
-                defaultLabel={t("settings.harnessFields.harnessDefault")}
-                menuLabel={t("settings.fields.model")}
-                onSelect={(model) =>
-                  setDraft((current) => pickScheduleModel(current, model, props.harnessCatalog))
-                }
-              />
-            </div>
-            <Show when={reasoning().length > 1}>
-              <div class={form.field}>
-                <label class={form.label} for="schedule-reasoning">
-                  {t("settings.fields.reasoning")}
-                </label>
-                <Select
-                  id="schedule-reasoning"
-                  value={draft().thinkingOptionId}
-                  options={reasoning()}
-                  menuLabel={t("settings.fields.reasoning")}
-                  onChange={(reasoningId) => patch({ thinkingOptionId: reasoningId })}
-                />
-              </div>
-            </Show>
-            <div class={form.field}>
-              <label class={form.label} for="schedule-permissions">
-                {t("settings.fields.permissions")}
-              </label>
-              <Select
-                id="schedule-permissions"
-                value={draft().permissionId}
-                options={permissions()}
-                menuLabel={t("settings.fields.permissions")}
-                onChange={(permissionId) => patch({ permissionId })}
-              />
-            </div>
-          </div>
           <div class={form.field}>
             <span id="schedule-place" class={form.label}>
               {t("settings.schedules.fields.location")}

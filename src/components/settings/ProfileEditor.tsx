@@ -1,14 +1,12 @@
-import { createMemo, onSettled, Show, type Accessor } from "solid-js";
+import { onSettled, Show, type Accessor } from "solid-js";
 import { isCoarsePointer } from "../../lib/platform/media";
 import { t } from "../../lib/i18n/runtime";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import type { ArmConfirm } from "../../lib/interaction/confirm";
-import { permissionsFieldOptions, reasoningFieldOptions } from "../../lib/settings/harnessFields";
 import { Keyed } from "../../lib/keyed";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { ProfileOption, ProfileOptions } from "../../lib/settings/profileOptions";
 import {
-  profileHarnesses,
   selectDraftHarness,
   selectDraftModel,
   setDraftOption,
@@ -22,7 +20,6 @@ import form from "../ui/FormControls.module.css";
 import list from "../ui/SettingsList.module.css";
 import { HarnessFields } from "./HarnessFields";
 import { ArmedButton } from "../ui/ArmedButton";
-import { ModelField } from "./ModelField";
 import { Select } from "../ui/Select";
 import { Switch } from "../ui/Switch";
 import { ErrorBanner } from "../ui/States";
@@ -55,21 +52,6 @@ export function ProfileEditor(props: ProfileEditorProps) {
   const notesFade = createTextareaFade();
   const promptFade = createTextareaFade();
 
-  const harnesses = createMemo(() => profileHarnesses(props.harnessCatalog, draft().provider));
-  const harness = createMemo(
-    () => harnesses().find((h) => h.provider === draft().provider) ?? null,
-  );
-  const reasoning = createMemo(() => reasoningFieldOptions(draft(), harness()));
-  const permissions = createMemo(() => permissionsFieldOptions(draft(), harness()));
-
-  const selectHarness = (harnessId: string) => {
-    const found = harnesses().find((h) => h.provider === harnessId) ?? null;
-    props.onEdit((cur) => selectDraftHarness(cur, harnessId, found));
-  };
-  const selectModel = (modelId: string) => {
-    const currentHarness = harness();
-    props.onEdit((cur) => selectDraftModel(cur, modelId, currentHarness));
-  };
   const editOption = (key: string, value: unknown) =>
     props.onEdit((cur) => setDraftOption(cur, key, value));
   const locked = () => props.saving;
@@ -138,62 +120,16 @@ export function ProfileEditor(props: ProfileEditorProps) {
           </div>
 
           <HarnessFields
-            idPrefix="profile"
-            harnesses={harnesses()}
-            harnessId={draft().provider}
+            editor="profile"
+            catalog={props.harnessCatalog}
+            draft={draft()}
             disabled={locked()}
-            onSelect={selectHarness}
+            onSelect={(provider, entry) =>
+              props.onEdit((cur) => selectDraftHarness(cur, provider, entry))
+            }
+            onModel={(model, entry) => props.onEdit((cur) => selectDraftModel(cur, model, entry))}
+            onChange={(patch) => props.onEdit((cur) => ({ ...cur, ...patch }))}
           />
-
-          <div class={form.field}>
-            <label class={form.label} for="profile-model">
-              {t("settings.fields.model")}
-            </label>
-            <ModelField
-              mode="single"
-              id="profile-model"
-              harnessId={draft().provider}
-              entry={harness()}
-              catalog={props.harnessCatalog}
-              value={draft().model}
-              defaultLabel={t("settings.harnessFields.harnessDefault")}
-              disabled={locked()}
-              menuLabel={t("settings.fields.model")}
-              onSelect={selectModel}
-            />
-          </div>
-
-          <div class={form.gridTwo}>
-            <div class={form.field}>
-              <label class={form.label} for="profile-reasoning">
-                {t("settings.fields.reasoning")}
-              </label>
-              <Select
-                id="profile-reasoning"
-                disabled={locked()}
-                value={draft().thinkingOptionId}
-                options={reasoning()}
-                menuLabel={t("settings.fields.reasoning")}
-                onChange={(reasoningId) =>
-                  props.onEdit((cur) => ({ ...cur, thinkingOptionId: reasoningId }))
-                }
-              />
-            </div>
-
-            <div class={form.field}>
-              <label class={form.label} for="profile-permissions">
-                {t("settings.fields.permissions")}
-              </label>
-              <Select
-                id="profile-permissions"
-                disabled={locked()}
-                value={draft().permissionId}
-                options={permissions()}
-                menuLabel={t("settings.fields.permissions")}
-                onChange={(permissionId) => props.onEdit((cur) => ({ ...cur, permissionId }))}
-              />
-            </div>
-          </div>
 
           <div class={form.field}>
             <label class={form.label} for="profile-notes">

@@ -32,16 +32,24 @@ const HARNESSES = [
   entry("codex", "Codex"),
 ];
 
-function mount(harnesses: readonly HarnessCatalogEntry[], initial: string, error?: string) {
+function mount(
+  harnesses: readonly HarnessCatalogEntry[],
+  initial: string,
+  error?: string,
+  editor: "schedule" | "profile" = "schedule",
+  onChange = vi.fn(),
+) {
   const [harnessId, setHarnessId] = createSignal(initial);
   dispose = render(
     () => (
       <HarnessFields
-        idPrefix="schedule"
-        harnesses={harnesses}
-        harnessId={harnessId()}
+        editor={editor}
+        catalog={harnesses}
+        draft={{ provider: harnessId(), model: "", thinkingOptionId: "", permissionId: "" }}
+        onChange={onChange}
+        onModel={vi.fn()}
         error={error}
-        onSelect={setHarnessId}
+        onSelect={(id) => setHarnessId(id)}
       />
     ),
     document.body,
@@ -77,6 +85,29 @@ describe("HarnessFields", () => {
     flushSync();
     expect(harnessId()).toBe("claude-work");
   });
+
+  it.each(["profile", "schedule"] as const)(
+    "keeps %s permissions keyboard-selectable with only default reasoning",
+    (editor) => {
+      const onChange = vi.fn();
+      mount(
+        [{ ...entry("claude", "Claude"), modes: [{ id: "ask", label: "Ask" }] }],
+        "claude",
+        undefined,
+        editor,
+        onChange,
+      );
+      expect(Boolean(document.getElementById(editor + "-reasoning"))).toBe(editor === "profile");
+      const trigger = must(document.getElementById(editor + "-permissions") ?? undefined);
+      for (const key of ["ArrowDown", "End", "Enter"]) {
+        trigger.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+        );
+        flushSync();
+      }
+      expect(onChange).toHaveBeenCalledWith({ permissionId: "ask" });
+    },
+  );
 
   it("checks no harness and describes the problem until one is chosen", () => {
     mount(HARNESSES, "", "Choose a harness");
