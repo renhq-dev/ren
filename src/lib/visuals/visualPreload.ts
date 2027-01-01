@@ -42,7 +42,7 @@ export async function preloadVisuals(
     const remote = hostId ? { hostId, readFile: readFile ?? null } : null;
     return Promise.all(
       paths
-        .filter((path) => store.peek(path, hostId).status === "miss")
+        .filter((path) => store.peek(path, hostId).kind === "miss")
         .map((path) => store.fetchDoc(path, undefined, remote)),
     );
   };
@@ -57,7 +57,7 @@ export async function preloadVisuals(
     timer = setTimeout(resolve, waitMs);
   });
   try {
-    await Promise.race([Promise.all([loads, preloadFrame?.().catch(() => {})]), deadline]);
+    await Promise.all([preloadFrame?.().catch(() => {}), Promise.race([loads, deadline])]);
   } finally {
     clearTimeout(timer);
   }

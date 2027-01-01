@@ -1820,6 +1820,7 @@ describe("repoContracts", () => {
           if (!overlays.delete(key)) inline.push(key);
         }
         if (
+          relative === "timelinePreload.ts" &&
           name === "preload" &&
           isNode(callee.object) &&
           typeof callee.object.name === "string" &&

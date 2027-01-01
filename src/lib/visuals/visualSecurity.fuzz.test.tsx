@@ -899,7 +899,7 @@ describe("visualShadow & visualCss adversarial security fuzzing", () => {
         null,
         {
           docs: {
-            peek: () => ({ status: "miss", doc: undefined }),
+            peek: () => ({ kind: "miss", doc: undefined }),
             fetchDoc: () => Promise.reject(new Error("boom")),
           },
           waitMs: 50,

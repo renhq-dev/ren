@@ -28,6 +28,7 @@ describe("qa-scenarios registry", () => {
         "sidebar-and-keyboard-flow",
         "timeline-scroll-and-stream",
         "thread-switch-stability",
+        "timeline-preload",
         "tool-stream-stability",
         "composer-draft-mention-queue",
         "offline-reconnect-recovery",

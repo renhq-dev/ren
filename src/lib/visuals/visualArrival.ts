@@ -40,7 +40,7 @@ export function createVisualFrameState<D, R = unknown>(options: {
   const [retryCount, setRetryCount] = createSignal(() => (target(), 0));
   const [retryingAttempt, setRetryingAttempt] = createSignal<number | null>(() => (target(), null));
   const [arriving, setArriving] = createSignal(() =>
-    initialVisualArrival(options.arrive, target().hit.status !== "miss"),
+    initialVisualArrival(options.arrive, target().hit.kind !== "miss"),
   );
 
   const request = createMemo(() => {

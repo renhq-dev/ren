@@ -75,7 +75,7 @@ describe("visual mode detection", () => {
     expect(doc?.visual?.content.querySelector("a")?.getAttribute("href")).toBe("#notes");
     expect(doc?.template).toBeNull();
     await docs.fetchDoc("/interactive.html", undefined, remote);
-    expect(docs.peek("/interactive.html", remote.hostId).status).toBe("failed");
+    expect(docs.peek("/interactive.html", remote.hostId).kind).toBe("failed");
   });
 
   it("strips exactly the bridge the server injected for this fetch token", () => {

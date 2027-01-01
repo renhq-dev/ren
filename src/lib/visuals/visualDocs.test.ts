@@ -121,12 +121,12 @@ describe("visualDocs cache & multi-host loading", () => {
     const docs = createVisualDocs(2, request);
     request.mockResolvedValueOnce({ ok: false, headers: new Headers(), text: async () => "" });
     await docs.fetchDoc("/missing.html");
-    expect(docs.peek("/missing.html").status).toBe("failed");
+    expect(docs.peek("/missing.html").kind).toBe("failed");
     expect(docs.bytes()).toBeGreaterThan(0);
     expect(await docs.fetchDoc("/missing.html")).toBeNull();
     expect(request).toHaveBeenCalledTimes(1);
     await docs.fetchDoc("/missing.html", undefined, null, true);
-    expect(docs.peek("/missing.html").status).toBe("hit");
+    expect(docs.peek("/missing.html").kind).toBe("hit");
     request.mockRejectedValueOnce(new Error("offline"));
     await docs.fetchDoc("/network.html");
     request.mockResolvedValueOnce({
@@ -135,16 +135,16 @@ describe("visualDocs cache & multi-host loading", () => {
       text: async () => "invalid",
     });
     await docs.fetchDoc("/invalid.html");
-    expect(docs.peek("/network.html").status).toBe("failed");
-    expect(docs.peek("/invalid.html").status).toBe("failed");
-    expect(docs.peek("/missing.html").status).toBe("miss");
+    expect(docs.peek("/network.html").kind).toBe("failed");
+    expect(docs.peek("/invalid.html").kind).toBe("failed");
+    expect(docs.peek("/missing.html").kind).toBe("miss");
 
     const controller = new AbortController();
     const pending = docs.fetchDoc("/abort.html", controller.signal);
     controller.abort();
     await pending;
     await Promise.resolve();
-    expect(docs.peek("/abort.html").status).toBe("miss");
+    expect(docs.peek("/abort.html").kind).toBe("miss");
   });
 
   it("reads remote visuals via peer readFile without hitting /local-visual and enforces byte budget/trim", async () => {
@@ -162,7 +162,7 @@ describe("visualDocs cache & multi-host loading", () => {
       request.mock.calls.length,
       html?.includes("<p>GPU</p>"),
       tokenIn(html ?? ""),
-      docs.peek("/shared/chart.html").status,
+      docs.peek("/shared/chart.html").kind,
     ]).toEqual([0, true, "tok-gpu", "miss"]);
     expect(
       await docs.load("/shared/notes.txt", "tok-bad", undefined, { hostId: "srv_gpu", readFile }),

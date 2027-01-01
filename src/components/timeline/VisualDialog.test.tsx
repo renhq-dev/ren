@@ -53,7 +53,7 @@ it("closes a pending visual and restores the opener on keyboard and pointer reop
   const content = document.createDocumentFragment();
   content.append("Latency");
   const peek = vi.spyOn(visualDocs, "peek").mockReturnValue({
-    status: "hit",
+    kind: "hit",
     doc: { mode: "static", template: null, visual: { css: "", content } },
   });
   try {
@@ -192,7 +192,7 @@ it("keeps StaticVisual as a non-button figure with a distinct Open visual button
   const content = document.createElement("div");
   content.textContent = "Chart";
   const peekSpy = vi.spyOn(visualDocs, "peek").mockReturnValue({
-    status: "hit",
+    kind: "hit",
     doc: { mode: "static", template: null, visual: { css: "", content } },
   });
   try {
@@ -405,7 +405,7 @@ it("dispatches inline [data-ren-draft] clicks from VisualFrame with thread prove
   btn.textContent = "Use Balanced";
   content.append(btn);
   const peekSpy = vi.spyOn(visualDocs, "peek").mockReturnValue({
-    status: "hit",
+    kind: "hit",
     doc: { mode: "static", template: null, visual: { css: "", content } },
   });
   const shadowClicks = new WeakMap<ShadowRoot, (event: Event) => void>();
@@ -584,7 +584,7 @@ it("routes [data-ren-draft] from interactive and expanded static VisualDialog th
     expect(document.activeElement).toBe(targetInput);
 
     const peekSpy = vi.spyOn(visualDocs, "peek").mockReturnValue({
-      status: "hit",
+      kind: "hit",
       doc: { mode: "static", template: null, visual: { css: "", content: staticContent } },
     });
     try {
@@ -639,7 +639,7 @@ it("renders failed visual fetches as an unavailable card with Retry instead of I
     visual: { css: "", content },
   };
   let attempts = 0;
-  const peekSpy = vi.spyOn(visualDocs, "peek").mockReturnValue({ status: "miss", doc: undefined });
+  const peekSpy = vi.spyOn(visualDocs, "peek").mockReturnValue({ kind: "miss", doc: undefined });
   const fetchSpy = vi.spyOn(visualDocs, "fetchDoc").mockImplementation(async () => {
     attempts += 1;
     return attempts === 1 ? null : staticDoc;
@@ -762,7 +762,7 @@ it("keeps remote static visuals inline once readFile arrives instead of getting 
     template: null,
     visual: { css: "", content },
   };
-  const peekSpy = vi.spyOn(visualDocs, "peek").mockReturnValue({ status: "miss", doc: undefined });
+  const peekSpy = vi.spyOn(visualDocs, "peek").mockReturnValue({ kind: "miss", doc: undefined });
   const fetchSpy = vi
     .spyOn(visualDocs, "fetchDoc")
     .mockImplementation(async (_path, _signal, remote) => (remote?.readFile ? staticDoc : null));

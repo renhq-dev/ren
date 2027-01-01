@@ -280,9 +280,9 @@ type Analyze<A> = (html: string, fetchToken: string, strippedHtml?: string | nul
 export type VisualDocEntry<A> = A & { template: VisualDocTemplate | null };
 
 export type VisualLookup<D> =
-  | { status: "hit"; doc: D }
-  | { status: "failed"; doc: null }
-  | { status: "miss"; doc: undefined };
+  | { kind: "hit"; doc: D }
+  | { kind: "failed"; doc: null }
+  | { kind: "miss"; doc: undefined };
 
 export function createVisualDocs<A extends object = object>(
   limit = VISUAL_DOC_LIMIT,
@@ -374,8 +374,8 @@ export function createVisualDocs<A extends object = object>(
 
   const peek = (path: string, hostId?: string | null): VisualLookup<VisualDoc> => {
     const doc = docs.get(visualCacheKey(path, hostId));
-    if (doc === undefined) return { status: "miss", doc };
-    return doc === null ? { status: "failed", doc } : { status: "hit", doc };
+    if (doc === undefined) return { kind: "miss", doc };
+    return doc === null ? { kind: "failed", doc } : { kind: "hit", doc };
   };
 
   const fetchDoc = (
@@ -386,8 +386,7 @@ export function createVisualDocs<A extends object = object>(
   ): Promise<VisualDoc | null> => {
     const key = visualCacheKey(path, remote?.hostId);
     const hit = peek(path, remote?.hostId);
-    if (hit.status === "hit" || (hit.status === "failed" && !force))
-      return Promise.resolve(hit.doc);
+    if (hit.kind === "hit" || (hit.kind === "failed" && !force)) return Promise.resolve(hit.doc);
     if (signal?.aborted) return Promise.resolve(null);
     let entry = loads.get(key);
     if (!entry) {

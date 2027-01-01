@@ -17,9 +17,9 @@ describe("VisualFrame arrival", () => {
 
     const docs: VisualDocsReader<FakeDoc> = {
       peek(path) {
-        if (path === "/cached-static.html") return { status: "hit", doc: staticDoc };
-        if (path === "/cached-interactive.html") return { status: "hit", doc: interactiveDoc };
-        return { status: "miss", doc: undefined };
+        if (path === "/cached-static.html") return { kind: "hit", doc: staticDoc };
+        if (path === "/cached-interactive.html") return { kind: "hit", doc: interactiveDoc };
+        return { kind: "miss", doc: undefined };
       },
       fetchDoc(path) {
         if (path === "/live-static.html") {
@@ -134,9 +134,7 @@ describe("VisualFrame arrival", () => {
     const pending = new Map<string, (doc: FakeDoc | null) => void>();
     const docs: VisualDocsReader<FakeDoc> = {
       peek: (path) =>
-        path === "/cached.html"
-          ? { status: "hit", doc: lateDoc }
-          : { status: "miss", doc: undefined },
+        path === "/cached.html" ? { kind: "hit", doc: lateDoc } : { kind: "miss", doc: undefined },
       fetchDoc: (path) => new Promise((resolve) => pending.set(path, resolve)),
     };
     const announced: (FakeDoc | null | undefined)[] = [];
@@ -178,7 +176,7 @@ describe("VisualFrame arrival", () => {
         reader: () => "peer",
         connected,
         arrive: true,
-        docs: { peek: () => ({ status: "failed", doc: null }), fetchDoc },
+        docs: { peek: () => ({ kind: "failed", doc: null }), fetchDoc },
       });
       return { state, setConnected, dispose };
     });
@@ -207,7 +205,7 @@ describe("VisualFrame arrival", () => {
     let nextResult: FakeDoc | null = null;
     let resolvePending: ((doc: FakeDoc | null) => void) | null = null;
     const docs: VisualDocsReader<FakeDoc, string> = {
-      peek: () => ({ status: "miss", doc: undefined }),
+      peek: () => ({ kind: "miss", doc: undefined }),
       fetchDoc(path, _signal, hostId, reader) {
         fetchCalls.push({ path, hostId, reader });
         if (nextResult === null && fetchCalls.length === 1) {

@@ -60,6 +60,7 @@ export const timelinePreloadScenario: QaScenario = {
       await waitForVisible(scroll.getByText("Added jitter support"));
     };
     let reads = 0;
+    let workflowLoads = 0;
     let slow = false;
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
@@ -71,11 +72,13 @@ export const timelinePreloadScenario: QaScenario = {
         if (message.includes("file_explorer_request") && message.includes("remote-queue-")) {
           reads++;
           if (slow) await gate;
+          else await delay(100);
         }
         server.send(message);
       });
     });
     await page.route(/\/WorkflowRow(?:-.*\.js|\.tsx.*)$/, async (route) => {
+      workflowLoads++;
       await delay(150);
       await route.continue();
     });
@@ -93,7 +96,9 @@ export const timelinePreloadScenario: QaScenario = {
       globalThis.fetch = (input, init) => {
         const url = new URL(input instanceof Request ? input.url : input, win.location.href);
         if (url.pathname === "/local-visual" && ++requests === 1) {
-          return Promise.resolve(new Response(null, { status: 404 }));
+          return new Promise((resolve) => {
+            win.setTimeout(() => resolve(new Response(null, { status: 404 })), 100);
+          });
         }
         return original(input, init);
       };
@@ -122,27 +127,31 @@ export const timelinePreloadScenario: QaScenario = {
         path.join(outDir, `timeline-preload-${name}-${phase}.json`),
         JSON.stringify(frames, null, 2),
       );
+      const first = frames.at(0);
       const last = frames.at(-1);
       assertScenario(
-        last && frames.length > 1 && last.max > 0 && last.visual > 0,
+        first && last && frames.length > 1 && last.max > 0 && last.visual > 0,
         `missing ${phase} frames`,
       );
       if (local) assertScenario(last.workflow > 0, "missing workflow launch");
-      if (phase === "late") assertScenario(frames[0]?.visual === 0, "slow read blocked reveal");
+      if (phase === "late") assertScenario(first.visual === 0, "slow read blocked reveal");
+      let pending = phase === "late";
       for (const [i, frame] of frames.entries()) {
         const detail = `${phase} frame ${i} ${JSON.stringify(frame)}`;
         assertScenario(Math.abs(frame.max - frame.top) <= 1, `off bottom at ${detail}`);
-        if (phase !== "late" || frame.visual > 0) {
-          assertScenario(
-            frame.visual === last.visual &&
-              frame.workflow === last.workflow &&
-              frame.max === last.max,
-            `row shifted at ${detail}`,
-          );
-        }
+        pending &&= frame.visual === 0;
+        const expected = pending ? first : last;
+        assertScenario(
+          frame.visual === expected.visual &&
+            frame.workflow === expected.workflow &&
+            frame.max === expected.max,
+          `row shifted at ${detail}`,
+        );
       }
     };
     await check("broken");
+    assertScenario(workflowLoads > 0, "expected a delayed workflow chunk");
+    await page.screenshot({ path: path.join(outDir, `timeline-preload-${name}-broken.png`) });
     await away();
     await check("revisit");
     assertScenario(

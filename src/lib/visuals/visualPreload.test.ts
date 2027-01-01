@@ -12,8 +12,8 @@ const assistant = (key: string, ...paths: string[]) => ({
 
 const doc: VisualDoc = { mode: "interactive", visual: null, template: null };
 
-const hit = { status: "hit", doc } as const;
-const miss = { status: "miss", doc: undefined } as const;
+const hit = { kind: "hit", doc } as const;
+const miss = { kind: "miss", doc: undefined } as const;
 
 describe("visual preload", () => {
   it("lists each rendered visual once and ignores ones that only appear as text", () => {
@@ -59,6 +59,27 @@ describe("visual preload", () => {
     expect(mounted).toHaveBeenCalledOnce();
   });
 
+  it("limits the peer read without revealing a still-loading renderer", async () => {
+    vi.useFakeTimers();
+    try {
+      const renderer = Promise.withResolvers<void>();
+      const peer = Promise.withResolvers<VisualDoc>();
+      const reveal = vi.fn();
+      const waiting = preloadVisuals([assistant("a", "/v/chart.html")], "srv_gpu:thread", {
+        docs: { peek: () => miss, fetchDoc: () => peer.promise },
+        readFile: vi.fn(),
+        preloadFrame: () => renderer.promise,
+      }).then(reveal);
+      await vi.advanceTimersByTimeAsync(501);
+      expect(reveal).not.toHaveBeenCalled();
+      renderer.resolve();
+      await waiting;
+      expect(reveal).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("never preloads a remote thread's visuals through this host's server", async () => {
     const docs = { peek: () => miss, fetchDoc: vi.fn(async () => doc) };
     await preloadVisuals([assistant("a", "/home/peer/v.html")], "srv_gpu:remote-1", { docs });
@@ -90,8 +111,8 @@ describe("visual preload", () => {
       pending.reject(new Error("peer unavailable"));
       expect(await mounted).toBeNull();
       await preload();
-      expect(docs.peek(path, remote.hostId).status).toBe("failed");
-      expect(docs.peek(path).status).toBe("miss");
+      expect(docs.peek(path, remote.hostId).kind).toBe("failed");
+      expect(docs.peek(path).kind).toBe("miss");
       expect(readFile).toHaveBeenCalledTimes(1);
       expect(local).not.toHaveBeenCalled();
     } finally {
