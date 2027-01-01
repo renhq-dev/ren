@@ -104,8 +104,8 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
   );
 
   const onContentClick = (e: MouseEvent) => {
-    const target = e.target as HTMLElement | null;
-    if (!target) return;
+    const { target } = e;
+    if (!(target instanceof Element)) return;
     if (target.closest('[data-image-state]:not([data-image-state="loaded"])')) return;
 
     const img = resolveZoomableImage(target);

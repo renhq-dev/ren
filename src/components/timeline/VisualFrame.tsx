@@ -57,7 +57,7 @@ function StaticVisual(props: StaticVisualProps) {
         props.frameRef(el);
         const unbind = bindVisualInspect(el, {
           opensFrom: (path) =>
-            !openBtnEl?.contains(path[0] as Node | null) && visualPathOpens(path, el),
+            (!openBtnEl || !path.includes(openBtnEl)) && visualPathOpens(path, el),
           hasSelection: () => shadowSelectionActive(hostEl),
           onOpen: () => props.onOpen(openBtnEl ?? el, false),
         });

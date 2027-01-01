@@ -180,8 +180,10 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
     onSettled(() => {
       const scrollEl = options.scrollEl();
       const onMediaLoad = (e: Event) => {
-        const target = e.target as HTMLElement | null;
-        if ((e.type === VISUAL_LOAD_EVENT || target?.tagName === "IMG") && session.ready()) {
+        if (
+          (e.type === VISUAL_LOAD_EVENT || e.target instanceof HTMLImageElement) &&
+          session.ready()
+        ) {
           anchor().grace();
           anchor().follow();
         }

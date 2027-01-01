@@ -387,8 +387,14 @@ export default function LocationPicker(
       willBeInList,
     );
     const focused = document.activeElement;
-    if (next === "picker" && !byKeyboard && isCoarsePointer() && isEditableElement(focused))
-      (focused as HTMLElement).blur();
+    if (
+      next === "picker" &&
+      !byKeyboard &&
+      isCoarsePointer() &&
+      focused instanceof HTMLElement &&
+      isEditableElement(focused)
+    )
+      focused.blur();
     setPresentation(next);
   };
 

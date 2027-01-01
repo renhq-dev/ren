@@ -168,9 +168,9 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
     });
   });
 
-  const openPreview = (e: MouseEvent) => {
-    previewOpenerEl = e.currentTarget as HTMLElement;
-    setPreviewByKeyboard(isKeyboardActivation(e));
+  const openPreview = (opener: HTMLElement, byKeyboard: boolean) => {
+    previewOpenerEl = opener;
+    setPreviewByKeyboard(byKeyboard);
     setPreviewOpen(true);
   };
 
@@ -260,7 +260,7 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
                               onRetryFork()?.();
                               return;
                             }
-                            openPreview(e);
+                            openPreview(e.currentTarget, isKeyboardActivation(e));
                           }}
                         >
                           <span class={styles.forkActionSlot}>

@@ -325,7 +325,6 @@
       "literal": 2
     },
     "src/components/timeline/timelineViewport.ts": {
-      "literal": 1,
       "return:arrivalFor:literal": 1
     },
     "src/components/timeline/ToolDetail.tsx": {

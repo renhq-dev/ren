@@ -232,12 +232,15 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     };
   };
 
-  const openContextMenu = (terminal: TerminalInfo, e: MouseEvent) => {
+  const openContextMenu = (
+    terminal: TerminalInfo,
+    e: MouseEvent & { currentTarget: HTMLElement },
+  ) => {
     if (terminal.startup || !store.isTerminalOnline(terminal.id)) return;
     e.preventDefault();
     rowStopConfirm.disarm();
     const byKeyboard = e.clientX === 0 && e.clientY === 0;
-    const row = e.currentTarget as HTMLElement;
+    const row = e.currentTarget;
     const element = row.querySelector<HTMLElement>("button[aria-keyshortcuts]") ?? row;
     const point = byKeyboard
       ? element.getBoundingClientRect()

@@ -91,7 +91,7 @@ interface TerminalListItemProps {
   onSelect: (byKeyboard: boolean) => void;
   onClosePress: (byKeyboard: boolean) => void;
   onCloseBlur: () => void;
-  onContextMenu?: ((e: MouseEvent) => void) | undefined;
+  onContextMenu?: ((e: MouseEvent & { currentTarget: HTMLElement }) => void) | undefined;
   onStartRename: () => void;
 }
 

@@ -40,24 +40,17 @@ function formatToolSectionsForCopy(sections: readonly ToolSection[]): string {
 }
 
 export function DiffRow(props: { line: DiffLine }) {
-  const line = createMemo(() => props.line);
-  const content = createMemo(() => {
-    const row = line();
-    return row.kind === "gap" ? undefined : row;
-  });
+  const content = () => (props.line.kind === "gap" ? undefined : props.line);
+  const gap = () =>
+    props.line.kind === "gap" && t("timeline.diff.unchangedLines", { count: props.line.count });
   return (
     <div
       class={styles.line}
-      data-kind={line().kind}
+      data-kind={props.line.kind}
       data-paired={content()?.segments ? "true" : undefined}
       translate={content() ? "no" : undefined}
     >
-      <Show
-        when={content()}
-        fallback={t("timeline.diff.unchangedLines", {
-          count: (line() as Extract<DiffLine, { kind: "gap" }>).count,
-        })}
-      >
+      <Show when={content()} fallback={gap()}>
         {(row) => (
           <>
             <Show when={row().kind !== "note"}>
