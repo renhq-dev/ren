@@ -38,7 +38,7 @@ import {
 } from "./filePreview";
 import { canPreviewMarkdown } from "./markdownDocument";
 
-export type FilePreviewLoaded =
+type FilePreviewLoaded =
   | ({ kind: "text" } & CachedPreview)
   | { kind: "binary"; mime: string; size: number }
   | { kind: "directory"; path: string; entries: readonly DirectoryEntry[] };
