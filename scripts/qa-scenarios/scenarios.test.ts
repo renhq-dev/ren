@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PRESET_NAMES } from "../sandbox/types.ts";
+import { assertSwitchFrames } from "./threadSwitchStability.ts";
 import { assertDomLeakBounds } from "./domLeakCycle.ts";
 import { formatQaScenarioList, getQaScenario, QA_SCENARIO_NAMES, QA_SCENARIOS } from "./index.ts";
 
@@ -26,6 +27,7 @@ describe("qa-scenarios registry", () => {
         "host-settings-isolation",
         "sidebar-and-keyboard-flow",
         "timeline-scroll-and-stream",
+        "thread-switch-stability",
         "tool-stream-stability",
         "composer-draft-mention-queue",
         "offline-reconnect-recovery",
@@ -109,5 +111,58 @@ describe("dom-leak-cycle bounds", () => {
         25,
       ),
     ).toThrow(/cycle 1 left 1 lingering overlay\(s\): <div data-dialog-backdrop>/);
+  });
+});
+
+describe("thread switch frames", () => {
+  const pinned = {
+    phase: "completion",
+    thread: "long",
+    head: "m20",
+    top: 500,
+    max: 500,
+    resize: false,
+  } as const;
+  const short = {
+    ...pinned,
+    phase: "cached",
+    thread: "short",
+    head: "s1",
+    top: 0,
+    max: 0,
+  } as const;
+
+  it("accepts different thread heights and bottom-pinned growth", () => {
+    expect(() =>
+      assertSwitchFrames([short, pinned, { ...pinned, top: 640, max: 640, resize: true }]),
+    ).not.toThrow();
+  });
+
+  it("rejects a single inherited position or a gap corrected on the next frame", () => {
+    expect(() => assertSwitchFrames([short, { ...pinned, top: short.top }, pinned])).toThrow(
+      /off bottom/,
+    );
+    expect(() =>
+      assertSwitchFrames([
+        pinned,
+        { ...pinned, resize: true, max: 650 },
+        { ...pinned, top: 650, max: 650 },
+      ]),
+    ).toThrow(/off bottom/);
+  });
+
+  it("rejects a transient prepend or a jump even when pinned", () => {
+    expect(() => assertSwitchFrames([pinned, { ...pinned, head: "m1" }, pinned])).toThrow(
+      /changed head/,
+    );
+    expect(() => assertSwitchFrames([pinned, { ...pinned, top: 900, max: 900 }, pinned])).toThrow(
+      /snap back/,
+    );
+  });
+
+  it("rejects stale rows during the fetch hold", () => {
+    expect(() => assertSwitchFrames([short, { ...pinned, phase: "held" }, short])).toThrow(
+      /stale promotion/,
+    );
   });
 });

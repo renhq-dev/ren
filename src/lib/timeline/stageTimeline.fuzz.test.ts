@@ -1,15 +1,19 @@
 import { flush as flushSync, createRoot, createSignal, untrack } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
+import { isTurnActive } from "../daemon/threads";
 import type { DaemonConnState } from "../daemon/daemon";
 import { makeTimelineEntry, makeTimelinePage } from "../../test/builders";
 import { runSeeded } from "../../test/prng";
 import { createStageSwitch, STAGE_SETTLE_MS } from "./stageSwitch";
 import type { RawTimelinePageResult, TimelinePageFetchOptions } from "./timeline";
+import { reconcileCachedTimelines, trackCachedTimelineFreshness } from "./timelineCache";
 import { createTimelineSession, RECONNECT_HOLD_MS, SWITCH_HOLD_MS } from "./timelineSession";
 
 type FakeAgent = { status: string };
 
+const REFRESH_EVENTS = ["turn_completed", "turn_failed", "turn_canceled", "subscription_restored"];
+const UPDATED_AT = "2026-12-26T00:00:00.000Z";
 const EPOCH = "e-fuzz";
 const SEEDS = Array.from({ length: 10 }, (_, i) => 0x71ae_0001 + i * 65537);
 
@@ -71,7 +75,23 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
         const requests: FakeRequest[] = [];
         const frames = new Map<number, () => void>();
         let frameSeq = 0;
-        const seqByThread = new Map<string, number>(threads.map((tid) => [tid, 20]));
+        const seqByThread = new Map<string, number>(threads.map((tid) => [tid, 160 + rng.int(40)]));
+        const complete = seed % 2 === 0;
+        const history = (id: string, reset = false) => {
+          const end = seqByThread.get(id)!;
+          const start = complete ? 1 : Math.max(1, end - 99);
+          const entries = Array.from({ length: end - start + 1 }, (_, index) => {
+            const seq = start + index;
+            return makeTimelineEntry(seq, { type: "user_message", text: `${id}:user-${seq}` });
+          });
+          return makeTimelinePage(entries, {
+            epoch: EPOCH,
+            reset,
+            startCursor: start > 1 ? { epoch: EPOCH, seq: start } : null,
+            hasOlder: start > 1,
+            agent: { status: "idle", updatedAt: UPDATED_AT },
+          });
+        };
 
         const client = {
           agents: {
@@ -136,7 +156,17 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
           Record<string, RenAgent["status"]>
         >({});
 
+        const threadStatus = () => {
+          const id = selectedId();
+          return id ? (statusByThread()[id] ?? "idle") : null;
+        };
+        let stuck = true;
+        const landings: string[] = [];
         const { stage, session, dispose } = createRoot((d) => {
+          trackCachedTimelineFreshness({
+            threads: () => threads.map((id) => ({ id, status: statusByThread()[id] ?? "idle" })),
+            connState,
+          });
           const stage = createStageSwitch({
             newThreadOpen: draftOpen,
             selectedId,
@@ -144,6 +174,7 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
             sentThreadId: () => null,
             hasBooted: () => true,
             reachable: () => connState() !== "error",
+            turnActive: () => isTurnActive(threadStatus()),
             settled: () => !coldSet().has(selectedId() ?? ""),
           });
           const session = createTimelineSession({
@@ -152,10 +183,7 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
             threadId: () => (draftOpen() ? null : selectedId()),
             creating: () => false,
             connState,
-            threadStatus: () => {
-              const id = selectedId();
-              return id ? (statusByThread()[id] ?? "idle") : null;
-            },
+            threadStatus,
             refresh: () => null,
             optimistic: () => undefined,
             onTurnStatusChange: (status) => {
@@ -168,16 +196,23 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
             view: {
               measure: () => Promise.resolve(),
               reveal: (isCurrent, shown) => {
-                if (isCurrent()) shown();
+                if (!isCurrent()) return;
+                landings.push(`reveal:${untrack(selectedId)}`);
+                shown();
               },
-              stick: () => {},
+              stick: () => {
+                stuck = true;
+                landings.push(`stick:${untrack(selectedId)}`);
+              },
               reset: () => {},
               grace: () => {},
               holdOffset: (update) => update(),
               holdReadingAnchor: (update) => update(),
               sync: () => {},
-              write: () => {},
-              isStuck: () => true,
+              write: () => {
+                if (stuck) landings.push(`write:${untrack(session.renderedThreadId)}`);
+              },
+              isStuck: () => stuck,
               requestFrame: (cb) => {
                 const id = ++frameSeq;
                 frames.set(id, cb);
@@ -197,9 +232,46 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
           for (const cb of pending) cb();
         };
 
-        const checkInvariants = (ctx: string) => {
+        let heldTarget: string | null = null;
+        let previousThread: string | null = null;
+        let previousHead: string | undefined;
+        let previousSub: FakeSub | undefined;
+        const checkInvariants = (ctx: string, allowPrepend = false) => {
           untrack(() => {
             const rendered = session.renderedThreadId();
+            const head = session.items()[0]?.key;
+            const unreleased = subs.filter((s) => !s.released);
+            const sub = unreleased[0];
+            if (heldTarget) {
+              assertInvariant(
+                stage.presented().threadId !== heldTarget && rendered !== heldTarget,
+                ctx,
+                `promoted stale ${heldTarget} before the fresh tail arrived`,
+              );
+            }
+            if (head && rendered !== previousThread) {
+              assertInvariant(
+                landings.includes(`write:${rendered}`),
+                ctx,
+                `swap ${previousThread} -> ${rendered} without a pinned write: ${landings.join(",")}`,
+              );
+            }
+            if (
+              !allowPrepend &&
+              previousHead &&
+              previousThread === rendered &&
+              sub === previousSub
+            ) {
+              assertInvariant(
+                !session.items().some((item, index) => index > 0 && item.key === previousHead),
+                ctx,
+                `visible head expanded from ${previousHead} to ${head}`,
+              );
+            }
+            previousThread = rendered;
+            previousHead = head;
+            previousSub = sub;
+            landings.length = 0;
             if (rendered !== null) {
               for (const item of session.items()) {
                 const text = "text" in item ? item.text : "";
@@ -223,7 +295,6 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
                 `selectedId=null but presented=${JSON.stringify(stage.presented())}`,
               );
             }
-            const unreleased = subs.filter((s) => !s.released);
             assertInvariant(
               unreleased.length <= 1,
               ctx,
@@ -234,7 +305,102 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
 
         const trace: string[] = [];
 
+        const checkpoint = async (action: string, allowPrepend = false) => {
+          trace.push(action);
+          await drain();
+          checkInvariants(`seed=${seed} trace=${trace.slice(-8).join(",")}`, allowPrepend);
+        };
+        const resolveTail = async (reset = false) => {
+          const sub = subs.at(-1)!;
+          if (!sub.readySettled) {
+            sub.readySettled = true;
+            sub.ready.resolve();
+            await checkpoint("ready");
+          }
+          const req = requests.at(-1)!;
+          const id = sub.threadId;
+          assertInvariant(
+            !req.settled && req.threadId === id && req.opts.direction === "tail",
+            trace.join(","),
+            `expected a pending tail for ${id}`,
+          );
+          heldTarget = null;
+          req.resolve(history(id, reset));
+          await checkpoint(`tail(${id})`, reset);
+          expect(session.items().at(-1)?.seqEnd).toBe(seqByThread.get(id));
+        };
+
         try {
+          const [a, b] = threads;
+          await checkpoint("mount");
+          await resolveTail();
+          expect(session.items()).toHaveLength(20);
+          const events = [...REFRESH_EVENTS];
+          const pageAt = 1 + rng.int(events.length - 1);
+          while (events.length) {
+            if (events.length === pageAt) {
+              const head = session.items()[0]!.seqStart!;
+              await session.loadOlder();
+              await checkpoint("loadOlder", true);
+              assertInvariant(
+                session.items()[0]!.seqStart! < head,
+                trace.join(","),
+                "loadOlder did not expose buffered history",
+              );
+              stuck = rng.bool();
+            }
+            const type = events.splice(rng.int(events.length), 1)[0]!;
+            const sub = subs.at(-1)!;
+            if (type !== "subscription_restored") {
+              sub.emit({ type: "turn_started" });
+              await checkpoint("turn_started");
+            }
+            seqByThread.set(a, seqByThread.get(a)! + 1 + rng.int(4));
+            sub.emit({ type });
+            await checkpoint(type);
+            await resolveTail();
+          }
+          const retireFromSeq = session.items()[0]!.seqStart! + rng.pick([-5, 5]);
+          subs.at(-1)!.emit({ type: "rewind", seq: seqByThread.get(a)! + 1, retireFromSeq });
+          seqByThread.set(a, retireFromSeq - 1);
+          await checkpoint("rewind");
+          const remaining = session.items().length;
+          await resolveTail();
+          expect(session.items()).toHaveLength(remaining || 20);
+          subs.at(-1)!.emit({ type: "replacement" });
+          await checkpoint("replacement");
+          await resolveTail(true);
+
+          setSelectedId(b);
+          await checkpoint("switch");
+          await resolveTail();
+          stuck = false;
+          setSelectedId(a);
+          await checkpoint("cached");
+          expect(session.renderedThreadId()).toBe(a);
+          await resolveTail();
+
+          for (const timing of ["during hold", "with selection"]) {
+            const id = timing === "during hold" ? b : a;
+            setStatusByThread((prev) => ({ ...prev, [id]: "running" }));
+            await checkpoint("running");
+            heldTarget = id;
+            setSelectedId(id);
+            if (timing === "during hold") {
+              await checkpoint("hold");
+              assertInvariant(stage.holding(), trace.join(","), "running switch did not hold");
+            }
+            setStatusByThread((prev) => ({ ...prev, [id]: "idle" }));
+            await checkpoint(`idle ${timing}`);
+            reconcileCachedTimelines([{ id, status: "idle", updatedAt: UPDATED_AT }]);
+            setStatusByThread((prev) => ({ ...prev, [id]: "idle" }));
+            vi.advanceTimersByTime(rng.int(STAGE_SETTLE_MS));
+            await checkpoint("relist");
+            seqByThread.set(id, seqByThread.get(id)! + 1);
+            await resolveTail();
+            expect(session.renderedThreadId()).toBe(id);
+          }
+
           for (let step = 0; step < 28; step++) {
             totalSteps++;
             const ctx = () => `seed=${seed} step=${step} trace=${trace.slice(-8).join(",")}`;
@@ -293,13 +459,8 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
               if (openReqs.length > 0) {
                 const req = rng.pick(openReqs);
                 if (rng.bool(0.75)) {
-                  const base = seqByThread.get(req.threadId) ?? 20;
-                  const seqStart =
-                    req.opts.direction === "before" && req.opts.cursor
-                      ? Math.max(1, req.opts.cursor.seq - 4)
-                      : base;
                   trace.push(`reqOk(${req.threadId},${req.opts.direction})`);
-                  req.resolve(makeThreadPage(req.threadId, seqStart));
+                  req.resolve(history(req.threadId));
                 } else {
                   trace.push(`reqFail(${req.threadId})`);
                   req.reject(new Error("refetch timeout"));
@@ -309,10 +470,9 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
               const liveSubs = subs.filter((s) => !s.released);
               if (liveSubs.length > 0) {
                 const sub = rng.pick(liveSubs);
-                const nextSeq = (seqByThread.get(sub.threadId) ?? 20) + 2;
+                const nextSeq = seqByThread.get(sub.threadId)! + 2;
                 seqByThread.set(sub.threadId, nextSeq);
-                const kind = rng.int(3);
-                if (kind === 0) {
+                if (rng.int(3) === 0) {
                   trace.push(`emitMsg(${sub.threadId},${nextSeq})`);
                   sub.emit(
                     {
@@ -321,12 +481,10 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
                     },
                     { seq: nextSeq, seqStart: nextSeq },
                   );
-                } else if (kind === 1) {
-                  trace.push(`emitDone(${sub.threadId})`);
-                  sub.emit({ type: "turn_completed" });
                 } else {
-                  trace.push(`emitRestored(${sub.threadId})`);
-                  sub.emit({ type: "subscription_restored" });
+                  const type = rng.pick(["turn_started", ...REFRESH_EVENTS]);
+                  trace.push(`${type}(${sub.threadId})`);
+                  sub.emit({ type });
                 }
               }
             } else if (roll < 96) {
@@ -351,7 +509,7 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
           setClientEpoch((n) => n + 1);
 
           flushSync();
-          await drain();
+          await checkpoint("reconnect");
 
           for (let guard = 0; guard < 12; guard++) {
             for (const sub of subs) {
@@ -362,12 +520,12 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
             }
             for (const req of requests) {
               if (!req.settled) {
-                req.resolve(makeThreadPage(req.threadId, seqByThread.get(req.threadId) ?? 20));
+                req.resolve(history(req.threadId));
               }
             }
             vi.advanceTimersByTime(STAGE_SETTLE_MS + 10);
             flushFrames();
-            await drain();
+            await checkpoint("converge");
           }
 
           const finalCtx = `seed=${seed} final=${finalThread} trace=${trace.slice(-10).join(",")}`;

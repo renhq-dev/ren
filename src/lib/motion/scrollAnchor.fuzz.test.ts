@@ -71,7 +71,7 @@ function makeScrollHarness(
   let clientWidth = clientWidthInit;
   let clientHeight = clientHeightInit;
   let reducedMotion = false;
-  let resizeCb: (() => void) | null = null;
+  let resizeCb: ((entries: ResizeObserverEntry[]) => void) | null = null;
   const changes: Array<{ stuck: boolean; distance: number; pill: boolean }> = [];
   const win = createFakeTarget();
   const doc = Object.assign(createFakeTarget(), { hidden: false });
@@ -121,7 +121,7 @@ function makeScrollHarness(
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      constructor(cb: () => void) {
+      constructor(cb: (entries: ResizeObserverEntry[]) => void) {
         resizeCb = cb;
       }
       observe() {}
@@ -216,7 +216,13 @@ function makeScrollHarness(
     setReducedMotion(v: boolean) {
       reducedMotion = v;
     },
-    triggerResize: () => resizeCb?.(),
+    triggerResize: () =>
+      resizeCb?.([
+        {
+          target: contentEl,
+          borderBoxSize: [{ blockSize: totalHeight(), inlineSize: clientWidth }],
+        } as unknown as ResizeObserverEntry,
+      ]),
     flushFrame,
     pendingRafs: frames.pending,
     firstVisibleBlock(): { block: VirtualBlock; top: number } | null {
@@ -243,6 +249,88 @@ describe("scrollAnchor stateful fuzz", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it("pins switch, media and commit growth before paint while ordinary resizes coalesce", async () => {
+    for (const seed of ANCHOR_SEEDS) {
+      await runSeeded("scrollAnchor-paint", seed, (rng) => {
+        const h = makeScrollHarness([900 + rng.int(700), 300]);
+        const grow = () => h.appendBlock(20 + rng.int(180));
+        const pinned = (event: string) => {
+          const gap = h.maxTop() - h.scrollEl.scrollTop;
+          assertInvariant(
+            h.anchor.mode() === "follow" && Math.abs(gap) <= 0.5,
+            `seed=${seed} ${event}`,
+            `pre-paint gap=${gap} mode=${h.anchor.mode()}`,
+          );
+        };
+
+        try {
+          h.triggerResize();
+          h.flushFrame();
+          vi.advanceTimersByTime(600);
+          h.mutateBlockHeight(1, 30 + rng.int(100));
+          h.scrollEl.scrollTop = h.maxTop();
+          h.triggerResize();
+          grow();
+          h.scrollEl.emit("scroll");
+          expect(h.anchor.mode()).toBe("follow");
+          h.settleFrames();
+          pinned("shrink-clamp-grow");
+
+          for (const event of ["switch", "media", "commit"] as const) {
+            const duration = event === "switch" ? 450 : 300;
+            if (event === "switch") {
+              h.anchor.stick();
+              h.anchor.settleContent(duration);
+            } else {
+              grow();
+              if (event === "media") h.anchor.settleContent(duration);
+              h.anchor.write();
+              pinned(event);
+            }
+            if (event !== "commit") {
+              vi.advanceTimersByTime(rng.int(duration));
+              grow();
+              h.triggerResize();
+              pinned(`${event} resize`);
+              vi.advanceTimersByTime(duration);
+            }
+            const before = h.scrollEl.scrollTop;
+            grow();
+            h.triggerResize();
+            grow();
+            h.triggerResize();
+            expect([h.scrollEl.scrollTop, h.pendingRafs()]).toEqual([before, 1]);
+            h.settleFrames();
+            pinned("ordinary resize settled");
+          }
+
+          const touches = [{ identifier: 1, clientY: 300 }];
+          h.scrollEl.emit("touchstart", { touches, changedTouches: touches });
+          const before = h.scrollEl.scrollTop;
+          h.anchor.settleContent(300);
+          grow();
+          h.anchor.write();
+          h.triggerResize();
+          expect(h.scrollEl.scrollTop).toBe(before);
+          h.scrollEl.emit("touchend", { touches: [], changedTouches: touches });
+          h.settleFrames();
+          pinned("touch released");
+          h.anchor.wheel(-50);
+          h.scrollEl.scrollTop -= 50;
+          h.scrollEl.emit("scroll");
+          const reading = h.scrollEl.scrollTop;
+          grow();
+          h.anchor.write();
+          h.triggerResize();
+          h.flushFrame();
+          expect([h.anchor.mode(), h.scrollEl.scrollTop]).toEqual(["reading", reading]);
+        } finally {
+          h.anchor.dispose();
+        }
+      });
+    }
   });
 
   it("preserves reading anchor across content updates, pins follow mode, and prevents grace from fighting user scroll-up", async () => {
