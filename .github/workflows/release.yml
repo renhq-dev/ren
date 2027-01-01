@@ -5,6 +5,10 @@ on:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
+      build_macos_app:
+        description: Build Mac artifacts on a branch or publish the Mac app and tap on a version tag
+        type: boolean
+        default: false
       upload_testflight:
         description: Build and upload to Internal TestFlight
         type: boolean
@@ -22,24 +26,38 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  PUBLISH: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+  PUBLISH_NPM: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+  PUBLISH_MACOS: ${{ startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.build_macos_app) }}
 
 jobs:
   check:
+    outputs:
+      build_macos_app: ${{ steps.macos.outputs.build }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: ./.github/actions/setup
       - name: Match the tag to package.json
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH_MACOS == 'true'
         run: |
           version="v$(node -p 'require("./package.json").version')"
           if [ "$version" != "$GITHUB_REF_NAME" ]; then
             echo "Tag $GITHUB_REF_NAME doesn't match package.json $version" >&2
             exit 1
+          fi
+      - name: Check Mac release inputs
+        id: macos
+        if: github.event_name == 'push'
+        run: |
+          previous="$(git describe --tags --match 'v*' --abbrev=0 HEAD^ 2>/dev/null || true)"
+          if [ -n "$previous" ] && git diff --quiet "refs/tags/$previous" HEAD -- src-tauri/ packaging/homebrew/ren.rb; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
           fi
       - run: pnpm run verify
       - run: pnpm run test
@@ -61,7 +79,7 @@ jobs:
       - run: pnpm run a11y -- --built --shard ${{ matrix.shard }} --concurrency 1
 
   macos-release:
-    if: github.event_name == 'push' || inputs.upload_testflight != true
+    if: needs.check.outputs.build_macos_app == 'true' || inputs.build_macos_app == true
     needs: [check, a11y]
     runs-on: xcode-27
     environment: release
@@ -84,7 +102,7 @@ jobs:
       - run: pnpm vitest run server/service.test.ts
       - name: Extract release notes
         id: release-notes
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH_MACOS == 'true'
         run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" --github-output body
       - name: Write the App Store Connect API key
         env:
@@ -110,13 +128,13 @@ jobs:
         with:
           tauriScript: pnpm tauri
           args: --target aarch64-apple-darwin
-          tagName: ${{ env.PUBLISH == 'true' && github.ref_name || '' }}
+          tagName: ${{ env.PUBLISH_MACOS == 'true' && github.ref_name || '' }}
           releaseName: ren ${{ github.ref_name }}
           releaseBody: ${{ steps.release-notes.outputs.body }}
           releaseDraft: false
           prerelease: false
           uploadUpdaterJson: true
-          uploadWorkflowArtifacts: ${{ env.PUBLISH != 'true' }}
+          uploadWorkflowArtifacts: ${{ env.PUBLISH_MACOS != 'true' }}
       - name: Remove the App Store Connect API key
         if: always()
         run: rm -rf "$RUNNER_TEMP/private_keys"
@@ -263,7 +281,8 @@ jobs:
         run: rm -rf "$RUNNER_TEMP/private_keys"
 
   npm-publish:
-    needs: macos-release
+    if: github.event_name == 'push' || inputs.upload_testflight != true
+    needs: [check, a11y]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -284,7 +303,7 @@ jobs:
           publish() {
             if npm view "$1@$version" version >/dev/null 2>&1; then
               echo "$1@$version is already on npm"
-            elif [ "$PUBLISH" != "true" ]; then
+            elif [ "$PUBLISH_NPM" != "true" ]; then
               npm publish ".release/$2-$version.tgz" --access public --dry-run
             else
               npm publish ".release/$2-$version.tgz" --access public --provenance
@@ -295,7 +314,7 @@ jobs:
 
   homebrew-tap:
     needs: macos-release
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment: release
     permissions:

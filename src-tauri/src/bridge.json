@@ -7,6 +7,7 @@
     "save_media",
     "native_update_status",
     "check_native_update",
+    "install_native_update",
     "relaunch_app"
   ],
   "mobile": ["clipboard_read", "clipboard_write", "focus_composer", "haptic_tap", "save_media"],

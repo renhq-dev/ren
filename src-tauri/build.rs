@@ -10,6 +10,7 @@ const COMMANDS: &[&str] = &[
     "save_media",
     "native_update_status",
     "check_native_update",
+    "install_native_update",
     "relaunch_app",
 ];
 

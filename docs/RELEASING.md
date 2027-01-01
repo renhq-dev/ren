@@ -28,17 +28,17 @@ Run `pnpm run deploy` from a clean checkout at `origin/main`. It builds the daem
 
 ## Release the Apps
 
-A `v*` tag matching the package version triggers the [release workflow](../.github/workflows/release.yml). After checks and accessibility scans, the signed and notarized Apple silicon release gates npm and Homebrew. Mac auto-updates need public access to `releases/latest/download/latest.json`.
+A `v*` tag matching the package version triggers the [release workflow](../.github/workflows/release.yml). After checks and accessibility scans, npm smoke-tests both tarballs and publishes with provenance through Trusted Publishing. It skips published versions and runs independently of the Mac build.
 
-- npm smoke-tests both tarballs before publishing with provenance through Trusted Publishing. Already published versions are skipped.
-- The tap uses the released DMG hash and [cask template](../packaging/homebrew/ren.rb).
-- Manual dispatch with default inputs builds Mac artifacts and dry-runs npm without updating the tap.
+- The first tag builds the Mac app. Later tags build it only when `src-tauri/` or `packaging/homebrew/ren.rb` changed since the previous reachable `v*` tag. A signed, notarized Apple silicon release updates the tap from the DMG hash and [cask template](../packaging/homebrew/ren.rb).
+- Host-only tags leave the previous Mac release and tap in place. The app checks public metadata at `releases/latest/download/latest.json`. Only a user request downloads, verifies, installs and restarts the app.
+- Manual dispatch dry-runs npm by default. Enable `build_macos_app` on a branch for workflow artifacts or on a matching version tag to publish the Mac release and update the tap even without input changes. Dispatch never publishes to npm.
 
 ### Ship TestFlight Separately
 
 Tags skip iOS. Ship when the native app changes in `src-tauri/` or before the current TestFlight build expires after 90 days. Compatible web updates load from the host.
 
-Run **Release** manually on the desired ref with `upload_testflight` enabled. This skips the Mac build and npm dry run. After checks, the workflow uploads the `package.json` version with build number `GITHUB_RUN_NUMBER` to Internal TestFlight. Also enable `distribute_public_beta` to wait for processing, attach that build to Public Beta and submit for Beta App Review. Confirm the intended groups in App Store Connect. Distribution alone does nothing.
+Run **Release** manually on the desired ref with `upload_testflight` enabled. This skips the npm dry run. The Mac build remains opt-in. After checks, the workflow uploads the `package.json` version with build number `GITHUB_RUN_NUMBER` to Internal TestFlight. Also enable `distribute_public_beta` to wait for processing, attach that build to Public Beta and submit for Beta App Review. Confirm the intended groups in App Store Connect. Distribution alone does nothing.
 
 ### Upload to TestFlight from This Mac
 
@@ -66,12 +66,13 @@ See the [workflow](../.github/workflows/release.yml) for secret names and consum
 
 ### Release Checklist
 
-1. **Bump the version to `X.Y.Z` everywhere:**
-   - `package.json` (`version` — `src-tauri/tauri.conf.json` reads `../package.json`)
+1. **Bump `package.json` to `X.Y.Z`**. Tauri reads this version at build time. Leave native manifests unchanged for host-only releases. When shipping native changes, also update these files together.
+
    - `src-tauri/Cargo.toml` (`version`), then run `cargo test` in `src-tauri/` to update `src-tauri/Cargo.lock`
    - `src-tauri/gen/apple/project.yml` (`CFBundleShortVersionString` and `CFBundleVersion`)
    - `src-tauri/gen/apple/ren_iOS/Info.plist` (`CFBundleShortVersionString` and `CFBundleVersion`)
    - `packaging/homebrew/ren.rb` (`version`)
+
 2. **Update `CHANGELOG.md`** (Keep a Changelog format):
    - Move items under `## [Unreleased]` into a new `## [X.Y.Z] - YYYY-MM-DD` section (group under `Added`, `Changed`, `Fixed`, `Removed` as needed) and leave `## [Unreleased]` empty above it.
    - Update the bottom reference links: point `[Unreleased]` to `https://github.com/renhq-dev/ren/compare/vX.Y.Z...HEAD` and add `[X.Y.Z]: https://github.com/renhq-dev/ren/compare/vPREV...vX.Y.Z`.
@@ -85,9 +86,9 @@ See the [workflow](../.github/workflows/release.yml) for secret names and consum
    git push origin vX.Y.Z
    ```
 7. **Post-release checks** once `.github/workflows/release.yml` finishes green:
-   - **GitHub Release:** confirm the release notes, `.dmg`, `.app.tar.gz`, and `latest.json` are attached.
+   - **Mac releases only** — confirm the release notes, `.dmg`, `.app.tar.gz`, and `latest.json` are attached.
    - **npm:** confirm `npm view renhq version --prefer-online` and `npm view @renhq/daemon version --prefer-online` return `X.Y.Z` (bypasses stale local npm cache right after publish).
-   - **Homebrew:** confirm `renhq-dev/homebrew-tap` updated `Casks/ren.rb` to `X.Y.Z` with the matching DMG SHA256.
+   - **Homebrew on Mac releases** — confirm `renhq-dev/homebrew-tap` updated `Casks/ren.rb` to `X.Y.Z` with the matching DMG SHA256.
    - **Website changelog:** update `renhq-dev/site` from `CHANGELOG.md` (following its own repo instructions) and confirm `https://renhq.dev/changelog#vX.Y.Z` is live.
 
 ## npm Packages and Homebrew
@@ -103,7 +104,7 @@ One-time npm and Homebrew bootstrap (for a fresh org or fork):
 
 1. Create the npm org, then publish the first version (or a `0.0.0-stage` placeholder) by hand from `.release/` (`npm publish <tgz> --access public`): npm can't attach a trusted publisher to a package that doesn't exist yet.
 2. On each package's npm settings, add the GitHub Actions trusted publisher (`renhq-dev/ren`, workflow `release.yml`, with `Allow npm publish` enabled), then require 2FA and disallow bypass-2FA tokens.
-3. Create the public `renhq-dev/homebrew-tap` repo and add the `HOMEBREW_TAP_TOKEN` secret. Users then run `brew install --cask renhq-dev/tap/ren`; the cask sets `auto_updates true` because the Tauri updater keeps `ren.app` current.
+3. Create the public `renhq-dev/homebrew-tap` repo and add the `HOMEBREW_TAP_TOKEN` secret. Users then run `brew install --cask renhq-dev/tap/ren`. The cask sets `auto_updates true` so routine Homebrew upgrades skip the app. Users can update in ren.
 
 ## Upgrading the Daemon
 

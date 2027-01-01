@@ -128,22 +128,52 @@ async fn probe_server<R: Runtime>(
     url: String,
     pin: tauri::State<'_, ServerPin>,
 ) -> Result<(), probe::SetupError> {
+    #[cfg(target_os = "macos")]
+    let remote = primary_host::remote(&url).map_err(|message| {
+        if Url::parse(&url).is_ok_and(|server| server.scheme() == "http") {
+            probe::SetupError::new("https_required", message)
+        } else {
+            probe::SetupError::new("invalid_address", message)
+        }
+    })?;
     let server = probe::probe(&url, Duration::from_secs(8)).await?;
-    pin.set(&app, server)
+    pin.set(&app, server)?;
+    #[cfg(target_os = "macos")]
+    {
+        let file = primary_host::preference(&app).map_err(primary_host::failure)?;
+        primary_host::save(&file, Some(&remote)).map_err(primary_host::failure)?;
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]
 #[tauri::command]
-async fn local_server(
-    app: AppHandle,
+async fn local_server<R: Runtime>(
+    app: AppHandle<R>,
     use_local: Option<bool>,
     runtime: tauri::State<'_, Arc<runtime::Runtime>>,
     pin: tauri::State<'_, ServerPin>,
 ) -> Result<String, probe::SetupError> {
     let file = primary_host::preference(&app).map_err(primary_host::failure)?;
-    if !use_local.unwrap_or(false)
-        && let Some(remote) = primary_host::read(&file).map_err(primary_host::failure)?
-    {
+    attach_host(
+        &app,
+        &file,
+        use_local.unwrap_or(false),
+        runtime.inner(),
+        &pin,
+    )
+    .await
+}
+
+#[cfg(target_os = "macos")]
+async fn attach_host<R: Runtime>(
+    app: &AppHandle<R>,
+    file: &std::path::Path,
+    use_local: bool,
+    runtime: &Arc<runtime::Runtime>,
+    pin: &ServerPin,
+) -> Result<String, probe::SetupError> {
+    if !use_local && let Some(remote) = primary_host::read(file).map_err(primary_host::failure)? {
         let server = probe::probe(remote.as_str(), Duration::from_secs(8))
             .await
             .map_err(|mut err| {
@@ -153,11 +183,11 @@ async fn local_server(
                 );
                 err
             })?;
-        pin.set(&app, server)
+        pin.set(app, server)
             .map_err(|err| primary_host::failure(err.message))?;
         return Ok(remote.origin().ascii_serialization());
     }
-    let runtime = runtime.inner().clone();
+    let runtime = runtime.clone();
     let server = tauri::async_runtime::spawn_blocking(move || runtime.ensure())
         .await
         .map_err(|err| {
@@ -165,9 +195,9 @@ async fn local_server(
             probe::SetupError::with_params("internal", detail.clone(), [("detail", detail)])
         })??;
     let address = server.as_str().trim_end_matches('/').to_string();
-    pin.set(&app, server)?;
-    if use_local.unwrap_or(false) {
-        primary_host::save(&file, None).map_err(primary_host::failure)?;
+    pin.set(app, server)?;
+    if use_local {
+        primary_host::save(file, None).map_err(primary_host::failure)?;
     }
     Ok(address)
 }
@@ -242,6 +272,7 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
     let builder = WebviewWindowBuilder::from_config(app.handle(), &config)?
         .initialization_script(navigation::shell_script(
             PLATFORM,
+            &app.package_info().version.to_string(),
             &home,
             native::SHELL_COMMANDS,
             locale.as_deref(),
@@ -352,7 +383,7 @@ fn check_for_updates(app: &AppHandle) {
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             ticker.tick().await;
-            let status = native::run_background_native_update_check(&app).await;
+            let status = native::run_native_update_check(&app, false).await;
             if matches!(status, native::updater::NativeUpdateStatus::Ready { .. }) {
                 break;
             }
@@ -397,6 +428,7 @@ pub fn run() {
             native::media::save_media,
             native::updater::native_update_status,
             native::updater::check_native_update,
+            native::updater::install_native_update,
             native::updater::relaunch_app
         ])
         .setup(|app| {

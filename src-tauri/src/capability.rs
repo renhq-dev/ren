@@ -18,6 +18,7 @@ pub const SERVER_PERMISSIONS: &[&str] = &[
     "allow-save-media",
     "allow-native-update-status",
     "allow-check-native-update",
+    "allow-install-native-update",
     "allow-relaunch-app",
 ];
 

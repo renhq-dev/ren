@@ -206,6 +206,8 @@ describe("platform", () => {
     expect([
       parseNativeUpdateStatus({ status: "idle" }),
       parseNativeUpdateStatus({ status: "checking" }),
+      parseNativeUpdateStatus({ status: "available", version: "0.29.0" }),
+      parseNativeUpdateStatus({ status: "available" }),
       parseNativeUpdateStatus({ status: "installing", version: "0.29.0" }),
       parseNativeUpdateStatus({ status: "ready", version: "0.29.0" }),
       parseNativeUpdateStatus({ status: "error", message: "offline" }),
@@ -217,6 +219,8 @@ describe("platform", () => {
     ]).toEqual([
       { status: "idle" },
       { status: "checking" },
+      { status: "available", version: "0.29.0" },
+      null,
       { status: "installing", version: "0.29.0" },
       { status: "ready", version: "0.29.0" },
       { status: "error", message: "offline" },

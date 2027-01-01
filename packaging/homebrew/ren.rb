@@ -28,7 +28,8 @@ cask "ren" do
   ]
 
   caveats <<~EOS
-    ren.app connects to ren's server on this Mac. With Node 22.18 or later, install and start it with:
+    Open ren to connect to an existing host using its HTTPS address.
+    To run agents on this Mac, install Node 22.18 or later and run these commands.
       npm install --global renhq
       ren service install
   EOS

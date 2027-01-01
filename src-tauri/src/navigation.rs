@@ -3,7 +3,8 @@
 use tauri::Url;
 
 pub const APP_NATIVE_API: u32 = 1;
-pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+#[cfg(test)]
+const APP_VERSION: &str = "1.2.3";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Navigation {
@@ -90,7 +91,13 @@ fn js_string(value: &str) -> String {
         .replace('\u{2029}', "\\u2029")
 }
 
-pub fn shell_script(platform: &str, home: &Url, commands: &[&str], locale: Option<&str>) -> String {
+pub fn shell_script(
+    platform: &str,
+    app_version: &str,
+    home: &Url,
+    commands: &[&str],
+    locale: Option<&str>,
+) -> String {
     let home = home.as_str().trim_end_matches('/');
     let encoded_commands = commands
         .iter()
@@ -103,7 +110,7 @@ pub fn shell_script(platform: &str, home: &Url, commands: &[&str], locale: Optio
         js_string(platform),
         js_string(home),
         APP_NATIVE_API,
-        js_string(APP_VERSION),
+        js_string(app_version),
         encoded_commands,
         locale_value
     )
@@ -426,6 +433,7 @@ mod tests {
         assert_eq!(
             shell_script(
                 "ios",
+                APP_VERSION,
                 &url("tauri://localhost"),
                 &["clipboard_read", "haptic_tap"],
                 Some("ja")
@@ -435,7 +443,13 @@ mod tests {
             )
         );
         assert_eq!(
-            shell_script("macos", &url("http://127.0.0.1:5174/"), &[], None),
+            shell_script(
+                "macos",
+                APP_VERSION,
+                &url("http://127.0.0.1:5174/"),
+                &[],
+                None
+            ),
             format!(
                 "Object.defineProperty(window,\"__REN_SHELL__\",{{value:Object.freeze({{platform:\"macos\",home:\"http://127.0.0.1:5174\",nativeApi:1,appVersion:\"{APP_VERSION}\",commands:Object.freeze([]),locale:null}})}});"
             )
@@ -445,7 +459,13 @@ mod tests {
     #[test]
     fn shell_payload_matches_the_web_contract() {
         let bridge: serde_json::Value = serde_json::from_str(include_str!("bridge.json")).unwrap();
-        let script = shell_script(crate::PLATFORM, &url("tauri://localhost"), &[], None);
+        let script = shell_script(
+            crate::PLATFORM,
+            APP_VERSION,
+            &url("tauri://localhost"),
+            &[],
+            None,
+        );
         assert!(script.starts_with(&format!(
             "Object.defineProperty(window,{},",
             bridge["global"]
@@ -558,7 +578,13 @@ mod tests {
         let decoded_origin: String = serde_json::from_str(encoded_origin).unwrap();
         assert_eq!(decoded_origin, evil);
 
-        let shell = shell_script(evil, &url("tauri://localhost"), &[evil], Some(evil));
+        let shell = shell_script(
+            evil,
+            APP_VERSION,
+            &url("tauri://localhost"),
+            &[evil],
+            Some(evil),
+        );
         assert!(!shell.contains("</script>"));
         assert!(!shell.contains(['\n', '\r', '\0', '\u{2028}', '\u{2029}']));
         let parsed = parse_shell_script_json(&shell);
@@ -764,7 +790,7 @@ mod tests {
                 None
             };
             let cmds = [cmd_a.as_str(), cmd_b.as_str()];
-            let script = shell_script(&platform, home, &cmds, locale);
+            let script = shell_script(&platform, APP_VERSION, home, &cmds, locale);
             assert!(!script.contains("</script>"));
             assert!(!script.contains(['\n', '\r', '\0', '\u{2028}', '\u{2029}']));
             let parsed = parse_shell_script_json(&script);

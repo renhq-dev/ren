@@ -12,6 +12,7 @@ type NativeUpdateErrorCode = "updater_unavailable" | "check_failed" | "install_f
 export type NativeUpdateStatus =
   | { status: "idle" }
   | { status: "checking" }
+  | { status: "available"; version: string }
   | { status: "installing"; version: string }
   | { status: "ready"; version: string }
   | { status: "error"; message: string; code?: NativeUpdateErrorCode };
@@ -244,6 +245,9 @@ const NATIVE_COMMAND_MAP = {
   check_native_update: nativeCommandSpec<{ automatic?: boolean }, NativeUpdateStatus | null>(
     parseNativeUpdateStatus,
   ),
+  install_native_update: nativeCommandSpec<Record<string, never>, NativeUpdateStatus | null>(
+    parseNativeUpdateStatus,
+  ),
   relaunch_app: nativeCommandSpec<Record<string, never>, void>(() => undefined),
 };
 
@@ -381,7 +385,10 @@ export function parseNativeUpdateStatus(value: unknown): NativeUpdateStatus | nu
   if (!isRecord(value)) return null;
   const { status, version, message, code } = value;
   if (status === "idle" || status === "checking") return { status };
-  if ((status === "installing" || status === "ready") && typeof version === "string")
+  if (
+    (status === "available" || status === "installing" || status === "ready") &&
+    typeof version === "string"
+  )
     return { status, version };
   if (status === "error" && typeof message === "string") {
     const parsed: Extract<NativeUpdateStatus, { status: "error" }> = { status: "error", message };

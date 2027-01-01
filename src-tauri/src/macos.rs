@@ -121,7 +121,7 @@ fn trigger_background_update_check(app: &AppHandle) {
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let _ = native::run_background_native_update_check(&app).await;
+        let _ = native::run_native_update_check(&app, false).await;
     });
 }
 

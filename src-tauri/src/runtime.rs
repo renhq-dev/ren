@@ -388,9 +388,43 @@ mod tests {
     }
 
     #[test]
-    fn attaches_to_a_server_that_is_already_running() {
-        let fixture = Fixture::new("attach", true);
+    fn saved_remote_never_starts_local_services_and_only_clears_after_local_success() {
+        use crate::{ServerPin, attach_host, native::test_support::app, primary_host};
+        use std::sync::Arc;
+
+        let app = app();
+        let pin = ServerPin::default();
+        let fixture = Fixture::new_with_script("remote", "exit 1");
+        let file = fixture.dir.join("primary-host");
+        let remote = primary_host::remote(&format!("https://127.0.0.1:{}", free_port())).unwrap();
+        primary_host::save(&file, Some(&remote)).unwrap();
+        let attach = |port, use_local| {
+            tauri::async_runtime::block_on(attach_host(
+                app.handle(),
+                &file,
+                use_local,
+                &Arc::new(fixture.runtime(port)),
+                &pin,
+            ))
+        };
         fixture.install();
+        let port = free_port();
+        let err = attach(port, false).unwrap_err();
+        assert_eq!(err.params.unwrap()["primaryHost"], "127.0.0.1");
+        assert_eq!(fixture.calls(), "");
+        assert_eq!(
+            attach(port, true).unwrap_err().code,
+            "local_server_kickstart_failed"
+        );
+        assert_eq!(primary_host::read(&file), Ok(Some(remote)));
+        let running = running_server("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+        assert_eq!(attach(running, true).unwrap(), Runtime::url_for(running));
+        assert_eq!(primary_host::read(&file), Ok(None));
+    }
+
+    #[test]
+    fn attaches_to_a_server_that_is_already_running_without_a_launch_agent() {
+        let fixture = Fixture::new("attach", true);
         let port = running_server("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
         assert_eq!(
             fixture.runtime(port).ensure().unwrap().as_str(),

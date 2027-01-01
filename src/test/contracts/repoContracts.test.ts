@@ -1156,7 +1156,6 @@ function findServerMissingExtensions(
 function findVersionMismatches(
   expected: string,
   files: {
-    cargoToml: string;
     cargoLock: string;
     projectYml: string;
     infoPlist: string;
@@ -1168,9 +1167,6 @@ function findVersionMismatches(
     if (actual !== expected)
       problems.push(`${label}: expected ${expected}, found ${actual ?? "missing"}`);
   };
-  const cargoPkg =
-    /(?:^|\r?\n)\[package\]\r?\n([\s\S]*?)(?=\r?\n\[|$)/.exec(files.cargoToml)?.[1] ?? "";
-  check("src-tauri/Cargo.toml", /^version\s*=\s*"([^"]+)"/m.exec(cargoPkg)?.[1]);
   check(
     "src-tauri/Cargo.lock",
     /\[\[package\]\]\r?\nname = "ren"\r?\nversion = "([^"]+)"/.exec(files.cargoLock)?.[1],
@@ -2418,24 +2414,25 @@ describe("repoContracts", () => {
     ).toEqual([]);
   });
 
-  it("keeps release version strings synced with package.json across native and Homebrew manifests", () => {
-    const pkg = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")) as {
-      version: string;
-    };
+  it("keeps native and Homebrew release versions in sync across host-only releases", () => {
+    const cargoToml = readFileSync(path.join(ROOT, "src-tauri/Cargo.toml"), "utf8");
+    const cargoPkg =
+      /(?:^|\r?\n)\[package\]\r?\n([\s\S]*?)(?=\r?\n\[|$)/.exec(cargoToml)?.[1] ?? "";
+    const version = /^version\s*=\s*"([^"]+)"/m.exec(cargoPkg)?.[1];
+    if (!version) throw new Error("Missing version in src-tauri/Cargo.toml");
     const files = {
-      cargoToml: readFileSync(path.join(ROOT, "src-tauri/Cargo.toml"), "utf8"),
       cargoLock: readFileSync(path.join(ROOT, "src-tauri/Cargo.lock"), "utf8"),
       projectYml: readFileSync(path.join(ROOT, "src-tauri/gen/apple/project.yml"), "utf8"),
       infoPlist: readFileSync(path.join(ROOT, "src-tauri/gen/apple/ren_iOS/Info.plist"), "utf8"),
       homebrewCask: readFileSync(path.join(ROOT, "packaging/homebrew/ren.rb"), "utf8"),
     };
     expect(
-      findVersionMismatches(pkg.version, files),
-      "Sync release version strings in src-tauri/Cargo.toml, src-tauri/Cargo.lock, Apple manifests, and packaging/homebrew/ren.rb with package.json",
+      findVersionMismatches(version, files),
+      "Sync Cargo.lock, Apple manifests, and packaging/homebrew/ren.rb with src-tauri/Cargo.toml",
     ).toEqual([]);
     expect(
-      findVersionMismatches(pkg.version, { ...files, homebrewCask: '  version "0.0.0"\n' }),
-    ).toEqual([`packaging/homebrew/ren.rb: expected ${pkg.version}, found 0.0.0`]);
+      findVersionMismatches(version, { ...files, homebrewCask: '  version "0.0.0"\n' }),
+    ).toEqual([`packaging/homebrew/ren.rb: expected ${version}, found 0.0.0`]);
   });
 
   it("keeps advertised commands, local invokes and the native API in sync with the shell", () => {

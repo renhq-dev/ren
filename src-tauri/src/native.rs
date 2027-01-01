@@ -11,9 +11,7 @@ pub use auth::caller_allowed;
 pub use auth::notify_native_wake;
 pub use updater::NativeUpdateState;
 #[cfg(desktop)]
-pub use updater::{
-    BACKGROUND_POLL_INTERVAL, is_update_check_disabled, run_background_native_update_check,
-};
+pub use updater::{BACKGROUND_POLL_INTERVAL, is_update_check_disabled, run_native_update_check};
 
 use auth::authorize;
 
@@ -26,6 +24,7 @@ pub const SHELL_COMMANDS: &[&str] = &[
     "save_media",
     "native_update_status",
     "check_native_update",
+    "install_native_update",
     "relaunch_app",
 ];
 #[cfg(mobile)]
@@ -194,8 +193,10 @@ pub(crate) mod test_support {
                 media::save_media,
                 updater::native_update_status,
                 updater::check_native_update,
+                updater::install_native_update,
                 updater::relaunch_app,
-                crate::probe_server
+                crate::probe_server,
+                crate::local_server
             ])
             .build(tauri::generate_context!(test = true))
             .unwrap()
@@ -348,6 +349,7 @@ mod tests {
             ("save_media", save("/local-video?path=/tmp/a.mp4")),
             ("native_update_status", json!({})),
             ("check_native_update", json!({})),
+            ("install_native_update", json!({})),
             ("relaunch_app", json!({})),
         ];
 
@@ -400,6 +402,8 @@ mod tests {
         )
         .unwrap_err();
         assert!(refused.contains("not allowed"), "{refused}");
+        let refused = invoke(&main, "local_server", json!({"useLocal": true})).unwrap_err();
+        assert!(refused.contains("not allowed"), "{refused}");
     }
 
     #[test]
@@ -409,6 +413,16 @@ mod tests {
         let failed = invoke(&main, "probe_server", json!({ "url": "not an address" })).unwrap_err();
         assert!(!failed.contains("not allowed"), "{failed}");
         assert!(failed.contains("\"invalid_address\""), "{failed}");
+        #[cfg(target_os = "macos")]
+        {
+            let failed = invoke(
+                &main,
+                "probe_server",
+                json!({ "url": "http://127.0.0.1:1" }),
+            )
+            .unwrap_err();
+            assert!(failed.contains("\"https_required\""), "{failed}");
+        }
         assert_eq!(
             invoke(&main, "haptic_tap", tap()),
             Err(format!("{DENIED:?}"))
@@ -456,6 +470,9 @@ mod tests {
         for status in [
             NativeUpdateStatus::Idle,
             NativeUpdateStatus::Checking,
+            NativeUpdateStatus::Available {
+                version: "0.29.0".into(),
+            },
             NativeUpdateStatus::Installing {
                 version: "0.29.0".into(),
             },
@@ -488,6 +505,18 @@ mod tests {
         assert_eq!(
             invoke_json(&main, "check_native_update", json!({ "automatic": true })),
             Ok(json!({ "status": "idle" }))
+        );
+        assert_eq!(
+            invoke(&main, "install_native_update", json!({})),
+            Err(format!("{NO_UPDATE_READY:?}"))
+        );
+        app.state::<NativeUpdateState>()
+            .set_for_test(NativeUpdateStatus::Available {
+                version: "0.29.0".into(),
+            });
+        assert_eq!(
+            invoke_json(&main, "check_native_update", json!({ "automatic": true })),
+            Ok(json!({ "status": "available", "version": "0.29.0" }))
         );
         app.state::<NativeUpdateState>()
             .set_for_test(NativeUpdateStatus::Ready {

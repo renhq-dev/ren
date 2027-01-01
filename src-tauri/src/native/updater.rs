@@ -23,6 +23,9 @@ pub enum NativeUpdateStatus {
     #[default]
     Idle,
     Checking,
+    Available {
+        version: String,
+    },
     Installing {
         version: String,
     },
@@ -76,6 +79,8 @@ mod desktop {
         pub(super) status: NativeUpdateStatus,
         pub(super) in_flight: Option<tokio::sync::watch::Sender<Option<NativeUpdateStatus>>>,
         last_checked_at: Option<SystemTime>,
+        #[cfg(desktop)]
+        update: Option<tauri_plugin_updater::Update>,
     }
 
     pub(super) struct InFlightGuard<'a> {
@@ -247,21 +252,17 @@ mod desktop {
     }
 
     #[cfg(desktop)]
-    async fn execute_native_update_check<R: Runtime>(
+    pub(super) async fn execute_native_update_check<R: Runtime>(
         app: &tauri::AppHandle<R>,
-        bypass_ttl: bool,
-        honor_disable: bool,
+        manual: bool,
+        builder: tauri_plugin_updater::UpdaterBuilder,
     ) -> NativeUpdateStatus {
-        use tauri_plugin_updater::UpdaterExt;
-        if tauri::is_dev() || (honor_disable && is_update_check_disabled()) {
-            return NativeUpdateStatus::Idle;
-        }
         let state = app.state::<NativeUpdateState>();
         let (status, completed_leader) = state
-            .run_serialized_at(bypass_ttl, SystemTime::now, || async {
+            .run_serialized_at(manual, SystemTime::now, || async {
+                crate::lock_unpoisoned(&state.inner).update = None;
                 notify_native_update(app);
-                let updater = match app
-                    .updater_builder()
+                let updater = match builder
                     .configure_client(crate::probe::with_network_timeouts)
                     .build()
                 {
@@ -273,24 +274,16 @@ mod desktop {
                         };
                     }
                 };
-                let update = match updater.check().await {
-                    Ok(Some(update)) => update,
-                    Ok(None) => return NativeUpdateStatus::Idle,
-                    Err(err) => {
-                        return NativeUpdateStatus::Error {
-                            message: err.to_string(),
-                            code: Some(NativeUpdateErrorCode::CheckFailed),
-                        };
+                match updater.check().await {
+                    Ok(Some(update)) => {
+                        let version = update.version.clone();
+                        crate::lock_unpoisoned(&state.inner).update = Some(update);
+                        NativeUpdateStatus::Available { version }
                     }
-                };
-                let version = update.version.clone();
-                state.set_installing(version.clone());
-                notify_native_update(app);
-                match update.download_and_install(|_, _| {}, || {}).await {
-                    Ok(()) => NativeUpdateStatus::Ready { version },
+                    Ok(None) => NativeUpdateStatus::Idle,
                     Err(err) => NativeUpdateStatus::Error {
                         message: err.to_string(),
-                        code: Some(NativeUpdateErrorCode::InstallFailed),
+                        code: Some(NativeUpdateErrorCode::CheckFailed),
                     },
                 }
             })
@@ -304,24 +297,50 @@ mod desktop {
     #[cfg(desktop)]
     pub async fn run_native_update_check<R: Runtime>(
         app: &tauri::AppHandle<R>,
-        automatic: bool,
+        manual: bool,
     ) -> NativeUpdateStatus {
-        execute_native_update_check(app, true, automatic).await
+        use tauri_plugin_updater::UpdaterExt;
+        if tauri::is_dev() || (!manual && is_update_check_disabled()) {
+            return NativeUpdateStatus::Idle;
+        }
+        execute_native_update_check(app, manual, app.updater_builder()).await
     }
 
     #[cfg(desktop)]
-    pub async fn run_background_native_update_check<R: Runtime>(
+    pub(super) async fn install<R: Runtime>(
         app: &tauri::AppHandle<R>,
-    ) -> NativeUpdateStatus {
-        execute_native_update_check(app, false, true).await
+    ) -> Result<NativeUpdateStatus, String> {
+        let state = app.state::<NativeUpdateState>();
+        let update = {
+            let inner = crate::lock_unpoisoned(&state.inner);
+            inner.update.clone().ok_or(super::NO_UPDATE_READY)?
+        };
+        let (status, completed_leader) = state
+            .run_serialized_at(true, SystemTime::now, || async {
+                let version = update.version.clone();
+                state.set_installing(version.clone());
+                notify_native_update(app);
+                match update.download_and_install(|_, _| {}, || {}).await {
+                    Ok(()) => NativeUpdateStatus::Ready { version },
+                    Err(err) => NativeUpdateStatus::Error {
+                        message: err.to_string(),
+                        code: Some(NativeUpdateErrorCode::InstallFailed),
+                    },
+                }
+            })
+            .await;
+        if completed_leader {
+            if matches!(status, NativeUpdateStatus::Ready { .. }) {
+                app.restart();
+            }
+            notify_native_update(app);
+        }
+        Ok(status)
     }
 }
 
 #[cfg(desktop)]
-pub use desktop::{
-    BACKGROUND_POLL_INTERVAL, is_update_check_disabled, run_background_native_update_check,
-    run_native_update_check,
-};
+pub use desktop::{BACKGROUND_POLL_INTERVAL, is_update_check_disabled, run_native_update_check};
 
 #[tauri::command]
 pub async fn native_update_status<R: Runtime>(
@@ -348,11 +367,29 @@ pub async fn check_native_update<R: Runtime>(
     authorize(&webview)?;
     #[cfg(desktop)]
     {
-        Ok(run_native_update_check(webview.app_handle(), automatic.unwrap_or(false)).await)
+        if automatic.unwrap_or(false) {
+            return Ok(webview.state::<NativeUpdateState>().snapshot());
+        }
+        Ok(run_native_update_check(webview.app_handle(), true).await)
     }
     #[cfg(mobile)]
     {
         let _ = automatic;
+        Err("Native app updates are only available in ren for Mac.".into())
+    }
+}
+
+#[tauri::command]
+pub async fn install_native_update<R: Runtime>(
+    webview: Webview<R>,
+) -> Result<NativeUpdateStatus, String> {
+    authorize(&webview)?;
+    #[cfg(desktop)]
+    {
+        desktop::install(webview.app_handle()).await
+    }
+    #[cfg(mobile)]
+    {
         Err("Native app updates are only available in ren for Mac.".into())
     }
 }
@@ -388,6 +425,75 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    #[cfg(desktop)]
+    #[test]
+    fn checks_only_fetch_metadata_until_explicit_install() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use tauri_plugin_updater::UpdaterExt;
+
+        let app = app();
+        app.handle()
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let metadata =
+            format!(r#"{{"version":"99.0.0","url":"{base}/app","signature":"invalid"}}"#);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten().take(3) {
+                let mut request = [0; 1024];
+                let _ = stream.read(&mut request).unwrap();
+                let manifest = request.starts_with(b"GET /latest.json ");
+                tx.send(manifest).unwrap();
+                let body = if manifest {
+                    metadata.as_str()
+                } else {
+                    "invalid"
+                };
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        tauri::async_runtime::block_on(async {
+            assert_eq!(
+                desktop::install(app.handle()).await,
+                Err(NO_UPDATE_READY.into())
+            );
+            for manual in [false, true] {
+                let builder = app
+                    .updater_builder()
+                    .endpoints(vec![url(&format!("{base}/latest.json"))])
+                    .unwrap()
+                    .no_proxy()
+                    .timeout(Duration::from_secs(3));
+                let result =
+                    desktop::execute_native_update_check(app.handle(), manual, builder).await;
+                assert_eq!(
+                    result,
+                    NativeUpdateStatus::Available {
+                        version: "99.0.0".into()
+                    }
+                );
+                assert!(rx.try_recv().unwrap());
+                assert!(rx.try_recv().is_err());
+            }
+            assert!(matches!(
+                desktop::install(app.handle()).await,
+                Ok(NativeUpdateStatus::Error {
+                    code: Some(NativeUpdateErrorCode::InstallFailed),
+                    ..
+                })
+            ));
+            assert!(!rx.try_recv().unwrap());
+        });
+    }
 
     #[test]
     fn notify_native_update_checks_caller_allowed_before_notifying() {
@@ -794,6 +900,9 @@ mod tests {
         for status in [
             NativeUpdateStatus::Idle,
             NativeUpdateStatus::Checking,
+            NativeUpdateStatus::Available {
+                version: "0.3.0".into(),
+            },
             NativeUpdateStatus::Installing {
                 version: "0.3.0".into(),
             },
