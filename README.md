@@ -41,7 +41,7 @@
 ren targets 120 fps while you scroll, switch panes, and stream replies. We measured the following on Apple silicon (arm64).
 
 - **8.6 MB** for the signed macOS DMG, **20 MB** installed.
-- **~250 MB** of RAM for the Mac app, steady across 100+ threads over 17+ hours.
+- **~170 MB** of RAM for the Mac app, steady across 100+ threads over 17+ hours.
 - **~110 MB** of RAM for ren server, **0 MB** per closed thread.
 - **< 1%** idle CPU for the Mac app and ren server combined.
 
