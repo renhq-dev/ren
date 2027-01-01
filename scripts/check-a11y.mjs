@@ -420,7 +420,10 @@ window.__a11y = (() => {
       await frame();
     },
     async waitFor(selector) {
-      await until(() => document.querySelector(selector), selector);
+      await until(() => {
+        const target = document.querySelector(selector);
+        return target && !target.closest('[data-state="closed"]');
+      }, selector + " to open");
       await this.settle();
     },
     async dismiss(selector) {
