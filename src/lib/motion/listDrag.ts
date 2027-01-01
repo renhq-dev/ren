@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from
 import {
   createPointerDragEngine,
   escapeAttrValue,
+  measureDragRect,
   type ActivePointerDrag,
   type DragRect,
   type PointerDragOptions,
@@ -70,16 +71,10 @@ export function computeVerticalSlotTarget(
   if (clientY < first.top - yTolerance || clientY > last.bottom + yTolerance) {
     return null;
   }
-  let insertIndex = itemRects.length;
-  for (let i = 0; i < itemRects.length; i++) {
-    const rect = itemRects[i];
-    if (!rect) continue;
-    const mid = rect.top + rect.height / 2;
-    if (clientY < mid) {
-      insertIndex = i;
-      break;
-    }
-  }
+  const before = itemRects.findIndex(
+    (rect, index) => index in itemRects && clientY < rect.top + rect.height / 2,
+  );
+  const insertIndex = before < 0 ? itemRects.length : before;
   const targetIndex = insertIndex > sourceIndex ? insertIndex - 1 : insertIndex;
   if (targetIndex === sourceIndex) return null;
   const prevRect = itemRects[insertIndex - 1];
@@ -115,10 +110,10 @@ export function createListDragController(options: ListDragOptions): ListDragCont
   const xTolerance = options.xTolerance ?? DEFAULT_X_TOLERANCE_PX;
   const yTolerance = options.yTolerance ?? DEFAULT_Y_TOLERANCE_PX;
 
-  const measureGhostRect = (itemEl: HTMLElement): DragRect => {
-    if (options.measureGhost) return options.measureGhost(itemEl);
-    const rect = itemEl.getBoundingClientRect();
-    return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+  const measureGhostRect = options.measureGhost ?? measureDragRect;
+  const sourceIndex = (item: ListDragItem) => {
+    const index = options.getItemIds().indexOf(item.id);
+    return index < 0 ? item.initialSourceIndex : index;
   };
 
   const engine = createPointerDragEngine<ListDragItem, VerticalSlotTarget>({
@@ -138,9 +133,9 @@ export function createListDragController(options: ListDragOptions): ListDragCont
       if (!id) return null;
       const ids = options.getItemIds();
       if (ids.length < 2) return null;
-      const sourceIndex = ids.indexOf(id);
-      if (sourceIndex < 0) return null;
-      return { item: { id, initialSourceIndex: sourceIndex }, sourceEl: itemEl };
+      const initialSourceIndex = ids.indexOf(id);
+      if (initialSourceIndex < 0) return null;
+      return { item: { id, initialSourceIndex }, sourceEl: itemEl };
     },
     resolveSettleRect: (item) => {
       const destItem = listEl.querySelector<HTMLElement>(
@@ -166,15 +161,13 @@ export function createListDragController(options: ListDragOptions): ListDragCont
       const rects = itemNodes
         .map((el) => el.getBoundingClientRect())
         .filter((r) => r.width > 0 && r.height > 0);
-      const liveIndex = options.getItemIds().indexOf(item.id);
-      const sourceIndex = liveIndex >= 0 ? liveIndex : item.initialSourceIndex;
       const originEl = options.getIndicatorOriginEl?.() ?? listEl;
       return computeVerticalSlotTarget(
         pointer.x,
         pointer.y,
         listEl.getBoundingClientRect(),
         rects,
-        sourceIndex,
+        sourceIndex(item),
         {
           xTolerance,
           yTolerance,
@@ -187,17 +180,11 @@ export function createListDragController(options: ListDragOptions): ListDragCont
     onDragStart: (item) => options.onDragStart?.(item.id),
     onStateChange: (state) => {
       if (state.phase === "idle") {
-        options.onStateChange({ phase: "idle" });
+        options.onStateChange(state);
         return;
       }
-      const liveIndex = options.getItemIds().indexOf(state.item.id);
-      options.onStateChange({
-        phase: state.phase,
-        id: state.item.id,
-        sourceIndex: liveIndex >= 0 ? liveIndex : state.item.initialSourceIndex,
-        target: state.target,
-        rect: state.rect,
-      });
+      const { item, ...active } = state;
+      options.onStateChange({ ...active, id: item.id, sourceIndex: sourceIndex(item) });
     },
     onDrop: (item, target) => {
       if (target) options.onDrop(item.id, target.targetIndex);
@@ -241,19 +228,9 @@ export function createReactiveListDrag(options: ReactiveListDragOptions) {
     (el) => {
       if (!el) return undefined;
       const next = createListDragController({
+        ...options,
         listEl: el,
-        getScrollEl: options.getScrollEl,
-        getIndicatorOriginEl: options.getIndicatorOriginEl,
-        canStart: options.canStart,
-        getItemIds: options.getItemIds,
-        itemSelector: options.itemSelector,
-        handleSelector: options.handleSelector,
-        measureGhost: options.measureGhost,
-        xTolerance: options.xTolerance,
-        yTolerance: options.yTolerance,
-        onDragStart: options.onDragStart,
         onStateChange: setDragState,
-        onDrop: options.onDrop,
       });
       controller = next;
       return () => {

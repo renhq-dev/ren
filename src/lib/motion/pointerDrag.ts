@@ -79,39 +79,22 @@ export function computeAutoScrollVelocity(
   scrollHeight: number,
   clientHeight: number,
 ): number {
-  if (
-    !Number.isFinite(clientX) ||
-    !Number.isFinite(clientY) ||
-    !Number.isFinite(scrollRect.left) ||
-    !Number.isFinite(scrollRect.right) ||
-    !Number.isFinite(scrollRect.top) ||
-    !Number.isFinite(scrollRect.bottom) ||
-    !Number.isFinite(scrollRect.height) ||
-    !Number.isFinite(scrollTop) ||
-    !Number.isFinite(scrollHeight) ||
-    !Number.isFinite(clientHeight)
-  ) {
-    return 0;
-  }
-  const maxScroll = Math.max(0, scrollHeight - clientHeight);
-  if (maxScroll <= 0 || scrollRect.height <= 0) return 0;
-  if (clientX < scrollRect.left - 24 || clientX > scrollRect.right + 24) return 0;
-  const distTop = clientY - scrollRect.top;
-  if (distTop >= 0 && distTop < AUTO_SCROLL_EDGE_PX && scrollTop > 0) {
-    const ratio = clamp((AUTO_SCROLL_EDGE_PX - distTop) / AUTO_SCROLL_EDGE_PX, 0, 1);
-    return -(AUTO_SCROLL_MIN_PX_SEC + ratio * ratio * AUTO_SCROLL_MAX_EXTRA_PX_SEC);
-  }
-  const distBottom = scrollRect.bottom - clientY;
-  if (distBottom >= 0 && distBottom < AUTO_SCROLL_EDGE_PX && scrollTop < maxScroll) {
-    const ratio = clamp((AUTO_SCROLL_EDGE_PX - distBottom) / AUTO_SCROLL_EDGE_PX, 0, 1);
-    return AUTO_SCROLL_MIN_PX_SEC + ratio * ratio * AUTO_SCROLL_MAX_EXTRA_PX_SEC;
-  }
-  return 0;
+  const { left, right, top, bottom, height } = scrollRect;
+  if (![clientX, clientY, left, right, top, bottom, height].every(Number.isFinite)) return 0;
+  if (![scrollTop, scrollHeight, clientHeight].every(Number.isFinite)) return 0;
+  const maxScroll = scrollHeight - clientHeight;
+  if (maxScroll <= 0 || height <= 0 || clientX < left - 24 || clientX > right + 24) return 0;
+  const distTop = clientY - top;
+  const up = distTop >= 0 && distTop < AUTO_SCROLL_EDGE_PX && scrollTop > 0;
+  const distance = up ? distTop : bottom - clientY;
+  if (distance < 0 || distance >= AUTO_SCROLL_EDGE_PX || (!up && scrollTop >= maxScroll)) return 0;
+  const ratio = (AUTO_SCROLL_EDGE_PX - distance) / AUTO_SCROLL_EDGE_PX;
+  const speed = AUTO_SCROLL_MIN_PX_SEC + ratio * ratio * AUTO_SCROLL_MAX_EXTRA_PX_SEC;
+  return up ? -speed : speed;
 }
 
-function defaultMeasureRect(el: HTMLElement): DragRect {
-  const rect = el.getBoundingClientRect();
-  return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+export function measureDragRect(el: HTMLElement): DragRect {
+  return el.getBoundingClientRect();
 }
 
 function ghostPose(x = 0, y = 0) {
@@ -120,39 +103,34 @@ function ghostPose(x = 0, y = 0) {
 
 export function createPointerDragEngine<Item, Target>(options: PointerDragOptions<Item, Target>) {
   const { listEl } = options;
-  const measureRect = options.measureSourceRect ?? defaultMeasureRect;
+  const measureRect = options.measureSourceRect ?? measureDragRect;
   const listeners = new AbortController();
   const tracker = new VelocityTracker();
   const settleSlot = createSpringSlot();
 
-  let transitionToken = 0;
-  let phase: "idle" | "pending" | "dragging" | "settling" = "idle";
-  let activeItem: Item | null = null;
-  let pendingSourceEl: HTMLElement | null = null;
-  let activeTarget: Target | null = null;
-  let pointerId = -1;
-  let pointerType = "";
+  type Pointer = { item: Item; pointerId: number; touch: boolean };
+  type Pending = Pointer & { phase: "pending"; sourceEl: HTMLElement };
+  type Active = Pointer &
+    ActivePointerDrag<Target> & {
+      offsetX: number;
+      offsetY: number;
+      lastHaptic: string | null;
+    };
+  let state: Pending | Active | null = null;
   let startX = 0;
   let startY = 0;
   let pointerX = 0;
   let pointerY = 0;
-  let grabOffsetX = 0;
-  let grabOffsetY = 0;
   let ghostX = 0;
   let ghostY = 0;
-  let sourceSize: ActivePointerDrag<Target>["rect"] = { width: 0, height: 0 };
   let ghostEl: HTMLElement | undefined;
   let longPressTimer: ReturnType<typeof setTimeout> | undefined;
   let moveFrame = 0;
   let scrollFrame = 0;
   let lastScrollTime = 0;
   let autoScrolling = false;
-  let touchMoveAbort: AbortController | null = null;
-  let pendingScrollAbort: AbortController | null = null;
-  let dragScrollAbort: AbortController | null = null;
+  let phaseListeners: AbortController | undefined;
   let stopGhostClick: (() => void) | undefined;
-  let cancelReleaseAbort: AbortController | null = null;
-  let lastTargetHaptic: string | null = null;
 
   const setDraggingAttributes = (active: boolean) => {
     const lockEl = options.getGestureLockEl?.();
@@ -165,82 +143,44 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
     }
   };
 
-  const clearLongPress = () => {
-    if (longPressTimer !== undefined) {
-      clearTimeout(longPressTimer);
-      longPressTimer = undefined;
-    }
-    pendingScrollAbort?.abort();
-    pendingScrollAbort = null;
+  const clearPhase = () => {
+    clearTimeout(longPressTimer);
+    longPressTimer = undefined;
+    phaseListeners?.abort();
+    phaseListeners = undefined;
+    if (moveFrame) cancelAnimationFrame(moveFrame);
+    if (scrollFrame) cancelAnimationFrame(scrollFrame);
+    moveFrame = scrollFrame = lastScrollTime = 0;
   };
 
-  const stopFrames = () => {
-    if (moveFrame) {
-      cancelAnimationFrame(moveFrame);
-      moveFrame = 0;
-    }
-    if (scrollFrame) {
-      cancelAnimationFrame(scrollFrame);
-      scrollFrame = 0;
-    }
-    lastScrollTime = 0;
-  };
-
-  const detachDragListeners = () => {
-    touchMoveAbort?.abort();
-    touchMoveAbort = null;
-    dragScrollAbort?.abort();
-    dragScrollAbort = null;
-  };
-
-  const clearCancelReleaseSuppression = () => {
-    cancelReleaseAbort?.abort();
-    cancelReleaseAbort = null;
-  };
-
-  const suppressClickUntilRelease = (cancelledPointerId: number) => {
-    clearCancelReleaseSuppression();
+  const suppressClick = (untilRelease?: number) => {
     stopGhostClick?.();
-    const ac = new AbortController();
-    cancelReleaseAbort = ac;
-    const stop = () => {
-      if (cancelReleaseAbort === ac) cancelReleaseAbort = null;
-      ac.abort();
-    };
-    const onEnd = (ev: PointerEvent) => {
-      if (ev.pointerId !== cancelledPointerId) return;
-      stop();
-      stopGhostClick?.();
+    if (untilRelease === undefined) {
       stopGhostClick = suppressGhostClick(window);
+      return;
+    }
+    const ac = new AbortController();
+    const opts = { capture: true, signal: ac.signal };
+    const onEnd = (ev: PointerEvent) => {
+      if (ev.pointerId === untilRelease) suppressClick();
     };
-    window.addEventListener("pointerup", onEnd, { capture: true, signal: ac.signal });
-    window.addEventListener("pointercancel", onEnd, { capture: true, signal: ac.signal });
-    window.addEventListener("pointerdown", stop, { capture: true, signal: ac.signal });
+    stopGhostClick = () => ac.abort();
+    window.addEventListener("pointerup", onEnd, opts);
+    window.addEventListener("pointercancel", onEnd, opts);
+    window.addEventListener("pointerdown", stopGhostClick, opts);
   };
 
   const releaseCapture = () => {
-    if (pointerId < 0) return;
+    if (!state || state.pointerId < 0) return;
     try {
-      if (typeof listEl.releasePointerCapture === "function") {
-        listEl.releasePointerCapture(pointerId);
-      }
+      listEl.releasePointerCapture(state.pointerId);
     } catch {
       void 0;
     }
   };
 
-  const emitSnapshot = () => {
-    if (phase === "idle" || phase === "pending" || !activeItem) {
-      options.onStateChange({ phase: "idle" });
-      return;
-    }
-    options.onStateChange({
-      phase,
-      item: activeItem,
-      target: activeTarget,
-      rect: sourceSize,
-    });
-  };
+  const emitSnapshot = ({ phase, item, target, rect }: Active) =>
+    options.onStateChange({ phase, item, target, rect });
 
   const paintGhost = () => {
     if (!ghostEl) return;
@@ -248,48 +188,31 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
   };
 
   const finishToIdle = () => {
-    transitionToken++;
-    clearLongPress();
-    stopFrames();
-    detachDragListeners();
+    clearPhase();
     settleSlot.stop();
     releaseCapture();
     setDraggingAttributes(false);
-    phase = "idle";
-    activeItem = null;
-    pendingSourceEl = null;
-    activeTarget = null;
-    pointerId = -1;
-    pointerType = "";
-    lastTargetHaptic = null;
+    state = null;
     options.onReset?.();
-    emitSnapshot();
+    options.onStateChange({ phase: "idle" });
   };
 
   const evaluateHover = (initial = false) => {
-    if (phase !== "dragging" || !activeItem) return;
-    const target = options.hitTest(activeItem, {
-      x: pointerX,
-      y: pointerY,
-      startX,
-      startY,
-    });
-    if (!options.sameTarget(activeTarget, target)) {
-      activeTarget = target;
-      if (pointerType === "touch") {
-        const nextHaptic = options.targetHapticKey(target);
-        if (!initial && nextHaptic !== null && nextHaptic !== lastTargetHaptic) {
-          haptic("select");
-        }
-        lastTargetHaptic = nextHaptic;
-      }
-      emitSnapshot();
+    if (state?.phase !== "dragging") return;
+    const target = options.hitTest(state.item, { x: pointerX, y: pointerY, startX, startY });
+    if (options.sameTarget(state.target, target)) return;
+    state.target = target;
+    if (state.touch) {
+      const key = options.targetHapticKey(target);
+      if (!initial && key !== null && key !== state.lastHaptic) haptic("select");
+      state.lastHaptic = key;
     }
+    emitSnapshot(state);
   };
 
-  const stepAutoScroll = (now: number) => {
-    scrollFrame = 0;
-    if (phase !== "dragging") return;
+  const syncAutoScroll = (now?: number) => {
+    if (now !== undefined) scrollFrame = 0;
+    if (state?.phase !== "dragging") return;
     const scrollEl = options.getScrollEl?.();
     if (!scrollEl) return;
     const speed = computeAutoScrollVelocity(
@@ -301,11 +224,18 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
       scrollEl.clientHeight,
     );
     if (speed === 0) {
-      lastScrollTime = 0;
+      if (scrollFrame) cancelAnimationFrame(scrollFrame);
+      scrollFrame = lastScrollTime = 0;
       return;
     }
-    const dt =
-      lastScrollTime > 0 ? Math.min(0.05, Math.max(0, (now - lastScrollTime) / 1000)) : 1 / 60;
+    if (now === undefined) {
+      if (!scrollFrame) {
+        lastScrollTime = 0;
+        scrollFrame = requestAnimationFrame(syncAutoScroll);
+      }
+      return;
+    }
+    const dt = lastScrollTime > 0 ? clamp((now - lastScrollTime) / 1000, 0, 0.05) : 1 / 60;
     lastScrollTime = now;
     const maxScroll = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
     const nextTop = clamp(scrollEl.scrollTop + speed * dt, 0, maxScroll);
@@ -320,73 +250,57 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
       autoScrolling = false;
     }
     evaluateHover();
-    scrollFrame = requestAnimationFrame(stepAutoScroll);
-  };
-
-  const syncAutoScroll = () => {
-    if (phase !== "dragging") return;
-    const scrollEl = options.getScrollEl?.();
-    if (!scrollEl) return;
-    const speed = computeAutoScrollVelocity(
-      pointerX,
-      pointerY,
-      scrollEl.getBoundingClientRect(),
-      scrollEl.scrollTop,
-      scrollEl.scrollHeight,
-      scrollEl.clientHeight,
-    );
-    if (speed === 0) {
-      if (scrollFrame) {
-        cancelAnimationFrame(scrollFrame);
-        scrollFrame = 0;
-      }
-      lastScrollTime = 0;
-      return;
-    }
-    if (!scrollFrame) {
-      lastScrollTime = 0;
-      scrollFrame = requestAnimationFrame(stepAutoScroll);
-    }
+    scrollFrame = requestAnimationFrame(syncAutoScroll);
   };
 
   const flushMoveFrame = () => {
-    if (moveFrame) {
-      cancelAnimationFrame(moveFrame);
-      moveFrame = 0;
-    }
-    if (phase !== "dragging") return;
-    ghostX = pointerX - grabOffsetX;
-    ghostY = pointerY - grabOffsetY;
+    if (moveFrame) cancelAnimationFrame(moveFrame);
+    moveFrame = 0;
+    if (state?.phase !== "dragging") return;
+    ghostX = pointerX - state.offsetX;
+    ghostY = pointerY - state.offsetY;
     paintGhost();
     evaluateHover();
     syncAutoScroll();
   };
 
-  const settleToItem = (item: Item, velocityX: number, velocityY: number) => {
+  const endDrag = (reason: "drop" | "cancel" | "interrupt") => {
+    const active = state;
+    if (active?.phase === "pending") {
+      finishToIdle();
+      return;
+    }
+    if (active?.phase !== "dragging") return;
+    flushMoveFrame();
+    suppressClick(reason === "interrupt" && active.pointerId >= 0 ? active.pointerId : undefined);
+    if (state !== active) return;
+    const velocity = reason === "drop" ? tracker.velocity(performance.now()) : null;
+    if (velocity) {
+      options.onDrop(active.item, active.target);
+      if (state !== active) return;
+    }
+
     const el = ghostEl;
     if (!el || prefersReducedMotion()) {
       finishToIdle();
       return;
     }
-    phase = "settling";
-    activeTarget = null;
+    active.phase = "settling";
+    active.target = null;
     options.onSettleStart?.();
     setDraggingAttributes(false);
-    stopFrames();
-    detachDragListeners();
+    clearPhase();
     releaseCapture();
-    const settleToken = transitionToken;
-    emitSnapshot();
-    if (transitionToken !== settleToken) return;
+    emitSnapshot(active);
+    if (state !== active) return;
 
-    const rect = options.resolveSettleRect(item);
+    const rect = options.resolveSettleRect(active.item);
     if (!rect || (rect.width === 0 && rect.height === 0)) {
       finishToIdle();
       return;
     }
-
-    const vx = clamp(velocityX, -MAX_RELEASE_VELOCITY_PX_SEC, MAX_RELEASE_VELOCITY_PX_SEC);
-    const vy = clamp(velocityY, -MAX_RELEASE_VELOCITY_PX_SEC, MAX_RELEASE_VELOCITY_PX_SEC);
+    const limit = (v: number) =>
+      clamp(v, -MAX_RELEASE_VELOCITY_PX_SEC, MAX_RELEASE_VELOCITY_PX_SEC);
     const lead =
       rect.indent === undefined
         ? undefined
@@ -396,9 +310,9 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
     if (lead) lead.style.paddingRight = `${indent}px`;
     settleSlot.play({
       channels: [
-        { from: ghostX, to: rect.left, velocity: vx, rest },
-        { from: ghostY, to: rect.top, velocity: vy, rest },
-        { from: sourceSize.indent ?? 0, to: indent, rest },
+        { from: ghostX, to: rect.left, velocity: limit(velocity?.vx ?? 0), rest },
+        { from: ghostY, to: rect.top, velocity: limit(velocity?.vy ?? 0), rest },
+        { from: active.rect.indent ?? 0, to: indent, rest },
       ],
       layers: [
         { el, pose: ([x, y]) => ghostPose(x, y) },
@@ -410,72 +324,66 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
     });
   };
 
-  const commitDrag = (sourceEl: HTMLElement) => {
-    if (phase !== "pending" || !activeItem) return;
+  const commitDrag = () => {
+    const pending = state;
+    if (pending?.phase !== "pending") return;
+    const { sourceEl, item, pointerId, touch } = pending;
     if (!options.canStart() || !sourceEl.isConnected) {
       finishToIdle();
       return;
     }
-    clearLongPress();
-    const commitToken = transitionToken;
-    options.onDragStart?.(activeItem);
-    if (transitionToken !== commitToken) return;
-    const rect = measureRect(sourceEl);
-    if (rect.width === 0 && rect.height === 0) {
+    clearPhase();
+    options.onDragStart?.(item);
+    if (state !== pending) return;
+    const { width, height, indent, left, top } = measureRect(sourceEl);
+    if (width === 0 && height === 0) {
       finishToIdle();
       return;
     }
-    sourceSize =
-      rect.indent === undefined
-        ? { width: Math.round(rect.width), height: Math.round(rect.height) }
-        : { width: rect.width, height: rect.height, indent: rect.indent };
-    grabOffsetX = startX - rect.left;
-    grabOffsetY = startY - rect.top;
-    ghostX = pointerX - grabOffsetX;
-    ghostY = pointerY - grabOffsetY;
+    const active: Active = {
+      phase: "dragging",
+      item,
+      pointerId,
+      touch,
+      target: null,
+      lastHaptic: null,
+      rect:
+        indent === undefined
+          ? { width: Math.round(width), height: Math.round(height) }
+          : { width, height, indent },
+      offsetX: startX - left,
+      offsetY: startY - top,
+    };
+    ghostX = pointerX - active.offsetX;
+    ghostY = pointerY - active.offsetY;
+    options.onBeforeCommit?.(item, { x: startX, y: startY });
+    if (state !== pending) return;
 
-    options.onBeforeCommit?.(activeItem, { x: startX, y: startY });
-    if (transitionToken !== commitToken) return;
-
-    if (pointerType === "touch") {
+    phaseListeners = new AbortController();
+    const { signal } = phaseListeners;
+    if (touch) {
       window.getSelection()?.removeAllRanges();
       haptic("select");
-      touchMoveAbort = new AbortController();
-      window.addEventListener(
-        "touchmove",
-        (ev) => {
-          if (phase === "dragging") ev.preventDefault();
-        },
-        { passive: false, signal: touchMoveAbort.signal },
-      );
+      window.addEventListener("touchmove", (ev) => ev.preventDefault(), { passive: false, signal });
     }
+    options.getScrollEl?.()?.addEventListener(
+      "scroll",
+      () => {
+        if (!autoScrolling) evaluateHover();
+      },
+      { passive: true, signal },
+    );
 
-    const scrollEl = options.getScrollEl?.();
-    if (scrollEl) {
-      dragScrollAbort = new AbortController();
-      scrollEl.addEventListener(
-        "scroll",
-        () => {
-          if (phase === "dragging" && !autoScrolling) evaluateHover();
-        },
-        { passive: true, signal: dragScrollAbort.signal },
-      );
-    }
-
-    phase = "dragging";
-    activeTarget = null;
-    lastTargetHaptic = null;
+    state = active;
     setDraggingAttributes(true);
     try {
-      if (typeof listEl.setPointerCapture === "function") {
-        listEl.setPointerCapture(pointerId);
-      }
+      listEl.setPointerCapture(pointerId);
     } catch {
       void 0;
     }
     tracker.reset();
-    tracker.add(ghostX, ghostY, performance.now());
-    emitSnapshot();
+    tracker.add(ghostX, ghostY);
+    emitSnapshot(active);
     flush();
     paintGhost();
     evaluateHover(true);
@@ -490,132 +398,68 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
 
   const onPointerDown = (e: PointerEvent) => {
     if (!e.isPrimary) {
-      if (phase === "pending") finishToIdle();
+      if (state?.phase === "pending") finishToIdle();
       return;
     }
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-    if (e.altKey) return;
-    if (phase === "settling") finishToIdle();
-    if (phase !== "idle") return;
-    if (!options.canStart()) return;
+    if ((e.pointerType === "mouse" && e.button !== 0) || e.altKey) return;
+    if (state?.phase === "settling") finishToIdle();
+    if (state || !options.canStart()) return;
     const found = options.resolveDraggable(e.target);
     if (!found) return;
 
-    phase = "pending";
-    activeItem = found.item;
-    pendingSourceEl = found.sourceEl;
-    pointerId = e.pointerId;
-    pointerType = e.pointerType;
+    const touch = e.pointerType === "touch";
+    state = { phase: "pending", ...found, pointerId: e.pointerId, touch };
     startX = pointerX = e.clientX;
     startY = pointerY = e.clientY;
-    const sourceEl = found.sourceEl;
-
-    if (e.pointerType === "touch" && options.touchLongPress) {
-      pendingScrollAbort = new AbortController();
-      const scrollEl = options.getScrollEl?.();
-      const cancelOnScroll = () => {
-        if (phase === "pending") finishToIdle();
-      };
-      if (scrollEl) {
-        scrollEl.addEventListener("scroll", cancelOnScroll, {
-          passive: true,
-          signal: pendingScrollAbort.signal,
-        });
-      }
-      longPressTimer = setTimeout(() => {
-        longPressTimer = undefined;
-        commitDrag(sourceEl);
-      }, options.touchLongPress.delayMs);
+    if (touch && options.touchLongPress) {
+      phaseListeners = new AbortController();
+      options.getScrollEl?.()?.addEventListener("scroll", finishToIdle, {
+        passive: true,
+        signal: phaseListeners.signal,
+      });
+      longPressTimer = setTimeout(commitDrag, options.touchLongPress.delayMs);
     }
   };
 
   const onPointerMove = (e: PointerEvent) => {
-    if (e.pointerId !== pointerId) return;
+    if (!state || e.pointerId !== state.pointerId) return;
     pointerX = e.clientX;
     pointerY = e.clientY;
-    if (phase === "pending") {
+    if (state.phase === "pending") {
       const dist = Math.hypot(pointerX - startX, pointerY - startY);
-      if (pointerType === "touch" && options.touchLongPress) {
+      if (state.touch && options.touchLongPress) {
         if (dist > options.touchLongPress.slopPx) finishToIdle();
-      } else if (dist >= MOUSE_DRAG_THRESHOLD_PX && pendingSourceEl) {
-        commitDrag(pendingSourceEl);
-      }
+      } else if (dist >= MOUSE_DRAG_THRESHOLD_PX) commitDrag();
       return;
     }
-    if (phase !== "dragging") return;
-    tracker.add(pointerX - grabOffsetX, pointerY - grabOffsetY, performance.now());
-    if (!moveFrame) {
-      moveFrame = requestAnimationFrame(flushMoveFrame);
-    }
+    if (state.phase !== "dragging") return;
+    tracker.add(pointerX - state.offsetX, pointerY - state.offsetY);
+    if (!moveFrame) moveFrame = requestAnimationFrame(flushMoveFrame);
   };
 
-  const completeDrop = () => {
-    flushMoveFrame();
-    stopGhostClick?.();
-    stopGhostClick = suppressGhostClick(window);
-    const item = activeItem;
-    const target = activeTarget;
-    const vel = tracker.velocity(performance.now());
-    if (!item) {
-      finishToIdle();
-      return;
-    }
-    const dropToken = transitionToken;
-    options.onDrop(item, target);
-    if (transitionToken !== dropToken) return;
-    settleToItem(item, vel.vx, vel.vy);
+  const onPointerEnd = (e: PointerEvent) => {
+    if (e.pointerId !== state?.pointerId) return;
+    if (e.type === "pointerup") {
+      pointerX = e.clientX;
+      pointerY = e.clientY;
+      endDrag("drop");
+    } else endDrag("cancel");
   };
 
-  const cancel = (pointerStillDown: boolean) => {
-    if (phase === "pending") {
-      finishToIdle();
-      return;
-    }
-    if (phase !== "dragging" || !activeItem) return;
-    flushMoveFrame();
-    if (pointerStillDown && pointerId >= 0) {
-      suppressClickUntilRelease(pointerId);
-    } else {
-      stopGhostClick?.();
-      stopGhostClick = suppressGhostClick(window);
-    }
-    settleToItem(activeItem, 0, 0);
-  };
-
-  const onPointerUp = (e: PointerEvent) => {
-    if (e.pointerId !== pointerId) return;
-    if (phase === "pending") {
-      finishToIdle();
-      return;
-    }
-    if (phase !== "dragging") return;
-    pointerX = e.clientX;
-    pointerY = e.clientY;
-    completeDrop();
-  };
-
-  const onPointerCancel = (e: PointerEvent) => {
-    if (e.pointerId !== pointerId) return;
-    cancel(false);
-  };
-
+  const interrupt = () => endDrag("interrupt");
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Escape") return;
-    if (phase !== "dragging" && phase !== "pending") return;
-    if (phase === "dragging") {
+    if (state?.phase === "dragging") {
       e.preventDefault();
       e.stopPropagation();
     }
-    cancel(true);
+    interrupt();
   };
 
   const onLostPointerCapture = (e: PointerEvent) => {
-    if (phase === "dragging" && e.target === listEl && e.pointerId === pointerId) {
-      cancel(true);
-    }
+    if (state?.phase === "dragging" && e.target === listEl && e.pointerId === state.pointerId)
+      interrupt();
   };
-
-  const onBlur = () => cancel(true);
 
   const { signal } = listeners;
   if (options.preventMouseDown) {
@@ -624,13 +468,13 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
   listEl.addEventListener("pointerdown", onPointerDown, { signal });
   listEl.addEventListener("lostpointercapture", onLostPointerCapture, { signal });
   window.addEventListener("pointermove", onPointerMove, { signal });
-  window.addEventListener("pointerup", onPointerUp, { signal });
-  window.addEventListener("pointercancel", onPointerCancel, { signal });
-  window.addEventListener("blur", onBlur, { signal });
+  window.addEventListener("pointerup", onPointerEnd, { signal });
+  window.addEventListener("pointercancel", onPointerEnd, { signal });
+  window.addEventListener("blur", interrupt, { signal });
   window.addEventListener("keydown", onKeyDown, { capture: true, signal });
   onVisibilityChange(
     (hidden) => {
-      if (hidden) cancel(true);
+      if (hidden) interrupt();
     },
     { signal },
   );
@@ -638,7 +482,6 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
   return {
     dispose: () => {
       listeners.abort();
-      clearCancelReleaseSuppression();
       stopGhostClick?.();
       stopGhostClick = undefined;
       finishToIdle();
@@ -646,10 +489,8 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
     cancelImmediate: finishToIdle,
     setGhostEl: (el: HTMLElement | undefined) => {
       ghostEl = el;
-      if (el && (phase === "dragging" || phase === "settling")) paintGhost();
+      if (el && state && state.phase !== "pending") paintGhost();
     },
-    reevaluateHover: () => {
-      if (phase === "dragging") evaluateHover();
-    },
+    reevaluateHover: () => evaluateHover(),
   };
 }

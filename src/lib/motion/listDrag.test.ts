@@ -440,6 +440,24 @@ describe("createListDragController", () => {
     h.controller.dispose();
   });
 
+  it("hands a cancelled touch drag to the mouse while the ghost is settling", () => {
+    const h = setupHarness({ reduced: false });
+    const touch = { pointerType: "touch", pointerId: 2 };
+    dispatchPointer(h.listEl, "pointerdown", 24, 40, { eventTarget: h.a.handle, ...touch });
+    dispatchPointer(win, "pointermove", 24, 220, touch);
+    dispatchPointer(win, "pointercancel", 24, 220, touch);
+    expect(h.snapshots.at(-1)).toMatchObject({ phase: "settling", id: "a" });
+    expect(win.dispatchEvent(new Event("touchmove", { cancelable: true }))).toBe(true);
+
+    dispatchPointer(h.listEl, "pointerdown", 24, 100, { eventTarget: h.b.handle });
+    dispatchPointer(win, "pointermove", 24, 40);
+    dispatchPointer(win, "pointerup", 24, 220, touch);
+    expect(h.snapshots.at(-1)).toMatchObject({ phase: "dragging", id: "b" });
+    dispatchPointer(win, "pointerup", 24, 220);
+    expect(h.drops).toEqual([["b", 2]]);
+    h.controller.dispose();
+  });
+
   it("cancels cleanly when pointer is released outside the container bounds", () => {
     const h = setupHarness();
     dispatchPointer(h.listEl, "pointerdown", 24, 40, { eventTarget: h.a.handle });

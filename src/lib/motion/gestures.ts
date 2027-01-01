@@ -1,7 +1,7 @@
 import { clampUnit } from "../math";
 import { untrack } from "solid-js";
 import { prefersReducedMotion } from "../platform/media";
-import { bindAxisDrag, type AxisDrag, type AxisDragSurface } from "./axisDrag";
+import { bindAxisDrag, dragTarget, type AxisDrag, type AxisDragSurface } from "./axisDrag";
 import {
   hasActiveSelection,
   invertRubberband,
@@ -49,6 +49,7 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     onRest,
     onScrimProgress,
     canDismiss,
+    requestDismiss,
     isDismissing,
     isExiting,
     suppressExitGlide,
@@ -57,7 +58,7 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     dragHandle,
     grabber,
   } = options;
-  const resolveScrimEl = () => (getScrimEl ? getScrimEl() : scrimEl);
+  const resolveScrimEl = getScrimEl ?? (() => scrimEl);
   const isOpen = options.isOpen ?? (() => sheetEl.dataset.state === "open");
   let shownOpen = untrack(isOpen);
   let measured = 0;
@@ -75,18 +76,6 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
   const isCatching = () =>
     isDismissing?.() ||
     (control.isFlying() && (isExiting ? isExiting() : sheetEl.dataset.state === "closed"));
-  const canStart = (e: PointerEvent) => {
-    if (!isCatching() && isGestureIgnored(e.target)) return false;
-    return (
-      !dragHandle ||
-      [dragHandle(), grabber?.()].some(
-        (el) =>
-          el &&
-          (el.contains(e.target as Element) ||
-            (isCatching() && isPointInside(el, e.clientX, e.clientY))),
-      )
-    );
-  };
   const applied = (y: number) => (y < 0 ? rubberband(y, SHEET_OVERSHOOT_LIMIT_PX) : y);
   const scrimAt = (y: number) => 1 - clampUnit(y / height());
 
@@ -112,8 +101,10 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     completeAt: height,
     cancelAt: () => 0,
     shouldComplete: (y, velocity) =>
-      (canReopen ? !canReopen() : false) ||
-      ((canDismiss?.() ?? true) && releaseCompletes(y, height(), velocity)),
+      canReopen?.() === false ||
+      ((canDismiss?.() ?? true) &&
+        releaseCompletes(y, height(), velocity) &&
+        (requestDismiss?.() ?? true)),
     onComplete: (durationMs) => {
       onScrimProgress?.(0);
       onDismiss(durationMs);
@@ -124,24 +115,24 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     canCommit: () => !isGestureLocked(sheetEl),
   };
 
-  const { requestDismiss } = options;
-  const guarded: AxisDrag = requestDismiss
-    ? {
-        ...drag,
-        shouldComplete: (y, velocity) =>
-          (canReopen ? !canReopen() : false) ||
-          (drag.shouldComplete(y, velocity) && requestDismiss()),
-      }
-    : drag;
-
   const control = bindAxisDrag({
     hostEl: sheetEl,
     panelEl: sheetEl,
     getScrimEl: resolveScrimEl,
     onFlightRest: () => onRest?.(isOpen()),
     begin: (e, inFlight) => {
-      if (inFlight && !isOpen() && canStart(e)) return guarded;
-      return canStart(e) && (isDismissing?.() || !hasActiveSelection()) ? guarded : null;
+      const catching = isCatching();
+      const target = dragTarget(e);
+      if (!catching && isGestureIgnored(target)) return null;
+      if (
+        dragHandle &&
+        ![dragHandle(), grabber?.()].some(
+          (el) =>
+            el && (el.contains(target) || (catching && isPointInside(el, e.clientX, e.clientY))),
+        )
+      )
+        return null;
+      return (inFlight && !isOpen()) || isDismissing?.() || !hasActiveSelection() ? drag : null;
     },
   });
 
@@ -154,7 +145,7 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
       return;
     }
     if (control.isHolding() || prefersReducedMotion() || sheetEl.dataset.motion === "none") return;
-    control.glide(guarded, open ? height() : 0, open ? 0 : height());
+    control.glide(drag, open ? height() : 0, open ? 0 : height());
   });
   watcher.observe(sheetEl, { attributes: true, attributeFilter: ["class", "data-state"] });
 
@@ -248,21 +239,26 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     return liveX > 0 ? invertRubberband(liveX, DRAWER_OVERSHOOT_LIMIT_PX) : bound(liveX);
   };
 
-  const closing: AxisDrag = {
+  const restingAt = () => (isOpen() ? 0 : -width);
+  const drawer = {
     axis: "x",
-    direction: -1,
     lockRatio: 1.2,
-    scrollBoundary: asideEl,
-    start: () => start(false),
     applied,
     bound,
     scrimAt,
-    restingAt: () => (isOpen() ? 0 : -width),
+    restingAt,
     render,
-    completeAt: () => -width,
-    cancelAt: () => (isOpen() ? 0 : -width),
-    shouldComplete: (x, velocity) => releaseCompletes(-x, width, -velocity),
+    cancelAt: restingAt,
     clearsSelection: true,
+  } as const;
+
+  const closing: AxisDrag = {
+    ...drawer,
+    direction: -1,
+    scrollBoundary: asideEl,
+    start: () => start(false),
+    completeAt: () => -width,
+    shouldComplete: (x, velocity) => releaseCompletes(-x, width, -velocity),
     canCommit: () => !isGestureLocked(asideEl),
     onComplete: () => {
       shownOpen = false;
@@ -271,21 +267,13 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
   };
 
   const opening: AxisDrag = {
-    axis: "x",
+    ...drawer,
     direction: 1,
-    lockRatio: 1.2,
     scrollBoundary: mainEl,
     start: () => start(true),
-    applied,
-    bound,
-    scrimAt,
-    restingAt: () => (isOpen() ? 0 : -width),
-    render,
     completeAt: () => 0,
-    cancelAt: () => (isOpen() ? 0 : -width),
     shouldComplete: (x, velocity) =>
       releaseCompletes(x + width, width, velocity, DRAWER_OPEN_RATIO),
-    clearsSelection: true,
     maxHoldBeforeCommitMs: 650,
     onComplete: () => {
       shownOpen = true;
@@ -303,12 +291,12 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     guardTouchMove: true,
     onFlightRest: () => onSettle?.(isOpen()),
     begin: (e, inFlight) => {
-      const target = e.target as Element;
       if (!isEnabled() || shellEl.inert) return null;
       if (isGestureLocked(asideEl)) return null;
       if (inFlight && !isOpen() && isPointInside(asideEl, e.clientX, e.clientY)) return catching;
       if (hasActiveSelection()) return null;
-      if (isGestureIgnored(target) || ignoreTarget?.(target)) return null;
+      const target = dragTarget(e);
+      if (!target || isGestureIgnored(target) || ignoreTarget?.(target)) return null;
       if (isOpen()) {
         return asideEl.contains(target) || getScrimEl()?.contains(target) ? closing : null;
       }
@@ -384,12 +372,10 @@ export function bindFloatingNoticeDrag(options: FloatingNoticeDragOptions): () =
     onComplete: onDismiss,
   };
 
-  const control = bindAxisDrag({
+  return bindAxisDrag({
     hostEl: noticeEl,
     panelEl: noticeEl,
     getScrimEl: () => undefined,
     begin: () => ((canDismiss?.() ?? true) && !hasActiveSelection() ? drag : null),
-  });
-
-  return () => control.dispose();
+  }).dispose;
 }

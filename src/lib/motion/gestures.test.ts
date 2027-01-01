@@ -1060,6 +1060,36 @@ describe("gestures", () => {
     expect(rect).not.toHaveBeenCalled();
   });
 
+  it("preserves a late scrim across a sheet catch, cancellation and immediate re-grab", () => {
+    const sheet = Object.assign(new FakeElement(), { isConnected: true });
+    sheet.dataset.state = "open";
+    const scrim = new FakeElement();
+    scrim.style.opacity = "0.35";
+    let mounted = false;
+    const requestDismiss = vi.fn(() => false);
+    const onDismiss = vi.fn();
+    unbind = bindBottomSheetDrag({
+      sheetEl: asEl(sheet),
+      getScrimEl: () => (mounted ? asEl(scrim) : undefined),
+      canReopen: () => false,
+      requestDismiss,
+      onDismiss,
+    });
+    sheet.dataset.state = "closed";
+    for (const obs of Array.from(FakeMO.active)) if (obs.targets.includes(sheet)) obs.cb();
+    sheet.anim.last()?.seek(80);
+    mounted = true;
+    fire(sheet, "pointerdown", 100, 200);
+    expect(Number(scrim.style.opacity)).toBeCloseTo(0.35);
+    fire(sheet, "pointercancel", 100, 200);
+    expect(Number(scrim.anim.live("opacity"))).toBeCloseTo(0.35);
+    fire(sheet, "pointerdown", 100, 200, { pointerId: 2 });
+    expect(Number(scrim.style.opacity)).toBeCloseTo(0.35);
+    fire(sheet, "pointerup", 100, 200, { pointerId: 2 });
+    expect(requestDismiss).not.toHaveBeenCalled();
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
   it("reports bottom-sheet scrim progress while dragging and on cancel or dismiss", () => {
     const sheet = new FakeElement();
     const scrim = new FakeElement();
