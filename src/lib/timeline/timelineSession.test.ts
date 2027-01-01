@@ -2381,6 +2381,47 @@ describe("bounded cached timeline return", () => {
     expect(t.isStuck()).toBe(false);
   });
 
+  it("keeps complete snapshots sliced through completion, restoration and a deep rewind", async () => {
+    const id = nextThread();
+    const t = mount(id);
+    const complete = { hasOlder: false, startCursor: null };
+    await loadInitial(t, users(1, 160), complete);
+    const head = t.session.items()[0];
+    expect(head?.seqStart).toBe(141);
+    for (const type of ["turn_completed", "subscription_restored"]) {
+      t.subs.at(-1)!.emit({ type });
+      t.requests.at(-1)!.respond(page(users(1, 161), complete));
+      await drain();
+      expect(t.session.items()[0]).toBe(head);
+      expect(t.session.items().at(-1)?.seqEnd).toBe(161);
+      expect(t.session.hasOlder()).toBe(true);
+    }
+
+    t.subs.at(-1)!.emit({ type: "rewind", seq: 162, retireFromSeq: 101 });
+    t.requests.at(-1)!.respond(page(users(1, 100), complete));
+    await drain();
+    expect(t.session.items().map((item) => item.seqStart)).toEqual(
+      users(81, 100).map((entry) => entry.seqStart),
+    );
+    expect(readCachedTimeline(id)?.expandedOlder).toBe(true);
+    const requests = t.requests.length;
+    await t.session.loadOlder();
+    expect(t.requests).toHaveLength(requests);
+    expect(t.session.items()[0]?.seqStart).toBe(61);
+  });
+
+  it("discards the old expansion when a complete refresh changes epoch", async () => {
+    const id = nextThread();
+    const t = mount(id);
+    await loadInitial(t, users(1, 160));
+    t.resync();
+    t.requests.at(-1)!.respond(page(users(1, 30), { epoch: "e2", startCursor: null }));
+    await drain();
+    expect(t.session.items()).toHaveLength(30);
+    expect(t.session.hasOlder()).toBe(false);
+    expect(readCachedTimeline(id)?.expandedOlder).toBe(false);
+  });
+
   it("slices multi-page cache on return, drains bufferedOlder with holdOffset before network handoff, and preserves ref stability", async () => {
     const a = nextThread();
     const b = nextThread();

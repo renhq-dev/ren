@@ -224,12 +224,13 @@ export function computeTimelineTail(
   },
 ): TimelineTailState {
   const { pageMinSeq, reset, retirements, uncovered, slice } = options;
+  const replacePrefix = reset || !page.hasOlder;
   const prefix = filterTimelineOlderPrefix(
     current.bufferedOlder,
     page.items,
     page.epoch,
     pageMinSeq,
-    reset,
+    replacePrefix,
     retirements,
   );
   const base = mergeTimelineTailPage(
@@ -237,10 +238,10 @@ export function computeTimelineTail(
     page.items,
     page.epoch,
     pageMinSeq,
-    reset,
+    replacePrefix,
     retirements,
   );
-  const usePageCursor = reset || (prefix.length === 0 && base.length === page.items.length);
+  const usePageCursor = replacePrefix || (prefix.length === 0 && base.length === page.items.length);
   const { items, streamingKey } = applyLiveBatch(base, uncovered);
   const head = current.visible[0];
   const cut =

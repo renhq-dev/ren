@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createSignal } from "solid-js";
+import { makeTimelineEntry, makeTimelinePage } from "../../test/builders";
 import { stubFrames } from "../../test/domStubs";
+import { drain, mount } from "../../test/timelineSession";
 import {
   bindBottomAnchor,
   createArrivalMark,
@@ -779,6 +782,56 @@ describe("scrollAnchor", () => {
     expect([h.scrollEl.scrollTop, h.pendingRafs(), h.anchor.mode()]).toEqual([1680, 0, "follow"]);
     h.anchor.dispose();
   });
+
+  it.each(["wheel", "glide"])(
+    "lands a held thread despite outgoing %s intent in follow mode",
+    async (input) => {
+      const h = makeHarness({ scrollHeight: 500, clientHeight: 500, scrollTop: 0 });
+      h.flushFrame();
+      const { stick, write, isStuck, reset } = h.anchor;
+      const [settled, setSettled] = createSignal(true);
+      const cached = input === "glide";
+      const target = `long-${input}`;
+      const t = mount(cached ? target : `short-${input}`, {
+        settled,
+        anchor: { stick, write, isStuck, reset },
+      });
+      const load = async () => {
+        t.subs.at(-1)!.ready.resolve();
+        await drain();
+        t.requests
+          .at(-1)!
+          .respond(
+            makeTimelinePage([makeTimelineEntry(1, { type: "user_message", text: "prompt" })]),
+          );
+        await drain();
+        t.flushFrames();
+      };
+      if (cached) {
+        await load();
+        t.setThreadId(`short-${input}`);
+      }
+      await load();
+      setSettled(!cached);
+      t.setThreadId(target);
+      expect(t.session.switching()).toBe(true);
+      if (input === "wheel") h.anchor.wheel(-30);
+      else {
+        h.setScrollHeight(750);
+        h.anchor.glide();
+      }
+      expect(h.scrollToCalls.at(-1)?.behavior).toBe(input === "glide" ? "smooth" : undefined);
+      expect(h.anchor.isStuck()).toBe(true);
+      h.setScrollHeight(2500);
+      if (cached) {
+        setSettled(true);
+        await drain();
+      } else await load();
+      expect(t.session.renderedThreadId()).toBe(target);
+      expect(h.scrollEl.scrollTop).toBe(2000);
+      h.anchor.dispose();
+    },
+  );
 
   it("pins committed content immediately but defers during touch and leaves reading alone", () => {
     const settle = (h: ReturnType<typeof makeHarness>) => {

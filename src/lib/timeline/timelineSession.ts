@@ -895,7 +895,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       const shown = confirmed();
       const continuesShown =
         shown?.epoch === epoch && pageMinSeq <= shown.seq + 1 && showsRows(threadId);
-      const isReset = !(bridge || continuesShown) || page.reset || !page.hasOlder;
+      const isReset = page.reset || (bridge?.epoch !== epoch && !continuesShown);
 
       const wasInitial = session.state !== "ready";
       const candidates = wasInitial ? pendingLive : [...new Set([...recentLive, ...pendingLive])];
@@ -932,9 +932,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
           }
           options.onTurnStatusChange(pendingStatus);
         }
-        if (needsReveal && !view.isStuck()) {
-          view.stick();
-        }
+        if (needsReveal) view.stick();
         if (swapsStage) phase.markReady(threadId);
         const visible = commitItems(session, (prev) => {
           const considerSlice = wasInitial && !pagedOlder && (slicedOnReopen || coldOverPage);
@@ -1296,7 +1294,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   const presentedThread = createMemo(() => (ready() ? renderedThreadId() : null));
   createEffect(presentedThread, (threadId) => {
     if (!threadId || !untrack(items).length) return;
-    if (!view.isStuck()) view.stick();
+    view.stick();
     view.beforeWrite?.();
     view.write();
   });

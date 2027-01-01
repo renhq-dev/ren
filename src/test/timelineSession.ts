@@ -12,7 +12,11 @@ import type {
   TimelineOptimisticStore,
   TimelinePageFetchOptions,
 } from "../lib/timeline/timeline";
-import { createTimelineSession, type TimelineSession } from "../lib/timeline/timelineSession";
+import {
+  createTimelineSession,
+  type TimelineSession,
+  type TimelineSessionView,
+} from "../lib/timeline/timelineSession";
 import { createStageSwitch, type StageSwitch } from "../lib/timeline/stageSwitch";
 
 export type FakeAgent = { status: string; updatedAt?: string };
@@ -45,6 +49,7 @@ afterEach(() => {
 export function mount(
   initialThread: string,
   mountOptions: {
+    anchor?: Pick<TimelineSessionView, "stick" | "write" | "isStuck" | "reset">;
     measure?: (items: readonly TimelineItem[]) => Promise<void>;
     status?: (threadId: string | null) => RenAgent["status"] | null;
     connState?: () => DaemonConnState;
@@ -190,6 +195,7 @@ export function mount(
           return land;
         },
         reset: () => {},
+        ...mountOptions.anchor,
       },
     });
   });
