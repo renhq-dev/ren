@@ -165,7 +165,7 @@ interface MountedRow<T> {
   dispose: () => void;
 }
 
-function collectRowNodes(value: unknown, out: Node[]): void {
+function collectRowNodes(value: JSX.Element | Accessor<JSX.Element>, out: Node[]): void {
   if (value instanceof DocumentFragment) {
     for (let child = value.firstChild; child; child = child.nextSibling) out.push(child);
   } else if (value instanceof Node) {
@@ -173,7 +173,7 @@ function collectRowNodes(value: unknown, out: Node[]): void {
   } else if (Array.isArray(value)) {
     for (const part of value) collectRowNodes(part, out);
   } else if (typeof value === "function") {
-    collectRowNodes((value as () => unknown)(), out);
+    collectRowNodes(value(), out);
   } else if (typeof value === "string" || typeof value === "number") {
     out.push(document.createTextNode(String(value)));
   }

@@ -104,6 +104,16 @@ interface ListItemContext {
   context: string[];
 }
 
+function isList(token: Token | undefined): token is Tokens.List {
+  return token?.type === "list" && Array.isArray(token.items);
+}
+
+export function isFencedCode(
+  token: Token | undefined,
+): token is Tokens.Code & { codeBlockStyle?: never } {
+  return token?.type === "code" && token.codeBlockStyle !== "indented";
+}
+
 function findListItem(lines: readonly string[]): ListItemContext | null {
   const steps: ListItemContext["steps"] = [];
   const context: string[] = [];
@@ -115,8 +125,8 @@ function findListItem(lines: readonly string[]): ListItemContext | null {
     if (err instanceof RangeError) return null;
     throw err;
   }
-  while (last?.type === "list") {
-    const item: Tokens.ListItem | undefined = (last as Tokens.List).items.at(-1);
+  while (isList(last)) {
+    const item: Tokens.ListItem | undefined = last.items.at(-1);
     const marker = ITEM_MARKER_RE.exec(item?.raw ?? "");
     const indent = marker?.[1];
     const token = marker?.[2];
@@ -130,7 +140,7 @@ function findListItem(lines: readonly string[]): ListItemContext | null {
     context.push(`${(" ".repeat(at) + token).padEnd(column)}x`, "");
     last = item.tokens.at(-1);
   }
-  if (column === 0 || last?.type !== "code" || last.codeBlockStyle === "indented") return null;
+  if (column === 0 || !isFencedCode(last)) return null;
   return { column, steps, context };
 }
 

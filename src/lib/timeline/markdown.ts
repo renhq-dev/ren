@@ -24,7 +24,7 @@ import {
   parseLocalVideoQueryPath,
 } from "../platform/edgeContract";
 import { hasControlChar, parseHttpUrlAgainstApp, resolveImageUrl } from "./imageUrl";
-import { CODE_TAB, type VideoSegment } from "./segments";
+import { CODE_TAB, isFencedCode, type VideoSegment } from "./segments";
 import { PENDING_LINK_HREF } from "./streamingMarkdown";
 
 const TRUST_ATTR = "data-ren-trust";
@@ -336,11 +336,10 @@ function renderListItem(
   parse: (tokens: Token[]) => string,
 ): string {
   const body = item.tokens.map((token, index) => {
-    if (token.type === "code" && token.codeBlockStyle !== "indented") {
-      const codeToken = token as Tokens.Code;
-      const lang = (codeToken.lang ?? "").split(/\s+/)[0] ?? "";
+    if (isFencedCode(token)) {
+      const lang = (token.lang ?? "").split(/\s+/)[0] ?? "";
       const trust = registerTrustedAttrs("div", { "data-lang": lang });
-      return `<div class="${LIST_CODE_CLASS}" ${trust}>${parse([{ ...codeToken, text: codeToken.text.replaceAll(CODE_TAB, "\t") }])}</div>\n`;
+      return `<div class="${LIST_CODE_CLASS}" ${trust}>${parse([{ ...token, text: token.text.replaceAll(CODE_TAB, "\t") }])}</div>\n`;
     }
     const before = index > 0 ? item.tokens[index - 1]?.type : undefined;
     const followsBlock = before !== undefined && before !== "text" && before !== "checkbox";
@@ -432,12 +431,11 @@ const documentMarked = new Marked({
 
 function headingSlugText(node: Node): string {
   if (node.nodeType === 3) return node.textContent ?? "";
-  if (node.nodeType !== 1) return "";
-  const el = node as Element;
-  if (el.tagName === "IMG") return el.getAttribute("alt") ?? "";
-  if (el.classList.contains("ren-file-range")) return "";
+  if (!(node instanceof window.Element)) return "";
+  if (node.tagName === "IMG") return node.getAttribute("alt") ?? "";
+  if (node.classList.contains("ren-file-range")) return "";
   let out = "";
-  for (const child of Array.from(el.childNodes)) out += headingSlugText(child);
+  for (const child of node.childNodes) out += headingSlugText(child);
   return out;
 }
 

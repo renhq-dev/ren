@@ -4,12 +4,12 @@ const BLOCK_SELECTOR = "p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, td, th, 
 const MATCH_HIGHLIGHT = "ren-search";
 const ACTIVE_HIGHLIGHT = "ren-search-active";
 
-function collectTextBlocks(root: Element): Text[][] {
-  const blocks: Text[][] = [];
+function collectTextBlocks(root: Element): Node[][] {
+  const blocks: Node[][] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let current: Element | null = null;
   while (walker.nextNode()) {
-    const node = walker.currentNode as Text;
+    const node = walker.currentNode;
     const parent = node.parentElement;
     if (!parent || parent.closest("[data-search-skip]")) {
       current = null;
@@ -31,7 +31,7 @@ export function findRowRanges(row: Element, pattern: RegExp): Range[] {
     if (root.parentElement?.closest("[data-search-text]")) continue;
     for (const nodes of collectTextBlocks(root)) {
       for (const { start, end } of findTextMatches(
-        nodes.map((node) => node.data),
+        nodes.map((node) => node.nodeValue ?? ""),
         pattern,
       )) {
         const startNode = nodes[start.chunk];

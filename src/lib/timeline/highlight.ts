@@ -61,68 +61,58 @@ const EMBEDDED: Partial<Record<Language, readonly Language[]>> = {
   yaml: ["ruby"],
 };
 
-const ALIASES: Partial<Record<Language, readonly string[]>> = {
-  bash: ["sh", "shell", "zsh", "console"],
-  c: ["h"],
-  cpp: ["c++", "cc", "cxx", "hpp"],
-  diff: ["patch"],
-  dockerfile: ["docker"],
-  go: ["golang"],
-  graphql: ["gql"],
-  ini: ["toml"],
-  javascript: ["js", "mjs", "cjs", "jsx"],
-  json: ["jsonc"],
-  markdown: ["md"],
-  python: ["py"],
-  ruby: ["rb"],
-  rust: ["rs"],
-  typescript: ["ts", "mts", "cts", "tsx"],
-  xml: ["html", "svg"],
-  yaml: ["yml"],
-};
+function aliases<T extends string>(groups: [T, ...string[]][]): Map<string, T> {
+  const names = new Map<string, T>();
+  for (const [value, ...keys] of groups) {
+    for (const key of keys) names.set(key, value);
+  }
+  return names;
+}
 
-const LANGUAGE_BY_NAME = new Map<string, Language>(
-  (Object.keys(GRAMMARS) as Language[]).flatMap((language) =>
-    [language, ...(ALIASES[language] ?? [])].map((name): [string, Language] => [name, language]),
-  ),
-);
+function isLanguage(name: string): name is Language {
+  return Object.hasOwn(GRAMMARS, name);
+}
 
-const KIND_BY_SCOPE = new Map<string, TokenKind>([
-  ["comment", "comment"],
-  ["quote", "comment"],
-  ["doctag", "comment"],
-  ["keyword", "keyword"],
-  ["meta", "keyword"],
-  ["variable.language", "keyword"],
-  ["string", "string"],
-  ["regexp", "string"],
-  ["code", "string"],
-  ["link", "string"],
-  ["number", "constant"],
-  ["literal", "constant"],
-  ["symbol", "constant"],
-  ["char.escape", "constant"],
-  ["variable.constant", "constant"],
-  ["type", "type"],
-  ["title.class", "type"],
-  ["name", "type"],
-  ["variable", "type"],
-  ["template-variable", "type"],
-  ["selector-tag", "type"],
-  ["selector-class", "type"],
-  ["selector-id", "type"],
-  ["selector-attr", "type"],
-  ["selector-pseudo", "type"],
-  ["title", "function"],
-  ["built_in", "function"],
-  ["section", "function"],
-  ["attr", "function"],
-  ["attribute", "function"],
-  ["operator", "punctuation"],
-  ["punctuation", "punctuation"],
-  ["tag", "punctuation"],
-  ["bullet", "punctuation"],
-  ["meta.prompt", "punctuation"],
+const LANGUAGE_BY_NAME = aliases<Language>([
+  ["bash", "sh", "shell", "zsh", "console"],
+  ["c", "h"],
+  ["cpp", "c++", "cc", "cxx", "hpp"],
+  ["diff", "patch"],
+  ["dockerfile", "docker"],
+  ["go", "golang"],
+  ["graphql", "gql"],
+  ["ini", "toml"],
+  ["javascript", "js", "mjs", "cjs", "jsx"],
+  ["json", "jsonc"],
+  ["markdown", "md"],
+  ["python", "py"],
+  ["ruby", "rb"],
+  ["rust", "rs"],
+  ["typescript", "ts", "mts", "cts", "tsx"],
+  ["xml", "html", "svg"],
+  ["yaml", "yml"],
+]);
+
+const KIND_BY_SCOPE = aliases<TokenKind>([
+  ["comment", "comment", "quote", "doctag"],
+  ["keyword", "keyword", "meta", "variable.language"],
+  ["string", "string", "regexp", "code", "link"],
+  ["constant", "number", "literal", "symbol", "char.escape", "variable.constant"],
+  [
+    "type",
+    "type",
+    "title.class",
+    "name",
+    "variable",
+    "template-variable",
+    "selector-tag",
+    "selector-class",
+    "selector-id",
+    "selector-attr",
+    "selector-pseudo",
+  ],
+  ["function", "title", "built_in", "section", "attr", "attribute"],
+  ["punctuation", "operator", "punctuation", "tag", "bullet", "meta.prompt"],
   ["addition", "addition"],
   ["deletion", "deletion"],
 ]);
@@ -145,7 +135,7 @@ export function normalizeLanguage(info: string): Language | null {
       .trim()
       .toLowerCase()
       .split(/[\s{,:]/)[0] ?? "";
-  return LANGUAGE_BY_NAME.get(name) ?? null;
+  return isLanguage(name) ? name : (LANGUAGE_BY_NAME.get(name) ?? null);
 }
 
 export function isLanguageLoaded(language: Language): boolean {
