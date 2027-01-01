@@ -1,14 +1,15 @@
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
-pub const COALESCE_DELAY: Duration = Duration::from_millis(400);
-pub const MAX_COALESCE_DELAY: Duration = Duration::from_millis(1_500);
+const COALESCE_DELAY: Duration = Duration::from_millis(400);
+const MAX_COALESCE_DELAY: Duration = Duration::from_millis(1_500);
 
 const AF_INET: u8 = 2;
 const AF_INET6: u8 = 30;
 const SOCKADDR_IN_ADDR_END: usize = 8;
 const SOCKADDR_IN6_LEN: usize = 28;
 
-pub fn sockaddr_fingerprint(raw: &[u8]) -> Option<Vec<u8>> {
+fn sockaddr_fingerprint(raw: &[u8]) -> Option<Vec<u8>> {
     if raw.len() < 2 {
         return None;
     }
@@ -25,138 +26,46 @@ pub fn sockaddr_fingerprint(raw: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum PathStatus {
-    Invalid,
-    Satisfied,
-    Unsatisfied,
-    Satisfiable,
-}
-
-impl PathStatus {
-    #[cfg(any(target_os = "ios", test))]
-    pub fn from_raw(raw: i32) -> Self {
-        match raw {
-            1 => Self::Satisfied,
-            2 => Self::Unsatisfied,
-            3 => Self::Satisfiable,
-            _ => Self::Invalid,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum InterfaceKind {
-    Other,
-    Wifi,
-    Cellular,
-    Wired,
-    Loopback,
-}
-
-impl InterfaceKind {
-    #[cfg(any(target_os = "ios", test))]
-    pub fn from_raw(raw: i32) -> Self {
-        match raw {
-            1 => Self::Wifi,
-            2 => Self::Cellular,
-            3 => Self::Wired,
-            4 => Self::Loopback,
-            _ => Self::Other,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct InterfaceSnapshot {
-    pub index: u32,
-    pub kind: InterfaceKind,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct PathFlags(u8);
-
-impl PathFlags {
-    pub const EMPTY: Self = Self(0);
-    pub const EXPENSIVE: u8 = 1 << 0;
-    pub const CONSTRAINED: u8 = 1 << 1;
-    pub const IPV4: u8 = 1 << 2;
-    pub const IPV6: u8 = 1 << 3;
-
-    pub const fn with_if(self, bit: u8, enabled: bool) -> Self {
-        if enabled { Self(self.0 | bit) } else { self }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PathSnapshot {
-    pub status: PathStatus,
-    pub flags: PathFlags,
-    pub interfaces: Vec<InterfaceSnapshot>,
-    pub gateways: Vec<Vec<u8>>,
-}
-
-impl PathSnapshot {
-    pub fn normalized(mut self) -> Self {
-        self.interfaces.sort_unstable();
-        self.interfaces.dedup();
-        self.gateways.sort();
-        self.gateways.dedup();
-        self
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ScheduledWake {
-    pub generation: u64,
-    pub delay: Duration,
+#[derive(Clone, Default, PartialEq, Eq)]
+struct PathSnapshot {
+    satisfied: bool,
+    flags: [bool; 4],
+    interfaces: BTreeSet<(u32, i32)>,
+    gateways: BTreeSet<Vec<u8>>,
 }
 
 #[derive(Default)]
-pub struct NetworkMonitorState {
+struct NetworkMonitorState {
     last_path: Option<PathSnapshot>,
-    pending_generation: Option<u64>,
-    next_generation: u64,
-    first_pending_at: Option<Instant>,
+    pending: Option<Instant>,
+    limit: Option<Instant>,
 }
 
 impl NetworkMonitorState {
-    pub fn observe(&mut self, snapshot: PathSnapshot, now: Instant) -> Option<ScheduledWake> {
-        let snapshot = snapshot.normalized();
-        let Some(previous) = self.last_path.as_ref() else {
-            self.last_path = Some(snapshot);
-            return None;
-        };
-        if snapshot.status != PathStatus::Satisfied {
-            self.last_path = Some(snapshot);
-            self.clear_pending();
+    fn observe(&mut self, path: PathSnapshot, now: Instant) -> Option<Instant> {
+        if !path.satisfied {
+            self.last_path = Some(path);
+            self.pending = None;
+            self.limit = None;
             return None;
         }
-        if *previous == snapshot {
+        if self.last_path.as_ref() == Some(&path) {
             return None;
         }
-        self.last_path = Some(snapshot);
-        self.next_generation = self.next_generation.wrapping_add(1);
-        let generation = self.next_generation;
-        let first = *self.first_pending_at.get_or_insert(now);
-        let max_deadline = first + MAX_COALESCE_DELAY;
-        let target_deadline = (now + COALESCE_DELAY).min(max_deadline);
-        let delay = target_deadline.saturating_duration_since(now);
-        self.pending_generation = Some(generation);
-        Some(ScheduledWake { generation, delay })
+        self.last_path.replace(path)?;
+        let limit = *self.limit.get_or_insert(now + MAX_COALESCE_DELAY);
+        let deadline = (now + COALESCE_DELAY).min(limit);
+        self.pending = Some(deadline);
+        Some(deadline)
     }
 
-    pub fn take_ready(&mut self, generation: u64) -> bool {
-        if self.pending_generation != Some(generation) {
+    fn take_ready(&mut self, deadline: Instant) -> bool {
+        if self.pending != Some(deadline) {
             return false;
         }
-        self.clear_pending();
+        self.pending = None;
+        self.limit = None;
         true
-    }
-
-    pub fn clear_pending(&mut self) {
-        self.pending_generation = None;
-        self.first_pending_at = None;
     }
 }
 
@@ -164,6 +73,7 @@ impl NetworkMonitorState {
 #[allow(unsafe_code)]
 mod ios {
     use std::cell::RefCell;
+    use std::collections::BTreeSet;
     use std::ffi::c_void;
     use std::ptr::NonNull;
     use std::sync::{Arc, Mutex};
@@ -174,8 +84,8 @@ mod ios {
     use objc2::runtime::Bool;
 
     use super::{
-        AF_INET, AF_INET6, InterfaceKind, InterfaceSnapshot, NetworkMonitorState, PathFlags,
-        PathSnapshot, PathStatus, SOCKADDR_IN_ADDR_END, SOCKADDR_IN6_LEN, sockaddr_fingerprint,
+        AF_INET, AF_INET6, NetworkMonitorState, PathSnapshot, SOCKADDR_IN_ADDR_END,
+        SOCKADDR_IN6_LEN, sockaddr_fingerprint,
     };
 
     #[repr(C)]
@@ -228,16 +138,10 @@ mod ios {
         fn nw_endpoint_get_address(endpoint: *mut NwEndpoint) -> *const u8;
     }
 
-    #[derive(Default)]
-    struct MonitorRuntime {
-        cancelled: bool,
-        state: NetworkMonitorState,
-    }
-
     pub struct NetworkMonitor {
         monitor: NonNull<NwPathMonitor>,
         _queue: DispatchRetained<DispatchQueue>,
-        shared: Arc<Mutex<MonitorRuntime>>,
+        shared: Arc<Mutex<Option<NetworkMonitorState>>>,
     }
 
     unsafe impl Send for NetworkMonitor {}
@@ -245,11 +149,7 @@ mod ios {
 
     impl Drop for NetworkMonitor {
         fn drop(&mut self) {
-            {
-                let mut runtime = crate::lock_unpoisoned(&self.shared);
-                runtime.cancelled = true;
-                runtime.state.clear_pending();
-            }
+            *crate::lock_unpoisoned(&self.shared) = None;
             let monitor = self.monitor.as_ptr();
             unsafe { nw_path_monitor_cancel(monitor) };
             unsafe { nw_release(monitor.cast()) };
@@ -272,33 +172,31 @@ mod ios {
     }
 
     fn snapshot_path(path: *mut NwPath) -> PathSnapshot {
-        let status = PathStatus::from_raw(unsafe { nw_path_get_status(path) });
-        let expensive = unsafe { nw_path_is_expensive(path) };
-        let constrained = unsafe { nw_path_is_constrained(path) };
-        let has_ipv4 = unsafe { nw_path_has_ipv4(path) };
-        let has_ipv6 = unsafe { nw_path_has_ipv6(path) };
+        const SATISFIED: i32 = 1;
+        if unsafe { nw_path_get_status(path) } != SATISFIED {
+            return PathSnapshot::default();
+        }
 
-        let interfaces = RefCell::new(Vec::new());
+        let interfaces = RefCell::new(BTreeSet::new());
         let enum_interfaces = StackBlock::new(|interface: *mut c_void| -> Bool {
             let interface = interface.cast::<NwInterface>();
             if !interface.is_null() {
                 let index = unsafe { nw_interface_get_index(interface) };
-                let kind = InterfaceKind::from_raw(unsafe { nw_interface_get_type(interface) });
-                interfaces
-                    .borrow_mut()
-                    .push(InterfaceSnapshot { index, kind });
+                let kind = unsafe { nw_interface_get_type(interface) };
+                let kind = if (1..=4).contains(&kind) { kind } else { 0 };
+                interfaces.borrow_mut().insert((index, kind));
             }
             Bool::YES
         });
         unsafe { nw_path_enumerate_interfaces(path, &enum_interfaces) };
 
-        let gateways = RefCell::new(Vec::new());
+        let gateways = RefCell::new(BTreeSet::new());
         let enum_gateways = StackBlock::new(|endpoint: *mut c_void| -> Bool {
             let endpoint = endpoint.cast::<NwEndpoint>();
             if !endpoint.is_null() {
                 let addr = unsafe { nw_endpoint_get_address(endpoint) };
                 if let Some(bytes) = read_sockaddr_bytes(addr) {
-                    gateways.borrow_mut().push(bytes);
+                    gateways.borrow_mut().insert(bytes);
                 }
             }
             Bool::YES
@@ -306,12 +204,13 @@ mod ios {
         unsafe { nw_path_enumerate_gateways(path, &enum_gateways) };
 
         PathSnapshot {
-            status,
-            flags: PathFlags::EMPTY
-                .with_if(PathFlags::EXPENSIVE, expensive)
-                .with_if(PathFlags::CONSTRAINED, constrained)
-                .with_if(PathFlags::IPV4, has_ipv4)
-                .with_if(PathFlags::IPV6, has_ipv6),
+            satisfied: true,
+            flags: [
+                unsafe { nw_path_is_expensive(path) },
+                unsafe { nw_path_is_constrained(path) },
+                unsafe { nw_path_has_ipv4(path) },
+                unsafe { nw_path_has_ipv6(path) },
+            ],
             interfaces: interfaces.into_inner(),
             gateways: gateways.into_inner(),
         }
@@ -320,7 +219,7 @@ mod ios {
     pub fn observe(on_wake: impl Fn() + Send + Sync + 'static) -> Option<NetworkMonitor> {
         let monitor = NonNull::new(unsafe { nw_path_monitor_create() })?;
         let queue = DispatchQueue::new("dev.renhq.ren.network-monitor", DispatchQueueAttr::SERIAL);
-        let shared = Arc::new(Mutex::new(MonitorRuntime::default()));
+        let shared = Arc::new(Mutex::new(Some(NetworkMonitorState::default())));
         let on_wake: Arc<dyn Fn() + Send + Sync> = Arc::new(on_wake);
 
         let handler_shared = shared.clone();
@@ -331,27 +230,23 @@ mod ios {
                 return;
             }
             let snapshot = snapshot_path(path);
-            let scheduled = {
-                let mut runtime = crate::lock_unpoisoned(&handler_shared);
-                if runtime.cancelled {
-                    return;
-                }
-                runtime.state.observe(snapshot, Instant::now())
-            };
-            let Some(scheduled) = scheduled else {
+            let now = Instant::now();
+            let Some(deadline) = crate::lock_unpoisoned(&handler_shared)
+                .as_mut()
+                .and_then(|state| state.observe(snapshot, now))
+            else {
                 return;
             };
-            let Ok(when) = DispatchTime::try_from(scheduled.delay) else {
+            let Ok(when) = DispatchTime::try_from(deadline.saturating_duration_since(now)) else {
                 return;
             };
             let wake_shared = handler_shared.clone();
             let wake_cb = on_wake.clone();
             let _ = handler_queue.after(when, move || {
-                let should_fire = {
-                    let mut runtime = crate::lock_unpoisoned(&wake_shared);
-                    !runtime.cancelled && runtime.state.take_ready(scheduled.generation)
-                };
-                if should_fire {
+                if crate::lock_unpoisoned(&wake_shared)
+                    .as_mut()
+                    .is_some_and(|state| state.take_ready(deadline))
+                {
                     wake_cb();
                 }
             });
@@ -378,189 +273,106 @@ pub use ios::observe;
 mod tests {
     use super::*;
 
-    fn wifi_path() -> PathSnapshot {
+    fn connected(index: u32) -> PathSnapshot {
         PathSnapshot {
-            status: PathStatus::Satisfied,
-            flags: PathFlags::EMPTY.with_if(PathFlags::IPV4, true),
-            interfaces: vec![InterfaceSnapshot {
-                index: 5,
-                kind: InterfaceKind::Wifi,
-            }],
-            gateways: vec![vec![16, 2, 0, 0, 192, 168, 1, 1]],
-        }
-    }
-
-    fn cellular_path() -> PathSnapshot {
-        PathSnapshot {
-            status: PathStatus::Satisfied,
-            flags: PathFlags::EMPTY
-                .with_if(PathFlags::EXPENSIVE, true)
-                .with_if(PathFlags::IPV4, true)
-                .with_if(PathFlags::IPV6, true),
-            interfaces: vec![InterfaceSnapshot {
-                index: 12,
-                kind: InterfaceKind::Cellular,
-            }],
-            gateways: vec![vec![16, 2, 0, 0, 10, 0, 0, 1]],
-        }
-    }
-
-    fn unsatisfied_path() -> PathSnapshot {
-        PathSnapshot {
-            status: PathStatus::Unsatisfied,
-            flags: PathFlags::default(),
-            interfaces: vec![],
-            gateways: vec![],
+            satisfied: true,
+            interfaces: BTreeSet::from([(index, 1)]),
+            ..PathSnapshot::default()
         }
     }
 
     #[test]
-    fn skips_initial_callback_so_launch_does_not_fire_spurious_wake() {
+    fn ignores_launch_and_identical_paths_but_wakes_on_handoffs_and_reconnects() {
+        let now = Instant::now();
         let mut state = NetworkMonitorState::default();
-        let t0 = Instant::now();
-        assert_eq!(state.observe(wifi_path(), t0), None);
-        assert_eq!(
-            state.observe(wifi_path(), t0 + Duration::from_secs(1)),
-            None
-        );
+        let mut path = connected(5);
+        assert_eq!(state.observe(path.clone(), now), None);
+        assert_eq!(state.observe(path.clone(), now), None);
+        path.interfaces.insert((6, 0));
+        let first = state.observe(path.clone(), now).unwrap();
+        assert_eq!(first, now + COALESCE_DELAY);
+        assert_eq!(state.observe(path.clone(), now), None);
+        assert!(state.take_ready(first));
+        assert!(!state.take_ready(first));
+
+        path.flags[0] = true;
+        assert!(state.observe(path.clone(), now).is_some());
+        path.gateways.insert(vec![AF_INET, 0, 0, 10, 0, 0, 1]);
+        assert!(state.observe(path.clone(), now).is_some());
+        assert_eq!(state.observe(PathSnapshot::default(), now), None);
+        assert!(state.observe(path, now).is_some());
     }
 
     #[test]
-    fn ignores_identical_path_regardless_of_interface_or_gateway_order() {
+    fn coalesces_changes_and_cancels_on_path_loss() {
+        let now = Instant::now();
         let mut state = NetworkMonitorState::default();
-        let t0 = Instant::now();
-        let mut first = wifi_path();
-        first.interfaces.push(InterfaceSnapshot {
-            index: 19,
-            kind: InterfaceKind::Other,
-        });
-        first.gateways.push(vec![16, 2, 0, 0, 100, 64, 0, 1]);
-
-        let mut reordered = first.clone();
-        reordered.interfaces.reverse();
-        reordered.gateways.reverse();
-
-        assert_eq!(state.observe(first, t0), None);
-        assert_eq!(state.observe(reordered, t0 + Duration::from_secs(1)), None);
-    }
-
-    #[test]
-    fn triggers_when_transitioning_from_unsatisfied_to_satisfied() {
-        let mut state = NetworkMonitorState::default();
-        let t0 = Instant::now();
-        assert_eq!(state.observe(unsatisfied_path(), t0), None);
-
-        let scheduled = state
-            .observe(cellular_path(), t0 + Duration::from_secs(2))
-            .unwrap();
-        assert_eq!(scheduled.delay, COALESCE_DELAY);
-        assert!(state.take_ready(scheduled.generation));
-        assert!(!state.take_ready(scheduled.generation));
-    }
-
-    #[test]
-    fn triggers_when_satisfied_path_interfaces_flags_or_gateways_change() {
-        let mut state = NetworkMonitorState::default();
-        let t0 = Instant::now();
-        assert_eq!(state.observe(wifi_path(), t0), None);
-
-        let wifi_to_cell = state
-            .observe(cellular_path(), t0 + Duration::from_secs(1))
-            .unwrap();
-        assert!(state.take_ready(wifi_to_cell.generation));
-
-        let mut with_tailscale = cellular_path();
-        with_tailscale.interfaces.push(InterfaceSnapshot {
-            index: 21,
-            kind: InterfaceKind::Other,
-        });
-        let vpn_up = state
-            .observe(with_tailscale.clone(), t0 + Duration::from_secs(2))
-            .unwrap();
-        assert!(state.take_ready(vpn_up.generation));
-
-        let mut constrained = with_tailscale.clone();
-        constrained.flags = constrained.flags.with_if(PathFlags::CONSTRAINED, true);
-        let constrained_change = state
-            .observe(constrained, t0 + Duration::from_secs(3))
-            .unwrap();
-        assert!(state.take_ready(constrained_change.generation));
-
-        let mut new_gateway = with_tailscale;
-        new_gateway.flags = new_gateway.flags.with_if(PathFlags::CONSTRAINED, true);
-        new_gateway.gateways = vec![vec![16, 2, 0, 0, 10, 0, 0, 2]];
-        let gw_change = state
-            .observe(new_gateway, t0 + Duration::from_secs(4))
-            .unwrap();
-        assert!(state.take_ready(gw_change.generation));
-    }
-
-    #[test]
-    fn coalesces_rapid_bursts_and_cancels_pending_wake_when_path_drops() {
-        let mut state = NetworkMonitorState::default();
-        let t0 = Instant::now();
-        assert_eq!(state.observe(wifi_path(), t0), None);
-
-        let first = state
-            .observe(cellular_path(), t0 + Duration::from_millis(100))
-            .unwrap();
-        let mut with_vpn = cellular_path();
-        with_vpn.interfaces.push(InterfaceSnapshot {
-            index: 22,
-            kind: InterfaceKind::Other,
-        });
+        state.observe(PathSnapshot::default(), now);
+        let first = state.observe(connected(1), now).unwrap();
         let second = state
-            .observe(with_vpn, t0 + Duration::from_millis(250))
+            .observe(connected(2), now + Duration::from_millis(100))
             .unwrap();
-        assert_ne!(first.generation, second.generation);
-        assert!(!state.take_ready(first.generation));
-        assert!(state.take_ready(second.generation));
-
-        let third = state
-            .observe(wifi_path(), t0 + Duration::from_secs(2))
-            .unwrap();
+        assert!(!state.take_ready(first));
         assert_eq!(
-            state.observe(unsatisfied_path(), t0 + Duration::from_millis(2_100)),
+            state.observe(PathSnapshot::default(), now + Duration::from_millis(200)),
             None
         );
-        assert!(!state.take_ready(third.generation));
+        assert!(!state.take_ready(second));
     }
 
     #[test]
-    fn caps_debounce_delay_during_continuous_flapping() {
+    fn continuous_changes_cannot_postpone_wake_past_the_limit() {
+        let now = Instant::now();
         let mut state = NetworkMonitorState::default();
-        let t0 = Instant::now();
-        assert_eq!(state.observe(wifi_path(), t0), None);
-
-        let mut last = None;
+        state.observe(PathSnapshot::default(), now);
         for step in 0..8 {
-            let at = t0 + Duration::from_millis(step * 250);
-            let path = if step % 2 == 0 {
-                cellular_path()
-            } else {
-                wifi_path()
-            };
-            last = state.observe(path, at);
+            state.observe(
+                connected(step),
+                now + Duration::from_millis(u64::from(step) * 250),
+            );
         }
-        let capped = last.unwrap();
-        assert_eq!(capped.delay, Duration::ZERO);
-        assert!(state.take_ready(capped.generation));
+        assert!(state.take_ready(now + MAX_COALESCE_DELAY));
+        let later = now + Duration::from_secs(2);
+        assert_eq!(
+            state.observe(connected(8), later),
+            Some(later + COALESCE_DELAY)
+        );
     }
 
     #[test]
-    fn maps_raw_apple_network_enum_values() {
-        assert_eq!(PathStatus::from_raw(0), PathStatus::Invalid);
-        assert_eq!(PathStatus::from_raw(1), PathStatus::Satisfied);
-        assert_eq!(PathStatus::from_raw(2), PathStatus::Unsatisfied);
-        assert_eq!(PathStatus::from_raw(3), PathStatus::Satisfiable);
-        assert_eq!(PathStatus::from_raw(99), PathStatus::Invalid);
-
-        assert_eq!(InterfaceKind::from_raw(0), InterfaceKind::Other);
-        assert_eq!(InterfaceKind::from_raw(1), InterfaceKind::Wifi);
-        assert_eq!(InterfaceKind::from_raw(2), InterfaceKind::Cellular);
-        assert_eq!(InterfaceKind::from_raw(3), InterfaceKind::Wired);
-        assert_eq!(InterfaceKind::from_raw(4), InterfaceKind::Loopback);
-        assert_eq!(InterfaceKind::from_raw(99), InterfaceKind::Other);
+    fn fuzz_network_monitor_state_machine() {
+        let mut rng = crate::tests::FuzzRng::new(0x4e65_7477_6f72_0002);
+        let mut state = NetworkMonitorState::default();
+        let mut now = Instant::now();
+        let mut pending = None;
+        let mut path = connected(1);
+        assert_eq!(state.observe(path.clone(), now), None);
+        for _ in 0..500 {
+            now += Duration::from_millis(u64::from(rng.next_u8()) + 1);
+            if let Some(deadline) = pending
+                && now >= deadline
+            {
+                assert!(state.take_ready(deadline));
+                assert!(!state.take_ready(deadline));
+                pending = None;
+            }
+            let next = match rng.next_usize(5) {
+                0 => PathSnapshot::default(),
+                1 => path.clone(),
+                _ => connected(u32::from(rng.next_u8())),
+            };
+            let scheduled = state.observe(next.clone(), now);
+            assert_eq!(scheduled.is_some(), next.satisfied && next != path);
+            if !next.satisfied || scheduled.is_some() {
+                if let Some(old) = pending
+                    && scheduled != Some(old)
+                {
+                    assert!(!state.take_ready(old));
+                }
+                pending = scheduled;
+            }
+            path = next;
+        }
     }
 
     #[test]
@@ -665,188 +477,5 @@ mod tests {
         }
 
         assert!(ipv4_hits > 0 && ipv6_hits > 0 && none_hits > 0);
-    }
-
-    fn random_path_snapshot(rng: &mut crate::tests::FuzzRng) -> PathSnapshot {
-        let status = match rng.next_usize(10) {
-            0..=6 => PathStatus::Satisfied,
-            7 => PathStatus::Unsatisfied,
-            8 => PathStatus::Satisfiable,
-            _ => PathStatus::Invalid,
-        };
-        let flags = PathFlags::EMPTY
-            .with_if(PathFlags::EXPENSIVE, rng.next_bool())
-            .with_if(PathFlags::CONSTRAINED, rng.next_bool())
-            .with_if(PathFlags::IPV4, rng.next_bool())
-            .with_if(PathFlags::IPV6, rng.next_bool());
-        let iface_count = rng.next_usize(4);
-        let mut interfaces = Vec::with_capacity(iface_count);
-        for _ in 0..iface_count {
-            interfaces.push(InterfaceSnapshot {
-                index: u32::from(rng.next_u8() % 4),
-                kind: InterfaceKind::from_raw(i32::from(rng.next_u8() % 6)),
-            });
-        }
-        let gw_count = rng.next_usize(3);
-        let mut gateways = Vec::with_capacity(gw_count);
-        for _ in 0..gw_count {
-            gateways.push(vec![AF_INET, 0, 0, 10, 0, 0, rng.next_u8() % 4]);
-        }
-        PathSnapshot {
-            status,
-            flags,
-            interfaces,
-            gateways,
-        }
-    }
-
-    #[test]
-    fn fuzz_network_monitor_state_machine() {
-        let mut rng = crate::tests::FuzzRng::new(0x4e65_7477_6f72_0002);
-        let (mut wakes, mut zero_delays, mut cleared, mut taken) = (0usize, 0usize, 0usize, 0usize);
-
-        for _ in 0..25 {
-            let mut state = NetworkMonitorState::default();
-            let mut now = Instant::now();
-            let mut last_path: Option<PathSnapshot> = None;
-            let mut pending_gen: Option<u64> = None;
-            let mut first_pending_at: Option<Instant> = None;
-            let mut highest_gen = 0u64;
-
-            for _ in 0..50 {
-                now += Duration::from_millis(u64::from(rng.next_u8()) * 2);
-                match rng.next_usize(10) {
-                    0..=7 => {
-                        let raw = random_path_snapshot(&mut rng);
-                        let normalized = raw.clone().normalized();
-                        let scheduled = state.observe(raw, now);
-                        match last_path.as_ref() {
-                            None => {
-                                assert_eq!(scheduled, None);
-                                last_path = Some(normalized);
-                            }
-                            Some(prev) => {
-                                if normalized.status != PathStatus::Satisfied {
-                                    assert_eq!(scheduled, None);
-                                    if let Some(old) = pending_gen.take() {
-                                        assert!(!state.take_ready(old));
-                                    }
-                                    first_pending_at = None;
-                                } else if prev.status != PathStatus::Satisfied
-                                    || *prev != normalized
-                                {
-                                    let wake = scheduled.expect("expected wake");
-                                    assert!(wake.generation > highest_gen);
-                                    highest_gen = wake.generation;
-                                    assert!(wake.delay <= COALESCE_DELAY);
-                                    let first = *first_pending_at.get_or_insert(now);
-                                    let expected_delay = (now + COALESCE_DELAY)
-                                        .min(first + MAX_COALESCE_DELAY)
-                                        .saturating_duration_since(now);
-                                    assert_eq!(wake.delay, expected_delay);
-                                    if let Some(old) = pending_gen {
-                                        assert!(!state.take_ready(old));
-                                    }
-                                    pending_gen = Some(wake.generation);
-                                    wakes += 1;
-                                    if wake.delay == Duration::ZERO {
-                                        zero_delays += 1;
-                                    }
-                                } else {
-                                    assert_eq!(scheduled, None);
-                                }
-                                last_path = Some(normalized);
-                            }
-                        }
-                    }
-                    8 => {
-                        let target = if rng.next_bool() {
-                            pending_gen.unwrap_or(highest_gen.saturating_add(1))
-                        } else {
-                            highest_gen.saturating_sub(1)
-                        };
-                        let ok = state.take_ready(target);
-                        if pending_gen == Some(target) {
-                            assert!(ok);
-                            assert!(!state.take_ready(target));
-                            pending_gen = None;
-                            first_pending_at = None;
-                            taken += 1;
-                        } else {
-                            assert!(!ok);
-                        }
-                    }
-                    _ => {
-                        state.clear_pending();
-                        state.clear_pending();
-                        if let Some(old) = pending_gen.take() {
-                            assert!(!state.take_ready(old));
-                            cleared += 1;
-                        }
-                        first_pending_at = None;
-                    }
-                }
-            }
-        }
-
-        assert!(wakes > 0 && zero_delays > 0 && cleared > 0 && taken > 0);
-    }
-
-    #[test]
-    fn fuzz_path_enums_and_snapshot_normalization() {
-        let mut rng = crate::tests::FuzzRng::new(0x4e65_7477_6f72_0003);
-        let raw_ints = [i32::MIN, -1, 0, 1, 2, 3, 4, 5, 100, i32::MAX];
-        for _ in 0..400 {
-            let raw_status = if rng.next_bool() {
-                *rng.choose(&raw_ints)
-            } else {
-                i32::from_le_bytes(rng.next_u64().to_le_bytes()[..4].try_into().unwrap())
-            };
-            let raw_iface = if rng.next_bool() {
-                *rng.choose(&raw_ints)
-            } else {
-                i32::from_le_bytes(rng.next_u64().to_le_bytes()[..4].try_into().unwrap())
-            };
-            let status = PathStatus::from_raw(raw_status);
-            let _ = InterfaceKind::from_raw(raw_iface);
-            let flags = PathFlags::EMPTY
-                .with_if(PathFlags::IPV4, rng.next_bool())
-                .with_if(PathFlags::IPV6, rng.next_bool())
-                .with_if(PathFlags::EXPENSIVE, rng.next_bool())
-                .with_if(PathFlags::CONSTRAINED, rng.next_bool());
-            let count = rng.next_usize(6);
-            let mut interfaces = Vec::with_capacity(count);
-            for _ in 0..count {
-                interfaces.push(InterfaceSnapshot {
-                    index: u32::try_from(rng.next_usize(16)).unwrap(),
-                    kind: InterfaceKind::from_raw(i32::try_from(rng.next_usize(6)).unwrap()),
-                });
-            }
-            let gw_count = rng.next_usize(6);
-            let mut gateways = Vec::with_capacity(gw_count);
-            for _ in 0..gw_count {
-                gateways.push(rng.next_bytes(8));
-            }
-            let mut rev_interfaces = interfaces.clone();
-            rev_interfaces.reverse();
-            let mut rev_gateways = gateways.clone();
-            rev_gateways.reverse();
-            let a = PathSnapshot {
-                status,
-                flags,
-                interfaces,
-                gateways,
-            }
-            .normalized();
-            let b = PathSnapshot {
-                status,
-                flags,
-                interfaces: rev_interfaces,
-                gateways: rev_gateways,
-            }
-            .normalized();
-            assert_eq!(a, b);
-            assert_eq!(a.clone().normalized(), a);
-        }
     }
 }

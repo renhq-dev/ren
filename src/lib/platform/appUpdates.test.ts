@@ -178,6 +178,19 @@ describe("app updates store", () => {
     expect(off.fetchManifest).not.toHaveBeenCalled();
   });
 
+  it("reads native status once per wake even when the web check is throttled or disabled", async () => {
+    const read = vi.fn(async () => ({ status: "idle" as const }));
+    const { store, fetchManifest } = setup({ shell: MAC_UPDATER, getNativeUpdateStatus: read });
+    await store.checkInBackground("wake");
+    await store.checkInBackground("wake");
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(fetchManifest).toHaveBeenCalledOnce();
+    const off = setup({ autoCheck: false, shell: MAC_UPDATER, getNativeUpdateStatus: read });
+    await off.store.checkInBackground("wake");
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(off.fetchManifest).not.toHaveBeenCalled();
+  });
+
   it("does not supersede a pending background release check on another wake", async () => {
     const host = Promise.withResolvers<BundleManifest>();
     const { store, fetchRelease } = setup({ host: () => host.promise });
@@ -946,7 +959,6 @@ describe("macOS native updater bridge", () => {
 
     store.dismiss();
     flush();
-    expect(store.dismissedNativeVersion()).toBe("0.29.0");
     expect(store.notice()).toBeNull();
 
     nativeStatus = { status: "ready", version: "0.30.0" };
@@ -1114,7 +1126,7 @@ describe("macOS native updater bridge", () => {
     expect(relaunch).toHaveBeenCalledTimes(2);
   });
 
-  it("surfaces relaunch errors cleanly without leaving nativeInstalling stuck", async () => {
+  it("surfaces relaunch errors cleanly and clears the busy state", async () => {
     const { store } = setup({
       shell: MAC_UPDATER,
       getNativeUpdateStatus: async () => ({ status: "ready", version: "0.29.0" }),
@@ -1124,7 +1136,7 @@ describe("macOS native updater bridge", () => {
     });
     await store.syncNativeUpdateStatus();
     await store.relaunchApp();
-    expect(store.nativeInstalling()).toBe(false);
+    expect(store.nativeBusy()).toBe(false);
     expect(store.nativeError()).toBe("No app update is ready to install.");
   });
 

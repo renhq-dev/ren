@@ -1,5 +1,6 @@
 import { createMemo, createSignal, getOwner, type Accessor } from "solid-js";
 import { isRecord } from "@ren/protocol/ren/records";
+import type { RenPluginRpcOutput } from "@ren/protocol/ren/plugin-rpc";
 import type { BlockingWork } from "@ren/protocol/ren/host-update";
 import { createInterval } from "./clock";
 import { callEdgeRoute, type EdgeFetcher } from "./edgeClient";
@@ -54,6 +55,7 @@ function parseStatus(raw: unknown): HostUpdateStatus | null {
   return { canSelfUpdate: raw.canSelfUpdate, work, pending };
 }
 
+export type FleetStatus = RenPluginRpcOutput<"ren-host-update", "status">;
 export type FleetUpdateRequest = HostUpdateAction | "update-all";
 
 export interface FleetUpdate {
@@ -74,7 +76,18 @@ export interface FleetUpdates {
   multiple(): boolean;
   available(): boolean;
   connected(): boolean;
-  refresh(offersOnly?: boolean): void;
+  refresh(offersOnly?: boolean): Promise<FleetStatus | null> | undefined;
+}
+
+function applying(pending?: FleetStatus["pending"]) {
+  return pending?.state === "applying" || (pending?.state === "pending" && pending.mode === "now");
+}
+
+export function hostUpdatePhase({ pending, work }: Pick<FleetStatus, "pending" | "work">) {
+  if (applying(pending)) return "applying";
+  if (pending?.state === "pending") return "waiting";
+  if (!work) return "unavailable";
+  return work.blocking ? "busy" : "idle";
 }
 
 export interface HostUpdateView {
@@ -119,9 +132,6 @@ export function createHostUpdates(options: {
     setStatus(next);
     setUnavailable(false);
   };
-  const applying = (pending?: PendingUpdate | null) =>
-    pending?.state === "applying" || (pending?.state === "pending" && pending.mode === "now");
-
   const read = () =>
     callEdgeRoute("hostUpdateStatus", {
       signal,
@@ -129,11 +139,13 @@ export function createHostUpdates(options: {
       cache: "no-store",
       parse: parseStatus,
     });
-  const refresh = async () => {
+  const refresh = async (primary?: Promise<FleetStatus | null>) => {
     if (writing || stopped()) return;
     const token = ++seq;
-    const result = await read();
-    if (token !== seq || signal.aborted) return;
+    const shared = primary && parseStatus(await primary);
+    if (token !== seq || stopped()) return;
+    const result = shared?.canSelfUpdate ? ({ ok: true, data: shared } as const) : await read();
+    if (token !== seq || stopped()) return;
     const previous = current?.pending;
     if (!result.ok) {
       if (applying(previous)) return;
@@ -142,11 +154,12 @@ export function createHostUpdates(options: {
       } else setUnavailable(true);
       return;
     }
-    if (previous && !result.data.pending) {
+    const next = result.data;
+    if (previous && !next.pending) {
       const verified = await options.checkManifest();
       if (token !== seq || stopped() || (!verified && applying(previous))) return;
     }
-    publish(result.data);
+    publish(next);
   };
 
   const act = async (action: HostUpdateAction, version: string, phase: HostUpdateView["phase"]) => {
@@ -164,13 +177,7 @@ export function createHostUpdates(options: {
           return;
         }
         publish(check.data);
-        if (
-          !check.data.canSelfUpdate ||
-          (check.data.pending && check.data.pending.state !== "failed") ||
-          !check.data.work ||
-          check.data.work.blocking
-        )
-          return;
+        if (!check.data.canSelfUpdate || hostUpdatePhase(check.data) !== "idle") return;
       }
       const result = await callEdgeRoute("hostUpdateAction", {
         signal,
@@ -199,12 +206,9 @@ export function createHostUpdates(options: {
     if (!version) return null;
     const work = unavailable() ? null : (snapshot?.work ?? null);
     let phase: HostUpdateView["phase"];
-    if (applying(pending)) phase = "applying";
-    else if (pending?.state === "pending") phase = "waiting";
-    else if (ready && !pending) phase = "reload";
+    if (ready && !pending) phase = "reload";
     else if (!snapshot && !unavailable()) phase = "checking";
-    else if (!work) phase = "unavailable";
-    else phase = work.blocking ? "busy" : "idle";
+    else phase = hostUpdatePhase({ pending: pending ?? null, work });
     return {
       version,
       phase,
@@ -214,7 +218,7 @@ export function createHostUpdates(options: {
         (phase !== "applying" && phase !== "reload" && actionFailed()),
       error: pending?.lastError ?? null,
       sending: sending(),
-      refresh,
+      refresh: () => refresh(),
       reload: () => options.reload(),
       act: (action) => act(action, version, phase),
     };

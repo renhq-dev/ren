@@ -67,17 +67,14 @@ fn dispatch_ios_wake_at<R: Runtime>(
     app: &AppHandle<R>,
     reason: navigation::NativeWakeReason,
     now: Instant,
-    schedule_deferred: impl FnOnce(&tauri::Webview<R>, Duration, u64),
+    schedule_deferred: impl FnOnce(&tauri::Webview<R>, Instant),
 ) -> bool {
     if app
         .state::<recovery::TerminateRecoveryGuard>()
         .has_pending()
     {
         return app.get_webview_window("main").is_some_and(|window| {
-            let webview = window.as_ref();
-            recovery::recover_terminated_webview_at(webview, now, |delay, generation| {
-                schedule_deferred(webview, delay, generation);
-            })
+            recovery::recover_terminated_webview_at(window.as_ref(), now, schedule_deferred)
         });
     }
     native::notify_native_wake(app, reason)
@@ -266,23 +263,21 @@ mod tests {
             app.handle(),
             NativeWakeReason::Network,
             t0 + Duration::from_secs(2),
-            |_, delay, generation| {
-                scheduled = Some((delay, generation));
-            }
+            |_, deadline| scheduled = Some(deadline)
         ));
-        let (delay, generation) = scheduled.unwrap();
-        assert_eq!(delay, Duration::from_secs(3));
+        let deadline = scheduled.unwrap();
+        assert_eq!(deadline, t0 + TERMINATE_COOLDOWN);
         assert_eq!(main.url().unwrap(), url("about:blank"));
 
         assert!(
             app.state::<TerminateRecoveryGuard>()
-                .take_deferred(generation)
+                .take_deferred(deadline)
         );
         assert!(dispatch_ios_wake_at(
             app.handle(),
             NativeWakeReason::Network,
             t0 + TERMINATE_COOLDOWN,
-            |_, _, _| {}
+            |_, _| {}
         ));
         assert_eq!(main.url().unwrap(), server);
 
@@ -292,7 +287,7 @@ mod tests {
             app.handle(),
             NativeWakeReason::Foreground,
             t0 + TERMINATE_COOLDOWN + Duration::from_secs(1),
-            |_, _, _| {}
+            |_, _| {}
         ));
 
         app.state::<CommittedPage>().set_committed(server);
@@ -300,7 +295,7 @@ mod tests {
             app.handle(),
             NativeWakeReason::Foreground,
             t0 + TERMINATE_COOLDOWN + Duration::from_secs(2),
-            |_, _, _| {}
+            |_, _| {}
         ));
     }
 

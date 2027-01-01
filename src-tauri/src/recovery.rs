@@ -15,7 +15,7 @@ const TERMINATE_DEFER_SLACK: Duration = Duration::from_millis(20);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RecoveryPermit {
     Now,
-    Defer { delay: Duration, generation: u64 },
+    Defer(Instant),
     Deny,
 }
 
@@ -25,8 +25,7 @@ struct TerminateRecoveryInner {
     pending: bool,
     #[cfg(target_os = "macos")]
     recycle_target: Option<Url>,
-    deferred_generation: Option<u64>,
-    next_generation: u64,
+    deferred: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -51,7 +50,7 @@ impl TerminateRecoveryGuard {
         {
             inner.recycle_target = None;
         }
-        inner.deferred_generation = None;
+        inner.deferred = None;
     }
 
     pub(crate) fn has_pending(&self) -> bool {
@@ -63,40 +62,31 @@ impl TerminateRecoveryGuard {
         inner
             .recent
             .retain(|ts| now.saturating_duration_since(*ts) < TERMINATE_BURST_WINDOW);
-        if !inner.pending {
-            inner.deferred_generation = None;
+        if !inner.pending || inner.recent.len() >= TERMINATE_BURST_LIMIT {
+            inner.deferred = None;
             return RecoveryPermit::Deny;
         }
-        if inner.recent.len() >= TERMINATE_BURST_LIMIT {
-            inner.deferred_generation = None;
-            return RecoveryPermit::Deny;
-        }
-        if let Some(&last) = inner.recent.last() {
-            let elapsed = now.saturating_duration_since(last);
-            if elapsed < TERMINATE_COOLDOWN {
-                if inner.deferred_generation.is_some() {
-                    return RecoveryPermit::Deny;
-                }
-                inner.next_generation = inner.next_generation.wrapping_add(1);
-                let generation = inner.next_generation;
-                inner.deferred_generation = Some(generation);
-                return RecoveryPermit::Defer {
-                    delay: TERMINATE_COOLDOWN.saturating_sub(elapsed),
-                    generation,
-                };
+        if let Some(&last) = inner.recent.last()
+            && now < last + TERMINATE_COOLDOWN
+        {
+            if inner.deferred.is_some() {
+                return RecoveryPermit::Deny;
             }
+            let deadline = last + TERMINATE_COOLDOWN;
+            inner.deferred = Some(deadline);
+            return RecoveryPermit::Defer(deadline);
         }
         inner.recent.push(now);
-        inner.deferred_generation = None;
+        inner.deferred = None;
         RecoveryPermit::Now
     }
 
-    pub(crate) fn take_deferred(&self, generation: u64) -> bool {
+    pub(crate) fn take_deferred(&self, deadline: Instant) -> bool {
         let mut inner = lock_unpoisoned(&self.inner);
-        if !inner.pending || inner.deferred_generation != Some(generation) {
+        if inner.deferred != Some(deadline) {
             return false;
         }
-        inner.deferred_generation = None;
+        inner.deferred = None;
         true
     }
 }
@@ -127,22 +117,15 @@ fn terminate_recovery_action(
     match page {
         Some(url) if native::caller_allowed(url, pinned, home, dev) => TerminateAction::Reload,
         Some(url) if navigation::same_origin(url, home) => TerminateAction::Navigate(url.clone()),
-        None => pinned.map_or_else(
-            || TerminateAction::Navigate(home.clone()),
-            |server| TerminateAction::Navigate(server.clone()),
-        ),
-        Some(url) if url.as_str() == "about:blank" => pinned.map_or_else(
-            || TerminateAction::Navigate(home.clone()),
-            |server| TerminateAction::Navigate(server.clone()),
-        ),
-        Some(_) => TerminateAction::Ignore,
+        Some(url) if url.as_str() != "about:blank" => TerminateAction::Ignore,
+        _ => TerminateAction::Navigate(pinned.unwrap_or(home).clone()),
     }
 }
 
 pub(crate) fn recover_terminated_webview_at<R: Runtime>(
     webview: &tauri::Webview<R>,
     now: Instant,
-    schedule_deferred: impl FnOnce(Duration, u64),
+    schedule_deferred: impl FnOnce(&tauri::Webview<R>, Instant),
 ) -> bool {
     let page = webview.url().ok();
     let pinned = lock_unpoisoned(&webview.state::<ServerPin>().0).clone();
@@ -171,35 +154,31 @@ pub(crate) fn recover_terminated_webview_at<R: Runtime>(
             TerminateAction::Navigate(target) => webview.navigate(target).is_ok(),
             TerminateAction::Ignore => false,
         },
-        RecoveryPermit::Defer { delay, generation } => {
-            schedule_deferred(delay, generation);
+        RecoveryPermit::Defer(deadline) => {
+            schedule_deferred(webview, deadline);
             false
         }
         RecoveryPermit::Deny => false,
     }
 }
 
-pub(crate) fn schedule_deferred_recovery(
-    webview: &tauri::Webview,
-    delay: Duration,
-    generation: u64,
-) {
+pub(crate) fn schedule_deferred_recovery(webview: &tauri::Webview, deadline: Instant) {
     let webview = webview.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        std::thread::sleep(delay + TERMINATE_DEFER_SLACK);
+        std::thread::sleep(
+            (deadline + TERMINATE_DEFER_SLACK).saturating_duration_since(Instant::now()),
+        );
         if webview
             .state::<TerminateRecoveryGuard>()
-            .take_deferred(generation)
+            .take_deferred(deadline)
         {
-            let _ = recover_terminated_webview(&webview);
+            recover_terminated_webview(&webview);
         }
     });
 }
 
 pub(crate) fn recover_terminated_webview(webview: &tauri::Webview) -> bool {
-    recover_terminated_webview_at(webview, Instant::now(), |delay, generation| {
-        schedule_deferred_recovery(webview, delay, generation);
-    })
+    recover_terminated_webview_at(webview, Instant::now(), schedule_deferred_recovery)
 }
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -294,17 +273,14 @@ mod tests {
 
         assert_eq!(
             guard.request_at(t0 + Duration::from_secs(2)),
-            RecoveryPermit::Defer {
-                delay: Duration::from_secs(3),
-                generation: 1,
-            }
+            RecoveryPermit::Defer(t0 + TERMINATE_COOLDOWN)
         );
         assert_eq!(
             guard.request_at(t0 + Duration::from_secs(3)),
             RecoveryPermit::Deny
         );
-        assert!(guard.take_deferred(1));
-        assert!(!guard.take_deferred(1));
+        assert!(guard.take_deferred(t0 + TERMINATE_COOLDOWN));
+        assert!(!guard.take_deferred(t0 + TERMINATE_COOLDOWN));
 
         assert_eq!(
             guard.request_at(t0 + TERMINATE_COOLDOWN),
@@ -333,14 +309,11 @@ mod tests {
         );
         assert_eq!(
             guard.request_at(t0 + TERMINATE_BURST_WINDOW * 2 + Duration::from_secs(1)),
-            RecoveryPermit::Defer {
-                delay: Duration::from_secs(4),
-                generation: 2,
-            }
+            RecoveryPermit::Defer(t0 + TERMINATE_BURST_WINDOW * 2 + TERMINATE_COOLDOWN)
         );
         guard.clear_pending();
         assert!(!guard.has_pending());
-        assert!(!guard.take_deferred(2));
+        assert!(!guard.take_deferred(t0 + TERMINATE_BURST_WINDOW * 2 + TERMINATE_COOLDOWN));
 
         guard.mark_pending();
         assert_eq!(
@@ -349,16 +322,13 @@ mod tests {
         );
         assert_eq!(
             guard.request_at(t0 + TERMINATE_BURST_WINDOW * 3 + Duration::from_secs(1)),
-            RecoveryPermit::Defer {
-                delay: Duration::from_secs(4),
-                generation: 3,
-            }
+            RecoveryPermit::Defer(t0 + TERMINATE_BURST_WINDOW * 3 + TERMINATE_COOLDOWN)
         );
         assert_eq!(
             guard.request_at(t0 + TERMINATE_BURST_WINDOW * 3 + TERMINATE_COOLDOWN),
             RecoveryPermit::Now
         );
-        assert!(!guard.take_deferred(3));
+        assert!(!guard.take_deferred(t0 + TERMINATE_BURST_WINDOW * 3 + TERMINATE_COOLDOWN));
     }
 
     #[test]
@@ -401,8 +371,7 @@ mod tests {
             let mut now = Instant::now();
             let mut pending = false;
             let mut recent: Vec<Instant> = Vec::new();
-            let mut deferred_gen: Option<u64> = None;
-            let mut highest_gen = 0u64;
+            let mut deferred = None;
 
             for _ in 0..50 {
                 now += Duration::from_millis(u64::from(rng.next_u8()) * 120);
@@ -417,7 +386,7 @@ mod tests {
                         guard.clear_pending();
                         pending = false;
                         assert!(!guard.has_pending());
-                        if let Some(old) = deferred_gen.take() {
+                        if let Some(old) = deferred.take() {
                             assert!(!guard.take_deferred(old));
                         }
                     }
@@ -428,32 +397,23 @@ mod tests {
                         let permit = guard.request_at(now);
                         if !pending || recent.len() >= super::TERMINATE_BURST_LIMIT {
                             assert_eq!(permit, RecoveryPermit::Deny);
-                            deferred_gen = None;
+                            deferred = None;
                             deny_permits += 1;
                         } else if let Some(&last) = recent.last()
                             && now.saturating_duration_since(last) < TERMINATE_COOLDOWN
                         {
-                            let elapsed = now.saturating_duration_since(last);
-                            if deferred_gen.is_some() {
+                            if deferred.is_some() {
                                 assert_eq!(permit, RecoveryPermit::Deny);
                                 deny_permits += 1;
                             } else {
-                                assert!(
-                                    matches!(permit, RecoveryPermit::Defer { .. }),
-                                    "expected Defer, got {permit:?}"
-                                );
-                                if let RecoveryPermit::Defer { delay, generation } = permit {
-                                    assert_eq!(delay, TERMINATE_COOLDOWN.saturating_sub(elapsed));
-                                    assert!(delay > Duration::ZERO && delay <= TERMINATE_COOLDOWN);
-                                    assert!(generation > highest_gen);
-                                    highest_gen = generation;
-                                    deferred_gen = Some(generation);
-                                    defer_permits += 1;
-                                }
+                                let deadline = last + TERMINATE_COOLDOWN;
+                                assert_eq!(permit, RecoveryPermit::Defer(deadline));
+                                deferred = Some(deadline);
+                                defer_permits += 1;
                             }
                         } else {
                             assert_eq!(permit, RecoveryPermit::Now);
-                            if let Some(old) = deferred_gen.take() {
+                            if let Some(old) = deferred.take() {
                                 assert!(!guard.take_deferred(old));
                             }
                             recent.push(now);
@@ -462,15 +422,15 @@ mod tests {
                     }
                     _ => {
                         let target = if rng.next_bool() {
-                            deferred_gen.unwrap_or(highest_gen.saturating_add(1))
+                            deferred.unwrap_or(now)
                         } else {
-                            highest_gen.saturating_sub(1)
+                            now + TERMINATE_BURST_WINDOW
                         };
                         let ok = guard.take_deferred(target);
-                        if pending && deferred_gen == Some(target) {
+                        if pending && deferred == Some(target) {
                             assert!(ok);
                             assert!(!guard.take_deferred(target));
-                            deferred_gen = None;
+                            deferred = None;
                             taken_deferred += 1;
                         } else {
                             assert!(!ok);

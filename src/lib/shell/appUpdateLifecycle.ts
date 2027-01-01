@@ -125,14 +125,11 @@ export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
   );
 
   onSettled(() => {
-    void appUpdates.checkInBackground();
-    void appUpdates.syncNativeUpdateStatus();
+    const check = () => void appUpdates.checkInBackground("wake");
+    check();
     const onNativeUpdate = () => void appUpdates.syncNativeUpdateStatus();
     window.addEventListener(NATIVE_UPDATE_EVENT, onNativeUpdate);
-    const offWake = onWake(() => {
-      void appUpdates.checkInBackground();
-      void appUpdates.syncNativeUpdateStatus();
-    });
+    const offWake = onWake(check);
     return () => {
       window.removeEventListener(NATIVE_UPDATE_EVENT, onNativeUpdate);
       offWake();

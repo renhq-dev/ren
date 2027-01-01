@@ -618,7 +618,7 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
   const showUpdateAll = createMemo(() => targets().length >= 2 || updateAll.busy());
   createInterval(
     () => {
-      if (document.visibilityState === "visible") fleet()?.refresh(true);
+      if (document.visibilityState === "visible") void fleet()?.refresh(true);
     },
     3000,
     { when: () => showAddHost() && !!fleet() },
@@ -626,7 +626,7 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
   createEffect(
     () => showAddHost() && fleet(),
     (store) => {
-      if (store) store.refresh();
+      if (store) void store.refresh();
     },
   );
 

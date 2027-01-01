@@ -1,16 +1,19 @@
 import { createSignal, untrack } from "solid-js";
-import type { RenPluginRpcOutput } from "@ren/protocol/ren/plugin-rpc";
 import { t } from "../i18n/runtime";
 import { daemonErrorText, invokeRenRpc } from "./daemonRpc";
 import { observeHosts } from "./observeHosts";
 import type { PluginHost, PluginHosts } from "./pluginHosts";
 import { createInterval } from "../platform/clock";
-import type { FleetUpdate, FleetUpdateRequest, FleetUpdates } from "../platform/hostUpdates";
+import {
+  hostUpdatePhase,
+  type FleetStatus,
+  type FleetUpdate,
+  type FleetUpdateRequest,
+  type FleetUpdates,
+} from "../platform/hostUpdates";
 import { isNewerVersion, readReleaseVersion } from "../platform/releaseCheck";
 
-type Status = RenPluginRpcOutput<"ren-host-update", "status">;
-
-function offer(status: Status) {
+function offer(status: FleetStatus) {
   if (status.ownerKind === "checkout") return null;
   const latest = readReleaseVersion(status.latestVersion);
   const current = status.currentVersion;
@@ -22,22 +25,8 @@ function offer(status: Status) {
   return version;
 }
 
-function phase({ pending, work, canSelfUpdate }: Status): FleetUpdate["phase"] {
-  let state: FleetUpdate["phase"];
-  if (!canSelfUpdate) state = "manual";
-  else if (
-    pending?.state === "applying" ||
-    (pending?.state === "pending" && pending.mode === "now")
-  )
-    state = "applying";
-  else if (pending?.state === "pending") state = "waiting";
-  else if (!work) state = "unavailable";
-  else state = work.blocking ? "busy" : "idle";
-  return state;
-}
-
 export function createFleetUpdates(pool: PluginHosts): FleetUpdates {
-  const readers = new Map<string, () => Promise<void>>();
+  const readers = new Map<string, () => Promise<FleetStatus | null>>();
   const connected = () => pool.connected?.() ?? true;
   const hosts = () => (connected() ? pool.hosts() : []);
   const primary = pool.primaryHostId;
@@ -70,7 +59,7 @@ export function createFleetUpdates(pool: PluginHosts): FleetUpdates {
 
   const entries = () => hosts().map(({ serverId, client }) => ({ key: serverId, client }));
   observeHosts(entries, ({ key: id, client }, current) => {
-    let status: Status | undefined;
+    let status: FleetStatus | undefined;
     let sending = false;
     let reading = false;
     let sequence = 0;
@@ -89,7 +78,7 @@ export function createFleetUpdates(pool: PluginHosts): FleetUpdates {
               version,
               currentVersion: status.currentVersion,
               work: status.work,
-              phase: phase(status),
+              phase: status.canSelfUpdate ? hostUpdatePhase(status) : "manual",
               online: true,
               sending,
               error:
@@ -108,27 +97,29 @@ export function createFleetUpdates(pool: PluginHosts): FleetUpdates {
       return next;
     };
     const refresh = async () => {
-      if (sending || reading || !live()) return;
+      if (sending || reading || !live()) return null;
       const token = ++sequence;
       reading = true;
       try {
         const next = await read();
-        if (token !== sequence || !next) return;
+        if (token !== sequence || !next || !live()) return null;
         if (next.pending?.requestedAt !== status?.pending?.requestedAt) error = null;
         status = next;
         render();
+        return next;
       } catch {
         if (token === sequence && status) {
           status = { ...status, work: null };
           render();
         }
+        return null;
       } finally {
         reading = false;
       }
     };
     const act = async (request: FleetUpdateRequest, version: string) => {
       if (!live() || sending || !status?.canSelfUpdate || offer(status) !== version) return;
-      const initial = phase(status);
+      const initial = hostUpdatePhase(status);
       if (initial === "applying" || (request === "cancel" && initial !== "waiting")) return;
       sending = true;
       sequence++;
@@ -140,8 +131,8 @@ export function createFleetUpdates(pool: PluginHosts): FleetUpdates {
           const next = await read();
           if (!live() || !next) return;
           status = next;
-          if (offer(next) !== version) return;
-          const state = phase(next);
+          if (!next.canSelfUpdate || offer(next) !== version) return;
+          const state = hostUpdatePhase(next);
           if (state === "idle") action = "apply-now";
           else if (state === "busy" && action === "update-all") action = "when-idle";
           else return;
@@ -163,10 +154,17 @@ export function createFleetUpdates(pool: PluginHosts): FleetUpdates {
     return () => readers.delete(id);
   });
   const refresh = (offersOnly = false) => {
-    for (const [id, read] of readers) if (!offersOnly || row(id)) void read();
+    const self = primary();
+    let local;
+    for (const [id, read] of readers) {
+      if (offersOnly && !row(id)) continue;
+      if (id === self) local = read();
+      else void read();
+    }
+    return local;
   };
   createInterval(() => {
-    if (document.visibilityState === "visible") refresh();
+    if (document.visibilityState === "visible") void refresh();
   }, 5 * 60_000);
   return { row, primary, multiple, available, refresh, connected };
 }

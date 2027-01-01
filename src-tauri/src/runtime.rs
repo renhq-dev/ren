@@ -116,88 +116,22 @@ impl Paths {
     }
 }
 
-fn parse_plist_port(xml: &str) -> Option<u16> {
-    let env_key = "<key>EnvironmentVariables</key>";
-    let after_env = xml.split_once(env_key)?.1.trim_start();
-    let after_dict = after_env.strip_prefix("<dict>")?;
-    let mut depth = 1usize;
-    let mut cursor = after_dict;
-    let mut env_end = None;
-    let mut offset = 0;
-    while depth > 0 {
-        let next_open = cursor.find("<dict>");
-        let next_close = cursor.find("</dict>");
-        match (next_open, next_close) {
-            (Some(open), Some(close)) if open < close => {
-                depth += 1;
-                let step = open + "<dict>".len();
-                cursor = &cursor[step..];
-                offset += step;
-            }
-            (_, Some(close)) => {
-                depth -= 1;
-                if depth == 0 {
-                    env_end = Some(offset + close);
-                    break;
-                }
-                let step = close + "</dict>".len();
-                cursor = &cursor[step..];
-                offset += step;
-            }
-            _ => return None,
-        }
-    }
-    let env_body = &after_dict[..env_end?];
-    let after_port = find_top_level_key(env_body, "<key>PORT</key>")?.trim_start();
-    let raw = after_port
-        .strip_prefix("<string>")?
-        .split_once("</string>")?
-        .0
+fn plist_port(config: &plist::Value) -> Option<u16> {
+    let raw = config
+        .as_dictionary()?
+        .get("EnvironmentVariables")?
+        .as_dictionary()?
+        .get("PORT")?
+        .as_string()?
         .trim();
-    if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+    if !raw.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     raw.parse::<u16>().ok().filter(|&port| port > 0)
 }
 
-fn find_top_level_key<'a>(body: &'a str, key_tag: &str) -> Option<&'a str> {
-    let mut depth = 0usize;
-    let mut cursor = body;
-    while !cursor.is_empty() {
-        let next_open = cursor.find("<dict>");
-        let next_close = cursor.find("</dict>");
-        let next_key = if depth == 0 {
-            cursor.find(key_tag)
-        } else {
-            None
-        };
-        let mut best: Option<(usize, u8)> = None;
-        for (pos, kind) in [(next_open, 0u8), (next_close, 1u8), (next_key, 2u8)] {
-            if let Some(pos) = pos
-                && best.is_none_or(|(best_pos, _)| pos < best_pos)
-            {
-                best = Some((pos, kind));
-            }
-        }
-        let (pos, kind) = best?;
-        match kind {
-            0 => {
-                depth += 1;
-                cursor = &cursor[pos + "<dict>".len()..];
-            }
-            1 => {
-                depth = depth.saturating_sub(1);
-                cursor = &cursor[pos + "</dict>".len()..];
-            }
-            _ => return Some(&cursor[pos + key_tag.len()..]),
-        }
-    }
-    None
-}
-
 fn read_plist_port(plist: &Path) -> Option<u16> {
-    let xml = fs::read_to_string(plist).ok()?;
-    parse_plist_port(&xml)
+    plist_port(&plist::Value::from_file(plist).ok()?)
 }
 
 pub struct Runtime {
@@ -623,6 +557,10 @@ mod tests {
                 ("serviceCommand", SERVICE_COMMAND.to_string()),
             ],
         )
+    }
+
+    fn parse_plist_port(xml: &str) -> Option<u16> {
+        plist_port(&plist::Value::from_reader_xml(xml.as_bytes()).ok()?)
     }
 
     #[test]

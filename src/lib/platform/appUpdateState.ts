@@ -112,25 +112,17 @@ export type NativeChannelEvent =
   | { type: "install-notice"; message: string; status?: NativeUpdateStatus }
   | { type: "install-error"; message: string; status?: NativeUpdateStatus };
 
-function isOlderNativeVersion(prevVersion: string, nextVersion: string): boolean {
-  const prev = prevVersion.trim();
-  const next = nextVersion.trim();
-  return Boolean(prev) && (!next || isNewerVersion(prev, next));
-}
-
-function preserveNativeStatus(
-  prevStatus: NativeUpdateStatus,
-  nextStatus: NativeUpdateStatus,
-  protectInstalling: boolean,
+function nativeStatusAfterCheck(
+  prev: NativeUpdateStatus,
+  event: Extract<NativeChannelEvent, { type: "sync" | "apply-check" }>,
 ): NativeUpdateStatus {
-  if (prevStatus.status !== "ready" && !(protectInstalling && prevStatus.status === "installing"))
-    return nextStatus;
-  if (
-    nextStatus.status !== "ready" &&
-    !(prevStatus.status === "installing" && nextStatus.status === "installing")
-  )
-    return prevStatus;
-  return isOlderNativeVersion(prevStatus.version, nextStatus.version) ? prevStatus : nextStatus;
+  const next = event.status;
+  if (prev.status !== "ready" && !(event.type === "apply-check" && prev.status === "installing"))
+    return next;
+  if (next.status !== "ready" && next.status !== prev.status) return prev;
+  const current = prev.version.trim();
+  const version = next.version.trim();
+  return current && (!version || isNewerVersion(current, version)) ? prev : next;
 }
 
 export function reduceNativeChannel(
@@ -139,7 +131,7 @@ export function reduceNativeChannel(
 ): NativeChannelState {
   switch (event.type) {
     case "sync": {
-      const nextStatus = preserveNativeStatus(prev.status, event.status, false);
+      const nextStatus = nativeStatusAfterCheck(prev.status, event);
       if (
         event.status.status === "error" &&
         event.status.code === "install_failed" &&
@@ -162,7 +154,7 @@ export function reduceNativeChannel(
       return { kind: "idle", status: prev.status, noticeError: null };
     case "apply-check": {
       if (prev.kind === "installing") return prev;
-      const nextStatus = preserveNativeStatus(prev.status, event.status, true);
+      const nextStatus = nativeStatusAfterCheck(prev.status, event);
       if (event.status.status !== "error")
         return { kind: "idle", status: nextStatus, noticeError: null };
       const fallback =

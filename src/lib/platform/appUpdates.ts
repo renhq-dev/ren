@@ -152,15 +152,13 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     status: { status: "idle" },
     noticeError: null,
   };
-  let latestManualCheck = { checking: false, seq: 0 };
+  let manualSeq = 0;
   let latestDismissed: UpdateVersions = INITIAL_DISMISSED;
 
   const [bundleChannel, setBundleChannel] = createSignal<BundleChannelState>(latestBundle);
   const [releaseChannel, setReleaseChannel] = createSignal<ReleaseChannelState>(latestRelease);
   const [nativeChannel, setNativeChannel] = createSignal<NativeChannelState>(latestNative);
-  const [manualCheck, setManualCheck] = createSignal<{ checking: boolean; seq: number }>(
-    latestManualCheck,
-  );
+  const [manualChecking, setManualChecking] = createSignal(false, { equals: false });
   const [dismissed, setDismissed] = createSignal<UpdateVersions>(latestDismissed);
 
   const dispatchBundle = (event: BundleChannelEvent) => {
@@ -176,21 +174,14 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     latestNative = reduceNativeChannel(latestNative, event);
     setNativeChannel(latestNative);
   };
-  const updateManualCheck = (
-    updater: (prev: { checking: boolean; seq: number }) => { checking: boolean; seq: number },
-  ) => {
-    latestManualCheck = updater(latestManualCheck);
-    setManualCheck(latestManualCheck);
-  };
   const updateDismissed = (updater: (prev: UpdateVersions) => UpdateVersions) => {
     latestDismissed = updater(latestDismissed);
     setDismissed(latestDismissed);
   };
 
-  const manualChecking = () => manualCheck().checking;
   const manualCheckSeq = () => {
-    manualCheck();
-    return latestManualCheck.seq;
+    manualChecking();
+    return manualSeq;
   };
   const manifestOf = (channel: BundleChannelState) =>
     channel.kind === "idle" ? null : channel.hostManifest;
@@ -199,10 +190,8 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
   const latestVersion = () => releaseChannel().latestVersion;
   const releaseFailed = () => releaseChannel().kind === "error";
   const nativeUpdateStatus = () => nativeChannel().status;
-  const nativeInstalling = () => nativeChannel().kind === "installing";
   const nativeFailed = () => nativeChannel().kind === "error";
   const nativeError = () => readNativeChannelError(nativeChannel());
-  const dismissedNativeVersion = () => dismissed().nativeVersion;
 
   let releaseSeq = 0;
   let manualReleasePending = 0;
@@ -294,8 +283,8 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
       () => ({ ok: false as const }),
     );
     if (!signal.aborted && seq === releaseSeq) {
-      if (force) fleet?.refresh();
-      await hostUpdates?.refresh();
+      const primary = force ? fleet?.refresh() : undefined;
+      await hostUpdates?.refresh(primary);
     }
     return () => {
       if (force) manualReleasePending--;
@@ -340,7 +329,8 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
   };
 
   const checkNow = async () => {
-    updateManualCheck((prev) => ({ checking: true, seq: prev.seq + 1 }));
+    manualSeq++;
+    setManualChecking(true);
     const startDismissSeq = dismissSeq;
     const shouldCheckNative = Boolean(triggerNativeCheck) && latestNative.kind !== "installing";
     const nativeSeq = shouldCheckNative ? ++nativeActionSeq : 0;
@@ -365,7 +355,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
         nativeAvailableVersion: !nativeIsFailed ? null : prev.nativeAvailableVersion,
       }));
     }
-    updateManualCheck((prev) => ({ ...prev, checking: false }));
+    setManualChecking(false);
     return currentView().state;
   };
 
@@ -395,16 +385,15 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     let offer = latestNative.status;
     dispatchNative({ type: "start-install" });
     try {
-      const checked = offer.status === "available" ? offer : await triggerNativeCheck();
-      if (checked?.status === "available") {
+      let result = offer.status === "available" ? offer : await triggerNativeCheck();
+      if (result?.status === "available") {
         if (signal.aborted) return;
-        offer = checked;
-        dispatchNative({ type: "install-status", status: checked });
-      }
-      const result = checked?.status === "available" ? await triggerInstall() : checked;
+        offer = result;
+        dispatchNative({ type: "install-status", status: offer });
+        result = await triggerInstall();
+      } else if (result?.status === "ready" && !signal.aborted) await relaunchNative();
       if (signal.aborted) return;
       if (result?.status === "ready") {
-        if (checked?.status === "ready") await relaunchNative();
         dispatchNative({ type: "finish-install", status: result });
         return;
       }
@@ -445,11 +434,11 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
       return;
     }
     reloading = true;
-    updateManualCheck((prev) => ({ ...prev, checking: true }));
+    setManualChecking(true);
     const outcome = await request(false);
     if (signal.aborted) return;
     apply(outcome, true);
-    updateManualCheck((prev) => ({ ...prev, checking: false }));
+    setManualChecking(false);
     const compatible =
       "manifest" in outcome &&
       evaluateBundleUpdate(options.current, outcome.manifest, options.shell) === "update-ready";
@@ -493,9 +482,14 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     apply(await request(true), false);
   };
 
-  const checkInBackground = async () => {
-    if (!options.autoCheck) return;
-    if (lastAttemptAt !== null && now() - lastAttemptAt < BACKGROUND_CHECK_INTERVAL_MS) return;
+  const checkInBackground = async (source: "wake" | "interval" = "interval") => {
+    if (
+      !options.autoCheck ||
+      (lastAttemptAt !== null && now() - lastAttemptAt < BACKGROUND_CHECK_INTERVAL_MS)
+    ) {
+      if (source === "wake") await syncNativeUpdateStatus();
+      return;
+    }
     const release = requestRelease(false);
     const native = syncNativeUpdateStatus();
     apply(await request(true), false);
@@ -524,11 +518,9 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     nativeUpdateStatus,
     nativeVersion: () => view().versions.nativeVersion,
     nativeAvailableVersion: () => view().versions.nativeAvailableVersion,
-    nativeInstalling,
     nativeBusy,
     nativeFailed,
     nativeError,
-    dismissedNativeVersion,
     hostUpdate: () => hostUpdates?.view() ?? null,
     notice,
     offerKey: () => resolveOfferKey(notice(), view().versions),

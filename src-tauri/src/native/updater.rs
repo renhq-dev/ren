@@ -54,8 +54,7 @@ mod desktop {
     #[cfg(desktop)]
     use super::NativeUpdateErrorCode;
     use super::{NativeUpdateState, NativeUpdateStatus};
-    use crate::ServerPin;
-    use crate::native::auth::caller_allowed;
+    use crate::native::auth::authorize;
 
     pub const BACKGROUND_UPDATE_TTL: Duration = Duration::from_hours(4);
     pub const BACKGROUND_ERROR_RETRY_TTL: Duration = Duration::from_mins(15);
@@ -77,7 +76,7 @@ mod desktop {
     #[derive(Default)]
     pub(super) struct UpdateInner {
         pub(super) status: NativeUpdateStatus,
-        pub(super) in_flight: Option<tokio::sync::watch::Sender<Option<NativeUpdateStatus>>>,
+        pub(super) in_flight: Option<tokio::sync::watch::Sender<NativeUpdateStatus>>,
         last_checked_at: Option<SystemTime>,
         #[cfg(desktop)]
         update: Option<tauri_plugin_updater::Update>,
@@ -100,7 +99,7 @@ mod desktop {
                 }
                 let status = inner.status.clone();
                 if let Some(tx) = inner.in_flight.take() {
-                    let _ = tx.send(Some(status));
+                    let _ = tx.send(status);
                 }
             }
         }
@@ -160,7 +159,7 @@ mod desktop {
             inner.status = status.clone();
             inner.last_checked_at = Some(now);
             if let Some(tx) = inner.in_flight.take() {
-                let _ = tx.send(Some(status.clone()));
+                let _ = tx.send(status.clone());
             }
             status
         }
@@ -178,30 +177,26 @@ mod desktop {
         {
             let receiver = {
                 let mut inner = crate::lock_unpoisoned(&self.inner);
-                if matches!(inner.status, NativeUpdateStatus::Ready { .. }) {
+                if matches!(inner.status, NativeUpdateStatus::Ready { .. })
+                    || (!force && !Self::is_due_inner(&inner, now()))
+                {
                     return (inner.status.clone(), false);
                 }
                 if let Some(tx) = &inner.in_flight {
-                    if !force {
-                        return (inner.status.clone(), false);
-                    }
                     Some(tx.subscribe())
-                } else if !force && !Self::is_due_inner(&inner, now()) {
-                    return (inner.status.clone(), false);
                 } else {
-                    let (tx, _) = tokio::sync::watch::channel(None);
+                    let (tx, _) = tokio::sync::watch::channel(NativeUpdateStatus::Checking);
                     inner.in_flight = Some(tx);
                     inner.status = NativeUpdateStatus::Checking;
                     None
                 }
             };
             if let Some(mut rx) = receiver {
-                let status = rx
-                    .wait_for(Option::is_some)
-                    .await
-                    .ok()
-                    .and_then(|value| value.clone())
-                    .unwrap_or_else(|| self.snapshot());
+                let status = if rx.changed().await.is_ok() {
+                    rx.borrow().clone()
+                } else {
+                    self.snapshot()
+                };
                 return (status, false);
             }
             let mut guard = InFlightGuard {
@@ -240,15 +235,7 @@ mod desktop {
         let Some(window) = app.get_webview_window("main") else {
             return false;
         };
-        let Ok(page) = window.url() else {
-            return false;
-        };
-        let pinned = crate::lock_unpoisoned(&app.state::<ServerPin>().0).clone();
-        let home = crate::home_url(app.config());
-        if !caller_allowed(&page, pinned.as_ref(), &home, tauri::is_dev()) {
-            return false;
-        }
-        window.eval(NATIVE_UPDATE_EVENT_SCRIPT).is_ok()
+        authorize(window.as_ref()).is_ok() && window.eval(NATIVE_UPDATE_EVENT_SCRIPT).is_ok()
     }
 
     #[cfg(desktop)]
@@ -816,7 +803,7 @@ mod tests {
     #[test]
     fn in_flight_guard_recovers_from_a_poisoned_mutex_while_unwinding() {
         let state = Arc::new(NativeUpdateState::default());
-        let (tx, mut rx) = tokio::sync::watch::channel(None);
+        let (tx, mut rx) = tokio::sync::watch::channel(NativeUpdateStatus::Checking);
         let poisoned = state.clone();
         let _ = std::thread::spawn(move || {
             let mut inner = crate::lock_unpoisoned(&poisoned.inner);
@@ -838,10 +825,8 @@ mod tests {
         assert!(result.is_err());
         assert_eq!(state.snapshot(), NativeUpdateStatus::Idle);
         assert_eq!(state.waiter_count(), 0);
-        let completed = tauri::async_runtime::block_on(async {
-            rx.wait_for(Option::is_some).await.unwrap().clone()
-        });
-        assert_eq!(completed, Some(NativeUpdateStatus::Idle));
+        tauri::async_runtime::block_on(rx.changed()).unwrap();
+        assert_eq!(*rx.borrow(), NativeUpdateStatus::Idle);
     }
 
     #[test]
