@@ -451,6 +451,15 @@ describe("generateThreadTitle", () => {
     expect(setMetadata).not.toHaveBeenCalled();
   });
 
+  it("renames a provisional title containing a thread mention label", async () => {
+    const { ren } = fakeRen({
+      prompts: ["Ask [@Design](thread://dev.box:abc/) about sidebar ETA"],
+      title: "Ask @Design about sidebar ETA",
+    });
+    await generateThreadTitle(hookThread(), "turn-1", ren, signal(), oneShotHelper(), renameThread);
+    expect(renameThread).toHaveBeenCalledWith("t1", "sidebar eta");
+  });
+
   it("leaves a thread someone already named", async () => {
     const { ren, setMetadata, create } = fakeRen({ title: "my own name" });
     await generateThreadTitle(hookThread(), "turn-1", ren, signal(), oneShotHelper(), renameThread);

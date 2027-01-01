@@ -9,7 +9,10 @@ export function deriveProvisionalAgentTitle(prompt: string): string | null {
   if (!firstContentLine) {
     return null;
   }
-  const normalized = firstContentLine.replace(/\s+/g, " ").trim();
+  const normalized = firstContentLine
+    .replace(/\[(@[^\s@[\]][^[\]]*)\]\(thread:\/\/(?:[\w-]+(?:\.[\w-]+)*:)?[\w-]+\/?\)/gi, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
   if (!normalized) {
     return null;
   }

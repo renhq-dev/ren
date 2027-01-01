@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 
-import { resolveCreateAgentTitles } from "./agent/create-agent-title.js";
+import {
+  resolveCreateAgentTitles,
+  resolveFirstAgentPromptTitle,
+} from "./agent/create-agent-title.js";
 
 describe("resolveCreateAgentTitles", () => {
   test("derives a provisional title from prompt when explicit title is absent", () => {
@@ -54,7 +57,23 @@ describe("resolveCreateAgentTitles", () => {
         "Ask [@Old](thread://abcdef01-2345-4000-8000-000000000009) to check every change to the composer since the previous release",
     });
     expect(mention.provisionalTitle).toBe(
-      "Ask [@Old](thread://abcdef01-2345-4000-8000-000000000009) to",
+      "Ask @Old to check every change to the composer since the pre",
     );
+  });
+
+  test("uses local and remote mention labels in both agent and workspace titles", () => {
+    const prompt = "Ask [@One](thread://local-id) and [@Team  Two](thread://dev.box:thread_2/)";
+    const title = "Ask @One and @Team Two";
+    expect(resolveCreateAgentTitles({ initialPrompt: prompt }).provisionalTitle).toBe(title);
+    expect(resolveFirstAgentPromptTitle({ prompt })).toBe(title);
+  });
+
+  test.each([
+    "[@](thread://id)",
+    "[@ ](thread://id)",
+    "[@A](thread://bad..host:id)",
+    "[A](thread://id)",
+  ])("leaves %s untouched", (initialPrompt) => {
+    expect(resolveCreateAgentTitles({ initialPrompt }).provisionalTitle).toBe(initialPrompt);
   });
 });

@@ -56,7 +56,7 @@ describe("pendingThreads & draft storage", () => {
     const mentionPrompt =
       "Ask [@Old](thread://abcdef01-2345-4000-8000-000000000009) to check every change to the composer since the previous release";
     expect(derivePendingThreadTitle(mentionPrompt)).toBe(
-      "Ask [@Old](thread://abcdef01-2345-4000-8000-000000000009) to",
+      "Ask @Old to check every change to the composer since the pre",
     );
     expect(derivePendingThreadTitle(mentionPrompt)).toBe(
       deriveProvisionalAgentTitle(mentionPrompt),
