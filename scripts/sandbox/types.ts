@@ -26,9 +26,18 @@ export type SandboxServerMode = (typeof SERVER_MODES)[number];
 
 export type ProviderFixtureMode = "empty" | "disabled" | "single" | "standard";
 
-type LiveScenario = "streaming" | "permission" | "subagent" | "queued" | "error" | "workflow";
+type LiveScenario =
+  | "swarm-permission"
+  | "swarm-work"
+  | "streaming"
+  | "permission"
+  | "subagent"
+  | "queued"
+  | "error"
+  | "workflow";
 
 export interface SeededThreadSpec {
+  background?: boolean;
   alias: string;
   id: string;
   provider: string;

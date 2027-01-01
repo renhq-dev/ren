@@ -1,9 +1,8 @@
-import type { SwarmAttachment, SwarmMessage } from "@ren/protocol/ren/swarm";
-import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
+import type { SwarmAttachment, SwarmMessage, SwarmPeer } from "@ren/protocol/ren/swarm";
 import File from "@lucide/solid/icons/file";
 import { createMemo, Match, Show, Switch, untrack } from "solid-js";
 import type { HostId } from "../../lib/daemon/hostRef";
-import { localDateFormat } from "../../lib/dateFormat";
+import { formatRelativeTime, formatFullTimestamp } from "../../lib/timeFormat";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { Keyed, ofKind } from "../../lib/keyed";
@@ -11,7 +10,7 @@ import { isImageFilePath } from "../../lib/links";
 import { fileOriginFromContentHost } from "../../lib/media/filePreview";
 import { createImageFile } from "../../lib/media/imageFile";
 import type { createBoard } from "../../lib/swarm/board";
-import type { createSwarmGit } from "../../lib/swarm/swarmGit";
+import { PeerLink } from "./PeerLink";
 import type { SwarmEnvironment } from "./environment";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
@@ -56,18 +55,27 @@ interface FeedProps {
   board: ReturnType<typeof createBoard>;
   visible: boolean;
   hostId: HostId | null;
-  openGit: ReturnType<typeof createSwarmGit>["open"];
+  peers: readonly SwarmPeer[];
+  now: number;
 }
 
 function Message(props: FeedProps & { message: SwarmMessage }) {
   const message = createMemo(() => props.message);
-  const commit = createMemo(() => ofKind(message(), "commit"));
   const chat = createMemo(() => ofKind(message(), "chat"));
   const user = createMemo(() => message().kind === "user");
-  const time = createMemo(() =>
-    localDateFormat({ hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(
-      Date.parse(message().createdAt),
-    ),
+  const timestamp = () => (
+    <time datetime={message().createdAt} data-tooltip={formatFullTimestamp(message().createdAt)}>
+      {formatRelativeTime(message().createdAt, props.now)}
+    </time>
+  );
+  const sender = () => (
+    <PeerLink
+      name={message().sender}
+      peers={props.peers}
+      hostId={props.hostId}
+      peek={props.env.peek}
+      icon={Boolean(chat())}
+    />
   );
   const paths = createMemo(() => {
     const entry = message();
@@ -93,64 +101,50 @@ function Message(props: FeedProps & { message: SwarmMessage }) {
               .join(" ")}
             data-tooltip-overflow="true"
           >
-            <span class={paths() ? styles.clip : styles.success} translate="no">
-              {message().sender}
-            </span>
-            <span>{eventLabel()}</span>
+            {sender()}
+            <span class={paths() ? undefined : styles.success}>{eventLabel()}</span>
             <Show when={paths()}>
               {(path) => <MiddleTruncate class={styles.path} text={path()} tooltip />}
             </Show>
-            <span class={styles.clip} translate="no">
-              {message().body}
-            </span>
-            <time datetime={message().createdAt}>{time()}</time>
+            <Show when={message().body}>
+              {(body) => (
+                <span class={[styles.clip, styles.detail]} translate="no">
+                  {body()}
+                </span>
+              )}
+            </Show>
           </div>
         }
       >
-        <Match when={commit()}>
-          {(entry) => (
-            <BaseButton
-              class={styles.commit}
-              data-host-id={props.hostId ?? ""}
-              disabled={!props.board.online()}
-              onClick={(event) => props.openGit("commits", event.currentTarget, entry().sha)}
-            >
-              <code>{entry().shortSha}</code>
-              <span
-                class={[styles.grow, styles.clip]}
-                translate="no"
-                data-tooltip={entry().subject}
-                data-tooltip-overflow="true"
-              >
-                {entry().subject}
+        <Match when={user()}>
+          <div class={styles.userRow}>
+            <div class={styles.userBubble}>
+              <span class={styles.userText} translate="no" data-selectable="true">
+                {message().body}
               </span>
-              <span class={styles.clip} translate="no">
-                {entry().sender}
-              </span>
-              <time datetime={entry().createdAt}>{time()}</time>
-              <ArrowUpRight size={14} aria-hidden="true" />
-            </BaseButton>
-          )}
-        </Match>
-        <Match when={chat() || user()}>
-          <div class={user() ? styles.bubble : undefined}>
-            <div class={styles.byline}>
-              <span class={styles.clip} translate="no">
-                {user() ? t("timeline.swarm.you") : message().sender}
-              </span>
-              <time datetime={message().createdAt}>{time()}</time>
             </div>
-            <Show when={message().body}>
-              {(body) => (
-                <p translate="no" data-selectable="true">
-                  {body()}
-                </p>
-              )}
-            </Show>
-            <Keyed each={chat()?.attachments ?? []} by={(file) => file.path}>
-              {(file) => <Attachment env={props.env} file={file()} hostId={props.hostId} />}
-            </Keyed>
           </div>
+          <div class={styles.noteTime}>{timestamp()}</div>
+        </Match>
+        <Match when={chat()}>
+          {(entry) => (
+            <>
+              <div class={styles.byline}>
+                {sender()}
+                {timestamp()}
+              </div>
+              <Show when={entry().body}>
+                {(body) => (
+                  <p translate="no" data-selectable="true">
+                    {body()}
+                  </p>
+                )}
+              </Show>
+              <Keyed each={entry().attachments} by={(file) => file.path}>
+                {(file) => <Attachment env={props.env} file={file()} hostId={props.hostId} />}
+              </Keyed>
+            </>
+          )}
         </Match>
       </Switch>
     </li>

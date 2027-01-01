@@ -1,6 +1,16 @@
-.card[data-swarm-id] {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
+@media (forced-colors: none) {
+  .segment[data-tone="working"] {
+    background: var(--accent);
+  }
+  .segment[data-tone="needs_input"] {
+    background: var(--warn);
+  }
+  .segment[data-tone="signed_off"] {
+    background: var(--success);
+  }
+  .segment[data-tone="waiting"] {
+    background: var(--text-muted);
+  }
 }
 .line {
   display: flex;
@@ -27,24 +37,11 @@
   text-align: start;
   font-weight: 500;
 }
-.peers {
-  margin-block: var(--space-1);
-  padding-top: var(--space-1);
-  border-top: 1px solid var(--border-subtle);
-}
 button.line {
   width: 100%;
   min-height: 32px;
   border-radius: var(--radius-sm);
   corner-shape: var(--corner-shape, round);
-}
-.line[data-peer-state="signed_off"] svg,
-.line[data-peer-state="signed_off"] > span:last-child {
-  color: var(--success);
-}
-.warn,
-.line[data-peer-state="needs_input"] > span:last-child {
-  color: var(--warn);
 }
 .link {
   padding: var(--space-2) var(--pad-row-x);

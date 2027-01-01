@@ -468,13 +468,9 @@
   "timeline.swarm.signedOff": "完了報告済み",
   "timeline.swarm.stopped": "停止済み",
   "timeline.swarm.statusSentence.stopped": "停止済み",
-  "timeline.swarm.you": "あなた",
   "timeline.swarm.note": "ボードにメモを投稿…",
   "timeline.swarm.unavailable": "ボードを利用できません",
   "timeline.swarm.empty": "まだ投稿はありません",
-  "timeline.swarm.progress": {
-    "message": "{signed}/{total} 完了報告済み"
-  },
   "timeline.swarm.needsInput": {
     "plural": {
       "other": "{count} 件の入力待ち"
@@ -495,14 +491,19 @@
       "other": "未読 {count} 件"
     }
   },
-  "timeline.swarm.claimCount": {
-    "plural": {
-      "other": "担当 {count} 件"
-    }
-  },
   "timeline.swarm.commits": {
     "plural": {
       "other": "{count} コミット"
+    }
+  },
+  "timeline.swarm.failedCount": {
+    "plural": {
+      "other": "{count} 件失敗"
+    }
+  },
+  "timeline.swarm.waitingCount": {
+    "plural": {
+      "other": "{count} 件待機中"
     }
   }
 }

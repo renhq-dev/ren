@@ -476,6 +476,13 @@ export default function App() {
     },
     { defer: true },
   );
+  const peekActivity = createMemo(() => swarms.peerActivity(peek.threadId()));
+  createEffect(
+    () => ({ id: peek.threadId(), activity: peekActivity() }),
+    ({ id, activity }) => {
+      if (id && activity) threadLookup.request(id, true);
+    },
+  );
   const peekThread = createMemo(() => {
     const id = peek.threadId();
     return id ? (daemon.threads().find((thread) => thread.id === id) ?? null) : null;

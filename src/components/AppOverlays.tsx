@@ -321,6 +321,7 @@ export function AppOverlays() {
         env={{
           daemon: app.daemon,
           mobile: app.layout.isMobile,
+          catalog: (host) => (host === app.threadScope.hostId() ? app.threadScope.catalog() : []),
           peek: app.peek.peek,
           onContentClick: app.onContentClick,
         }}

@@ -60,6 +60,7 @@
   --signal: var(--success);
 }
 
+[data-tone="needs_input"].summaryStage,
 [data-tone="warn"]:is(.heading, .worker, .tag, .status, .summaryStage),
 [data-tone="interrupted"]:is(.heading, .worker, .phase, .status, .summaryStage) {
   --signal: var(--warn);
@@ -156,7 +157,7 @@
   flex: 1;
 }
 
-.run[data-workflow-id] {
+.run:is([data-workflow-id], [data-swarm-id]) {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
   padding: 0;
@@ -277,7 +278,7 @@
   color: var(--text-muted);
 }
 
-.run[data-expandable="true"] :is(.summaryIcon, .summaryTop, .summaryMeta) {
+.run:is([data-expandable="true"], [data-swarm-id]) :is(.summaryIcon, .summaryTop, .summaryMeta) {
   pointer-events: none;
 }
 

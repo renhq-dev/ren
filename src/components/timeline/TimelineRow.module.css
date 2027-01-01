@@ -42,40 +42,19 @@
 }
 
 .userRow {
-  display: flex;
-  justify-content: flex-end;
+  composes: userRow from "../ui/UserBubble.module.css";
 }
 
 .userBubble {
-  max-width: 82%;
-  padding: 10px var(--pad-surface-x);
-  border-radius: var(--radius-bubble);
-  corner-shape: var(--corner-shape-bubble, round);
-  background: var(--bg-user-bubble);
-  border: 1px solid transparent;
-  box-shadow: var(--shadow-user-bubble);
-  color: var(--text-primary);
-  font-size: var(--text-base);
-  line-height: 1.5;
-  letter-spacing: var(--text-base-tracking);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  composes: userBubble from "../ui/UserBubble.module.css";
 }
 
-@media (prefers-contrast: more) {
-  .userBubble {
-    border-color: var(--border-default);
-  }
+.userText {
+  composes: userText from "../ui/UserBubble.module.css";
 }
 
 .userBubbleMediaOnly {
   padding: 10px;
-}
-
-.userText {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .userEmpty {

@@ -104,8 +104,9 @@ export function createThreadLookup(
   const inflight = new Set<string>();
   let generation = 0;
 
-  const request = (threadId: string) => {
-    if (entries.has(threadId) || inflight.has(threadId) || !available(threadId)) return;
+  const request = (threadId: string, refresh = false) => {
+    if ((!refresh && entries.has(threadId)) || inflight.has(threadId) || !available(threadId))
+      return;
     const current = generation;
     inflight.add(threadId);
     void fetchThread(threadId)

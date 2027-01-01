@@ -5,7 +5,6 @@ import { hostIdFromKey, rawIdFromKey } from "../../lib/daemon/hostRef";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
-import { swarmProgress } from "../../lib/swarm/swarm";
 import { SwarmContext } from "../../lib/swarm/swarmStore";
 import type { swarmLaunch } from "../../lib/timeline/daemonTools";
 import { BaseButton } from "../ui/BaseButton";
@@ -66,10 +65,12 @@ export default function SwarmRow(
     if (current && canGit())
       store?.setGitTarget({ hostId: host(), run: current, trigger, tab: "commits", sha });
   };
-  const progress = createMemo(() => {
+  const outcome = createMemo(() => {
     const current = terminal();
     if (!current) return "";
-    return current.status === "stopped" ? t("timeline.swarm.stopped") : swarmProgress(current);
+    return current.status === "stopped"
+      ? t("timeline.swarm.statusSentence.stopped")
+      : t("threads.statusSentence.finished");
   });
   const counts = createMemo(() => {
     const current = run();
@@ -105,9 +106,6 @@ export default function SwarmRow(
             class={[row.threadMessageCard, styles.line, styles.receipt]}
             data-host-id={host() ?? ""}
             onClick={open}
-            aria-label={[name(), t("timeline.swarm.started"), peerCount()]
-              .filter(Boolean)
-              .join(" ")}
             disabled={!run()}
           >
             {heading()}
@@ -128,12 +126,12 @@ export default function SwarmRow(
                 persistentPreview
                 arrival={props.arrival}
                 holdPosition={props.holdPosition}
-                toggleLabel={() => [name(), progress()].join(" ")}
+                toggleLabel={() => [name(), outcome()].join(" ")}
                 preview={counts()}
                 head={
                   <span class={[styles.line, styles.summary]} data-outcome={current().status}>
                     {heading()}
-                    <span class={styles.meta}>{progress()}</span>
+                    <span class={styles.meta}>{outcome()}</span>
                   </span>
                 }
               >

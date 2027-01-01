@@ -431,7 +431,6 @@ export function RightSidebar(props: RightSidebarProps) {
             thread={threadId()}
             frozen={stabilizeDynamic()}
             resetKey={orderResetKey()}
-            onPeek={actions().onPeekThread}
           />
         </Show>
       </Errored>

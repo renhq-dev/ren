@@ -2,7 +2,6 @@ import { render } from "@solidjs/web";
 import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { createSwarmStore, SwarmContext } from "../../lib/swarm/swarmStore";
-import { makeThread } from "../../test/builders";
 import { stubMatchMedia } from "../../test/domStubs";
 import { fakeDaemon } from "../../test/fakeDaemon";
 import { fakePluginClient } from "../../test/fakePluginClient";
@@ -18,11 +17,7 @@ afterEach(() => {
 async function mount(mobile = false) {
   stubMatchMedia(() => false);
   const peek = vi.fn();
-  const daemon = fakeDaemon({
-    threads: () => [
-      makeThread("mac:p", { requiresAttention: true, attentionReason: "permission" }),
-    ],
-  });
+  const daemon = fakeDaemon();
   const home = fakePluginClient();
   const peer = fakePluginClient(async (_, method, input) => {
     if (method !== "get-messages") return {};
@@ -31,8 +26,8 @@ async function mount(mobile = false) {
       messages: [
         {
           id,
-          sender: "p",
-          kind: "chat",
+          sender: "zinc",
+          kind: id === 1 ? "commit" : id === 2 ? "chat" : "done",
           body: "update " + id,
           createdAt: new Date().toISOString(),
           attachments: [],
@@ -59,11 +54,12 @@ async function mount(mobile = false) {
               agentId: "p",
               name: "zinc",
               status: finished ? "signed_off" : "active",
+              activity: finished ? undefined : "needs_input",
               provider: "codex",
               model: "gpt-5.4",
             },
           ],
-          claims: [],
+          claims: finished ? [] : [{ peer: "zinc", path: "src/file.ts" }],
           signedOffCount: finished ? 1 : 0,
           messageCount: finished ? 3 : 2,
           commitCount: 0,
@@ -83,7 +79,9 @@ async function mount(mobile = false) {
     });
     return (
       <SwarmContext value={store}>
-        <SwarmOverlay env={{ daemon, mobile: () => mobile, peek, onContentClick: () => {} }} />
+        <SwarmOverlay
+          env={{ daemon, catalog: () => [], mobile: () => mobile, peek, onContentClick: () => {} }}
+        />
       </SwarmContext>
     );
   }, document.body);
@@ -93,7 +91,7 @@ async function mount(mobile = false) {
   flush();
   await vi.waitFor(() => {
     flush();
-    expect(document.querySelectorAll("ol li")).toHaveLength(2);
+    expect(document.querySelectorAll("ol li")).toHaveLength(1);
   });
   return { peek, peer, update, store, home };
 }
@@ -101,8 +99,13 @@ async function mount(mobile = false) {
 it("preserves host-scoped peer targets while paging and receiving terminal updates", async () => {
   const { peek, peer, update } = await mount();
   const row = document.querySelector<HTMLButtonElement>("[data-peer-state]")!;
-  row.click();
-  expect(peek).toHaveBeenCalledWith("mac:p", true, row);
+  expect(row.dataset.peerState).toBe("needs_input");
+  const links = document.querySelectorAll<HTMLButtonElement>('button[aria-label*="@zinc"]');
+  expect(links).toHaveLength(2);
+  for (const trigger of [row, ...links]) {
+    trigger.click();
+    expect(peek).toHaveBeenLastCalledWith("mac:p", true, trigger);
+  }
   expect(row.dataset.hostId).toBe("mac");
   expect(peer.invoke.mock.calls.map((call) => call[2])).toMatchObject([
     { cursor: 0 },
@@ -111,8 +114,11 @@ it("preserves host-scoped peer targets while paging and receiving terminal updat
   update(true);
   await vi.waitFor(() => {
     flush();
-    expect(document.querySelectorAll("ol li")).toHaveLength(3);
+    expect(document.querySelectorAll("ol li")).toHaveLength(2);
   });
+  const signed = document.querySelector<HTMLButtonElement>("ol li:last-child button")!;
+  signed.click();
+  expect(peek).toHaveBeenLastCalledWith("mac:p", true, signed);
   expect(document.querySelector("[data-peer-state]")).toBe(row);
   expect(document.querySelector("form")).toBeNull();
   expect(document.querySelector("[data-arm]")).toBeNull();

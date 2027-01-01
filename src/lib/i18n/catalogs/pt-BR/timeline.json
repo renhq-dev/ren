@@ -490,13 +490,9 @@
   "timeline.swarm.signedOff": "concluiu",
   "timeline.swarm.stopped": "interrompido",
   "timeline.swarm.statusSentence.stopped": "Interrompido",
-  "timeline.swarm.you": "Você",
   "timeline.swarm.note": "Deixe uma nota no quadro…",
   "timeline.swarm.unavailable": "Quadro indisponível",
   "timeline.swarm.empty": "Nenhuma novidade ainda",
-  "timeline.swarm.progress": {
-    "message": "{signed}/{total} concluíram"
-  },
   "timeline.swarm.needsInput": {
     "plural": {
       "one": "{count} aguarda resposta",
@@ -523,18 +519,25 @@
       "other": "{count} não lidas"
     }
   },
-  "timeline.swarm.claimCount": {
-    "plural": {
-      "one": "{count} reserva",
-      "many": "{count} reservas",
-      "other": "{count} reservas"
-    }
-  },
   "timeline.swarm.commits": {
     "plural": {
       "one": "{count} commit",
       "many": "{count} commits",
       "other": "{count} commits"
+    }
+  },
+  "timeline.swarm.failedCount": {
+    "plural": {
+      "one": "{count} com erro",
+      "many": "{count} com erro",
+      "other": "{count} com erro"
+    }
+  },
+  "timeline.swarm.waitingCount": {
+    "plural": {
+      "one": "{count} aguardando",
+      "many": "{count} aguardando",
+      "other": "{count} aguardando"
     }
   }
 }

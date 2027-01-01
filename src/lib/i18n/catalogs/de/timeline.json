@@ -479,13 +479,9 @@
   "timeline.swarm.signedOff": "fertig",
   "timeline.swarm.stopped": "gestoppt",
   "timeline.swarm.statusSentence.stopped": "Gestoppt",
-  "timeline.swarm.you": "Du",
   "timeline.swarm.note": "Notiz an die Pinnwand schreiben…",
   "timeline.swarm.unavailable": "Pinnwand nicht verfügbar",
   "timeline.swarm.empty": "Noch keine Beiträge",
-  "timeline.swarm.progress": {
-    "message": "{signed}/{total} fertig"
-  },
   "timeline.swarm.needsInput": {
     "plural": {
       "one": "{count} benötigt Eingabe",
@@ -509,16 +505,22 @@
       "other": "{count} ungelesen"
     }
   },
-  "timeline.swarm.claimCount": {
-    "plural": {
-      "one": "{count} Reservierung",
-      "other": "{count} Reservierungen"
-    }
-  },
   "timeline.swarm.commits": {
     "plural": {
       "one": "{count} Commit",
       "other": "{count} Commits"
+    }
+  },
+  "timeline.swarm.failedCount": {
+    "plural": {
+      "one": "{count} fehlgeschlagen",
+      "other": "{count} fehlgeschlagen"
+    }
+  },
+  "timeline.swarm.waitingCount": {
+    "plural": {
+      "one": "{count} wartend",
+      "other": "{count} wartend"
     }
   }
 }

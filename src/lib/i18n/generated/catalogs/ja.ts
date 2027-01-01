@@ -2574,15 +2574,15 @@ export const catalog: CompiledCatalog = {
   "timeline.steps.regionLabel": "ステップ",
   "timeline.steps.runningCount": "{count} 件実行中",
   "timeline.swarm.board": "ボード",
-  "timeline.swarm.claimCount": {
-    other: "担当 {count} 件",
-  },
   "timeline.swarm.claimed": "担当開始",
   "timeline.swarm.claims": "作業中のパス",
   "timeline.swarm.commits": {
     other: "{count} コミット",
   },
   "timeline.swarm.empty": "まだ投稿はありません",
+  "timeline.swarm.failedCount": {
+    other: "{count} 件失敗",
+  },
   "timeline.swarm.needsInput": {
     other: "{count} 件の入力待ち",
   },
@@ -2592,7 +2592,6 @@ export const catalog: CompiledCatalog = {
     other: "{count} 人",
   },
   "timeline.swarm.peers": "メンバー",
-  "timeline.swarm.progress": "{signed}/{total} 完了報告済み",
   "timeline.swarm.released": "担当解除",
   "timeline.swarm.signedOff": "完了報告済み",
   "timeline.swarm.started": "開始",
@@ -2603,7 +2602,9 @@ export const catalog: CompiledCatalog = {
   "timeline.swarm.unread": {
     other: "未読 {count} 件",
   },
-  "timeline.swarm.you": "あなた",
+  "timeline.swarm.waitingCount": {
+    other: "{count} 件待機中",
+  },
   "timeline.tool.canceled": "キャンセル済み",
   "timeline.tool.checklistDone": "{progress} 完了",
   "timeline.tool.checklistProgress": "{title} ({progress})",

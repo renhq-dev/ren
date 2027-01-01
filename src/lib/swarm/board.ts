@@ -3,15 +3,16 @@ import type { RenAgent } from "@ren/client";
 import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { daemonErrorText } from "../daemon/daemonRpc";
 import { toHostKey, type HostId } from "../daemon/hostRef";
-import { getThreadStatusKind, type ThreadStatusKind } from "../daemon/threads";
+import { getThreadStatusKind } from "../daemon/threads";
 import type { SwarmStore, SwarmTarget } from "./swarmStore";
 
 export function peerState(
   peer: SwarmPeer,
   host: HostId | null,
   threads: readonly RenAgent[],
-): ThreadStatusKind | "stopped" | "signed_off" {
+): NonNullable<SwarmPeer["activity"]> | "stopped" | "signed_off" {
   if (peer.status !== "active") return peer.status;
+  if (peer.activity) return peer.activity;
   const thread = threads.find((item) => item.id === toHostKey(host, peer.agentId));
   const kind = thread && getThreadStatusKind(thread);
   const working = "working";
@@ -77,8 +78,9 @@ export function createBoard(
       setPending(null);
     }
   };
+  const feed = createMemo(() => messages().filter((message) => message.kind !== "commit"));
   return {
-    messages,
+    messages: feed,
     online,
     active,
     behind,

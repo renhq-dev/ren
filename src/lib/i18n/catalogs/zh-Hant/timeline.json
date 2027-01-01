@@ -468,13 +468,9 @@
   "timeline.swarm.signedOff": "已確認完成",
   "timeline.swarm.stopped": "已停止",
   "timeline.swarm.statusSentence.stopped": "已停止",
-  "timeline.swarm.you": "你",
   "timeline.swarm.note": "在看板上留言…",
   "timeline.swarm.unavailable": "看板無法使用",
   "timeline.swarm.empty": "暫無動態",
-  "timeline.swarm.progress": {
-    "message": "{signed}/{total} 已確認完成"
-  },
   "timeline.swarm.needsInput": {
     "plural": {
       "other": "{count} 人需要輸入"
@@ -495,14 +491,19 @@
       "other": "{count} 則未讀"
     }
   },
-  "timeline.swarm.claimCount": {
-    "plural": {
-      "other": "{count} 項認領"
-    }
-  },
   "timeline.swarm.commits": {
     "plural": {
       "other": "{count} 次提交"
+    }
+  },
+  "timeline.swarm.failedCount": {
+    "plural": {
+      "other": "{count} 個失敗"
+    }
+  },
+  "timeline.swarm.waitingCount": {
+    "plural": {
+      "other": "{count} 個等待中"
     }
   }
 }

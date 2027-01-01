@@ -2279,17 +2279,16 @@ export interface PlainMessageArgs {
   "timeline.steps.regionLabel": never;
   "timeline.steps.runningCount": { readonly count: number };
   "timeline.swarm.board": never;
-  "timeline.swarm.claimCount": { readonly count: number };
   "timeline.swarm.claimed": never;
   "timeline.swarm.claims": never;
   "timeline.swarm.commits": { readonly count: number };
   "timeline.swarm.empty": never;
+  "timeline.swarm.failedCount": { readonly count: number };
   "timeline.swarm.needsInput": { readonly count: number };
   "timeline.swarm.note": never;
   "timeline.swarm.open": never;
   "timeline.swarm.peerCount": { readonly count: number };
   "timeline.swarm.peers": never;
-  "timeline.swarm.progress": { readonly signed: number; readonly total: number };
   "timeline.swarm.released": never;
   "timeline.swarm.signedOff": never;
   "timeline.swarm.started": never;
@@ -2298,7 +2297,7 @@ export interface PlainMessageArgs {
   "timeline.swarm.title": never;
   "timeline.swarm.unavailable": never;
   "timeline.swarm.unread": { readonly count: number };
-  "timeline.swarm.you": never;
+  "timeline.swarm.waitingCount": { readonly count: number };
   "timeline.tool.canceled": never;
   "timeline.tool.checklistDone": { readonly progress: string };
   "timeline.tool.checklistProgress": { readonly progress: string; readonly title: string };

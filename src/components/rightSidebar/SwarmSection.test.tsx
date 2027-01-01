@@ -3,7 +3,6 @@ import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { attachOverlay } from "../../lib/interaction/overlay";
 import { SwarmContext, createSwarmStore } from "../../lib/swarm/swarmStore";
-import { makeThread } from "../../test/builders";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { stubMatchMedia } from "../../test/domStubs";
 import SwarmSection from "./SwarmSection";
@@ -18,26 +17,22 @@ afterEach(() => {
 function mount() {
   stubMatchMedia();
   const peer = fakePluginClient();
-  const peek = vi.fn();
   const [thread, setThread] = createSignal("mac:owner");
   const [frozen, setFrozen] = createSignal(false);
-  const [threads, setThreads] = createSignal([
-    makeThread("b", { requiresAttention: true, attentionReason: "permission" }),
-  ]);
   let store!: ReturnType<typeof createSwarmStore>;
   dispose = render(() => {
-    store = createSwarmStore(
-      { hosts: () => [{ serverId: "mac", client: peer.client }], primaryHostId: () => "home" },
-      threads,
-    );
+    store = createSwarmStore({
+      hosts: () => [{ serverId: "mac", client: peer.client }],
+      primaryHostId: () => "home",
+    });
     return (
       <SwarmContext value={store}>
-        <SwarmSection frozen={frozen()} resetKey={thread()} thread={thread()} onPeek={peek} />
+        <SwarmSection frozen={frozen()} resetKey={thread()} thread={thread()} />
       </SwarmContext>
     );
   }, document.body);
   flush();
-  const push = (status = "active") => {
+  const push = (status = "active", activity = "working") => {
     peer.push({
       runs: [
         {
@@ -54,6 +49,7 @@ function mount() {
             provider: "codex",
             model: "gpt-5.4",
             status: "active",
+            activity,
             unreadCount: 2,
           })),
         },
@@ -62,25 +58,38 @@ function mount() {
     flush();
   };
   push();
-  return { setThread, setThreads, setFrozen, peek, store, push };
+  return { setThread, setFrozen, peer, store, push };
 }
 
-it("keeps the focused peer in place through live attention changes and sorts on release", () => {
-  const { setThreads, setFrozen, peek } = mount();
-  const rows = () => Array.from(document.querySelectorAll<HTMLButtonElement>("[data-peer-state]"));
-  const [a, b] = rows();
-  a!.focus();
+it("keeps the board opener focused through remote activity updates and opens the correct run", () => {
+  const { push, setFrozen, store } = mount();
+  const action = document.querySelector<HTMLButtonElement>("section button")!;
+  action.focus();
   setFrozen(true);
   flush();
-  setThreads([makeThread("mac:b", { requiresAttention: true, attentionReason: "permission" })]);
+  const label = action.getAttribute("aria-label");
+  push("active", "needs_input");
+  expect(document.activeElement).toBe(action);
+  expect(action.getAttribute("aria-label")).not.toBe(label);
+  action.click();
   flush();
-  expect(rows()[0]).toBe(a);
-  expect(document.activeElement).toBe(a);
-  b!.click();
-  expect(peek).toHaveBeenCalledWith("mac:b", true, b);
-  setFrozen(false);
+  expect(store.target()).toMatchObject({ hostId: "mac", runId: "r", trigger: action });
+});
+
+it("disarms inline Stop on Escape and only sends a confirmed stop to the owning host", () => {
+  const { peer, store } = mount();
+  const stop = document.querySelector<HTMLButtonElement>("[data-arm]")!;
+  stop.click();
   flush();
-  expect(rows()[0]).toBe(b);
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  flush();
+  stop.click();
+  flush();
+  expect(peer.invoke).not.toHaveBeenCalled();
+  stop.click();
+  flush();
+  expect(peer.invoke).toHaveBeenCalledWith("ren-swarm", "stop", { runId: "r" });
+  expect(store.target()).toBeNull();
 });
 
 it("keeps only a board link on a peer, clears unrelated threads and retires coordinator cards", () => {
@@ -117,9 +126,7 @@ it("returns to the sidebar opener when the board replaces a popover", () => {
     for (const thread of ["mac:owner", "mac:b"]) {
       setThread(thread);
       flush();
-      const action = Array.from(document.querySelectorAll<HTMLButtonElement>("section button")).at(
-        -1,
-      )!;
+      const action = document.querySelector<HTMLButtonElement>("section button")!;
       action.click();
       flush();
       expect(store.target()?.trigger).toBe(opener);

@@ -117,6 +117,14 @@ const LIVE_SCENARIOS: Record<
     followUp?: string;
   }
 > = {
+  "swarm-permission": {
+    prompt: "Run the WebKit checks for the stream cache.",
+    ready: (agent) => agent.pendingPermissions.length > 0,
+  },
+  "swarm-work": {
+    prompt: "Verify the stream cache changes.",
+    ready: (agent) => agent.status === "running",
+  },
   streaming: {
     prompt: "Profile token stream coalescing across 120 Hz frames.",
     ready: (agent) => agent.status === "running",
@@ -172,6 +180,7 @@ async function triggerLiveScenarios(
         const workspaceId = workspaceIds[spec.repoKey];
         const created = await client.createAgent({
           provider: spec.provider,
+          background: spec.background,
           cwd,
           ...(workspaceId !== undefined ? { workspaceId } : {}),
           title: spec.title,
@@ -266,6 +275,7 @@ async function runHost(input: DaemonHostInput): Promise<void> {
       threadIds[spec.alias] = spec.id;
       const record: StoredAgentRecord = {
         id: spec.id,
+        background: spec.background,
         provider: spec.provider,
         cwd,
         workspaceId: workspaceIds[spec.repoKey],

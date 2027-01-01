@@ -48,6 +48,15 @@ export function createSwarmStore(
       ) ?? []
     );
   };
+  const peerActivity = (thread: string | null) => {
+    if (!thread) return undefined;
+    const { hostId, rawId } = parseHostKey(thread);
+    for (const run of hostState(hostId)?.snapshot?.runs ?? []) {
+      const peer = run.peers.find((item) => item.agentId === rawId);
+      if (peer) return peer.activity ?? peer.status;
+    }
+    return undefined;
+  };
   const lookup = (host: string | null, runId: string) =>
     hostState(host)?.snapshot?.runs.find((run) => run.id === runId);
   const client = (host: string | null) => {
@@ -66,6 +75,7 @@ export function createSwarmStore(
     gitTarget,
     setGitTarget,
     runsFor,
+    peerActivity,
     lookup,
     available,
     stop,

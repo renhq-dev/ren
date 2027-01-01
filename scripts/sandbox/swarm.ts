@@ -93,6 +93,9 @@ export async function seedSwarms(
           provider: peer.provider,
           model: peer.model,
           status: finished || peer.title === author ? "signed_off" : "active",
+          ...(peer.liveScenario
+            ? { activity: peer.liveScenario === "swarm-permission" ? "needs_input" : "working" }
+            : {}),
           lastReadId: messages.length - Number(peer.title === "astra-1"),
           lastReadAt: ago(90),
           unreadCount: Number(peer.title === "astra-1"),

@@ -2743,11 +2743,6 @@ export const catalog: CompiledCatalog = {
   "timeline.steps.regionLabel": "Étapes",
   "timeline.steps.runningCount": "{count} en cours",
   "timeline.swarm.board": "Tableau",
-  "timeline.swarm.claimCount": {
-    one: "{count} réservation",
-    many: "{count} réservations",
-    other: "{count} réservations",
-  },
   "timeline.swarm.claimed": "a réservé",
   "timeline.swarm.claims": "Réservations en cours",
   "timeline.swarm.commits": {
@@ -2756,6 +2751,11 @@ export const catalog: CompiledCatalog = {
     other: "{count} commits",
   },
   "timeline.swarm.empty": "Aucune nouvelle pour le moment",
+  "timeline.swarm.failedCount": {
+    one: "{count} en échec",
+    many: "{count} en échec",
+    other: "{count} en échec",
+  },
   "timeline.swarm.needsInput": {
     one: "{count} attend une réponse",
     many: "{count} attendent une réponse",
@@ -2769,7 +2769,6 @@ export const catalog: CompiledCatalog = {
     other: "{count} pairs",
   },
   "timeline.swarm.peers": "Pairs",
-  "timeline.swarm.progress": "{signed}/{total} ont terminé",
   "timeline.swarm.released": "a libéré",
   "timeline.swarm.signedOff": "a terminé",
   "timeline.swarm.started": "lancé",
@@ -2782,7 +2781,11 @@ export const catalog: CompiledCatalog = {
     many: "{count} non lus",
     other: "{count} non lus",
   },
-  "timeline.swarm.you": "Vous",
+  "timeline.swarm.waitingCount": {
+    one: "{count} en attente",
+    many: "{count} en attente",
+    other: "{count} en attente",
+  },
   "timeline.tool.canceled": "Annulé",
   "timeline.tool.checklistDone": "{progress} terminé",
   "timeline.tool.checklistProgress": "{title} ({progress})",

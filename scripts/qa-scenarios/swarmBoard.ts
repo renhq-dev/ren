@@ -6,12 +6,11 @@ import type { QaScenario } from "./types.ts";
 export const swarmBoardScenario: QaScenario = {
   name: "swarm-board",
   description:
-    "Inspect a swarm from coordinator and peer threads, post a note, open Peek, Git and media, and read the finished recap",
+    "Inspect a swarm from its coordinator, post a note, open hidden peers, Git and media, and read the finished recap",
   preset: "swarm",
   async run({ page, viewport, name, sandbox, outDir }) {
     const owner = sandbox?.threads.swarm;
-    const peerId = sandbox?.threads["astra-1"];
-    assertScenario(owner && peerId, "Missing swarm fixtures");
+    assertScenario(owner, "Missing swarm coordinator");
     const mobile = isMobileViewport(viewport);
     const navigate = async (id: string) => {
       const url = new URL(page.url());
@@ -85,6 +84,7 @@ export const swarmBoardScenario: QaScenario = {
     await recap.getByRole("button").last().click();
     await capture("finished", finished.locator("ol li").last());
     assertScenario(!(await finished.getByRole("textbox").count()), "Finished board accepts notes");
+    assertScenario(!(await finished.getByText(sha).count()), "Finished feed repeats commits");
     await close(finished);
     await toggle.press("Enter");
     await waitForHidden(highlight);
@@ -93,7 +93,24 @@ export const swarmBoardScenario: QaScenario = {
     await close(board);
     await reveal(sidebar);
     await capture("coordinator", sidebar);
-    const openBoard = sidebar.getByRole("button").last();
+    const peers = /astra-[12]|neon-[12]|ember|opal/;
+    assertScenario(
+      !(await page.locator("[data-thread-row]").filter({ hasText: peers }).count()),
+      "Swarm peers leaked into Inbox",
+    );
+    assertScenario(
+      !(await page
+        .locator('section[aria-label="Same worktree"]')
+        .filter({ hasText: peers })
+        .count()),
+      "Swarm peers leaked into Same worktree",
+    );
+    assertScenario(
+      !(await sidebar.locator("[data-peer-state]").count()),
+      "Sidebar repeats peer rows",
+    );
+    const openBoard = sidebar.getByRole("button", { name: /stream-cache/ });
+    await waitForVisible(sidebar.locator("[data-arm]"));
     const opener = (await sidebar.locator("xpath=ancestor::aside").count()) ? openBoard : right;
     await openBoard.press("Enter");
     await waitForVisible(board);
@@ -102,14 +119,43 @@ export const swarmBoardScenario: QaScenario = {
     if (mobile) await tabs.nth(1).click();
     const peer = board.locator("[data-peer-state]").filter({ hasText: "neon-1" });
     await capture("peers", peer);
+    assertScenario(
+      (await peer.getAttribute("data-peer-state")) === "needs_input",
+      "Blocked peer lost attention",
+    );
+    const headers = await board.locator("h3").allTextContents();
+    assertScenario(
+      headers.join("|") === "Peers|Git|Active claims",
+      "Unexpected rail labels or order",
+    );
+    const changes = board.getByRole("button", { name: /^Changes/ });
+    await changes.press("Enter");
+    await waitForVisible(git);
+    await git.locator("[data-dialog-close]").click();
+    await waitForHidden(git);
+    await page.mouse.move(0, 0);
     await peer.press("Enter");
     const peek = page
       .getByRole("dialog")
       .filter({ hasText: "Waiting for permission to run WebKit." });
-    await capture("peek", peek);
+    await waitForVisible(peek);
     await close(peek);
     await waitForVisible(peer.and(page.locator(":focus")));
     if (mobile) await tabs.first().click();
+    const feed = board.locator("ol");
+    const sender = feed
+      .locator("li")
+      .filter({ hasText: "Waiting for permission" })
+      .getByRole("button", { name: /@neon-1/ });
+    await waitForVisible(sender);
+    assertScenario(!(await feed.getByText(sha).count()), "Active feed repeats commits");
+    await sender.scrollIntoViewIfNeeded();
+    await capture("active", board);
+    await sender.press("Enter");
+    await capture("peek", peek);
+    await waitForVisible(peek.getByRole("button", { name: "Allow", exact: true }));
+    await close(peek);
+    await waitForVisible(sender.and(page.locator(":focus")));
     const attachment = board.locator("button[data-file-path]");
     await waitForVisible(attachment.locator("img"));
     await attachment.click();
@@ -121,18 +167,28 @@ export const swarmBoardScenario: QaScenario = {
     await input.fill(note);
     await input.press("Enter");
     await waitForVisible(board.getByText(note, { exact: true }));
+    await board.getByText(note, { exact: true }).scrollIntoViewIfNeeded();
+    await input.focus();
     await capture("note", board);
+    const singleRing = await input.evaluate((el) => {
+      const win = el.ownerDocument.defaultView!;
+      const inner = win.getComputedStyle(el);
+      const frame = win.getComputedStyle(el.parentElement!);
+      return (
+        el.matches(":focus-visible") &&
+        inner.outlineStyle === "none" &&
+        inner.boxShadow === "none" &&
+        frame.boxShadow.includes("inset") &&
+        frame.boxShadow.includes(frame.borderColor)
+      );
+    });
+    assertScenario(singleRing, "Expected a single ring around the note and send button");
     await board.locator("[data-arm]").click();
     await page.keyboard.press("Escape");
     assertScenario(await board.isVisible(), "Disarming Stop closed the board");
     await close(board);
     await waitForVisible(opener.and(page.locator(":focus")));
-    await navigate(peerId);
-    await waitForVisible(main.getByText("I posted my findings to the board.", { exact: true }));
-    const link = page.locator("section button[data-swarm-id]");
-    await reveal(link);
-    await capture("peer-link", link);
-    await link.click();
+    await launch.press("Enter");
     await waitForVisible(board.getByText(note, { exact: true }));
   },
 };

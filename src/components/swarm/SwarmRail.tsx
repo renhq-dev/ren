@@ -1,9 +1,17 @@
 import type { SwarmRun } from "@ren/protocol/ren/swarm";
-import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
 import Check from "@lucide/solid/icons/check";
 import GitBranch from "@lucide/solid/icons/git-branch";
 import GitCommitHorizontal from "@lucide/solid/icons/git-commit-horizontal";
-import Repeat from "@lucide/solid/icons/repeat";
+import GitCompareArrows from "@lucide/solid/icons/git-compare-arrows";
+import {
+  createDiffComparison,
+  formatGitCount,
+  summarizeDiffFiles,
+} from "../../lib/git/locationDiff";
+import { resolveModelIconLabel } from "../../lib/harnesses/models";
+import { DiffCounts } from "../ui/DiffCounts";
+import { PeerLink } from "./PeerLink";
 import { createMemo, Show, untrack } from "solid-js";
 import { toHostKey, type HostId } from "../../lib/daemon/hostRef";
 import { formatThreadStatusLabel } from "../../lib/daemon/threads";
@@ -21,7 +29,6 @@ import styles from "./SwarmDialog.module.css";
 export function SwarmRail(props: {
   env: SwarmEnvironment;
   run: SwarmRun;
-  progress: string;
   hostId: HostId | null;
   online: boolean;
   openGit: ReturnType<typeof createSwarmGit>["open"];
@@ -33,26 +40,34 @@ export function SwarmRail(props: {
     props.run.peers.map((peer) => ({
       peer,
       state: peerState(peer, host(), app.daemon.threads()),
-      claim: props.run.claims.find((c) => c.peer === peer.name)?.path,
     })),
   );
-  const attention = createMemo(() => peers().filter((item) => item.state === "needs_input").length);
+  const diff = createDiffComparison({
+    hostId: host,
+    cwd: () => props.run.worktree,
+    compareRef: () => props.run.baseCommit,
+    client: () => app.daemon.getClientForHost(host()),
+    clientEpoch: () => app.daemon.epochForHost(host()),
+    connState: app.daemon.connState,
+    enabled: () => props.online,
+  });
+  const counts = createMemo(() => summarizeDiffFiles(diff.files()));
+  const openGit = createMemo(() => props.openGit);
   return (
     <div class={styles.rail} data-host-id={host() ?? ""}>
-      <h3 class={styles.section}>
-        {t("timeline.swarm.peers")}
-        <span class={attention() ? styles.warn : undefined}>
-          {attention() ? t("timeline.swarm.needsInput", { count: attention() }) : props.progress}
-        </span>
-      </h3>
+      <h3 class={styles.section}>{t("timeline.swarm.peers")}</h3>
       <Keyed each={peers()} by={(item) => item.peer.agentId}>
         {(item) => {
           const peer = createMemo(() => item().peer);
+          const model = createMemo(() =>
+            resolveModelIconLabel(app.catalog(host()), peer().provider, peer().model),
+          );
           const signed = createMemo(() => item().state === "signed_off");
           const kind = createMemo(() => {
             const state = item().state;
             return state === "stopped" || state === "signed_off" ? inactive : state;
           });
+          const exception = createMemo(() => kind() === "needs_input" || kind() === "failed");
           const label = createMemo(() =>
             signed()
               ? t("timeline.swarm.signedOff")
@@ -85,34 +100,19 @@ export function SwarmRail(props: {
                 <span class={styles.clip} data-tooltip={peer().name} data-tooltip-overflow="true">
                   {peer().name}
                 </span>
-                <Show
-                  when={item().claim}
-                  fallback={<span class={[styles.meta, styles.clip]}>{peer().model}</span>}
+                <span
+                  class={[styles.meta, styles.clip]}
+                  data-tooltip={peer().model}
+                  data-tooltip-overflow="true"
                 >
-                  {(path) => <MiddleTruncate class={styles.path} text={path()} tooltip />}
-                </Show>
+                  {model()}
+                </span>
               </span>
-              <span class={styles.status}>{label()}</span>
+              <span class={exception() ? styles.status : styles.srOnly}>{label()}</span>
             </BaseButton>
           );
         }}
       </Keyed>
-      <Show when={props.run.claims.length}>
-        <h3 class={styles.section}>
-          {t("timeline.swarm.claims")}
-          <span>{props.run.claims.length}</span>
-        </h3>
-        <Keyed each={props.run.claims} by={(c) => JSON.stringify([c.peer, c.path])}>
-          {(claim) => (
-            <div class={styles.claim} data-host-id={host() ?? ""}>
-              <MiddleTruncate text={claim().path} tooltip class={styles.path} />
-              <span class={styles.clip} translate="no">
-                {claim().peer}
-              </span>
-            </div>
-          )}
-        </Keyed>
-      </Show>
       <h3 class={styles.section}>{t("rightSidebar.section.git")}</h3>
       <div class={styles.claim}>
         <GitBranch size={14} aria-hidden="true" />
@@ -122,23 +122,45 @@ export function SwarmRail(props: {
         class={styles.row}
         data-host-id={host() ?? ""}
         disabled={!props.online}
-        onClick={(event) => props.openGit("changes", event.currentTarget)}
+        onClick={(event) => openGit()("changes", event.currentTarget)}
       >
-        <Repeat size={15} aria-hidden="true" />
+        <GitCompareArrows size={15} aria-hidden="true" />
         <span class={styles.grow}>{t("rightSidebar.git.changes")}</span>
-        <ArrowUpRight size={14} aria-hidden="true" />
+        <DiffCounts
+          added={counts().additions}
+          removed={counts().deletions}
+          hideZero
+          format={formatGitCount}
+        />
+        <ChevronRight size={14} aria-hidden="true" />
       </BaseButton>
       <BaseButton
         class={styles.row}
         data-host-id={host() ?? ""}
         disabled={!props.online}
-        onClick={(event) => props.openGit("commits", event.currentTarget)}
+        onClick={(event) => openGit()("commits", event.currentTarget)}
       >
         <GitCommitHorizontal size={15} aria-hidden="true" />
         <span class={styles.grow}>{t("rightSidebar.git.commits")}</span>
         {props.run.commitCount}
-        <ArrowUpRight size={14} aria-hidden="true" />
+        <ChevronRight size={14} aria-hidden="true" />
       </BaseButton>
+      <Show when={props.run.claims.length}>
+        <h3 class={styles.section}>{t("timeline.swarm.claims")}</h3>
+        <Keyed each={props.run.claims} by={(c) => JSON.stringify([c.peer, c.path])}>
+          {(claim) => (
+            <div class={styles.claim} data-host-id={host() ?? ""}>
+              <MiddleTruncate text={claim().path} tooltip class={styles.path} />
+              <PeerLink
+                name={claim().peer}
+                peers={props.run.peers}
+                hostId={host()}
+                peek={app.peek}
+              />
+            </div>
+          )}
+        </Keyed>
+      </Show>
     </div>
   );
 }

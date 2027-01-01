@@ -2,12 +2,12 @@ import type { SwarmRun } from "@ren/protocol/ren/swarm";
 import { createMemo, createSignal, createUniqueId, Show, untrack } from "solid-js";
 import ArrowUp from "@lucide/solid/icons/arrow-up";
 import Network from "@lucide/solid/icons/network";
-import { i18n, t } from "../../lib/i18n/runtime";
+import { t } from "../../lib/i18n/runtime";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import { createInterval } from "../../lib/platform/clock";
-import { createBoard, type BoardActions } from "../../lib/swarm/board";
-import { swarmProgress } from "../../lib/swarm/swarm";
+import { createBoard, peerState, type BoardActions } from "../../lib/swarm/board";
+import { swarmSummary } from "../../lib/swarm/swarm";
 import type { createSwarmGit } from "../../lib/swarm/swarmGit";
 import type { SwarmStore, SwarmTarget } from "../../lib/swarm/swarmStore";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
@@ -19,6 +19,7 @@ import { Pill } from "../ui/Pill";
 import { MessagePane } from "../ui/States";
 import { StopButton } from "../ui/StopButton";
 import { Tabs } from "../ui/Tabs";
+import form from "../ui/FormControls.module.css";
 import split from "../ui/SplitDialog.module.css";
 import { SwarmRail } from "./SwarmRail";
 import { SwarmFeed } from "./SwarmFeed";
@@ -85,15 +86,19 @@ function Board(props: Props & { run: SwarmRun }) {
         : t("timeline.swarm.statusSentence.stopped")}
     </Pill>
   );
-  const progress = createMemo(() => swarmProgress(run()));
+  const summary = createMemo(() =>
+    swarmSummary(run().peers.map((peer) => peerState(peer, hostId, app.daemon.threads()))),
+  );
   const subtitle = createMemo(() => {
     if (!mobile()) return undefined;
-    if (finished()) return progress();
-    if (!board.active()) return [progress(), outcomePill()];
-    return i18n().format.list([progress(), elapsed()], {
-      type: "unit",
-      style: "short",
-    });
+    if (!board.active()) return outcomePill();
+    if (!board.online()) return elapsed();
+    return (
+      <span class={styles.clip}>
+        <span data-activity={summary().kind}>{summary().text}</span>{" "}
+        <span class={styles.detail}>{elapsed()}</span>
+      </span>
+    );
   });
   const notice = createMemo(() =>
     board.online()
@@ -134,7 +139,6 @@ function Board(props: Props & { run: SwarmRun }) {
           class={mobile() ? styles.header : split.paneHeader}
           title={mobile() ? run().name : t("timeline.swarm.board")}
           subtitle={subtitle()}
-          meta={!mobile() && <span class={styles.meta}>{progress()}</span>}
           closeLabel={t("common.actions.close")}
           closeDisabled={busy()}
           onClose={props.store.close}
@@ -191,7 +195,6 @@ function Board(props: Props & { run: SwarmRun }) {
             env={app}
             run={run()}
             hostId={hostId}
-            progress={progress()}
             openGit={openGit}
             online={board.online()}
           />
@@ -217,7 +220,8 @@ function Board(props: Props & { run: SwarmRun }) {
             board={board}
             visible={showBoard()}
             hostId={hostId}
-            openGit={openGit}
+            peers={run().peers}
+            now={now()}
           />
           <Show when={board.active()}>
             <form
@@ -227,8 +231,9 @@ function Board(props: Props & { run: SwarmRun }) {
                 void board.post();
               }}
             >
-              <div class={styles.field}>
+              <div class={[form.inputFrame, styles.field]}>
                 <input
+                  class={form.framedInput}
                   value={board.draft()}
                   maxlength={8192}
                   readonly={busy()}

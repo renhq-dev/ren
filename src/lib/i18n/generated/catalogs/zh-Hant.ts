@@ -2439,15 +2439,15 @@ export const catalog: CompiledCatalog = {
   "timeline.steps.regionLabel": "步驟",
   "timeline.steps.runningCount": "{count} 項執行中",
   "timeline.swarm.board": "看板",
-  "timeline.swarm.claimCount": {
-    other: "{count} 項認領",
-  },
   "timeline.swarm.claimed": "已認領",
   "timeline.swarm.claims": "已認領的路徑",
   "timeline.swarm.commits": {
     other: "{count} 次提交",
   },
   "timeline.swarm.empty": "暫無動態",
+  "timeline.swarm.failedCount": {
+    other: "{count} 個失敗",
+  },
   "timeline.swarm.needsInput": {
     other: "{count} 人需要輸入",
   },
@@ -2457,7 +2457,6 @@ export const catalog: CompiledCatalog = {
     other: "{count} 位成員",
   },
   "timeline.swarm.peers": "成員",
-  "timeline.swarm.progress": "{signed}/{total} 已確認完成",
   "timeline.swarm.released": "已釋出",
   "timeline.swarm.signedOff": "已確認完成",
   "timeline.swarm.started": "已啟動",
@@ -2468,7 +2467,9 @@ export const catalog: CompiledCatalog = {
   "timeline.swarm.unread": {
     other: "{count} 則未讀",
   },
-  "timeline.swarm.you": "你",
+  "timeline.swarm.waitingCount": {
+    other: "{count} 個等待中",
+  },
   "timeline.tool.canceled": "已取消",
   "timeline.tool.checklistDone": "已完成 {progress}",
   "timeline.tool.checklistProgress": "{title} ({progress})",

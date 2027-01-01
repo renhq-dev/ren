@@ -2684,10 +2684,6 @@ export const catalog: CompiledCatalog = {
   "timeline.steps.regionLabel": "Schritte",
   "timeline.steps.runningCount": "{count} laufen",
   "timeline.swarm.board": "Pinnwand",
-  "timeline.swarm.claimCount": {
-    one: "{count} Reservierung",
-    other: "{count} Reservierungen",
-  },
   "timeline.swarm.claimed": "reserviert",
   "timeline.swarm.claims": "Reservierte Pfade",
   "timeline.swarm.commits": {
@@ -2695,6 +2691,10 @@ export const catalog: CompiledCatalog = {
     other: "{count} Commits",
   },
   "timeline.swarm.empty": "Noch keine Beiträge",
+  "timeline.swarm.failedCount": {
+    one: "{count} fehlgeschlagen",
+    other: "{count} fehlgeschlagen",
+  },
   "timeline.swarm.needsInput": {
     one: "{count} benötigt Eingabe",
     other: "{count} benötigen Eingaben",
@@ -2706,7 +2706,6 @@ export const catalog: CompiledCatalog = {
     other: "{count} Mitwirkende",
   },
   "timeline.swarm.peers": "Mitwirkende",
-  "timeline.swarm.progress": "{signed}/{total} fertig",
   "timeline.swarm.released": "freigegeben",
   "timeline.swarm.signedOff": "fertig",
   "timeline.swarm.started": "gestartet",
@@ -2718,7 +2717,10 @@ export const catalog: CompiledCatalog = {
     one: "{count} ungelesen",
     other: "{count} ungelesen",
   },
-  "timeline.swarm.you": "Du",
+  "timeline.swarm.waitingCount": {
+    one: "{count} wartend",
+    other: "{count} wartend",
+  },
   "timeline.tool.canceled": "Abgebrochen",
   "timeline.tool.checklistDone": "{progress} erledigt",
   "timeline.tool.checklistProgress": "{title} ({progress})",

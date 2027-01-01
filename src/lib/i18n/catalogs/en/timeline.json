@@ -1024,24 +1024,9 @@
   "timeline.swarm.signedOff": "signed off",
   "timeline.swarm.stopped": "stopped",
   "timeline.swarm.statusSentence.stopped": "Stopped",
-  "timeline.swarm.you": "You",
   "timeline.swarm.note": "Drop a note to the board…",
   "timeline.swarm.unavailable": "Board unavailable",
   "timeline.swarm.empty": "No updates yet",
-  "timeline.swarm.progress": {
-    "message": "{signed}/{total} signed off",
-    "description": "Swarm peers who explicitly signed off",
-    "placeholders": {
-      "signed": {
-        "type": "number",
-        "description": "Signed-off peers"
-      },
-      "total": {
-        "type": "number",
-        "description": "All peers"
-      }
-    }
-  },
   "timeline.swarm.needsInput": {
     "plural": {
       "one": "{count} needs input",
@@ -1068,18 +1053,25 @@
     },
     "description": "Unread board messages for this peer"
   },
-  "timeline.swarm.claimCount": {
-    "plural": {
-      "one": "{count} claim",
-      "other": "{count} claims"
-    },
-    "description": "Active path claims"
-  },
   "timeline.swarm.commits": {
     "plural": {
       "one": "{count} commit",
       "other": "{count} commits"
     },
     "description": "Commits made by swarm peers"
+  },
+  "timeline.swarm.failedCount": {
+    "plural": {
+      "one": "{count} failed",
+      "other": "{count} failed"
+    },
+    "description": "Number of failed swarm peers"
+  },
+  "timeline.swarm.waitingCount": {
+    "plural": {
+      "one": "{count} waiting",
+      "other": "{count} waiting"
+    },
+    "description": "Number of waiting swarm peers"
   }
 }

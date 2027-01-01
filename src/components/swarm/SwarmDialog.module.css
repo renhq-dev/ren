@@ -3,22 +3,18 @@
 .row,
 .claim,
 .byline,
-.commit,
 .event,
-.field,
 .attachment {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
 }
-.title svg,
-.byline {
+.title svg {
   color: var(--accent);
 }
 .title svg,
 .row svg,
-.commit svg,
 .claim svg {
   flex: none;
 }
@@ -28,7 +24,7 @@
 .status,
 .byline time,
 .event,
-.commit time,
+.noteTime,
 .notice {
   font-size: var(--text-sm);
   letter-spacing: var(--text-sm-tracking);
@@ -80,10 +76,6 @@
 .section:not(:first-child) {
   margin-top: var(--space-5);
 }
-.section span {
-  text-align: end;
-  font-weight: 400;
-}
 .claim {
   min-height: 30px;
 }
@@ -95,7 +87,6 @@
   flex-shrink: 0;
 }
 .row,
-.commit,
 .attachment {
   min-height: 36px;
   width: 100%;
@@ -123,21 +114,23 @@
   font-size: var(--text-code-inline);
   color: var(--text-muted);
 }
-.path,
-.commit code {
+.path {
   font-family: var(--font-mono);
+}
+.srOnly {
+  composes: srOnly from "../../styles/layout.module.css";
 }
 .status {
   max-width: 46%;
 }
 .row[data-peer-state="needs_input"] .status,
-.warn {
+[data-activity="needs_input"] {
   color: var(--warn);
 }
-.row[data-peer-state="working"] .status {
-  color: var(--accent);
+.row[data-peer-state="failed"] .status,
+[data-activity="failed"] {
+  color: var(--danger-text);
 }
-.row[data-peer-state="signed_off"] .status,
 .success {
   color: var(--success);
 }
@@ -182,33 +175,61 @@
   margin: var(--space-1) 0 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.byline {
-  font-weight: 500;
+  color: var(--text-primary);
+  font-size: var(--text-base);
+  letter-spacing: var(--text-base-tracking);
+  line-height: var(--text-base-leading);
 }
 .byline time {
-  font-weight: 400;
+  flex: none;
 }
-.bubble {
-  width: fit-content;
-  max-width: 88%;
-  margin-left: auto;
-  border-radius: var(--radius-lg);
-  corner-shape: var(--corner-shape, round);
-  padding: var(--space-2) var(--space-3);
-  background: var(--bg-user-bubble);
+.userRow {
+  composes: userRow from "../ui/UserBubble.module.css";
+}
+
+.userBubble {
+  composes: userBubble from "../ui/UserBubble.module.css";
+}
+
+.userText {
+  composes: userText from "../ui/UserBubble.module.css";
+}
+
+.detail::before {
+  content: "·";
+  margin-inline-end: var(--gap-inline);
+}
+.noteTime {
+  text-align: end;
+  margin-top: var(--space-1);
+}
+.peerLink {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--gap-inline);
+  color: var(--accent);
+  border-radius: var(--radius-xs);
+}
+.peerLink svg {
+  flex: none;
   color: var(--text-primary);
 }
-.bubble .byline {
-  color: var(--text-primary);
-  justify-content: space-between;
+.byline .peerLink {
+  font-weight: 500;
+}
+.peerLink:active,
+.peerLink:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .event {
   white-space: nowrap;
   gap: var(--gap-inline);
 }
-.event time {
-  margin-left: auto;
+.event .peerLink {
+  max-width: 40%;
+  flex: none;
 }
 .event .path {
   color: var(--text-secondary);
@@ -216,57 +237,39 @@
 .grow {
   flex: 1;
 }
-.commit,
 .attachment {
   background: var(--bg-group-card);
   border: 1px solid var(--border-default);
-}
-.commit code {
-  background: var(--success-soft);
-  color: var(--success);
-  font-size: var(--text-code-inline);
-  padding: 1px var(--gap-inline);
-  border-radius: var(--radius-sm);
-}
-.commit .grow {
-  color: var(--text-primary);
-}
-.commit span + span {
-  max-width: 24%;
-}
-.attachment {
   width: fit-content;
   max-width: 100%;
   margin-top: var(--space-2);
   padding: var(--space-2);
 }
-.attachment:has(.preview) {
-  flex-direction: column;
-  align-items: start;
-  width: min(100%, 210px);
-}
 .preview {
-  width: 100%;
-  height: 92px;
-  border-radius: var(--radius-sm);
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
   overflow: hidden;
   background: var(--bg-media);
 }
 .preview img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
 }
 @media (any-hover: hover) {
+  .peerLink:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
   .row:hover:not(:disabled, [aria-disabled="true"]),
-  .commit:hover:not(:disabled, [aria-disabled="true"]),
   .attachment:hover {
     color: var(--text-primary);
     background: var(--bg-hover);
   }
 }
 .row:active:not(:disabled, [aria-disabled="true"]),
-.commit:active:not(:disabled, [aria-disabled="true"]),
 .attachment:active {
   background: var(--bg-active);
 }
@@ -277,28 +280,11 @@
 .field {
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
   border-radius: var(--radius-composer);
-  border: 1px solid var(--border-control);
-  background: var(--bg-surface);
-}
-.field:focus-within {
-  border-color: var(--accent);
+  corner-shape: round;
 }
 .field input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: none;
-  color: var(--text-primary);
   font-size: var(--text-input);
   letter-spacing: var(--text-input-tracking);
-}
-.field input:placeholder-shown {
-  text-overflow: ellipsis;
-}
-.field input:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
 .send {
   border-radius: var(--radius-full);
@@ -321,16 +307,19 @@
   flex-direction: column;
 }
 .phone .row,
-.phone .commit,
+.phone .peerLink,
 .phone .attachment,
 .phone .send,
 .phone input {
   min-height: 44px;
 }
+.phone .peerLink,
 .phone .send {
   min-width: 44px;
 }
-.phone .event time,
-.phone .commit time {
-  display: none;
+.phone .byline .peerLink {
+  margin-block: -8px;
+}
+.phone .event {
+  margin-block: -6px;
 }

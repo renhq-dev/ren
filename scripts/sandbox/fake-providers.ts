@@ -314,15 +314,19 @@ class SandboxAgentSession implements AgentSession {
         await this.runStreamingScenario();
         return;
       }
-      if (scenario === "permission" || /\bask permission\b/i.test(text)) {
-        await this.runPermissionScenario();
+      if (
+        scenario === "swarm-permission" ||
+        scenario === "permission" ||
+        /\bask permission\b/i.test(text)
+      ) {
+        await this.runPermissionScenario(scenario === "swarm-permission");
         return;
       }
       if (scenario === "subagent") {
         await this.runSubagentScenario();
         return;
       }
-      if (scenario === "queued" || /\bhold queue turn\b/i.test(text)) {
+      if (scenario === "swarm-work" || scenario === "queued" || /\bhold queue turn\b/i.test(text)) {
         await this.runQueuedHoldScenario();
         return;
       }
@@ -423,9 +427,11 @@ class SandboxAgentSession implements AgentSession {
     this.emit({ type: "turn_completed", usage: { inputTokens: 120, outputTokens: 240 } });
   }
 
-  private async runPermissionScenario(): Promise<void> {
+  private async runPermissionScenario(swarm: boolean): Promise<void> {
     const callId = randomUUID();
-    const command = "git push --force-with-lease origin feat/stream-cache";
+    const command = swarm
+      ? "pnpm run qa:webkit"
+      : "git push --force-with-lease origin feat/stream-cache";
     this.item({
       type: "tool_call",
       callId,
@@ -440,7 +446,9 @@ class SandboxAgentSession implements AgentSession {
       name: "Bash",
       kind: "tool",
       title: "Run shell command",
-      description: "Push rebased feature branch with lease protection.",
+      description: swarm
+        ? "Check the stream cache in WebKit."
+        : "Push rebased feature branch with lease protection.",
       input: { command },
       detail: { type: "shell", command },
     };
@@ -488,8 +496,9 @@ class SandboxAgentSession implements AgentSession {
       detail: {
         type: "shell",
         command,
-        output:
-          "To https://github.com/acme/horizon.git\n   a1b2c3d..e4f5g6h feat/stream-cache -> feat/stream-cache\n",
+        output: swarm
+          ? "WebKit checks passed."
+          : "To https://github.com/acme/horizon.git\n   a1b2c3d..e4f5g6h feat/stream-cache -> feat/stream-cache\n",
         exitCode: 0,
       },
       error: null,
@@ -497,7 +506,7 @@ class SandboxAgentSession implements AgentSession {
     this.item({
       type: "assistant_message",
       messageId: randomUUID(),
-      text: "Permission approved and branch pushed cleanly.",
+      text: swarm ? "The WebKit checks passed." : "Permission approved and branch pushed cleanly.",
     });
     this.emit({ type: "turn_completed", usage: { inputTokens: 64, outputTokens: 24 } });
   }

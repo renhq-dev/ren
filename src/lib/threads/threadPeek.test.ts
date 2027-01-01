@@ -199,6 +199,17 @@ describe("threadPeek", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("refreshes a cached background peer without dropping the current preview", async () => {
+    const fetch = vi.fn(async () => ({ id: A, requiresAttention: false }) as RenAgent);
+    const lookup = createThreadLookup(fetch);
+    lookup.request(A);
+    await vi.waitFor(() => expect(lookup.get(A)?.requiresAttention).toBe(false));
+    fetch.mockResolvedValueOnce({ id: A, requiresAttention: true } as RenAgent);
+    lookup.request(A, true);
+    expect(lookup.get(A)?.requiresAttention).toBe(false);
+    await vi.waitFor(() => expect(lookup.get(A)?.requiresAttention).toBe(true));
+  });
+
   it("evicts old thread lookups and misses while keeping recently read previews", async () => {
     const lookup = createThreadLookup(async (id) => (id === A ? ({ id } as RenAgent) : null));
     lookup.request(A);

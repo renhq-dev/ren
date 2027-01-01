@@ -419,7 +419,7 @@
       "preset": "default"
     },
     "swarm-board": {
-      "description": "Inspect a swarm from coordinator and peer threads, post a note, open Peek, Git and media, and read the finished recap",
+      "description": "Inspect a swarm from its coordinator, post a note, open hidden peers, Git and media, and read the finished recap",
       "file": "scripts/qa-scenarios/swarmBoard.ts",
       "preset": "swarm"
     },

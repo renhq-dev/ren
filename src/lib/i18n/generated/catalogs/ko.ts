@@ -2529,15 +2529,15 @@ export const catalog: CompiledCatalog = {
   "timeline.steps.regionLabel": "단계",
   "timeline.steps.runningCount": "{count}개 실행 중",
   "timeline.swarm.board": "보드",
-  "timeline.swarm.claimCount": {
-    other: "작업 경로 {count}개",
-  },
   "timeline.swarm.claimed": "작업 시작",
   "timeline.swarm.claims": "작업 중인 경로",
   "timeline.swarm.commits": {
     other: "커밋 {count}개",
   },
   "timeline.swarm.empty": "아직 소식이 없습니다",
+  "timeline.swarm.failedCount": {
+    other: "{count}개 실패",
+  },
   "timeline.swarm.needsInput": {
     other: "{count}명 입력 필요",
   },
@@ -2547,7 +2547,6 @@ export const catalog: CompiledCatalog = {
     other: "동료 {count}명",
   },
   "timeline.swarm.peers": "동료",
-  "timeline.swarm.progress": "{signed}/{total} 완료 보고",
   "timeline.swarm.released": "작업 해제",
   "timeline.swarm.signedOff": "완료 보고",
   "timeline.swarm.started": "시작됨",
@@ -2558,7 +2557,9 @@ export const catalog: CompiledCatalog = {
   "timeline.swarm.unread": {
     other: "읽지 않음 {count}개",
   },
-  "timeline.swarm.you": "나",
+  "timeline.swarm.waitingCount": {
+    other: "{count}개 대기 중",
+  },
   "timeline.tool.canceled": "취소됨",
   "timeline.tool.checklistDone": "{progress} 완료",
   "timeline.tool.checklistProgress": "{title} ({progress})",

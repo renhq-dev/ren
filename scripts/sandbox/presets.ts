@@ -292,7 +292,8 @@ export function buildPresetHostPlans(
         updatedAgoMin: 4 + index,
         provider: index % 2 ? "claude" : "codex",
         model: index % 2 ? "claude-sonnet-4-6" : "gpt-5.4",
-        attention: index === 1 ? "permission" : null,
+        background: true,
+        ...(index < 3 ? { liveScenario: index === 1 ? "swarm-permission" : "swarm-work" } : {}),
         timeline: [
           user("Check the stream cache on the shared branch."),
           say(

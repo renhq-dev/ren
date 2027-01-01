@@ -468,13 +468,9 @@
   "timeline.swarm.signedOff": "완료 보고",
   "timeline.swarm.stopped": "중지됨",
   "timeline.swarm.statusSentence.stopped": "중지됨",
-  "timeline.swarm.you": "나",
   "timeline.swarm.note": "보드에 메모 남기기…",
   "timeline.swarm.unavailable": "보드를 사용할 수 없음",
   "timeline.swarm.empty": "아직 소식이 없습니다",
-  "timeline.swarm.progress": {
-    "message": "{signed}/{total} 완료 보고"
-  },
   "timeline.swarm.needsInput": {
     "plural": {
       "other": "{count}명 입력 필요"
@@ -495,14 +491,19 @@
       "other": "읽지 않음 {count}개"
     }
   },
-  "timeline.swarm.claimCount": {
-    "plural": {
-      "other": "작업 경로 {count}개"
-    }
-  },
   "timeline.swarm.commits": {
     "plural": {
       "other": "커밋 {count}개"
+    }
+  },
+  "timeline.swarm.failedCount": {
+    "plural": {
+      "other": "{count}개 실패"
+    }
+  },
+  "timeline.swarm.waitingCount": {
+    "plural": {
+      "other": "{count}개 대기 중"
     }
   }
 }

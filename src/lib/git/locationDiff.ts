@@ -423,7 +423,7 @@ interface DiffStoreOptions {
   baseResolved?: Accessor<boolean>;
 }
 
-function createDiffComparison(
+export function createDiffComparison(
   options: Omit<DiffStoreOptions, "baseRef"> & { compareRef: Accessor<string | null> },
 ): DiffComparison {
   type Result =

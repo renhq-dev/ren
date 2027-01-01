@@ -1,10 +1,10 @@
 import type { SwarmRun } from "@ren/protocol/ren/swarm";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
-import Check from "@lucide/solid/icons/check";
 import Network from "@lucide/solid/icons/network";
-import { createMemo, createSignal, Show, useContext } from "solid-js";
+import { createMemo, createSignal, onCleanup, Show, useContext } from "solid-js";
 import { hostIdFromKey, rawIdFromKey, toHostKey } from "../../lib/daemon/hostRef";
-import { formatThreadStatusLabel } from "../../lib/daemon/threads";
+import { daemonErrorText } from "../../lib/daemon/daemonRpc";
+import { createArmConfirm } from "../../lib/interaction/confirm";
 import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { popoverOpener } from "../../lib/interaction/overlay";
@@ -12,21 +12,21 @@ import { createStableOrder } from "../../lib/interaction/stableOrder";
 import { Keyed } from "../../lib/keyed";
 import { createInterval } from "../../lib/platform/clock";
 import { peerState } from "../../lib/swarm/board";
-import { swarmProgress } from "../../lib/swarm/swarm";
+import { swarmSummary } from "../../lib/swarm/swarm";
 import { SwarmContext } from "../../lib/swarm/swarmStore";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
 import { BaseButton } from "../ui/BaseButton";
-import { Button } from "../ui/Button";
+import { StopButton } from "../ui/StopButton";
 import { SectionHeader } from "../ui/SectionHeader";
-import { StateGlyph } from "../ui/StateGlyph";
+import { GlyphSlot } from "../ui/StateGlyph";
 import sidebar from "./RightSidebar.module.css";
+import card from "./Workflow.module.css";
 import styles from "./SwarmSection.module.css";
 
 interface SectionProps {
   thread: string | null;
   frozen: boolean;
   resetKey: string;
-  onPeek?: ((thread: string, byKeyboard: boolean, trigger: HTMLElement) => void) | undefined;
 }
 
 function Run(props: SectionProps & { run: SwarmRun }) {
@@ -49,25 +49,40 @@ function Run(props: SectionProps & { run: SwarmRun }) {
     );
   });
   const rows = createMemo(() =>
-    run()
-      .peers.map((item) => ({
-        peer: item,
-        state: peerState(item, host(), store?.threads() ?? []),
-      }))
-      .sort(
-        (a, b) =>
-          Number(b.state === "needs_input") - Number(a.state === "needs_input") ||
-          Number(a.state === "signed_off") - Number(b.state === "signed_off"),
-      ),
+    run().peers.map((item) => ({
+      id: item.agentId,
+      state: peerState(item, host(), store?.threads() ?? []),
+    })),
   );
-  const ordered = createStableOrder({
-    items: rows,
-    key: (item) => item.peer.agentId,
-    when: () => props.frozen,
-    resetKey: () => props.resetKey,
+  const summary = createMemo(() => swarmSummary(rows().map((item) => item.state)));
+  const detail = createMemo(() => {
+    if (!online()) return t("timeline.workflow.offline");
+    if (run().status === "stopped") return t("timeline.swarm.statusSentence.stopped");
+    if (run().status === "finished") return t("threads.statusSentence.finished");
+    return summary().text;
   });
-  const needsInput = createMemo(() => rows().filter((item) => item.state === "needs_input").length);
-  const onPeek = createMemo(() => props.onPeek);
+  const [stopping, setStopping] = createSignal(false);
+  const [error, setError] = createSignal("");
+  const active = createMemo(() => run().status === "active");
+  const confirm = createArmConfirm({
+    targetKey: () => (active() && online() && !stopping() ? run().id : null),
+    onConfirm: async (id) => {
+      setStopping(true);
+      setError("");
+      try {
+        await store?.stop(host(), id);
+      } catch (err) {
+        setError(daemonErrorText(err));
+      } finally {
+        setStopping(false);
+      }
+    },
+  });
+  let root: HTMLDivElement | undefined;
+  onCleanup(() => {
+    if (root?.contains(document.activeElement))
+      root.closest<HTMLElement>('[role="dialog"],aside')?.focus({ preventScroll: true });
+  });
   const open = (event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
     const owner = thread();
     if (!owner) return;
@@ -96,75 +111,79 @@ function Run(props: SectionProps & { run: SwarmRun }) {
           aria-label={t("timeline.swarm.title")}
           data-host-id={host() ?? ""}
         >
-          <SectionHeader meta={swarmProgress(run())}>{t("timeline.swarm.title")}</SectionHeader>
+          <SectionHeader>{t("timeline.swarm.title")}</SectionHeader>
           <div
-            class={[sidebar.bgCard, styles.card]}
+            ref={(el) => {
+              root = el;
+            }}
+            class={[sidebar.bgCard, card.run]}
             data-swarm-id={run().id}
             data-host-id={host() ?? ""}
+            data-offline={!online() || undefined}
           >
-            <div class={styles.line}>
-              {heading()}
-              <span>{elapsed()}</span>
-            </div>
-            <div class={styles.line}>
-              <span class={needsInput() ? styles.warn : undefined}>
-                {!online()
-                  ? t("timeline.workflow.offline")
-                  : needsInput()
-                    ? t("timeline.swarm.needsInput", { count: needsInput() })
-                    : t("timeline.swarm.peerCount", { count: run().peers.length })}
+            <div class={card.summary}>
+              <BaseButton
+                class={card.summaryToggle}
+                data-host-id={host() ?? ""}
+                aria-label={[t("timeline.swarm.open"), run().name, detail()].join(" ")}
+                data-tooltip={run().name}
+                data-tooltip-detail={detail()}
+                onClick={open}
+              />
+              <span class={card.summaryIcon} aria-hidden="true">
+                <GlyphSlot kind={online() && active() ? summary().kind : "idle"}>
+                  <Network size={15} strokeWidth={1.85} aria-hidden="true" />
+                </GlyphSlot>
               </span>
-              <span>{t("timeline.swarm.claimCount", { count: run().claims.length })}</span>
-            </div>
-            <div class={styles.peers}>
-              <Keyed each={ordered()} by={(item) => item.peer.agentId}>
-                {(item) => {
-                  const signed = createMemo(() => item().state === "signed_off");
-                  const kind = createMemo(() => {
-                    const state = item().state;
-                    const idle = "idle";
-                    return !online() || state === "signed_off" || state === "stopped"
-                      ? idle
-                      : state;
-                  });
-                  const target = createMemo(() => toHostKey(host(), item().peer.agentId));
-                  return (
-                    <BaseButton
-                      class={styles.line}
-                      data-peer-state={item().state}
-                      data-host-id={host() ?? ""}
-                      onClick={(event) =>
-                        onPeek()?.(target(), isKeyboardActivation(event), event.currentTarget)
+              <div class={card.summaryTop}>
+                <span class={card.summaryTitle} translate="no">
+                  {run().name}
+                </span>
+                <span class={card.age}>{elapsed()}</span>
+                <Show when={active()}>
+                  <span class={card.summaryAction}>
+                    <StopButton
+                      class={card.summaryStop}
+                      armed={confirm.isArmed()}
+                      stopping={stopping()}
+                      data-arm={run().id}
+                      disabled={!online()}
+                      aria-label={
+                        confirm.isArmed()
+                          ? t("timeline.waiting.stopConfirm", { label: run().name })
+                          : t("ui.actions.stop")
                       }
-                      disabled={!onPeek()}
-                    >
-                      <Show
-                        when={signed()}
-                        fallback={
-                          <StateGlyph
-                            kind={kind()}
-                            model={item().peer.model}
-                            harness={item().peer.provider}
-                          />
-                        }
-                      >
-                        <Check size={18} aria-hidden="true" />
-                      </Show>
-                      <span class={styles.name} translate="no">
-                        {item().peer.name}
-                      </span>
-                      <span>
-                        {signed() ? t("timeline.swarm.signedOff") : formatThreadStatusLabel(kind())}
-                      </span>
-                    </BaseButton>
-                  );
-                }}
-              </Keyed>
+                      data-tooltip={confirm.isArmed() ? undefined : t("ui.actions.stop")}
+                      onClick={() => confirm.press()}
+                      onBlur={confirm.blur}
+                    />
+                  </span>
+                </Show>
+                <ArrowUpRight class={card.summaryChevron ?? ""} size={14} aria-hidden="true" />
+              </div>
+              <div class={card.summaryMeta}>
+                <span class={card.summaryStage} data-tone={online() ? summary().kind : undefined}>
+                  <span class={card.summaryCurrent}>{detail()}</span>
+                </span>
+                <span class={card.segments} aria-hidden="true">
+                  <Keyed each={rows()} by={(item) => item.id}>
+                    {(item) => (
+                      <span
+                        class={[card.segment, styles.segment]}
+                        data-tone={online() ? item().state : undefined}
+                      />
+                    )}
+                  </Keyed>
+                </span>
+              </div>
             </div>
-            <Button size="sm" variant="secondary" onClick={open} data-host-id={host() ?? ""}>
-              {t("timeline.swarm.open")}
-              <ArrowUpRight size={14} aria-hidden="true" />
-            </Button>
+            <Show when={error()}>
+              {(message) => (
+                <div class={card.stopError} role="alert">
+                  {message()}
+                </div>
+              )}
+            </Show>
           </div>
         </section>
       }
