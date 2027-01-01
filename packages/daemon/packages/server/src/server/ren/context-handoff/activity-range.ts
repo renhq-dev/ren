@@ -74,6 +74,10 @@ function clampSingleBlock(text: string, maxChars: number): string {
   return `${sliceSafeHead(text, maxChars - TRUNCATION_SUFFIX.length)}${TRUNCATION_SUFFIX}`;
 }
 
+function inRange(seq: number, after = -Infinity, before = Infinity) {
+  return seq > after && seq < before;
+}
+
 function positiveLimit(value = 0): number {
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }
@@ -96,16 +100,10 @@ export function summarizeAgentActivityRange(
       lines: formatActivityRow(row, includeShellOutput),
     }))
     .filter((entry) => entry.lines.length);
-  const filtered = renderable.filter(
-    ({ seq }) => (after === undefined || seq > after) && (before === undefined || seq < before),
-  );
+  const filtered = renderable.filter(({ seq }) => inRange(seq, after, before));
   const limit = positiveLimit(options.limit);
-  const clipped = limit > 0 && filtered.length > limit;
-  const selected = !clipped
-    ? filtered
-    : forward
-      ? filtered.slice(0, limit)
-      : filtered.slice(-limit);
+  const selected = forward ? filtered.slice(0, limit || undefined) : filtered.slice(-limit);
+  const clipped = selected.length < filtered.length;
 
   const maxChars = positiveLimit(options.maxChars);
   let body = "";
@@ -158,6 +156,10 @@ export function summarizeAgentActivityRange(
   };
 }
 
+function emptyRange({ afterSeq, beforeSeq }: SummarizeActivityRangeOptions) {
+  return afterSeq !== undefined && beforeSeq !== undefined && beforeSeq <= afterSeq;
+}
+
 export async function fetchLocalAgentActivity(
   manager: AgentManager,
   agentId: string,
@@ -165,10 +167,7 @@ export async function fetchLocalAgentActivity(
 ): Promise<ActivityRangeSummary> {
   const head = await manager.describeTimeline(agentId);
   const { afterSeq, beforeSeq } = options;
-  if (
-    head.size === 0 ||
-    (afterSeq !== undefined && beforeSeq !== undefined && beforeSeq <= afterSeq)
-  ) {
+  if (head.size === 0 || emptyRange(options)) {
     return summarizeAgentActivityRange([], options);
   }
   const limit = normalizeAgentActivityLimit(options.limit);
@@ -218,114 +217,112 @@ function hasTimelineRows(window: FetchAgentTimelinePayload["window"] | null | un
   return window != null && window.minSeq > 0 && window.maxSeq >= window.minSeq;
 }
 
+type ActivityRequest = Pick<
+  SummarizeActivityRangeOptions,
+  "limit" | "afterSeq" | "beforeSeq" | "maxChars"
+>;
+
+async function recentActivity(
+  client: DaemonClient,
+  agentId: string,
+  options: ActivityRequest,
+  limit: number,
+) {
+  const rows: ActivityRangeRow[] = [];
+  let totalRows: number | undefined;
+  let scanned = 0;
+  let hasOlderHint = false;
+  const pages = iterateAgentTimelinePages((request) => client.fetchAgentTimeline(agentId, request));
+  read: for await (const page of pages) {
+    totalRows ??= page.totalCount;
+    hasOlderHint = page.hasOlder;
+    for (const entry of [...page.entries].reverse()) {
+      scanned++;
+      if (!isRenderableActivityItem(entry.item, false)) continue;
+      rows.push({ ...entry, seq: entry.seqEnd });
+      if (rows.length === limit) {
+        hasOlderHint ||= entry !== page.entries[0];
+        break read;
+      }
+    }
+  }
+  if (!hasOlderHint) totalRows ??= scanned;
+  return summarizeAgentActivityRange(rows, {
+    ...options,
+    limit,
+    hasOlderHint,
+    ...(totalRows !== undefined ? { totalRows } : {}),
+  });
+}
+
 export async function fetchRemoteAgentActivity(
   client: DaemonClient,
   agentId: string,
-  options: Pick<SummarizeActivityRangeOptions, "limit" | "afterSeq" | "beforeSeq" | "maxChars">,
+  options: ActivityRequest,
 ): Promise<ActivityRangeSummary> {
-  const { limit, afterSeq, beforeSeq } = options;
-  if (afterSeq !== undefined && beforeSeq !== undefined && beforeSeq <= afterSeq) {
-    return summarizeAgentActivityRange([], options);
+  const { afterSeq, beforeSeq } = options;
+  if (emptyRange(options)) return summarizeAgentActivityRange([], options);
+  const limit = normalizeAgentActivityLimit(options.limit);
+  const forward = afterSeq !== undefined;
+  if (!forward && beforeSeq === undefined) return recentActivity(client, agentId, options, limit);
+
+  const probe = await client.fetchAgentTimeline(agentId, { direction: "tail", limit: 1 });
+  if (!hasTimelineRows(probe.window)) return summarizeAgentActivityRange([], options);
+  const { minSeq: windowMinSeq, maxSeq: windowMaxSeq } = probe.window;
+  if (forward && afterSeq >= windowMaxSeq) {
+    return summarizeAgentActivityRange([], { ...options, hasOlderHint: true });
+  }
+  if (!forward && beforeSeq !== undefined && beforeSeq <= windowMinSeq) {
+    return summarizeAgentActivityRange([], { ...options, hasNewerHint: true });
   }
 
-  const targetCount = normalizeAgentActivityLimit(limit);
-  const forward = afterSeq !== undefined;
-  const includeShellOutput = forward || beforeSeq !== undefined;
-  let entries: FetchAgentTimelinePayload["entries"] = [];
   let hasOlderHint = false;
   let hasNewerHint = false;
   let scannedSeq: number | undefined;
-  let totalRows: number | undefined;
+  const pageLimit = Math.min(200, Math.max(limit * 4, 50));
+  const maxPages = 10;
+  const seen = new Map<number, ActivityRangeRow>();
+  const matches = new Set<number>();
+  let cursorSeq = forward
+    ? Math.max(afterSeq, windowMinSeq - 1)
+    : Math.min(beforeSeq ?? Infinity, windowMaxSeq + 1);
 
-  if (!includeShellOutput) {
-    const pages = iterateAgentTimelinePages((request) =>
-      client.fetchAgentTimeline(agentId, request),
-    );
-    let scanned = 0;
-    for await (const page of pages) {
-      totalRows ??= page.totalCount;
-      hasOlderHint = page.hasOlder;
-      for (const entry of [...page.entries].reverse()) {
-        scanned++;
-        if (!isRenderableActivityItem(entry.item, false)) continue;
-        entries.push(entry);
-        if (entries.length === targetCount) {
-          hasOlderHint ||= entry !== page.entries[0];
-          break;
-        }
-      }
-      if (entries.length === targetCount) break;
+  for (let step = 0; step < maxPages; step += 1) {
+    const page = await client.fetchAgentTimeline(agentId, {
+      direction: forward ? "after" : "before",
+      cursor: { epoch: probe.epoch, seq: cursorSeq },
+      limit: pageLimit,
+    });
+    if (step === 0 || !forward) hasOlderHint = page.hasOlder;
+    if (step === 0 || forward) hasNewerHint = page.hasNewer;
+    for (const entry of page.entries) {
+      const seq = entry.seqStart;
+      seen.set(seq, { ...entry, seq: entry.seqEnd });
+      if (inRange(seq, afterSeq, beforeSeq) && isRenderableActivityItem(entry.item, true))
+        matches.add(seq);
+      else matches.delete(seq);
     }
-    if (!hasOlderHint) totalRows ??= scanned;
-  } else {
-    const probe = await client.fetchAgentTimeline(agentId, { direction: "tail", limit: 1 });
-    if (!hasTimelineRows(probe.window)) return summarizeAgentActivityRange([], options);
-    const { minSeq: windowMinSeq, maxSeq: windowMaxSeq } = probe.window;
-    if (forward && afterSeq >= windowMaxSeq) {
-      return summarizeAgentActivityRange([], { ...options, hasOlderHint: true });
+    const nextSeq = (forward ? page.endCursor : page.startCursor)?.seq;
+    if (nextSeq !== undefined) scannedSeq = nextSeq;
+    const hasMore = forward ? page.hasNewer : page.hasOlder;
+    if (
+      matches.size >= limit ||
+      !hasMore ||
+      nextSeq === undefined ||
+      (forward && beforeSeq !== undefined && nextSeq >= beforeSeq) ||
+      (forward ? nextSeq <= cursorSeq : nextSeq >= cursorSeq)
+    ) {
+      break;
     }
-    if (!forward && beforeSeq !== undefined && beforeSeq <= windowMinSeq) {
-      return summarizeAgentActivityRange([], { ...options, hasNewerHint: true });
-    }
-
-    totalRows = probe.totalCount;
-    const pageLimit = Math.min(200, Math.max(targetCount * 4, 50));
-    const maxPages = 10;
-    const seen = new Map<number, FetchAgentTimelinePayload["entries"][number]>();
-    let cursorSeq = forward
-      ? Math.max(afterSeq, windowMinSeq - 1)
-      : Math.min(beforeSeq ?? Infinity, windowMaxSeq + 1);
-
-    for (let step = 0; step < maxPages; step += 1) {
-      const page = await client.fetchAgentTimeline(agentId, {
-        direction: forward ? "after" : "before",
-        cursor: { epoch: probe.epoch, seq: cursorSeq },
-        limit: pageLimit,
-      });
-      if (step === 0 || !forward) hasOlderHint = page.hasOlder;
-      if (step === 0 || forward) hasNewerHint = page.hasNewer;
-      for (const entry of page.entries) {
-        seen.set(entry.seqStart, entry);
-      }
-      const matchingCount = [...seen.values()].filter(
-        (entry) =>
-          (!forward || entry.seqStart > afterSeq) &&
-          (beforeSeq === undefined || entry.seqStart < beforeSeq) &&
-          isRenderableActivityItem(entry.item, includeShellOutput),
-      ).length;
-      const nextSeq = (forward ? page.endCursor : page.startCursor)?.seq;
-      if (nextSeq !== undefined) scannedSeq = nextSeq;
-      const hasMore = forward ? page.hasNewer : page.hasOlder;
-      if (
-        matchingCount >= targetCount ||
-        !hasMore ||
-        nextSeq === undefined ||
-        (forward && beforeSeq !== undefined && nextSeq >= beforeSeq) ||
-        (forward ? nextSeq <= cursorSeq : nextSeq >= cursorSeq)
-      ) {
-        break;
-      }
-      cursorSeq = nextSeq;
-    }
-    entries = [...seen.values()];
+    cursorSeq = nextSeq;
   }
-
-  const summary = summarizeAgentActivityRange(
-    entries.map(({ seqStart, seqEnd, timestamp, item }) => ({
-      seq: seqEnd,
-      seqStart,
-      seqEnd,
-      timestamp,
-      item,
-    })),
-    {
-      ...options,
-      limit: targetCount,
-      ...(totalRows !== undefined ? { totalRows } : {}),
-      hasOlderHint,
-      hasNewerHint,
-    },
-  );
+  const summary = summarizeAgentActivityRange([...seen.values()], {
+    ...options,
+    limit,
+    ...(probe.totalCount !== undefined ? { totalRows: probe.totalCount } : {}),
+    hasOlderHint,
+    hasNewerHint,
+  });
   if (scannedSeq !== undefined) {
     if (forward && summary.lastSeq === null && summary.hasNewer) summary.lastSeq = scannedSeq;
     if (!forward && summary.firstSeq === null && summary.hasOlder) summary.firstSeq = scannedSeq;

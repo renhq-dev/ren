@@ -1,3 +1,4 @@
+import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
@@ -26,6 +27,7 @@ import {
   classifySlashPrompt,
   curateHandoffSource,
   fetchLocalAgentActivity,
+  fetchRemoteAgentActivity,
   formatInlineHandoffAttachment,
   formatTimelineRevision,
   HandoffDeliveryCache,
@@ -253,6 +255,44 @@ describe("summarizeAgentActivityRange", () => {
     const notice = makeRow(3, { type: "notification", level: "info", message: "ping" });
     expect(await fetch(notice)).toMatchObject({ lastSeq: 2, hasNewer: false });
   });
+
+  it.each(["after", "before"] as const)(
+    "counts replacements once when paging %s a remote cursor",
+    async (direction) => {
+      const forward = direction === "after";
+      const [one, two, three] = forward ? ([1, 2, 3] as const) : ([3, 2, 1] as const);
+      const message = (seq: number) => makeRow(seq, { type: "user_message", text: String(seq) });
+      const pages = [
+        [message(one)],
+        [makeRow(one, { type: "notification", level: "info", message: "hidden" }), message(two)],
+        [message(three)],
+      ];
+      const client = createStub<DaemonClient>({
+        fetchAgentTimeline: async (_id: string, request: { direction: string }) => {
+          if (request.direction === "tail")
+            return { epoch: "ep", window: { minSeq: 1, maxSeq: 4 } };
+          expect(request.direction).toBe(direction);
+          const entries = pages.shift();
+          if (!entries) throw new Error("Unexpected extra page");
+          const cursor = { epoch: "ep", seq: entries.at(-1)?.seqStart };
+          return {
+            entries,
+            hasNewer: forward,
+            hasOlder: !forward,
+            startCursor: cursor,
+            endCursor: cursor,
+          };
+        },
+      });
+      const range = forward ? { afterSeq: 0 } : { beforeSeq: 4 };
+      const result = await fetchRemoteAgentActivity(client, "agent", { ...range, limit: 2 });
+      expect(result).toMatchObject({
+        firstSeq: Math.min(two, three),
+        lastSeq: Math.max(two, three),
+      });
+      expect(pages).toHaveLength(0);
+    },
+  );
 
   it("paginates forward on two-sided afterSeq+beforeSeq ranges to match remote pagination", () => {
     const summary = summarizeAgentActivityRange(rows, { afterSeq: 0, beforeSeq: 7, limit: 2 });
