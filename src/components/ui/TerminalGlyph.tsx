@@ -1,5 +1,3 @@
-import { Show } from "solid-js";
-
 export function TerminalGlyph(props: { badge: boolean; size: number; class?: string | undefined }) {
   const stroke = () => (props.size >= 20 ? 1.75 : props.size <= 12 || props.size >= 17 ? 2 : 1.85);
   return (
@@ -17,17 +15,11 @@ export function TerminalGlyph(props: { badge: boolean; size: number; class?: str
       data-terminal-active={props.badge ? "true" : undefined}
     >
       <path d="m4 17 6-6-6-6" stroke={props.badge ? "var(--text-primary)" : undefined} />
-      <Show when={props.badge} fallback={<path d="M12 19h8" />}>
-        <rect
-          x="12"
-          y="13.5"
-          width="7.5"
-          height="5.5"
-          rx="1.25"
-          fill="var(--accent)"
-          stroke="none"
-        />
-      </Show>
+      <path
+        d="M12 19h8"
+        stroke={props.badge ? "var(--accent)" : undefined}
+        stroke-width={props.badge ? stroke() + 0.65 : undefined}
+      />
     </svg>
   );
 }

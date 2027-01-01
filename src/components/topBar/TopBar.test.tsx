@@ -519,13 +519,16 @@ describe("TopBar & TopChrome", () => {
     const terminalsBtn = host.querySelector<HTMLButtonElement>(
       'button[data-focus-key="terminals"]',
     );
+    const baseline = () => terminalsBtn?.querySelector('path[d="M12 19h8"]');
     expect(terminalsBtn?.querySelector("[data-terminal-active]")).not.toBeNull();
-    expect(terminalsBtn?.querySelector("[data-terminal-active] rect")).not.toBeNull();
+    expect(baseline()?.getAttribute("stroke")).toBe("var(--accent)");
+    expect(baseline()?.getAttribute("stroke-width")).toBe("2.4");
     expect(terminalsBtn?.querySelector("[data-live-dot]")).toBeNull();
     setHasTerminals(false);
     flushSync();
     expect(terminalsBtn?.querySelector("[data-terminal-active]")).toBeNull();
-    expect(terminalsBtn?.querySelector("svg rect")).toBeNull();
+    expect(baseline()?.getAttribute("stroke")).toBeNull();
+    expect(baseline()?.getAttribute("stroke-width")).toBeNull();
 
     setNewThreadOpen(true);
     flushSync();
