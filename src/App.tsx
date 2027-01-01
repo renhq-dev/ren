@@ -79,9 +79,11 @@ import {
   describeBackgroundActionError,
 } from "./lib/threads/threadActions";
 import {
+  cachedPage,
   trackCachedTimelineFreshness,
   reconcileCachedTimelines,
 } from "./lib/timeline/timelineCache";
+import { areTimelineRowsWarm } from "./components/timeline/timelinePreload";
 import { createWorktreeSetupStore } from "./lib/locations/worktreeSetup";
 import { createHarnessSubagentStore, isSameIdSet } from "./lib/threads/harnessSubagents";
 import { createShellLayout } from "./lib/shell/shellLayout";
@@ -331,6 +333,7 @@ export default function App() {
     reachable: () => threadClient() !== null,
     turnActive: () => isTurnActive(selectedThread()?.status),
     settled: () => rightSidebarState.settled(),
+    isCachedReady: (threadId, page) => areTimelineRowsWarm(cachedPage(page).visible, threadId),
   });
   stageSwitch = stage;
   const draftPresented = createMemo(() => stage.presented().kind === "draft");

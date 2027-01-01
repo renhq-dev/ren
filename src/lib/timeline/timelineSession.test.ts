@@ -4,6 +4,7 @@ import {
   createRenderEffect,
   createRoot,
   createSignal,
+  untrack,
 } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
@@ -3125,5 +3126,150 @@ describe("bounded cached timeline return", () => {
     ]);
     flushSync();
     expect(confirmed).toEqual([["q-1"]]);
+  });
+
+  it("holds cached switches when preloads went cold online, but allows cached fallback while offline", async () => {
+    vi.useFakeTimers();
+    const first = nextThread();
+    const second = nextThread();
+    let warm = true;
+    const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+    const t = mount(first, {
+      connState,
+      settled: () => true,
+      isWarm: (_items, id) => (id === first ? warm : true),
+    });
+
+    t.subs.at(-1)!.ready.resolve();
+    await drain();
+    t.requests.at(-1)!.respond(page([user(1, "first"), reply(2, "visual")]));
+    await drain();
+    t.flushFrames();
+
+    t.setThreadId(second);
+    t.subs.at(-1)!.ready.resolve();
+    await drain();
+    t.requests.at(-1)!.respond(page([user(1, "second")]));
+    await drain();
+    t.flushFrames();
+
+    warm = false;
+    t.setThreadId(first);
+    await drain();
+    expect([t.session.renderedThreadId(), t.session.switching(), t.stage.holding()]).toEqual([
+      second,
+      true,
+      true,
+    ]);
+
+    t.subs.at(-1)!.ready.resolve();
+    await drain();
+    t.requests.at(-1)!.respond(page([user(1, "first"), reply(2, "visual")]));
+    await drain();
+    t.flushFrames();
+    expect([t.session.renderedThreadId(), t.session.switching(), t.stage.holding()]).toEqual([
+      first,
+      false,
+      false,
+    ]);
+
+    t.setThreadId(second);
+    await drain();
+    t.flushFrames();
+    setConnState("reconnecting");
+    flushSync();
+    vi.advanceTimersByTime(RECONNECT_HOLD_MS + 10);
+    t.setThreadId(first);
+    await drain();
+    t.flushFrames();
+    expect(t.session.renderedThreadId()).toBe(first);
+  });
+
+  it("never resets the viewport on same-thread reload, clientEpoch reconnect, or returning to a shown thread", async () => {
+    const first = nextThread();
+    const second = nextThread();
+    const t = mount(first);
+    await loadInitial(t, turnEntries(1, 30), { hasOlder: true });
+    expect(t.session.hasOlder()).toBe(true);
+    t.reset.mockClear();
+
+    t.session.reload();
+    flushSync();
+    expect(t.reset).not.toHaveBeenCalled();
+    await loadInitial(t, turnEntries(1, 30), { hasOlder: true });
+    expect(t.session.hasOlder()).toBe(true);
+
+    t.reconnect();
+    expect(t.reset).not.toHaveBeenCalled();
+    await loadInitial(t, turnEntries(1, 30), { hasOlder: true });
+
+    t.setThreadId(second);
+    await drain();
+    expect(t.session.renderedThreadId()).toBe(first);
+    t.reset.mockClear();
+    t.setThreadId(first);
+    await drain();
+    expect(t.reset).not.toHaveBeenCalled();
+    expect(t.session.renderedThreadId()).toBe(first);
+  });
+
+  it("wraps reading-mode live batches, rewinds, and empty or failing older loads in holdReadingAnchor", async () => {
+    const id = nextThread();
+    const t = mount(id);
+    await loadInitial(t, users(11, 30), { hasOlder: true });
+    expect(t.session.hasOlder()).toBe(true);
+    t.holdReadingAnchor.mockClear();
+
+    t.setStuck(true);
+    t.live(31, { type: "assistant_message", text: " live" });
+    t.flushFrames();
+    expect(t.holdReadingAnchor).not.toHaveBeenCalled();
+
+    t.setStuck(false);
+    t.live(32, { type: "assistant_message", text: " more" });
+    t.flushFrames();
+    expect(t.holdReadingAnchor).toHaveBeenCalledTimes(1);
+
+    must(t.subs[0]).emit({ type: "rewind", seq: 33, retireFromSeq: 32 });
+    expect(t.holdReadingAnchor).toHaveBeenCalledTimes(2);
+
+    const failOlder = t.session.loadOlder();
+    t.requests.at(-1)!.fail(new Error("offline"));
+    await failOlder;
+    expect(t.holdReadingAnchor).toHaveBeenCalledTimes(3);
+
+    const emptyOlder = t.session.loadOlder();
+    expect(t.holdReadingAnchor).toHaveBeenCalledTimes(4);
+    t.requests.at(-1)!.respond(page([], { hasOlder: false, startCursor: null }));
+    await emptyOlder;
+    expect(t.holdReadingAnchor).toHaveBeenCalledTimes(5);
+    expect(t.session.hasOlder()).toBe(false);
+  });
+
+  it("runs view.beforeWrite outside tracked and owned effect diagnostics when it reads and writes signals", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const [outerEl, setOuterEl] = createSignal<{ connected: boolean }>({ connected: false });
+      const [height, setHeight] = createSignal(108);
+      setOuterEl({ connected: true });
+      const t = mount(nextThread(), {
+        beforeWrite: () => {
+          if (outerEl().connected) setHeight((h) => h + 12);
+        },
+      });
+      await loadInitial(t, [user(1, "hello")]);
+      expect(untrack(height)).toBe(120);
+      const messages = [...warn.mock.calls, ...error.mock.calls].flat().map(String);
+      expect(
+        messages.filter(
+          (msg) =>
+            msg.includes("STRICT_READ_UNTRACKED") || msg.includes("REACTIVE_WRITE_IN_OWNED_SCOPE"),
+        ),
+      ).toEqual([]);
+    } finally {
+      warn.mockRestore();
+      error.mockRestore();
+    }
   });
 });

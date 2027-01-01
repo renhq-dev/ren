@@ -139,6 +139,7 @@ export interface TimelineSessionView extends Pick<
   BottomAnchor,
   "grace" | "stick" | "write" | "sync" | "isStuck" | "holdOffset"
 > {
+  isWarm?: (items: readonly TimelineItem[], threadId: string) => boolean;
   measure: (items: readonly TimelineItem[], threadId: string) => Promise<void>;
   requestFrame: (run: () => void) => number;
   cancelFrame: (id: number) => void;

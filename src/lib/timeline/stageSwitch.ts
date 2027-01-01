@@ -36,6 +36,7 @@ interface StageSwitchOptions {
   reachable: Accessor<boolean>;
   settled: Accessor<boolean>;
   turnActive?: Accessor<boolean>;
+  isCachedReady?: (threadId: string, page: CachedTimeline) => boolean;
 }
 
 export type StageSwitch = ReturnType<typeof createStageSwitch>;
@@ -88,7 +89,13 @@ export function createStageSwitch(options: StageSwitchOptions) {
       }
       if (prev.target !== next && next.threadId && options.turnActive) {
         const page = readCachedTimeline(next.threadId);
-        if (page?.items.length && !page.stale && !options.turnActive() && options.settled()) {
+        if (
+          page?.items.length &&
+          !page.stale &&
+          !options.turnActive() &&
+          options.settled() &&
+          (!options.isCachedReady || options.isCachedReady(next.threadId, page))
+        ) {
           return {
             target: next,
             presented: next,

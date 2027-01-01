@@ -11,38 +11,41 @@ import {
 } from "./helpers.ts";
 import type { QaScenario } from "./types.ts";
 
-function observeReveal(scroll: Locator, local: boolean) {
-  return scroll.evaluateHandle((el, local) => {
-    const column = el.firstElementChild!;
-    const win = el.ownerDocument.defaultView!;
-    const frames: { top: number; max: number; visual: number; workflow: number }[] = [];
-    const height = (selector: string) =>
-      column.querySelector(selector)?.getBoundingClientRect().height ?? 0;
-    const marker = local ? "Local worktree changes" : "Remote visual hosted";
-    let raf = 0;
-    const sample = () => {
-      if (!column.textContent.includes(marker) || win.getComputedStyle(column).opacity === "0")
-        return;
-      frames.push({
-        top: el.scrollTop,
-        max: el.scrollHeight - el.clientHeight,
-        visual: height(local ? '[role="status"]:has(button)' : '[role="figure"]'),
-        workflow: height("[data-workflow-launch]"),
-      });
-    };
-    const tick = () => {
-      sample();
-      raf = win.requestAnimationFrame(tick);
-    };
-    const observer = new win.ResizeObserver(sample);
-    observer.observe(column);
-    tick();
-    return () => {
-      win.cancelAnimationFrame(raf);
-      observer.disconnect();
-      return frames;
-    };
-  }, local);
+function observeReveal(scroll: Locator, local: boolean, broken: boolean) {
+  return scroll.evaluateHandle(
+    (el, { local, broken }) => {
+      const column = el.firstElementChild!;
+      const win = el.ownerDocument.defaultView!;
+      const frames: { top: number; max: number; visual: number; workflow: number }[] = [];
+      const height = (selector: string) =>
+        column.querySelector(selector)?.getBoundingClientRect().height ?? 0;
+      const marker = local ? "Local worktree changes" : "Remote visual hosted";
+      let raf = 0;
+      const sample = () => {
+        if (!column.textContent.includes(marker) || win.getComputedStyle(column).opacity === "0")
+          return;
+        frames.push({
+          top: el.scrollTop,
+          max: el.scrollHeight - el.clientHeight,
+          visual: height(broken ? '[role="status"]:has(button)' : '[role="figure"]'),
+          workflow: height("[data-workflow-launch]"),
+        });
+      };
+      const tick = () => {
+        sample();
+        raf = win.requestAnimationFrame(tick);
+      };
+      const observer = new win.ResizeObserver(sample);
+      observer.observe(column);
+      tick();
+      return () => {
+        win.cancelAnimationFrame(raf);
+        observer.disconnect();
+        return frames;
+      };
+    },
+    { local, broken },
+  );
 }
 
 export const timelinePreloadScenario: QaScenario = {
@@ -95,10 +98,30 @@ export const timelinePreloadScenario: QaScenario = {
       let requests = 0;
       globalThis.fetch = (input, init) => {
         const url = new URL(input instanceof Request ? input.url : input, win.location.href);
-        if (url.pathname === "/local-visual" && ++requests === 1) {
-          return new Promise((resolve) => {
-            win.setTimeout(() => resolve(new Response(null, { status: 404 })), 100);
-          });
+        if (url.pathname === "/local-visual") {
+          requests++;
+          if (requests === 1) {
+            return new Promise((resolve) => {
+              win.setTimeout(() => resolve(new Response(null, { status: 404 })), 100);
+            });
+          }
+          if (requests === 2) {
+            return original(input, init).then(async (res) => {
+              const text = await res.text();
+              const padded = text.replace(
+                "</body>",
+                `<div hidden>${"x".repeat(3_500_000)}</div></body>`,
+              );
+              return new Response(padded, { status: res.status, headers: res.headers });
+            });
+          }
+          if (requests >= 3) {
+            return new Promise((resolve, reject) => {
+              win.setTimeout(() => {
+                void original(input, init).then(resolve, reject);
+              }, 160);
+            });
+          }
         }
         return original(input, init);
       };
@@ -106,9 +129,9 @@ export const timelinePreloadScenario: QaScenario = {
     });
     const retry = scroll.getByRole("button", { name: "Retry", exact: true });
     const figure = scroll.getByRole("figure", { name: "Buildbox queue telemetry" });
-    const check = async (phase: "broken" | "revisit" | "peer" | "late") => {
-      const local = phase === "broken" || phase === "revisit";
-      const probe = await observeReveal(scroll, local);
+    const check = async (phase: "broken" | "revisit" | "evicted" | "peer" | "late") => {
+      const local = phase === "broken" || phase === "revisit" || phase === "evicted";
+      const probe = await observeReveal(scroll, local, phase === "broken" || phase === "revisit");
       await select(local ? "Local host coordination" : "Buildbox telemetry figure");
       if (phase === "late") {
         await waitForVisible(scroll.getByText("Remote visual hosted"));
@@ -119,7 +142,13 @@ export const timelinePreloadScenario: QaScenario = {
         );
         release();
       }
-      await waitForVisible(local ? retry : figure);
+      const target =
+        phase === "evicted"
+          ? scroll.getByRole("figure", { name: "Local frame latency" })
+          : local
+            ? retry
+            : figure;
+      await waitForVisible(target);
       await delay(200);
       const frames = await probe.evaluate((stop) => stop());
       await probe.dispose();
@@ -165,6 +194,16 @@ export const timelinePreloadScenario: QaScenario = {
     assertScenario(
       reads === 1 && (await count.evaluate((get) => get())) === 2,
       "expected one routed peer read",
+    );
+    await scroll.evaluate((el) => {
+      const win = el.ownerDocument.defaultView!;
+      win.dispatchEvent(new win.Event("blur"));
+    });
+    await delay(15_400);
+    await check("evicted");
+    assertScenario(
+      (await count.evaluate((get) => get())) === 3,
+      "expected evicted visual to refetch before reveal",
     );
     await count.dispose();
     await cold();

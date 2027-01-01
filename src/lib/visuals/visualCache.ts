@@ -10,10 +10,20 @@ export function pinVisual({ path, hostId }: { path: string; hostId?: string | nu
   return pins.pin(visualCacheKey(path, hostId));
 }
 
-let cache: { trim: (keep: (key: string) => boolean) => void } | undefined;
+interface RegisteredVisualCache {
+  trim: (keep: (key: string) => boolean) => void;
+  peek?: (path: string, hostId?: string | null) => { kind: "hit" | "failed" | "miss" };
+}
 
-export function registerVisualCache(docs: NonNullable<typeof cache>) {
+let cache: RegisteredVisualCache | undefined;
+
+export function registerVisualCache(docs: RegisteredVisualCache) {
   cache = docs;
+}
+
+export function isVisualCached(path: string, hostId?: string | null): boolean {
+  if (!cache?.peek) return true;
+  return cache.peek(path, hostId).kind !== "miss";
 }
 
 export function trimVisualCache() {

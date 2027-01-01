@@ -1,6 +1,7 @@
 import { hostIdFromKey } from "../daemon/hostRef";
 import { parseMessageSegments } from "../timeline/segments";
 import type { TimelineItem } from "../timeline/timeline";
+import { isVisualCached } from "./visualCache";
 import type { RemoteVisualReadFile } from "./visualDocs";
 import type { visualDocs } from "./visualStore";
 
@@ -15,6 +16,17 @@ export function visualPaths(items: readonly TimelineItem[]): string[] {
     }
   }
   return Array.from(paths);
+}
+
+export function areVisualsCached(
+  items: readonly TimelineItem[],
+  threadKey: string | null,
+  peek: (path: string, hostId?: string | null) => boolean = isVisualCached,
+): boolean {
+  const paths = visualPaths(items);
+  if (!paths.length) return true;
+  const hostId = hostIdFromKey(threadKey);
+  return paths.every((path) => peek(path, hostId));
 }
 
 type Docs = Pick<typeof visualDocs, "peek" | "fetchDoc">;

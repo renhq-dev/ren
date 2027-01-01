@@ -387,7 +387,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     whenStageOpens(session, () => {
       if (untrack(renderedThreadId) === session.threadId) return;
       const page = readCachedTimeline(session.threadId) ?? cached;
-      if (canUseCache(page, false, hasPending)) showCached(session, page);
+      if (canUseCache(session.threadId, page, false, hasPending)) showCached(session, page);
       else waitForPage(session, untrack(leaving) ? "empty" : "hold");
     });
   };
@@ -409,11 +409,13 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     bufferedOlder = cached.items.slice(0, start);
     wait = null;
     let committed: TimelineItem[] = [];
-    setItems((prev) => {
-      committed = reconcileTimelineItems(prev, cached.items.slice(start));
-      return committed;
+    preserveReadingPosition(() => {
+      setItems((prev) => {
+        committed = reconcileTimelineItems(prev, cached.items.slice(start));
+        return committed;
+      });
+      syncOlderAvailability();
     });
-    syncOlderAvailability();
     phase.resume();
     confirmOptimistic(threadId, committed);
     return true;
@@ -524,18 +526,20 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     let nextStreamingKey: string | null | undefined;
     const landed = landLive(session.threadId, batchEntries);
 
-    commitItems(session, (prev) => {
-      const applied = applyLiveBatch(prev, batchEntries);
-      nextStreamingKey = applied.streamingKey;
-      const next = applied.items;
-      const deduped = stripReplacedTimelineKeys(bufferedOlder, next);
-      if (deduped !== bufferedOlder) {
-        bufferedOlder = deduped;
-        syncOlderAvailability();
-      }
-      return next;
+    preserveReadingPosition(() => {
+      commitItems(session, (prev) => {
+        const applied = applyLiveBatch(prev, batchEntries);
+        nextStreamingKey = applied.streamingKey;
+        const next = applied.items;
+        const deduped = stripReplacedTimelineKeys(bufferedOlder, next);
+        if (deduped !== bufferedOlder) {
+          bufferedOlder = deduped;
+          syncOlderAvailability();
+        }
+        return next;
+      });
+      if (nextStreamingKey !== undefined) setStreamingItemKey(nextStreamingKey);
     });
-    if (nextStreamingKey !== undefined) setStreamingItemKey(nextStreamingKey);
 
     if (batchEntries.some(({ item }) => item.type.endsWith("_message"))) options.onLiveMessages();
     (landed ?? view.write)();
@@ -552,7 +556,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     if (current?.state === "ready" && pendingLive.length > 0) flushPendingLive(current);
   };
 
-  const cleanupSub = (keepPage = false) => {
+  const cleanupSub = (keepPage = false, keepView = keepPage) => {
     cancelSwitchHold();
     cancelLiveFlush();
     pendingLive = [];
@@ -561,8 +565,8 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     detachSession?.();
     detachSession = null;
     dropSubscription();
+    if (!keepView) view.reset();
     if (keepPage) return;
-    view.reset();
     bufferedOlder = [];
     olderCursor = null;
     hasNetworkOlder = false;
@@ -579,7 +583,9 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     if (!session || olderPage().kind === "loading") return;
     if (bufferedOlder.length === 0 && (!options.client() || !olderCursor)) return;
     const { threadId } = session;
-    setOlderPage({ kind: "loading" });
+    if (olderPage().kind === "error")
+      preserveReadingPosition(() => setOlderPage({ kind: "loading" }));
+    else setOlderPage({ kind: "loading" });
     pagedOlder = true;
     const wanted = () => isWanted() && session.isCurrent();
     const prepend = async (
@@ -590,7 +596,8 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       try {
         await measure(chunk, threadId);
       } catch (err) {
-        if (isCurrent()) setOlderPage({ kind: "error", message: errorText(err) });
+        if (isCurrent())
+          preserveReadingPosition(() => setOlderPage({ kind: "error", message: errorText(err) }));
         return false;
       }
       if (!isCurrent()) return false;
@@ -653,12 +660,15 @@ export function createTimelineSession(options: TimelineSessionOptions) {
         } else if (page.reset) {
           void activeRefetch?.();
         } else {
-          advanceCursor();
-          syncOlderAvailability();
-          savePage(session, untrack(items));
+          preserveReadingPosition(() => {
+            advanceCursor();
+            syncOlderAvailability();
+            savePage(session, untrack(items));
+          });
         }
       } catch (err) {
-        if (isCurrent()) setOlderPage({ kind: "error", message: errorText(err) });
+        if (isCurrent())
+          preserveReadingPosition(() => setOlderPage({ kind: "error", message: errorText(err) }));
       }
     } finally {
       if (session.isCurrent()) {
@@ -735,14 +745,21 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     holdSwitch(session, SWITCH_HOLD_MS, mode === "hold");
   };
 
-  const canUseCache = (cached: CachedTimeline, showing: boolean, pending: boolean) => {
+  const canUseCache = (
+    threadId: string,
+    cached: CachedTimeline,
+    showing: boolean,
+    pending: boolean,
+  ) => {
     if (!cached.items.length) return false;
     if (showing || pending) return true;
     const offline =
       untrack(options.connState) !== "connected" &&
       droppedAt !== null &&
       performance.now() - droppedAt > RECONNECT_HOLD_MS;
-    return offline || !(cached.stale || isTurnActive(untrack(options.threadStatus)));
+    if (offline) return true;
+    if (cached.stale || isTurnActive(untrack(options.threadStatus))) return false;
+    return !view.isWarm || view.isWarm(cachedPage(cached).visible, threadId);
   };
 
   const previousView = (threadId: string) => {
@@ -766,10 +783,13 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     const stillShown = !sameThread && rendered;
     const returning = stillShown && wasReady;
     const previousError = untrack(loadError);
+    const hasRows = untrack(items).length > 0;
+    const showing = rendered && hasRows;
+    const keepRows = sameThread && showing;
     const resuming = !current && rendered;
     const session = beginSession(threadId, "subscribing");
     retainThreadSession(threadId, session);
-    cleanupSub(resuming);
+    cleanupSub(resuming || keepRows, showing);
     session.behind = wasBehind;
     if (stillShown) setBehind(wasBehind);
     setSessionError(session, stillShown ? previousError : null);
@@ -778,11 +798,8 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     if (rendered) clearOlderState("loading");
     clearOlderState("error");
 
-    const hasRows = untrack(items).length > 0;
-    const showing = rendered && hasRows;
     const hasPending = untrack(() => Boolean(options.optimistic()?.messagesFor(threadId).length));
-    const usableCache = cached && canUseCache(cached, showing, hasPending);
-    const keepRows = sameThread && showing;
+    const usableCache = cached && canUseCache(threadId, cached, showing, hasPending);
     showingFallback &&= keepRows;
     const bridgeInitial = Boolean(usableCache && !showingFallback);
     if (usableCache && keepRows) {
@@ -1054,9 +1071,11 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       pendingLive = pendingLive.filter(kept);
       recentLive = recentLive.filter(kept);
       if (untrack(renderedThreadId) === threadId) {
-        const visible = prune(untrack(items));
-        setItems(visible);
-        setStreamingItemKey((key) => settledStreamingKey(visible, key));
+        preserveReadingPosition(() => {
+          const visible = prune(untrack(items));
+          setItems(visible);
+          setStreamingItemKey((key) => settledStreamingKey(visible, key));
+        });
       }
     };
 
@@ -1291,10 +1310,10 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   });
 
   const presentedThread = createMemo(() => (ready() ? renderedThreadId() : null));
-  createEffect(presentedThread, (threadId) => {
-    if (!threadId || !untrack(items).length) return;
+  createEffect(presentedThread, () => {
+    if (!untrack(() => presentedThread() && items().length)) return;
     view.stick();
-    view.beforeWrite?.();
+    if (view.beforeWrite) untrack(view.beforeWrite);
     view.write();
   });
 

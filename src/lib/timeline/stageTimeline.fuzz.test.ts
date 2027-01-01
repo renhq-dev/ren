@@ -161,6 +161,7 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
           return id ? (statusByThread()[id] ?? "idle") : null;
         };
         let stuck = true;
+        let resetCalls = 0;
         const landings: string[] = [];
         const { stage, session, dispose } = createRoot((d) => {
           trackCachedTimelineFreshness({
@@ -204,7 +205,9 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
                 stuck = true;
                 landings.push(`stick:${untrack(selectedId)}`);
               },
-              reset: () => {},
+              reset: () => {
+                resetCalls++;
+              },
               grace: () => {},
               holdOffset: (update) => update(),
               holdReadingAnchor: (update) => update(),
@@ -237,6 +240,7 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
         let previousHead: string | undefined;
         let previousSub: FakeSub | undefined;
         let previousSwitchingLeaving = false;
+        let previousResets = 0;
         const checkInvariants = (ctx: string, allowPrepend = false) => {
           untrack(() => {
             const rendered = session.renderedThreadId();
@@ -245,6 +249,21 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
             const sub = unreleased[0];
             const switchingNow = session.switching();
             const leavingNow = session.leaving();
+            if (
+              previousThread !== null &&
+              previousHead !== undefined &&
+              rendered === previousThread &&
+              head !== undefined &&
+              selectedId() === previousThread &&
+              !draftOpen()
+            ) {
+              assertInvariant(
+                resetCalls === previousResets,
+                ctx,
+                `view.reset() fired while ${rendered} stayed mounted on screen`,
+              );
+            }
+            previousResets = resetCalls;
             if (previousSwitchingLeaving && switchingNow && rendered === previousThread) {
               assertInvariant(leavingNow, ctx, `leaving rewound back to switching on ${rendered}`);
             }

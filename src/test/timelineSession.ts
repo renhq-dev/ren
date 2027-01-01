@@ -17,6 +17,7 @@ import {
   type TimelineSession,
   type TimelineSessionView,
 } from "../lib/timeline/timelineSession";
+import { cachedPage, type CachedTimeline } from "../lib/timeline/timelineCache";
 import { createStageSwitch, type StageSwitch } from "../lib/timeline/stageSwitch";
 
 export type FakeAgent = { status: string; updatedAt?: string };
@@ -50,6 +51,9 @@ export function mount(
   initialThread: string,
   mountOptions: {
     anchor?: Pick<TimelineSessionView, "stick" | "write" | "isStuck" | "reset">;
+    isWarm?: (items: readonly TimelineItem[], threadId: string) => boolean;
+    isCachedReady?: (threadId: string, page: CachedTimeline) => boolean;
+    beforeWrite?: () => void;
     measure?: (items: readonly TimelineItem[]) => Promise<void>;
     status?: (threadId: string | null) => RenAgent["status"] | null;
     connState?: () => DaemonConnState;
@@ -75,6 +79,7 @@ export function mount(
   const grace = vi.fn();
   const write = vi.fn();
   const sync = vi.fn();
+  const reset = vi.fn();
   let stuck = true;
   const reveals: boolean[] = [];
 
@@ -149,6 +154,13 @@ export function mount(
         reachable: () => true,
         turnActive: () => isTurnActive(mountOptions.status?.(threadId())),
         settled: () => settled(threadId() ?? ""),
+        ...(mountOptions.isCachedReady
+          ? { isCachedReady: mountOptions.isCachedReady }
+          : mountOptions.isWarm
+            ? {
+                isCachedReady: (id, page) => mountOptions.isWarm!(cachedPage(page).visible, id),
+              }
+            : {}),
       });
     }
     session = createTimelineSession({
@@ -165,6 +177,8 @@ export function mount(
       onReadyChange: (id) => readyCalls.push(id),
       onLiveMessages: () => {},
       view: {
+        ...(mountOptions.isWarm ? { isWarm: mountOptions.isWarm } : {}),
+        ...(mountOptions.beforeWrite ? { beforeWrite: mountOptions.beforeWrite } : {}),
         measure: (batchItems) => {
           measured.push([...batchItems]);
           return mountOptions.measure ? mountOptions.measure(batchItems) : Promise.resolve();
@@ -194,7 +208,7 @@ export function mount(
           landed.push(items.map((item) => [item.type, rowText(item)].join(":")));
           return land;
         },
-        reset: () => {},
+        reset,
         ...mountOptions.anchor,
       },
     });
@@ -236,6 +250,7 @@ export function mount(
     grace,
     write,
     sync,
+    reset,
     reveals,
     setStuck: (value: boolean) => {
       stuck = value;

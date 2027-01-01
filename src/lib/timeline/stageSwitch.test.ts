@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DaemonConnState } from "../daemon/daemon";
 import { makeTimelineEntry, makeTimelinePage } from "../../test/builders";
 import { createStageSwitch, STAGE_SETTLE_MS } from "./stageSwitch";
+import { cacheTimeline } from "./timelineCache";
 import type { RawTimelinePageResult, TimelinePageFetchOptions } from "./timeline";
 import { createTimelineSession } from "./timelineSession";
 
@@ -534,5 +535,56 @@ describe("createStageSwitch", () => {
       stop();
     }
     expect(subs.every((s) => s.released)).toBe(true);
+  });
+
+  it("holds a cached switch instead of fast-pathing when isCachedReady reports cold preloads", () => {
+    const id = "stage-cold-preload";
+    cacheTimeline(
+      id,
+      {
+        items: [{ type: "assistant_message", key: "e:1", text: "cached" }],
+        olderCursor: null,
+        hasOlder: false,
+        expandedOlder: false,
+        confirmedEpoch: "e",
+        confirmedMaxSeq: 1,
+      },
+      true,
+    );
+    let ready = false;
+    const [selectedId, setSelectedId] = createSignal<string | null>("other");
+    const stage = createRoot((stop) => {
+      dispose = stop;
+      return createStageSwitch({
+        newThreadOpen: () => false,
+        selectedId,
+        isPending: () => false,
+        sentThreadId: () => null,
+        hasBooted: () => true,
+        reachable: () => true,
+        turnActive: () => false,
+        settled: () => true,
+        isCachedReady: () => ready,
+      });
+    });
+
+    setSelectedId(id);
+    flushSync();
+    expect([stage.holding(), stage.presented().threadId, stage.gate.cached?.()]).toEqual([
+      true,
+      "other",
+      null,
+    ]);
+
+    setSelectedId("other");
+    flushSync();
+    ready = true;
+    setSelectedId(id);
+    flushSync();
+    expect([stage.holding(), stage.presented().threadId, stage.gate.cached?.()?.threadId]).toEqual([
+      false,
+      id,
+      id,
+    ]);
   });
 });

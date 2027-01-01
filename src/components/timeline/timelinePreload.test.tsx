@@ -1,5 +1,7 @@
 import { expect, it, vi } from "vitest";
+import { registerVisualCache } from "../../lib/visuals/visualCache";
 import {
+  areTimelineRowsWarm,
   preloadTimelineRows,
   PrTimelineRow,
   SwarmRow,
@@ -42,4 +44,26 @@ it("waits for the lazy rows present in the slice and isolates a failed chunk", a
   } finally {
     vi.restoreAllMocks();
   }
+});
+
+it("tracks lazy chunk and visual cache warmth synchronously", async () => {
+  const plain = { type: "user_message" as const, key: "u1", text: "hi" };
+  const visual = {
+    type: "assistant_message" as const,
+    key: "a1",
+    text: '[Chart](file:///v/chart.html "visual")',
+  };
+  let cached = false;
+  registerVisualCache({
+    trim: () => {},
+    peek: () => (cached ? { kind: "hit" } : { kind: "miss" }),
+  });
+  expect(areTimelineRowsWarm([plain], "local")).toBe(true);
+  expect(areTimelineRowsWarm([visual], "local")).toBe(false);
+  await VisualFrame.preload();
+  expect(areTimelineRowsWarm([visual], "local")).toBe(false);
+  cached = true;
+  expect(areTimelineRowsWarm([visual], "local")).toBe(true);
+  cached = false;
+  expect(areTimelineRowsWarm([visual], "local")).toBe(false);
 });

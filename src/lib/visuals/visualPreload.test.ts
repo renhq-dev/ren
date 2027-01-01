@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { TimelineItem } from "../timeline/timeline";
 import type { VisualDoc } from "./visualStore";
 import { createVisualDocs } from "./visualDocs";
-import { preloadVisuals, visualPaths } from "./visualPreload";
+import { registerVisualCache, trimVisualCache } from "./visualCache";
+import { areVisualsCached, preloadVisuals, visualPaths } from "./visualPreload";
 
 const assistant = (key: string, ...paths: string[]) => ({
   key,
@@ -142,5 +143,22 @@ describe("visual preload", () => {
     expect(docs.fetchDoc).toHaveBeenCalledWith("/v/slow.html", undefined, null);
     resolve(doc);
     vi.useRealTimers();
+  });
+
+  it("reports visual warmth synchronously and turns cold after cache-decay eviction", async () => {
+    const docs = createVisualDocs(
+      4,
+      async () => new Response(null, { status: 404 }),
+      () => doc,
+      200,
+    );
+    registerVisualCache(docs);
+    const items = [assistant("a", "/v/evict.html")];
+    expect(areVisualsCached([assistant("plain")], "local")).toBe(true);
+    expect(areVisualsCached(items, "local")).toBe(false);
+    await docs.fetchDoc("/v/evict.html");
+    expect([docs.size(), areVisualsCached(items, "local")]).toEqual([1, true]);
+    trimVisualCache();
+    expect([docs.size(), areVisualsCached(items, "local")]).toEqual([0, false]);
   });
 });

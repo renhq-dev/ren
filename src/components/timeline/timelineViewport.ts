@@ -9,7 +9,7 @@ import {
 import { prefersReducedMotion } from "../../lib/platform/media";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
 import { isScrollKeyBlocked } from "../../lib/interaction/overlay";
-import { preloadTimelineRows } from "./timelinePreload";
+import { areTimelineRowsWarm, preloadTimelineRows } from "./timelinePreload";
 import type { RemoteVisualReadFile } from "../../lib/visuals/visualDocs";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import {
@@ -87,6 +87,7 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
   });
 
   const sessionView: TimelineSessionView = {
+    isWarm: (items, threadId) => areTimelineRowsWarm(items, threadId),
     measure: (items, threadId) =>
       preloadTimelineRows(items, threadId, options.readFileFor(threadId)),
     requestFrame: (run) => requestAnimationFrame(run),
@@ -109,8 +110,10 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
       cancelAnimationFrame(revealFrame);
       revealFrame = requestAnimationFrame(() => {
         if (token !== revealSeq || !isCurrent()) return;
-        anchor().grace(450);
-        if (stickToBottom()) anchor().write();
+        if (stickToBottom()) {
+          anchor().grace(450);
+          anchor().write();
+        }
         shown();
         if (!arrived) {
           arrived = true;
