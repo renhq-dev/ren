@@ -186,13 +186,15 @@ function stringifyUnknown(value: unknown): string {
 }
 
 export function formatToolErrorSummary(error: ToolCallTimelineItem["error"]): string {
-  if (error === null || error === undefined) return "";
-  if (typeof error === "string") return error.trim();
   return stringifyUnknown(error).trim();
 }
 
+function textOrEmpty(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
 function safeTrim(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
+  return textOrEmpty(value).trim();
 }
 
 export function extractInlineDeliveredMessage(
@@ -216,138 +218,97 @@ export function extractInlineDeliveredMessage(
   return null;
 }
 
-export function extractToolOutputText(item: ToolCallTimelineItem): string {
-  const detail = item.detail;
+function nonBlank(value: unknown): string {
+  return typeof value === "string" && value.trim() ? value : "";
+}
+
+function lines(parts: string[], separator = "\n"): string {
+  return parts.filter(Boolean).join(separator);
+}
+
+function values(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+export function extractToolOutputText({ detail }: ToolCallTimelineItem): string {
   switch (detail.type) {
     case "shell":
-      return typeof detail.output === "string" ? detail.output : "";
+      return textOrEmpty(detail.output);
     case "read":
-      return typeof detail.content === "string" ? detail.content : "";
-    case "edit": {
-      if (typeof detail.unifiedDiff === "string" && detail.unifiedDiff.length > 0) {
-        return detail.unifiedDiff;
-      }
-      if (typeof detail.oldString === "string" || typeof detail.newString === "string") {
-        const filePath = typeof detail.filePath === "string" ? detail.filePath : "";
-        const parts: string[] = [`--- ${filePath}`, `+++ ${filePath}`];
-        if (typeof detail.oldString === "string") parts.push(`- ${detail.oldString}`);
-        if (typeof detail.newString === "string") parts.push(`+ ${detail.newString}`);
-        return parts.join("\n");
-      }
-      return "";
-    }
     case "write":
-      return typeof detail.content === "string" ? detail.content : "";
+      return textOrEmpty(detail.content);
+    case "plain_text":
+    case "plan":
+      return textOrEmpty(detail.text);
+    case "edit": {
+      const diff = textOrEmpty(detail.unifiedDiff);
+      if (diff) return diff;
+      const changes: string[] = [];
+      if (typeof detail.oldString === "string") changes.push(`- ${detail.oldString}`);
+      if (typeof detail.newString === "string") changes.push(`+ ${detail.newString}`);
+      if (!changes.length) return "";
+      const path = textOrEmpty(detail.filePath);
+      return [`--- ${path}`, `+++ ${path}`, ...changes].join("\n");
+    }
     case "search": {
-      const parts: string[] = [];
-      const meta: string[] = [];
       const mode = safeTrim(detail.mode);
-      if (mode) meta.push(`mode: ${mode}`);
-      if (typeof detail.numMatches === "number" && Number.isFinite(detail.numMatches)) {
-        meta.push(`matches: ${detail.numMatches}`);
-      }
-      if (typeof detail.numFiles === "number" && Number.isFinite(detail.numFiles)) {
-        meta.push(`files: ${detail.numFiles}`);
-      }
-      if (detail.truncated === true) meta.push("truncated: true");
-      if (meta.length > 0) parts.push(meta.join(", "));
-      if (typeof detail.content === "string" && detail.content.trim().length > 0) {
-        parts.push(detail.content);
-      }
-      if (Array.isArray(detail.filePaths)) {
-        const paths = detail.filePaths.filter(
-          (entry): entry is string => typeof entry === "string" && entry.length > 0,
-        );
-        if (paths.length > 0) parts.push(paths.join("\n"));
-      }
-      if (Array.isArray(detail.webResults) && detail.webResults.length > 0) {
-        const formatted = detail.webResults
-          .map((entry) => {
-            if (!isRecord(entry)) return "";
-            const title = safeTrim(entry.title);
-            const url = safeTrim(entry.url);
-            if (title && url) return `- ${title}: ${url}`;
-            return url ? `- ${url}` : title ? `- ${title}` : "";
-          })
-          .filter((line) => line.length > 0);
-        if (formatted.length > 0) parts.push(formatted.join("\n"));
-      }
-      if (Array.isArray(detail.annotations) && detail.annotations.length > 0) {
-        const notes = detail.annotations
-          .map((note) => safeTrim(note))
-          .filter((note) => note.length > 0);
-        if (notes.length > 0) parts.push(notes.join("\n"));
-      }
-      return parts.join("\n\n");
+      const meta = lines(
+        [
+          mode && `mode: ${mode}`,
+          Number.isFinite(detail.numMatches) ? `matches: ${detail.numMatches}` : "",
+          Number.isFinite(detail.numFiles) ? `files: ${detail.numFiles}` : "",
+          detail.truncated === true ? "truncated: true" : "",
+        ],
+        ", ",
+      );
+      const results = values(detail.webResults)
+        .filter(isRecord)
+        .map(({ title, url }) => {
+          const label = lines([safeTrim(title), safeTrim(url)], ": ");
+          return label && `- ${label}`;
+        });
+      return lines(
+        [
+          meta,
+          nonBlank(detail.content),
+          lines(values(detail.filePaths).map(textOrEmpty)),
+          lines(results),
+          lines(values(detail.annotations).map(safeTrim)),
+        ],
+        "\n\n",
+      );
     }
     case "fetch": {
-      const statusParts: string[] = [];
-      const hasCode = typeof detail.code === "number" && Number.isFinite(detail.code);
-      const codeText = safeTrim(detail.codeText);
-      const hasBytes = typeof detail.bytes === "number" && Number.isFinite(detail.bytes);
-      if (hasCode || codeText) {
-        const head = hasCode
-          ? `HTTP ${detail.code}${codeText ? ` ${codeText}` : ""}`
-          : `HTTP ${codeText}`;
-        statusParts.push(head);
-      }
-      if (hasBytes) {
-        statusParts.push(`(${detail.bytes} bytes)`);
-      }
-      const statusHeader = statusParts.join(" ");
-      const resultText = typeof detail.result === "string" ? detail.result : "";
-      if (resultText.trim().length > 0) {
-        return statusHeader ? `${statusHeader}\n${resultText}` : resultText;
-      }
-      return statusHeader;
+      const code = Number.isFinite(detail.code) ? String(detail.code) : "";
+      const status = lines([code, safeTrim(detail.codeText)], " ");
+      const size = Number.isFinite(detail.bytes) ? `(${detail.bytes} bytes)` : "";
+      const header = lines([status && `HTTP ${status}`, size], " ");
+      return lines([header, nonBlank(detail.result)]);
     }
-    case "plain_text":
-      return typeof detail.text === "string" ? detail.text : "";
-    case "plan":
-      return typeof detail.text === "string" ? detail.text : "";
     case "worktree_setup": {
-      if (typeof detail.log === "string" && detail.log.trim().length > 0) {
-        return detail.log;
-      }
-      if (Array.isArray(detail.commands) && detail.commands.length > 0) {
-        return detail.commands
-          .map((cmd) => {
-            if (!isRecord(cmd)) return "";
-            const command = safeTrim(cmd.command);
-            const status = safeTrim(cmd.status);
-            const exitCode =
-              typeof cmd.exitCode === "number" && Number.isFinite(cmd.exitCode)
-                ? `, exit ${cmd.exitCode}`
-                : "";
-            const header = `$ ${command} (${status}${exitCode})`.trim();
-            const body = safeTrim(cmd.log);
-            return body ? `${header}\n${body}` : header;
-          })
-          .filter((line) => line.length > 0)
-          .join("\n\n");
-      }
-      return "";
+      const log = nonBlank(detail.log);
+      if (log) return log;
+      return values(detail.commands)
+        .filter(isRecord)
+        .map((cmd) => {
+          const exit = Number.isFinite(cmd.exitCode) ? `, exit ${String(cmd.exitCode)}` : "";
+          const header = `$ ${safeTrim(cmd.command)} (${safeTrim(cmd.status)}${exit})`;
+          return lines([header, safeTrim(cmd.log)]);
+        })
+        .join("\n\n");
     }
     case "sub_agent": {
-      if (typeof detail.log === "string" && detail.log.trim().length > 0) {
-        return detail.log;
-      }
-      if (Array.isArray(detail.actions) && detail.actions.length > 0) {
-        return detail.actions
+      const log = nonBlank(detail.log);
+      if (log) return log;
+      return lines(
+        values(detail.actions)
+          .filter(isRecord)
           .map((action) => {
-            if (!isRecord(action)) return "";
-            const index =
-              typeof action.index === "number" && Number.isFinite(action.index)
-                ? `#${action.index} `
-                : "";
-            const toolName = safeTrim(action.toolName);
+            const index = Number.isFinite(action.index) ? `#${String(action.index)} ` : "";
             const summary = safeTrim(action.summary);
-            return summary ? `${index}${toolName}: ${summary}` : `${index}${toolName}`;
-          })
-          .filter((line) => line.length > 0)
-          .join("\n");
-      }
-      return "";
+            return `${index}${safeTrim(action.toolName)}${summary ? `: ${summary}` : ""}`;
+          }),
+      );
     }
     case "unknown":
       return stringifyUnknown(detail.output);

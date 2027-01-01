@@ -74,6 +74,10 @@ function clampSingleBlock(text: string, maxChars: number): string {
   return `${sliceSafeHead(text, maxChars - TRUNCATION_SUFFIX.length)}${TRUNCATION_SUFFIX}`;
 }
 
+function positiveLimit(value = 0): number {
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
 export function summarizeAgentActivityRange(
   rows: readonly ActivityRangeRow[],
   options: SummarizeActivityRangeOptions = {},
@@ -82,117 +86,74 @@ export function summarizeAgentActivityRange(
   const projected = normalizeProjectedTimelineRows(safeRows, { validateItems: true }).sort(
     (left, right) => left.seqStart - right.seqStart || left.seqEnd - right.seqEnd,
   );
-  const afterSeq =
-    typeof options.afterSeq === "number" && Number.isFinite(options.afterSeq)
-      ? options.afterSeq
-      : undefined;
-  const beforeSeq =
-    typeof options.beforeSeq === "number" && Number.isFinite(options.beforeSeq)
-      ? options.beforeSeq
-      : undefined;
-  const { limit, maxChars } = options;
-  const includeShellOutput = afterSeq !== undefined || beforeSeq !== undefined;
-
+  const after = Number.isFinite(options.afterSeq) ? options.afterSeq : undefined;
+  const before = Number.isFinite(options.beforeSeq) ? options.beforeSeq : undefined;
+  const forward = after !== undefined;
+  const includeShellOutput = forward || before !== undefined;
   const renderable = projected
     .map((row) => ({
-      row,
+      seq: row.seqStart,
       lines: formatActivityRow(row, includeShellOutput),
     }))
-    .filter((entry) => entry.lines.length > 0);
+    .filter((entry) => entry.lines.length);
+  const filtered = renderable.filter(
+    ({ seq }) => (after === undefined || seq > after) && (before === undefined || seq < before),
+  );
+  const limit = positiveLimit(options.limit);
+  const clipped = limit > 0 && filtered.length > limit;
+  const selected = !clipped
+    ? filtered
+    : forward
+      ? filtered.slice(0, limit)
+      : filtered.slice(-limit);
 
-  const filtered = renderable.filter(({ row }) => {
-    if (afterSeq !== undefined && row.seqStart <= afterSeq) return false;
-    if (beforeSeq !== undefined && row.seqStart >= beforeSeq) return false;
-    return true;
-  });
-
-  const firstFiltered = filtered.at(0);
-  const lastFiltered = filtered.at(-1);
-  const hasRangeBefore =
-    firstFiltered !== undefined &&
-    renderable.some(({ row }) => row.seqStart < firstFiltered.row.seqStart);
-  const hasRangeAfter =
-    lastFiltered !== undefined &&
-    renderable.some(({ row }) => row.seqStart > lastFiltered.row.seqStart);
-
-  const positiveLimit =
-    typeof limit === "number" && Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
-
-  let selected = filtered;
-  let clippedOlder = false;
-  let clippedNewer = false;
-
-  if (positiveLimit > 0 && filtered.length > positiveLimit) {
-    if (afterSeq !== undefined) {
-      selected = filtered.slice(0, positiveLimit);
-      clippedNewer = true;
-    } else {
-      selected = filtered.slice(-positiveLimit);
-      clippedOlder = true;
-    }
-  }
-
-  const positiveMaxChars =
-    typeof maxChars === "number" && Number.isFinite(maxChars) && maxChars > 0
-      ? Math.floor(maxChars)
-      : 0;
-
-  const includedRows: NormalizedActivityRow[] = [];
-  const blocks: string[] = [];
-  let bodyLength = 0;
+  const maxChars = positiveLimit(options.maxChars);
+  let body = "";
+  let included = 0;
   let truncated = false;
-  let clippedByChars = false;
-
-  for (const [index, entry] of selected.entries()) {
-    const { row, lines: renderedLines } = entry;
-    const block = renderedLines.join("\n");
-    const separator = blocks.length > 0 ? 1 : 0;
-    const candidateLength = bodyLength + separator + block.length;
-
-    if (positiveMaxChars > 0 && candidateLength > positiveMaxChars) {
+  for (const entry of selected) {
+    const block = entry.lines.join("\n");
+    const next = body ? `${body}\n${block}` : block;
+    if (maxChars && next.length > maxChars) {
       truncated = true;
-      if (blocks.length === 0) {
-        blocks.push(clampSingleBlock(block, positiveMaxChars));
-        includedRows.push(row);
-        if (index + 1 < selected.length) {
-          clippedByChars = true;
-        }
-      } else {
-        clippedByChars = true;
+      if (!included) {
+        body = clampSingleBlock(block, maxChars);
+        included++;
       }
       break;
     }
-
-    blocks.push(block);
-    includedRows.push(row);
-    bodyLength = candidateLength;
+    body = next;
+    included++;
   }
 
-  if (clippedByChars && positiveMaxChars > 0) {
-    const joined = blocks.join("\n");
-    if (joined.length + TRUNCATION_SUFFIX.length <= positiveMaxChars) {
-      blocks.push(TRUNCATION_SUFFIX.slice(1));
-    }
-  }
+  const clippedByChars = included < selected.length;
+  if (clippedByChars && body.length + TRUNCATION_SUFFIX.length <= maxChars)
+    body += TRUNCATION_SUFFIX;
 
-  const body = blocks.length > 0 ? blocks.join("\n") : "No activity to display.";
   const totalProjected =
     options.totalRows ??
     (options.hasOlderHint || options.hasNewerHint ? undefined : safeRows.length);
   const countHeader = formatActivityCountHeader({
-    shownProjected: includedRows.length,
+    shownProjected: included,
     ...(totalProjected !== undefined ? { totalProjected } : {}),
     hasOlder: Boolean(options.hasOlderHint),
-    limit: positiveLimit || includedRows.length,
+    limit: limit || included,
   });
 
   return {
     ...(totalProjected !== undefined ? { updateCount: totalProjected } : {}),
-    content: `${countHeader}\n\n${body}`,
-    firstSeq: includedRows.at(0)?.seqStart ?? null,
-    lastSeq: includedRows.at(-1)?.seqStart ?? null,
-    hasOlder: Boolean(options.hasOlderHint) || hasRangeBefore || clippedOlder,
-    hasNewer: Boolean(options.hasNewerHint) || hasRangeAfter || clippedNewer || clippedByChars,
+    content: `${countHeader}\n\n${body || "No activity to display."}`,
+    firstSeq: selected[0]?.seq ?? null,
+    lastSeq: selected[included - 1]?.seq ?? null,
+    hasOlder:
+      Boolean(options.hasOlderHint) ||
+      (filtered.length > 0 && filtered[0] !== renderable[0]) ||
+      (clipped && !forward),
+    hasNewer:
+      Boolean(options.hasNewerHint) ||
+      (filtered.length > 0 && filtered.at(-1) !== renderable.at(-1)) ||
+      (clipped && forward) ||
+      clippedByChars,
     truncated,
   };
 }
