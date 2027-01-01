@@ -734,6 +734,11 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+.threadMessagePending {
+  min-height: calc(1lh + 2 * var(--thread-message-pad-y));
+  align-items: center;
+}
+
 .threadMessageCard[data-open="true"] {
   grid-template-rows: auto auto;
 }

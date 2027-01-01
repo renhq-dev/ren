@@ -20,6 +20,7 @@ import {
   PEER_RECONNECT_NOTICE_DELAY_MS,
   PENDING_MIN_VISIBLE_MS,
   RECONNECT_NOTICE_DELAY_MS,
+  SLOW_LOADING_DELAY_MS,
 } from "../../lib/pending";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import WorkflowSection from "../rightSidebar/WorkflowSection";
@@ -874,4 +875,36 @@ it("discloses extra raw result fields lazily without repeating display metadata"
     cursor: 87,
     limit: 20,
   });
+});
+
+it("reserves a pending card while initial plugin snapshots are in flight and falls back to unavailable if stalled", async () => {
+  vi.useFakeTimers();
+  const peer = fakePluginClient();
+  cleanup.push(
+    render(() => {
+      const store = createWorkflowStore({
+        hosts: () => [{ serverId: "peer", client: peer.client }],
+        primaryHostId: () => "local",
+        connected: () => true,
+      });
+      return (
+        <WorkflowContext
+          value={{ store: () => store, reveal: vi.fn(), target: () => null, clear: () => {} }}
+        >
+          <TimelineRow item={wake} threadId="peer:a" />
+        </WorkflowContext>
+      );
+    }, document.body),
+  );
+  flushSync();
+
+  const busyCard = document.querySelector<HTMLElement>('[aria-busy="true"]');
+  expect(busyCard).not.toBeNull();
+  expect(document.body.textContent).not.toContain(t("timeline.workflow.unavailable"));
+
+  await vi.advanceTimersByTimeAsync(SLOW_LOADING_DELAY_MS + 10);
+  flushSync();
+
+  expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+  expect(document.body.textContent).toContain(t("timeline.workflow.unavailable"));
 });

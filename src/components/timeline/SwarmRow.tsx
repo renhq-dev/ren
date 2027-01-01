@@ -5,11 +5,13 @@ import { hostIdFromKey, rawIdFromKey } from "../../lib/daemon/hostRef";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
+import { createDelayedPending, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
 import { SwarmContext } from "../../lib/swarm/swarmStore";
 import type { swarmLaunch } from "../../lib/timeline/daemonTools";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
+import { DelayedSpinner } from "../ui/States";
 import { MessageCard, type MessageCardRowProps } from "./MessageCard";
 import { TurnFooter } from "./TurnFooter";
 import row from "./TimelineRow.module.css";
@@ -55,6 +57,7 @@ export default function SwarmRow(
   });
   const terminal = createMemo(() => (run()?.status === "active" ? undefined : run()));
   const pending = createMemo(() => Boolean(store?.pending(host())));
+  const stalled = createDelayedPending(pending, SLOW_LOADING_DELAY_MS);
   const canGit = createMemo(() => store?.available(host()));
   const bodyId = createUniqueId();
   const open = (event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
@@ -103,8 +106,13 @@ export default function SwarmRow(
     >
       <Switch
         fallback={
-          <Show when={!pending()}>
-            <div class={row.threadMessageCard}>{t("timeline.swarm.unavailable")}</div>
+          <Show
+            when={pending() && !stalled()}
+            fallback={<div class={row.threadMessageCard}>{t("timeline.swarm.unavailable")}</div>}
+          >
+            <div class={`${row.threadMessageCard} ${row.threadMessagePending}`} aria-busy="true">
+              <DelayedSpinner size={14} label={t("timeline.workflow.loading")} />
+            </div>
           </Show>
         }
       >

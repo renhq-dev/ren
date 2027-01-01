@@ -112,3 +112,47 @@ it("scopes interruption successors to the originating host and thread", () => {
     dispose();
   }
 });
+
+it("marks a reconnecting peer pending when it previously disconnected before its first snapshot", () => {
+  const local = fakePluginClient();
+  const initialPeer = fakePluginClient();
+  const reconnectedPeer = fakePluginClient();
+  const primary = { serverId: "home", client: local.client };
+  const { store, setHosts, dispose } = createRoot((dispose) => {
+    const [hosts, setHosts] = createSignal([
+      primary,
+      { serverId: "peer", client: initialPeer.client },
+    ]);
+    return {
+      store: createWorkflowStore({
+        hosts,
+        registeredPeers: () => ["peer"],
+        primaryHostId: () => "home",
+      }),
+      setHosts,
+      dispose,
+    };
+  });
+  flush();
+  try {
+    expect(store.pending("peer")).toBe(true);
+    setHosts([primary]);
+    flush();
+    expect(store.pending("peer")).toBe(false);
+    setHosts([primary, { serverId: "peer", client: reconnectedPeer.client }]);
+    flush();
+    expect(store.pending("peer")).toBe(true);
+    reconnectedPeer.push({ runs: [{ originAgentId: "a", id: "1", name: "fresh" }] });
+    flush();
+    expect(store.pending("peer")).toBe(false);
+    expect(store.runsFor("peer:a")[0]?.name).toBe("fresh");
+
+    const thirdPeer = fakePluginClient();
+    setHosts([primary, { serverId: "peer", client: thirdPeer.client }]);
+    flush();
+    expect(store.pending("peer")).toBe(false);
+    expect(store.runsFor("peer:a")[0]?.name).toBe("fresh");
+  } finally {
+    dispose();
+  }
+});

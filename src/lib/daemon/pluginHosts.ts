@@ -42,7 +42,9 @@ export function createPluginHosts(
   };
 }
 
-type HostState<T> = { available: true; snapshot: T } | { available: false; snapshot: T | null };
+type HostState<T> =
+  | { available: true; snapshot: T; pending: false }
+  | { available: false; snapshot: T | null; pending: boolean };
 
 export function createPluginSnapshots<P extends "ren-swarm" | "ren-workflows" | "ren-pr-watch">(
   { hosts, primaryHostId, registeredPeers, connected }: PluginHosts,
@@ -52,17 +54,28 @@ export function createPluginSnapshots<P extends "ren-swarm" | "ren-workflows" | 
   observeHosts(
     () => hosts().map(({ serverId, client }) => ({ key: serverId, client })),
     ({ key, client }, current) => {
+      setStates((prev) => {
+        const existing = prev.get(key);
+        return new Map(prev).set(key, {
+          available: false,
+          snapshot: existing?.snapshot ?? null,
+          pending: !existing?.snapshot,
+        });
+      });
       const offline = () =>
         setStates((prev) =>
           new Map(prev).set(key, {
             available: false,
             snapshot: prev.get(key)?.snapshot ?? null,
+            pending: false,
           }),
         );
       const close = subscribePlugin(client, plugin, {
         onEvent(snapshot) {
           if (!current()) return;
-          setStates((prev) => new Map(prev).set(key, { available: true, snapshot }));
+          setStates((prev) =>
+            new Map(prev).set(key, { available: true, snapshot, pending: false }),
+          );
         },
         onUnavailable() {
           if (current()) offline();
@@ -90,6 +103,10 @@ export function createPluginSnapshots<P extends "ren-swarm" | "ren-workflows" | 
   const clientFor = (id?: string | null) => hosts().find((h) => h.serverId === resolve(id))?.client;
   const available = (id?: string | null) =>
     Boolean(hostState(id)?.available && (connected?.() ?? true) && clientFor(id));
-  const pending = (id: string | null) => !hostState(id) && Boolean(clientFor(id));
+  const pending = (id: string | null) => {
+    if (!clientFor(id)) return false;
+    const state = hostState(id);
+    return !state || state.pending;
+  };
   return { hostState, clientFor, available, pending };
 }

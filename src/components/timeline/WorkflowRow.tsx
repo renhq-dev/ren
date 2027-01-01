@@ -13,6 +13,7 @@ import {
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
+import { createDelayedPending, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
 import {
   activeWorkflows,
   formatWorkflowRawResult,
@@ -37,6 +38,7 @@ import styles from "../rightSidebar/Workflow.module.css";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { CopyIcon } from "../ui/CopyIcon";
+import { DelayedSpinner } from "../ui/States";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { createCopyFeedback } from "../../lib/copyFeedback";
@@ -282,6 +284,7 @@ export default function WorkflowRow(
   );
   const terminal = createMemo(() => (run()?.status === "running" ? undefined : run()));
   const pending = createMemo(() => Boolean(ctx.store()?.pending(host())));
+  const stalled = createDelayedPending(pending, SLOW_LOADING_DELAY_MS);
   const bodyId = createUniqueId();
   const open = () => {
     const owner = thread();
@@ -297,8 +300,13 @@ export default function WorkflowRow(
     >
       <Switch
         fallback={
-          <Show when={!pending()}>
-            <div class={row.threadMessageCard}>{t("timeline.workflow.unavailable")}</div>
+          <Show
+            when={pending() && !stalled()}
+            fallback={<div class={row.threadMessageCard}>{t("timeline.workflow.unavailable")}</div>}
+          >
+            <div class={`${row.threadMessageCard} ${row.threadMessagePending}`} aria-busy="true">
+              <DelayedSpinner size={14} label={t("timeline.workflow.loading")} />
+            </div>
           </Show>
         }
       >
