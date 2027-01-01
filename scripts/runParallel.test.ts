@@ -99,7 +99,6 @@ describe("scripts/run-parallel.mjs", () => {
     const contracts = [
       ["i18n:check"],
       ["i18n:whats-new:check"],
-      ["feature-map", "--check"],
       ["paseo", "check", "--offline"],
     ] as const;
     for (const plan of [GROUPS.static, GROUPS.verify]) {

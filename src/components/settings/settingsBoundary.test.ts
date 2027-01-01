@@ -1,10 +1,8 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { extractSettingsPages } from "../../../scripts/feature-map.mjs";
-import { settingsPages } from "../../../docs/FEATURE_MAP.json";
 import { describe, expect, it } from "vitest";
-import { isHostSettingsTab, SETTINGS_PAGE_IDS } from "../../lib/settings/settingsTabs";
-import { parseTsModule } from "../../test/ast";
+import { SETTINGS_PAGE_IDS } from "../../lib/settings/settingsTabs";
+import { isNode, parseTsModule, propertyKeyName, walk } from "../../test/ast";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const ENTRY = "src/index.tsx";
@@ -12,7 +10,7 @@ const REGISTRY_FILE = "src/components/settings/settingsTabs.tsx";
 
 function parse(file: string) {
   const code = readFileSync(path.join(ROOT, file), "utf8");
-  return { code, module: parseTsModule(file, code).module };
+  return { code, ...parseTsModule(file, code) };
 }
 
 function resolve(from: string, request: string): string | null {
@@ -75,11 +73,34 @@ function entryClosure(entry = ENTRY) {
   return { closure, dynamic };
 }
 
+function registeredPages() {
+  const { module, program } = parse(REGISTRY_FILE);
+  const components = new Map<string, string>();
+  for (const item of module.staticImports) {
+    const file = resolve(REGISTRY_FILE, item.moduleRequest.value);
+    if (!file) continue;
+    for (const entry of item.entries)
+      if (!entry.isType && entry.importName.kind === "Default")
+        components.set(entry.localName.value, file);
+  }
+  const pages = new Map<string, string>();
+  walk(program, (node) => {
+    if (node.type !== "Property" || !isNode(node.value)) return;
+    const { callee, arguments: args } = node.value;
+    if (!isNode(callee) || callee.name !== "definePage") return;
+    const id = propertyKeyName(node);
+    const page = Array.isArray(args) && args[1];
+    const file = isNode(page) && typeof page.name === "string" && components.get(page.name);
+    if (!id || !file) throw new Error(`Expected a static page import for ${id}`);
+    pages.set(id, file);
+  });
+  return pages;
+}
+
 describe("Settings entry boundary", () => {
   const { closure, dynamic } = entryClosure();
   const shell = entryClosure("src/components/AppShell.tsx");
   const startup = new Set([...closure, ...shell.closure]);
-  const registeredPages = extractSettingsPages(ROOT);
 
   it("walks the real entry closure", () => {
     expect(closure).toContain("src/App.tsx");
@@ -91,29 +112,12 @@ describe("Settings entry boundary", () => {
     expect(closure).toContain("src/lib/daemon/hostPool.ts");
   });
 
-  it("registers every Settings page with its matching scope", () => {
-    expect(Object.keys(registeredPages)).toEqual([...SETTINGS_PAGE_IDS]);
-    expect(registeredPages).toEqual(settingsPages);
-    for (const id of SETTINGS_PAGE_IDS)
-      expect(settingsPages[id].scope, id).toBe(isHostSettingsTab(id) ? "host" : "app");
-  });
-
-  it("rejects a page without a static component reference", () => {
-    const eagerRegistry = `
-      import GeneralSettings from "./GeneralSettings";
-      export const SETTINGS_PAGE_DESCRIPTORS = {
-        general: definePage(Icon, () => Promise.resolve({ default: GeneralSettings }), (Page) => <Page />),
-      };
-    `;
-    expect(() => extractSettingsPages(ROOT, eagerRegistry)).toThrow(
-      "missing page import for SETTINGS_PAGE_DESCRIPTORS.general",
-    );
-  });
-
   it("keeps every registered section body out of the static entry closure and loads them together with Settings navigation", () => {
     const body = entryClosure("src/components/settings/SettingsNav.tsx");
     expect(body.closure).toContain(REGISTRY_FILE);
-    const tabModules = SETTINGS_PAGE_IDS.map((id) => settingsPages[id].module);
+    const pages = registeredPages();
+    expect([...pages.keys()]).toEqual(SETTINGS_PAGE_IDS);
+    const tabModules = [...pages.values()];
 
     expect(new Set(tabModules).size).toBe(SETTINGS_PAGE_IDS.length);
     for (const tab of tabModules) {

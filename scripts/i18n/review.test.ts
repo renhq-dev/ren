@@ -18,24 +18,11 @@ it("regenerates derived files and keeps review decisions bound to their inputs",
     "CHANGELOG.md",
     ".oxfmtrc.json",
     "scripts/i18n",
-    "scripts/feature-map.mjs",
-    "scripts/lib/ast.mjs",
     "src/lib/i18n",
   ]) {
     fs.cpSync(path.join(root, file), path.join(cwd, file), { recursive: true });
   }
-  fs.mkdirSync(path.join(cwd, "docs"));
-  fs.mkdirSync(path.join(cwd, "src-tauri"));
-  for (const file of [
-    "node_modules",
-    "packages",
-    "scripts/qa-scenarios",
-    "src/lib/platform",
-    "src/lib/settings",
-    "src/components",
-    "src/test",
-    "src-tauri/src",
-  ]) {
+  for (const file of ["node_modules", "packages", "src/lib/platform"]) {
     fs.symlinkSync(path.join(root, file), path.join(cwd, file));
   }
   const i18n = path.join(cwd, "src/lib/i18n");
@@ -54,9 +41,6 @@ it("regenerates derived files and keeps review decisions bound to their inputs",
   fs.rmSync(file("generated"), { recursive: true });
   fs.rmSync(file("review"), { recursive: true });
   execFileSync("pnpm", ["run", "regen"], { cwd, stdio: "pipe", timeout: 20_000 });
-  expect(fs.readFileSync(path.join(cwd, "docs/FEATURE_MAP.json"), "utf8")).toBe(
-    fs.readFileSync(path.join(root, "docs/FEATURE_MAP.json"), "utf8"),
-  );
   cli("check");
   const ja = "review/ja.json";
   expect(json(ja).catalogs.startup.status).toBe("draft");

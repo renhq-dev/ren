@@ -11,11 +11,11 @@ SolidJS and strict TypeScript for web, PWA and Tauri. Keep this the single root 
 
 ## Working conventions
 
-- Keep components thin and logic in `src/lib/<subsystem>/`. Consult [FEATURE_MAP.json](docs/FEATURE_MAP.json) for the dependency DAG, routes, RPCs, Settings, shell commands, UI primitives, QA scenarios and contracts. Regenerate with `pnpm run feature-map`.
+- Keep components thin and logic in `src/lib/<subsystem>/`. Check [allowed imports](src/test/contracts/folderImports.json), [Settings pages](src/lib/settings/settingsTabs.ts) and [UI primitives](src/components/ui/) at the source.
 - Preserve the [browser floor](docs/ARCHITECTURE.md#browser-support) of Chrome/Edge 121+, Firefox 128+, Safari and WKWebView 17+.
 - **Solid 2** stages writes until the next microtask. Derive with memos, split effects into tracked compute and untracked apply, and return cleanup from effects and `onSettled`. Use [stable list keys](docs/ARCHITECTURE.md#lists-and-hover). Wrap props read in handlers, timers or async work in component-scope `createMemo`. Pass named memos in place of inline conditions.
 - Put shared CSS primitives in `@layer primitives` and leave component CSS Modules unlayered. Follow [design guides](docs/DESIGN_SYSTEM.md) and [UI terms](docs/TERMINOLOGY.md) for copy and code names. Keep SDK and stored keys intact.
-- Fix daemon bugs in the [Paseo fork](packages/daemon/AGENTS.md) and record [upstream deltas](packages/daemon/UPSTREAM.md). Log [external workarounds](docs/UPSTREAM_WORKAROUNDS.md) with removal triggers in the same change. Get approval before filing upstream issues.
+- For [daemon work](packages/daemon/AGENTS.md), follow the [fork guide](packages/daemon/UPSTREAM_GUIDE.md). Look up subsystem differences in the [delta ledger](packages/daemon/UPSTREAM.md). Log [external workarounds](docs/UPSTREAM_WORKAROUNDS.md) with removal triggers in the same change. Get approval before filing upstream issues.
 - No code comments or speculative complexity. Keep docs evergreen without dates, SHAs, PR links or history.
 
 ## Verification

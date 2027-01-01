@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import featureMap from "../../../docs/FEATURE_MAP.json";
 import bridge from "../../../src-tauri/src/bridge.json";
 import { createBundleManifest } from "../../lib/platform/bundleManifest";
 import {
@@ -284,11 +283,21 @@ describe("native bridge and release assets", () => {
   });
 
   it("keeps advertised commands, local invokes and the native API in sync with the shell", () => {
-    const { desktop, mobile, web } = featureMap.shellCommands;
-    expect(desktop).toEqual([...bridge.desktop].sort());
-    expect(mobile).toEqual([...bridge.mobile].sort());
-    expect(web.length).toBeGreaterThan(0);
-    expect(new Set(web)).toEqual(new Set([...bridge.desktop, ...bridge.mobile]));
+    const platform = "src/lib/platform/platform.ts";
+    const commands = new Set<string>();
+    walk(parseTsModule(platform, sources.get(platform)!).program, (node) => {
+      if (
+        node.type !== "VariableDeclarator" ||
+        !isNode(node.id) ||
+        node.id.name !== "NATIVE_COMMAND_MAP"
+      )
+        return;
+      if (!isNode(node.init) || !Array.isArray(node.init.properties)) return;
+      for (const prop of node.init.properties)
+        if (isNode(prop)) commands.add(propertyKeyName(prop) ?? "");
+    });
+    expect(commands.size).toBeGreaterThan(0);
+    expect(commands).toEqual(new Set([...bridge.desktop, ...bridge.mobile]));
     const local: string[] = [];
     const file = "src/lib/platform/shellBridge.ts";
     walk(parseTsModule(file, sources.get(file)!).program, (node) => {

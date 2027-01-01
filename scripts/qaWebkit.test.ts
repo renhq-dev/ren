@@ -1,5 +1,8 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { installFocusRingGuard } from "./focus-rings.mjs";
+import { QA_SCENARIOS } from "./qa-scenarios/index.ts";
 import {
   formatStabilityCulprits,
   installStabilityObserverInitScript,
@@ -21,6 +24,35 @@ import {
 } from "./qa-webkit.mjs";
 
 describe("qa-webkit parseArgs", () => {
+  it("lists every scenario and its source without a QA target", async () => {
+    const output = execFileSync(
+      process.execPath,
+      ["scripts/qa-webkit.mjs", "--", "--list-scenarios"],
+      {
+        encoding: "utf8",
+      },
+    );
+    const rows: { file: string }[] = JSON.parse(output);
+    expect(rows).toEqual(
+      QA_SCENARIOS.map(({ name, preset, description }) => ({
+        name,
+        preset,
+        description,
+        file: expect.stringMatching(/^scripts\/qa-scenarios\/\w+\.ts$/),
+      })),
+    );
+    for (const [index, { file }] of rows.entries()) {
+      const source = await import(path.resolve(file));
+      expect(Object.values(source)).toContain(QA_SCENARIOS[index]);
+    }
+  });
+
+  it("rejects a scenario run combined with --list-scenarios", () => {
+    expect(() => parseArgs(["--list-scenarios", "--scenario", "swarm-board"])).toThrow(
+      /use --list-scenarios on its own/,
+    );
+  });
+
   it("parses defaults with required --url and ignores a leading -- separator", () => {
     expect(parseArgs(["--", "--url", "http://127.0.0.1:5181/?design"])).toEqual({
       url: "http://127.0.0.1:5181/?design",

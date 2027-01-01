@@ -1,57 +1,6 @@
-# Upstream Paseo Fork
+# Paseo fork differences
 
-`packages/daemon/` is `ren`'s maintained, headless fork of [getpaseo/paseo](https://github.com/getpaseo/paseo) (Apache-2.0, Copyright (c) 2025-present Mohamed Boudra and Paseo contributors): the agent daemon, client, protocol, plugin SDK, and CLI. Attribution lives in [LICENSE](LICENSE) and the root [NOTICE](../../NOTICE).
-
-This file is the complete record of how the fork differs from Paseo. The repo's history may not survive, so state every fact here: never point to a `ren` commit, branch, or pull request. Paseo SHAs and `getpaseo/paseo#N` links are fine, because they live in Paseo's repository.
-
-## Recording a Change
-
-Update this file in the same change as the code:
-
-- **Changed vendored behavior:** one bullet under [Workspace Differences from Upstream](#workspace-differences-from-upstream) with what differs, why when it isn't obvious, and the main file.
-- **Temporary change:** the same bullet, ending in **Drop when:** and a condition someone can check, such as upstream shipping its own version.
-- **A Paseo commit, whether taken, adapted, or skipped:** `pnpm run paseo record`. See [Porting Upstream Fixes](#porting-upstream-fixes).
-- **A deleted Paseo file or folder:** `pnpm run paseo remove <path>`, plus the reason under **Removed** when the feature isn't listed there yet.
-- **Limit the fork has today:** a bullet under [Fork Limits](#fork-limits).
-- **Workaround for software other than Paseo:** an entry in [docs/UPSTREAM_WORKAROUNDS.md](../../docs/UPSTREAM_WORKAROUNDS.md) instead.
-
-Delete a bullet when the difference is gone.
-
-## Baseline
-
-- **Repository, tag, and commit:** [paseo.json](paseo.json). One recorded version covers the whole daemon, and only `pnpm run paseo take <tag>` moves it.
-- **License:** Apache-2.0
-
-## Versioning
-
-`ren` numbers its daemon changes beside upstream's versions, never in them, so the two can't collide in a sync:
-
-1. **Daemon builds:** every `packages/daemon/**/package.json` `version` is the upstream baseline, without its `v`. A `-ren.N` prerelease would fail `semver` `>=` checks in plugin `requirements.ren`. `renBuild`, the first 12 hex characters of `scripts/build-daemon.mjs`'s source hash, tells `ren`'s builds apart. The build writes it to line 1 of `server/dist/.ren-build` and its UTC build time, `renBuiltAt`, to line 2, which a build restored from the cache keeps. Both are `null` from source. The daemon reports both in `server_info`, `/api/status`, and `daemon.get_status.response`, `ren-daemon daemon status --json` prints them beside `daemonVersion`, and `ren up` (`server/up.ts`) restarts the daemon with `--keep-terminals` when `daemonVersion` or `renBuild` differs.
-2. **Internal protocols:** monotonic integer versions (`TERMINAL_WORKER_PROTOCOL_VERSION`, storage schemas) stay equal to upstream's. A `ren` extension gets a sibling version in its own namespace, such as `REN_TERMINAL_WORKER_PROTOCOL_VERSION` (`renProtocolVersion`), compared only when the upstream versions match.
-3. **Wire capabilities:** a capability only `ren` adds to `CLIENT_CAPS` takes the `ren_` prefix; unprefixed names belong to upstream.
-4. **Persisted state:** upstream config and database schemas keep upstream's `version`. State only `ren` owns lives under `config.ren`, `ren_*` tables, or `server/ren/*.json`.
-
-## Layout & Cherry-Pick Hygiene
-
-- **Providers:** keep the filenames, exports, and internals of `server/src/server/agent/providers/` and the built-in `*-provider/` plugins the same as upstream's, so its Claude, Codex, Antigravity, and ACP fixes port mechanically.
-- **Paseo's files keep Paseo's text**, comments included, with `ren`'s names. Don't tidy or reformat them: every changed line is one to read again when a fix arrives. Some kept comments mention features `ren` removed.
-- **`ren`'s own code** goes under `server/src/server/ren/`, `protocol/src/ren/`, and `client/src/ren/`, and Paseo's files call it in as few lines as possible. Its tests go beside it or in `*.ren.test.ts`.
-- **Unused features are deleted completely**, not kept to avoid conflicts. A port that touches a deleted file needs no work, because `pnpm run paseo` leaves out paths on the removed list.
-- **The edge server** (`server/` at the repo root) stays a separate process, so deploys, `manifest.json` updates, and restarts of `/local-*` or `/api/voice-live` never interrupt daemon sessions or terminals.
-
-## Renames
-
-The fork uses `ren` names throughout, with no fallback to the old names except the kept entries below. `scripts/paseo/rename.mjs` at the repo root is the only list of names, and `pnpm run paseo` applies it to everything it shows, takes, and compares. Fix a wrong name there, not by hand after each port. Some renames have a reason:
-
-- **`~/.paseo` is `~/.ren-daemon`:** `ren` itself passes `--home <stateDir>/daemon`.
-- **Dependency patches:** Paseo's `patch-package` files get pnpm's file names and paths.
-
-These keep their `paseo` names, because something outside this fork reads them or because provider internals must port mechanically:
-
-- **Hosted services:** `paseo.sh` docs and schema URLs, and the plugin registry's `X-Paseo-Install` header.
-- **Provider internals:** Codex's `paseo:<id>` model provider key (stored in Codex threads, so a rename breaks resuming them), Pi extension commands and markers, OpenCode's bridge plugin, and provider-only identifiers and comments.
-- **Saved state:** provider images stay in `paseo-attachments/`, which provider code writes to.
-- **References:** upstream repository URLs and `getpaseo/paseo#N` links.
+Use this ledger to look up a subsystem or compare the fork with [Paseo](https://github.com/getpaseo/paseo) at the [recorded baseline](paseo.json). See the [fork guide](UPSTREAM_GUIDE.md) for making changes and porting fixes.
 
 ## Workspace Differences from Upstream
 
@@ -262,31 +211,7 @@ These keep their `paseo` names, because something outside this fork reads them o
 - **Claude rewind:** a conversation rewind gives messages new IDs that the daemon doesn't pick up, even after a reload, so rewinding to one of them fails with `is not in the tracked conversation` (`agent/providers/claude/agent.ts`). `src/lib/threads/threadActions.ts` in the app turns that into a readable error.
 - **Terminal titles:** a renamed terminal can't go back to its automatic title (`terminal/terminal.ts`), and titles stop at 200 characters (`terminal/terminal-session-controller.ts`).
 
-## Porting Upstream Fixes
-
-Paseo's changes come in one commit at a time. `pnpm run paseo` renames, applies, and records them. It never decides whether `ren` wants a commit, and never settles a conflict. Work from release tags, because Paseo's `main` lacks some release fixes, and go through a release's commits in order: skipping an earlier one causes many of the conflicts.
-
-1. **List** the commits since `ren`'s version with `pnpm run paseo list`, or `list main` to look ahead. It covers Paseo's whole repository, because a fix can sit outside the daemon's folders, such as in `patches/`:
-   - A plain path is in a folder `ren` copies, so `take` applies it.
-   - `by hand` is in neither list in `paseo.json`: build files, skills, other dependency patches, and any folder that is new in Paseo. `take` leaves these alone, so read them.
-   - `left out` is on the `removed` list.
-   - `!` is a warning: Paseo reverted the commit, or it is a copy of one `ren` already decided on, often under a new ID on a release branch. It says whether the change is the same. A copy still needs its own decision, because Paseo may have reverted and reapplied the change in between. `take` stops at a warning before it changes a file, and `--checked` applies the commit anyway.
-   - A merge is listed only when someone changed its result by hand. `take` can't apply it, so port what it changed and record it as `adapt`.
-2. **Read and decide:** `pnpm run paseo show <commit>`. What does it fix, and does `ren` have that code, perhaps in its own version? Read commits that only touch removed features too. Take harness fixes and new harnesses by default, and ask the owner about new features `ren` might want.
-3. **Apply** it to a clean tree with `pnpm run paseo take <commit>`, which marks it pending. Read everything it prints: what it left out, new files, changed dependencies, and imports that no longer resolve, which a clean merge can cause too. Resolve conflicts by hand. To start over, run `git reset --hard`, which drops the change and its mark together. Drop a new file with `pnpm run paseo remove`.
-4. **Test** what it touched. Run `pnpm run build:daemon`, then single files from the package's folder under a throwaway home with a scrubbed environment, because inherited `CLAUDECODE`/`CLAUDE_*` variables fail `agent.env.test.ts`. Name files rather than a directory, which pulls in `*.real.e2e.test.ts`:
-   ```bash
-   W="$(mktemp -d)"; mkdir -p "$W/home" "$W/tmp"
-   env -i PATH="$PATH" HOME="$W/home" TMPDIR="$W/tmp" ./node_modules/.bin/vitest run <test files> -t "<test name>"
-   rm -rf "$W"
-   ```
-5. **Record** it with `pnpm run paseo record <take|adapt|skip> <commit> --reason "<why>"`, and commit the record with the change. `take` means exactly Paseo's change, apart from removed paths, and the script checks that. It also accepts a commit you didn't apply when `ren` already has exactly that change, such as a copy, and it takes several commits at once. Everything else is `adapt`, and its reason says which parts are in and which aren't. Stage your work first: `record` checks what is staged, because that is what you commit, and it stages only the log. It stops when it can't tell whether the commit is in your files, for example because you ported it into other files, or because two picks changed the same one. Read them, and add `--checked` if the record is right.
-6. **Finish the release** once every commit has a decision, with `pnpm run paseo take <tag>`:
-   - It merges the whole release as a test and lists each file where `ren` still differs, with the skips and adaptations that explain it. A skip explains only its own lines. If a file has a difference that no decision explains, it stops. Read the file, bring over what was lost, and add `--checked` once the rest is `ren`'s own code.
-   - Then read `pnpm run paseo diff`. Look for removed lines that came back without a conflict, callers of moved or deleted functions, and fixes that `ren`'s own version of the code also needs. Act on every **Drop when**.
-   - Run `pnpm run paseo check`, `pnpm run test:daemon --all`, and `pnpm run check && pnpm run build`, and have a model from another family review the result before you commit.
-
-### Records
+## Records
 
 - **[paseo.json](paseo.json):** the Paseo version, the first version with a complete record (`since`), the paths `ren` copies, and the paths it removed. An entry that ends in `/` covers a folder, and one that ends in `*` a prefix. Folders `ren` never had, such as `packages/app/`, are on the removed list too. If a merge conflicts in the removed list, keep either side and run `remove` again for the other side's paths.
 - **[paseo-decisions.txt](paseo-decisions.txt):** one line per Paseo commit, with its SHA, decision, title, and reason, separated by tabs. Lines stay forever, skips included. Git keeps both sides' lines in a merge, and `check` fails if one commit ends up with two. To change a decision, delete its line and record it again.

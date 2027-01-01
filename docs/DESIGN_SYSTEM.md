@@ -13,9 +13,9 @@ Keep status inside the app. Avoid OS notifications, sounds and Dock badges. Keep
 
 ## Primitives Catalog
 
-Keep domain-free primitives in `src/components/ui/`. Put domain widgets in their owning feature, moving them to `src/components/shared/` when multiple features use them. Global overlay hosts live in `src/components/shell/`.
+Keep domain-free primitives in [`src/components/ui/`](../src/components/ui/). Put domain widgets in their owning feature, moving them to `src/components/shared/` when multiple features use them. Global overlay hosts live in `src/components/shell/`.
 
-Look up `uiPrimitives` in [FEATURE_MAP.json](FEATURE_MAP.json) for exported components and their source files, including internal helpers. Run `pnpm run feature-map` after changing exports. Verification checks catalog drift, raw buttons and CSS exceptions. Inspect live examples at `/?design` on a dev server without a daemon.
+Inspect live examples at `/?design` on a dev server without a daemon.
 
 ### Choosing a primitive
 

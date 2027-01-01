@@ -51,7 +51,7 @@ const USAGE = `pnpm run paseo <command>
   diff [git diff option | path]...   how ren differs from its Paseo version
   check [--offline]              whether the records match the files
 
-A commit is a pull request number or a SHA. packages/daemon/UPSTREAM.md explains the process.`;
+A commit is a pull request number or a SHA. packages/daemon/UPSTREAM_GUIDE.md explains the process.`;
 
 const say = (text = "") => process.stdout.write(`${text}\n`);
 const short = (sha) => sha.slice(0, 9);

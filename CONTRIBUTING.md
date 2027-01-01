@@ -27,11 +27,11 @@ See [docs/SETUP.md](docs/SETUP.md#environment-variables) for environment variabl
 - **`src/lib/`** holds protocol, state, stream reducers, reconciliation, and parsers in pure TypeScript, tested with Vitest.
 - **`server/`** is the thin HTTP and WebSocket edge that serves the app, proxies `/ws`, and runs the `ren` CLI (`up`, `service`, `update`).
 - **`src-tauri/`** is the Tauri v2 shell for the native macOS, iOS, and iPadOS apps. See [docs/RELEASING.md](docs/RELEASING.md).
-- **`packages/daemon/`** is `ren`'s maintained fork of [Paseo](https://github.com/getpaseo/paseo). Read [packages/daemon/UPSTREAM.md](packages/daemon/UPSTREAM.md) before changing it, and keep upstream-aligned files structurally close to upstream so fixes port cleanly.
+- **`packages/daemon/`** is `ren`'s maintained fork of [Paseo](https://github.com/getpaseo/paseo). Read the [fork guide](packages/daemon/UPSTREAM_GUIDE.md) before changing it.
 
 ## Regenerating files
 
-Run `pnpm run regen` after editing translations or registries, or after resolving conflicts in their sources. It runs `i18n:gen`, `i18n:review` and `feature-map`. Vite and Vitest compile lazy locale modules from [catalogs](src/lib/i18n/catalogs) directly. Only the types, startup strings and loader map live in [generated](src/lib/i18n/generated).
+Run `pnpm run regen` after editing translations or resolving conflicts in their sources. It runs `i18n:gen` and `i18n:review`. Vite and Vitest compile lazy locale modules from [catalogs](src/lib/i18n/catalogs) directly. Only the types, startup strings and loader map live in [generated](src/lib/i18n/generated).
 
 `pnpm run i18n:review` refreshes [review manifests](src/lib/i18n/review) for catalog domains, What's new and native permission strings. Changes to the source or translation reset that entry to `draft`. A glossary change resets the whole locale. Use `pnpm run i18n:review --reviewed ja` only after reviewing every Japanese entry. Run `pnpm run i18n:check` to check for drift without writing files.
 

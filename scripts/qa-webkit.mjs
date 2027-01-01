@@ -13,7 +13,12 @@ import {
   formatStabilityCulprits,
   installStabilityObserverInitScript,
 } from "./stability-telemetry.mjs";
-import { formatQaScenarioList, getQaScenario, QA_SCENARIO_NAMES } from "./qa-scenarios/index.ts";
+import {
+  formatQaScenarioList,
+  getQaScenario,
+  QA_SCENARIO_NAMES,
+  QA_SCENARIOS,
+} from "./qa-scenarios/index.ts";
 import { runQaCli } from "./qa-cli.ts";
 import { cliArgs, parseChoice, readSandboxOptions, SANDBOX_OPTIONS } from "./sandbox/args.ts";
 import { PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../src/lib/i18n/locales.ts";
@@ -386,8 +391,9 @@ export function resolvePresetTargetUrl(baseUrl, manifest, opts) {
 }
 
 export function parseArgs(argv) {
+  const args = cliArgs(argv);
   const { values } = parseFlags({
-    args: cliArgs(argv),
+    args,
     options: {
       ...SANDBOX_OPTIONS,
       url: { type: "string", default: "" },
@@ -402,9 +408,14 @@ export function parseArgs(argv) {
       "max-cls": { type: "string" },
       script: { type: "string", default: "" },
       scenario: { type: "string" },
+      "list-scenarios": { type: "boolean" },
       "full-page": { type: "boolean", default: false },
     },
   });
+  if (values["list-scenarios"]) {
+    if (args.length !== 1) throw new Error("qa-webkit: use --list-scenarios on its own");
+    return { listScenarios: true };
+  }
   const names = values.viewports
     .split(",")
     .map((name) => name.trim())
@@ -604,6 +615,16 @@ async function drainQaTelemetry(page) {
 
 async function run(signal) {
   const opts = parseArgs(process.argv.slice(2));
+  if (opts.listScenarios) {
+    const scenarios = QA_SCENARIOS.map(({ name, preset, description }) => ({
+      name,
+      preset,
+      description,
+      file: `scripts/qa-scenarios/${name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase())}.ts`,
+    }));
+    console.log(JSON.stringify(scenarios, null, 2));
+    return;
+  }
   if (opts.scenario === "list") {
     console.log(formatQaScenarioList());
     return;

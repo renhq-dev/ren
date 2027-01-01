@@ -48,7 +48,6 @@ const DESIGN_SYSTEM_GUIDES = globSync("docs/design/*.md", { cwd: ROOT })
   .sort((a, b) => a.localeCompare(b));
 
 const REQUIRED_DOC_PATHS = [
-  "docs/FEATURE_MAP.json",
   "docs/DESIGN_SYSTEM.md",
   "docs/TERMINOLOGY.md",
   "docs/ARCHITECTURE.md",
@@ -57,12 +56,13 @@ const REQUIRED_DOC_PATHS = [
   "docs/RELEASING.md",
   "src-tauri/AGENTS.md",
   "packages/daemon/AGENTS.md",
+  "packages/daemon/UPSTREAM_GUIDE.md",
   "packages/daemon/UPSTREAM.md",
 ] as const;
 
 const LINKED_DOCS = [
   "AGENTS.md",
-  ...REQUIRED_DOC_PATHS.filter((relPath) => relPath.endsWith(".md")),
+  ...REQUIRED_DOC_PATHS,
   ...DESIGN_SYSTEM_GUIDES,
   "docs/SETUP.md",
   "README.md",

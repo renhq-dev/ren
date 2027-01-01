@@ -2,12 +2,14 @@
 
 ## Processes & Module Boundaries
 
-The daemon (`:6768`) owns threads, terminals, worktrees and credentials. The edge (`:5173`) serves the web build and same-origin HTTP and WebSocket routes for browsers, PWAs and Tauri. Vite (`:5174`) mounts the same routes. See [FEATURE_MAP.json](FEATURE_MAP.json) for endpoints and the module DAG. Keep global listeners in their existing owners and route plugin calls through `invokeRenRpc`.
+The daemon (`:6768`) owns threads, terminals, worktrees and credentials. The edge (`:5173`) serves the web build and same-origin HTTP and WebSocket routes for browsers, PWAs and Tauri. Vite (`:5174`) mounts the same routes. Keep global listeners in their existing owners and route plugin calls through `invokeRenRpc`.
+
+Check [allowed folder imports](../src/test/contracts/folderImports.json) before adding dependencies. Look up [edge routes](../src/lib/platform/edgeContract.ts), [plugin RPC schemas](../packages/daemon/packages/protocol/src/ren/plugin-rpc-schemas.ts) and [native shell commands](../src-tauri/src/bridge.json) in their registries.
 
 ### What to restart
 
 - Node loads `server/` and transitive `src/lib/` imports once. Keep `.ts` extensions and restart the serving process after edits. An edge-only restart preserves sessions and terminals.
-- Rebuild daemon changes with `pnpm run build:daemon`. Operators can restart from `Settings > Hosts` or with `pnpm run service:restart`. On a [version or build mismatch](../packages/daemon/UPSTREAM.md#versioning), `ren up` can also restart the daemon. Follow [agent restrictions](../AGENTS.md#live-services-and-host-isolation).
+- Rebuild daemon changes with `pnpm run build:daemon`. Operators can restart from `Settings › Hosts` or with `pnpm run service:restart`. On a [version or build mismatch](../packages/daemon/UPSTREAM_GUIDE.md#versioning), `ren up` can also restart the daemon. Follow [agent restrictions](../AGENTS.md#live-services-and-host-isolation).
 
 ## Browser Support
 

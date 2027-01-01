@@ -15,8 +15,6 @@ Run `pnpm run build:daemon` after `pnpm install`. Iterate with `pnpm vitest run 
 | Native shell code (`src-tauri/`) | Native Cargo/Clippy/Simulator checks in [src-tauri/AGENTS.md](../src-tauri/AGENTS.md#verification) |
 | Shared core / plumbing (`src/lib/daemon/`, global stores, `src/test/`, `vitest.config.ts`, `package.json`, `packages/daemon/`) or release | Full `pnpm run test` (or `pnpm run check`) once per change |
 
-If a change alters canonical registries tracked by [FEATURE_MAP.json](FEATURE_MAP.json), run `pnpm run feature-map` and verify the result with `pnpm run verify`.
-
 ## Continuous integration
 
 [Check](../.github/workflows/check.yml) validates PR titles or pushed commits and prepares the daemon cache. After that, `verify` builds the web app, the test matrix runs node, dom and scripts (including offline Paseo checks), and eligible daemon shards and the accessibility scan run in parallel. The Node 22 pack job [smoke-tests](../scripts/smoke-pack.mjs) both tarballs with the verified web build. [Rust](../.github/workflows/rust.yml) splits macOS and iOS checks for native changes outside Markdown and changes to that workflow.
@@ -40,7 +38,7 @@ pnpm run qa:webkit -- --url 'http://127.0.0.1:5181/?design' --out /tmp/ren-qa --
 
 - **Flags:** `--url <http/https>`, `--preset <name>`, or `--scenario <name>` select the target. A scenario supplies its preset unless overridden and excludes `--url` and `--script`. With a preset or scenario you can pass `--built`, `--state`, `--tailscale`, `--server-mode` and at most one of `--thread <alias>`, `--path <suffix>`, or `--entry <name>`.
 - **Capture options** include `--lang <locale>` (`en-XA` requires dev), `--out <dir>`, `--viewports <list>` (default `desktop,phone`), `--wait-ms <ms>` (default `400`), and `--full-page`.
-- Find scenario names, presets, descriptions and source files in `qaScenarios` in [FEATURE_MAP.json](FEATURE_MAP.json). Regenerate with `pnpm run feature-map`.
+- Run `pnpm run qa:webkit -- --list-scenarios` on its own to print each [scenario](../scripts/qa-scenarios/index.ts) as JSON with its name, default preset, description and source file. This starts no browser or sandbox.
 - Reuse `--built` after verification. Capture all viewports and states in one session. For custom interactions before axe and capture, pass `--script` an ESM module exporting a default or `run` async function. It receives `{ page, context, viewport, name, sandbox, outDir, targetUrl, bootRequests }`.
 - Inspect the generated 2×/3× PNGs before reporting UI changes done.
 - Headless WebKit skips `backdrop-filter`, so glass renders unblurred. Judge glass legibility in desktop Chrome or the real app.
@@ -101,7 +99,7 @@ Use Chrome DevTools MCP for traces or interactive debugging only. Use isolated `
 
 - Vitest overrides inherited `REN_STATE_DIR` with a temporary directory for the run. Supply a fixture path when a test needs its own state.
 - Node workers reset modules, timers and Vitest stubs before each file. Dispose resources and cancel pending work. Check order independence with `pnpm run test --sequence.shuffle` and replay with `--sequence.seed=<seed>`.
-- Seeded frontend fuzz cases run in Vitest. Replay `runSeeded` failures with `pnpm vitest run <file> -t "<test name>"` and the reported seed. Run daemon fuzz cases with `pnpm run test:daemon protocol client server` or [isolate a file](../packages/daemon/UPSTREAM.md#porting-upstream-fixes). Native fuzz cases run under `cargo test`.
+- Seeded frontend fuzz cases run in Vitest. Replay `runSeeded` failures with `pnpm vitest run <file> -t "<test name>"` and the reported seed. Run daemon fuzz cases with `pnpm run test:daemon protocol client server` or [isolate a file](../packages/daemon/UPSTREAM_GUIDE.md#porting-upstream-fixes). Native fuzz cases run under `cargo test`.
 - Build threads, projects, locations, and models with `src/test/builders.ts`, and stub browser APIs with `src/test/domStubs.ts`.
 - The `node` project uses the development client builds of `solid-js` and `@solidjs/web`. Run `pnpm run test --disableConsoleIntercept` to expose Solid warnings that Vitest can hide. Use the installed `solid-js` reactivity diagnostics guide to interpret them.
 - Set up reactive test subjects in `createRoot`, return the controls and disposer, and drive writes outside the root callback. Use `flush()` from `solid-js` before synchronous assertions or timer advances that depend on staged writes. Keep writes for a single interaction together. Dispose each root after use.

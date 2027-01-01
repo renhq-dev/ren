@@ -106,11 +106,9 @@ One-time npm and Homebrew bootstrap (for a fresh org or fork):
 
 ## Upgrading the Daemon
 
-`packages/daemon/` is a maintained fork of Paseo, so upgrades are ports, not version bumps (baseline, kept names, and porting steps in [packages/daemon/UPSTREAM.md](../packages/daemon/UPSTREAM.md)):
-
 1. Read Paseo's release notes for protocol, RPC, and feature-flag changes.
-2. Check every **Removable when** in [docs/UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md) and every **Drop when** in `UPSTREAM.md`. Delete what no longer applies, with its guard and entry.
-3. Bring in the changes with `pnpm run paseo`, following [Porting Upstream Fixes](../packages/daemon/UPSTREAM.md#porting-upstream-fixes), and move every vendored `version` and `@ren/*` pin to the new baseline together. Then run `pnpm install && pnpm run build:daemon && pnpm run test:daemon --all`.
+2. Check every **Removable when** in [docs/UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md) and every **Drop when** in the [delta ledger](../packages/daemon/UPSTREAM.md). Delete what no longer applies, with its guard and entry.
+3. Follow the [fork guide](../packages/daemon/UPSTREAM_GUIDE.md#porting-upstream-fixes) to port the release. `pnpm run paseo take <tag>` updates vendored versions and `@ren/*` pins together. Then run `pnpm install && pnpm run build:daemon && pnpm run test:daemon --all`.
 4. Port changes to the Paseo app's `ACP_PROVIDER_CATALOG` and `ACP_PROVIDER_ICON_SVGS` into `packages/daemon/packages/protocol/src/acp-catalog.ts` (`acp-catalog.test.ts` pins the count).
 5. Run `pnpm run check && pnpm run build`. If the [bundle check](ARCHITECTURE.md#bundle) fails, trace static imports and module preloads for eager catalogs, release notes, secondary UI or schemas.
 6. Grep `node_modules/@ren/client/dist/*.d.ts` for changed RPC types and update `src/lib/daemon/daemon.ts`.
