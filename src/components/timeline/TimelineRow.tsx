@@ -335,7 +335,7 @@ function AssistantMessageRow(
         data-timeline-key={item().key}
         data-search-match={props.row.searchActive ? "active" : undefined}
       >
-        <div class={styles.segments}>
+        <div class={styles.segments} data-timeline-segments="">
           <Keyed each={segments()} by={(s) => s.key}>
             {(s, segIndex) => {
               const live = untrack(

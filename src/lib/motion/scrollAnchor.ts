@@ -124,27 +124,38 @@ interface ReadingAnchor {
   top: number;
 }
 
-function findReadingAnchor(scrollEl: HTMLElement, contentEl: HTMLElement): ReadingAnchor | null {
-  if (typeof scrollEl.getBoundingClientRect !== "function") return null;
+interface ReadingPosition {
+  row: ReadingAnchor;
+  segment: ReadingAnchor | null;
+  height: number;
+}
+
+function findReadingAnchor(
+  contentEl: Element,
+  viewTop: number,
+  inset: number,
+): ReadingAnchor | null {
   const children = contentEl.children;
-  if (children.length === 0) return null;
-  const viewTop = scrollEl.getBoundingClientRect().top;
-  let fallback: ReadingAnchor | null = null;
-  for (let i = 0; i < children.length; i++) {
-    const child = children[i];
-    if (!child || typeof child.getBoundingClientRect !== "function") continue;
+  let low = 0;
+  let high = children.length;
+  let first: ReadingAnchor | null = null;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    const child = children[mid];
+    if (!child) return null;
     const rect = child.getBoundingClientRect();
-    if (rect.height <= 0) continue;
-    const anchor: ReadingAnchor = {
-      el: child,
-      key:
-        typeof child.getAttribute === "function" ? child.getAttribute("data-timeline-key") : null,
-      top: rect.top - viewTop,
-    };
-    if (!fallback) fallback = anchor;
-    if (rect.bottom > viewTop + 1) return anchor;
+    if (rect.bottom <= viewTop + inset + 1) low = mid + 1;
+    else {
+      high = mid;
+      if (rect.height > 0)
+        first = {
+          el: child,
+          key: child.getAttribute("data-timeline-key"),
+          top: rect.top - viewTop,
+        };
+    }
   }
-  return fallback;
+  return first;
 }
 
 function resolveReadingAnchorElement(
@@ -244,6 +255,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   let chaseRaf = 0;
   let chaseLastMs = 0;
   let chaseTarget = 0;
+  const scrollStyle = typeof getComputedStyle === "function" ? getComputedStyle(scrollEl) : null;
 
   const isFollowing = () => mode === "follow";
   const measure = (): ScrollMetrics => {
@@ -257,11 +269,51 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     mode = "follow";
     intentUntil = 0;
   };
-  const report = (distance: number) =>
+  let readingAnchor: ReadingPosition | null = null;
+  const captureReadingAnchor = (): ReadingPosition | null => {
+    if (typeof scrollEl.getBoundingClientRect !== "function") return null;
+    const top = scrollEl.getBoundingClientRect().top;
+    const inset = Number.parseFloat(scrollStyle?.scrollPaddingTop ?? "") || 0;
+    const row = findReadingAnchor(contentEl, top, inset);
+    if (!row) return null;
+    const segments = row.el.firstElementChild;
+    const segment = segments?.hasAttribute("data-timeline-segments")
+      ? findReadingAnchor(segments, top, inset)
+      : null;
+    return { row, segment, height: scrollEl.scrollHeight };
+  };
+  const needsReadingAnchor = () =>
+    !isFollowing() && !smoothTarget && scrollStyle?.getPropertyValue("overflow-anchor") !== "auto";
+  const report = (distance: number) => {
+    readingAnchor = needsReadingAnchor() ? captureReadingAnchor() : null;
     onChange(isFollowing(), distance, showsJumpPill(isFollowing(), distance));
+  };
   const setTop = (top: number) => {
     scrollEl.scrollTop = top;
     lastScrollTop = scrollEl.scrollTop;
+  };
+  const restoreReadingAnchor = (position: ReadingPosition, movement = 0) => {
+    const anchor = position.segment?.el.isConnected ? position.segment : position.row;
+    const el = resolveReadingAnchorElement(contentEl, anchor);
+    if (!el) return;
+    const top = el.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top;
+    const delta = top - anchor.top + movement;
+    if (Math.abs(delta) > 0.5) {
+      grace();
+      setTop(Math.max(0, scrollEl.scrollTop + delta));
+    }
+  };
+  const compensateReadingResize = () => {
+    if (
+      !readingAnchor ||
+      !isEnabled() ||
+      document.hidden ||
+      !needsReadingAnchor() ||
+      scrollEl.scrollHeight === readingAnchor.height
+    )
+      return;
+    const clampedTop = Math.min(lastScrollTop, maxScrollTop(scrollEl));
+    restoreReadingAnchor(readingAnchor, scrollEl.scrollTop - clampedTop);
   };
   const activeGlide = () => (smoothTarget?.kind === "glide" ? smoothTarget : null);
   const clearGlideEndTimer = () => {
@@ -492,6 +544,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   };
 
   const onScroll = () => {
+    compensateReadingResize();
     const cur = measure();
     const distance = distanceFromBottom(cur);
     const deltaTop = cur.scrollTop - lastScrollTop;
@@ -732,6 +785,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       chaseBottom(frameNow);
       return;
     }
+    compensateReadingResize();
     const cur = measure();
     lastScrollTop = cur.scrollTop;
     report(distanceFromBottom(cur));
@@ -775,6 +829,10 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     }
     if (isFollowing() && performance.now() < settleUntil) {
       write();
+      return;
+    }
+    if (readingAnchor && !isFollowing()) {
+      onResize();
       return;
     }
     if (resizeRaf || chaseRaf) return;
@@ -830,6 +888,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
 
   const reset = () => {
     cancelResizeRaf();
+    readingAnchor = null;
     pendingClampFloor = null;
     observedContentHeight = null;
     contentToMaxOffset = null;
@@ -916,21 +975,11 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
         update();
         return;
       }
-      const captured = findReadingAnchor(scrollEl, contentEl);
+      const captured = captureReadingAnchor();
       update();
       if (shouldFlush) flush();
       if (isFollowing()) return;
-      if (captured) {
-        const el = resolveReadingAnchorElement(contentEl, captured);
-        if (el && typeof el.getBoundingClientRect === "function") {
-          const afterTop = el.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top;
-          const delta = afterTop - captured.top;
-          if (Math.abs(delta) > 0.5) {
-            grace();
-            setTop(Math.max(0, scrollEl.scrollTop + delta));
-          }
-        }
-      }
+      if (captured) restoreReadingAnchor(captured);
       const cur = measure();
       lastScrollTop = cur.scrollTop;
       cancelResizeRaf();

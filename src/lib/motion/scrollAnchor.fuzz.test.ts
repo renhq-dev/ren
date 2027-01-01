@@ -333,6 +333,39 @@ describe("scrollAnchor stateful fuzz", () => {
     }
   });
 
+  it("holds the current reading row before paint when earlier blocks resize outside a commit", async () => {
+    for (const seed of ANCHOR_SEEDS) {
+      await runSeeded("scrollAnchor-late-layout", seed, (rng) => {
+        const h = makeScrollHarness(Array.from({ length: 18 }, () => 100 + rng.int(150)));
+        try {
+          h.flushFrame();
+          h.anchor.wheel(-120);
+          for (let i = 0; i < 10; i++) {
+            h.scrollEl.scrollTop = 400 + rng.int(500);
+            h.scrollEl.emit("scroll");
+            const scrollFirst = rng.bool();
+            if (scrollFirst) h.scrollEl.scrollTop += rng.int(60) - 30;
+            const before = h.firstVisibleBlock()!;
+            if (rng.bool()) h.remountBlockWithSameKey(h.blocks().indexOf(before.block));
+            h.mutateBlockHeight(0, 40 + rng.int(250));
+            h.appendBlock(20 + rng.int(180));
+            if (scrollFirst) h.scrollEl.emit("scroll");
+            h.triggerResize();
+            const after = h.firstVisibleBlock()!;
+            expect([after.block.key, after.top, h.anchor.mode()]).toEqual([
+              before.block.key,
+              before.top,
+              "reading",
+            ]);
+            h.settleFrames();
+          }
+        } finally {
+          h.anchor.dispose();
+        }
+      });
+    }
+  });
+
   it("preserves reading anchor across content updates, pins follow mode, and prevents grace from fighting user scroll-up", async () => {
     let totalSteps = 0;
 

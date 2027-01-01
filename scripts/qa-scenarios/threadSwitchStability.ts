@@ -324,6 +324,71 @@ function observeTimeline(scroll: Locator, finished: string) {
   }, markers);
 }
 
+async function checkReadingAnchor(scroll: Locator) {
+  await scroll.evaluate(async (el) => {
+    const win = el.ownerDocument.defaultView!;
+    const column = el.firstElementChild!;
+    const replies = column.querySelectorAll("[data-timeline-segments]");
+    const reply = replies[Math.floor(replies.length / 2)];
+    const code = reply.lastElementChild!;
+    const top = () => code.getBoundingClientRect().top - el.getBoundingClientRect().top;
+    const paint = () =>
+      new Promise<void>((resolve) =>
+        win.requestAnimationFrame(() => win.requestAnimationFrame(() => resolve())),
+      );
+    el.style.setProperty("overflow-anchor", "none");
+    const inset = Number.parseFloat(win.getComputedStyle(el).scrollPaddingTop);
+    el.scrollTop += top() - inset;
+    await paint();
+    const start = top();
+    if (Math.abs(start - inset) > 1) throw new Error(`failed to enter history at ${start}px`);
+    const samples: number[] = [];
+    const observer = new win.ResizeObserver(() => samples.push(top()));
+    const img = el.ownerDocument.createElement("img");
+    img.style.display = "block";
+    try {
+      observer.observe(column);
+      replies[0].append(img);
+      img.src =
+        "data:image/svg+xml," +
+        encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="180"/>');
+      await img.decode();
+      await paint();
+      img.remove();
+      await paint();
+      reply.prepend(img);
+      await paint();
+      img.height = 70;
+      await paint();
+      img.remove();
+      await paint();
+      replies[replies.length - 1].append(img);
+      await paint();
+      if (samples.length < 6 || samples.some((y) => Math.abs(y - start) > 1))
+        throw new Error(
+          `late layout moved reading position from ${start}px: ${samples.join(", ")}`,
+        );
+      observer.disconnect();
+      replies[0].append(img);
+      img.height = 240;
+      await paint();
+      el.scrollTop = el.scrollHeight - el.clientHeight - 95;
+      await paint();
+      const last = replies[replies.length - 1];
+      const before = last.getBoundingClientRect().top;
+      img.remove();
+      await paint();
+      const drift = last.getBoundingClientRect().top - before;
+      if (Math.abs(drift) > 1) throw new Error(`scroll clamp shifted reading by ${drift}px`);
+    } finally {
+      observer.disconnect();
+      img.remove();
+      el.style.removeProperty("overflow-anchor");
+      el.scrollTop = el.scrollHeight;
+    }
+  });
+}
+
 export const threadSwitchStabilityScenario: QaScenario = {
   name: "thread-switch-stability",
   description:
@@ -374,6 +439,7 @@ export const threadSwitchStabilityScenario: QaScenario = {
     await waitForHidden(page.locator("#ren-boot-splash"));
     await select(true);
     await waitForVisible(longRow);
+    await checkReadingAnchor(scroll);
     await select(false);
     await waitForVisible(shortRow);
     const id = `switch-${name}`;
