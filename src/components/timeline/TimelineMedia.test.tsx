@@ -1,6 +1,7 @@
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { t } from "../../lib/i18n/runtime";
 import { PANE_LOADING_DELAY_MS } from "../../lib/pending";
 import { IMAGE_RETRY_DELAYS_MS } from "../../lib/media/imageLoad";
 import {
@@ -401,7 +402,7 @@ describe("UserImage", () => {
     )!;
     expect(retryBtn).not.toBeNull();
     expect(retryBtn.getAttribute("data-tooltip")).toBe("Couldn't load image");
-    expect(retryBtn.getAttribute("data-tooltip-detail")).toBe("Click to retry");
+    expect(retryBtn.getAttribute("data-tooltip-detail")).toBe(t("ui.actions.retry"));
 
     retryBtn.click();
     flushSync();

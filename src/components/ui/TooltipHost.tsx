@@ -55,6 +55,7 @@ const OBSERVED_ATTRS = [
   "data-tooltip-overflow-text",
   "data-tooltip-overflow-detail",
   "aria-expanded",
+  "aria-haspopup",
 ];
 
 function focusedTooltipTarget(focused: EventTarget | null): HTMLElement | null {
@@ -363,7 +364,8 @@ export function TooltipHost() {
     setTimer: (run, ms) => window.setTimeout(run, ms),
     clearTimer: (id) => window.clearTimeout(id),
     now: () => performance.now(),
-    allowWarm: (target) => target.getAttribute("data-tooltip-overflow") !== "true",
+    allowWarm: (target) =>
+      target.dataset.tooltipOverflow !== "true" && target.dataset.tooltipNoWarm !== "true",
   });
 
   createEffect(

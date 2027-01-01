@@ -3,6 +3,7 @@ import { createContext, createMemo, Show } from "solid-js";
 import Server from "@lucide/solid/icons/server";
 import type { describeHostStatus } from "../../lib/daemon/hostsAdmin";
 import { IconBadge } from "./IconBadge";
+import { tooltipFocusRef } from "../../lib/interaction/tooltip";
 import { Pill } from "./Pill";
 import { StatusDot } from "./StatusDot";
 import styles from "./HostTag.module.css";
@@ -23,11 +24,13 @@ export function HostTag(props: HostTagProps) {
   const degraded = createMemo(() => (props.status?.tone === "online" ? undefined : props.status));
   const tone = createMemo(() => degraded()?.tone);
   const showDot = createMemo(() => Boolean(tone() && tone() !== "disabled"));
+  const hasDetails = createMemo(() => Boolean(props.tooltip || degraded()));
 
   return (
     <Show when={label()}>
       {(text) => (
         <Pill
+          ref={tooltipFocusRef(hasDetails)}
           size="xs"
           tone="muted"
           class={`${styles.tag} ${props.class ?? ""}`}
@@ -36,7 +39,7 @@ export function HostTag(props: HostTagProps) {
           data-muted={props.muted ? "" : undefined}
           data-tooltip={props.tooltip || text()}
           data-tooltip-detail={degraded()?.label}
-          data-tooltip-overflow={props.tooltip || degraded() ? undefined : "true"}
+          data-tooltip-overflow={hasDetails() ? undefined : "true"}
         >
           <IconBadge
             badge={

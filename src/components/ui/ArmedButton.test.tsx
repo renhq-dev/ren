@@ -35,6 +35,9 @@ beforeEach(() => {
         label={`Remove ${id}`}
         confirmLabel={`Confirm ${id}`}
         acting={id === "a" && acting()}
+        data-tooltip={id}
+        data-tooltip-detail="Draft"
+        data-tooltip-tone="warn"
       />
     );
     return [
@@ -143,26 +146,54 @@ describe("ArmedButton", () => {
     expect(compact.textContent).toBe("Confirm discard");
   });
 
-  it("does not turn aria-busy='false' into aria-busy='true' in compact mode", () => {
+  it("suppresses all caller tooltip fields on text and compact buttons until idle", () => {
+    const [phase, setPhase] = createSignal("idle");
     const extra = document.createElement("div");
-    document.body.append(extra);
     const cleanup = render(
       () => (
         <CompactArmedButton
-          armed={false}
-          aria-busy="false"
+          armed={phase() === "armed"}
+          pending={phase() === "pending"}
+          busy={phase() === "busy"}
+          aria-busy={phase() === "aria-busy" ? "true" : "false"}
           icon={<span data-icon="stop" />}
           confirmLabel="Stop"
+          data-tooltip="Stop"
+          data-tooltip-detail="Draft"
+          data-tooltip-tone="warn"
         />
       ),
       extra,
     );
+    const attributes = "[data-tooltip], [data-tooltip-detail], [data-tooltip-tone]";
     try {
-      const btn = extra.querySelector("button")!;
-      expect(btn.getAttribute("aria-busy")).toBe("false");
+      const compact = extra.querySelector("button")!;
+      expect(compact.getAttribute("aria-busy")).toBe("false");
+      for (const state of ["armed", "pending", "busy", "aria-busy"]) {
+        setPhase(state);
+        flush();
+        expect(compact.matches(attributes)).toBe(false);
+        setPhase("idle");
+        flush();
+        expect(compact.dataset).toMatchObject({
+          tooltip: "Stop",
+          tooltipDetail: "Draft",
+          tooltipTone: "warn",
+        });
+      }
+      const text = buttonAt(0);
+      text.click();
+      flush();
+      expect(text.matches(attributes)).toBe(false);
+      text.click();
+      flush();
+      expect(text.dataset).toMatchObject({
+        tooltip: "a",
+        tooltipDetail: "Draft",
+        tooltipTone: "warn",
+      });
     } finally {
       cleanup();
-      extra.remove();
     }
   });
 

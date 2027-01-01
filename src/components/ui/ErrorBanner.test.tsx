@@ -194,25 +194,34 @@ describe("ErrorBanner", () => {
     expect(document.activeElement).toBe(input);
   });
 
-  it("keeps ImageErrorTile card-mode Retry focusable via aria-disabled while retrying", () => {
-    const [retrying, setRetrying] = createSignal(false);
-    const onRetry = vi.fn(() => setRetrying(true));
-    dispose = render(
-      () => <ImageErrorTile layout="full" detail="404" retrying={retrying()} onRetry={onRetry} />,
-      document.body,
-    );
+  it.each(["tile", "full"] as const)(
+    "keeps %s retry focused without a stale action tooltip while retrying",
+    (layout) => {
+      const [retrying, setRetrying] = createSignal(false);
+      const onRetry = vi.fn(() => setRetrying(true));
+      dispose = render(
+        () => (
+          <ImageErrorTile layout={layout} detail="404" retrying={retrying()} onRetry={onRetry} />
+        ),
+        document.body,
+      );
 
-    const retryBtn = document.querySelector<HTMLButtonElement>("button")!;
-    retryBtn.focus();
-    retryBtn.click();
-    flush();
-    expect(onRetry).toHaveBeenCalledTimes(1);
-    expect(retryBtn.disabled).toBe(false);
-    expect(retryBtn.getAttribute("aria-disabled")).toBe("true");
-    expect(document.activeElement).toBe(retryBtn);
+      const retryBtn = document.querySelector<HTMLButtonElement>("button")!;
+      expect(Boolean(retryBtn.dataset.tooltip)).toBe(layout === "tile");
+      expect(Boolean(retryBtn.dataset.tooltipDetail)).toBe(layout === "tile");
+      retryBtn.focus();
+      retryBtn.click();
+      flush();
+      expect(onRetry).toHaveBeenCalledTimes(1);
+      expect(retryBtn.disabled).toBe(false);
+      expect(retryBtn.getAttribute("aria-disabled")).toBe("true");
+      expect(document.activeElement).toBe(retryBtn);
+      expect(retryBtn.dataset.tooltip).toBeUndefined();
+      expect(retryBtn.dataset.tooltipDetail).toBeUndefined();
 
-    retryBtn.click();
-    flush();
-    expect(onRetry).toHaveBeenCalledTimes(1);
-  });
+      retryBtn.click();
+      flush();
+      expect(onRetry).toHaveBeenCalledTimes(1);
+    },
+  );
 });

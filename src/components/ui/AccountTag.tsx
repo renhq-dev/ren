@@ -1,5 +1,6 @@
-import { Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
+import { tooltipFocusRef } from "../../lib/interaction/tooltip";
 import { Pill, type PillTone } from "./Pill";
 import styles from "./AccountTag.module.css";
 
@@ -20,16 +21,19 @@ export function AccountTag(props: AccountTagProps) {
     return resolveAccountTag(props.harnessId);
   };
 
+  const hasDetails = createMemo(() => Boolean(props.tooltip));
+
   return (
     <Show when={resolved()}>
       {(text) => (
         <Pill
+          ref={tooltipFocusRef(hasDetails)}
           size="xs"
           tone={props.tone ?? "neutral"}
           class={`${styles.tag} ${props.class ?? ""}`}
           data-account-tag=""
           data-tooltip={props.tooltip || text()}
-          data-tooltip-overflow={props.tooltip ? undefined : "true"}
+          data-tooltip-overflow={hasDetails() ? undefined : "true"}
         >
           <span class={styles.text}>{text()}</span>
         </Pill>

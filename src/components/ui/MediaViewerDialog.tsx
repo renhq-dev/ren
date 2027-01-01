@@ -232,6 +232,9 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
   const saveLabel = createMemo(() =>
     ctrl.isActiveVideo() ? t("ui.mediaViewer.saveVideo") : t("ui.mediaViewer.saveImage"),
   );
+  const saveTooltip = createMemo(() =>
+    save.busy() ? undefined : save.done() ? t("composer.voice.keySaved") : saveLabel(),
+  );
   const prevLabel = createMemo(() =>
     hasMixedGallery() ? t("ui.mediaViewer.previousItem") : t("ui.mediaViewer.previousImage"),
   );
@@ -455,12 +458,12 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                 ref={glassSheenRef()}
                 class={`${styles.actionBtn} ${styles.saveBtn}`}
                 style={{ "--button-lg": "40px" }}
-                disabled={saveDisabled()}
+                aria-disabled={saveDisabled() ? "true" : undefined}
                 pending={save.slow()}
                 done={save.done()}
                 onClick={() => void save.start()}
                 aria-label={saveLabel()}
-                data-tooltip={saveLabel()}
+                data-tooltip={saveTooltip()}
               >
                 <Download size={18} strokeWidth={2} />
               </Button>

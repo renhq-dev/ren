@@ -3,7 +3,12 @@ import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { PREVIEW_LEAVE_DELAY_MS, SHARED_HOVER_CHANNEL } from "../../lib/interaction/linkPreview";
-import { dismissActiveTooltips, TOOLTIP_EXIT_MS } from "../../lib/interaction/tooltip";
+import {
+  dismissActiveTooltips,
+  isElementOverflowing,
+  TOOLTIP_EXIT_MS,
+  TOOLTIP_HOVER_DELAY_MS,
+} from "../../lib/interaction/tooltip";
 import { REST_PX, settleMs, SPRING_CONTROL, SPRING_UI } from "../../lib/motion/spring";
 import { bindOverlay } from "../../lib/interaction/overlay";
 import { Button } from "./Button";
@@ -243,6 +248,34 @@ describe("TooltipHost", () => {
     expect(tip()?.textContent).toBe("Second overflow row");
   });
 
+  it("waits the full delay for manually detected sibling overflow after a warm control", () => {
+    const control = trigger("Search", 400);
+    const row = trigger("Branch", 440);
+    row.dataset.tooltipNoWarm = "true";
+    openCold(control);
+    move(control, row);
+    vi.advanceTimersByTime(TOOLTIP_HOVER_DELAY_MS - 1);
+    flush();
+    expect(tip()?.textContent).not.toBe(row.dataset.tooltip);
+    vi.advanceTimersByTime(1);
+    flush();
+    expect(tip()?.textContent).toBe(row.dataset.tooltip);
+  });
+
+  it("ignores a screen-reader-only subtree when checking for collapsed labels", () => {
+    const button = trigger("Choose host", 400);
+    const hidden = document.createElement("span");
+    const label = document.createElement("span");
+    label.dataset.tooltipCollapsible = "";
+    label.style.display = "none";
+    hidden.append(label);
+    button.append(hidden);
+    expect(isElementOverflowing(button)).toBe(true);
+    hidden.style.clipPath = "inset(50%)";
+    expect(isElementOverflowing(button)).toBe(false);
+    expect(isElementOverflowing(hidden)).toBe(false);
+  });
+
   it("gates pointerover and overflow layout reads during scroll and wheel 250ms cooldowns", () => {
     const overflowEl = trigger("Long title", 400);
     overflowEl.dataset.tooltipOverflow = "true";
@@ -445,7 +478,24 @@ describe("TooltipHost", () => {
     stop();
   });
 
-  it("shows a focused button's clipped label, but not a fitting one, its wrapper's, or one that is expanded", () => {
+  it("keeps hover and focus tooltips on expanded panes and hides them on open popups", () => {
+    const pane = trigger("Toggle pane", 400);
+    const popup = trigger("Choose account", 440);
+    pane.setAttribute("aria-expanded", "true");
+    popup.setAttribute("aria-expanded", "true");
+    popup.setAttribute("aria-haspopup", "listbox");
+    openCold(pane);
+    expect(tip()?.textContent).toBe(pane.dataset.tooltip);
+    pressEscape();
+    openCold(popup);
+    expect(tip()).toBeNull();
+    focusByKeyboard(pane);
+    expect(tip()?.textContent).toBe(pane.dataset.tooltip);
+    focusByKeyboard(popup);
+    expect(tip()).toBeNull();
+  });
+
+  it("shows a focused button's clipped label, including disclosures but excluding open popup triggers", () => {
     const row = document.createElement("button");
     const label = document.createElement("span");
     label.dataset.tooltip = "A long thread title";
@@ -469,6 +519,10 @@ describe("TooltipHost", () => {
     flush();
     expect(tip()).toBeNull();
     row.setAttribute("aria-expanded", "true");
+    focusByKeyboard(row);
+    expect(tip()?.textContent).toBe(label.dataset.tooltip);
+    row.blur();
+    row.setAttribute("aria-haspopup", "menu");
     focusByKeyboard(row);
     expect(tip()).toBeNull();
   });

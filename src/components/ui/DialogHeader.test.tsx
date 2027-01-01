@@ -118,6 +118,9 @@ describe("DialogHeader title stack", () => {
       ),
       document.body,
     );
+    const subtitle = () => document.querySelector("p")!;
+    expect(subtitle().dataset.tooltip).toBe(subtitle().textContent);
+    expect(subtitle().dataset.tooltipOverflow).toBe("true");
     expect(document.body.textContent).toBe("IconCurrentDetails");
     setDrilled(true);
     flush();
@@ -129,20 +132,23 @@ describe("DialogHeader title stack", () => {
 });
 
 describe("DialogHeader custom title content", () => {
-  it("renders titleContent inside the drilled heading when provided", () => {
+  it.each([false, true])("leaves tooltips to custom title content (drilled: %s)", (drilled) => {
     const [label, setLabel] = createSignal("AVeryLongComponentName.module.css");
     dispose = render(
       () => (
         <DialogHeader
           title={label()}
           titleContent={<button type="button">{label()}</button>}
-          trail={[{ label: "Changes", onSelect: () => {} }]}
+          trail={drilled ? [{ label: "Changes", onSelect: () => {} }] : undefined}
           closeLabel="Close Git"
           onClose={() => {}}
         />
       ),
       document.body,
     );
+    const heading = document.querySelector("h2")!;
+    expect(heading.hasAttribute("data-tooltip")).toBe(false);
+    expect(heading.hasAttribute("data-tooltip-overflow")).toBe(false);
     const toggle = () => document.body.querySelector<HTMLButtonElement>("h2 button")!;
     expect(toggle().textContent).toBe("AVeryLongComponentName.module.css");
     setLabel("other.ts");

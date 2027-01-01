@@ -1,3 +1,4 @@
+import { createEffect } from "solid-js";
 import {
   createPreviewIntent,
   SHARED_HOVER_CHANNEL,
@@ -57,7 +58,7 @@ function parseTooltipTone(value: string | null | undefined): TooltipTone | null 
 }
 
 export function readTooltipContent(el: Element): TooltipContent | null {
-  if (el.getAttribute("aria-expanded") === "true") return null;
+  if (el.getAttribute("aria-expanded") === "true" && el.hasAttribute("aria-haspopup")) return null;
   const text = el.getAttribute("data-tooltip")?.trim() ?? "";
   if (!text) return null;
   const rawDetail = el.getAttribute("data-tooltip-detail")?.trim() ?? "";
@@ -91,17 +92,22 @@ export function resolveTooltipContent(el: HTMLElement): TooltipContent | null {
   return { ...content, text, detail };
 }
 
-function isBoxOverflowing(el: HTMLElement): boolean {
-  if (el.scrollWidth > el.clientWidth + 1) return true;
-  if (el.scrollHeight > el.clientHeight + 1) {
-    const style = getComputedStyle(el);
-    if (style.overflowY === "hidden" || style.overflowY === "clip") return true;
-  }
-  return false;
+function isVisuallyHidden(style: CSSStyleDeclaration) {
+  return (
+    style.clipPath === "inset(50%)" || style.getPropertyValue("clip") === "rect(0px, 0px, 0px, 0px)"
+  );
 }
 
 export function isElementOverflowing(el: HTMLElement): boolean {
-  if (isBoxOverflowing(el)) return true;
+  const rootStyle = getComputedStyle(el);
+  if (isVisuallyHidden(rootStyle)) return false;
+  if (el.scrollWidth > el.clientWidth + 1) return true;
+  if (
+    (rootStyle.overflowY === "hidden" || rootStyle.overflowY === "clip") &&
+    el.scrollHeight > el.clientHeight + 1
+  ) {
+    return true;
+  }
   if (el.children.length === 0) return false;
   const stack: Element[] = Array.from(el.children);
   while (stack.length > 0) {
@@ -117,6 +123,7 @@ export function isElementOverflowing(el: HTMLElement): boolean {
     }
     if (node.offsetWidth > 0 || node.offsetHeight > 0) {
       const style = getComputedStyle(node);
+      if (isVisuallyHidden(style)) continue;
       if (
         (style.textOverflow === "ellipsis" ||
           style.overflowX === "hidden" ||
@@ -158,16 +165,31 @@ export function findTooltipTarget(node: EventTarget | null): HTMLElement | null 
   return null;
 }
 
+const TOOLTIP_CONTROL = "button,a[href],[role='button']";
+
+export function tooltipFocusRef(enabled: () => boolean) {
+  let target: HTMLElement;
+  createEffect(enabled, (active) => {
+    if (!active) return undefined;
+    const el = target;
+    if (el.closest(TOOLTIP_CONTROL)) {
+      el.dataset.tooltipFocus = "parent";
+      return () => el.removeAttribute("data-tooltip-focus");
+    }
+    el.tabIndex = 0;
+    return () => el.removeAttribute("tabindex");
+  });
+  return (el: HTMLElement) => {
+    target = el;
+  };
+}
+
 export function findFocusTooltipTarget(focused: EventTarget | null): HTMLElement | null {
   if (!(focused instanceof HTMLElement)) return null;
   if (isEligible(focused)) return focused;
-  if (
-    focused.getAttribute("aria-expanded") === "true" ||
-    !focused.matches("button, a[href], [role='button']")
-  )
-    return null;
+  if (focused.matches(OPEN_POPUP_TRIGGER) || !focused.matches(TOOLTIP_CONTROL)) return null;
   for (const label of focused.querySelectorAll<HTMLElement>(
-    '[data-tooltip][data-tooltip-overflow="true"]',
+    '[data-tooltip][data-tooltip-overflow="true"], [data-tooltip-focus="parent"]',
   )) {
     if (isEligible(label)) return label;
   }
@@ -242,7 +264,11 @@ export function createTooltipMorph() {
   return { play, cancel, active: () => running.size > 0 };
 }
 
-export function addDescribedBy(el: Element, id: string): () => void {
+export function addDescribedBy(target: Element, id: string): () => void {
+  const el =
+    target.getAttribute("data-tooltip-focus") === "parent"
+      ? (target.closest(TOOLTIP_CONTROL) ?? target)
+      : target;
   const prev = el.getAttribute("aria-describedby");
   const tokens = prev ? prev.split(/\s+/).filter(Boolean) : [];
   if (!tokens.includes(id)) {

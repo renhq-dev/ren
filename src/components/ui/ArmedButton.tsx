@@ -63,6 +63,7 @@ function SwapGhost(props: { text: string; leaving: boolean }) {
 }
 
 export interface CompactArmedButtonProps extends Omit<BaseButtonProps, "children"> {
+  "data-tooltip"?: string | undefined;
   armed: boolean;
   pending?: boolean | undefined;
   busy?: boolean;
@@ -84,11 +85,15 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
     "spinnerSize",
     "class",
     "aria-busy",
+    "data-tooltip",
+    "data-tooltip-detail",
+    "data-tooltip-tone",
     "onKeyDown",
   );
   const isArmed = () => props.armed;
   const isPending = () => Boolean(props.pending);
   const busy = () => Boolean(props.busy) || isPending() || props["aria-busy"] === "true";
+  const hideTooltip = createMemo(() => isArmed() || busy());
   const armedState = createSwapState(isArmed);
   const unarmedState = createSwapState(() => !isArmed());
   const pendingState = createSwapState(isPending);
@@ -102,6 +107,9 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
   return (
     <BaseButton
       {...rest}
+      data-tooltip={hideTooltip() ? undefined : props["data-tooltip"]}
+      data-tooltip-detail={hideTooltip() ? undefined : props["data-tooltip-detail"]}
+      data-tooltip-tone={hideTooltip() ? undefined : props["data-tooltip-tone"]}
       aria-busy={busy() ? "true" : props["aria-busy"]}
       class={[
         styles.compact,
@@ -220,6 +228,8 @@ export function ArmedButton(props: ArmedButtonProps) {
           class={props.class}
           aria-label={asking() ? armedAriaLabel() : props["aria-label"]}
           data-tooltip={asking() ? undefined : props["data-tooltip"]}
+          data-tooltip-detail={asking() ? undefined : props["data-tooltip-detail"]}
+          data-tooltip-tone={asking() ? undefined : props["data-tooltip-tone"]}
           data-arm={armKey()}
           data-armed={asking() ? "true" : undefined}
           onClick={handleClick}
@@ -257,7 +267,7 @@ export function ArmedButton(props: ArmedButtonProps) {
         confirmLabel={props.confirmLabel}
         class={props.class}
         aria-label={asking() ? armedAriaLabel() : (props["aria-label"] ?? props.label)}
-        data-tooltip={asking() ? undefined : (props["data-tooltip"] ?? props.label)}
+        data-tooltip={props["data-tooltip"] ?? props.label}
         data-arm={armKey()}
         data-armed={asking() ? "true" : undefined}
         onClick={handleClick}

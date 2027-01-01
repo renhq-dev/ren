@@ -84,11 +84,11 @@ export function ImageErrorTile(props: ImageErrorTileProps) {
         ref={bindRetry}
         class={tileClass()}
         data-image-error-tile=""
-        disabled={retrying()}
+        aria-disabled={retrying() ? "true" : undefined}
         aria-busy={retrying() ? "true" : undefined}
         aria-label={t("ui.imageError.retryAria")}
-        data-tooltip={t("ui.imageError.loadFailed")}
-        data-tooltip-detail={t("ui.imageError.clickToRetry")}
+        data-tooltip={retrying() ? undefined : t("ui.imageError.loadFailed")}
+        data-tooltip-detail={retrying() ? undefined : t("ui.actions.retry")}
       >
         <Show
           when={retrying()}

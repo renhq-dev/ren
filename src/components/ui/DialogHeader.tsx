@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { children, createEffect, For, Show } from "solid-js";
+import { children, createEffect, createMemo, For, Show } from "solid-js";
 import ChevronLeft from "@lucide/solid/icons/chevron-left";
 import X from "@lucide/solid/icons/x";
 import { t } from "../../lib/i18n/runtime";
@@ -52,6 +52,8 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
     if (left !== view.scrollLeft) view.scrollLeft = left;
   };
 
+  const titleContent = createMemo(() => props.titleContent);
+  const titleTooltip = createMemo(() => (titleContent() == null ? props.title : undefined));
   const meta = children(() => props.meta);
   const subtitle = children(() => props.subtitle);
   const drilled = () => (props.trail?.length ?? 0) > 0;
@@ -62,6 +64,16 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
     () => scheduleAnimationFrame(revealTab),
   );
 
+  const heading = (current: boolean) => (
+    <h2
+      class={current ? `${styles.title} ${styles.current}` : styles.title}
+      aria-current={current ? "page" : undefined}
+      data-tooltip={titleTooltip()}
+      data-tooltip-overflow={titleTooltip() ? "true" : undefined}
+    >
+      {titleContent() ?? props.title}
+    </h2>
+  );
   const twoLine = () => subtitle.toArray().length > 0;
   const subtitleText = (part: JSX.Element) =>
     typeof part === "string" && part.trim() ? part : undefined;
@@ -88,7 +100,13 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
         </div>
       }
     >
-      <p class={`${styles.subtitle} ${styles.subtitleText}`}>{subtitle()}</p>
+      <p
+        class={`${styles.subtitle} ${styles.subtitleText}`}
+        data-tooltip={subtitleText(subtitle())}
+        data-tooltip-overflow="true"
+      >
+        {subtitle()}
+      </p>
     </Show>
   );
 
@@ -105,9 +123,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
               {props.leading}
               <div class={twoLine() ? styles.titles : styles.contents}>
                 <div class={meta.toArray().length > 0 ? styles.heading : styles.contents}>
-                  <h2 class={styles.title} data-tooltip={props.title} data-tooltip-overflow="true">
-                    {props.titleContent ?? props.title}
-                  </h2>
+                  {heading(false)}
                   {meta()}
                 </div>
                 <Show when={twoLine()}>{subtitleLine()}</Show>
@@ -165,14 +181,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
                   {props.titleIcon}
                 </span>
               </Show>
-              <h2
-                class={`${styles.title} ${styles.current}`}
-                aria-current="page"
-                data-tooltip={props.title}
-                data-tooltip-overflow="true"
-              >
-                {props.titleContent ?? props.title}
-              </h2>
+              {heading(true)}
               {meta()}
             </nav>
             <Show when={twoLine()}>{subtitleLine()}</Show>

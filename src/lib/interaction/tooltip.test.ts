@@ -22,6 +22,7 @@ const box = (left: number, top: number, width = 40, height = 40) => ({
 });
 const fakeEl = (attrs: Record<string, string>) =>
   ({
+    hasAttribute: (n: string) => n in attrs,
     getAttribute: (n: string) => (n in attrs ? attrs[n] : null),
     setAttribute: (n: string, v: string) => {
       attrs[n] = v;
@@ -58,10 +59,14 @@ describe("tooltip contract", () => {
     expect(shouldGlideTooltip(origin, box(140, 100), { ...warm, reducedMotion: true })).toBe(false);
   });
 
-  it("parses attributes, rejects expanded/blank targets, and preserves aria-describedby tokens", () => {
-    expect(
-      readTooltipContent(fakeEl({ "data-tooltip": "Search", "aria-expanded": "true" })),
-    ).toBeNull();
+  it("keeps expanded pane tooltips and suppresses open popup triggers", () => {
+    const attrs = { "data-tooltip": "Toggle pane", "aria-expanded": "true" };
+    expect(readTooltipContent(fakeEl(attrs))?.text).toBe(attrs["data-tooltip"]);
+    expect(readTooltipContent(fakeEl({ ...attrs, "aria-haspopup": "menu" }))).toBeNull();
+  });
+
+  it("parses attributes, rejects blank targets, and preserves aria-describedby tokens", () => {
+    expect(readTooltipContent(fakeEl({ "data-tooltip": "  " }))).toBeNull();
     expect(
       readTooltipContent(
         fakeEl({

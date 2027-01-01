@@ -183,7 +183,15 @@ describe("MediaViewer for a linked file", () => {
     await shown();
     img().dispatchEvent(new Event("load"));
     await vi.waitFor(() => expect(isDisabled(button("Save image")!)).toBe(false));
-    button("Save image")!.click();
+    const save = button("Save image")!;
+    const initialTooltip = save.dataset.tooltip;
+    save.focus();
+    save.click();
+    flush();
+    expect(save.dataset.tooltip).toBeUndefined();
+    expect(isDisabled(save)).toBe(true);
+    expect(save.disabled).toBe(false);
+    expect(document.activeElement).toBe(save);
     await vi.waitFor(() =>
       expect(saveMedia).toHaveBeenCalledWith(
         expect.stringMatching(/^blob:/),
@@ -191,6 +199,9 @@ describe("MediaViewer for a linked file", () => {
         "final chart.png",
       ),
     );
+    await vi.waitFor(() => expect(save.querySelector('[data-status="done"]')).not.toBeNull());
+    expect(save.dataset.tooltip).toBeTruthy();
+    expect(save.dataset.tooltip).not.toBe(initialTooltip);
   });
 
   it("keeps the bytes for a save that is still running when the media viewer closes", async () => {

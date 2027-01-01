@@ -3,7 +3,12 @@ import { createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { expect, it, onTestFinished } from "vitest";
 import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
-import { readTooltipContent, resolveTooltipContent } from "../../lib/interaction/tooltip";
+import {
+  addDescribedBy,
+  findFocusTooltipTarget,
+  readTooltipContent,
+  resolveTooltipContent,
+} from "../../lib/interaction/tooltip";
 import { AccountTag } from "./AccountTag";
 import { HostTag } from "./HostTag";
 import { Pill } from "./Pill";
@@ -51,12 +56,43 @@ it("separates host provenance from account identity and updates in place on dens
   expect(root.querySelector("[data-host-tag]")).toBeNull();
 });
 
-it("shows explicit details even without overflow", () => {
+it("exposes explicit details to keyboard focus even without overflow", () => {
   const root = document.createElement("div");
-  onTestFinished(render(() => <HostTag label="mini" tooltip="Build machine" />, root));
-  expect(resolveTooltipContent(root.querySelector<HTMLElement>("[data-host-tag]")!)?.text).toBe(
-    "Build machine",
+  onTestFinished(
+    render(
+      () => (
+        <>
+          <HostTag label="mini" tooltip="Build machine" />
+          <AccountTag label="Work" tooltip="alex@example.org" />
+          <button type="button">
+            <HostTag label="mini" tooltip="Build machine" />
+          </button>
+          <a href="/">
+            <AccountTag label="Work" tooltip="alex@example.org" />
+          </a>
+        </>
+      ),
+      root,
+    ),
   );
+  const tags = root.querySelectorAll<HTMLElement>(":scope > span");
+  expect(Array.from(tags, (tag) => resolveTooltipContent(tag)?.text)).toEqual([
+    "Build machine",
+    "alex@example.org",
+  ]);
+  for (const tag of tags) {
+    expect(tag.tabIndex).toBe(0);
+    expect(findFocusTooltipTarget(tag)).toBe(tag);
+  }
+  for (const parent of root.querySelectorAll<HTMLElement>("button, a")) {
+    const tag = parent.firstElementChild as HTMLElement;
+    expect(tag.tabIndex).toBe(-1);
+    expect(findFocusTooltipTarget(parent)).toBe(tag);
+    const restore = addDescribedBy(tag, "tip");
+    expect(parent.getAttribute("aria-describedby")).toBe("tip");
+    restore();
+    expect(parent.hasAttribute("aria-describedby")).toBe(false);
+  }
 });
 
 it("announces degraded states in a tooltip without replacing the label and clears on recovery", () => {
@@ -90,6 +126,7 @@ it("announces degraded states in a tooltip without replacing the label and clear
     flush();
     expect(resolveTooltipContent(tag)).toMatchObject({ text: "mini", detail: next.label });
     expect(tag.textContent).toBe("mini");
+    expect(tag.tabIndex).toBe(0);
     setTone(color);
     flush();
     expect(hasDot()).toBe(true);
@@ -103,5 +140,6 @@ it("announces degraded states in a tooltip without replacing the label and clear
   setStatus(describeHostStatus({ enabled: true, status: "online", nextRetryAt: null }, 0));
   flush();
   expect(hasDot()).toBe(false);
+  expect(tag.tabIndex).toBe(-1);
   expect(readTooltipContent(tag)).toMatchObject({ detail: null, overflowOnly: true });
 });

@@ -28,7 +28,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    max-height: min(240px, calc(100dvh - 32px));
+    max-height: min(140px, calc(100dvh - 32px));
     overflow: hidden;
   }
 
@@ -42,7 +42,7 @@
   .primary {
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 6;
+    -webkit-line-clamp: 3;
     overflow: hidden;
     color: var(--text-primary);
     font-family: var(--font-sans);
@@ -58,7 +58,7 @@
   .detail {
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 6;
+    -webkit-line-clamp: 2;
     overflow: hidden;
     color: var(--text-muted);
     font-family: var(--font-sans);
@@ -72,11 +72,11 @@
     text-wrap: pretty;
   }
 
-  .tooltip[data-tone="warn"] .detail {
+  .tooltip[data-tone="warn"] :is(.primary:only-child, .detail) {
     color: var(--warn);
   }
 
-  .tooltip[data-tone="danger"] .detail {
+  .tooltip[data-tone="danger"] :is(.primary:only-child, .detail) {
     color: var(--danger-text);
   }
 }
