@@ -1,4 +1,3 @@
-import { asHostId } from "../../lib/daemon/hostRef";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import type { RenAgent } from "@ren/client";
@@ -143,54 +142,14 @@ describe("ThreadTitleMenu", () => {
     expect(document.querySelector('[role="group"][aria-label="Subagent trail"]')).toBeNull();
   });
 
-  it("separates the host badge from the title text so visible text matches aria-label", () => {
-    const actions = {
-      isConnected: () => true,
-      powerState: () => null,
-      registerPowerMenu: () => () => {},
-    } as unknown as ThreadActionHandlers;
-    const host = document.createElement("div");
-    document.body.append(host);
-    dispose = render(
-      () => (
-        <ThreadTitleMenu
-          thread={{ id: "r1", status: "idle", title: "Buildbox queue jitter fix" } as RenAgent}
-          isSubagent={false}
-          host={{
-            hostId: asHostId("srv_build"),
-            label: "buildbox",
-            enabled: true,
-            status: "offline",
-            isPrimary: false,
-            nextRetryAt: null,
-          }}
-          sidebarState={DEFAULT_SIDEBAR_STATE}
-          actions={actions}
-          onFindInThread={vi.fn()}
-          open={false}
-          onOpenChange={vi.fn()}
-        />
-      ),
-      host,
-    );
-
-    const trigger = host.querySelector<HTMLButtonElement>(
-      'button[aria-label="Actions for Buildbox queue jitter fix, buildbox"]',
-    )!;
-    expect(trigger.textContent).toBe("Buildbox queue jitter fix buildbox");
-    const tag = trigger.querySelector("[data-host-tag]");
-    expect(tag?.getAttribute("data-tooltip")).toBe("buildbox");
-    expect(tag?.getAttribute("data-tooltip-detail")).toBeTruthy();
-  });
-
   it.each([
-    ["worker", "mini:parent", "MBP", "mini"],
-    ["mini:worker", "parent", "mini", "MBP"],
-    ["mini:worker", "mini:parent", "mini", null],
-    ["worker", "parent", null, null],
+    ["worker", "mini:parent", "mini"],
+    ["mini:worker", "parent", "MBP"],
+    ["mini:worker", "mini:parent", null],
+    ["worker", "parent", null],
   ] as const)(
-    "identifies the execution host and Back destination for %s in %s",
-    (id, parentId, label, destination) => {
+    "identifies cross-host Back destinations without rendering a host badge for %s in %s",
+    (id, parentId, destination) => {
       const root = document.createElement("div");
       document.body.append(root);
       dispose = render(
@@ -200,16 +159,6 @@ describe("ThreadTitleMenu", () => {
               thread={{ id, status: "idle", title: "profile" } as RenAgent}
               isSubagent
               parentTitle="animation"
-              host={
-                label && {
-                  hostId: asHostId(label),
-                  label,
-                  enabled: true,
-                  status: "online",
-                  isPrimary: label === "MBP",
-                  nextRetryAt: null,
-                }
-              }
               returnTarget={{ id: parentId, title: "animation", source: "parent" }}
               onReturn={vi.fn()}
               sidebarState={DEFAULT_SIDEBAR_STATE}
@@ -223,8 +172,9 @@ describe("ThreadTitleMenu", () => {
         root,
       );
       const trigger = root.querySelector("button[aria-haspopup]")!;
-      expect(trigger.querySelector("[data-host-tag]")?.textContent ?? null).toBe(label);
-      expect(trigger.textContent).toMatch(new RegExp(`profile.*${label ?? ""}.*animation`));
+      expect(trigger.querySelector("[data-host-tag]")).toBeNull();
+      expect(trigger.getAttribute("aria-label")).toBe("Actions for profile in animation");
+      expect(trigger.textContent).toBe("profile in animation");
       const back = root.querySelector<HTMLButtonElement>("button[data-tooltip-detail]")!;
       expect(back.dataset.tooltipDetail).toBe(
         destination ? `animation on ${destination}` : "animation",

@@ -59,7 +59,6 @@
   "chrome.notice.retry": "重试",
   "chrome.threadTitle.actionsFor": "{title} 的操作",
   "chrome.threadTitle.actionsForInParent": "{mainThread} 中 {title} 的操作",
-  "chrome.threadTitle.actionsForOnHost": "{title} 的操作（{host}）",
   "chrome.threadTitle.back": "返回",
   "chrome.threadTitle.backTo": "返回 {title}",
   "chrome.threadTitle.menuLabel": "线程菜单",

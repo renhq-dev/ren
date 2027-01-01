@@ -140,10 +140,14 @@ export const multiHostProvenanceScenario: QaScenario = {
 
     await expectHost(hostSurface(main.getByText(childMessage)), "");
     const title = page.getByRole("button", {
-      name: `Actions for ${childTitle} on ${primaryLabel} in ${parentTitle}`,
+      name: `Actions for ${childTitle} in ${parentTitle}`,
       exact: true,
     });
-    await waitForVisible(title.locator("[data-host-tag]").getByText(primaryLabel, { exact: true }));
+    await waitForVisible(title);
+    assertScenario(
+      (await title.locator("[data-host-tag]").count()) === 0,
+      "expected top header title to omit host tag",
+    );
     await waitForVisible(page.getByRole("button", { name: `Back to ${parentTitle} on buildbox` }));
     await title.click();
     const menu = page.getByRole("dialog", { name: "Thread menu" });
@@ -152,6 +156,7 @@ export const multiHostProvenanceScenario: QaScenario = {
     await waitForHidden(menu);
     const childSidebar = await openRightSidebar(page);
     await expectHost(childSidebar, "");
+    await waitForVisible(childSidebar.locator("[data-host-row]", { hasText: primaryLabel }));
     const startedBy = page.getByRole("region", { name: "Started by" });
     const parentRow = startedBy.getByRole("button", { name: parentTitle });
     await waitForVisible(

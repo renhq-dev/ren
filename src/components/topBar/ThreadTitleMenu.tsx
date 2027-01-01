@@ -1,10 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, onCleanup, useContext, Show } from "solid-js";
 import ChevronLeft from "@lucide/solid/icons/chevron-left";
-import { crossHostLabel, type HostInfo } from "../../lib/daemon/hostRef";
+import { crossHostLabel } from "../../lib/daemon/hostRef";
 import type { RenAgent } from "@ren/client";
-import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
-import { createOfflineRetryClock } from "../../lib/harnesses/hostScope";
 import { threadDisplayName } from "../../lib/daemon/threads";
 import { t } from "../../lib/i18n/runtime";
 import { createTitleReveal } from "../../lib/motion/titleReveal";
@@ -14,7 +12,7 @@ import type { ReturnTarget } from "../../lib/threads/returnTarget";
 import { TopBarPopover } from "./TopBarPopover";
 import { ThreadActions, type ThreadActionHandlers } from "../thread/ThreadActions";
 import { focusOpenedThread, STAGE_TITLE_FOCUS_KEY } from "../../lib/threads/mainFocus";
-import { HostLabelContext, HostTag } from "../ui/HostTag";
+import { HostLabelContext } from "../ui/HostTag";
 import { Button } from "../ui/Button";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { Localized } from "../ui/Localized";
@@ -27,7 +25,6 @@ interface ThreadTitleMenuProps {
   projectLabel?: string | null | undefined;
   isSubagent: boolean;
   parentTitle?: string | null;
-  host?: HostInfo | null | undefined;
   returnTarget?: ReturnTarget | null;
   backExiting?: boolean | undefined;
   onReturn?: (target: ReturnTarget, handOff: boolean) => void;
@@ -69,15 +66,11 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
   const triggerLabel = createMemo(() => {
     const threadTitle = title();
     const parent = props.parentTitle;
-    const host = props.host?.label;
     if (parent) {
       return t("chrome.threadTitle.actionsForInParent", {
-        title: host ? t("threads.nameOnHost", { name: threadTitle, host }) : threadTitle,
+        title: threadTitle,
         mainThread: parent,
       });
-    }
-    if (host) {
-      return t("chrome.threadTitle.actionsForOnHost", { title: threadTitle, host });
     }
     return t("chrome.threadTitle.actionsFor", { title: threadTitle });
   });
@@ -102,32 +95,18 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
   let escapeStep: (() => boolean) | null = null;
 
   const renderTitleSlot = () => (
-    <>
-      <span class={styles.titleSlot}>
-        <span class={`${styles.title} ${titleReveal.revealing() ? styles.titleIn : ""}`}>
-          {title()}
-        </span>
-        <Show when={titleReveal.outgoing()}>
-          {(prev) => (
-            <span class={styles.titleOut} aria-hidden="true">
-              {prev()}
-            </span>
-          )}
-        </Show>
+    <span class={styles.titleSlot}>
+      <span class={`${styles.title} ${titleReveal.revealing() ? styles.titleIn : ""}`}>
+        {title()}
       </span>
-      <Show when={props.host}>
-        {(host) => {
-          const nowMs = createOfflineRetryClock(host);
-          const status = createMemo(() => describeHostStatus(host(), nowMs()));
-          return (
-            <>
-              {" "}
-              <HostTag label={host().label} status={status()} class={styles.hostTag} />
-            </>
-          );
-        }}
+      <Show when={titleReveal.outgoing()}>
+        {(prev) => (
+          <span class={styles.titleOut} aria-hidden="true">
+            {prev()}
+          </span>
+        )}
       </Show>
-    </>
+    </span>
   );
 
   const subagentSlots = {

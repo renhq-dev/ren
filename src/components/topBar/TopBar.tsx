@@ -1,6 +1,5 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show, untrack } from "solid-js";
-import type { HostInfo } from "../../lib/daemon/hostRef";
 import type { RenAgent } from "@ren/client";
 import type { TopBar as TopBarSlots } from "../../lib/shell/layout";
 import { glassSheenRef } from "../../lib/motion/glassSheen";
@@ -31,7 +30,6 @@ interface TopBarProps extends TopBarControlProps {
   projectLabel?: string | null | undefined;
   isSubagent: boolean;
   parentTitle: string | null;
-  host?: HostInfo | null;
   returnTarget: ReturnTarget | null;
   sidebarState: SidebarState;
   notice?: JSX.Element;
@@ -150,7 +148,6 @@ export function TopBar(props: TopBarProps) {
                   projectLabel={props.projectLabel}
                   isSubagent={props.isSubagent}
                   parentTitle={props.parentTitle}
-                  host={props.host}
                   returnTarget={visibleBackTarget()}
                   backExiting={backExiting()}
                   onReturn={handleReturn}

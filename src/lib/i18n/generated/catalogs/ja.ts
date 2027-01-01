@@ -66,7 +66,6 @@ export const catalog: CompiledCatalog = {
   "chrome.notice.retry": "再試行",
   "chrome.threadTitle.actionsFor": "{title} の操作",
   "chrome.threadTitle.actionsForInParent": "{mainThread} 内の {title} の操作",
-  "chrome.threadTitle.actionsForOnHost": "{title} の操作（{host}）",
   "chrome.threadTitle.back": "戻る",
   "chrome.threadTitle.backTo": "{title} に戻る",
   "chrome.threadTitle.menuLabel": "スレッドメニュー",

@@ -620,21 +620,6 @@
   border-right: 1px solid var(--border-subtle);
 }
 
-:root[data-surface="amoled"] .mainLeftEdge[data-border-left],
-:root[data-surface="amoled"] .mainRightEdge[data-border-right] {
-  border-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      transparent var(--safe-top),
-      var(--border-subtle) var(--safe-top)
-    )
-    1;
-}
-
-:root[data-surface="amoled"] .glideDivider {
-  top: var(--safe-top);
-}
-
 :root[data-vibrancy-active="true"]:not([data-fullscreen="true"]) .mainLeftEdge[data-border-left],
 :root[data-vibrancy-active="true"]:not([data-fullscreen="true"]) .mainRightEdge[data-border-right] {
   border-color: var(--on-glass-border-subtle);

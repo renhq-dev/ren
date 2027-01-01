@@ -88,13 +88,6 @@ export function AppMainStage(props: AppMainStageProps) {
     const pending = app.presentedPending();
     return pending && pending.phase !== "failed" ? app.presentedThread() : null;
   });
-  const threadHost = createMemo(() => {
-    const pool = app.daemon.hostPool;
-    const id = hostIdFromKey(app.presentedId());
-    return pool.multiHostActive() && (id || hostIdFromKey(app.presentedNode()?.parentId))
-      ? pool.hostInfoFor(id)
-      : null;
-  });
   const composerHostOffline = createMemo(() => app.composerScope().offlineNotice());
 
   const presentedParentTitle = createMemo(
@@ -362,7 +355,6 @@ export function AppMainStage(props: AppMainStageProps) {
                 projectLabel={app.presentedProjectLabel()}
                 isSubagent={Boolean(app.presentedNode()?.parentId)}
                 parentTitle={presentedParentTitle()}
-                host={threadHost()}
                 returnTarget={app.presentedReturnTarget()}
                 sidebarState={app.newThread.effectiveSidebarState()}
                 sameWorktreeThreads={app.sameWorktreeThreads()}

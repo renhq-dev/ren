@@ -63,7 +63,6 @@ export const catalog: CompiledCatalog = {
   "chrome.notice.retry": "다시 시도",
   "chrome.threadTitle.actionsFor": "{title} 작업",
   "chrome.threadTitle.actionsForInParent": "{mainThread} 내 {title} 작업",
-  "chrome.threadTitle.actionsForOnHost": "{title} 작업, {host}",
   "chrome.threadTitle.back": "뒤로",
   "chrome.threadTitle.backTo": "{title}(으)로 돌아가기",
   "chrome.threadTitle.menuLabel": "스레드 메뉴",

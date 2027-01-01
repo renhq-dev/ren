@@ -59,7 +59,6 @@ export interface PlainMessageArgs {
   "chrome.notice.retry": never;
   "chrome.threadTitle.actionsFor": { readonly title: string };
   "chrome.threadTitle.actionsForInParent": { readonly mainThread: string; readonly title: string };
-  "chrome.threadTitle.actionsForOnHost": { readonly host: string; readonly title: string };
   "chrome.threadTitle.back": never;
   "chrome.threadTitle.backTo": { readonly title: string };
   "chrome.threadTitle.menuLabel": never;

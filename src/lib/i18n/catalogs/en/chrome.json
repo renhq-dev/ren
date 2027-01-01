@@ -343,20 +343,6 @@
       }
     }
   },
-  "chrome.threadTitle.actionsForOnHost": {
-    "message": "Actions for {title}, {host}",
-    "description": "Accessible label for a remote thread title menu button showing host",
-    "placeholders": {
-      "title": {
-        "type": "string",
-        "description": "Thread display title"
-      },
-      "host": {
-        "type": "string",
-        "description": "Remote host display label"
-      }
-    }
-  },
   "chrome.threadTitle.back": {
     "message": "Back",
     "description": "Tooltip for the back segment inside the thread title pill"

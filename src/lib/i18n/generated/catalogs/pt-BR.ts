@@ -65,7 +65,6 @@ export const catalog: CompiledCatalog = {
   "chrome.notice.retry": "Tentar novamente",
   "chrome.threadTitle.actionsFor": "Ações para {title}",
   "chrome.threadTitle.actionsForInParent": "Ações para {title} em {mainThread}",
-  "chrome.threadTitle.actionsForOnHost": "Ações para {title}, {host}",
   "chrome.threadTitle.back": "Voltar",
   "chrome.threadTitle.backTo": "Voltar para {title}",
   "chrome.threadTitle.menuLabel": "Menu da thread",

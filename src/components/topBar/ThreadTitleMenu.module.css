@@ -140,10 +140,6 @@
   }
 }
 
-.hostTag {
-  margin-left: 2px;
-}
-
 .titleIn {
   composes: in from "../ui/TitleReveal.module.css";
 }
@@ -200,10 +196,6 @@
     pointer-events: none;
   }
 
-  .group:has(.hostTag) > .projectWrap {
-    display: none;
-  }
-
   .slash,
   .chevron {
     display: none;
@@ -226,22 +218,15 @@
     line-height: 1.25;
   }
 
-  .trigger:is(:has(.hostTag), :has(.parent)) > span {
+  .trigger:has(.parent) > span {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-items: center;
     justify-items: center;
     row-gap: 1px;
-    column-gap: var(--space-1);
   }
 
-  .trigger:has(.hostTag):has(.parent) > span {
-    grid-template-columns: minmax(0, auto) minmax(0, auto);
-    justify-content: center;
-  }
-
-  .trigger:is(:has(.hostTag), :has(.parent)) .titleSlot {
-    grid-column: 1 / -1;
+  .trigger:has(.parent) .titleSlot {
     grid-row: 1;
     max-width: 100%;
   }
@@ -252,27 +237,6 @@
     font-size: var(--text-xs);
     line-height: 1.2;
     letter-spacing: 0;
-  }
-
-  .trigger:has(.hostTag):has(.parent) .hostTag {
-    grid-column: 1;
-    grid-row: 2;
-    justify-self: end;
-  }
-
-  .trigger:has(.hostTag):has(.parent) .parent {
-    grid-column: 2;
-    grid-row: 2;
-    justify-self: start;
-  }
-
-  .trigger .hostTag {
-    grid-row: 2;
-    min-width: 0;
-    max-width: min(76px, 100%);
-    margin-left: 0;
-    padding-inline: var(--space-1);
-    gap: var(--gap-list);
   }
 }
 
