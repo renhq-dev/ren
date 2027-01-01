@@ -305,12 +305,21 @@ export default defineConfig({
       ],
       rules: {
         "typescript/no-non-null-assertion": "error",
+        "eslint/max-depth": ["error", 4],
         "eslint/no-useless-call": "error",
         "eslint/no-useless-constructor": "error",
         "eslint/no-useless-computed-key": "error",
         "unicorn/no-useless-collection-argument": "error",
         "unicorn/no-useless-promise-resolve-reject": "error",
       },
+    },
+    {
+      files: [
+        "src/lib/{git,harnesses,media,prWatch,sidebar,usage,workflows}/**/*.{ts,tsx}",
+        "src/components/{git,rightSidebar,terminals,thread,topBar}/**/*.{ts,tsx}",
+      ],
+      excludeFiles: ["**/*.fixtures.{ts,tsx}"],
+      rules: { "typescript/no-unsafe-type-assertion": "error" },
     },
     {
       files: ["src/components/**/*.{ts,tsx}"],
@@ -357,6 +366,8 @@ export default defineConfig({
         "eslint/no-restricted-properties": "off",
         "eslint/no-restricted-imports": ["error", { paths: [lucide] }],
         "typescript/no-non-null-assertion": "off",
+        "typescript/no-unsafe-type-assertion": "off",
+        "eslint/max-depth": "off",
         "eslint/no-useless-call": "off",
         "unicorn/no-useless-promise-resolve-reject": "off",
         "typescript/no-unnecessary-condition": "off",
