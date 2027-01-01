@@ -123,6 +123,7 @@ export interface LoadSession {
   threadId: string;
   isCurrent: () => boolean;
   state: "creating" | "subscribing" | "pending" | "retry" | "ready";
+  turnEpoch: number;
   landing: "waiting" | "arrived" | "extended";
   live: boolean;
   error: string | null;

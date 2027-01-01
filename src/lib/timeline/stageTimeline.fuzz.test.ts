@@ -8,7 +8,8 @@ import { runSeeded } from "../../test/prng";
 import { createStageSwitch, STAGE_SETTLE_MS } from "./stageSwitch";
 import type { RawTimelinePageResult, TimelinePageFetchOptions } from "./timeline";
 import { reconcileCachedTimelines, bindTimelineCache } from "./timelineCache";
-import { createTimelineSession, RECONNECT_HOLD_MS, SWITCH_HOLD_MS } from "./timelineSession";
+import { createTimelineSession } from "./timelineSession";
+import { RECONNECT_HOLD_MS, SWITCH_HOLD_MS } from "./timelineSwitchController";
 
 type FakeAgent = { status: string };
 

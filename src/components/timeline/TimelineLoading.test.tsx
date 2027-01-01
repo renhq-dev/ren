@@ -16,7 +16,7 @@ import * as scrollAnchor from "../../lib/motion/scrollAnchor";
 import { PANE_LOADING_DELAY_MS, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
 import { ARRIVAL_AFTER_MS } from "../../lib/timeline/threadArrival";
 import * as timelineEffects from "../../lib/timeline/timelineEffects";
-import { SWITCH_HOLD_MS, SWITCH_LEAVE_MS } from "../../lib/timeline/timelineSession";
+import { SWITCH_HOLD_MS, SWITCH_LEAVE_MS } from "../../lib/timeline/timelineSwitchController";
 import { makeTimelineEntry, makeTimelinePage, makeToolCall } from "../../test/builders";
 import { stubMatchMedia } from "../../test/domStubs";
 import { Timeline } from "./Timeline";

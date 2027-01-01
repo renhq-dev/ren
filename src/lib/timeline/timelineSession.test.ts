@@ -18,7 +18,7 @@ import {
   type TimelineOptimisticStore,
 } from "./timeline";
 import { rowText, makeTimelineEntry, makeTimelinePage, makeToolCall } from "../../test/builders";
-import { RECONNECT_HOLD_MS, SWITCH_HOLD_MS, SWITCH_LEAVE_MS } from "./timelineSession";
+import { RECONNECT_HOLD_MS, SWITCH_HOLD_MS, SWITCH_LEAVE_MS } from "./timelineSwitchController";
 import { applyLiveBatch } from "./timelineState";
 import {
   bindTimelineCache,
@@ -1034,6 +1034,29 @@ describe("createTimelineSession streaming & pagination", () => {
     expect(t.session.items().map((item) => item.seqStart)).toEqual(
       users(1, 14).map((entry) => entry.seqStart),
     );
+  });
+
+  it("isolates queued live rows and a pending refresh from the next thread's first page", async () => {
+    const t = mount(nextThread());
+    await loadInitial(t, [user(1)]);
+    t.resync();
+    const stale = t.requests.at(-1)!;
+    t.live(2, { type: "assistant_message", text: "previous" });
+
+    t.setThreadId(nextThread());
+    t.subs.at(-1)!.ready.resolve();
+    await drain();
+    t.live(2, { type: "assistant_message", text: "current" });
+    stale.respond(page([user(1), reply(2, "previous")]));
+    await drain();
+    t.flushFrames();
+    expect(t.texts()).toEqual(["1:prompt 1"]);
+
+    t.requests.at(-1)!.respond(page([user(1, "next")]));
+    await drain();
+    t.flushFrames();
+    expect(t.texts()).toEqual(["1:next", "2:current"]);
+    expect(t.landed).toEqual([]);
   });
 
   it("releases the session with its owner and tolerates explicit disposal", () => {
