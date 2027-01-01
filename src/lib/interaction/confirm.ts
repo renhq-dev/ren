@@ -26,14 +26,22 @@ function hasClosest(
 
 export function createArmConfirm<K extends string = string>(options: ArmConfirmOptions<K>) {
   let currentArmedKey: K | null = null;
-  const [armedKey, setArmedKey] = createSignal<K | null>(null);
   const currentTarget = createMemo(() => options.targetKey?.() ?? null);
-  const resetKey = createMemo(() => {
-    if (options.isValid) {
-      const key = armedKey();
-      if (key !== null && !options.isValid(key)) return undefined;
-    }
-    return options.resetKey ? options.resetKey() : currentTarget();
+  const resetKey = createMemo(options.resetKey ?? currentTarget);
+  type ArmRequest = { key: K };
+  const [request, setRequest] = createSignal<ArmRequest | null>((prev) => {
+    const next = resetKey();
+    return !options.resetKey && prev?.key === next ? prev : null;
+  });
+  const armState = createMemo<{ request: ArmRequest; valid: boolean } | null>((prev) => {
+    const next = request();
+    if (!next) return null;
+    if (prev?.request === next && !prev.valid) return prev;
+    return { request: next, valid: options.isValid?.(next.key) ?? true };
+  });
+  const armedKey = createMemo(() => {
+    const state = armState();
+    return state?.valid ? state.request.key : null;
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pressingArmed = false;
@@ -95,22 +103,18 @@ export function createArmConfirm<K extends string = string>(options: ArmConfirmO
   };
   const disarm = () => {
     clearListeners();
-    setArmedKey(null);
+    setRequest(null);
   };
 
-  createEffect(
-    resetKey,
-    (next) => {
-      if (currentArmedKey !== null && next !== currentArmedKey) disarm();
-    },
-    { defer: true },
-  );
+  createEffect(armState, (state) => {
+    if (!state?.valid && currentArmedKey !== null) clearListeners();
+  });
   onCleanup(clearListeners);
 
   const arm = (key: K) => {
     disarm();
     currentArmedKey = key;
-    setArmedKey(() => key);
+    setRequest({ key });
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("keydown", onKeyDown, true);
     timer = setTimeout(cancel, options.timeoutMs ?? DEFAULT_ARM_TIMEOUT_MS);

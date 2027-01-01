@@ -168,6 +168,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   });
 
   let current: LoadSession | null = null;
+  let consumedLanding: ReturnType<typeof landing> = null;
   let pendingLive: PendingLiveEntry[] = [];
   let newTurnBoundary = false;
   let bufferedOlder: TimelineItem[] = [];
@@ -231,6 +232,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     }
     setBehind(current?.behind ?? false);
     phase.show(threadId, current?.error ?? null);
+    if (threadId !== consumedLanding?.threadId) consumedLanding = null;
     if (threadId) stage.commit(threadId);
   };
 
@@ -298,6 +300,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     const { threadId } = session;
     adoptCache(threadId, cached);
     const prepared = untrack(landing);
+    consumedLanding = prepared;
     const { older, visible } = prepared?.page === cached ? prepared : cachedPage(cached);
     bufferedOlder = older;
     slicedOnReopen = older.length > 0;
@@ -752,7 +755,8 @@ export function createTimelineSession(options: TimelineSessionOptions) {
 
   const previousView = (threadId: string) => {
     const shownId = untrack(renderedThreadId);
-    const newLanding = Boolean(untrack(landing)) && current?.threadId !== threadId;
+    const prepared = untrack(landing);
+    const newLanding = prepared !== null && prepared !== consumedLanding;
     const sameThread = !newLanding && (current?.threadId ?? shownId) === threadId;
     const rendered = !newLanding && shownId === threadId;
     const skippedPrevious =

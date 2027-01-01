@@ -407,6 +407,43 @@ describe("switches that share the stage", () => {
     expect(s.frames).toEqual([`${s.a}/${s.a}/true/true`, `${s.b}/${s.b}/true/true`]);
   });
 
+  it.each([
+    ["idle", false],
+    ["running", false],
+    ["idle", true],
+    ["running", true],
+  ] as const)(
+    "keeps cached rows and reading position on reconnect (status %s, delayed inspector %s)",
+    async (status, delayed) => {
+      const [turn, setTurn] = createSignal<RenAgent["status"]>("idle");
+      const [settled, setSettled] = createSignal(true);
+      const id = nextThread();
+      const t = mount(id, { settled, status: turn });
+      await loadInitial(t, [user(1)]);
+      t.setThreadId(nextThread());
+      await loadInitial(t, [user(1, "other")]);
+      setSettled(!delayed);
+      t.setThreadId(id);
+      expect(t.session.switching()).toBe(delayed);
+      setSettled(true);
+      flushSync();
+      expect(t.session.renderedThreadId()).toBe(id);
+      await loadInitial(t, [user(1)]);
+      vi.useFakeTimers();
+      setTurn(status);
+      flushSync();
+      const rows = t.session.items();
+      t.setStuck(false);
+      t.reveals.length = 0;
+      t.setRoute(null);
+      t.setRoute(t.client);
+      expect([t.isStuck(), t.session.switching(), t.reveals]).toEqual([false, false, []]);
+      await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS + SWITCH_LEAVE_MS);
+      expect(t.session.items()).toBe(rows);
+      expect(t.session.ready()).toBe(true);
+    },
+  );
+
   it("keeps a loaded page back until the details settle, then flips once", async () => {
     let cold = "";
     const s = await startStage((id) => id === cold);

@@ -48,10 +48,11 @@ afterEach(() => {
 });
 
 describe("QueueBar while a prompt is pending", () => {
-  it("resets expansion, menu and image errors in the first render of another thread", () => {
+  it("disarms on the first busy render and resets the deck on the first render of another thread", () => {
     const [threadId, setThreadId] = createSignal("one");
     const rows = [item("a"), item("b")];
-    const queue = queueOf(() => rows);
+    const [busy, setBusy] = createSignal(false);
+    const queue = queueOf(() => rows, { isPending: busy });
     const frames: unknown[] = [];
     const ctrl = createRoot((stop) => {
       dispose = stop;
@@ -65,7 +66,14 @@ describe("QueueBar while a prompt is pending", () => {
         ghostClass: "",
       });
       createRenderEffect(
-        () => [threadId(), bar.deck().mode, bar.rowMenu()?.id, bar.brokenImages()],
+        () => [
+          threadId(),
+          bar.deck().mode,
+          bar.rowMenu()?.id,
+          bar.brokenImages(),
+          busy(),
+          bar.removal.armedKey(),
+        ],
         (frame) => {
           frames.push(frame);
         },
@@ -76,12 +84,22 @@ describe("QueueBar while a prompt is pending", () => {
     ctrl.expandDeck(false);
     ctrl.toggleRowMenu("a", document.createElement("button"), false);
     ctrl.markBrokenImage("a");
+    ctrl.removal.press("a");
     flush();
-    expect(frames.at(-1)).toEqual(["one", "expanded", "a", { a: true }]);
+    expect(frames.at(-1)).toEqual(["one", "expanded", "a", { a: true }, false, "a"]);
+    frames.length = 0;
+    setBusy(true);
+    flush();
+    expect(frames).toEqual([["one", "expanded", undefined, { a: true }, true, null]]);
+    setBusy(false);
+    flush();
+    ctrl.removal.press("a");
+    flush();
+    expect(ctrl.removal.armedKey()).toBe("a");
     frames.length = 0;
     setThreadId("two");
     flush();
-    expect(frames).toEqual([["two", "collapsed", undefined, {}]]);
+    expect(frames).toEqual([["two", "collapsed", undefined, {}, false, null]]);
   });
 
   it("collapses the deck and offers no way to fan it out until the prompt is answered", () => {
