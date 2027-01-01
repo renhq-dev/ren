@@ -12,12 +12,14 @@ import {
 import type * as ShellBridge from "../../lib/platform/shellBridge";
 
 const probe = vi.hoisted(() => vi.fn<(url: string) => Promise<void>>());
+const manage = vi.hoisted(() => vi.fn<typeof ShellBridge.manageLocalHost>());
 const attachLocal = vi.hoisted(() => vi.fn<() => Promise<string>>());
 vi.mock("../../lib/platform/shellBridge", async (importOriginal) => {
   const actual = await importOriginal<typeof ShellBridge>();
   return {
     ...actual,
     attachLocalServer: attachLocal,
+    manageLocalHost: manage,
     onNavigationBlocked: async () => () => {},
     probeServer: probe,
   };
@@ -35,6 +37,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   probe.mockReset();
   attachLocal.mockReset();
+  manage.mockReset();
   await setLocale("en", "en");
 });
 
@@ -157,6 +160,78 @@ describe("ServerSetup", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("requires a click before installing, retries after approval and attaches the new host", async () => {
+    const replace = vi.fn();
+    vi.stubGlobal("location", { replace, search: "" });
+    try {
+      attachLocal
+        .mockRejectedValueOnce(decodeSetupError({ code: "host_available" }))
+        .mockResolvedValueOnce("http://127.0.0.1:5199");
+      const pending = Promise.withResolvers<void>();
+      manage
+        .mockImplementationOnce((_, progress) => {
+          progress("downloading");
+          return pending.promise;
+        })
+        .mockResolvedValue(undefined);
+      dispose = render(() => <ServerSetup screen="local" />, document.body);
+      const button = (label: string) =>
+        [...document.querySelectorAll("main button")].find((el) =>
+          el.textContent.includes(label),
+        ) as HTMLButtonElement;
+      await vi.waitFor(() => expect(button("Use this Mac")).toBeDefined());
+      expect(manage).not.toHaveBeenCalled();
+      button("Use this Mac").click();
+      flushSync();
+      expect(manage.mock.calls[0]?.[0]).toBe("install");
+      expect(document.querySelector("[data-spinner]")).not.toBeNull();
+      pending.reject(decodeSetupError({ code: "host_approval" }));
+      await vi.waitFor(() => expect(button("Open System Settings")).toBeDefined());
+      button("Open System Settings").click();
+      await vi.waitFor(() => expect(manage.mock.calls[1]?.[0]).toBe("settings"));
+      expect(attachLocal).toHaveBeenCalledOnce();
+      await Promise.resolve();
+      flushSync();
+      button("Retry").click();
+      await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("http://127.0.0.1:5199"));
+      expect(manage.mock.calls.map(([action]) => action)).toEqual([
+        "install",
+        "settings",
+        "install",
+      ]);
+      expect(attachLocal.mock.calls).toEqual([[false], [true]]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    ["npm", "migrate", "Switch to managed host"],
+    ["managed", "tools", "Install command-line tools"],
+  ])(
+    "does not mutate the %s host when opening its settings confirmation",
+    async (kind, action, label) => {
+      vi.stubGlobal("location", { search: "?host=" + kind });
+      try {
+        manage.mockRejectedValue(new Error("offline"));
+        dispose = render(() => <ServerSetup screen="local" />, document.body);
+        flushSync();
+        const button = [...document.querySelectorAll<HTMLButtonElement>("main button")].find((el) =>
+          el.textContent.includes(label),
+        );
+        expect(manage).not.toHaveBeenCalled();
+        expect(attachLocal).not.toHaveBeenCalled();
+        button?.click();
+        await vi.waitFor(() =>
+          expect(document.querySelector('[role="alert"]')?.textContent).toContain("offline"),
+        );
+        expect(manage.mock.calls.map(([value]) => value)).toEqual([action]);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   it("retries the saved Mac primary and returns to the local service only on request", async () => {
     document.body.innerHTML = '<div id="ren-boot-splash"><div class="ren-boot-anchor"></div></div>';

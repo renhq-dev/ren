@@ -225,7 +225,14 @@ function nativeCommandSpec<Args extends Record<string, unknown>, Result>(
   return { decode };
 }
 
+export type HostSettings = "managed" | "installed" | "npm" | "approval";
+
 const NATIVE_COMMAND_MAP = {
+  host_settings: nativeCommandSpec<{ open: boolean }, HostSettings | null>((value) =>
+    value === "managed" || value === "installed" || value === "npm" || value === "approval"
+      ? value
+      : null,
+  ),
   switch_primary_host: nativeCommandSpec<{ url: string | null }, void>(() => undefined),
   pick_directory: nativeCommandSpec<Record<string, never>, string | null>((value) =>
     typeof value === "string" && value ? value : null,
@@ -302,6 +309,11 @@ async function invokeNative<K extends NativeCommand>(
   if (!internals) return { available: false };
   const raw = await internals.invoke(command, { ...args });
   return { available: true, value: NATIVE_COMMAND_MAP[command].decode(raw) };
+}
+
+export async function macHostSettings(open = false): Promise<HostSettings | null> {
+  const result = await invokeNative("host_settings", { open });
+  return result.available ? result.value : null;
 }
 
 export async function switchPrimaryHost(url: string | null): Promise<void> {

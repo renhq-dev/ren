@@ -9,6 +9,7 @@ use tauri::{AppHandle, Manager, Runtime, Url};
 pub const SERVER_PERMISSIONS: &[&str] = &[
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
+    "allow-host-settings",
     "allow-switch-primary-host",
     "allow-pick-directory",
     "allow-clipboard-read",
@@ -369,7 +370,7 @@ mod tests {
         assert_eq!(mobile_shell, crate::native::SHELL_COMMANDS);
 
         let advertised: BTreeSet<_> = desktop_set.union(&mobile_set).cloned().collect();
-        let local_commands = ["probe_server", "local_server"];
+        let local_commands = ["probe_server", "local_server", "manage_local_host"];
         assert_eq!(bridge["local"], serde_json::json!(local_commands));
         let local = unique_set(&local_commands, "local commands");
         assert!(advertised.is_disjoint(&local));
@@ -695,7 +696,10 @@ mod tests {
                         return Err(format!("{file}: {name} must authorize first"));
                     }
                     found.insert(name);
-                } else if !matches!(name.as_str(), "probe_server" | "local_server") {
+                } else if !matches!(
+                    name.as_str(),
+                    "probe_server" | "local_server" | "manage_local_host"
+                ) {
                     return Err(format!("{file}: unregistered command {name}"));
                 }
             }

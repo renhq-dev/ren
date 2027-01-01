@@ -35,6 +35,9 @@ import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { createDelayedPending } from "../../lib/pending";
 import {
   attachLocalServer,
+  manageLocalHost,
+  type HostPhase,
+  type HostAction,
   macSetupCommands,
   type MacSetupCommands,
   isTransientSetupError,
@@ -43,6 +46,7 @@ import {
   SetupCommandError,
 } from "../../lib/platform/shellBridge";
 import { bindVisualViewport } from "../../lib/platform/viewport";
+import { Spinner } from "../ui/Spinner";
 import { Button } from "../ui/Button";
 import { BaseButton } from "../ui/BaseButton";
 import list from "../ui/SettingsList.module.css";
@@ -182,7 +186,7 @@ function UpdateRequired(props: { server?: string | undefined; onChangeHost?: () 
   );
 }
 
-function MacChoice(props: { onLocal: () => void; onRemote: () => void }) {
+function MacChoice(props: { managed: boolean; onLocal: () => void; onRemote: () => void }) {
   let first: HTMLButtonElement | undefined;
   onSettled(() => first?.focus({ preventScroll: true }));
   return (
@@ -202,7 +206,9 @@ function MacChoice(props: { onLocal: () => void; onRemote: () => void }) {
             <Laptop class={list.icon ?? ""} size={18} aria-hidden="true" />
             <span class={list.body}>
               <span class={list.title}>{t("settings.hosts.useThisMac")}</span>
-              <span class={list.subtitle}>{t("platform.setup.localDetail")}</span>
+              <span class={list.subtitle}>
+                {props.managed ? t("platform.host.detail") : t("platform.setup.localDetail")}
+              </span>
             </span>
             <ChevronRight class={list.chevron ?? ""} size={16} aria-hidden="true" />
           </BaseButton>
@@ -258,6 +264,119 @@ function MacLocalSetup(props: {
         <EditorialCommand command={props.commands.start} />
         <Show when={props.retryFailed}>
           <p role="alert">{t("platform.setup.localHint")}</p>
+        </Show>
+      </EditorialCompactCard>
+    </main>
+  );
+}
+
+const CLI_PATH = "~/.local/bin/ren";
+
+type ManagedStep = HostPhase | "confirm" | "approval" | "failed" | "done";
+type ManagedScreen = { kind: "managed"; operation: HostAction; step: ManagedStep; error?: string };
+
+function settingsScreen(): ManagedScreen | null {
+  switch (new URLSearchParams(window.location.search).get("host") ?? "") {
+    case "npm":
+      return { kind: "managed", operation: "migrate", step: "confirm" };
+    case "managed":
+      return { kind: "managed", operation: "tools", step: "confirm" };
+    case "approval":
+      return { kind: "managed", operation: "install", step: "approval" };
+    default:
+      return null;
+  }
+}
+
+function ManagedSetup(props: {
+  screen: ManagedScreen;
+  onBack: () => void;
+  onAction: () => void;
+  onSettings: () => void;
+  onDone: () => void;
+}) {
+  const action = createMemo(() => props.screen.operation);
+  const step = createMemo(() => props.screen.step);
+  const approval = createMemo(() => step() === "approval");
+  const pending = createMemo(() =>
+    ["checking", "downloading", "verifying", "starting"].includes(step()),
+  );
+  const title = createMemo(() => {
+    if (approval()) return t("platform.host.approval");
+    if (step() === "failed") return t("platform.host.failed");
+    if (step() === "done") return t("platform.host.installed");
+    if (action() === "tools") return t("platform.host.tools");
+    if (action() === "migrate") return t("platform.host.migrate");
+    return t("settings.hosts.useThisMac");
+  });
+  const text = createMemo(() => {
+    const phase = step();
+    if (phase === "confirm")
+      return action() === "tools"
+        ? t("platform.host.toolsDetail")
+        : t("platform.host.switchDetail");
+    if (phase === "approval") return t("platform.host.approvalDetail");
+    if (phase === "done") return t("platform.host.installedDetail");
+    if (phase === "failed") return props.screen.error ?? t("platform.host.stopped");
+    if (phase === "checking") return t("platform.host.checking");
+    if (phase === "downloading") return t("platform.host.downloading");
+    if (phase === "verifying") return t("platform.host.verifying");
+    return t("platform.host.starting");
+  });
+  const done = createMemo(() => step() === "done");
+  const label = createMemo(() =>
+    step() === "confirm" ? title() : approval() ? t("platform.host.settings") : t("startup.retry"),
+  );
+  const focus = (el: HTMLButtonElement) => queueMicrotask(() => el.focus({ preventScroll: true }));
+  return (
+    <main class={styles.screen}>
+      <EditorialCompactCard
+        as="h1"
+        class={`${styles.choice} ${styles.management}`}
+        title={title()}
+        tone={step() === "failed" ? "danger" : approval() ? "warn" : "neutral"}
+        icon={pending() ? <Spinner size={18} /> : <Laptop size={18} aria-hidden="true" />}
+        detail={
+          <span role="status" aria-live="polite">
+            {text()}
+          </span>
+        }
+        actions={
+          pending() ? undefined : (
+            <Show
+              when={done()}
+              fallback={
+                <>
+                  <Button size="sm" onClick={() => props.onBack()}>
+                    {t("chrome.threadTitle.back")}
+                  </Button>
+                  <Show when={approval()}>
+                    <Button variant="secondary" size="sm" onClick={() => props.onAction()}>
+                      {t("startup.retry")}
+                    </Button>
+                  </Show>
+                  <Button
+                    ref={focus}
+                    variant="primary"
+                    size="sm"
+                    onClick={() => (approval() ? props.onSettings() : props.onAction())}
+                  >
+                    {label()}
+                  </Button>
+                </>
+              }
+            >
+              <Button ref={focus} variant="primary" size="sm" onClick={() => props.onDone()}>
+                {t("common.actions.close")}
+              </Button>
+            </Show>
+          )
+        }
+      >
+        <Show when={action() === "tools" && (step() === "confirm" || done())}>
+          <code class={styles.address} translate="no">
+            {CLI_PATH}
+          </code>
         </Show>
       </EditorialCompactCard>
     </main>
@@ -327,15 +446,18 @@ function MacRecovery(props: {
 type MacFailure = { kind: "remote" | "local" | "update"; message: string };
 
 function LocalStartup() {
-  const splash = createBootSplash("booting");
+  const panel = settingsScreen();
+  const splash = createBootSplash(panel ? "ready" : "booting");
   const [localError, setLocalError] = createSignal<ReturnType<typeof classifyLocalError> | null>(
     null,
   );
   type MacScreen =
+    | ManagedScreen
+    | { kind: "managedChoice" }
     | { kind: "choice" | "local"; commands: MacSetupCommands; retryFailed: boolean }
     | { kind: "recovery"; issue: MacFailure }
     | { kind: "update" };
-  const [screen, setScreen] = createSignal<MacScreen | null>(null);
+  const [screen, setScreen] = createSignal<MacScreen | null>(panel);
   const [pairing, setPairing] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   let server = "";
@@ -343,7 +465,25 @@ function LocalStartup() {
   const fail = (err: unknown, useLocal: boolean) => {
     setBusy(false);
     const missing = macSetupCommands(err);
-    if (missing) {
+    if (err instanceof SetupCommandError && err.code === "host_available") {
+      setScreen({ kind: "managedChoice" });
+      if (useLocal) queueMicrotask(() => void manage("install"));
+    } else if (
+      err instanceof SetupCommandError &&
+      (err.code === "host_approval" || err.code === "host_stopped")
+    ) {
+      setScreen({
+        kind: "managed",
+        operation: "install",
+        step: err.code === "host_approval" ? "approval" : "failed",
+        error: t("platform.host.stopped"),
+      });
+    } else if (err instanceof SetupCommandError && err.code === "host_existing") {
+      setScreen({
+        kind: "recovery",
+        issue: { kind: "local", message: t("platform.setup.localHint") },
+      });
+    } else if (missing) {
       setScreen({
         kind: useLocal ? "local" : "choice",
         commands: missing,
@@ -393,6 +533,40 @@ function LocalStartup() {
     );
   });
   const pair = () => setPairing(true);
+  const managed = createMemo(() => {
+    const current = screen();
+    return current?.kind === "managed" ? current : null;
+  });
+  const choice = createMemo(() => screen()?.kind === "managedChoice");
+  const manage = async (action: HostAction, settings = false) => {
+    if (busy() && !settings) return;
+    const show = (step: ManagedStep) => setScreen({ kind: "managed", operation: action, step });
+    setBusy(true);
+    if (!settings) show("checking");
+    try {
+      await manageLocalHost(settings ? "settings" : action, show);
+      if (isDisposed() || settings) return;
+      if (action === "tools") show("done");
+      else await start(true);
+    } catch (err) {
+      if (isDisposed()) return;
+      if (err instanceof SetupCommandError && err.code === "host_approval") show("approval");
+      else
+        setScreen({
+          kind: "managed",
+          operation: action,
+          step: "failed",
+          error:
+            err instanceof SetupCommandError && err.code === "host_cli_conflict"
+              ? t("platform.host.conflict")
+              : err instanceof SetupCommandError && err.code === "host_terminal"
+                ? t("platform.host.stopTerminal")
+                : errorText(err, { fallback: t("platform.host.stopped") }),
+        });
+    } finally {
+      if (!isDisposed()) setBusy(false);
+    }
+  };
   const local = createMemo(() => {
     const current = screen();
     return current?.kind === "local" ? current : null;
@@ -407,15 +581,32 @@ function LocalStartup() {
     );
   };
 
-  onSettled(() => void start());
+  onSettled(() => {
+    if (!panel) void start();
+  });
   return (
     <>
       <Switch>
         <Match when={pairing()}>
           <PairServer onCancel={() => setPairing(false)} />
         </Match>
-        <Match when={screen()?.kind === "choice"}>
-          <MacChoice onLocal={() => showSetup("local")} onRemote={pair} />
+        <Match when={screen()?.kind === "choice" || choice()}>
+          <MacChoice
+            managed={choice()}
+            onLocal={() => (choice() ? void manage("install") : showSetup("local"))}
+            onRemote={pair}
+          />
+        </Match>
+        <Match when={managed()}>
+          {(current) => (
+            <ManagedSetup
+              screen={current()}
+              onAction={() => void manage(current().operation)}
+              onSettings={() => void manage(current().operation, true)}
+              onDone={() => void start()}
+              onBack={() => (panel ? void start() : setScreen({ kind: "managedChoice" }))}
+            />
+          )}
         </Match>
         <Match when={local()}>
           {(steps) => (

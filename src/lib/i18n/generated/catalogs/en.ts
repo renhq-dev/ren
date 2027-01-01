@@ -867,6 +867,30 @@ export const catalog: CompiledCatalog = {
   "locations.worktree.summary.existingBranch": "Existing branch {branch}",
   "locations.worktree.summary.newBranchFrom": "New branch from {base}",
   "locations.worktree.summary.pullRequest": "Pull request #{number}",
+  "platform.host.approval": "Allow ren in Login Items",
+  "platform.host.approvalDetail":
+    "In System Settings, allow ren to run in the background, then retry.",
+  "platform.host.checking": "Checking the latest signed release…",
+  "platform.host.conflict":
+    "A command already exists at ~/.local/bin/ren. Move it before retrying.",
+  "platform.host.detail": "Install ren in the background. Work continues when you quit the app.",
+  "platform.host.downloading": "Downloading ren host…",
+  "platform.host.failed": "Couldn’t finish setup",
+  "platform.host.installed": "Command-line tools installed",
+  "platform.host.installedDetail":
+    "Run ren in Terminal. If it’s unavailable, add ~/.local/bin to your PATH.",
+  "platform.host.managed": "Managed host",
+  "platform.host.migrate": "Switch to managed host",
+  "platform.host.settings": "Open System Settings",
+  "platform.host.starting": "Starting the background service…",
+  "platform.host.stopped": "The host isn’t running. Retry to start it.",
+  "platform.host.stopTerminal": "Stop ren up in Terminal, then retry.",
+  "platform.host.switchDetail":
+    "Replace the npm service and restart the host. Your threads and settings stay on this Mac.",
+  "platform.host.tools": "Install command-line tools",
+  "platform.host.toolsDetail":
+    "Add the ren command to your local bin directory. It follows the active host version.",
+  "platform.host.verifying": "Verifying and unpacking ren host…",
   "platform.localServer.macOnly": "Only ren.app can attach to ren on this Mac.",
   "platform.localServer.notRunning":
     "ren server isn't running on {address}. In Terminal, run {installCommand} (needs Node 22.18+), then {serviceCommand}.",

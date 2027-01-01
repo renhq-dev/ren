@@ -130,3 +130,18 @@
   height: var(--chrome-h);
   z-index: var(--z-titlebar);
 }
+
+@media (max-width: 767px) {
+  .management {
+    --button-pad-x: var(--space-2);
+  }
+
+  .management button {
+    max-width: 100%;
+    min-height: 32px;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding-block: var(--space-1);
+  }
+}

@@ -931,6 +931,31 @@ export const catalog: CompiledCatalog = {
   "locations.worktree.summary.existingBranch": "Branche existante {branch}",
   "locations.worktree.summary.newBranchFrom": "Nouvelle branche depuis {base}",
   "locations.worktree.summary.pullRequest": "Pull request #{number}",
+  "platform.host.approval": "Autoriser ren dans les éléments d’ouverture",
+  "platform.host.approvalDetail":
+    "Dans Réglages Système, autorisez ren à fonctionner en arrière-plan, puis réessayez.",
+  "platform.host.checking": "Vérification de la dernière version signée…",
+  "platform.host.conflict":
+    "Une commande existe déjà dans ~/.local/bin/ren. Déplacez-la avant de réessayer.",
+  "platform.host.detail":
+    "Installez ren en arrière-plan. Le travail continue quand vous quittez l’app.",
+  "platform.host.downloading": "Téléchargement de l’hôte ren…",
+  "platform.host.failed": "Configuration impossible",
+  "platform.host.installed": "Outils en ligne de commande installés",
+  "platform.host.installedDetail":
+    "Exécutez ren dans Terminal. Si la commande est introuvable, ajoutez ~/.local/bin à PATH.",
+  "platform.host.managed": "Hôte géré",
+  "platform.host.migrate": "Passer à un hôte géré",
+  "platform.host.settings": "Ouvrir Réglages Système",
+  "platform.host.starting": "Démarrage du service en arrière-plan…",
+  "platform.host.stopped": "L’hôte est arrêté. Réessayez pour le démarrer.",
+  "platform.host.stopTerminal": "Arrêtez ren up dans Terminal, puis réessayez.",
+  "platform.host.switchDetail":
+    "Remplacez le service npm et redémarrez l’hôte. Vos fils et réglages restent sur ce Mac.",
+  "platform.host.tools": "Installer les outils en ligne de commande",
+  "platform.host.toolsDetail":
+    "Ajoutez la commande ren au dossier bin local. Elle suit la version de l’hôte actif.",
+  "platform.host.verifying": "Vérification et extraction de l’hôte ren…",
   "platform.localServer.macOnly": "Seule l’app ren.app peut se connecter à ren sur ce Mac.",
   "platform.localServer.notRunning":
     "ren server ne fonctionne pas sur {address}. Dans Terminal, exécutez {installCommand} (nécessite Node 22.18+), puis {serviceCommand}.",

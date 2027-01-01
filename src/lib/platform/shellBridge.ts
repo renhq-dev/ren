@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { errorText } from "../errorText";
 import { isRecord } from "@ren/protocol/ren/records";
@@ -233,6 +233,22 @@ export function macSetupCommands(err: unknown): MacSetupCommands | null {
   return installCommand && serviceCommand
     ? { install: installCommand, start: serviceCommand }
     : null;
+}
+
+export type HostAction = "install" | "migrate" | "tools";
+export type HostPhase = "checking" | "downloading" | "verifying" | "starting";
+
+export async function manageLocalHost(
+  action: HostAction | "settings",
+  onProgress: (phase: HostPhase) => void,
+): Promise<void> {
+  const progress = new Channel<HostPhase>();
+  progress.onmessage = onProgress;
+  try {
+    await invoke("manage_local_host", { action, progress });
+  } catch (err) {
+    throw decodeSetupError(err);
+  }
 }
 
 export async function attachLocalServer(useLocal = false): Promise<string> {

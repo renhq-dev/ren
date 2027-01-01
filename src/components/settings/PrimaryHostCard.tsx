@@ -1,7 +1,8 @@
 import { HostUpdateCard } from "./HostUpdateCard";
-import { createMemo, Show } from "solid-js";
+import { createMemo, createSignal, onSettled, Show } from "solid-js";
 import ArrowUpCircle from "@lucide/solid/icons/circle-arrow-up";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
+import Terminal from "@lucide/solid/icons/terminal";
 import Laptop from "@lucide/solid/icons/laptop";
 import Monitor from "@lucide/solid/icons/monitor";
 import { Select } from "../ui/Select";
@@ -20,7 +21,12 @@ import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import { changelogUrlForVersion } from "../../lib/platform/changelog";
 import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
 import { isLoopbackHost } from "../../lib/platform/devServer";
-import { setupUrl, type NativeShell } from "../../lib/platform/platform";
+import {
+  macHostSettings,
+  setupUrl,
+  type HostSettings,
+  type NativeShell,
+} from "../../lib/platform/platform";
 import type { RemoteAccessStatus } from "../../lib/platform/remoteAccess";
 import { restartLocalService } from "../../lib/settings/localRestart";
 import { describeDaemon, describePrimaryHost } from "../../lib/settings/systemAdmin";
@@ -123,6 +129,24 @@ interface PrimaryHostCardProps {
 }
 
 export function PrimaryHostCard(props: PrimaryHostCardProps) {
+  const [managed, setManaged] = createSignal<HostSettings | null>(null);
+  const [hostError, setHostError] = createSignal(false);
+  const canManage = createMemo(
+    () =>
+      props.shell?.platform === "macos" &&
+      props.shell.commands?.includes("host_settings") &&
+      window.location.hostname === "127.0.0.1",
+  );
+  onSettled(() => {
+    if (canManage())
+      void macHostSettings()
+        .then(setManaged)
+        .catch(() => setManaged(null));
+  });
+  const openManagement = () => {
+    setHostError(false);
+    void macHostSettings(true).catch(() => setHostError(true));
+  };
   const hostUpdate = createMemo(() => props.hostUpdate);
   const commandVersion = createMemo(() => (hostUpdate() ? null : props.serverUpdateVersion));
   const serverMode = createServerMode(() => props.connected);
@@ -192,6 +216,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
   const localServiceRestart = createMemo(
     () =>
       serverMode() === "service" &&
+      (!managed() || managed() === "npm") &&
       isLoopbackHost(window.location.hostname) &&
       !isIosShell(props.shell),
   );
@@ -351,6 +376,53 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
               label={t("sidebar.update.copyCommand", { command: UPDATE_COMMAND })}
             />
           </div>
+        )}
+      </Show>
+      <Show when={managed()}>
+        {(kind) => (
+          <Show
+            when={kind() !== "installed"}
+            fallback={
+              <div class={list.row}>
+                <span class={styles.glyph}>
+                  <Terminal size={15} aria-hidden="true" />
+                </span>
+                <div class={list.body}>
+                  <span class={list.title}>{t("platform.host.managed")}</span>
+                  <span class={list.subtitle}>{t("platform.host.installed")}</span>
+                </div>
+              </div>
+            }
+          >
+            <BaseButton
+              class={list.row}
+              disabled={props.switching || hostUpdate()?.phase === "applying"}
+              onClick={openManagement}
+            >
+              <span class={styles.glyph}>
+                <Laptop size={15} aria-hidden="true" />
+              </span>
+              <span class={list.body}>
+                <span class={`${list.title} ${styles.management}`}>
+                  {kind() === "npm"
+                    ? t("platform.host.migrate")
+                    : kind() === "approval"
+                      ? t("platform.host.approval")
+                      : t("platform.host.managed")}
+                </span>
+                <span class={list.subtitle}>
+                  {hostError()
+                    ? t("platform.host.failed")
+                    : kind() === "npm"
+                      ? t("platform.host.switchDetail")
+                      : kind() === "approval"
+                        ? t("platform.host.settings")
+                        : t("platform.host.tools")}
+                </span>
+              </span>
+              <ChevronRight size={15} class={list.chevron ?? ""} aria-hidden="true" />
+            </BaseButton>
+          </Show>
         )}
       </Show>
       <Show when={props.onOpenRemoteAccess}>

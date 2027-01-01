@@ -1,6 +1,8 @@
 #![deny(unsafe_code)]
 
 mod capability;
+#[cfg(target_os = "macos")]
+mod host_install;
 #[cfg(any(target_os = "ios", test))]
 #[allow(unsafe_code)]
 mod ios;
@@ -211,6 +213,38 @@ async fn local_server() -> Result<String, probe::SetupError> {
     ))
 }
 
+#[tauri::command]
+async fn manage_local_host<R: Runtime>(
+    app: AppHandle<R>,
+    action: String,
+    progress: tauri::ipc::Channel<String>,
+) -> Result<(), probe::SetupError> {
+    #[cfg(target_os = "macos")]
+    {
+        if action == "settings" {
+            return app
+                .run_on_main_thread(runtime::open_login_items)
+                .map_err(host_install::failure);
+        }
+        let host = app.state::<Arc<runtime::Runtime>>().inner().clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            host.manage(&action, |phase| {
+                let _ = progress.send(phase.to_string());
+            })
+        })
+        .await
+        .map_err(host_install::failure)?
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, action, progress);
+        Err(probe::SetupError::new(
+            "local_server_unsupported",
+            "Only available on macOS.",
+        ))
+    }
+}
+
 fn main_window_config(window: WindowConfig) -> WindowConfig {
     if cfg!(target_os = "macos") {
         WindowConfig {
@@ -393,6 +427,13 @@ fn check_for_updates(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--managed-host")) {
+        if host_install::launch().is_err() {
+            std::process::exit(1)
+        }
+        return;
+    }
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -419,6 +460,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             probe_server,
             local_server,
+            manage_local_host,
+            native::host_settings,
             native::switch_primary_host,
             native::pick_directory,
             native::clipboard_read,

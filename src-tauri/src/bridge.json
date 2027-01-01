@@ -1,5 +1,6 @@
 {
   "desktop": [
+    "host_settings",
     "switch_primary_host",
     "pick_directory",
     "clipboard_read",
@@ -11,7 +12,7 @@
     "relaunch_app"
   ],
   "mobile": ["clipboard_read", "clipboard_write", "focus_composer", "haptic_tap", "save_media"],
-  "local": ["probe_server", "local_server"],
+  "local": ["probe_server", "local_server", "manage_local_host"],
   "rustEvents": ["ren-native-update", "ren-native-wake"],
   "scriptEvents": ["ren-native-keyboard"],
   "global": "__REN_SHELL__",

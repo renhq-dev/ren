@@ -43,6 +43,16 @@ pnpm run service:uninstall  # remove the LaunchAgent (leaves threads and state i
 
 This writes `~/Library/LaunchAgents/dev.renhq.server.plist` with your current `PATH` (plus `PORT`, `HOST`, `REN_ALLOWED_HOSTS`, and `REN_NO_UPDATE_CHECK` when set) and logs to `~/.local/state/ren/ren-app.log`. Packaged installs keep the same entry path across `ren update`, and the server exits with code 75 after an upgrade so launchd relaunches it on the new release.
 
+### Managed Mac host
+
+On Apple silicon builds with [managed onboarding enabled](RELEASING.md#release-the-apps), choose `Use this Mac` to download and verify ren host. If asked, open System Settings, allow ren under Login Items and retry. Quitting ren.app leaves the host running. Node and npm are unnecessary.
+
+From `Settings > Hosts`, choose `Install command-line tools` and confirm in the Mac setup screen. The command at `~/.local/bin/ren` follows the active runtime. Add `~/.local/bin` to your shell PATH if needed. Existing commands are preserved.
+
+An npm host keeps running until you choose `Switch to managed host` and confirm. Finish active work first. If you run `ren up` in Terminal, stop it before confirming. The switch keeps your state, saves the old LaunchAgent in `npm-service.plist` under the state directory and leaves the npm package installed. Checkout hosts stay on their checkout.
+
+macOS runs `dev.renhq.host` from ren.app and loads the current runtime in `~/Library/Application Support/dev.renhq.ren/runtimes`. Use `ren update` or `ren update --when-idle` to request an update. The host never installs an update on its own.
+
 ### Managed Linux host
 
 On Linux x64 or arm64 with systemd user services, install `curl`, `jq` and `minisign`, then run the [installer](../scripts/install-host.sh). It verifies the signed manifest and archive hash before running `./ren service install` from the extracted tarball. Existing npm and checkout state stays with its owner.

@@ -6,7 +6,7 @@ Tauri v2 loads the [edge server](../docs/ARCHITECTURE.md) on macOS, iPadOS and i
 
 - `ServerPin` and `navigation::decide` keep the window on one server origin. Pages from it count as remote content.
 - `ServerPin::set` grants the new origin `SERVER_PERMISSIONS` through `capability::grant_server` before replacing the pin. A failed grant leaves the working pin intact. Earlier grants persist. Each command that server pages can call must therefore check the current pin with `authorize` or `authorized_page` in `src-tauri/src/native/auth.rs` (`caller_allowed`).
-- `probe_server` and `local_server` have no such check. Only the ACL keeps server pages away from them, so leave them out of `SERVER_PERMISSIONS`.
+- `probe_server`, `local_server` and `manage_local_host` have no such check. Only the ACL keeps server pages away from them, so leave them out of `SERVER_PERMISSIONS`.
 - Run plugin operations from Rust, in `src-tauri/src/native.rs` or its submodules. A direct plugin permission can't check `ServerPin`.
 - `save_media` in `src-tauri/src/native/media.rs` accepts either a same-origin URL without redirects or base64 data up to 32 MiB decoded. Write to a temporary sibling and rename only after a complete, synced write so failures preserve the destination.
 - Plain `http` is allowed only for localhost, `.local`, private, and tailnet addresses (`src-tauri/src/probe.rs`).
@@ -26,7 +26,7 @@ Provide a web fallback for older apps. Only when a required command has no fallb
 
 ## macOS
 
-- With a saved primary host the app probes its HTTPS edge instead of starting any local service. By default the app probes `127.0.0.1` on the LaunchAgent's configured `PORT` (default `5173`). If needed, it asks `launchctl` to start `dev.renhq.server`. It never spawns, owns, or stops the server or the daemon.
+- With a saved primary host the app probes its HTTPS edge instead of starting any local service. By default the app probes `127.0.0.1` on the LaunchAgent's configured `PORT` (default `5173`). Legacy installs use `dev.renhq.server`. The bundled setup page handles explicit managed installation and npm migration. `SMAppService` owns `dev.renhq.host` independently of the window. The pinned loopback page can only read host status and open setup through `host_settings`.
 - `dragDropEnabled` stays `false`, so files dropped from Finder reach the page's HTML5 drop events.
 - Headers set `data-tauri-drag-region="deep"`. Popovers inside them opt out with `"false"`.
 - The shell reports `data-vibrancy="true"`. Use `data-vibrancy-active="true"` for translucent surfaces on Slate.

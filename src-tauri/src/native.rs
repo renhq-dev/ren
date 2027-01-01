@@ -13,10 +13,11 @@ pub use updater::NativeUpdateState;
 #[cfg(desktop)]
 pub use updater::{BACKGROUND_POLL_INTERVAL, is_update_check_disabled, run_native_update_check};
 
-use auth::authorize;
+use auth::{authorize, authorized_page};
 
 #[cfg(desktop)]
 pub const SHELL_COMMANDS: &[&str] = &[
+    "host_settings",
     "switch_primary_host",
     "pick_directory",
     "clipboard_read",
@@ -35,6 +36,33 @@ pub const SHELL_COMMANDS: &[&str] = &[
     "haptic_tap",
     "save_media",
 ];
+
+#[tauri::command]
+pub async fn host_settings<R: Runtime>(webview: Webview<R>, open: bool) -> Result<String, String> {
+    let page = authorized_page(&webview)?;
+    #[cfg(target_os = "macos")]
+    {
+        use tauri::Manager;
+        if page.scheme() != "http" || page.host_str() != Some("127.0.0.1") {
+            return Err(auth::DENIED.into());
+        }
+        let app = webview.app_handle();
+        let status = app
+            .state::<std::sync::Arc<crate::runtime::Runtime>>()
+            .settings(&page)?;
+        if open && matches!(status, "managed" | "npm" | "approval") {
+            let mut target = crate::home_url(app.config());
+            target.query_pairs_mut().append_pair("host", status);
+            webview.navigate(target).map_err(|e| e.to_string())?;
+        }
+        Ok(status.into())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (page, open);
+        Ok("none".into())
+    }
+}
 
 #[tauri::command]
 pub async fn switch_primary_host<R: Runtime>(
@@ -184,6 +212,8 @@ pub(crate) mod test_support {
             .manage(capability::ServerGrants::default())
             .manage(NativeUpdateState::default())
             .invoke_handler(tauri::generate_handler![
+                super::host_settings,
+                crate::manage_local_host,
                 switch_primary_host,
                 pick_directory,
                 clipboard_read,
@@ -340,6 +370,7 @@ mod tests {
     #[test]
     fn every_server_permitted_command_rejects_unpinned_stale_and_launch_callers_at_runtime() {
         let payloads: &[(&str, Value)] = &[
+            ("host_settings", json!({"open":false})),
             ("switch_primary_host", json!({"url": null})),
             ("pick_directory", json!({})),
             ("clipboard_read", json!({})),
@@ -402,6 +433,14 @@ mod tests {
         )
         .unwrap_err();
         assert!(refused.contains("not allowed"), "{refused}");
+        let refused = invoke(&main, "manage_local_host", json!({"action":"install"})).unwrap_err();
+        assert!(refused.contains("not allowed"), "{refused}");
+        main.navigate(url("https://mac.tail1234.ts.net/")).unwrap();
+        pin(&app, "https://mac.tail1234.ts.net");
+        assert_eq!(
+            invoke(&main, "host_settings", json!({"open":true})),
+            Err(format!("{DENIED:?}"))
+        );
         let refused = invoke(&main, "local_server", json!({"useLocal": true})).unwrap_err();
         assert!(refused.contains("not allowed"), "{refused}");
     }

@@ -850,6 +850,29 @@ export const catalog: CompiledCatalog = {
   "locations.worktree.summary.existingBranch": "기존 브랜치 {branch}",
   "locations.worktree.summary.newBranchFrom": "{base} 기준 새 브랜치",
   "locations.worktree.summary.pullRequest": "풀 리퀘스트 #{number}",
+  "platform.host.approval": "로그인 항목에서 ren 허용",
+  "platform.host.approvalDetail":
+    "시스템 설정에서 ren의 백그라운드 실행을 허용한 후 다시 시도하세요.",
+  "platform.host.checking": "최신 서명 버전 확인 중…",
+  "platform.host.conflict": "~/.local/bin/ren에 이미 명령이 있습니다. 이동한 후 다시 시도하세요.",
+  "platform.host.detail": "ren을 백그라운드에 설치합니다. 앱을 종료해도 작업이 계속됩니다.",
+  "platform.host.downloading": "ren 호스트 다운로드 중…",
+  "platform.host.failed": "설정을 완료하지 못했습니다",
+  "platform.host.installed": "명령줄 도구 설치 완료",
+  "platform.host.installedDetail":
+    "터미널에서 ren을 실행하세요. 사용할 수 없으면 PATH에 ~/.local/bin을 추가하세요.",
+  "platform.host.managed": "관리형 호스트",
+  "platform.host.migrate": "관리형 호스트로 전환",
+  "platform.host.settings": "시스템 설정 열기",
+  "platform.host.starting": "백그라운드 서비스 시작 중…",
+  "platform.host.stopped": "호스트가 실행 중이 아닙니다. 다시 시도하여 시작하세요.",
+  "platform.host.stopTerminal": "터미널에서 ren up을 중지한 후 다시 시도하세요.",
+  "platform.host.switchDetail":
+    "npm 서비스를 교체하고 호스트를 재시작합니다. 스레드와 설정은 이 Mac에 유지됩니다.",
+  "platform.host.tools": "명령줄 도구 설치",
+  "platform.host.toolsDetail":
+    "로컬 bin 디렉터리에 ren 명령을 추가합니다. 활성 호스트 버전을 사용합니다.",
+  "platform.host.verifying": "ren 호스트 확인 및 압축 해제 중…",
   "platform.localServer.macOnly": "이 Mac의 ren에는 ren.app에서만 연결할 수 있습니다.",
   "platform.localServer.notRunning":
     "{address}에서 ren server가 실행 중이 아닙니다. 터미널에서 {installCommand}(Node 22.18+ 필요)을 실행한 다음 {serviceCommand}을 실행하세요.",

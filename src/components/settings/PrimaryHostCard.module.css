@@ -75,3 +75,8 @@
   color: var(--danger-text);
   font-weight: 500;
 }
+
+.management {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

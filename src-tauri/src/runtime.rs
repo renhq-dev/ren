@@ -1,3 +1,9 @@
+use crate::host_install::{ENABLED, Host, failure};
+use objc2::rc::Retained;
+use objc2_foundation::ns_string;
+use objc2_service_management::{SMAppService, SMAppServiceStatus};
+use serde_json::Value;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -6,13 +12,83 @@ use std::time::{Duration, Instant};
 
 use tauri::Url;
 
-use crate::probe::{SetupError, probe};
+use crate::probe::{self, SetupError};
 
 const LABEL: &str = "dev.renhq.server";
 const INSTALL_COMMAND: &str = "npm install --global renhq";
 const SERVICE_COMMAND: &str = "ren service install";
 
+const AGENT: &str = "dev.renhq.host";
+
+#[allow(unsafe_code)]
+fn agent() -> Retained<SMAppService> {
+    unsafe { SMAppService::agentServiceWithPlistName(ns_string!("dev.renhq.host.plist")) }
+}
+
+#[allow(unsafe_code)]
+fn registration() -> SMAppServiceStatus {
+    unsafe { agent().status() }
+}
+
+#[allow(unsafe_code)]
+fn register() -> Result<(), SetupError> {
+    if registration() == SMAppServiceStatus::NotRegistered {
+        let result = unsafe { agent().registerAndReturnError() };
+        if registration() != SMAppServiceStatus::RequiresApproval {
+            result.map_err(failure)?;
+        }
+    }
+    match registration() {
+        SMAppServiceStatus::Enabled => Ok(()),
+        SMAppServiceStatus::RequiresApproval => Err(approval()),
+        _ => Err(failure("Managed Login Item not found in ren.app")),
+    }
+}
+
+fn approval() -> SetupError {
+    SetupError::new("host_approval", "Allow ren in Login Items")
+}
+
+#[allow(unsafe_code)]
+pub fn open_login_items() {
+    unsafe { SMAppService::openSystemSettingsLoginItems() }
+}
+
+fn verified_npm(plist: &Path, root: &Path, state: &Path) -> Result<(), SetupError> {
+    let config = plist::Value::from_file(plist).map_err(failure)?;
+    let dict = config
+        .as_dictionary()
+        .ok_or_else(|| failure("Invalid npm service"))?;
+    let vars = dict
+        .get("EnvironmentVariables")
+        .and_then(plist::Value::as_dictionary);
+    let args = dict
+        .get("ProgramArguments")
+        .and_then(plist::Value::as_array);
+    if dict.get("Label").and_then(plist::Value::as_string) != Some(LABEL)
+        || vars
+            .and_then(|v| v.get("REN_STATE_DIR"))
+            .and_then(plist::Value::as_string)
+            .map(Path::new)
+            != Some(state)
+        || args
+            .and_then(|a| a.get(1))
+            .and_then(plist::Value::as_string)
+            .map(Path::new)
+            != Some(root.join("bin/ren.mjs").as_path())
+    {
+        return Err(failure("The service belongs to another installation"));
+    }
+    Ok(())
+}
+
+#[allow(unsafe_code)]
+fn unregister() -> Result<(), SetupError> {
+    unsafe { agent().unregisterAndReturnError() }.map_err(failure)
+}
+
 pub struct Paths {
+    host: Option<Host>,
     pub plist: PathBuf,
     pub port: u16,
     pub launchctl: PathBuf,
@@ -26,6 +102,7 @@ impl Paths {
         #[allow(unsafe_code)]
         let uid = unsafe { libc::getuid() };
         Self {
+            host: Host::standard().ok(),
             plist: home
                 .join("Library/LaunchAgents")
                 .join(format!("{LABEL}.plist")),
@@ -117,7 +194,7 @@ fn find_top_level_key<'a>(body: &'a str, key_tag: &str) -> Option<&'a str> {
 }
 
 fn read_plist_port(plist: &Path) -> Option<u16> {
-    let xml = std::fs::read_to_string(plist).ok()?;
+    let xml = fs::read_to_string(plist).ok()?;
     parse_plist_port(&xml)
 }
 
@@ -134,8 +211,190 @@ impl Runtime {
         }
     }
 
+    pub fn settings(&self, page: &Url) -> Result<&'static str, String> {
+        if page.scheme() != "http"
+            || page.host_str() != Some("127.0.0.1")
+            || page.port_or_known_default() != Some(self.effective_port())
+        {
+            return Err(crate::native::auth::DENIED.into());
+        }
+        let Some(host) = &self.paths.host else {
+            return Ok("none");
+        };
+        let owner = host.owner().map_err(|e| e.message)?;
+        Ok(match owner["kind"].as_str() {
+            Some("managed") if registration() == SMAppServiceStatus::RequiresApproval => "approval",
+            Some("managed") if host.has_tools() => "installed",
+            Some("managed") => "managed",
+            Some("npm") if ENABLED => "npm",
+            _ => "none",
+        })
+    }
+
+    fn control(&self, action: &str, argument: &Path) -> Result<(), SetupError> {
+        let status = Command::new(&self.paths.launchctl)
+            .args([action, &format!("gui/{}", self.paths.uid)])
+            .arg(argument)
+            .status()
+            .map_err(failure)?;
+        if !status.success() {
+            return Err(failure(format!("Could not {action} the npm service")));
+        }
+        Ok(())
+    }
+
+    fn start_managed(&self, host: &Host, port: u16) -> Result<(), SetupError> {
+        let url = Self::url_for(port);
+        if Self::healthy(&url)?.is_none() {
+            let started = Command::new(&self.paths.launchctl)
+                .args(["kickstart", &format!("gui/{}/{AGENT}", self.paths.uid)])
+                .status()
+                .map_err(failure)?;
+            if !started.success() {
+                return Err(failure("Could not start the managed service"));
+            }
+        }
+        let deadline = Instant::now() + Duration::from_secs(45);
+        let root = host.dir.join("current");
+        while Instant::now() < deadline {
+            if Self::healthy(&url)?.is_some() {
+                let expected = serde_json::from_slice::<Value>(
+                    &fs::read(root.join("dist/manifest.json")).map_err(failure)?,
+                )
+                .map_err(failure)?;
+                let response = tauri::async_runtime::block_on(async {
+                    probe::no_redirect_client()
+                        .map_err(failure)?
+                        .get(format!("{url}/api/bundle-manifest"))
+                        .timeout(Duration::from_secs(3))
+                        .send()
+                        .await
+                        .map_err(failure)?
+                        .error_for_status()
+                        .map_err(failure)?
+                        .bytes()
+                        .await
+                        .map_err(failure)
+                })?;
+                let actual: Value = serde_json::from_slice(&response).map_err(failure)?;
+                if expected["bundleId"].is_string() && actual["bundleId"] == expected["bundleId"] {
+                    return host.check_daemon(&root);
+                }
+            }
+            sleep(Duration::from_millis(300));
+        }
+        Err(failure("Managed host did not become ready"))
+    }
+
+    fn migrate(
+        &self,
+        host: &Host,
+        owner: &Value,
+        progress: &impl Fn(&str),
+    ) -> Result<(), SetupError> {
+        let root = Path::new(
+            owner["root"]
+                .as_str()
+                .ok_or_else(|| failure("Missing npm root"))?,
+        );
+        let plist = &self.paths.plist;
+        let service = plist.try_exists().map_err(failure)?;
+        let port = self.effective_port();
+        let check = || {
+            if host.owner()? != *owner || host.state.join("pending-update.json").exists() {
+                return Err(failure("Resolve the pending host change first"));
+            }
+            if service {
+                verified_npm(plist, root, &host.state)?;
+            } else if plist.exists() || Self::healthy(&Self::url_for(port))?.is_some() {
+                return Err(SetupError::new(
+                    "host_terminal",
+                    "Stop ren up in Terminal, then retry.",
+                ));
+            }
+            Ok(())
+        };
+        check()?;
+        let backup = host.state.join("npm-service.plist");
+        if backup.exists() {
+            return Err(failure("Existing npm service backup found"));
+        }
+        let version =
+            tauri::async_runtime::block_on(host.stage(owner["version"].as_str(), progress))?;
+        let runtime = host.dir.join(&version);
+        let previous = host.reader_versions()?;
+        check()?;
+        register()?;
+        progress("starting");
+        if service {
+            self.control("bootout", plist)?;
+        }
+        let switched = (|| {
+            if service {
+                fs::rename(plist, &backup).map_err(failure)?;
+            }
+            host.stop_daemon(&runtime)?;
+            host.claim(&version, owner)?;
+            self.start_managed(host, port)
+        })();
+        if let Err(err) = switched {
+            let registration_result = unregister();
+            if host.owner()?["kind"] == "managed" {
+                registration_result?;
+                host.stop_daemon(&runtime)?;
+                host.rollback(owner, &previous)?;
+            }
+            if service {
+                if backup.exists() {
+                    fs::rename(backup, plist).map_err(failure)?;
+                }
+                self.control("bootstrap", plist)?;
+            }
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    pub fn manage(&self, action: &str, progress: impl Fn(&str)) -> Result<(), SetupError> {
+        let _gate = crate::lock_unpoisoned(&self.gate);
+        let host = self
+            .paths
+            .host
+            .as_ref()
+            .ok_or_else(|| failure("No Mac host"))?;
+        let owner = host.owner()?;
+        if action == "tools" {
+            return host.install_tools();
+        }
+        if action == "migrate" && ENABLED && owner["kind"] == "npm" {
+            return self.migrate(host, &owner, &progress);
+        }
+        if action != "install" {
+            return Err(failure("Host action unavailable"));
+        }
+        if owner.is_null() && ENABLED && !self.paths.plist.exists() {
+            let ver = tauri::async_runtime::block_on(host.stage(None, &progress))?;
+            if self.paths.plist.exists() {
+                return Err(failure("Another installation exists"));
+            }
+            host.claim(&ver, &owner)?;
+        } else if owner["kind"] != "managed" {
+            return Err(failure("Use the existing installation"));
+        }
+        progress("starting");
+        register()?;
+        self.start_managed(host, self.effective_port())
+    }
+
     fn effective_port(&self) -> u16 {
-        read_plist_port(&self.paths.plist).unwrap_or(self.paths.port)
+        read_plist_port(&self.paths.plist)
+            .or_else(|| {
+                self.paths
+                    .host
+                    .as_ref()
+                    .and_then(|h| read_plist_port(&h.state.join("npm-service.plist")))
+            })
+            .unwrap_or(self.paths.port)
     }
 
     fn url_for(port: u16) -> String {
@@ -143,7 +402,7 @@ impl Runtime {
     }
 
     pub async fn probe_local(&self) -> Result<Url, SetupError> {
-        probe(
+        probe::probe(
             &Self::url_for(self.effective_port()),
             Duration::from_secs(2),
         )
@@ -151,7 +410,7 @@ impl Runtime {
     }
 
     fn healthy(url: &str) -> Result<Option<Url>, SetupError> {
-        match tauri::async_runtime::block_on(probe(url, Duration::from_secs(2))) {
+        match tauri::async_runtime::block_on(probe::probe(url, Duration::from_secs(2))) {
             Ok(server) => Ok(Some(server)),
             Err(err) if err.code == "native_update_required" => Err(err),
             Err(_) => Ok(None),
@@ -178,6 +437,25 @@ impl Runtime {
         let url = Self::url_for(port);
         if let Some(verified) = Self::healthy(&url)? {
             return Ok(verified);
+        }
+        if let Some(host) = &self.paths.host {
+            let owner = host.owner()?;
+            if owner["kind"] == "managed" {
+                return Err(if registration() == SMAppServiceStatus::RequiresApproval {
+                    approval()
+                } else {
+                    SetupError::new("host_stopped", "Managed host stopped")
+                });
+            }
+            if !owner.is_null() && !self.paths.plist.exists() {
+                return Err(SetupError::new(
+                    "host_existing",
+                    "Start your existing ren installation",
+                ));
+            }
+            if ENABLED && owner.is_null() && !self.paths.plist.exists() {
+                return Err(SetupError::new("host_available", "Choose a host"));
+            }
         }
         if !self.paths.plist.is_file() {
             return Err(Self::missing_error("local_server_not_installed", port));
@@ -209,7 +487,6 @@ impl Runtime {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::os::unix::fs::PermissionsExt;
@@ -268,6 +545,7 @@ mod tests {
         fn runtime(&self, port: u16) -> Runtime {
             fs::write(self.dir.join("port"), port.to_string()).unwrap();
             Runtime::new(Paths {
+                host: None,
                 plist: self.dir.join(format!("{LABEL}.plist")),
                 port,
                 launchctl: self.dir.join("launchctl"),
@@ -279,6 +557,25 @@ mod tests {
         fn calls(&self) -> String {
             fs::read_to_string(self.dir.join("calls")).unwrap_or_default()
         }
+    }
+
+    #[test]
+    fn migration_only_accepts_the_npm_service_for_this_owner_and_state() {
+        let fixture = Fixture::new("npm-owner", false);
+        let runtime = fixture.runtime(free_port());
+        fixture.install_plist(r#"<?xml version="1.0" encoding="UTF-8"?>
+        <plist version="1.0"><dict>
+        <key>Label</key><string>dev.renhq.server</string>
+        <key>ProgramArguments</key><array><string>/bin/node</string><string>/npm/renhq/bin/ren.mjs</string><string>up</string></array>
+        <key>EnvironmentVariables</key><dict><key>REN_STATE_DIR</key><string>/state</string></dict>
+        </dict></plist>"#);
+        let checked = |root: &str, state: &str| {
+            verified_npm(&runtime.paths.plist, Path::new(root), Path::new(state))
+        };
+        assert!(checked("/npm/renhq", "/state").is_ok());
+        assert!(checked("/other", "/state").is_err());
+        assert!(checked("/npm/renhq", "/other").is_err());
+        assert_eq!(fixture.calls(), "");
     }
 
     fn free_port() -> u16 {

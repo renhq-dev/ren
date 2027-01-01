@@ -130,7 +130,7 @@ pub fn daemon_url(server: &str) -> Result<Url, SetupError> {
 }
 
 #[expect(deprecated)]
-fn install_crypto() {
+pub(crate) fn install_crypto() {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }

@@ -780,6 +780,25 @@ export interface PlainMessageArgs {
   "locations.worktree.summary.existingBranch": { readonly branch: string };
   "locations.worktree.summary.newBranchFrom": { readonly base: string };
   "locations.worktree.summary.pullRequest": { readonly number: string };
+  "platform.host.approval": never;
+  "platform.host.approvalDetail": never;
+  "platform.host.checking": never;
+  "platform.host.conflict": never;
+  "platform.host.detail": never;
+  "platform.host.downloading": never;
+  "platform.host.failed": never;
+  "platform.host.installed": never;
+  "platform.host.installedDetail": never;
+  "platform.host.managed": never;
+  "platform.host.migrate": never;
+  "platform.host.settings": never;
+  "platform.host.starting": never;
+  "platform.host.stopped": never;
+  "platform.host.stopTerminal": never;
+  "platform.host.switchDetail": never;
+  "platform.host.tools": never;
+  "platform.host.toolsDetail": never;
+  "platform.host.verifying": never;
   "platform.localServer.macOnly": never;
   "platform.localServer.notRunning": {
     readonly address: string;

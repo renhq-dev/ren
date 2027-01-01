@@ -909,6 +909,31 @@ export const catalog: CompiledCatalog = {
   "locations.worktree.summary.existingBranch": "Bestehender Branch {branch}",
   "locations.worktree.summary.newBranchFrom": "Neuer Branch von {base}",
   "locations.worktree.summary.pullRequest": "Pull Request #{number}",
+  "platform.host.approval": "ren unter Anmeldeobjekte erlauben",
+  "platform.host.approvalDetail":
+    "Erlaube ren in den Systemeinstellungen, im Hintergrund zu laufen, und versuche es erneut.",
+  "platform.host.checking": "Neueste signierte Version wird geprüft…",
+  "platform.host.conflict":
+    "Unter ~/.local/bin/ren liegt bereits ein Befehl. Verschiebe ihn vor dem nächsten Versuch.",
+  "platform.host.detail":
+    "Installiere ren im Hintergrund. Die Arbeit läuft weiter, wenn du die App beendest.",
+  "platform.host.downloading": "ren-Host wird geladen…",
+  "platform.host.failed": "Einrichtung fehlgeschlagen",
+  "platform.host.installed": "Befehlszeilenwerkzeuge installiert",
+  "platform.host.installedDetail":
+    "Führe ren im Terminal aus. Falls der Befehl fehlt, füge ~/.local/bin zu PATH hinzu.",
+  "platform.host.managed": "Verwalteter Host",
+  "platform.host.migrate": "Zu einem verwalteten Host wechseln",
+  "platform.host.settings": "Systemeinstellungen öffnen",
+  "platform.host.starting": "Hintergrunddienst wird gestartet…",
+  "platform.host.stopped": "Der Host läuft nicht. Versuche es erneut, um ihn zu starten.",
+  "platform.host.stopTerminal": "Beende ren up im Terminal und versuche es erneut.",
+  "platform.host.switchDetail":
+    "Ersetze den npm-Dienst und starte den Host neu. Deine Threads und Einstellungen bleiben auf diesem Mac.",
+  "platform.host.tools": "Befehlszeilenwerkzeuge installieren",
+  "platform.host.toolsDetail":
+    "Füge den Befehl ren zum lokalen bin-Verzeichnis hinzu. Er verwendet die aktive Hostversion.",
+  "platform.host.verifying": "ren-Host wird überprüft und entpackt…",
   "platform.localServer.macOnly": "Nur ren.app kann sich auf diesem Mac mit ren verbinden.",
   "platform.localServer.notRunning":
     "ren server läuft nicht unter {address}. Führe im Terminal {installCommand} aus (erfordert Node 22.18+), dann {serviceCommand}.",

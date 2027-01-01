@@ -918,6 +918,31 @@ export const catalog: CompiledCatalog = {
   "locations.worktree.summary.existingBranch": "Branch existente {branch}",
   "locations.worktree.summary.newBranchFrom": "Nova branch a partir de {base}",
   "locations.worktree.summary.pullRequest": "Pull request #{number}",
+  "platform.host.approval": "Permita o ren nos Itens de Início",
+  "platform.host.approvalDetail":
+    "Nos Ajustes do Sistema, permita que o ren seja executado em segundo plano e tente novamente.",
+  "platform.host.checking": "Verificando a versão assinada mais recente…",
+  "platform.host.conflict":
+    "Já existe um comando em ~/.local/bin/ren. Mova-o antes de tentar novamente.",
+  "platform.host.detail":
+    "Instale o ren em segundo plano. O trabalho continua quando você fecha o app.",
+  "platform.host.downloading": "Baixando o host do ren…",
+  "platform.host.failed": "Não foi possível concluir a configuração",
+  "platform.host.installed": "Ferramentas de linha de comando instaladas",
+  "platform.host.installedDetail":
+    "Execute ren no Terminal. Se o comando não estiver disponível, adicione ~/.local/bin ao PATH.",
+  "platform.host.managed": "Host gerenciado",
+  "platform.host.migrate": "Mudar para um host gerenciado",
+  "platform.host.settings": "Abrir Ajustes do Sistema",
+  "platform.host.starting": "Iniciando o serviço em segundo plano…",
+  "platform.host.stopped": "O host está parado. Tente novamente para iniciá-lo.",
+  "platform.host.stopTerminal": "Pare o ren up no Terminal e tente novamente.",
+  "platform.host.switchDetail":
+    "Substitua o serviço npm e reinicie o host. Suas conversas e ajustes permanecem neste Mac.",
+  "platform.host.tools": "Instalar ferramentas de linha de comando",
+  "platform.host.toolsDetail":
+    "Adicione o comando ren ao diretório bin local. Ele acompanha a versão do host ativo.",
+  "platform.host.verifying": "Verificando e extraindo o host do ren…",
   "platform.localServer.macOnly": "Somente o ren.app pode se conectar ao ren neste Mac.",
   "platform.localServer.notRunning":
     "O ren server não está rodando em {address}. No Terminal, execute {installCommand} (requer Node 22.18+) e depois {serviceCommand}.",
