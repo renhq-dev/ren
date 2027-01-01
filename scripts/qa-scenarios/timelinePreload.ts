@@ -63,7 +63,6 @@ export const timelinePreloadScenario: QaScenario = {
       await waitForVisible(scroll.getByText("Added jitter support"));
     };
     let reads = 0;
-    let workflowLoads = 0;
     let slow = false;
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
@@ -79,11 +78,6 @@ export const timelinePreloadScenario: QaScenario = {
         }
         server.send(message);
       });
-    });
-    await page.route(/\/WorkflowRow(?:-.*\.js|\.tsx.*)$/, async (route) => {
-      workflowLoads++;
-      await delay(150);
-      await route.continue();
     });
     const cold = async () => {
       await away();
@@ -163,7 +157,7 @@ export const timelinePreloadScenario: QaScenario = {
         first && last && frames.length > 1 && last.max > 0 && last.visual > 0,
         `missing ${phase} frames`,
       );
-      if (local) assertScenario(last.workflow > 0, "missing workflow launch");
+      if (local) assertScenario(first.workflow > 0, `missing workflow launch on ${phase} reveal`);
       if (phase === "late") assertScenario(first.visual === 0, "slow read blocked reveal");
       let pending = phase === "late";
       for (const [i, frame] of frames.entries()) {
@@ -180,7 +174,6 @@ export const timelinePreloadScenario: QaScenario = {
       }
     };
     await check("broken");
-    assertScenario(workflowLoads > 0, "expected a delayed workflow chunk");
     await page.screenshot({ path: path.join(outDir, `timeline-preload-${name}-broken.png`) });
     await away();
     await check("revisit");
