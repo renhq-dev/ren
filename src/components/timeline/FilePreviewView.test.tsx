@@ -222,7 +222,7 @@ describe("FilePreviewView CodeView DOM stability", () => {
       wrapBtn.click();
       flushSync();
       expect(wrapBtn.getAttribute("aria-pressed")).toBe("true");
-      expect(wrapBtn.getAttribute("aria-label")).toBe("Unwrap lines");
+      expect(wrapBtn.getAttribute("aria-label")).toBe("Wrap lines");
       expect(scroller.getAttribute("data-wrap")).toBe("true");
       expect(scroller.getAttribute("data-virtualized")).toBeNull();
       expect(scroller.scrollLeft).toBe(0);

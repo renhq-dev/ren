@@ -53,6 +53,11 @@ describe("TurnFooter", () => {
 
     vi.advanceTimersByTime(60_000);
     flushSync();
+    const time = hostA.querySelector("time")!;
+    time.focus();
+    expect(document.activeElement).toBe(time);
+    expect(time.dateTime).toBe(start.toISOString());
+    expect(time.dataset.tooltip).toBe(time.getAttribute("aria-label"));
     expect(hostA.textContent).toContain("1m");
     expect(hostB.textContent).toContain("1m");
 
@@ -102,14 +107,17 @@ describe("TurnFooter", () => {
     expect(rewindBtn.disabled).toBe(false);
     expect(rewindBtn.getAttribute("aria-disabled")).toBe("true");
     expect(rewindBtn.getAttribute("aria-description")).toBe("Reconnect before rewinding");
-    expect(rewindBtn.getAttribute("data-tooltip")).toBe("Reconnect before rewinding");
+    expect(rewindBtn.dataset.tooltip).toBe(rewindBtn.getAttribute("aria-label"));
+    expect(rewindBtn.dataset.tooltipDetail).toBe(rewindBtn.getAttribute("aria-description"));
+    expect(rewindBtn.dataset.tooltipTone).toBe("warn");
 
     const forkBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Fork from here"]')!;
     forkBtn.click();
     flushSync();
     await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
 
-    const dismissBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!;
+    expect(host.querySelector('[role="alert"]')!.hasAttribute("data-tooltip")).toBe(false);
+    const dismissBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Dismiss error"]')!;
     dismissBtn.focus();
     dismissBtn.click();
     flushSync();

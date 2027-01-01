@@ -107,7 +107,7 @@ it("emits structured facts and formats header suffix and tooltip independently w
   });
   expect(formatStepsSummaryLabel(summary!)).toBe("Edited app.ts");
   expect(formatStepsSecondaryHeader(summary!.secondary!)).toBe(", ran 2 commands");
-  expect(formatStepsSecondaryTooltip(summary!.secondary!)).toBe("ran 2 commands");
+  expect(formatStepsSecondaryTooltip(summary!.secondary!)).toBe("Ran 2 commands");
 
   const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
   expect(formatStepsSummaryLabel(summary!, pseudo)).toBe(

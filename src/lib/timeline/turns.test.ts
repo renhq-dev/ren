@@ -747,14 +747,14 @@ describe("labels, headers, and time formatting", () => {
         ]),
       ).toMatchObject({
         label: "Edited a.ts",
-        diff: { secondaryText: ", ran tests", secondaryTooltip: "ran tests" },
+        diff: { secondaryText: ", ran tests", secondaryTooltip: "Ran tests" },
         omittedText: ", +2 more",
       });
       expect(
         formattedHeader([edited, run("3", "git status"), run("4", "git diff", "failed")]).diff,
       ).toMatchObject({
         secondaryText: ", ran 2 commands",
-        secondaryTooltip: "ran 2 commands",
+        secondaryTooltip: "Ran 2 commands",
       });
       expect(formattedHeader([edit("1", "/w/a.ts"), read("2", "/w/b.ts")]).label).toBe(
         "Edited a.ts, read b.ts",
@@ -867,7 +867,7 @@ describe("labels, headers, and time formatting", () => {
       }
       expect(formattedHeader([...items, run("3", "pnpm run test:daemon", "running")])).toEqual({
         label: "Edited a.ts",
-        diff: { added: 2, removed: 1, secondaryText: ", ran tests", secondaryTooltip: "ran tests" },
+        diff: { added: 2, removed: 1, secondaryText: ", ran tests", secondaryTooltip: "Ran tests" },
         runningCount: 1,
       });
     });

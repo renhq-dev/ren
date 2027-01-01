@@ -17,6 +17,7 @@ interface OutOfQuotaCardProps {
   hasKey: boolean;
   nowMs: number;
   connected: boolean;
+  busy?: boolean;
   continuing: boolean;
   error: string | null;
   onSaveKey: (apiKey: string) => Promise<void>;
@@ -27,6 +28,7 @@ interface OutOfQuotaCardProps {
 }
 
 export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
+  const blocked = createMemo(() => (props.connected ? undefined : t("errors.common.notConnected")));
   const slow = createDelayedPending(() => props.continuing);
 
   const isClaude = createMemo(() => props.card.harness === "claude");
@@ -88,9 +90,14 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
         tag={props.accountTag?.trim() ? <AccountTag label={props.accountTag} /> : undefined}
         badge={
           hasReset() ? (
-            <span data-out-of-quota-reset="" data-tooltip={resetInfo()?.label}>
+            <time
+              tabindex={0}
+              datetime={props.card.resetsAt ?? undefined}
+              data-out-of-quota-reset=""
+              data-tooltip={resetInfo()?.label}
+            >
               {resetInfo()?.tooltip}
-            </span>
+            </time>
           ) : undefined
         }
         detail={detail()}
@@ -112,7 +119,9 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
                   <Button
                     variant="primary"
                     size="sm"
-                    disabled={props.continuing || !props.connected}
+                    disabled={props.continuing || props.busy || !props.connected}
+                    data-tooltip={blocked()}
+                    aria-description={blocked()}
                     pending={slow()}
                     aria-busy={props.continuing ? "true" : undefined}
                     onClick={() => {
@@ -138,7 +147,8 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
             variant={props.card.harness}
             submitLabel={t("timeline.quota.saveAndContinue")}
             hint={formHint()}
-            disabled={!props.connected}
+            disabled={Boolean(props.busy) || !props.connected}
+            blockedReason={blocked()}
             onSubmit={saveAndContinue}
             onCancel={() => onWait()()}
             cancelLabel={t("timeline.quota.wait")}

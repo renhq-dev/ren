@@ -7,7 +7,7 @@ import styles from "./AccountTag.module.css";
 interface AccountTagProps {
   harnessId?: string | null | undefined;
   label?: string | null | undefined;
-  tooltip?: string | undefined;
+  tooltip?: string | false | undefined;
   tone?: PillTone | undefined;
   class?: string | undefined;
 }
@@ -32,8 +32,8 @@ export function AccountTag(props: AccountTagProps) {
           tone={props.tone ?? "neutral"}
           class={`${styles.tag} ${props.class ?? ""}`}
           data-account-tag=""
-          data-tooltip={props.tooltip || text()}
-          data-tooltip-overflow={hasDetails() ? undefined : "true"}
+          data-tooltip={props.tooltip === false ? undefined : props.tooltip || text()}
+          data-tooltip-overflow={hasDetails() || props.tooltip === false ? undefined : "true"}
         >
           <span class={styles.text}>{text()}</span>
         </Pill>

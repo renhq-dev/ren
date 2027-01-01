@@ -239,7 +239,7 @@ describe("TimelineSearchBar overlay persistence and focus return", () => {
       phase: "error",
       results: null,
       active: null,
-      error: "Connection lost",
+      error: "Connection lost. " + "Retry later. ".repeat(80),
     });
     const retry = vi.fn(() => {
       setState({ phase: "searching", results: null, active: null, error: null });
@@ -278,7 +278,14 @@ describe("TimelineSearchBar overlay persistence and focus return", () => {
 
     expect(status.textContent).toContain("Search failed");
     expect(status.textContent).toContain("Connection lost");
+    expect(status.textContent).toContain("Retry later.");
     expect(status.getAttribute("data-tooltip-overflow")).toBe("true");
+    expect(status.dataset.tooltip).not.toContain("Connection lost");
+    expect(status.dataset.tooltipDetail).toBe("Connection lost");
+    expect(retryBtn.hasAttribute("data-tooltip")).toBe(false);
+    setState((current) => ({ ...current, error: "a".repeat(400) }));
+    flushSync();
+    expect(status.dataset.tooltipDetail!.length).toBeLessThanOrEqual(120);
     expect(input.getAttribute("aria-describedby")).toBe(status.id);
     expect(retryBtn.getAttribute("aria-describedby")).toBe(status.id);
 

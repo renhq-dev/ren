@@ -60,23 +60,23 @@
   "threads.actions.failed.rewind": "Couldn't rewind this thread.",
   "threads.actions.forkBlocked.reconnect": "Reconnect before forking",
   "threads.actions.forkBlocked.waitReply": "Wait for this reply to finish before forking",
-  "threads.actions.forkDetail.folder": {
-    "message": "{chat} · shares this folder",
+  "threads.actions.forkDetail.directory": {
+    "message": "{scope}, shares this directory",
     "description": "Fork tooltip describing the shared location",
     "placeholders": {
-      "chat": {
+      "scope": {
         "type": "string",
-        "description": "Scope of the copied conversation"
+        "description": "Scope of the copied thread"
       }
     }
   },
-  "threads.actions.forkDetail.remoteFolder": {
-    "message": "{chat} · same folder on {host}",
+  "threads.actions.forkDetail.remoteDirectory": {
+    "message": "{scope}, same directory on {host}",
     "description": "Fork tooltip describing the shared location",
     "placeholders": {
-      "chat": {
+      "scope": {
         "type": "string",
-        "description": "Scope of the copied conversation"
+        "description": "Scope of the copied thread"
       },
       "host": {
         "type": "string",
@@ -85,12 +85,12 @@
     }
   },
   "threads.actions.forkDetail.remoteWorktree": {
-    "message": "{chat} · same worktree on {host}",
+    "message": "{scope}, same worktree on {host}",
     "description": "Fork tooltip describing the shared location",
     "placeholders": {
-      "chat": {
+      "scope": {
         "type": "string",
-        "description": "Scope of the copied conversation"
+        "description": "Scope of the copied thread"
       },
       "host": {
         "type": "string",
@@ -98,15 +98,15 @@
       }
     }
   },
-  "threads.actions.forkDetail.thread": "Copies full chat to a draft",
-  "threads.actions.forkDetail.turn": "Copies chat up to here",
+  "threads.actions.forkDetail.thread": "Copies the full thread to a draft",
+  "threads.actions.forkDetail.turn": "Copies the thread up to here",
   "threads.actions.forkDetail.worktree": {
-    "message": "{chat} · shares this worktree",
+    "message": "{scope}, shares this worktree",
     "description": "Fork tooltip describing the shared location",
     "placeholders": {
-      "chat": {
+      "scope": {
         "type": "string",
-        "description": "Scope of the copied conversation"
+        "description": "Scope of the copied thread"
       }
     }
   },

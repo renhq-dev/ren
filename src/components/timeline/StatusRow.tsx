@@ -13,7 +13,8 @@ import {
 import type { AgentTaskItem } from "@ren/protocol/agent-types";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { isElementOverflowing } from "../../lib/interaction/tooltip";
-import { ownedRef } from "../../lib/ownedRef";
+import { observeSize } from "../../lib/motion/observeSize";
+import { truncateText } from "../../lib/timeFormat";
 import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
 import { t } from "../../lib/i18n/runtime";
 import {
@@ -71,7 +72,7 @@ interface StatusRowProps {
   onSpaceCancel?: () => void;
   expanded?: boolean | undefined;
   haspopup?: "menu" | "dialog" | undefined;
-  tooltip?: string | undefined;
+  action?: { label: string; tooltip: string; name: string } | undefined;
   buttonRef?: (el: HTMLElement) => void;
   class?: string;
 }
@@ -136,25 +137,22 @@ export function StatusRow(props: StatusRowProps) {
     }
   };
 
-  let labelEl: HTMLSpanElement | undefined;
+  let labelEl!: HTMLSpanElement;
   const [overflows, setOverflows] = createSignal(false);
-  const overflowTooltip = createMemo(() => !props.tooltip && !props.expanded);
-  const bindButton = ownedRef<HTMLButtonElement>((el) => {
-    untrack(() => props.buttonRef?.(el));
-    const checkOverflow = () => {
-      if (!labelEl?.dataset.tooltip) return;
-      const clipped = isElementOverflowing(labelEl);
-      if (clipped) el.dataset.tooltip = labelEl.dataset.tooltip;
-      else delete el.dataset.tooltip;
-      setOverflows(clipped);
-    };
-    el.addEventListener("pointerover", checkOverflow);
-    el.addEventListener("focusin", checkOverflow);
-    return () => {
-      el.removeEventListener("pointerover", checkOverflow);
-      el.removeEventListener("focusin", checkOverflow);
-    };
+  const overflowTooltip = createMemo(() => !props.action && !props.expanded);
+  bindObserver(
+    () => interactive() && !props.expanded && props.label,
+    () => observeSize([labelEl], () => setOverflows(isElementOverflowing(labelEl))),
+  );
+  const tooltip = createMemo(() => {
+    if (props.expanded) return undefined;
+    return props.action?.tooltip ?? (overflows() ? truncateText(props.label, 120) : undefined);
   });
+  const detail = createMemo(() =>
+    props.action && overflows() && !props.expanded
+      ? truncateText(props.action.name, 120)
+      : undefined,
+  );
 
   return (
     <div class={`${styles.row} ${props.class ?? ""}`}>
@@ -171,7 +169,9 @@ export function StatusRow(props: StatusRowProps) {
                     if (!copy) labelEl = el;
                   }}
                   class={styles.label}
-                  data-tooltip={!copy && overflowTooltip() ? props.label : undefined}
+                  data-tooltip={
+                    !copy && overflowTooltip() ? truncateText(props.label, 120) : undefined
+                  }
                   data-tooltip-overflow={!copy && overflowTooltip() ? "true" : undefined}
                 >
                   {props.label}
@@ -185,11 +185,12 @@ export function StatusRow(props: StatusRowProps) {
         <Show when={interactive()}>
           <DisclosureChevron down={opensMenu()} open={Boolean(props.expanded)} />
           <BaseButton
-            ref={bindButton}
+            ref={(el) => props.buttonRef?.(el)}
             class={styles.pillOverlay}
-            data-tooltip={
-              props.tooltip ?? (overflows() && !props.expanded ? props.label : undefined)
-            }
+            aria-label={props.action?.label}
+            data-tooltip={tooltip()}
+            data-tooltip-detail={detail()}
+            data-tooltip-no-warm="true"
             data-disclosure=""
             aria-expanded={
               props.expanded === undefined ? undefined : props.expanded ? "true" : "false"
@@ -302,13 +303,18 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
     const target = waitingTarget();
     return target && target.kind !== "workflow" && target.kind !== "menu";
   });
-  const waitingTooltip = createMemo(() => {
+  const waitingAction = createMemo(() => {
     if (menuOpen()) return undefined;
     const current = waitingTarget();
     if (!current || current.kind === "menu" || !current.name) return undefined;
-    return current.kind === "thread"
-      ? t("timeline.status.peekTarget", { name: current.name })
-      : t("timeline.status.openTarget", { name: current.name });
+    const peek = current.kind === "thread";
+    return {
+      name: current.name,
+      label: t(peek ? "timeline.status.peekTarget" : "timeline.status.openTarget", {
+        name: current.name,
+      }),
+      tooltip: peek ? t("timeline.card.peek") : t("thread.peek.openShort"),
+    };
   });
 
   bindObserver(
@@ -378,7 +384,7 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
         tone={tone()}
         startedAtMs={isRunning() ? props.startedAtMs : null}
         resetKey={props.resetKey}
-        tooltip={waitingTooltip()}
+        action={waitingAction()}
         expanded={waitingMenuMode() ? menuOpen() : undefined}
         haspopup={waitingMenuMode() ? waitingMenuRole() : opensDialog() ? "dialog" : undefined}
         buttonRef={(el) => {

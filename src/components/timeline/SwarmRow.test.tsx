@@ -1,5 +1,6 @@
 import { render } from "@solidjs/web";
-import { flush } from "solid-js";
+import { HostConnectionContext } from "../../lib/daemon/hostConnectivity";
+import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { wakeMessageId } from "@ren/protocol/ren/swarm";
 import { SwarmContext, createSwarmStore } from "../../lib/swarm/swarmStore";
@@ -18,6 +19,7 @@ afterEach(() => {
 it("opens the remote board from a launch and routes terminal highlights to that worktree", async () => {
   stubMatchMedia();
   const peer = fakePluginClient();
+  const [connected, setConnected] = createSignal(true);
   const launch = makeToolItem("launch", {
     name: "mcp__ren__start_swarm",
     status: "completed",
@@ -40,10 +42,12 @@ it("opens the remote board from a launch and routes terminal highlights to that 
       primaryHostId: () => "home",
     });
     return (
-      <SwarmContext value={store}>
-        <TimelineRow item={launch} threadId="mac:owner" hostId="mac" />
-        <TimelineRow item={wake} threadId="mac:owner" hostId="mac" />
-      </SwarmContext>
+      <HostConnectionContext value={(id) => !id || connected()}>
+        <SwarmContext value={store}>
+          <TimelineRow item={launch} threadId="mac:owner" hostId="mac" />
+          <TimelineRow item={wake} threadId="mac:owner" hostId="mac" />
+        </SwarmContext>
+      </HostConnectionContext>
     );
   }, document.body);
   flush();
@@ -95,6 +99,17 @@ it("opens the remote board from a launch and routes terminal highlights to that 
   const actions = Array.from(
     document.querySelectorAll<HTMLButtonElement>('[data-timeline-key="wake"] button'),
   );
+  setConnected(false);
+  flush();
+  for (const blocked of [commit, actions.at(-2)!]) {
+    blocked.focus();
+    expect(document.activeElement).toBe(blocked);
+    expect(blocked.getAttribute("aria-disabled")).toBe("true");
+    expect(blocked.dataset.tooltip).toBeTruthy();
+    blocked.click();
+  }
+  flush();
+  expect(store.gitTarget()).toBeNull();
   actions.at(-1)?.click();
   flush();
   expect(store.target()).toMatchObject({ hostId: "mac", runId: "r" });

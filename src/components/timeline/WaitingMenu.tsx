@@ -1,3 +1,4 @@
+import { shortTooltip } from "../../lib/timeline/tooltip";
 import { ownedRef } from "../../lib/ownedRef";
 import {
   createEffect,
@@ -16,7 +17,6 @@ import {
   selectWaitingThreads,
   settleWaitingThread,
   waitingPopupRole,
-  type RunningTurnCommand,
   type WaitingTargets,
 } from "../../lib/threads/activeWork";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
@@ -69,15 +69,6 @@ const isDisabledEl = (el: Element): boolean =>
   el instanceof HTMLElement &&
   (el.matches(":disabled") ||
     (el.getAttribute("aria-disabled") === "true" && !el.hasAttribute("data-tooltip")));
-const MAX_CONCISE_COMMAND_TOOLTIP = 180;
-
-function conciseCommandTooltip(cmd: RunningTurnCommand): string | undefined {
-  const raw = cmd.rawCommand.trim();
-  if (raw && !raw.includes("\n") && raw.length <= MAX_CONCISE_COMMAND_TOOLTIP) return raw;
-  const short = cmd.command.trim();
-  if (short && !short.includes("\n") && short.length <= MAX_CONCISE_COMMAND_TOOLTIP) return short;
-  return undefined;
-}
 
 interface WaitingMenuProps {
   open: boolean;
@@ -454,7 +445,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
           <Keyed each={commandsSection.items()} by={(c) => c.key}>
             {(cmd) => {
               const settled = () => commandsSection.isSettled(cmd().key);
-              const tip = () => conciseCommandTooltip(cmd());
+              const tip = createMemo(() => shortTooltip(cmd().command));
               const age = () => {
                 if (settled()) return t("timeline.waiting.status.finished");
                 const startedAtMs = cmd().startedAtMs;

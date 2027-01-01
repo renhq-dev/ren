@@ -135,6 +135,7 @@ function WorkflowBadge(props: { badge: NonNullable<WorkflowDisplay["badge"]> }) 
       data-copied={copied() ? "true" : ""}
       aria-label={[copyLabel(), badge().text].join(" ")}
       data-tooltip={copyLabel()}
+      data-tooltip-overflow-text={copied() ? undefined : badge().text}
       onClick={() =>
         void feedback.copy(badge().copy ?? badge().text, "", t("common.actions.copied"))
       }
@@ -328,15 +329,7 @@ export default function WorkflowRow(
                     }
                   />
                   <Show when={launch().description}>
-                    {(description) => (
-                      <span
-                        class={styles.description}
-                        data-tooltip={description()}
-                        data-tooltip-overflow="true"
-                      >
-                        {description()}
-                      </span>
-                    )}
+                    {(description) => <span class={styles.description}>{description()}</span>}
                   </Show>
                   <Show when={active()}>
                     <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />

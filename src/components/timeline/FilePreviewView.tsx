@@ -268,7 +268,7 @@ function CodeView(
             variant="ghost"
             class={`${styles.wrapBtn} ${props.wrap ? styles.wrapActive : ""}`}
             aria-pressed={props.wrap ? "true" : "false"}
-            aria-label={wrapLabel()}
+            aria-label={t("timeline.preview.wrapLines")}
             data-tooltip={wrapLabel()}
             onClick={toggleWrap}
           >

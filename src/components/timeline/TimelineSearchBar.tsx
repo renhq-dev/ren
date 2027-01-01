@@ -5,6 +5,7 @@ import ChevronUp from "@lucide/solid/icons/chevron-up";
 import X from "@lucide/solid/icons/x";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { isFocusLost } from "../../lib/interaction/focusHandoff";
+import { truncateText } from "../../lib/timeFormat";
 import { t } from "../../lib/i18n/runtime";
 import {
   blockRepeatedEnter,
@@ -103,6 +104,12 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
     const reason = errorReason();
     if (!reason || reason === base) return base;
     return base ? t("timeline.search.statusWithReason", { status: base, reason }) : reason;
+  });
+  const errorDetail = createMemo(() => {
+    const reason = errorReason()
+      ?.split(/\.(?:\s|$)|[。！？\r\n]/, 1)[0]
+      ?.trim();
+    return reason && reason !== status() ? truncateText(reason, 120) : undefined;
   });
   const canRetry = createMemo(() => canRetrySearch(bar.state()));
   const busy = () => ["searching", "loading"].includes(bar.state().phase);
@@ -246,9 +253,10 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
                 id={statusId}
                 class={`${styles.status} ${bar.state().phase === "error" ? styles.statusError : ""}`}
                 role="status"
-                data-tooltip={statusText() || undefined}
+                data-tooltip={status() || undefined}
+                data-tooltip-detail={errorDetail()}
                 data-tooltip-overflow="true"
-                data-tooltip-tone={errorReason() ? "danger" : undefined}
+                data-tooltip-tone={errorDetail() ? "danger" : undefined}
               >
                 {statusText()}
               </span>
@@ -292,8 +300,6 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
                     variant="ghost"
                     class={styles.retryBtn}
                     aria-describedby={errorReason() ? statusId : undefined}
-                    data-tooltip={errorReason() ?? undefined}
-                    data-tooltip-tone={errorReason() ? "danger" : undefined}
                     onKeyDown={(e) => {
                       blockRepeatedEnter(e);
                     }}

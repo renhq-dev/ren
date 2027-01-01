@@ -1,6 +1,7 @@
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import Network from "@lucide/solid/icons/network";
 import { createMemo, createUniqueId, Match, Show, Switch, useContext } from "solid-js";
+import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { hostIdFromKey, rawIdFromKey } from "../../lib/daemon/hostRef";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
@@ -30,10 +31,13 @@ function useRun(props: Reference) {
 
 export function QueuedSwarm(props: Reference) {
   const run = useRun(props);
+  const name = createMemo(() => run()?.name || t("timeline.swarm.title"));
   return (
     <span class={styles.line} data-host-id={hostIdFromKey(props.thread) ?? ""}>
       <Network size={14} aria-hidden="true" />
-      <span class={styles.clip}>{run()?.name || t("timeline.swarm.title")}</span>
+      <span class={styles.clip} translate="no" data-tooltip={name()} data-tooltip-overflow="true">
+        {name()}
+      </span>
     </span>
   );
 }
@@ -58,7 +62,7 @@ export default function SwarmRow(
   const terminal = createMemo(() => (run()?.status === "active" ? undefined : run()));
   const pending = createMemo(() => Boolean(store?.pending(host())));
   const stalled = createDelayedPending(pending, SLOW_LOADING_DELAY_MS);
-  const canGit = createMemo(() => store?.available(host()));
+  const gitBlocked = useBlockedAction(host, () => store?.available(host()));
   const bodyId = createUniqueId();
   const open = (event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
     const owner = thread();
@@ -66,7 +70,7 @@ export default function SwarmRow(
   };
   const git = (trigger: HTMLElement, sha: string | null = null) => {
     const current = terminal();
-    if (current && canGit())
+    if (current && !gitBlocked())
       store?.setGitTarget({ hostId: host(), run: current, trigger, tab: "commits", sha });
   };
   const outcome = createMemo(() => {
@@ -160,7 +164,9 @@ export default function SwarmRow(
                       <BaseButton
                         class={[styles.line, styles.commit]}
                         data-host-id={host() ?? ""}
-                        disabled={!canGit()}
+                        disabled={Boolean(gitBlocked())}
+                        data-tooltip={gitBlocked()}
+                        aria-description={gitBlocked()}
                         onClick={(event) => git(event.currentTarget, commit().sha)}
                       >
                         <code>{commit().shortSha}</code>
@@ -173,7 +179,9 @@ export default function SwarmRow(
                       size="sm"
                       variant="secondary"
                       data-host-id={host() ?? ""}
-                      disabled={!canGit()}
+                      disabled={Boolean(gitBlocked())}
+                      data-tooltip={gitBlocked()}
+                      aria-description={gitBlocked()}
                       onClick={(event) => git(event.currentTarget)}
                     >
                       {t("rightSidebar.section.git")}

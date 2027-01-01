@@ -218,8 +218,6 @@ const STATIC_TOOLTIP_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/settings/SettingsNav.tsx": 1,
   "src/components/settings/schedules/ScheduleDetail.tsx": 1,
   "src/components/sidebar/UsageReportCard.tsx": 2,
-  "src/components/timeline/OutOfQuotaCard.tsx": 1,
-  "src/components/timeline/TurnFooter.tsx": 1,
 };
 
 const CONTROL_FLOW_TAGS = new Set(["Show", "For", "Keyed", "Switch", "Match", "Index"]);

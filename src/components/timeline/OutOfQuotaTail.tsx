@@ -132,7 +132,8 @@ export function createOutOfQuotaTail(deps: OutOfQuotaTailDeps) {
             accountTag={accountTag()}
             hasKey={activeStore()?.view()?.hasKey ?? false}
             nowMs={nowMs()}
-            connected={deps.connected() && !(activeStore()?.busy() && !continuation()?.busy)}
+            connected={deps.connected()}
+            busy={Boolean(activeStore()?.busy() && !continuation()?.busy)}
             continuing={continuation()?.busy ?? false}
             error={continuation()?.error ?? null}
             onSaveKey={(apiKey) => activeStore()?.saveKey(apiKey) ?? Promise.resolve()}

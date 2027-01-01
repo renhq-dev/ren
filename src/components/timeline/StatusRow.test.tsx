@@ -148,6 +148,10 @@ describe("StatusRow header", () => {
     flushSync();
     view.setLabel("Reading App.tsx");
     flushSync();
+    expect(button.dataset.tooltipNoWarm).toBe("true");
+    expect(view.unit().querySelector<HTMLElement>("[data-tooltip]")?.dataset.tooltip).toBe(
+      "Reading App.tsx",
+    );
     expect(view.base()[0]?.textContent).toBe("Reading App.tsx");
     expect(view.copy()!.children[0]?.textContent).toBe("Reading App.tsx");
     expect(document.activeElement).toBe(button);

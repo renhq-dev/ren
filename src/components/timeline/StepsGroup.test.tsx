@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toTimelineItem, type StepItem, type ToolItem } from "../../lib/timeline/timeline";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
-import { makeModel, makeToolCall } from "../../test/builders";
+import { makeModel, makeToolCall, makeToolItem } from "../../test/builders";
 import { createStepsGroupOpenState } from "../../lib/timeline/stepsGroupOpen";
 import { setLocale } from "../../lib/i18n/runtime";
 import { StepsGroup } from "./StepsGroup";
@@ -129,6 +129,32 @@ describe("StepsGroup", () => {
     expect(button.dataset.stepKey).toBe(stepKey);
     expect(verb.textContent).toContain("Ran");
     observer.disconnect();
+  });
+
+  it("keeps reasoning, tool prose and shell input out of collapsed step tooltips", () => {
+    const prose = "Investigate the missing migration";
+    const raw = "echo " + "payload".repeat(50);
+    mountGroup(
+      [
+        toTimelineItem({ type: "reasoning", text: "**Notes**\n" + prose }, "r"),
+        shell("s", raw, "completed", ""),
+        makeToolItem("p", { name: "plan", detail: { type: "plan", text: prose } }),
+        makeToolItem("a", {
+          name: "Subagent",
+          detail: { type: "sub_agent", subAgentType: "Explore", description: prose },
+        }),
+        makeToolItem("i", {
+          name: "image_generation",
+          detail: { type: "unknown", input: { prompt: prose }, output: null },
+        }),
+      ],
+      true,
+    );
+    const tips = [...host.querySelectorAll<HTMLElement>("[data-step-key] [data-tooltip]")].map(
+      (el) => el.dataset.tooltip,
+    );
+    expect(host.textContent).toContain(prose);
+    expect(tips.join(" ")).not.toMatch(/Notes|Investigate|payload/);
   });
 
   it("renders a single-step block directly as a flat expandable row without a 1-item wrapper and preserves full raw command in detailCard", async () => {
@@ -563,6 +589,11 @@ describe("StepsGroup", () => {
     expect(must(stepRows[1], "stepRow 1").textContent).not.toContain("Haiku 4.5");
     expect(must(stepRows[2], "stepRow 2").textContent).toContain("linear");
     expect(must(stepRows[2], "stepRow 2").textContent).not.toContain("Should not override");
+    const step = stepRows[0]!.closest("button")!;
+    expect(step.querySelector("[data-account-tag][data-tooltip]")).not.toBeNull();
+    step.click();
+    flushSync();
+    expect(step.querySelector("[data-tooltip]")).toBeNull();
   });
 
   it("updates the live group summary and running count on every change", () => {
@@ -620,8 +651,11 @@ describe("StepsGroup", () => {
     expect(groupHeader().textContent).not.toContain("running");
     expect(groupHeader().textContent).toContain("Edited 2 files");
     expect(groupHeader().textContent).toContain(", ran tests, +1 more");
-    const suffix = groupHeader().querySelector<HTMLElement>('[data-tooltip="ran tests"]');
+    const suffix = groupHeader().querySelector<HTMLElement>('[data-tooltip="Ran tests"]');
     expect(suffix?.textContent).toBe(", ran tests");
+    groupHeader().click();
+    flushSync();
+    expect(groupHeader().querySelector("[data-tooltip]")).toBeNull();
   });
 
   it("preserves expanded state while updating step group and row labels on live locale switch", async () => {
@@ -670,7 +704,7 @@ describe("StepsGroup", () => {
       }),
       "e1",
     );
-    mountGroup([edit], true);
+    mountGroup([edit]);
 
     const loneBtn = host.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
     const targetTooltip = loneBtn.querySelector<HTMLElement>(
@@ -679,6 +713,9 @@ describe("StepsGroup", () => {
     expect(targetTooltip?.textContent).toBe("FilePreviewView.tsx");
     expect(loneBtn.querySelector("[data-shimmer-copy] [data-tooltip]")).toBeNull();
 
+    loneBtn.click();
+    flushSync();
+    expect(loneBtn.querySelector("[data-tooltip]")).toBeNull();
     const diffSection = host.querySelector<HTMLElement>(
       '.detailCard [data-kind="diff"], [data-kind="diff"]',
     )!;

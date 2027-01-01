@@ -20,6 +20,7 @@ interface ApiKeyFormProps {
   submitLabel: string;
   hint?: string | undefined;
   disabled?: boolean;
+  blockedReason?: string | undefined;
   autofocus?: boolean;
   class?: string | undefined;
   onSubmit: (apiKey: string) => Promise<void>;
@@ -172,6 +173,8 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
           variant="primary"
           size="sm"
           disabled={props.disabled || saving() || !value().trim()}
+          data-tooltip={props.blockedReason}
+          aria-description={props.blockedReason}
           pending={slow()}
           aria-busy={saving() ? "true" : undefined}
           onKeyDown={(e) => {

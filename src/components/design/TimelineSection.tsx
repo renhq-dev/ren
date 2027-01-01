@@ -169,7 +169,7 @@ function LiveActivity() {
             label="Waiting on new thread qa…"
             running
             startedAtMs={startedAt - 77_000}
-            tooltip="Open new thread qa"
+            action={{ label: "Peek new thread qa", tooltip: "Peek", name: "new thread qa" }}
             haspopup="dialog"
             onClick={() => {}}
           />

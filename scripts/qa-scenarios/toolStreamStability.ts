@@ -104,7 +104,7 @@ function observeStream(group: Locator) {
           track(key, button);
           opaque(
             key,
-            button.querySelector("[data-slot-status] + span > span:first-child > [data-tooltip]"),
+            button.querySelector("[data-slot-status] + span > span:first-child > span"),
             button,
           );
           if (button.querySelector('[data-slot-status="running"]')) shimmer(key, button);
@@ -233,6 +233,12 @@ export const toolStreamStabilityScenario: QaScenario = {
       await waitForVisible(edit.locator('[data-slot-status="running"]'));
       await edit.click();
       await details(0);
+      assertScenario(
+        (await group
+          .locator('button[data-step-key][aria-expanded="true"] [data-tooltip]')
+          .count()) === 0,
+        "expanded tool still offers a tooltip",
+      );
       await advance("first");
       await details(1);
       await advance("second");

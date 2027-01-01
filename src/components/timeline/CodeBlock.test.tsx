@@ -76,13 +76,21 @@ describe("CodeBlock accessibility", () => {
     expect(announcer.textContent).toBe("");
   });
 
+  it("keeps oversized fence identifiers out of tooltips", () => {
+    const lang = "x".repeat(500);
+    dispose = render(() => <CodeBlock lang={lang} code="plain text" />, host);
+    expect(host.textContent).toContain(lang);
+    expect(host.querySelector("[data-tooltip-overflow]")).toBeNull();
+  });
+
   it("falls back to generic code labels when lang is empty or whitespace", async () => {
     dispose = render(() => <CodeBlock lang="   " code="plain text" />, host);
 
     const region = host.querySelector<HTMLElement>('[role="region"]')!;
     expect(region.getAttribute("aria-label")).toBe("Code");
 
-    const lang = region.querySelector<HTMLElement>("[data-tooltip-overflow]")!;
+    const lang = region.querySelector<HTMLElement>('span[aria-hidden="true"]')!;
+    expect(lang.hasAttribute("data-tooltip-overflow")).toBe(false);
     expect(lang.textContent).toBe("text");
     expect(lang.getAttribute("aria-hidden")).toBe("true");
     expect(lang.getAttribute("translate")).toBeNull();

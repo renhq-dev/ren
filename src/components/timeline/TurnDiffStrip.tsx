@@ -5,7 +5,13 @@ import { asHostId } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
 import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
-import { classifyFileLinkKind, fileBaseName, fileDirName, resolvePosixPath } from "../../lib/links";
+import {
+  classifyFileLinkKind,
+  fileBaseName,
+  fileDirName,
+  formatHomePath,
+  resolvePosixPath,
+} from "../../lib/links";
 import type { TurnDiff } from "../../lib/timeline/stepsSummary";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
@@ -84,7 +90,10 @@ export function TurnDiffStrip(props: {
           <Keyed each={props.diff.files} by={(file) => file.path}>
             {(file) => {
               const path = createMemo(() => file().path);
-              const directory = createMemo(() => (path().includes("/") ? fileDirName(path()) : ""));
+              const displayPath = createMemo(() => formatHomePath(path()));
+              const directory = createMemo(() =>
+                displayPath().includes("/") ? fileDirName(displayPath()) : "",
+              );
               const git = createMemo(() => (path().startsWith("/") ? undefined : review()));
               const preview = createMemo(() => {
                 if (git() || blocked()) return undefined;
@@ -98,7 +107,8 @@ export function TurnDiffStrip(props: {
                   data-file-path={preview()}
                   translate="no"
                   disabled={Boolean(blocked()) || (!git() && !preview())}
-                  data-tooltip={blocked() ?? path()}
+                  data-tooltip={blocked() ?? (git() || preview() ? displayPath() : undefined)}
+                  data-tooltip-overflow={blocked() ? undefined : "true"}
                   aria-description={blocked()}
                   onClick={(event) =>
                     git()?.(path(), event.currentTarget, isKeyboardActivation(event))

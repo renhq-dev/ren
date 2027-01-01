@@ -65,6 +65,7 @@ import {
   type ToolStep,
 } from "../../lib/timeline/toolCalls";
 import type { StepIconKind } from "../../lib/timeline/toolDescription";
+import { shortTooltip, stepTargetTooltip } from "../../lib/timeline/tooltip";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
 import type { ToolImage } from "../../lib/timeline/turns";
 import {
@@ -121,21 +122,24 @@ const STEP_ICONS: Record<StepIconKind, StepGlyph> = {
   mcp: Plug,
 };
 
-function StepText(props: { text: string; mirror: boolean }) {
+function StepText(props: { text: string; tooltip: string | undefined }) {
   return (
     <span
       class={styles.stepText}
-      data-tooltip={props.mirror ? undefined : props.text}
-      data-tooltip-overflow={props.mirror ? undefined : "true"}
+      data-tooltip={props.tooltip}
+      data-tooltip-overflow={props.tooltip ? "true" : undefined}
     >
       {props.text}
     </span>
   );
 }
 
-function StepTarget(props: { step: ToolStep; streams: boolean; mirror: boolean }) {
+function StepTarget(props: { step: ToolStep; icon: StepIconKind; tooltip: boolean }) {
   const isCode = () => props.step.targetKind === "code";
-  const usesMiddle = () => !props.streams && (props.step.targetKind === "path" || isCode());
+  const usesMiddle = () => props.step.targetKind === "path" || isCode();
+  const tooltip = createMemo(() =>
+    props.tooltip ? stepTargetTooltip(props.step, props.icon) : undefined,
+  );
   return (
     <span
       class={`${styles.target} ${isCode() ? styles.targetCode : ""}`}
@@ -143,9 +147,9 @@ function StepTarget(props: { step: ToolStep; streams: boolean; mirror: boolean }
     >
       <Show
         when={usesMiddle()}
-        fallback={<StepText text={props.step.target} mirror={props.mirror} />}
+        fallback={<StepText text={props.step.target} tooltip={tooltip()} />}
       >
-        <MiddleTruncate text={props.step.target} tooltip={!props.mirror} />
+        <MiddleTruncate text={props.step.target} tooltip={Boolean(tooltip())} />
       </Show>
     </span>
   );
@@ -163,7 +167,10 @@ function StepResult(props: { result: NonNullable<ToolStep["result"]> }) {
   );
 }
 
-function HeaderDiff(props: { diff: FormattedStepsDiff }) {
+function HeaderDiff(props: { diff: FormattedStepsDiff; open: boolean }) {
+  const suffixTooltip = createMemo(() =>
+    props.open ? undefined : shortTooltip(props.diff.secondaryTooltip ?? ""),
+  );
   return (
     <span class={styles.headerDiff}>
       <span class={styles.result}>
@@ -173,8 +180,8 @@ function HeaderDiff(props: { diff: FormattedStepsDiff }) {
         {(text) => (
           <span
             class={styles.headerSuffix}
-            data-tooltip={props.diff.secondaryTooltip ?? undefined}
-            data-tooltip-overflow="true"
+            data-tooltip={suffixTooltip()}
+            data-tooltip-overflow={suffixTooltip() ? "true" : undefined}
           >
             {text()}
           </span>
@@ -191,8 +198,9 @@ function StepsGroupHeaderContent(props: {
 }) {
   const formatted = createMemo(() => formatStepsGroupHeader(props.header));
   const hasLead = () => props.header.kind !== "running_only";
-  const labelTooltip = createMemo(() => (!props.open ? formatted().label : undefined));
-  const labelOverflow = createMemo(() => (!props.open ? "true" : undefined));
+  const labelTooltip = createMemo(() =>
+    !props.open ? shortTooltip(formatted().label) : undefined,
+  );
   const shimmerActive = createMemo(() => !props.paused);
   return (
     <>
@@ -200,12 +208,14 @@ function StepsGroupHeaderContent(props: {
         <span
           class={styles.groupLabel}
           data-tooltip={labelTooltip()}
-          data-tooltip-overflow={labelOverflow()}
+          data-tooltip-overflow={labelTooltip() ? "true" : undefined}
         >
           {formatted().label}
         </span>
       </Show>
-      <Show when={formatted().diff}>{(diff) => <HeaderDiff diff={diff()} />}</Show>
+      <Show when={formatted().diff}>
+        {(diff) => <HeaderDiff diff={diff()} open={props.open} />}
+      </Show>
       <Show when={formatted().omittedText}>
         {(text) => <span class={styles.groupCount}>{text()}</span>}
       </Show>
@@ -322,6 +332,8 @@ function StepRow(props: StepRowProps) {
   const stepTag = createMemo(
     () => description().tag ?? props.subagentModel?.(props.item()) ?? null,
   );
+  const tagTooltip = (copy: boolean, label: string | null | undefined) =>
+    !copy && !props.open && label && shortTooltip(label) ? undefined : false;
   const images = createMemo(() => {
     const item = props.item();
     const callId = item.type === "tool_call" && item.callId;
@@ -370,13 +382,16 @@ function StepRow(props: StepRowProps) {
           {(copy) => (
             <>
               <span class={styles.verb}>
-                <StepText text={description().verb} mirror={copy} />
+                <StepText
+                  text={description().verb}
+                  tooltip={!copy && !props.open ? shortTooltip(description().verb) : undefined}
+                />
               </span>
               <Show when={description().target}>
                 <StepTarget
                   step={description()}
-                  streams={props.item().type === "reasoning"}
-                  mirror={copy}
+                  icon={slot().icon}
+                  tooltip={!copy && !props.open}
                 />
               </Show>
               <Show
@@ -384,14 +399,23 @@ function StepRow(props: StepRowProps) {
                 fallback={
                   <AccountTag
                     label={stepTag()}
+                    tooltip={tagTooltip(copy, stepTag())}
                     class={description().tag ? undefined : styles.agentModel}
                   />
                 }
               >
                 {(model) => (
                   <span class={styles.agentTags} translate="no">
-                    <AccountTag label={model()} tone="accent" class={styles.agentModel} />
-                    <AccountTag label={description().tag ?? null} />
+                    <AccountTag
+                      label={model()}
+                      tooltip={tagTooltip(copy, model())}
+                      tone="accent"
+                      class={styles.agentModel}
+                    />
+                    <AccountTag
+                      label={description().tag ?? null}
+                      tooltip={tagTooltip(copy, description().tag)}
+                    />
                   </span>
                 )}
               </Show>

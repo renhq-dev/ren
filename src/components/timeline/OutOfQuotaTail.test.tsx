@@ -153,6 +153,29 @@ function mountAgy(
 }
 
 describe("out-of-quota tail (Antigravity)", () => {
+  it.each([true, false])(
+    "explains offline continuation without submitting (saved key %s)",
+    async (hasKey) => {
+      const [connected, setConnected] = createSignal(true);
+      const view = mountAgy({ connected, hasKey });
+      await flush();
+      setConnected(false);
+      flushSync();
+      const submit = hasKey
+        ? view.btn("Continue on API key")!
+        : view.host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      submit.focus();
+      expect(document.activeElement).toBe(submit);
+      expect(submit.getAttribute("aria-disabled")).toBe("true");
+      expect(submit.dataset.tooltip).toBeTruthy();
+      submit.click();
+      expect(view.sendText).not.toHaveBeenCalled();
+      setConnected(true);
+      flushSync();
+      expect(submit.dataset.tooltip).toBeUndefined();
+    },
+  );
+
   it("loads the active account when a disconnected tail comes online", () => {
     const [connected, setConnected] = createSignal(false);
     const { store } = mountAgy({ connected });
@@ -400,9 +423,12 @@ describe("out-of-quota tail (personal Claude)", () => {
 
     const withKey = mountAgy({ hasKey: true, reports: [report(100, resetsAt)] });
     await flush();
-    expect(withKey.shown()!.querySelector("[data-out-of-quota-reset]")!.textContent).toBe(
-      "Resets in 2h 14m",
-    );
+    const reset = withKey.shown()!.querySelector<HTMLTimeElement>("time[data-out-of-quota-reset]")!;
+    reset.focus();
+    expect(document.activeElement).toBe(reset);
+    expect(reset.dateTime).toBe(resetsAt);
+    expect(reset.dataset.tooltip).toBeTruthy();
+    expect(reset.textContent).toBe("Resets in 2h 14m");
     expect(withKey.shown()!.textContent).toContain("Settings › Harnesses");
 
     const withoutKey = mountAgy({ hasKey: false, reports: [report(100, resetsAt)] });

@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { createCodeBlockLines } from "../../lib/timeline/codeLines";
+import { shortTooltip } from "../../lib/timeline/tooltip";
 import { t } from "../../lib/i18n/runtime";
 import { loadLanguage, normalizeLanguage, type CodeToken } from "../../lib/timeline/highlight";
 import type { MarkdownCodeProps } from "../ui/Markdown";
@@ -108,6 +109,7 @@ export function CodeBlock(props: CodeBlockProps) {
   const language = createMemo(() => normalizeLanguage(props.lang));
   const isDiff = createMemo(() => language() === "diff");
   const langLabel = createMemo(() => props.lang.trim());
+  const langTooltip = createMemo(() => shortTooltip(langLabel()));
   const regionLabel = createMemo(() =>
     langLabel() ? t("timeline.code.regionLang", { lang: langLabel() }) : t("timeline.code.region"),
   );
@@ -147,8 +149,8 @@ export function CodeBlock(props: CodeBlockProps) {
           class={styles.lang}
           aria-hidden="true"
           translate={langLabel() ? "no" : undefined}
-          data-tooltip={langLabel() || undefined}
-          data-tooltip-overflow="true"
+          data-tooltip={langTooltip()}
+          data-tooltip-overflow={langTooltip() ? "true" : undefined}
         >
           {langLabel() || t("timeline.code.plainText")}
         </span>

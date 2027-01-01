@@ -44,6 +44,31 @@ const baseProps = {
 };
 
 describe("TimelineBlocks", () => {
+  it("shows home-relative paths only for clipped TurnDiffStrip previews and leaves unavailable rows unexplained", () => {
+    const blocks = groupTimelineBlocks([
+      ...["/Users/dev/shared/a.ts", "relative.ts"].map((filePath) =>
+        makeToolItem(filePath, {
+          name: "Edit",
+          detail: { type: "edit", filePath, oldString: "old", newString: "new" },
+        }),
+      ),
+      toTimelineItem({ type: "assistant_message", text: "Done" }, "reply"),
+    ]);
+    dispose = render(
+      () => <TimelineBlocks {...baseProps} blocks={blocks} renderedId="t" clientThreadId="t" />,
+      document.body,
+    );
+    document.querySelectorAll<HTMLButtonElement>("button[aria-expanded]").item(1).click();
+    flushSync();
+    const [preview, unavailable] =
+      document.querySelectorAll<HTMLButtonElement>("button[data-file-kind]");
+    expect(preview!.dataset.filePath).toBe("/Users/dev/shared/a.ts");
+    expect(preview!.dataset.tooltip).toBe("~/shared/a.ts");
+    expect(preview!.dataset.tooltipOverflow).toBe("true");
+    expect(unavailable!.disabled).toBe(true);
+    expect(unavailable!.dataset.tooltip).toBeUndefined();
+  });
+
   it.each([true, false])("keeps turn review and preview on the owning host (Git %s)", (git) => {
     const review = vi.fn();
     const preview = vi.fn();
@@ -104,6 +129,7 @@ describe("TimelineBlocks", () => {
     flushSync();
     expect(summary.getAttribute("aria-expanded")).toBe("true");
     const row = document.querySelector<HTMLButtonElement>('button[data-file-kind="code"]')!;
+    expect(row.dataset.tooltipOverflow).toBe("true");
     row.click();
     flushSync();
     expect(review.mock.calls).toEqual(
@@ -119,6 +145,10 @@ describe("TimelineBlocks", () => {
     );
     setConnected(false);
     flushSync();
+    expect(row.dataset.tooltipOverflow).toBeUndefined();
+    expect(row.dataset.tooltip).toBe(row.getAttribute("aria-description"));
+    row.focus();
+    expect(document.activeElement).toBe(row);
     headerAction?.click();
     row.click();
     expect(review).toHaveBeenCalledTimes(git ? 2 : 0);
@@ -159,7 +189,7 @@ describe("TimelineBlocks", () => {
     );
     const fork = document.querySelector<HTMLButtonElement>("[data-tooltip-detail]")!;
     const title = fork.dataset.tooltip;
-    expect(fork.dataset.tooltipDetail).toMatch(/folder/);
+    expect(fork.dataset.tooltipDetail).toMatch(/directory/);
     setWorktree(true);
     flushSync();
     expect(fork.dataset.tooltipDetail).toMatch(/worktree/);

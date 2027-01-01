@@ -2062,12 +2062,12 @@ export interface PlainMessageArgs {
   "threads.actions.failed.rewind": never;
   "threads.actions.forkBlocked.reconnect": never;
   "threads.actions.forkBlocked.waitReply": never;
-  "threads.actions.forkDetail.folder": { readonly chat: string };
-  "threads.actions.forkDetail.remoteFolder": { readonly chat: string; readonly host: string };
-  "threads.actions.forkDetail.remoteWorktree": { readonly chat: string; readonly host: string };
+  "threads.actions.forkDetail.directory": { readonly scope: string };
+  "threads.actions.forkDetail.remoteDirectory": { readonly host: string; readonly scope: string };
+  "threads.actions.forkDetail.remoteWorktree": { readonly host: string; readonly scope: string };
   "threads.actions.forkDetail.thread": never;
   "threads.actions.forkDetail.turn": never;
-  "threads.actions.forkDetail.worktree": { readonly chat: string };
+  "threads.actions.forkDetail.worktree": { readonly scope: string };
   "threads.actions.forkedFrom": { readonly title: string };
   "threads.actions.messageWithAttachments": never;
   "threads.actions.remoteLocation": never;

@@ -132,7 +132,13 @@ describe("WaitingMenu stability", () => {
       },
     ]);
     const initialCommands: RunningTurnCommand[] = [
-      { key: "cmd1", command: "pnpm test", rawCommand: "pnpm test", startedAtMs: 1_000 },
+      {
+        key: "cmd1",
+        command: "pnpm test",
+        rawCommand: "cd /repo && timeout 30 pnpm test",
+        startedAtMs: 1_000,
+      },
+      { key: "cmd2", command: "a".repeat(121), rawCommand: "do not show", startedAtMs: 1_000 },
     ];
     const [targets, setTargets] = createSignal<WaitingTargets>({
       threadIds: ["c1", "srv_gpu:c2"],
@@ -204,6 +210,11 @@ describe("WaitingMenu stability", () => {
     expect([...menu().querySelectorAll("[data-host-tag]")].map((tag) => tag.textContent)).toEqual([
       "GPU Box",
     ]);
+    const commands = menu().querySelectorAll("[data-waiting-command]");
+    expect(commands[0]!.querySelector<HTMLElement>("[data-tooltip]")?.dataset.tooltip).toBe(
+      initialCommands[0]!.command,
+    );
+    expect(commands[1]!.querySelector("[data-tooltip]")).toBeNull();
     setOffline(true);
     flushSync();
     const blocked = [...menu().querySelectorAll<HTMLButtonElement>("[data-arm]")];
@@ -332,6 +343,7 @@ describe("WaitingMenu stability", () => {
     await vi.waitFor(() => expect(menu()).not.toBeNull());
     expect(peek).not.toHaveBeenCalled();
     expect(menu()!.getAttribute("role")).toBe("menu");
+    expect(pill().dataset.tooltip).toBeUndefined();
 
     setStopError("Couldn't stop task.");
     await Promise.resolve();
@@ -347,6 +359,12 @@ describe("WaitingMenu stability", () => {
     pill().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     pill().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     await vi.waitFor(() => expect(menu()).toBeNull());
+    const name = "Beta ".repeat(100).trim();
+    setChildren([makeChild("c2", name)]);
+    flushSync();
+    expect(pill().getAttribute("aria-label")).toContain(name);
+    expect(pill().dataset.tooltip).toBe(t("timeline.card.peek"));
+    expect(pill().dataset.tooltipDetail).toBeUndefined();
   });
 
   it("honors Space keydown menu intent when items drop 2->1 before keyup", async () => {

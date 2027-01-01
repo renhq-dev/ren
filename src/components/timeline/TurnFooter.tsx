@@ -103,6 +103,7 @@ export function TurnFooter(props: TurnFooterProps) {
   };
   const nowTick = useTurnFooterClock();
   const fork = untrack(() => props.fork) ?? createForkRun();
+  const timestamp = createMemo(() => formatFullTimestamp(props.timestamp));
   const meta = createMemo(() => {
     const rel = formatRelativeTime(props.timestamp, nowTick());
     const dur = formatDuration(props.durationMs);
@@ -157,28 +158,33 @@ export function TurnFooter(props: TurnFooterProps) {
       fallback={
         <Show when={meta()}>
           {(text) => (
-            <span class={styles.meta} data-tooltip={formatFullTimestamp(props.timestamp)}>
-              {text()}
-            </span>
+            <Show when={timestamp()} fallback={<span class={styles.meta}>{text()}</span>}>
+              {(full) => (
+                <time
+                  class={styles.meta}
+                  datetime={props.timestamp}
+                  tabindex={0}
+                  aria-label={full()}
+                  data-tooltip={full()}
+                >
+                  {text()}
+                </time>
+              )}
+            </Show>
           )}
         </Show>
       }
     >
       {(message) => (
         <>
-          <span
-            class={styles.error}
-            role="alert"
-            data-tooltip={message()}
-            data-tooltip-overflow="true"
-          >
+          <span class={styles.error} role="alert">
             {message()}
           </span>
           <Button
             icon
             size="xs"
             class={styles.action}
-            aria-label={t("timeline.footer.dismiss")}
+            aria-label={t("chrome.notice.dismissError")}
             data-tooltip={t("timeline.footer.dismiss")}
             onClick={(e) => dismissForkError(e.currentTarget)}
           >
@@ -226,7 +232,9 @@ export function TurnFooter(props: TurnFooterProps) {
               disabled={Boolean(props.rewindBlocked)}
               aria-label={t("timeline.footer.rewindToHere")}
               aria-description={props.rewindBlocked || undefined}
-              data-tooltip={props.rewindBlocked || t("timeline.footer.rewindToHere")}
+              data-tooltip={t("timeline.footer.rewindToHere")}
+              data-tooltip-detail={props.rewindBlocked || undefined}
+              data-tooltip-tone={props.rewindBlocked ? "warn" : undefined}
               onClick={() => onRewind()()}
             >
               <RotateCcw size={14} strokeWidth={1.85} />

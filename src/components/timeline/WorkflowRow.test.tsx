@@ -161,6 +161,7 @@ it("keeps a historical launch outside Steps and readable through settlement and 
   expect(initial).toContain("check-cache");
   expect(initial).toContain("Key migration");
   expect(initial).toContain("Review stale cache keys");
+  expect(link.querySelector('[data-tooltip*="Review stale cache keys"]')).toBeNull();
   expect(link.querySelector("[aria-current]")).toBeNull();
   const receipt = link.parentElement!;
   link.focus();
@@ -228,8 +229,10 @@ it("discloses plain text, copies the full badge and peeks at the peer worker", a
   const toggle = button("[aria-expanded]");
   const badgeBtn = button("[data-copied]");
   expect(document.querySelectorAll("button")).toHaveLength(2);
+  expect(badgeBtn.dataset.tooltipOverflowText).toBe("sha");
   badgeBtn.click();
   flushSync();
+  await vi.waitFor(() => expect(badgeBtn.dataset.tooltipOverflowText).toBeUndefined());
   expect(copyText).toHaveBeenCalledWith("full sha");
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   const summary = [...document.querySelectorAll("div")].find((el) => el.textContent === "2 fixes");

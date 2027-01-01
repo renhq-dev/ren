@@ -13,6 +13,7 @@ import {
   describeBackgroundActionError,
   createThreadRefresh,
   forkBlockedReason,
+  forkDetail,
   formatThreadActionError,
   prepareForkAttachment,
   replaceForkAttachment,
@@ -24,6 +25,21 @@ import {
 } from "./threadActions";
 import { toTimelineItem } from "../timeline/timeline";
 import { makeThread } from "../../test/builders";
+
+it("keeps fork scope and location concise across local and remote actions", () => {
+  for (const scope of ["thread", "turn"] as const) {
+    for (const worktree of [true, false]) {
+      const local = forkDetail(scope, { worktree, host: null });
+      const remote = forkDetail(scope, { worktree, host: "build " + "x".repeat(400) });
+      for (const detail of [local, remote]) {
+        expect(detail).not.toMatch(/·|folder|chat|\.$/i);
+        expect(detail).toContain(worktree ? "worktree" : "directory");
+        expect(detail.length).toBeLessThanOrEqual(120);
+      }
+      expect(remote).toContain("build");
+    }
+  }
+});
 
 const PARENT = "ren.parent-agent-id";
 const PARENT_SERVER = "ren.parent-server-id";

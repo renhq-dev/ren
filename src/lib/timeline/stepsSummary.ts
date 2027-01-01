@@ -238,7 +238,7 @@ export function formatStepsSecondaryTooltip(
   clause: StepsClause,
   translator: Translator = i18n(),
 ): string {
-  return formatStepsClause(clause, "cont", translator);
+  return formatStepsClause(clause, "lead", translator);
 }
 
 export function summarizeFinishedSteps(

@@ -97,9 +97,9 @@ describe("ThreadActions Move to", () => {
     return setState;
   };
 
-  it("explains the full chat fork in the thread menu", () => {
+  it("explains the full thread fork in the thread menu", () => {
     mount([]);
-    expect(button("Fork").dataset.tooltipDetail).toMatch(/full chat.*draft.*folder/);
+    expect(button("Fork").dataset.tooltipDetail).toMatch(/full thread.*draft.*directory/);
   });
 
   it("replaces the fork explanation with a warning when offline", () => {

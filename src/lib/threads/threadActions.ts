@@ -14,6 +14,7 @@ import type { FileAttachmentEntry } from "../composer/fileAttachments";
 import { isForkTranscript, mergeQueueAttachments, type QueueAttachment } from "../composer/queue";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import type { TimelineCursor, TimelineItem, UserItem } from "../timeline/timeline";
+import { truncateText } from "../timeFormat";
 import { errorText } from "../errorText";
 import { i18n } from "../i18n/runtime";
 
@@ -169,20 +170,20 @@ export const ForkLocationContext = createContext<(thread: RenAgent) => ForkLocat
 
 export function forkDetail(scope: "thread" | "turn", location?: ForkLocation) {
   const { t } = i18n();
-  const chat = t(`threads.actions.forkDetail.${scope}`);
+  const copied = t(`threads.actions.forkDetail.${scope}`);
   if (location?.host) {
     return t(
       location.worktree
         ? "threads.actions.forkDetail.remoteWorktree"
-        : "threads.actions.forkDetail.remoteFolder",
-      { chat, host: location.host },
+        : "threads.actions.forkDetail.remoteDirectory",
+      { scope: copied, host: truncateText(location.host, 48) },
     );
   }
   return t(
     location?.worktree
       ? "threads.actions.forkDetail.worktree"
-      : "threads.actions.forkDetail.folder",
-    { chat },
+      : "threads.actions.forkDetail.directory",
+    { scope: copied },
   );
 }
 
