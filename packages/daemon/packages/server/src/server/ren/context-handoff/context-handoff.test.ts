@@ -435,6 +435,25 @@ describe("workspace-grounding", () => {
     expect(rendered).toContain("Untracked: untracked.txt");
   });
 
+  it("keeps cached diffs for an unborn HEAD and caps long file lists", async () => {
+    const dir = makeTempDir("ren-wg-unborn-");
+    initGitRepo(dir);
+    writeFileSync(path.join(dir, "first.txt"), "initial change");
+    execFileSync("git", ["add", "first.txt"], { cwd: dir });
+    for (let i = 0; i < 28; i++) writeFileSync(path.join(dir, `new-${i}`), "");
+    const grounding = await captureWorkspaceGrounding({ cwd: dir });
+    expect(grounding).toMatchObject({
+      kind: "git_ready",
+      branch: null,
+      headSha: null,
+      stagedFiles: ["first.txt"],
+      diffExcerpt: expect.stringContaining("+initial change"),
+      truncated: true,
+    });
+    const ready = grounding?.kind === "git_ready" ? grounding : null;
+    expect(ready?.untrackedFiles.at(-1)).toBe("(+3 more)");
+  });
+
   it("reports unavailable working tree status instead of clean when git status cannot run", () => {
     const rendered = renderWorkspaceGroundingSection({
       kind: "git_status_unavailable",
@@ -532,6 +551,34 @@ describe("bundle-files", () => {
     expect(askFile).toBeDefined();
     expect(readFileSync(askFile!, "utf8")).toContain("Answer: cursor-based");
     expect(bundle!.outputPathBySeq.get(4)).toBeUndefined();
+  });
+
+  it("keeps events out of dialogue counts and only shows the latest tasks inline", async () => {
+    const input = {
+      handoffsDir: makeTempDir("ren-bundle-events-"),
+      agentId: "events",
+      surface: "provider_switch" as const,
+      rows: [
+        makeRow(1, { type: "user_message", text: "Plan" }),
+        makeRow(2, { type: "todo", items: [{ text: "old task", completed: true }] }),
+        makeRow(3, { type: "error", message: " interrupted " }),
+        makeRow(4, { type: "compaction", status: "completed" }),
+        makeRow(5, { type: "todo", items: [{ text: " next ", completed: false }] }),
+      ],
+    };
+    const bundle = await materializeHandoffBundle(input);
+    expect(bundle?.dialogueTurnCount).toBe(1);
+    const transcript = readFileSync(bundle!.conversationPath, "utf8");
+    expect(transcript).toContain("- [x] old task");
+    expect(transcript).toContain("## [seq 3] Error\ninterrupted");
+    expect(readFileSync(bundle!.indexPath, "utf8")).toContain("[seq 4] compaction: completed");
+    const brief = await renderUniformHandoff({ ...input, bundle, budgetChars: 5000 });
+    expect(brief.dialogueCount).toBe(1);
+    expect(brief.text).toContain("[seq 3] [Error] interrupted");
+    expect(brief.text).toContain("[seq 4] Compaction (completed).");
+    expect(brief.text).toContain("- [ ] next");
+    expect(brief.text).not.toContain("old task");
+    expect(brief.text).not.toContain("completed task");
   });
 
   it("prunes only verified bundles and sentinel-tagged staging dirs, never unrelated directories", async () => {

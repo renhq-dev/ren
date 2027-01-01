@@ -1,12 +1,6 @@
-import {
-  describeToolCallLabel,
-  extractToolOutputText,
-  formatToolErrorSummary,
-  type HandoffBundleRef,
-} from "./bundle-files.js";
+import { describeHandoffItem, type HandoffBundleRef } from "./bundle-files.js";
 import {
   buildHandoffHeaderLines,
-  extractInlineDeliveredMessage,
   formatCharSize,
   formatHandoffEnvelope,
   headTailTruncateText,
@@ -93,67 +87,21 @@ async function buildEntries(
 
   for await (const row of rows) {
     const seq = row.seqStart;
-    const item = row.item;
-    if (item.type === "user_message" || item.type === "assistant_message") {
-      const body = item.text.trim();
-      if (!body) continue;
-      const user = item.type === "user_message";
-      dialogueCount += 1;
-      add({
-        seq,
-        kind: user ? "user" : "assistant",
-        prefix: `[seq ${seq}] [${user ? "User" : "Assistant"}] `,
-        body,
-      });
-      continue;
-    }
-    if (item.type === "error") {
-      const msg = item.message.trim();
-      if (!msg) continue;
-      add({ seq, kind: "event", prefix: `[seq ${seq}] [Error] `, body: msg });
-      continue;
-    }
-    if (item.type === "todo") {
-      latestTodos = item.items
-        .map((todo) => ({ text: todo.text.trim(), completed: todo.completed }))
-        .filter((todo) => todo.text.length > 0);
-      continue;
-    }
-    if (item.type === "provider_switch") {
-      add({
-        seq,
-        kind: "event",
-        prefix: `[seq ${seq}] `,
-        body: `Switched from ${item.fromProvider} to ${item.toProvider}.`,
-      });
-      continue;
-    }
-    if (item.type === "compaction") {
-      add({
-        seq,
-        kind: "event",
-        prefix: `[seq ${seq}] `,
-        body: `Compaction (${item.status}).`,
-      });
-      continue;
-    }
-    if (item.type === "tool_call") {
-      const inlineDelivered = extractInlineDeliveredMessage(item);
-      if (inlineDelivered) {
-        dialogueCount += 1;
-        add({
-          seq,
-          kind: "user",
-          prefix: `[seq ${seq}] ${inlineDelivered.label} `,
-          body: inlineDelivered.body,
-        });
-        continue;
-      }
+    const entry = describeHandoffItem(row.item);
+    if (!entry) continue;
+    const prefix = `[seq ${seq}] `;
+    if (entry.kind === "message") {
+      const { role, label, body } = entry;
+      if (role !== "event") dialogueCount++;
+      add({ seq, kind: role, prefix: `${prefix}${label} `, body });
+    } else if (entry.kind === "todo") {
+      latestTodos = entry.items;
+    } else if (entry.kind === "event") {
+      add({ seq, kind: "event", prefix, body: `${entry.body}.` });
+    } else {
       toolCount += 1;
-      const label = describeToolCallLabel(item);
-      const rawOutput = extractToolOutputText(item);
-      const errText = formatToolErrorSummary(item.error);
-      const outputChars = rawOutput.length > 0 ? rawOutput.length : errText.length;
+      const errText = entry.error;
+      const outputChars = entry.output.length;
       const outputPath = bundle?.outputPathBySeq.get(seq);
       if (outputChars > 0) {
         if (outputPath) externalizedToolOutput = true;
@@ -170,14 +118,14 @@ async function buildEntries(
         refPart = ` (${formatCharSize(outputChars)} omitted)`;
       }
       const errPart =
-        item.status === "failed" || errText
+        entry.failed || errText
           ? ` [FAILED${errText ? `: ${sliceSafeHead(errText.replace(/\s+/gu, " "), 160)}` : ""}]`
           : "";
       add({
         seq,
         kind: "tool",
-        prefix: `[seq ${seq}] `,
-        body: `${label.summary}${errPart}${refPart}`,
+        prefix,
+        body: `${entry.summary}${errPart}${refPart}`,
       });
     }
   }

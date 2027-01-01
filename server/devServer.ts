@@ -11,53 +11,29 @@ const COMPRESSIBLE_EXACT = new Set([
   "application/wasm",
 ]);
 
-const QVALUE_RE = /^q\s*=\s*(?:1(?:\.0{0,3})?|0(?:\.[0-9]{0,3})?)$/i;
+const QVALUE_RE = /^q\s*=\s*(1(?:\.0{0,3})?|0(?:\.[0-9]{0,3})?)$/i;
 
 export function selectContentEncoding(acceptEncoding: string | undefined): ContentEncoding | null {
-  if (!acceptEncoding?.trim()) return null;
-
-  let brQ: number | null = null;
-  let gzipQ: number | null = null;
-  let identityQ: number | null = null;
-  let starQ: number | null = null;
-
+  if (!acceptEncoding) return null;
+  const weights = new Map<string, number>();
   for (const part of acceptEncoding.split(",")) {
-    const segments = part.trim().split(";");
-    const token = segments[0]?.trim().toLowerCase();
-    if (!token) continue;
-
-    let q = 1;
-    let validQ = true;
-    for (let i = 1; i < segments.length; i++) {
-      const seg = segments[i]?.trim();
-      if (!seg) continue;
-      if (/^q\s*=/i.test(seg)) {
-        if (!QVALUE_RE.test(seg)) {
-          validQ = false;
-        } else {
-          const val = seg.slice(seg.indexOf("=") + 1).trim();
-          q = Number.parseFloat(val);
-        }
-        break;
-      }
-    }
-    if (!validQ) continue;
-
-    if (token === "br") brQ = brQ === null ? q : Math.max(brQ, q);
-    else if (token === "gzip" || token === "x-gzip")
-      gzipQ = gzipQ === null ? q : Math.max(gzipQ, q);
-    else if (token === "identity") identityQ = identityQ === null ? q : Math.max(identityQ, q);
-    else if (token === "*") starQ = starQ === null ? q : Math.max(starQ, q);
+    const [name = "", ...params] = part.split(";");
+    const token = name.trim().toLowerCase();
+    const encoding = token === "x-gzip" ? "gzip" : token;
+    if (encoding !== "br" && encoding !== "gzip" && encoding !== "identity" && encoding !== "*")
+      continue;
+    const q = params.find((param) => /^\s*q\s*=/i.test(param));
+    const weight = q === undefined ? 1 : Number(QVALUE_RE.exec(q.trim())?.[1]);
+    if (Number.isFinite(weight))
+      weights.set(encoding, Math.max(weights.get(encoding) ?? 0, weight));
   }
 
-  const fallbackQ = starQ ?? 0;
-  const effectiveBr = brQ ?? fallbackQ;
-  const effectiveGzip = gzipQ ?? fallbackQ;
-  const bestCompressedQ = Math.max(effectiveBr, effectiveGzip);
-
-  if (bestCompressedQ <= 0) return null;
-  if (identityQ !== null && identityQ > bestCompressedQ) return null;
-  return effectiveBr >= effectiveGzip ? "br" : "gzip";
+  const fallback = weights.get("*") ?? 0;
+  const br = weights.get("br") ?? fallback;
+  const gzip = weights.get("gzip") ?? fallback;
+  const best = Math.max(br, gzip);
+  if (!best || (weights.get("identity") ?? 0) > best) return null;
+  return br >= gzip ? "br" : "gzip";
 }
 
 export function isCompressibleContentType(

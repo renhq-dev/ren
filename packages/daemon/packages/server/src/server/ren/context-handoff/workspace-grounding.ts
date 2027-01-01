@@ -112,29 +112,6 @@ function parsePorcelainZ(stdout: string): {
   };
 }
 
-function capFileBucket(
-  files: readonly string[],
-  limit = MAX_GROUNDING_FILES_PER_BUCKET,
-): { readonly items: string[]; readonly truncated: boolean } {
-  if (files.length <= limit) return { items: [...files], truncated: false };
-  return {
-    items: [...files.slice(0, limit), `(+${files.length - limit} more)`],
-    truncated: true,
-  };
-}
-
-function clampString(
-  text: string,
-  maxChars: number,
-): { readonly text: string; readonly truncated: boolean } {
-  const trimmed = text.trim();
-  if (trimmed.length <= maxChars) return { text: trimmed, truncated: false };
-  return {
-    text: `${trimmed.slice(0, Math.max(0, maxChars - 16))}\n[diff truncated]`,
-    truncated: true,
-  };
-}
-
 export async function captureWorkspaceGrounding(input: {
   readonly cwd: string;
   readonly timeoutMs?: number;
@@ -142,22 +119,14 @@ export async function captureWorkspaceGrounding(input: {
   const cwd = input.cwd.trim();
   if (!cwd) return null;
   const startedAt = performance.now();
+  const elapsed = () => Math.max(0, Math.round(performance.now() - startedAt));
   const totalBudgetMs = input.timeoutMs ?? DEFAULT_WORKSPACE_GROUNDING_TIMEOUT_MS;
   const remainingMs = () =>
     Math.max(0, Math.floor(totalBudgetMs - (performance.now() - startedAt)));
 
   const rootRes = await runGit(cwd, ["rev-parse", "--show-toplevel"], remainingMs());
-  if (!rootRes.ok) {
-    if (rootRes.timedOut) {
-      return {
-        kind: "timed_out",
-        captureMs: Math.max(0, Math.round(performance.now() - startedAt)),
-      };
-    }
-    return null;
-  }
+  if (!rootRes.ok) return rootRes.timedOut ? { kind: "timed_out", captureMs: elapsed() } : null;
 
-  const repoRoot = rootRes.stdout.trim() || null;
   const [branchRes, headRes, statusRes] = await Promise.all([
     runGit(cwd, ["rev-parse", "--abbrev-ref", "HEAD"], remainingMs()),
     runGit(cwd, ["rev-parse", "--short=12", "HEAD"], remainingMs()),
@@ -165,75 +134,57 @@ export async function captureWorkspaceGrounding(input: {
   ]);
 
   let timedOut = branchRes.timedOut || headRes.timedOut || statusRes.timedOut;
-  const branchRaw = branchRes.ok ? branchRes.stdout.trim() : "";
-  const branch =
-    branchRaw && branchRaw !== "HEAD" ? branchRaw : branchRaw === "HEAD" ? "(detached)" : null;
-  const headSha = headRes.ok ? headRes.stdout.trim() || null : null;
-  const statusAvailable = statusRes.ok && !statusRes.timedOut;
-
-  if (!statusAvailable) {
-    return {
-      kind: "git_status_unavailable",
-      repoRoot,
-      branch,
-      headSha,
-      captureMs: Math.max(0, Math.round(performance.now() - startedAt)),
-      timedOut,
-    };
+  const branch = branchRes.stdout.trim();
+  const headSha = headRes.stdout.trim() || null;
+  const refs = {
+    repoRoot: rootRes.stdout.trim() || null,
+    branch: branch === "HEAD" ? "(detached)" : branch || null,
+    headSha,
+  };
+  if (!statusRes.ok) {
+    return { kind: "git_status_unavailable", ...refs, captureMs: elapsed(), timedOut };
   }
 
-  const parsed = parsePorcelainZ(statusRes.stdout);
-  let diffStat = "";
-  let diffExcerpt = "";
-  let truncated = false;
-
-  if ((parsed.stagedFiles.length > 0 || parsed.unstagedFiles.length > 0) && remainingMs() > 50) {
-    const statArgs = headSha
-      ? ["diff", "HEAD", "--stat", "--no-color"]
-      : ["diff", "--cached", "--stat", "--no-color"];
-    const patchArgs = headSha
-      ? ["diff", "HEAD", "--no-color", "--unified=1"]
-      : ["diff", "--cached", "--no-color", "--unified=1"];
-    const [statRes, patchRes] = await Promise.all([
-      runGit(cwd, statArgs, remainingMs()),
-      runGit(cwd, patchArgs, remainingMs()),
-    ]);
-    if (statRes.timedOut || patchRes.timedOut) timedOut = true;
-    if (statRes.ok) {
-      const clampedStat = clampString(statRes.stdout, MAX_GROUNDING_DIFF_STAT_CHARS);
-      diffStat = clampedStat.text;
-      if (clampedStat.truncated) truncated = true;
-    } else if (statRes.bufferExceeded) {
-      truncated = true;
-    }
-    if (patchRes.ok) {
-      const clampedPatch = clampString(patchRes.stdout, MAX_GROUNDING_DIFF_EXCERPT_CHARS);
-      diffExcerpt = clampedPatch.text;
-      if (clampedPatch.truncated) truncated = true;
-    } else if (patchRes.bufferExceeded) {
-      truncated = true;
-    }
-  }
-
-  const stagedCapped = capFileBucket(parsed.stagedFiles);
-  const unstagedCapped = capFileBucket(parsed.unstagedFiles);
-  const untrackedCapped = capFileBucket(parsed.untrackedFiles);
-  if (stagedCapped.truncated || unstagedCapped.truncated || untrackedCapped.truncated) {
+  const { stagedFiles, unstagedFiles, untrackedFiles } = parsePorcelainZ(statusRes.stdout);
+  const limitFiles = MAX_GROUNDING_FILES_PER_BUCKET;
+  let truncated = [stagedFiles, unstagedFiles, untrackedFiles].some(
+    (files) => files.length > limitFiles,
+  );
+  const capFiles = (files: string[]) =>
+    files.length <= limitFiles
+      ? files
+      : [...files.slice(0, limitFiles), `(+${files.length - limitFiles} more)`];
+  const readDiff = async (option: string, limit: number) => {
+    const result = await runGit(
+      cwd,
+      ["diff", headSha ? "HEAD" : "--cached", "--no-color", option],
+      remainingMs(),
+    );
+    timedOut ||= result.timedOut;
+    truncated ||= result.bufferExceeded;
+    const text = result.stdout.trim();
+    if (text.length <= limit) return text;
     truncated = true;
-  }
+    return `${text.slice(0, limit - 16)}\n[diff truncated]`;
+  };
+  const [diffStat, diffExcerpt] =
+    (stagedFiles.length || unstagedFiles.length) && remainingMs() > 50
+      ? await Promise.all([
+          readDiff("--stat", MAX_GROUNDING_DIFF_STAT_CHARS),
+          readDiff("--unified=1", MAX_GROUNDING_DIFF_EXCERPT_CHARS),
+        ])
+      : ["", ""];
 
   return {
     kind: "git_ready",
-    repoRoot,
-    branch,
-    headSha,
-    stagedFiles: stagedCapped.items,
-    unstagedFiles: unstagedCapped.items,
-    untrackedFiles: untrackedCapped.items,
+    ...refs,
+    stagedFiles: capFiles(stagedFiles),
+    unstagedFiles: capFiles(unstagedFiles),
+    untrackedFiles: capFiles(untrackedFiles),
     diffStat,
     diffExcerpt,
     truncated,
-    captureMs: Math.max(0, Math.round(performance.now() - startedAt)),
+    captureMs: elapsed(),
     timedOut,
   };
 }
@@ -263,23 +214,15 @@ export function renderWorkspaceGroundingSection(
   if (workspace.kind === "timed_out") {
     return "## Workspace state\nGit inspection timed out.";
   }
-  if (workspace.kind === "git_status_unavailable") {
-    const refBits = [
-      workspace.branch ? `branch ${workspace.branch}` : null,
-      workspace.headSha ? `HEAD ${workspace.headSha}` : "unborn HEAD",
-    ].filter(Boolean);
-    return [
-      "## Workspace state",
-      `Git: ${refBits.join(" @ ")}`,
-      "Working tree: unavailable (git status failed)",
-    ].join("\n");
-  }
   const lines = ["## Workspace state"];
   const refBits = [
     workspace.branch ? `branch ${workspace.branch}` : null,
     workspace.headSha ? `HEAD ${workspace.headSha}` : "unborn HEAD",
   ].filter(Boolean);
   lines.push(`Git: ${refBits.join(" @ ")}`);
+  if (workspace.kind === "git_status_unavailable") {
+    return [...lines, "Working tree: unavailable (git status failed)"].join("\n");
+  }
   if (workspace.stagedFiles.length > 0) {
     lines.push(`Staged: ${workspace.stagedFiles.join(", ")}`);
   }

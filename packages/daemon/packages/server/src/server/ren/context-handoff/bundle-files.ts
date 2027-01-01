@@ -15,7 +15,7 @@ import {
 import path from "node:path";
 import { isRecord } from "@ren/protocol/ren/records";
 import { TimelineHistoryChangedError } from "../../agent/timeline/index.js";
-import type { ToolCallTimelineItem } from "../../agent/agent-sdk-types.js";
+import type { AgentTimelineItem, ToolCallTimelineItem } from "../../agent/agent-sdk-types.js";
 import {
   extractInlineDeliveredMessage,
   extractToolOutputText,
@@ -27,9 +27,11 @@ import {
   type HandoffSurface,
 } from "./curate-source.js";
 
-export { extractToolOutputText, formatToolErrorSummary };
-
-const ROLE = { user_message: "User", assistant_message: "Assistant", error: "Error" };
+const MESSAGE_ROLES = {
+  user_message: { role: "user", heading: "User" },
+  assistant_message: { role: "assistant", heading: "Assistant" },
+  error: { role: "event", heading: "Error" },
+} as const;
 const DEFAULT_HANDOFF_BUNDLE_TTL_MS = 7 * 24 * 60 * 60 * 1_000;
 const DEFAULT_MAX_HANDOFF_BUNDLES = 256;
 const MAX_BUNDLE_FILE_BYTES = 4 * 1024 * 1024;
@@ -41,13 +43,7 @@ const BUNDLE_DIR_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,23}-\d{1,16}-[0-9a-f]{8}
 const STAGING_DIR_NAME_RE = /^\.staging-[0-9a-f]{12}$/u;
 const OUTPUT_FILE_NAME_RE = /^seq-\d{4,}-[a-zA-Z0-9._-]+\.txt$/u;
 const ALLOWED_BUNDLE_ENTRIES = new Set(["meta.json", "conversation.md", "index.md", "outputs"]);
-const ALLOWED_STAGING_ENTRIES = new Set([
-  STAGING_SENTINEL_FILE,
-  "meta.json",
-  "conversation.md",
-  "index.md",
-  "outputs",
-]);
+const ALLOWED_STAGING_ENTRIES = new Set([...ALLOWED_BUNDLE_ENTRIES, STAGING_SENTINEL_FILE]);
 
 export interface HandoffBundleRef extends BundleHeaderDescriptor {
   readonly dir: string;
@@ -76,7 +72,7 @@ interface BundleMeta {
   readonly createdAtMs: number;
 }
 
-export function describeToolCallLabel(item: ToolCallTimelineItem): {
+function describeToolCallLabel(item: ToolCallTimelineItem): {
   readonly slug: string;
   readonly summary: string;
 } {
@@ -121,6 +117,55 @@ export function describeToolCallLabel(item: ToolCallTimelineItem): {
         slug: sanitizeSlug(item.name, 36),
         summary: `[${item.name}]`,
       };
+  }
+}
+
+export function describeHandoffItem(item: AgentTimelineItem) {
+  switch (item.type) {
+    case "user_message":
+    case "assistant_message":
+    case "error": {
+      const body = (item.type === "error" ? item.message : item.text).trim();
+      if (!body) return null;
+      const { role, heading } = MESSAGE_ROLES[item.type];
+      return { kind: "message", role, heading, label: `[${heading}]`, body } as const;
+    }
+    case "todo":
+      return {
+        kind: "todo",
+        items: item.items
+          .map(({ text, completed }) => ({ text: text.trim(), completed }))
+          .filter(({ text }) => text),
+      } as const;
+    case "provider_switch": {
+      const body = `Switched from ${item.fromProvider} to ${item.toProvider}`;
+      return { kind: "event", body, index: body } as const;
+    }
+    case "compaction":
+      return {
+        kind: "event",
+        body: `Compaction (${item.status})`,
+        index: `compaction: ${item.status}`,
+      } as const;
+    case "tool_call": {
+      const delivered = extractInlineDeliveredMessage(item);
+      if (delivered) return { kind: "message", role: "user", heading: null, ...delivered } as const;
+      const { summary, slug } = describeToolCallLabel(item);
+      const error = formatToolErrorSummary(item.error);
+      return {
+        kind: "tool",
+        summary,
+        suffix: `${item.detail.type}-${slug}.txt`,
+        output: extractToolOutputText(item) || error,
+        error,
+        failed: item.status === "failed",
+      } as const;
+    }
+    case "notification":
+    case "plugin":
+    case "reasoning":
+    default:
+      return null;
   }
 }
 
@@ -339,34 +384,18 @@ function inspectOwnedStagingDir(
 }
 
 function makePathWritableRecursive(targetPath: string): void {
-  let stat;
   try {
-    stat = lstatSync(targetPath);
+    const stat = lstatSync(targetPath);
+    if (stat.isDirectory()) {
+      chmodSync(targetPath, 0o700);
+      for (const entry of readdirSync(targetPath)) {
+        makePathWritableRecursive(path.join(targetPath, entry));
+      }
+    } else if (stat.isFile()) {
+      chmodSync(targetPath, 0o600);
+    }
   } catch {
     return;
-  }
-  if (stat.isSymbolicLink()) return;
-  if (stat.isDirectory()) {
-    try {
-      chmodSync(targetPath, 0o700);
-    } catch {
-      return;
-    }
-    let entries: string[] = [];
-    try {
-      entries = readdirSync(targetPath);
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      makePathWritableRecursive(path.join(targetPath, entry));
-    }
-  } else if (stat.isFile()) {
-    try {
-      chmodSync(targetPath, 0o600);
-    } catch {
-      return;
-    }
   }
 }
 
@@ -481,67 +510,33 @@ export async function materializeHandoffBundle(
     for await (const row of scopedRows) {
       hasRows = true;
       if (indexLines.length >= 32) flush();
-      const { seqStart: seq, item } = row;
-      if (
-        item.type === "user_message" ||
-        item.type === "assistant_message" ||
-        item.type === "error"
-      ) {
-        const text = (item.type === "error" ? item.message : item.text).trim();
-        if (!text) continue;
-        const role = ROLE[item.type];
-        if (item.type !== "error") dialogueTurnCount++;
-        conversationLines.push(`## [seq ${seq}] ${role}`, text, "");
-        indexLines.push(`- [seq ${seq}] ${role.toLowerCase()}: ${oneLinePreview(text)}`);
-        continue;
-      }
-      if (item.type === "todo") {
-        const lines = item.items
-          .map((todo) => `- [${todo.completed ? "x" : " "}] ${todo.text.trim()}`)
-          .filter((line) => line.length > 6);
-        if (lines.length === 0) continue;
-        conversationLines.push(`## [seq ${seq}] Tasks`, ...lines, "");
-        indexLines.push(`- [seq ${seq}] tasks (${lines.length} items)`);
-        continue;
-      }
-      if (item.type === "provider_switch") {
-        const line = `Switched from ${item.fromProvider} to ${item.toProvider}`;
-        conversationLines.push(`[seq ${seq}] ${line}`, "");
-        indexLines.push(`- [seq ${seq}] ${line}`);
-        continue;
-      }
-      if (item.type === "compaction") {
-        conversationLines.push(`[seq ${seq}] Compaction (${item.status})`, "");
-        indexLines.push(`- [seq ${seq}] compaction: ${item.status}`);
-        continue;
-      }
-      if (item.type === "tool_call") {
-        const inlineDelivered = extractInlineDeliveredMessage(item);
-        if (inlineDelivered) {
-          dialogueTurnCount += 1;
-          conversationLines.push(
-            `## [seq ${seq}] ${inlineDelivered.label}`,
-            inlineDelivered.body,
-            "",
-          );
-          indexLines.push(
-            `- [seq ${seq}] ${inlineDelivered.label}: ${oneLinePreview(inlineDelivered.body)}`,
-          );
-          continue;
-        }
-        const label = describeToolCallLabel(item);
-        const errText = formatToolErrorSummary(item.error);
-        const outputRef = writeOutput(
-          seq,
-          `${item.detail.type}-${label.slug}.txt`,
-          extractToolOutputText(item) || errText,
+      const seq = row.seqStart;
+      const entry = describeHandoffItem(row.item);
+      if (!entry) continue;
+      const prefix = `[seq ${seq}]`;
+      if (entry.kind === "message") {
+        const { heading, label, body } = entry;
+        if (entry.role !== "event") dialogueTurnCount++;
+        conversationLines.push(`## ${prefix} ${heading ?? label}`, body, "");
+        indexLines.push(`- ${prefix} ${heading?.toLowerCase() ?? label}: ${oneLinePreview(body)}`);
+      } else if (entry.kind === "todo") {
+        if (!entry.items.length) continue;
+        const lines = entry.items.map(
+          ({ text, completed }) => `- [${completed ? "x" : " "}] ${text}`,
         );
-        const errSuffix = errText
-          ? ` [FAILED: ${oneLinePreview(errText, 160)}]`
-          : item.status === "failed"
+        conversationLines.push(`## ${prefix} Tasks`, ...lines, "");
+        indexLines.push(`- ${prefix} tasks (${lines.length} items)`);
+      } else if (entry.kind === "event") {
+        conversationLines.push(`${prefix} ${entry.body}`, "");
+        indexLines.push(`- ${prefix} ${entry.index}`);
+      } else {
+        const outputRef = writeOutput(seq, entry.suffix, entry.output);
+        const errSuffix = entry.error
+          ? ` [FAILED: ${oneLinePreview(entry.error, 160)}]`
+          : entry.failed
             ? " [FAILED]"
             : "";
-        const line = `[seq ${seq}] ${label.summary}${errSuffix}${outputRef}`;
+        const line = `${prefix} ${entry.summary}${errSuffix}${outputRef}`;
         conversationLines.push(line, "");
         indexLines.push(`- ${line}`);
       }

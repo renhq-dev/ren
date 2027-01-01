@@ -223,89 +223,19 @@ const MAX_FENCED_CANDIDATES = 16;
 const MAX_OBJECT_CANDIDATES = 64;
 const MAX_OBJECT_SCAN_STEPS = 512_000;
 
-function isJsonObjectStart(text: string, braceIndex: number): boolean {
-  for (let i = braceIndex + 1; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d) continue;
-    return code === 0x22 || code === 0x7d;
-  }
-  return false;
-}
-
-interface TextSpan {
-  start: number;
-  end: number;
-}
-
-interface FencedCandidate extends TextSpan {
-  text: string;
-}
-
-function collectFencedCandidates(trimmed: string): FencedCandidate[] {
-  const candidates: FencedCandidate[] = [];
-  const regex = /```(?:json)?\s*([\s\S]*?)```/gi;
-  let match: RegExpExecArray | null = regex.exec(trimmed);
-  while (match !== null && candidates.length < MAX_FENCED_CANDIDATES) {
-    const inner = match.at(1)?.trim();
-    if (inner) {
-      candidates.push({
-        text: inner,
-        start: match.index,
-        end: match.index + match[0].length,
-      });
-    }
-    match = regex.exec(trimmed);
-  }
-  return candidates;
-}
-
-function findBalancedContainerEnd(
-  text: string,
-  start: number,
-  openCode: number,
-  closeCode: number,
-  budget: { remaining: number },
-): number {
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let i = start; i < text.length; i++) {
-    if (budget.remaining <= 0) return -1;
-    budget.remaining -= 1;
-    const ch = text.charCodeAt(i);
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === 0x5c) {
-        escaped = true;
-      } else if (ch === 0x22) {
-        inString = false;
-      }
-      continue;
-    }
-    if (ch === 0x22) {
-      inString = true;
-    } else if (ch === openCode) {
-      depth += 1;
-    } else if (ch === closeCode) {
-      depth -= 1;
-      if (depth === 0) return i + 1;
-    }
+function containerEnd(text: string, start: number, limit: number): number {
+  const open = text[start];
+  const close = open === "{" ? "}" : "]";
+  let depth = 1;
+  let quoted = false;
+  for (let i = start + 1; i < limit; i++) {
+    const ch = text[i];
+    if (quoted && ch === "\\") i++;
+    else if (ch === '"') quoted = !quoted;
+    else if (!quoted && ch === open) depth++;
+    else if (!quoted && ch === close && --depth === 0) return i + 1;
   }
   return -1;
-}
-
-function parseJsonSafe(
-  text: string,
-): { ok: true; value: unknown } | { ok: false; skipInterior: boolean } {
-  try {
-    const value: unknown = JSON.parse(text, (key, val: unknown) =>
-      key === "__proto__" ? undefined : val,
-    );
-    return { ok: true, value };
-  } catch (error) {
-    return { ok: false, skipInterior: error instanceof RangeError };
-  }
 }
 
 export function readJsonReply<T>(
@@ -315,65 +245,57 @@ export function readJsonReply<T>(
   const trimmed = raw?.trim();
   if (!trimmed) return null;
   const seen = new Map<string, boolean>();
-  const tryCandidate = (text: string): { skipInterior: boolean; result: T | null } => {
-    if (!text) return { skipInterior: false, result: null };
+  const tryCandidate = (text: string, embeddedArray = false) => {
     const cached = seen.get(text);
     if (cached !== undefined) return { skipInterior: cached, result: null };
-    const parsed = parseJsonSafe(text);
-    if (!parsed.ok) {
-      seen.set(text, parsed.skipInterior);
-      return { skipInterior: parsed.skipInterior, result: null };
+    let value: unknown;
+    try {
+      value = JSON.parse(text, (key, val: unknown) => (key === "__proto__" ? undefined : val));
+    } catch (error) {
+      const skipInterior = error instanceof RangeError;
+      seen.set(text, skipInterior);
+      return { skipInterior, result: null };
     }
     seen.set(text, true);
-    return { skipInterior: true, result: read(parsed.value) };
+    return { skipInterior: true, result: embeddedArray ? null : read(value) };
   };
 
-  const skippedRanges: TextSpan[] = [];
-  for (const fenced of collectFencedCandidates(trimmed)) {
-    const attempt = tryCandidate(fenced.text);
+  const skippedRanges: { start: number; end: number }[] = [];
+  let fences = 0;
+  for (const match of trimmed.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) {
+    const inner = match.at(1)?.trim();
+    if (!inner) continue;
+    const attempt = tryCandidate(inner);
     if (attempt.result !== null) return attempt.result;
     if (attempt.skipInterior) {
-      skippedRanges.push({ start: fenced.start, end: fenced.end });
+      skippedRanges.push({ start: match.index, end: match.index + match[0].length });
     }
+    if (++fences === MAX_FENCED_CANDIDATES) break;
   }
 
   const direct = tryCandidate(trimmed);
-  if (direct.result !== null) return direct.result;
-  if (direct.skipInterior) return null;
+  if (direct.result !== null || direct.skipInterior) return direct.result;
 
-  const budget = { remaining: MAX_OBJECT_SCAN_STEPS };
+  const starts = /\{(?=[ \t\n\r]*["}])|\[/g;
+  let remaining = MAX_OBJECT_SCAN_STEPS;
   let attempts = 0;
-  let rangeIndex = 0;
-  for (
-    let i = 0;
-    i < trimmed.length && attempts < MAX_OBJECT_CANDIDATES && budget.remaining > 0;
-    i++
-  ) {
-    while (rangeIndex < skippedRanges.length) {
-      const range = skippedRanges.at(rangeIndex);
-      if (!range || i < range.end) break;
-      rangeIndex += 1;
-    }
-    const activeRange = skippedRanges.at(rangeIndex);
-    if (activeRange && i >= activeRange.start && i < activeRange.end) {
-      i = activeRange.end - 1;
+  while (attempts < MAX_OBJECT_CANDIDATES && remaining > 0) {
+    const match = starts.exec(trimmed);
+    if (!match) break;
+    const start = match.index;
+    const range = skippedRanges.find((span) => span.start <= start && start < span.end);
+    if (range) {
+      starts.lastIndex = range.end;
       continue;
     }
-    const ch = trimmed.charCodeAt(i);
-    const closeCode = ch === 0x7b && isJsonObjectStart(trimmed, i) ? 0x7d : ch === 0x5b ? 0x5d : 0;
-    if (!closeCode) continue;
-    const end = findBalancedContainerEnd(trimmed, i, ch, closeCode, budget);
-    if (end === -1) continue;
-    attempts += 1;
-    const candidate = trimmed.slice(i, end);
-    if (ch === 0x5b) {
-      const parsed = parseJsonSafe(candidate);
-      if (parsed.ok || parsed.skipInterior) i = end - 1;
-      continue;
-    }
-    const attempt = tryCandidate(candidate);
+    const limit = Math.min(trimmed.length, start + remaining);
+    const end = containerEnd(trimmed, start, limit);
+    remaining -= (end < 0 ? limit : end) - start;
+    if (end < 0) continue;
+    attempts++;
+    const attempt = tryCandidate(trimmed.slice(start, end), match[0] === "[");
     if (attempt.result !== null) return attempt.result;
-    if (attempt.skipInterior) i = end - 1;
+    if (attempt.skipInterior) starts.lastIndex = end;
   }
   return null;
 }

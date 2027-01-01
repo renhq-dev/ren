@@ -6,13 +6,7 @@ import {
   isInteractiveSvgAnimation,
   type VisualMode,
 } from "@ren/protocol/ren/visual-policy";
-import {
-  defaultTreeAdapter,
-  parse,
-  type DefaultTreeAdapterMap,
-  type DefaultTreeAdapterTypes,
-  type ParserOptions,
-} from "parse5";
+import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from "parse5";
 import {
   type AssetRefs,
   checkAssetRef,
@@ -49,10 +43,7 @@ type HtmlElement = DefaultTreeAdapterTypes.Element;
 type HtmlTemplate = DefaultTreeAdapterTypes.Template;
 type HtmlDocumentType = DefaultTreeAdapterTypes.DocumentType;
 
-function parseHtml(
-  html: string,
-  options?: Omit<ParserOptions<DefaultTreeAdapterMap>, "treeAdapter">,
-): DefaultTreeAdapterTypes.Document {
+function parseHtml(html: string, sourceCodeLocationInfo = true): DefaultTreeAdapterTypes.Document {
   const depths = new WeakMap<object, number>();
   const recordDepth = (parent: object, child: object) => {
     const depth = (depths.get(parent) ?? 0) + 1;
@@ -81,7 +72,7 @@ function parseHtml(
       defaultTreeAdapter.insertBefore(parentNode, newNode, referenceNode);
     },
   };
-  return parse(html, { ...options, treeAdapter });
+  return parse(html, { sourceCodeLocationInfo, treeAdapter });
 }
 
 function isHtmlElement(node: HtmlNode): node is HtmlElement {
@@ -222,7 +213,7 @@ function findAttrEndOffset(html: string, start: number, limit: number): number {
 async function inlineLocalImagesFromDoc(
   html: string,
   doc: DefaultTreeAdapterTypes.Document,
-): Promise<{ html: string; changed: boolean }> {
+): Promise<string> {
   const candidates: { start: number; end: number; value: string }[] = [];
   for (const el of iterElements(doc, true)) {
     if (el.tagName !== "img" || el.namespaceURI !== HTML_NS) continue;
@@ -236,9 +227,10 @@ async function inlineLocalImagesFromDoc(
     const end = Math.max(loc.endOffset, findAttrEndOffset(html, loc.startOffset, tagLimit));
     candidates.push({ start: loc.startOffset, end, value });
   }
-  if (candidates.length === 0) return { html, changed: false };
+  if (candidates.length === 0) return html;
   candidates.sort((a, b) => a.start - b.start);
-  const edits: { start: number; end: number; text: string }[] = [];
+  let out = "";
+  let cursor = 0;
   const loaded = new Map<string, string>();
   let projected = Buffer.byteLength(html, "utf8");
   for (const candidate of candidates) {
@@ -254,15 +246,10 @@ async function inlineLocalImagesFromDoc(
     projected +=
       replacement.length - Buffer.byteLength(html.slice(candidate.start, candidate.end), "utf8");
     if (projected > MAX_HTML_BYTES) throw budgetError();
-    edits.push({ start: candidate.start, end: candidate.end, text: replacement });
+    out += html.slice(cursor, candidate.start) + replacement;
+    cursor = candidate.end;
   }
-  let out = "";
-  let cursor = 0;
-  for (const edit of edits) {
-    out += html.slice(cursor, edit.start) + edit.text;
-    cursor = edit.end;
-  }
-  return { html: out + html.slice(cursor), changed: true };
+  return out + html.slice(cursor);
 }
 
 function attrValue(el: HtmlElement, name: string): string | null {
@@ -358,7 +345,7 @@ function injectThemeFromDoc(
       cursor = end;
     }
     html = stripped + raw.slice(cursor);
-    doc = parseHtml(html, { sourceCodeLocationInfo: true });
+    doc = parseHtml(html);
   }
 
   const { headEnd, rootEnd, doctypeEnd } = findThemeInsertionOffsets(doc);
@@ -383,30 +370,22 @@ export async function buildVisual(
   if (Buffer.byteLength(raw, "utf8") > MAX_HTML_BYTES) {
     throw new VisualValidationError(`HTML exceeds ${MAX_HTML_BYTES / 1048576} MiB.`);
   }
-  const rejectInteractive = (doc: DefaultTreeAdapterTypes.Document) => {
+  const parseChecked = (html: string, locations = true) => {
+    const doc = parseHtml(html, locations);
+    assertSandboxSafeDoc(doc);
     if (mode === "static" && detectVisualModeDoc(doc) === "interactive") {
       throw new VisualValidationError(
         'A static visual can\'t contain <script>, inline on* event handlers, <canvas>, interactive SVG animations, or the interactive ren-visual-mode meta. Remove them to render inline (use CSS <details>/:checked or data-ren-draft for simple interaction), or pass mode "interactive" only if it genuinely needs a scriptable prototype in a dialog.',
       );
     }
+    return doc;
   };
-  const rawDoc = parseHtml(raw, { sourceCodeLocationInfo: true });
-  assertSandboxSafeDoc(rawDoc);
-  rejectInteractive(rawDoc);
-  const themed = injectThemeFromDoc(raw, rawDoc, mode === "interactive");
-  const themedDoc = parseHtml(themed, { sourceCodeLocationInfo: true });
-  assertSandboxSafeDoc(themedDoc);
-  rejectInteractive(themedDoc);
-  const inlined = await inlineLocalImagesFromDoc(themed, themedDoc);
-  if (!inlined.changed) {
-    if (Buffer.byteLength(themed, "utf8") > MAX_HTML_BYTES) throw budgetError();
-    return { html: themed, mode: detectVisualModeDoc(themedDoc) };
-  }
-  if (Buffer.byteLength(inlined.html, "utf8") > MAX_HTML_BYTES) throw budgetError();
-  const finalDoc = parseHtml(inlined.html);
-  assertSandboxSafeDoc(finalDoc);
-  rejectInteractive(finalDoc);
-  return { html: inlined.html, mode: detectVisualModeDoc(finalDoc) };
+  const themed = injectThemeFromDoc(raw, parseChecked(raw), mode === "interactive");
+  const themedDoc = parseChecked(themed);
+  const html = await inlineLocalImagesFromDoc(themed, themedDoc);
+  if (Buffer.byteLength(html, "utf8") > MAX_HTML_BYTES) throw budgetError();
+  const doc = html === themed ? themedDoc : parseChecked(html, false);
+  return { html, mode: mode === "static" ? "static" : detectVisualModeDoc(doc) };
 }
 
 export async function buildVisualHtml(

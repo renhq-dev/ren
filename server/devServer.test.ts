@@ -41,6 +41,13 @@ describe("selectContentEncoding", () => {
     expect(selectContentEncoding(undefined)).toBeNull();
   });
 
+  it("combines aliases and duplicates while ignoring invalid weights", () => {
+    expect(selectContentEncoding("gzip;q=0, X-GZIP; Q = 0.9, br;q=0.8")).toBe("gzip");
+    expect(selectContentEncoding("br;q=1.001, gzip;q=0.1234")).toBeNull();
+    expect(selectContentEncoding("br;ext;q=bad;q=1, gzip;q=0.2")).toBe("gzip");
+    expect(selectContentEncoding("identity;q=0.5, gzip;q=0.5")).toBe("gzip");
+  });
+
   it("applies wildcard quality to unspecified encodings", () => {
     expect(selectContentEncoding("*")).toBe("br");
     expect(selectContentEncoding("gzip;q=0, *;q=0.5, identity;q=0")).toBe("br");

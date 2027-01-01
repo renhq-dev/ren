@@ -332,13 +332,12 @@ export function createVisualDocs<A extends object = object>(
         if (!res.ok) return null;
         const rawHtml = await res.text();
         stripped = stripVisualBridge(rawHtml, fetchToken);
-        html = rawHtml;
-        if (stripped !== null && findThemeStyleEnds(stripped, 1).length > 0) {
-          const currentBridge = buildVisualBridge(fetchToken);
-          if (!rawHtml.includes(currentBridge)) {
-            html = injectVisualBridge(stripped, fetchToken);
-          }
-        }
+        html =
+          stripped !== null &&
+          !rawHtml.includes(buildVisualBridge(fetchToken)) &&
+          findThemeStyleEnds(stripped, 1).length > 0
+            ? injectVisualBridge(stripped, fetchToken)
+            : rawHtml;
         csp = res.headers.get("Content-Security-Policy");
       }
       const source = prepareVisualSource(html, csp, fetchToken);

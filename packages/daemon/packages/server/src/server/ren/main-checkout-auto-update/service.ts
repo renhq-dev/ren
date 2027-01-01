@@ -104,71 +104,47 @@ async function isSameDirectory(left: string, right: string): Promise<boolean> {
   return a !== null && a === b;
 }
 
-function matchesRefPattern(pattern: string, ref: string): boolean | null {
-  if (!pattern || pattern.includes(":")) return null;
-  if (!pattern.includes("*")) return pattern === ref;
-  const parts = pattern.split("*");
-  if (parts.length !== 2) return null;
-  const prefix = parts[0] ?? "";
-  const suffix = parts[1] ?? "";
-  if (ref.length < prefix.length + suffix.length) return false;
-  return ref.startsWith(prefix) && ref.endsWith(suffix);
-}
-
-type FetchSourceResult = { kind: "match"; source: string } | { kind: "none" } | { kind: "invalid" };
-
-function parseFetchSource(refspec: string, ref: string): FetchSourceResult {
-  const body = refspec.replace(/^\+/, "");
-  if (!body) return { kind: "invalid" };
-  const sides = body.split(":");
-  if (sides.length > 2) return { kind: "invalid" };
-  const source = sides[0] ?? "";
-  if (!source) return { kind: "invalid" };
-  if (sides.length === 1) {
-    return source.includes("*") ? { kind: "invalid" } : { kind: "none" };
-  }
-  const destination = sides[1] ?? "";
-  const srcParts = source.split("*");
-  const destParts = destination.split("*");
-  if (srcParts.length > 2 || destParts.length > 2 || srcParts.length !== destParts.length) {
-    return { kind: "invalid" };
-  }
-  if (destParts.length === 1) {
-    return destination === ref ? { kind: "match", source } : { kind: "none" };
-  }
-  const prefix = destParts[0] ?? "";
-  const suffix = destParts[1] ?? "";
-  if (ref.length < prefix.length + suffix.length) return { kind: "none" };
-  if (!ref.startsWith(prefix) || !ref.endsWith(suffix)) return { kind: "none" };
-  const captured = ref.slice(prefix.length, ref.length - suffix.length);
-  return { kind: "match", source: `${srcParts[0] ?? ""}${captured}${srcParts[1] ?? ""}` };
+function captureRef(pattern: string, ref: string): string | null {
+  const star = pattern.indexOf("*");
+  if (star < 0) return pattern === ref ? "" : null;
+  const prefix = pattern.slice(0, star);
+  const suffix = pattern.slice(star + 1);
+  if (ref.length < prefix.length + suffix.length) return null;
+  if (!ref.startsWith(prefix) || !ref.endsWith(suffix)) return null;
+  return ref.slice(prefix.length, ref.length - suffix.length);
 }
 
 function tracksOnly(config: string, head: string, branch: string, remoteRef: string): boolean {
-  const entries = config.split("\0").map((entry) => {
-    const [key, ...value] = entry.split("\n");
-    return { key, value: value.join("\n") };
-  });
-  const values = (key: string) =>
-    entries.filter((entry) => entry.key === key).map(({ value }) => value);
-  const refspecs = values("remote.origin.fetch");
-  const sources: string[] = [];
-  for (const refspec of refspecs) {
-    if (refspec.startsWith("^")) {
-      const excluded = matchesRefPattern(refspec.slice(1), head);
-      if (excluded === null || excluded) return false;
+  let matched = false;
+  for (const entry of config.split("\0")) {
+    const split = entry.indexOf("\n");
+    const key = split < 0 ? entry : entry.slice(0, split);
+    const value = split < 0 ? "" : entry.slice(split + 1);
+    if (key === `branch.${branch}.remote` && value !== "origin") return false;
+    if (key === `branch.${branch}.merge` && value !== head) return false;
+    if (key !== "remote.origin.fetch") continue;
+    if (value.startsWith("^")) {
+      const excluded = value.slice(1);
+      if (!excluded || excluded.includes(":") || excluded.split("*").length > 2) return false;
+      if (captureRef(excluded, head) !== null) return false;
       continue;
     }
-    const parsed = parseFetchSource(refspec, remoteRef);
-    if (parsed.kind === "invalid") return false;
-    if (parsed.kind === "match") sources.push(parsed.source);
+    const sides = value.replace(/^\+/, "").split(":");
+    const source = sides.at(0);
+    if (!source || sides.length > 2) return false;
+    const destination = sides.at(1);
+    if (destination === undefined) {
+      if (source.includes("*")) return false;
+      continue;
+    }
+    const parts = source.split("*");
+    if (parts.length > 2 || parts.length !== destination.split("*").length) return false;
+    const capture = captureRef(destination, remoteRef);
+    if (capture === null) continue;
+    if (parts.join(capture) !== head) return false;
+    matched = true;
   }
-  return (
-    values(`branch.${branch}.remote`).every((remote) => remote === "origin") &&
-    values(`branch.${branch}.merge`).every((ref) => ref === head) &&
-    sources.length > 0 &&
-    sources.every((source) => source === head)
-  );
+  return matched;
 }
 
 async function hasGitOperation(gitDir: string): Promise<boolean> {
@@ -207,7 +183,7 @@ export function createMainCheckoutAutoUpdate(
 
   async function hasActiveAgent(gitDir: string): Promise<boolean> {
     for (const { cwd, lifecycle } of options.listAgents()) {
-      if (lifecycle !== "running" && lifecycle !== "initializing") continue;
+      if (!isActiveLifecycle(lifecycle)) continue;
       const dirs = await resolveGitDirsFromAncestors(cwd);
       if (dirs && (await isSameDirectory(dirs.gitDir, gitDir))) return true;
     }
