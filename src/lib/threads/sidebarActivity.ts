@@ -5,7 +5,7 @@ import { createFrozenSection, createOpenSnapshot, joinResetKey } from "../intera
 import { isPrWatchWork, withoutPrWatchWork } from "../prWatch/prWatchDetails";
 import type { PrWatchStore } from "../prWatch/prWatchStore";
 import type { SidebarNode } from "../sidebar/sidebar";
-import { isWorkflowItem } from "./activeWork";
+import { isSwarmItem, isWorkflowItem } from "./activeWork";
 import { refreshPinnedSubagentEntries } from "./subagentTree";
 import type { ThreadActivityStore } from "./threadActivity";
 
@@ -67,7 +67,7 @@ export function createSidebarActivity(options: {
     () => {
       if (!threadId()) return [];
       const items = withoutPrWatchWork(activity().bgItems(), prs.live()).filter(
-        (item) => !isWorkflowItem(item) && !item.id.startsWith("daemon:swarm:"),
+        (item) => !isWorkflowItem(item) && !isSwarmItem(item),
       );
       return prLoaded() ? items : items.filter((item) => !isPrWatchWork(item));
     },

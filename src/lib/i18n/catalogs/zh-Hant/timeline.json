@@ -451,6 +451,12 @@
   "timeline.tool.verb.listWorkflows.done": "已列出工作流程",
   "timeline.tool.verb.listWorkflows.running": "正在列出工作流程",
   "timeline.workflow.single": "工作流程",
+  "timeline.waiting.swarms": {
+    "plural": {
+      "other": "{count} 個叢集"
+    },
+    "allowMissingCount": true
+  },
   "timeline.waiting.workflows": {
     "plural": {
       "other": "{count} 個工作流程"

@@ -11,6 +11,7 @@ import {
 } from "solid-js";
 import SquareTerminal from "@lucide/solid/icons/square-terminal";
 import {
+  swarmWorkItemId,
   workflowWorkItemId,
   selectWaitingThreads,
   settleWaitingThread,
@@ -26,6 +27,10 @@ import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import { hoverGlideRef } from "../../lib/motion/hoverGlide";
 import { createInterval } from "../../lib/platform/clock";
 import { useActivityFreeze } from "../../lib/daemon/hostConnectivity";
+import { peerState } from "../../lib/swarm/board";
+import { swarmSummary } from "../../lib/swarm/swarm";
+import { SwarmContext } from "../../lib/swarm/swarmStore";
+import { workflowWaitingDetail } from "../../lib/workflows/workflow";
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
@@ -48,6 +53,7 @@ import {
   BackgroundRows,
   HarnessSubagentRow,
   ThreadRow,
+  type WaitingRun,
 } from "../rightSidebar/ActivityRows";
 import { HostLabelContext } from "../ui/HostTag";
 import rows from "../ui/MenuRows.module.css";
@@ -99,7 +105,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
   const openSubagent = createMemo(() => props.onOpenSubagent);
   const anchor = createMemo(() => props.anchor);
   const isOpen = () => props.open;
-  const sessionKey = () => props.threadId;
+  const sessionKey = createMemo(() => props.threadId);
   const threadIds = createMemo(() => new Set(props.targets.threadIds));
   const harnessIds = createMemo(() => new Set(props.targets.harnessSubagentIds));
   const bgIds = createMemo(() => new Set(props.targets.bgItemIds));
@@ -137,10 +143,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
   const hostLabelFor = useContext(HostLabelContext);
   const prWatch = useContext(PrWatchContext);
   const workflow = useContext(WorkflowContext);
-  const workflowRuns = createMemo(() => {
-    const runs = workflow.store()?.runsFor(props.threadId) ?? [];
-    return new Map(runs.map((run) => [workflowWorkItemId(run.id), run]));
-  });
+  const swarm = useContext(SwarmContext);
   const invokedSubagents = useContext(InvokedSubagentContext);
   const subagentCatalog = createMemo(
     () => invokedSubagents?.catalog?.() ?? primaryHarnessCatalog.getCached(),
@@ -180,6 +183,50 @@ export default function WaitingMenu(props: WaitingMenuProps) {
 
   const hostId = createMemo(() => hostIdFromKey(props.threadId));
   const offline = useActivityFreeze(hostId);
+  const waitingRuns = createMemo(() => {
+    const runs = new Map<string, WaitingRun>();
+    const thread = sessionKey();
+    if (!thread || (!isOpen() && !listNode())) return runs;
+    const ids = new Set(tasksSection.items().map((item) => item.id));
+    for (const run of workflow.store()?.runsFor(thread) ?? []) {
+      const id = workflowWorkItemId(run.id);
+      if (!ids.has(id)) continue;
+      runs.set(id, {
+        kind: "workflow",
+        title: run.title || run.name,
+        detail: workflowWaitingDetail(run),
+        startedAt: run.startedAt,
+        live: run.status === "running",
+        open: () => {
+          close()();
+          workflow.reveal(thread, run.id);
+        },
+      });
+    }
+    if (!swarm) return runs;
+    const host = hostId();
+    for (const run of swarm.runsFor(thread)) {
+      const id = swarmWorkItemId(run.id);
+      if (!ids.has(id)) continue;
+      const blocked = swarm.available(host) ? undefined : t("timeline.workflow.offline");
+      runs.set(id, {
+        kind: "swarm",
+        title: run.name,
+        detail:
+          blocked ??
+          swarmSummary(run.peers.map((peer) => peerState(peer, host, swarm.threads()))).text,
+        startedAt: run.startedAt,
+        live: run.status === "active",
+        blocked,
+        open: (byKeyboard) => {
+          const trigger = anchor()();
+          close()();
+          swarm.open(thread, run.id, byKeyboard, trigger);
+        },
+      });
+    }
+    return runs;
+  });
   const hasTimedRows = createMemo(
     () =>
       props.open &&
@@ -252,7 +299,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
         threadsSection.items(),
         harnessSection.items(),
         tasksSection.items(),
-        workflowRuns(),
+        waitingRuns(),
         prSection.items(),
         commandsSection.items(),
         popupRole(),
@@ -390,11 +437,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
             threadId={props.threadId}
             role={asMenu() ? "menuitem" : undefined}
             endedIds={tasksSection.settledKeys()}
-            workflows={workflowRuns()}
-            onRevealWorkflow={(thread, runId) => {
-              close()();
-              workflow.reveal(thread, runId);
-            }}
+            runs={waitingRuns()}
             hideError
           />
           <Show when={prSection.items().length > 0 && props.threadId}>

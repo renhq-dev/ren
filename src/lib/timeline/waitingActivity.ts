@@ -16,7 +16,9 @@ export interface WaitingTargets {
 
 export type SingleWaitingTarget =
   | { kind: "thread"; threadId: string; name: string }
-  | { kind: "harness"; subagentId: string; name: string };
+  | { kind: "harness"; subagentId: string; name: string }
+  | { kind: "swarm"; runId: string; name: string }
+  | { kind: "workflow"; runId: string; name: string };
 
 export type WaitingTarget = SingleWaitingTarget | { kind: "menu" };
 

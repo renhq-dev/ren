@@ -409,16 +409,16 @@
   inset: calc(var(--gap-list) / -2) 0;
 }
 
-.workflowJump {
+.runJump {
   opacity: 0;
 }
 
-.bgPrLink:focus-visible ~ .bgTop .workflowJump {
+.bgPrLink:focus-visible ~ .bgTop .runJump {
   opacity: 1;
 }
 
 @media (any-hover: hover) {
-  .bgPrLink:hover ~ .bgTop .workflowJump {
+  .bgPrLink:hover ~ .bgTop .runJump {
     opacity: 1;
   }
 

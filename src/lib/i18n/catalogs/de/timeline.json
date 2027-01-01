@@ -461,6 +461,13 @@
   "timeline.tool.verb.listWorkflows.done": "Workflows aufgelistet",
   "timeline.tool.verb.listWorkflows.running": "Workflows werden aufgelistet",
   "timeline.workflow.single": "Workflow",
+  "timeline.waiting.swarms": {
+    "plural": {
+      "one": "einen Schwarm",
+      "other": "{count} Schwärme"
+    },
+    "allowMissingCount": true
+  },
   "timeline.waiting.workflows": {
     "plural": {
       "one": "einen Workflow",

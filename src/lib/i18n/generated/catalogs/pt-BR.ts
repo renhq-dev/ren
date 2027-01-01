@@ -3019,6 +3019,11 @@ export const catalog: CompiledCatalog = {
     many: "{count} subagentes",
     other: "{count} subagentes",
   },
+  "timeline.waiting.swarms": {
+    one: "um enxame",
+    many: "{count} enxames",
+    other: "{count} enxames",
+  },
   "timeline.waiting.threads": {
     one: "uma thread",
     many: "{count} threads",

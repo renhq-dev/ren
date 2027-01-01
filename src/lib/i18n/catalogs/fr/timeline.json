@@ -471,6 +471,14 @@
   "timeline.tool.verb.listWorkflows.done": "Flux listés",
   "timeline.tool.verb.listWorkflows.running": "Liste des flux",
   "timeline.workflow.single": "Flux de travail",
+  "timeline.waiting.swarms": {
+    "plural": {
+      "one": "un essaim",
+      "many": "{count} essaims",
+      "other": "{count} essaims"
+    },
+    "allowMissingCount": true
+  },
   "timeline.waiting.workflows": {
     "plural": {
       "one": "un flux de travail",

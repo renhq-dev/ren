@@ -2533,6 +2533,7 @@ export interface PlainMessageArgs {
   "timeline.waiting.status.working": never;
   "timeline.waiting.stopConfirm": { readonly label: string };
   "timeline.waiting.subagents": { readonly count: number };
+  "timeline.waiting.swarms": { readonly count: number };
   "timeline.waiting.threads": { readonly count: number };
   "timeline.waiting.watchingPr": never;
   "timeline.waiting.watchingPrNumber": { readonly number: string };

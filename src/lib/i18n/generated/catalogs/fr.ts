@@ -3056,6 +3056,11 @@ export const catalog: CompiledCatalog = {
     many: "{count} sous-agents",
     other: "{count} sous-agents",
   },
+  "timeline.waiting.swarms": {
+    one: "un essaim",
+    many: "{count} essaims",
+    other: "{count} essaims",
+  },
   "timeline.waiting.threads": {
     one: "un fil",
     many: "{count} fils",

@@ -8,6 +8,7 @@ import {
   Show,
   Loading,
   untrack,
+  useContext,
 } from "solid-js";
 import type { AgentTaskItem } from "@ren/protocol/agent-types";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
@@ -21,6 +22,8 @@ import {
   type WaitingActivity,
   type WaitingTargets,
 } from "../../lib/threads/activeWork";
+import { SwarmContext } from "../../lib/swarm/swarmStore";
+import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import type { WaitingTarget } from "../../lib/timeline/waitingActivity";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import {
@@ -241,9 +244,29 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
   };
 
   const actions = createMemo(() => props.waitingActions);
-  const waitingTarget = createMemo(() =>
-    actions() && !props.promptStatus ? (props.waiting?.target ?? null) : null,
-  );
+  const swarm = useContext(SwarmContext);
+  const workflow = useContext(WorkflowContext);
+  const owner = createMemo(() => actions()?.threadId ?? null);
+  const waitingTarget = createMemo<WaitingTarget | null>(() => {
+    if (!actions() || props.promptStatus) return null;
+    const target = props.waiting?.target;
+    if (
+      target?.kind === "swarm" &&
+      !swarm?.runsFor(owner()).some((run) => run.id === target.runId)
+    ) {
+      return { kind: "menu" };
+    }
+    if (
+      target?.kind === "workflow" &&
+      !workflow
+        .store()
+        ?.runsFor(owner())
+        .some((run) => run.id === target.runId && run.status === "running")
+    ) {
+      return { kind: "menu" };
+    }
+    return target ?? null;
+  });
   const menuResetKey = createMemo(() => (actions() ? (props.resetKey ?? "") : null));
   const [rawMenuOpen, setMenuOpen] = createKeyedSignal(menuResetKey, () => false);
   const menuOpen = createMemo(() => Boolean(actions()) && rawMenuOpen());
@@ -275,6 +298,10 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
     });
   });
   const waitingMenuRole = createOpenSnapshot(liveWaitingMenuRole, menuOpen, menuResetKey);
+  const opensDialog = createMemo(() => {
+    const target = waitingTarget();
+    return target && target.kind !== "workflow" && target.kind !== "menu";
+  });
   const waitingTooltip = createMemo(() => {
     if (menuOpen()) return undefined;
     const current = waitingTarget();
@@ -311,6 +338,10 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
     } else if (current.kind === "harness") {
       if (byKeyboard) run.openSubagent(current.subagentId, triggerEl, true);
       else run.openSubagent(current.subagentId, triggerEl);
+    } else if (current.kind === "swarm") {
+      if (run.threadId) swarm?.open(run.threadId, current.runId, byKeyboard, triggerEl);
+    } else if (current.kind === "workflow") {
+      if (run.threadId) workflow.reveal(run.threadId, current.runId);
     } else {
       if (!props.waiting?.targets) return;
       setMenuByKeyboard(byKeyboard);
@@ -349,13 +380,7 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
         resetKey={props.resetKey}
         tooltip={waitingTooltip()}
         expanded={waitingMenuMode() ? menuOpen() : undefined}
-        haspopup={
-          waitingTarget() || menuOpen()
-            ? waitingMenuMode()
-              ? waitingMenuRole()
-              : "dialog"
-            : undefined
-        }
+        haspopup={waitingMenuMode() ? waitingMenuRole() : opensDialog() ? "dialog" : undefined}
         buttonRef={(el) => {
           triggerEl = el;
         }}

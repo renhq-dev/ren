@@ -72,10 +72,16 @@ const WORKFLOW_PREFIX = `daemon:${WORKFLOW_KIND}:`;
 export const workflowWorkItemId = (runId: string) => WORKFLOW_PREFIX + runId;
 export const isWorkflowItem = (item: { id: string }) => item.id.startsWith(WORKFLOW_PREFIX);
 
+const SWARM_KIND = "swarm";
+const SWARM_PREFIX = `daemon:${SWARM_KIND}:`;
+export const swarmWorkItemId = (runId: string) => SWARM_PREFIX + runId;
+export const isSwarmItem = (item: { id: string }) => item.id.startsWith(SWARM_PREFIX);
+
 export function backgroundWorkIconKind(
   item: Pick<RenAgentBackgroundWorkItem, "id" | "kind" | "command">,
-): "workflow" | "heartbeat" | "terminal" | "wait" {
+): "workflow" | "swarm" | "heartbeat" | "terminal" | "wait" {
   if (isWorkflowItem(item)) return WORKFLOW_KIND;
+  if (isSwarmItem(item)) return SWARM_KIND;
   if (isHeartbeatItem(item)) return "heartbeat";
   if (item.kind.toLowerCase() === "shell" || item.command?.trim()) return "terminal";
   return "wait";
@@ -143,6 +149,7 @@ export function formatBgWorkLabel(item: RenAgentBackgroundWorkItem): string {
 
 export function formatBgWorkDetail(item: RenAgentBackgroundWorkItem): string {
   if (isWorkflowItem(item)) return t("timeline.workflow.single");
+  if (isSwarmItem(item)) return t("timeline.swarm.title");
   const label = formatBgWorkLabel(item);
   const command = item.command?.trim() ?? "";
   const distinct = command && command !== label ? command : "";
@@ -178,9 +185,11 @@ function waitingLabel(text: string): string {
 function taskParts(tasks: readonly RenAgentBackgroundWorkItem[]): string[] {
   const prs = tasks.filter(isPrWatchItem).length;
   const flows = tasks.filter(isWorkflowItem).length;
-  const others = tasks.length - prs - flows;
+  const swarms = tasks.filter(isSwarmItem).length;
+  const others = tasks.length - prs - flows - swarms;
   return [
     ...(flows > 0 ? [t("timeline.waiting.workflows", { count: flows })] : []),
+    ...(swarms > 0 ? [t("timeline.waiting.swarms", { count: swarms })] : []),
     ...(others > 0 ? [t("timeline.waiting.backgroundTasks", { count: others })] : []),
     ...(prs > 0 ? [t("timeline.waiting.prs", { count: prs })] : []),
   ];
@@ -221,7 +230,7 @@ function onlyTaskSummary(tasks: readonly RenAgentBackgroundWorkItem[]): {
     const taskLabel = formatBgWorkLabel(firstTask);
     return {
       label: waitingLabel(formatWaitingParts([taskLabel])),
-      parts: [taskLabel],
+      parts: isSwarmItem(firstTask) || isWorkflowItem(firstTask) ? taskParts(tasks) : [taskLabel],
     };
   }
   const parts = taskParts(tasks);
@@ -262,11 +271,20 @@ function resolveWaitingTarget(
   awaitedCount: number,
   targets: WaitingTargets,
   single: SingleWaitingTarget | null,
+  tasks: readonly RenAgentBackgroundWorkItem[],
 ): WaitingTarget | null {
   const total =
     targets.threadIds.length + targets.harnessSubagentIds.length + targets.bgItemIds.length;
   if (total === 0) return null;
-  if (single && awaitedCount === 1 && targets.bgItemIds.length === 0) return single;
+  if (single && awaitedCount === 1 && tasks.length === 0) return single;
+  const [task] = tasks;
+  if (awaitedCount === 0 && tasks.length === 1 && task) {
+    const name = formatBgWorkLabel(task);
+    if (isSwarmItem(task))
+      return { kind: "swarm", runId: task.id.slice(SWARM_PREFIX.length), name };
+    if (isWorkflowItem(task))
+      return { kind: "workflow", runId: task.id.slice(WORKFLOW_PREFIX.length), name };
+  }
   return { kind: "menu" };
 }
 
@@ -328,7 +346,7 @@ export function resolveWaitingActivity(
         : onlyHarness
           ? { kind: "harness", subagentId: onlyHarness.id, name: collapseSpace(onlyHarness.title) }
           : null;
-  const target = resolveWaitingTarget(awaitedCount, targets, single);
+  const target = resolveWaitingTarget(awaitedCount, targets, single, tasks);
 
   const startedAtMs = earliestMs([
     ...tasks.map((item) => item.startedAt),

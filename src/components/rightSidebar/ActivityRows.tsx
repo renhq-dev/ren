@@ -1,8 +1,8 @@
 import type { OpenHeartbeat } from "../../lib/threads/heartbeatDialog";
 import { createMemo, createSignal, dynamicComponent, Show, untrack } from "solid-js";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
-import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
+import Network from "@lucide/solid/icons/network";
 import ListTree from "@lucide/solid/icons/list-tree";
 import Activity from "@lucide/solid/icons/activity";
 import BellOff from "@lucide/solid/icons/bell-off";
@@ -24,7 +24,6 @@ import {
   harnessSubagentKind,
   stopConfirmKey,
 } from "../../lib/threads/activeWork";
-import { workflowWaitingDetail } from "../../lib/workflows/workflow";
 import { describeRepeats } from "../../lib/settings/scheduleCron";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { bindObserver, snapSelection } from "../../lib/interaction/reactive";
@@ -277,6 +276,16 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
   );
 }
 
+export interface WaitingRun {
+  kind: "workflow" | "swarm";
+  title: string;
+  detail: string;
+  startedAt: string;
+  live: boolean;
+  blocked?: string | undefined;
+  open: (byKeyboard: boolean) => void;
+}
+
 interface BackgroundRowsProps {
   items: readonly RenAgentBackgroundWorkItem[];
   endedIds?: ReadonlySet<string> | undefined;
@@ -285,13 +294,13 @@ interface BackgroundRowsProps {
   role?: RowRole;
   onOpenHeartbeat?: OpenHeartbeat | undefined;
   hideError?: boolean | undefined;
-  workflows?: ReadonlyMap<string, WorkflowRun>;
-  onRevealWorkflow?: (thread: string, runId: string) => void;
+  runs?: ReadonlyMap<string, WaitingRun>;
 }
 
 export function BackgroundRows(props: BackgroundRowsProps) {
   const [nowMs, setNowMs] = createSignal(Date.now());
-  const isEnded = (id: string) => Boolean(props.endedIds?.has(id));
+  const endedIds = createMemo(() => props.endedIds);
+  const isEnded = (id: string) => Boolean(endedIds()?.has(id));
   const threadId = createMemo(() => props.threadId);
   const host = createMemo(() => hostIdFromKey(threadId()));
   const blocked = useBlockedAction(host);
@@ -300,20 +309,24 @@ export function BackgroundRows(props: BackgroundRowsProps) {
     () => !offline() && props.items.some((item) => !isEnded(item.id)),
   );
   const items = createMemo(() => props.items);
-  const reveal = createMemo(() => props.onRevealWorkflow);
+  const runs = createMemo(() => props.runs);
+  const blockedFor = (id: string) => blocked() ?? runs()?.get(id)?.blocked;
   const activity = createMemo(() => props.activity);
 
   createInterval(() => setNowMs(Date.now()), 1000, { when: hasLiveItems, immediate: true });
 
   const findStop = (key: string) =>
-    items().find((item) => !isEnded(item.id) && item.canStop && stopConfirmKey(item) === key);
+    items().find(
+      (item) =>
+        !isEnded(item.id) && item.canStop && stopConfirmKey(item) === key && !blockedFor(item.id),
+    );
   const stopConfirm = createArmConfirm({
     targetKey: threadId,
-    isValid: (key) => !blocked() && Boolean(findStop(key)),
+    isValid: (key) => Boolean(findStop(key)),
     onConfirm: (key) => {
       const item = findStop(key);
       const target = threadId();
-      if (!blocked() && item && target) void activity().stopWork(target, item);
+      if (item && target) void activity().stopWork(target, item);
     },
   });
 
@@ -329,7 +342,7 @@ export function BackgroundRows(props: BackgroundRowsProps) {
 
       <Keyed each={props.items} by={(b) => b.id}>
         {(it) => {
-          const run = createMemo(() => props.workflows?.get(it().id));
+          const run = createMemo(() => runs()?.get(it().id));
           const ended = () => isEnded(it().id);
           return (
             <Show
@@ -349,19 +362,15 @@ export function BackgroundRows(props: BackgroundRowsProps) {
               }
             >
               {(current) => (
-                <WorkflowWaitingRow
+                <RunWaitingRow
                   run={current()}
                   item={it()}
                   ended={ended()}
                   role={props.role}
                   nowMs={nowMs()}
-                  blocked={blocked()}
+                  blocked={blockedFor(it().id)}
                   confirm={stopConfirm}
                   stopping={props.activity.stoppingIds()[it().id] ?? false}
-                  onReveal={() => {
-                    const owner = threadId();
-                    if (owner) reveal()?.(owner, current().id);
-                  }}
                 />
               )}
             </Show>
@@ -372,8 +381,8 @@ export function BackgroundRows(props: BackgroundRowsProps) {
   );
 }
 
-function WorkflowWaitingRow(props: {
-  run: WorkflowRun;
+function RunWaitingRow(props: {
+  run: WaitingRun;
   item: RenAgentBackgroundWorkItem;
   ended: boolean;
   role: RowRole;
@@ -381,16 +390,16 @@ function WorkflowWaitingRow(props: {
   blocked: string | undefined;
   confirm: ReturnType<typeof createArmConfirm>;
   stopping: boolean;
-  onReveal: () => void;
 }) {
-  const title = createMemo(() => props.run.title || props.run.name);
-  const detail = createMemo(() => workflowWaitingDetail(props.run));
-  const live = createMemo(() => !props.ended && props.run.status === "running");
+  const run = createMemo(() => props.run);
+  const Icon = dynamicComponent(() => BG_ICONS[run().kind]);
+  const title = createMemo(() => run().title);
+  const detail = createMemo(() => run().detail);
+  const live = createMemo(() => !props.ended && run().live);
   const key = createMemo(() => stopConfirmKey(props.item));
   const confirm = createMemo(() => props.confirm);
   const armed = () => confirm().isArmed(key());
   const confirming = () => armed() || props.stopping;
-  const reveal = createMemo(() => props.onReveal);
   let labelEl: HTMLSpanElement | undefined;
   let detailEl: HTMLSpanElement | undefined;
   const [clipped, setClipped] = createSignal(false);
@@ -426,11 +435,12 @@ function WorkflowWaitingRow(props: {
           aria-description={detail()}
           data-tooltip={clipped() ? title() : undefined}
           data-tooltip-detail={clipped() ? detail() : undefined}
-          onClick={() => reveal()()}
+          aria-haspopup={run().kind === "swarm" ? "dialog" : undefined}
+          onClick={(e) => run().open(isKeyboardActivation(e))}
         />
       </Show>
       <span class={styles.bgIcon} aria-hidden="true">
-        <ListTree size={14} strokeWidth={1.85} />
+        <Icon size={14} strokeWidth={1.85} />
       </span>
       <div class={styles.bgTop}>
         <span
@@ -446,7 +456,7 @@ function WorkflowWaitingRow(props: {
           <ArrowUpRight
             size={13}
             strokeWidth={1.85}
-            class={`${styles.navArrow} ${styles.workflowJump}`}
+            class={`${styles.navArrow} ${styles.runJump}`}
             aria-hidden="true"
           />
         </Show>
@@ -491,7 +501,13 @@ function WorkflowWaitingRow(props: {
   );
 }
 
-const BG_ICONS = { workflow: ListTree, heartbeat: Activity, terminal: Terminal, wait: Clock };
+const BG_ICONS = {
+  workflow: ListTree,
+  swarm: Network,
+  heartbeat: Activity,
+  terminal: Terminal,
+  wait: Clock,
+};
 const MAX_CONCISE_COMMAND_TOOLTIP = 180;
 
 interface BackgroundRowProps {

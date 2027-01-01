@@ -452,7 +452,28 @@ describe("activeWork", () => {
     ]).toEqual([null, "working", "Awaiting input"]);
   });
 
-  it("distinguishes workflow monitors from other background work", () => {
+  it("counts swarm waits separately and sends mixed activity to the menu", () => {
+    const owner = node("p", "owner", "waiting");
+    const swarm = task("daemon:swarm:one", "Cache", undefined, "monitor");
+    const workflow = task("daemon:workflow:one", "Review", undefined, "monitor");
+    const single = resolveWaitingActivity(owner, [], [swarm]);
+    expect(single?.target).toEqual({ kind: "swarm", runId: "one", name: "Cache" });
+    expect(formatBgWorkDetail(swarm)).toBe("Swarm");
+    expect(resolveWaitingActivity(owner, [], [workflow, swarm])).toMatchObject({
+      parts: ["a workflow", "a swarm"],
+      target: { kind: "menu" },
+    });
+    expect(
+      resolveWaitingActivity(owner, [], [swarm, { ...swarm, id: "daemon:swarm:two" }])?.parts,
+    ).toEqual(["2 swarms"]);
+    expect(
+      withRunningCommands(single, [
+        { key: "cmd", command: "test", rawCommand: "test", startedAtMs: null },
+      ]),
+    ).toMatchObject({ parts: ["a swarm", "1 command"], target: { kind: "menu" } });
+  });
+
+  it("distinguishes run monitors from other background work", () => {
     const kinds = [
       task("hb", "patrol", undefined, "Heartbeat"),
       task("cron", "nightly", undefined, "cron"),
@@ -460,6 +481,7 @@ describe("activeWork", () => {
       { ...task("cmd", "tail logs", undefined, "custom"), command: "tail -f app.log" },
       { ...task("blank", "watch", undefined, "custom"), command: "   " },
       task("daemon:workflow:one", "Review changes", undefined, "monitor"),
+      task("daemon:swarm:one", "Cache", undefined, "monitor"),
       task("mon", "Watch deploy", undefined, "monitor"),
       task("timer", "Sleep 5m", undefined, "timer"),
     ].map((item) => backgroundWorkIconKind(item));
@@ -470,6 +492,7 @@ describe("activeWork", () => {
       "terminal",
       "wait",
       "workflow",
+      "swarm",
       "wait",
       "wait",
     ]);

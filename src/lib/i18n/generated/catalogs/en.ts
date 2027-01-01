@@ -2884,6 +2884,10 @@ export const catalog: CompiledCatalog = {
     one: "a subagent",
     other: "{count} subagents",
   },
+  "timeline.waiting.swarms": {
+    one: "a swarm",
+    other: "{count} swarms",
+  },
   "timeline.waiting.threads": {
     one: "a thread",
     other: "{count} threads",

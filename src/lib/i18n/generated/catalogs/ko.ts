@@ -2814,6 +2814,9 @@ export const catalog: CompiledCatalog = {
   "timeline.waiting.subagents": {
     other: "서브에이전트 {count}개",
   },
+  "timeline.waiting.swarms": {
+    other: "스웜 {count}개",
+  },
   "timeline.waiting.threads": {
     other: "스레드 {count}개",
   },

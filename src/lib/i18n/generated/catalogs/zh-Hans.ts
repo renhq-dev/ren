@@ -2717,6 +2717,9 @@ export const catalog: CompiledCatalog = {
   "timeline.waiting.subagents": {
     other: "{count} 个子代理",
   },
+  "timeline.waiting.swarms": {
+    other: "{count} 个集群",
+  },
   "timeline.waiting.threads": {
     other: "{count} 个线程",
   },

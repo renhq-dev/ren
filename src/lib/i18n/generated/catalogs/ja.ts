@@ -2860,6 +2860,9 @@ export const catalog: CompiledCatalog = {
   "timeline.waiting.subagents": {
     other: "{count} 件のサブエージェント",
   },
+  "timeline.waiting.swarms": {
+    other: "{count} 件のスウォーム",
+  },
   "timeline.waiting.threads": {
     other: "{count} 件のスレッド",
   },

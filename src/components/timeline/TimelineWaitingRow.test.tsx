@@ -1,6 +1,10 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { asHostKey } from "../../lib/daemon/hostRef";
-import { createSignal } from "solid-js";
+import { fakePluginClient } from "../../test/fakePluginClient";
+import { createSwarmStore, SwarmContext } from "../../lib/swarm/swarmStore";
+import { createWorkflowStore } from "../../lib/workflows/workflowStore";
+import { WorkflowContext } from "../../lib/workflows/workflowContext";
+import { createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -135,38 +139,62 @@ function mount(initial: {
     stop: vi.fn(),
   } as unknown as PrWatchStore;
   const activeClient = initial.entries ? makeClient(initial.entries, threadStatus) : client;
-  dispose = render(
-    () => (
-      <PrWatchContext value={() => prStore}>
-        <Timeline
-          client={activeClient}
-          threadId={threadId}
-          thread={
-            {
-              status: threadStatus,
-              ...(initial.turnStartedAt
-                ? { activeTurn: { startedAt: initial.turnStartedAt } }
-                : {}),
-            } as RenAgent
-          }
-          waitingActivity={resolveWaitingActivity(node(), harness(), bg(), peers())}
-          waitingActions={{ activity, threadId, peek, openSubagent }}
-          connState="connected"
-          bottomInset={0}
-          searchOpen={false}
-          onCloseSearch={() => {}}
-          isMobile={false}
-          refresh={null}
-          historyDiverged={false}
-          onDismissHistoryDiverged={() => {}}
-          onRewind={() => Promise.resolve()}
-          onFork={() => Promise.resolve()}
-        />
-      </PrWatchContext>
-    ),
-    host,
-  );
-  return { peek, openSubagent, setChildren, setBg, setStopError };
+  const swarmClient = fakePluginClient();
+  const workflowClient = fakePluginClient();
+  const plugins = (source: typeof swarmClient) => ({
+    hosts: () => [{ serverId: "mac", client: source.client }],
+    primaryHostId: () => "home",
+  });
+  let swarm!: ReturnType<typeof createSwarmStore>;
+  const reveal = vi.fn();
+  dispose = render(() => {
+    swarm = createSwarmStore(plugins(swarmClient));
+    const store = createWorkflowStore(plugins(workflowClient));
+    return (
+      <SwarmContext value={swarm}>
+        <WorkflowContext value={{ store: () => store, reveal, target: () => null, clear: vi.fn() }}>
+          <PrWatchContext value={() => prStore}>
+            <Timeline
+              client={activeClient}
+              threadId={threadId}
+              thread={
+                {
+                  status: threadStatus,
+                  ...(initial.turnStartedAt
+                    ? { activeTurn: { startedAt: initial.turnStartedAt } }
+                    : {}),
+                } as RenAgent
+              }
+              waitingActivity={resolveWaitingActivity(node(), harness(), bg(), peers())}
+              waitingActions={{ activity, threadId, peek, openSubagent }}
+              connState="connected"
+              bottomInset={0}
+              searchOpen={false}
+              onCloseSearch={() => {}}
+              isMobile={false}
+              refresh={null}
+              historyDiverged={false}
+              onDismissHistoryDiverged={() => {}}
+              onRewind={() => Promise.resolve()}
+              onFork={() => Promise.resolve()}
+            />
+          </PrWatchContext>
+        </WorkflowContext>
+      </SwarmContext>
+    );
+  }, host);
+  return {
+    peek,
+    openSubagent,
+    setChildren,
+    setBg,
+    setStopError,
+    swarm,
+    swarmClient,
+    workflowClient,
+    reveal,
+    stop: activity.stopWork,
+  };
 }
 const rowButton = () => host.querySelector<HTMLButtonElement>("[data-working-status] button");
 const menu = () => document.querySelector<HTMLElement>("[data-waiting-menu]");
@@ -209,6 +237,130 @@ describe("Timeline waiting row", () => {
       expect(host.querySelector("[data-working-status]")?.textContent).toContain("Waiting…"),
     );
     expect(rowButton()).toBeNull();
+  });
+
+  const monitor = (kind: string) => ({
+    ...task("daemon:" + kind + ":r", "Cache"),
+    kind: "monitor",
+  });
+  const swarmSnapshot = (activity = "working") => ({
+    runs: [
+      {
+        id: "r",
+        originAgentId: "p",
+        name: "Cache",
+        status: "active",
+        startedAt: monitor("swarm").startedAt,
+        peers: [{ agentId: "one", status: "active", activity }],
+      },
+    ],
+  });
+
+  it("upgrades the loading menu and returns to its trigger for both ways of opening a swarm", async () => {
+    const { swarm, swarmClient } = mount({ threadId: "mac:p", bg: [monitor("swarm")] });
+    const pill = await vi.waitFor(() => must(rowButton() ?? undefined, "waiting trigger"));
+    pill.click();
+    await vi.waitFor(() => expect(menu()?.querySelector("[data-arm]")).toBeTruthy());
+    expect(swarm.target()).toBeNull();
+    swarmClient.push(swarmSnapshot());
+    flush();
+    const jump = must(
+      menu()?.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]') ?? undefined,
+      "board",
+    );
+    jump.click();
+    await vi.waitFor(() => expect(menu()).toBeNull());
+    expect(swarm.target()).toMatchObject({
+      hostId: "mac",
+      runId: "r",
+      byKeyboard: true,
+      trigger: pill,
+    });
+    swarm.close();
+    flush();
+    expect(pill.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(pill.hasAttribute("aria-expanded")).toBe(false);
+    pill.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flush();
+    expect(swarm.target()).toMatchObject({
+      hostId: "mac",
+      runId: "r",
+      byKeyboard: false,
+      trigger: pill,
+    });
+    expect(menu()).toBeNull();
+  });
+
+  it("reveals only a loaded workflow and preserves menu intent across hydration", async () => {
+    const { workflowClient, reveal } = mount({ threadId: "mac:p", bg: [monitor("workflow")] });
+    const pill = await vi.waitFor(() => must(rowButton() ?? undefined, "waiting trigger"));
+    pill.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    workflowClient.push({
+      runs: [
+        {
+          id: "r",
+          originAgentId: "p",
+          name: "Cache",
+          status: "running",
+          calls: [],
+          phases: [],
+          startedAt: monitor("workflow").startedAt,
+        },
+      ],
+    });
+    flush();
+    expect(pill.hasAttribute("aria-haspopup")).toBe(false);
+    pill.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    await vi.waitFor(() => expect(menu()).not.toBeNull());
+    expect(reveal).not.toHaveBeenCalled();
+    pill.click();
+    await vi.waitFor(() => expect(menu()).toBeNull());
+    pill.click();
+    expect(reveal).toHaveBeenCalledExactlyOnceWith("mac:p", "r");
+    expect(menu()).toBeNull();
+  });
+
+  it("updates swarm peers without losing focus and keeps offline Stop separate from navigation", async () => {
+    const item = monitor("swarm");
+    const { swarmClient, swarm, stop } = mount({
+      threadId: "mac:p",
+      bg: [item, task("shell", "Test")],
+    });
+    const pill = await vi.waitFor(() => must(rowButton() ?? undefined, "waiting trigger"));
+    swarmClient.push(swarmSnapshot());
+    flush();
+    pill.click();
+    const jump = await vi.waitFor(() =>
+      must(
+        menu()?.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]') ?? undefined,
+        "swarm jump",
+      ),
+    );
+    jump.focus();
+    const detail = jump.getAttribute("aria-description");
+    swarmClient.push(swarmSnapshot("needs_input"));
+    flush();
+    expect(document.activeElement).toBe(jump);
+    expect(jump.getAttribute("aria-description")).not.toBe(detail);
+    jump.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    const button = must(
+      menu()?.querySelector<HTMLButtonElement>("[data-arm]") ?? undefined,
+      "swarm stop",
+    );
+    expect(document.activeElement).toBe(button);
+    button.click();
+    flush();
+    expect(stop).not.toHaveBeenCalled();
+    button.click();
+    flush();
+    expect(stop).toHaveBeenCalledExactlyOnceWith("mac:p", item);
+    swarmClient.close();
+    flush();
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    button.click();
+    button.click();
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(swarm.target()).toBeNull();
   });
 
   it("keeps open WaitingMenu rows and role stable across live updates and supports dialog role when opened with read-only tasks", async () => {

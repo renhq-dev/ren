@@ -471,6 +471,14 @@
   "timeline.tool.verb.listWorkflows.done": "Flujos enumerados",
   "timeline.tool.verb.listWorkflows.running": "Enumerando flujos",
   "timeline.workflow.single": "Flujo de trabajo",
+  "timeline.waiting.swarms": {
+    "plural": {
+      "one": "un enjambre",
+      "many": "{count} enjambres",
+      "other": "{count} enjambres"
+    },
+    "allowMissingCount": true
+  },
   "timeline.waiting.workflows": {
     "plural": {
       "one": "un flujo de trabajo",

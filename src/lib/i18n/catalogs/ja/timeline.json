@@ -451,6 +451,12 @@
   "timeline.tool.verb.listWorkflows.done": "ワークフローの一覧を取得",
   "timeline.tool.verb.listWorkflows.running": "ワークフローの一覧を取得中",
   "timeline.workflow.single": "ワークフロー",
+  "timeline.waiting.swarms": {
+    "plural": {
+      "other": "{count} 件のスウォーム"
+    },
+    "allowMissingCount": true
+  },
   "timeline.waiting.workflows": {
     "plural": {
       "other": "{count} 件のワークフロー"
