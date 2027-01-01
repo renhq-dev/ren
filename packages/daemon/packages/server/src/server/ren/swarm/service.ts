@@ -156,8 +156,6 @@ export function createSwarmService(
     const workspace = await host.workflowWorkspace(workspaceId);
     if (!workspace || workspace.archivedAt) throw new Error("Unknown swarm workspace");
     const target = await checkout(workspace.cwd, input.expectedBranch);
-    if ("branch" in workspace && workspace.branch && workspace.branch !== target.branch)
-      throw new Error("Workspace branch changed");
     const profiles = host.profiles();
     const specs = await Promise.all(
       input.peers.map(async ({ name, profileId }) => {

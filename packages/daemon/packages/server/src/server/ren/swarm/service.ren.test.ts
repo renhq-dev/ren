@@ -23,7 +23,13 @@ const host: SwarmHost = {
     config: { provider: "claude", model: "test" },
     denyTools: false,
   }),
-  workflowWorkspace: async () => ({ cwd, title: null, displayName: "board", archivedAt: null }),
+  workflowWorkspace: async () => ({
+    cwd,
+    branch: "peers",
+    title: null,
+    displayName: "board",
+    archivedAt: null,
+  }),
   workflowProvider: async () => ({ provider: "claude", enabled: true, status: "ready" }),
   isThreadActive: async () => true,
   setBackgroundWork: vi.fn(),
@@ -163,6 +169,16 @@ it("releases claims on each sign-off, persists consensus and wakes the coordinat
   });
   expect(send).toHaveBeenCalledTimes(1);
   expect(cancel).not.toHaveBeenCalled();
+});
+
+it("pins the live branch when the workspace still reports the previous branch", async () => {
+  git("switch", "-c", "swarm/fix");
+  const run = await service.start("origin", { ...goal, expectedBranch: "swarm/fix" });
+  expect(run.branch).toBe("swarm/fix");
+  git("switch", "peers");
+  await expect(commit(run.peers.at(0)!.agentId, "src/a.ts")).rejects.toThrow(
+    "Expected branch swarm/fix, found peers",
+  );
 });
 
 it("guards new and active runs against protected branches, detached HEAD and drift", async () => {
