@@ -727,7 +727,7 @@
   margin-bottom: var(--space-2);
 }
 
-.threadMessageBlock + .threadMessageBlock {
+.threadMessageBlock:not([data-workflow-launch]) + .threadMessageBlock {
   margin-top: 0;
 }
 
