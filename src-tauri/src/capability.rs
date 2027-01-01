@@ -408,6 +408,7 @@ mod tests {
         "runtime.rs",
         "trackpad.rs",
         "vibrancy.rs",
+        "webcontent.rs",
     ];
 
     const PARENT_MODULES: &[&str] = &["lib.rs", "native.rs"];

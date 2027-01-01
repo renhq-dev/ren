@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
 
 #[cfg(target_os = "macos")]
-use crate::{native, navigation, recovery, vibrancy};
+use crate::{idle, native, navigation, recovery, vibrancy};
 
 pub(crate) struct FullscreenSync {
     known: AtomicBool,
@@ -34,7 +34,10 @@ impl FullscreenSync {
 pub(crate) fn configure_window_builder(
     builder: WebviewWindowBuilder<'_, tauri::Wry, AppHandle>,
 ) -> WebviewWindowBuilder<'_, tauri::Wry, AppHandle> {
-    let builder = builder.transparent(true).effects(vibrancy::effects());
+    let builder = builder
+        .transparent(true)
+        .effects(vibrancy::effects())
+        .initialization_script(include_str!("idle.js"));
     match vibrancy::seed_script() {
         Some(script) => builder.initialization_script(script),
         None => builder,
@@ -62,6 +65,7 @@ pub(crate) fn attach_window_handlers(
     if let Some(mtm) = objc2::MainThreadMarker::new() {
         app.manage(vibrancy::observe(window.clone(), mtm));
     }
+    idle::install(app);
     window.on_window_event({
         let window = window.clone();
         move |event| match event {
@@ -69,6 +73,7 @@ pub(crate) fn attach_window_handlers(
                 sync_fullscreen(&window, &fullscreen_sync, false, true);
             }
             tauri::WindowEvent::Focused(active) => {
+                idle::focus(&window, *active);
                 let _ = window.eval(navigation::window_active_script(*active));
                 if *active {
                     let app = window.app_handle();

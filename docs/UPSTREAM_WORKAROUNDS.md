@@ -31,6 +31,14 @@ Each note has one home, and other docs link to it instead of repeating it.
 
 ## WebKit
 
+### Idle WebContent recycling on macOS
+- **Symptom:** On macOS 27.3.1, long-lived WebContent processes accumulate anonymous 512 KiB regions. Reloading in the same process leaves the footprint elevated.
+- **Upstream:** none linked
+- **Workaround:** After 15 minutes without focus, the shell checks for a WebContent footprint of at least 180 MiB. It requires a reachable pinned server and an idle page, then uses guarded WebKit selectors to replace the process at most once an hour. Recovery keeps the live thread URL because WebKit can lose history changes during termination. File input, drop, paste or draft restoration can leave attachments in other threads, so the shell skips recycling that document when it detects those paths.
+- **Files:** `src-tauri/src/idle.rs`, `src-tauri/src/idle.js`, `src-tauri/src/webcontent.rs`, `src-tauri/src/macos.rs`, `src-tauri/src/recovery.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/capability.rs`
+- **Guard:** The idle and recovery tests in `src-tauri/src/idle.rs` and the unsafe confinement test in `src-tauri/src/capability.rs`
+- **Removable when:** WebContent on every supported macOS version releases the anonymous regions or maintains a stable footprint over a day of use.
+
 ### Composer caret after refocus
 - **Symptom:** WebKit 27.2 reports a caret at zero during textarea focus and restores the prior selection after the handler returns. Reading it immediately loses a pending slash trigger.
 - **Upstream:** none linked

@@ -23,6 +23,8 @@ pub(crate) enum RecoveryPermit {
 struct TerminateRecoveryInner {
     recent: Vec<Instant>,
     pending: bool,
+    #[cfg(target_os = "macos")]
+    recycle_target: Option<Url>,
     deferred_generation: Option<u64>,
     next_generation: u64,
 }
@@ -33,6 +35,11 @@ pub(crate) struct TerminateRecoveryGuard {
 }
 
 impl TerminateRecoveryGuard {
+    #[cfg(target_os = "macos")]
+    pub(crate) fn prepare_recycle(&self, page: Url) {
+        lock_unpoisoned(&self.inner).recycle_target = Some(page);
+    }
+
     pub(crate) fn mark_pending(&self) {
         lock_unpoisoned(&self.inner).pending = true;
     }
@@ -40,6 +47,10 @@ impl TerminateRecoveryGuard {
     pub(crate) fn clear_pending(&self) {
         let mut inner = lock_unpoisoned(&self.inner);
         inner.pending = false;
+        #[cfg(target_os = "macos")]
+        {
+            inner.recycle_target = None;
+        }
         inner.deferred_generation = None;
     }
 
@@ -142,6 +153,18 @@ pub(crate) fn recover_terminated_webview_at<R: Runtime>(
         guard.clear_pending();
         return false;
     }
+    #[cfg(target_os = "macos")]
+    let action = match lock_unpoisoned(&guard.inner).recycle_target.as_ref() {
+        Some(target)
+            if native::caller_allowed(target, pinned.as_ref(), &home, false)
+                && page
+                    .as_ref()
+                    .is_none_or(|url| url.as_str() == "about:blank" || url == target) =>
+        {
+            TerminateAction::Navigate(target.clone())
+        }
+        _ => action,
+    };
     match guard.request_at(now) {
         RecoveryPermit::Now => match action {
             TerminateAction::Reload => webview.reload().is_ok(),

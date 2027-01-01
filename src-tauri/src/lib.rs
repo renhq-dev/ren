@@ -3,6 +3,8 @@
 mod capability;
 #[cfg(target_os = "macos")]
 mod host_install;
+#[cfg(target_os = "macos")]
+mod idle;
 #[cfg(any(target_os = "ios", test))]
 #[allow(unsafe_code)]
 mod ios;
@@ -27,6 +29,9 @@ mod trackpad;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod vibrancy;
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+mod webcontent;
 
 #[cfg(target_os = "macos")]
 use std::sync::Arc;
@@ -82,7 +87,7 @@ impl CommittedPage {
         lock_unpoisoned(&self.0).committed.clone()
     }
 
-    #[cfg(any(target_os = "ios", test))]
+    #[cfg(any(target_os = "ios", target_os = "macos", test))]
     pub(crate) fn snapshot(&self) -> (Option<Url>, Option<Url>) {
         let track = lock_unpoisoned(&self.0);
         (track.committed.clone(), track.loading.clone())
