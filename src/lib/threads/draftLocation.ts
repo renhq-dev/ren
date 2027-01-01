@@ -218,11 +218,12 @@ export function createDraftLocation(options: DraftLocationOptions) {
     (location && resolvePendingLocation(location, catalog()).rootPath) || ".";
 
   const needsProject = createMemo(
-    () => draftHostOnline() && needsProjectCue(catalog()) && !locationValid(),
+    () => draftHostOnline() && !awaitingDefault() && needsProjectCue(catalog()) && !locationValid(),
   );
   const needsLocation = createMemo(
     () =>
       draftHostOnline() &&
+      !awaitingDefault() &&
       catalog().loaded === true &&
       !needsProjectCue(catalog()) &&
       !draftLocation(),

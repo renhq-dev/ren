@@ -1462,6 +1462,7 @@ describe("newThreadStore", () => {
       flush();
       expect(Boolean(loadNewThreadDraft().hasExplicitHost)).toBe(explicit);
       expect(draft.canSubmit).toBe(explicit);
+      expect([draft.needsLocation, draft.blockedReason]).toEqual([false, null]);
       ctx.setRemoteProjects([p2]);
       flush();
       expect(ctx.store.newThreadHostId()).toBeNull();
@@ -1483,11 +1484,13 @@ describe("newThreadStore", () => {
     const draft = ctx.store.composerDraft()!;
     draft.onTextChange("Use my default");
     flush();
+    expect([draft.needsLocation, draft.blockedReason]).toEqual([false, null]);
     ctx.setSidebarState((state) => ({ ...state, defaultProjectId: "srv_gpu:p2" }));
     ctx.setSidebarSettled(true);
     flush();
     draft.onTextChange("Use my default project");
     flush();
+    expect([draft.needsLocation, draft.blockedReason]).toEqual([false, null]);
     ctx.setPoolLoaded(true);
     await settle();
     expect(ctx.store.location()).toMatchObject({ projectId: "p2", serverId: "srv_gpu" });
@@ -2023,6 +2026,15 @@ describe("newThreadStore", () => {
     const draft = ctx.store.composerDraft()!;
     draft.onTextChange("Try again");
     flush();
+    expect([draft.needsLocation, draft.blockedReason]).toEqual([false, null]);
+    ctx.setProjects([]);
+    ctx.setWorkspaces([]);
+    flush();
+    expect([ctx.store.needsProject(), draft.needsLocation, draft.blockedReason]).toEqual([
+      false,
+      false,
+      null,
+    ]);
     const issue = draft.issue;
     if (issue?.field !== "projects") throw new Error("Missing project retry");
     issue.retry();
