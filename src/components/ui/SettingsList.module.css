@@ -36,6 +36,22 @@
     gap: var(--gap-list);
   }
 
+  .summaryBody {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--gap-list) var(--gap-row);
+  }
+
+  .summaryBody > .state {
+    grid-area: 1 / 2;
+  }
+
+  .summaryBody > .subtitle {
+    grid-column: 1 / -1;
+  }
+
   .title {
     min-width: 0;
     max-width: 100%;
@@ -47,7 +63,7 @@
   }
 
   .row:has(> [role="switch"]) > .body > .title,
-  .row[data-remote-access] .title {
+  .summaryBody > .title {
     white-space: normal;
     overflow-wrap: anywhere;
   }

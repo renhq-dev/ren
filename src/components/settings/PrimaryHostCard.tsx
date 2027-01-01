@@ -460,24 +460,27 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
             <span class={styles.glyph}>
               <MonitorSmartphone size={15} strokeWidth={1.85} aria-hidden="true" />
             </span>
-            <span class={list.body}>
+            <span class={list.summaryBody}>
               <span class={list.title}>{t("settings.remoteAccess.title")}</span>
               <span
-                class={`${list.subtitle} ${remoteAccess().mono ? `${list.subtitleTruncate} ${parts.mono}` : ""}`}
+                class={`${list.subtitle} ${styles.accessSubtitle} ${remoteAccess().mono ? `${list.subtitleTruncate} ${parts.mono}` : ""}`}
                 data-tooltip={remoteAccess().mono ? remoteAccess().subtitle : undefined}
                 data-tooltip-overflow={remoteAccess().mono ? "true" : undefined}
                 translate={remoteAccess().mono ? "no" : undefined}
               >
                 {remoteAccess().subtitle}
               </span>
+              <Show when={remoteAccess().state}>
+                {(state) => (
+                  <span
+                    class={`${list.state} ${styles.accessState}`}
+                    data-tone={remoteAccess().tone}
+                  >
+                    {state()}
+                  </span>
+                )}
+              </Show>
             </span>
-            <Show when={remoteAccess().state}>
-              {(state) => (
-                <span class={`${list.state} ${styles.accessState}`} data-tone={remoteAccess().tone}>
-                  {state()}
-                </span>
-              )}
-            </Show>
             <ChevronRight
               size={15}
               strokeWidth={1.85}

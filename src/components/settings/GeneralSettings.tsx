@@ -281,13 +281,13 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                     data-dictation=""
                     onClick={() => setPage("dictation")}
                   >
-                    <span class={list.body}>
+                    <span class={list.summaryBody}>
                       <span class={list.title}>{t("settings.dictation.title")}</span>
                       <span class={list.subtitle}>{t("settings.general.dictation.subtitle")}</span>
+                      <Show when={dictationLabel()}>
+                        {(label) => <span class={list.state}>{label()}</span>}
+                      </Show>
                     </span>
-                    <Show when={dictationLabel()}>
-                      {(label) => <span class={list.state}>{label()}</span>}
-                    </Show>
                     <Chevron />
                   </BaseButton>
                 </div>

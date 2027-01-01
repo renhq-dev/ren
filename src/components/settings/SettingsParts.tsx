@@ -228,7 +228,7 @@ export function SettingsAsyncView<T>(props: SettingsAsyncViewProps<T>) {
 export function HostBanner(props: {
   store: SystemStore | null;
   connected: boolean;
-  sources?: readonly SystemLoadSource[];
+  sources: readonly SystemLoadSource[];
   onRetry?: () => void;
 }) {
   const actionError = () => props.store?.actionError();

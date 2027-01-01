@@ -53,7 +53,7 @@
 .loading {
   display: inline-flex;
   align-items: center;
-  min-height: calc(var(--text-sm) * var(--text-sm-leading));
+  min-height: 1lh;
 }
 
 .daemon {
@@ -79,4 +79,12 @@
 .management {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .loading,
+  .summary,
+  .accessSubtitle {
+    min-height: 2lh;
+  }
 }
