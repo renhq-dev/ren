@@ -655,12 +655,6 @@
   font-weight: 500;
 }
 
-.navMetaWarn,
-.navMetaDanger {
-  white-space: normal;
-  text-align: right;
-}
-
 .navMetaDanger {
   color: var(--danger-text);
 }
@@ -675,10 +669,18 @@
   color: var(--row-muted, var(--surface-muted-ink));
 }
 
-.navRow > :has(> [data-host-tag]) {
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--gap-list);
+.threadMeta {
+  max-width: 66%;
+  gap: var(--gap-inline);
+}
+
+.threadMeta > [data-host-tag] {
+  flex-shrink: 1;
+  max-width: 64px;
+}
+
+.threadMeta > :not([data-host-tag]) {
+  flex-shrink: 0;
 }
 
 .navTrailing {
@@ -806,9 +808,14 @@
 
 @media (max-width: 767px) {
   .metaRow,
-  .navRow,
+  .navRow:not(.threadRow),
   .completedToggle {
     min-height: 44px;
+  }
+
+  .threadRow {
+    --row-hit-gap: calc(var(--space-3) + var(--gap-list));
+    margin-block: 6px;
   }
 
   .pathActions {

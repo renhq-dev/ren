@@ -124,7 +124,7 @@ export function ThreadRow(props: ThreadRowProps) {
       }}
       role={props.role}
       disabled={disabled()}
-      class={`${styles.navRow} ${ink()} ${active() ? styles.navRowActive : ""}`}
+      class={`${styles.navRow} ${styles.threadRow} ${ink()} ${active() ? styles.navRowActive : ""}`}
       style={treeStyle()}
       aria-current={active() ? "page" : undefined}
       data-settled={settled() ? "true" : undefined}
@@ -163,7 +163,7 @@ export function ThreadRow(props: ThreadRowProps) {
           </span>
         </Show>
       </span>
-      <span class={rows.rowMeta}>
+      <span class={`${rows.rowMeta} ${styles.threadMeta}`}>
         <Show when={props.hostLabel}>{(host) => <HostTag compact label={host()} />}</Show>
         <Show
           when={!settled()}

@@ -1,10 +1,9 @@
 .trigger {
   flex: none;
   margin-inline-start: auto;
+  margin-inline-end: calc(-1 * var(--gap-inline));
   padding: 2px var(--gap-inline);
   gap: var(--space-1);
-  min-width: calc(5ch + 28px);
-  justify-content: center;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
 }

@@ -660,7 +660,7 @@ describe("Timeline bottom space and node stability", () => {
     });
   });
 
-  it("places Scroll to latest after the timeline scroll region and focuses the scroll region on keyboard activation", async () => {
+  it("keeps the tail stable while Scroll to latest adds reveal padding and returns focus on keyboard activation", async () => {
     const client = makeClient(() => [
       { type: "user_message", text: "First", messageId: "u1" },
       { type: "assistant_message", text: "Reply", messageId: "a1" },
@@ -671,6 +671,9 @@ describe("Timeline bottom space and node stability", () => {
     expect(host.textContent).toContain("Reply");
 
     const scroll = host.querySelector<HTMLDivElement>("[data-timeline-scroll]")!;
+    const spacer = scroll.querySelector<HTMLElement>(":scope > [aria-hidden='true']")!;
+    const restingClearance = spacer.style.getPropertyValue("--timeline-clearance");
+    expect(scroll.style.scrollPaddingBottom).toBe(restingClearance);
     Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 2000 });
     Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 500 });
     scroll.scrollTop = 0;
@@ -685,7 +688,9 @@ describe("Timeline bottom space and node stability", () => {
       Boolean(scroll.compareDocumentPosition(jumpBtn) & Node.DOCUMENT_POSITION_FOLLOWING),
     ).toBe(true);
 
-    expect(scroll.style.getPropertyValue("scroll-padding-bottom")).toContain("+ 36px");
+    expect(spacer.style.getPropertyValue("--timeline-clearance")).toBe(restingClearance);
+    expect(scroll.style.scrollPaddingBottom).toBeTruthy();
+    expect(scroll.style.scrollPaddingBottom).not.toBe(restingClearance);
     jumpBtn.focus();
     jumpBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     flush();

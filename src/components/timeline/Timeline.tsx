@@ -569,8 +569,17 @@ export function Timeline(props: TimelineProps) {
         : "calc(var(--space-4) + var(--peek-safe-bottom, 0px))"
       : `max(96px, calc(${props.bottomInset}px + var(--space-4) - var(--composer-drop, 0px)))`,
   );
-  const timelineClearance = createMemo(
-    () => `max(${baseClearance()}, calc(${jumpBtnBottom()} + 36px + var(--space-2)))`,
+  const scrollPaddingBottom = createMemo(() =>
+    jumpTarget()
+      ? `max(${baseClearance()}, calc(${jumpBtnBottom()} + 36px + var(--space-2)))`
+      : baseClearance(),
+  );
+  const timelineClearance = createMemo(() =>
+    jumpTarget() === "reply" ? scrollPaddingBottom() : baseClearance(),
+  );
+  bindObserver(
+    () => jumpTarget() === "reply",
+    () => viewport.sessionView.write(),
   );
 
   const focusTop = createMemo(() => {
@@ -733,7 +742,7 @@ export function Timeline(props: TimelineProps) {
         class={`${styles.scroll} ${!viewport.stickToBottom() ? styles.scrollAnchored : ""}`}
         style={{
           "scroll-padding-top": scrollPaddingTop(),
-          "scroll-padding-bottom": timelineClearance(),
+          "scroll-padding-bottom": scrollPaddingBottom(),
         }}
         tabindex={0}
         role="region"
