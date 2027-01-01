@@ -4,6 +4,7 @@ import path from "node:path";
 import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
 import featureMap from "../../../docs/FEATURE_MAP.json";
+import type { OxlintOverride } from "oxlint";
 import oxlint from "../../../oxlint.config.ts";
 import bridge from "../../../src-tauri/src/bridge.json";
 import { createBundleManifest } from "../../lib/platform/bundleManifest";
@@ -2360,7 +2361,7 @@ describe("repoContracts", () => {
 
   it("disallows solid/reactivity overrides in oxlint.config.ts", () => {
     const reactivityOverrides = oxlint.overrides.filter(
-      (override) => override.rules?.["solid/reactivity"] === "off",
+      ({ rules }: OxlintOverride) => rules?.["solid/reactivity"] === "off",
     );
     expect(
       reactivityOverrides,
