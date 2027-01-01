@@ -356,20 +356,18 @@ export function mergeMultiHostUsageReports(
       const existing = merged[matchedIndex];
       if (!existing) continue;
       const origin = matchedIndex < primary.length ? primary[matchedIndex] : undefined;
-      const compatible = canSubstituteUsageReport(origin ?? existing, entry);
+      if (!canSubstituteUsageReport(origin ?? existing, entry)) continue;
       const eligible = origin
         ? entry.report.status === "available" &&
           usageReportHealthRank(entry) > usageReportHealthRank(origin)
         : true;
-      if (compatible && eligible && compareUsageReportCandidates(entry, existing) > 0) {
+      if (eligible && compareUsageReportCandidates(entry, existing) > 0) {
         merged[matchedIndex] = origin
           ? adoptHealthierPeerReport(origin, entry)
           : { ...peerStamped, id: existing.id };
       }
-      if (compatible) {
-        for (const key of keys) {
-          if (!winnerByKey.has(key)) winnerByKey.set(key, matchedIndex);
-        }
+      for (const key of keys) {
+        if (!winnerByKey.has(key)) winnerByKey.set(key, matchedIndex);
       }
     }
   }
