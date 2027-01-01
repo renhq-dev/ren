@@ -110,7 +110,11 @@ type LiveAgent = NonNullable<Awaited<ReturnType<DaemonClient["fetchAgent"]>>>["a
 
 const LIVE_SCENARIOS: Record<
   NonNullable<SeededThreadSpec["liveScenario"]>,
-  { prompt: string; ready: (agent: LiveAgent) => boolean; followUp?: string }
+  {
+    prompt: string;
+    ready: (agent: LiveAgent, client: DaemonClient) => boolean | Promise<boolean>;
+    followUp?: string;
+  }
 > = {
   streaming: {
     prompt: "Profile token stream coalescing across 120 Hz frames.",
@@ -133,6 +137,15 @@ const LIVE_SCENARIOS: Record<
     prompt: "Retry the stalled remote migration check.",
     ready: (agent) => Boolean(agent.lastError),
   },
+  workflow: {
+    prompt:
+      "Workflow review (glass glide review) succeeded. 1 independent review of uncommitted changes. Settle workflow findings.",
+    ready: async (agent, client) => {
+      if (agent.status !== "running") return false;
+      const timeline = await client.fetchAgentTimeline(agent.id, { direction: "tail", limit: 5 });
+      return timeline.entries.some((entry) => entry.item.type === "reasoning");
+    },
+  },
 };
 
 async function triggerLiveScenarios(
@@ -151,30 +164,38 @@ async function triggerLiveScenarios(
   await client.connect();
   try {
     for (const spec of liveSpecs) {
-      const cwd = repoPaths[spec.repoKey];
-      if (!cwd) throw new Error(`Missing sandbox repo path for "${spec.repoKey}"`);
-      const workspaceId = workspaceIds[spec.repoKey];
-      const created = await client.createAgent({
-        provider: spec.provider,
-        cwd,
-        ...(workspaceId !== undefined ? { workspaceId } : {}),
-        title: spec.title,
-        model: spec.model,
-        ...(spec.modeId !== undefined ? { modeId: spec.modeId } : {}),
-        ...(spec.thinkingOptionId != null ? { thinkingOptionId: spec.thinkingOptionId } : {}),
-        ...(spec.liveScenario ? { systemPrompt: `sandbox:${spec.liveScenario}` } : {}),
-        ...(spec.labels !== undefined ? { labels: spec.labels } : {}),
-      });
-      createdIds[spec.alias] = created.id;
+      let agentId = spec.id;
+      if (!spec.timeline?.length) {
+        const cwd = repoPaths[spec.repoKey];
+        if (!cwd) throw new Error(`Missing sandbox repo path for "${spec.repoKey}"`);
+        const workspaceId = workspaceIds[spec.repoKey];
+        const created = await client.createAgent({
+          provider: spec.provider,
+          cwd,
+          ...(workspaceId !== undefined ? { workspaceId } : {}),
+          title: spec.title,
+          model: spec.model,
+          ...(spec.modeId !== undefined ? { modeId: spec.modeId } : {}),
+          ...(spec.thinkingOptionId != null ? { thinkingOptionId: spec.thinkingOptionId } : {}),
+          ...(spec.liveScenario ? { systemPrompt: `sandbox:${spec.liveScenario}` } : {}),
+          ...(spec.labels !== undefined ? { labels: spec.labels } : {}),
+        });
+        agentId = created.id;
+      }
+      createdIds[spec.alias] = agentId;
 
       if (!spec.liveScenario) continue;
       const { prompt, ready, followUp } = LIVE_SCENARIOS[spec.liveScenario];
-      await client.sendMessage(created.id, prompt);
+      await client.sendMessage(
+        agentId,
+        prompt,
+        spec.liveWakeMessageId ? { messageId: spec.liveWakeMessageId } : undefined,
+      );
       await pollUntil(async () => {
-        const snap = await client.fetchAgent(created.id);
-        return Boolean(snap && ready(snap.agent));
+        const snap = await client.fetchAgent(agentId);
+        return Boolean(snap && (await ready(snap.agent, client)));
       });
-      if (followUp) await client.sendMessage(created.id, followUp, { activeTurnBehavior: "queue" });
+      if (followUp) await client.sendMessage(agentId, followUp, { activeTurnBehavior: "queue" });
     }
   } finally {
     await client.close();
@@ -200,11 +221,12 @@ async function runHost(input: DaemonHostInput): Promise<void> {
     visualPaths[vis.key] = fullPath;
   }
 
-  const staticSpecs = config.threads.filter((t) => !t.liveScenario);
+  const staticSpecs = config.threads.filter((t) => !t.liveScenario || Boolean(t.timeline?.length));
   const liveSpecs = config.threads.filter((t) => Boolean(t.liveScenario));
   const threadIds: Record<string, string> = {};
   const now = Date.now();
   const isoAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  const isoAgoSec = (seconds: number) => new Date(now - seconds * 1_000).toISOString();
 
   const workspaceIds: Record<string, string> = {};
   if (config.repos.length > 0) {
@@ -259,6 +281,7 @@ async function runHost(input: DaemonHostInput): Promise<void> {
           modeId: spec.modeId ?? "acceptEdits",
           model: spec.model,
           thinkingOptionId: spec.thinkingOptionId ?? "high",
+          ...(spec.liveScenario ? { systemPrompt: `sandbox:${spec.liveScenario}` } : {}),
         },
         runtimeInfo: {
           provider: spec.provider,
@@ -351,85 +374,50 @@ async function runHost(input: DaemonHostInput): Promise<void> {
     );
   }
 
-  if (config.workflow) {
+  if (config.workflows?.length) {
     const { WorkflowStore } =
       await import("../../packages/daemon/packages/server/dist/server/server/ren/workflows/store.js");
     const store = new WorkflowStore(path.join(stateDir, "workflows"));
-    const { id, origin, worker, interruptedId, buildThread } = config.workflow;
-    const timing = { startedAt: isoAgo(7), finishedAt: isoAgo(3), status: "succeeded" as const };
-    const display = {
-      verdict: { label: "ready", tone: "ok" as const },
-      summary: "Cache invalidation verified",
-      badge: { text: "a2179d3", mono: true },
-      items: [{ title: "Stream cache", detail: "No stale entries after reconnect." }],
-    };
-    store.create(
-      {
-        id,
-        originAgentId: origin,
-        name: "review",
-        description: "Review cache changes",
-        ...timing,
-        phases: ["Review", "Verify"].map((title) => ({ title, status: "succeeded" })),
-        completedCalls: 1,
-        totalCalls: 1,
-        cachedCallCount: 0,
-        calls: [
+    try {
+      for (const workflow of config.workflows) {
+        const startedAt = isoAgoSec(workflow.startedAgoSec);
+        const finishedAt =
+          workflow.finishedAgoSec !== undefined ? isoAgoSec(workflow.finishedAgoSec) : undefined;
+        const script = workflow.script ?? "";
+        store.create(
           {
-            id: "review",
-            provider: "codex",
-            label: "Cache review",
-            callIndex: 0,
-            childThreadId: worker,
-            ...timing,
+            id: workflow.id,
+            originAgentId: workflow.originAgentId,
+            name: workflow.name,
+            ...(workflow.title !== undefined ? { title: workflow.title } : {}),
+            description: workflow.description,
+            status: workflow.status,
+            startedAt,
+            ...(finishedAt !== undefined ? { finishedAt } : {}),
+            ...(workflow.phase !== undefined ? { phase: workflow.phase } : {}),
+            phases: workflow.phases,
+            ...(workflow.errorSummary !== undefined ? { errorSummary: workflow.errorSummary } : {}),
+            completedCalls: workflow.completedCalls,
+            totalCalls: workflow.totalCalls,
+            cachedCallCount: 0,
+            calls: workflow.calls.map((call) => ({
+              ...call,
+              startedAt,
+              ...(finishedAt !== undefined ? { finishedAt } : {}),
+            })),
+            ...(workflow.display !== undefined ? { display: workflow.display } : {}),
+            ...(workflow.result !== undefined ? { result: workflow.result } : {}),
           },
-        ],
-        display,
-        result: { display },
-      },
-      { script: "", hash: "", args: {} },
-    );
-    const meta = {
-      name: "build",
-      description: "Verify cache changes",
-      phases: [{ title: "Implement" }, { title: "Verify" }],
-    };
-    const script = `export const meta = ${JSON.stringify(meta)};
-phase("Implement");
-await agent("Hold queue turn for the cache build", {provider:"codex", model:"gpt-5.4",label:"astra"});
-phase("Verify");
-return {display:{summary:"Build verified"}};`;
-    store.create(
-      {
-        ...meta,
-        id: interruptedId,
-        originAgentId: buildThread,
-        status: "interrupted",
-        startedAt: timing.startedAt,
-        finishedAt: timing.finishedAt,
-        errorSummary: "The host restarted during Implement.",
-        phase: "Implement",
-        phases: [
-          { title: "Implement", status: "interrupted" },
-          { title: "Verify", status: "pending" },
-        ],
-        completedCalls: 0,
-        totalCalls: 1,
-        cachedCallCount: 0,
-        calls: [
           {
-            ...timing,
-            id: "build",
-            label: "astra",
-            provider: "codex",
-            callIndex: 0,
-            status: "interrupted",
+            script,
+            hash: script ? createHash("sha256").update(script).digest("hex") : "",
+            args: {},
           },
-        ],
-      },
-      { script, hash: createHash("sha256").update(script).digest("hex"), args: {} },
-    );
-    store.close();
+        );
+      }
+    } finally {
+      store.close();
+    }
   }
   if (config.prWatches?.length) {
     const watches = config.prWatches.map((w) => {

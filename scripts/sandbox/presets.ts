@@ -6,6 +6,7 @@ import type {
   ProviderFixtureMode,
   SeededThreadSpec,
   SeededVisualSpec,
+  SeededWorkflowSpec,
 } from "./types.ts";
 
 const LATENCY_VISUAL_HTML = `<style>
@@ -101,6 +102,147 @@ export function visualPlaceholder(key: string): string {
   return `__VISUAL_PATH:${key}__`;
 }
 
+const REVIEW_WORKFLOW_DESCRIPTION =
+  "Review a commit range or uncommitted changes with independent read-only reviewers.";
+const REVIEW_WORKER_LABEL = "astra (Glass header, ghost back button, and GPU sidebar glide)";
+
+function buildReviewFindingsCase(ids: {
+  runId: string;
+  originId: string;
+  workerId: string;
+  keyPrefix: string;
+}): {
+  preWakeTimeline: AgentTimelineItem[];
+  wakeItem: AgentTimelineItem;
+  workerThread: SeededThreadSpec;
+  workflow: SeededWorkflowSpec;
+} {
+  const display = {
+    verdict: { label: "2 findings", tone: "warn" as const },
+    summary: "1 independent review of uncommitted changes",
+    items: [
+      {
+        tag: { label: "P2", tone: "warn" as const },
+        title: "src/components/topBar/TopBar.tsx:120-136",
+        titleMono: true,
+        meta: REVIEW_WORKER_LABEL,
+        detail:
+          "Collapsing the right sidebar on a subagent with a parent return inserts Back immediately inside the stationary start wrapper. In the built WebKit subagent-review fixture the wrapper stayed at x=269, but the visible title trigger jumped from x=269 to x=303 on the first glide frame. The supplied probe only measures the wrapper, so it misses the 34px jump.",
+      },
+      {
+        tag: { label: "P2", tone: "warn" as const },
+        title: "src/lib/shell/paneResize.ts:313-331",
+        titleMono: true,
+        meta: REVIEW_WORKER_LABEL,
+        detail:
+          "The glide compensates for the title's left edge while its grid track still uses the full undocked width. At 820px with a long thread title, opening the 260px left sidebar pushed the trigger's right edge from x=712 to x=889, behind the Terminals capsule at x=728 and beyond the viewport. It snapped back to x=712 at settle. The trigger's left edge also snapped 50px as the project prefix shrank.",
+      },
+    ],
+  };
+
+  return {
+    preWakeTimeline: [
+      user(
+        "Apply the frosted glass stage header, switch Back to a ghost button, wire GPU sidebar glide layers, and run an independent review.",
+      ),
+      say(
+        "Applied the always-on frosted glass stage header, switched the back button to a ghost button, and wired GPU `barEdgePose` glide layers into `paneGlide.ts`. Running the built a11y sweep and WebKit glide-trajectory, glass, and touch probes now.",
+      ),
+      tool(`${ids.keyPrefix}-r1`, "Read", {
+        type: "read",
+        filePath: "src/components/topBar/TopBar.tsx",
+      }),
+      tool(`${ids.keyPrefix}-r2`, "Read", {
+        type: "read",
+        filePath: "src/lib/shell/paneResize.ts",
+      }),
+      tool(`${ids.keyPrefix}-b1`, "Bash", {
+        type: "shell",
+        command:
+          "pnpm run qa:webkit -- --preset default --built --viewports desktop,ipad-portrait,narrow",
+        exitCode: 0,
+        output: "WebKit glide-trajectory and 360px touch probes passed.",
+      }),
+      tool(`${ids.keyPrefix}-b2`, "Bash", {
+        type: "shell",
+        command: "pnpm run a11y -- --built",
+        exitCode: 0,
+        output: "108/108 runs passed.",
+      }),
+      tool(`${ids.keyPrefix}-launch`, "mcp__ren__run_workflow", {
+        type: "unknown",
+        input: { name: "review", title: "glass glide review" },
+        output: {
+          structuredContent: {
+            runId: ids.runId,
+            name: "review",
+            title: "glass glide review",
+            description: REVIEW_WORKFLOW_DESCRIPTION,
+            status: "running",
+          },
+        },
+      }),
+      say(
+        "a11y (108/108 runs), WebKit glide-trajectory & 360px touch probes, and Chrome real-blur captures are all green. Launched the contrasting `astra` review (`glass glide review`) and will settle any findings before wrapping up.",
+      ),
+    ],
+    wakeItem: {
+      type: "user_message",
+      text: "Workflow review (glass glide review) succeeded. 1 independent review of uncommitted changes",
+      messageId: `workflow:${ids.runId}:terminal`,
+    },
+    workerThread: {
+      alias: `${ids.keyPrefix}-worker`,
+      id: ids.workerId,
+      provider: "codex",
+      model: "gpt-5.4",
+      thinkingOptionId: "high",
+      modeId: "auto",
+      title: REVIEW_WORKER_LABEL,
+      repoKey: "horizon",
+      createdAgoMin: 5,
+      updatedAgoMin: 2,
+      labels: { "ren.parent-agent-id": ids.originId },
+      attention: "finished",
+      timeline: [
+        user(
+          "Review uncommitted changes for Glass header, ghost back button, and GPU sidebar glide.",
+        ),
+        say(
+          "Found 2 P2 layout issues during sidebar glides: a 34px title trigger jump in `src/components/topBar/TopBar.tsx:120-136` and a width overflow behind the Terminals capsule at 820px in `src/lib/shell/paneResize.ts:313-331`.",
+        ),
+      ],
+    },
+    workflow: {
+      id: ids.runId,
+      originAgentId: ids.originId,
+      name: "review",
+      title: "glass glide review",
+      description: REVIEW_WORKFLOW_DESCRIPTION,
+      status: "succeeded",
+      startedAgoSec: 287,
+      finishedAgoSec: 120,
+      phases: [{ title: "Review", status: "succeeded" }],
+      completedCalls: 1,
+      totalCalls: 1,
+      calls: [
+        {
+          id: `${ids.keyPrefix}-call-0`,
+          provider: "codex",
+          model: "gpt-5.4",
+          label: REVIEW_WORKER_LABEL,
+          callIndex: 0,
+          childThreadId: ids.workerId,
+          status: "succeeded",
+          summaryBadge: { label: "2 findings", tone: "warn" },
+        },
+      ],
+      display,
+      result: { display },
+    },
+  };
+}
+
 const ONBOARDING_PROVIDER_MODES: Record<OnboardingState, ProviderFixtureMode> = {
   "no-cli": "empty",
   "cli-off": "disabled",
@@ -142,13 +284,28 @@ export function buildPresetHostPlans(
     const tOrch = uuid(1, 2);
     const reviewId = uuid(2, 1);
     const interruptedId = uuid(2, 2);
+    const findingsReviewId = uuid(2, 3);
     const buildThread = uuid(1, 9);
+    const tFindings = uuid(1, 10);
+    const tSubFindings = uuid(1, 11);
     const tVisual = uuid(1, 3);
     const tPerm = uuid(1, 4);
     const tAtlas = uuid(1, 5);
     const tCli = uuid(1, 6);
     const tSub1 = uuid(1, 7);
     const tSub2 = uuid(1, 8);
+    const findingsCase = buildReviewFindingsCase({
+      runId: findingsReviewId,
+      originId: tFindings,
+      workerId: tSubFindings,
+      keyPrefix: "subagent-findings",
+    });
+    const readyDisplay = {
+      verdict: { label: "ready", tone: "ok" as const },
+      summary: "Cache invalidation verified",
+      badge: { text: "a2179d3", mono: true },
+      items: [{ title: "Stream cache", detail: "No stale entries after reconnect." }],
+    };
 
     const visuals: SeededVisualSpec[] = [
       {
@@ -280,6 +437,35 @@ export function buildPresetHostPlans(
         ],
       },
       {
+        alias: "review-findings",
+        id: tFindings,
+        provider: "claude",
+        model: "claude-opus-4-6",
+        thinkingOptionId: "high",
+        modeId: "acceptEdits",
+        title: "Glass header glide",
+        repoKey: "horizon",
+        createdAgoMin: 18,
+        updatedAgoMin: 2,
+        attention: "finished",
+        timeline: [
+          ...findingsCase.preWakeTimeline,
+          findingsCase.wakeItem,
+          tool("rf-r3", "Read", {
+            type: "read",
+            filePath: "src/components/topBar/TopBar.tsx",
+          }),
+          {
+            type: "reasoning",
+            text: "Checking the Back button insertion inside the start wrapper and the 820px title grid track width during sidebar glides.",
+          },
+          say(
+            "Settled both P2 findings by stabilizing the Back slot during collapse and constraining the title grid track during sidebar glides.",
+          ),
+        ],
+      },
+      findingsCase.workerThread,
+      {
         alias: "visual",
         id: tVisual,
         provider: "claude",
@@ -410,6 +596,7 @@ export function buildPresetHostPlans(
             [tOrch]: "fld-active",
             [buildThread]: "fld-active",
             [tVisual]: "fld-active",
+            [tFindings]: "fld-reviews",
             [tPerm]: "fld-reviews",
             [tAtlas]: "fld-reviews",
           },
@@ -446,7 +633,68 @@ export function buildPresetHostPlans(
             lastRunError: "Registry check skipped while offline.",
           },
         ],
-        workflow: { id: reviewId, origin: tOrch, worker: tSub1, interruptedId, buildThread },
+        workflows: [
+          {
+            id: reviewId,
+            originAgentId: tOrch,
+            name: "review",
+            description: "Review cache changes",
+            status: "succeeded",
+            startedAgoSec: 7 * 60,
+            finishedAgoSec: 3 * 60,
+            phases: ["Review", "Verify"].map((title) => ({ title, status: "succeeded" as const })),
+            completedCalls: 1,
+            totalCalls: 1,
+            calls: [
+              {
+                id: "review",
+                provider: "codex",
+                label: "Cache review",
+                callIndex: 0,
+                childThreadId: tSub1,
+                status: "succeeded",
+              },
+            ],
+            display: readyDisplay,
+            result: { display: readyDisplay },
+          },
+          {
+            id: interruptedId,
+            originAgentId: buildThread,
+            name: "build",
+            description: "Verify cache changes",
+            status: "interrupted",
+            startedAgoSec: 7 * 60,
+            finishedAgoSec: 3 * 60,
+            errorSummary: "The host restarted during Implement.",
+            phase: "Implement",
+            phases: [
+              { title: "Implement", status: "interrupted" },
+              { title: "Verify", status: "pending" },
+            ],
+            completedCalls: 0,
+            totalCalls: 1,
+            calls: [
+              {
+                id: "build",
+                label: "astra",
+                provider: "codex",
+                callIndex: 0,
+                status: "interrupted",
+              },
+            ],
+            script: `export const meta = ${JSON.stringify({
+              name: "build",
+              description: "Verify cache changes",
+              phases: [{ title: "Implement" }, { title: "Verify" }],
+            })};
+phase("Implement");
+await agent("Hold queue turn for the cache build", {provider:"codex", model:"gpt-5.4",label:"astra"});
+phase("Verify");
+return {display:{summary:"Build verified"}};`,
+          },
+          findingsCase.workflow,
+        ],
         prWatches: [
           {
             id: "pw-default-1",
@@ -632,6 +880,16 @@ export function buildPresetHostPlans(
   }
 
   if (preset === "live") {
+    const liveWorkflowId = uuid(3, 6);
+    const liveWorkflowWorkerId = uuid(3, 7);
+    const liveReviewId = uuid(2, 4);
+    const liveFindingsCase = buildReviewFindingsCase({
+      runId: liveReviewId,
+      originId: liveWorkflowId,
+      workerId: liveWorkflowWorkerId,
+      keyPrefix: "live-workflow",
+    });
+
     return {
       primary: {
         name: "primary",
@@ -704,6 +962,22 @@ export function buildPresetHostPlans(
             updatedAgoMin: 0,
             liveScenario: "error",
           },
+          {
+            alias: "workflow",
+            id: liveWorkflowId,
+            provider: "claude",
+            model: "claude-opus-4-6",
+            thinkingOptionId: "high",
+            modeId: "acceptEdits",
+            title: "Workflow review follow-up",
+            repoKey: "horizon",
+            createdAgoMin: 16,
+            updatedAgoMin: 0,
+            timeline: liveFindingsCase.preWakeTimeline,
+            liveScenario: "workflow",
+            liveWakeMessageId: `workflow:${liveReviewId}:terminal`,
+          },
+          liveFindingsCase.workerThread,
         ],
         sidebar: {
           folders: [{ id: "fld-live", name: "Live states" }],
@@ -713,6 +987,7 @@ export function buildPresetHostPlans(
           sortMode: "attention",
           lastProvider: "claude",
         },
+        workflows: [liveFindingsCase.workflow],
       },
     };
   }

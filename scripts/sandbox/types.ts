@@ -1,5 +1,6 @@
 import type { AgentTimelineItem } from "@ren/server/sandbox";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
+import type { WorkflowBadge, WorkflowDisplay, WorkflowRun } from "@ren/protocol/ren/workflows";
 
 export const PRESET_NAMES = ["empty", "default", "stress", "live", "multi-host"] as const;
 
@@ -25,7 +26,7 @@ export type SandboxServerMode = (typeof SERVER_MODES)[number];
 
 export type ProviderFixtureMode = "empty" | "disabled" | "single" | "standard";
 
-type LiveScenario = "streaming" | "permission" | "subagent" | "queued" | "error";
+type LiveScenario = "streaming" | "permission" | "subagent" | "queued" | "error" | "workflow";
 
 export interface SeededThreadSpec {
   alias: string;
@@ -42,6 +43,38 @@ export interface SeededThreadSpec {
   attention?: "finished" | "permission" | "error" | null;
   timeline?: AgentTimelineItem[];
   liveScenario?: LiveScenario;
+  liveWakeMessageId?: string;
+}
+
+interface SeededWorkflowCallSpec {
+  id: string;
+  provider: string;
+  model?: string;
+  label?: string;
+  callIndex: number;
+  childThreadId?: string;
+  status: WorkflowRun["status"];
+  summaryBadge?: WorkflowBadge;
+}
+
+export interface SeededWorkflowSpec {
+  id: string;
+  originAgentId: string;
+  name: string;
+  title?: string;
+  description: string;
+  status: WorkflowRun["status"];
+  startedAgoSec: number;
+  finishedAgoSec?: number;
+  phase?: string;
+  phases: WorkflowRun["phases"];
+  errorSummary?: string;
+  completedCalls: number;
+  totalCalls: number;
+  calls: SeededWorkflowCallSpec[];
+  display?: WorkflowDisplay;
+  result?: unknown;
+  script?: string;
 }
 
 export interface SeededVisualSpec {
@@ -93,13 +126,7 @@ export interface HostSeedConfig {
   threads: SeededThreadSpec[];
   sidebar: Partial<SidebarState>;
   schedules?: SeededScheduleSpec[];
-  workflow?: {
-    id: string;
-    origin: string;
-    worker: string;
-    interruptedId: string;
-    buildThread: string;
-  };
+  workflows?: SeededWorkflowSpec[];
   prWatches?: SeededPrWatchSpec[];
 }
 

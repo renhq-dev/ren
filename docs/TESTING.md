@@ -50,9 +50,9 @@ Use seeded presets for daemon-backed UI QA instead of relying on `:6768`. Each p
 | Preset | Seeded state |
 | --- | --- |
 | `empty` | Onboarding and first-run cues controlled by `--state` |
-| `default` | Dirty Git worktree, folders, pins, subagents, visuals, PR watch and schedules |
+| `default` | Dirty Git worktree, folders, pins, subagents, workflows, visuals, PR watch and schedules |
 | `stress` | Heavy timeline, virtualized diff, long strings, CJK, RTL and emoji |
-| `live` | Streaming, actionable prompt, subagent, queued follow-up and error |
+| `live` | Streaming, actionable prompt, subagent, workflow follow-up, queued follow-up and error |
 | `multi-host` | Primary, online peer and offline peer for routing and `data-host-id` checks |
 
 For manual checks run `pnpm run qa:sandbox -- --preset <name> [--built]` and stop with Ctrl+C. Use one Vite-backed sandbox per checkout.

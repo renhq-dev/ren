@@ -326,6 +326,10 @@ class SandboxAgentSession implements AgentSession {
         await this.runQueuedHoldScenario();
         return;
       }
+      if (scenario === "workflow" || /\bsettle workflow findings\b/i.test(text)) {
+        await this.runWorkflowFollowUpScenario();
+        return;
+      }
       if (scenario === "error" || /\btrigger error\b/i.test(text)) {
         await this.waitOrInterrupt(30);
         this.emit({
@@ -669,6 +673,32 @@ class SandboxAgentSession implements AgentSession {
       return;
     }
     this.emit({ type: "turn_completed", usage: { inputTokens: 40, outputTokens: 20 } });
+  }
+
+  private async runWorkflowFollowUpScenario(): Promise<void> {
+    const callId = randomUUID();
+    this.item({
+      type: "tool_call",
+      callId,
+      name: "Read",
+      status: "completed",
+      detail: { type: "read", filePath: "src/components/topBar/TopBar.tsx" },
+      error: null,
+    });
+    this.item({
+      type: "reasoning",
+      text: "Checking the Back button insertion inside the start wrapper and the 820px title grid track width during sidebar glides.",
+    });
+    if (await this.waitOrInterrupt(120_000)) {
+      this.cancelled();
+      return;
+    }
+    this.item({
+      type: "assistant_message",
+      messageId: randomUUID(),
+      text: "Settled both P2 findings by stabilizing the Back slot during collapse and constraining the title grid track.",
+    });
+    this.emit({ type: "turn_completed", usage: { inputTokens: 84, outputTokens: 32 } });
   }
 
   async getRuntimeInfo(): Promise<AgentRuntimeInfo> {

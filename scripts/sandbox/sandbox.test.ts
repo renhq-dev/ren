@@ -6,6 +6,11 @@ import http from "node:http";
 import path from "node:path";
 import { createRenApi } from "@ren/client";
 import { DaemonClient } from "@ren/client/internal/daemon-client";
+import {
+  WORKFLOWS_PLUGIN_ID,
+  WorkflowSnapshotSchema,
+  type WorkflowRun,
+} from "@ren/protocol/ren/workflows";
 import { BUILTIN_PROVIDER_IDS } from "@ren/server/sandbox";
 import { describe, expect, it, vi } from "vitest";
 import { parseSandboxArgs } from "../qa-sandbox.ts";
@@ -104,6 +109,23 @@ describe("sandbox presets", () => {
       const plan = buildPresetHostPlans(preset, { peerServerId: "srv_peer_test" });
       expect(plan.primary.name).toBe("primary");
     }
+
+    const def = buildPresetHostPlans("default");
+    const findingsRun = def.primary.workflows?.find((w) => w.title === "glass glide review");
+    expect(findingsRun?.display?.verdict).toEqual({ label: "2 findings", tone: "warn" });
+    expect(findingsRun?.display?.items).toHaveLength(2);
+    expect(
+      findingsRun?.display?.items?.every((item) => item.titleMono && item.tag?.label === "P2"),
+    ).toBe(true);
+    expect(findingsRun?.calls[0]?.summaryBadge).toEqual({ label: "2 findings", tone: "warn" });
+
+    const live = buildPresetHostPlans("live");
+    const liveWorkflowThread = live.primary.threads.find((t) => t.alias === "workflow");
+    expect(liveWorkflowThread?.liveScenario).toBe("workflow");
+    expect(liveWorkflowThread?.liveWakeMessageId).toMatch(/^workflow:.+:terminal$/);
+    expect(live.primary.workflows?.some((w) => w.originAgentId === liveWorkflowThread?.id)).toBe(
+      true,
+    );
 
     const stress = buildPresetHostPlans("stress");
     expect(stress.primary.threads.length).toBeGreaterThanOrEqual(60);
@@ -292,7 +314,7 @@ describe("sandbox daemon integration", () => {
     }
   }, 40_000);
 
-  it("boots live preset with active streaming, approvable permission, background work, and error", async () => {
+  it("boots live preset with active streaming, approvable permission, background work, workflow follow-up, and error", async () => {
     const sandbox = await startSandbox({ preset: "live", webServer: false });
     const { daemonUrl, threads } = sandbox.manifest;
     try {
@@ -304,11 +326,15 @@ describe("sandbox daemon integration", () => {
         const subagentId = threads.subagent ?? "";
         const queuedId = threads.queued ?? "";
         const errorId = threads.error ?? "";
+        const workflowId = threads.workflow ?? "";
+        const workflowWorkerId = threads["live-workflow-worker"] ?? "";
         expect(streamingId).toBeTruthy();
         expect(permissionId).toBeTruthy();
         expect(subagentId).toBeTruthy();
         expect(queuedId).toBeTruthy();
         expect(errorId).toBeTruthy();
+        expect(workflowId).toBeTruthy();
+        expect(workflowWorkerId).toBeTruthy();
 
         const streaming = await client.fetchAgent(streamingId);
         expect(streaming?.agent.status).toBe("running");
@@ -338,6 +364,56 @@ describe("sandbox daemon integration", () => {
 
         const errored = await client.fetchAgent(errorId);
         expect(errored?.agent.lastError).toBeTruthy();
+
+        const workflowAgent = await client.fetchAgent(workflowId);
+        expect(workflowAgent?.agent.status).toBe("running");
+        const timeline = await client.fetchAgentTimeline(workflowId, {
+          direction: "tail",
+          limit: 40,
+        });
+        const items = timeline.entries.map((entry) => entry.item);
+        expect(
+          items.some((item) => item.type === "tool_call" && item.name === "mcp__ren__run_workflow"),
+        ).toBe(true);
+        expect(
+          items.some(
+            (item) =>
+              item.type === "user_message" && /^workflow:.+:terminal$/.test(item.messageId ?? ""),
+          ),
+        ).toBe(true);
+        expect(items.some((item) => item.type === "reasoning")).toBe(true);
+        const workflowRuns = await new Promise<WorkflowRun[]>((resolve, reject) => {
+          const sub = client.observePluginRpc(WORKFLOWS_PLUGIN_ID, "state", {
+            agentId: workflowId,
+          });
+          let finished = false;
+          let stop = () => {};
+          const done = (fn: () => void) => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timer);
+            stop();
+            void sub.release().catch(() => undefined);
+            fn();
+          };
+          const timer = setTimeout(() => {
+            done(() => reject(new Error("Timed out waiting for ren-workflows snapshot")));
+          }, 5000);
+          const fail = (err: unknown) =>
+            done(() => reject(err instanceof Error ? err : new Error(String(err))));
+          stop = sub.subscribe({
+            snapshot: () => undefined,
+            update: (message) => {
+              if (message.type !== "plugin.rpc.event") return;
+              done(() => resolve(WorkflowSnapshotSchema.parse(message.payload.event).runs));
+            },
+            error: fail,
+          });
+          sub.ready.catch(fail);
+        });
+        expect(workflowRuns).toHaveLength(1);
+        expect(workflowRuns[0]?.title).toBe("glass glide review");
+        expect(workflowRuns[0]?.calls[0]?.childThreadId).toBe(workflowWorkerId);
       } finally {
         await client.close();
       }
