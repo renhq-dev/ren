@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
+### Added
+
+- **Native workflows:** run reusable JavaScript workflows in QuickJS with durable SQLite replay, cross-location worker reuse, persistent run history and resume, verdicts and raw results, live progress in the Right sidebar and timeline, and a bundled `ren-workflow` skill.
+- **Native swarms:** coordinate peer threads in one worktree on a host-scoped SQLite board with serialized Git commits, a responsive Board dialog, background peer inspection, and coordinator blocker rollups in the Left and Right sidebars.
+- **Managed hosts and fleet updates:** ship signed, notarized Apple silicon and Linux host runtimes with automatic rollback, built-in Mac onboarding (Use this Mac) and npm migration in `ren.app`, user-initiated update-when-idle flows, and multi-host fleet update controls in Settings › Hosts.
+- **Live checklists and reply jump:** inspect an active turn's live checklist from a collapsible popover on the turn status row, and jump directly to the start of the latest reply in long threads.
+- **Primary host switching on Mac and Right sidebar split:** choose and remember a remote primary host in `ren.app` Settings › Hosts, and browse Started by separately from Subagents in the Right sidebar.
+- **Singleton threads and local workspace reuse:** deduplicate concurrent thread creation by `singletonKey` on `create_agent` and reuse existing local directory workspaces via `reuseExisting` on `create_workspace`.
+
+### Changed
+
+- **Solid 2 migration and stricter reactivity:** migrate the frontend to Solid 2.0.6 with first-render state derivation, stable list reconciliation, pre-paint text and tab measurements, and reduced reactive churn across the timeline, composer, and activity rows.
+- **Daemon synced to Paseo `v0.23.3`:** page thread discovery and history through indexed SQLite queries, lower SQLite write amplification on thread updates, open plugin call connections lazily, share direct invite links when loopback listeners come first, and let plugins create projectless workspaces.
+- **Frosted stage chrome and unified reading cards:** redesign the frosted-glass stage header with refined edge blur and a ring-only context meter, unify spacing and copy controls around workflow, message, and sidebar cards, default sidebar workflow cards to collapsed, and default `render_visual` to static mode.
+- **iOS keyboard flight and service-wake delivery:** upgrade native iOS keyboard flight with interactive scroll-view dismissal and async composer focus recovery, steer workflow and service wakes into active turns without sweeping queued human prompts, and add persistent composer `Enter` handling.
+
+### Fixed
+
+- **Timeline scrolling, streaming, and focus stability:** yield follow and smooth scrolls to native touch and wheel input, settle interrupted glides and shrink clamps without jumps, preserve live tool rows, checklists, and focus across updates and thread switches, and guard composite fields against double focus rings.
+- **Host offline feedback, previews, and composer reliability:** unify host disconnect notices while preserving cached activity and timelines across reconnects, recover new-thread Send and location picker taps on iOS, keep the composer steady when stopping dictation, and open cross-directory peer symlinks, peer videos, and relative timeline links cleanly.
+- **Harnesses, message delivery, and daemon durability:** save direct sends before loading history while preserving retryable receipts and Stop-held harness switch order, keep queued prompts moving on mode-less harnesses, rewind threads after idle runtime collection, refresh expired Codex usage auth on HTTP 401 and separate Codex Business seats, and fix Codex reload/unarchive/custom-provider resume, Claude query-prep failures, OMP autonomous-turn steering, CodeBuddy ACP efforts, and ACP override arguments.
+- **Workflows, swarms, and packaging:** reset looped workflow phases with synced worker titles and cross-thread reads, pin swarm commits to the live Git branch, keep macOS host tarballs free of AppleDouble metadata, and allow `pnpm run deploy` from linked worktrees of the owning checkout.
+
 ## [0.6.0] - 2026-12-30
 
 ### Added
@@ -158,7 +183,8 @@ Initial public release of `ren`: a local-first web, PWA, macOS, and iOS workspac
 - **Voice dictation:** Gemini Live real time transcription with fallback to a local host model.
 - **Mac, iPad, iPhone, and browser:** 120 FPS ProMotion web app and PWA, native macOS app (`brew install --cask renhq-dev/tap/ren`), and iOS/iPadOS TestFlight public beta.
 
-[Unreleased]: https://github.com/renhq-dev/ren/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/renhq-dev/ren/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/renhq-dev/ren/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/renhq-dev/ren/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/renhq-dev/ren/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/renhq-dev/ren/compare/v0.3.0...v0.4.0
