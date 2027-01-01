@@ -81,7 +81,7 @@ import { z } from "zod";
 
 const create = defineRpc({
   name: "create",
-  input: z.object({ path: z.string() }),
+  input: z.object({ path: z.string().optional() }),
   output: z.object({ workspaceId: z.string(), agentId: z.string() }),
 });
 
@@ -101,9 +101,14 @@ const patchWorkspaceMetadata = defineRpc({
 });
 
 export default function contribute(server: PluginServerContext) {
+  server.handle(
+    defineRpc({ name: "refresh", input: z.string(), output: z.string().nullable() }),
+    async (agentId, { ren }) => (await ren.agents.ref(agentId).refresh())?.agent.id ?? null,
+  );
   server.handle(create, async ({ path }, { ren }) => {
     const workspace = await ren.workspaces.create({
-      source: { kind: "directory", path },
+      source: path ? { kind: "directory", path } : { kind: "managed_directory" },
+      idempotencyKey: path ? undefined : "plugin-create",
       title: "Plugin workspace",
       metadata: {
         issues: ["https://github.com/acme/ren/issues/1"],
@@ -144,6 +149,7 @@ export default function contribute(server: PluginServerContext) {
   const client = new DaemonClient({
     url: `ws://127.0.0.1:${daemon.port}/ws`,
     appVersion: "0.4.0",
+    capabilities: { projectless_workspaces: true },
   });
 
   try {
@@ -165,9 +171,26 @@ export default function contribute(server: PluginServerContext) {
     if (typeof created !== "object" || created === null) {
       throw new Error("Plugin returned an invalid creation result");
     }
+    const { workspace } = await client.createWorkspace({
+      source: { kind: "managed_directory" },
+    });
+    const existing = await client.createAgent({
+      workspaceId: workspace!.id,
+      cwd: workspace!.workspaceDirectory,
+      provider: "pi",
+    });
+    await expect(client.invokePluginRpc("ren-api", "refresh", existing.id)).resolves.toBe(
+      existing.id,
+    );
+    const managed = z
+      .object({ workspaceId: z.string(), agentId: z.string() })
+      .parse(await client.invokePluginRpc("ren-api", "create", {}));
+    expect((await client.fetchWorkspaces()).entries).toContainEqual(
+      expect.objectContaining({ id: managed.workspaceId, projectId: null }),
+    );
     const listed = await client.invokePluginRpc("ren-api", "list", {});
     expect(listed).toEqual({
-      agentIds: expect.arrayContaining([Reflect.get(created, "agentId")]),
+      agentIds: expect.arrayContaining([Reflect.get(created, "agentId"), managed.agentId]),
     });
     const workspaceId = Reflect.get(created, "workspaceId");
     await expect(

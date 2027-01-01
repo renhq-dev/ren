@@ -935,3 +935,4 @@ a2929f2b4f2a6317d86f20ac9aaff286d56e7c41	adapt	Keep queued messages claimed whil
 804f7e4e02c444c77a27d95136482381f98d81c7	take	fix(server): verify active Codex threads after a failed unarchive (#15313)	Verify active Codex threads via thread/list after a failed unarchive.
 b1f48a0e69716ea7dadd4e40042a76928f56392e	take	fix(server): deliver queued questions after agent commands (#15577)	Deliver queued questions after agent commands.
 b33d0026603f19c91ce62dbf6a946dfdc6c728b1	take	fix(server): skip untracked patches once the diff budget is full (#15635)	Skip untracked patches once the diff budget is full.
+09552fb03248786e8cb78567753fcd0dafcdc27f	adapt	fix(server): let plugins create No project workspaces and list their agents (#14087)	Enable projectlessWorkspaces for all plugin workers, retiring the ren swarm/workflow-only override in plugin-process.ts.

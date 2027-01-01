@@ -58,10 +58,8 @@ import {
   ProviderUpdateReportSchema,
   ProviderUpdateResultSchema,
 } from "@ren/plugin/server/provider";
-import { CLIENT_CAPS } from "@ren/protocol/client-capabilities";
-import { SWARM_PLUGIN_ID } from "@ren/protocol/ren/swarm";
-import { WORKFLOWS_PLUGIN_ID } from "@ren/protocol/ren/workflows";
 import { createRenApi, type RenApi } from "@ren/client";
+import { CLIENT_CAPS } from "@ren/protocol/client-capabilities";
 import { DaemonClient, SDK_CLIENT_CAPABILITIES } from "@ren/client/internal/daemon-client";
 import { createPluginDaemonTransportFactory } from "./daemon-transport.js";
 import { createPluginClientId } from "./plugin-session-identity.js";
@@ -651,10 +649,7 @@ export function createPluginWorker(options: {
       reconnect: { enabled: clientOptions.reconnect },
       transportFactory: clientOptions.transportFactory,
       closedMessage: clientOptions.closedMessage,
-      capabilities:
-        initializedPluginId === WORKFLOWS_PLUGIN_ID || initializedPluginId === SWARM_PLUGIN_ID
-          ? { ...SDK_CLIENT_CAPABILITIES, [CLIENT_CAPS.projectlessWorkspaces]: true }
-          : SDK_CLIENT_CAPABILITIES,
+      capabilities: { ...SDK_CLIENT_CAPABILITIES, [CLIENT_CAPS.projectlessWorkspaces]: true },
       // The channel is a pipe to the daemon (or an in-process queue for built-in plugins); its
       // loss is reported directly, so a 10 s ping would only wake both sides.
       livenessHeartbeat: false,
