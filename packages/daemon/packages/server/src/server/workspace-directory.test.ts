@@ -1077,8 +1077,13 @@ test("prompt recency reads archived records without projecting agents or exposin
             lastUserMessageAt: new Date("2026-03-02T00:00:00.000Z"),
           } as ManagedAgent,
         ],
+        listBusyAgentIds: () => [],
       },
-      workspaces: { get: async () => null },
+      workspaces: {
+        get: async () => null,
+        listMetadataByIds: async () => new Map(),
+        listWorkspaceIdsByFilter: async () => [],
+      },
       projectLive: unexpectedProjection,
       projectStored: unexpectedProjection,
       isProviderVisible: () => false,
@@ -1157,7 +1162,7 @@ test("scoped descriptor builds allocate independently of archived history", asyn
     const agents = new AgentDirectory({
       storage,
       workspaces: registry,
-      manager: { listAgents: () => [] },
+      manager: { listAgents: () => [], listBusyAgentIds: () => [] },
       projectLive: async () => {
         throw new Error("Unexpected live projection");
       },

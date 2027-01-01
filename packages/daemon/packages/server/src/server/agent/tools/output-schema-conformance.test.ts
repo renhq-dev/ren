@@ -257,6 +257,7 @@ function createConformanceDeps(options?: { archiveBlocked?: boolean }): RenToolH
     respondToPermission: async () => {},
     listDraftControls: async () => ({ controls: [], options: {}, defaults: {} }),
     listProviderSubagentActivity: async () => [],
+    listBusyAgentIds: () => [],
   } satisfies Pick<
     AgentManager,
     | "getAgent"
@@ -289,16 +290,26 @@ function createConformanceDeps(options?: { archiveBlocked?: boolean }): RenToolH
     | "respondToPermission"
     | "listDraftControls"
     | "listProviderSubagentActivity"
+    | "listBusyAgentIds"
   > as unknown as AgentManager;
 
   const agentStorage = {
     get: async () => null,
+    getMany: async () => new Map(),
+    queryRows: async () => ({ rows: [], endPosition: null }),
+    countByWorkspace: async () => new Map(),
     listActive: async () => [],
     listByWorkspaces: async () => [],
     lastUserMessageAtByWorkspace: async () => new Map(),
   } satisfies Pick<
     AgentStorage,
-    "get" | "listActive" | "listByWorkspaces" | "lastUserMessageAtByWorkspace"
+    | "get"
+    | "getMany"
+    | "queryRows"
+    | "countByWorkspace"
+    | "listActive"
+    | "listByWorkspaces"
+    | "lastUserMessageAtByWorkspace"
   > as unknown as AgentStorage;
 
   const providerEntries = [
@@ -342,6 +353,32 @@ function createConformanceDeps(options?: { archiveBlocked?: boolean }): RenToolH
   const workspaceRegistry = {
     get: async (id) => workspaces.get(id) ?? null,
     listActive: async () => [...workspaces.values()],
+    listMetadataByIds: async (ids) => {
+      const out = new Map();
+      for (const id of ids) {
+        const ws = workspaces.get(id);
+        if (ws) {
+          out.set(id, {
+            workspaceId: ws.workspaceId,
+            projectId: ws.projectId,
+            background: ws.background,
+            archivedAt: ws.archivedAt,
+          });
+        }
+      }
+      return out;
+    },
+    listWorkspaceIdsByFilter: async (filter) =>
+      [...workspaces.values()]
+        .filter((ws) => {
+          if (filter.projectIds !== undefined) {
+            if (ws.projectId === null || !filter.projectIds.includes(ws.projectId)) return false;
+          }
+          if (filter.projectlessOnly && ws.projectId !== null) return false;
+          if (filter.backgroundOnly && !ws.background) return false;
+          return true;
+        })
+        .map((ws) => ws.workspaceId),
     upsert: async (record) => {
       workspaces.set(record.workspaceId, record);
     },
@@ -354,7 +391,10 @@ function createConformanceDeps(options?: { archiveBlocked?: boolean }): RenToolH
       workspaces.set(id, next);
       return next;
     },
-  } satisfies Pick<WorkspaceRegistry, "get" | "listActive" | "upsert" | "update">;
+  } satisfies Pick<
+    WorkspaceRegistry,
+    "get" | "listActive" | "listMetadataByIds" | "listWorkspaceIdsByFilter" | "upsert" | "update"
+  >;
 
   const projectRecord = {
     projectId: PROJECT_ID,

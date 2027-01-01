@@ -19,6 +19,7 @@ import {
   agentStorageSchema,
   encodeAgentRecord,
   isMidTurn,
+  resolveAgentRowOrderDirections,
   type ImportHoldings,
   providerSessionHandles,
   type AgentHead,
@@ -159,7 +160,13 @@ export type SerializableAgentConfig = Pick<
 type RawStoredAgentRecord = z.infer<typeof RAW_STORED_AGENT_SCHEMA>;
 export type StoredAgentRecord = RawStoredAgentRecord;
 
-export { MAX_AGENT_QUERY_LIMIT, agentStorageSchema, isMidTurn, providerSessionHandles };
+export {
+  MAX_AGENT_QUERY_LIMIT,
+  agentStorageSchema,
+  isMidTurn,
+  providerSessionHandles,
+  resolveAgentRowOrderDirections,
+};
 export type {
   AgentHead,
   AgentListRow,

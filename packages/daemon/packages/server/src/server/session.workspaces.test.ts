@@ -683,29 +683,8 @@ function createSessionForWorkspaceTests(options: WorkspaceSessionOptions = {}): 
       agentStorage:
         options.databaseAgentStorage ??
         asAgentStorage({
-          listAll: async () => [
-            createPersistedWorkspaceRecord({
-              workspaceId: "ws-repo-running",
-              projectId: "proj-repo-running",
-              cwd: REPO_CWD,
-              kind: "directory",
-              displayName: "repo",
-              createdAt: "2026-03-01T12:00:00.000Z",
-              updatedAt: "2026-03-01T12:00:00.000Z",
-            }),
-          ],
-          get: async (workspaceId: string) =>
-            workspaceId === "ws-repo-running"
-              ? createPersistedWorkspaceRecord({
-                  workspaceId: "ws-repo-running",
-                  projectId: "proj-repo-running",
-                  cwd: REPO_CWD,
-                  kind: "directory",
-                  displayName: "repo",
-                  createdAt: "2026-03-01T12:00:00.000Z",
-                  updatedAt: "2026-03-01T12:00:00.000Z",
-                })
-              : null,
+          listAll: async () => [],
+          get: async () => null,
           upsert: async () => {},
           ...options.agentStorage,
         }),
@@ -2702,6 +2681,10 @@ test("fetch_agent_history_request skips rows whose workspace project record is m
   };
   session.projectRegistry.get = async (projectId: string) =>
     projectId === stableProject.projectId ? stableProject : null;
+  session.workspaceRegistry.listAll = session.workspaceRegistry.listActive = async () => [
+    stableWorkspace,
+    orphanWorkspace,
+  ];
   session.workspaceRegistry.get = async (workspaceId: string) =>
     [stableWorkspace, orphanWorkspace].find((workspace) => workspace.workspaceId === workspaceId) ??
     null;
