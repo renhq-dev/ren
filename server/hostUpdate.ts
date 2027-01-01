@@ -31,7 +31,8 @@ export function parseHostUpdateRequest(raw: unknown): Request | null {
     return null;
   const { action } = raw;
   if (action !== "when-idle" && action !== "apply-now" && action !== "cancel") return null;
-  if (raw.targetVersion === undefined) return { action };
+  if (raw.targetVersion === undefined || (raw.targetVersion === "latest" && action !== "cancel"))
+    return { action };
   const targetVersion = readReleaseVersion(raw.targetVersion);
   return targetVersion && action !== "cancel" ? { action, targetVersion } : null;
 }
@@ -51,7 +52,7 @@ export async function daemonWork(
   try {
     await client.connect();
     return BlockingWorkSchema.parse(
-      await client.invokePluginRpc(HOST_UPDATE_PLUGIN_ID, "status", target ? { target } : {}),
+      await client.invokePluginRpc(HOST_UPDATE_PLUGIN_ID, "work", target ? { target } : {}),
     );
   } finally {
     await client.close();

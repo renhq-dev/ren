@@ -44,7 +44,9 @@ export class ConnectedHostSession {
       route.fail("resource_limit", "Host input buffer limit reached");
     }
   }
-  setSource(sourceId: string): void {
+  private toolClient = false;
+  setSource(sourceId: string, toolClient: boolean): void {
+    this.toolClient = toolClient;
     this.actor.sourceId = sourceId;
   }
   dispatch(message: SessionInboundMessage): Promise<void> | undefined {
@@ -209,7 +211,7 @@ export class ConnectedHostSession {
       const route = await this.hosts.openRoute({
         serverId: message.serverId,
         scopeId: message.scopeId,
-        sourceId: this.actor.sourceId,
+        sourceId: this.toolClient ? "mcp" : this.actor.sourceId,
         originSessionId: this.originSessionId,
         permissions: this.permissions(),
         signal: owner.signal,

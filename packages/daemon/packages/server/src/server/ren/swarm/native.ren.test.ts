@@ -69,7 +69,7 @@ async function start() {
   });
   expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
   const run = SwarmRunSchema.parse(result.structuredContent);
-  expect(await client.invokePluginRpc("ren-host-update", "status", {})).toMatchObject({
+  expect(await client.invokePluginRpc("ren-host-update", "work", {})).toMatchObject({
     activeSwarms: 1,
     blocking: true,
   });

@@ -149,9 +149,9 @@ describe("native ren features", () => {
     await rm(cwd, { recursive: true, force: true });
   });
 
-  it("reports idle work and fences new turns without exposing a mutation RPC", async () => {
+  it("reports idle work and fences new turns", async () => {
     const thread = await client.createAgent({ provider: "claude", cwd });
-    const status = () => client.invokePluginRpc("ren-host-update", "status", {});
+    const status = () => client.invokePluginRpc("ren-host-update", "work", {});
     expect(await status()).toEqual({
       activeAgents: 0,
       activeWorkflows: 0,
@@ -161,7 +161,7 @@ describe("native ren features", () => {
       blocking: false,
     });
     await expect(
-      client.invokePluginRpc("ren-host-update", "status", { fence: true }),
+      client.invokePluginRpc("ren-host-update", "work", { fence: true }),
     ).rejects.toThrow(/fence|invalid|input/i);
     const file = path.join(daemon.renHome, "host-update.fence");
     await writeFile(file, "");
@@ -170,6 +170,66 @@ describe("native ren features", () => {
     );
     await rm(file);
     await expect(client.createAgent({ provider: "claude", cwd })).resolves.toHaveProperty("id");
+  });
+
+  it("rejects non-admin and tool clients even when a tool holds owner permissions", async () => {
+    const url = `ws://127.0.0.1:${daemon.port}/ws`;
+    const readers = [
+      new DaemonClient({ url, sessionPermissions: ["daemon.read"] }),
+      new DaemonClient({ url, clientType: "mcp" }),
+      new DaemonClient({ url, clientInfo: { name: "Agent", platform: "linux", appKind: "agent" } }),
+    ];
+    for (const reader of readers) {
+      try {
+        await reader.connect();
+        for (const method of ["status", "work", "apply-now", "when-idle", "cancel"]) {
+          await expect(reader.invokePluginRpc("ren-host-update", method, {})).rejects.toMatchObject(
+            {
+              code: "access_denied",
+            },
+          );
+        }
+      } finally {
+        await reader.close();
+      }
+    }
+  });
+
+  it("rejects untrusted release input before contacting the coordinator and refuses checkout updates", async () => {
+    const invoke = (method: string, input: unknown) =>
+      client.invokePluginRpc("ren-host-update", method, input);
+    await writeFile(
+      path.join(daemon.renHome, "..", "owner.json"),
+      JSON.stringify({
+        kind: "checkout",
+        version: "1.0.0",
+        serviceUrl: "https://other.test",
+      }),
+    );
+    expect(await invoke("status", {})).toMatchObject({
+      ownerKind: "checkout",
+      currentVersion: "1.0.0",
+      canSelfUpdate: false,
+      pending: null,
+    });
+    for (const input of [
+      {},
+      { targetVersion: "https://other.test/ren" },
+      { targetVersion: "1.0.1; echo bad" },
+      { targetVersion: "01.0.1" },
+      { targetVersion: "latest", command: "update" },
+      { targetVersion: "1.0.1", url: "https://other.test" },
+    ])
+      await expect(invoke("apply-now", input)).rejects.toMatchObject({ code: "handler_error" });
+    await expect(invoke("cancel", { targetVersion: "latest" })).rejects.toMatchObject({
+      code: "handler_error",
+    });
+    for (const [method, input] of [
+      ["apply-now", { targetVersion: "latest" }],
+      ["when-idle", { targetVersion: "1.0.1" }],
+      ["cancel", {}],
+    ] as const)
+      await expect(invoke(method, input)).rejects.toMatchObject({ code: "UPDATE_UNSUPPORTED" });
   });
 
   it("stores instructions over RPC and appends them when a thread opens", async () => {
@@ -387,7 +447,7 @@ describe("native ren features", () => {
     const child = latest()?.calls.at(1)?.childThreadId;
     if (!child) throw new Error("Missing child");
     await expect.poll(() => latest()?.error ?? opens.has(child)).toBe(true);
-    expect(await client.invokePluginRpc("ren-host-update", "status", {})).toMatchObject({
+    expect(await client.invokePluginRpc("ren-host-update", "work", {})).toMatchObject({
       activeWorkflows: 1,
       blocking: true,
     });
@@ -482,7 +542,7 @@ describe("native ren features", () => {
     await expect.poll(work).toEqual({ count: 1 });
     const items = await client.listAgentBackgroundWork(thread.id);
     expect(items.map(({ id }) => id)).toEqual([workId]);
-    expect(await client.invokePluginRpc("ren-host-update", "status", {})).toMatchObject({
+    expect(await client.invokePluginRpc("ren-host-update", "work", {})).toMatchObject({
       blocking: false,
     });
     expect(states.at(-1)).toMatchObject({ watches: [{ id: watchId, status: "active" }] });

@@ -184,6 +184,7 @@ import {
   normalizeImportAgentRequest,
 } from "./agent/import-sessions.js";
 import { DaemonStateGuard } from "./daemon-state-guard.js";
+import { HOST_UPDATE_PLUGIN_ID } from "@ren/protocol/ren/host-update";
 import { isSidebarDelegation } from "./ren/sidebar/contribute.js";
 import { withBackgroundAttention } from "./ren/swarm/attention.js";
 import { answerAgentPrompts } from "./ren/session/fetch-agent-prompts.js";
@@ -770,9 +771,9 @@ export class Session {
     return this.hostSourceId;
   }
   private hostSourceId: string;
-  setHostSource(sourceId: string): void {
+  setHostSource(sourceId: string, toolClient: boolean): void {
     this.hostSourceId = sourceId;
-    this.connectedHostSession?.setSource(sourceId);
+    this.connectedHostSession?.setSource(sourceId, toolClient);
   }
   setRouted(routed: boolean): void {
     this.routed = routed;
@@ -2531,7 +2532,12 @@ export class Session {
                 requestId,
                 requestType: msg.type,
                 error: `Request failed: ${err.message}`,
-                code: "handler_error",
+                code:
+                  msg.type === "plugin.rpc.invoke.request" &&
+                  msg.pluginId === HOST_UPDATE_PLUGIN_ID &&
+                  err.message === "UPDATE_UNSUPPORTED"
+                    ? "UPDATE_UNSUPPORTED"
+                    : "handler_error",
               },
             });
           } catch (emitError) {

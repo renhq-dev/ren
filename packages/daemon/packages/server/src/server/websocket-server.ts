@@ -31,6 +31,7 @@ import { runQueuedProviderSwitch } from "./agent/provider-switch-turn.js";
 import { loadAgentHistory } from "./agent/agent-loading.js";
 import { createToolHosts } from "./agent/host-operations/index.js";
 import { DaemonLinkEndpoint, VirtualHostSocket } from "./connected-hosts/index.js";
+import { isToolClient, permitsHostUpdates, isHostUpdateRpc } from "./ren/host-update/access.js";
 import { isSidebarDelegation, sidebarCaller } from "./ren/sidebar/contribute.js";
 import { ReverseHosts } from "./ren/reverse-hosts/index.js";
 import { ConnectedHosts, type ConnectedHostsOptions } from "./connected-hosts/index.js";
@@ -846,6 +847,7 @@ export class VoiceAssistantWebSocketServer {
   private readonly renHome: string;
   private readonly reverseHosts: ReverseHosts;
   private readonly connectedHosts: ConnectedHosts;
+  private readonly hostUpdateClients = new WeakSet<WebSocketLike>();
   private readonly daemonLinks = new WeakSet<WebSocketLike>();
 
   toolHosts(permissions: readonly DaemonPermission[]) {
@@ -2601,6 +2603,11 @@ export class VoiceAssistantWebSocketServer {
     ) {
       this.daemonLinks.add(ws);
     }
+    if (!pluginRegistration && permitsHostUpdates(message, this.hostUpdateClients.has(ws))) {
+      this.hostUpdateClients.add(ws);
+    } else {
+      this.hostUpdateClients.delete(ws);
+    }
     this.endPasswordSessionsLeftBehind(clientId, existing);
     if (existing) {
       this.resumeSession({ ws, message, pending, existing });
@@ -3226,7 +3233,7 @@ export class VoiceAssistantWebSocketServer {
       hello.routed && producer
         ? `route:${[principalId, producer.serverId, producer.sourceId].map(encodeURIComponent).join(":")}`
         : principalId;
-    connection.session.setHostSource(sourceId);
+    connection.session.setHostSource(sourceId, isToolClient(hello));
   }
 
   private resolveCurrentAccountPayload(
@@ -4530,6 +4537,7 @@ export class VoiceAssistantWebSocketServer {
         bufferedAmount: () => this.socketBufferedAmount(ws),
         delivery: connection.session.delivery,
         admit: (socket, permissions) => {
+          if (this.daemonLinks.has(ws) && connection.clientType !== "mcp") this.hostUpdateClients.add(socket);
           this.socketViaSessionIds.set(socket, connection.session.getSessionId());
           return this.attachSocket(socket, undefined, false, {
             admission: {
@@ -4568,6 +4576,20 @@ export class VoiceAssistantWebSocketServer {
           () => this.socketBufferedAmount(ws),
         );
       });
+    }
+    if (
+      isHostUpdateRpc(rpc) &&
+      (!this.hostUpdateClients.has(ws) ||
+        activeConnection.session.getScope() ||
+        !activeConnection.session.getPermissions().includes("daemon.manage"))
+    ) {
+      activeConnection.session.delivery.protocolFailure(ws, {
+        requestId: rpc.requestId,
+        requestType: rpc.type,
+        code: "access_denied",
+        error: "Host updates require a daemon administrator.",
+      });
+      return;
     }
     const sidebarDelegation =
       (rpc.type === "plugin.rpc.subscribe.request" || rpc.type === "plugin.rpc.invoke.request") &&

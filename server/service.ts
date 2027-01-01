@@ -240,7 +240,9 @@ export async function guardInstallation(
   await claimOwner(
     paths.stateDir,
     layout,
-    layout.mode === "managed" && env.REN_SERVER_MODE === "service" ? local : undefined,
+    layout.mode === "package" || (layout.mode === "managed" && env.REN_SERVER_MODE === "service")
+      ? local
+      : undefined,
   );
   return true;
 }

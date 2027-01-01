@@ -6,7 +6,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { SessionOutboundMessage } from "@ren/protocol/messages";
 import { DaemonClient } from "@ren/client/internal/daemon-client";
-import { createHostClient } from "@ren/client/node";
+import { createHostChannelTransport, createHostClient } from "@ren/client/node";
 import { HostDirectorySchema } from "@ren/protocol/hosts";
 import { MAX_HOST_CHANNEL_FRAME_BYTES } from "@ren/protocol/binary-frames/index";
 import { afterEach, expect, it, vi } from "vitest";
@@ -198,6 +198,25 @@ async function registration(client: ReturnType<typeof createHostClient>, serverI
   return result.promise.finally(stop);
 }
 
+it("keeps MCP authority on a forward route even if the nested client identifies as CLI", async () => {
+  const a = await start();
+  const b = await start();
+  await a.client.addHost({ connection: b.address });
+  await expect.poll(a.hosts, { timeout: 10000 }).toMatchObject([{ status: "online" }]);
+  const mcp = createHostClient(a.address, { clientId: "tools", clientType: "mcp" });
+  cleanup.push(() => mcp.close());
+  await mcp.connect();
+  const nested = createHostClient(b.address, {
+    clientId: "nested",
+    transportFactory: createHostChannelTransport(mcp, b.id, "nested", null),
+  });
+  cleanup.push(() => nested.close());
+  await nested.connect();
+  await expect(nested.invokePluginRpc("ren-host-update", "status", {})).rejects.toMatchObject({
+    code: "access_denied",
+  });
+});
+
 it("only direct daemon links register and reverse clients cannot open another hop", async () => {
   const a = await start();
   const b = await start();
@@ -226,6 +245,18 @@ it("only direct daemon links register and reverse clients cannot open another ho
   await expect
     .poll(c.hosts, { timeout: 10000 })
     .toMatchObject([{ serverId: a.id, status: "online" }]);
+  for (const [origin, destination] of [
+    [a, b],
+    [b, a],
+  ] as const) {
+    await origin.tools.use(destination.id, async (caller) => {
+      for (const method of ["status", "apply-now", "when-idle", "cancel"]) {
+        await expect(caller.invokePluginRpc("ren-host-update", method, {})).rejects.toMatchObject({
+          code: "access_denied",
+        });
+      }
+    });
+  }
   await b.tools.use(a.id, async (routed) => {
     expect(routed.getLastServerInfoMessage()?.serverId).toBe(a.id);
     expect(routed.getLastServerInfoMessage()?.permissions).toEqual(OWNER_PERMISSIONS);

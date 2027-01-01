@@ -283,7 +283,7 @@ export class SessionDelivery {
       requestId?: string;
       requestType?: string;
       error: string;
-      code: "invalid_message" | "unknown_schema";
+      code: "invalid_message" | "unknown_schema" | "access_denied";
     },
   ): void {
     const source = this.sources.get(socket);

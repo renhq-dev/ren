@@ -20,3 +20,29 @@ export const BlockingWorkSchema = z.strictObject({
   blocking: z.boolean(),
 });
 export type BlockingWork = z.infer<typeof BlockingWorkSchema>;
+
+export const ReleaseVersionSchema = z.string().regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
+export const HostUpdateTargetSchema = z.strictObject({
+  targetVersion: z.union([ReleaseVersionSchema, z.literal("latest")]),
+});
+
+export const HostUpdateStateSchema = z.strictObject({
+  canSelfUpdate: z.boolean(),
+  work: BlockingWorkSchema.nullable(),
+  pending: z
+    .strictObject({
+      targetVersion: ReleaseVersionSchema,
+      requestedAt: z.string(),
+      mode: z.enum(["when-idle", "now"]),
+      state: z.enum(["pending", "applying", "failed"]),
+      lastError: z.string().nullable(),
+      terminalWorker: WorkerTargetSchema.optional(),
+    })
+    .nullable(),
+});
+
+export const HostUpdateStatusSchema = HostUpdateStateSchema.extend({
+  ownerKind: z.enum(["managed", "npm", "checkout"]),
+  currentVersion: ReleaseVersionSchema.nullable(),
+  latestVersion: ReleaseVersionSchema.nullable(),
+});

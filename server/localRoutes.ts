@@ -159,15 +159,24 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
   };
 
   const updates = options.serverMode === "service" ? options.hostUpdate : undefined;
+  const matchesHost = async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    const id = req.headers["x-ren-host-id"];
+    if (id === undefined) return true;
+    const local = await fsp.readFile(path.join(stateDir, "daemon", "server-id"), "utf8");
+    if (id === local.trim()) return true;
+    sendJson(res, 409, { error: "Host identity changed.", code: "edge.invalid_request" });
+    return false;
+  };
   const routes: readonly EdgeRoute[] = [
     loopbackOnlyRead({
       path: EDGE_ROUTES.hostUpdateStatus.path,
-      handle: async ({ res }) => {
-        sendJson(
-          res,
-          200,
-          updates ? await updates.status() : { canSelfUpdate: false, work: null, pending: null },
-        );
+      handle: async ({ req, res }) => {
+        if (!(await matchesHost(req, res))) return;
+        const release = req.headers["x-ren-host-id"] ? await checkRelease(false) : null;
+        const state = updates
+          ? await updates.status()
+          : { canSelfUpdate: false, work: null, pending: null };
+        sendJson(res, 200, release ? { ...state, latestVersion: release.latestVersion } : state);
       },
     }),
     strictJsonMutation({
@@ -179,7 +188,8 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       parse: parseHostUpdateRequest,
       invalidMessage: "Invalid host update request",
       invalidCode: "edge.invalid_request",
-      handle: async ({ res, body }) => {
+      handle: async ({ req, res, body }) => {
+        if (!(await matchesHost(req, res))) return;
         if (!updates) {
           sendJson(res, 501, {
             error: "Host updates are unavailable.",

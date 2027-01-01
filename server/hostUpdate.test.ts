@@ -3,8 +3,15 @@ import fsp from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { createHostChannelTransport, createHostClient } from "@ren/client/node";
+import { boot } from "../scripts/sandbox/multi-host-fixture.ts";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createHostUpdate, recordActivationFailure, type HostUpdate } from "./hostUpdate.ts";
+import {
+  createHostUpdate,
+  daemonWork,
+  recordActivationFailure,
+  type HostUpdate,
+} from "./hostUpdate.ts";
 import { claimOwner } from "./service.ts";
 import { SERVICE_LABEL, type Layout } from "./layout.ts";
 import { createLocalRoutes } from "./localRoutes.ts";
@@ -212,7 +219,7 @@ it("retains verification failures after activation", async () => {
   expect(existsSync(fence)).toBe(false);
 });
 
-it("shares the service coordinator with the loopback CLI and rejects non-actions", async () => {
+async function serveUpdates() {
   const layout: Layout = {
     root: stateDir,
     mode: "package",
@@ -223,7 +230,6 @@ it("shares the service coordinator with the loopback CLI and rejects non-actions
     daemonStamp: "",
     appSource: null,
   };
-  await claimOwner(stateDir, layout);
   await fsp.writeFile(
     path.join(stateDir, SERVICE_LABEL + ".plist"),
     `<string>${layout.entry}</string>`,
@@ -233,10 +239,23 @@ it("shares the service coordinator with the loopback CLI and rejects non-actions
     routes.middleware(req, res, () => res.writeHead(404).end()),
   );
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing port");
+  const origin = `http://127.0.0.1:${address.port}`;
+  await claimOwner(stateDir, layout, origin);
+  return {
+    layout,
+    origin,
+    close: async () => {
+      routes.close();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}
+
+it("shares the service coordinator with the loopback CLI and rejects non-actions", async () => {
+  const { layout, origin, close } = await serveUpdates();
   try {
-    const address = server.address();
-    if (!address || typeof address === "string") throw new Error("Missing port");
-    const origin = `http://127.0.0.1:${address.port}`;
     const url = origin + "/api/host-update";
     const out = vi.fn();
     const cli = (...args: string[]) =>
@@ -294,7 +313,76 @@ it("shares the service coordinator with the loopback CLI and rejects non-actions
     expect(existsSync(pending)).toBe(false);
     expect(install).not.toHaveBeenCalled();
   } finally {
-    routes.close();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await close();
+  }
+});
+
+it("persists only on the addressed peer before replying and runs independently of the admin", async () => {
+  vi.stubEnv("HOME", stateDir);
+  const primaryDir = path.join(stateDir, "primary");
+  const primary = await boot(primaryDir);
+  const peer = await boot(stateDir);
+  const edge = await serveUpdates();
+  const origin = createHostClient(`127.0.0.1:${primary.port}`, { clientId: "primary" });
+  const address = `127.0.0.1:${peer.port}`;
+  const remote = createHostClient(address, {
+    clientId: "settings",
+    transportFactory: createHostChannelTransport(origin, peer.id, "settings", null),
+  });
+  const invoke = (method: string, input = {}) =>
+    remote.invokePluginRpc("ren-host-update", method, input);
+  try {
+    await origin.connect();
+    await origin.addHost({ connection: address });
+    await expect.poll(async () => (await origin.listHosts()).hosts[0]?.status).toBe("online");
+    await remote.connect();
+    const wrongHost = await fetch(edge.origin + "/api/host-update", {
+      method: "POST",
+      headers: {
+        Origin: edge.origin,
+        "Content-Type": "application/json",
+        "X-Ren-Host-Id": primary.id,
+      },
+      body: JSON.stringify({ action: "apply-now", targetVersion: "latest" }),
+    });
+    expect(wrongHost.status).toBe(409);
+    expect(registry).not.toHaveBeenCalled();
+    work.mockImplementationOnce(() => daemonWork(path.join(stateDir, "daemon"), `ws://${address}`));
+    expect(await invoke("status")).toMatchObject({
+      currentVersion: "1.0.0",
+      latestVersion: "2.0.0",
+      ownerKind: "npm",
+      canSelfUpdate: true,
+      pending: null,
+      work: idle,
+    });
+    expect(existsSync(pending)).toBe(false);
+    expect(install).not.toHaveBeenCalled();
+    await expect(invoke("apply-now", { targetVersion: "3.0.0" })).rejects.toThrow(/unavailable/);
+    const queued = { mode: "when-idle", state: "pending", targetVersion: "2.0.0" };
+    expect(await invoke("when-idle", { targetVersion: "latest" })).toMatchObject({
+      pending: queued,
+    });
+    expect(JSON.parse(await fsp.readFile(pending, "utf8"))).toMatchObject(queued);
+    expect(await invoke("status")).toMatchObject({ pending: queued, work: busy });
+    expect(existsSync(path.join(primaryDir, "pending-update.json"))).toBe(false);
+    expect(await invoke("cancel")).toMatchObject({ pending: null });
+    expect(existsSync(pending)).toBe(false);
+    const installed = Promise.withResolvers<void>();
+    install.mockReturnValueOnce(installed.promise);
+    await invoke("apply-now", { targetVersion: "2.0.0" });
+    await remote.close();
+    await origin.close();
+    expect(restart).not.toHaveBeenCalled();
+    installed.resolve();
+    await expect.poll(() => restart.mock.calls.length).toBe(1);
+    expect(install).toHaveBeenCalledExactlyOnceWith("2.0.0");
+  } finally {
+    await remote.close();
+    await origin.close();
+    await edge.close();
+    await peer.stop();
+    await primary.stop();
+    vi.unstubAllEnvs();
   }
 });

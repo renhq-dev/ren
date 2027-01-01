@@ -10,6 +10,7 @@ import {
 } from "@ren/protocol/ren/host-update";
 import { classifyTerminalWorkerProtocol } from "../../../terminal/terminal-worker-protocol.js";
 import { listTerminalWorkerRecords } from "../../../terminal/terminal-worker-record.js";
+import { hostCoordinator } from "./coordinator.js";
 import { handleRenRpcs } from "../rpc.js";
 
 export function admissionGuard(home: string) {
@@ -80,9 +81,15 @@ export function contributeHostUpdate(
   workflows: () => number,
   swarms: () => number,
 ) {
+  const work = (target?: WorkerTarget) => snapshot(host, workflows, swarms, target);
+  const coordinator = hostCoordinator(host.home, work);
   return (server: PluginServerContext) => {
     handleRenRpcs(server, HOST_UPDATE_PLUGIN_ID, {
-      status: ({ target }) => snapshot(host, workflows, swarms, target),
+      work: ({ target }) => work(target),
+      status: () => coordinator.status(),
+      "apply-now": ({ targetVersion }) => coordinator.act({ action: "apply-now", targetVersion }),
+      "when-idle": ({ targetVersion }) => coordinator.act({ action: "when-idle", targetVersion }),
+      cancel: () => coordinator.act({ action: "cancel" }),
     });
     return () => undefined;
   };

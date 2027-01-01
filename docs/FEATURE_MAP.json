@@ -48,7 +48,11 @@
         "view"
       ],
       "ren-host-update": [
-        "status"
+        "apply-now",
+        "cancel",
+        "status",
+        "when-idle",
+        "work"
       ],
       "ren-instructions": [
         "applied",
