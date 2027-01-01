@@ -54,8 +54,8 @@ export function PrWatchRowCard(props: {
     const first = lines[0];
     if (!first) return undefined;
     const last = lines.at(-1);
-    if (lines.length === 1 || !last) return truncateText(first, 80);
-    return [first, last].map((line) => truncateText(line, 40)).join("\n");
+    const shown = lines.length > 1 && last ? [first, last] : [first];
+    return shown.map((line) => truncateText(line, 80)).join("\n");
   });
   const tooltip = createRowTooltip(
     () => [labelEl],

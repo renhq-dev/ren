@@ -1,9 +1,11 @@
 import { createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { t } from "../../lib/i18n/runtime";
+import { createTranslator } from "../../lib/i18n/messages";
+import { defaultCatalogLoader, t } from "../../lib/i18n/runtime";
 import { must } from "../../test/assert";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
+import { targetLabel, watchSummary } from "../../lib/prWatch/prWatchCore";
 import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
 import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
 import PrWatchBackgroundRows from "./PrWatchBackgroundRows";
@@ -76,6 +78,26 @@ describe("PR watch Background rows", () => {
     expect(button.getAttribute("aria-label")).toBe("Stop watching #10 PR 10");
   });
 
+  it.each(["en", "es", "de", "fr"] as const)(
+    "preserves both built-in watch rules in %s on focus",
+    async (locale) => {
+      const { catalog } = await defaultCatalogLoader(locale);
+      const translator = createTranslator({ locale, catalog });
+      const wakeOn = ["checks_finished", "ready_to_merge"];
+      if (locale === "de" || locale === "fr") wakeOn.push("merged_or_closed");
+      const summary = watchSummary(
+        { wakeOn, workflow: null, afterMerge: null, ignore: [] },
+        translator,
+        targetLabel,
+      );
+      const watch = row(5, { summary });
+      dispose = render(() => <PrWatchBackgroundRows threadKey="t" rows={[watch]} />, document.body);
+      const link = document.querySelector("a")!;
+      link.focus();
+      expect(link.dataset.tooltipDetail?.split("\n")).toEqual(summary);
+    },
+  );
+
   it("bounds active rules and removes them on a retained completed link", () => {
     const watch = row(5, { summary: ["x".repeat(1000), "merge", "checks", "ignore"] });
     const [ended, setEnded] = createSignal(new Set<string>());
@@ -87,7 +109,7 @@ describe("PR watch Background rows", () => {
     link.focus();
     const lines = link.dataset.tooltipDetail!.split("\n");
     expect(lines).toHaveLength(2);
-    expect(lines[0]?.length).toBeLessThanOrEqual(40);
+    expect(lines[0]?.length).toBeLessThanOrEqual(80);
     expect(lines[1]).toBe("ignore");
     setEnded(new Set([watch.key]));
     flush();
