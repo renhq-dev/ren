@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 const PACKAGES = "packages/daemon/packages";
+const NAMES = ["protocol", "client", "plugin", "server", "cli"];
 const SOURCE = `${PACKAGES}/protocol/src/index.ts`;
 const GENERATED = `${PACKAGES}/protocol/src/generated/validation/message-defaults.ts`;
 const PNPM = `#!/bin/sh
@@ -79,8 +80,15 @@ describe("build-daemon", () => {
     const first = await checkout("first", "one");
     const second = await checkout("second", "one");
     expect(build(first)).toBe(true);
+    expect(readFileSync(path.join(root, "pnpm.log"), "utf8").trim().split("\n")).toEqual([
+      "--filter @ren/protocol run build",
+      "--filter @ren/client run build:only",
+      "--filter @ren/plugin run build",
+      "--filter @ren/server run build",
+      "--filter @ren/cli run build",
+    ]);
     expect(build(second)).toBe(false);
-    for (const name of ["protocol", "client", "plugin", "server", "cli"]) {
+    for (const name of NAMES) {
       expect(output(second, name)).toBe("one");
     }
     expect(readFileSync(path.join(second, GENERATED), "utf8")).toBe("generated\n");
@@ -112,39 +120,53 @@ describe("build-daemon", () => {
     expect(output(second)).toBe("two");
   });
 
-  it("never caches a build whose source was edited and reverted while compiling", async () => {
-    const first = await checkout("first", "one");
+  it("never caches or reuses output from an edit reverted while recompiling", async () => {
+    const first = await checkout("first", "old");
+    build(first);
+    await fsp.writeFile(path.join(first, SOURCE), "one");
     build(first, { EDIT_AND_REVERT: "1" });
     expect(output(first)).toBe("transient\n");
     expect(readFileSync(path.join(first, SOURCE), "utf8")).toBe("one");
     const second = await checkout("second", "one");
     expect(build(second)).toBe(true);
     expect(output(second)).toBe("one");
+    expect(build(first)).toBe(false);
+    expect(output(first)).toBe("one");
   });
 
-  it("neither caches nor replaces a dist that already holds older output", async () => {
+  it("restores over older output without merging stale files from any package", async () => {
     const first = await checkout("first", "one");
     build(first);
-    await fsp.writeFile(path.join(first, SOURCE), "two");
-    expect(build(first)).toBe(true);
-    expect(build(await checkout("second", "two"))).toBe(true);
-    await fsp.writeFile(path.join(first, SOURCE), "one");
-    expect(build(first)).toBe(true);
+    const second = await checkout("second", "two");
+    build(second);
+    const stale = NAMES.map((name) => path.join(second, PACKAGES, name, "dist/removed.js"));
+    for (const file of stale) writeFileSync(file, "stale");
+    writeFileSync(path.join(second, GENERATED), "outdated");
+    writeFileSync(path.join(second, SOURCE), "one");
+    expect(build(second)).toBe(false);
+    for (const file of stale) expect(existsSync(file)).toBe(false);
+    for (const name of NAMES) expect(output(second, name)).toBe("one");
+    expect(readFileSync(path.join(second, GENERATED), "utf8")).toBe("generated\n");
+    expect(stamp(second)).toBe(stamp(first));
   });
 
-  it("drops output whose source is gone when it compiles over an older dist", async () => {
+  it("shares only clean output after compiling over an older dist", async () => {
     const first = await checkout("first", "one");
     build(first);
-    const stale = path.join(first, PACKAGES, "server/dist/server/loop/service.js");
-    await fsp.mkdir(path.dirname(stale), { recursive: true });
-    await fsp.writeFile(stale, "stale");
+    const stale = path.join(PACKAGES, "server/dist/server/loop/service.js");
+    await fsp.mkdir(path.dirname(path.join(first, stale)), { recursive: true });
+    await fsp.writeFile(path.join(first, stale), "stale");
     await fsp.writeFile(path.join(first, SOURCE), "two");
     expect(build(first)).toBe(true);
-    expect(existsSync(stale)).toBe(false);
+    expect(existsSync(path.join(first, stale))).toBe(false);
     expect(output(first)).toBe("two");
+    const second = await checkout("second", "two");
+    expect(build(second)).toBe(false);
+    expect(output(second)).toBe("two");
+    expect(existsSync(path.join(second, stale))).toBe(false);
   });
 
-  it("evicts the least recently used build beyond eight", async () => {
+  it("evicts the least recently used build beyond 24", async () => {
     build(await checkout("first", "one"));
     const [used = ""] = await fsp.readdir(cache);
     const age = async (name: string, minutes: number) => {
@@ -153,12 +175,12 @@ describe("build-daemon", () => {
       await fsp.utimes(path.join(cache, name), at, at);
     };
     await age(used, 60);
-    for (let i = 1; i < 8; i += 1) await age(`other-${i}`, i);
+    for (let i = 1; i < 24; i += 1) await age(`other-${i}`, i);
     expect(build(await checkout("second", "one"))).toBe(false);
     build(await checkout("third", "two"));
     const kept = await fsp.readdir(cache);
-    expect(kept).toHaveLength(8);
+    expect(kept).toHaveLength(24);
     expect(kept).toContain(used);
-    expect(kept).not.toContain("other-7");
+    expect(kept).not.toContain("other-23");
   });
 });

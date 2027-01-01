@@ -22,17 +22,17 @@ const PACKAGES = path.join(ROOT, "packages/daemon/packages");
 const STAMP = path.join(PACKAGES, "cli/dist/.source-hash");
 const REN_BUILD = path.join(PACKAGES, "server/dist/.ren-build");
 const STEPS = [
-  { packages: ["protocol"], script: "build" },
-  { packages: ["client"], script: "build:only" },
-  { packages: ["plugin"], script: "build" },
-  { packages: ["server"], script: "build" },
-  { packages: ["cli"], script: "build" },
+  { name: "protocol", script: "build" },
+  { name: "client", script: "build:only" },
+  { name: "plugin", script: "build" },
+  { name: "server", script: "build" },
+  { name: "cli", script: "build" },
 ];
-const DISTS = STEPS.flatMap((step) => step.packages).map((name) => `${name}/dist`);
+const DISTS = STEPS.map(({ name }) => `${name}/dist`);
 const OUTPUTS = [...DISTS, "protocol/src/generated/validation/message-defaults.ts"];
 const SOURCES = ["packages/daemon", "pnpm-lock.yaml", "scripts/build-daemon.mjs"];
 const CACHE = path.join(stateDirOf(process.env), "daemon-builds");
-const CACHE_LIMIT = 8;
+const CACHE_LIMIT = 24;
 
 function readSources() {
   const files = execFileSync(
@@ -91,38 +91,39 @@ const { hash, changedAt } = readSources();
 const renBuild = hash.slice(0, 12);
 const entry = path.join(CACHE, hash);
 const force = process.argv.includes("--force");
-const present = DISTS.filter((dist) => existsSync(path.join(PACKAGES, dist)));
 const fresh =
-  present.length === DISTS.length &&
+  DISTS.every((dist) => existsSync(path.join(PACKAGES, dist))) &&
   readStamp(STAMP) === hash &&
   readStamp(REN_BUILD)?.split("\n")[0] === renBuild;
 
 if (fresh && !force) {
   console.log("build-daemon: up to date");
 } else {
-  rmSync(STAMP, { force: true });
-  rmSync(REN_BUILD, { force: true });
-  if (!present.length && !force && existsSync(entry)) {
+  for (const dist of DISTS) rmSync(path.join(PACKAGES, dist), { recursive: true, force: true });
+  if (!force && existsSync(entry)) {
     const now = new Date();
     utimesSync(entry, now, now);
     copyOutputs(entry, PACKAGES);
+    writeStamp(STAMP, hash);
     console.log(`build-daemon: restored ${renBuild} from ${CACHE}`);
   } else {
-    for (const { packages, script } of STEPS) {
-      for (const name of packages)
-        rmSync(path.join(PACKAGES, name, "dist"), { recursive: true, force: true });
-      const filters = packages.flatMap((name) => ["--filter", `@ren/${name}`]);
-      execFileSync("pnpm", [...filters, "run", script], { cwd: ROOT, stdio: "inherit" });
+    for (const { name, script } of STEPS) {
+      execFileSync("pnpm", ["--filter", `@ren/${name}`, "run", script], {
+        cwd: ROOT,
+        stdio: "inherit",
+      });
     }
-    writeStamp(REN_BUILD, `${renBuild}\n${new Date().toISOString()}\n`);
-    if (!present.length) {
+    const after = readSources();
+    if (after.hash === hash && after.changedAt === changedAt) {
+      writeStamp(REN_BUILD, `${renBuild}\n${new Date().toISOString()}\n`);
       try {
-        const after = readSources();
-        if (after.hash === hash && after.changedAt === changedAt) saveBuild(entry);
+        saveBuild(entry);
       } catch (error) {
         console.warn(`build-daemon: could not cache the build: ${error.message}`);
       }
+      writeStamp(STAMP, hash);
+    } else {
+      console.warn("build-daemon: sources changed during compilation, leaving output unstamped");
     }
   }
-  writeStamp(STAMP, hash);
 }

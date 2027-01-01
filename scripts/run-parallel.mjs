@@ -6,7 +6,7 @@ import { watchCommands } from "./command-group.ts";
 const ROOT = path.resolve(import.meta.dirname, "..");
 
 export const bin = (name) => path.join(ROOT, "node_modules/.bin", name);
-const node = (script) => [process.execPath, [path.join(ROOT, script)]];
+const node = (script, ...args) => [process.execPath, [path.join(ROOT, script), ...args]];
 
 const PKG_SCRIPTS = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")).scripts;
 
@@ -23,7 +23,17 @@ function pkgBin(name, extraArgs = []) {
   return [bin(cmd), [...extraArgs, ...args]];
 }
 
+const contracts = {
+  "i18n:check": [node("scripts/i18n/cli.mjs", "check")],
+  "i18n:whats-new:check": [node("scripts/i18n/whats-new.mjs", "check")],
+  "feature-map": [node("scripts/feature-map.mjs", "--check")],
+  paseo: [node("scripts/paseo.mjs", "check", "--offline")],
+  "audit:design": [node("scripts/audit-design-system.mjs")],
+  iosPlist: [[bin("vitest"), ["run", "scripts/iosPlist.test.ts", "--no-cache"]]],
+};
+
 export const TASKS = {
+  ...contracts,
   "build:daemon": [node("scripts/build-daemon.mjs")],
   "tsc:app": [[bin("tsc"), ["--noEmit"]]],
   "tsc:node": [[bin("tsc"), ["--noEmit", "-p", "tsconfig.node.json"]]],
@@ -38,7 +48,7 @@ export const TASKS = {
 
 const typecheck = ["tsc:app", "tsc:node", "tsc:daemon-ren"];
 const lint = ["oxfmt", "oxlint", "stylelint", "css-modules", "knip"];
-const checks = [...typecheck, ...lint];
+const checks = [...typecheck, ...lint, ...Object.keys(contracts)];
 
 export const GROUPS = {
   "fmt:check": { prereqs: [], parallel: ["oxfmt"] },

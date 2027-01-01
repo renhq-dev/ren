@@ -1,8 +1,8 @@
 import type * as ChildProcess from "node:child_process";
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { GROUPS, runPlan, TASKS } from "./run-parallel.mjs";
+import pkg from "../package.json" with { type: "json" };
+import { bin, GROUPS, runPlan, TASKS } from "./run-parallel.mjs";
 
 let active = 0;
 let peak = 0;
@@ -95,15 +95,32 @@ describe("scripts/run-parallel.mjs", () => {
     expect(GROUPS["fmt:check"].parallel).toEqual(["oxfmt"]);
   });
 
-  it("derives oxfmt, oxlint, stylelint, and knip targets from package.json", () => {
-    const pkg = JSON.parse(
-      readFileSync(path.resolve(import.meta.dirname, "../package.json"), "utf8"),
-    ) as { scripts: Record<string, string> };
-    expect(TASKS.oxfmt[0]?.[1]).toEqual([
-      "--check",
-      ...(pkg.scripts.fmt ?? "").split(/\s+/).slice(1),
+  it("runs read-only contract checks in parallel in both static and verify", () => {
+    const contracts = [
+      ["i18n:check"],
+      ["i18n:whats-new:check"],
+      ["feature-map", "--check"],
+      ["paseo", "check", "--offline"],
+      ["audit:design"],
+    ] as const;
+    for (const plan of [GROUPS.static, GROUPS.verify]) {
+      for (const [name] of contracts) expect(plan.parallel).toContain(name);
+      expect(plan.parallel).toContain("iosPlist");
+    }
+    for (const [name, ...flags] of contracts) {
+      const [, script = "", ...args] = pkg.scripts[name].split(/\s+/);
+      expect(TASKS[name]).toEqual([
+        [process.execPath, [path.resolve(import.meta.dirname, "..", script), ...args, ...flags]],
+      ]);
+    }
+    expect(TASKS.iosPlist).toEqual([
+      [bin("vitest"), ["run", "scripts/iosPlist.test.ts", "--no-cache"]],
     ]);
-    expect(TASKS.oxlint[0]?.[1]).toEqual((pkg.scripts["lint:oxlint"] ?? "").split(/\s+/).slice(1));
+  });
+
+  it("derives oxfmt, oxlint, stylelint, and knip targets from package.json", () => {
+    expect(TASKS.oxfmt[0]?.[1]).toEqual(["--check", ...pkg.scripts.fmt.split(/\s+/).slice(1)]);
+    expect(TASKS.oxlint[0]?.[1]).toEqual(pkg.scripts["lint:oxlint"].split(/\s+/).slice(1));
     expect(TASKS.stylelint[0]?.[1]).toEqual(["src/**/*.css"]);
     expect(TASKS.knip[0]?.[1]).toEqual([]);
   });
