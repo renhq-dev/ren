@@ -97,7 +97,7 @@ const KEYED_REMOUNT_ALLOWLIST = [
   "timeline/Timeline.tsx Show !embedded && props.tail && ready() && renderedThreadId()",
   "timeline/TimelineMedia.tsx Show image.imgMountKey()",
   'timeline/VisualDialog.tsx Show `${target().hostId ?? ""}\\0${target().path}`',
-  "topBar/TopBar.tsx Show props.thread?.id",
+  "topBar/TopBar.tsx Show workspace.presentedReadyThread()?.id",
   "ui/Dialog.tsx Show session.id()",
   "ui/Popover.tsx Show session.id()",
 ];
