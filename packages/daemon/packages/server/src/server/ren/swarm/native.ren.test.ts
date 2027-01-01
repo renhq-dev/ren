@@ -37,7 +37,10 @@ afterEach(async () => {
   await rm(stateDir, { recursive: true, force: true });
   await rm(cwd, { recursive: true, force: true });
 });
-it("keeps background peers addressable, rolls up attention after restart and tears down on archive and delete", async () => {
+const names = async (id: string) =>
+  ((await callMcp(daemon, id, "tools/list")).tools as { name: string }[]).map((t) => t.name);
+
+async function start() {
   stateDir = await mkdtemp(join(tmpdir(), "ren-swarm-state-"));
   cwd = await mkdtemp(join(tmpdir(), "ren-swarm-cwd-"));
   vi.stubEnv("REN_STATE_DIR", stateDir);
@@ -58,8 +61,6 @@ it("keeps background peers addressable, rolls up attention after restart and tea
   const thread = await client.createAgent({ provider: "claude", cwd });
   const tool = async (id: string, name: string, args: object = {}) =>
     callMcp(daemon, id, "tools/call", { name, arguments: args });
-  const names = async (id: string) =>
-    ((await callMcp(daemon, id, "tools/list")).tools as { name: string }[]).map((t) => t.name);
   expect(await names(thread.id)).not.toContain("swarm_read");
   const result = await tool(thread.id, "start_swarm", {
     name: "test",
@@ -72,6 +73,53 @@ it("keeps background peers addressable, rolls up attention after restart and tea
     activeSwarms: 1,
     blocking: true,
   });
+  return { thread, run, tool };
+}
+
+it("keeps blocked coordinators first in discovery and visible to local tools after unloading", async () => {
+  const { thread, run, tool } = await start();
+  const peer = run.peers.at(0)!.agentId;
+  await client.waitForFinish(peer, 10000);
+  await client.sendMessage(peer, "Run echo hello");
+  await waitForAgentState(client, peer, (agent) => !!agent.pendingPermissions.length, 5000);
+  const caller = await client.createAgent({ provider: "claude", cwd });
+  const attention = { requiresAttention: true, attentionReason: "permission" };
+  const checkTools = async () => {
+    const call = async (name: string, args: object) =>
+      (await tool(caller.id, name, args)).structuredContent;
+    expect(await call("get_agent_status", { agentId: thread.id })).toMatchObject({
+      snapshot: { id: thread.id, ...attention },
+    });
+    expect(await call("list_agents", { limit: 1 })).toMatchObject({
+      agents: [{ agentId: thread.id, ...attention }],
+      totalCount: 2,
+    });
+    expect(await call("inspect_workspace", { workspaceId: run.workspaceId })).toMatchObject({
+      status: "needs_input",
+    });
+  };
+  await checkTools();
+  await daemon.daemon.agentManager.closeAgent(thread.id);
+  expect(daemon.daemon.agentManager.getAgent(thread.id)).toBeNull();
+  await checkTools();
+  for (const requiresAttention of [true, false]) {
+    const result = await client.fetchAgents({ filter: { requiresAttention } });
+    expect(result.entries.map(({ agent }) => agent.id)).toEqual([
+      requiresAttention ? thread.id : caller.id,
+    ]);
+    expect(result.pageInfo.totalCount).toBe(1);
+  }
+  const first = await client.fetchAgents({ order: "attention", page: { limit: 1 } });
+  expect(first.entries.map(({ agent }) => agent.id)).toEqual([thread.id]);
+  const cursor = first.pageInfo.nextCursor;
+  if (!cursor) throw new Error("Missing next page");
+  const next = await client.fetchAgents({ order: "attention", page: { limit: 1, cursor } });
+  expect(next.entries.map(({ agent }) => agent.id)).toEqual([caller.id]);
+  expect(next.pageInfo.hasMore).toBe(false);
+});
+
+it("keeps background peers addressable, rolls up attention after restart and tears down on archive and delete", async () => {
+  const { thread, run, tool } = await start();
   const runId = run.id;
   const manager = daemon.daemon.agentManager;
   const visible = async () => (await client.fetchAgents()).entries.map(({ agent }) => agent);

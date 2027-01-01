@@ -144,6 +144,7 @@ import {
   type CreateRenWorktreeCommandInput,
   createRenWorktreeCommand,
 } from "../../worktree/commands.js";
+import { withBackgroundAttention } from "../../ren/swarm/attention.js";
 import { registerRenTools, type RenTool } from "../../ren/tools.js";
 import {
   RenToolInputError,
@@ -1740,10 +1741,8 @@ function createToolCatalog(
             }),
           };
         },
-        projectLive: (agent) =>
-          projectLiveAgentSnapshot({ agentManager, agentStorage, logger: childLogger }, agent),
-        projectStored: (record, registeredProviders) =>
-          agentProjector.projectStored(record, { registeredProviders }),
+        projectLive: projectLiveAgent,
+        projectStored: projectStoredAgent,
         isProviderVisible: () => true,
         registeredProviders: () => providerSnapshotManager.listRegisteredProviderIds(),
       });
@@ -2574,8 +2573,8 @@ function createToolCatalog(
     return projectLiveAgentSnapshot({ agentManager, agentStorage, logger: childLogger }, agent);
   }
 
-  function projectStoredAgent(record: StoredAgentRecord) {
-    return agentProjector.projectStored(record);
+  function projectStoredAgent(record: StoredAgentRecord, registeredProviders?: ReadonlySet<string>) {
+    return withBackgroundAttention(agentProjector.projectStored(record, { registeredProviders }));
   }
 
   registerTool(
@@ -3930,7 +3929,7 @@ async function projectLiveAgentSnapshot(
   const snapshot = await serializeSnapshotWithMetadata(deps.agentStorage, agent, deps.logger);
   const backgroundWork = deps.agentManager.getAgentBackgroundWorkSummary(agent.id);
   const waitingPeers = deps.agentManager.getAgentWaitingPeers(agent.id);
-  return {
+  return withBackgroundAttention({
     ...snapshot,
     ...(backgroundWork ? { backgroundWork } : {}),
     waitingOn: deps.agentManager.getAgentWaitingOn(agent.id),
@@ -3940,5 +3939,5 @@ async function projectLiveAgentSnapshot(
         : deps.agentManager.getAgentWaitingOn(agent.id),
     ...(waitingPeers.length ? { waitingPeers } : {}),
     subscribedTo: deps.agentManager.getAgentSubscribedTo(agent.id),
-  };
+  });
 }

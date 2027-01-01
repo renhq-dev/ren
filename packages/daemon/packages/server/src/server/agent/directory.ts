@@ -1251,7 +1251,12 @@ export class AgentDirectory {
 
     // When sorting by `status_priority`, unarchived non-live stored agents with active background
     // work or awaited subagents have priority 2 in memory even while SQLite has `last_status = idle`.
-    if (sortIncludesStatusPriority(order) && filter.archived !== "only") {
+    if (
+      filter.archived !== "only" &&
+      (sortIncludesStatusPriority(order) ||
+        order.kind === "attention" ||
+        typeof filter.requiresAttention === "boolean")
+    ) {
       const nonLiveBusyIds = this.deps.manager.listBusyAgentIds().filter((id) => !liveIds.has(id));
       if (nonLiveBusyIds.length > 0) {
         const busyRecords = await this.hydrateStoredIds(nonLiveBusyIds);
