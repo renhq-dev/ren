@@ -58,7 +58,11 @@ const OVERLAYS = [
     trigger: '[data-design-section="inputs"] [aria-haspopup="listbox"]',
     surface: '[role="listbox"][id^="select-"]',
   },
-  { trigger: "[data-media-viewer-gallery] button", surface: '[role="dialog"]' },
+  {
+    trigger: "[data-media-viewer-gallery] button",
+    surface: '[role="dialog"]',
+    ready: '[role="dialog"][data-state="open"]',
+  },
   {
     trigger: "Open switcher modal",
     surface: '[role="dialog"]',
