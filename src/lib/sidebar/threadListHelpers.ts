@@ -1,3 +1,4 @@
+import { createEffect, untrack } from "solid-js";
 import type { HostKeyInput } from "../daemon/hostRef";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
 import {
@@ -194,4 +195,27 @@ export function focusMovedFolder(listEl: HTMLElement | undefined, folderId: stri
     const toggleBtn = group?.querySelector<HTMLElement>("[data-disclosure] > button:first-of-type");
     focusFirstAvailable([menuTrigger, toggleBtn], { reveal: true });
   });
+}
+
+export function bindThreadRemovalFocus(input: {
+  nodes: () => ReadonlyMap<string, SidebarNode>;
+  list: () => HTMLElement | undefined;
+  menuAnchor: () => HTMLElement | undefined;
+}) {
+  createEffect(
+    () => {
+      const nodes = input.nodes();
+      const listEl = untrack(input.list);
+      const active = document.activeElement;
+      const origin = active?.closest("[data-sidebar-menu]") ? untrack(input.menuAnchor) : active;
+      const row = origin?.closest<HTMLElement>("[data-thread-row]");
+      const id = row?.dataset.dragId;
+      if (!row || !id || !listEl?.contains(row) || nodes.has(id)) return undefined;
+      return { listEl, row, fallback: captureRowRemovalFallback(listEl, row) };
+    },
+    (target) => {
+      if (target) restoreFocusAfterRemoval(target.listEl, target.row, target.fallback);
+    },
+    { defer: true },
+  );
 }

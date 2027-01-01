@@ -1,13 +1,4 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onFlush,
-  onSettled,
-  Show,
-  untrack,
-} from "solid-js";
+import { createMemo, createSignal, onCleanup, onFlush, onSettled, Show, untrack } from "solid-js";
 import { isCoarsePointer } from "../../../lib/platform/media";
 import { t } from "../../../lib/i18n/runtime";
 import { isImeKeyEvent, isKeyboardActivation } from "../../../lib/interaction/inputGuards";
@@ -230,13 +221,11 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
   };
 
   useCloseGuard((next) => props.onRegisterCloseGuard(next), guard);
-  createEffect(
-    () => props.onRegisterStep,
-    (register) => {
-      register({ back, confirming: leaving.confirming });
-      return () => register(null);
-    },
-  );
+  onSettled(() => {
+    const register = props.onRegisterStep;
+    register({ back, confirming: leaving.confirming });
+    return () => register(null);
+  });
 
   onSettled(() => {
     if (!props.openedByKeyboard && isCoarsePointer()) return undefined;

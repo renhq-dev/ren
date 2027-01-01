@@ -1,15 +1,7 @@
+import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { shortDisplayPath } from "../../lib/links";
 import type { JSX } from "@solidjs/web";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  Match,
-  Show,
-  Switch,
-  untrack,
-} from "solid-js";
+import { createMemo, createSignal, createUniqueId, Match, Show, Switch, untrack } from "solid-js";
 import GitBranch from "@lucide/solid/icons/git-branch";
 import Plus from "@lucide/solid/icons/plus";
 import { Keyed } from "../../lib/keyed";
@@ -91,8 +83,14 @@ function LocationFormView(props: LocationFormViewProps) {
   const inSettings = () => props.surface === "settings";
   const canBrowse = () => props.allowBrowse !== false && canPickLocalDirectory();
   const [browsing, setBrowsing] = createSignal(false);
-  const [activeSuggestionKey, setActiveSuggestionKey] = createSignal<string | null>(null);
-  let activeFillItem: ReturnType<LocationFlow["shownSuggestions"]["items"]>[number] | null = null;
+  const suggestionScope = () =>
+    [view().kind, flow.shownSuggestionField(), form()[flow.shownSuggestionField()]] as const;
+  type Suggestion = ReturnType<LocationFlow["shownSuggestions"]["items"]>[number];
+  const [optionSelection, setOption] = createKeyedSignal(
+    suggestionScope,
+    (): { key: string; item: Suggestion | null } | null => null,
+  );
+  const activeSuggestionKey = () => optionSelection()?.key ?? null;
   const suggestionsId = createUniqueId();
   const errorId = `${suggestionsId}-error`;
   let suggestionsEl: HTMLDivElement | undefined;
@@ -100,13 +98,11 @@ function LocationFormView(props: LocationFormViewProps) {
   const itemOptionKey = (value: string) => value;
 
   const setActiveOption = (key: string | null) => {
-    setActiveSuggestionKey(key);
-    if (key === null || key === ADD_OPTION_KEY) {
-      activeFillItem = null;
-      return;
-    }
-    const found = listed().find((item) => itemOptionKey(item.value) === key);
-    if (found) activeFillItem = found;
+    const item =
+      key === null || key === ADD_OPTION_KEY
+        ? null
+        : (listed().find((item) => itemOptionKey(item.value) === key) ?? null);
+    setOption(key === null ? null : { key, item });
   };
 
   useTrailStep({
@@ -182,13 +178,6 @@ function LocationFormView(props: LocationFormViewProps) {
     return optionIdAt(idx);
   });
 
-  createEffect(
-    () => [view().kind, flow.shownSuggestionField(), form()[flow.shownSuggestionField()]],
-    () => {
-      setActiveOption(null);
-    },
-  );
-
   const pickAt = (index: number): boolean => {
     if (index < 0) return false;
     const items = listed();
@@ -222,7 +211,7 @@ function LocationFormView(props: LocationFormViewProps) {
       const idx = activeSuggestion();
       if (idx >= 0) pickAt(idx);
       else {
-        const picked = activeFillItem;
+        const picked = optionSelection()?.item;
         setActiveOption(null);
         if (picked) flow.pick(picked);
       }

@@ -1,8 +1,8 @@
-import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { createCodeBlockLines } from "../../lib/timeline/codeLines";
 import { shortTooltip } from "../../lib/timeline/tooltip";
 import { t } from "../../lib/i18n/runtime";
-import { loadLanguage, normalizeLanguage, type CodeToken } from "../../lib/timeline/highlight";
+import { normalizeLanguage, type CodeToken } from "../../lib/timeline/highlight";
 import type { MarkdownCodeProps } from "../shared/Markdown";
 import { CopyButton } from "../ui/CopyButton";
 import styles from "./CodeBlock.module.css";
@@ -127,13 +127,6 @@ export function CodeBlock(props: CodeBlockProps) {
     hydrating: () => Boolean(props.hydrating),
     arrive,
   });
-
-  createEffect(
-    () => (state.loadedLanguage() ? null : language()),
-    (wanted) => {
-      if (wanted) void loadLanguage(wanted);
-    },
-  );
 
   return (
     <div

@@ -1,3 +1,4 @@
+import { t } from "./i18n/runtime";
 import { createEffect, createMemo, createSignal } from "solid-js";
 import type { DaemonConnState, DaemonStore } from "./daemon/daemon";
 import { createReachProbe, describeUnreachable } from "./daemon/reachability";
@@ -197,4 +198,50 @@ export function scheduleSplashExit(host: SplashExitHost, steps: SplashExitSteps)
     if (frame !== null) host.cancelAnimationFrame(frame);
     if (timer !== null) host.clearTimeout(timer);
   };
+}
+
+export function createSplashController(props: { phase: BootPhase; onExited: () => void }) {
+  const splash = document.getElementById("ren-boot-splash");
+  const anchor = splash?.querySelector(".ren-boot-anchor");
+  const isError = () => props.phase === "error";
+
+  const shimmerDelay = () => {
+    const shimmer = splash?.querySelector(".ren-boot-shimmer-copy");
+    const anim =
+      shimmer && typeof shimmer.getAnimations === "function"
+        ? shimmer.getAnimations().at(0)
+        : undefined;
+    return loaderPhaseDelay(anim) ?? "0ms";
+  };
+
+  createEffect(
+    () => ({
+      phase: props.phase,
+      error: isError(),
+      label: isError() ? t("platform.splash.errorAriaLabel") : t("startup.splash.ariaLabel"),
+    }),
+    ({ phase, error, label }) => {
+      if (!splash) return;
+      splash.dataset.phase = phase;
+      splash.setAttribute("aria-busy", String(phase !== "ready" && !error));
+      splash.setAttribute("aria-label", label);
+    },
+  );
+
+  createEffect(
+    () => props.phase === "ready",
+    (ready) => {
+      if (!ready) return undefined;
+      return scheduleSplashExit(window, {
+        start: () => splash?.setAttribute("data-exit", ""),
+        remove: () => {
+          splash?.remove();
+          document.getElementById("ren-boot-splash-style")?.remove();
+          props.onExited();
+        },
+      });
+    },
+  );
+
+  return { anchor, isError, shimmerDelay };
 }

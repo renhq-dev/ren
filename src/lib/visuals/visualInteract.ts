@@ -1,3 +1,6 @@
+import { createEffect } from "solid-js";
+import { surface } from "../surface";
+import { readBlackVisualThemeVars } from "./visualTheme";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { isInsideSurrogatePair, asRecord } from "@ren/protocol/ren/records";
 
@@ -366,4 +369,27 @@ export function createVisualRevealGate(
       }
     },
   };
+}
+
+export function bindVisualFrameTheme(input: {
+  frameToken: string;
+  trusted: () => boolean;
+  frame: () => Window | null | undefined;
+}) {
+  const { frameToken, trusted, frame } = input;
+  createEffect(
+    () => (trusted() ? surface() : null),
+    (nextSurface) => {
+      if (nextSurface === null) return;
+      frame()?.postMessage(
+        {
+          type: "ren-visual:surface",
+          token: frameToken,
+          surface: nextSurface,
+          vars: nextSurface === "amoled" ? readBlackVisualThemeVars(document) : null,
+        },
+        "*",
+      );
+    },
+  );
 }

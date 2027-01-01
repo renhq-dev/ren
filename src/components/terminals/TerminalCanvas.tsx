@@ -1,6 +1,6 @@
 import type { RawIdInput } from "../../lib/daemon/hostRef";
 import { observeSize } from "../../lib/motion/observeSize";
-import { createEffect, createMemo, createSignal, createUniqueId, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, onSettled, Show } from "solid-js";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
@@ -24,6 +24,7 @@ import {
 } from "../../lib/terminals/terminalProtocol";
 import {
   bindTouchScroll,
+  bindTerminalOptions,
   loadTerminalRenderer,
   type TerminalRenderer,
 } from "../../lib/terminals/terminalRenderer";
@@ -285,22 +286,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
 
   bindObserver(() => !props.railGliding, scheduleFit, { defer: true });
 
-  createEffect(
-    () => ({
-      textarea: renderer()?.term.textarea,
-      hintNode: hintEl(),
-      label: props.label,
-      hint: escapeCloses()
-        ? t("terminals.canvas.hintEscapeCloses")
-        : t("terminals.canvas.hintDefault"),
-    }),
-    ({ textarea, hintNode, label, hint }) => {
-      if (!textarea) return;
-      textarea.setAttribute("aria-label", label);
-      if (hintNode) hintNode.textContent = hint;
-    },
-  );
-
+  bindTerminalOptions({ renderer, hintEl, label: () => props.label, escapeCloses, acceptsInput });
   const reveal = () => {
     const term = renderer()?.term;
     if (!term || revealed()) return;
@@ -310,13 +296,6 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   bindObserver(
     () => (status().kind === "exited" || status().kind === "error" ? renderer()?.term : null),
     reveal,
-  );
-
-  createEffect(
-    () => ({ term: renderer()?.term, disabled: !acceptsInput() }),
-    ({ term, disabled }) => {
-      if (term) term.options.disableStdin = disabled;
-    },
   );
 
   bindObserver(

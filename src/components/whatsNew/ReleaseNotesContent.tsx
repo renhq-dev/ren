@@ -1,5 +1,6 @@
+import { bindDeferredFocus } from "../../lib/interaction/reactive";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, Match, Show, Switch } from "solid-js";
+import { createMemo, Match, Show, Switch } from "solid-js";
 import { startupText, i18n, t } from "../../lib/i18n/runtime";
 import type { WhatsNewViewState } from "../../lib/i18n/whats-new/loader";
 import { scrollFadeRef } from "../../lib/motion/scrollFade";
@@ -43,18 +44,14 @@ export function ReleaseNotesContent(props: ReleaseNotesContentProps) {
     onRetry()?.();
   };
 
-  createEffect(
+  bindDeferredFocus(
     () => props.state.kind,
     (kind) => {
-      if (!restoreFocusAfterRetry) return;
-      if (kind === "ready") {
-        restoreFocusAfterRetry = false;
-        bodyEl?.focus({ preventScroll: true });
-      } else if (kind === "error") {
-        restoreFocusAfterRetry = false;
-        retryBtnEl?.focus({ preventScroll: true });
-      }
+      if (!restoreFocusAfterRetry || kind === "loading") return null;
+      restoreFocusAfterRetry = false;
+      return kind === "ready" ? bodyEl : retryBtnEl;
     },
+    { sync: true },
   );
 
   return (

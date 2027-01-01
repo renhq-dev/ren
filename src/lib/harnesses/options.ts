@@ -112,7 +112,7 @@ export function toolbarOptions(options: readonly HarnessOption[]): readonly Harn
 
 const TOOLBAR_OPTION_MAX_WIDTHS = [574, 614, 639];
 
-type OptionsToolbarMode = "toolbar" | "overflow" | null;
+export type OptionsToolbarMode = "toolbar" | "overflow" | null;
 
 export function optionsToolbarMode(
   count: number,

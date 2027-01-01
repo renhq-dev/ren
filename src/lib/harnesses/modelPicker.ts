@@ -16,6 +16,15 @@ import {
 
 export const MODEL_SEARCH_THRESHOLD = 10;
 
+export function canOpenModelPicker(
+  profileCount: number,
+  catalog: readonly HarnessCatalogEntry[],
+  entry: HarnessCatalogEntry | null,
+  pending: boolean,
+): boolean {
+  return Boolean(profileCount || catalog.length || entry?.models.length || pending);
+}
+
 export function modelPickerCatalog(
   entries: readonly HarnessCatalogEntry[],
   accounts?: readonly AlternateAccount[],

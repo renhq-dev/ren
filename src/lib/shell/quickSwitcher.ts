@@ -1,3 +1,7 @@
+import { createEffect } from "solid-js";
+import { bindObserver } from "../interaction/reactive";
+import { popoverOpener } from "../interaction/overlay";
+import { isCoarsePointer } from "../platform/media";
 import { shortDisplayPath } from "../links";
 import { isRemoteHostKey, type HostKeyInput } from "../daemon/hostRef";
 import type { HarnessSubagentInfo } from "../daemon/daemon";
@@ -800,4 +804,63 @@ export function searchQuickSwitcher(
         { id: "results", label: translator.t("switcher.group.results"), items: results },
       ])
     : [];
+}
+
+export function createSwitcherFocus(input: {
+  open: () => boolean;
+  mobile: () => boolean;
+  isActionLocked: () => boolean;
+  dialog: () => HTMLElement | undefined;
+  field: () => HTMLInputElement | undefined;
+  cancelClose: () => void;
+}) {
+  const { mobile, isActionLocked } = input;
+  let openedFromEl: HTMLElement | null = null;
+  let lockedFocusTarget: "input" | "dialog" | null = null;
+
+  bindObserver(
+    isActionLocked,
+    () => {
+      const dialogEl = input.dialog();
+      const inputEl = input.field();
+      const active = document.activeElement;
+      if (dialogEl && active instanceof HTMLElement && dialogEl.contains(active)) {
+        lockedFocusTarget = active === inputEl ? "input" : "dialog";
+        if (active !== dialogEl) dialogEl.focus({ preventScroll: true });
+      }
+    },
+    { defer: true },
+  );
+
+  bindObserver(
+    () => !isActionLocked() && input.open(),
+    () => {
+      const target = lockedFocusTarget;
+      if (!target) return;
+      lockedFocusTarget = null;
+      const dialogEl = input.dialog();
+      const inputEl = input.field();
+      const active = document.activeElement;
+      if (
+        (!active || active === document.body || active === dialogEl) &&
+        (target === "input" || !(mobile() && isCoarsePointer()))
+      ) {
+        inputEl?.focus({ preventScroll: true });
+      }
+    },
+    { defer: true },
+  );
+
+  createEffect(
+    () => ({ open: input.open(), active: document.activeElement }),
+    ({ open, active }) => {
+      input.cancelClose();
+      lockedFocusTarget = null;
+      if (!open) return;
+      const focusTarget = active instanceof HTMLElement && active !== document.body ? active : null;
+      openedFromEl = (focusTarget ? popoverOpener(focusTarget) : undefined) ?? focusTarget;
+    },
+  );
+
+  return () => openedFromEl;
 }

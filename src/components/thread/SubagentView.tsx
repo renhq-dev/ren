@@ -1,13 +1,5 @@
 import { sameValue } from "../../lib/sameValue";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onSettled,
-  Show,
-  untrack,
-} from "solid-js";
+import { createMemo, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { Keyed, ofKind } from "../../lib/keyed";
 import type { HarnessSubagentInfo, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
@@ -20,9 +12,7 @@ import {
   type SubagentStreamState,
   type SubagentTimeline,
 } from "../../lib/threads/subagentTimeline";
-import { isScrollKeyBlocked } from "../../lib/interaction/overlay";
-import { bindBottomAnchor, type BottomAnchor } from "../../lib/motion/scrollAnchor";
-import { edgeFadeRef } from "../../lib/motion/scrollFade";
+import { createTranscriptScroll } from "../../lib/threads/transcriptScroll";
 import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
 import { t } from "../../lib/i18n/runtime";
 import type { TimelineItem } from "../../lib/timeline/timeline";
@@ -64,14 +54,6 @@ interface TranscriptProps {
 }
 
 function Transcript(props: TranscriptProps) {
-  const [stickToBottom, setStickToBottom] = createSignal(true);
-  const [revealed, setRevealed] = createSignal(false);
-  let scrollEl: HTMLDivElement | undefined;
-  let columnEl: HTMLDivElement | undefined;
-  let anchor: BottomAnchor | null = null;
-  let disposed = false;
-  let revealFrame = 0;
-
   const state = () => props.timeline.state();
   const loaded = createMemo(() => state().loaded);
   const items = createMemo<readonly TimelineItem[]>((prev = []) =>
@@ -109,57 +91,10 @@ function Transcript(props: TranscriptProps) {
   const groupScope = createMemo(() => `subagent:${props.hostId ?? ""}:${props.subagent.id}`);
   const groupKey = (blockKey: string) => `${groupScope()}:${blockKey}`;
 
-  const bindFade = edgeFadeRef({
-    frameEl: () => props.frameEl(),
-    contentEl: () => columnEl,
-    suppressEnd: stickToBottom,
-  });
-  const ensureAnchor = (): BottomAnchor | null => {
-    if (anchor || disposed || !scrollEl || !columnEl) return anchor;
-    anchor = bindBottomAnchor({
-      scrollEl,
-      contentEl: columnEl,
-      isEnabled: revealed,
-      isKeyBlocked: isScrollKeyBlocked,
-      onChange: setStickToBottom,
-    });
-    return anchor;
-  };
-  onSettled(() => {
-    ensureAnchor();
-    if (scrollEl) bindFade(scrollEl);
-  });
-  onCleanup(() => {
-    disposed = true;
-    cancelAnimationFrame(revealFrame);
-    anchor?.dispose();
-  });
-
-  createEffect(loaded, (isLoaded) => {
-    cancelAnimationFrame(revealFrame);
-    revealFrame = 0;
-    if (!isLoaded) {
-      setRevealed(false);
-      return;
-    }
-    ensureAnchor()?.grace(450);
-    revealFrame = requestAnimationFrame(() => {
-      revealFrame = 0;
-      const current = ensureAnchor();
-      current?.grace(450);
-      if (stickToBottom()) current?.write();
-      setRevealed(true);
-      revealFrame = requestAnimationFrame(() => {
-        revealFrame = 0;
-        if (stickToBottom()) {
-          const settled = ensureAnchor();
-          settled?.grace(350);
-          settled?.sync();
-        }
-      });
-    });
-  });
-
+  const { revealed, stickToBottom, ensureAnchor, scrollRef, columnRef } = createTranscriptScroll(
+    loaded,
+    () => props.frameEl(),
+  );
   const loadOlder = () =>
     void props.timeline.loadOlder((apply) => {
       const current = ensureAnchor();
@@ -170,9 +105,7 @@ function Transcript(props: TranscriptProps) {
 
   return (
     <div
-      ref={(el) => {
-        scrollEl = el;
-      }}
+      ref={scrollRef}
       class={`${styles.body} ${stickToBottom() ? "" : styles.bodyAnchored}`}
       tabindex={0}
       role="region"
@@ -180,9 +113,7 @@ function Transcript(props: TranscriptProps) {
       aria-busy={!loaded() ? "true" : "false"}
     >
       <div
-        ref={(el) => {
-          columnEl = el;
-        }}
+        ref={columnRef}
         class={`${styles.column} ${revealed() ? styles.columnReady : styles.columnHidden}`}
       >
         <Show when={state().hasOlder}>

@@ -1,4 +1,5 @@
-import { createEffect, createMemo, createSignal, mapArray, Show, untrack } from "solid-js";
+import { createKeyedSignal } from "../../lib/interaction/reactive";
+import { createMemo, createSignal, mapArray, Show, untrack } from "solid-js";
 import { Portal } from "@solidjs/web";
 import ArrowDown from "@lucide/solid/icons/arrow-down";
 import ArrowLeft from "@lucide/solid/icons/arrow-left";
@@ -26,7 +27,10 @@ import { createImageFile, type ImageFileFailure } from "../../lib/media/imageFil
 import { withMediaViewerImageParam } from "../../lib/media/imageLoad";
 import { fileReadHostId, previewHostAttr, toLocalFileRef } from "../../lib/media/filePreview";
 import type { AccessorValues } from "../../lib/interaction/reactive";
-import { createMediaViewerController } from "../../lib/media/mediaViewerController";
+import {
+  createMediaViewerController,
+  createMediaViewerStatus,
+} from "../../lib/media/mediaViewerController";
 import {
   isMediaViewerVideo,
   type ImageFileTarget,
@@ -148,16 +152,9 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
       ? (slideFiles().find((slide) => slide.target === item.file)?.image ?? null)
       : null;
   const activeImageFile = createMemo(() => imageFileOf(ctrl.activeItem()));
-  const [mediaViewerFallbackSrcs, setMediaViewerFallbackSrcs] = createSignal<ReadonlySet<string>>(
-    new Set(),
-  );
-  createEffect(
-    () => ctrl.activeItem() === null,
-    (closed) => {
-      if (closed && untrack(mediaViewerFallbackSrcs).size > 0) {
-        setMediaViewerFallbackSrcs(new Set<string>());
-      }
-    },
+  const [mediaViewerFallbackSrcs, setMediaViewerFallbackSrcs] = createKeyedSignal(
+    () => ctrl.activeItem() !== null,
+    (): ReadonlySet<string> => new Set(),
   );
   const srcOf = (item: MediaViewerItem | null) => {
     if (!item) return undefined;
@@ -262,19 +259,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
   });
   const showPanControls = createMemo(() => zoomed() && directions.some(({ enabled }) => enabled()));
   const zoomPercent = createMemo(() => Math.round(ctrl.view().scale * 100));
-  const [liveStatus, setLiveStatus] = createSignal("");
-  let panBarEl: HTMLDivElement | undefined;
-  let prevShowPan = false;
-
-  createEffect(showPanControls, (shown) => {
-    const wasShown = prevShowPan;
-    prevShowPan = shown;
-    if (!wasShown || shown || !untrack(ctrl.holdsPage) || untrack(ctrl.closing)) return;
-    const active = document.activeElement;
-    if (!active || active === document.body || Boolean(panBarEl?.contains(active))) {
-      untrack(ctrl.overlayRef)?.focus({ preventScroll: true });
-    }
-  });
+  const { liveStatus, panRef } = createMediaViewerStatus(ctrl, showPanControls, zoomPercent);
 
   const focusEdge = (from: "start" | "end") => (
     <span
@@ -287,53 +272,6 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
         if (panelEl) wrapFocus(panelEl, from);
       }}
     />
-  );
-
-  let prevOpen = false;
-  let prevIndex = -1;
-  let prevZoom = 100;
-  createEffect(
-    () => ({
-      open: ctrl.activeItem() !== null,
-      idx: ctrl.activeIndex(),
-      total: ctrl.activeItems().length,
-      zoom: zoomPercent(),
-      isVideo: ctrl.isActiveVideo(),
-    }),
-    ({ open, idx, total, zoom, isVideo }) => {
-      if (!open) {
-        prevOpen = false;
-        prevIndex = -1;
-        prevZoom = 100;
-        setLiveStatus("");
-        return;
-      }
-      if (!prevOpen || idx !== prevIndex) {
-        prevOpen = true;
-        prevIndex = idx;
-        prevZoom = zoom;
-        setLiveStatus(
-          total > 1
-            ? untrack(() =>
-                isVideo
-                  ? t("ui.mediaViewer.statusVideoOf", { current: idx + 1, total })
-                  : t("ui.mediaViewer.statusImageOf", { current: idx + 1, total }),
-              )
-            : "",
-        );
-        return;
-      }
-      if (!isVideo && zoom !== prevZoom) {
-        prevZoom = zoom;
-        setLiveStatus(
-          untrack(() =>
-            zoom <= 101
-              ? t("ui.mediaViewer.statusZoomReset")
-              : t("ui.mediaViewer.statusZoomPercent", { percent: zoom }),
-          ),
-        );
-      }
-    },
   );
 
   return (
@@ -505,9 +443,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
               <div ref={ctrl.bindControls} class={styles.bottomControls}>
                 <Show when={showPanControls()}>
                   <div
-                    ref={(el) => {
-                      panBarEl = el;
-                    }}
+                    ref={panRef}
                     class={styles.panBar}
                     role="group"
                     aria-label={t("ui.mediaViewer.panGroup")}

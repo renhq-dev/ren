@@ -1,7 +1,6 @@
 import { MAX_TITLE_INSTRUCTIONS } from "@ren/protocol/ren/config";
-import { scheduleAnimationFrame } from "../../lib/platform/clock";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
+import { createMemo, createSignal, Show, untrack } from "solid-js";
 import {
   describeAutoDetail,
   describeAutoPick,
@@ -92,14 +91,7 @@ function TitlesForm(props: TitlesFormProps) {
   );
   const text = () => props.draft.instructions;
 
-  const styleFade = createTextareaFade();
-  createEffect(
-    text,
-    () => {
-      scheduleAnimationFrame(styleFade.update);
-    },
-    { defer: true },
-  );
+  const styleFade = createTextareaFade(text);
 
   const choose = (
     slot: "primary" | "fallback",

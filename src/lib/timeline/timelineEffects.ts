@@ -94,7 +94,7 @@ function isExcludedTopOverlay(el: HTMLElement, scope: HTMLElement): boolean {
   return false;
 }
 
-export function topOverlays(scope: HTMLElement): HTMLElement[] {
+function topOverlays(scope: HTMLElement): HTMLElement[] {
   const scoped = Array.from(scope.querySelectorAll<HTMLElement>("[data-floating-notice]")).filter(
     (el) => !isExcludedTopOverlay(el, scope),
   );
@@ -399,4 +399,37 @@ export function bindTimelineSearchEffects(options: {
   createEffect(options.historyVersion, options.onRefresh, { defer: true });
   createEffect(options.threadId, options.onReset, { defer: true });
   onSettled(() => options.onCleanup);
+}
+
+export function measureTopOverlaysBottom(
+  scrollEl: HTMLElement,
+  options?: {
+    barEl?: HTMLElement | undefined;
+    exclude?: HTMLElement | undefined;
+    scrollRect?: DOMRect;
+  },
+): number {
+  const scrollRect = options?.scrollRect ?? scrollEl.getBoundingClientRect();
+  let covered = scrollRect.top;
+  const { barEl, exclude } = options ?? {};
+  if (barEl && barEl !== exclude) {
+    const barRect = barEl.getBoundingClientRect();
+    if (barRect.height > 0) covered = Math.max(covered, barRect.bottom);
+  }
+  const scope = scrollEl.closest("main") ?? scrollEl.parentElement;
+  if (!scope) return covered;
+  for (const el of topOverlays(scope)) {
+    if (el === exclude || exclude?.contains(el)) {
+      continue;
+    }
+    const rect = el.getBoundingClientRect();
+    if (
+      rect.height > 0 &&
+      rect.bottom > covered &&
+      (scrollRect.height <= 0 || rect.top < scrollRect.bottom)
+    ) {
+      covered = Math.max(covered, rect.bottom);
+    }
+  }
+  return covered;
 }

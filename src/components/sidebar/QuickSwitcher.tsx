@@ -1,13 +1,6 @@
+import { createSwitcherFocus } from "../../lib/shell/quickSwitcher";
 import { ownedRef } from "../../lib/ownedRef";
-import {
-  createEffect,
-  onSettled,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  Show,
-  type Accessor,
-} from "solid-js";
+import { onSettled, createMemo, createSignal, createUniqueId, Show, type Accessor } from "solid-js";
 import X from "@lucide/solid/icons/x";
 import type {
   ArchiveHost,
@@ -21,7 +14,7 @@ import { isCoarsePointer } from "../../lib/platform/media";
 import { t } from "../../lib/i18n/runtime";
 import { activateOnEnter, isImeComposing } from "../../lib/interaction/inputGuards";
 import { createDeferredClose } from "../../lib/interaction/dialog";
-import { globalNoticeTabbables, popoverOpener } from "../../lib/interaction/overlay";
+import { globalNoticeTabbables } from "../../lib/interaction/overlay";
 import { createOpenSession } from "../../lib/interaction/openSession";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { claimsQuickSwitcherFocus, defersQuickSwitcherClose } from "../../lib/shell/appOverlays";
@@ -170,9 +163,6 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   let scrollEl: HTMLDivElement | undefined;
   let scrollDirty = false;
   let hoverGlide: HoverGlideHandle | undefined;
-  let openedFromEl: HTMLElement | null = null;
-  let lockedFocusTarget: "input" | "dialog" | null = null;
-
   const resetScrollTop = () => {
     if (!scrollEl || !scrollDirty) return;
     scrollEl.scrollTop = 0;
@@ -187,35 +177,15 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       option.scrollIntoView({ block: "nearest" });
     });
 
-  bindObserver(
+  const openerForPeek = createSwitcherFocus({
+    open,
+    mobile,
     isActionLocked,
-    () => {
-      const active = document.activeElement;
-      if (dialogEl && active instanceof HTMLElement && dialogEl.contains(active)) {
-        lockedFocusTarget = active === inputEl ? "input" : "dialog";
-        if (active !== dialogEl) dialogEl.focus({ preventScroll: true });
-      }
-    },
-    { defer: true },
-  );
-
+    dialog: () => dialogEl,
+    field: () => inputEl,
+    cancelClose: deferredClose.cancel,
+  });
   bindObserver(isActionLocked, () => hoverGlide?.reset());
-  bindObserver(
-    () => !isActionLocked() && props.open,
-    () => {
-      const target = lockedFocusTarget;
-      if (!target) return;
-      lockedFocusTarget = null;
-      const active = document.activeElement;
-      if (
-        (!active || active === document.body || active === dialogEl) &&
-        (target === "input" || !(mobile() && isCoarsePointer()))
-      ) {
-        inputEl?.focus({ preventScroll: true });
-      }
-    },
-    { defer: true },
-  );
 
   const tabs = createMemo<ReadonlyArray<{ id: SwitcherTab; label: string }>>(() => [
     { id: "active", label: t("switcher.tabs.active") },
@@ -292,7 +262,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   const peekActiveThread = () => {
     const target = peekTarget();
     if (!target) return false;
-    const opener = openedFromEl;
+    const opener = openerForPeek();
     closeForHandoff();
     target.peek(target.id, true, opener);
     return true;
@@ -305,17 +275,6 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     select(item, true);
     return true;
   };
-
-  createEffect(
-    () => ({ open: props.open, active: document.activeElement }),
-    ({ open, active }) => {
-      deferredClose.cancel();
-      lockedFocusTarget = null;
-      if (!open) return;
-      const focusTarget = active instanceof HTMLElement && active !== document.body ? active : null;
-      openedFromEl = (focusTarget ? popoverOpener(focusTarget) : undefined) ?? focusTarget;
-    },
-  );
 
   const changeTab = (next: SwitcherTab) => {
     if (isActionLocked() || next === tab()) return;

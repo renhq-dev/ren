@@ -1,6 +1,7 @@
+import { createSuggestionNavigation } from "../../lib/composer/suggestionList";
 import type { JSX } from "@solidjs/web";
 import { observeSize } from "../../lib/motion/observeSize";
-import { createEffect, createMemo, createUniqueId, Show, untrack, type Accessor } from "solid-js";
+import { createMemo, createUniqueId, Show, untrack, type Accessor } from "solid-js";
 import { Keyed } from "../../lib/keyed";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
@@ -46,28 +47,7 @@ interface SuggestionPopoverProps<T> extends SuggestionListProps<T> {
 export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
   const fallbackListId = createUniqueId();
   const listId = () => props.listId ?? fallbackListId;
-  let listEl: HTMLDivElement | undefined;
-  let lastPointerPos: { x: number; y: number } | null = null;
-
-  createEffect(
-    () => ({
-      query: props.query,
-      open: props.open,
-      source: props.selectionSource,
-      selectedIndex: props.selectedIndex,
-    }),
-    ({ open, source, selectedIndex }) => {
-      if (!open) {
-        lastPointerPos = null;
-        return;
-      }
-      if (source !== "keyboard") return;
-      listEl
-        ?.querySelector<HTMLElement>(`[data-index="${selectedIndex}"]`)
-        ?.scrollIntoView({ block: "nearest" });
-    },
-  );
-
+  const navigation = createSuggestionNavigation(props);
   const dismiss = createMemo(() => (props.open ? props.onClose : undefined));
   const dismissWhenHidden = (el: HTMLElement) =>
     observeSize(
@@ -78,13 +58,6 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
       },
       { immediate: false },
     );
-
-  const onPointerMove = (e: PointerEvent, index: number) => {
-    if (e.pointerType !== "mouse") return;
-    if (lastPointerPos?.x === e.clientX && lastPointerPos.y === e.clientY) return;
-    lastPointerPos = { x: e.clientX, y: e.clientY };
-    props.onHoverIndex(index);
-  };
 
   return (
     <Popover
@@ -107,21 +80,22 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
             </Show>
           </div>
           <div
-            ref={ownedRef((el) => {
-              listEl = el;
-              const fade = attachScrollFade(el);
-              const glide = attachMenuGlide(el, {
-                cursor: '[aria-selected="true"]',
-                isSelected: () => false,
-              });
-              const stopDismiss = dismissWhenHidden(el);
-              return () => {
-                stopDismiss();
-                glide.stop();
-                fade.stop();
-                if (listEl === el) listEl = undefined;
-              };
-            })}
+            ref={[
+              ownedRef(navigation.bindList),
+              ownedRef<HTMLDivElement>((el) => {
+                const fade = attachScrollFade(el);
+                const glide = attachMenuGlide(el, {
+                  cursor: '[aria-selected="true"]',
+                  isSelected: () => false,
+                });
+                const stopDismiss = dismissWhenHidden(el);
+                return () => {
+                  stopDismiss();
+                  glide.stop();
+                  fade.stop();
+                };
+              }),
+            ]}
             class={`${list.scroll} ${styles.scroll}`}
           >
             <div id={listId()} role="listbox" aria-label={props.label} class={styles.list}>
@@ -136,7 +110,7 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
                       data-index={index()}
                       class={`${rows.row} ${selected() ? styles.rowCursor : ""}`}
                       onMouseDown={(e) => e.preventDefault()}
-                      onPointerMove={(e) => onPointerMove(e, index())}
+                      onPointerMove={(e) => navigation.onPointerMove(e, index())}
                       onClick={() => props.onSelect(item())}
                     >
                       {props.children(item)}

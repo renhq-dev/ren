@@ -8,7 +8,10 @@ import {
 } from "../../lib/timeline/searchHighlight";
 import type { BottomAnchor } from "../../lib/motion/scrollAnchor";
 import type { TimelineItem } from "../../lib/timeline/timeline";
-import { bindTimelineSearchEffects, topOverlays } from "../../lib/timeline/timelineEffects";
+import {
+  bindTimelineSearchEffects,
+  measureTopOverlaysBottom,
+} from "../../lib/timeline/timelineEffects";
 import {
   buildSearchPattern,
   createLocationItemIndex,
@@ -23,39 +26,6 @@ import type { TimelineBlock } from "../../lib/timeline/turns";
 const SEARCH_MAX_RANGES = 4000;
 const SEARCH_REPAINT_MS = 120;
 const SEARCH_REVEAL_GAP_PX = 16;
-
-export function measureTopOverlaysBottom(
-  scrollEl: HTMLElement,
-  options?: {
-    barEl?: HTMLElement | undefined;
-    exclude?: HTMLElement | undefined;
-    scrollRect?: DOMRect;
-  },
-): number {
-  const scrollRect = options?.scrollRect ?? scrollEl.getBoundingClientRect();
-  let covered = scrollRect.top;
-  const { barEl, exclude } = options ?? {};
-  if (barEl && barEl !== exclude) {
-    const barRect = barEl.getBoundingClientRect();
-    if (barRect.height > 0) covered = Math.max(covered, barRect.bottom);
-  }
-  const scope = scrollEl.closest("main") ?? scrollEl.parentElement;
-  if (!scope) return covered;
-  for (const el of topOverlays(scope)) {
-    if (el === exclude || exclude?.contains(el)) {
-      continue;
-    }
-    const rect = el.getBoundingClientRect();
-    if (
-      rect.height > 0 &&
-      rect.bottom > covered &&
-      (scrollRect.height <= 0 || rect.top < scrollRect.bottom)
-    ) {
-      covered = Math.max(covered, rect.bottom);
-    }
-  }
-  return covered;
-}
 
 type SearchResults = NonNullable<ReturnType<TimelineSearch["state"]>["results"]>;
 

@@ -34,7 +34,8 @@ const [mockStatus, setMockStatus] = createRoot(() =>
   }),
 );
 
-vi.mock("../../lib/terminals/terminalRenderer", () => ({
+vi.mock(import("../../lib/terminals/terminalRenderer"), async (original) => ({
+  ...(await original()),
   bindTouchScroll: () => () => {},
   loadTerminalRenderer: async () => (el: HTMLElement) => {
     const root = el.shadowRoot ?? el.attachShadow({ mode: "open" });

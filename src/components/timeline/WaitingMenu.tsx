@@ -1,8 +1,9 @@
+import { bindWaitingMenuFocus } from "../../lib/threads/waitingMenuFocus";
 import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { shortTooltip } from "../../lib/timeline/tooltip";
 import { ownedRef } from "../../lib/ownedRef";
-import { createEffect, createMemo, createSignal, Show, untrack, useContext } from "solid-js";
+import { createMemo, createSignal, Show, useContext } from "solid-js";
 import SquareTerminal from "@lucide/solid/icons/square-terminal";
 import {
   swarmWorkItemId,
@@ -52,11 +53,6 @@ import styles from "./WaitingMenu.module.css";
 
 const MENU_ITEMS = '[role="menuitem"]:not(:disabled):not([aria-busy="true"])';
 const WAITING_POPUP_FOCUS = [MENU_ITEMS, "a[href]", TOOLBAR_ITEMS, '[tabindex="-1"]'];
-const isDisabledEl = (el: Element): boolean =>
-  el instanceof HTMLElement &&
-  (el.matches(":disabled") ||
-    (el.getAttribute("aria-disabled") === "true" && !el.hasAttribute("data-tooltip")));
-
 interface WaitingMenuProps {
   open: boolean;
   byKeyboard?: boolean;
@@ -76,7 +72,6 @@ interface WaitingMenuProps {
 
 export default function WaitingMenu(props: WaitingMenuProps) {
   const move = createRovingFocus({ items: MENU_ITEMS, reveal: true });
-  let listEl: HTMLDivElement | undefined;
   const [listNode, setListNode] = createSignal<HTMLDivElement>();
   const close = createMemo(() => props.onClose);
   const peek = createMemo(() => props.onPeek);
@@ -242,24 +237,6 @@ export default function WaitingMenu(props: WaitingMenuProps) {
   const popupRole = () => props.popupRole ?? fallbackPopupRole();
   const asMenu = () => popupRole() === "menu";
 
-  const focusPopupTarget = () => {
-    if (!listEl?.isConnected) return;
-    for (const selector of WAITING_POPUP_FOCUS) {
-      for (const el of listEl.querySelectorAll<HTMLElement>(selector)) {
-        if (isDisabledEl(el)) continue;
-        el.focus({ preventScroll: true });
-        if (typeof el.scrollIntoView === "function") {
-          el.scrollIntoView({ block: "nearest", inline: "nearest" });
-        }
-        return;
-      }
-    }
-    const fallback = asMenu() ? listEl.closest<HTMLElement>("[data-waiting-menu]") : listEl;
-    if (fallback && document.activeElement !== fallback) {
-      fallback.focus({ preventScroll: true });
-    }
-  };
-
   bindObserver(
     () => (asMenu() ? listNode() : null),
     (el) => {
@@ -273,8 +250,12 @@ export default function WaitingMenu(props: WaitingMenuProps) {
     },
   );
 
-  createEffect(
-    () =>
+  bindWaitingMenuFocus({
+    list: listNode,
+    asMenu,
+    isOpen,
+    targets: WAITING_POPUP_FOCUS,
+    items: () =>
       [
         threadsSection.items(),
         harnessSection.items(),
@@ -286,32 +267,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
         tasksSection.settledKeys(),
         prSection.settledKeys(),
       ] as const,
-    () => {
-      if (!untrack(isOpen)) return undefined;
-      const recover = () => {
-        if (!listEl?.isConnected) return;
-        const panel = listEl.closest<HTMLElement>("[data-waiting-menu]");
-        const active = document.activeElement;
-        const strandedOnDisabled =
-          active !== null && listEl.contains(active) && isDisabledEl(active);
-        if (
-          !strandedOnDisabled &&
-          active &&
-          active !== document.body &&
-          active !== listEl &&
-          active !== panel
-        ) {
-          return;
-        }
-        untrack(focusPopupTarget);
-      };
-      recover();
-      const frame = requestAnimationFrame(recover);
-      return () => cancelAnimationFrame(frame);
-    },
-    { defer: true },
-  );
-
+  });
   return (
     <Popover
       when={props.open}
@@ -333,11 +289,9 @@ export default function WaitingMenu(props: WaitingMenuProps) {
         <div
           ref={[
             ownedRef((el) => {
-              listEl = el;
               setListNode(el);
 
               return () => {
-                if (listEl === el) listEl = undefined;
                 setListNode((prev) => (prev === el ? undefined : prev));
               };
             }),

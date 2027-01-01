@@ -1,3 +1,4 @@
+import { createRailReturn, revealSelected } from "../../lib/git/gitRailFocus";
 import { createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { diffOrderMode } from "../../lib/git/diffOrder";
@@ -38,7 +39,7 @@ import { DiffFileList } from "./DiffFileList";
 import { FileDiff } from "./FileDiff";
 import type { GitWindowProps } from "./GitDialog";
 import { GitFrame } from "./GitFrame";
-import { createRailReturn, DiffViewButton, FileTitle, revealSelected } from "./gitNav";
+import { DiffViewButton, FileTitle } from "./gitNav";
 import styles from "./GitView.module.css";
 
 export interface GitNavigation {

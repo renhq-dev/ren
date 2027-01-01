@@ -1,5 +1,8 @@
+import { HostRuntimeContext } from "../../lib/hostRuntime";
+import { describeWakePill, resolveWakeTargets } from "../../lib/threads/subscriptions";
+import { WAKE_PILL_RESERVE } from "./WakePill";
 import type { ComposerHandle } from "../../lib/shell/stageControls";
-import { createMemo, onCleanup, Show, untrack } from "solid-js";
+import { createMemo, onCleanup, Show, useContext, untrack } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import Upload from "@lucide/solid/icons/upload";
 import type { ReadSentPrompts } from "../../lib/composer/promptRecall";
@@ -48,7 +51,17 @@ export interface ComposerProps extends ComposerControllerProps {
 }
 
 export function Composer(props: ComposerProps) {
-  const ctrl = createComposerController(props, createComposerDictation);
+  const { primaryHostId, hostLabel: hostLabelFor } = useContext(HostRuntimeContext);
+  const threadId = createMemo(() => (props.newThread ? null : (props.thread?.id ?? null)));
+  const wakeTargets = createMemo(() => {
+    const id = threadId();
+    return id ? resolveWakeTargets(id, props.threads, primaryHostId()) : [];
+  });
+  const wakePill = createMemo(() => describeWakePill(wakeTargets(), threadId(), hostLabelFor));
+
+  const ctrl = createComposerController(props, createComposerDictation, () =>
+    wakePill() ? WAKE_PILL_RESERVE : 0,
+  );
   const { dictation } = ctrl;
   const stopping = createThreadStop(ctrl.client, ctrl.drafts.setError);
   const newThread = createMemo(() => props.newThread);
@@ -289,7 +302,7 @@ export function Composer(props: ComposerProps) {
                     }}
                     client={ctrl.client()}
                     thread={ctrl.thread()}
-                    threads={props.threads}
+                    wakePill={wakePill()}
                     threadId={ctrl.threadId()}
                     harnessCatalog={props.harnessCatalog}
                     alternateAccounts={props.alternateAccounts}
@@ -309,7 +322,7 @@ export function Composer(props: ComposerProps) {
                     inputLocked={ctrl.inputLocked()}
                     canActivateDraftSend={ctrl.canActivateDraftSend()}
                     draftBlockedReason={newThread()?.blockedReason}
-                    columnWidth={ctrl.dock.columnWidth()}
+                    optionsMode={ctrl.optionsMode()}
                     openMenu={ctrl.openMenu()}
                     onSetPickerOpen={ctrl.setPickerOpen}
                     onSubmit={(mode) => void ctrl.submit(mode)}

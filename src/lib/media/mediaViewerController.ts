@@ -1,3 +1,4 @@
+import { t } from "../i18n/runtime";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { createEnterPhase } from "../motion/presence";
 import { isImeKeyEvent } from "../interaction/inputGuards";
@@ -394,5 +395,52 @@ export function createMediaViewerController(input: MediaViewerControllerInput) {
     releasePointer: gestures.releasePointer,
     onWheel: gestures.onWheel,
     onKeyDown,
+  };
+}
+
+export function createMediaViewerStatus(
+  ctrl: ReturnType<typeof createMediaViewerController>,
+  showPanControls: () => boolean,
+  zoomPercent: () => number,
+) {
+  let panBar: HTMLDivElement | undefined;
+  createEffect(showPanControls, (shown, wasShown) => {
+    if (!wasShown || shown || !untrack(ctrl.holdsPage) || untrack(ctrl.closing)) return;
+    const active = document.activeElement;
+    if (!active || active === document.body || panBar?.contains(active))
+      untrack(ctrl.overlayRef)?.focus({ preventScroll: true });
+  });
+  const announcement = createMemo<{ index: number; zoom: number; text: string } | null>(
+    (previous) => {
+      if (!ctrl.activeItem()) return null;
+      const index = ctrl.activeIndex();
+      const zoom = zoomPercent();
+      const total = ctrl.activeItems().length;
+      const video = ctrl.isActiveVideo();
+      if (previous?.index !== index) {
+        const text =
+          total <= 1
+            ? ""
+            : untrack(() =>
+                video
+                  ? t("ui.mediaViewer.statusVideoOf", { current: index + 1, total })
+                  : t("ui.mediaViewer.statusImageOf", { current: index + 1, total }),
+              );
+        return { index, zoom, text };
+      }
+      if (video || zoom === previous.zoom) return previous;
+      const text = untrack(() =>
+        zoom <= 101
+          ? t("ui.mediaViewer.statusZoomReset")
+          : t("ui.mediaViewer.statusZoomPercent", { percent: zoom }),
+      );
+      return { index, zoom, text };
+    },
+  );
+  return {
+    liveStatus: () => announcement()?.text ?? "",
+    panRef: (el: HTMLDivElement) => {
+      panBar = el;
+    },
   };
 }

@@ -1,3 +1,6 @@
+import { createMemo, createEffect, onCleanup, onSettled, untrack } from "solid-js";
+import { observeSize } from "../motion/observeSize";
+import { addFlightPart } from "../platform/keyboardFlight";
 import {
   animateSpring,
   launchVelocity,
@@ -136,4 +139,122 @@ export function ghostExit(source: HTMLElement, host: HTMLElement, className: str
   ghost.addEventListener("animationcancel", onEnd);
   host.append(ghost);
   return finish;
+}
+
+let lingeringGhost: (() => void) | null = null;
+let activeCanvasToken = 0;
+
+export interface ComposerCanvasOptions {
+  bottomInset: number;
+  centered?: boolean | undefined;
+  noHarnesses?: boolean;
+  onLift?: ((lift: number) => void) | undefined;
+  onAnchor?: (anchor: ComposerStageAnchor | null) => void;
+  exitRef?: ((exit: (() => void) | null) => void) | undefined;
+}
+
+export function createComposerCanvas(props: ComposerCanvasOptions, ghostClass: string) {
+  let canvasEl: HTMLDivElement | undefined;
+  let innerEl: HTMLDivElement | undefined;
+  let slotEl: HTMLDivElement | undefined;
+  let belowEl: HTMLDivElement | undefined;
+  const bottomInset = createMemo(() => props.bottomInset);
+  const centered = createMemo(() => Boolean(props.centered) && !props.noHarnesses);
+  const canvasToken = ++activeCanvasToken;
+  const syncLift = () => {
+    const anchor = untrack(centered)
+      ? measureComposerAnchor(canvasEl, slotEl, untrack(bottomInset))
+      : null;
+    props.onAnchor?.(anchor);
+    props.onLift?.(anchor?.lift ?? 0);
+  };
+
+  const measure = () => {
+    if (!untrack(centered)) return;
+    if (canvasEl && slotEl) {
+      canvasEl.scrollTop += Math.max(
+        0,
+        slotEl.getBoundingClientRect().bottom - canvasEl.getBoundingClientRect().bottom,
+      );
+    }
+    syncLift();
+  };
+
+  onCleanup(
+    addFlightPart({
+      order: -1,
+      el: () => innerEl,
+      y: () => innerEl?.getBoundingClientRect().bottom ?? null,
+      centeredTravel: (distance) => {
+        if (!centered() || !canvasEl || !slotEl) return distance;
+        const room =
+          canvasEl.getBoundingClientRect().bottom - slotEl.getBoundingClientRect().bottom;
+        return centeredComposerTravel(room, bottomInset(), distance);
+      },
+      travel: (distance) => (centered() ? distance : distance * 0.47),
+      settle: measure,
+    }),
+  );
+
+  createEffect(
+    () => [bottomInset(), centered()] as const,
+    ([, isCentered]) => {
+      if (isCentered) measure();
+    },
+  );
+
+  createEffect(centered, (isCentered) => {
+    if (!isCentered) {
+      props.onAnchor?.(null);
+      props.onLift?.(0);
+      return undefined;
+    }
+    const elements = [canvasEl, innerEl, slotEl, belowEl].filter((el) => el !== undefined);
+    const stop = observeSize(elements, measure, { immediate: false });
+    untrack(measure);
+    return stop;
+  });
+
+  onSettled(() => {
+    lingeringGhost?.();
+    lingeringGhost = null;
+  });
+
+  const exit = () => {
+    const host = canvasEl?.parentElement;
+    if (!centered() || !innerEl || !host) return;
+    lingeringGhost?.();
+    lingeringGhost = ghostExit(innerEl, host, ghostClass);
+  };
+  untrack(() => props.exitRef?.(exit));
+
+  onCleanup(() => {
+    props.exitRef?.(null);
+    const clearAnchor = props.onAnchor;
+    const clearLift = props.onLift;
+    if (!clearAnchor && !clearLift) return;
+    queueMicrotask(() => {
+      if (activeCanvasToken !== canvasToken) return;
+      clearAnchor?.(null);
+      clearLift?.(0);
+    });
+  });
+
+  return {
+    syncLift,
+    bottomInset,
+    centered,
+    canvasRef: (el: HTMLDivElement) => {
+      canvasEl = el;
+    },
+    innerRef: (el: HTMLDivElement) => {
+      innerEl = el;
+    },
+    slotRef: (el: HTMLDivElement) => {
+      slotEl = el;
+    },
+    belowRef: (el: HTMLDivElement) => {
+      belowEl = el;
+    },
+  };
 }

@@ -1,4 +1,10 @@
-import { createMemo, untrack, type Accessor } from "solid-js";
+import { canOpenModelPicker } from "../harnesses/modelPicker";
+import {
+  closesOptionsMenu,
+  optionsToolbarMode,
+  type OptionsToolbarMode,
+} from "../harnesses/options";
+import { createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import { useBootGate } from "../bootBarrier";
 import { createComposerCardHandlers } from "./composerCardInteraction";
@@ -20,7 +26,7 @@ import {
 } from "./composerSettings";
 import { bindConfirmedSendReconciliation } from "./composerInputLifecycle";
 import { ignoreHeldKey, isKeyboardActivation } from "../interaction/inputGuards";
-import { bindObserver, createKeyedSignal } from "../interaction/reactive";
+import { bindObserver } from "../interaction/reactive";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import { createFileDrop } from "./fileDrop";
@@ -130,6 +136,7 @@ interface DictationControls {
 export function createComposerController<D extends DictationControls>(
   props: ComposerControllerProps,
   createDictation: (input: ComposerDictationInput) => D,
+  reservedWidth: Accessor<number>,
 ) {
   const refs: {
     toolbar?: HTMLDivElement;
@@ -284,10 +291,48 @@ export function createComposerController<D extends DictationControls>(
     () =>
       `${threadId() ?? ""}:${isDraftMode()}:${draftFocusKey()}:${held() ? 1 : 0}:${fileDrop.active() ? 1 : 0}`,
   );
-  const [openMenu, setOpenMenu] = createKeyedSignal<PickerMenuId | null, string>(
-    menuResetKey,
-    () => null,
+  const dock = createComposerDock({
+    centerAnchor: () => props.centerAnchor,
+    centerLift: () => props.centerLift,
+    sessionKey,
+    onHeightChange: (height) => onHeightChange()(height),
+    onSettle: () => refs.field?.settle(),
+  });
+
+  const optionsMode = createMemo(() =>
+    optionsToolbarMode(settings.harnessOptions().length, dock.columnWidth(), reservedWidth()),
   );
+  const hasModels = createMemo(() =>
+    canOpenModelPicker(
+      props.profiles.length,
+      props.harnessCatalog,
+      settings.effectiveEntry(),
+      Boolean(settings.pendingHarnessSwitch()),
+    ),
+  );
+  const hasPermissions = createMemo(() => settings.permissions().length > 0);
+  const hasReasoning = createMemo(() => Boolean(settings.activeModel()?.thinkingOptions.length));
+  type Picker = { menu: PickerMenuId; key: string; mode: OptionsToolbarMode };
+  const [picker, setPicker] = createSignal<Picker | null>((prev = null) => {
+    const key = menuResetKey();
+    const mode = optionsMode();
+    const models = hasModels();
+    const permissions = hasPermissions();
+    const reasoning = hasReasoning();
+    if (!prev || prev.key !== key || closesOptionsMenu(prev.menu, prev.mode, mode)) return null;
+    if (
+      (prev.menu === "permissions" && !permissions) ||
+      (prev.menu === "reasoning" && !reasoning) ||
+      (prev.menu === "model" && !models)
+    )
+      return null;
+    return prev;
+  });
+  const openMenu = createMemo(() => picker()?.menu ?? null);
+  const openPicker = (menu: PickerMenuId) => {
+    if (menu === "model" && !hasModels()) return;
+    setPicker({ menu, key: menuResetKey(), mode: optionsMode() });
+  };
   bindObserver(
     () => held() || fileDrop.active(),
     () => {
@@ -306,7 +351,7 @@ export function createComposerController<D extends DictationControls>(
     toolbar: () => refs.toolbar,
     dictationBar: () => refs.dictationBar,
     onStart: () => {
-      setOpenMenu(null);
+      setPicker(null);
       refs.field?.closeSuggestions();
     },
     onError: drafts.setComposerError,
@@ -330,18 +375,10 @@ export function createComposerController<D extends DictationControls>(
       returnFocusToInput = Boolean(
         textarea && document.activeElement === textarea && !isCoarsePointer(),
       );
-    }
-    setOpenMenu((current) => (open ? menu : current === menu ? null : current));
+      openPicker(menu);
+    } else setPicker((current) => (current?.menu === menu ? null : current));
   };
   const popoverReturnFocus = () => (returnFocusToInput ? refs.field?.element() : undefined);
-
-  const dock = createComposerDock({
-    centerAnchor: () => props.centerAnchor,
-    centerLift: () => props.centerLift,
-    sessionKey,
-    onHeightChange: (height) => onHeightChange()(height),
-    onSettle: () => refs.field?.settle(),
-  });
 
   const restoreFailedSend = (e?: MouseEvent) => {
     if (e && isKeyboardActivation(e)) ignoreHeldKey("Enter");
@@ -371,7 +408,7 @@ export function createComposerController<D extends DictationControls>(
   const resolveIssue = (e?: MouseEvent) => {
     const issue = draftIssue();
     if (issue?.field === "projects") issue.retry();
-    else if (issue?.field === "harness") setOpenMenu("model");
+    else if (issue?.field === "harness") openPicker("model");
     else if (issue) newThread()?.onChooseLocation(Boolean(e && isKeyboardActivation(e)));
   };
 
@@ -563,6 +600,7 @@ export function createComposerController<D extends DictationControls>(
     hasComposer,
     fileDrop,
     openMenu,
+    optionsMode,
     dictation,
     blockWhileHeld,
     heldBlockedEvents,

@@ -2,7 +2,6 @@ import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import {
   dynamicComponent,
-  createEffect,
   createMemo,
   createSignal,
   createUniqueId,
@@ -40,7 +39,7 @@ import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { createAgentModelLabel } from "../../lib/timeline/daemonTools";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
-import { bindObserver } from "../../lib/interaction/reactive";
+import { bindDeferredFocus, bindObserver } from "../../lib/interaction/reactive";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
 import type { PrWatchLookup } from "../../lib/prWatch/prWatchCore";
@@ -636,14 +635,10 @@ export function StepsGroup(props: StepsGroupProps) {
     return open() ? { [key]: true } : {};
   });
 
-  createEffect(
+  bindDeferredFocus(
     () => !isSingle() && groupEl?.contains(document.activeElement),
-    (hadFocus) => {
-      if (hadFocus && !untrack(open)) {
-        groupEl?.querySelector("button")?.focus({ preventScroll: true });
-      }
-    },
-    { defer: true },
+    (hadFocus) => (hadFocus && !open() ? groupEl?.querySelector("button") : null),
+    { sync: true },
   );
 
   const toggleItem = (key: string) => {

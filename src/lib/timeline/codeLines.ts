@@ -1,6 +1,12 @@
-import { createMemo, createSignal, untrack, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { createListReconciler } from "../sameValue";
-import { isLanguageLoaded, tokenize, type CodeToken, type Language } from "./highlight";
+import {
+  loadLanguage,
+  isLanguageLoaded,
+  tokenize,
+  type CodeToken,
+  type Language,
+} from "./highlight";
 
 interface CodeLineFadeState {
   code: string;
@@ -103,6 +109,13 @@ export function createCodeBlockLines(options: CodeBlockLinesOptions) {
     const wanted = options.language();
     return wanted && isLanguageLoaded(wanted) ? wanted : null;
   });
+  createEffect(
+    () => (loadedLanguage() ? null : options.language()),
+    (wanted) => {
+      if (wanted) void loadLanguage(wanted);
+    },
+  );
+
   const lineState = createMemo<CodeLinesState>((prev) =>
     computeCodeLines(prev, loadedLanguage(), options.code()),
   );

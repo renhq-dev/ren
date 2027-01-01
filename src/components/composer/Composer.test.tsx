@@ -352,6 +352,26 @@ describe("Composer", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it("keeps the model picker closed after the catalog disappears and returns", () => {
+    const [available, setAvailable] = createSignal(true);
+    const el = mountComposer({
+      draft: newThreadDraft(async () => {}),
+      get catalog() {
+        return available() ? [entry("claude", "Claude")] : [];
+      },
+    });
+    const trigger = () => el.querySelector<HTMLButtonElement>('[data-picker-trigger="model"]')!;
+    trigger().click();
+    flush();
+    expect(trigger().getAttribute("aria-expanded")).toBe("true");
+    setAvailable(false);
+    flush();
+    expect(trigger().getAttribute("aria-expanded")).toBe("false");
+    setAvailable(true);
+    flush();
+    expect(trigger().getAttribute("aria-expanded")).toBe("false");
+  });
+
   it.each(["reasoning", "permissions"])(
     "keeps %s closed after its choices disappear and return",
     (name) => {

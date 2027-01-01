@@ -1,7 +1,7 @@
-import { createEffect, createMemo, createSignal, createUniqueId, Show } from "solid-js";
+import { createMemo, createUniqueId, Show } from "solid-js";
 import Server from "@lucide/solid/icons/server";
 import { t } from "../../lib/i18n/runtime";
-import { scrollFadeRef } from "../../lib/motion/scrollFade";
+import { overflowTabStopRef, scrollFadeRef } from "../../lib/motion/scrollFade";
 import { ownedRef } from "../../lib/ownedRef";
 import { createDelayedPending } from "../../lib/pending";
 import { createServerPairing } from "../../lib/setup/setupController";
@@ -42,14 +42,7 @@ export function PairServerView(props: PairServerViewProps) {
   const fallbackErrorId = createUniqueId();
   const errorId = () => props.errorId ?? fallbackErrorId;
   const slow = createDelayedPending(() => props.busy);
-  let errorEl: HTMLParagraphElement | undefined;
-  const [errorOverflows, setErrorOverflows] = createSignal(false);
-  createEffect(
-    () => props.error,
-    () => {
-      setErrorOverflows(errorEl !== undefined && errorEl.scrollHeight > errorEl.clientHeight + 1);
-    },
-  );
+  const error = createMemo(() => props.error);
   return (
     <EditorialSplitCard
       as={props.as ?? "h1"}
@@ -101,7 +94,7 @@ export function PairServerView(props: PairServerViewProps) {
           spellcheck="false"
           enterkeyhint="go"
           placeholder={t("platform.setup.addressPlaceholder")}
-          aria-invalid={props.error ? "true" : undefined}
+          aria-invalid={error() ? "true" : undefined}
           aria-describedby={errorId()}
           value={props.address}
           disabled={props.busy}
@@ -132,19 +125,13 @@ export function PairServerView(props: PairServerViewProps) {
           </Button>
         </div>
         <p
-          ref={[
-            (el) => {
-              errorEl = el;
-            },
-            scrollFadeRef(),
-          ]}
+          ref={[overflowTabStopRef(error), scrollFadeRef()]}
           id={errorId()}
           class={styles.error}
           role="alert"
-          tabindex={errorOverflows() ? 0 : undefined}
           data-selectable="true"
         >
-          {props.error}
+          {error()}
         </p>
       </form>
     </EditorialSplitCard>

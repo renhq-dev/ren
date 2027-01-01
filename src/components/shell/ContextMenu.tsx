@@ -1,5 +1,4 @@
 import {
-  createEffect,
   createMemo,
   createSignal,
   createUniqueId,
@@ -23,6 +22,7 @@ import { Keyed } from "../../lib/keyed";
 import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { copyText } from "../../lib/platform/clipboard";
 import {
+  bindContextMenuSource,
   codeMenuItems,
   CONTEXT_SCOPE,
   fileMenuItems,
@@ -35,7 +35,7 @@ import {
   type ContextMenuProvider,
 } from "../../lib/interaction/contextMenu";
 import { createDeferredClose } from "../../lib/interaction/dialog";
-import { focusOverlayFallback, isFocusableTarget } from "../../lib/interaction/focusHandoff";
+import { isFocusableTarget } from "../../lib/interaction/focusHandoff";
 import { nearestFocusable } from "../../lib/interaction/overlay";
 import { isMacDesktop, openLocalPath } from "../../lib/links";
 import { fileOriginFromDom, type LocalFileRef } from "../../lib/media/filePreview";
@@ -207,33 +207,7 @@ export function ContextMenuHost() {
     }),
   );
 
-  createEffect(menu, (open) => {
-    if (!open) return undefined;
-    const observeParents = () => {
-      watch.disconnect();
-      for (let el = open.source.parentElement; el; el = el.parentElement) {
-        watch.observe(el, { childList: true });
-      }
-    };
-    const watch = new MutationObserver((records) => {
-      if (deferredClose.pending()) return;
-      if (open.source.isConnected) {
-        if (
-          records.some((record) =>
-            [...record.removedNodes].some((node) => node.contains(open.source)),
-          )
-        )
-          observeParents();
-        return;
-      }
-      const owned = document.getElementById(menuId)?.contains(document.activeElement);
-      close();
-      if (owned && open.byKeyboard) queueMicrotask(focusOverlayFallback);
-    });
-    observeParents();
-    return () => watch.disconnect();
-  });
-
+  bindContextMenuSource({ menu, menuId, pending: deferredClose.pending, close });
   const contextMenuItems = '[role="menuitem"]:not(:disabled)';
   const focusFirst = (panel: HTMLElement) => {
     const frame = requestAnimationFrame(() => {

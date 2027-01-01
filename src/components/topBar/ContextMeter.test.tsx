@@ -128,6 +128,10 @@ describe("ContextMeter", () => {
     meter.setUsage(undefined);
     flush();
     expect([meter.open(), meter.trigger()]).toEqual([false, null]);
+    meter.setUsage(used(46));
+    flush();
+    expect(meter.trigger()).not.toBeNull();
+    expect(meter.dialog()).toBeNull();
   });
 
   it("sets motion=none when opened by keyboard and keeps pointer motion on mouse click", () => {

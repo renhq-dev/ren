@@ -1,5 +1,4 @@
-import { HostRuntimeContext } from "../../lib/hostRuntime";
-import { createEffect, createMemo, Show, useContext } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import ArrowUp from "@lucide/solid/icons/arrow-up";
 import ListPlus from "@lucide/solid/icons/list-plus";
@@ -17,8 +16,8 @@ import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/
 import { dictationAvailable } from "../../lib/voice/hostDictation";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
-import { closesOptionsMenu, optionsToolbarMode, toolbarOptions } from "../../lib/harnesses/options";
-import { describeWakePill, resolveWakeTargets } from "../../lib/threads/subscriptions";
+import { type OptionsToolbarMode, toolbarOptions } from "../../lib/harnesses/options";
+import type { WakePill as WakePillState } from "../../lib/threads/subscriptions";
 import { createDelayedPending } from "../../lib/pending";
 import { haptic } from "../../lib/platform/platform";
 import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
@@ -35,7 +34,7 @@ import { ModelPicker } from "./ModelPicker";
 import { OptionButtons, OptionsPicker } from "./OptionsPicker";
 import { PermissionsPicker } from "./PermissionsPicker";
 import { ReasoningPicker } from "./ReasoningPicker";
-import { WAKE_PILL_RESERVE, WakePill } from "./WakePill";
+import { WakePill } from "./WakePill";
 import styles from "./Composer.module.css";
 
 type ComposerDrafts = ReturnType<typeof createDraftEditor>;
@@ -46,7 +45,7 @@ interface ComposerToolbarProps {
   toolbarRef: (el: HTMLDivElement) => void;
   client: RoutedRenDaemonClient | null;
   thread: RenAgent | null;
-  threads: readonly RenAgent[];
+  wakePill: WakePillState | null;
   threadId: string | null;
   harnessCatalog: readonly HarnessCatalogEntry[];
   alternateAccounts?: readonly AlternateAccount[] | undefined;
@@ -67,15 +66,13 @@ interface ComposerToolbarProps {
   inputLocked: boolean;
   canActivateDraftSend: boolean;
   draftBlockedReason?: string | null | undefined;
-  columnWidth: number | null;
+  optionsMode: OptionsToolbarMode;
   openMenu: PickerMenuId | null;
   onSetPickerOpen: (menu: PickerMenuId, open: boolean) => void;
   onSubmit: (mode: DeliveryMode) => void;
 }
 
 export function ComposerToolbar(props: ComposerToolbarProps) {
-  const primaryHostId = useContext(HostRuntimeContext).primaryHostId;
-  const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
   let fileInputEl: HTMLInputElement | undefined;
 
   const stopActions = createMemo(() => props.stopping);
@@ -92,35 +89,6 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
   const answersPrompt = createMemo(() => props.prompts.length > 0);
   const createBusy = createMemo(() => props.isCreatePending && drafts().hasContent());
   const createSlow = createDelayedPending(createBusy);
-
-  const wakeTargets = createMemo(() => {
-    const id = threadId();
-    return id ? resolveWakeTargets(id, props.threads, primaryHostId()) : [];
-  });
-  const wakePill = createMemo(() => describeWakePill(wakeTargets(), threadId(), hostLabelFor));
-
-  const optionsMode = createMemo(() =>
-    optionsToolbarMode(
-      props.settings.harnessOptions().length,
-      props.columnWidth,
-      wakePill() ? WAKE_PILL_RESERVE : 0,
-    ),
-  );
-
-  createEffect(
-    () => {
-      const menu = props.openMenu;
-      const unavailable =
-        (menu === "permissions" && !props.settings.permissions().length) ||
-        (menu === "reasoning" && !props.settings.activeModel()?.thinkingOptions.length);
-      return { menu, unavailable, mode: optionsMode(), setOpen: setPickerOpen() };
-    },
-    ({ menu, unavailable, mode, setOpen }, previous) => {
-      if (menu && (unavailable || (previous && closesOptionsMenu(menu, previous.mode, mode)))) {
-        setOpen(menu, false);
-      }
-    },
-  );
 
   const openOptionKey = createMemo(() => {
     const menu = props.openMenu;
@@ -245,7 +213,9 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
           open={props.openMenu === "permissions"}
           onOpenChange={(v) => setPickerOpen()("permissions", v)}
         />
-        <Show when={optionsMode() === "toolbar" && toolbarOptions(props.settings.harnessOptions())}>
+        <Show
+          when={props.optionsMode === "toolbar" && toolbarOptions(props.settings.harnessOptions())}
+        >
           {(options) => (
             <OptionButtons
               options={options()}
@@ -260,7 +230,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
             />
           )}
         </Show>
-        <Show when={optionsMode() === "overflow"}>
+        <Show when={props.optionsMode === "overflow"}>
           <OptionsPicker
             options={props.settings.harnessOptions()}
             values={props.settings.optionValues()}
@@ -273,7 +243,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
             onOpenChange={(v) => setPickerOpen()("options", v)}
           />
         </Show>
-        <Show when={optionsMode() === null && props.settings.optionsReserving()}>
+        <Show when={props.optionsMode === null && props.settings.optionsReserving()}>
           <Button
             type="button"
             variant="ghost"
@@ -291,7 +261,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
       </div>
 
       <div class={styles.actions}>
-        <Show when={wakePill()}>
+        <Show when={props.wakePill}>
           {(pill) => <WakePill class={styles.wakePill} pill={pill()} />}
         </Show>
         <Show when={dictationAvailable()}>

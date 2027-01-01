@@ -1,5 +1,5 @@
-import { createEffect, createMemo, createSignal, createUniqueId, Show, untrack } from "solid-js";
-import { modelPickerCatalog } from "../../lib/harnesses/modelPicker";
+import { createMemo, createSignal, createUniqueId, Show, untrack } from "solid-js";
+import { canOpenModelPicker, modelPickerCatalog } from "../../lib/harnesses/modelPicker";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { isElementOverflowing } from "../../lib/interaction/tooltip";
@@ -103,7 +103,9 @@ export function ModelPicker(props: ModelPickerProps) {
   const activeParent = createMemo(() => catalog().parentFor(activeHarnessId()));
   const showHarnessTabs = createMemo(() => catalog().showTabs(activeParent()));
 
-  const canOpen = createMemo(() => liveHasProfiles() || tabEntries().length > 0 || props.pending);
+  const canOpen = createMemo(() =>
+    canOpenModelPicker(props.profiles.length, props.harnesses, props.entry, props.pending),
+  );
   const disabled = createMemo(() => props.disabled || !canOpen());
   const isOpen = createMemo(() => props.open && canOpen());
   const hasProfiles = createOpenSnapshot(liveHasProfiles, isOpen);
@@ -132,13 +134,6 @@ export function ModelPicker(props: ModelPickerProps) {
     onAdd: "defer",
     onRemove: "keep",
   });
-
-  createEffect(
-    () => props.open && !canOpen(),
-    (shouldClose) => {
-      if (shouldClose) onOpenChange()(false);
-    },
-  );
 
   const profileAccountTag = (harnessId: string) =>
     resolveAccountTag(harnessId, props.alternateAccounts, activeIdentity().disabledBaseHarnesses);

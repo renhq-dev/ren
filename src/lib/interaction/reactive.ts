@@ -172,3 +172,13 @@ export function waitUntilSettled(isPending: Accessor<boolean>, timeoutMs: number
     });
   });
 }
+
+export function focusWhenReadyRef(ready: Accessor<boolean>, shouldFocus: () => boolean) {
+  let element: HTMLElement | undefined;
+  createEffect(ready, (active) => {
+    if (active && untrack(shouldFocus)) element?.focus({ preventScroll: true });
+  });
+  return (el: HTMLElement) => {
+    element = el;
+  };
+}

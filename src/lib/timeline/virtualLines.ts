@@ -177,6 +177,7 @@ function readElementVerticalPadding(el: Element | null): number | null {
 
 export function createVirtualLineScroller<T>(options: {
   items: Accessor<readonly T[]>;
+  resetKey?: Accessor<unknown>;
   enabled?: Accessor<boolean>;
   rowHeight?: (item: T) => number;
   paddingTop: number;
@@ -310,6 +311,15 @@ export function createVirtualLineScroller<T>(options: {
     };
   });
 
+  const resetScroll = () => {
+    if (scrollerEl) {
+      scrollerEl.scrollTop = 0;
+      scrollerEl.scrollLeft = 0;
+    }
+    setScrollTop(0);
+    fadeHandle?.update();
+  };
+  if (options.resetKey) createEffect(createMemo(options.resetKey), resetScroll, { defer: true });
   return {
     ref: (el: HTMLDivElement) => {
       scrollerEl = el;
@@ -324,14 +334,7 @@ export function createVirtualLineScroller<T>(options: {
       setViewportHeight(height);
       fadeHandle?.update();
     },
-    resetScroll: () => {
-      if (scrollerEl) {
-        scrollerEl.scrollTop = 0;
-        scrollerEl.scrollLeft = 0;
-      }
-      setScrollTop(0);
-      fadeHandle?.update();
-    },
+    resetScroll,
     scrollTo: (top: number) => {
       let next = top;
       if (scrollerEl) {

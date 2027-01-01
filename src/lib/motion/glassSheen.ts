@@ -1,4 +1,4 @@
-import { getOwner, onCleanup } from "solid-js";
+import { createEffect, getOwner, onCleanup } from "solid-js";
 import {
   ANY_HOVER_QUERY,
   REDUCED_MOTION_QUERY,
@@ -360,7 +360,19 @@ export function glassSheen(el: HTMLElement, options?: SheenOptions): () => void 
   return shared.register(el, options);
 }
 
-export function glassSheenRef(options?: SheenOptions): (el: HTMLElement) => void {
+export function glassSheenRef(
+  options?: SheenOptions & { enabled?: () => boolean },
+): (el: HTMLElement) => void {
+  const enabled = options?.enabled;
+  if (enabled) {
+    let surface: HTMLElement | undefined;
+    createEffect(enabled, (active) =>
+      active && surface ? glassSheen(surface, options) : undefined,
+    );
+    return (el) => {
+      surface = el;
+    };
+  }
   let release: (() => void) | null = null;
   if (getOwner()) {
     onCleanup(() => {

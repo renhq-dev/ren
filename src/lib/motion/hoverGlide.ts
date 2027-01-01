@@ -1,4 +1,4 @@
-import { getOwner, onCleanup } from "solid-js";
+import { createEffect, getOwner, onCleanup } from "solid-js";
 import { observeSize } from "./observeSize";
 import styles from "./HoverGlide.module.css";
 import {
@@ -552,11 +552,19 @@ export function attachHoverGlide(
 }
 
 export function hoverGlideRef(
-  options: HoverGlideOptions = {},
+  options: HoverGlideOptions & { resetKey?: () => unknown } = {},
   onHandle?: (handle: HoverGlideHandle | null) => void,
 ): (el: HTMLElement) => void {
   let handle: HoverGlideHandle | null = null;
   if (getOwner()) {
+    if (options.resetKey)
+      createEffect(
+        options.resetKey,
+        () => {
+          handle?.reset();
+        },
+        { defer: true },
+      );
     onCleanup(() => {
       handle?.stop();
       handle = null;

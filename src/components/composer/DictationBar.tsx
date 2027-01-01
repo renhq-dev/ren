@@ -1,4 +1,5 @@
-import { createEffect, createMemo, For, Show, untrack } from "solid-js";
+import { focusWhenReadyRef } from "../../lib/interaction/reactive";
+import { createMemo, For, Show } from "solid-js";
 import Check from "@lucide/solid/icons/check";
 import X from "@lucide/solid/icons/x";
 import {
@@ -37,7 +38,6 @@ const BAR_REST = 0.1;
 const DICTATION_EXIT_MS = 220;
 
 export function DictationBar(props: DictationBarProps) {
-  let finishEl: HTMLButtonElement | undefined;
   const onDiscard = createMemo(() => props.onDiscard);
   const onFinish = createMemo(() => props.onFinish);
   const barRef = createMemo(() => props.barRef);
@@ -67,15 +67,8 @@ export function DictationBar(props: DictationBarProps) {
   const focusable = createMemo(
     () => props.view?.phase === "starting" || props.view?.phase === "recording",
   );
-  const mounted = createMemo(() => presence.value() !== null);
-
-  createEffect(
-    () => focusable() && mounted(),
-    (ready) => {
-      if (!ready || !untrack(() => props.shouldFocusFinish())) return;
-      finishEl?.focus({ preventScroll: true });
-    },
-  );
+  const ready = createMemo(() => focusable() && presence.value() !== null);
+  const shouldFocusFinish = createMemo(() => props.shouldFocusFinish);
 
   return (
     <Show when={presence.value()}>
@@ -132,9 +125,7 @@ export function DictationBar(props: DictationBarProps) {
             </span>
           </span>
           <Button
-            ref={(el) => {
-              finishEl = el;
-            }}
+            ref={focusWhenReadyRef(ready, () => shouldFocusFinish()())}
             variant="primary"
             size="lg"
             icon

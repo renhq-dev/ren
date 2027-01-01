@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { Keyed } from "../../lib/keyed";
 import { t } from "../../lib/i18n/runtime";
@@ -14,8 +14,8 @@ import {
   resolveZoomableImage,
   type MediaViewerGallery,
 } from "../../lib/media/mediaViewerGallery";
-import { findHeadingElement, renderMarkdownDocument } from "../../lib/media/markdownDocument";
-import { attachScrollFade, type ScrollFadeHandle } from "../../lib/motion/scrollFade";
+import { renderMarkdownDocument } from "../../lib/media/markdownDocument";
+import { createMarkdownScroll } from "../../lib/media/markdownScroll";
 import { RenderedSegmentView } from "./RenderedSegmentView";
 import styles from "./FilePreviewMarkdown.module.css";
 
@@ -25,34 +25,6 @@ export interface FilePreviewMarkdownProps {
   readFile: RenDaemonClient["readFile"] | null;
   onOpen: (target: FilePreviewTarget) => void;
   onOpenMediaViewer: (gallery: MediaViewerGallery) => void;
-}
-
-const HEADING_SCROLL_OFFSET_PX = 16;
-
-function offsetInScroller(el: HTMLElement, root: HTMLElement): number {
-  let y = 0;
-  let node: Element | null = el;
-  while (node instanceof HTMLElement && node !== root) {
-    y += node.offsetTop;
-    node = node.offsetParent;
-  }
-  return y;
-}
-
-function scrollToHeading(scroller: HTMLElement, heading: HTMLElement) {
-  const scrollerRect = scroller.getBoundingClientRect();
-  const headingRect = heading.getBoundingClientRect();
-  const rectDelta = headingRect.top - scrollerRect.top;
-  const offset =
-    rectDelta !== 0 || heading.offsetTop === 0
-      ? scroller.scrollTop + rectDelta
-      : offsetInScroller(heading, scroller);
-  scroller.scrollTop = Math.max(0, Math.round(offset - HEADING_SCROLL_OFFSET_PX));
-}
-
-function focusHeading(heading: HTMLElement) {
-  if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
-  heading.focus({ preventScroll: true });
 }
 
 export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
@@ -73,41 +45,7 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
   const regionLabel = createMemo(() =>
     t("timeline.preview.markdownRegion", { name: fileBaseName(filePath()) }),
   );
-  let scroller: HTMLDivElement | undefined;
-  const [fadeHandle, setFadeHandle] = createSignal<ScrollFadeHandle | null>(null);
-
-  onSettled(() => {
-    if (!scroller) return undefined;
-    const fade = attachScrollFade(scroller, { observeMutations: false });
-    setFadeHandle(fade);
-    return () => {
-      setFadeHandle(null);
-      fade.stop();
-    };
-  });
-
-  createEffect(
-    () => ({ doc: doc(), fade: fadeHandle() }),
-    ({ fade }) => fade?.update(),
-    { defer: true },
-  );
-
-  createEffect(
-    () => ({ identity: fileIdentity(), fragment: fragment(), doc: doc() }),
-    ({ identity, fragment: activeFragment }, previous) => {
-      if (!scroller) return;
-      const fileChanged = previous !== undefined && previous.identity !== identity;
-      if (activeFragment) {
-        const heading = findHeadingElement(scroller, activeFragment);
-        if (heading) {
-          scrollToHeading(scroller, heading);
-          return;
-        }
-      }
-      if (fileChanged) scroller.scrollTop = 0;
-    },
-  );
-
+  const scroll = createMarkdownScroll(doc, fileIdentity, fragment);
   const onContentClick = (e: MouseEvent) => {
     const { target } = e;
     if (!(target instanceof Element)) return;
@@ -149,11 +87,7 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
       if (href.startsWith("#")) {
         e.preventDefault();
         e.stopPropagation();
-        const heading = scroller ? findHeadingElement(scroller, href) : null;
-        if (heading && scroller) {
-          scrollToHeading(scroller, heading);
-          focusHeading(heading);
-        }
+        scroll.follow(href);
         return;
       }
       if (opensLinksOutside() && /^https?:\/\//i.test(href)) {
@@ -167,7 +101,7 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
   return (
     <div class={styles.scrollerFrame}>
       <div
-        ref={(el) => (scroller = el)}
+        ref={scroll.ref}
         class={styles.scroller}
         tabindex={0}
         role="region"

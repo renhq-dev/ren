@@ -1,5 +1,4 @@
 import {
-  createEffect,
   createMemo,
   createSignal,
   createUniqueId,
@@ -69,13 +68,11 @@ function NameForm(props: NameFormProps) {
     setDiscard(true);
     return true;
   };
-  createEffect(
-    () => props.onRegisterGuard,
-    (register) => {
-      register(guard);
-      return () => register(null);
-    },
-  );
+  onSettled(() => {
+    const register = props.onRegisterGuard;
+    register(guard);
+    return () => register(null);
+  });
 
   onSettled(() => {
     const raf = requestAnimationFrame(() => {

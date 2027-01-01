@@ -1,13 +1,8 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import { Portal } from "@solidjs/web";
 import CircleExclamationPoint from "@lucide/solid/icons/circle-exclamation-point";
-import {
-  isSplashDiagnostic,
-  loaderPhaseDelay,
-  scheduleSplashExit,
-  type BootPhase,
-} from "../../lib/boot";
+import { isSplashDiagnostic, createSplashController, type BootPhase } from "../../lib/boot";
 import { t } from "../../lib/i18n/runtime";
 import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { Button } from "../ui/Button";
@@ -105,48 +100,7 @@ interface SplashScreenProps {
 }
 
 export function SplashScreen(props: SplashScreenProps) {
-  const splash = document.getElementById("ren-boot-splash");
-  const anchor = splash?.querySelector(".ren-boot-anchor");
-  const isError = () => props.phase === "error";
-
-  const shimmerDelay = () => {
-    const shimmer = splash?.querySelector(".ren-boot-shimmer-copy");
-    const anim =
-      shimmer && typeof shimmer.getAnimations === "function"
-        ? shimmer.getAnimations().at(0)
-        : undefined;
-    return loaderPhaseDelay(anim) ?? "0ms";
-  };
-
-  createEffect(
-    () => ({
-      phase: props.phase,
-      error: isError(),
-      label: isError() ? t("platform.splash.errorAriaLabel") : t("startup.splash.ariaLabel"),
-    }),
-    ({ phase, error, label }) => {
-      if (!splash) return;
-      splash.dataset.phase = phase;
-      splash.setAttribute("aria-busy", String(phase !== "ready" && !error));
-      splash.setAttribute("aria-label", label);
-    },
-  );
-
-  createEffect(
-    () => props.phase === "ready",
-    (ready) => {
-      if (!ready) return undefined;
-      return scheduleSplashExit(window, {
-        start: () => splash?.setAttribute("data-exit", ""),
-        remove: () => {
-          splash?.remove();
-          document.getElementById("ren-boot-splash-style")?.remove();
-          props.onExited();
-        },
-      });
-    },
-  );
-
+  const { anchor, isError, shimmerDelay } = createSplashController(props);
   return (
     <Show when={anchor && (isError() || props.phase === "slow") ? anchor : undefined}>
       {(mount) => (

@@ -1,3 +1,5 @@
+import { createEffect } from "solid-js";
+import { t } from "../i18n/runtime";
 import type { FitAddon } from "@xterm/addon-fit";
 import type { ITheme, Terminal } from "@xterm/xterm";
 import { openExternalUrl } from "../links";
@@ -231,4 +233,36 @@ export function bindTouchScroll(term: Terminal, host: HTMLElement): () => void {
     host.removeEventListener("touchstart", onStart);
     host.removeEventListener("touchmove", onMove);
   };
+}
+
+export function bindTerminalOptions(input: {
+  renderer: () => TerminalRenderer | undefined;
+  hintEl: () => HTMLElement | undefined;
+  label: () => string;
+  escapeCloses: () => boolean;
+  acceptsInput: () => boolean;
+}) {
+  const { renderer, hintEl, escapeCloses, acceptsInput } = input;
+  createEffect(
+    () => ({
+      textarea: renderer()?.term.textarea,
+      hintNode: hintEl(),
+      label: input.label(),
+      hint: escapeCloses()
+        ? t("terminals.canvas.hintEscapeCloses")
+        : t("terminals.canvas.hintDefault"),
+    }),
+    ({ textarea, hintNode, label, hint }) => {
+      if (!textarea) return;
+      textarea.setAttribute("aria-label", label);
+      if (hintNode) hintNode.textContent = hint;
+    },
+  );
+
+  createEffect(
+    () => ({ term: renderer()?.term, disabled: !acceptsInput() }),
+    ({ term, disabled }) => {
+      if (term) term.options.disableStdin = disabled;
+    },
+  );
 }

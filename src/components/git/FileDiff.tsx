@@ -1,4 +1,4 @@
-import { createEffect, createMemo, For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import {
   fileChangeTag,
   keyedDiffLines,
@@ -52,6 +52,7 @@ export function FileDiff(props: FileDiffProps) {
   const lines = createMemo(() => keyed().lines.map((entry) => entry.line));
   const virtual = createVirtualLineScroller({
     items: lines,
+    resetKey: () => props.path,
     paddingTop: DIFF_PADDING_TOP_PX,
     paddingBottom: DIFF_PADDING_BOTTOM_PX,
     rowHeight: (line) =>
@@ -71,12 +72,6 @@ export function FileDiff(props: FileDiffProps) {
     const empty = !dir() && !tag() && counts().additions === 0 && counts().deletions === 0;
     return props.showHeader && !empty ? props.path : null;
   });
-
-  createEffect(
-    createMemo(() => props.path),
-    () => virtual.resetScroll(),
-    { defer: true },
-  );
 
   return (
     <>

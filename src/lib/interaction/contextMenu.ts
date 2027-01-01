@@ -1,3 +1,5 @@
+import { createEffect } from "solid-js";
+import { focusOverlayFallback } from "./focusHandoff";
 import { stripImageRetryParam } from "../platform/edgeContract";
 import { isImeKeyEvent } from "./inputGuards";
 export type ContextMenuAction =
@@ -354,4 +356,39 @@ export function bindContextMenus(win: Window, doc: Document): () => void {
     win.removeEventListener("contextmenu", onContextMenu, true);
     win.removeEventListener("contextmenu", onNativeMenu);
   };
+}
+
+export function bindContextMenuSource(input: {
+  menu: () => { source: Element; byKeyboard: boolean } | null;
+  menuId: string;
+  pending: () => boolean;
+  close: () => void;
+}) {
+  const { menu, menuId, pending, close } = input;
+  createEffect(menu, (open) => {
+    if (!open) return undefined;
+    const observeParents = () => {
+      watch.disconnect();
+      for (let el = open.source.parentElement; el; el = el.parentElement) {
+        watch.observe(el, { childList: true });
+      }
+    };
+    const watch = new MutationObserver((records) => {
+      if (pending()) return;
+      if (open.source.isConnected) {
+        if (
+          records.some((record) =>
+            [...record.removedNodes].some((node) => node.contains(open.source)),
+          )
+        )
+          observeParents();
+        return;
+      }
+      const owned = document.getElementById(menuId)?.contains(document.activeElement);
+      close();
+      if (owned && open.byKeyboard) queueMicrotask(focusOverlayFallback);
+    });
+    observeParents();
+    return () => watch.disconnect();
+  });
 }

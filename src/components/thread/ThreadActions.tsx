@@ -3,16 +3,7 @@ import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { ownedRef } from "../../lib/ownedRef";
 import type { JSX } from "@solidjs/web";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  Match,
-  onCleanup,
-  Show,
-  Switch,
-  useContext,
-} from "solid-js";
+import { createMemo, createSignal, Match, onCleanup, Show, Switch, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { t } from "../../lib/i18n/runtime";
@@ -192,13 +183,7 @@ export function ThreadActions(props: ThreadActionsProps) {
     switchView("main", () => moveToEl);
     return true;
   };
-  createEffect(
-    () => [props.onRegisterEscape, view()] as const,
-    ([register, current]) => {
-      register?.(current === "folders" ? stepBack : null);
-      return () => register?.(null);
-    },
-  );
+  const registerEscape = createMemo(() => props.onRegisterEscape);
 
   const rename = () => {
     const id = props.thread.id;
@@ -302,7 +287,14 @@ export function ThreadActions(props: ThreadActionsProps) {
     >
       <Switch>
         <Match when={view() === "folders"}>
-          <div class={styles.subview}>
+          <div
+            class={styles.subview}
+            ref={ownedRef(() => {
+              const initialRegister = registerEscape();
+              initialRegister?.(stepBack);
+              return () => initialRegister?.(null);
+            })}
+          >
             <div class={rows.backHeader}>
               <BaseButton
                 ref={(el) => {

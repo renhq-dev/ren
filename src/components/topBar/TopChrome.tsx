@@ -1,7 +1,7 @@
 import { useShell } from "../../lib/shell/shellContext";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo } from "solid-js";
-import { glassSheen } from "../../lib/motion/glassSheen";
+import { createMemo } from "solid-js";
+import { glassSheenRef } from "../../lib/motion/glassSheen";
 import type { ChromeSide } from "../../lib/shell/paneGlide";
 import {
   useDesktopRightSidebarAvailability,
@@ -24,13 +24,6 @@ interface UnitProps {
 }
 
 function Unit(props: UnitProps) {
-  let surface: HTMLSpanElement | undefined;
-  createEffect(
-    () => props.collapsed,
-    (collapsed) => {
-      return collapsed && surface ? glassSheen(surface) : undefined;
-    },
-  );
   return (
     <div
       class={`${styles.unit} ${styles.glass} ${props.class ?? ""} ${props.collapsed ? styles.frosted : styles.vibrant}`}
@@ -41,9 +34,7 @@ function Unit(props: UnitProps) {
       hidden={props.hidden}
     >
       <span
-        ref={(el) => {
-          surface = el;
-        }}
+        ref={glassSheenRef({ enabled: () => props.collapsed })}
         class={styles.pillSurface}
         aria-hidden="true"
       />

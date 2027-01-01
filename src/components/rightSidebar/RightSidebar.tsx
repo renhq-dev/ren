@@ -2,7 +2,6 @@ import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { ownedRef } from "../../lib/ownedRef";
 import {
-  createEffect,
   Errored,
   createMemo,
   createSignal,
@@ -35,8 +34,8 @@ import { joinResetKey } from "../../lib/interaction/stableOrder";
 import { Keyed, ofKind } from "../../lib/keyed";
 import type { DraftWorktreeBase } from "../../lib/locations/newThreadSidebar";
 import type { WorktreeSetupStore } from "../../lib/locations/worktreeSetup";
-import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { hoverGlideRef } from "../../lib/motion/hoverGlide";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { OpenHeartbeat } from "../../lib/threads/heartbeatDialog";
 import { createSidebarActivity } from "../../lib/threads/sidebarActivity";
@@ -115,7 +114,6 @@ export function RightSidebar(props: RightSidebarProps) {
       focusFirstAvailable(focusablesInScope(rootEl), { reveal: true });
     }
   });
-  let glide: HoverGlideHandle | undefined;
   const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
   const { prWatch, swarms, workflows, invokedSubagents } = useContext(PluginFeaturesContext);
   const subagentCatalog = createMemo(
@@ -231,13 +229,6 @@ export function RightSidebar(props: RightSidebarProps) {
       {(entry) => harnessRow(entry, 0)}
     </Keyed>
   );
-  createEffect(
-    threadId,
-    () => {
-      glide?.reset();
-    },
-    { defer: true },
-  );
 
   function Activity() {
     useBootGate("right-sidebar-activity", ready);
@@ -300,20 +291,16 @@ export function RightSidebar(props: RightSidebarProps) {
 
   return (
     <div
-      ref={ownedRef<HTMLDivElement>((el) => {
-        rootEl = el;
-        const fade = attachScrollFade(el);
-        const handle = attachHoverGlide(el, {
-          rows: ACTIVITY_ROW_SELECTOR,
-        });
-        glide = handle;
-        return () => {
-          fade.stop();
-          handle.stop();
-          if (rootEl === el) rootEl = undefined;
-          glide = undefined;
-        };
-      })}
+      ref={[
+        ownedRef<HTMLDivElement>((el) => {
+          rootEl = el;
+          return () => {
+            rootEl = undefined;
+          };
+        }),
+        scrollFadeRef(),
+        hoverGlideRef({ rows: ACTIVITY_ROW_SELECTOR, resetKey: threadId }),
+      ]}
       class={`${props.class} ${styles.root} ${props.docked ? styles.docked : ""}`}
       inert={props.held}
       data-host-id={worktreeHostId() ?? (props.remote ? undefined : "")}

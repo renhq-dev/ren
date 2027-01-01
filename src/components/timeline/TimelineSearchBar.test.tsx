@@ -6,7 +6,8 @@ import { clearSearchHighlights, paintSearchHighlights } from "../../lib/timeline
 import { SEARCH_DEBOUNCE_MS, type TimelineSearch } from "../../lib/timeline/timelineSearch";
 import { stubMatchMedia } from "../../test/domStubs";
 import { TimelineSearchBar } from "./TimelineSearchBar";
-import { createTimelineSearchView, measureTopOverlaysBottom } from "./timelineSearchView";
+import { measureTopOverlaysBottom } from "../../lib/timeline/timelineEffects";
+import { createTimelineSearchView } from "./timelineSearchView";
 
 let dispose: (() => void) | null = null;
 

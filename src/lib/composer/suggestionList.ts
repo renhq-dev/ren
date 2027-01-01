@@ -1,4 +1,4 @@
-import { createMemo, createSignal, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, type Accessor } from "solid-js";
 import { t } from "../i18n/runtime";
 import { ignoreHeldKey } from "../interaction/inputGuards";
 import { allEnabled, moveListIndex } from "../interaction/listNav";
@@ -127,5 +127,52 @@ export function nextSuggestionAnnouncement(
     key,
     label,
     text: prev?.text === nextText ? `${nextText}\u00A0` : nextText,
+  };
+}
+
+export function createSuggestionNavigation(props: {
+  query: string;
+  open: boolean;
+  selectionSource: "pointer" | "keyboard";
+  selectedIndex: number;
+  onHoverIndex: (index: number) => void;
+}) {
+  let listEl: HTMLDivElement | undefined;
+  let lastPointerPos: { x: number; y: number } | null = null;
+
+  createEffect(
+    () => ({
+      query: props.query,
+      open: props.open,
+      source: props.selectionSource,
+      selectedIndex: props.selectedIndex,
+    }),
+    ({ open, source, selectedIndex }) => {
+      if (!open) {
+        lastPointerPos = null;
+        return;
+      }
+      if (source !== "keyboard") return;
+      listEl
+        ?.querySelector<HTMLElement>(`[data-index="${selectedIndex}"]`)
+        ?.scrollIntoView({ block: "nearest" });
+    },
+  );
+
+  const onPointerMove = (e: PointerEvent, index: number) => {
+    if (e.pointerType !== "mouse") return;
+    if (lastPointerPos?.x === e.clientX && lastPointerPos.y === e.clientY) return;
+    lastPointerPos = { x: e.clientX, y: e.clientY };
+    props.onHoverIndex(index);
+  };
+
+  return {
+    onPointerMove,
+    bindList: (el: HTMLDivElement) => {
+      listEl = el;
+      return () => {
+        if (listEl === el) listEl = undefined;
+      };
+    },
   };
 }

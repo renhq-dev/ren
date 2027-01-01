@@ -1,3 +1,4 @@
+import { createListFocusPreserve } from "../../lib/git/gitRailFocus";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show, type Accessor } from "solid-js";
 import { diffOrderMode } from "../../lib/git/diffOrder";
@@ -17,7 +18,7 @@ import {
   type FileTreeProps,
   type FileTreeSection,
 } from "./FileTree";
-import { createListFocusPreserve, FileRow, railKeyDown } from "./gitNav";
+import { FileRow, railKeyDown } from "./gitNav";
 import styles from "./GitView.module.css";
 
 interface DiffFileListProps<T extends FileTreeFileMeta> extends Pick<

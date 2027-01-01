@@ -1,6 +1,5 @@
 import { ownedRef } from "../../lib/ownedRef";
 import {
-  createEffect,
   createMemo,
   createSignal,
   Match,
@@ -18,9 +17,9 @@ import { topModalPanel } from "../../lib/interaction/overlay";
 import { openExternalUrl } from "../../lib/links";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { copyText } from "../../lib/platform/clipboard";
-import { surface } from "../../lib/surface";
 import { visualFrameSrc } from "../../lib/visuals/visualDocs";
 import {
+  bindVisualFrameTheme,
   createVisualDialogMessageSession,
   createVisualRevealGate,
   type VisualDialogTarget,
@@ -104,22 +103,7 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
     setTrusted(session.isTrusted());
   };
 
-  createEffect(
-    () => (trusted() ? surface() : null),
-    (nextSurface) => {
-      if (nextSurface === null) return;
-      frameEl?.contentWindow?.postMessage(
-        {
-          type: "ren-visual:surface",
-          token: frameToken,
-          surface: nextSurface,
-          vars: nextSurface === "amoled" ? readBlackVisualThemeVars(document) : null,
-        },
-        "*",
-      );
-    },
-  );
-
+  bindVisualFrameTheme({ frameToken, trusted, frame: () => frameEl?.contentWindow });
   onSettled(() => {
     window.addEventListener("message", onMessage);
     messageBound = true;

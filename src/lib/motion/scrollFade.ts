@@ -1,3 +1,4 @@
+import { scheduleAnimationFrame } from "../platform/clock";
 import { ownedRef } from "../ownedRef";
 import { observeSize } from "./observeSize";
 import { createEffect, getOwner, onCleanup, untrack } from "solid-js";
@@ -458,7 +459,7 @@ export function attachTextareaFade(el: HTMLTextAreaElement) {
   return attachScrollFade(el, { size: SCROLL_FADE_SM, observeMutations: false, framedFocus: true });
 }
 
-export function createTextareaFade() {
+export function createTextareaFade(text?: () => string) {
   let fade: ScrollFadeHandle | undefined;
   const ref = ownedRef<HTMLTextAreaElement>((el) => {
     const current = attachTextareaFade(el);
@@ -468,7 +469,9 @@ export function createTextareaFade() {
       fade = undefined;
     };
   });
-  return { ref, update: () => fade?.update() };
+  const update = () => fade?.update();
+  if (text) createEffect(text, () => scheduleAnimationFrame(update), { defer: true });
+  return { ref, update };
 }
 
 export function scrollFadeRef(
@@ -622,4 +625,16 @@ export function bindScrollFadeRefresh(
     },
     { defer: true },
   );
+}
+
+export function overflowTabStopRef(content: () => unknown) {
+  let element: HTMLElement | undefined;
+  createEffect(content, () => {
+    if (!element) return;
+    if (element.scrollHeight > element.clientHeight + 1) element.tabIndex = 0;
+    else element.removeAttribute("tabindex");
+  });
+  return (el: HTMLElement) => {
+    element = el;
+  };
 }

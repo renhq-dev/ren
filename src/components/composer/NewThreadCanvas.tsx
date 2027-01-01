@@ -1,34 +1,17 @@
 import type { JSX } from "@solidjs/web";
-import { observeSize } from "../../lib/motion/observeSize";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onSettled,
-  Show,
-  untrack,
-} from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import Split from "@lucide/solid/icons/split";
-import {
-  centeredComposerTravel,
-  ghostExit,
-  measureComposerAnchor,
-  type ComposerStageAnchor,
-} from "../../lib/composer/composerStage";
+import { createComposerCanvas, type ComposerCanvasOptions } from "../../lib/composer/composerStage";
 import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
-import { addFlightPart } from "../../lib/platform/keyboardFlight";
-import { attachScrollFade, SCROLL_FADE_LG, scrollFadeRef } from "../../lib/motion/scrollFade";
-import { ownedRef } from "../../lib/ownedRef";
+import { SCROLL_FADE_LG, scrollFadeRef } from "../../lib/motion/scrollFade";
 import { ACTION_PENDING_DELAY_MS, createDelayedPending } from "../../lib/pending";
 import type { ForkDraftContext } from "../../lib/threads/newThreadStore";
 import { Button } from "../ui/Button";
 import { ReadingDialog, ReadingHeader } from "../ui/ReadingDialog";
 import styles from "./NewThreadCanvas.module.css";
 
-interface NewThreadCanvasProps {
-  bottomInset: number;
+interface NewThreadCanvasProps extends ComposerCanvasOptions {
   held?: boolean;
   selector: JSX.Element;
   forkSourceTitle?: string | null;
@@ -37,18 +20,10 @@ interface NewThreadCanvasProps {
   onRetryFork?: (() => void) | undefined;
   hostId?: string | null;
   isMobile?: boolean;
-  noHarnesses?: boolean;
   harnessSetup?: JSX.Element;
   hostSetup?: JSX.Element;
   hostSwitchable?: boolean;
-  centered?: boolean | undefined;
-  onLift?: ((lift: number) => void) | undefined;
-  onAnchor?: (anchor: ComposerStageAnchor | null) => void;
-  exitRef?: ((exit: (() => void) | null) => void) | undefined;
 }
-
-let lingeringGhost: (() => void) | null = null;
-let activeCanvasToken = 0;
 
 function formatForkScope(fork: Pick<ForkDraftContext, "turnNumber" | "totalTurns">): string {
   if (fork.turnNumber !== null) {
@@ -64,16 +39,12 @@ function formatForkScope(fork: Pick<ForkDraftContext, "turnNumber" | "totalTurns
 }
 
 export function NewThreadCanvas(props: NewThreadCanvasProps) {
-  let canvasEl: HTMLDivElement | undefined;
-  let innerEl: HTMLDivElement | undefined;
-  let slotEl: HTMLDivElement | undefined;
-  let belowEl: HTMLDivElement | undefined;
+  const { syncLift, centered, bottomInset, canvasRef, innerRef, slotRef, belowRef } =
+    createComposerCanvas(props, styles.ghost ?? "");
   let previewBtnEl: HTMLButtonElement | undefined;
   let previewOpenerEl: HTMLElement | null = null;
   const [previewOpen, setPreviewOpen] = createSignal(false);
   const [previewByKeyboard, setPreviewByKeyboard] = createSignal(false);
-  const bottomInset = createMemo(() => props.bottomInset);
-  const centered = createMemo(() => Boolean(props.centered) && !props.noHarnesses);
   const forkSourceTitle = createMemo(
     () => props.forkContext?.sourceTitle ?? props.forkSourceTitle ?? null,
   );
@@ -89,86 +60,6 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
     ACTION_PENDING_DELAY_MS,
   );
 
-  const canvasToken = ++activeCanvasToken;
-  const syncLift = () => {
-    const anchor = untrack(centered)
-      ? measureComposerAnchor(canvasEl, slotEl, untrack(bottomInset))
-      : null;
-    props.onAnchor?.(anchor);
-    props.onLift?.(anchor?.lift ?? 0);
-  };
-
-  const measure = () => {
-    if (!untrack(centered)) return;
-    if (canvasEl && slotEl) {
-      canvasEl.scrollTop += Math.max(
-        0,
-        slotEl.getBoundingClientRect().bottom - canvasEl.getBoundingClientRect().bottom,
-      );
-    }
-    syncLift();
-  };
-
-  onCleanup(
-    addFlightPart({
-      order: -1,
-      el: () => innerEl,
-      y: () => innerEl?.getBoundingClientRect().bottom ?? null,
-      centeredTravel: (distance) => {
-        if (!centered() || !canvasEl || !slotEl) return distance;
-        const room =
-          canvasEl.getBoundingClientRect().bottom - slotEl.getBoundingClientRect().bottom;
-        return centeredComposerTravel(room, bottomInset(), distance);
-      },
-      travel: (distance) => (centered() ? distance : distance * 0.47),
-      settle: measure,
-    }),
-  );
-
-  createEffect(
-    () => [bottomInset(), centered()] as const,
-    ([, isCentered]) => {
-      if (isCentered) measure();
-    },
-  );
-
-  createEffect(centered, (isCentered) => {
-    if (!isCentered) {
-      props.onAnchor?.(null);
-      props.onLift?.(0);
-      return undefined;
-    }
-    const elements = [canvasEl, innerEl, slotEl, belowEl].filter((el) => el !== undefined);
-    const stop = observeSize(elements, measure, { immediate: false });
-    untrack(measure);
-    return stop;
-  });
-
-  onSettled(() => {
-    lingeringGhost?.();
-    lingeringGhost = null;
-  });
-
-  const exit = () => {
-    const host = canvasEl?.parentElement;
-    if (!centered() || !innerEl || !host) return;
-    lingeringGhost?.();
-    lingeringGhost = ghostExit(innerEl, host, styles.ghost ?? "");
-  };
-  untrack(() => props.exitRef?.(exit));
-
-  onCleanup(() => {
-    props.exitRef?.(null);
-    const clearAnchor = props.onAnchor;
-    const clearLift = props.onLift;
-    if (!clearAnchor && !clearLift) return;
-    queueMicrotask(() => {
-      if (activeCanvasToken !== canvasToken) return;
-      clearAnchor?.(null);
-      clearLift?.(0);
-    });
-  });
-
   const openPreview = (opener: HTMLElement, byKeyboard: boolean) => {
     previewOpenerEl = opener;
     setPreviewByKeyboard(byKeyboard);
@@ -179,14 +70,7 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
 
   return (
     <div
-      ref={ownedRef((el) => {
-        canvasEl = el;
-        const fade = attachScrollFade(el, { size: SCROLL_FADE_LG });
-        return () => {
-          fade.stop();
-          if (canvasEl === el) canvasEl = undefined;
-        };
-      })}
+      ref={[canvasRef, scrollFadeRef({ size: SCROLL_FADE_LG })]}
       class={styles.canvas}
       onScroll={syncLift}
       inert={props.held}
@@ -194,7 +78,7 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
       style={{ "--canvas-bottom-inset": `${bottomInset()}px` }}
     >
       <div
-        ref={(el) => (innerEl = el)}
+        ref={innerRef}
         class={`${styles.inner} ${props.noHarnesses ? styles.wide : ""}`}
         data-centered={centered() ? "true" : undefined}
       >
@@ -304,26 +188,9 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
         </Show>
       </div>
       <Show when={centered()}>
-        <div
-          ref={(el) => {
-            slotEl = el;
-          }}
-          class={styles.slot}
-          data-composer-slot=""
-          aria-hidden="true"
-        />
+        <div ref={slotRef} class={styles.slot} data-composer-slot="" aria-hidden="true" />
       </Show>
-      <div
-        ref={ownedRef((el) => {
-          belowEl = el;
-          const fade = attachScrollFade(el);
-          return () => {
-            fade.stop();
-            if (belowEl === el) belowEl = undefined;
-          };
-        })}
-        class={styles.below}
-      >
+      <div ref={[belowRef, scrollFadeRef()]} class={styles.below}>
         {props.hostSetup}
       </div>
       <ReadingDialog

@@ -1,3 +1,8 @@
+import {
+  createListFocusPreserve,
+  createRailReturn,
+  revealSelected,
+} from "../../lib/git/gitRailFocus";
 import { ownedRef } from "../../lib/ownedRef";
 import { createMemo, createSignal, Show, untrack, type Accessor } from "solid-js";
 import CloudUpload from "@lucide/solid/icons/cloud-upload";
@@ -41,15 +46,7 @@ import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import { DiffFileList } from "./DiffFileList";
 import { FileDiff } from "./FileDiff";
 import type { GitViewProps } from "./GitView";
-import {
-  createListFocusPreserve,
-  createRailReturn,
-  DiffViewButton,
-  FileTitle,
-  RailRow,
-  railKeyDown,
-  revealSelected,
-} from "./gitNav";
+import { DiffViewButton, FileTitle, RailRow, railKeyDown } from "./gitNav";
 import { GitStepper } from "./GitStepper";
 import styles from "./GitView.module.css";
 

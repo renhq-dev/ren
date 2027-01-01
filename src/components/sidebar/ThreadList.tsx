@@ -1,7 +1,6 @@
 import { ownedRef } from "../../lib/ownedRef";
 import type { HostKeyInput } from "../../lib/daemon/hostRef";
 import {
-  createEffect,
   createMemo,
   createSignal,
   createUniqueId,
@@ -37,11 +36,10 @@ import {
   type SidebarDragSnapshot,
 } from "../../lib/sidebar/threadDrag";
 import {
-  captureRowRemovalFallback,
+  bindThreadRemovalFocus,
   nodeKey,
   resolveThreadBucket,
   resolveThreadListDragGhost,
-  restoreFocusAfterRemoval,
   shouldShowEmptyInboxDrop,
   type ThreadListMenuTarget,
 } from "../../lib/sidebar/threadListHelpers";
@@ -156,23 +154,11 @@ export function ThreadList(props: ThreadListProps) {
     cancelFlip();
   });
 
-  createEffect(
-    () => {
-      const nodes = props.nodeById;
-      const active = document.activeElement;
-      const origin = active?.closest("[data-sidebar-menu]")
-        ? untrack(openMenu)?.anchor.element
-        : active;
-      const row = origin?.closest<HTMLElement>("[data-thread-row]");
-      const id = row?.dataset.dragId;
-      if (!row || !id || !listEl?.contains(row) || nodes.has(id)) return undefined;
-      return { listEl, row, fallback: captureRowRemovalFallback(listEl, row) };
-    },
-    (target) => {
-      if (target) restoreFocusAfterRemoval(target.listEl, target.row, target.fallback);
-    },
-    { defer: true },
-  );
+  bindThreadRemovalFocus({
+    nodes: () => props.nodeById,
+    list: () => listEl,
+    menuAnchor: () => openMenu()?.anchor.element,
+  });
 
   const menuActions: ThreadActionHandlers = {
     rename: (threadId, name) => actions().rename(threadId, name),

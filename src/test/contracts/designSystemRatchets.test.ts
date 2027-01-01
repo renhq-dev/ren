@@ -19,46 +19,9 @@ const RAW_RESIZE_OBSERVER_ALLOWLIST: Readonly<Record<string, number>> = {
 };
 const RAW_RESIZE_OBSERVER_MAX_CALLS = 1;
 
-const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
-  "src/components/composer/ComposerToolbar.tsx": 1,
-  "src/components/composer/DictationBar.tsx": 1,
-  "src/components/composer/ModelPicker.tsx": 1,
-  "src/components/composer/NewThreadCanvas.tsx": 2,
-  "src/components/composer/PromptCard.tsx": 3,
-  "src/components/composer/SuggestionPopover.tsx": 1,
-  "src/components/git/FileDiff.tsx": 1,
-  "src/components/git/gitNav.tsx": 3,
-  "src/components/media/MediaViewerDialog.tsx": 3,
-  "src/components/rightSidebar/RightSidebar.tsx": 1,
-  "src/components/settings/ThreadTitlesSection.tsx": 1,
-  "src/components/settings/schedules/ScheduleEditor.tsx": 1,
-  "src/components/setup/PairServer.tsx": 1,
-  "src/components/shared/LocationFormView.tsx": 1,
-  "src/components/shared/Markdown.tsx": 1,
-  "src/components/shell/ContextMenu.tsx": 1,
-  "src/components/shell/NameDialog.tsx": 1,
-  "src/components/shell/SplashScreen.tsx": 2,
-  "src/components/shell/TooltipHost.tsx": 2,
-  "src/components/sidebar/QuickSwitcher.tsx": 1,
-  "src/components/sidebar/ThreadList.tsx": 1,
-  "src/components/sidebar/ThreadListRow.tsx": 1,
-  "src/components/terminals/TerminalCanvas.tsx": 2,
-  "src/components/thread/SubagentView.tsx": 1,
-  "src/components/thread/ThreadActions.tsx": 1,
-  "src/components/timeline/CodeBlock.tsx": 1,
-  "src/components/timeline/FilePreviewMarkdown.tsx": 2,
-  "src/components/timeline/OutOfQuotaTail.tsx": 1,
-  "src/components/timeline/StepsGroup.tsx": 1,
-  "src/components/timeline/TimelineSearchBar.tsx": 1,
-  "src/components/timeline/VisualDialogView.tsx": 1,
-  "src/components/timeline/WaitingMenu.tsx": 1,
-  "src/components/topBar/ContextMeter.tsx": 1,
-  "src/components/topBar/TopChrome.tsx": 1,
-  "src/components/whatsNew/ReleaseNotesContent.tsx": 1,
-};
-
-const COMPONENT_CREATE_EFFECT_MAX_FILES = 35;
-const COMPONENT_CREATE_EFFECT_MAX_CALLS = 46;
+const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {};
+const COMPONENT_CREATE_EFFECT_MAX_FILES = 0;
+const COMPONENT_CREATE_EFFECT_MAX_CALLS = 0;
 
 const KEYED_REMOUNT_ALLOWLIST = [
   "composer/PromptCard.tsx Show requestId()",

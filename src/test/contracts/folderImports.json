@@ -129,6 +129,7 @@
       "lib/git",
       "lib/harnesses",
       "lib/i18n",
+      "lib/interaction",
       "lib/motion",
       "lib/platform",
       "lib/prWatch",

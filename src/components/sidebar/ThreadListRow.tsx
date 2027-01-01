@@ -1,7 +1,7 @@
-import { createEffect, createMemo, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import Ellipsis from "@lucide/solid/icons/ellipsis";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
-import { snapSelection } from "../../lib/interaction/reactive";
+import { selectionSnapRef } from "../../lib/interaction/reactive";
 import type { ThreadPeek } from "../../lib/threads/threadPeek";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { createTitleReveal } from "../../lib/motion/titleReveal";
@@ -63,15 +63,9 @@ export function ThreadListRow(props: ThreadListRowProps) {
   const onCloseMenu = createMemo(() => props.onCloseMenu);
   const onAdoptMenuTrigger = createMemo(() => props.onAdoptMenuTrigger);
   let actionEl: HTMLButtonElement | undefined;
-  let wrapEl: HTMLDivElement | undefined;
-
-  createEffect(active, () => snapSelection(wrapEl), { defer: true });
-
   return (
     <div
-      ref={(el) => {
-        wrapEl = el;
-      }}
+      ref={selectionSnapRef(active)}
       data-thread-row="true"
       data-drag-kind="thread"
       data-drag-id={id()}
