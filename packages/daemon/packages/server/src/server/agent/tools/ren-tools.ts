@@ -1,4 +1,9 @@
 import { messageFilesSchema, withLocalMessageFiles } from "../../ren/message-files.js";
+import { SingletonKeySchema } from "@ren/protocol/ren/singleton";
+import {
+  createSingletonAgentCoordinator,
+  type SingletonAgentCoordinator,
+} from "../../ren/singleton-agent.js";
 import { registerPluginTools } from "./plugin-tools.js";
 import type { AgentSubscriptions, InitialTargetState } from "../agent-subscriptions/index.js";
 import {
@@ -193,6 +198,13 @@ export interface RenToolHostDependencies {
       caller?: DaemonCaller;
     },
   ) => Promise<PersistedWorkspaceRecord>;
+  reuseDirectoryWorkspace?: (input: {
+    cwd: string;
+    projectId?: string;
+    callerWorkspaceId?: string;
+    caller?: DaemonCaller;
+  }) => Promise<{ workspace: PersistedWorkspaceRecord; reused: boolean }>;
+  singletonAgents?: SingletonAgentCoordinator;
   createManagedDirectoryWorkspace?: (input: {
     workspaceId?: string;
     title?: string | null;
@@ -255,6 +267,7 @@ const WorkspaceAutomationSummarySchema = z.object({
   kind: z.enum(["directory", "local_checkout", "worktree"]),
   title: z.string().nullable(),
   background: z.boolean().optional(),
+  reused: z.boolean().optional(),
   metadata: z.record(z.string(), z.unknown()),
 });
 
@@ -783,6 +796,9 @@ function createToolCatalog(
       : UNSUBSCRIBED_CREATE_GUIDANCE;
   }
 
+  const singletonAgents =
+    options.singletonAgents ?? createSingletonAgentCoordinator({ agentManager, agentStorage });
+
   async function registerRemoteCreation(
     name: string,
     destination: string,
@@ -797,15 +813,19 @@ function createToolCatalog(
       callerAgentId && (input.subscribe === undefined ? !detached : input.subscribe === true),
     );
     if (shouldSubscribe && callerAgentId) {
-      const targetAgentId = (response.structuredContent as { agentId: string }).agentId;
+      const content = response.structuredContent as { agentId: string; reused?: boolean };
+      const targetAgentId = content.agentId;
       const hasInitialPrompt =
         typeof input.initialPrompt === "string" && input.initialPrompt.trim().length > 0;
+      const initialState: InitialTargetState = content.reused
+        ? (await resolveRemoteSubscribeTarget(targetAgentId, destination)).initialState
+        : { kind: hasInitialPrompt ? "starting" : "created" };
       await agentSubscriptions().subscribe({
         subscriberAgentId: callerAgentId,
         targetAgentId,
         targetServerId: destination,
-        boundToParent: !detached,
-        initialState: { kind: hasInitialPrompt ? "starting" : "created" },
+        ...(!content.reused ? { boundToParent: !detached } : {}),
+        initialState,
       });
     }
     return {
@@ -836,6 +856,11 @@ function createToolCatalog(
     renHome: options.renHome,
     callerAgentId,
     caller: () => resolveCallerAgent(),
+    isCallerWorkspaceBackground: async () => {
+      const wsId = resolveCallerAgent()?.workspaceId;
+      if (!wsId || !options.workspaceRegistry) return false;
+      return Boolean((await options.workspaceRegistry.get(wsId))?.background);
+    },
     callerPolicy,
     hosts: () => {
       if (!options.hosts) throw new Error("Connected hosts are not configured");
@@ -1340,6 +1365,9 @@ function createToolCatalog(
       "Provider and model in the <provider>/<model> format.",
     ),
     labels: z.record(z.string(), z.string()).optional().describe("Labels to set on the agent"),
+    singletonKey: SingletonKeySchema.optional().describe(
+      "Optional singleton key (e.g. 'captain:ren'). Atomically reuses an existing live (initializing, idle, or running) unarchived agent with the same key instead of creating a duplicate, skipping initialPrompt when reused. Calling with your own active key transfers the key to the new successor.",
+    ),
     settings: CreateAgentSettingsInputSchema.optional().describe(
       "Initial runtime settings for the new agent.",
     ),
@@ -1513,6 +1541,12 @@ function createToolCatalog(
           .min(1)
           .optional()
           .describe("Forge for checkout-pr mode. Defaults to the source checkout."),
+        reuseExisting: z
+          .boolean()
+          .optional()
+          .describe(
+            "Local isolation only: atomically reuse an existing active non-background local workspace at this path instead of creating a duplicate.",
+          ),
         metadata: z
           .record(z.string(), z.unknown())
           .optional()
@@ -1535,6 +1569,7 @@ function createToolCatalog(
       branch,
       prNumber,
       forge,
+      reuseExisting,
       metadata,
     }) => {
       const initialMetadata =
@@ -1542,6 +1577,7 @@ function createToolCatalog(
           ? applyRecordPatch<JsonValue>({}, validateWorkspaceMetadataPatch(metadata))
           : undefined;
       let workspace: PersistedWorkspaceRecord;
+      let reused: boolean | undefined;
       const worktreeOnlyOptions: Array<[string, unknown]> = [
         ["mode", mode],
         ["worktreeSlug", worktreeSlug],
@@ -1552,6 +1588,9 @@ function createToolCatalog(
         ["forge", forge],
       ];
       if (isolation === "managed") {
+        if (reuseExisting !== undefined) {
+          throw new RenToolInputError("reuseExisting requires isolation local");
+        }
         assertOptionsAbsent([["path", path]], "path cannot be set when isolation is managed");
         assertOptionsAbsent(
           [["projectId", projectId]],
@@ -1573,15 +1612,51 @@ function createToolCatalog(
           throw new RenToolInputError(`Directory not found: ${cwd}`);
         }
         assertOptionsAbsent(worktreeOnlyOptions, "Worktree options require isolation worktree");
-        if (!options.createDirectoryWorkspace) {
-          throw new Error("Workspace provisioning is not configured");
+        const backgroundIntent = workspaceBackgroundIntent(background);
+        if (reuseExisting === true) {
+          if (title || initialMetadata !== undefined || backgroundIntent.background === true) {
+            throw new RenToolInputError(
+              "reuseExisting cannot be combined with title, metadata, or background",
+            );
+          }
+          if (backgroundIntent.callerWorkspaceId && options.workspaceRegistry) {
+            const callerWs = await options.workspaceRegistry.get(
+              backgroundIntent.callerWorkspaceId,
+            );
+            if (callerWs?.background) {
+              throw new RenToolInputError(
+                "reuseExisting cannot be combined with title, metadata, or background",
+              );
+            }
+          }
+          if (!options.reuseDirectoryWorkspace) {
+            throw new Error("Workspace provisioning is not configured");
+          }
+          const result = await options.reuseDirectoryWorkspace({
+            cwd,
+            projectId,
+            callerWorkspaceId: backgroundIntent.callerWorkspaceId,
+            caller: resolveToolCaller(),
+          });
+          workspace = result.workspace;
+          reused = result.reused;
+        } else {
+          if (!options.createDirectoryWorkspace) {
+            throw new Error("Workspace provisioning is not configured");
+          }
+          workspace = await options.createDirectoryWorkspace(cwd, title, projectId, {
+            ...backgroundIntent,
+            ...(initialMetadata !== undefined ? { metadata: initialMetadata } : {}),
+            caller: resolveToolCaller(),
+          });
+          if (reuseExisting === false) {
+            reused = false;
+          }
         }
-        workspace = await options.createDirectoryWorkspace(cwd, title, projectId, {
-          ...workspaceBackgroundIntent(background),
-          ...(initialMetadata !== undefined ? { metadata: initialMetadata } : {}),
-          caller: resolveToolCaller(),
-        });
       } else {
+        if (reuseExisting !== undefined) {
+          throw new RenToolInputError("reuseExisting requires isolation local");
+        }
         let cwd =
           path !== undefined || !projectId ? resolveScopedCwd(path, { required: true }) : null;
         if (!cwd) {
@@ -1624,7 +1699,10 @@ function createToolCatalog(
 
       return {
         content: [],
-        structuredContent: ensureValidJson(toWorkspaceAutomationSummary(workspace)),
+        structuredContent: ensureValidJson({
+          ...toWorkspaceAutomationSummary(workspace),
+          ...(reused !== undefined ? { reused } : {}),
+        }),
       };
     },
   );
@@ -1883,77 +1961,98 @@ function createToolCatalog(
         availableModes: z.array(ProviderModeSchema),
         detached: z.boolean().optional(),
         subscribed: z.boolean().optional(),
+        reused: z.boolean().optional(),
         guidance: z.string().optional(),
       },
     },
     async (args: { files?: string[] }) => {
-      const resolvedArgs = await resolveCreateAgentToolArgs(args);
-      const { parsedArgs } = resolvedArgs;
+      const parsed = parseCreateAgentToolArgs(args);
+      const { parsedArgs } = parsed;
       const settings = parsedArgs.settings ?? {};
-      const detached = resolvedArgs.detached;
+      const detached = parsed.detached;
       const subscribe =
-        resolvedArgs.kind === "agent-scoped" ? (parsedArgs.subscribe ?? !detached) : false;
+        parsed.kind === "agent-scoped" ? (parsedArgs.subscribe ?? !detached) : false;
       const selectedProvider = resolveRequiredProviderModel(parsedArgs.provider).provider;
       const createConfig = resolveCreateAgentConfig(selectedProvider, settings.systemPrompt);
       callerPolicy.assertMutableLabels(parsedArgs.labels);
+      if (parsedArgs.singletonKey && parsedArgs.files?.length) {
+        throw new RenToolInputError(
+          "singletonKey cannot be combined with files; send attachments via send_agent_prompt instead",
+        );
+      }
       if (parsedArgs.files?.length && !providerSnapshotManager.hasProvider(selectedProvider)) {
         throw new RenToolInputError(`Provider ${selectedProvider} is not configured`);
       }
-      const create = (
-        attachments: UploadedFileAttachment[] | undefined,
-        commit: () => void,
-      ) => createAgentCommand(
-        {
-          agentManager,
-          agentStorage,
-          agentSubscriptions: options.agentSubscriptions?.(),
-          logger: childLogger,
-          renHome: options.renHome,
-          worktreesRoot: options.worktreesRoot,
-          terminalManager,
-          providerSnapshotManager,
-          createRenWorktree: options.createRenWorktree,
-          ...(options.ensureWorkspaceForCreate
-            ? { ensureWorkspaceForCreate: options.ensureWorkspaceForCreate }
-            : {}),
-        },
-        {
-          kind: "mcp",
-          provider: parsedArgs.provider,
-          title: parsedArgs.title,
-          initialPrompt: parsedArgs.initialPrompt,
-          attachments,
-          config: createConfig,
-          cwd: resolvedArgs.cwd,
-          workspaceId: resolvedArgs.workspaceId,
-          thinking: settings.thinkingOptionId,
-          providerOptions: settings.features,
-          labels: {
-            ...parsedArgs.labels,
-            ...(callerAgentId && !detached && options.serverId
-              ? { "ren.parent-server-id": options.serverId }
-              : {}),
-          },
-          mode: settings.modeId,
-          promptFailure: "throw",
-          subscribe,
-          background: parsedArgs.background,
-          detached,
-          callerAgentId,
-          onCreated: commit,
-          caller: resolveToolCaller(),
-        },
-      );
-
-      const { snapshot } = await withLocalMessageFiles(parsedArgs.files, options, create);
-
-      // Return immediately for async creation.
-      const currentSnapshot = agentManager.getAgent(snapshot.id) ?? snapshot;
-      const subscribed = Boolean(callerAgentId && subscribe);
-      const guidance = createAgentGuidance(subscribed);
-      const response = {
-        content: [],
-        structuredContent: ensureValidJson({
+      const preResolvedWorkspace =
+        parsedArgs.workspaceId || callerAgentId
+          ? await resolveCreateAgentWorkspace(parsedArgs.workspaceId, {
+              prompt: parsedArgs.initialPrompt,
+            })
+          : null;
+      const createWithLabels = async (
+        extraLabels?: Record<string, string>,
+        onRegistered?: (agentId: string) => void,
+      ) => {
+        const placement =
+          preResolvedWorkspace ??
+          (await resolveCreateAgentWorkspace(parsedArgs.workspaceId, {
+            prompt: parsedArgs.initialPrompt,
+          }));
+        const create = (
+          attachments: UploadedFileAttachment[] | undefined,
+          commit: () => void,
+        ) =>
+          createAgentCommand(
+            {
+              agentManager,
+              agentStorage,
+              agentSubscriptions: options.agentSubscriptions?.(),
+              logger: childLogger,
+              renHome: options.renHome,
+              worktreesRoot: options.worktreesRoot,
+              terminalManager,
+              providerSnapshotManager,
+              createRenWorktree: options.createRenWorktree,
+              ...(options.ensureWorkspaceForCreate
+                ? { ensureWorkspaceForCreate: options.ensureWorkspaceForCreate }
+                : {}),
+            },
+            {
+              kind: "mcp",
+              provider: parsedArgs.provider,
+              title: parsedArgs.title,
+              initialPrompt: parsedArgs.initialPrompt,
+              attachments,
+              config: createConfig,
+              cwd: placement.cwd,
+              workspaceId: placement.workspaceId,
+              thinking: settings.thinkingOptionId,
+              providerOptions: settings.features,
+              labels: {
+                ...parsedArgs.labels,
+                ...extraLabels,
+                ...(callerAgentId && !detached && options.serverId
+                  ? { "ren.parent-server-id": options.serverId }
+                  : {}),
+              },
+              mode: settings.modeId,
+              promptFailure: "throw",
+              subscribe,
+              background: parsedArgs.background,
+              detached,
+              callerAgentId,
+              onCreated: (created) => {
+                onRegistered?.(created.agentId);
+                commit();
+              },
+              caller: resolveToolCaller(),
+            },
+          );
+        const { snapshot } = await withLocalMessageFiles(parsedArgs.files, options, create);
+        const currentSnapshot = agentManager.getAgent(snapshot.id) ?? snapshot;
+        const subscribed = Boolean(callerAgentId && subscribe);
+        const guidance = createAgentGuidance(subscribed);
+        return {
           agentId: currentSnapshot.id,
           type: snapshot.provider,
           status: currentSnapshot.lifecycle,
@@ -1964,53 +2063,83 @@ function createToolCatalog(
           detached,
           subscribed,
           ...(guidance ? { guidance } : {}),
-        }),
+        };
       };
-      return response;
+
+      if (parsedArgs.singletonKey) {
+        const outcome = await singletonAgents.acquireOrCreate({
+          key: parsedArgs.singletonKey,
+          callerAgentId,
+          reuse: async (existing) => {
+            const subscribed = Boolean(callerAgentId && subscribe);
+            if (subscribed && callerAgentId) {
+              const target = await resolveLocalSubscribeTarget(existing.id, callerAgentId);
+              await agentSubscriptions().subscribe({
+                subscriberAgentId: callerAgentId,
+                targetAgentId: target.resolvedAgentId,
+                initialState: target.initialState,
+              });
+            }
+            const guidance = createAgentGuidance(subscribed);
+            return {
+              agentId: existing.id,
+              type: existing.provider,
+              status: existing.status,
+              cwd: existing.cwd,
+              ...(existing.workspaceId ? { workspaceId: existing.workspaceId } : {}),
+              currentModeId: existing.currentModeId,
+              availableModes: existing.availableModes,
+              detached,
+              subscribed,
+              reused: true,
+              ...(guidance ? { guidance } : {}),
+            };
+          },
+          create: async (singletonLabels, onRegistered) => ({
+            ...(await createWithLabels(singletonLabels, onRegistered)),
+            reused: false,
+          }),
+          getCreatedId: (created) => created.agentId,
+        });
+        return {
+          content: [],
+          structuredContent: ensureValidJson(outcome.value),
+        };
+      }
+
+      return {
+        content: [],
+        structuredContent: ensureValidJson(await createWithLabels()),
+      };
     },
   );
 
-  type ResolvedCreateAgentToolArgs =
+  type ParsedCreateAgentToolArgs =
     | {
         kind: "agent-scoped";
         parsedArgs: AgentToAgentCreateAgentArgs;
         detached: boolean;
-        cwd: string | undefined;
-        workspaceId: string | undefined;
       }
     | {
         kind: "top-level";
         parsedArgs: TopLevelCreateAgentArgs;
         detached: boolean;
-        cwd: string | undefined;
-        workspaceId: string | undefined;
       };
 
-  async function resolveCreateAgentToolArgs(args: unknown): Promise<ResolvedCreateAgentToolArgs> {
+  function parseCreateAgentToolArgs(args: unknown): ParsedCreateAgentToolArgs {
     if (callerAgentId) {
       const parsed = parseToolArguments(agentToAgentCreateAgentArgsSchema, args);
-      const { cwd, workspaceId } = await resolveCreateAgentWorkspace(parsed.workspaceId, {
-        prompt: parsed.initialPrompt,
-      });
       return {
         kind: "agent-scoped",
         parsedArgs: parsed,
         detached: parsed.detached,
-        cwd,
-        workspaceId,
       };
     }
     const parsedArgs = parseToolArguments(canonicalTopLevelCreateAgentArgsSchema, args);
-    const { cwd, workspaceId } = await resolveCreateAgentWorkspace(
-      parsedArgs.workspaceId,
-      { prompt: parsedArgs.initialPrompt },
-    );
     return {
       kind: "top-level",
       parsedArgs,
       detached: parsedArgs.detached ?? false,
-      cwd,
-      workspaceId,
     };
   }
 

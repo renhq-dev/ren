@@ -1,5 +1,6 @@
 import { AgentMessageSchema } from "./agent-message.js";
 import * as ren from "./ren/wire.js";
+import { SingletonKeySchema } from "./ren/singleton.js";
 import { TERMINAL_ID_PATTERN } from "./ren/terminal-id.js";
 export * from "./ren/wire.js";
 import { safeParseSkippingUnknownVariants } from "./validation/unknown-variants.js";
@@ -1787,6 +1788,7 @@ export const CreateAgentRequestMessageSchema = z.object({
   // The created agent is a background agent. A workspace this request creates inherits it.
   // Omitted on agent-scoped creation, the caller agent's own value applies.
   background: z.boolean().optional(),
+  singletonKey: SingletonKeySchema.optional(),
   labels: z.record(z.string(), z.string()).default({}),
   metadata: EntityMetadataSchema.optional(),
   requestId: z.string(),
@@ -1807,6 +1809,9 @@ export const WorkspaceInitialAgentSchema = AgentCreateRequestSchema.omit({
   subscribe: true,
   workspaceId: true,
   worktree: true,
+  singletonKey: true,
+}).extend({
+  singletonKey: z.never().optional(),
 });
 
 export const CreationSubscribeRequestSchema = z.object({
@@ -2618,6 +2623,7 @@ export const WorkspaceCreateRequestSchema = z.object({
       // Path of the existing checkout/directory to back the workspace.
       path: z.string(),
       projectId: z.string().optional(),
+      reuseExisting: z.boolean().optional(),
     }),
     z.object({
       // Daemon allocates an isolated directory under $REN_DAEMON_HOME/workspaces/<workspaceId>.
@@ -3411,6 +3417,8 @@ export const ServerInfoStatusPayloadSchema = z
         // COMPAT(agentForkContextCursor): added in v0.1.108, remove gate after 2027-01-14.
         agentForkContextCursor: z.boolean().optional(),
         agentForkContextPortable: z.boolean().optional(),
+        renSingletonAgents: z.boolean().optional(),
+        renDirectoryWorkspaceReuse: z.boolean().optional(),
         // COMPAT(providerSubagents): added in v0.1.107, remove gate after 2027-01-12.
         providerSubagents: z.boolean().optional(),
         // COMPAT(agentBackgroundWork): added after v0.11.0-beta.5, remove gate after 2027-04-06.
@@ -4476,6 +4484,7 @@ export const CreationSnapshotSchema = z.object({
   errorCode: z.string().optional(),
   failedStage: z.enum(["workspace", "agent", "prompt"]).optional(),
   outcomeUnknown: z.boolean().optional(),
+  reused: z.boolean().optional(),
 });
 export type CreationSnapshot = z.infer<typeof CreationSnapshotSchema>;
 export type AgentCreateRequest = z.infer<typeof AgentCreateRequestSchema>;
@@ -4504,6 +4513,7 @@ export const AgentCreateResponseSchema = z.object({
     agent: AgentSnapshotPayloadSchema.nullable(),
     error: z.string().nullable(),
     creation: CreationSnapshotSchema.optional(),
+    reused: z.boolean().optional(),
   }),
 });
 
@@ -4517,6 +4527,7 @@ export const WorkspaceCreateResponseSchema = z.object({
     setupSkippedReason: z.string().optional(),
     error: z.string().nullable(),
     errorCode: z.string().optional(),
+    reused: z.boolean().optional(),
     requestId: z.string(),
   }),
 });

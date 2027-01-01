@@ -1,7 +1,15 @@
 import { resolve } from "node:path";
 import { areEquivalentPaths, createRealpathAwarePathMatcher } from "../../utils/path.js";
 import type { ProjectConfigStore } from "../../utils/ren-config-file.js";
-import type { ImportWorkspaceInput } from "../session/workspace-provisioning/workspace-provisioning-service.js";
+import type { DaemonCaller } from "../authorization/index.js";
+import type {
+  ImportWorkspaceInput,
+  WorkspaceProvisioningService,
+} from "../session/workspace-provisioning/workspace-provisioning-service.js";
+import { findCheckoutWorkspace } from "../session/workspace-checkout/index.js";
+import { resolveWorkspaceBackingPath } from "../workspace-archive-service.js";
+import type { WorkspaceArchiveOperations } from "../workspace-archive-operations.js";
+import type { WorkspaceGitService } from "../workspace-git-service.js";
 import type {
   PersistedProjectRecord,
   PersistedWorkspaceRecord,
@@ -110,4 +118,77 @@ export function createRenProvisioning(
   }
 
   return { openImportWorkspace, findActiveWorkspaceForDirectory, resolveDefaultBaseBranch };
+}
+
+export async function reuseOrCreateDirectoryWorkspace(
+  deps: {
+    workspaceRegistry: WorkspaceRegistry;
+    workspaceGitService: Pick<WorkspaceGitService, "getCheckout">;
+    workspaceArchiveOperations: WorkspaceArchiveOperations;
+    workspaceProvisioning: Pick<
+      WorkspaceProvisioningService,
+      "findActiveWorkspaceForDirectory" | "createWorkspaceForDirectory"
+    >;
+    renHome?: string;
+    worktreesRoot?: string;
+  },
+  input: {
+    cwd: string;
+    projectId?: string;
+    callerWorkspaceId?: string;
+    caller?: DaemonCaller;
+  },
+): Promise<{ workspace: PersistedWorkspaceRecord; reused: boolean }> {
+  if (input.callerWorkspaceId) {
+    const callerWorkspace = await deps.workspaceRegistry.get(input.callerWorkspaceId);
+    if (callerWorkspace?.background) {
+      throw new Error("reuseExisting cannot be combined with title, metadata, or background");
+    }
+  }
+  const normalizedCwd = resolve(input.cwd);
+  const matchingWorkspace = await findCheckoutWorkspace(deps.workspaceRegistry, normalizedCwd);
+  let checkoutPath = normalizedCwd;
+  if (matchingWorkspace) {
+    checkoutPath = await resolveWorkspaceBackingPath(
+      {
+        workspaceId: matchingWorkspace.workspaceId,
+        cwd: matchingWorkspace.cwd,
+        kind: matchingWorkspace.kind,
+        worktreeRoot: matchingWorkspace.worktreeRoot,
+        isRenOwnedWorktree: matchingWorkspace.isRenOwnedWorktree,
+        mainRepoRoot: matchingWorkspace.mainRepoRoot,
+        isRenOwnedDirectory: matchingWorkspace.isRenOwnedDirectory,
+        ...(matchingWorkspace.worktreeManagerPluginId !== undefined
+          ? { worktreeManagerPluginId: matchingWorkspace.worktreeManagerPluginId }
+          : {}),
+      },
+      {
+        ...(deps.renHome !== undefined ? { renHome: deps.renHome } : {}),
+        ...(deps.worktreesRoot !== undefined ? { renWorktreesBaseRoot: deps.worktreesRoot } : {}),
+      },
+    );
+  } else {
+    const checkout = await deps.workspaceGitService.getCheckout(normalizedCwd);
+    if (checkout.isGit && checkout.worktreeRoot) {
+      checkoutPath = resolve(checkout.worktreeRoot);
+    }
+  }
+  return deps.workspaceArchiveOperations.withCheckout(checkoutPath, async () => {
+    const existing = await deps.workspaceProvisioning.findActiveWorkspaceForDirectory(
+      normalizedCwd,
+      input.projectId,
+    );
+    if (existing) return { workspace: existing, reused: true };
+    const workspace = await deps.workspaceProvisioning.createWorkspaceForDirectory(
+      normalizedCwd,
+      null,
+      input.projectId,
+      {
+        background: false,
+        ...(input.callerWorkspaceId ? { callerWorkspaceId: input.callerWorkspaceId } : {}),
+        ...(input.caller ? { caller: input.caller } : {}),
+      },
+    );
+    return { workspace, reused: false };
+  });
 }

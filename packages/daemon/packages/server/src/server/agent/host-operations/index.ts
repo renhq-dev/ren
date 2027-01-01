@@ -1,5 +1,6 @@
 import type { JsonValue } from "@ren/protocol/agent-types";
 import { parentAddressLabels } from "@ren/protocol/agent-labels";
+import { SingletonKeySchema } from "@ren/protocol/ren/singleton";
 import { MAX_HOST_CHANNEL_FRAME_BYTES } from "@ren/protocol/binary-frames/index";
 import { CLIENT_CAPS } from "@ren/protocol/client-capabilities";
 import type {
@@ -159,6 +160,10 @@ class RoutedToolClient extends DaemonClient {
     return this.untilDisconnected(super.createAgent(...args));
   }
 
+  override createAgentResult(...args: Parameters<DaemonClient["createAgentResult"]>) {
+    return this.untilDisconnected(super.createAgentResult(...args));
+  }
+
   override createWorkspace(...args: Parameters<DaemonClient["createWorkspace"]>) {
     return this.untilDisconnected(super.createWorkspace(...args));
   }
@@ -289,6 +294,7 @@ const remoteCreate = z
     files: messageFilesSchema,
     workspaceId: z.string().min(1),
     labels: z.record(z.string(), z.string()).optional(),
+    singletonKey: SingletonKeySchema.optional(),
     detached: z.boolean().optional(),
     subscribe: z.boolean().optional(),
     background: z.boolean().optional(),
@@ -382,6 +388,7 @@ export function createHostResolver(input: {
   callerAgentId?: string;
   /** The destination can't see the caller, so its background and mode defaults resolve before routing. */
   caller: () => (BackgroundCaller & { provider: string; currentModeId: string | null }) | null;
+  isCallerWorkspaceBackground?: () => Promise<boolean>;
   callerPolicy: Pick<AgentCallerPolicy, "assertMutableLabels">;
 }) {
   return {
@@ -413,6 +420,17 @@ export function createHostResolver(input: {
                 ? parentAddressLabels({ agentId: input.callerAgentId, serverId: input.serverId })
                 : {}),
             };
+            if (parsed.singletonKey && parsed.files?.length) {
+              throw new RenToolInputError(
+                "singletonKey cannot be combined with files; send attachments via send_agent_prompt instead",
+              );
+            }
+            if (
+              parsed.singletonKey &&
+              client.getLastServerInfoMessage()?.features?.renSingletonAgents !== true
+            ) {
+              throw new Error("Update the host to use singletonKey.");
+            }
             const background = inheritAgentBackground(parsed.background, caller);
             if (
               parsed.files?.length &&
@@ -423,7 +441,7 @@ export function createHostResolver(input: {
             }
             const files = await readMessageFiles(parsed.files, input);
             const attachments = await storeMessageFiles(files, { client });
-            const snapshot = await client.createAgent({
+            const createInput = {
               config: {
                 provider,
                 model,
@@ -437,10 +455,14 @@ export function createHostResolver(input: {
               workspaceId: parsed.workspaceId,
               // Older hosts reject any background with a workspaceId, so a visible create omits it.
               ...(background ? { background: true } : {}),
+              ...(parsed.singletonKey ? { singletonKey: parsed.singletonKey } : {}),
               ...(attachments ? { attachments } : {}),
               labels,
               initialPrompt: parsed.initialPrompt,
-            });
+            };
+            const { agent: snapshot, reused } = parsed.singletonKey
+              ? await client.createAgentResult(createInput)
+              : { agent: await client.createAgent(createInput), reused: undefined };
             return result({
               agentId: snapshot.id,
               type: snapshot.provider,
@@ -450,6 +472,7 @@ export function createHostResolver(input: {
               currentModeId: snapshot.currentModeId,
               availableModes: snapshot.availableModes,
               detached,
+              ...(reused !== undefined ? { reused } : {}),
             });
           },
           async sendPrompt(raw, context) {
@@ -566,17 +589,39 @@ export function createHostResolver(input: {
           },
           async createWorkspace(raw) {
             const args = remoteInput.createWorkspace(raw);
+            const source = buildRemoteWorkspaceSource(args);
+            const background = inheritWorkspaceBackground(args.background, input.caller());
+            const callerWorkspaceBackground =
+              args.reuseExisting === true && !background
+                ? Boolean(await input.isCallerWorkspaceBackground?.())
+                : false;
+            if (
+              args.reuseExisting === true &&
+              (args.title ||
+                args.metadata !== undefined ||
+                background ||
+                callerWorkspaceBackground)
+            ) {
+              throw new RenToolInputError(
+                "reuseExisting cannot be combined with title, metadata, or background",
+              );
+            }
             const response = await client.createWorkspace({
-              source: buildRemoteWorkspaceSource(args),
+              source,
               title: args.title,
               ...(args.metadata !== undefined
                 ? { metadata: applyRecordPatch<JsonValue>({}, args.metadata) }
                 : {}),
-              background: inheritWorkspaceBackground(args.background, input.caller()),
+              background,
             });
             if (response.error || !response.workspace)
               throw new Error(response.error ?? "Workspace creation failed");
-            return result(workspaceSummary(response.workspace));
+            return result({
+              ...workspaceSummary(response.workspace),
+              ...(args.reuseExisting !== undefined && response.reused !== undefined
+                ? { reused: response.reused }
+                : {}),
+            });
           },
           async archiveWorkspace(args) {
             const { workspaceId, force } = remoteInput.archiveWorkspace(args);
@@ -624,6 +669,9 @@ export function createHostResolver(input: {
 function buildRemoteWorkspaceSource(args: ReturnType<typeof remoteInput.createWorkspace>) {
   const { isolation, path } = args;
   if (isolation === "managed") {
+    if (args.reuseExisting !== undefined) {
+      throw new RenToolInputError("reuseExisting requires isolation local");
+    }
     if (args.path !== undefined) {
       throw new RenToolInputError("path cannot be set when isolation is managed");
     }
@@ -649,7 +697,11 @@ function buildRemoteWorkspaceSource(args: ReturnType<typeof remoteInput.createWo
       kind: "directory" as const,
       path,
       projectId: args.projectId,
+      ...(args.reuseExisting !== undefined ? { reuseExisting: args.reuseExisting } : {}),
     };
+  }
+  if (args.reuseExisting !== undefined) {
+    throw new RenToolInputError("reuseExisting requires isolation local");
   }
   if (args.mode === "branch-off" && args.prNumber !== undefined) {
     // As on the local host: branching off a pull request is the app's, not this tool's.

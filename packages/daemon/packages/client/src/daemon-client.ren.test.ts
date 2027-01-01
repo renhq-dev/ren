@@ -642,6 +642,25 @@ it("fails closed when buildAgentForkContext requests portable mode on a host wit
   await standardPromise;
 });
 
+it("fails closed when singletonKey or reuseExisting is requested on a host without support", async () => {
+  const { client, mock } = createClient();
+  await open(client, mock, { ownedSubscriptions: true });
+
+  await expect(
+    client.createAgentResult({
+      provider: "codex",
+      cwd: "/tmp",
+      singletonKey: "captain:ren",
+    }),
+  ).rejects.toThrow("Update the host to use singletonKey.");
+  await expect(
+    client.createWorkspace({
+      source: { kind: "directory", path: "/tmp", reuseExisting: true },
+    }),
+  ).rejects.toThrow("Update the host to use reuseExisting.");
+  expect(mock.sent).toHaveLength(0);
+});
+
 function createHeartbeatHarness(config: HarnessOptions = {}) {
   return createHarness({ clientId: "ren_heartbeat_test", ...config }, "srv_origin", {
     ownedSubscriptions: true,

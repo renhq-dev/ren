@@ -106,6 +106,8 @@ import { createForgeResolver } from "../services/forge-resolver.js";
 import { createGitHubService } from "../services/github-service.js";
 import { createRenWorktree as createRegisteredRenWorktree } from "./ren-worktree-service.js";
 import { createWorkspaceProvisioningService } from "./session/workspace-provisioning/workspace-provisioning-service.js";
+import { createSingletonAgentCoordinator } from "./ren/singleton-agent.js";
+import { reuseOrCreateDirectoryWorkspace } from "./ren/workspace-provisioning.js";
 import { createRenWorktreeWorkflow } from "./worktree-session.js";
 import type { LocalSpeechProviderConfig } from "./speech/providers/local/config.js";
 import { createSpeechService, type SpeechService } from "./speech/speech-runtime.js";
@@ -1273,6 +1275,7 @@ async function assembleRenDaemon({
   };
   const createAgent = (input: Parameters<typeof createAgentCommand>[1]) =>
     createAgentCommand(createAgentCommandDependencies, input);
+  const singletonAgents = createSingletonAgentCoordinator({ agentManager, agentStorage });
   const createScheduleLocalWorkspaceExternal = async (input: {
     cwd: string;
     firstAgentContext: FirstAgentContext;
@@ -1533,6 +1536,24 @@ async function assembleRenDaemon({
       await emitWorkspaceUpdatesExternal([workspace.workspaceId]);
       return workspace;
     },
+    reuseDirectoryWorkspace: async (input) => {
+      const result = await reuseOrCreateDirectoryWorkspace(
+        {
+          workspaceRegistry,
+          workspaceGitService,
+          workspaceArchiveOperations,
+          workspaceProvisioning,
+          renHome: config.renHome,
+          worktreesRoot: config.worktreesRoot,
+        },
+        input,
+      );
+      if (!result.reused) {
+        await emitWorkspaceUpdatesExternal([result.workspace.workspaceId]);
+      }
+      return result;
+    },
+    singletonAgents,
     createManagedDirectoryWorkspace: async (input) => {
       const workspace = await workspaceProvisioning.createWorkspaceForManagedDirectory(input);
       await emitWorkspaceUpdatesExternal([workspace.workspaceId]);
@@ -1867,6 +1888,7 @@ async function assembleRenDaemon({
               workspaceArchiveOperations,
               agentMessageQueueStore,
               workspaceArchiveFactory,
+              singletonAgents,
             );
             await wsServer.initializeReceiptStores();
             pluginRuntime.bindRenSessionHost(wsServer);

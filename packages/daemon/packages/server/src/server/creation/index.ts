@@ -20,6 +20,7 @@ type Observer = (snapshot: CreationSnapshot) => void;
 export interface CreatedAgent {
   agent: AgentSnapshotPayload;
   initialPromptStarted: boolean;
+  reused?: boolean;
 }
 interface CreationRequest {
   key: string;
@@ -29,9 +30,11 @@ interface CreationRequest {
   hasAgent: boolean;
   hasPrompt: boolean;
   exists: (kind: "workspace" | "agent", id: string) => Promise<boolean>;
-  provision?: (
-    workspaceId: string,
-  ) => Promise<{ workspace: WorkspaceDescriptorPayload; setupSkippedReason?: string }>;
+  provision?: (workspaceId: string) => Promise<{
+    workspace: WorkspaceDescriptorPayload;
+    setupSkippedReason?: string;
+    reused?: boolean;
+  }>;
   createAgent?: (
     agentId: string,
     workspace: WorkspaceDescriptorPayload | undefined,
@@ -199,7 +202,7 @@ export class CreationService {
       if (input.provision && !record.snapshot.workspace) {
         record.inFlight = "workspace";
         this.table.save(identity, record);
-        const { workspace, setupSkippedReason } = await input.provision(
+        const { workspace, setupSkippedReason, reused } = await input.provision(
           record.snapshot.workspaceId!,
         );
         record.inFlight = null;
@@ -208,12 +211,13 @@ export class CreationService {
           workspace,
           workspaceId: workspace.id,
           setupSkippedReason,
+          ...(reused !== undefined ? { reused } : {}),
         });
       }
       if (input.hasAgent && input.createAgent && !record.snapshot.agent) {
         record.inFlight = "agent";
         this.table.save(identity, record);
-        const { agent, initialPromptStarted } = await input.createAgent(
+        const { agent, initialPromptStarted, reused } = await input.createAgent(
           record.snapshot.agentId!,
           record.snapshot.workspace,
           async (readyAgent) => {
@@ -226,9 +230,27 @@ export class CreationService {
           },
         );
         record.inFlight = null;
-        if (initialPromptStarted)
-          this.publish(identity, record, { phase: "prompt_started", agent });
-        else record.snapshot = { ...record.snapshot, agent };
+        if (reused === true) {
+          record.snapshot = {
+            ...record.snapshot,
+            agentId: agent.id,
+            workspaceId: agent.workspaceId ?? record.snapshot.workspaceId,
+            agent,
+            reused: true,
+          };
+        } else if (initialPromptStarted) {
+          this.publish(identity, record, {
+            phase: "prompt_started",
+            agent,
+            ...(reused !== undefined ? { reused } : {}),
+          });
+        } else {
+          record.snapshot = {
+            ...record.snapshot,
+            agent,
+            ...(reused !== undefined ? { reused } : {}),
+          };
+        }
       }
       record.inFlight = null;
       this.publish(identity, record, { phase: "completed" });
@@ -293,8 +315,10 @@ export class CreationService {
   ): Promise<void> {
     const { workspaceId, agentId } = record.snapshot;
     const resources: ["workspace" | "agent", string][] = [];
-    if (input.kind === "workspace" && workspaceId) resources.push(["workspace", workspaceId]);
-    if (agentId) resources.push(["agent", agentId]);
+    if (input.kind === "workspace" && workspaceId && !record.snapshot.workspace) {
+      resources.push(["workspace", workspaceId]);
+    }
+    if (agentId && !record.snapshot.agent) resources.push(["agent", agentId]);
     const unclaimed: string[] = [];
     for (const [kind, id] of resources) {
       const claimHash = digest([kind, id]);

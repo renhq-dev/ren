@@ -198,6 +198,11 @@ import { isSidebarDelegation } from "./ren/sidebar/contribute.js";
 import { answerAgentPrompts } from "./ren/session/fetch-agent-prompts.js";
 import { answerPathInspect } from "./ren/session/inspect-path.js";
 import { findRequestedWorkspace, requestCheckedOutBranch } from "./ren/session/create-workspace.js";
+import {
+  createSingletonAgentCoordinator,
+  type LiveSingletonMatch,
+  type SingletonAgentCoordinator,
+} from "./ren/singleton-agent.js";
 import { listCommands } from "./ren/session/list-commands.js";
 import { resumeAgent } from "./ren/session/resume-agent.js";
 import { setProjectDefaultBaseBranch } from "./ren/session/default-base-branch.js";
@@ -628,6 +633,7 @@ export interface SessionOptions {
   workspaceSetupRuntime?: WorkspaceSetupRuntime;
   /** Shared by every session so an undo from any connection reaches the archive it cancels. */
   workspaceArchiveOperations?: WorkspaceArchiveOperations;
+  singletonAgents?: SingletonAgentCoordinator;
   /** Centralized daemon WorkspaceArchive factory so plugin archive checks plug in at one place. */
   createWorkspaceArchive?: WorkspaceArchiveFactory;
   onBranchChanged?: (
@@ -883,6 +889,7 @@ export class Session {
   private readonly unsubscribeSetupObservation: () => void;
   private readonly workspaceSetupRuntime: WorkspaceSetupRuntime;
   private readonly workspaceArchiveOperations: WorkspaceArchiveOperations;
+  private readonly singletonAgents: SingletonAgentCoordinator;
   private readonly workspaceArchiveFactory: WorkspaceArchiveFactory;
   private readonly workspaceObservation: WorkspaceObservationCoordinator;
   private readonly workspaceDirectory: WorkspaceDirectory;
@@ -1335,6 +1342,12 @@ export class Session {
       logger: this.sessionLogger,
     });
     this.workspaceArchiveOperations = resolveWorkspaceArchiveOperations(workspaceArchiveOperations);
+    this.singletonAgents =
+      options.singletonAgents ??
+      createSingletonAgentCoordinator({
+        agentManager: this.agentManager,
+        agentStorage: this.agentStorage,
+      });
     this.workspaceArchiveFactory = resolveWorkspaceArchiveFactory(workspaceArchiveFactory);
     this.createAgentLifecycleDispatch = new CreateAgentLifecycleDispatch({
       renHome: this.renHome,
@@ -4442,11 +4455,52 @@ export class Session {
           const record = await this.agentStorage.get(id);
           return record ? this.buildStoredAgentPayload(record) : null;
         },
-        createAgent: (id, _workspace, onReady) =>
-          this.createSessionAgent({ ...request, type: "create_agent_request" }, id, onReady),
+        createAgent: (id, _workspace, onReady) => {
+          if (!request.singletonKey) {
+            return this.createSessionAgent(
+              { ...request, type: "create_agent_request" },
+              id,
+              onReady,
+            );
+          }
+          return this.singletonAgents
+            .acquireOrCreate({
+              key: request.singletonKey,
+              callerAgentId: request.callerAgentId,
+              reuse: async (existing) => ({
+                agent: await this.buildSingletonAgentPayload(existing),
+                initialPromptStarted: false,
+                reused: true,
+              }),
+              create: async (singletonLabels, onRegistered) => {
+                const created = await this.createSessionAgent(
+                  {
+                    ...request,
+                    labels: { ...request.labels, ...singletonLabels },
+                    type: "create_agent_request",
+                  },
+                  id,
+                  async (readyAgent) => {
+                    onRegistered(readyAgent.id);
+                    await onReady(readyAgent);
+                  },
+                );
+                return { ...created, reused: false };
+              },
+              getCreatedId: (created) => created.agent.id,
+            })
+            .then((outcome) => outcome.value);
+        },
       },
       observer,
     );
+  }
+
+  private async buildSingletonAgentPayload(match: LiveSingletonMatch): Promise<AgentSnapshotPayload> {
+    if (match.kind === "live") {
+      return this.buildAgentPayload(match.agent);
+    }
+    return this.buildStoredAgentPayload(match.record);
   }
 
   private async handleAgentCreation(request: AgentCreateRequest, source?: object): Promise<void> {
@@ -4459,6 +4513,9 @@ export class Session {
         )
       : undefined;
     try {
+      if (request.singletonKey && request.agentId) {
+        throw new Error("singletonKey cannot be combined with agentId");
+      }
       const creation = await this.createRequestedAgent(
         request,
         progress ? (snapshot) => progress.emit(this.creationUpdate(snapshot)) : undefined,
@@ -4466,7 +4523,13 @@ export class Session {
       this.emitForSource(
         {
           type: "agent.create.response",
-          payload: { requestId, agent: creation.agent ?? null, error: creation.error, creation },
+          payload: {
+            requestId,
+            agent: creation.agent ?? null,
+            error: creation.error,
+            creation,
+            ...(creation.reused !== undefined ? { reused: creation.reused } : {}),
+          },
         },
         source,
       );
@@ -4506,6 +4569,27 @@ export class Session {
       ) {
         throw new Error("Session is not authorized to create an agent");
       }
+      if (request.source.kind === "directory" && request.source.reuseExisting === true) {
+        const backgroundIntent = await this.workspaceBackgroundIntent(
+          request.background,
+          request.callerAgentId,
+        );
+        const inheritedBackground =
+          backgroundIntent.background === true ||
+          (backgroundIntent.callerWorkspaceId
+            ? Boolean((await this.workspaceRegistry.get(backgroundIntent.callerWorkspaceId))?.background)
+            : false);
+        if (
+          Boolean(request.title?.trim()) ||
+          request.metadata !== undefined ||
+          request.workspaceId !== undefined ||
+          inheritedBackground
+        ) {
+          throw new Error(
+            "reuseExisting cannot be combined with title, metadata, workspaceId, or background",
+          );
+        }
+      }
       const agentInput = request.agent;
       const preResolvedAgentPrompt = agentInput
         ? await resolveAgentPrompt({
@@ -4539,9 +4623,14 @@ export class Session {
               },
               id,
             );
+            const reused =
+              request.source.kind === "directory" && request.source.reuseExisting !== undefined
+                ? descriptor.id !== id
+                : undefined;
             const workspace = await this.workspaceRegistry.get(descriptor.id);
             return {
               workspace: descriptor,
+              ...(reused !== undefined ? { reused } : {}),
               setupSkippedReason: workspace?.untrustedSource
                 ? formatWorkspaceAutomationBlockedMessage(workspace.untrustedSource)
                 : undefined,
@@ -4604,6 +4693,7 @@ export class Session {
             setupSkippedReason: creation.setupSkippedReason,
             error: creation.error,
             errorCode: creation.errorCode,
+            ...(creation.reused !== undefined ? { reused: creation.reused } : {}),
             setupTerminalId: null,
           },
         },
@@ -6756,6 +6846,7 @@ export class Session {
       request.background,
       request.callerAgentId,
     );
+    let reusedExisting = false;
     const workspace = await this.withCheckoutForDirectory(cwd, async () => {
       const directoryExists = await this.filesystem.isDirectory(cwd).catch(() => false);
       if (!directoryExists) {
@@ -6767,7 +6858,10 @@ export class Session {
         { cwd, projectId: source.projectId },
         this.workspaceProvisioning,
       );
-      if (existing) return existing;
+      if (existing) {
+        reusedExisting = true;
+        return existing;
+      }
       return this.workspaceProvisioning.createWorkspaceForDirectory(
         cwd,
         explicitTitle ?? promptTitle,
@@ -6784,10 +6878,18 @@ export class Session {
     if (!workspace.background) {
       this.workspaceObservation.touchWorkspace(workspace.workspaceId);
     }
-    const descriptor = await this.describeWorkspaceRecord(workspace);
+    const descriptor =
+      (reusedExisting
+        ? (
+            await this.buildWorkspaceDescriptorMap({
+              workspaceIds: [workspace.workspaceId],
+              includeGitData: false,
+            })
+          ).get(workspace.workspaceId)
+        : undefined) ?? (await this.describeWorkspaceRecord(workspace));
     await this.workspaceUpdates.emitCreated(
       descriptor,
-      request.firstAgentContext ? "running" : undefined,
+      !reusedExisting && request.firstAgentContext ? "running" : undefined,
     );
     await this.workspaceObservation.reconcileNow();
     void this.workspaceGitService
@@ -6798,7 +6900,7 @@ export class Session {
           "Background snapshot refresh failed after workspace.create",
         );
       });
-    if (request.firstAgentContext) {
+    if (!reusedExisting && request.firstAgentContext) {
       const firstAgentContext = request.firstAgentContext;
       this.workspaceAutoName.scheduleForDirectory(
         {

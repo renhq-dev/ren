@@ -11,6 +11,7 @@ export interface CreationResult {
   agent?: AgentSnapshotPayload | null;
   workspace?: WorkspaceCreateResponse["payload"]["workspace"];
   creation?: CreationSnapshot;
+  reused?: boolean;
   error: string | null;
   errorCode?: string;
   setupTerminalId?: string | null;
@@ -135,6 +136,7 @@ export class CreationClient {
         agent: snapshot.agent,
         workspace: snapshot.workspace,
         creation: snapshot,
+        reused: snapshot.reused,
         setupSkippedReason: snapshot.setupSkippedReason,
         error: snapshot.error,
         errorCode: snapshot.errorCode,

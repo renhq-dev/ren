@@ -69,6 +69,7 @@ export const remoteInput = {
       branch: name.optional(),
       prNumber: positive,
       forge: name.optional(),
+      reuseExisting: z.boolean().optional(),
       metadata,
     }),
   ),

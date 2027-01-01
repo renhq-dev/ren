@@ -15,6 +15,22 @@ export async function findRequestedWorkspace(
   directory: { cwd: string; projectId: string | undefined },
   provisioning: Pick<WorkspaceProvisioningService, "findActiveWorkspaceForDirectory">,
 ): Promise<PersistedWorkspaceRecord | null> {
+  const explicitReuse =
+    request.source.kind === "directory" ? request.source.reuseExisting : undefined;
+  if (explicitReuse === false) return null;
+  if (explicitReuse === true) {
+    if (
+      Boolean(request.title?.trim()) ||
+      request.metadata !== undefined ||
+      request.workspaceId !== undefined ||
+      background === true
+    ) {
+      throw new Error(
+        "reuseExisting cannot be combined with title, metadata, workspaceId, or background",
+      );
+    }
+    return provisioning.findActiveWorkspaceForDirectory(directory.cwd, directory.projectId);
+  }
   const asksForItsOwn =
     Boolean(request.title?.trim()) ||
     request.firstAgentContext !== undefined ||

@@ -877,6 +877,7 @@ export interface CreateAgentRequestOptions extends AgentConfigOverrides {
   autoArchive?: CreateAgentRequestMessage["autoArchive"];
   /** Creates a background agent. A workspace this request creates inherits it. */
   background?: CreateAgentRequestMessage["background"];
+  singletonKey?: CreateAgentRequestMessage["singletonKey"];
   requestId?: string;
   labels?: Record<string, string>;
   /** Plugin-owned data stored on the agent. Needs a host with `entityMetadata`. */
@@ -895,7 +896,7 @@ export interface CreateWorkspaceRequestOptions {
   workspaceId?: string;
   agent?: Omit<
     CreateAgentRequestOptions,
-    "workspaceId" | "onEvent" | "worktree" | "idempotencyKey" | "requestId"
+    "workspaceId" | "onEvent" | "worktree" | "idempotencyKey" | "requestId" | "singletonKey"
   >;
   onEvent?: (snapshot: CreationSnapshot) => void;
   firstAgentContext?: WorkspaceCreateRequest["firstAgentContext"];
@@ -3614,8 +3615,13 @@ export class DaemonClientCore {
     }
   }
 
-  async createAgent(options: CreateAgentRequestOptions): Promise<AgentSnapshotPayload> {
+  async createAgentResult(
+    options: CreateAgentRequestOptions,
+  ): Promise<{ agent: AgentSnapshotPayload; reused?: boolean }> {
     this.assertOpen();
+    if (options.singletonKey !== undefined && this.hostFeatures()?.renSingletonAgents !== true) {
+      throw new Error("Update the host to use singletonKey.");
+    }
     if (options.background !== undefined) this.requireBackgroundCreation(options);
     if (options.metadata !== undefined) this.requireEntityMetadata();
     const config = resolveAgentConfig(options);
@@ -3625,7 +3631,15 @@ export class DaemonClientCore {
       config,
     });
     if (result.error || !result.agent) throw new Error(result.error ?? "Agent creation failed");
-    return result.agent;
+    const reused = result.reused ?? result.creation?.reused;
+    return {
+      agent: result.agent,
+      ...(reused !== undefined ? { reused } : {}),
+    };
+  }
+
+  async createAgent(options: CreateAgentRequestOptions): Promise<AgentSnapshotPayload> {
+    return (await this.createAgentResult(options)).agent;
   }
 
   async deleteAgent(agentId: string, options: DaemonRequestOptions = {}): Promise<void> {
@@ -5473,15 +5487,24 @@ export class DaemonClientCore {
       ? resolveAgentConfig(input.agent, firstAgentCwdSource(input.source))
       : undefined;
     this.requireToolPolicyEvaluation(agentConfig?.toolPolicy);
+    if (
+      input.source.kind === "directory" &&
+      input.source.reuseExisting !== undefined &&
+      this.hostFeatures()?.renDirectoryWorkspaceReuse !== true
+    ) {
+      throw new Error("Update the host to use reuseExisting.");
+    }
     const result = await this.creations.createWorkspace({
       ...input,
       requestId: resolvedRequestId,
       ...(input.agent && agentConfig ? { agent: { ...input.agent, config: agentConfig } } : {}),
     });
+    const reused = result.reused ?? result.creation?.reused;
     return {
       ...result,
       workspace: result.workspace ?? null,
       agent: result.agent ?? undefined,
+      ...(reused !== undefined ? { reused } : {}),
       setupTerminalId: result.setupTerminalId ?? null,
       requestId: result.requestId ?? resolvedRequestId,
     };

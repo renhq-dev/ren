@@ -8,6 +8,10 @@ import { getErrorMessage } from "@ren/protocol/error-utils";
 import { type WorkspaceRuntimeStore } from "./workspace-runtime-store/index.js";
 import { renServerInfo } from "./ren/server-info.js";
 import {
+  createSingletonAgentCoordinator,
+  type SingletonAgentCoordinator,
+} from "./ren/singleton-agent.js";
+import {
   createAgentMessageDelivery,
   createMemoryAgentMessageQueueStore,
   type AgentMessageDelivery,
@@ -860,6 +864,7 @@ export class VoiceAssistantWebSocketServer {
   // One lane per workspace and per checkout across the daemon, so archive, undo, and restore
   // from any client or background caller coordinate through one boundary.
   private readonly workspaceArchiveOperations: WorkspaceArchiveOperations;
+  private readonly singletonAgents: SingletonAgentCoordinator;
   private readonly providerSnapshotManager: ProviderSnapshotManager;
   private onLifecycleIntent!: ((intent: SessionLifecycleIntent) => void) | null;
   private onBranchChanged!:
@@ -944,12 +949,15 @@ export class VoiceAssistantWebSocketServer {
     workspaceArchiveOperations?: WorkspaceArchiveOperations,
     agentMessageQueueStore?: AgentMessageQueueStore,
     private readonly createWorkspaceArchive?: WorkspaceArchiveFactory,
+    singletonAgents?: SingletonAgentCoordinator,
   ) {
     this.logger = logger.child({ module: "websocket-server" });
     this.projectConfigStore = wsConfig.projectConfigStore;
     this.mainCheckoutAutoUpdate = wsConfig.mainCheckoutAutoUpdate;
     this.workspaceSetupRuntime = workspaceSetupRuntime;
     this.workspaceArchiveOperations = resolveWorkspaceArchiveOperations(workspaceArchiveOperations);
+    this.singletonAgents =
+      singletonAgents ?? createSingletonAgentCoordinator({ agentManager, agentStorage });
     this.connectionLifecycle = wsConfig.startPaused === true ? "starting" : "accepting";
     this.monotonicNow = wsConfig.monotonicNow ?? (() => performance.now());
     this.suspendGapDetector = resolveSuspendGapDetector(wsConfig, this.monotonicNow);
@@ -2227,6 +2235,7 @@ export class VoiceAssistantWebSocketServer {
       workspaceSetupObservation: this.workspaceSetupObservation,
       workspaceSetupRuntime: this.workspaceSetupRuntime,
       workspaceArchiveOperations: this.workspaceArchiveOperations,
+      singletonAgents: this.singletonAgents,
       createWorkspaceArchive: this.createWorkspaceArchive,
       onBranchChanged: this.onBranchChanged ?? undefined,
       dictation:
@@ -3383,6 +3392,8 @@ export class VoiceAssistantWebSocketServer {
         // COMPAT(agentForkContextCursor): added in v0.1.108, remove gate after 2027-01-14.
         agentForkContextCursor: true,
         agentForkContextPortable: true,
+        renSingletonAgents: true,
+        renDirectoryWorkspaceReuse: true,
         // COMPAT(providerSubagents): added in v0.1.107, remove gate after 2027-01-12.
         providerSubagents: true,
         // COMPAT(agentBackgroundWork): added after v0.11.0-beta.5, remove gate after 2027-04-06.
