@@ -159,30 +159,30 @@ describe("history mapping, filtering, and loaders", () => {
   });
 
   it("loads archived threads, caps worktree limit at 200, and reports partial recent-session errors", async () => {
-    const fetchAgentHistory = vi.fn(async () => ({
+    const fetchThreadHistory = vi.fn(async () => ({
       requestId: "r",
       entries: [makeEntry(), makeEntry({ id: "live", archivedAt: null })],
       pageInfo: { nextCursor: "c2", prevCursor: null, hasMore: true },
     }));
-    const page = await loadArchivedThreads({ fetchAgentHistory }, "login", "c1");
+    const page = await loadArchivedThreads({ fetchThreadHistory }, "login", "c1");
     expect([page.items.map((i) => i.id), page.next]).toEqual([["thread-1"], "c2"]);
 
-    const listArchivedWorkspaces = vi.fn(async () => ({
+    const listArchivedLocations = vi.fn(async () => ({
       workspaces: [makeWorktree()],
       hasMore: true,
     }));
-    expect((await loadArchivedWorktrees({ listArchivedWorkspaces }, "", null)).next).toBe(60);
-    expect((await loadArchivedWorktrees({ listArchivedWorkspaces }, "", 180)).next).toBe(200);
-    const capped = await loadArchivedWorktrees({ listArchivedWorkspaces }, "", 200);
+    expect((await loadArchivedWorktrees({ listArchivedLocations }, "", null)).next).toBe(60);
+    expect((await loadArchivedWorktrees({ listArchivedLocations }, "", 180)).next).toBe(200);
+    const capped = await loadArchivedWorktrees({ listArchivedLocations }, "", 200);
     expect(capped.next).toEqual({ archivedAt: ARCHIVED_AT, workspaceId: "ws-1" });
-    const repeated = await loadArchivedWorktrees({ listArchivedWorkspaces }, "", capped.next);
-    expect(listArchivedWorkspaces).toHaveBeenLastCalledWith({ limit: 200, before: capped.next });
+    const repeated = await loadArchivedWorktrees({ listArchivedLocations }, "", capped.next);
+    expect(listArchivedLocations).toHaveBeenLastCalledWith({ limit: 200, before: capped.next });
     expect(repeated.next).toBeNull();
     expect(repeated.replacesPrevious).toBe(false);
 
     const sessions = await loadRecentSessions(
       {
-        fetchRecentProviderSessions: async () => ({
+        fetchRecentHarnessSessions: async () => ({
           requestId: "r",
           entries: [makeSession()],
           providerErrors: [
@@ -207,11 +207,11 @@ describe("archives across hosts", () => {
     hostId: id ? asHostId(id) : null,
     label,
     client: {
-      fetchAgentHistory: vi.fn().mockResolvedValue(page(["same"])),
-      listArchivedWorkspaces: vi
+      fetchThreadHistory: vi.fn().mockResolvedValue(page(["same"])),
+      listArchivedLocations: vi
         .fn()
         .mockResolvedValue({ workspaces: [makeWorktree()], hasMore: false }),
-      fetchRecentProviderSessions: vi.fn(),
+      fetchRecentHarnessSessions: vi.fn(),
     },
   });
   const setup = () => {
@@ -228,10 +228,10 @@ describe("archives across hosts", () => {
 
   it("merges by archive time and key and advances just the remaining host cursors", async () => {
     const { primary, peer, threads, worktrees } = setup();
-    peer.fetchAgentHistory
+    peer.fetchThreadHistory
       .mockResolvedValueOnce(page(["same"], "more", "2026-12-15T00:00:00Z"))
       .mockResolvedValueOnce(page(["same", "older"], null, "2026-12-11T00:00:00Z"));
-    primary.listArchivedWorkspaces
+    primary.listArchivedLocations
       .mockResolvedValueOnce({ workspaces: [makeWorktree()], hasMore: true })
       .mockResolvedValueOnce({
         workspaces: [
@@ -250,23 +250,23 @@ describe("archives across hosts", () => {
     ]);
     expect(threads.canLoadMore() && worktrees.canLoadMore()).toBe(true);
     await Promise.all([threads.loadMore(), worktrees.loadMore()]);
-    expect(primary.fetchAgentHistory).toHaveBeenCalledTimes(1);
-    expect(peer.listArchivedWorkspaces).toHaveBeenCalledTimes(1);
-    expect(peer.fetchAgentHistory).toHaveBeenLastCalledWith(
+    expect(primary.fetchThreadHistory).toHaveBeenCalledTimes(1);
+    expect(peer.listArchivedLocations).toHaveBeenCalledTimes(1);
+    expect(peer.fetchThreadHistory).toHaveBeenLastCalledWith(
       expect.objectContaining({
         filter: { archivedOnly: true, excludeSubagents: true },
         page: { cursor: "more", limit: 30 },
       }),
     );
-    expect(primary.listArchivedWorkspaces).toHaveBeenLastCalledWith({ limit: 60 });
+    expect(primary.listArchivedLocations).toHaveBeenLastCalledWith({ limit: 60 });
     expect(threads.visible("").map((t) => t.id)).toEqual(["same", "srv:older", "srv:same"]);
     expect(worktrees.visible("").map((w) => w.id)).toEqual(["new", "srv:ws-1", "ws-1"]);
     expect(threads.canLoadMore() || worktrees.canLoadMore()).toBe(false);
     await threads.search("mini login");
-    expect(peer.fetchAgentHistory).toHaveBeenLastCalledWith(
+    expect(peer.fetchThreadHistory).toHaveBeenLastCalledWith(
       expect.objectContaining({ search: "login" }),
     );
-    expect(primary.fetchAgentHistory).toHaveBeenLastCalledWith(
+    expect(primary.fetchThreadHistory).toHaveBeenLastCalledWith(
       expect.objectContaining({ search: "mini login" }),
     );
   });
@@ -278,14 +278,14 @@ describe("archives across hosts", () => {
     expect(threads.visible("ui")).toEqual([]);
     expect(threads.visible("mini login")).toHaveLength(1);
     await threads.search("Mini fix ui");
-    expect(peer.client.fetchAgentHistory).toHaveBeenLastCalledWith(
+    expect(peer.client.fetchThreadHistory).toHaveBeenLastCalledWith(
       expect.objectContaining({ search: "fix ui" }),
     );
   });
 
   it("keeps healthy pages during a partial failure and retries only the failed source", async () => {
     const { primary, peer, threads } = setup();
-    peer.fetchAgentHistory.mockRejectedValueOnce(new Error("offline"));
+    peer.fetchThreadHistory.mockRejectedValueOnce(new Error("offline"));
     await threads.search("");
     expect(threads.errors()).toEqual([expect.stringContaining("Mini")]);
     expect(threads.allFailed()).toBe(false);
@@ -293,7 +293,7 @@ describe("archives across hosts", () => {
     await threads.retry();
     expect(threads.errors()).toEqual([]);
     expect(threads.visible("").map((t) => t.id)).toEqual(["same", "srv:same"]);
-    expect(primary.fetchAgentHistory).toHaveBeenCalledTimes(1);
+    expect(primary.fetchThreadHistory).toHaveBeenCalledTimes(1);
   });
 
   it.each(["resume", "restore"])(
@@ -371,14 +371,14 @@ describe("createHistoryList & cache", () => {
 
   it("paints cached page immediately, refreshes in background, and keeps cache on error", async () => {
     const client = {};
-    const listArchivedWorkspaces = vi
+    const listArchivedLocations = vi
       .fn()
       .mockResolvedValueOnce({ workspaces: [makeWorktree({ workspaceId: "a" })], hasMore: false })
       .mockResolvedValueOnce({ workspaces: [makeWorktree({ workspaceId: "b" })], hasMore: false })
       .mockRejectedValueOnce(new Error("offline"));
     const open = () =>
       createHistoryList<ArchivedWorktree, Parameters<typeof loadArchivedWorktrees>[2]>(
-        (query, cursor) => loadArchivedWorktrees({ listArchivedWorkspaces }, query, cursor),
+        (query, cursor) => loadArchivedWorktrees({ listArchivedLocations }, query, cursor),
         archivedWorktrees.cache(client),
       );
     const first = open();
@@ -392,7 +392,7 @@ describe("createHistoryList & cache", () => {
     expect(second.visible("").map((w) => w.id)).toEqual(["b"]);
     const third = open();
     await third.search("");
-    expect(listArchivedWorkspaces).toHaveBeenCalledTimes(3);
+    expect(listArchivedLocations).toHaveBeenCalledTimes(3);
     expect([third.visible("").map((w) => w.id), third.error()]).toEqual([["b"], null]);
   });
 
@@ -446,7 +446,7 @@ describe("createHistoryList & cache", () => {
 });
 
 describe("resume, restore, and import recovery", () => {
-  type Recovery = Awaited<ReturnType<HistoryRestoreClient["inspectWorkspaceRecovery"]>>;
+  type Recovery = Awaited<ReturnType<HistoryRestoreClient["inspectWorktreeRecovery"]>>;
   const unavailable = (reason: string, message = ""): Recovery => ({
     kind: "unavailable",
     workspaceId: "ws-1",
@@ -464,34 +464,33 @@ describe("resume, restore, and import recovery", () => {
   const setup = (recovery: Recovery) => {
     const log: string[] = [];
     const client = {
-      inspectWorkspaceRecovery: async () => recovery,
-      restoreWorkspace: async (id: string) => void log.push(`restore ${id}`),
+      inspectWorktreeRecovery: async () => recovery,
+      restoreWorktree: async (id: string) => void log.push(`restore ${id}`),
     } as unknown as HistoryRestoreClient;
     return { client, log };
   };
 
   it("resumes an archived thread under its own ID, leaves a live one alone, and fails without a session", async () => {
     const persistence = { provider: "claude", sessionId: "s1" };
-    const resumeAgent = vi.fn(async () => ({ id: "thread-1", archivedAt: null }) as Thread);
+    const resumeThread = vi.fn(async () => ({ id: "thread-1", archivedAt: null }) as Thread);
     const resume = (agent: Partial<Thread> | null) =>
       resumeArchivedThread(
         {
-          fetchAgent: async () =>
-            agent ? { agent: { id: "thread-1", ...agent }, project: null } : null,
-          resumeAgent,
+          fetchThread: async () => (agent ? { id: "thread-1", ...agent } : null),
+          resumeThread,
         } as unknown as HistoryResumeClient,
         "thread-1",
       );
 
     expect((await resume({ archivedAt: null, persistence })).id).toBe("thread-1");
-    expect(resumeAgent).not.toHaveBeenCalled();
+    expect(resumeThread).not.toHaveBeenCalled();
 
     expect((await resume({ archivedAt: ARCHIVED_AT, persistence })).archivedAt).toBeNull();
-    expect(resumeAgent).toHaveBeenCalledExactlyOnceWith(persistence, undefined, {
+    expect(resumeThread).toHaveBeenCalledExactlyOnceWith(persistence, undefined, {
       agentId: "thread-1",
     });
 
-    resumeAgent.mockRejectedValueOnce(new Error("Branch is checked out elsewhere"));
+    resumeThread.mockRejectedValueOnce(new Error("Branch is checked out elsewhere"));
     await expect(resume({ archivedAt: ARCHIVED_AT, persistence })).rejects.toThrow(
       "checked out elsewhere",
     );
@@ -502,25 +501,25 @@ describe("resume, restore, and import recovery", () => {
   });
 
   it("shares concurrent resumes per daemon and thread, releasing failures for retry", async () => {
-    const resumeAgent = vi
+    const resumeThread = vi
       .fn(async () => ({ id: "t1" }))
       .mockRejectedValueOnce(new Error("Offline"));
     const client = {
-      fetchAgent: async () => makeEntry(),
-      resumeAgent,
+      fetchThread: async () => makeEntry().agent,
+      resumeThread,
     } as unknown as HistoryResumeClient;
     const resume = () => resumeArchivedThread(client, "t1");
     const first = resume();
     expect(resume()).toBe(first);
     await expect(first).rejects.toThrow("Offline");
     await Promise.all([resume(), resume(), resumeArchivedThread({ ...client }, "t1")]);
-    expect(resumeAgent).toHaveBeenCalledTimes(3);
+    expect(resumeThread).toHaveBeenCalledTimes(3);
   });
 
   it("recovers the worktree once while each caller selects its own last thread", async () => {
     const { client, log } = setup(recoverable);
     const full = Object.assign(client, {
-      fetchAgents: async () => ({
+      fetchThreads: async () => ({
         entries: [{ agent: { id: "a" } }, { agent: { id: "b" } }],
         pageInfo: { hasMore: false },
       }),
@@ -534,7 +533,7 @@ describe("resume, restore, and import recovery", () => {
 
   it("restores a worktree preferring last top-level thread across pages before falling back to child threads", async () => {
     const { client, log } = setup(recoverable);
-    const fetchAgents = vi
+    const fetchThreads = vi
       .fn()
       .mockResolvedValueOnce({
         entries: [{ agent: { id: "child", ...CHILD } }],
@@ -544,12 +543,12 @@ describe("resume, restore, and import recovery", () => {
         entries: [{ agent: { id: "other" } }, { agent: { id: "last" } }],
         pageInfo: { hasMore: false, nextCursor: null, prevCursor: null },
       });
-    const full = Object.assign(client, { fetchAgents }) as unknown as HistoryRestoreClient;
+    const full = Object.assign(client, { fetchThreads }) as unknown as HistoryRestoreClient;
     expect((await restoreArchivedWorktree(full, { id: "ws-1", lastThreadId: "last" }))?.id).toBe(
       "last",
     );
     expect(log).toEqual(["restore ws-1"]);
-    expect(fetchAgents).toHaveBeenLastCalledWith({
+    expect(fetchThreads).toHaveBeenLastCalledWith({
       filter: { workspaceId: "ws-1" },
       page: { limit: 200, cursor: "c2" },
     });
@@ -563,7 +562,7 @@ describe("resume, restore, and import recovery", () => {
       (
         await restoreArchivedWorktree(
           Object.assign(childOnly.client, {
-            fetchAgents: fetchChild,
+            fetchThreads: fetchChild,
           }) as unknown as HistoryRestoreClient,
           { id: "ws-1", lastThreadId: "last" },
         )
@@ -572,14 +571,14 @@ describe("resume, restore, and import recovery", () => {
   });
 
   it("restores nothing when the worktree is live and reports an unavailable one", async () => {
-    const fetchAgents = vi.fn(async () => ({
+    const fetchThreads = vi.fn(async () => ({
       entries: [],
       pageInfo: { hasMore: false, nextCursor: null, prevCursor: null },
     }));
     const live = setup(unavailable("workspace_not_archived"));
     expect(
       await restoreArchivedWorktree(
-        Object.assign(live.client, { fetchAgents }) as unknown as HistoryRestoreClient,
+        Object.assign(live.client, { fetchThreads }) as unknown as HistoryRestoreClient,
         { id: "ws-1", lastThreadId: null },
       ),
     ).toBeNull();
@@ -591,7 +590,7 @@ describe("resume, restore, and import recovery", () => {
   });
 
   it("imports a session by its handle and folder", async () => {
-    const importAgent = vi.fn(async () => ({ id: "imported" }) as Thread);
+    const importThread = vi.fn(async () => ({ id: "imported" }) as Thread);
     const session = toRecentSession({
       providerId: "claude",
       providerLabel: "Claude",
@@ -602,8 +601,8 @@ describe("resume, restore, and import recovery", () => {
       lastPromptPreview: null,
       lastActivityAt: ARCHIVED_AT,
     });
-    expect((await importRecentSession({ importAgent }, session)).id).toBe("imported");
-    expect(importAgent).toHaveBeenCalledExactlyOnceWith({
+    expect((await importRecentSession({ importThread }, session)).id).toBe("imported");
+    expect(importThread).toHaveBeenCalledExactlyOnceWith({
       providerId: "claude",
       providerHandleId: "s1",
       cwd: "/gone",

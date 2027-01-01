@@ -9,7 +9,7 @@ import {
 import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createOptimisticStore } from "../composer/optimistic";
-import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import type { DaemonConnState } from "../daemon/daemon";
 import { hostIdFromKey, toHostKey, asHostId } from "../daemon/hostRef";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import type { Profile } from "../harnesses/profiles";
@@ -20,7 +20,13 @@ import {
   setThreadPinned,
   setThreadUnread,
 } from "../sidebar/sidebar";
-import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
+import {
+  fakeCatalogClient,
+  fakeDaemon,
+  fakeHostPool,
+  fakePeer,
+  fakeProfiles,
+} from "../../test/fakeDaemon";
 import { runSeeded, type SeededPrng } from "../../test/prng";
 import { locationHostId } from "../locations/locationCatalog";
 import type { NewThreadDraft } from "./newThreadResolution";
@@ -126,9 +132,9 @@ function assertValidDraftShape(draft: NewThreadDraft, ctx: string): void {
   );
   assertInvariant(typeof draft.hasExplicitFolder === "boolean", ctx, `hasExplicitFolder not bool`);
   assertInvariant(
-    draft.provider === null || (typeof draft.provider === "string" && draft.provider.length > 0),
+    draft.harnessId === null || (typeof draft.harnessId === "string" && draft.harnessId.length > 0),
     ctx,
-    `invalid provider`,
+    `invalid harnessId`,
   );
   assertInvariant(
     draft.modelId === null || (typeof draft.modelId === "string" && draft.modelId.length > 0),
@@ -136,15 +142,16 @@ function assertValidDraftShape(draft: NewThreadDraft, ctx: string): void {
     `invalid modelId`,
   );
   assertInvariant(
-    draft.thinkingOptionId === null ||
-      (typeof draft.thinkingOptionId === "string" && draft.thinkingOptionId.length > 0),
+    draft.reasoningId === null ||
+      (typeof draft.reasoningId === "string" && draft.reasoningId.length > 0),
     ctx,
-    `invalid thinkingOptionId`,
+    `invalid reasoningId`,
   );
   assertInvariant(
-    draft.modeId === null || (typeof draft.modeId === "string" && draft.modeId.length > 0),
+    draft.permissionId === null ||
+      (typeof draft.permissionId === "string" && draft.permissionId.length > 0),
     ctx,
-    `invalid modeId`,
+    `invalid permissionId`,
   );
   assertInvariant(
     draft.harnessOrigin === undefined ||
@@ -161,40 +168,40 @@ function assertValidDraftShape(draft: NewThreadDraft, ctx: string): void {
     `invalid profileId`,
   );
   assertInvariant(
-    draft.systemPrompt === null ||
-      (typeof draft.systemPrompt === "string" && draft.systemPrompt.trim().length > 0),
+    draft.instructions === null ||
+      (typeof draft.instructions === "string" && draft.instructions.trim().length > 0),
     ctx,
-    `invalid systemPrompt`,
+    `invalid instructions`,
   );
   assertInvariant(
-    draft.systemPromptSource === null ||
-      (typeof draft.systemPromptSource === "string" && draft.systemPromptSource.trim().length > 0),
+    draft.instructionsSource === null ||
+      (typeof draft.instructionsSource === "string" && draft.instructionsSource.trim().length > 0),
     ctx,
-    `invalid systemPromptSource`,
+    `invalid instructionsSource`,
   );
   assertInvariant(
-    draft.providerOptions === null ||
-      (typeof draft.providerOptions === "object" && !Array.isArray(draft.providerOptions)),
+    draft.harnessOptions === null ||
+      (typeof draft.harnessOptions === "object" && !Array.isArray(draft.harnessOptions)),
     ctx,
-    `invalid providerOptions`,
+    `invalid harnessOptions`,
   );
   assertInvariant(
-    !hasForbiddenOwnKey(draft.providerOptions),
+    !hasForbiddenOwnKey(draft.harnessOptions),
     ctx,
-    `providerOptions retained forbidden prototype key`,
+    `harnessOptions retained forbidden prototype key`,
   );
   assertInvariant(typeof draft.carriesOptions === "boolean", ctx, `carriesOptions not bool`);
   assertInvariant(
-    draft.createdWorkspaceId === null ||
-      (typeof draft.createdWorkspaceId === "string" && draft.createdWorkspaceId.length > 0),
+    draft.createdLocationId === null ||
+      (typeof draft.createdLocationId === "string" && draft.createdLocationId.length > 0),
     ctx,
-    `invalid createdWorkspaceId`,
+    `invalid createdLocationId`,
   );
   assertInvariant(
-    draft.pendingAgentId === null ||
-      (typeof draft.pendingAgentId === "string" && draft.pendingAgentId.length > 0),
+    draft.pendingThreadId === null ||
+      (typeof draft.pendingThreadId === "string" && draft.pendingThreadId.length > 0),
     ctx,
-    `invalid pendingAgentId`,
+    `invalid pendingThreadId`,
   );
   assertInvariant(
     draft.pendingClientMessageId === null ||
@@ -366,10 +373,10 @@ function randomValidDraft(rng: SeededPrng, forcePersistable: boolean): NewThread
   const harnessOrigin = pickAny(rng, [undefined, "global", "project", "manual"] as const);
   const profileId = rng.bool(0.35) ? `prof-${rng.int(5)}` : undefined;
   const pendingRaw = forcePersistable && rng.bool(0.45) ? `ag-${rng.int(100)}` : null;
-  const pendingAgentId = pendingRaw ? (hostId ? toHostKey(hostId, pendingRaw) : pendingRaw) : null;
-  const createdWorkspaceId = forcePersistable && rng.bool(0.25) ? `ws-${rng.int(20)}` : null;
+  const pendingThreadId = pendingRaw ? (hostId ? toHostKey(hostId, pendingRaw) : pendingRaw) : null;
+  const createdLocationId = forcePersistable && rng.bool(0.25) ? `ws-${rng.int(20)}` : null;
   const text = forcePersistable
-    ? !hasExplicitFolder && !pendingAgentId && !createdWorkspaceId
+    ? !hasExplicitFolder && !pendingThreadId && !createdLocationId
       ? `Prompt ${rng.int(1000)} 🚀`
       : rng.bool(0.7)
         ? `Prompt ${rng.int(1000)}`
@@ -382,21 +389,21 @@ function randomValidDraft(rng: SeededPrng, forcePersistable: boolean): NewThread
     worktreeOptions: randomWorktreeOptions(rng),
     folderId,
     hasExplicitFolder,
-    provider: rng.pick([null, "claude", "codex", "antigravity"]),
+    harnessId: rng.pick([null, "claude", "codex", "antigravity"]),
     modelId: rng.pick([null, "opus", "gpt", "haiku"]),
-    thinkingOptionId: rng.pick([null, "low", "high"]),
-    modeId: rng.pick([null, "plan", "full"]),
+    reasoningId: rng.pick([null, "low", "high"]),
+    permissionId: rng.pick([null, "plan", "full"]),
     ...(harnessOrigin ? { harnessOrigin } : {}),
     ...(profileId ? { profileId } : {}),
-    systemPrompt: rng.bool(0.3) ? "Be concise." : null,
-    systemPromptSource: rng.bool(0.3) ? "Profile" : null,
-    providerOptions: rng.bool(0.4)
+    instructions: rng.bool(0.3) ? "Be concise." : null,
+    instructionsSource: rng.bool(0.3) ? "Profile" : null,
+    harnessOptions: rng.bool(0.4)
       ? { fast: rng.bool(0.5), retries: rng.int(5), nested: { tag: "v1" } }
       : null,
     carriesOptions: rng.bool(0.3),
-    createdWorkspaceId,
-    pendingAgentId,
-    pendingClientMessageId: pendingAgentId && rng.bool(0.8) ? `msg-${rng.int(100)}` : null,
+    createdLocationId,
+    pendingThreadId,
+    pendingClientMessageId: pendingThreadId && rng.bool(0.8) ? `msg-${rng.int(100)}` : null,
     pendingHadImages: rng.bool(0.3),
     pendingHadAttachments: rng.bool(0.2),
   };
@@ -404,26 +411,26 @@ function randomValidDraft(rng: SeededPrng, forcePersistable: boolean): NewThread
 
 const CATALOG: HarnessCatalogEntry[] = [
   {
-    provider: "claude",
+    harnessId: "claude",
     label: "Claude",
     models: [
       {
         id: "opus",
         label: "Opus",
         isDefault: true,
-        thinkingOptions: [{ id: "low", label: "Low" }],
+        reasoningOptions: [{ id: "low", label: "Low" }],
       },
-      { id: "haiku", label: "Haiku", thinkingOptions: [] },
+      { id: "haiku", label: "Haiku", reasoningOptions: [] },
     ],
-    modes: [{ id: "plan", label: "Plan" }],
-    defaultModeId: "plan",
+    permissions: [{ id: "plan", label: "Plan" }],
+    defaultPermissionId: "plan",
   },
   {
-    provider: "codex",
+    harnessId: "codex",
     label: "Codex",
-    models: [{ id: "gpt", label: "GPT", isDefault: true, thinkingOptions: [] }],
-    modes: [{ id: "full", label: "Full" }],
-    defaultModeId: "full",
+    models: [{ id: "gpt", label: "GPT", isDefault: true, reasoningOptions: [] }],
+    permissions: [{ id: "full", label: "Full" }],
+    defaultPermissionId: "full",
   },
 ];
 
@@ -453,16 +460,6 @@ const ws = (id: string, projectId = "p1") =>
     branch: id,
   }) as Location;
 
-const hostClient = (entries: HarnessCatalogEntry[]) =>
-  ({
-    providers: {
-      subscribe: () => () => {},
-      snapshot: async () => ({
-        entries: entries.map((entry) => ({ ...entry, status: "ready", enabled: true })),
-      }),
-    },
-  }) as unknown as RenDaemonClient;
-
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -483,7 +480,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
           assertValidDraftShape(loaded, ctx);
 
           clearNewThreadDraftIfFor(
-            rng.pick(["", "ag-1", loaded.pendingAgentId ?? "none"]),
+            rng.pick(["", "ag-1", loaded.pendingThreadId ?? "none"]),
             storage,
           );
           assertValidDraftShape(loadNewThreadDraft(storage), ctx);
@@ -530,8 +527,8 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
 
           const shouldPersist = Boolean(
             draft.text.trim().length > 0 ||
-            draft.createdWorkspaceId ||
-            draft.pendingAgentId ||
+            draft.createdLocationId ||
+            draft.pendingThreadId ||
             draft.hasExplicitFolder,
           );
           if (shouldPersist) {
@@ -543,14 +540,14 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
               ctx,
               `round-trip mismatch:\nexpected=${JSON.stringify(draft)}\nactual=${JSON.stringify(loaded)}`,
             );
-            if (draft.pendingAgentId) {
+            if (draft.pendingThreadId) {
               clearNewThreadDraftIfFor("definitely-other-id", storage);
               assertInvariant(
                 storage.getItem(NEW_THREAD_DRAFT_STORAGE_KEY) !== null,
                 ctx,
                 `clearNewThreadDraftIfFor cleared unrelated draft`,
               );
-              clearNewThreadDraftIfFor(draft.pendingAgentId, storage);
+              clearNewThreadDraftIfFor(draft.pendingThreadId, storage);
               assertInvariant(
                 storage.getItem(NEW_THREAD_DRAFT_STORAGE_KEY) === null,
                 ctx,
@@ -579,7 +576,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
     expect(clearedCount).toBeGreaterThan(20);
   });
 
-  it("never authorizes pending submission ID reuse when host, location, or provider diverges", async () => {
+  it("never authorizes pending submission ID reuse when host, location, or harnessId diverges", async () => {
     let allowedHits = 0;
     let deniedHits = 0;
 
@@ -590,7 +587,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
           const rawId = rng.bool(0.7)
             ? `ag-${step}`
             : rng.pick(["", "   ", "constructor", "toString", "__proto__"]);
-          const pendingAgentId =
+          const pendingThreadId =
             rawId.trim().length > 0
               ? pendingHost
                 ? toHostKey(pendingHost, rawId)
@@ -601,19 +598,19 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
           const draftHost = rng.bool(0.65) ? pendingHost : rng.pick([null, "srv_gpu", "srv_eu"]);
           const locationHost = rng.bool(0.65) ? draftHost : rng.pick([null, "srv_gpu", "srv_eu"]);
           const location = randomLocation(rng, locationHost);
-          const provider = rng.pick([null, "claude", "codex"]);
+          const harnessId = rng.pick([null, "claude", "codex"]);
           const pendingHadImages = rng.bool(0.35);
           const pendingHadAttachments = rng.bool(0.25);
           const imageCount = rng.pick([0, 1, 2]);
 
           const draft = {
             ...createEmptyNewThreadDraft(),
-            pendingAgentId,
+            pendingThreadId,
             pendingHadImages,
             pendingHadAttachments,
             hostId: draftHost,
             location,
-            provider,
+            harnessId,
           };
 
           const targetHost = rng.bool(0.7) ? pendingHost : rng.pick([null, "srv_gpu", "srv_eu"]);
@@ -624,7 +621,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
               directoryPath: "/repo/other",
               ...(targetHost ? { serverId: targetHost } : {}),
             },
-            provider: (rng.bool(0.7) && provider) || rng.pick(["claude", "codex"]),
+            harnessId: (rng.bool(0.7) && harnessId) || rng.pick(["claude", "codex"]),
           };
 
           const ctx = `seed=${seed} step=${step} draft=${JSON.stringify(draft)} img=${imageCount} target=${JSON.stringify(target)}`;
@@ -634,19 +631,19 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
 
           if (allowed) {
             assertInvariant(
-              Boolean(pendingAgentId?.trim()),
+              Boolean(pendingThreadId?.trim()),
               ctx,
-              `allowed reuse with blank pendingAgentId`,
+              `allowed reuse with blank pendingThreadId`,
             );
             assertInvariant(
-              !(pendingAgentId! in Object.prototype) &&
-                pendingAgentId !== "__proto__" &&
-                pendingAgentId !== "prototype" &&
+              !(pendingThreadId! in Object.prototype) &&
+                pendingThreadId !== "__proto__" &&
+                pendingThreadId !== "prototype" &&
                 !(rawId in Object.prototype) &&
                 rawId !== "__proto__" &&
                 rawId !== "prototype",
               ctx,
-              `allowed reuse with prototype-colliding pendingAgentId ${JSON.stringify(pendingAgentId)}`,
+              `allowed reuse with prototype-colliding pendingThreadId ${JSON.stringify(pendingThreadId)}`,
             );
             assertInvariant(
               !pendingHadAttachments,
@@ -658,7 +655,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
               ctx,
               `allowed reuse with pendingHadImages and imageCount=0`,
             );
-            const expectedPendingHost = hostIdFromKey(pendingAgentId);
+            const expectedPendingHost = hostIdFromKey(pendingThreadId);
             const actualLocationHost = locationHostId(location);
             assertInvariant(
               actualLocationHost === expectedPendingHost && target.hostId === expectedPendingHost,
@@ -670,7 +667,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
               ctx,
               "allowed reuse with conflicting draft host",
             );
-            assertInvariant(target.provider === provider, ctx, "allowed reuse across providers");
+            assertInvariant(target.harnessId === harnessId, ctx, "allowed reuse across providers");
             assertInvariant(
               location?.kind === target.location.kind,
               ctx,
@@ -692,7 +689,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
     expect(deniedHits).toBeGreaterThan(150);
   });
 
-  it("clears pending IDs on host/location/provider/text mutations in createNewThreadStore and never reuses across identity changes", async () => {
+  it("clears pending IDs on host/location/harnessId/text mutations in createNewThreadStore and never reuses across identity changes", async () => {
     let totalSubmits = 0;
     let totalCleanReuses = 0;
     let totalDivergedFreshIds = 0;
@@ -728,9 +725,9 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
               {
                 id: "prof-codex",
                 name: "Codex",
-                provider: "codex",
+                harnessId: "codex",
                 model: "gpt",
-                modeId: "full",
+                permissionId: "full",
               },
             ];
             const profiles = () => profilesValue;
@@ -743,10 +740,10 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
             const calls: CreateThreadOptions[] = [];
             const optimistic = createOptimisticStore();
             const peers = [
-              fakePeer("srv_gpu", hostClient(remoteCatalog), { projects: remoteProjects }),
+              fakePeer("srv_gpu", fakeCatalogClient(remoteCatalog), { projects: remoteProjects }),
             ];
             const daemon = fakeDaemon({
-              getClient: () => hostClient([]),
+              getClient: () => fakeCatalogClient([]),
               hostPool: fakeHostPool({ connectedChannels: () => peers }),
               threads: agents,
               locations: workspaces,
@@ -886,7 +883,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
                 if (useRemote) {
                   ctx.store.drafts.commitText(NEW_THREAD, `Edited ${seed}-${round}`);
                 } else {
-                  const curProvider = ctx.store.composerDraft()!.provider;
+                  const curProvider = ctx.store.composerDraft()!.harnessId;
                   ctx.store
                     .composerDraft()!
                     .onModelChange(
@@ -899,9 +896,9 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
               }
               flush();
               assertInvariant(
-                loadNewThreadDraft(storage).pendingAgentId === null,
+                loadNewThreadDraft(storage).pendingThreadId === null,
                 label,
-                `mutation ${mutate} left stale pendingAgentId in storage`,
+                `mutation ${mutate} left stale pendingThreadId in storage`,
               );
               await ctx.store.composerDraft()!.onSubmit();
               const next = ctx.calls.at(-1)!;

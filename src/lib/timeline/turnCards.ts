@@ -24,7 +24,7 @@ export function resolveModelLabel(
     parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
   },
 ): string {
-  const entry = catalog.find((candidate) => candidate.provider === harness);
+  const entry = catalog.find((candidate) => candidate.harnessId === harness);
   if (modelId) return entry?.models.find((model) => model.id === modelId)?.label ?? modelId;
   if (options?.omitAccount)
     return formatBaseHarnessLabel(harness, undefined, options.parentHarnessByAccountId);
@@ -47,7 +47,7 @@ export function resolveSwitchHarnessLabel(
     return formatBaseHarnessLabel(harness, undefined, parentHarnessByAccountId);
   }
   return (
-    catalog.find((entry) => entry.provider === harness)?.label ??
+    catalog.find((entry) => entry.harnessId === harness)?.label ??
     formatHarnessLabel(harness, undefined, parentHarnessByAccountId)
   );
 }

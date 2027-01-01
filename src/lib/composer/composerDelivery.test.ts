@@ -16,9 +16,9 @@ const tick = () => new Promise<void>((r) => setTimeout(r));
 const prompt = (id: string, provider: string, name: string) =>
   ({ id, provider, name, kind: "tool", input: {} }) as unknown as PromptRequest;
 const codexSwitch = (patch: Partial<HarnessSelection> = {}): HarnessSelection => ({
-  provider: "codex",
+  harnessId: "codex",
   modelId: "m1",
-  thinkingOptionId: "low",
+  reasoningId: "low",
   permissionId: "auto",
   ...patch,
 });
@@ -56,7 +56,7 @@ function setup() {
       if (pendingHarnessSwitch)
         pendingHarnessSwitch = {
           ...pendingHarnessSwitch,
-          providerOptions: null,
+          harnessOptions: null,
           carriesOptions: false,
         };
     }),
@@ -71,12 +71,12 @@ function setup() {
   const sends: PromiseWithResolvers<{ deliveryStatus?: string; messageId: string }>[] = [];
   const switches: PromiseWithResolvers<{ deliveryStatus?: "queued" }>[] = [];
   const client = {
-    sendAgentMessage: vi.fn(() => {
+    sendMessage: vi.fn(() => {
       const d = Promise.withResolvers<{ deliveryStatus?: string; messageId: string }>();
       sends.push(d);
       return d.promise;
     }),
-    switchAgentProvider: vi.fn(() => {
+    switchThreadHarness: vi.fn(() => {
       const d = Promise.withResolvers<{ deliveryStatus?: "queued" }>();
       switches.push(d);
       return d.promise;
@@ -173,7 +173,7 @@ describe("composerDelivery contract", () => {
     const wire =
       "[@home](thread://srv_mac:c57a) [@mini](thread://8c17) [@gpu](thread://srv_gpu:9999) `[@sample](thread://c57a)`";
     const send = t.delivery.deliver(t.request({ threadId, draft }));
-    expect(t.client.sendAgentMessage).toHaveBeenCalledWith(threadId, wire, expect.anything());
+    expect(t.client.sendMessage).toHaveBeenCalledWith(threadId, wire, expect.anything());
     expect(t.ops.optimistic.startSend.mock.calls[0]?.[0].item.text).toBe(shown);
     must(t.sends[0]).reject(new Error("offline"));
     await send;
@@ -181,7 +181,7 @@ describe("composerDelivery contract", () => {
     const queue = t.delivery.deliver(
       t.request({ threadId, draft, plan: planFor(codexSwitch(), { delivery: "queue" }) }),
     );
-    expect(t.client.switchAgentProvider).toHaveBeenCalledWith(
+    expect(t.client.switchThreadHarness).toHaveBeenCalledWith(
       threadId,
       expect.objectContaining({ text: wire }),
     );
@@ -192,7 +192,7 @@ describe("composerDelivery contract", () => {
 
   it("drops the pending switch plan on pending prompt, steers without consuming switch, then runs switch on next send", async () => {
     const t = setup();
-    const target = codexSwitch({ providerOptions: { fast: true }, carriesOptions: true });
+    const target = codexSwitch({ harnessOptions: { fast: true }, carriesOptions: true });
     expect(deliveryPlan(planFor(target), [prompt("p", "claude", "Bash")])).toBeNull();
     t.switchTo(target);
 
@@ -203,8 +203,8 @@ describe("composerDelivery contract", () => {
         running: true,
       }),
     );
-    expect(t.client.switchAgentProvider).not.toHaveBeenCalled();
-    expect(t.client.sendAgentMessage).toHaveBeenCalledWith(
+    expect(t.client.switchThreadHarness).not.toHaveBeenCalled();
+    expect(t.client.sendMessage).toHaveBeenCalledWith(
       "a",
       "hello",
       expect.objectContaining({ activeTurnBehavior: "steer" }),
@@ -232,7 +232,7 @@ describe("composerDelivery contract", () => {
     const wire = { messageId: expect.any(String) };
     for (const running of [true, false]) {
       const send = t.delivery.deliver(t.request({ running }));
-      expect(t.client.sendAgentMessage).toHaveBeenLastCalledWith("a", "hello", {
+      expect(t.client.sendMessage).toHaveBeenLastCalledWith("a", "hello", {
         ...wire,
         activeTurnBehavior: "steer",
       });
@@ -241,7 +241,7 @@ describe("composerDelivery contract", () => {
     }
 
     const queued = t.delivery.deliver(t.request({ mode: "queue", running: true }));
-    expect(t.client.sendAgentMessage).toHaveBeenLastCalledWith("a", "hello", {
+    expect(t.client.sendMessage).toHaveBeenLastCalledWith("a", "hello", {
       ...wire,
       activeTurnBehavior: "queue",
     });
@@ -249,7 +249,7 @@ describe("composerDelivery contract", () => {
     await queued;
 
     const switched = t.delivery.deliver(t.request({ plan: planFor(codexSwitch()) }));
-    expect(t.client.switchAgentProvider).toHaveBeenCalledWith(
+    expect(t.client.switchThreadHarness).toHaveBeenCalledWith(
       "a",
       expect.not.objectContaining({ activeTurnBehavior: expect.anything() }),
     );
@@ -269,7 +269,7 @@ describe("composerDelivery contract", () => {
         plan: planFor(target),
       }),
     );
-    expect(t.client.switchAgentProvider).toHaveBeenCalledWith(
+    expect(t.client.switchThreadHarness).toHaveBeenCalledWith(
       "a",
       expect.objectContaining({
         provider: "codex",
@@ -277,7 +277,7 @@ describe("composerDelivery contract", () => {
         attachments: [shot.uploaded, pdf],
       }),
     );
-    expect(t.client.switchAgentProvider).not.toHaveBeenCalledWith(
+    expect(t.client.switchThreadHarness).not.toHaveBeenCalledWith(
       "a",
       expect.objectContaining({ images: expect.anything() }),
     );
@@ -292,7 +292,7 @@ describe("composerDelivery contract", () => {
     const broken = codexSwitch();
     t.switchTo(broken);
     await t.delivery.deliver(t.request({ plan: planFor(broken, { issue: "model" }) }));
-    expect(t.client.sendAgentMessage).not.toHaveBeenCalled();
+    expect(t.client.sendMessage).not.toHaveBeenCalled();
     t.switchTo(null);
 
     const s1 = t.delivery.deliver(t.request({ running: true }));
@@ -300,7 +300,7 @@ describe("composerDelivery contract", () => {
     await t.delivery.deliver(t.request({ draft: { ...EMPTY_DRAFT, text: "dup" } }));
     const s2 = t.delivery.deliver(t.request({ threadId: "b", mode: "queue" }));
     flush();
-    expect(t.client.sendAgentMessage).toHaveBeenCalledTimes(2);
+    expect(t.client.sendMessage).toHaveBeenCalledTimes(2);
     expect(t.delivery.sendState("a")).toBe("ordinary");
     must(t.sends[0]).resolve({ deliveryStatus: "queued", messageId: "srv-q" });
     must(t.sends[1]).resolve({ messageId: "srv-b" });
@@ -352,14 +352,14 @@ describe("composerDelivery contract", () => {
     t.drafts.a = { ...EMPTY_DRAFT, text: "editing" };
     const tx = sendText(client, "a", "continue");
     const id = t.ops.optimistic.startSend.mock.calls[0]![0].id;
-    expect(t.client.sendAgentMessage).toHaveBeenCalledWith("a", "continue", {
+    expect(t.client.sendMessage).toHaveBeenCalledWith("a", "continue", {
       messageId: id,
       activeTurnBehavior: "steer",
     });
     expect(t.ops.onEngage).toHaveBeenCalledWith("a");
     expect(t.delivery.sendState("a")).toBe("idle");
     await expect(sendText(client, "a", "continue")).rejects.toThrow("already sending");
-    expect(t.client.sendAgentMessage).toHaveBeenCalledOnce();
+    expect(t.client.sendMessage).toHaveBeenCalledOnce();
     const newer = { ...EMPTY_DRAFT, text: "newer" };
     t.drafts.a = newer;
     must(t.sends[0]).reject(new Error("The agent is gone requestType=send code=404"));
@@ -402,7 +402,7 @@ describe("composerDelivery contract", () => {
       t.request({ draft: { ...EMPTY_DRAFT, text: "2 kurumafu" } }),
     );
     flush();
-    const sentArgs = t.client.sendAgentMessage.mock.calls[0] as unknown as [
+    const sentArgs = t.client.sendMessage.mock.calls[0] as unknown as [
       string,
       string,
       { messageId: string },

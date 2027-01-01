@@ -123,11 +123,11 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     deletedFolderId?: string;
   }>((prev = { draft: initialDraft, open: options.initiallyOpen ?? false }) => {
     const current = prev.draft;
-    if (current.pendingAgentId && hasCreatedPendingThread(current, daemon.threads())) {
+    if (current.pendingThreadId && hasCreatedPendingThread(current, daemon.threads())) {
       return {
         draft: createEmptyNewThreadDraft(),
         open: false,
-        handoff: { id: current.pendingAgentId, select: prev.open },
+        handoff: { id: current.pendingThreadId, select: prev.open },
       };
     }
     const folders = draftFolders();
@@ -178,7 +178,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
         ...(defaultProjectSettled() && { hostId: activeHostId(), hasExplicitHost: true }),
       }),
     onFilesChanged: () => {
-      if (draft().pendingAgentId) editDraft();
+      if (draft().pendingThreadId) editDraft();
     },
   });
   const files = drafts.newThread;
@@ -232,7 +232,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     defaultBaseBranch,
     draftWorktreeOptions,
     worktreeOptions,
-    createdWorkspaceId,
+    createdLocationId,
     locationValid,
     locationCwd,
     needsProject,
@@ -283,8 +283,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     return sidebar.state().folders.find((f) => f.id === d.folderId)?.id ?? null;
   });
   const harnessOrigin = createMemo(() => draft().harnessOrigin);
-  const pendingAgentId = createMemo(() => draft().pendingAgentId);
-  const provider = createMemo(() => draft().provider);
+  const pendingThreadId = createMemo(() => draft().pendingThreadId);
+  const harnessId = createMemo(() => draft().harnessId);
   const autoChoice = createMemo<{
     scopeKey: string | null;
     choice: Partial<NewThreadDraft>;
@@ -292,8 +292,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     const origin = harnessOrigin();
     if (
       origin === "manual" ||
-      pendingAgentId() ||
-      createdWorkspaceId() ||
+      pendingThreadId() ||
+      createdLocationId() ||
       forkSourceTitle() ||
       (activeHostId() && !draftShown())
     ) {
@@ -313,8 +313,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     );
     const projectId = getLocationProjectId(loc, catalog());
     const hasDefault = Boolean(projectId && state.projectDefaults?.[projectId]);
-    const available = (id: string | null | undefined) => entries.some((e) => e.provider === id);
-    const saved = provider();
+    const available = (id: string | null | undefined) => entries.some((e) => e.harnessId === id);
+    const saved = harnessId();
     if (
       !project &&
       origin !== "project" &&
@@ -329,18 +329,18 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     if (project) {
       if (
         pinned?.harnessOrigin === "project" &&
-        pinned.provider === project.provider &&
+        pinned.harnessId === project.harnessId &&
         pinned.profileId === project.profileId
       ) {
         if (pinned.modelId !== null || project.modelId === null) return prev;
-        const { modelId, thinkingOptionId, modeId } = project;
-        return { scopeKey, choice: { ...pinned, modelId, thinkingOptionId, modeId } };
+        const { modelId, reasoningId, permissionId } = project;
+        return { scopeKey, choice: { ...pinned, modelId, reasoningId, permissionId } };
       }
-    } else if (pinned?.harnessOrigin === "global" && (!hasDefault || available(pinned.provider))) {
+    } else if (pinned?.harnessOrigin === "global" && (!hasDefault || available(pinned.harnessId))) {
       return prev;
     }
     const choice = project ?? resolveGlobalDraftHarness(entries, state);
-    return { scopeKey: newThreadOpen() && loaded && choice.provider ? scopeKey : null, choice };
+    return { scopeKey: newThreadOpen() && loaded && choice.harnessId ? scopeKey : null, choice };
   });
 
   const shownDraft = createMemo<NewThreadDraft>(() => {
@@ -350,14 +350,16 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
 
   const targetIssue = createMemo(() => {
     const auto = autoChoice();
-    const issueProvider =
-      auto && (provider() || auto.scopeKey !== null) ? (auto.choice.provider ?? null) : provider();
+    const issueHarnessId =
+      auto && (harnessId() || auto.scopeKey !== null)
+        ? (auto.choice.harnessId ?? null)
+        : harnessId();
     return draftTargetIssue({
       location: chosenLocation(),
       locationValid: locationValid(),
       locationsSettled: catalog().loaded === true,
       retryProjects: retryProjects(),
-      provider: issueProvider,
+      harnessId: issueHarnessId,
       harnesses: harnessCatalog(),
       harnessesSettled: harnessesSettled(),
     });
@@ -365,8 +367,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
 
   const harnessEntry = createMemo(() => {
     const groups = harnessCatalog();
-    const harnessId = shownDraft().provider;
-    return (harnessId ? groups.find((g) => g.provider === harnessId) : groups[0]) ?? null;
+    const harnessId = shownDraft().harnessId;
+    return (harnessId ? groups.find((g) => g.harnessId === harnessId) : groups[0]) ?? null;
   });
   const activeModel = createMemo(() => {
     const entry = harnessEntry();
@@ -377,28 +379,28 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     return saved ?? pickDefaultModel(entry.models);
   });
   const reasoningId = createMemo(() =>
-    resolveModelReasoningOption(activeModel(), shownDraft().thinkingOptionId),
+    resolveModelReasoningOption(activeModel(), shownDraft().reasoningId),
   );
   const permissionId = createMemo(() => {
     const entry = harnessEntry();
-    const permissions = entry?.modes ?? [];
+    const permissions = entry?.permissions ?? [];
     if (permissions.length === 0) return null;
-    const saved = shownDraft().modeId;
+    const saved = shownDraft().permissionId;
     if (saved && permissions.some((m) => m.id === saved)) return saved;
-    return entry?.defaultModeId ?? permissions.at(0)?.id ?? null;
+    return entry?.defaultPermissionId ?? permissions.at(0)?.id ?? null;
   });
 
   const matchedProfileId = createMemo<string | null>(() => {
     const d = shownDraft();
     return (
       matchProfile(hostScope.profiles(), {
-        provider: d.provider ?? harnessEntry()?.provider ?? null,
+        harnessId: d.harnessId ?? harnessEntry()?.harnessId ?? null,
         modelId: activeModel()?.id ?? d.modelId,
-        thinkingOptionId: reasoningId(),
+        reasoningId: reasoningId(),
         permissionId: permissionId(),
-        options: d.providerOptions,
-        systemPrompt: d.systemPrompt,
-        checkSystemPrompt: true,
+        options: d.harnessOptions,
+        instructions: d.instructions,
+        checkInstructions: true,
         preferredId: d.profileId,
       })?.id ?? null
     );
@@ -419,7 +421,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     resetSessionId = null;
     patchDraft({
       ...patch,
-      pendingAgentId: null,
+      pendingThreadId: null,
       pendingClientMessageId: null,
       pendingHadImages: false,
       pendingHadAttachments: false,
@@ -428,7 +430,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const editChoice = (patch: Partial<NewThreadDraft>) => editDraft({ ...shownDraft(), ...patch });
   const persistFolderChange = (next: NewThreadDraft) => {
     const holdsSubmission =
-      !hasContent() && !next.pendingAgentId && loadNewThreadDraft().pendingAgentId;
+      !hasContent() && !next.pendingThreadId && loadNewThreadDraft().pendingThreadId;
     if (!holdsSubmission) saveNewThreadDraft(next);
   };
   const clearStoredFolder = (prevFolderId: string | null) => {
@@ -459,7 +461,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     },
   );
 
-  const restoredWorkspace = initialDraft.createdWorkspaceId;
+  const restoredWorkspace = initialDraft.createdLocationId;
   if (restoredWorkspace) {
     createEffect(
       () => {
@@ -467,8 +469,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
         return source.loaded && source.locationById.has(restoredWorkspace);
       },
       (ready) => {
-        if (ready && untrack(draft).createdWorkspaceId === restoredWorkspace)
-          patchDraft({ createdWorkspaceId: null });
+        if (ready && untrack(draft).createdLocationId === restoredWorkspace)
+          patchDraft({ createdLocationId: null });
       },
     );
   }
@@ -484,11 +486,11 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       if (!context) return;
       const { locations, pending } = context;
       const stored = loadNewThreadDraft();
-      const { pendingAgentId: pendingThreadId, createdWorkspaceId: createdLocationId } = stored;
+      const { pendingThreadId, createdLocationId } = stored;
       if (!pendingThreadId || !createdLocationId) return;
       if (pending[pendingThreadId]?.input.locationId !== createdLocationId) return;
       if (locations.some((w) => w.id === createdLocationId)) {
-        saveNewThreadDraft({ ...stored, createdWorkspaceId: null });
+        saveNewThreadDraft({ ...stored, createdLocationId: null });
       }
     },
   );
@@ -506,7 +508,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     if (!created) return;
     const { id: createdId, select } = created;
     const latest = loadNewThreadDraft();
-    if (latest.pendingAgentId === createdId && latest.hasExplicitFolder) {
+    if (latest.pendingThreadId === createdId && latest.hasExplicitFolder) {
       sidebar.moveThreadToFolder(createdId, latest.folderId);
     }
     clearNewThreadDraftIfFor(createdId);
@@ -523,9 +525,9 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
 
   const openDraft = (text = "", folderId?: string | null, opts?: { focus?: boolean }) => {
     const cur = draft();
-    if (!hasContent() && !cur.createdWorkspaceId) {
-      const keepsFolder = folderId === undefined && cur.hasExplicitFolder && !cur.pendingAgentId;
-      if (cur.pendingAgentId) clearNewThreadDraftIfFor(cur.pendingAgentId);
+    if (!hasContent() && !cur.createdLocationId) {
+      const keepsFolder = folderId === undefined && cur.hasExplicitFolder && !cur.pendingThreadId;
+      if (cur.pendingThreadId) clearNewThreadDraftIfFor(cur.pendingThreadId);
       bumpSessionId();
       resetSessionId = latestSessionId;
       setDraft({
@@ -546,20 +548,20 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
 
   const dropBlankFolder = () => {
     const cur = draft();
-    if (!cur.hasExplicitFolder || cur.pendingAgentId || hasContent()) return;
+    if (!cur.hasExplicitFolder || cur.pendingThreadId || hasContent()) return;
     setDraft((current) => ({ ...current, folderId: null, hasExplicitFolder: false }));
     const stored = loadNewThreadDraft();
     const storesOnlyFolder =
       stored.hasExplicitFolder &&
       stored.folderId === cur.folderId &&
-      !stored.pendingAgentId &&
-      !stored.createdWorkspaceId &&
+      !stored.pendingThreadId &&
+      !stored.createdLocationId &&
       !hasMeaningfulNewThreadDraft(stored);
     if (storesOnlyFolder) draftStorage.clearNewThreadDraft();
   };
 
   const openInboxDraft = (text = "", opts?: { focus?: boolean }) => {
-    const resetFolder = !hasContent() && !draft().createdWorkspaceId;
+    const resetFolder = !hasContent() && !draft().createdLocationId;
     if (resetFolder) dropBlankFolder();
     openDraft(text, resetFolder ? null : undefined, opts);
   };
@@ -588,7 +590,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       attachments: prev.attachments.filter((att) => !isForkTranscript(att)),
     }));
     setError(null);
-    if (draft().pendingAgentId) editDraft();
+    if (draft().pendingThreadId) editDraft();
     focusComposer();
   };
 
@@ -648,7 +650,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     const entry = harnessEntry();
     const model = activeModel();
     if (!entry || !model) {
-      const harness = shownDraft().provider;
+      const harness = shownDraft().harnessId;
       const translator = i18n();
       return blocked(
         harness
@@ -666,7 +668,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       kind: "ready" as const,
       chosen,
       files: attached,
-      harnessId: entry.provider,
+      harnessId: entry.harnessId,
       pref: { modelId: model.id, thinkingOptionId: reasoningId(), modeId: permissionId() },
     };
   });
@@ -722,21 +724,21 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     };
   });
   const launchActions = {
-    onClearSystemPrompt: () =>
-      editChoice({ systemPrompt: null, systemPromptSource: null, harnessOrigin: "manual" }),
+    onClearProfileInstructions: () =>
+      editChoice({ instructions: null, instructionsSource: null, harnessOrigin: "manual" }),
     onChooseLocation: (byKeyboard = false) =>
       setLocationRequest((prev) => ({ seq: (prev?.seq ?? 0) + 1, byKeyboard })),
     onModelChange: changeModel,
     onApplyProfile: applyProfile,
     onReasoningChange: (nextId: string) => {
-      editChoice({ thinkingOptionId: nextId, harnessOrigin: "manual" });
+      editChoice({ reasoningId: nextId, harnessOrigin: "manual" });
     },
     onPermissionsChange: (nextId: string) => {
-      editChoice({ modeId: nextId, harnessOrigin: "manual" });
+      editChoice({ permissionId: nextId, harnessOrigin: "manual" });
     },
     onOptionsChange: (nextOptions: OptionValues | null) => {
       editChoice({
-        providerOptions: nextOptions,
+        harnessOptions: nextOptions,
         carriesOptions: false,
         harnessOrigin: "manual",
       });
@@ -754,15 +756,15 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       hasForkContext: forkContext() !== null,
       needsLocation: needsLocation(),
       canSubmit: submission()?.kind === "ready",
-      provider: choice.provider ?? harnessEntry()?.provider ?? null,
+      harnessId: choice.harnessId ?? harnessEntry()?.harnessId ?? null,
       modelId: activeModel()?.id ?? choice.modelId,
-      thinkingOptionId: reasoningId(),
+      reasoningId: reasoningId(),
       permissionId: permissionId(),
-      providerOptions: choice.providerOptions,
+      harnessOptions: choice.harnessOptions,
       carriesOptions: choice.carriesOptions,
       cwd: locationCwd(draftLocation()),
-      systemPrompt: choice.systemPrompt,
-      systemPromptSource: choice.systemPromptSource,
+      instructions: choice.instructions,
+      instructionsSource: choice.instructionsSource,
       matchedProfileId: matchedProfileId(),
       focusKey: focusKey(),
     };
@@ -801,8 +803,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     const baseCarries = fromFreshDraft
       ? false
       : draft().carriesOptions ||
-        (Boolean(draft().providerOptions) &&
-          locationCwd(location) !== locationCwd(draftLocation()));
+        (Boolean(draft().harnessOptions) && locationCwd(location) !== locationCwd(draftLocation()));
     const curOrigin = fromFreshDraft ? null : shownDraft().harnessOrigin;
     const state = fromFreshDraft ? sidebar.state() : draftSidebar()?.state();
     const activeCatalog = fromFreshDraft ? primaryCatalog() : catalog();
@@ -814,7 +815,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     editDraft({
       location,
       worktreeOptions: nextWorktreeOptions,
-      createdWorkspaceId: null,
+      createdLocationId: null,
       carriesOptions: baseCarries,
       ...(choosesAgain ? NO_CHOICE : {}),
     });

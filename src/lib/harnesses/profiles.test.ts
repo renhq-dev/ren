@@ -22,55 +22,55 @@ import { must } from "../../test/assert";
 
 const CATALOG: HarnessCatalogEntry[] = [
   {
-    provider: "antigravity",
+    harnessId: "antigravity",
     label: "Antigravity",
-    defaultModeId: "full-access",
+    defaultPermissionId: "full-access",
     models: [
       {
         id: "gemini-4-neon",
         label: "Gemini 4 Neon",
         isDefault: true,
-        thinkingOptions: [
+        reasoningOptions: [
           { id: "low", label: "Low" },
           { id: "high", label: "High" },
         ],
-        defaultThinkingOptionId: "high",
+        defaultReasoningId: "high",
       },
       {
         id: "claude-opus-5-5",
         label: "Claude Opus 5.5",
-        thinkingOptions: [{ id: "high", label: "High" }],
-        defaultThinkingOptionId: "high",
+        reasoningOptions: [{ id: "high", label: "High" }],
+        defaultReasoningId: "high",
       },
     ],
-    modes: [
+    permissions: [
       { id: "full-access", label: "Full access" },
       { id: "read-only", label: "Read-only" },
     ],
   },
   {
-    provider: "claude",
+    harnessId: "claude",
     label: "Claude Code",
-    defaultModeId: "bypassPermissions",
+    defaultPermissionId: "bypassPermissions",
     models: [
       {
         id: "claude-opus-5-5",
         label: "Claude Opus 5.5",
         isDefault: true,
-        thinkingOptions: [
+        reasoningOptions: [
           { id: "medium", label: "Medium" },
           { id: "high", label: "High" },
         ],
-        defaultThinkingOptionId: "high",
+        defaultReasoningId: "high",
       },
       {
         id: "claude-fable-5-2",
         label: "Claude Fable 5.2",
-        thinkingOptions: [{ id: "high", label: "High" }],
-        defaultThinkingOptionId: "high",
+        reasoningOptions: [{ id: "high", label: "High" }],
+        defaultReasoningId: "high",
       },
     ],
-    modes: [{ id: "bypassPermissions", label: "Bypass permissions" }],
+    permissions: [{ id: "bypassPermissions", label: "Bypass permissions" }],
   },
 ];
 
@@ -94,33 +94,38 @@ describe("profiles", () => {
     ]);
 
     const cleared = serializeProfile(
-      { id: "fable", name: "Fable", provider: "claude", model: "claude-fable-5-2" },
+      { id: "fable", name: "Fable", harnessId: "claude", model: "claude-fable-5-2" },
       {
         id: "fable",
         name: "Fable",
-        provider: "claude",
+        harnessId: "claude",
         options: { fast_mode: true },
-        systemPrompt: "Read-only.",
+        instructions: "Read-only.",
       },
     );
     expect([cleared.systemPrompt, cleared.options]).toEqual(["", {}]);
     expect(
-      "systemPrompt" in serializeProfile({ id: "fresh", name: "Fresh", provider: "claude" }),
+      "systemPrompt" in serializeProfile({ id: "fresh", name: "Fresh", harnessId: "claude" }),
     ).toBe(false);
 
-    const base: Profile = { id: "astra", name: "Astra", provider: "codex", model: "gpt-6.3-astra" };
+    const base: Profile = {
+      id: "astra",
+      name: "Astra",
+      harnessId: "codex",
+      model: "gpt-6.3-astra",
+    };
     const remote: Profile = {
       ...base,
-      systemPrompt: "Added remotely",
+      instructions: "Added remotely",
       options: { sandbox_mode: "read-only" },
       icon: "cpu",
     };
     const renamed = mergeEditedProfile(
       remote,
-      { name: "Astra Logic", provider: "codex", model: "gpt-6.3-astra" },
+      { name: "Astra Logic", harnessId: "codex", model: "gpt-6.3-astra" },
       base,
     );
-    expect([renamed.name, renamed.systemPrompt, renamed.options, renamed.icon]).toEqual([
+    expect([renamed.name, renamed.instructions, renamed.options, renamed.icon]).toEqual([
       "Astra Logic",
       "Added remotely",
       { sandbox_mode: "read-only" },
@@ -130,7 +135,7 @@ describe("profiles", () => {
       serializeProfile(
         mergeEditedProfile(
           remote,
-          { name: "Astra", provider: "codex", model: "gpt-6.3-astra" },
+          { name: "Astra", harnessId: "codex", model: "gpt-6.3-astra" },
           remote,
         ),
         remote,
@@ -145,12 +150,12 @@ describe("profiles", () => {
     ]).toEqual(["opus-extra-2", "profile-2"]);
     let list = upsertProfile(
       [
-        { id: "a", name: "A", provider: "antigravity" },
-        { id: "b", name: "B", provider: "claude" },
+        { id: "a", name: "A", harnessId: "antigravity" },
+        { id: "b", name: "B", harnessId: "claude" },
       ],
-      { id: "c", name: "C", provider: "codex" },
+      { id: "c", name: "C", harnessId: "codex" },
     );
-    list = upsertProfile(list, { id: "b", name: "B2", provider: "claude" });
+    list = upsertProfile(list, { id: "b", name: "B2", harnessId: "claude" });
     expect(moveProfileById(list, "c", -1).map((p) => p.id)).toEqual(["a", "c", "b"]);
     expect(moveProfileToIndex(list, "c", 0).map((p) => p.id)).toEqual(["c", "a", "b"]);
     expect(moveProfileToIndex(list, "a", 99).map((p) => p.id)).toEqual(["b", "c", "a"]);
@@ -159,98 +164,98 @@ describe("profiles", () => {
     expect(deleteProfile(list, "b").map((p) => p.id)).toEqual(["a", "c"]);
   });
 
-  it("matches exact profiles including options/systemPrompt/preferredId and avoids cross-harness collisions", () => {
+  it("matches exact profiles including options/instructions/preferredId and avoids cross-harness collisions", () => {
     const profiles: Profile[] = [
       {
         id: "opus",
         name: "Opus",
-        provider: "claude",
+        harnessId: "claude",
         model: "claude-opus-5-5",
-        modeId: "bypassPermissions",
-        thinkingOptionId: "high",
+        permissionId: "bypassPermissions",
+        reasoningId: "high",
       },
       {
         id: "opus-fast",
         name: "Opus Fast",
-        provider: "claude",
+        harnessId: "claude",
         model: "claude-opus-5-5",
-        modeId: "bypassPermissions",
-        thinkingOptionId: "high",
+        permissionId: "bypassPermissions",
+        reasoningId: "high",
         options: { fast_mode: true },
       },
       {
         id: "opus-extra",
         name: "Opus Extra",
-        provider: "antigravity",
+        harnessId: "antigravity",
         model: "claude-opus-5-5",
-        modeId: "full-access",
-        thinkingOptionId: "high",
+        permissionId: "full-access",
+        reasoningId: "high",
       },
       {
         id: "fable",
         name: "Fable",
-        provider: "claude",
+        harnessId: "claude",
         model: "claude-fable-5-2",
-        modeId: "bypassPermissions",
-        thinkingOptionId: "high",
-        systemPrompt: "Read-only.",
+        permissionId: "bypassPermissions",
+        reasoningId: "high",
+        instructions: "Read-only.",
       },
       {
         id: "fable-plain",
         name: "Fable Plain",
-        provider: "claude",
+        harnessId: "claude",
         model: "claude-fable-5-2",
-        modeId: "bypassPermissions",
-        thinkingOptionId: "high",
+        permissionId: "bypassPermissions",
+        reasoningId: "high",
       },
     ];
     expect(
       matchProfile(profiles, {
-        provider: "antigravity",
+        harnessId: "antigravity",
         modelId: "claude-opus-5-5",
-        thinkingOptionId: "high",
+        reasoningId: "high",
         permissionId: "full-access",
       })?.id,
     ).toBe("opus-extra");
     expect(
       matchProfile(profiles, {
-        provider: "claude",
+        harnessId: "claude",
         modelId: "claude-opus-5-5",
-        thinkingOptionId: "high",
+        reasoningId: "high",
         permissionId: "bypassPermissions",
         options: { fast_mode: true },
       })?.id,
     ).toBe("opus-fast");
     expect(
       matchProfile(profiles, {
-        provider: "claude",
+        harnessId: "claude",
         modelId: "claude-fable-5-2",
-        thinkingOptionId: "high",
+        reasoningId: "high",
         permissionId: "bypassPermissions",
-        systemPrompt: "Read-only.",
-        checkSystemPrompt: true,
+        instructions: "Read-only.",
+        checkInstructions: true,
       })?.id,
     ).toBe("fable");
     expect(
       matchProfile(profiles, {
-        provider: "claude",
+        harnessId: "claude",
         modelId: "claude-fable-5-2",
-        thinkingOptionId: "high",
+        reasoningId: "high",
         permissionId: "bypassPermissions",
-        systemPrompt: null,
-        checkSystemPrompt: true,
+        instructions: null,
+        checkInstructions: true,
       })?.id,
     ).toBe("fable-plain");
     expect(
       matchProfile(
         [
-          { id: "a", name: "A", provider: "claude", model: "opus" },
-          { id: "b", name: "B", provider: "claude", model: "opus" },
+          { id: "a", name: "A", harnessId: "claude", model: "opus" },
+          { id: "b", name: "B", harnessId: "claude", model: "opus" },
         ],
         {
-          provider: "claude",
+          harnessId: "claude",
           modelId: "opus",
-          thinkingOptionId: null,
+          reasoningId: null,
           permissionId: "ask",
           preferredId: "b",
         },
@@ -260,36 +265,36 @@ describe("profiles", () => {
 
   it("resolves defaults and formats targets, bundle summaries, extended accounts, and reasoning fallbacks", () => {
     expect(
-      resolveProfileApplication({ id: "q", name: "Q", provider: "antigravity" }, CATALOG),
+      resolveProfileApplication({ id: "q", name: "Q", harnessId: "antigravity" }, CATALOG),
     ).toEqual({
-      provider: "antigravity",
+      harnessId: "antigravity",
       modelId: "gemini-4-neon",
-      thinkingOptionId: "high",
+      reasoningId: "high",
       permissionId: "full-access",
       options: null,
-      systemPrompt: null,
+      instructions: null,
     });
     expect(
       formatProfileBundleSummary(
         {
           id: "x",
           name: "X",
-          provider: "antigravity",
+          harnessId: "antigravity",
           model: "claude-opus-5-5",
-          modeId: "full-access",
-          thinkingOptionId: "high",
+          permissionId: "full-access",
+          reasoningId: "high",
         },
         CATALOG,
       ),
     ).toBe("Antigravity / Claude Opus 5.5, High, Full access");
-    expect(formatProfileTarget({ provider: "antigravity", model: "gemini-4-neon" }, CATALOG)).toBe(
+    expect(formatProfileTarget({ harnessId: "antigravity", model: "gemini-4-neon" }, CATALOG)).toBe(
       "Gemini 4 Neon",
     );
     expect(
-      formatProfileTarget({ provider: "antigravity", model: "claude-opus-5-5" }, CATALOG),
+      formatProfileTarget({ harnessId: "antigravity", model: "claude-opus-5-5" }, CATALOG),
     ).toBe("Antigravity / Claude Opus 5.5");
     expect(
-      formatProfileTarget({ provider: "claude-work", model: "claude-opus-5-5" }, CATALOG, {
+      formatProfileTarget({ harnessId: "claude-work", model: "claude-opus-5-5" }, CATALOG, {
         omitAccount: true,
         parentHarnessByAccountId: new Map([["claude-work", "claude"]]),
       }),
@@ -299,10 +304,10 @@ describe("profiles", () => {
         {
           id: "x",
           name: "X",
-          provider: "antigravity",
+          harnessId: "antigravity",
           model: "claude-opus-5-5",
-          modeId: "full-access",
-          thinkingOptionId: "high",
+          permissionId: "full-access",
+          reasoningId: "high",
           notes: "Long",
         },
         CATALOG,
@@ -313,17 +318,17 @@ describe("profiles", () => {
         {
           id: "x",
           name: "X",
-          provider: "codex",
+          harnessId: "codex",
           model: "m",
-          modeId: "full-access",
-          thinkingOptionId: "xhigh",
+          permissionId: "full-access",
+          reasoningId: "xhigh",
         },
         [
           {
-            provider: "codex",
+            harnessId: "codex",
             label: "Codex",
             models: [],
-            modes: [{ id: "full-access", label: "Full access" }],
+            permissions: [{ id: "full-access", label: "Full access" }],
           },
         ],
       ),

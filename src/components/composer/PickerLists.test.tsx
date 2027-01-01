@@ -30,7 +30,7 @@ const CASES: [string, () => JSX.Element, string][] = [
         activeModel={{
           id: "opus",
           label: "Opus",
-          thinkingOptions: [
+          reasoningOptions: [
             { id: "low", label: "Low" },
             { id: "medium", label: "Medium" },
             { id: "high", label: "High" },
@@ -77,7 +77,7 @@ describe("picker lists", () => {
           activeModel={{
             id: "opus",
             label: "Opus",
-            thinkingOptions: [{ id: "low", label: "Low" }],
+            reasoningOptions: [{ id: "low", label: "Low" }],
           }}
           value={value()}
           onChange={setValue}
@@ -131,7 +131,7 @@ describe("picker lists", () => {
           activeModel={{
             id: "opus",
             label: "Opus",
-            thinkingOptions: [
+            reasoningOptions: [
               { id: "low", label: "Low" },
               { id: "medium", label: "Medium" },
               { id: "high", label: "High" },
@@ -233,7 +233,7 @@ describe("picker lists", () => {
     const [model, setModel] = createSignal({
       id: "opus",
       label: "Opus",
-      thinkingOptions: [
+      reasoningOptions: [
         { id: "low", label: "Low" },
         { id: "medium", label: "Medium" },
         { id: "high", label: "High" },
@@ -263,7 +263,7 @@ describe("picker lists", () => {
     setModel({
       id: "opus",
       label: "Opus",
-      thinkingOptions: [
+      reasoningOptions: [
         { id: "low", label: "Low" },
         { id: "medium", label: "Medium" },
         { id: "high", label: "High" },

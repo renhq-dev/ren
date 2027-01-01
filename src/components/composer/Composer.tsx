@@ -71,7 +71,7 @@ export function Composer(props: ComposerProps) {
     if (!draft || props.hostId || !instructions) return null;
     const chip = draftInstructionsChip(
       instructions.file(),
-      draft.provider,
+      draft.harnessId,
       draft.modelId,
       props.harnessCatalog,
     );
@@ -273,13 +273,13 @@ export function Composer(props: ComposerProps) {
                     hideForkTranscript={Boolean(newThread()?.hasForkContext)}
                     images={ctrl.drafts.images()}
                     attachments={ctrl.drafts.attachments()}
-                    systemPrompt={newThread()?.systemPrompt}
-                    systemPromptSource={newThread()?.systemPromptSource}
+                    profileInstructions={newThread()?.instructions}
+                    profileInstructionsSource={newThread()?.instructionsSource}
                     instructions={draftInstructions()}
                     removable={!ctrl.inputLocked()}
                     onRemoveImage={ctrl.drafts.dropImage}
                     onRemoveAttachment={ctrl.drafts.dropAttachment}
-                    onClearSystemPrompt={() => newThread()?.onClearSystemPrompt()}
+                    onClearProfileInstructions={() => newThread()?.onClearProfileInstructions()}
                   />
                 </ComposerInput>
 

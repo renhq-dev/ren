@@ -30,13 +30,55 @@ const client = (providers: {
   listModes?: () => Promise<unknown>;
 }) =>
   ({
-    providers: { snapshot: async () => ({ entries: providers.entries ?? [] }), ...providers },
+    harnesses: { snapshot: async () => ({ entries: providers.entries ?? [] }), ...providers },
   }) as unknown as RenDaemonClient;
 const offline = () => Promise.reject(new Error("offline"));
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("harnesses contract", () => {
+  it("persists v1 catalog fields and reuses the hydrated model and permissions on refresh", async () => {
+    const key = "ren.providerMeta.v1";
+    const data = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (name: string) => data.get(name) ?? null,
+      setItem: (name: string, value: string) => data.set(name, value),
+    });
+    const entry = {
+      ...ready("codex-work"),
+      extends: "codex",
+      models: [
+        { ...model("gpt", [{ id: "high", label: "High" }]), defaultThinkingOptionId: "high" },
+      ],
+    };
+    const host = client({ entries: [entry] });
+    await primaryHarnessCatalog.load(host);
+    const stored = JSON.parse(data.get(key) ?? "null") as { catalog: Record<string, unknown>[] };
+    const saved = must(stored.catalog[0]);
+    expect(saved).toMatchObject({
+      provider: "codex-work",
+      parentProvider: "codex",
+      defaultModeId: "ask",
+      modes: entry.modes,
+      models: entry.models,
+    });
+    expect(Object.keys(saved)).not.toContain("harnessId");
+    expect(Object.keys(saved)).not.toContain("permissions");
+    vi.resetModules();
+    await (await import("../i18n/runtime")).initI18n();
+    const { primaryHarnessCatalog: restored } = await import("./harnesses");
+    const first = restored.getKnown("codex-work");
+    expect(first).toMatchObject({
+      harnessId: "codex-work",
+      parentHarnessId: "codex",
+      defaultPermissionId: "ask",
+      permissions: entry.modes,
+      models: [{ reasoningOptions: entry.models[0]?.thinkingOptions, defaultReasoningId: "high" }],
+    });
+    await restored.load(host);
+    expect(restored.getKnown("codex-work")).toBe(first);
+  });
+
   it("hydrates primary icons and picker accounts on boot without leaking them to peers", async () => {
     const work = {
       ...ready("codex-work", "private"),
@@ -98,9 +140,15 @@ describe("harnesses contract", () => {
     const restored = await import("./harnesses");
     expect(restored.primaryHarnessCatalog.getKnown("pi")).toMatchObject({
       models: [{ id: "p" }],
-      modes: [{ id: "ask" }],
+      permissions: [{ id: "ask" }],
     });
-    expect(restored.primaryHarnessCatalog.getKnown("claude")).toEqual(entry);
+    expect(restored.primaryHarnessCatalog.getKnown("claude")).toEqual({
+      harnessId: "claude",
+      label: "Claude",
+      defaultPermissionId: "ask",
+      models: [{ id: "b", label: "B", reasoningOptions: [] }],
+      permissions: [],
+    });
 
     const [, codex] = (await primaryHarnessCatalog.load(
       client({ entries: [ready("claude", "b"), ready("codex", "a")] }),
@@ -108,8 +156,8 @@ describe("harnesses contract", () => {
     const next = (await primaryHarnessCatalog.load(
       client({ entries: [ready("claude", "b", "d"), ready("codex", "a")] }),
     ))!.entries;
-    expect(next.find((e) => e.provider === "codex")).toBe(codex);
-    expect(next.find((e) => e.provider === "claude")?.models.map((m) => m.id)).toEqual(["b", "d"]);
+    expect(next.find((e) => e.harnessId === "codex")).toBe(codex);
+    expect(next.find((e) => e.harnessId === "claude")?.models.map((m) => m.id)).toEqual(["b", "d"]);
 
     await primaryHarnessCatalog.load(client({ entries: [ready("claude", "b")] }));
     expect(
@@ -125,11 +173,11 @@ describe("harnesses contract", () => {
       }),
       "codex",
     );
-    expect(fetched).toMatchObject({ models: [{ id: "c" }], modes: [{ id: "plan" }] });
-    expect(resolveHarnessEntry(next, "codex", { ...fetched, provider: "pi" })).toMatchObject({
-      provider: "codex",
+    expect(fetched).toMatchObject({ models: [{ id: "c" }], permissions: [{ id: "plan" }] });
+    expect(resolveHarnessEntry(next, "codex", { ...fetched, harnessId: "pi" })).toMatchObject({
+      harnessId: "codex",
     });
-    expect(resolveHarnessEntry([], "codex", { ...fetched, provider: "pi" })).toBeNull();
+    expect(resolveHarnessEntry([], "codex", { ...fetched, harnessId: "pi" })).toBeNull();
   });
 
   it("isolates host catalogs, drops stale/disconnected loads, and hands live subscribers the newest snapshot", async () => {
@@ -164,7 +212,7 @@ describe("harnesses contract", () => {
     });
     expect(
       (await h.hostHarnessCatalog(peer).load(peer))?.entries.map(
-        ({ label, parentProvider, accountLabel }) => [label, parentProvider, accountLabel],
+        ({ label, parentHarnessId, accountLabel }) => [label, parentHarnessId, accountLabel],
       ),
     ).toEqual([
       ["Claude Code (Work)", "claude", "Work"],
@@ -181,7 +229,7 @@ describe("harnesses contract", () => {
     const replies: Array<() => void> = [];
     let ids = ["m1"];
     const multi = {
-      providers: {
+      harnesses: {
         snapshot: () => {
           const entries = [ready("gemini", ...ids)];
           return new Promise((resolve) => replies.push(() => resolve({ entries })));
@@ -200,12 +248,12 @@ describe("harnesses contract", () => {
     expect((await subA)?.entries.flatMap((e) => e.models.map((m) => m.id))).toEqual(["m2"]);
   });
 
-  it("shares a provider subscription and snapshot until the last host scope leaves", async () => {
-    const replies: Array<(provider: string) => void> = [];
+  it("shares a harnessId subscription and snapshot until the last host scope leaves", async () => {
+    const replies: Array<(harnessId: string) => void> = [];
     const snapshot = vi.fn(
       () =>
         new Promise((resolve) =>
-          replies.push((provider) => resolve({ entries: [ready(provider, "m")] })),
+          replies.push((harnessId) => resolve({ entries: [ready(harnessId, "m")] })),
         ),
     );
     const release = vi.fn();
@@ -254,7 +302,7 @@ describe("harnesses contract", () => {
     await vi.waitFor(() => expect(b.scope.remoteCatalogLoaded()).toBe(true));
     must(replies[1])("stale");
     await new Promise((resolve) => setTimeout(resolve));
-    expect(b.scope.catalog().map((entry) => entry.provider)).toEqual(["codex"]);
+    expect(b.scope.catalog().map((entry) => entry.harnessId)).toEqual(["codex"]);
     expect(c.scope.catalog()).toBe(b.scope.catalog());
     b.dispose();
     c.dispose();
@@ -270,14 +318,14 @@ describe("harnesses contract", () => {
     let entries: unknown[] = [];
     let finish!: (res: unknown) => void;
     const host = {
-      providers: {
+      harnesses: {
         snapshot: async () => ({ entries }),
         listModels: vi.fn(() => new Promise((r) => (finish = r))),
         listModes: async () => ({ modes: [mode("ask")] }),
       },
     } as unknown as RenDaemonClient;
     const lookup = h.primaryHarnessCatalog.fetchEntry(host, "codex");
-    await vi.waitFor(() => expect(host.providers.listModels).toHaveBeenCalled());
+    await vi.waitFor(() => expect(host.harnesses.listModels).toHaveBeenCalled());
     entries = [
       {
         ...ready("codex"),
@@ -292,7 +340,7 @@ describe("harnesses contract", () => {
     await h.primaryHarnessCatalog.load(host);
     finish({ models: [model("old")] });
     flush();
-    expect((await lookup).models[0]?.thinkingOptions).toEqual([
+    expect((await lookup).models[0]?.reasoningOptions).toEqual([
       { id: "low", label: "Low" },
       { id: "minimal", label: "Minimal" },
     ]);
@@ -300,12 +348,12 @@ describe("harnesses contract", () => {
     expect(primaryHarnessCatalog.getKnown("nonexistent")).toBeNull();
   });
 
-  it("breaks equal harness label ties deterministically by provider id", () => {
+  it("breaks equal harness label ties deterministically by harnessId id", () => {
     const list = [
-      { provider: "zeta-acp", label: "Custom" },
-      { provider: "alpha-acp", label: "custom" },
+      { harnessId: "zeta-acp", label: "Custom" },
+      { harnessId: "alpha-acp", label: "custom" },
     ];
-    expect(list.toSorted(compareHarnesses).map((entry) => entry.provider)).toEqual([
+    expect(list.toSorted(compareHarnesses).map((entry) => entry.harnessId)).toEqual([
       "alpha-acp",
       "zeta-acp",
     ]);
@@ -313,7 +361,7 @@ describe("harnesses contract", () => {
       list
         .toReversed()
         .toSorted(compareHarnesses)
-        .map((entry) => entry.provider),
+        .map((entry) => entry.harnessId),
     ).toEqual(["alpha-acp", "zeta-acp"]);
   });
 });

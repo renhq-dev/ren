@@ -11,7 +11,7 @@ import { serializeMentionsForWire } from "./mentionWire";
 import type { HarnessSelection } from "../harnesses/models";
 import { optimisticUserItem, type OptimisticStore } from "./optimistic";
 import {
-  isAgentProviderSwitchError,
+  isHarnessSwitchError,
   isDaemonConnectionError,
   type RoutedRenDaemonClient,
 } from "../daemon/client";
@@ -29,7 +29,7 @@ import { parseUserFiles } from "../timeline/timeline";
 export type DeliveryMode = "send" | "queue";
 
 export interface DeliveryRequest {
-  client: Pick<RoutedRenDaemonClient, "switchAgentProvider" | "sendAgentMessage">;
+  client: Pick<RoutedRenDaemonClient, "switchThreadHarness" | "sendMessage">;
   threadId: string;
   mode: DeliveryMode;
   draft: ThreadDraft;
@@ -138,12 +138,12 @@ export function createComposerDelivery(ops: DeliveryOps) {
         ? rebaseThreadLinksForHost(text, primaryHostId(), targetHostId)
         : text;
       const receipt = switchPayload
-        ? await client.switchAgentProvider(targetId, {
+        ? await client.switchThreadHarness(targetId, {
             ...switchPayload,
             text: wireText,
             ...sharedSendOptions,
           })
-        : await client.sendAgentMessage(targetId, wireText, {
+        : await client.sendMessage(targetId, wireText, {
             ...sharedSendOptions,
             ...(mode === "send" || steersPrompt ? { activeTurnBehavior: "steer" as const } : {}),
           });
@@ -213,9 +213,9 @@ export function createComposerDelivery(ops: DeliveryOps) {
         const { err, messageId, message } = failure;
         if (
           pendingHarnessSwitch &&
-          isAgentProviderSwitchError(err) &&
+          isHarnessSwitchError(err) &&
           err.agent &&
-          err.agent.provider === pendingHarnessSwitch.provider
+          err.agent.provider === pendingHarnessSwitch.harnessId
         ) {
           ops.clearPendingHarnessSwitch(targetId, pendingHarnessSwitch);
         }

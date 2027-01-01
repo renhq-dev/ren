@@ -498,7 +498,12 @@ describe("StepsGroup", () => {
 
   it("updates the create_agent model from the destination catalog alongside the subscription", () => {
     const catalog = (label: string) => [
-      { provider: "claude", label: "Claude Code", modes: [], models: [makeModel("m", label)] },
+      {
+        harnessId: "claude",
+        label: "Claude Code",
+        permissions: [],
+        models: [makeModel("m", label)],
+      },
     ];
     const [peer, setPeer] = createSignal(catalog("Peer model"));
     const step = (serverId?: string) =>

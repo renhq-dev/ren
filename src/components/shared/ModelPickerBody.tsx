@@ -84,7 +84,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   const initialHarness = createOpenSnapshot(() => {
     const active = props.activeHarnessId;
     const { byId, entries } = catalog();
-    return active && byId.has(active) ? active : (entries[0]?.provider ?? active);
+    return active && byId.has(active) ? active : (entries[0]?.harnessId ?? active);
   }, catalogFrozen);
 
   const browsedHarness = createMemo(() => pickedHarness() ?? initialHarness());

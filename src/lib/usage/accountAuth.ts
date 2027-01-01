@@ -8,7 +8,7 @@ export type { AccountAuthInput, AccountAuthOutcome };
 
 export function evaluateAccountAuthStatus(input: AccountAuthInput): AccountAuthOutcome {
   const cleanId = input.account.id.trim().toLowerCase();
-  const harness = input.harnesses.find((entry) => entry.provider.trim().toLowerCase() === cleanId);
+  const harness = input.harnesses.find((entry) => entry.harnessId.trim().toLowerCase() === cleanId);
   if (harness?.authStatus === "not_signed_in") return { kind: "not_signed_in" };
   if (harness && (harness.status === "error" || harness.error)) {
     return { kind: "error", message: harness.error ?? t("usage.auth.verifyFailed") };

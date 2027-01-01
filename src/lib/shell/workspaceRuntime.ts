@@ -128,7 +128,7 @@ export function createWorkspaceRuntime(core: CoreRuntime) {
     async (threadId) => {
       const client = daemon.getClient();
       if (!client) throw new Error(t("errors.common.notConnected"));
-      return (await client.fetchAgent({ agentId: threadId }))?.agent ?? null;
+      return client.fetchThread(threadId);
     },
     (id) => daemon.connState() === "connected" && daemon.getClientForThread(id) !== null,
   );

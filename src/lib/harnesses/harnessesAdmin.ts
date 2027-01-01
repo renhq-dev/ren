@@ -7,7 +7,7 @@ import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 
 type HarnessEntry = Awaited<
-  ReturnType<RenDaemonClient["providers"]["snapshot"]>
+  ReturnType<RenDaemonClient["harnesses"]["snapshot"]>
 >["entries"][number];
 type HarnessInstallation = NonNullable<
   Awaited<ReturnType<AdminClient["inspectProviderInstallation"]>>["installation"]
@@ -18,15 +18,9 @@ type HarnessUpdateCheck = NonNullable<
 
 export interface Harness extends Pick<
   HarnessEntry,
-  | "provider"
-  | "status"
-  | "authStatus"
-  | "enabled"
-  | "description"
-  | "docsUrl"
-  | "iconSvg"
-  | "signInCommand"
+  "status" | "authStatus" | "enabled" | "description" | "docsUrl" | "iconSvg" | "signInCommand"
 > {
+  harnessId: string;
   label: string;
   error: string | null;
   modelCount: number;
@@ -46,7 +40,7 @@ export function normalizeHarnesses(
   entries: readonly HarnessEntry[],
   previous: readonly Harness[],
 ): Harness[] {
-  const known = new Map(previous.map((harness) => [harness.provider, harness]));
+  const known = new Map(previous.map((harness) => [harness.harnessId, harness]));
   return entries
     .map((entry) => {
       const prev = known.get(entry.provider);
@@ -54,7 +48,7 @@ export function normalizeHarnesses(
         entry.status === "loading" && prev !== undefined && prev.enabled === entry.enabled;
       const authStatus = checking ? prev.authStatus : entry.authStatus;
       return {
-        provider: entry.provider,
+        harnessId: entry.provider,
         label: formatHarnessLabel(entry.provider, entry.label),
         status: checking ? prev.status : entry.status,
         ...(authStatus ? { authStatus } : {}),
@@ -108,7 +102,7 @@ export function reconcilePinnedHarnesses(
   allHarnesses: readonly Harness[],
   rawListed: readonly Harness[],
 ): readonly string[] {
-  const allById = new Map(allHarnesses.map((harness) => [harness.provider, harness]));
+  const allById = new Map(allHarnesses.map((harness) => [harness.harnessId, harness]));
   const nextIds: string[] = [];
   const seen = new Set<string>();
   for (const id of prevIds) {
@@ -118,9 +112,9 @@ export function reconcilePinnedHarnesses(
     }
   }
   for (const harness of rawListed) {
-    if (!seen.has(harness.provider)) {
-      nextIds.push(harness.provider);
-      seen.add(harness.provider);
+    if (!seen.has(harness.harnessId)) {
+      nextIds.push(harness.harnessId);
+      seen.add(harness.harnessId);
     }
   }
   return nextIds;
@@ -148,11 +142,11 @@ export function describeFailedChecks(
 ): string | null {
   return (
     harnesses
-      .filter((harness) => isActiveHarness(harness) && failures.has(harness.provider))
+      .filter((harness) => isActiveHarness(harness) && failures.has(harness.harnessId))
       .map((harness) =>
         translator.t("locations.harnesses.error.checkFailed", {
           label: harness.label,
-          detail: failures.get(harness.provider) ?? "",
+          detail: failures.get(harness.harnessId) ?? "",
         }),
       )
       .join("\n") || null

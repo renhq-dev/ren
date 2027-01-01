@@ -41,7 +41,7 @@ export function createTimelineHydrator(
 
   const load = async (client: RoutedRenDaemonClient, threadId: string) => {
     const { session, bridgeInitial } = switches.openThread(threadId);
-    const handle = client.agents.ref(threadId);
+    const handle = client.threads.ref(threadId);
     let latest: { turnEpoch: number } | null = null;
     let activeRefetches = 0;
     let recentLive: PendingLiveEntry[] = [];

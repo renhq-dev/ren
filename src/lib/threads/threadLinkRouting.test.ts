@@ -30,10 +30,10 @@ const thread = (id: string, extra: Partial<Thread> = {}) =>
   }) as unknown as Thread;
 const catalogNaming = (label: string): HarnessCatalogEntry[] => [
   {
-    provider: "claude",
+    harnessId: "claude",
     label: "Claude Code",
-    models: [{ id: "m", label, thinkingOptions: [] }],
-    modes: [],
+    models: [{ id: "m", label, reasoningOptions: [] }],
+    permissions: [],
   },
 ];
 

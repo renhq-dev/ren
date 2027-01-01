@@ -63,67 +63,72 @@ function makeCatalog(rng: SeededPrng): HarnessCatalogEntry[] {
   const chosen = HARNESS_NAMES.slice(0, count);
   const entries: HarnessCatalogEntry[] = [];
 
-  for (const provider of chosen) {
+  for (const harnessId of chosen) {
     const modelCount = 1 + rng.int(3);
     const models: ModelOption[] = [];
     for (let m = 0; m < modelCount; m++) {
       const hasThinking = rng.bool(0.75);
-      const thinkingOptions = hasThinking
+      const reasoningOptions = hasThinking
         ? [
             { id: "low", label: "Low" },
             { id: "high", label: "High" },
           ]
         : [];
       models.push({
-        id: m === 0 && rng.bool(0.6) ? "shared-m1" : `${provider}-m${m + 1}`,
-        label: `${provider.toUpperCase()} M${m + 1}`,
-        thinkingOptions,
-        defaultThinkingOptionId: hasThinking ? "low" : null,
+        id: m === 0 && rng.bool(0.6) ? "shared-m1" : `${harnessId}-m${m + 1}`,
+        label: `${harnessId.toUpperCase()} M${m + 1}`,
+        reasoningOptions,
+        defaultReasoningId: hasThinking ? "low" : null,
       });
     }
 
     const modeShape = rng.int(5);
-    let modes: PermissionOption[] = [];
+    let permissions: PermissionOption[] = [];
     if (modeShape === 0) {
-      modes = [];
+      permissions = [];
     } else if (modeShape === 1) {
       const n = 1 + rng.int(4);
       for (let k = 0; k < n; k++) {
         const tier = rng.pick(RANKED_TIERS);
-        modes.push({ id: `${provider}-mode-${k}`, label: `Mode ${k}`, permissionTier: tier });
+        permissions.push({
+          id: `${harnessId}-mode-${k}`,
+          label: `Mode ${k}`,
+          permissionTier: tier,
+        });
       }
     } else if (modeShape === 2) {
       const n = 1 + rng.int(4);
       for (let k = 0; k < n; k++) {
         const omitTier = rng.bool(0.12);
         const tier = omitTier ? undefined : rng.pick(TIER_POOL);
-        modes.push({
-          id: `${provider}-mode-${k}`,
+        permissions.push({
+          id: `${harnessId}-mode-${k}`,
           label: `Mode ${k}`,
           ...(tier !== undefined ? { permissionTier: tier } : {}),
         });
       }
     } else if (modeShape === 3) {
-      modes = [
-        { id: `${provider}-mod`, label: "Moderate", permissionTier: "moderate" },
-        { id: `${provider}-dang`, label: "Dangerous", permissionTier: "dangerous" },
+      permissions = [
+        { id: `${harnessId}-mod`, label: "Moderate", permissionTier: "moderate" },
+        { id: `${harnessId}-dang`, label: "Dangerous", permissionTier: "dangerous" },
       ];
     } else {
-      modes = [
-        { id: `${provider}-plan`, label: "Plan", permissionTier: "planning" },
-        { id: `${provider}-safe`, label: "Safe", permissionTier: "safe" },
-        { id: `${provider}-mod`, label: "Moderate", permissionTier: "moderate" },
-        { id: `${provider}-dang`, label: "Dangerous", permissionTier: "dangerous" },
+      permissions = [
+        { id: `${harnessId}-plan`, label: "Plan", permissionTier: "planning" },
+        { id: `${harnessId}-safe`, label: "Safe", permissionTier: "safe" },
+        { id: `${harnessId}-mod`, label: "Moderate", permissionTier: "moderate" },
+        { id: `${harnessId}-dang`, label: "Dangerous", permissionTier: "dangerous" },
       ];
     }
 
-    const defaultModeId = modes.length > 0 && rng.bool(0.7) ? rng.pick(modes).id : null;
+    const defaultPermissionId =
+      permissions.length > 0 && rng.bool(0.7) ? rng.pick(permissions).id : null;
     entries.push({
-      provider,
-      label: provider,
-      defaultModeId,
+      harnessId,
+      label: harnessId,
+      defaultPermissionId,
       models,
-      modes,
+      permissions,
     });
   }
 
@@ -131,11 +136,11 @@ function makeCatalog(rng: SeededPrng): HarnessCatalogEntry[] {
     const base = entries[0];
     entries.push({
       ...base,
-      provider: `${base.provider}-work`,
-      parentProvider: base.provider,
+      harnessId: `${base.harnessId}-work`,
+      parentHarnessId: base.harnessId,
       accountLabel: "Work",
       models: base.models.map((m) => ({ ...m })),
-      modes: base.modes.map((m) => ({ ...m })),
+      permissions: base.permissions.map((m) => ({ ...m })),
     });
   }
 
@@ -156,12 +161,12 @@ function makeThread(
   | "controls"
 > {
   const model = rng.pick(entry.models);
-  const useLiveSubset = entry.modes.length > 0 && rng.bool(0.3);
+  const useLiveSubset = entry.permissions.length > 0 && rng.bool(0.3);
   const availableModes = useLiveSubset
-    ? entry.modes.filter(() => rng.bool(0.65)).map((m) => ({ id: m.id, label: m.label }))
+    ? entry.permissions.filter(() => rng.bool(0.65)).map((m) => ({ id: m.id, label: m.label }))
     : [];
-  const effectiveOffered = offeredPermissions(entry.provider, entry, {
-    provider: entry.provider,
+  const effectiveOffered = offeredPermissions(entry.harnessId, entry, {
+    provider: entry.harnessId,
     availableModes,
   });
   const modeRoll = rng.int(10);
@@ -173,9 +178,10 @@ function makeThread(
         : null;
 
   return {
-    provider: entry.provider,
+    provider: entry.harnessId,
     model: model.id,
-    thinkingOptionId: model.thinkingOptions.length > 0 ? rng.pick(model.thinkingOptions).id : null,
+    thinkingOptionId:
+      model.reasoningOptions.length > 0 ? rng.pick(model.reasoningOptions).id : null,
     currentModeId,
     availableModes,
     options: rng.bool(0.4) ? { fast_mode: rng.bool(0.5) } : {},
@@ -189,11 +195,11 @@ function findOfferedPermission(
   entries: readonly HarnessCatalogEntry[],
   thread: Pick<Thread, "provider" | "availableModes">,
   harnessId: string,
-  modeId: string | null | undefined,
+  permissionId: string | null | undefined,
 ): PermissionOption | null {
-  const entry = entries.find((e) => e.provider === harnessId) ?? null;
+  const entry = entries.find((e) => e.harnessId === harnessId) ?? null;
   const offered = offeredPermissions(harnessId, entry, thread);
-  return offered.find((m) => m.id === modeId) ?? null;
+  return offered.find((m) => m.id === permissionId) ?? null;
 }
 
 function assertPermissionSafety(
@@ -203,7 +209,7 @@ function assertPermissionSafety(
   explicitProfileMode: string | null | undefined,
   ctx: string,
 ): void {
-  const offered = offeredPermissions(target.provider, entry, context.thread);
+  const offered = offeredPermissions(target.harnessId, entry, context.thread);
   const plan = planHarnessSwitch({
     pendingHarnessSwitch: target,
     entry,
@@ -215,7 +221,7 @@ function assertPermissionSafety(
 
   const modelExists = Boolean(
     entry &&
-    entry.provider === target.provider &&
+    entry.harnessId === target.harnessId &&
     entry.models.some((m) => m.id === target.modelId),
   );
   if (!modelExists) {
@@ -227,7 +233,7 @@ function assertPermissionSafety(
     assertInvariant(
       plan.issue === "noPermissions",
       ctx,
-      `expected issue="noPermissions" for empty modes, got ${plan.issue}`,
+      `expected issue="noPermissions" for empty permissions, got ${plan.issue}`,
     );
     return;
   }
@@ -237,7 +243,7 @@ function assertPermissionSafety(
   if (plan.issue === null) {
     const payload = buildSwitchPayload(plan.target);
     assertInvariant(
-      payload.provider === entry!.provider &&
+      payload.provider === entry!.harnessId &&
         typeof payload.model === "string" &&
         entry!.models.some((m) => m.id === payload.model) &&
         typeof payload.modeId === "string" &&
@@ -272,12 +278,12 @@ function assertPermissionSafety(
     return;
   }
 
-  if (context.pendingHarnessSwitch?.provider === target.provider) {
+  if (context.pendingHarnessSwitch?.harnessId === target.harnessId) {
     assertInvariant(
       target.permissionId === context.pendingHarnessSwitch.permissionId &&
         target.looserThan === context.pendingHarnessSwitch.looserThan,
       ctx,
-      `same-provider pending pick altered permissionId or looserThan`,
+      `same-harnessId pending pick altered permissionId or looserThan`,
     );
     return;
   }
@@ -301,11 +307,11 @@ function assertPermissionSafety(
   const limitSources = context.pendingHarnessSwitch
     ? [
         {
-          harness: context.pendingHarnessSwitch.provider,
+          harness: context.pendingHarnessSwitch.harnessId,
           permission: findOfferedPermission(
             context.entries,
             context.thread,
-            context.pendingHarnessSwitch.provider,
+            context.pendingHarnessSwitch.harnessId,
             context.pendingHarnessSwitch.permissionId,
           ),
         },
@@ -336,7 +342,7 @@ function assertPermissionSafety(
       ];
 
   const restoringOwnExact =
-    target.provider === context.thread.provider &&
+    target.harnessId === context.thread.provider &&
     limitSources.every(
       (s) => s.harness === context.thread.provider && s.permission?.id === chosen.id,
     );
@@ -348,12 +354,12 @@ function assertPermissionSafety(
   assertInvariant(
     limit !== null,
     ctx,
-    `silently approved switch to ${target.provider}:${chosen.id} when active limit is unranked/missing`,
+    `silently approved switch to ${target.harnessId}:${chosen.id} when active limit is unranked/missing`,
   );
   assertInvariant(
     chosenRank !== null,
     ctx,
-    `silently approved unranked target permission ${target.provider}:${chosen.id} under limit=${limit}`,
+    `silently approved unranked target permission ${target.harnessId}:${chosen.id} under limit=${limit}`,
   );
 
   const offeredRanks = offered.map(permissionRank);
@@ -370,7 +376,7 @@ function assertPermissionSafety(
     assertInvariant(
       lowest !== null,
       ctx,
-      `silently approved ${target.provider}:${chosen.id} when target has unranked modes and no compatible mode`,
+      `silently approved ${target.harnessId}:${chosen.id} when target has unranked permissions and no compatible mode`,
     );
     assertInvariant(
       chosenRank === lowest,
@@ -381,7 +387,7 @@ function assertPermissionSafety(
     assertInvariant(
       warning !== null && warning.length > 0,
       ctx,
-      `silently escalated from limit=${limit} to ${target.provider}:${chosen.id} (rank=${chosenRank}) without looserThan warning`,
+      `silently escalated from limit=${limit} to ${target.harnessId}:${chosen.id} (rank=${chosenRank}) without looserThan warning`,
     );
   }
 }
@@ -404,18 +410,18 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
           const sending = rng.pick(SEND_STATES);
 
           const pendingPermission =
-            rng.bool(0.25) && homeEntry.modes.length > 0
+            rng.bool(0.25) && homeEntry.permissions.length > 0
               ? rng.bool(0.8)
-                ? rng.pick(homeEntry.modes).id
+                ? rng.pick(homeEntry.permissions).id
                 : "stale-pending-mode"
               : undefined;
 
           const queuedEntry = rng.bool(0.45) ? rng.pick(entries) : null;
           const queuedSwitch = queuedEntry
             ? {
-                provider: queuedEntry.provider,
-                ...(queuedEntry.modes.length > 0 && rng.bool(0.8)
-                  ? { modeId: rng.pick(queuedEntry.modes).id }
+                provider: queuedEntry.harnessId,
+                ...(queuedEntry.permissions.length > 0 && rng.bool(0.8)
+                  ? { modeId: rng.pick(queuedEntry.permissions).id }
                   : {}),
               }
             : null;
@@ -425,14 +431,16 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
             const pEntry = rng.pick(entries);
             const pModel = rng.pick(pEntry.models);
             const pMode =
-              pEntry.modes.length > 0 && rng.bool(0.8) ? rng.pick(pEntry.modes).id : null;
+              pEntry.permissions.length > 0 && rng.bool(0.8)
+                ? rng.pick(pEntry.permissions).id
+                : null;
             pendingHarnessSwitch = {
-              provider: pEntry.provider,
+              harnessId: pEntry.harnessId,
               modelId: pModel.id,
-              thinkingOptionId:
-                pModel.thinkingOptions.length > 0 ? rng.pick(pModel.thinkingOptions).id : null,
+              reasoningId:
+                pModel.reasoningOptions.length > 0 ? rng.pick(pModel.reasoningOptions).id : null,
               permissionId: pMode,
-              ...(rng.bool(0.3) ? { providerOptions: { fast_mode: true } } : {}),
+              ...(rng.bool(0.3) ? { harnessOptions: { fast_mode: true } } : {}),
             };
           }
 
@@ -446,7 +454,7 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
           };
 
           const targetEntry = rng.bool(0.9) ? rng.pick(entries) : null;
-          const targetHarness = targetEntry ? targetEntry.provider : "missing-harness";
+          const targetHarness = targetEntry ? targetEntry.harnessId : "missing-harness";
           const targetModelId =
             targetEntry && rng.bool(0.85) ? rng.pick(targetEntry.models).id : "missing-model";
 
@@ -476,7 +484,7 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
               `${ctx} modelPick`,
             );
 
-            const offered = offeredPermissions(modelAction.target.provider, targetEntry, thread);
+            const offered = offeredPermissions(modelAction.target.harnessId, targetEntry, thread);
             const plan = planHarnessSwitch({
               pendingHarnessSwitch: modelAction.target,
               entry: targetEntry,
@@ -513,25 +521,23 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
           }
 
           const profEntry = rng.bool(0.9) ? rng.pick(entries) : null;
-          const profHarness = profEntry ? profEntry.provider : "missing-harness";
+          const profHarness = profEntry ? profEntry.harnessId : "missing-harness";
           const modePickRoll = rng.int(4);
           const profModeId =
             modePickRoll === 0
               ? undefined
               : modePickRoll === 1
                 ? ""
-                : modePickRoll === 2 && profEntry && profEntry.modes.length > 0
-                  ? rng.pick(profEntry.modes).id
+                : modePickRoll === 2 && profEntry && profEntry.permissions.length > 0
+                  ? rng.pick(profEntry.permissions).id
                   : "stale-profile-mode";
           const profile: Profile = {
             id: `prof-${trial}`,
             name: "Fuzz Profile",
-            provider: profHarness,
+            harnessId: profHarness,
             ...(profEntry && rng.bool(0.8) ? { model: rng.pick(profEntry.models).id } : {}),
-            ...(profModeId !== undefined ? { modeId: profModeId } : {}),
-            ...(rng.bool(0.5)
-              ? { thinkingOptionId: rng.pick(["low", "high", "nonexistent"]) }
-              : {}),
+            ...(profModeId !== undefined ? { permissionId: profModeId } : {}),
+            ...(rng.bool(0.5) ? { reasoningId: rng.pick(["low", "high", "nonexistent"]) } : {}),
             ...(rng.bool(0.3) ? { options: { fast_mode: rng.bool(0.5) } } : {}),
           };
 
@@ -551,7 +557,7 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
               assertInvariant(
                 found !== null,
                 ctx,
-                `resolveProfilePick applied stale live modeId=${profModeId}`,
+                `resolveProfilePick applied stale live permissionId=${profModeId}`,
               );
             }
           }
@@ -572,38 +578,39 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
     for (const seed of SETTLE_SEEDS) {
       await runSeeded("pendingHarnessSwitch-settle", seed, (rng) => {
         const entries = makeCatalog(rng);
-        const targetEntry = entries.find((e) => e.modes.length > 0) ?? entries[0]!;
-        const otherEntry = entries.find((e) => e.provider !== targetEntry.provider) ?? null;
+        const targetEntry = entries.find((e) => e.permissions.length > 0) ?? entries[0]!;
+        const otherEntry = entries.find((e) => e.harnessId !== targetEntry.harnessId) ?? null;
 
         for (let step = 0; step < 15; step++) {
           settleChecks++;
           const model = rng.pick(targetEntry.models);
-          const modeId = targetEntry.modes.length > 0 ? rng.pick(targetEntry.modes).id : null;
+          const permissionId =
+            targetEntry.permissions.length > 0 ? rng.pick(targetEntry.permissions).id : null;
           const thinkingId =
-            model.thinkingOptions.length > 0 ? rng.pick(model.thinkingOptions).id : null;
+            model.reasoningOptions.length > 0 ? rng.pick(model.reasoningOptions).id : null;
           const target: HarnessSelection = {
-            provider: targetEntry.provider,
+            harnessId: targetEntry.harnessId,
             modelId: model.id,
-            thinkingOptionId: thinkingId,
-            permissionId: modeId,
-            ...(rng.bool(0.3) ? { providerOptions: { fast_mode: rng.bool(0.5) } } : {}),
+            reasoningId: thinkingId,
+            permissionId,
+            ...(rng.bool(0.3) ? { harnessOptions: { fast_mode: rng.bool(0.5) } } : {}),
           };
 
-          const ctx = `seed=${seed} step=${step} provider=${target.provider}`;
+          const ctx = `seed=${seed} step=${step} harnessId=${target.harnessId}`;
 
           if (otherEntry) {
             const wrongPlan = planHarnessSwitch({
               pendingHarnessSwitch: target,
               entry: otherEntry,
-              permissions: otherEntry.modes,
-              currentHarness: target.provider,
+              permissions: otherEntry.permissions,
+              currentHarness: target.harnessId,
               running: false,
               switchQueued: false,
             });
             assertInvariant(
               wrongPlan.issue === "model",
               ctx,
-              `planHarnessSwitch accepted mismatched catalog entry ${otherEntry.provider} for ${target.provider}`,
+              `planHarnessSwitch accepted mismatched catalog entry ${otherEntry.harnessId} for ${target.harnessId}`,
             );
           }
 
@@ -612,18 +619,18 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
           const plan = planHarnessSwitch({
             pendingHarnessSwitch: target,
             entry: targetEntry,
-            permissions: targetEntry.modes,
-            currentHarness: targetEntry.provider,
+            permissions: targetEntry.permissions,
+            currentHarness: targetEntry.harnessId,
             running: rng.bool(0.4),
             switchQueued,
           });
 
           const matchThread = {
-            provider: target.provider,
+            provider: target.harnessId,
             model: target.modelId,
-            thinkingOptionId: target.thinkingOptionId,
+            thinkingOptionId: target.reasoningId,
             currentModeId: target.permissionId,
-            options: target.providerOptions ?? {},
+            options: target.harnessOptions ?? {},
             controls: [
               { type: "toggle" as const, key: "fast_mode", label: "Fast", defaultValue: false },
             ],
@@ -645,14 +652,14 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
           const diffField = rng.int(4);
           const mismatchedThread = {
             ...matchThread,
-            ...(diffField === 0 ? { provider: `${target.provider}-other` } : {}),
+            ...(diffField === 0 ? { provider: `${target.harnessId}-other` } : {}),
             ...(diffField === 1 ? { model: `${target.modelId}-other` } : {}),
             ...(diffField === 2 ? { currentModeId: "different-mode" } : {}),
             ...(diffField === 3
-              ? { thinkingOptionId: target.thinkingOptionId ? "other-effort" : null }
+              ? { thinkingOptionId: target.reasoningId ? "other-effort" : null }
               : {}),
           };
-          if (diffField !== 3 || target.thinkingOptionId !== null) {
+          if (diffField !== 3 || target.reasoningId !== null) {
             assertInvariant(
               !isTransferSettled({
                 pendingHarnessSwitch: target,
@@ -700,12 +707,12 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
               entries,
             };
             const action = resolveModelPick(pickCtx, {
-              harness: targetEntry.provider,
+              harness: targetEntry.harnessId,
               modelId: targetModel.id,
               savedReasoningId: "low",
             });
             trace.push(
-              `pick(${targetEntry.provider}:${targetModel.id}->${action?.kind ?? "null"})`,
+              `pick(${targetEntry.harnessId}:${targetModel.id}->${action?.kind ?? "null"})`,
             );
             if (action?.kind === "switch") {
               assertPermissionSafety(pickCtx, action.target, targetEntry, undefined, ctx());
@@ -718,8 +725,8 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
             }
           } else if (roll < 75 && pendingHarnessSwitch) {
             const entry =
-              entries.find((e) => e.provider === pendingHarnessSwitch!.provider) ?? null;
-            const offered = offeredPermissions(pendingHarnessSwitch.provider, entry, thread);
+              entries.find((e) => e.harnessId === pendingHarnessSwitch!.harnessId) ?? null;
+            const offered = offeredPermissions(pendingHarnessSwitch.harnessId, entry, thread);
             const plan = planHarnessSwitch({
               pendingHarnessSwitch,
               entry,
@@ -732,7 +739,7 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
               const payload = buildSwitchPayload(plan.target);
               trace.push(`apply(${payload.provider}:${payload.modeId})`);
               assertInvariant(
-                payload.provider === entry!.provider &&
+                payload.provider === entry!.harnessId &&
                   payload.model !== null &&
                   payload.modeId !== null,
                 ctx(),
@@ -751,14 +758,14 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
               const postPlan = planHarnessSwitch({
                 pendingHarnessSwitch,
                 entry,
-                permissions: offeredPermissions(pendingHarnessSwitch.provider, entry, thread),
+                permissions: offeredPermissions(pendingHarnessSwitch.harnessId, entry, thread),
                 currentHarness: thread.provider,
                 running: false,
                 switchQueued: false,
               });
               if (
                 !pendingHarnessSwitch.carriesOptions &&
-                pendingHarnessSwitch.thinkingOptionId === postPlan.target.thinkingOptionId
+                pendingHarnessSwitch.reasoningId === postPlan.target.reasoningId
               ) {
                 assertInvariant(
                   isTransferSettled({
@@ -781,8 +788,10 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
               const qEntry = rng.bool(0.5) ? rng.pick(entries) : null;
               queuedSwitch = qEntry
                 ? {
-                    provider: qEntry.provider,
-                    ...(qEntry.modes.length > 0 ? { modeId: rng.pick(qEntry.modes).id } : {}),
+                    provider: qEntry.harnessId,
+                    ...(qEntry.permissions.length > 0
+                      ? { modeId: rng.pick(qEntry.permissions).id }
+                      : {}),
                   }
                 : null;
             }
@@ -808,9 +817,9 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
           const queuedEntry = rng.bool(0.6) ? rng.pick(entries) : null;
           const queuedSwitch = queuedEntry
             ? {
-                provider: queuedEntry.provider,
-                ...(queuedEntry.modes.length > 0 && rng.bool(0.85)
-                  ? { modeId: rng.pick(queuedEntry.modes).id }
+                provider: queuedEntry.harnessId,
+                ...(queuedEntry.permissions.length > 0 && rng.bool(0.85)
+                  ? { modeId: rng.pick(queuedEntry.permissions).id }
                   : {}),
               }
             : null;
@@ -825,7 +834,7 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
           const targetEntry = rng.pick(entries);
           const targetModel = rng.pick(targetEntry.models);
           const action = resolveModelPick(pickCtx, {
-            harness: targetEntry.provider,
+            harness: targetEntry.harnessId,
             modelId: targetModel.id,
             savedReasoningId: "low",
           });
@@ -836,7 +845,7 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
               action.target,
               targetEntry,
               undefined,
-              `seed=${seed} trial=${trial} fresh(${thread.provider}:${thread.currentModeId} -> ${targetEntry.provider})`,
+              `seed=${seed} trial=${trial} fresh(${thread.provider}:${thread.currentModeId} -> ${targetEntry.harnessId})`,
             );
           }
         }

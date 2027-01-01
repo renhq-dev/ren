@@ -4,22 +4,24 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSenderLookup, createSenderModel, type SenderLookupClient } from "./senderLookup";
 import { must } from "../../test/assert";
 
-type Agent = { agent: { title: string | null; model: string | null; provider: string } } | null;
+type Sender = { title: string | null; model: string | null; provider: string } | null;
 
-function client(reply: (agentId: string) => Promise<Agent>) {
-  const fetchAgent = vi.fn(({ agentId }: { agentId: string }) => reply(agentId));
-  return { fetchAgent, api: { fetchAgent } as unknown as SenderLookupClient };
+function client(reply: (threadId: string) => Promise<Sender>) {
+  const fetchThread = vi.fn(reply);
+  return { fetchThread, api: { fetchThread } as unknown as SenderLookupClient };
 }
 
 const LIVE = [{ id: "live", title: "Live sender", model: "claude-opus-5-5", provider: "claude" }];
-const archived = (model: string | null, title: string | null = null): Agent => ({
-  agent: { title, model, provider: "codex" },
+const archived = (model: string | null, title: string | null = null): Sender => ({
+  title,
+  model,
+  provider: "codex",
 });
 
 describe("createSenderLookup", () => {
   it("answers a live sender from threads without an RPC", async () => {
     const lookup = createSenderLookup();
-    const { fetchAgent, api } = client(async () => null);
+    const { fetchThread, api } = client(async () => null);
     expect(lookup.peek(api, "live", LIVE)).toEqual({
       title: "Live sender",
       model: "claude-opus-5-5",
@@ -30,12 +32,12 @@ describe("createSenderLookup", () => {
       model: "claude-opus-5-5",
       provider: "claude",
     });
-    expect(fetchAgent).not.toHaveBeenCalled();
+    expect(fetchThread).not.toHaveBeenCalled();
   });
 
   it("keeps a sender seen live without an RPC once it is archived", async () => {
     const lookup = createSenderLookup();
-    const { fetchAgent, api } = client(async () => null);
+    const { fetchThread, api } = client(async () => null);
     lookup.peek(api, "live", LIVE);
     expect(lookup.peek(api, "live", [])).toEqual({
       title: "Live sender",
@@ -47,12 +49,12 @@ describe("createSenderLookup", () => {
       model: "claude-opus-5-5",
       provider: "claude",
     });
-    expect(fetchAgent).not.toHaveBeenCalled();
+    expect(fetchThread).not.toHaveBeenCalled();
   });
 
   it("caches an archived sender after one RPC", async () => {
     const lookup = createSenderLookup();
-    const { fetchAgent, api } = client(async () => archived("gpt-5.5"));
+    const { fetchThread, api } = client(async () => archived("gpt-5.5"));
     expect(lookup.peek(api, "gone", LIVE)).toBeUndefined();
     await expect(lookup.resolve(api, "gone", LIVE)).resolves.toEqual({
       model: "gpt-5.5",
@@ -60,17 +62,17 @@ describe("createSenderLookup", () => {
     });
     expect(lookup.peek(api, "gone", LIVE)).toEqual({ model: "gpt-5.5", provider: "codex" });
     await lookup.resolve(api, "gone", LIVE);
-    expect(fetchAgent).toHaveBeenCalledTimes(1);
-    expect(fetchAgent).toHaveBeenCalledWith({ agentId: "gone" });
+    expect(fetchThread).toHaveBeenCalledTimes(1);
+    expect(fetchThread).toHaveBeenCalledWith("gone");
   });
 
   it("shares one request between concurrent lookups of the same sender", async () => {
     const lookup = createSenderLookup();
-    const reply = Promise.withResolvers<Agent>();
-    const { fetchAgent, api } = client(() => reply.promise);
+    const reply = Promise.withResolvers<Sender>();
+    const { fetchThread, api } = client(() => reply.promise);
     const first = lookup.resolve(api, "gone", []);
     const second = lookup.resolve(api, "gone", []);
-    expect(fetchAgent).toHaveBeenCalledTimes(1);
+    expect(fetchThread).toHaveBeenCalledTimes(1);
     reply.resolve(archived(null));
     await expect(Promise.all([first, second])).resolves.toEqual([
       { model: undefined, provider: "codex" },
@@ -80,8 +82,8 @@ describe("createSenderLookup", () => {
 
   it("caches not found and failures as null without retrying while connected", async () => {
     const lookup = createSenderLookup();
-    const { fetchAgent, api } = client(async (agentId) => {
-      if (agentId === "missing") return null;
+    const { fetchThread, api } = client(async (threadId) => {
+      if (threadId === "missing") return null;
       throw new Error("Not connected");
     });
     await expect(lookup.resolve(api, "missing", [])).resolves.toBeNull();
@@ -90,21 +92,21 @@ describe("createSenderLookup", () => {
     expect(lookup.peek(api, "broken", [])).toBeNull();
     await lookup.resolve(api, "missing", []);
     await lookup.resolve(api, "broken", []);
-    expect(fetchAgent).toHaveBeenCalledTimes(2);
+    expect(fetchThread).toHaveBeenCalledTimes(2);
   });
 
   it("retries failures after a reconnect and keeps found and not found senders", async () => {
     const lookup = createSenderLookup();
     let down = true;
-    const { fetchAgent, api } = client(async (agentId) => {
-      if (agentId === "missing") return null;
-      if (agentId === "broken" && down) throw new Error("Not connected");
+    const { fetchThread, api } = client(async (threadId) => {
+      if (threadId === "missing") return null;
+      if (threadId === "broken" && down) throw new Error("Not connected");
       return archived("gpt-5.5");
     });
     await lookup.resolve(api, "found", []);
     await lookup.resolve(api, "missing", []);
     await lookup.resolve(api, "broken", []);
-    expect(fetchAgent).toHaveBeenCalledTimes(3);
+    expect(fetchThread).toHaveBeenCalledTimes(3);
     const before = lookup.generation();
     down = false;
     lookup.reconnected(api);
@@ -119,7 +121,7 @@ describe("createSenderLookup", () => {
     });
     await lookup.resolve(api, "found", []);
     await lookup.resolve(api, "missing", []);
-    expect(fetchAgent).toHaveBeenCalledTimes(4);
+    expect(fetchThread).toHaveBeenCalledTimes(4);
   });
 
   it("leaves the generation alone on a reconnect with nothing to retry", async () => {
@@ -182,14 +184,14 @@ describe("createSenderLookup", () => {
         provider: "codex",
       });
     }
-    expect(next.fetchAgent).not.toHaveBeenCalled();
+    expect(next.fetchThread).not.toHaveBeenCalled();
     expect(createSenderLookup().peek(next.api, "gone", [])).toBeUndefined();
   });
 
   it("preloads once per routed sender without waiting for offline peers or overwriting live data", async () => {
     const lookup = createSenderLookup();
-    const reply = Promise.withResolvers<Agent>();
-    const { api, fetchAgent } = client(() => reply.promise);
+    const reply = Promise.withResolvers<Sender>();
+    const { api, fetchThread } = client(() => reply.promise);
     const item = (senderId: string, senderServerId?: string) => ({
       ...makeToolItem(senderId),
       key: senderId,
@@ -209,10 +211,10 @@ describe("createSenderLookup", () => {
       item("same", "ci"),
     ];
     lookup.preload(api, items, "gpu:recipient", null, LIVE);
-    expect(fetchAgent.mock.calls).toEqual([[{ agentId: "gpu:same" }]]);
+    expect(fetchThread.mock.calls).toEqual([["gpu:same"]]);
     lookup.preload(api, items, "gpu:recipient", "self", LIVE);
     const mounted = lookup.resolve(api, "same", []);
-    expect(fetchAgent.mock.calls.map(([arg]) => arg.agentId).sort()).toEqual([
+    expect(fetchThread.mock.calls.map(([arg]) => arg).sort()).toEqual([
       "ci:same",
       "gpu:same",
       "same",
@@ -234,7 +236,7 @@ describe("createSenderLookup", () => {
       model: "gpt-5.5",
       provider: "codex",
     });
-    expect(after.fetchAgent).toHaveBeenCalledTimes(1);
+    expect(after.fetchThread).toHaveBeenCalledTimes(1);
   });
 
   it("indexes a threads snapshot once across repeated lookups", () => {
@@ -279,7 +281,7 @@ describe("createSenderModel", () => {
   };
 
   it("fills in an archived sender once its lookup lands", async () => {
-    const reply = Promise.withResolvers<Agent>();
+    const reply = Promise.withResolvers<Sender>();
     const { api } = client(() => reply.promise);
     const { model } = setup(api, "gone");
     expect(model()).toBeNull();
@@ -288,7 +290,7 @@ describe("createSenderModel", () => {
   });
 
   it("names an archived sender and follows a live sender's rename", async () => {
-    const { fetchAgent, api } = client(async () => archived("gpt-5.5", " Archived sender "));
+    const { fetchThread, api } = client(async () => archived("gpt-5.5", " Archived sender "));
     const { model, setId, setThreads } = setup(api, "gone");
     await vi.waitFor(() => expect(model()?.title).toBe("Archived sender"));
     setThreads(LIVE);
@@ -302,12 +304,12 @@ describe("createSenderModel", () => {
     setThreads([]);
     flush();
     expect(model()?.title).toBe("Renamed sender");
-    expect(fetchAgent).toHaveBeenCalledTimes(1);
+    expect(fetchThread).toHaveBeenCalledTimes(1);
   });
 
   it("prefers a live sender and ignores a lookup for a sender it no longer shows", async () => {
-    const reply = Promise.withResolvers<Agent>();
-    const { fetchAgent, api } = client(() => reply.promise);
+    const reply = Promise.withResolvers<Sender>();
+    const { fetchThread, api } = client(() => reply.promise);
     const { model, setId, setThreads } = setup(api, "gone");
     setThreads(LIVE);
     flush();
@@ -318,30 +320,30 @@ describe("createSenderModel", () => {
     await reply.promise;
     await Promise.resolve();
     expect(model()).toEqual({ title: "Live sender", model: "claude-opus-5-5", provider: "claude" });
-    expect(fetchAgent).toHaveBeenCalledTimes(1);
+    expect(fetchThread).toHaveBeenCalledTimes(1);
   });
 
   it("retries a failed lookup on a mounted row once the client reconnects", async () => {
     let down = true;
-    const { fetchAgent, api } = client(async () => {
+    const { fetchThread, api } = client(async () => {
       if (down) throw new Error("Not connected");
       return archived("gpt-5.5");
     });
     const { model, lookup } = setup(api, "gone");
-    await vi.waitFor(() => expect(fetchAgent).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(fetchThread).toHaveBeenCalledTimes(1));
     await Promise.resolve();
     expect(model()).toBeNull();
     down = false;
     lookup.reconnected(api);
     flush();
     await vi.waitFor(() => expect(model()).toEqual({ model: "gpt-5.5", provider: "codex" }));
-    expect(fetchAgent).toHaveBeenCalledTimes(2);
+    expect(fetchThread).toHaveBeenCalledTimes(2);
   });
 
   it("stays a lettermark when the sender is unknown", async () => {
-    const { fetchAgent, api } = client(async () => null);
+    const { fetchThread, api } = client(async () => null);
     const { model } = setup(api, "missing");
-    await vi.waitFor(() => expect(fetchAgent).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(fetchThread).toHaveBeenCalledTimes(1));
     await Promise.resolve();
     expect(model()).toBeNull();
   });
@@ -349,7 +351,7 @@ describe("createSenderModel", () => {
   it("isolates unrelated thread updates while propagating live sender updates", () => {
     const lookup = createSenderLookup();
     const peekSpy = vi.spyOn(lookup, "peek");
-    const { fetchAgent, api } = client(async () => null);
+    const { fetchThread, api } = client(async () => null);
     const other = { id: "other", title: "Other", model: "gpt-5.5", provider: "codex" };
     const [threads, setThreads] = createSignal<typeof LIVE>([must(LIVE[0]), other]);
     let observerRuns = 0;
@@ -411,13 +413,13 @@ describe("createSenderModel", () => {
       provider: "codex",
     });
     expect(observerRuns).toBe(3);
-    expect(fetchAgent).not.toHaveBeenCalled();
+    expect(fetchThread).not.toHaveBeenCalled();
   });
 
   it("ignores unrelated thread updates for an archived sender and switches to live when it appears", async () => {
     const lookup = createSenderLookup();
     const peekSpy = vi.spyOn(lookup, "peek");
-    const { fetchAgent, api } = client(async () => archived("gpt-5.5", "Archived"));
+    const { fetchThread, api } = client(async () => archived("gpt-5.5", "Archived"));
     const other = { id: "other", title: "Other", model: "claude-opus-5-5", provider: "claude" };
     const [threads, setThreads] = createSignal<typeof LIVE>([other]);
     let observerRuns = 0;
@@ -449,7 +451,7 @@ describe("createSenderModel", () => {
     flush();
     expect(peekSpy).toHaveBeenCalledTimes(peeksAfterResolve);
     expect(observerRuns).toBe(runsAfterResolve);
-    expect(fetchAgent).toHaveBeenCalledTimes(1);
+    expect(fetchThread).toHaveBeenCalledTimes(1);
 
     setThreads([{ id: "gone", title: "Back live", model: "claude-opus-5-5", provider: "claude" }]);
     flush();
@@ -459,11 +461,11 @@ describe("createSenderModel", () => {
       provider: "claude",
     });
     expect(observerRuns).toBe(runsAfterResolve + 1);
-    expect(fetchAgent).toHaveBeenCalledTimes(1);
+    expect(fetchThread).toHaveBeenCalledTimes(1);
   });
 
   it("tracks distinct live senders that share identical metadata", () => {
-    const { fetchAgent, api } = client(async () => null);
+    const { fetchThread, api } = client(async () => null);
     const first = { id: "first", title: "Bot", model: "gpt-5.5", provider: "codex" };
     const second = { id: "second", title: "Bot", model: "gpt-5.5", provider: "codex" };
     const [id, setId] = createSignal<string | null>("first");
@@ -480,6 +482,6 @@ describe("createSenderModel", () => {
     setThreads([first]);
     flush();
     expect(model()).toEqual({ title: "Bot", model: "gpt-5.5", provider: "codex" });
-    expect(fetchAgent).not.toHaveBeenCalled();
+    expect(fetchThread).not.toHaveBeenCalled();
   });
 });

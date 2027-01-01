@@ -57,7 +57,7 @@ export function offeredPermissions(
   entry: HarnessCatalogEntry | null,
   thread: (Pick<Thread, "provider"> & { availableModes?: Thread["availableModes"] }) | null,
 ): readonly PermissionOption[] {
-  const permissions = entry?.provider === harnessId ? entry.modes : [];
+  const permissions = entry?.harnessId === harnessId ? entry.permissions : [];
   return thread?.provider === harnessId
     ? mergeLivePermissions(thread.availableModes ?? [], permissions)
     : permissions;
@@ -68,7 +68,7 @@ function isSwitchPending({ sending, queuedSwitch }: PickContext): boolean {
 }
 
 function findEntry(context: PickContext, harnessId: string): HarnessCatalogEntry | null {
-  return context.entries.find((entry) => entry.provider === harnessId) ?? null;
+  return context.entries.find((entry) => entry.harnessId === harnessId) ?? null;
 }
 
 function readPermission(
@@ -89,7 +89,7 @@ function readLimits(context: PickContext): PermissionSource[] {
   const { pendingHarnessSwitch, queuedSwitch } = context;
   if (pendingHarnessSwitch)
     return [
-      readPermission(context, pendingHarnessSwitch.provider, pendingHarnessSwitch.permissionId),
+      readPermission(context, pendingHarnessSwitch.harnessId, pendingHarnessSwitch.permissionId),
     ];
   const home = readHome(context);
   return queuedSwitch
@@ -113,12 +113,14 @@ function restoreHomePermission(context: PickContext): string | null {
 
 function translatePermission(context: PickContext, entry: HarnessCatalogEntry): string | null {
   const limit = strictestRank(readLimits(context).map((source) => source.permission));
-  return limit === null ? null : selectPermissionsWithin(entry.modes, limit, entry.defaultModeId);
+  return limit === null
+    ? null
+    : selectPermissionsWithin(entry.permissions, limit, entry.defaultPermissionId);
 }
 
 function carryPermission(context: PickContext, harnessId: string): string | null {
   const { thread, pendingHarnessSwitch } = context;
-  if (pendingHarnessSwitch?.provider === harnessId) return pendingHarnessSwitch.permissionId;
+  if (pendingHarnessSwitch?.harnessId === harnessId) return pendingHarnessSwitch.permissionId;
   if (harnessId === thread.provider) return restoreHomePermission(context);
   const entry = findEntry(context, harnessId);
   return entry && translatePermission(context, entry);
@@ -126,7 +128,7 @@ function carryPermission(context: PickContext, harnessId: string): string | null
 
 function readLooserThan(context: PickContext, harnessId: string): { looserThan?: string } {
   const { thread, pendingHarnessSwitch } = context;
-  if (pendingHarnessSwitch?.provider === harnessId) {
+  if (pendingHarnessSwitch?.harnessId === harnessId) {
     return pendingHarnessSwitch.looserThan ? { looserThan: pendingHarnessSwitch.looserThan } : {};
   }
   const limits = readLimits(context);
@@ -147,7 +149,7 @@ function readLooserThan(context: PickContext, harnessId: string): { looserThan?:
 function appliesLive(context: PickContext, harnessId: string): boolean {
   return (
     harnessId === context.thread.provider &&
-    context.pendingHarnessSwitch?.provider !== harnessId &&
+    context.pendingHarnessSwitch?.harnessId !== harnessId &&
     !isSwitchPending(context)
   );
 }
@@ -161,15 +163,15 @@ export function resolveModelPick(
   const entry = findEntry(context, harnessId);
   const model = entry?.models.find((m) => m.id === modelId) ?? null;
 
-  if (pendingHarnessSwitch?.provider === harnessId) {
+  if (pendingHarnessSwitch?.harnessId === harnessId) {
     if (pendingHarnessSwitch.modelId === modelId) return null;
     return {
       kind: "switch",
       target: {
         ...pendingHarnessSwitch,
-        carriesOptions: Boolean(pendingHarnessSwitch.providerOptions),
+        carriesOptions: Boolean(pendingHarnessSwitch.harnessOptions),
         modelId,
-        thinkingOptionId: resolveModelReasoningOption(model, pendingHarnessSwitch.thinkingOptionId),
+        reasoningId: resolveModelReasoningOption(model, pendingHarnessSwitch.reasoningId),
       },
     };
   }
@@ -183,12 +185,12 @@ export function resolveModelPick(
 
   if (!entry) return null;
   const targetParent =
-    entry.parentProvider?.trim().toLowerCase() ||
+    entry.parentHarnessId?.trim().toLowerCase() ||
     resolveParentHarness(harnessId) ||
     harnessId.trim().toLowerCase();
   const sourceEntry = findEntry(context, thread.provider);
   const sourceParent =
-    sourceEntry?.parentProvider?.trim().toLowerCase() ||
+    sourceEntry?.parentHarnessId?.trim().toLowerCase() ||
     resolveParentHarness(thread.provider) ||
     thread.provider.trim().toLowerCase();
   const sameParent = targetParent === sourceParent;
@@ -201,9 +203,9 @@ export function resolveModelPick(
   return {
     kind: "switch",
     target: {
-      provider: harnessId,
+      harnessId,
       modelId,
-      thinkingOptionId: resolveModelReasoningOption(model, reasoningId),
+      reasoningId: resolveModelReasoningOption(model, reasoningId),
       permissionId: carryPermission(context, harnessId),
       ...readLooserThan(context, harnessId),
     },
@@ -211,15 +213,16 @@ export function resolveModelPick(
 }
 
 export function resolveProfilePick(context: PickContext, profile: Profile): PickAction {
-  const {
-    provider: harnessId,
-    modelId,
-    thinkingOptionId: reasoningId,
-    options,
-  } = resolveProfileApplication(profile, context.entries);
+  const { harnessId, modelId, reasoningId, options } = resolveProfileApplication(
+    profile,
+    context.entries,
+  );
 
   if (appliesLive(context, harnessId)) {
-    if (profile.modeId && !readPermission(context, harnessId, profile.modeId).permission) {
+    if (
+      profile.permissionId &&
+      !readPermission(context, harnessId, profile.permissionId).permission
+    ) {
       return {
         kind: "reject",
         error: t("composer.switch.profilePermissionsRemoved", {
@@ -230,7 +233,7 @@ export function resolveProfilePick(context: PickContext, profile: Profile): Pick
     }
     const settings: LiveSettings = {
       ...(modelId ? { modelId } : {}),
-      ...(profile.modeId ? { permissionId: profile.modeId } : {}),
+      ...(profile.permissionId ? { permissionId: profile.permissionId } : {}),
       ...(reasoningId !== null ? { reasoningId } : {}),
       ...(options ? { options } : {}),
     };
@@ -243,11 +246,11 @@ export function resolveProfilePick(context: PickContext, profile: Profile): Pick
   return {
     kind: "switch",
     target: {
-      provider: harnessId,
+      harnessId,
       modelId,
-      thinkingOptionId: reasoningId,
-      permissionId: profile.modeId ?? carryPermission(context, harnessId),
-      providerOptions: options,
+      reasoningId,
+      permissionId: profile.permissionId ?? carryPermission(context, harnessId),
+      harnessOptions: options,
       ...readLooserThan(context, harnessId),
     },
   };
@@ -256,7 +259,7 @@ export function resolveProfilePick(context: PickContext, profile: Profile): Pick
 export function describeLooserPermissions(target: HarnessSelection | null): string | null {
   if (!target?.looserThan) return null;
   return t("composer.switch.looserPermissions", {
-    harness: formatHarnessLabel(target.provider),
+    harness: formatHarnessLabel(target.harnessId),
     source: target.looserThan,
   });
 }
@@ -270,14 +273,14 @@ export function planHarnessSwitch(input: {
   switchQueued: boolean;
 }): TransferPlan {
   const { pendingHarnessSwitch, entry, permissions: offered, switchQueued } = input;
-  const matchedEntry = entry?.provider === pendingHarnessSwitch.provider ? entry : null;
+  const matchedEntry = entry?.harnessId === pendingHarnessSwitch.harnessId ? entry : null;
   const model = matchedEntry?.models.find((m) => m.id === pendingHarnessSwitch.modelId) ?? null;
   const permissionId = offered.find((m) => m.id === pendingHarnessSwitch.permissionId)?.id ?? null;
-  const sameHarness = pendingHarnessSwitch.provider === input.currentHarness;
+  const sameHarness = pendingHarnessSwitch.harnessId === input.currentHarness;
   return {
     target: {
       ...pendingHarnessSwitch,
-      thinkingOptionId: resolveModelReasoningOption(model, pendingHarnessSwitch.thinkingOptionId),
+      reasoningId: resolveModelReasoningOption(model, pendingHarnessSwitch.reasoningId),
       permissionId,
     },
     issue: !model
@@ -294,7 +297,7 @@ export function planHarnessSwitch(input: {
 }
 
 export function describePlanProblem(plan: TransferPlan): string | null {
-  const harness = formatHarnessLabel(plan.target.provider);
+  const harness = formatHarnessLabel(plan.target.harnessId);
   if (plan.issue === "model") {
     return t("composer.switch.harnessUnavailable", { harness });
   }
@@ -309,10 +312,10 @@ export function describePlanProblem(plan: TransferPlan): string | null {
 export function buildSwitchPayload(target: HarnessSelection) {
   const options = verifiedOptions(target);
   return {
-    provider: target.provider,
+    provider: target.harnessId,
     model: target.modelId,
     modeId: target.permissionId,
-    thinkingOptionId: target.thinkingOptionId,
+    thinkingOptionId: target.reasoningId,
     ...(options ? { providerOptions: options } : {}),
   };
 }
@@ -329,13 +332,12 @@ export function isTransferSettled(input: {
     !plan.switchQueued &&
     plan.target.permissionId !== null &&
     pendingHarnessSwitch.permissionId === thread.currentModeId &&
-    pendingHarnessSwitch.provider === thread.provider &&
+    pendingHarnessSwitch.harnessId === thread.provider &&
     (pendingHarnessSwitch.modelId ?? thread.model) === thread.model &&
-    (pendingHarnessSwitch.thinkingOptionId ?? thread.thinkingOptionId) ===
-      thread.thinkingOptionId &&
+    (pendingHarnessSwitch.reasoningId ?? thread.thinkingOptionId) === thread.thinkingOptionId &&
     optionsAreLive(
       thread.options,
-      pendingHarnessSwitch.providerOptions,
+      pendingHarnessSwitch.harnessOptions,
       parseHarnessOptions(thread.controls),
     )
   );
@@ -355,7 +357,7 @@ export function describeSendButton(state: {
     if (draft) return { label: t("composer.send.startThread") };
     return { label: running ? t("composer.send.sendNow") : t("composer.send.sendMessage") };
   }
-  const harness = formatHarnessLabel(plan.target.provider);
+  const harness = formatHarnessLabel(plan.target.harnessId);
   if (plan.issue === "model") {
     return { label: t("composer.switch.targetUnavailable", { target: harness }) };
   }

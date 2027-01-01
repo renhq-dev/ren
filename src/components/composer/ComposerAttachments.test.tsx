@@ -33,13 +33,13 @@ describe("ComposerAttachments instructions chip", () => {
         <ComposerAttachments
           images={[]}
           attachments={[]}
-          systemPrompt={null}
-          systemPromptSource={null}
+          profileInstructions={null}
+          profileInstructionsSource={null}
           instructions={instructions()}
           removable
           onRemoveImage={() => {}}
           onRemoveAttachment={() => {}}
-          onClearSystemPrompt={() => {}}
+          onClearProfileInstructions={() => {}}
         />
       ),
       container,
@@ -68,13 +68,13 @@ describe("ComposerAttachments uploads", () => {
           attachments={[
             { type: "upload", id: "f1", fileName: "report.pdf", mimeType: "application/pdf", size },
           ]}
-          systemPrompt={null}
-          systemPromptSource={null}
+          profileInstructions={null}
+          profileInstructionsSource={null}
           instructions={null}
           removable
           onRemoveImage={() => {}}
           onRemoveAttachment={() => {}}
-          onClearSystemPrompt={() => {}}
+          onClearProfileInstructions={() => {}}
         />
       ),
       document.body,
@@ -115,13 +115,13 @@ describe("ComposerAttachments uploads", () => {
         <ComposerAttachments
           images={draft().images}
           attachments={draft().attachments}
-          systemPrompt={null}
-          systemPromptSource={null}
+          profileInstructions={null}
+          profileInstructionsSource={null}
           instructions={null}
           removable
           onRemoveImage={() => {}}
           onRemoveAttachment={() => {}}
-          onClearSystemPrompt={() => {}}
+          onClearProfileInstructions={() => {}}
         />
       ),
       document.body,
@@ -183,13 +183,13 @@ describe("ComposerAttachments uploads", () => {
         <ComposerAttachments
           images={draft().images}
           attachments={draft().attachments}
-          systemPrompt={null}
-          systemPromptSource={null}
+          profileInstructions={null}
+          profileInstructionsSource={null}
           instructions={null}
           removable
           onRemoveImage={() => {}}
           onRemoveAttachment={() => {}}
-          onClearSystemPrompt={() => {}}
+          onClearProfileInstructions={() => {}}
         />
       ),
       document.body,
@@ -256,13 +256,13 @@ describe("ComposerAttachments uploads", () => {
             },
           ]}
           attachments={[]}
-          systemPrompt={null}
-          systemPromptSource={null}
+          profileInstructions={null}
+          profileInstructionsSource={null}
           instructions={null}
           removable
           onRemoveImage={() => {}}
           onRemoveAttachment={() => {}}
-          onClearSystemPrompt={() => {}}
+          onClearProfileInstructions={() => {}}
         />
       ),
       document.body,
@@ -311,13 +311,13 @@ describe("ComposerAttachments remote reactivity", () => {
           remote={remote()}
           images={[]}
           attachments={[imageAtt, fileAtt]}
-          systemPrompt={null}
-          systemPromptSource={null}
+          profileInstructions={null}
+          profileInstructionsSource={null}
           instructions={null}
           removable
           onRemoveImage={() => {}}
           onRemoveAttachment={() => {}}
-          onClearSystemPrompt={() => {}}
+          onClearProfileInstructions={() => {}}
         />
       ),
       document.body,
@@ -383,13 +383,13 @@ describe("ComposerAttachments keyboard removal and labels", () => {
         <ComposerAttachments
           images={images()}
           attachments={[]}
-          systemPrompt={null}
-          systemPromptSource={null}
+          profileInstructions={null}
+          profileInstructionsSource={null}
           instructions={null}
           removable
           onRemoveImage={(id) => setImages((prev) => prev.filter((img) => img.id !== id))}
           onRemoveAttachment={() => {}}
-          onClearSystemPrompt={() => {}}
+          onClearProfileInstructions={() => {}}
         />
       ),
       slot,
@@ -444,13 +444,13 @@ describe("ComposerAttachments video tiles", () => {
             remote={remote()}
             images={[]}
             attachments={[imageAtt, videoAtt]}
-            systemPrompt={null}
-            systemPromptSource={null}
+            profileInstructions={null}
+            profileInstructionsSource={null}
             instructions={null}
             removable
             onRemoveImage={() => {}}
             onRemoveAttachment={onRemoveAttachment}
-            onClearSystemPrompt={() => {}}
+            onClearProfileInstructions={() => {}}
           />
         </div>
       ),
@@ -537,13 +537,13 @@ describe("ComposerAttachments FileChip FLIP removal", () => {
           <ComposerAttachments
             images={[]}
             attachments={files()}
-            systemPrompt={null}
-            systemPromptSource={null}
+            profileInstructions={null}
+            profileInstructionsSource={null}
             instructions={null}
             removable
             onRemoveImage={() => {}}
             onRemoveAttachment={(att) => setFiles((prev) => prev.filter((item) => item !== att))}
-            onClearSystemPrompt={() => {}}
+            onClearProfileInstructions={() => {}}
           />
         ),
         document.body,
@@ -586,13 +586,13 @@ describe("ComposerAttachments FileChip FLIP removal", () => {
         <ComposerAttachments
           images={[]}
           attachments={imageAttachments()}
-          systemPrompt={null}
-          systemPromptSource={null}
+          profileInstructions={null}
+          profileInstructionsSource={null}
           instructions={null}
           removable
           onRemoveImage={() => {}}
           onRemoveAttachment={() => {}}
-          onClearSystemPrompt={() => {}}
+          onClearProfileInstructions={() => {}}
         />
       ),
       document.body,
@@ -649,13 +649,13 @@ describe("ComposerAttachments FileChip FLIP removal", () => {
           hideForkTranscript={hideForkTranscript()}
           images={[]}
           attachments={attachments()}
-          systemPrompt={null}
-          systemPromptSource={null}
+          profileInstructions={null}
+          profileInstructionsSource={null}
           instructions={null}
           removable
           onRemoveImage={() => {}}
           onRemoveAttachment={onRemoveAttachment}
-          onClearSystemPrompt={() => {}}
+          onClearProfileInstructions={() => {}}
         />
       ),
       document.body,

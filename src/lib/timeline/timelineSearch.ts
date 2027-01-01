@@ -9,7 +9,7 @@ export const SEARCH_DEBOUNCE_MS = 200;
 export const SEARCH_LIVE_REFRESH_MS = 1000;
 const SEARCH_MAX_PAGES = 20;
 
-type SearchPage = Awaited<ReturnType<RoutedRenDaemonClient["searchAgentTimeline"]>>;
+type SearchPage = Awaited<ReturnType<RoutedRenDaemonClient["searchThreadTimeline"]>>;
 
 export interface SearchLocation {
   seq: number;

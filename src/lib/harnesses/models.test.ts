@@ -31,39 +31,39 @@ import type { RenDaemonClient } from "../daemon/daemon";
 import { must } from "../../test/assert";
 
 const CLAUDE_ENTRY: HarnessCatalogEntry = {
-  provider: "claude",
+  harnessId: "claude",
   label: "Claude",
-  defaultModeId: "default",
+  defaultPermissionId: "default",
   models: [
     {
       id: "claude-opus-5",
       label: "Opus 5",
       legacy: true,
-      thinkingOptions: [{ id: "high", label: "High" }],
-      defaultThinkingOptionId: "high",
+      reasoningOptions: [{ id: "high", label: "High" }],
+      defaultReasoningId: "high",
     },
     {
       id: "claude-sonnet-5-5",
       label: "Sonnet 5.5",
-      thinkingOptions: [
+      reasoningOptions: [
         { id: "low", label: "Low" },
         { id: "medium", label: "Medium" },
       ],
-      defaultThinkingOptionId: "medium",
+      defaultReasoningId: "medium",
     },
     {
       id: "claude-opus-5-5",
       label: "Opus 5.5",
       isDefault: true,
-      thinkingOptions: [
+      reasoningOptions: [
         { id: "low", label: "Low" },
         { id: "medium", label: "Medium" },
         { id: "high", label: "High" },
       ],
-      defaultThinkingOptionId: "medium",
+      defaultReasoningId: "medium",
     },
   ],
-  modes: [
+  permissions: [
     { id: "default", label: "Always Ask", permissionTier: "safe" },
     { id: "acceptEdits", label: "Accept File Edits", permissionTier: "moderate" },
     { id: "bypassPermissions", label: "Bypass", permissionTier: "dangerous" },
@@ -97,41 +97,41 @@ describe("model/harness brand and target resolution", () => {
 
   it("prefixes harnesses only for cross-brand or ambiguous multi-harness models, and formats target display", () => {
     const entry = (
-      provider: string,
+      harnessId: string,
       models: string[],
-      parentProvider?: string,
+      parentHarnessId?: string,
     ): HarnessCatalogEntry => ({
-      provider,
-      label: provider,
-      parentProvider: parentProvider ?? null,
-      models: models.map((id) => ({ id, label: id, isDefault: false, thinkingOptions: [] })),
-      modes: [],
+      harnessId,
+      label: harnessId,
+      parentHarnessId: parentHarnessId ?? null,
+      models: models.map((id) => ({ id, label: id, isDefault: false, reasoningOptions: [] })),
+      permissions: [],
     });
     const catalog: HarnessCatalogEntry[] = [
       {
-        provider: "claude",
+        harnessId: "claude",
         label: "Claude Code",
         models: [
-          { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, thinkingOptions: [] },
+          { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, reasoningOptions: [] },
         ],
-        modes: [],
+        permissions: [],
       },
       {
-        provider: "claude-alt",
+        harnessId: "claude-alt",
         label: "Claude Code (Alternate)",
-        parentProvider: "claude",
+        parentHarnessId: "claude",
         models: [
-          { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, thinkingOptions: [] },
+          { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, reasoningOptions: [] },
         ],
-        modes: [],
+        permissions: [],
       },
       {
-        provider: "antigravity",
+        harnessId: "antigravity",
         label: "Antigravity",
         models: [
-          { id: "claude-sonnet-5-5", label: "Sonnet 5.5", isDefault: false, thinkingOptions: [] },
+          { id: "claude-sonnet-5-5", label: "Sonnet 5.5", isDefault: false, reasoningOptions: [] },
         ],
-        modes: [],
+        permissions: [],
       },
     ];
     const accounts = [
@@ -213,9 +213,9 @@ describe("selection, permissions, gauge, and catalog refresh", () => {
         prevPermission: { id: "full-access", label: "Full", permissionTier: "dangerous" },
       }),
     ).toEqual({
-      provider: "claude",
+      harnessId: "claude",
       modelId: "claude-opus-5-5",
-      thinkingOptionId: "medium",
+      reasoningId: "medium",
       permissionId: "bypassPermissions",
     });
     expect(
@@ -224,7 +224,7 @@ describe("selection, permissions, gauge, and catalog refresh", () => {
         modelId: "claude-opus-5-5",
         savedPref: { thinkingOptionId: "low", modeId: "acceptEdits" },
       }),
-    ).toMatchObject({ thinkingOptionId: "low", permissionId: "acceptEdits" });
+    ).toMatchObject({ reasoningId: "low", permissionId: "acceptEdits" });
     expect([
       resolveModelReasoningOption(must(CLAUDE_ENTRY.models[1]), "high"),
       resolveModelReasoningOption(null, "high"),
@@ -263,7 +263,7 @@ describe("selection, permissions, gauge, and catalog refresh", () => {
       },
     ];
     const client = {
-      providers: {
+      harnesses: {
         snapshot: async () => ({ entries }),
         listModels: async () => ({ models: [] }),
         listModes: async () => ({ modes: [] }),

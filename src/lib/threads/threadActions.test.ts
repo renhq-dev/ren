@@ -250,13 +250,13 @@ describe("threadActions contract", () => {
 
 it("batches stop state with errors and targets the original thread across switches", async () => {
   const cancel = Promise.withResolvers<void>();
-  const cancelAgent = vi.fn(() => cancel.promise);
+  const cancelThread = vi.fn(() => cancel.promise);
   const snapshots: Array<[boolean, string | null]> = [];
   const { actions, dispose, setSelected } = createRoot((dispose) => {
     const [selected, setSelected] = createSignal("a");
     const [errors, setErrors] = createSignal<Record<string, string | null>>({ a: "previous" });
     const actions = createThreadStop(
-      () => ({ cancelAgent }),
+      () => ({ cancelThread }),
       (id, message) => setErrors((prev) => ({ ...prev, [id]: message })),
     );
     createRenderEffect(
@@ -273,7 +273,7 @@ it("batches stop state with errors and targets the original thread across switch
     const stopping = actions.stopThread("a");
     flush();
     await actions.stopThread("a");
-    expect(cancelAgent).toHaveBeenCalledTimes(1);
+    expect(cancelThread).toHaveBeenCalledTimes(1);
     setSelected("b");
     flush();
     cancel.reject(new Error("agent is not running"));

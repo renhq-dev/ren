@@ -29,14 +29,19 @@ vi.mock("./harnesses", () => ({
   }),
 }));
 
-const entry = (provider: string) => ({ provider }) as unknown as HarnessCatalogEntry;
+const entry = (harnessId: string): HarnessCatalogEntry => ({
+  harnessId,
+  label: harnessId,
+  models: [],
+  permissions: [],
+});
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function fakeClient() {
   const listeners = new Set<() => void>();
   const restored = new Set<() => void>();
   const client = {
-    providers: {
+    harnesses: {
       subscribe: (fn: () => void, options?: { onRestored?: () => void }) => {
         listeners.add(fn);
         if (options?.onRestored) restored.add(options.onRestored);
@@ -86,7 +91,7 @@ describe("hostRegistry.select", () => {
       must(catalogs.pending[0])([], false);
       must(catalogs.pending[1])([entry("codex")]);
       await flush();
-      expect(catalog().map((item) => item.provider)).toEqual(["codex"]);
+      expect(catalog().map((item) => item.harnessId)).toEqual(["codex"]);
       dispose();
     });
   });
@@ -258,7 +263,7 @@ describe("hostRegistry.select", () => {
     }));
     flushSolid();
     const model = makeModel("gemini-4-neon", "Gemini Neon");
-    model.thinkingOptions = [{ id: "high", label: "High" }];
+    model.reasoningOptions = [{ id: "high", label: "High" }];
     const catalog = [{ ...entry("antigravity"), models: [model] }];
     must(catalogs.pending[0])(catalog);
     await flush();

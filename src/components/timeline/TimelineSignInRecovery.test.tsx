@@ -16,18 +16,18 @@ afterEach(() => {
 const SCOPE: HarnessScope = {
   catalog: () => [
     {
-      provider: "claude",
+      harnessId: "claude",
       label: "Claude Code",
       models: [],
-      modes: [],
+      permissions: [],
     },
     {
-      provider: "claude-alt",
-      parentProvider: "claude",
+      harnessId: "claude-alt",
+      parentHarnessId: "claude",
       label: "Claude Code",
       accountLabel: "Alternate",
       models: [],
-      modes: [],
+      permissions: [],
     },
   ],
   alternateAccounts: () => [

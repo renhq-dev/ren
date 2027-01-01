@@ -95,7 +95,7 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
         };
 
         const client = {
-          agents: {
+          threads: {
             ref: (threadId: string) => ({
               timeline: {
                 subscribe: (handler: (ev: unknown) => void) => {
@@ -601,7 +601,7 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
         const frames: (() => void)[] = [];
 
         const client = {
-          agents: {
+          threads: {
             ref: (threadId: string) => ({
               timeline: {
                 subscribe: (handler: (ev: unknown) => void) => {

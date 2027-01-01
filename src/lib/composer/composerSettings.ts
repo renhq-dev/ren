@@ -27,7 +27,7 @@ import {
 } from "./pendingHarnessSwitch";
 
 export interface NewThreadSettingsSource extends DraftOptionsTarget {
-  providerOptions: OptionValues | null;
+  harnessOptions: OptionValues | null;
   carriesOptions: boolean;
   matchedProfileId: string | null;
   onModelChange: (harnessId: string | null, modelId: string) => void;
@@ -79,27 +79,28 @@ export function createComposerSettings(input: {
     const thread = input.thread();
     const draft = input.draft();
     const chosen = draft ?? pendingHarnessSwitch();
-    if (!draft && thread && (!chosen || chosen.provider === thread.provider)) {
+    if (!draft && thread && (!chosen || chosen.harnessId === thread.provider)) {
       return { threadId: thread.id, harnessId: thread.provider };
     }
-    if (!chosen?.provider || !chosen.modelId) return null;
-    const providerOptions = verifiedOptions(chosen);
+    if (!chosen?.harnessId || !chosen.modelId) return null;
+    const harnessOptions = verifiedOptions(chosen);
     return {
-      harnessId: chosen.provider,
+      harnessId: chosen.harnessId,
       model: chosen.modelId,
-      ...(chosen.permissionId && { modeId: chosen.permissionId }),
-      ...(chosen.thinkingOptionId && { thinkingOptionId: chosen.thinkingOptionId }),
-      ...(providerOptions && { providerOptions }),
+      ...(chosen.permissionId && { permissionId: chosen.permissionId }),
+      ...(chosen.reasoningId && { reasoningId: chosen.reasoningId }),
+      ...(harnessOptions && { harnessOptions }),
       cwd: (draft ?? thread)?.cwd || ".",
     };
   };
 
-  const effectiveHarness = createMemo(
-    () => (input.draft() ?? pendingHarnessSwitch() ?? input.thread())?.provider ?? null,
-  );
+  const effectiveHarness = createMemo(() => {
+    const chosen = input.draft() ?? pendingHarnessSwitch();
+    return chosen ? chosen.harnessId : (input.thread()?.provider ?? null);
+  });
   const missingHarness = createMemo(() => {
     const harnessId = input.draft() ? undefined : input.thread()?.provider;
-    return input.catalog().some((entry) => entry.provider === harnessId) ? undefined : harnessId;
+    return input.catalog().some((entry) => entry.harnessId === harnessId) ? undefined : harnessId;
   });
   const effectiveEntry = createMemo(() =>
     resolveHarnessEntry(
@@ -165,7 +166,7 @@ export function createComposerSettings(input: {
     const pending = pendingLive();
     return {
       modelId: pending.modelId ?? thread?.model ?? null,
-      thinkingOptionId: pending.reasoningId ?? thread?.thinkingOptionId ?? null,
+      reasoningId: pending.reasoningId ?? thread?.thinkingOptionId ?? null,
       permissionId: pending.permissionId ?? thread?.currentModeId ?? null,
     };
   });
@@ -176,8 +177,7 @@ export function createComposerSettings(input: {
   const activeModel = createMemo(
     () => effectiveEntry()?.models.find((m) => m.id === selection().modelId) ?? null,
   );
-  const reasoningId = () =>
-    selection().thinkingOptionId ?? activeModel()?.defaultThinkingOptionId ?? null;
+  const reasoningId = () => selection().reasoningId ?? activeModel()?.defaultReasoningId ?? null;
 
   const liveOptions = createMemo(() =>
     mergeOptionValues(input.thread()?.options, pendingLive().options),
@@ -195,7 +195,7 @@ export function createComposerSettings(input: {
     });
   };
 
-  const patchPendingHarnessSwitch = (patch: Partial<Omit<HarnessSelection, "provider">>) => {
+  const patchPendingHarnessSwitch = (patch: Partial<Omit<HarnessSelection, "harnessId">>) => {
     const id = input.threadId();
     const harnessSwitch = pendingHarnessSwitch();
     if (!id || !harnessSwitch) return;
@@ -240,11 +240,11 @@ export function createComposerSettings(input: {
       const target = transferPlan()?.target;
       if (target) return { ...target, cwd: thread.cwd };
       if (!input.creating()) return null;
-      return { ...selection(), provider: thread.provider, cwd: thread.cwd };
+      return { ...selection(), harnessId: thread.provider, cwd: thread.cwd };
     },
     fallbackHasOptions: () => liveHarnessOptions().length > 0,
     onOptionsChange: (options) => {
-      patchPendingHarnessSwitch({ providerOptions: options, carriesOptions: false });
+      patchPendingHarnessSwitch({ harnessOptions: options, carriesOptions: false });
     },
   });
 
@@ -266,12 +266,12 @@ export function createComposerSettings(input: {
   const optionsReserving = () => usesDraftOptions() && activeDraftOptions().reserving();
   const optionValues = (): OptionValues | null => {
     const draft = input.draft();
-    if (draft) return draft.providerOptions;
+    if (draft) return draft.harnessOptions;
     const harnessSwitch = pendingHarnessSwitch();
     if (!harnessSwitch) return liveOptions();
     return mergeOptionValues(
-      harnessSwitch.provider === input.thread()?.provider ? liveOptions() : null,
-      harnessSwitch.providerOptions,
+      harnessSwitch.harnessId === input.thread()?.provider ? liveOptions() : null,
+      harnessSwitch.harnessOptions,
     );
   };
 
@@ -281,7 +281,7 @@ export function createComposerSettings(input: {
     return (
       matchProfile(input.profiles(), {
         ...selection(),
-        provider: effectiveHarness(),
+        harnessId: effectiveHarness(),
         options: optionValues(),
       })?.id ?? null
     );
@@ -337,11 +337,10 @@ export function createComposerSettings(input: {
     if (nextReasoningId === (pendingLive().reasoningId ?? reasoningId())) return;
     const draft = input.draft();
     if (draft) draft.onReasoningChange(nextReasoningId);
-    else if (pendingHarnessSwitch())
-      patchPendingHarnessSwitch({ thinkingOptionId: nextReasoningId });
+    else if (pendingHarnessSwitch()) patchPendingHarnessSwitch({ reasoningId: nextReasoningId });
     else {
       applyLive({ reasoningId: nextReasoningId }, (current, id) =>
-        current.setAgentThinkingOption(id, nextReasoningId),
+        current.setThreadReasoning(id, nextReasoningId),
       );
     }
   };
@@ -356,7 +355,7 @@ export function createComposerSettings(input: {
       input.setComposerError(null);
     } else
       applyLive({ permissionId: nextPermissionId }, (current, id) =>
-        current.setAgentMode(id, nextPermissionId),
+        current.setThreadPermissions(id, nextPermissionId),
       );
   };
 
@@ -366,7 +365,7 @@ export function createComposerSettings(input: {
     if (usesDraftOptions()) activeDraftOptions().edit(patch);
     else if (thread) {
       applyLive({ options: patch }, (current, id) =>
-        current.setAgentOptions(id, patch, thread.provider),
+        current.setThreadOptions(id, patch, thread.provider),
       );
     }
   };
@@ -412,7 +411,7 @@ export function createComposerSettings(input: {
     const draft = input.draft();
     if (!draft && input.creating()) return;
     if (draft) {
-      if (targetHarness !== draft.provider || modelId !== draft.modelId) {
+      if (targetHarness !== draft.harnessId || modelId !== draft.modelId) {
         draft.onModelChange(targetHarness, modelId);
       }
       return;
@@ -426,7 +425,7 @@ export function createComposerSettings(input: {
         modelId,
         savedReasoningId: input.harnessPrefs()[harnessId]?.thinkingOptionId,
       }),
-      (current, id) => current.setAgentModel(id, modelId),
+      (current, id) => current.setThreadModel(id, modelId),
     );
   };
 
@@ -440,16 +439,7 @@ export function createComposerSettings(input: {
     const context = pickContext();
     if (!context) return;
     applyPick(resolveProfilePick(context, profile), async (current, id, settings) => {
-      await current.applyAgentConfig(
-        id,
-        {
-          ...(settings.modelId !== undefined ? { modelId: settings.modelId } : {}),
-          ...(settings.permissionId !== undefined ? { modeId: settings.permissionId } : {}),
-          ...(settings.reasoningId !== undefined ? { thinkingOptionId: settings.reasoningId } : {}),
-          ...(settings.options !== undefined ? { options: settings.options } : {}),
-        },
-        context.thread.provider,
-      );
+      await current.applyThreadConfig(id, settings, context.thread.provider);
       input.setError(id, null);
     });
   };

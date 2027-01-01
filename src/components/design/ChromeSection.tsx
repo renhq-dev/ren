@@ -1358,7 +1358,7 @@ function historyProject(branch: string) {
 }
 
 const SPECIMEN_HISTORY_CLIENT: HistoryClient = {
-  fetchAgentHistory: async ({ search } = {}) => {
+  fetchThreadHistory: async ({ search } = {}) => {
     const query = search?.trim().toLowerCase() ?? "";
     const all = [
       {
@@ -1399,7 +1399,7 @@ const SPECIMEN_HISTORY_CLIENT: HistoryClient = {
       pageInfo: { hasMore: false, nextCursor: null, prevCursor: null },
     };
   },
-  listArchivedWorkspaces: async ({ query }) => {
+  listArchivedLocations: async ({ query }) => {
     const q = query?.trim().toLowerCase() ?? "";
     const all = [
       {
@@ -1430,7 +1430,7 @@ const SPECIMEN_HISTORY_CLIENT: HistoryClient = {
       : all;
     return { workspaces, hasMore: false };
   },
-  fetchRecentProviderSessions: async ({ query } = {}) => {
+  fetchRecentHarnessSessions: async ({ query } = {}) => {
     const q = query?.trim().toLowerCase() ?? "";
     const all = [
       {
@@ -1631,7 +1631,7 @@ function ComposerToolbarSpecimen() {
     );
   });
 
-  const entry = createMemo(() => catalog().find((e) => e.provider === harness()) ?? null);
+  const entry = createMemo(() => catalog().find((e) => e.harnessId === harness()) ?? null);
   const activeModel = createMemo(
     () => entry()?.models.find((m) => m.id === modelId()) ?? entry()?.models[0] ?? null,
   );
@@ -1658,9 +1658,9 @@ function ComposerToolbarSpecimen() {
     return describeTransferBar({
       plan: {
         target: {
-          provider: harness(),
+          harnessId: harness(),
           modelId: modelId(),
-          thinkingOptionId: reasoning(),
+          reasoningId: reasoning(),
           permissionId: unresolved ? null : permission(),
         },
         issue: unresolved ? "permissions" : null,
@@ -1792,7 +1792,7 @@ function ComposerToolbarSpecimen() {
                     onOpenChange={(v) => setPickerOpen("reasoning", v)}
                   />
                   <PermissionsPicker
-                    permissions={entry()?.modes ?? []}
+                    permissions={entry()?.permissions ?? []}
                     value={composerState() === "unresolved" ? null : permission()}
                     unresolved={composerState() === "unresolved"}
                     applying={applying()}

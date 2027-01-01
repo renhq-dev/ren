@@ -20,9 +20,9 @@ export interface PendingThreadInput extends PendingLocationInfo {
   threadId: string;
   harnessId: string;
   modelId: string;
-  thinkingOptionId: string | null;
+  reasoningId: string | null;
   permissionId: string | null;
-  providerOptions?: Record<string, unknown> | null;
+  harnessOptions?: Record<string, unknown> | null;
   prompt: string;
   createdAt: string;
   capabilities?: Partial<Thread["capabilities"]> | null;
@@ -35,19 +35,19 @@ export function resolvePendingCapabilities(
   harnessId: string,
   hostId: string | null,
   threads: readonly Pick<Thread, "id" | "provider" | "capabilities">[],
-  harnesses: readonly { provider: string; parentProvider?: string | null }[] = [],
+  harnesses: readonly { harnessId: string; parentHarnessId?: string | null }[] = [],
 ): Partial<Thread["capabilities"]> {
   const exact = threads.find((t) => hostIdFromKey(t.id) === hostId && t.provider === harnessId);
   if (exact?.capabilities) return exact.capabilities;
-  const parentByProvider = new Map<string, string>();
+  const parentByHarness = new Map<string, string>();
   for (const entry of harnesses) {
-    if (entry.parentProvider) parentByProvider.set(entry.provider, entry.parentProvider);
+    if (entry.parentHarnessId) parentByHarness.set(entry.harnessId, entry.parentHarnessId);
   }
-  const parentOf = (provider: string) =>
+  const parentOf = (harnessId: string) =>
     (
-      parentByProvider.get(provider) ??
-      (hostId ? undefined : resolveParentHarness(provider)) ??
-      provider
+      parentByHarness.get(harnessId) ??
+      (hostId ? undefined : resolveParentHarness(harnessId)) ??
+      harnessId
     )
       .trim()
       .toLowerCase();
@@ -132,9 +132,9 @@ export function buildPendingThreadPreview(
     cwd: input.rootPath,
     workspaceId: effectiveLocationId,
     model: input.modelId,
-    thinkingOptionId: input.thinkingOptionId,
+    thinkingOptionId: input.reasoningId,
     currentModeId: input.permissionId,
-    options: input.providerOptions ?? {},
+    options: input.harnessOptions ?? {},
     createdAt: input.createdAt,
     updatedAt: input.createdAt,
     lastUserMessageAt: input.createdAt,

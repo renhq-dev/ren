@@ -37,11 +37,11 @@ export function parseAcpHarnessIds(
 }
 
 export function collectHarnessIds(
-  harnesses: readonly { provider: string }[],
+  harnesses: readonly { harnessId: string }[],
   harnessConfigs: Record<string, unknown> | null | undefined,
 ): ReadonlySet<string> {
   return new Set([
-    ...harnesses.map((harness) => cleanId(harness.provider)),
+    ...harnesses.map((harness) => cleanId(harness.harnessId)),
     ...Object.keys(harnessConfigs && typeof harnessConfigs === "object" ? harnessConfigs : {}).map(
       cleanId,
     ),

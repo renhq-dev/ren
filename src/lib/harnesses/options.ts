@@ -164,10 +164,10 @@ export function reconcileOptionValues(
 }
 
 export function verifiedOptions(selection: {
-  providerOptions?: OptionValues | null;
+  harnessOptions?: OptionValues | null;
   carriesOptions?: boolean;
 }): OptionValues | null {
-  return selection.carriesOptions ? null : (selection.providerOptions ?? null);
+  return selection.carriesOptions ? null : (selection.harnessOptions ?? null);
 }
 
 export function optionsAreLive(

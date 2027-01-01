@@ -205,11 +205,11 @@ describe("createWorktreeSetupStore", () => {
       const observers = new Map<string, (s: WorktreeSetupSnapshot | null) => void>();
       const runs: { resolve: () => void; reject: (err: Error) => void }[] = [];
       const client = {
-        observeWorkspaceSetup: (id: string, next: (s: WorktreeSetupSnapshot | null) => void) => {
+        observeWorktreeSetup: (id: string, next: (s: WorktreeSetupSnapshot | null) => void) => {
           observers.set(id, next);
           return () => void observers.delete(id);
         },
-        runWorkspaceSetup: () =>
+        runWorktreeSetup: () =>
           new Promise<void>((resolve, reject) => runs.push({ resolve, reject })),
       };
       const store = createWorktreeSetupStore({
@@ -368,11 +368,11 @@ describe("createWorktreeSetupStore", () => {
       const epoch = () => 1;
       const observers = new Map<string, (s: WorktreeSetupSnapshot | null) => void>();
       const client = {
-        observeWorkspaceSetup: (id: string, next: (s: WorktreeSetupSnapshot | null) => void) => {
+        observeWorktreeSetup: (id: string, next: (s: WorktreeSetupSnapshot | null) => void) => {
           observers.set(id, next);
           return () => void observers.delete(id);
         },
-        runWorkspaceSetup: async () => {},
+        runWorktreeSetup: async () => {},
       };
       const readFile: RenDaemonClient["readFile"] = (cwd, filePath, _requestId, maxBytes) =>
         new Promise<ReadFileResult>((resolve, reject) => {
@@ -487,21 +487,21 @@ describe("createWorktreeSetupStore", () => {
     }
   });
 
-  it("survives an offline observeWorkspaceSetup throw and re-subscribes once the host recovers", () => {
+  it("survives an offline observeWorktreeSetup throw and re-subscribes once the host recovers", () => {
     const disposed = createRoot((disposeRoot) => {
       const workspaceId = (): string | null => "srv_mini:w1";
       const [epoch, setEpoch] = createSignal(1);
       let online = false;
       let emit: ((s: WorktreeSetupSnapshot | null) => void) | null = null;
       const client = {
-        observeWorkspaceSetup: (_id: string, next: (s: WorktreeSetupSnapshot | null) => void) => {
+        observeWorktreeSetup: (_id: string, next: (s: WorktreeSetupSnapshot | null) => void) => {
           if (!online) throw new Error("Host is offline.");
           emit = next;
           return () => {
             emit = null;
           };
         },
-        runWorkspaceSetup: async () => {},
+        runWorktreeSetup: async () => {},
       };
       const store = createWorktreeSetupStore({
         client: () => client,

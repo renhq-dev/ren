@@ -1,3 +1,4 @@
+import type { HarnessCatalogEntry } from "../lib/harnesses/models";
 import { createSignal } from "solid-js";
 import { asHostId, isRemoteHostKey, type HostInfo } from "../lib/daemon/hostRef";
 import type { RenDaemonClient, RoutedRenDaemonClient } from "../lib/daemon/daemon";
@@ -31,6 +32,29 @@ export function fakeRoutedClient(
 ): RoutedRenDaemonClient {
   return Object.assign(stub, { routed: true } as const) as RoutedRenDaemonClient;
 }
+
+export const fakeCatalogClient = (entries: HarnessCatalogEntry[]) =>
+  ({
+    harnesses: {
+      subscribe: () => () => {},
+      snapshot: async () => ({
+        entries: entries.map((entry) => ({
+          provider: entry.harnessId,
+          label: entry.label,
+          extends: entry.parentHarnessId,
+          defaultModeId: entry.defaultPermissionId,
+          modes: entry.permissions,
+          models: entry.models.map(({ reasoningOptions, defaultReasoningId, ...model }) => ({
+            ...model,
+            thinkingOptions: reasoningOptions,
+            defaultThinkingOptionId: defaultReasoningId,
+          })),
+          status: "ready",
+          enabled: true,
+        })),
+      }),
+    },
+  }) as unknown as RenDaemonClient;
 
 export function fakePeer(
   hostId: string,

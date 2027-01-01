@@ -50,7 +50,7 @@ export interface ReasoningPickerProps {
 }
 
 export function ReasoningPicker(props: ReasoningPickerProps) {
-  const options = createMemo(() => props.activeModel?.thinkingOptions ?? []);
+  const options = createMemo(() => props.activeModel?.reasoningOptions ?? []);
   const hasOptions = createMemo(() => options().length > 0);
 
   const activeLabel = () => {

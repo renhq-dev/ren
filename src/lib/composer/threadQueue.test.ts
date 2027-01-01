@@ -29,7 +29,7 @@ function setup() {
   const rpc = { promote: vi.fn(), withdraw: vi.fn() };
   const calls = { onEdit: vi.fn(), onError: vi.fn(), onEngage: vi.fn() };
   const client = fakeRoutedClient({
-    agents: {
+    threads: {
       ref: (id: string) => ({
         queue: {
           promote: (messageId: string, behavior: string) => rpc.promote(id, messageId, behavior),
@@ -389,7 +389,7 @@ describe("createThreadQueue", () => {
           return () => statusListeners.delete(listener);
         },
       },
-      agents: {
+      threads: {
         ref: () => ({
           queue: {
             promote: vi.fn(),

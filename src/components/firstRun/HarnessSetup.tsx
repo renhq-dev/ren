@@ -67,7 +67,7 @@ function HarnessToggleRow(props: {
   harness: Harness;
   onToggle: (on: boolean) => void;
 }) {
-  const harnessId = () => props.harness.provider;
+  const harnessId = () => props.harness.harnessId;
   const switching = () => props.store.switching().get(harnessId());
   const on = () => switching() ?? props.harness.enabled;
   const version = () => {
@@ -117,25 +117,25 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessSetu
     if (!all) return null;
     const current = state();
     if (prev && prev.length > 0) {
-      const present = new Set(all.map((harness) => harness.provider));
+      const present = new Set(all.map((harness) => harness.harnessId));
       const kept = prev.filter((id) => present.has(id));
       if (kept.length > 0) {
         if (current.kind === "off") {
           const keptSet = new Set(kept);
           const added = current.harnesses
-            .map((harness) => harness.provider)
+            .map((harness) => harness.harnessId)
             .filter((id) => !keptSet.has(id));
           return added.length > 0 ? [...kept, ...added] : kept;
         }
         return kept;
       }
     }
-    return current.kind === "off" ? current.harnesses.map((harness) => harness.provider) : null;
+    return current.kind === "off" ? current.harnesses.map((harness) => harness.harnessId) : null;
   });
   const off = createMemo(() => {
     const ids = pinnedOffIds();
     if (!ids) return null;
-    const byId = new Map((props.store.harnesses() ?? []).map((h) => [h.provider, h]));
+    const byId = new Map((props.store.harnesses() ?? []).map((h) => [h.harnessId, h]));
     const rows = ids
       .map((id) => byId.get(id))
       .filter((harness): harness is Harness => harness !== undefined);
@@ -152,16 +152,16 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessSetu
   const grouped = createMemo(() =>
     groupHarnessesByParent(props.store.harnesses() ?? [], props.store.accounts()),
   );
-  const settingsHarnessId = (provider: string) => {
-    const clean = provider.trim().toLowerCase();
+  const settingsHarnessId = (harnessId: string) => {
+    const clean = harnessId.trim().toLowerCase();
     for (const [parentId, accounts] of grouped().accountsByParent) {
       if (!accounts.some((account) => account.id.trim().toLowerCase() === clean)) continue;
       const parent = grouped().topLevel.find(
-        (harness) => harness.provider.trim().toLowerCase() === parentId,
+        (harness) => harness.harnessId.trim().toLowerCase() === parentId,
       );
-      if (parent) return parent.provider;
+      if (parent) return parent.harnessId;
     }
-    return provider;
+    return harnessId;
   };
   const place = () => props.hostLabel ?? t("chrome.firstRun.primaryHostFallback");
   const check = createAction(() => props.store.refresh());
@@ -246,14 +246,14 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessSetu
               actions={<OpenHarnesses />}
               aside={
                 <EditorialList>
-                  <Keyed each={harnesses()} by={(harness) => harness.provider}>
+                  <Keyed each={harnesses()} by={(harness) => harness.harnessId}>
                     {(harness) => (
                       <HarnessToggleRow
                         store={props.store}
                         harness={harness()}
                         onToggle={(on) => {
                           turnedOn = on;
-                          void props.store.setEnabled(harness().provider, on);
+                          void props.store.setEnabled(harness().harnessId, on);
                         }}
                       />
                     )}
@@ -279,7 +279,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessSetu
               }
               aside={
                 <EditorialList ref={glideSettingsRows}>
-                  <Keyed each={entries()} by={(entry) => entry.harness.provider}>
+                  <Keyed each={entries()} by={(entry) => entry.harness.harnessId}>
                     {(entry) => (
                       <a
                         class={`${list.row} ${styles.link}`}
@@ -288,7 +288,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessSetu
                         rel="noopener noreferrer"
                       >
                         <AcpIcon
-                          harnessId={entry().harness.provider}
+                          harnessId={entry().harness.harnessId}
                           label={entry().harness.label}
                           svg={entry().harness.iconSvg}
                           size={18}
@@ -300,7 +300,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessSetu
                               harness: entry().harness.label,
                             })}
                           </span>
-                          <Show when={installSubtitle(entry().harness.provider)}>
+                          <Show when={installSubtitle(entry().harness.harnessId)}>
                             {(label) => (
                               <span class={list.subtitle} translate="no">
                                 {label()}
@@ -356,13 +356,13 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessSetu
               }
               aside={
                 <EditorialList ref={glideSplitRows} class={styles.blockedList}>
-                  <Keyed each={harnesses()} by={(harness) => harness.provider}>
+                  <Keyed each={harnesses()} by={(harness) => harness.harnessId}>
                     {(harness) => (
                       <SplitRow
                         rowData={{ "data-blocked": "" }}
                         onClick={(e) =>
                           props.onOpenHarness(
-                            settingsHarnessId(harness().provider),
+                            settingsHarnessId(harness().harnessId),
                             e.currentTarget,
                           )
                         }
@@ -386,7 +386,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessSetu
                         }
                       >
                         <AcpIcon
-                          harnessId={harness().provider}
+                          harnessId={harness().harnessId}
                           label={harness().label}
                           svg={harness().iconSvg}
                           size={18}

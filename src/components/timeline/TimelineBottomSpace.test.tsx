@@ -45,7 +45,7 @@ function makeClient(items: (threadId: string) => readonly AgentTimelineItem[]) {
   let listener: ((event: Record<string, unknown>) => void) | null = null;
   let seq = 0;
   const client = fakeRoutedClient({
-    agents: {
+    threads: {
       ref: (threadId: string) => ({
         timeline: {
           subscribe: (cb: (event: Record<string, unknown>) => void) => {
@@ -440,7 +440,7 @@ describe("Timeline bottom space and node stability", () => {
     const [hostOffline, setHostOffline] = createSignal<string | null>("Host offline");
     let rejectRefetch!: (err: Error) => void;
     const client = fakeRoutedClient({
-      agents: {
+      threads: {
         ref: () => ({
           timeline: {
             subscribe: () => Object.assign(() => {}, { ready: Promise.resolve() }),

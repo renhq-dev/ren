@@ -76,11 +76,11 @@ describe("submitNewThreadDraft stateful fuzz", () => {
       }) as Location;
     const harnessCatalog: HarnessCatalogEntry[] = [
       {
-        provider: "claude",
+        harnessId: "claude",
         label: "Claude",
-        models: [{ id: "opus", label: "Opus", isDefault: true, thinkingOptions: [] }],
-        modes: [{ id: "plan", label: "Plan" }],
-        defaultModeId: "plan",
+        models: [{ id: "opus", label: "Opus", isDefault: true, reasoningOptions: [] }],
+        permissions: [{ id: "plan", label: "Plan" }],
+        defaultPermissionId: "plan",
       },
     ];
 
@@ -239,24 +239,24 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                 ? { kind: "worktree", projectId: "p1", label: "ren" }
                 : { kind: "workspace", workspaceId: "w1", projectId: "p1", label: "w1" };
               const saved = loadNewThreadDraft();
-              const failedForSaved = saved.pendingAgentId
+              const failedForSaved = saved.pendingThreadId
                 ? allPending().find(
                     ({ entry }) =>
-                      entry.threadId === saved.pendingAgentId && entry.phase === "failed",
+                      entry.threadId === saved.pendingThreadId && entry.phase === "failed",
                   )
                 : undefined;
               const canReuse =
                 rng.bool(0.35) &&
-                Boolean(saved.pendingAgentId) &&
+                Boolean(saved.pendingThreadId) &&
                 Boolean(saved.pendingClientMessageId) &&
                 Boolean(failedForSaved) &&
-                !untrack(threads).some((t) => t.id === saved.pendingAgentId);
+                !untrack(threads).some((t) => t.id === saved.pendingThreadId);
 
               trace.push(`submit(${dest.kind},reuse=${canReuse})`);
               totalSubmissions++;
               if (canReuse && failedForSaved) {
                 expectedReuse = {
-                  agentId: saved.pendingAgentId!,
+                  agentId: saved.pendingThreadId!,
                   msgId: saved.pendingClientMessageId!,
                 };
                 failedForSaved.store.dismissFailed(failedForSaved.entry.threadId);

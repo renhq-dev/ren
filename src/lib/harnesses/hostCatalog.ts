@@ -4,7 +4,7 @@ import type { RenDaemonClient } from "../daemon/daemon";
 import { hostHarnessCatalog, primaryHarnessCatalog } from "./harnesses";
 import type { HarnessCatalogEntry } from "./models";
 
-type CatalogClient = Pick<RenDaemonClient, "providers">;
+type CatalogClient = Pick<RenDaemonClient, "harnesses">;
 
 function createHostCatalog(client: CatalogClient, primary: boolean) {
   const cache = primary ? primaryHarnessCatalog : hostHarnessCatalog(client);
@@ -31,8 +31,9 @@ function createHostCatalog(client: CatalogClient, primary: boolean) {
         if (primary)
           setReady((known) =>
             entries.filter(
-              ({ provider }) =>
-                !loading.includes(provider) || known.some((entry) => entry.provider === provider),
+              ({ harnessId }) =>
+                !loading.includes(harnessId) ||
+                known.some((entry) => entry.harnessId === harnessId),
             ),
           );
       });
@@ -45,7 +46,7 @@ function createHostCatalog(client: CatalogClient, primary: boolean) {
     refresh();
     if (!primary || waiting || untrack(loaded)) return;
     waiting = true;
-    void client.providers
+    void client.harnesses
       .waitForReady()
       .then(refresh)
       .catch(() => {})
@@ -53,7 +54,7 @@ function createHostCatalog(client: CatalogClient, primary: boolean) {
         waiting = false;
       });
   };
-  const unsubscribe = client.providers.subscribe(refresh, { onRestored: restore });
+  const unsubscribe = client.harnesses.subscribe(refresh, { onRestored: restore });
   restore();
   const close = () => {
     active = false;

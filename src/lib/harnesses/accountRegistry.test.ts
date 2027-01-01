@@ -26,39 +26,39 @@ import {
 } from "./models";
 
 const CLAUDE_DEFAULT: HarnessCatalogEntry = {
-  provider: "claude",
+  harnessId: "claude",
   label: "Claude Code",
-  defaultModeId: "default",
+  defaultPermissionId: "default",
   models: [
     {
       id: "claude-opus-5-5",
       label: "Opus 5.5",
       isDefault: true,
-      thinkingOptions: [
+      reasoningOptions: [
         { id: "medium", label: "Medium" },
         { id: "high", label: "High" },
       ],
-      defaultThinkingOptionId: "medium",
+      defaultReasoningId: "medium",
     },
   ],
-  modes: [
+  permissions: [
     { id: "default", label: "Always Ask", permissionTier: "safe" },
     { id: "plan", label: "Plan", permissionTier: "planning" },
   ],
 };
 const CLAUDE_WORK: HarnessCatalogEntry = {
   ...CLAUDE_DEFAULT,
-  provider: "claude-work",
+  harnessId: "claude-work",
   label: "Claude Code (Work)",
-  parentProvider: "claude",
+  parentHarnessId: "claude",
   accountLabel: "Work",
 };
 const CODEX_DEFAULT: HarnessCatalogEntry = {
-  provider: "codex",
+  harnessId: "codex",
   label: "Codex",
-  defaultModeId: "auto",
-  models: [{ id: "gpt-5.4", label: "GPT-5.4", isDefault: true, thinkingOptions: [] }],
-  modes: [{ id: "auto", label: "Auto", permissionTier: "moderate" }],
+  defaultPermissionId: "auto",
+  models: [{ id: "gpt-5.4", label: "GPT-5.4", isDefault: true, reasoningOptions: [] }],
+  permissions: [{ id: "auto", label: "Auto", permissionTier: "moderate" }],
 };
 
 afterEach(() => resetRegisteredAlternateAccounts());

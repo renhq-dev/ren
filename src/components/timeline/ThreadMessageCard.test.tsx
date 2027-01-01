@@ -40,10 +40,13 @@ describe("thread message from an archived sender", () => {
       }),
       "9",
     );
-    const fetchAgent = vi.fn(async () => ({
-      agent: { id: "archived", title: "Archived captain", provider: "claude", model: "opus" },
+    const fetchThread = vi.fn(async () => ({
+      id: "archived",
+      title: "Archived captain",
+      provider: "claude",
+      model: "opus",
     }));
-    const client = fakeRoutedClient({ fetchAgent });
+    const client = fakeRoutedClient({ fetchThread });
 
     dispose = render(() => <TimelineRow item={item} client={client} threads={[]} />, document.body);
 
@@ -54,16 +57,16 @@ describe("thread message from an archived sender", () => {
     expect(link().textContent).toContain("Another thread");
     await vi.waitFor(() => expect(link().textContent).toContain("Archived captain"));
     expect(document.body.textContent).not.toContain("Another thread");
-    expect(fetchAgent).toHaveBeenCalledTimes(1);
+    expect(fetchThread).toHaveBeenCalledTimes(1);
     dispose();
-    const replacement = fakeRoutedClient({ fetchAgent: vi.fn(async () => null) });
+    const replacement = fakeRoutedClient({ fetchThread: vi.fn(async () => null) });
     dispose = render(
       () => <TimelineRow item={item} client={replacement} threads={[]} />,
       document.body,
     );
     expect(link().textContent).toContain("Archived captain");
     expect(document.querySelector("[data-lettermark]")).toBeNull();
-    expect(replacement.fetchAgent).not.toHaveBeenCalled();
+    expect(replacement.fetchThread).not.toHaveBeenCalled();
   });
 
   it("keeps the lettermark for an unknown sender", async () => {
@@ -79,7 +82,7 @@ describe("thread message from an archived sender", () => {
       }),
       "12",
     );
-    const client = fakeRoutedClient({ fetchAgent: vi.fn(async () => null) });
+    const client = fakeRoutedClient({ fetchThread: vi.fn(async () => null) });
     dispose = render(() => <TimelineRow item={item} client={client} threads={[]} />, document.body);
     await Promise.resolve();
     expect(document.querySelector("[data-lettermark]")?.getAttribute("data-lettermark")).toBe("W");
@@ -99,9 +102,12 @@ describe("thread message from an archived sender", () => {
       "9",
     );
     const found = Promise.resolve({
-      agent: { id: "renamed", title: "First", provider: "claude", model: "opus" },
+      id: "renamed",
+      title: "First",
+      provider: "claude",
+      model: "opus",
     });
-    const client = fakeRoutedClient({ fetchAgent: () => found });
+    const client = fakeRoutedClient({ fetchThread: () => found });
 
     dispose = render(() => <TimelineRow item={item} client={client} threads={[]} />, document.body);
     await found;
@@ -131,8 +137,8 @@ describe("thread message on a remote thread", () => {
       model: "opus",
       cwd: "/home/peer",
     } as unknown as Thread;
-    const fetchAgent = vi.fn(async () => null);
-    const client = fakeRoutedClient({ fetchAgent });
+    const fetchThread = vi.fn(async () => null);
+    const client = fakeRoutedClient({ fetchThread });
 
     dispose = render(
       () => (
@@ -153,7 +159,7 @@ describe("thread message on a remote thread", () => {
     expect(document.querySelector("button[data-file-path]")?.getAttribute("data-file-path")).toBe(
       "/home/peer/results.txt",
     );
-    expect(fetchAgent).not.toHaveBeenCalled();
+    expect(fetchThread).not.toHaveBeenCalled();
   });
 
   const senderFrom = (serverId: string) =>
@@ -171,8 +177,8 @@ describe("thread message on a remote thread", () => {
     );
 
   const mountFollowing = (serverId: string) => {
-    const fetchAgent = vi.fn(async () => null);
-    const client = fakeRoutedClient({ fetchAgent });
+    const fetchThread = vi.fn(async () => null);
+    const client = fakeRoutedClient({ fetchThread });
     const follow = vi.fn();
     const unhandle = setThreadLinkHandler({ follow, describe: vi.fn(), resolve: (ref) => ref });
     const unbind = bindThreadLinks(document);
@@ -206,14 +212,14 @@ describe("thread message on a remote thread", () => {
       "button[data-thread-id]:not([data-thread-card])",
     )!;
     link.click();
-    return { fetchAgent, follow, link };
+    return { fetchThread, follow, link };
   };
 
   it("keeps a sender from this host on this host, even when it is not listed", () => {
-    const { fetchAgent, follow, link } = mountFollowing("srv_self");
+    const { fetchThread, follow, link } = mountFollowing("srv_self");
     expect(document.querySelector("[data-host-tag]")?.textContent).toBe("Studio");
     expect(link.dataset.threadId).toBe("s1");
-    expect(fetchAgent).toHaveBeenCalledWith({ agentId: "s1" });
+    expect(fetchThread).toHaveBeenCalledWith("s1");
     expect(follow).toHaveBeenCalledTimes(1);
     const firstCall = must(follow.mock.calls[0], "first follow call");
     expect(firstCall[0]).toBe("s1");
@@ -226,10 +232,10 @@ describe("thread message on a remote thread", () => {
   });
 
   it("keys a sender from a third host on that host rather than the thread's", () => {
-    const { fetchAgent, follow, link } = mountFollowing("srv_ci");
+    const { fetchThread, follow, link } = mountFollowing("srv_ci");
     expect(document.querySelector("[data-host-tag]")?.textContent).toBe("srv_ci");
     expect(link.dataset.threadId).toBe("srv_ci:s1");
-    expect(fetchAgent).toHaveBeenCalledWith({ agentId: "srv_ci:s1" });
+    expect(fetchThread).toHaveBeenCalledWith("srv_ci:s1");
     expect(follow.mock.calls[0]?.[0]).toBe("srv_ci:s1");
   });
 });
@@ -243,7 +249,7 @@ describe("thread message body origin", () => {
       .mockRejectedValue(new Error("missing"));
     const readerForHost = (id: string | null) =>
       online() && (id ?? "self") === serverId ? readFile : null;
-    const receiver = { fetchAgent: vi.fn(async () => null), readFile: vi.fn() };
+    const receiver = { fetchThread: vi.fn(async () => null), readFile: vi.fn() };
     const item = toTimelineItem(
       makeToolCall("origin", {
         name: "agent_message",
@@ -350,7 +356,7 @@ describe("thread message body origin", () => {
     expect(body.textContent).toContain("notes.txt");
     expect(body.querySelector("[data-file-path], img, video")).toBeNull();
     expect(document.querySelector("[data-thread-id]")).toBeNull();
-    expect(receiver.fetchAgent).not.toHaveBeenCalled();
+    expect(receiver.fetchThread).not.toHaveBeenCalled();
     expect(readFile).not.toHaveBeenCalled();
     setPrimaryId(asHostId("self"));
     flushSync();

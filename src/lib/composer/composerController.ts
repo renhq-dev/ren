@@ -77,7 +77,7 @@ interface ComposerNewThreadConfig extends NewThreadSettingsSource {
   canSubmit: boolean;
   needsLocation: boolean;
   issue: DraftTargetIssue | null;
-  systemPrompt: string | null;
+  instructions: string | null;
   focusKey: number;
   onChooseLocation: (byKeyboard?: boolean) => void;
   onSubmit: () => Promise<void> | void;
@@ -202,7 +202,7 @@ export function createComposerController<D extends DictationControls>(
     updateDraft: drafts.update,
     setError: drafts.setError,
     clearCarriedOptions: () =>
-      settings.patchPendingHarnessSwitch({ providerOptions: null, carriesOptions: false }),
+      settings.patchPendingHarnessSwitch({ harnessOptions: null, carriesOptions: false }),
     clearPendingHarnessSwitch: (id, expected) => settings.clearPendingHarnessSwitch(id, expected),
     onHarnessSwitched: (harnessId, pref) => onHarnessSwitched()(harnessId, pref),
     onEngage,
@@ -278,7 +278,7 @@ export function createComposerController<D extends DictationControls>(
     () =>
       drafts.images().length > 0 ||
       drafts.attachments().length > 0 ||
-      Boolean(newThread()?.systemPrompt),
+      Boolean(newThread()?.instructions),
   );
   const promptDisabled = createMemo(() => isOffline() || !client() || isSending());
   const hasComposer = createMemo(() => isDraftMode() || Boolean(threadId()));
@@ -311,7 +311,7 @@ export function createComposerController<D extends DictationControls>(
     ),
   );
   const hasPermissions = createMemo(() => settings.permissions().length > 0);
-  const hasReasoning = createMemo(() => Boolean(settings.activeModel()?.thinkingOptions.length));
+  const hasReasoning = createMemo(() => Boolean(settings.activeModel()?.reasoningOptions.length));
   type Picker = { menu: PickerMenuId; key: string; mode: OptionsToolbarMode };
   const [picker, setPicker] = createSignal<Picker | null>((prev = null) => {
     const key = menuResetKey();
@@ -531,7 +531,7 @@ export function createComposerController<D extends DictationControls>(
     return describeTransferBar({
       plan,
       target: formatTransferTarget(
-        plan.target.provider,
+        plan.target.harnessId,
         current.provider,
         props.alternateAccounts,
         props.harnessCatalog,

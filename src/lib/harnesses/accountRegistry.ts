@@ -78,17 +78,17 @@ export function setRegisteredAlternateAccounts(
 
 export function hydrateAlternateAccounts(
   catalog: readonly {
-    provider: string;
-    parentProvider?: string | null;
+    harnessId: string;
+    parentHarnessId?: string | null;
     accountLabel?: string | null;
   }[],
 ): void {
   const accounts: RegisteredAlternateAccount[] = [];
-  for (const { provider, parentProvider, accountLabel } of catalog) {
-    if (typeof parentProvider !== "string") continue;
+  for (const { harnessId, parentHarnessId, accountLabel } of catalog) {
+    if (typeof parentHarnessId !== "string") continue;
     accounts.push({
-      id: provider,
-      parentHarnessId: parentProvider,
+      id: harnessId,
+      parentHarnessId,
       label: typeof accountLabel === "string" ? accountLabel : "",
     });
   }
@@ -160,10 +160,10 @@ export function resolveAccountTag(
 }
 
 export function catalogDisabledBaseHarnesses(
-  catalog: readonly { provider: string }[],
+  catalog: readonly { harnessId: string }[],
   accounts: readonly RegisteredAlternateAccount[],
 ): Set<string> {
-  const present = normalizeHarnessIdSet(catalog.map((entry) => entry.provider));
+  const present = normalizeHarnessIdSet(catalog.map((entry) => entry.harnessId));
   const disabled = new Set<string>();
   for (const account of accounts) {
     const parent = account.parentHarnessId.trim().toLowerCase();
@@ -173,7 +173,7 @@ export function catalogDisabledBaseHarnesses(
 }
 
 export function hostDisabledBaseHarnesses(
-  catalog: readonly { provider: string }[] | undefined,
+  catalog: readonly { harnessId: string }[] | undefined,
   accounts: readonly RegisteredAlternateAccount[] | undefined,
 ): ReadonlySet<string> | undefined {
   if (!accounts) return undefined;

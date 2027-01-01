@@ -82,7 +82,7 @@ describe("ren_ underscore names", () => {
 
   it("resolves combined and separate create_agent models without splitting nested model IDs", () => {
     const catalog = [
-      { provider: "pi", label: "Pi", modes: [], models: [makeModel("vendor/one", "One")] },
+      { harnessId: "pi", label: "Pi", permissions: [], models: [makeModel("vendor/one", "One")] },
     ];
     const label = (input: Record<string, unknown>) =>
       createAgentModelLabel(
@@ -101,9 +101,9 @@ describe("ren_ underscore names", () => {
     expect(label({ model: "uncatalogued" })).toBe("uncatalogued");
     expect(label({})).toBeNull();
     catalog.push({
-      provider: "other",
+      harnessId: "other",
       label: "Other",
-      modes: [],
+      permissions: [],
       models: [makeModel("vendor/one")],
     });
     expect(label({ provider: "pi/vendor/one" })).toBe("Pi One");
@@ -112,8 +112,8 @@ describe("ren_ underscore names", () => {
   it("counts alternate accounts as one harness for model-only and explicit targets", () => {
     const models = [makeModel("claude-opus", "Claude Opus")];
     const catalog = [
-      { provider: "claude", label: "Claude Code", modes: [], models },
-      { provider: "work", parentProvider: "claude", label: "Work", modes: [], models },
+      { harnessId: "claude", label: "Claude Code", permissions: [], models },
+      { harnessId: "work", parentHarnessId: "claude", label: "Work", permissions: [], models },
     ];
     for (const provider of ["claude", "work", undefined]) {
       const item = call("ren_create_agent", { title: "review", provider, model: "claude-opus" });

@@ -33,7 +33,7 @@ import {
   observeWorktreeSetup,
   subscribeBackgroundWorkForDaemon,
   subscribeDictationEventsForDaemon,
-  subscribeProviderSubagentsForDaemon,
+  subscribeHarnessSubagentsForDaemon,
   subscribeRenewedEvent,
   subscribeUsageReportChangesForDaemon,
   toHarnessSubagentInfo,
@@ -65,21 +65,19 @@ export type {
 } from "@ren/client/internal/daemon-client";
 
 export { DaemonConnectionError, DaemonRpcError, ProjectRemoveBlockedError };
-export { ProjectAddError } from "@ren/client/internal/daemon-client";
 
-export type HistoryClient = Pick<
-  DaemonClient,
-  "fetchAgentHistory" | "listArchivedWorkspaces" | "fetchRecentProviderSessions"
->;
+export interface HistoryClient {
+  fetchThreadHistory: DaemonClient["fetchAgentHistory"];
+  listArchivedLocations: DaemonClient["listArchivedWorkspaces"];
+  fetchRecentHarnessSessions: DaemonClient["fetchRecentProviderSessions"];
+}
 
-export type HistoryResumeClient = Pick<DaemonClient, "fetchAgent" | "resumeAgent">;
-
+export type HistoryResumeClient = Pick<RenDaemonClient, "fetchThread" | "resumeThread">;
 export type HistoryRestoreClient = Pick<
-  DaemonClient,
-  "fetchAgents" | "inspectWorkspaceRecovery" | "restoreWorkspace"
+  RenDaemonClient,
+  "fetchThreads" | "inspectWorktreeRecovery" | "restoreWorktree"
 >;
-
-export type HistoryImportClient = Pick<DaemonClient, "importAgent">;
+export type HistoryImportClient = Pick<RenDaemonClient, "importThread">;
 
 export type GitHistoryClient = Pick<
   DaemonClient,
@@ -107,9 +105,9 @@ export type SkillSource<Id extends string = HostKeyInput> =
       harnessId: string;
       model: string;
       cwd: string;
-      modeId?: string;
-      thinkingOptionId?: string;
-      providerOptions?: Record<string, unknown>;
+      permissionId?: string;
+      reasoningId?: string;
+      harnessOptions?: Record<string, unknown>;
     };
 
 export type AdminClient = Pick<
@@ -142,7 +140,7 @@ function narrowThreadHandle(handle: RenThreadHandle): RenThreadHandle {
   };
 }
 
-type AgentRefInput<Id extends string> =
+type ThreadRefInput<Id extends string> =
   | Id
   | (Omit<Exclude<Parameters<RenApi["agents"]["ref"]>[0], string>, "id"> & { id: Id });
 
@@ -150,8 +148,8 @@ type WithFirstId<F, Id> = F extends (id: string, ...args: infer A) => infer R
   ? (id: Id, ...args: A) => R
   : never;
 
-type WithAgentId<F, Id> = F extends (options: infer Options) => infer R
-  ? (options: Omit<Options, "agentId"> & { agentId: Id }) => R
+type WithThreadId<F, Id> = F extends (options: infer Options) => infer R
+  ? (options: Omit<Options, "agentId"> & { threadId: Id }) => R
   : never;
 
 export type RenDaemonClient = DaemonClientApi<RawIdInput, false>;
@@ -164,30 +162,37 @@ interface DaemonClientApi<Id extends string, Routed extends boolean> extends His
   config: RenApi["config"];
   git: GitHistoryClient;
   schedules: SchedulesClient;
-  agents: {
-    ref(thread: AgentRefInput<Id>): RenThreadHandle;
+  threads: {
+    ref(thread: ThreadRefInput<Id>): RenThreadHandle;
   };
-  providers: Omit<RenApi["providers"], "subscribe"> & {
+  harnesses: Omit<RenApi["providers"], "subscribe"> & {
     subscribe(
       handler: Parameters<RenApi["providers"]["subscribe"]>[0],
       options?: { onRestored?: () => void },
     ): () => void;
   };
-  fetchAgent(options: { agentId: Id }): Promise<{ agent: RenAgent } | null>;
-  cancelAgent(threadId: Id): Promise<void>;
+  fetchThread(threadId: Id): Promise<RenAgent | null>;
+  resumeThread: DaemonClient["resumeAgent"];
+  fetchThreads(
+    options: Parameters<DaemonClient["fetchAgents"]>[0],
+  ): ReturnType<DaemonClient["fetchAgents"]>;
+  inspectWorktreeRecovery: DaemonClient["inspectWorkspaceRecovery"];
+  restoreWorktree: DaemonClient["restoreWorkspace"];
+  importThread: DaemonClient["importAgent"];
+  cancelThread(threadId: Id): Promise<void>;
   respondToPermission(
     threadId: Id,
     requestId: string,
     response: RenAgentPermissionResponse,
   ): Promise<void>;
-  sendAgentMessage(
+  sendMessage(
     threadId: Id,
     text: string,
     options?: SendMessageOptions,
   ): Promise<AgentMessageReceipt>;
   listSkills(source: SkillSource<Id>): Promise<SkillEntry[]>;
-  listProviderSubagents(threadId: Id): Promise<HarnessSubagentInfo[]>;
-  subscribeProviderSubagents(
+  listHarnessSubagents(threadId: Id): Promise<HarnessSubagentInfo[]>;
+  subscribeHarnessSubagents(
     handler: (event: HarnessSubagentUpdate) => void,
     onTimeline: (event: HarnessSubagentTimelineEvent) => void,
     lifecycle?: HostSubscriptionLifecycle,
@@ -195,26 +200,26 @@ interface DaemonClientApi<Id extends string, Routed extends boolean> extends His
     ready: Promise<unknown>;
     release: () => void;
   };
-  fetchProviderSubagentTimeline: WithFirstId<DaemonClient["fetchProviderSubagentTimeline"], Id>;
-  setAgentModel(threadId: Id, modelId: string): Promise<void>;
-  setAgentThinkingOption(threadId: Id, thinkingOptionId: string | null): Promise<void>;
-  setAgentMode(threadId: Id, modeId: string): Promise<void>;
-  setAgentOptions(
+  fetchHarnessSubagentTimeline: WithFirstId<DaemonClient["fetchProviderSubagentTimeline"], Id>;
+  setThreadModel(threadId: Id, modelId: string): Promise<void>;
+  setThreadReasoning(threadId: Id, reasoningId: string | null): Promise<void>;
+  setThreadPermissions(threadId: Id, permissionId: string): Promise<void>;
+  setThreadOptions(
     threadId: Id,
     patch: Record<string, unknown>,
-    expectedProvider: string,
+    expectedHarnessId: string,
   ): Promise<void>;
-  applyAgentConfig(
+  applyThreadConfig(
     threadId: Id,
     config: {
       modelId?: string | null;
-      modeId?: string;
-      thinkingOptionId?: string | null;
+      permissionId?: string;
+      reasoningId?: string | null;
       options?: Record<string, unknown>;
     },
-    expectedProvider: string,
+    expectedHarnessId: string,
   ): Promise<void>;
-  switchAgentProvider: WithFirstId<DaemonClient["switchAgentProvider"], Id>;
+  switchThreadHarness: WithFirstId<DaemonClient["switchAgentProvider"], Id>;
   listUsageReports: DaemonClient["listUsageReports"];
   subscribeUsageReportChanges(
     handler: (report: UsageReportEntry) => void,
@@ -225,8 +230,8 @@ interface DaemonClientApi<Id extends string, Routed extends boolean> extends His
     handler: (items: RenAgentBackgroundWorkItem[]) => void,
   ): () => void;
   observeDiff: DaemonClient["observeDiff"];
-  fetchAgentPrompts: WithAgentId<DaemonClient["fetchAgentPrompts"], Id>;
-  searchAgentTimeline: WithAgentId<DaemonClient["searchAgentTimeline"], Id>;
+  fetchThreadPrompts: WithThreadId<DaemonClient["fetchAgentPrompts"], Id>;
+  searchThreadTimeline: WithThreadId<DaemonClient["searchAgentTimeline"], Id>;
   uploadFile: DaemonClient["uploadFile"];
   readFile: DaemonClient["readFile"];
   listDirectory: DaemonClient["listDirectory"];
@@ -235,11 +240,11 @@ interface DaemonClientApi<Id extends string, Routed extends boolean> extends His
   finishDictationStream: DaemonClient["finishDictationStream"];
   cancelDictationStream: DaemonClient["cancelDictationStream"];
   subscribeDictationEvents(handlers: DictationEventHandlers): () => void;
-  observeWorkspaceSetup(
+  observeWorktreeSetup(
     worktreeId: Id,
     onSnapshot: (snapshot: WorktreeSetupSnapshot | null) => void,
   ): () => void;
-  runWorkspaceSetup(worktreeId: Id): Promise<void>;
+  runWorktreeSetup(worktreeId: Id): Promise<void>;
   observeTerminals: DaemonClient["observeTerminals"];
   createTerminal: DaemonClient["createTerminal"];
   killTerminal: WithFirstId<DaemonClient["killTerminal"], RawIdInput>;
@@ -274,7 +279,7 @@ export function blockedWorktrees(err: unknown) {
   return err instanceof ProjectRemoveBlockedError && err.blocked.length ? err.blocked : null;
 }
 
-export function isAgentProviderSwitchError(err: unknown): err is AgentProviderSwitchError {
+export function isHarnessSwitchError(err: unknown): err is AgentProviderSwitchError {
   return err instanceof AgentProviderSwitchError;
 }
 
@@ -297,8 +302,8 @@ export function createRenDaemonClient({
     config: api.config,
     git: daemon,
     schedules: daemon,
-    agents: { ref: (...args) => narrowThreadHandle(api.agents.ref(...args)) },
-    providers: {
+    threads: { ref: (...args) => narrowThreadHandle(api.agents.ref(...args)) },
+    harnesses: {
       ...api.providers,
       subscribe: (handler, options) =>
         subscribeRenewedEvent(
@@ -314,83 +319,108 @@ export function createRenDaemonClient({
     respondToPermission: async (threadId, requestId, response) => {
       await daemon.respondToPermissionAndWait(threadId, requestId, response);
     },
-    cancelAgent: async (threadId) => {
+    cancelThread: async (threadId) => {
       await daemon.cancelAgent(threadId);
     },
-    sendAgentMessage: (...args) => daemon.sendAgentMessage(...args),
+    sendMessage: (...args) => daemon.sendAgentMessage(...args),
     listSkills: async (source) => {
       const { harnessId, ...target } = source;
       const res = await daemon.listCommands(
         "threadId" in target
           ? { agentId: target.threadId }
-          : { draftConfig: { provider: harnessId, ...target } },
+          : {
+              draftConfig: {
+                provider: harnessId,
+                model: target.model,
+                cwd: target.cwd,
+                ...(target.permissionId !== undefined && { modeId: target.permissionId }),
+                ...(target.reasoningId !== undefined && { thinkingOptionId: target.reasoningId }),
+                ...(target.harnessOptions && { providerOptions: target.harnessOptions }),
+              },
+            },
       );
       if (res.error) throw new Error(res.error);
       return res.commands;
     },
-    listProviderSubagents: async (threadId) => {
+    listHarnessSubagents: async (threadId) => {
       const { subagents } = await daemon.listProviderSubagents(threadId);
       return subagents.map((subagent) => toHarnessSubagentInfo(subagent));
     },
-    subscribeProviderSubagents: (handler, onTimeline, lifecycle) =>
-      subscribeProviderSubagentsForDaemon(daemon, api, handler, onTimeline, lifecycle),
-    fetchProviderSubagentTimeline: (...args) => daemon.fetchProviderSubagentTimeline(...args),
-    setAgentModel: (threadId, modelId) =>
+    subscribeHarnessSubagents: (handler, onTimeline, lifecycle) =>
+      subscribeHarnessSubagentsForDaemon(daemon, api, handler, onTimeline, lifecycle),
+    fetchHarnessSubagentTimeline: (...args) => daemon.fetchProviderSubagentTimeline(...args),
+    setThreadModel: (threadId, modelId) =>
       confirmLocalThread(
         threadId,
         () => daemon.setAgentModel(threadId, modelId),
         () => ({ model: modelId }),
       ),
-    setAgentThinkingOption: (threadId, thinkingOptionId) =>
+    setThreadReasoning: (threadId, reasoningId) =>
       confirmLocalThread(
         threadId,
-        () => daemon.setAgentThinkingOption(threadId, thinkingOptionId),
-        () => ({ thinkingOptionId }),
+        () => daemon.setAgentThinkingOption(threadId, reasoningId),
+        () => ({ thinkingOptionId: reasoningId }),
       ),
-    setAgentMode: (threadId, modeId) =>
+    setThreadPermissions: (threadId, permissionId) =>
       confirmLocalThread(
         threadId,
-        () => daemon.setAgentMode(threadId, modeId),
-        () => ({ currentModeId: modeId }),
+        () => daemon.setAgentMode(threadId, permissionId),
+        () => ({ currentModeId: permissionId }),
       ),
-    setAgentOptions: (threadId, patch, expectedProvider) =>
+    setThreadOptions: (threadId, patch, expectedHarnessId) =>
       confirmLocalThread(
         threadId,
-        () => daemon.setAgentOptions(threadId, patch, { expectedProvider }),
+        () => daemon.setAgentOptions(threadId, patch, { expectedProvider: expectedHarnessId }),
         () => mergeLocalOptions(threadId, patch),
       ),
-    applyAgentConfig: (threadId, config, expectedProvider) =>
+    applyThreadConfig: (threadId, config, expectedHarnessId) =>
       confirmLocalThread(
         threadId,
-        () => daemon.applyAgentConfig(threadId, config, { expectedProvider }),
+        () =>
+          daemon.applyAgentConfig(
+            threadId,
+            {
+              ...(config.modelId !== undefined && { modelId: config.modelId }),
+              ...(config.permissionId !== undefined && { modeId: config.permissionId }),
+              ...(config.reasoningId !== undefined && { thinkingOptionId: config.reasoningId }),
+              ...(config.options && { options: config.options }),
+            },
+            { expectedProvider: expectedHarnessId },
+          ),
         () => ({
           ...(config.modelId !== undefined ? { model: config.modelId } : {}),
-          ...(config.thinkingOptionId !== undefined
-            ? { thinkingOptionId: config.thinkingOptionId }
-            : {}),
-          ...(config.modeId !== undefined ? { currentModeId: config.modeId } : {}),
+          ...(config.reasoningId !== undefined ? { thinkingOptionId: config.reasoningId } : {}),
+          ...(config.permissionId !== undefined ? { currentModeId: config.permissionId } : {}),
           ...(config.options ? mergeLocalOptions(threadId, config.options) : {}),
         }),
       ),
-    switchAgentProvider: async (threadId, switchOptions) => {
+    switchThreadHarness: async (threadId, switchOptions) => {
       try {
         const res = await daemon.switchAgentProvider(threadId, switchOptions);
         if (res.agent) upsertLocalThread(res.agent);
         return res;
       } catch (err) {
-        if (isAgentProviderSwitchError(err) && err.agent) upsertLocalThread(err.agent);
+        if (isHarnessSwitchError(err) && err.agent) upsertLocalThread(err.agent);
         throw err;
       }
     },
-    fetchAgent: (fetchOptions) => daemon.fetchAgent(fetchOptions),
-    fetchAgentHistory: (historyOptions) => daemon.fetchAgentHistory(historyOptions),
-    listArchivedWorkspaces: (listOptions) => daemon.listArchivedWorkspaces(listOptions),
-    fetchRecentProviderSessions: (sessionOptions) =>
+    fetchThread: async (threadId) =>
+      (await daemon.fetchAgent({ agentId: threadId }))?.agent ?? null,
+    resumeThread: (...args) => daemon.resumeAgent(...args),
+    fetchThreads: (options) => daemon.fetchAgents(options),
+    inspectWorktreeRecovery: (...args) => daemon.inspectWorkspaceRecovery(...args),
+    restoreWorktree: (...args) => daemon.restoreWorkspace(...args),
+    importThread: (input) => daemon.importAgent(input),
+    fetchThreadHistory: (historyOptions) => daemon.fetchAgentHistory(historyOptions),
+    listArchivedLocations: (listOptions) => daemon.listArchivedWorkspaces(listOptions),
+    fetchRecentHarnessSessions: (sessionOptions) =>
       daemon.fetchRecentProviderSessions(sessionOptions),
     listUsageReports: (listOptions, onReport) => daemon.listUsageReports(listOptions, onReport),
     observeDiff: (compare) => daemon.observeDiff(compare),
-    fetchAgentPrompts: (options) => daemon.fetchAgentPrompts(options),
-    searchAgentTimeline: (options) => daemon.searchAgentTimeline(options),
+    fetchThreadPrompts: ({ threadId, ...options }) =>
+      daemon.fetchAgentPrompts({ ...options, agentId: threadId }),
+    searchThreadTimeline: ({ threadId, ...options }) =>
+      daemon.searchAgentTimeline({ ...options, agentId: threadId }),
     uploadFile: (input) => daemon.uploadFile(input),
     readFile: (cwd, filePath, requestId, maxBytes, timeout) =>
       daemon.readFile(cwd, filePath, requestId, maxBytes, timeout),
@@ -403,9 +433,9 @@ export function createRenDaemonClient({
       daemon.finishDictationStream(dictationId, finalSeq),
     cancelDictationStream: (dictationId) => daemon.cancelDictationStream(dictationId),
     subscribeDictationEvents: (handlers) => subscribeDictationEventsForDaemon(daemon, handlers),
-    observeWorkspaceSetup: (worktreeId, onSnapshot) =>
+    observeWorktreeSetup: (worktreeId, onSnapshot) =>
       observeWorktreeSetup(daemon, worktreeId, onSnapshot),
-    runWorkspaceSetup: async (worktreeId) => {
+    runWorktreeSetup: async (worktreeId) => {
       const res = await daemon.runWorkspaceSetup(worktreeId);
       if (res.error) throw new Error(res.error);
       if (!res.started) {
@@ -432,7 +462,7 @@ interface RoutedClientDeps {
   defaultClient?: RenDaemonClient;
   route: (key: HostKeyInput) => ParsedHostKey & { client: RenDaemonClient };
   resolvePrimaryHostId: () => HostId | null;
-  listPeerClients: () => ReadonlyArray<{ serverId: HostId; client: RenDaemonClient }>;
+  listPeerClients: () => ReadonlyArray<{ hostId: HostId; client: RenDaemonClient }>;
 }
 
 function routeById<K extends string, Args extends unknown[], Result>(
@@ -454,20 +484,20 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
   return {
     ...base,
     routed: true,
-    agents: {
+    threads: {
       ref: (thread) => {
         const { rawId, client } = route(typeof thread === "string" ? thread : thread.id);
-        return client.agents.ref(typeof thread === "string" ? rawId : { ...thread, id: rawId });
+        return client.threads.ref(typeof thread === "string" ? rawId : { ...thread, id: rawId });
       },
     },
-    fetchAgent: async (fetchOptions) => {
-      const { hostId, rawId, client } = route(fetchOptions.agentId);
-      const res = await client.fetchAgent({ agentId: rawId });
-      return res && { agent: scopeRemoteThread(res.agent, hostId) };
+    fetchThread: async (threadId) => {
+      const { hostId, rawId, client } = route(threadId);
+      const thread = await client.fetchThread(rawId);
+      return thread && scopeRemoteThread(thread, hostId);
     },
-    cancelAgent: routeById(route, "cancelAgent"),
+    cancelThread: routeById(route, "cancelThread"),
     respondToPermission: routeById(route, "respondToPermission"),
-    sendAgentMessage: routeById(route, "sendAgentMessage"),
+    sendMessage: routeById(route, "sendMessage"),
     listSkills: (source) => {
       if ("threadId" in source) {
         const { rawId, client } = route(source.threadId);
@@ -475,21 +505,21 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
       }
       return base.listSkills(source);
     },
-    listProviderSubagents: routeById(route, "listProviderSubagents"),
-    subscribeProviderSubagents: (handler, onTimeline, lifecycle) => {
-      const primarySub = deps.primary.subscribeProviderSubagents(handler, onTimeline, lifecycle);
+    listHarnessSubagents: routeById(route, "listHarnessSubagents"),
+    subscribeHarnessSubagents: (handler, onTimeline, lifecycle) => {
+      const primarySub = deps.primary.subscribeHarnessSubagents(handler, onTimeline, lifecycle);
       const primaryId = deps.resolvePrimaryHostId();
-      const peerSubs = deps.listPeerClients().map(({ serverId, client }) => {
-        const scoped = <T extends { parentAgentId: string }>(event: T) => ({
+      const peerSubs = deps.listPeerClients().map(({ hostId, client }) => {
+        const scoped = <T extends { parentThreadId: string }>(event: T) => ({
           ...event,
-          parentAgentId: toHostKey(serverId, event.parentAgentId, primaryId),
+          parentThreadId: toHostKey(hostId, event.parentThreadId, primaryId),
         });
-        return client.subscribeProviderSubagents(
+        return client.subscribeHarnessSubagents(
           (update) => handler(scoped(update)),
           (event) => onTimeline(scoped(event)),
           lifecycle && {
-            onRestored: () => lifecycle.onRestored(serverId),
-            onFailed: () => lifecycle.onFailed(serverId),
+            onRestored: () => lifecycle.onRestored(hostId),
+            onFailed: () => lifecycle.onFailed(hostId),
           },
         );
       });
@@ -508,39 +538,39 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
         },
       };
     },
-    fetchProviderSubagentTimeline: routeById(route, "fetchProviderSubagentTimeline"),
-    setAgentModel: routeById(route, "setAgentModel"),
-    setAgentThinkingOption: routeById(route, "setAgentThinkingOption"),
-    setAgentMode: routeById(route, "setAgentMode"),
-    setAgentOptions: routeById(route, "setAgentOptions"),
-    applyAgentConfig: routeById(route, "applyAgentConfig"),
-    switchAgentProvider: async (threadId, switchOptions) => {
+    fetchHarnessSubagentTimeline: routeById(route, "fetchHarnessSubagentTimeline"),
+    setThreadModel: routeById(route, "setThreadModel"),
+    setThreadReasoning: routeById(route, "setThreadReasoning"),
+    setThreadPermissions: routeById(route, "setThreadPermissions"),
+    setThreadOptions: routeById(route, "setThreadOptions"),
+    applyThreadConfig: routeById(route, "applyThreadConfig"),
+    switchThreadHarness: async (threadId, switchOptions) => {
       const { hostId, rawId, client } = route(threadId);
       try {
-        const res = await client.switchAgentProvider(rawId, switchOptions);
+        const res = await client.switchThreadHarness(rawId, switchOptions);
         return res.agent ? { ...res, agent: scopeRemoteThread(res.agent, hostId) } : res;
       } catch (err) {
-        if (isAgentProviderSwitchError(err) && err.agent) {
+        if (isHarnessSwitchError(err) && err.agent) {
           Object.assign(err, { agent: scopeRemoteThread(err.agent, hostId) });
         }
         throw err;
       }
     },
     subscribeBackgroundWork: routeById(route, "subscribeBackgroundWork"),
-    fetchAgentPrompts: async (options) => {
-      const { rawId, client } = route(options.agentId);
-      return client.fetchAgentPrompts({ ...options, agentId: rawId });
+    fetchThreadPrompts: async (options) => {
+      const { rawId, client } = route(options.threadId);
+      return client.fetchThreadPrompts({ ...options, threadId: rawId });
     },
-    searchAgentTimeline: (searchOptions) => {
-      const { rawId, client } = route(searchOptions.agentId);
-      return client.searchAgentTimeline({ ...searchOptions, agentId: rawId });
+    searchThreadTimeline: (searchOptions) => {
+      const { rawId, client } = route(searchOptions.threadId);
+      return client.searchThreadTimeline({ ...searchOptions, threadId: rawId });
     },
     startDictationStream: deps.primary.startDictationStream,
     sendDictationStreamChunk: deps.primary.sendDictationStreamChunk,
     finishDictationStream: deps.primary.finishDictationStream,
     cancelDictationStream: deps.primary.cancelDictationStream,
     subscribeDictationEvents: (handlers) => deps.primary.subscribeDictationEvents(handlers),
-    observeWorkspaceSetup: routeById(route, "observeWorkspaceSetup"),
-    runWorkspaceSetup: routeById(route, "runWorkspaceSetup"),
+    observeWorktreeSetup: routeById(route, "observeWorktreeSetup"),
+    runWorktreeSetup: routeById(route, "runWorktreeSetup"),
   };
 }

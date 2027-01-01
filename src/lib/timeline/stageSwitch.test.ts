@@ -390,7 +390,7 @@ describe("createStageSwitch", () => {
     const frames: Array<() => void> = [];
 
     const client = {
-      agents: {
+      threads: {
         ref: (threadId: string) => ({
           timeline: {
             subscribe: (handler: (ev: unknown) => void) => {

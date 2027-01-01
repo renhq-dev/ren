@@ -148,13 +148,16 @@ describe("QueueBar message from an archived sender", () => {
       ...item("q1"),
       sender: { kind: "agent_message", agentId: "s1" },
     };
-    const fetchAgent = vi.fn(async () => ({
-      agent: { id: "s1", title: "Archived captain", provider: "claude", model: "opus" },
+    const fetchThread = vi.fn(async () => ({
+      id: "s1",
+      title: "Archived captain",
+      provider: "claude",
+      model: "opus",
     }));
     dispose = render(
       () => (
         <QueueBar
-          client={fakeRoutedClient({ fetchAgent })}
+          client={fakeRoutedClient({ fetchThread })}
           clientEpoch={1}
           threadId="t1"
           threads={[]}
@@ -168,7 +171,7 @@ describe("QueueBar message from an archived sender", () => {
     const link = () => document.querySelector<HTMLElement>('button[data-thread-id="s1"]')!;
     expect(link().textContent).toContain("Another thread");
     await vi.waitFor(() => expect(link().textContent).toContain("Archived captain"));
-    expect(fetchAgent).toHaveBeenCalledTimes(1);
+    expect(fetchThread).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -399,13 +402,13 @@ describe("QueueBar queued switch", () => {
           queue={queueOf(() => [queued])}
           harnessCatalog={[
             {
-              provider: "claude-alt",
+              harnessId: "claude-alt",
               label: "Claude Code (Alternate)",
-              parentProvider: "claude",
+              parentHarnessId: "claude",
               models: [
-                { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, thinkingOptions: [] },
+                { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, reasoningOptions: [] },
               ],
-              modes: [],
+              permissions: [],
             },
           ]}
           alternateAccounts={[

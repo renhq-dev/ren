@@ -171,8 +171,8 @@ export function createTimelineBindings(props: TimelineProps) {
         search: (threadId, query, cursor) => {
           const current = client();
           return current
-            ? current.searchAgentTimeline({
-                agentId: threadId,
+            ? current.searchThreadTimeline({
+                threadId,
                 query,
                 ...(cursor !== undefined ? { cursor } : {}),
               })

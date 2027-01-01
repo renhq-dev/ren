@@ -58,7 +58,8 @@ export function createHarnessDiscovery(options: HarnessDiscoveryOptions) {
     });
 
   const failUpdate = (harnessId: string, detail: string, kind: "update" | "follow" = "update") => {
-    const label = options.getHarnesses()?.find((h) => h.provider === harnessId)?.label ?? harnessId;
+    const label =
+      options.getHarnesses()?.find((h) => h.harnessId === harnessId)?.label ?? harnessId;
     const message = i18n().t(
       kind === "follow"
         ? "locations.harnesses.error.followUpdateFailed"
@@ -203,7 +204,7 @@ export function createHarnessDiscovery(options: HarnessDiscoveryOptions) {
     const active =
       activeOverride ??
       (() => {
-        const harness = options.getHarnesses()?.find((h) => h.provider === harnessId);
+        const harness = options.getHarnesses()?.find((h) => h.harnessId === harnessId);
         return harness !== undefined && isActiveHarness(harness);
       })();
     detailed.set(harnessId, active);
@@ -220,21 +221,21 @@ export function createHarnessDiscovery(options: HarnessDiscoveryOptions) {
   };
 
   const loadDetails = async (list: readonly Harness[], refresh: boolean) => {
-    await Promise.all(list.map((h) => loadDetail(h.provider, refresh, isActiveHarness(h))));
+    await Promise.all(list.map((h) => loadDetail(h.harnessId, refresh, isActiveHarness(h))));
   };
 
   const fetchInitialDetails = async (list: readonly Harness[], refresh: boolean) => {
-    const seqs = new Map(list.map((h) => [h.provider, nextDetailSeq(h.provider)]));
+    const seqs = new Map(list.map((h) => [h.harnessId, nextDetailSeq(h.harnessId)]));
     const detailPromises = list.map((h) => {
-      const p = fetchDetail(h.provider, isActiveHarness(h), refresh);
+      const p = fetchDetail(h.harnessId, isActiveHarness(h), refresh);
       const trackedPromise = p.then(
         () => undefined,
         () => undefined,
       );
-      detailInFlight.set(h.provider, trackedPromise);
+      detailInFlight.set(h.harnessId, trackedPromise);
       void trackedPromise.finally(() => {
-        if (detailInFlight.get(h.provider) === trackedPromise) {
-          detailInFlight.delete(h.provider);
+        if (detailInFlight.get(h.harnessId) === trackedPromise) {
+          detailInFlight.delete(h.harnessId);
         }
       });
       return p;
@@ -242,10 +243,10 @@ export function createHarnessDiscovery(options: HarnessDiscoveryOptions) {
     const settled = await Promise.allSettled(detailPromises);
     return () => {
       list.forEach((h, index) => {
-        detailed.set(h.provider, isActiveHarness(h));
+        detailed.set(h.harnessId, isActiveHarness(h));
         const result = settled.at(index);
         if (result?.status !== "fulfilled") return;
-        if (detailSeq.get(h.provider) !== seqs.get(h.provider)) return;
+        if (detailSeq.get(h.harnessId) !== seqs.get(h.harnessId)) return;
         commitDetail(result.value, refresh);
       });
     };
@@ -282,7 +283,7 @@ export function createHarnessDiscovery(options: HarnessDiscoveryOptions) {
     details,
     phases,
     failedChecks,
-    needsDetail: (harness: Harness) => detailed.get(harness.provider) !== isActiveHarness(harness),
+    needsDetail: (harness: Harness) => detailed.get(harness.harnessId) !== isActiveHarness(harness),
     resetOnOpen: () => {
       detailed.clear();
       for (const harnessId of tracked) observeUpdates(harnessId);

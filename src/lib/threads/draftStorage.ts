@@ -1,4 +1,4 @@
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { normalizeLocation, type NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { hostIdFromKey, rawIdFromKey } from "../daemon/hostRef";
 import { locationHostId } from "../locations/locationCatalog";
@@ -25,7 +25,7 @@ export function hasMeaningfulNewThreadDraft(
   return attachedCount > 0 || Boolean(draft?.text.trim());
 }
 
-function isSafePendingAgentId(id: string): boolean {
+function isSafePendingThreadId(id: string): boolean {
   return isSafeRecordKey(id) && isSafeRecordKey(rawIdFromKey(id));
 }
 
@@ -79,24 +79,24 @@ function parseNewThreadDraftRecord(parsed: Record<string, unknown>): NewThreadDr
     text: storedString(parsed.text) ?? "",
     hostId: storedString(parsed.hostId)?.trim() || null,
     ...(parsed.hasExplicitHost === true && { hasExplicitHost: true }),
-    destination: normalizeLocation(parsed.destination),
+    location: normalizeLocation(parsed.destination),
     worktreeOptions: normalizeWorktreeOptions(parsed.worktreeOptions),
     folderId: keepsFolder ? storedString(parsed.folderId) : null,
     hasExplicitFolder: keepsFolder,
-    provider: storedString(parsed.provider),
+    harnessId: storedString(parsed.provider),
     modelId: storedString(parsed.modelId),
-    thinkingOptionId: storedString(parsed.thinkingOptionId),
-    modeId: storedString(parsed.modeId),
+    reasoningId: storedString(parsed.thinkingOptionId),
+    permissionId: storedString(parsed.modeId),
     ...(harnessOrigin === "global" || harnessOrigin === "project" || harnessOrigin === "manual"
       ? { harnessOrigin }
       : {}),
     ...(profileId && { profileId }),
-    systemPrompt: prompt?.trim() ? prompt : null,
-    systemPromptSource: storedString(parsed.systemPromptSource)?.trim() || null,
-    providerOptions: asRecord(parsed.providerOptions),
+    instructions: prompt?.trim() ? prompt : null,
+    instructionsSource: storedString(parsed.systemPromptSource)?.trim() || null,
+    harnessOptions: asRecord(parsed.providerOptions),
     carriesOptions: Boolean(parsed.carriesOptions),
-    createdWorkspaceId: storedString(parsed.createdWorkspaceId),
-    pendingAgentId: storedString(parsed.pendingAgentId),
+    createdLocationId: storedString(parsed.createdWorkspaceId),
+    pendingThreadId: storedString(parsed.pendingAgentId),
     pendingClientMessageId: storedString(parsed.pendingClientMessageId),
     pendingHadImages: Boolean(parsed.pendingHadImages),
     pendingHadAttachments: Boolean(parsed.pendingHadAttachments),
@@ -107,12 +107,12 @@ export function load(storage: Pick<Storage, "getItem"> | null = browserStorage()
   const parsed = asRecord(readStoredJson(NEW_THREAD_DRAFT_STORAGE_KEY, storage));
   if (!parsed) return createEmptyNewThreadDraft();
   const draft = parseNewThreadDraftRecord(parsed);
-  sanitizeStoredOptions(draft.providerOptions);
+  sanitizeStoredOptions(draft.harnessOptions);
   if (
-    (draft.pendingAgentId !== null && !isSafePendingAgentId(draft.pendingAgentId)) ||
-    locationWasTruncated(parsed.destination, draft.destination)
+    (draft.pendingThreadId !== null && !isSafePendingThreadId(draft.pendingThreadId)) ||
+    locationWasTruncated(parsed.destination, draft.location)
   ) {
-    draft.pendingAgentId = null;
+    draft.pendingThreadId = null;
     draft.pendingClientMessageId = null;
   }
   return draft;
@@ -121,25 +121,25 @@ export function load(storage: Pick<Storage, "getItem"> | null = browserStorage()
 export function canReusePendingSubmissionIds(
   draft: NewThreadDraft,
   imageCount: number,
-  target: { hostId: string | null; location: NewThreadLocation; provider: string },
+  target: { hostId: string | null; location: NewThreadLocation; harnessId: string },
 ): boolean {
-  if (!draft.pendingAgentId || !isSafePendingAgentId(draft.pendingAgentId)) return false;
+  if (!draft.pendingThreadId || !isSafePendingThreadId(draft.pendingThreadId)) return false;
   if (draft.pendingHadAttachments || (draft.pendingHadImages && imageCount <= 0)) return false;
   return (
-    draft.destination !== null &&
-    hostIdFromKey(draft.pendingAgentId) === target.hostId &&
+    draft.location !== null &&
+    hostIdFromKey(draft.pendingThreadId) === target.hostId &&
     (draft.hostId === null || draft.hostId === target.hostId) &&
-    locationHostId(draft.destination) === target.hostId &&
-    sameLocationIdentity(draft.destination, target.location) &&
-    draft.provider === target.provider
+    locationHostId(draft.location) === target.hostId &&
+    sameLocationIdentity(draft.location, target.location) &&
+    draft.harnessId === target.harnessId
   );
 }
 
 export function hasCreatedPendingThread(
-  draft: Pick<NewThreadDraft, "pendingAgentId">,
-  threads: readonly Pick<RenAgent, "id">[],
+  draft: Pick<NewThreadDraft, "pendingThreadId">,
+  threads: readonly Pick<Thread, "id">[],
 ): boolean {
-  const pendingId = draft.pendingAgentId;
+  const pendingId = draft.pendingThreadId;
   if (!pendingId) return false;
   return threads.some((a) => a.id === pendingId);
 }
@@ -150,11 +150,38 @@ export function save(
 ): void {
   if (
     hasMeaningfulNewThreadDraft(draft) ||
-    draft.createdWorkspaceId ||
-    draft.pendingAgentId ||
+    draft.createdLocationId ||
+    draft.pendingThreadId ||
     draft.hasExplicitFolder
   ) {
-    writeStoredJson(NEW_THREAD_DRAFT_STORAGE_KEY, draft, storage);
+    const {
+      location,
+      harnessId,
+      reasoningId,
+      permissionId,
+      instructions,
+      instructionsSource,
+      harnessOptions,
+      createdLocationId,
+      pendingThreadId,
+      ...rest
+    } = draft;
+    writeStoredJson(
+      NEW_THREAD_DRAFT_STORAGE_KEY,
+      {
+        ...rest,
+        destination: location,
+        provider: harnessId,
+        thinkingOptionId: reasoningId,
+        modeId: permissionId,
+        systemPrompt: instructions,
+        systemPromptSource: instructionsSource,
+        providerOptions: harnessOptions,
+        createdWorkspaceId: createdLocationId,
+        pendingAgentId: pendingThreadId,
+      },
+      storage,
+    );
   } else {
     clearNewThreadDraft(storage);
   }
@@ -175,11 +202,11 @@ export function clearIfPending(
   storage: Pick<Storage, "getItem" | "removeItem"> | null = browserStorage(),
 ): void {
   if (!threadId) return;
-  if (load(storage).pendingAgentId !== threadId) return;
+  if (load(storage).pendingThreadId !== threadId) return;
   clearNewThreadDraft(storage);
 }
 
 export function patchIfPending(threadKey: string, patch: Partial<NewThreadDraft>): void {
   const stored = load();
-  if (stored.pendingAgentId === threadKey) save({ ...stored, ...patch });
+  if (stored.pendingThreadId === threadKey) save({ ...stored, ...patch });
 }

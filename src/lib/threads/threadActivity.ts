@@ -166,7 +166,7 @@ export function createThreadActivityStore(
     setStopError(null);
     setStoppingIds((prev) => ({ ...prev, [item.id]: true }));
     try {
-      await client.agents.ref(targetId).backgroundWork.stop(item);
+      await client.threads.ref(targetId).backgroundWork.stop(item);
     } catch (err) {
       if (options.threadId() === targetId) {
         setStopError(errorText(err));

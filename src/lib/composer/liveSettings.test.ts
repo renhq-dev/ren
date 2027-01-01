@@ -109,24 +109,24 @@ async function setup() {
     agent,
     sent: () => daemon.requests.map((r) => r.call),
     pickModel: (modelId: string, id = "a") => {
-      void live.apply(id, "claude", { modelId }, () => client.setAgentModel(id, modelId));
+      void live.apply(id, "claude", { modelId }, () => client.setThreadModel(id, modelId));
       flush();
     },
     pickReasoning: (thinkingOptionId: string, id = "a") => {
       void live.apply(id, "claude", { reasoningId: thinkingOptionId }, () =>
-        client.setAgentThinkingOption(id, thinkingOptionId),
+        client.setThreadReasoning(id, thinkingOptionId),
       );
       flush();
     },
     pickPermissions: (modeId: string, id = "a") => {
       void live.apply(id, "claude", { permissionId: modeId }, () =>
-        client.setAgentMode(id, modeId),
+        client.setThreadPermissions(id, modeId),
       );
       flush();
     },
     pickOptions: (options: Record<string, unknown>, id = "a") => {
       void live.apply(id, "claude", { options }, () =>
-        client.setAgentOptions(id, options, "claude"),
+        client.setThreadOptions(id, options, "claude"),
       );
       flush();
     },
@@ -150,7 +150,7 @@ describe("createLiveSettings", () => {
     pickModel("m1");
     pickModel("m2");
     pickReasoning("e1");
-    void client.sendAgentMessage("a", "hi");
+    void client.sendMessage("a", "hi");
     pickPermissions("p1");
     expect(sent()).toEqual([
       "a model m1",
@@ -224,7 +224,7 @@ describe("createLiveSettings", () => {
     await settle(1);
     expect(agent().options).toEqual({ fast_mode: true });
 
-    void client.applyAgentConfig("a", { options: { ultracode: true } }, "claude");
+    void client.applyThreadConfig("a", { options: { ultracode: true } }, "claude");
     await settle(2);
     expect(agent().options).toEqual({ fast_mode: true, ultracode: true });
   });
@@ -251,8 +251,8 @@ describe("createLiveSettings", () => {
     pickModel("m1");
     pickReasoning("e1");
     pickOptions({ fast_mode: true });
-    void client.applyAgentConfig("a", { modeId: "plan", modelId: "m2" }, "claude");
-    await client.switchAgentProvider("a", {
+    void client.applyThreadConfig("a", { permissionId: "plan", modelId: "m2" }, "claude");
+    await client.switchThreadHarness("a", {
       provider: "antigravity",
       modeId: "default",
       text: "go",

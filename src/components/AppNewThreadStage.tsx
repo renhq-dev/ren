@@ -102,8 +102,8 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
   );
   const draftHarnessLabel = createMemo(() => {
     const ready = core.harnessCatalog.ready();
-    const harnessId = workspace.newThread.composerDraft()?.provider;
-    return (ready.find((entry) => entry.provider === harnessId) ?? ready.at(0))?.label ?? null;
+    const harnessId = workspace.newThread.composerDraft()?.harnessId;
+    return (ready.find((entry) => entry.harnessId === harnessId) ?? ready.at(0))?.label ?? null;
   });
 
   const [hostSetupMounted, setHostSetupMounted] = createSignal(false);

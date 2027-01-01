@@ -79,7 +79,7 @@ describe("pendingThreads & draft storage", () => {
         "claude-remote",
         "srv_peer",
         [],
-        [{ provider: "claude-remote", parentProvider: "claude" }],
+        [{ harnessId: "claude-remote", parentHarnessId: "claude" }],
       ),
     ).toEqual({ supportsRewindConversation: true });
     expect(
@@ -96,7 +96,7 @@ describe("pendingThreads & draft storage", () => {
             } as Thread["capabilities"],
           },
         ],
-        [{ provider: "claude" }, { provider: "claude-remote", parentProvider: "claude" }],
+        [{ harnessId: "claude" }, { harnessId: "claude-remote", parentHarnessId: "claude" }],
       ),
     ).toEqual({ supportsRewindConversation: false, supportsRewindFiles: false });
 
@@ -129,7 +129,7 @@ describe("pendingThreads & draft storage", () => {
       workspaceKind: "worktree",
       harnessId: "antigravity",
       modelId: "m",
-      thinkingOptionId: "h",
+      reasoningId: "h",
       permissionId: "full",
       prompt: "Refine flow",
       createdAt: "2026-12-14T01:00:00.000Z",
@@ -150,12 +150,12 @@ describe("pendingThreads & draft storage", () => {
     const target = {
       hostId: null,
       location: { kind: "workspace" as const, workspaceId: "w1" },
-      provider: "claude",
+      harnessId: "claude",
     };
     const draft = {
       ...createEmptyNewThreadDraft(),
       location: target.location,
-      provider: target.provider,
+      harnessId: target.harnessId,
     };
     const store = memoryStorage();
     saveNewThreadDraft(
@@ -164,7 +164,7 @@ describe("pendingThreads & draft storage", () => {
         text: "Ship",
         folderId: "f1",
         hasExplicitFolder: true,
-        pendingAgentId: "ag-1",
+        pendingThreadId: "ag-1",
         pendingHadImages: true,
       },
       store,
@@ -184,7 +184,7 @@ describe("pendingThreads & draft storage", () => {
       {
         ...draft,
         text: "Spec",
-        pendingAgentId: "ag-2",
+        pendingThreadId: "ag-2",
         pendingHadAttachments: true,
       },
       store,
@@ -194,17 +194,17 @@ describe("pendingThreads & draft storage", () => {
       {
         ...draft,
         text: "Txt",
-        pendingAgentId: "ag-3",
-        systemPrompt: "Rule",
-        providerOptions: { fast: true },
+        pendingThreadId: "ag-3",
+        instructions: "Rule",
+        harnessOptions: { fast: true },
       },
       store,
     );
     const txt = loadNewThreadDraft(store);
     expect([
       canReusePendingSubmissionIds(txt, 0, target),
-      txt.systemPrompt,
-      txt.providerOptions,
+      txt.instructions,
+      txt.harnessOptions,
     ]).toEqual([true, "Rule", { fast: true }]);
   });
 
@@ -219,7 +219,7 @@ describe("pendingThreads & draft storage", () => {
       workspaceKind: "worktree",
       harnessId: "claude",
       modelId: "opus",
-      thinkingOptionId: null,
+      reasoningId: null,
       permissionId: null,
       prompt: "Ship it",
       createdAt: "2026-12-20T00:00:00.000Z",
@@ -295,7 +295,7 @@ describe("pendingThreads & draft storage", () => {
       workspaceKind: "worktree",
       harnessId: "claude",
       modelId: "opus",
-      thinkingOptionId: null,
+      reasoningId: null,
       permissionId: null,
       prompt: "Ship it",
       createdAt: "2026-12-20T00:00:00.000Z",

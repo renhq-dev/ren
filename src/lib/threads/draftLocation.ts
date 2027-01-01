@@ -200,12 +200,12 @@ export function createDraftLocation(options: DraftLocationOptions) {
     const hostId = activeHostId();
     return !hostId || daemon.getClientForHost(hostId) !== null;
   });
-  const createdWorkspaceId = createMemo(() => draft().createdWorkspaceId);
+  const createdLocationId = createMemo(() => draft().createdLocationId);
   const locationValid = createMemo(() => {
     const location = draftLocation();
     if (location?.kind === "workspace") {
       if (!workspaceMatchesHost(location.workspaceId, activeHostId())) return false;
-      if (location.workspaceId === createdWorkspaceId()) return true;
+      if (location.workspaceId === createdLocationId()) return true;
     }
     if (!catalog().loaded) return false;
     if (isLocationValid(location, catalog())) return true;
@@ -254,7 +254,7 @@ export function createDraftLocation(options: DraftLocationOptions) {
     defaultBaseBranch,
     draftWorktreeOptions,
     worktreeOptions,
-    createdWorkspaceId,
+    createdLocationId,
     locationValid,
     locationCwd,
     needsProject,

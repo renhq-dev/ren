@@ -17,7 +17,7 @@ export function describeHarnessSetup(
   details: ReadonlyMap<string, HarnessDetail>,
 ): HarnessSetupState {
   const inspection = (harness: Harness) =>
-    details.get(harness.provider)?.installation?.inspection?.status;
+    details.get(harness.harnessId)?.installation?.inspection?.status;
   const installed = harnesses.filter((harness) => inspection(harness) === "installed");
   const off = installed.filter((harness) => !harness.enabled || harness.status === "loading");
   if (off.length > 0) return { kind: "off", harnesses: off };
@@ -28,7 +28,7 @@ export function describeHarnessSetup(
   const links = harnesses.flatMap((harness) => {
     const url =
       inspection(harness) === "not_installed"
-        ? harnessInstallUrl(harness, details.get(harness.provider))
+        ? harnessInstallUrl(harness, details.get(harness.harnessId))
         : null;
     return url ? [{ harness, url }] : [];
   });

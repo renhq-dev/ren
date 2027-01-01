@@ -33,7 +33,7 @@ export function modelPickerCatalog(
     : undefined,
 ) {
   const groups = groupCatalogByParent(entries, parents, accounts);
-  const byId = new Map(entries.map((entry) => [entry.provider, entry]));
+  const byId = new Map(entries.map((entry) => [entry.harnessId, entry]));
   const parentFor = (id: string | null, shown: readonly GroupedHarnessParent[] = groups) => {
     if (!id) return null;
     const clean = id.trim().toLowerCase();
@@ -42,7 +42,7 @@ export function modelPickerCatalog(
     );
     if (group) return group.parentHarnessId;
     const candidate =
-      byId.get(id)?.parentProvider?.trim().toLowerCase() ?? resolveParentHarness(clean, parents);
+      byId.get(id)?.parentHarnessId?.trim().toLowerCase() ?? resolveParentHarness(clean, parents);
     return candidate && getAccountHarnessSpec(candidate) ? candidate : clean || null;
   };
   const showTabs = (parent: string | null) =>
@@ -74,7 +74,7 @@ export function matchesSpecialOption(
 }
 
 export interface SavedModelRef {
-  provider: string;
+  harnessId: string;
   model?: string | null;
 }
 
@@ -88,38 +88,38 @@ export function mergeSavedModelsIntoCatalog(
     ...entry,
     models: [...entry.models],
   }));
-  const byHarnessId = new Map(entries.map((entry) => [entry.provider, entry]));
+  const byHarnessId = new Map(entries.map((entry) => [entry.harnessId, entry]));
 
   for (const pick of saved) {
-    if (!pick?.provider) continue;
-    const cleanHarnessId = pick.provider.trim().toLowerCase();
+    if (!pick?.harnessId) continue;
+    const cleanHarnessId = pick.harnessId.trim().toLowerCase();
     const modelId = pick.model ?? "";
-    const existing = byHarnessId.get(pick.provider);
+    const existing = byHarnessId.get(pick.harnessId);
     if (existing) {
       if (!existing.models.some((model) => model.id === modelId)) {
         existing.models.push({
           id: modelId,
           label: modelId || translator.t("locations.harnesses.model.default"),
-          thinkingOptions: [],
+          reasoningOptions: [],
         });
       }
       continue;
     }
     if (disabledHarnessIds?.has(cleanHarnessId)) continue;
     const created: HarnessCatalogEntry = {
-      provider: pick.provider,
-      label: formatHarnessLabel(pick.provider, undefined, undefined, translator),
+      harnessId: pick.harnessId,
+      label: formatHarnessLabel(pick.harnessId, undefined, undefined, translator),
       models: [
         {
           id: modelId,
           label: modelId || translator.t("locations.harnesses.model.default"),
-          thinkingOptions: [],
+          reasoningOptions: [],
         },
       ],
-      modes: [],
+      permissions: [],
     };
     entries.push(created);
-    byHarnessId.set(pick.provider, created);
+    byHarnessId.set(pick.harnessId, created);
   }
 
   return entries;
@@ -133,15 +133,15 @@ export function includeCurrentModel(
   const cleanId = modelId.trim();
   if (!entry) {
     return {
-      provider: harnessId,
+      harnessId,
       label: formatHarnessLabel(harnessId),
-      models: cleanId ? [{ id: cleanId, label: cleanId, thinkingOptions: [] }] : [],
-      modes: [],
+      models: cleanId ? [{ id: cleanId, label: cleanId, reasoningOptions: [] }] : [],
+      permissions: [],
     };
   }
   if (!cleanId || entry.models.some((model) => model.id === cleanId)) return entry;
   return {
     ...entry,
-    models: [...entry.models, { id: cleanId, label: cleanId, thinkingOptions: [] }],
+    models: [...entry.models, { id: cleanId, label: cleanId, reasoningOptions: [] }],
   };
 }

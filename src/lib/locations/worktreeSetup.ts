@@ -150,10 +150,7 @@ export function describeWorktreeSetup(
 }
 
 export function createWorktreeSetupStore(options: {
-  client: Accessor<Pick<
-    RoutedRenDaemonClient,
-    "observeWorkspaceSetup" | "runWorkspaceSetup"
-  > | null>;
+  client: Accessor<Pick<RoutedRenDaemonClient, "observeWorktreeSetup" | "runWorktreeSetup"> | null>;
   clientEpoch: Accessor<number>;
   worktreeId: Accessor<string | null>;
   workspaceDirectory?: Accessor<string | null>;
@@ -190,7 +187,7 @@ export function createWorktreeSetupStore(options: {
       let active = true;
       let unsub: () => void;
       try {
-        unsub = client.observeWorkspaceSetup(worktreeId, (next) => {
+        unsub = client.observeWorktreeSetup(worktreeId, (next) => {
           if (!active) return;
           setSnapshot(next);
           if (next && untrack(dismissed).get(worktreeId) !== next.status) {
@@ -308,7 +305,7 @@ export function createWorktreeSetupStore(options: {
     setReran(true);
     setDismissal(worktreeId, null);
     try {
-      await client.runWorkspaceSetup(worktreeId);
+      await client.runWorktreeSetup(worktreeId);
       if (isCurrent()) setObserveEpoch((n) => n + 1);
     } catch (err) {
       if (!isCurrent()) return;

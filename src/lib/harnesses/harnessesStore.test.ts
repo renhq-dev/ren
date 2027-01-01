@@ -109,7 +109,7 @@ function setup(opts: { harnessConfigs?: Record<string, Record<string, unknown>> 
       },
     ),
   };
-  const client = { admin, providers, config } as unknown as RenDaemonClient;
+  const client = { admin, harnesses: providers, config } as unknown as RenDaemonClient;
   const progress = (operation: Operation) =>
     observers
       .get("codex")
@@ -235,7 +235,7 @@ describe("createHarnessesStore", () => {
     expect([store.harnesses(), store.details().size]).toEqual([null, 0]);
     answer();
     await settle();
-    expect(store.harnesses()?.map((h) => h.provider)).toEqual(["antigravity", "claude", "codex"]);
+    expect(store.harnesses()?.map((h) => h.harnessId)).toEqual(["antigravity", "claude", "codex"]);
     expect(store.details().get("antigravity")?.installation).toBeNull();
     expect(store.details().get("codex")?.updateCheck?.status).toBe("available");
     expect(store.loadError()).toBeNull();
@@ -456,12 +456,12 @@ describe("createHarnessesStore", () => {
     expect(store.switching().get("codex")).toBe(false);
     await done;
     expect(config.patch).toHaveBeenCalledWith({ providers: { codex: { enabled: false } } });
-    expect(store.harnesses()?.find((h) => h.provider === "codex")?.enabled).toBe(true);
+    expect(store.harnesses()?.find((h) => h.harnessId === "codex")?.enabled).toBe(true);
     applyConfig();
     flush();
     onSnapshot.forEach((fn) => fn());
     await settle();
-    expect(store.harnesses()?.find((h) => h.provider === "codex")?.enabled).toBe(false);
+    expect(store.harnesses()?.find((h) => h.harnessId === "codex")?.enabled).toBe(false);
     expect(store.switching().has("codex")).toBe(false);
 
     config.patch.mockRejectedValueOnce(new Error("locked"));

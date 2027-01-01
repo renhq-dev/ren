@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 const client = fakeRoutedClient({
-  agents: {
+  threads: {
     ref: () => ({
       timeline: {
         subscribe: () => Object.assign(() => {}, { ready: Promise.resolve() }),
@@ -157,7 +157,7 @@ describe("Timeline new-thread handoff", () => {
   it("holds the status row continuously across creating→load handoff even when the thread is already idle before fetchTail settles", async () => {
     const tail = Promise.withResolvers<unknown>();
     const slowClient = fakeRoutedClient({
-      agents: {
+      threads: {
         ref: () => ({
           timeline: {
             subscribe: () => Object.assign(() => {}, { ready: Promise.resolve() }),
@@ -246,7 +246,7 @@ describe("Timeline new-thread handoff", () => {
   it("reserves Rewind and Fork slots from pending thread capabilities before the real thread lands in threads", async () => {
     const tail = Promise.withResolvers<unknown>();
     const slowClient = fakeRoutedClient({
-      agents: {
+      threads: {
         ref: () => ({
           timeline: {
             subscribe: () => Object.assign(() => {}, { ready: Promise.resolve() }),

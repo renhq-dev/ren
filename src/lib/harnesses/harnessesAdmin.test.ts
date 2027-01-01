@@ -41,7 +41,7 @@ import { must } from "../../test/assert";
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 
 const harness = (patch: Partial<Harness> = {}): Harness => ({
-  provider: "claude",
+  harnessId: "claude",
   label: "Claude Code",
   status: "ready",
   enabled: true,
@@ -89,11 +89,11 @@ describe("harness normalization, placement, and URL guards", () => {
         [{ provider: "claude", status: "loading", enabled: true }],
         disabledBefore,
       )[0],
-    ).toMatchObject({ provider: "claude", enabled: true, status: "loading" });
+    ).toMatchObject({ harnessId: "claude", enabled: true, status: "loading" });
 
     expect(
       describeFailedChecks(
-        [harness(), harness({ provider: "omp", label: "Oh My Pi", enabled: false })],
+        [harness(), harness({ harnessId: "omp", label: "Oh My Pi", enabled: false })],
         new Map([
           ["claude", "offline"],
           ["omp", "nope"],
@@ -122,12 +122,12 @@ describe("harness normalization, placement, and URL guards", () => {
   });
 
   it("asks to turn a harness on only when an installed one is off and none is active", () => {
-    const off = harness({ provider: "omp", enabled: false });
+    const off = harness({ harnessId: "omp", enabled: false });
     expect(needsHarnessTurnedOn([off])).toBe(true);
     expect(needsHarnessTurnedOn([off, harness()])).toBe(false);
-    expect(needsHarnessTurnedOn([off, harness({ provider: "codex", status: "unavailable" })])).toBe(
-      true,
-    );
+    expect(
+      needsHarnessTurnedOn([off, harness({ harnessId: "codex", status: "unavailable" })]),
+    ).toBe(true);
     expect(needsHarnessTurnedOn([])).toBe(false);
     expect(needsHarnessTurnedOn([harness({ status: "unavailable" })])).toBe(false);
   });
@@ -142,7 +142,7 @@ describe("harness normalization, placement, and URL guards", () => {
     expect(placeHarness(harness(off), installed)).toBe("list");
     expect(placeHarness(harness(off), notInstalled)).toBe("not_installed");
     expect(placeHarness(harness(off), undefined)).toBe("list");
-    expect(placeHarness(harness({ provider: "cursor", status: "unavailable" }), undefined)).toBe(
+    expect(placeHarness(harness({ harnessId: "cursor", status: "unavailable" }), undefined)).toBe(
       "unavailable",
     );
     expect(isActiveHarness(harness({ status: "error" }))).toBe(true);
@@ -278,13 +278,13 @@ describe("multi-account harnesses", () => {
       "opencode-work": { extends: "opencode", label: "OpenCode Work" },
     });
     const list = [
-      harness({ provider: "claude", label: "Claude Code" }),
-      harness({ provider: "claude-work", label: "Claude Code (Work)" }),
-      harness({ provider: "opencode", label: "OpenCode" }),
-      harness({ provider: "opencode-work", label: "OpenCode Work" }),
+      harness({ harnessId: "claude", label: "Claude Code" }),
+      harness({ harnessId: "claude-work", label: "Claude Code (Work)" }),
+      harness({ harnessId: "opencode", label: "OpenCode" }),
+      harness({ harnessId: "opencode-work", label: "OpenCode Work" }),
     ];
     const grouped = groupHarnessesByParent(list, accounts);
-    expect(grouped.topLevel.map((h) => h.provider)).toEqual([
+    expect(grouped.topLevel.map((h) => h.harnessId)).toEqual([
       "claude",
       "opencode",
       "opencode-work",
@@ -292,9 +292,9 @@ describe("multi-account harnesses", () => {
     expect(grouped.accountsByParent.get("claude")?.map((a) => a.id)).toEqual(["claude-work"]);
 
     const catalog: HarnessCatalogEntry[] = [
-      { provider: "claude-work", label: "Claude Code (Work)", models: [], modes: [] },
-      { provider: "claude", label: "Claude Code", models: [], modes: [] },
-      { provider: "opencode-work", label: "OpenCode Work", models: [], modes: [] },
+      { harnessId: "claude-work", label: "Claude Code (Work)", models: [], permissions: [] },
+      { harnessId: "claude", label: "Claude Code", models: [], permissions: [] },
+      { harnessId: "opencode-work", label: "OpenCode Work", models: [], permissions: [] },
     ];
     const catGroups = groupCatalogByParent(
       catalog,
@@ -311,10 +311,10 @@ describe("multi-account harnesses", () => {
       { id: "claude-a", parentHarnessId: "claude", label: "team", configDir: "/a", enabled: true },
     ];
     const tiedCatalog: HarnessCatalogEntry[] = [
-      { provider: "zeta-acp", label: "Shared", models: [], modes: [] },
-      { provider: "alpha-acp", label: "shared", models: [], modes: [] },
-      { provider: "claude-b", label: "Claude Code (Team)", models: [], modes: [] },
-      { provider: "claude-a", label: "Claude Code (team)", models: [], modes: [] },
+      { harnessId: "zeta-acp", label: "Shared", models: [], permissions: [] },
+      { harnessId: "alpha-acp", label: "shared", models: [], permissions: [] },
+      { harnessId: "claude-b", label: "Claude Code (Team)", models: [], permissions: [] },
+      { harnessId: "claude-a", label: "Claude Code (team)", models: [], permissions: [] },
     ];
     const tiedGroups = groupCatalogByParent(
       tiedCatalog,
@@ -357,7 +357,7 @@ describe("multi-account harnesses", () => {
     }));
     const client = fakeRoutedClient({
       config: { get: async () => ({ config: { providers } }) },
-      providers: { snapshot },
+      harnesses: { snapshot },
     });
 
     await expect(
@@ -388,7 +388,7 @@ describe("multi-account harnesses", () => {
     expect(
       resolveHarnessSignInRequest({
         ...managed,
-        harnesses: [{ provider: "codex", signInCommand: command }],
+        harnesses: [{ harnessId: "codex", signInCommand: command }],
       })?.command,
     ).toBe(command);
   });
@@ -409,7 +409,7 @@ describe("multi-account harnesses", () => {
     expect(
       resolveHarnessSignInRequest({
         ...input,
-        harnesses: [{ provider: input.harnessId, signInCommand: command }],
+        harnesses: [{ harnessId: input.harnessId, signInCommand: command }],
       })?.command,
     ).toBe(command);
   });
@@ -427,7 +427,7 @@ describe("multi-account harnesses", () => {
             instanceSettings: { configDir: { mode: "custom", path: "~/Work dir//" } },
           },
         },
-        harnesses: [{ provider: harnessId, signInCommand: command }],
+        harnesses: [{ harnessId: harnessId, signInCommand: command }],
         homeDir: "/home/me",
       });
       expect(request?.command).toBe(`mkdir -p '/home/me/Work dir' && ${command}`);
@@ -474,7 +474,7 @@ describe("multi-account harnesses", () => {
     expect(
       resolveHarnessSignInRequest({
         harnessId: "codex-extra",
-        harnesses: [{ provider: "codex-extra", signInCommand: " codex login " }],
+        harnesses: [{ harnessId: "codex-extra", signInCommand: " codex login " }],
         harnessConfigs: configs,
         homeDir: "/home/me",
       }),
@@ -497,7 +497,7 @@ describe("multi-account harnesses", () => {
     expect(
       resolveHarnessSignInRequest({
         harnessId: "codex-nodir",
-        harnesses: [{ provider: "codex-nodir", signInCommand: "codex login" }],
+        harnesses: [{ harnessId: "codex-nodir", signInCommand: "codex login" }],
         harnessConfigs: configs,
         homeDir: "/home/me",
       }),

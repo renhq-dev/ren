@@ -18,7 +18,7 @@ import { canRoundTripEdit, sameQueue, sameQueueItem } from "./queue";
 import type { FileAttachmentEntry } from "./fileAttachments";
 import type { QueueExit } from "./queueRows";
 
-type ThreadQueueClient = Pick<RoutedRenDaemonClient, "agents"> &
+type ThreadQueueClient = Pick<RoutedRenDaemonClient, "threads"> &
   Partial<Pick<RoutedRenDaemonClient, "admin">>;
 
 export interface ThreadQueueSource {
@@ -170,7 +170,9 @@ export function createThreadQueue(options: ThreadQueueOptions) {
 
     const attach = (lost?: () => void) => {
       try {
-        return client.agents.ref(id).queue.subscribe(onState, lost ? { onError: lost } : undefined);
+        return client.threads
+          .ref(id)
+          .queue.subscribe(onState, lost ? { onError: lost } : undefined);
       } catch {
         lost?.();
         return () => {};
@@ -209,7 +211,7 @@ export function createThreadQueue(options: ThreadQueueOptions) {
     if (item?.state !== "queued" || sendingNowIds().has(messageId)) return null;
     if (action === "edit" && !canRoundTripEdit(item)) return null;
     if (action === "sendNow" && items()[0] !== item) return null;
-    const queue = client.agents.ref(id).queue;
+    const queue = client.threads.ref(id).queue;
     const key = actionKey(id, messageId);
     setActions((prev) => new Map(prev).set(key, action));
     const finish = () =>

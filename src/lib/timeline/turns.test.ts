@@ -544,10 +544,10 @@ describe("labels, headers, and time formatting", () => {
       resolveModelLabel(
         [
           {
-            provider: "claude",
+            harnessId: "claude",
             label: "Claude Code",
-            models: [{ id: "m1", label: "Opus", thinkingOptions: [] }],
-            modes: [],
+            models: [{ id: "m1", label: "Opus", reasoningOptions: [] }],
+            permissions: [],
           },
         ],
         "claude",

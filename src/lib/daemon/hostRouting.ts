@@ -131,7 +131,7 @@ export function createHostRouting({
       resolvePrimaryHostId: () => untrack(primaryHostId),
       listPeerClients: () =>
         untrack(() =>
-          hostPool.connectedChannels().map((ch) => ({ serverId: ch.hostId, client: ch.client })),
+          hostPool.connectedChannels().map((ch) => ({ hostId: ch.hostId, client: ch.client })),
         ),
     });
 

@@ -250,13 +250,13 @@ interface ComposerAttachmentsProps {
   hideForkTranscript?: boolean;
   images: readonly ImageAttachment[];
   attachments: readonly FileAttachmentEntry[];
-  systemPrompt: string | null | undefined;
-  systemPromptSource: string | null | undefined;
+  profileInstructions: string | null | undefined;
+  profileInstructionsSource: string | null | undefined;
   instructions?: { label: string; onOpen: (opener: HTMLElement) => void } | null;
   removable: boolean;
   onRemoveImage: (imageId: string) => void;
   onRemoveAttachment: (attachment: FileAttachmentEntry) => void;
-  onClearSystemPrompt: () => void;
+  onClearProfileInstructions: () => void;
 }
 
 export function ComposerAttachments(props: ComposerAttachmentsProps) {
@@ -270,7 +270,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
   const arrival = createAttachmentArrival(() => props.sessionKey);
   const onRemoveImage = createMemo(() => props.onRemoveImage);
   const onRemoveAttachment = createMemo(() => props.onRemoveAttachment);
-  const onClearSystemPrompt = createMemo(() => props.onClearSystemPrompt);
+  const onClearProfileInstructions = createMemo(() => props.onClearProfileInstructions);
   const groups = createMemo(() => groupAttachments(props.attachments, props.hideForkTranscript));
   const imageAttachmentEntries = createMemo(() => keyQueueAttachments(groups().images));
   const videos = createMemo(() => keyQueueAttachments(groups().videos));
@@ -279,7 +279,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
     () => props.images.length > 0 || groups().images.length > 0 || groups().videos.length > 0,
   );
   const hasChips = createMemo(() =>
-    Boolean(props.systemPrompt || props.instructions || groups().files.length > 0),
+    Boolean(props.profileInstructions || props.instructions || groups().files.length > 0),
   );
   const hasAttachments = createMemo(() => hasMedia() || hasChips());
 
@@ -442,23 +442,23 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
             })}
             class={styles.attachmentChips}
           >
-            <Show when={props.systemPrompt}>
+            <Show when={props.profileInstructions}>
               {(_prompt) => {
                 const enter = arrival.shouldAnimate();
                 return (
                   <FileChip
                     kind="text"
                     label={
-                      props.systemPromptSource
+                      props.profileInstructionsSource
                         ? t("composer.attachments.instructionsFrom", {
-                            source: props.systemPromptSource,
+                            source: props.profileInstructionsSource,
                           })
                         : t("composer.attachments.instructions")
                     }
                     enter={enter}
                     data-flip-key="system-prompt"
                     onRemove={() => {
-                      const clear = onClearSystemPrompt();
+                      const clear = onClearProfileInstructions();
                       removeWithFocus(() => clear(), true);
                     }}
                     removeLabel={t("composer.attachments.removeInstructions")}

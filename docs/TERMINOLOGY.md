@@ -6,7 +6,9 @@ The [terminology contract](../src/test/contracts/terminology.test.ts) checks nam
 
 ## Terms
 
-Code names follow the UI terms. SDK fields, RPC names, and stored or wire keys (`sidebar.json`, `localStorage`, `/api/*`) keep theirs, and so does a `ren` type whose fields copy one of those shapes. Translate SDK nouns in `src/lib/daemon/daemon.ts`.
+Code names follow the UI terms. Import `@ren/client` only inside `src/lib/daemon/`. [Domain types](../src/lib/daemon/domain.ts) alias SDK snapshots without copying them. Read SDK fields such as `thread.provider`, `thread.workspaceId` and `thread.thinkingOptionId` directly on those snapshots. The [client adapter](../src/lib/daemon/client.ts) translates operations and IDs. RPC names, SDK payloads and wire keys keep their original names.
+
+Use `harnessId`, `reasoningId`, `permissionId` and `instructions` in app state. Map stored field names when reading and writing [drafts](../src/lib/threads/draftStorage.ts), [layout](../src/lib/shell/layout.ts), [harness catalogs](../src/lib/harnesses/harnesses.ts) and [profiles](../src/lib/daemon/profileRecords.ts). Shared protocol records such as sidebar preferences keep their stored shape.
 
 | UI term | Meaning | SDK / internal | Avoid in UI |
 | --- | --- | --- | --- |
@@ -16,17 +18,17 @@ Code names follow the UI terms. SDK fields, RPC names, and stored or wire keys (
 | **Surface** | App appearance: `Slate` (default) or `Black` (pure black) | `surface`, `data-surface="amoled"`, `ren:surface` | `AMOLED`, `Dark mode`, `Theme` |
 | **Quick switcher** | Global search, navigation, and action overlay (`⌘K`) | `QuickSwitcher`, `quickSwitcher` | `Command palette`, `Spotlight` |
 | **Peek** | Floating preview of another thread without leaving the stage | `ThreadPeek`, `peekThread` | — |
-| **Thread** | A navigable history of messages and work in `ren` | `agent` | `Agent`, `Conversation`, `Chat` |
-| **Session** | External CLI session imported through Quick switcher (`Sessions`) | `fetchRecentProviderSessions` | `Session` for a `ren` thread |
+| **Thread** | A navigable history of messages and work in `ren` | `Thread` (SDK `RenAgent`) | `Agent`, `Conversation`, `Chat` |
+| **Session** | External CLI session imported through Quick switcher (`Sessions`) | `fetchRecentHarnessSessions` | `Session` for a `ren` thread |
 | **Workflow** | A reusable program that a thread runs in the background. **Stages** show progress. **Subagents** do the delegated work. On interruption the saved count measures reusable subagent results. | `WorkflowRun`, `phases`, `calls`, `cachedCallCount` | `Steps`, `Phases`, `Workers` |
 | **Swarm** / **Board** | **Peers** work in one worktree and share a chronological board. **Active claims** show what peers have reserved. A peer signs off explicitly. The swarm finishes when every peer has signed off. | `ren-swarm`, `swarm_done` | channels, chat rooms |
-| **Subagent** | Delegated worker spawned by a thread | `parentAgentId`, `provider_subagents` | `Child`, `Child thread`, `Parent` (use `in <title>` / `Back to <title>`) |
+| **Subagent** | Delegated worker spawned by a thread | `parentThreadId` (SDK `parentAgentId`), `provider_subagents` | `Child`, `Child thread`, `Parent` (use `in <title>` / `Back to <title>`) |
 | **Started by** / **Same worktree** / **Subscribed to** | The right sidebar separates who started a thread, which threads share its worktree and which threads it receives updates from. | `startedBy`, `sameWorktreeThreads` | `Parent`, `Siblings` |
 | **Completed** | Subsection of completed or canceled harness subagents in the right sidebar (failed harness subagents stay visible above it) | `completedEntries` | `Finished` for the subsection header |
 | **Thread actions** / **Thread menu** | `Thread actions` for the action trigger and menu; `Thread menu` for the open surface | `ThreadActions`, `ThreadTitleMenu` | — |
 | **Timeline** / **Composer** | The timeline shows messages and work. The composer holds the next message, attachments, and thread settings. | `Timeline`, `Composer` | `Chat`, `Focus message` |
 | **Draft** | Unsent text and choices in a composer | `draft`; `newThread` names the code that creates the thread | — |
-| **Queue** | Messages that wait for the current turn to end | `queue`, `RenAgentQueueItem` | — |
+| **Queue** | Messages that wait for the current turn to end | `queue`, `ThreadQueueItem` | — |
 | **Turn** / **Step** / **Chapter** | `Turn` is one user-to-assistant exchange. `Step` is tool or reasoning work inside a turn. `Chapter` is a timeline boundary marker for a harness switch, completed compaction, or API key switch | `TurnBoundary`, `StepsGroup`, `timelineStep`, `isChapterItem` | — |
 | **Checklist** | The active turn's tasks and progress, shown from the turn status row | `currentTurnTodos` | `Todos` |
 | **Advisor** | A tool the harness consults for advice, shown as a timeline step | `advisor`, `consultAdvisor` | `Subagent` for this tool |
@@ -40,12 +42,12 @@ Code names follow the UI terms. SDK fields, RPC names, and stored or wire keys (
 | **Pull request** / **PR** | `Pull request` in prose and labels; `PR` only in compact Git or watch badges | `prWatch`, `PrWatchRowCard` | — |
 | **GitHub Actions run** | A pull request watch can wait for a named GitHub Actions workflow to finish on the merge commit. | `workflow_finished` | Bare `Workflow` for a GitHub run |
 | **Waiting on** | Threads, subagents, and background work that a `waiting` thread needs before it continues | `waitingOn`, `waitingPeers` | — |
-| **Harness** | Agent runtime or CLI (`Claude Code`, `Codex`) | `provider` | `Provider`, `Claude` as a harness |
+| **Harness** | Agent runtime or CLI (`Claude Code`, `Codex`) | `harnessId` (SDK `provider`) | `Provider`, `Claude` as a harness |
 | **Default account** | Primary built-in account (`claude`, `codex`) | base `provider` | `Personal account`, `Personal Claude` |
 | **Alternate account** | Additional account extending a parent harness | `entry.extends` provider | `Work account`, `Extended account`, `Extra account` |
 | **Model** | Underlying LLM | `model` | — |
-| **Reasoning** | Control for how much the model thinks. **Thinking…** marks live reasoning and **Thought** labels a recorded reasoning step. | `thinkingOptionId`, `reasoning` | `Effort`, `Thinking` for the control |
-| **Permissions** | What the harness may do without asking | `modeId`, `currentModeId` | `Mode`, `Permission mode` |
+| **Reasoning** | Control for how much the model thinks. **Thinking…** marks live reasoning and **Thought** labels a recorded reasoning step. | `reasoningId` (SDK `thinkingOptionId`) | `Effort`, `Thinking` for the control |
+| **Permissions** | What the harness may do without asking | `permissionId` (SDK `modeId`, `currentModeId`) | `Mode`, `Permission mode` |
 | **Options** | Extra harness settings (`Options`, never `<Harness> options`) | `controls`, `options` | `Controls` |
 | **Profile** | Named bundle of harness/model/reasoning/permissions/options/notes + creation-only instructions | `agentProfiles` | `Agent profile`, `Preset` |
 | **Usage** / **API key** | Subscription quota meter and pay-per-token fallback key | `usageReports`, `ApiKeySection`, `apiKeyFallback` | — |
@@ -58,7 +60,7 @@ Code names follow the UI terms. SDK fields, RPC names, and stored or wire keys (
 | **Remote access** | Tailscale HTTPS access to the primary host from other devices | `RemoteAccessSettings`, `remoteAccess` | — |
 | **Background service** | Optional login service that keeps `ren` running (`ren service install`) | `serverMode: "service"` | `daemon` |
 | **Folder** | User group in the left sidebar (`Pinned`, `Folders`, `Inbox`) | `SidebarFolder` | `Folder` for a filesystem directory |
-| **Project** | Registered Git repo or root directory | `RenProject` | `All projects (N)` for dormant entries |
+| **Project** | Registered Git repo or root directory | `Project` (SDK `RenProject`) | `All projects (N)` for dormant entries |
 | **Worktree** | Isolated Git branch checkout (one word) | `workspaceKind: "worktree"` | `Work tree`, `work-tree`, `Workspace` |
 | **Main checkout** | Primary checkout of a Git project | `checkout \| local_checkout` | `Workspace` |
 | **Directory** | Non-Git filesystem location | `workspaceKind: "directory"` | `Workspace`, `Folder` |
@@ -67,7 +69,7 @@ Code names follow the UI terms. SDK fields, RPC names, and stored or wire keys (
 | **Changes** | Uncommitted files, and on a branch also those that differ from its base | `LocationDiffFile`, `DiffMode` | — |
 | **Files** | Read-only listing of a location's directory (right sidebar row and file preview) | `listDirectory` | `Browse`, `Explorer` |
 | **Media viewer** / **File preview** | `Media viewer` inspects images and video. `File preview` inspects read-only code, text, and Markdown files | `MediaViewerDialog`, `filePreview` | `Image preview` or `Video preview` for the viewer |
-| **Location** | Where a new thread runs (`Choose location`) | `NewThreadLocation` | `Destination`, `Workspace` |
+| **Location** | Where a new thread runs (`Choose location`) | `Location` (SDK `RenWorkspace`), `NewThreadLocation` | `Destination`, `Workspace` |
 | **Skill** | Every composer `/` entry + Settings `Skills` | `listSkills`, `kind: "skill"` | `Command`, `Slash command` |
 | **Command** | Only what a shell or terminal runs | `command`, `commands` | `Command` for a skill |
 | **Terminal** | Live host shell, shown by its title | `terminalId`, `TerminalInfo` | `PTY`, `Shell`, `Console` |

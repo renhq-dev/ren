@@ -178,9 +178,9 @@ export function resolveHarnessIdentity(
   const clean = id.toLowerCase();
   const parentHarnessByAccountId = accounts ? buildParentHarnessByAccountId(accounts) : undefined;
   const disabledBaseHarnesses = hostDisabledBaseHarnesses(catalog, accounts);
-  const catalogEntry = catalog?.find((entry) => entry.provider.trim().toLowerCase() === clean);
+  const catalogEntry = catalog?.find((entry) => entry.harnessId.trim().toLowerCase() === clean);
   const resolvedParent =
-    catalogEntry?.parentProvider?.trim().toLowerCase() ??
+    catalogEntry?.parentHarnessId?.trim().toLowerCase() ??
     resolveParentHarness(clean, parentHarnessByAccountId);
   const parentId = resolvedParent ?? clean;
   const isAlternate = Boolean(clean && parentId !== clean);
@@ -374,7 +374,7 @@ export function buildAccountSignInCommand(
   return `mkdir -p ${quoted} && ${command}`;
 }
 
-type SignInHarness = Pick<Harness, "provider" | "signInCommand">;
+type SignInHarness = Pick<Harness, "harnessId" | "signInCommand">;
 
 export function resolveAccountSignInCommand(
   account: Pick<AlternateAccount, "id" | "parentHarnessId" | "configDir">,
@@ -386,7 +386,7 @@ export function resolveAccountSignInCommand(
   if (!spec) return null;
   const id = account.id.trim().toLowerCase();
   const command = harnesses
-    ?.find((entry) => entry.provider.trim().toLowerCase() === id)
+    ?.find((entry) => entry.harnessId.trim().toLowerCase() === id)
     ?.signInCommand?.trim();
   const isolated = command && command !== spec.loginCommand ? command : undefined;
   let dir = configDir?.trim();
@@ -410,18 +410,21 @@ export function canResolveHarnessSignIn(
 }
 
 export async function loadTimelineSignInRequest(
-  client: Pick<RenDaemonClient, "config" | "providers">,
+  client: Pick<RenDaemonClient, "config" | "harnesses">,
   harnessId: string,
   homeDir: string | null,
 ) {
   const [{ config }, snapshot] = await Promise.all([
     client.config.get(),
-    client.providers.snapshot().catch(() => null),
+    client.harnesses.snapshot().catch(() => null),
   ]);
   return resolveHarnessSignInRequest({
     harnessId,
     harnessConfigs: config.providers,
-    harnesses: snapshot?.entries,
+    harnesses: snapshot?.entries.map(({ provider, signInCommand }) => ({
+      harnessId: provider,
+      signInCommand,
+    })),
     homeDir,
   });
 }
@@ -470,7 +473,7 @@ export function groupHarnessesByParent(
   topLevel: Harness[];
   accountsByParent: Map<string, AlternateAccount[]>;
 } {
-  const parentIds = new Set(harnesses.map((h) => h.provider.trim().toLowerCase()));
+  const parentIds = new Set(harnesses.map((h) => h.harnessId.trim().toLowerCase()));
   const byId = new Map<string, AlternateAccount>();
   const accountsByParent = new Map<string, AlternateAccount[]>();
   for (const account of accounts) {
@@ -483,7 +486,7 @@ export function groupHarnessesByParent(
     accountsByParent.set(parent, list);
   }
   const topLevel = harnesses.filter((harness) => {
-    const ext = byId.get(harness.provider.trim().toLowerCase());
+    const ext = byId.get(harness.harnessId.trim().toLowerCase());
     return !ext || !parentIds.has(ext.parentHarnessId.trim().toLowerCase());
   });
   return { topLevel, accountsByParent };
@@ -516,11 +519,11 @@ export function groupCatalogByParent(
   const groups = new Map<string, GroupedHarnessAccount[]>();
   const standaloneLabels = new Map<string, string>();
   for (const entry of entries) {
-    const clean = entry.provider.trim().toLowerCase();
+    const clean = entry.harnessId.trim().toLowerCase();
     const ext = accountById.get(clean);
     const rawParent =
       ext?.parentHarnessId.trim().toLowerCase() ??
-      entry.parentProvider?.trim().toLowerCase() ??
+      entry.parentHarnessId?.trim().toLowerCase() ??
       resolveParentHarness(clean, effectiveMap);
     const groupableParent = rawParent && getAccountHarnessSpec(rawParent) ? rawParent : null;
     const parent = groupableParent ?? clean;
@@ -528,20 +531,20 @@ export function groupCatalogByParent(
     if (!groupableParent) {
       standaloneLabels.set(
         clean,
-        entry.label || formatHarnessLabel(entry.provider, undefined, effectiveMap, translator),
+        entry.label || formatHarnessLabel(entry.harnessId, undefined, effectiveMap, translator),
       );
     }
     const label = isDefault
       ? translator.t("locations.harnesses.account.default")
       : formatAccountLabel(
-          entry.provider,
+          entry.harnessId,
           ext?.label ?? entry.accountLabel,
           parent,
           effectiveMap,
           translator,
         );
     const list = groups.get(parent) ?? [];
-    list.push({ harnessId: entry.provider, label, isDefault, entry });
+    list.push({ harnessId: entry.harnessId, label, isDefault, entry });
     groups.set(parent, list);
   }
 
@@ -560,8 +563,8 @@ export function groupCatalogByParent(
     .sort(
       (a, b) =>
         compareHarnesses(
-          { provider: a.parentHarnessId, label: a.label },
-          { provider: b.parentHarnessId, label: b.label },
+          { harnessId: a.parentHarnessId, label: a.label },
+          { harnessId: b.parentHarnessId, label: b.label },
         ) || a.parentHarnessId.localeCompare(b.parentHarnessId),
     );
 }

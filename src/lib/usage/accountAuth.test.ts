@@ -6,7 +6,7 @@ import { accountVerification, evaluateAccountAuthStatus } from "./accountAuth";
 
 function harness(overrides: Partial<Harness> = {}): Harness {
   return {
-    provider: "claude",
+    harnessId: "claude",
     label: "Claude",
     enabled: true,
     status: "ready",
@@ -32,7 +32,7 @@ describe("evaluateAccountAuthStatus", () => {
       report,
     });
     const available = { status: "available" as const, windows: [] };
-    const work = (over: Partial<Harness>) => [harness({ provider: "claude-work", ...over })];
+    const work = (over: Partial<Harness>) => [harness({ harnessId: "claude-work", ...over })];
     const status = (input: Partial<Parameters<typeof evaluateAccountAuthStatus>[0]>) =>
       evaluateAccountAuthStatus({
         account,

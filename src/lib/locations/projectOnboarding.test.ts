@@ -1,8 +1,8 @@
-import { ProjectAddError } from "../daemon/client";
 import { describe, expect, it, vi } from "vitest";
 import type { Project, Location } from "../daemon/domain";
 import { buildNewThreadCatalog } from "./locationCatalog";
 import {
+  ProjectAddError,
   addLocalProject,
   cloneGithubRepo,
   createDirectoryProject,

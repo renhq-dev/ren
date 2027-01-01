@@ -647,7 +647,7 @@ describe("NewThreadLocationBar", () => {
         },
       );
       const client = () => ({
-        providers: {
+        harnesses: {
           listControls: vi.fn(async () => ({
             provider: "codex",
             requestId: "test",
@@ -667,17 +667,17 @@ describe("NewThreadLocationBar", () => {
           clientEpoch: () => 1,
           connState: () => "connected",
           target: () => ({
-            provider: "codex",
+            harnessId: "codex",
             modelId: "test",
             permissionId: "plan",
-            thinkingOptionId: "high",
+            reasoningId: "high",
             cwd: resolvePendingLocation(loc()!, remoteDraft() ? peer : grouped).rootPath,
           }),
           onOptionsChange: vi.fn(),
         });
       });
       flush();
-      expect(localClient.providers.listControls).toHaveBeenCalledOnce();
+      expect(localClient.harnesses.listControls).toHaveBeenCalledOnce();
       openTarget();
       const column = () => picker()!.querySelector('[data-column="projects"]')!;
       const projectRows = () => [
@@ -725,11 +725,11 @@ describe("NewThreadLocationBar", () => {
       expect(row("feature")).toBeTruthy();
       expect(onChange).not.toHaveBeenCalled();
       expect(onSelectLocation).not.toHaveBeenCalled();
-      expect(peerClient.providers.listControls).not.toHaveBeenCalled();
-      expect(localClient.providers.listControls).toHaveBeenCalledOnce();
+      expect(peerClient.harnesses.listControls).not.toHaveBeenCalled();
+      expect(localClient.harnesses.listControls).toHaveBeenCalledOnce();
       row("feature").click();
       flush();
-      expect(peerClient.providers.listControls).toHaveBeenCalledExactlyOnceWith(
+      expect(peerClient.harnesses.listControls).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ provider: "codex/test", cwd: "/srv/feature" }),
       );
       expect(onSelectLocation).toHaveBeenCalledExactlyOnceWith(

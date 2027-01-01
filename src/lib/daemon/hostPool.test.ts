@@ -324,12 +324,12 @@ describe("createHostPool", () => {
     const routed = routing.getClientForThread("srv_linux:a")!;
     expect(routing.getRoutedClientForHost(id)).toBe(routed);
     expect(routed.routed).toBe(true);
-    const sendAgentMessage = vi.fn();
-    primary.primaryClient = { ...primary.primaryClient, sendAgentMessage };
+    const sendMessage = vi.fn();
+    primary.primaryClient = { ...primary.primaryClient, sendMessage };
     const replaced = must(routing.getClientForThread("srv_linux:a") ?? undefined);
     expect(replaced).not.toBe(routed);
-    await replaced.sendAgentMessage("local", "hello");
-    expect(sendAgentMessage).toHaveBeenCalledWith("local", "hello");
+    await replaced.sendMessage("local", "hello");
+    expect(sendMessage).toHaveBeenCalledWith("local", "hello");
     expect(peer.client.routed).toBe(false);
     expect(snapshot()).toMatchObject({
       listsSettled: true,
@@ -360,7 +360,7 @@ describe("createHostPool", () => {
     expect(pool.connectedChannels()).toEqual([]);
     expect(snapshot().route).toBeNull();
     expect(snapshot().display?.threads()).toBe(peer.threads());
-    expect(() => routed.agents.ref("srv_linux:a")).toThrow("Host is offline.");
+    expect(() => routed.threads.ref("srv_linux:a")).toThrow("Host is offline.");
     expect(pool.listedChannels()).toEqual([peer]);
     expect(pool.peerEpochFor(id)).toBeGreaterThan(epoch);
     expect(routing.getHostContext(id).connected).toBe(false);
@@ -382,7 +382,7 @@ describe("createHostPool", () => {
     flush();
     expect(snapshot().route).toBeNull();
     expect(routing.getClientForHost(null)).not.toBeNull();
-    expect(() => routed.agents.ref("srv_linux:a")).toThrow("Host is offline.");
+    expect(() => routed.threads.ref("srv_linux:a")).toThrow("Host is offline.");
     expect(routing.getHostContext(id).connected).toBe(false);
     expect(routing.getClientForHost(id)).toBeNull();
     pool.detach();
@@ -476,7 +476,7 @@ describe("createHostPool", () => {
     });
     const release = vi.fn();
     const subscribe = vi.fn(() => ({ ready: Promise.resolve(), release }));
-    const primary = { subscribeProviderSubagents: subscribe } as unknown as RenDaemonClient;
+    const primary = { subscribeHarnessSubagents: subscribe } as unknown as RenDaemonClient;
     let opened = 0;
     const { pool, cleanup } = createRoot((cleanup) => {
       const pool = createHostPool({ openChannel: async () => peer.routed });
@@ -489,8 +489,8 @@ describe("createHostPool", () => {
       const routed = routing.createRoutedClient(primary);
       createEffect(pool.connectedChannels, (channels) => {
         if (!channels.length) return undefined;
-        routed.agents.ref("srv_linux:a");
-        const sub = routed.subscribeProviderSubagents(vi.fn(), vi.fn());
+        routed.threads.ref("srv_linux:a");
+        const sub = routed.subscribeHarnessSubagents(vi.fn(), vi.fn());
         opened++;
         return sub.release;
       });
@@ -527,8 +527,8 @@ describe("createHostPool", () => {
       createEffect(worktreeId, (id) => {
         if (!id) return undefined;
         runs++;
-        routed.agents.ref("srv_linux:a");
-        return routed.observeWorkspaceSetup(id, () => {});
+        routed.threads.ref("srv_linux:a");
+        return routed.observeWorktreeSetup(id, () => {});
       });
       return { pool, setWorktreeId, cleanup };
     });
@@ -629,7 +629,7 @@ describe("createHostPool", () => {
     const { origin, hostsSub } = makeFakeOrigin();
     const primaryRelease = vi.fn();
     const primarySubscribe = vi.fn(() => ({ ready: Promise.resolve(), release: primaryRelease }));
-    const primary = { subscribeProviderSubagents: primarySubscribe } as unknown as RenDaemonClient;
+    const primary = { subscribeHarnessSubagents: primarySubscribe } as unknown as RenDaemonClient;
     const { pool, routed, cleanup } = createRoot((cleanup) => {
       const pool = createHostPool({
         openChannel: async (_origin, serverId) => (serverId === "srv_gpu" ? gpu : linux).routed,
@@ -651,7 +651,7 @@ describe("createHostPool", () => {
     const lifecycle = { onRestored: vi.fn(), onFailed: vi.fn() };
     const usageRestored = vi.fn();
     const usageChanged = vi.fn();
-    const subagents = routed.subscribeProviderSubagents(vi.fn(), vi.fn(), lifecycle);
+    const subagents = routed.subscribeHarnessSubagents(vi.fn(), vi.fn(), lifecycle);
     const stopUsage = pool
       .getChannel("srv_gpu")!
       .client.subscribeUsageReportChanges(usageChanged, usageRestored);
@@ -1451,19 +1451,17 @@ describe("createRoutedRenDaemonClient", () => {
     const primarySend = vi.fn(async () => ({}));
     const peerSend = vi.fn(async () => ({}));
     const peerPrompts = vi.fn();
-    const peerFetch = vi.fn(async ({ agentId }: { agentId: string }) => ({
-      agent: { id: agentId, workspaceId: "ws9" } as RenAgent,
-    }));
+    const peerFetch = vi.fn(async (id: string) => ({ id, workspaceId: "ws9" }) as RenAgent);
     let resolvePeerReady!: () => void;
     const primary = {
-      sendAgentMessage: primarySend,
-      subscribeProviderSubagents: vi.fn(() => ({ ready: Promise.resolve(), release: vi.fn() })),
+      sendMessage: primarySend,
+      subscribeHarnessSubagents: vi.fn(() => ({ ready: Promise.resolve(), release: vi.fn() })),
     } as unknown as RenDaemonClient;
     const peer = {
-      sendAgentMessage: peerSend,
-      fetchAgent: peerFetch,
-      fetchAgentPrompts: peerPrompts,
-      subscribeProviderSubagents: vi.fn(() => ({
+      sendMessage: peerSend,
+      fetchThread: peerFetch,
+      fetchThreadPrompts: peerPrompts,
+      subscribeHarnessSubagents: vi.fn(() => ({
         ready: new Promise<void>((r) => (resolvePeerReady = r)),
         release: vi.fn(),
       })),
@@ -1475,21 +1473,18 @@ describe("createRoutedRenDaemonClient", () => {
       primaryContext: vi.fn(),
     }).createRoutedClient(primary);
 
-    await routed.sendAgentMessage("local_1", "hello");
-    await routed.sendAgentMessage("srv_gpu:remote_2", "run");
-    await routed.fetchAgentPrompts({ agentId: "srv_gpu:remote_2", beforeSeq: 10 });
-    expect(peerPrompts).toHaveBeenCalledWith({ agentId: "remote_2", beforeSeq: 10 });
-    const fetched = await routed.fetchAgent({ agentId: "srv_gpu:remote_2" });
+    await routed.sendMessage("local_1", "hello");
+    await routed.sendMessage("srv_gpu:remote_2", "run");
+    await routed.fetchThreadPrompts({ threadId: "srv_gpu:remote_2", beforeSeq: 10 });
+    expect(peerPrompts).toHaveBeenCalledWith({ threadId: "remote_2", beforeSeq: 10 });
+    const fetched = await routed.fetchThread("srv_gpu:remote_2");
     expect([primarySend.mock.calls[0], peerSend.mock.calls[0]]).toEqual([
       ["local_1", "hello"],
       ["remote_2", "run"],
     ]);
-    expect([fetched?.agent.id, fetched?.agent.workspaceId]).toEqual([
-      "srv_gpu:remote_2",
-      "srv_gpu:ws9",
-    ]);
+    expect([fetched?.id, fetched?.workspaceId]).toEqual(["srv_gpu:remote_2", "srv_gpu:ws9"]);
 
-    const sub = routed.subscribeProviderSubagents(vi.fn(), vi.fn());
+    const sub = routed.subscribeHarnessSubagents(vi.fn(), vi.fn());
     let settled = false;
     void sub.ready.then(() => (settled = true));
     await waitForUpdates();

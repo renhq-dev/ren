@@ -182,7 +182,7 @@ describe("send now", () => {
     let listener = (_state: { items: ThreadQueueItem[] }) => {};
     let serverItems: ThreadQueueItem[] = [];
     const client = fakeRoutedClient({
-      agents: {
+      threads: {
         ref: () => ({
           queue: { subscribe: (next: typeof listener) => ((listener = next), () => {}) },
         }),

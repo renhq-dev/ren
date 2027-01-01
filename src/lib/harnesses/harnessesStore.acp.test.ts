@@ -31,7 +31,7 @@ function setup(initial: Record<string, Record<string, unknown>> = {}) {
       get: vi.fn(async () => ({ config: { providers: structuredClone(host.providers) } })),
       patch,
     },
-    providers: {
+    harnesses: {
       snapshot: vi.fn(async () => ({
         entries: [
           { provider: "claude", status: "ready", enabled: true },
@@ -127,11 +127,11 @@ describe("harnessesStore ACP contract", () => {
     let onChanged: (() => void) | undefined;
     let qwenStatus: "loading" | "unavailable" = "loading";
     const { store, client, host } = setup();
-    vi.mocked(client.providers.subscribe).mockImplementation((cb) => {
+    vi.mocked(client.harnesses.subscribe).mockImplementation((cb) => {
       onChanged = () => cb({ entries: [], generatedAt: "2026-12-20T00:00:00.000Z" });
       return () => {};
     });
-    vi.mocked(client.providers.snapshot).mockImplementation(async () => ({
+    vi.mocked(client.harnesses.snapshot).mockImplementation(async () => ({
       requestId: "snap",
       generatedAt: "2026-12-20T00:00:00.000Z",
       entries: [

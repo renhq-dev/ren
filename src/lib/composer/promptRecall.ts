@@ -183,8 +183,8 @@ export function collectSentPrompts(
   return prompts;
 }
 
-type PromptClient = Pick<RoutedRenDaemonClient, "fetchAgentPrompts">;
-type PromptPage = Awaited<ReturnType<PromptClient["fetchAgentPrompts"]>>;
+type PromptClient = Pick<RoutedRenDaemonClient, "fetchThreadPrompts">;
+type PromptPage = Awaited<ReturnType<PromptClient["fetchThreadPrompts"]>>;
 
 interface PromptSource {
   items: readonly TimelineItem[];
@@ -268,7 +268,7 @@ export function createPromptHistory(
     ) {
       const load = async () => {
         try {
-          const page = await client.fetchAgentPrompts({ agentId: threadId, beforeSeq: cursor });
+          const page = await client.fetchThreadPrompts({ threadId, beforeSeq: cursor });
           const current = source(threadId);
           if (
             cache.get(threadId) !== entry ||

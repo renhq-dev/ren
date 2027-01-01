@@ -674,15 +674,15 @@ describe("ThreadPeekDialog", () => {
         harnessId: "claude",
         label: "Claude Code",
         models: [
-          { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, thinkingOptions: [] },
+          { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, reasoningOptions: [] },
         ],
-        modes: [],
+        permissions: [],
       },
       {
         harnessId: "opencode",
         label: "OpenCode",
-        models: [{ id: "acme/custom-1", label: "Zenith 1", isDefault: true, thinkingOptions: [] }],
-        modes: [],
+        models: [{ id: "acme/custom-1", label: "Zenith 1", isDefault: true, reasoningOptions: [] }],
+        permissions: [],
       },
     ]);
     flush();
@@ -703,10 +703,10 @@ describe("ThreadPeekDialog", () => {
         harnessId: "claude",
         label: "Claude Code",
         models: [
-          { id: "m1", label, thinkingOptions: [] },
-          { id: "m2", label: `${label} next`, thinkingOptions: [] },
+          { id: "m1", label, reasoningOptions: [] },
+          { id: "m2", label: `${label} next`, reasoningOptions: [] },
         ],
-        modes: [],
+        permissions: [],
       },
     ];
     const client = fakeTimelineClient([

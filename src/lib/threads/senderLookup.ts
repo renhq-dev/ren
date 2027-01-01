@@ -17,7 +17,7 @@ interface SenderModel {
   provider?: string;
 }
 
-export type SenderLookupClient = Pick<RoutedRenDaemonClient, "fetchAgent">;
+export type SenderLookupClient = Pick<RoutedRenDaemonClient, "fetchThread">;
 
 type LiveThread = Pick<Thread, "id" | "title" | "model" | "provider">;
 
@@ -144,12 +144,12 @@ export function createSenderLookup(storage: Pick<Storage, "getItem" | "setItem">
     const { inflight: pending, missing, failed } = scoped(client);
     const existing = pending.get(senderId);
     if (existing) return existing;
-    const request = client.fetchAgent({ agentId: senderId }).then(
+    const request = client.fetchThread(senderId).then(
       (result) => {
         pending.delete(senderId);
         const current = resolved.get(senderId);
         if (current) return current;
-        if (result) return seed(senderId, result.agent);
+        if (result) return seed(senderId, result);
         missing.set(senderId, true);
         return null;
       },

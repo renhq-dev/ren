@@ -34,7 +34,7 @@ const LONG_HOST = "aleksandra-wisniewska-kowalczyk-build-machine.tail0a1b2c.ts.n
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const harness = (id: string, label: string, patch: Partial<Harness> = {}): Harness => ({
-  provider: id,
+  harnessId: id,
   label,
   status: "unavailable",
   enabled: false,
@@ -69,7 +69,7 @@ function createHarnessSpecimen(
     setEnabled: async (id: string, enabled: boolean) => {
       setHarnesses((list) =>
         list.map((item) =>
-          item.provider === id
+          item.harnessId === id
             ? { ...item, enabled, status: enabled ? "loading" : "unavailable" }
             : item,
         ),

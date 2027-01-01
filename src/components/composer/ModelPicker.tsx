@@ -368,7 +368,7 @@ export function ModelPicker(props: ModelPickerProps) {
                 {(p) => {
                   const targetLabel = () =>
                     formatProfileTarget(p(), props.harnesses, {
-                      omitAccount: Boolean(profileAccountTag(p().provider)),
+                      omitAccount: Boolean(profileAccountTag(p().harnessId)),
                       parentHarnessByAccountId: parentHarnessByAccountId(),
                     });
                   const detail = createMemo(() => {
@@ -402,12 +402,12 @@ export function ModelPicker(props: ModelPickerProps) {
                         <ModelIcon
                           brand={resolveModelBrand(
                             p().model,
-                            p().provider,
+                            p().harnessId,
                             parentHarnessByAccountId(),
                           )}
                           label={resolveModelIconLabel(
                             props.harnesses,
-                            p().provider,
+                            p().harnessId,
                             p().model ?? null,
                           )}
                           size={16}
@@ -422,7 +422,7 @@ export function ModelPicker(props: ModelPickerProps) {
                             >
                               {p().name}
                             </span>
-                            <AccountTag label={profileAccountTag(p().provider)} />
+                            <AccountTag label={profileAccountTag(p().harnessId)} />
                             <Show when={defaultTag()}>
                               {(tag) => (
                                 <Pill
@@ -470,11 +470,11 @@ export function ModelPicker(props: ModelPickerProps) {
           </Show>
         </div>
         <Show when={measuring()}>
-          <Keyed each={tabEntries()} by={(entry) => entry.provider}>
+          <Keyed each={tabEntries()} by={(entry) => entry.harnessId}>
             {(entry) => (
-              <Show when={hasProfiles() || entry().provider !== activeHarnessId()}>
+              <Show when={hasProfiles() || entry().harnessId !== activeHarnessId()}>
                 <div class={local.view} inert>
-                  {modelBody(() => entry().provider)}
+                  {modelBody(() => entry().harnessId)}
                 </div>
               </Show>
             )}

@@ -68,7 +68,7 @@ const refetches: Record<string, () => Promise<unknown>> = {
 };
 const subscriptions: { id: string; emit: (event: unknown) => void }[] = [];
 const client = fakeRoutedClient({
-  agents: {
+  threads: {
     ref: (id: string) => ({
       timeline: {
         subscribe: (emit: (event: unknown) => void) => {
@@ -122,11 +122,11 @@ const loadingPane = () => document.querySelector('div[aria-busy="true"]:has(> di
 
 it("starts the sender lookup before showing a timeline and never waits for a slow sender", async () => {
   const loaded: boolean[] = [];
-  const fetchAgent = vi.fn(() => {
+  const fetchThread = vi.fn(() => {
     loaded.push(Boolean(document.querySelector('[data-thread-id="slow-sender"]')));
     return new Promise<null>(() => {});
   });
-  mountThread("sender-loading", { ...client, fetchAgent });
+  mountThread("sender-loading", { ...client, fetchThread });
   arrival.resolve({
     ...page,
     entries: [
@@ -285,7 +285,7 @@ it("stays silent on bare visibilitychange and still catches up on subscription_r
     };
   });
   const localClient = fakeRoutedClient({
-    agents: {
+    threads: {
       ref: (id: string) => ({
         timeline: {
           subscribe: (emit: (event: unknown) => void) => {
@@ -354,7 +354,7 @@ it("animates arrival with transform only after columnReady commits, and skips WA
   };
   let nextArrival = Promise.withResolvers<unknown>();
   const localClient = fakeRoutedClient({
-    agents: {
+    threads: {
       ref: (id: string) => ({
         timeline: {
           subscribe: (emit: (event: unknown) => void) => {

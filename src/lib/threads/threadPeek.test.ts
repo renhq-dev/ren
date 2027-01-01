@@ -255,12 +255,12 @@ describe("threadPeek", () => {
       { id: "claude-alt", parentHarnessId: "claude", label: "Alternate", enabled: true },
     ];
     const alt: HarnessCatalogEntry = {
-      provider: "claude-alt",
+      harnessId: "claude-alt",
       label: "Claude Alt",
-      parentProvider: "claude",
+      parentHarnessId: "claude",
       accountLabel: "Alternate",
-      models: [{ id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, thinkingOptions: [] }],
-      modes: [],
+      models: [{ id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, reasoningOptions: [] }],
+      permissions: [],
     };
     expect(
       resolvePeekTarget({

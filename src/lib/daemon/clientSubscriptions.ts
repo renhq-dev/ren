@@ -29,8 +29,9 @@ export type WorktreeSetupSnapshot = NonNullable<Awaited<SetupObservation["ready"
 
 export interface HarnessSubagentInfo extends Pick<
   ProviderSubagentDescriptorPayload,
-  "id" | "provider" | "createdAt"
+  "id" | "createdAt"
 > {
+  harnessId: string;
   model: string | null;
   title: string;
   subtitle: string | null;
@@ -44,7 +45,10 @@ type SubagentUpdate = Extract<
   { type: "agent.provider_subagents.update" }
 >["payload"];
 type SubagentTimeline = Extract<SubagentUpdate, { kind: "timeline" }>;
-type HarnessSubagentRef = Pick<SubagentTimeline, "parentAgentId" | "subagentId">;
+interface HarnessSubagentRef {
+  parentThreadId: string;
+  subagentId: string;
+}
 
 export type HarnessSubagentRow = Pick<SubagentTimeline, "item" | "timestamp" | "epoch" | "seq"> & {
   seqStart: NonNullable<SubagentTimeline["seqStart"]>;
@@ -55,8 +59,8 @@ export interface HarnessSubagentTimelineEvent extends HarnessSubagentRef {
 }
 
 export type HarnessSubagentUpdate =
-  | { kind: "upsert"; parentAgentId: string; subagent: HarnessSubagentInfo }
-  | { kind: "remove"; parentAgentId: string; subagentId: string };
+  | { kind: "upsert"; parentThreadId: string; subagent: HarnessSubagentInfo }
+  | { kind: "remove"; parentThreadId: string; subagentId: string };
 
 export interface DictationEventHandlers {
   onPartial?: (payload: { dictationId: string; text: string }) => void;
@@ -79,8 +83,8 @@ interface SubscriptionLifecycle {
 }
 
 export interface HostSubscriptionLifecycle {
-  onRestored: (serverId: HostIdInput | null) => void;
-  onFailed: (serverId: HostIdInput | null) => void;
+  onRestored: (hostId: HostIdInput | null) => void;
+  onFailed: (hostId: HostIdInput | null) => void;
 }
 
 type EventSubscriptionName = Parameters<RenApi["observeEvents"]>[0][number];
@@ -160,7 +164,7 @@ export function toHarnessSubagentInfo(
   const model = raw.model?.trim() || null;
   const base = {
     id: raw.id,
-    provider: raw.provider ?? "",
+    harnessId: raw.provider ?? "",
     model,
     subtitle: subtitle && subtitle !== explicitTitle ? subtitle : null,
     status: raw.status,
@@ -245,7 +249,7 @@ export function subscribeRenewedEvent(
   };
 }
 
-export function subscribeProviderSubagentsForDaemon(
+export function subscribeHarnessSubagentsForDaemon(
   daemon: DaemonClient,
   api: RenApi,
   handler: (event: HarnessSubagentUpdate) => void,
@@ -262,19 +266,19 @@ export function subscribeProviderSubagentsForDaemon(
       if (payload.kind === "upsert") {
         handler({
           kind: "upsert",
-          parentAgentId: payload.subagent.parentAgentId,
+          parentThreadId: payload.subagent.parentAgentId,
           subagent: toHarnessSubagentInfo(payload.subagent),
         });
       } else if (payload.kind === "remove") {
         handler({
           kind: "remove",
-          parentAgentId: payload.parentAgentId,
+          parentThreadId: payload.parentAgentId,
           subagentId: payload.subagentId,
         });
       } else {
         const { parentAgentId, subagentId, item, timestamp, epoch, seqStart, seq } = payload;
         onTimeline({
-          parentAgentId,
+          parentThreadId: parentAgentId,
           subagentId,
           ...(seqStart === undefined ? {} : { row: { item, timestamp, epoch, seqStart, seq } }),
         });

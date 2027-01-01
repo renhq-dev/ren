@@ -46,7 +46,7 @@ it("follows one thread's background work and shows its last known items at once 
   const stop = vi.fn(async () => {});
   const ref = vi.fn(() => ({ backgroundWork: { stop } }));
   const client = fakeRoutedClient({
-    agents: { ref },
+    threads: { ref },
     subscribeBackgroundWork: (
       threadId: string,
       emit: (items: ThreadBackgroundWorkItem[]) => void,
@@ -156,7 +156,7 @@ it("clears stale cached background work on return when the node reports none wit
     release: () => void;
   }[] = [];
   const client = fakeRoutedClient({
-    agents: { ref: vi.fn() },
+    threads: { ref: vi.fn() },
     subscribeBackgroundWork: (
       threadId: string,
       emit: (items: ThreadBackgroundWorkItem[]) => void,
@@ -291,7 +291,7 @@ it("surfaces offline or disconnected errors when stopping cached work without a 
     expect(store.stopError()).toBe("Not connected");
     setClient(
       fakeRoutedClient({
-        agents: { ref: vi.fn() },
+        threads: { ref: vi.fn() },
         subscribeBackgroundWork: () => () => {},
       }),
     );

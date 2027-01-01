@@ -60,7 +60,7 @@ describe("buildAcpAddPatch", () => {
 
 describe("collectHarnessIds", () => {
   it("joins the snapshot and every config key, so a disabled or broken entry still counts as added", () => {
-    const ids = collectHarnessIds([{ provider: "Claude" }], {
+    const ids = collectHarnessIds([{ harnessId: "Claude" }], {
       kilo: { enabled: false },
       " Junie ": {},
     });

@@ -10,25 +10,25 @@ import type { HarnessCatalogEntry, ModelOption } from "./models";
 import { must } from "../../test/assert";
 
 const models: ModelOption[] = [
-  { id: "claude-opus-5-5", label: "Opus 5.5", description: "Deep reasoning", thinkingOptions: [] },
+  { id: "claude-opus-5-5", label: "Opus 5.5", description: "Deep reasoning", reasoningOptions: [] },
   {
     id: "claude-sonnet-5-5",
     label: "Sonnet 5.5",
     description: "Balanced daily driver",
-    thinkingOptions: [],
+    reasoningOptions: [],
   },
-  { id: "claude-haiku-4", label: "Haiku 4", legacy: true, thinkingOptions: [] },
+  { id: "claude-haiku-4", label: "Haiku 4", legacy: true, reasoningOptions: [] },
 ];
 
 const catalog: HarnessCatalogEntry[] = [
-  { provider: "claude", label: "Claude Code", models, modes: [] },
+  { harnessId: "claude", label: "Claude Code", models, permissions: [] },
 ];
 
 describe("modelPicker helpers", () => {
   it("keeps a visible account under its original parent until the open picker releases it", () => {
-    const entry = { ...must(catalog[0]), provider: "work", parentProvider: "claude" };
+    const entry = { ...must(catalog[0]), harnessId: "work", parentHarnessId: "claude" };
     const open = modelPickerCatalog([entry]);
-    const live = modelPickerCatalog([{ ...entry, parentProvider: "codex" }]);
+    const live = modelPickerCatalog([{ ...entry, parentHarnessId: "codex" }]);
     expect(live.parentFor(" WORK ", open.groups)).toBe("claude");
     expect(live.parentFor("work")).toBe("codex");
     expect(live.showTabs("codex")).toBe(false);
@@ -54,13 +54,13 @@ describe("modelPicker helpers", () => {
 
   it("merges missing saved models and providers without mutating the catalog", () => {
     const merged = mergeSavedModelsIntoCatalog(catalog, [
-      { provider: "claude", model: "custom-model" },
-      { provider: "claude", model: null },
-      { provider: "legacy-harness", model: "old-1" },
+      { harnessId: "claude", model: "custom-model" },
+      { harnessId: "claude", model: null },
+      { harnessId: "legacy-harness", model: "old-1" },
       null,
     ]);
     expect(must(catalog[0]).models).toHaveLength(3);
-    expect(merged.map((entry) => entry.provider)).toEqual(["claude", "legacy-harness"]);
+    expect(merged.map((entry) => entry.harnessId)).toEqual(["claude", "legacy-harness"]);
     expect(must(merged[0]).models.map((m) => [m.id, m.label])).toEqual([
       ["claude-opus-5-5", "Opus 5.5"],
       ["claude-sonnet-5-5", "Sonnet 5.5"],
@@ -74,10 +74,10 @@ describe("modelPicker helpers", () => {
   it("does not synthesize disabled providers back into the browsable catalog", () => {
     const merged = mergeSavedModelsIntoCatalog(
       catalog,
-      [{ provider: "claude-alt", model: "claude-haiku-5-5" }],
+      [{ harnessId: "claude-alt", model: "claude-haiku-5-5" }],
       new Set(["claude-alt"]),
     );
-    expect(merged.map((entry) => entry.provider)).toEqual(["claude"]);
+    expect(merged.map((entry) => entry.harnessId)).toEqual(["claude"]);
   });
 
   it("keeps or synthesizes a current model in single-harness mode", () => {
@@ -86,7 +86,7 @@ describe("modelPicker helpers", () => {
     expect(appended.models.at(-1)?.id).toBe("custom-id");
     expect(must(catalog[0]).models).toHaveLength(3);
     const synthesized = includeCurrentModel(null, "codex", "gpt-6");
-    expect(synthesized.provider).toBe("codex");
+    expect(synthesized.harnessId).toBe("codex");
     expect(synthesized.models.map((m) => m.id)).toEqual(["gpt-6"]);
   });
 });

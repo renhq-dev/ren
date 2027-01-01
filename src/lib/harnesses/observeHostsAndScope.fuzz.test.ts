@@ -136,7 +136,7 @@ function host(serverId: string, state: HostSummary["status"]): HostSummary {
 
 function trackedPeer(id: HostId) {
   let listeners = 0;
-  const providers: Pick<RenDaemonClient["providers"], "subscribe" | "snapshot"> = {
+  const providers: Pick<RenDaemonClient["harnesses"], "subscribe" | "snapshot"> = {
     snapshot: async () => ({
       entries: [],
       requestId: id,
@@ -149,7 +149,7 @@ function trackedPeer(id: HostId) {
       };
     },
   };
-  const client = { providers } as RenDaemonClient;
+  const client = { harnesses: providers } as RenDaemonClient;
   return { peer: fakePeer(id, client), listeners: () => listeners };
 }
 

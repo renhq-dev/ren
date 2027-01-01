@@ -28,29 +28,29 @@ const COPILOT_AGENT = "https://agentclientprotocol.com/protocol/session-modes#ag
 const COPILOT_PLAN = "https://agentclientprotocol.com/protocol/session-modes#plan";
 const effort = (...ids: string[]) => ids.map((id) => ({ id, label: id }));
 const harness = (
-  provider: string,
-  defaultModeId: string | null,
+  harnessId: string,
+  defaultPermissionId: string | null,
   tiers: [string, string, string | null][],
 ): HarnessCatalogEntry => ({
-  provider,
-  label: provider,
-  defaultModeId,
+  harnessId,
+  label: harnessId,
+  defaultPermissionId,
   models: [
     {
       id: "m1",
       label: "M1",
-      thinkingOptions: effort("low", "high"),
-      defaultThinkingOptionId: "low",
+      reasoningOptions: effort("low", "high"),
+      defaultReasoningId: "low",
     },
     {
       id: "m2",
       label: "M2",
-      thinkingOptions: effort("low", "high"),
-      defaultThinkingOptionId: "low",
+      reasoningOptions: effort("low", "high"),
+      defaultReasoningId: "low",
     },
-    { id: "plain", label: "Plain", thinkingOptions: [] },
+    { id: "plain", label: "Plain", reasoningOptions: [] },
   ],
-  modes: tiers.map(([id, label, permissionTier]) => ({ id, label, permissionTier })),
+  permissions: tiers.map(([id, label, permissionTier]) => ({ id, label, permissionTier })),
 });
 
 const claude = harness("claude", "auto", [
@@ -91,7 +91,9 @@ const harnesses = [claude, codex, copilot, opencode, pi, omp, antigravity];
 
 const untiered = (entry: HarnessCatalogEntry, ...ids: string[]) => ({
   ...entry,
-  modes: entry.modes.map((m) => (ids.includes(m.id) ? { ...m, permissionTier: null } : m)),
+  permissions: entry.permissions.map((m) =>
+    ids.includes(m.id) ? { ...m, permissionTier: null } : m,
+  ),
 });
 const agentOn = (
   entry: HarnessCatalogEntry,
@@ -99,7 +101,7 @@ const agentOn = (
   patch: Partial<Thread> = {},
 ) =>
   ({
-    provider: entry.provider,
+    provider: entry.harnessId,
     model: "m1",
     thinkingOptionId: "high",
     currentModeId,
@@ -108,13 +110,13 @@ const agentOn = (
   }) as unknown as Thread;
 const switchTo = (
   entry: HarnessCatalogEntry,
-  modeId: string | null,
+  permissionId: string | null,
   patch: Partial<HarnessSelection> = {},
 ): HarnessSelection => ({
-  provider: entry.provider,
+  harnessId: entry.harnessId,
   modelId: "m1",
-  thinkingOptionId: "high",
-  permissionId: modeId,
+  reasoningId: "high",
+  permissionId,
   ...patch,
 });
 const context = (agent: Thread, patch: Partial<PickContext> = {}): PickContext => ({
@@ -127,20 +129,20 @@ const context = (agent: Thread, patch: Partial<PickContext> = {}): PickContext =
   ...patch,
 });
 const pick = (ctx: PickContext, entry: HarnessCatalogEntry, modelId = "m1") =>
-  resolveModelPick(ctx, { harness: entry.provider, modelId, savedReasoningId: "low" });
+  resolveModelPick(ctx, { harness: entry.harnessId, modelId, savedReasoningId: "low" });
 const switchTarget = (action: ReturnType<typeof pick> | ReturnType<typeof resolveProfilePick>) => {
   if (action?.kind !== "switch") throw new Error(`expected switch, got ${JSON.stringify(action)}`);
   return action.target;
 };
-const behind = (entry: HarnessCatalogEntry, modeId?: string) => ({
-  queuedSwitch: { provider: entry.provider, ...(modeId ? { modeId } : {}) },
+const behind = (entry: HarnessCatalogEntry, permissionId?: string) => ({
+  queuedSwitch: { provider: entry.harnessId, ...(permissionId ? { modeId: permissionId } : {}) },
 });
 const pendingHarnessSwitch = switchTo(codex, "auto", { modelId: "m1" });
 const plan = (overrides: Partial<Parameters<typeof planHarnessSwitch>[0]> = {}) => {
   const entry = overrides.entry === undefined ? codex : overrides.entry;
   return planHarnessSwitch({
     pendingHarnessSwitch,
-    permissions: entry?.modes ?? [],
+    permissions: entry?.permissions ?? [],
     currentHarness: "claude",
     running: false,
     switchQueued: false,
@@ -150,34 +152,44 @@ const plan = (overrides: Partial<Parameters<typeof planHarnessSwitch>[0]> = {}) 
 };
 
 describe("permission monotonicity and mapping", () => {
-  it("takes the loosest tier within the limit and ignores untiered modes", () => {
+  it("takes the loosest tier within the limit and ignores untiered permissions", () => {
     expect(
       [0, 1, 2, 3].map((limit) =>
-        selectPermissionsWithin(claude.modes, limit, claude.defaultModeId),
+        selectPermissionsWithin(claude.permissions, limit, claude.defaultPermissionId),
       ),
     ).toEqual(["plan", "default", "acceptEdits", "bypassPermissions"]);
-    expect(selectPermissionsWithin(codex.modes, 0, codex.defaultModeId)).toBe("auto-review");
+    expect(selectPermissionsWithin(codex.permissions, 0, codex.defaultPermissionId)).toBe(
+      "auto-review",
+    );
     expect(
-      selectPermissionsWithin(untiered(claude, "default").modes, 1, claude.defaultModeId),
+      selectPermissionsWithin(
+        untiered(claude, "default").permissions,
+        1,
+        claude.defaultPermissionId,
+      ),
     ).toBe("plan");
     expect(
-      selectPermissionsWithin(untiered(codex, "auto-review").modes, 1, codex.defaultModeId),
+      selectPermissionsWithin(
+        untiered(codex, "auto-review").permissions,
+        1,
+        codex.defaultPermissionId,
+      ),
     ).toBeNull();
-    expect(selectPermissionsWithin(pi.modes, 3, pi.defaultModeId)).toBeNull();
+    expect(selectPermissionsWithin(pi.permissions, 3, pi.defaultPermissionId)).toBeNull();
   });
 
   it("never loosens across any ranked harness pair while something as strict is offered", () => {
     const tiers = ["planning", "safe", "moderate", "dangerous"];
     const rank = (entry: HarnessCatalogEntry, id: string | null) =>
-      tiers.indexOf(entry.modes.find((m) => m.id === id)?.permissionTier ?? "");
+      tiers.indexOf(entry.permissions.find((m) => m.id === id)?.permissionTier ?? "");
     const ranked = harnesses.filter((entry) => entry !== pi);
     for (const home of ranked) {
-      for (const { id } of home.modes) {
+      for (const { id } of home.permissions) {
         for (const target of ranked.filter((entry) => entry !== home)) {
-          const modeId = switchTarget(pick(context(agentOn(home, id)), target)).permissionId;
-          const got = rank(target, modeId);
-          const offered = target.modes.map((m) => rank(target, m.id));
-          expect(got, `${home.provider}:${id} -> ${target.provider}`).toBeLessThanOrEqual(
+          const permissionId = switchTarget(pick(context(agentOn(home, id)), target)).permissionId;
+          const got = rank(target, permissionId);
+          const offered = target.permissions.map((m) => rank(target, m.id));
+          expect(got, `${home.harnessId}:${id} -> ${target.harnessId}`).toBeLessThanOrEqual(
             Math.max(rank(home, id), Math.min(...offered)),
           );
         }
@@ -208,16 +220,16 @@ describe("permission monotonicity and mapping", () => {
     ).toBe("bypassPermissions");
 
     const from = context(agentOn(claude, "default"), {
-      pendingHarnessSwitch: switchTo(codex, "auto", { providerOptions: { fast_mode: true } }),
+      pendingHarnessSwitch: switchTo(codex, "auto", { harnessOptions: { fast_mode: true } }),
       pending: { reasoningId: "high" },
     });
     expect(switchTarget(pick(from, antigravity, "m2"))).toStrictEqual({
-      provider: "antigravity",
+      harnessId: "antigravity",
       modelId: "m2",
-      thinkingOptionId: "low",
+      reasoningId: "low",
       permissionId: "accept-edits",
     });
-    expect(switchTarget(pick(from, antigravity, "plain")).thinkingOptionId).toBeNull();
+    expect(switchTarget(pick(from, antigravity, "plain")).reasoningId).toBeNull();
     expect(pick(context(agentOn(claude, "default"), { entries: [claude] }), codex)).toBeNull();
   });
 
@@ -252,37 +264,40 @@ describe("permission monotonicity and mapping", () => {
     ).toMatchObject([{ id: "auto", permissionTier: "moderate" }]);
   });
 
-  it("handles profile picks, stale modes, and multi-account switches", () => {
+  it("handles profile picks, stale permissions, and multi-account switches", () => {
     const home = agentOn(claude, "default");
     const prof = (entry: HarnessCatalogEntry, patch: Partial<Profile> = {}): Profile => ({
       id: "p",
       name: "Deep work",
-      provider: entry.provider,
+      harnessId: entry.harnessId,
       model: "m2",
-      thinkingOptionId: "high",
+      reasoningId: "high",
       ...patch,
     });
     expect(resolveProfilePick(context(home), prof(claude))).toEqual({
       kind: "live",
       settings: { modelId: "m2", reasoningId: "high" },
     });
-    expect(resolveProfilePick(context(home), prof(claude, { modeId: "gone" })).kind).toBe("reject");
+    expect(resolveProfilePick(context(home), prof(claude, { permissionId: "gone" })).kind).toBe(
+      "reject",
+    );
     expect(
-      switchTarget(resolveProfilePick(context(home), prof(antigravity, { modeId: "full-access" })))
-        .permissionId,
+      switchTarget(
+        resolveProfilePick(context(home), prof(antigravity, { permissionId: "full-access" })),
+      ).permissionId,
     ).toBe("full-access");
     expect(
       plan({
         pendingHarnessSwitch: switchTarget(
-          resolveProfilePick(context(home), prof(codex, { modeId: "gone" })),
+          resolveProfilePick(context(home), prof(codex, { permissionId: "gone" })),
         ),
       }),
     ).toMatchObject({ issue: "permissions", target: { permissionId: null } });
 
     const claudeWork: HarnessCatalogEntry = {
       ...claude,
-      provider: "claude-work",
-      parentProvider: "claude",
+      harnessId: "claude-work",
+      parentHarnessId: "claude",
       accountLabel: "Work",
     };
     const picked = resolveModelPick(
@@ -292,9 +307,9 @@ describe("permission monotonicity and mapping", () => {
     expect(picked).toMatchObject({
       kind: "switch",
       target: {
-        provider: "claude-work",
+        harnessId: "claude-work",
         modelId: "m1",
-        thinkingOptionId: "high",
+        reasoningId: "high",
         permissionId: "acceptEdits",
       },
     });
@@ -310,7 +325,7 @@ describe("pick while switching and settle rules", () => {
     const rpcs: LiveSettings[] = [];
     const settleStage = () => {
       if (!state.pendingHarnessSwitch) return;
-      const entry = harnesses.find((e) => e.provider === state.pendingHarnessSwitch!.provider)!;
+      const entry = harnesses.find((e) => e.harnessId === state.pendingHarnessSwitch!.harnessId)!;
       const currentPlan = plan({
         pendingHarnessSwitch: state.pendingHarnessSwitch,
         entry,
@@ -383,7 +398,7 @@ describe("pick while switching and settle rules", () => {
     void looserT.send("switch", Promise.withResolvers<void>().promise);
     looserT.pick(claude, "m1");
     expect(looserT.state.pendingHarnessSwitch).toMatchObject({
-      provider: "claude",
+      harnessId: "claude",
       permissionId: null,
     });
 
@@ -416,7 +431,7 @@ describe("pick while switching and settle rules", () => {
         plan({
           pendingHarnessSwitch: {
             ...pendingHarnessSwitch,
-            providerOptions: { fast_mode: true },
+            harnessOptions: { fast_mode: true },
             carriesOptions: false,
           },
         }).target,
@@ -427,7 +442,7 @@ describe("pick while switching and settle rules", () => {
         plan({
           pendingHarnessSwitch: {
             ...pendingHarnessSwitch,
-            providerOptions: { fast_mode: true },
+            harnessOptions: { fast_mode: true },
             carriesOptions: true,
           },
         }).target,
@@ -461,14 +476,14 @@ describe("pick while switching and settle rules", () => {
     expect(settled({ ...pendingHarnessSwitch, permissionId: null }, { currentModeId: null })).toBe(
       false,
     );
-    const fast = { ...pendingHarnessSwitch, providerOptions: { fast_mode: true } };
+    const fast = { ...pendingHarnessSwitch, harnessOptions: { fast_mode: true } };
     expect(settled(fast)).toBe(false);
     expect(settled(fast, { options: { fast_mode: false } })).toBe(false);
     expect(settled(fast, { options: { fast_mode: true, web: true } })).toBe(true);
     expect(settled(pendingHarnessSwitch, { options: { fast_mode: true } })).toBe(true);
     expect(
       settled(
-        { ...pendingHarnessSwitch, providerOptions: { fast_mode: false } },
+        { ...pendingHarnessSwitch, harnessOptions: { fast_mode: false } },
         { controls: [{ type: "toggle", key: "fast_mode", label: "Fast" }], options: {} },
       ),
     ).toBe(true);
@@ -509,16 +524,16 @@ describe("permission-tier safety matrix and catalog guard regressions", () => {
   const ALL_HOME_TIERS = [...RANKED_TIERS, "custom", null] as const;
 
   const entryForTiers = (
-    provider: string,
+    harnessId: string,
     tiers: readonly (string | null)[],
   ): HarnessCatalogEntry =>
     harness(
-      provider,
-      tiers.length > 0 ? `${provider}-0` : null,
-      tiers.map((tier, i) => [`${provider}-${i}`, `Mode ${i}`, tier]),
+      harnessId,
+      tiers.length > 0 ? `${harnessId}-0` : null,
+      tiers.map((tier, i) => [`${harnessId}-${i}`, `Mode ${i}`, tier]),
     );
 
-  it("enforces no silent permission escalation across all tier pairs, queuedSwitch limits, and unranked modes", () => {
+  it("enforces no silent permission escalation across all tier pairs, queuedSwitch limits, and unranked permissions", () => {
     const targetShapes: readonly (readonly (string | null)[])[] = [
       [],
       ["planning", "safe", "moderate", "dangerous"],
@@ -535,13 +550,13 @@ describe("permission-tier safety matrix and catalog guard regressions", () => {
       shapeIdx: number,
     ) => {
       const homeEntry = entryForTiers("home", [homeTier]);
-      const homeMode = homeEntry.modes[0] ?? null;
+      const homeMode = homeEntry.permissions[0] ?? null;
       const homeRank = permissionRank(homeMode);
       const queuedEntry = queuedTier === undefined ? null : entryForTiers("queued", [queuedTier]);
-      const queuedMode = queuedEntry?.modes[0] ?? null;
+      const queuedMode = queuedEntry?.permissions[0] ?? null;
       const queuedSwitch =
         queuedEntry && queuedMode
-          ? { provider: queuedEntry.provider, modeId: queuedMode.id }
+          ? { provider: queuedEntry.harnessId, modeId: queuedMode.id }
           : null;
       const limit = strictestRank(queuedEntry ? [homeMode, queuedMode] : [homeMode]);
       const targetEntry = entryForTiers(`target-${shapeIdx}`, targetTiers);
@@ -555,7 +570,7 @@ describe("permission-tier safety matrix and catalog guard regressions", () => {
       const profileNoModeAction = resolveProfilePick(pickCtx, {
         id: "prof-no-mode",
         name: "No Mode",
-        provider: targetEntry.provider,
+        harnessId: targetEntry.harnessId,
         model: "m1",
       });
       if (profileNoModeAction.kind !== "switch") {
@@ -565,7 +580,7 @@ describe("permission-tier safety matrix and catalog guard regressions", () => {
         profileNoModeAction.target.permissionId !== target.permissionId ||
         profileNoModeAction.target.looserThan !== target.looserThan
       ) {
-        throw new Error(`profile without modeId diverged from model pick (${tag})`);
+        throw new Error(`profile without permissionId diverged from model pick (${tag})`);
       }
       const sameProviderModelChange = resolveModelPick(
         context(agentOn(homeEntry, homeMode?.id ?? null), {
@@ -573,24 +588,24 @@ describe("permission-tier safety matrix and catalog guard regressions", () => {
           queuedSwitch,
           pendingHarnessSwitch: target,
         }),
-        { harness: targetEntry.provider, modelId: "m2", savedReasoningId: "low" },
+        { harness: targetEntry.harnessId, modelId: "m2", savedReasoningId: "low" },
       );
       if (sameProviderModelChange?.kind !== "switch") {
-        throw new Error(`expected switch on same-provider pending model change (${tag})`);
+        throw new Error(`expected switch on same-harnessId pending model change (${tag})`);
       }
       if (
         sameProviderModelChange.target.permissionId !== target.permissionId ||
         sameProviderModelChange.target.looserThan !== target.looserThan
       ) {
         throw new Error(
-          `same-provider pending model change lost permissionId or looserThan (${tag})`,
+          `same-harnessId pending model change lost permissionId or looserThan (${tag})`,
         );
       }
       const switchPlan = planHarnessSwitch({
         pendingHarnessSwitch: target,
         entry: targetEntry,
-        permissions: targetEntry.modes,
-        currentHarness: homeEntry.provider,
+        permissions: targetEntry.permissions,
+        currentHarness: homeEntry.harnessId,
         running: false,
         switchQueued: queuedSwitch !== null,
       });
@@ -601,7 +616,7 @@ describe("permission-tier safety matrix and catalog guard regressions", () => {
       if (
         describeTransferBar({
           plan: switchPlan,
-          target: targetEntry.provider,
+          target: targetEntry.harnessId,
           executing: false,
           running: false,
         }).label.length === 0
@@ -609,7 +624,7 @@ describe("permission-tier safety matrix and catalog guard regressions", () => {
         throw new Error(`empty transfer bar label (${tag})`);
       }
 
-      if (targetEntry.modes.length === 0) {
+      if (targetEntry.permissions.length === 0) {
         if (switchPlan.issue !== "noPermissions") {
           throw new Error(`expected noPermissions (${tag}), got ${String(switchPlan.issue)}`);
         }
@@ -621,11 +636,11 @@ describe("permission-tier safety matrix and catalog guard regressions", () => {
         }
         return;
       }
-      const compatible = targetEntry.modes.some((m) => {
+      const compatible = targetEntry.permissions.some((m) => {
         const r = permissionRank(m);
         return r !== null && r <= limit;
       });
-      const strictestTarget = strictestRank(targetEntry.modes);
+      const strictestTarget = strictestRank(targetEntry.permissions);
       if (!compatible && strictestTarget === null) {
         if (switchPlan.issue !== "permissions" || switchPlan.target.permissionId !== null) {
           throw new Error(`unranked target allowed switch (${tag})`);
@@ -633,7 +648,8 @@ describe("permission-tier safety matrix and catalog guard regressions", () => {
         return;
       }
 
-      const chosen = targetEntry.modes.find((m) => m.id === switchPlan.target.permissionId) ?? null;
+      const chosen =
+        targetEntry.permissions.find((m) => m.id === switchPlan.target.permissionId) ?? null;
       const chosenRank = permissionRank(chosen);
       if (switchPlan.issue !== null || chosen === null || chosenRank === null) {
         throw new Error(`invalid approved plan (${tag})`);
@@ -651,7 +667,7 @@ describe("permission-tier safety matrix and catalog guard regressions", () => {
         }
       }
       const payload = buildSwitchPayload(switchPlan.target);
-      if (payload.provider !== targetEntry.provider || payload.modeId !== chosen.id) {
+      if (payload.provider !== targetEntry.harnessId || payload.modeId !== chosen.id) {
         throw new Error(`payload mismatch (${tag})`);
       }
     };
@@ -668,12 +684,12 @@ describe("permission-tier safety matrix and catalog guard regressions", () => {
     expect(checked).toBe(ALL_HOME_TIERS.length * (ALL_HOME_TIERS.length + 1) * targetShapes.length);
   });
 
-  it("rejects mismatched catalog entries, fails closed on empty/stale profile modeId, and checks all isTransferSettled fields", () => {
+  it("rejects mismatched catalog entries, fails closed on empty/stale profile permissionId, and checks all isTransferSettled fields", () => {
     expect(
       planHarnessSwitch({
         pendingHarnessSwitch: switchTo(codex, "auto"),
         entry: claude,
-        permissions: codex.modes,
+        permissions: codex.permissions,
         currentHarness: "claude",
         running: false,
         switchQueued: false,
@@ -686,9 +702,9 @@ describe("permission-tier safety matrix and catalog guard regressions", () => {
       const action = resolveProfilePick(context(agentOn(claude, "default")), {
         id: `p-${badModeId || "empty"}`,
         name: "Bad Mode",
-        provider: "codex",
+        harnessId: "codex",
         model: "m1",
-        modeId: badModeId,
+        permissionId: badModeId,
       });
       expect(action.kind).toBe("switch");
       const target = switchTarget(action);
@@ -696,7 +712,7 @@ describe("permission-tier safety matrix and catalog guard regressions", () => {
         planHarnessSwitch({
           pendingHarnessSwitch: target,
           entry: codex,
-          permissions: codex.modes,
+          permissions: codex.permissions,
           currentHarness: "claude",
           running: false,
           switchQueued: false,

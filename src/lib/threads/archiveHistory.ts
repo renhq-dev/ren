@@ -19,10 +19,10 @@ const HISTORY_PAGE_SIZE = 30;
 const MAX_PAGE_SIZE = 200;
 
 type ArchivedWorktreeEntry = Awaited<
-  ReturnType<HistoryClient["listArchivedWorkspaces"]>
+  ReturnType<HistoryClient["listArchivedLocations"]>
 >["workspaces"][number];
 type HarnessSessionError = NonNullable<
-  Awaited<ReturnType<HistoryClient["fetchRecentProviderSessions"]>>["providerErrors"]
+  Awaited<ReturnType<HistoryClient["fetchRecentHarnessSessions"]>>["providerErrors"]
 >[number];
 
 export type { HistoryClient, HistoryRestoreClient, HistoryResumeClient };
@@ -191,11 +191,11 @@ export function describeHistoryError(err: unknown): string {
 }
 
 export async function loadArchivedThreads(
-  client: Pick<HistoryClient, "fetchAgentHistory">,
+  client: Pick<HistoryClient, "fetchThreadHistory">,
   query: string,
   cursor: string | null,
 ): Promise<HistoryPage<ArchivedThread, string>> {
-  const { entries, pageInfo } = await client.fetchAgentHistory({
+  const { entries, pageInfo } = await client.fetchThreadHistory({
     filter: { archivedOnly: true, excludeSubagents: true },
     ...(query ? { search: query } : {}),
     sort: [{ key: "archived_at", direction: "desc" }],
@@ -215,13 +215,13 @@ export async function loadArchivedThreads(
 type WorktreeCursor = number | Pick<ArchivedWorktreeEntry, "archivedAt" | "workspaceId">;
 
 export async function loadArchivedWorktrees(
-  client: Pick<HistoryClient, "listArchivedWorkspaces">,
+  client: Pick<HistoryClient, "listArchivedLocations">,
   query: string,
   cursor: WorktreeCursor | null,
 ): Promise<HistoryPage<ArchivedWorktree, WorktreeCursor>> {
   const before = typeof cursor === "object" ? cursor : null;
   const limit = typeof cursor === "number" ? cursor : before ? MAX_PAGE_SIZE : HISTORY_PAGE_SIZE;
-  const { workspaces, hasMore } = await client.listArchivedWorkspaces({
+  const { workspaces, hasMore } = await client.listArchivedLocations({
     limit,
     ...(before ? { before } : {}),
     ...(query ? { query } : {}),
@@ -243,10 +243,10 @@ export async function loadArchivedWorktrees(
 }
 
 export async function loadRecentSessions(
-  client: Pick<HistoryClient, "fetchRecentProviderSessions">,
+  client: Pick<HistoryClient, "fetchRecentHarnessSessions">,
   query: string,
 ): Promise<HistoryPage<RecentSession, never>> {
-  const { entries, providerErrors } = await client.fetchRecentProviderSessions({
+  const { entries, providerErrors } = await client.fetchRecentHarnessSessions({
     limit: HISTORY_PAGE_SIZE,
     ...(query ? { query } : {}),
   });
@@ -542,16 +542,16 @@ function sharePendingRestore<Client extends object, Result>(
 
 export const resumeArchivedThread = sharePendingRestore(
   async (client: HistoryResumeClient, threadId) => {
-    const thread = (await client.fetchAgent(threadId))?.agent;
+    const thread = await client.fetchThread(threadId);
     if (thread && !thread.archivedAt) return thread;
     if (!thread?.persistence) throw new Error(i18n().t("threads.history.resumeFailed"));
-    return client.resumeAgent(thread.persistence, undefined, { agentId: threadId });
+    return client.resumeThread(thread.persistence, undefined, { agentId: threadId });
   },
 );
 
 const recoverWorktree = sharePendingRestore(async (client: HistoryRestoreClient, id) => {
-  const recovery = await client.inspectWorkspaceRecovery(id);
-  if (recovery.kind === "recoverable") await client.restoreWorkspace(id);
+  const recovery = await client.inspectWorktreeRecovery(id);
+  if (recovery.kind === "recoverable") await client.restoreWorktree(id);
   else if (recovery.reason !== "workspace_not_archived") throw new Error(recovery.message);
 });
 
@@ -563,8 +563,8 @@ export async function restoreArchivedWorktree(
   const restored: Thread[] = [];
   let cursor: string | null = null;
   do {
-    const { entries, pageInfo }: Awaited<ReturnType<typeof client.fetchAgents>> =
-      await client.fetchAgents({
+    const { entries, pageInfo }: Awaited<ReturnType<typeof client.fetchThreads>> =
+      await client.fetchThreads({
         filter: { workspaceId: worktree.id },
         page: { limit: MAX_PAGE_SIZE, ...(cursor ? { cursor } : {}) },
       });
@@ -584,5 +584,5 @@ export function importRecentSession(
     cwd,
   }: Pick<RecentSession, "providerId" | "providerHandleId" | "cwd">,
 ): Promise<Thread> {
-  return client.importAgent({ providerId, providerHandleId, cwd });
+  return client.importThread({ providerId, providerHandleId, cwd });
 }

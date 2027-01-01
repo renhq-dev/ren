@@ -142,11 +142,9 @@ export function createAppDaemon(options: AppDaemonOptions) {
     const threadConfig = {
       provider: threadOptions.harnessModel,
       ...(threadOptions.permissionId ? { modeId: threadOptions.permissionId } : {}),
-      ...(threadOptions.thinkingOptionId
-        ? { thinkingOptionId: threadOptions.thinkingOptionId }
-        : {}),
-      ...(threadOptions.systemPrompt?.trim()
-        ? { systemPrompt: threadOptions.systemPrompt.trim() }
+      ...(threadOptions.reasoningId ? { thinkingOptionId: threadOptions.reasoningId } : {}),
+      ...(threadOptions.instructions?.trim()
+        ? { systemPrompt: threadOptions.instructions.trim() }
         : {}),
       ...(threadOptions.options && Object.keys(threadOptions.options).length > 0
         ? { options: threadOptions.options }
@@ -251,7 +249,7 @@ export function createAppDaemon(options: AppDaemonOptions) {
       },
       inspect: (ids) => target.daemon.inspectWorkspaceArchive(ids),
       isActive: async (id) => {
-        const recovery = await target.daemon.inspectWorkspaceRecovery(id);
+        const recovery = await target.client.inspectWorktreeRecovery(id);
         return recovery.kind === "unavailable" && recovery.reason === "workspace_not_archived";
       },
       isConnectionLost: (err) => !target.daemon.isConnected || isDaemonConnectionLost(err),
@@ -296,7 +294,7 @@ export function createAppDaemon(options: AppDaemonOptions) {
       }
     }
     const target = base.resolveThreadTarget(thread.id);
-    const resumed = await resumeArchivedThread(target.daemon, target.rawId);
+    const resumed = await resumeArchivedThread(target.client, target.rawId);
     return adoptThread(target, resumed);
   };
 
@@ -304,7 +302,7 @@ export function createAppDaemon(options: AppDaemonOptions) {
     worktree: Pick<ArchivedWorktree, "id" | "lastThreadId">,
   ): Promise<HostKey | null> => {
     const target = base.resolveThreadTarget(worktree.id);
-    const thread = await restoreArchivedWorktree(target.daemon, {
+    const thread = await restoreArchivedWorktree(target.client, {
       id: target.rawId,
       lastThreadId: worktree.lastThreadId,
     });
@@ -316,7 +314,7 @@ export function createAppDaemon(options: AppDaemonOptions) {
   const importSession = async (session: RecentSession): Promise<HostKey> => {
     const conn = base.activeConnection();
     if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
-    const thread = await importRecentSession(conn.daemon, session);
+    const thread = await importRecentSession(conn.primaryClient, session);
     base.upsertPrimaryThread(conn.daemon, thread);
     const key = toHostKey(null, asRawId(thread.id), base.primaryHostId());
     await base.refreshThreads();

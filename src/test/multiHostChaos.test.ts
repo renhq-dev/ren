@@ -316,9 +316,9 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
   await expect.poll(data, peerWait).toEqual(expected);
   const text = `[@primary](thread://${local.id}) [@remote](thread://${key})`;
   const wireText = rebaseThreadLinksForHost(text, app.primaryHostId(), peer.id);
-  await origin.client.sendAgentMessage(key, wireText);
+  await origin.client.sendMessage(key, wireText);
   await first.daemon.waitForFinish(remote.id);
-  const { prompts } = await origin.client.fetchAgentPrompts({ agentId: key });
+  const { prompts } = await origin.client.fetchThreadPrompts({ threadId: key });
   expect(prompts[0]?.text).toBe(
     `[@primary](thread://${primary.id}:${local.id}) [@remote](thread://${remote.id})`,
   );
@@ -332,7 +332,7 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
   const attachment = await app.buildForkContext(key, { portable: true });
   expect(attachment.text).toContain(wireText);
   expect(attachment.text).not.toContain(peer.cwd);
-  await origin.client.sendAgentMessage(local.id, "Continue", { attachments: [attachment] });
+  await origin.client.sendMessage(local.id, "Continue", { attachments: [attachment] });
   await origin.daemon.waitForFinish(local.id);
   expect(JSON.stringify(await origin.daemon.fetchAgentTimeline(local.id))).toContain(wireText);
 
@@ -471,7 +471,7 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
   expect(scope.offlineNotice()).toBeNull();
   await expect.poll(timeline.ready, peerWait).toBe(true);
   expect(messages()).toEqual(before);
-  await origin.client.sendAgentMessage(key, "After reconnect");
+  await origin.client.sendMessage(key, "After reconnect");
   await next.daemon.waitForFinish(remote.id);
   await expect.poll(messages, peerWait).toContain("After reconnect");
   expect(messages().filter((message) => message === "After reconnect")).toHaveLength(1);

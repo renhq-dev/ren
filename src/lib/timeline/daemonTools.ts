@@ -121,22 +121,22 @@ export function createAgentModelLabel(
   const combinedModel =
     !provider &&
     parsed?.model &&
-    catalog.some((entry) => entry.provider === parsed.provider) &&
+    catalog.some((entry) => entry.harnessId === parsed.provider) &&
     !catalog.some((entry) => entry.models.some((candidate) => candidate.id === separateModel));
   const target = provider || combinedModel ? parsed : null;
   const harness = target?.provider;
   const model = target?.model || separateModel;
   const parentHarnessByAccountId = new Map<string, string>();
   for (const entry of catalog) {
-    if (entry.parentProvider) parentHarnessByAccountId.set(entry.provider, entry.parentProvider);
+    if (entry.parentHarnessId) parentHarnessByAccountId.set(entry.harnessId, entry.parentHarnessId);
   }
   const matches = catalog.filter((entry) =>
     entry.models.some((candidate) => candidate.id === model),
   );
   const bases = new Set(
-    matches.map((entry) => (entry.parentProvider || entry.provider).trim().toLowerCase()),
+    matches.map((entry) => (entry.parentHarnessId || entry.harnessId).trim().toLowerCase()),
   );
-  const id = harness ?? (bases.size === 1 ? matches[0]?.provider : null);
+  const id = harness ?? (bases.size === 1 ? matches[0]?.harnessId : null);
   if (!id) return model || null;
   const label = resolveModelLabel(catalog, id, model || null, { parentHarnessByAccountId });
   if (!harness || !model) return label;

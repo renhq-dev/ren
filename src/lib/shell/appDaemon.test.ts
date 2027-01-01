@@ -686,7 +686,7 @@ describe("createDaemonStore", () => {
     const client = store.getClient()!;
     const seenSubs: unknown[] = [];
     const seenTimelines: unknown[] = [];
-    const subHandle = client.subscribeProviderSubagents(
+    const subHandle = client.subscribeHarnessSubagents(
       (e) => seenSubs.push(e),
       (r) => seenTimelines.push(r),
     );
@@ -734,15 +734,15 @@ describe("createDaemonStore", () => {
     flush();
     expect(seenSubs[0]).toMatchObject({
       subagent: {
-        provider: "claude",
+        harnessId: "claude",
         model: "claude-haiku-4-5",
         title: "Audit",
         subtitle: "Explore, High",
       },
     });
     expect(seenTimelines).toEqual([
-      { parentAgentId: "a1", subagentId: "s1" },
-      { parentAgentId: "a1", subagentId: "s1", row },
+      { parentThreadId: "a1", subagentId: "s1" },
+      { parentThreadId: "a1", subagentId: "s1", row },
     ]);
     subHandle.release();
     flush();
@@ -923,9 +923,7 @@ describe("createDaemonStore", () => {
       "required",
     );
     rpcs.runWorkspaceSetup.mockResolvedValueOnce({ started: false, error: null });
-    await expect(store.getClient()!.runWorkspaceSetup("ws-1")).rejects.toThrow(
-      "Setup didn't start",
-    );
+    await expect(store.getClient()!.runWorktreeSetup("ws-1")).rejects.toThrow("Setup didn't start");
     store.dispose();
   });
 
@@ -1111,8 +1109,8 @@ describe("createDaemonStore", () => {
     mockState.diagnostic.mockClear();
     const store = await connected();
     const client = store.getClient()!;
-    await client.providers.snapshot({ cwd: "/repo", requestId: "req-1" });
-    await client.providers.diagnostic("claude", { requestId: "req-2" });
+    await client.harnesses.snapshot({ cwd: "/repo", requestId: "req-1" });
+    await client.harnesses.diagnostic("claude", { requestId: "req-2" });
     expect(mockState.snapshot).toHaveBeenCalledWith({ cwd: "/repo", requestId: "req-1" });
     expect(mockState.diagnostic).toHaveBeenCalledWith("claude", { requestId: "req-2" });
     store.dispose();
@@ -1593,37 +1591,37 @@ describe("createDaemonStore", () => {
           "a model change",
           threadRpcs.setAgentModel,
           null,
-          (s) => s.getClient()!.setAgentModel(key("a1"), "late"),
+          (s) => s.getClient()!.setThreadModel(key("a1"), "late"),
         ],
         [
           "a reasoning change",
           threadRpcs.setAgentThinkingOption,
           null,
-          (s) => s.getClient()!.setAgentThinkingOption(key("a1"), "late"),
+          (s) => s.getClient()!.setThreadReasoning(key("a1"), "late"),
         ],
         [
           "a permissions change",
           threadRpcs.setAgentMode,
           null,
-          (s) => s.getClient()!.setAgentMode(key("a1"), "late"),
+          (s) => s.getClient()!.setThreadPermissions(key("a1"), "late"),
         ],
         [
           "an options change",
           threadRpcs.setAgentOptions,
           null,
-          (s) => s.getClient()!.setAgentOptions(key("a1"), { late: true }, "claude"),
+          (s) => s.getClient()!.setThreadOptions(key("a1"), { late: true }, "claude"),
         ],
         [
           "a profile change",
           threadRpcs.applyAgentConfig,
           null,
-          (s) => s.getClient()!.applyAgentConfig(key("a1"), { modelId: "late" }, "claude"),
+          (s) => s.getClient()!.applyThreadConfig(key("a1"), { modelId: "late" }, "claude"),
         ],
         [
           "a harness switch",
           threadRpcs.switchAgentProvider,
           { agent: stale },
-          (s) => s.getClient()!.switchAgentProvider(key("a1"), {} as never),
+          (s) => s.getClient()!.switchThreadHarness(key("a1"), {} as never),
         ],
         [
           "a resume",

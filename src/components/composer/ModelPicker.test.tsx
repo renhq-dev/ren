@@ -23,17 +23,17 @@ afterEach(() => {
 });
 
 const CLAUDE: HarnessCatalogEntry = {
-  provider: "claude",
+  harnessId: "claude",
   label: "Claude",
   models: [makeModel("opus", "Opus"), makeModel("sonnet", "Sonnet"), makeModel("haiku", "Haiku")],
-  modes: [],
+  permissions: [],
 };
 const CLAUDE_WORK: HarnessCatalogEntry = {
-  provider: "claude-work",
+  harnessId: "claude-work",
   label: "Work",
-  parentProvider: "claude",
+  parentHarnessId: "claude",
   models: [makeModel("sonnet", "Sonnet")],
-  modes: [],
+  permissions: [],
 };
 
 const mount = (props: Partial<Parameters<typeof ModelPicker>[0]> = {}) => {
@@ -64,10 +64,10 @@ const mount = (props: Partial<Parameters<typeof ModelPicker>[0]> = {}) => {
 describe("ModelPicker contract", () => {
   it("exposes only the active view's options when browsing profiles and harnesses", () => {
     const onSelectModel = vi.fn();
-    const codex = { ...CLAUDE, provider: "codex", models: [makeModel("gpt", "GPT")] };
+    const codex = { ...CLAUDE, harnessId: "codex", models: [makeModel("gpt", "GPT")] };
     mount({
       harnesses: [CLAUDE, codex],
-      profiles: [{ id: "p1", name: "Deep", provider: "claude", model: "opus" }],
+      profiles: [{ id: "p1", name: "Deep", harnessId: "claude", model: "opus" }],
       onSelectModel,
     });
     const options = () => document.querySelectorAll<HTMLElement>('[role="option"]');
@@ -89,7 +89,7 @@ describe("ModelPicker contract", () => {
     const onOpenChange = vi.fn();
     mount({
       currentHarness: null,
-      profiles: [{ id: "p1", name: "Deep", provider: "claude", model: "opus" }],
+      profiles: [{ id: "p1", name: "Deep", harnessId: "claude", model: "opus" }],
       matchedProfileId,
       projectDefault: {
         label: "ren",
@@ -127,7 +127,7 @@ describe("ModelPicker contract", () => {
     (matchedProfileId) => {
       mount({
         currentHarness: null,
-        profiles: [{ id: "p1", name: "Deep", provider: "claude", model: "opus" }],
+        profiles: [{ id: "p1", name: "Deep", harnessId: "claude", model: "opus" }],
         matchedProfileId,
         projectDefault: { label: "ren", value: { kind: "profile", profileId: "p1" }, set: vi.fn() },
       });
@@ -251,7 +251,7 @@ describe("ModelPicker contract", () => {
 
   it("keeps long notes in the profile preview and out of tooltip content", () => {
     const notes = "User notes.\n".repeat(100);
-    mount({ profiles: [{ id: "p1", name: "Deep", provider: "claude", model: "opus", notes }] });
+    mount({ profiles: [{ id: "p1", name: "Deep", harnessId: "claude", model: "opus", notes }] });
     const row = document.querySelector('[role="option"]')!;
     expect(row.textContent).toContain(notes);
     for (const el of row.querySelectorAll<HTMLElement>("[data-tooltip]")) {
@@ -305,8 +305,8 @@ describe("ModelPicker contract", () => {
   it("pins profile chrome and profile order while open across live profile updates", () => {
     const onSelectProfile = vi.fn();
     const [profiles, setProfiles] = createSignal([
-      { id: "p1", name: "Fast", provider: "claude", model: "sonnet", effort: null, mode: null },
-      { id: "p2", name: "Deep", provider: "claude", model: "opus", effort: null, mode: null },
+      { id: "p1", name: "Fast", harnessId: "claude", model: "sonnet", effort: null, mode: null },
+      { id: "p2", name: "Deep", harnessId: "claude", model: "opus", effort: null, mode: null },
     ]);
     mount({
       onSelectProfile,
@@ -327,11 +327,11 @@ describe("ModelPicker contract", () => {
     ).not.toBeNull();
 
     setProfiles([
-      { id: "p3", name: "New", provider: "claude", model: "haiku", effort: null, mode: null },
+      { id: "p3", name: "New", harnessId: "claude", model: "haiku", effort: null, mode: null },
       {
         id: "p2",
         name: "Deep Renamed",
-        provider: "claude",
+        harnessId: "claude",
         model: "opus",
         effort: null,
         mode: null,
@@ -339,7 +339,7 @@ describe("ModelPicker contract", () => {
       {
         id: "p1",
         name: "Fast Renamed",
-        provider: "claude",
+        harnessId: "claude",
         model: "sonnet",
         effort: null,
         mode: null,

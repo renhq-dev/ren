@@ -21,28 +21,28 @@ const mountRow = (item: TimelineItem, scope: HarnessScope) =>
 
 const CATALOG: HarnessCatalogEntry[] = [
   {
-    provider: "antigravity",
+    harnessId: "antigravity",
     label: "Antigravity",
-    defaultModeId: "default",
-    models: [{ id: "claude-opus-5-5", label: "Claude Opus 5.5", thinkingOptions: [] }],
-    modes: [],
+    defaultPermissionId: "default",
+    models: [{ id: "claude-opus-5-5", label: "Claude Opus 5.5", reasoningOptions: [] }],
+    permissions: [],
   },
   {
-    provider: "claude",
+    harnessId: "claude",
     label: "Claude Code",
-    defaultModeId: "default",
+    defaultPermissionId: "default",
     models: [
-      { id: "claude-opus-5-5", label: "Opus 5.5", thinkingOptions: [] },
-      { id: "claude-sonnet-5-5", label: "Sonnet 5.5", thinkingOptions: [] },
+      { id: "claude-opus-5-5", label: "Opus 5.5", reasoningOptions: [] },
+      { id: "claude-sonnet-5-5", label: "Sonnet 5.5", reasoningOptions: [] },
     ],
-    modes: [],
+    permissions: [],
   },
   {
-    provider: "claude-work",
+    harnessId: "claude-work",
     label: "Claude Code (Work)",
-    defaultModeId: "default",
-    models: [{ id: "claude-opus-5-5", label: "Opus 5.5", thinkingOptions: [] }],
-    modes: [],
+    defaultPermissionId: "default",
+    models: [{ id: "claude-opus-5-5", label: "Opus 5.5", reasoningOptions: [] }],
+    permissions: [],
   },
 ];
 
@@ -176,14 +176,14 @@ describe("Harness switch rule", () => {
   });
 
   it("prefixes the harness once on a model-only switch when another harness runs the same brand", () => {
-    const gemini = (provider: string, label: string): HarnessCatalogEntry => ({
-      provider,
+    const gemini = (harnessId: string, label: string): HarnessCatalogEntry => ({
+      harnessId,
       label,
       models: [
-        { id: "gemini-3-pro", label: "Gemini 3 Pro", thinkingOptions: [] },
-        { id: "gemini-3-flash", label: "Gemini 3 Flash", thinkingOptions: [] },
+        { id: "gemini-3-pro", label: "Gemini 3 Pro", reasoningOptions: [] },
+        { id: "gemini-3-flash", label: "Gemini 3 Flash", reasoningOptions: [] },
       ],
-      modes: [],
+      permissions: [],
     });
     const item: TimelineItem = {
       key: "switch",
@@ -236,22 +236,22 @@ describe("Harness switch rule", () => {
   it("resolves remote-only alternate accounts from host alternateAccounts without local registry entries", () => {
     const remoteCatalog: HarnessCatalogEntry[] = [
       {
-        provider: "claude",
+        harnessId: "claude",
         label: "Claude Code",
-        defaultModeId: "default",
-        models: [{ id: "claude-opus-5-5", label: "Opus 5.5", thinkingOptions: [] }],
-        modes: [],
+        defaultPermissionId: "default",
+        models: [{ id: "claude-opus-5-5", label: "Opus 5.5", reasoningOptions: [] }],
+        permissions: [],
       },
       {
-        provider: "claude-remote",
+        harnessId: "claude-remote",
         label: "Claude Code (Remote)",
-        parentProvider: "claude",
-        defaultModeId: "default",
+        parentHarnessId: "claude",
+        defaultPermissionId: "default",
         models: [
-          { id: "claude-opus-5-5", label: "Opus 5.5", thinkingOptions: [] },
-          { id: "claude-sonnet-5-5", label: "Sonnet 5.5", thinkingOptions: [] },
+          { id: "claude-opus-5-5", label: "Opus 5.5", reasoningOptions: [] },
+          { id: "claude-sonnet-5-5", label: "Sonnet 5.5", reasoningOptions: [] },
         ],
-        modes: [],
+        permissions: [],
       },
     ];
     const remoteAccounts = [

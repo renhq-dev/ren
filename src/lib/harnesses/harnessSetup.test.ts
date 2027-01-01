@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { Harness, HarnessDetail } from "./harnessesAdmin";
 import { describeHarnessSetup } from "./harnessSetup";
 
-const harness = (provider: string, patch: Partial<Harness> = {}): Harness => ({
-  provider,
-  label: provider,
+const harness = (harnessId: string, patch: Partial<Harness> = {}): Harness => ({
+  harnessId,
+  label: harnessId,
   status: "unavailable",
   enabled: true,
   error: null,

@@ -62,7 +62,7 @@ describe("RenThreadHandle narrowing", () => {
     const ref = vi.fn(() => sdk.full);
     const client = makeClientWithRef(ref);
 
-    const handle = client.agents.ref("t1");
+    const handle = client.threads.ref("t1");
 
     expect(ref).toHaveBeenCalledExactlyOnceWith("t1");
     expect(handle.timeline).toBe(sdk.timeline);
@@ -88,7 +88,7 @@ describe("RenThreadHandle narrowing", () => {
     peer.readFile = readFile;
     const changeModel = vi.fn(async () => {});
     const cancelDictation = vi.fn();
-    peer.setAgentModel = changeModel;
+    peer.setThreadModel = changeModel;
     primary.cancelDictationStream = cancelDictation;
 
     let activeRouted: RoutedRenDaemonClient | null = null;
@@ -108,21 +108,21 @@ describe("RenThreadHandle narrowing", () => {
 
     const peerThreadClient = routing.getClientForThread("srv_gpu:remote_2");
     expect(peerThreadClient).not.toBeNull();
-    const viaThreadClient = peerThreadClient!.agents.ref("srv_gpu:remote_2");
+    const viaThreadClient = peerThreadClient!.threads.ref("srv_gpu:remote_2");
     expect(peerRef).toHaveBeenCalledWith("remote_2");
     expect(viaThreadClient.timeline).toBe(peerSdk.timeline);
     expect(Object.keys(viaThreadClient).sort()).toEqual(["backgroundWork", "queue", "timeline"]);
     expect("setOptions" in viaThreadClient).toBe(false);
     expect("reload" in viaThreadClient).toBe(false);
 
-    const localHandle = routedRef.agents.ref("local_1");
+    const localHandle = routedRef.threads.ref("local_1");
     expect(primaryRef).toHaveBeenCalledExactlyOnceWith("local_1");
     expect(localHandle.timeline).toBe(primarySdk.timeline);
     expect(Object.keys(localHandle).sort()).toEqual(["backgroundWork", "queue", "timeline"]);
     expect("setOptions" in localHandle).toBe(false);
     expect("reload" in localHandle).toBe(false);
 
-    const remoteHandle = routedRef.agents.ref("srv_gpu:remote_2");
+    const remoteHandle = routedRef.threads.ref("srv_gpu:remote_2");
     expect(peerRef).toHaveBeenCalledWith("remote_2");
     expect(remoteHandle.queue).toBe(peerSdk.queue);
     expect(Object.keys(remoteHandle).sort()).toEqual(["backgroundWork", "queue", "timeline"]);
@@ -130,32 +130,32 @@ describe("RenThreadHandle narrowing", () => {
     expect("reload" in remoteHandle).toBe(false);
 
     const remoteThreadObj = { id: "srv_gpu:remote_3" } as RenAgent;
-    const remoteObjHandle = routedRef.agents.ref(remoteThreadObj);
+    const remoteObjHandle = routedRef.threads.ref(remoteThreadObj);
     expect(peerRef).toHaveBeenCalledWith({ id: "remote_3" });
     expect(remoteObjHandle.backgroundWork).toBe(peerSdk.backgroundWork);
     expect("setOptions" in remoteObjHandle).toBe(false);
     expect("reload" in remoteObjHandle).toBe(false);
 
     expect(routing.getClientForThread("srv_offline:x")).toBeNull();
-    expect(() => routedRef.agents.ref("srv_offline:x")).toThrow("Host is offline.");
+    expect(() => routedRef.threads.ref("srv_offline:x")).toThrow("Host is offline.");
     expect(primaryRef).toHaveBeenCalledTimes(1);
 
     void peerThreadClient!.readFile("/work", "notes.txt");
     expect(readFile).toHaveBeenCalledWith("/work", "notes.txt");
-    void peerThreadClient!.setAgentModel("srv_gpu:remote_2", "next");
+    void peerThreadClient!.setThreadModel("srv_gpu:remote_2", "next");
     expect(changeModel).toHaveBeenCalledExactlyOnceWith("remote_2", "next");
-    expect(() => routedRef.setAgentModel("srv_offline:x", "next")).toThrow("Host is offline.");
+    expect(() => routedRef.setThreadModel("srv_offline:x", "next")).toThrow("Host is offline.");
     peerThreadClient!.cancelDictationStream("speech");
     expect(cancelDictation).toHaveBeenCalledExactlyOnceWith("speech");
-    expect(peerThreadClient!.agents.ref("local_1").timeline).toBe(primarySdk.timeline);
-    expect(peerThreadClient!.agents.ref("srv_mac:local_2").timeline).toBe(primarySdk.timeline);
+    expect(peerThreadClient!.threads.ref("local_1").timeline).toBe(primarySdk.timeline);
+    expect(peerThreadClient!.threads.ref("srv_mac:local_2").timeline).toBe(primarySdk.timeline);
     expect(primaryRef).toHaveBeenLastCalledWith("local_2");
   });
 
   it("rejects setOptions and reload at compile time on both direct and routed thread handles", () => {
     const checkRejections = (client: RenDaemonClient, routed: RoutedRenDaemonClient) => {
-      const directHandle = client.agents.ref("t1");
-      const routedHandle = routed.agents.ref("srv_gpu:t1");
+      const directHandle = client.threads.ref("t1");
+      const routedHandle = routed.threads.ref("srv_gpu:t1");
 
       // @ts-expect-error setOptions is not exposed on RenThreadHandle
       void directHandle.setOptions({ model: "x" });
@@ -223,7 +223,7 @@ describe("providers.subscribe renewal", () => {
 
     const onUpdate = vi.fn();
     const onRestored = vi.fn();
-    const unsub = client.providers.subscribe(onUpdate, { onRestored });
+    const unsub = client.harnesses.subscribe(onUpdate, { onRestored });
 
     expect(observeEvents).toHaveBeenCalledWith(["providers_snapshot_update"]);
     must(observers[0]).snapshot?.();

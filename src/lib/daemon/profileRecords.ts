@@ -16,10 +16,20 @@ const PROFILE_KEYS = [
 ] as const;
 const KNOWN_KEYS = new Set<string>(PROFILE_KEYS);
 
-type ProfileFields = Pick<AgentProfile, (typeof PROFILE_KEYS)[number]>;
-export type Profile = {
-  [K in keyof ProfileFields]: Exclude<ProfileFields[K], undefined>;
-} & { extra?: Record<string, unknown> };
+export interface Profile {
+  id: string;
+  name: string;
+  harnessId: string;
+  model?: string;
+  permissionId?: string;
+  reasoningId?: string;
+  options?: Record<string, unknown>;
+  instructions?: string;
+  notes?: string;
+  icon?: string;
+  color?: string;
+  extra?: Record<string, unknown>;
+}
 
 function trimOptional(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -63,10 +73,10 @@ function normalizeProfile(raw: unknown): Profile | null {
   const extra = extraEntries.length > 0 ? Object.fromEntries(extraEntries) : undefined;
 
   const model = trimOptional(rec.model);
-  const modeId = trimOptional(rec.modeId);
-  const thinkingOptionId = trimOptional(rec.thinkingOptionId);
+  const permissionId = trimOptional(rec.modeId);
+  const reasoningId = trimOptional(rec.thinkingOptionId);
   const options = normalizeRecord(rec.options);
-  const systemPrompt = trimOptional(rec.systemPrompt);
+  const instructions = trimOptional(rec.systemPrompt);
   const notes = trimOptional(rec.notes);
   const icon = trimOptional(rec.icon);
   const color = trimOptional(rec.color);
@@ -74,12 +84,12 @@ function normalizeProfile(raw: unknown): Profile | null {
   return {
     id,
     name,
-    provider: harnessId,
+    harnessId,
     ...(model !== undefined ? { model } : {}),
-    ...(modeId !== undefined ? { modeId } : {}),
-    ...(thinkingOptionId !== undefined ? { thinkingOptionId } : {}),
+    ...(permissionId !== undefined ? { permissionId } : {}),
+    ...(reasoningId !== undefined ? { reasoningId } : {}),
     ...(options !== undefined ? { options } : {}),
-    ...(systemPrompt !== undefined ? { systemPrompt } : {}),
+    ...(instructions !== undefined ? { instructions } : {}),
     ...(notes !== undefined ? { notes } : {}),
     ...(icon !== undefined ? { icon } : {}),
     ...(color !== undefined ? { color } : {}),
@@ -105,14 +115,14 @@ export function serializeProfile(profile: Profile, previous?: Profile | null): A
     ...profile.extra,
     id: profile.id.trim(),
     name: profile.name.trim(),
-    provider: profile.provider.trim(),
+    provider: profile.harnessId.trim(),
   };
 
   if (profile.icon?.trim()) out.icon = profile.icon.trim();
   if (profile.color?.trim()) out.color = profile.color.trim();
   if (profile.model?.trim()) out.model = profile.model.trim();
-  if (profile.modeId?.trim()) out.modeId = profile.modeId.trim();
-  if (profile.thinkingOptionId?.trim()) out.thinkingOptionId = profile.thinkingOptionId.trim();
+  if (profile.permissionId?.trim()) out.modeId = profile.permissionId.trim();
+  if (profile.reasoningId?.trim()) out.thinkingOptionId = profile.reasoningId.trim();
 
   const cleanedOptions = profile.options
     ? Object.entries(profile.options).filter(([, v]) => v !== undefined && v !== null)
@@ -123,9 +133,9 @@ export function serializeProfile(profile: Profile, previous?: Profile | null): A
     out.options = {};
   }
 
-  if (profile.systemPrompt?.trim()) {
-    out.systemPrompt = profile.systemPrompt.trim();
-  } else if (previous?.systemPrompt?.trim()) {
+  if (profile.instructions?.trim()) {
+    out.systemPrompt = profile.instructions.trim();
+  } else if (previous?.instructions?.trim()) {
     out.systemPrompt = "";
   }
 
@@ -159,22 +169,22 @@ export function mergeEditedProfile(
   edited: Omit<Profile, "id" | "icon" | "color" | "extra">,
   base?: Profile | null,
 ): Profile {
-  const pickRequired = (key: "name" | "provider"): string => {
+  const pickRequired = (key: "name" | "harnessId"): string => {
     const editedVal = edited[key];
     if (!base) return editedVal;
     return editedVal === base[key] ? remote[key] : editedVal;
   };
   const pickOptional = (
-    key: "model" | "modeId" | "thinkingOptionId" | "notes" | "systemPrompt",
+    key: "model" | "permissionId" | "reasoningId" | "notes" | "instructions",
   ): string | undefined => {
     const editedVal = edited[key];
     if (!base) return editedVal;
     return editedVal === base[key] ? remote[key] : editedVal;
   };
 
-  const editedHarness = pickRequired("provider");
+  const editedHarness = pickRequired("harnessId");
   let mergedOptions: Record<string, unknown> | undefined;
-  if (!base || editedHarness !== remote.provider) {
+  if (!base || editedHarness !== remote.harnessId) {
     mergedOptions = edited.options;
   } else {
     const baseOpts = base.options ?? {};
@@ -196,10 +206,10 @@ export function mergeEditedProfile(
   }
 
   const model = pickOptional("model");
-  const modeId = pickOptional("modeId");
-  const thinkingOptionId = pickOptional("thinkingOptionId");
+  const permissionId = pickOptional("permissionId");
+  const reasoningId = pickOptional("reasoningId");
   const notes = pickOptional("notes");
-  const systemPrompt = pickOptional("systemPrompt");
+  const instructions = pickOptional("instructions");
 
   return {
     ...(remote.icon ? { icon: remote.icon } : {}),
@@ -207,13 +217,13 @@ export function mergeEditedProfile(
     ...(remote.extra ? { extra: remote.extra } : {}),
     id: remote.id,
     name: pickRequired("name"),
-    provider: editedHarness,
+    harnessId: editedHarness,
     ...(model !== undefined ? { model } : {}),
-    ...(modeId !== undefined ? { modeId } : {}),
-    ...(thinkingOptionId !== undefined ? { thinkingOptionId } : {}),
+    ...(permissionId !== undefined ? { permissionId } : {}),
+    ...(reasoningId !== undefined ? { reasoningId } : {}),
     ...(mergedOptions !== undefined ? { options: mergedOptions } : {}),
     ...(notes !== undefined ? { notes } : {}),
-    ...(systemPrompt !== undefined ? { systemPrompt } : {}),
+    ...(instructions !== undefined ? { instructions } : {}),
   };
 }
 

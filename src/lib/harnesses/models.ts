@@ -65,18 +65,18 @@ export interface ModelOption {
   description?: string | null;
   isDefault?: boolean;
   legacy?: boolean;
-  thinkingOptions: ReasoningOption[];
-  defaultThinkingOptionId?: string | null;
+  reasoningOptions: ReasoningOption[];
+  defaultReasoningId?: string | null;
 }
 
 export interface HarnessCatalogEntry {
-  provider: string;
+  harnessId: string;
   label: string;
-  parentProvider?: string | null;
+  parentHarnessId?: string | null;
   accountLabel?: string | null;
-  defaultModeId?: string | null;
+  defaultPermissionId?: string | null;
   models: ModelOption[];
-  modes: PermissionOption[];
+  permissions: PermissionOption[];
 }
 
 export function resolveParentHarness(
@@ -111,11 +111,11 @@ export function formatAccountLabel(
 }
 
 export interface HarnessSelection {
-  provider: string;
+  harnessId: string;
   modelId: string | null;
-  thinkingOptionId: string | null;
+  reasoningId: string | null;
   permissionId: string | null;
-  providerOptions?: Record<string, unknown> | null;
+  harnessOptions?: Record<string, unknown> | null;
   carriesOptions?: boolean;
   looserThan?: string;
 }
@@ -206,8 +206,8 @@ export function resolveHarnessEntry(
   fallback: HarnessCatalogEntry | null,
 ): HarnessCatalogEntry | null {
   return (
-    catalog.find((entry) => entry.provider === harnessId) ??
-    (fallback?.provider === harnessId ? fallback : null)
+    catalog.find((entry) => entry.harnessId === harnessId) ??
+    (fallback?.harnessId === harnessId ? fallback : null)
   );
 }
 
@@ -289,10 +289,10 @@ export function resolveModelReasoningOption(
   preferredId?: string | null,
 ): string | null {
   if (!model) return null;
-  if (preferredId && model.thinkingOptions.some((t) => t.id === preferredId)) {
+  if (preferredId && model.reasoningOptions.some((t) => t.id === preferredId)) {
     return preferredId;
   }
-  return model.defaultThinkingOptionId ?? model.thinkingOptions.at(0)?.id ?? null;
+  return model.defaultReasoningId ?? model.reasoningOptions.at(0)?.id ?? null;
 }
 
 export function resolveHarnessSwitchTarget(input: {
@@ -311,14 +311,14 @@ export function resolveHarnessSwitchTarget(input: {
   const model = entry.models.find((m) => m.id === modelId) ?? null;
   const reasoningId = resolveModelReasoningOption(model, savedPref?.thinkingOptionId);
   const permissionId = prevPermission
-    ? mapPermissionsForHarnessSwitch(prevPermission, entry.modes, entry.defaultModeId)
-    : savedPref?.modeId && entry.modes.some((m) => m.id === savedPref.modeId)
+    ? mapPermissionsForHarnessSwitch(prevPermission, entry.permissions, entry.defaultPermissionId)
+    : savedPref?.modeId && entry.permissions.some((m) => m.id === savedPref.modeId)
       ? savedPref.modeId
-      : mapPermissionsForHarnessSwitch(null, entry.modes, entry.defaultModeId);
+      : mapPermissionsForHarnessSwitch(null, entry.permissions, entry.defaultPermissionId);
   return {
-    provider: entry.provider,
+    harnessId: entry.harnessId,
     modelId: model?.id ?? modelId,
-    thinkingOptionId: reasoningId,
+    reasoningId,
     permissionId,
   };
 }
@@ -411,10 +411,10 @@ export function resolveModelIconLabel(
   parentHarnessByAccountId?: ReadonlyMap<string, string>,
 ): string {
   const entry = harnessId
-    ? (catalog.find((candidate) => candidate.provider === harnessId) ??
+    ? (catalog.find((candidate) => candidate.harnessId === harnessId) ??
       catalog.find(
         (candidate) =>
-          candidate.provider === resolveParentHarness(harnessId, parentHarnessByAccountId),
+          candidate.harnessId === resolveParentHarness(harnessId, parentHarnessByAccountId),
       ))
     : null;
   if (modelId) {
@@ -437,9 +437,9 @@ function countBrandHarnesses(
 ): number {
   const parents = new Set<string>();
   for (const entry of catalog) {
-    const clean = entry.provider.trim().toLowerCase();
+    const clean = entry.harnessId.trim().toLowerCase();
     const parent =
-      entry.parentProvider?.trim().toLowerCase() ||
+      entry.parentHarnessId?.trim().toLowerCase() ||
       resolveParentHarness(clean, parentHarnessByAccountId) ||
       clean;
     if (resolveHarnessModelBrand(parent, parentHarnessByAccountId) === brand) parents.add(parent);
@@ -455,7 +455,7 @@ export function shouldShowHarnessPrefix(
 ): boolean {
   if (!harnessId || !modelId) return false;
   const modelBrand = resolveModelBrand(modelId, harnessId, parentHarnessByAccountId);
-  const catalogParent = catalog?.find((entry) => entry.provider === harnessId)?.parentProvider;
+  const catalogParent = catalog?.find((entry) => entry.harnessId === harnessId)?.parentHarnessId;
   const harnessBrand = resolveHarnessModelBrand(
     catalogParent || harnessId,
     parentHarnessByAccountId,
@@ -490,10 +490,10 @@ export function resolveTargetDisplay(input: TargetDisplayInput): TargetDisplay {
   const parentHarnessByAccountId =
     input.parentHarnessByAccountId ??
     (input.alternateAccounts ? buildParentHarnessByAccountId(input.alternateAccounts) : undefined);
-  const entry = catalog.find((candidate) => candidate.provider === harnessId);
+  const entry = catalog.find((candidate) => candidate.harnessId === harnessId);
   const parent =
     resolveParentHarness(harnessId, parentHarnessByAccountId) ??
-    entry?.parentProvider?.trim().toLowerCase();
+    entry?.parentHarnessId?.trim().toLowerCase();
   const harnessLabel = parent
     ? formatHarnessLabel(parent)
     : (entry?.label ?? formatHarnessLabel(harnessId, undefined, parentHarnessByAccountId));

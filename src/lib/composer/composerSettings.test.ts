@@ -8,25 +8,28 @@ import type { Profile } from "../harnesses/profiles";
 import type { SendState } from "./pendingHarnessSwitch";
 
 const effort = (...ids: string[]) => ids.map((id) => ({ id, label: id }));
-const harness = (provider: string, modes: [string, string | null][]): HarnessCatalogEntry => ({
-  provider,
-  label: provider,
-  defaultModeId: modes[0]?.[0] ?? null,
+const harness = (
+  harnessId: string,
+  permissions: [string, string | null][],
+): HarnessCatalogEntry => ({
+  harnessId,
+  label: harnessId,
+  defaultPermissionId: permissions[0]?.[0] ?? null,
   models: [
     {
       id: "m1",
       label: "M1",
-      thinkingOptions: effort("low", "high"),
-      defaultThinkingOptionId: "low",
+      reasoningOptions: effort("low", "high"),
+      defaultReasoningId: "low",
     },
     {
       id: "m2",
       label: "M2",
-      thinkingOptions: effort("low", "high"),
-      defaultThinkingOptionId: "low",
+      reasoningOptions: effort("low", "high"),
+      defaultReasoningId: "low",
     },
   ],
-  modes: modes.map(([id, permissionTier]) => ({ id, label: id, permissionTier })),
+  permissions: permissions.map(([id, permissionTier]) => ({ id, label: id, permissionTier })),
 });
 const claude = harness("claude", [
   ["plan", "planning"],
@@ -67,12 +70,12 @@ function setup(
 ) {
   const listModels = new Map<string, PromiseWithResolvers<unknown>>();
   const client = {
-    setAgentModel: vi.fn(async () => {}),
-    setAgentThinkingOption: vi.fn(async () => {}),
-    setAgentMode: vi.fn(async () => {}),
-    setAgentOptions: vi.fn(async () => {}),
-    applyAgentConfig: vi.fn(async () => {}),
-    providers: {
+    setThreadModel: vi.fn(async () => {}),
+    setThreadReasoning: vi.fn(async () => {}),
+    setThreadPermissions: vi.fn(async () => {}),
+    setThreadOptions: vi.fn(async () => {}),
+    applyThreadConfig: vi.fn(async () => {}),
+    harnesses: {
       listControls: vi.fn(() => new Promise(() => {})),
       listModels: vi.fn((p: string) => {
         const d = Promise.withResolvers<unknown>();
@@ -138,7 +141,7 @@ describe("createComposerSettings contract", () => {
       catalog: [],
       remote: true,
     });
-    t.client.providers.listModes.mockResolvedValueOnce({
+    t.client.harnesses.listModes.mockResolvedValueOnce({
       modes: [{ id: "ask", label: "Ask" }],
     } as never);
     t.listModels.get("gemini")!.resolve({ models: [{ id: "gpu", label: "GPU" }] });
@@ -159,7 +162,7 @@ describe("createComposerSettings contract", () => {
     await new Promise((r) => setTimeout(r));
     expect(t2.settings.effectiveEntry()).toBeNull();
     t2.listModels.get("phantom")!.resolve({ models: [{ id: "p1", label: "P1" }] });
-    await vi.waitFor(() => expect(t2.settings.effectiveEntry()?.provider).toBe("phantom"));
+    await vi.waitFor(() => expect(t2.settings.effectiveEntry()?.harnessId).toBe("phantom"));
   });
 
   it("stages switches behind queued/in-flight sends, compares identity on clear, and blocks null permissions", () => {
@@ -174,7 +177,7 @@ describe("createComposerSettings contract", () => {
     t.settings.pickModel("claude", "m2");
     flush();
     expect(t.settings.skillSource()).toEqual({ threadId: "a", harnessId: "claude" });
-    expect(t.client.setAgentModel).not.toHaveBeenCalled();
+    expect(t.client.setThreadModel).not.toHaveBeenCalled();
     expect(t.settings.transferPlan()).toMatchObject({
       switchQueued: true,
       sameHarness: true,
@@ -199,7 +202,7 @@ describe("createComposerSettings contract", () => {
       harnessId: "codex",
       model: "m1",
       cwd: "/ren",
-      modeId: "full-access",
+      permissionId: "full-access",
     });
     const newer = t.settings.pendingHarnessSwitch()!;
     t.settings.clearPendingHarnessSwitch("a", delivered);
@@ -223,7 +226,7 @@ describe("createComposerSettings contract", () => {
     const t = setup();
     const r1 = Promise.withResolvers<void>();
     const r2 = Promise.withResolvers<void>();
-    t.client.setAgentThinkingOption
+    t.client.setThreadReasoning
       .mockImplementationOnce(() => r1.promise)
       .mockImplementationOnce(() => r2.promise);
     t.settings.pickReasoning("low");
@@ -240,7 +243,7 @@ describe("createComposerSettings contract", () => {
     await vi.waitFor(() => expect(t.settings.applyingReasoning()).toBe(false));
 
     let failMode!: (e: Error) => void;
-    t.client.setAgentMode.mockImplementationOnce(
+    t.client.setThreadPermissions.mockImplementationOnce(
       () => new Promise<void>((_, rej) => (failMode = rej)),
     );
     t.settings.pickPermissions("default");
@@ -250,7 +253,7 @@ describe("createComposerSettings contract", () => {
     await vi.waitFor(() => expect(t.settings.selection().permissionId).toBe("auto"));
     expect(t.errors.a).toBe("Mode rejected");
 
-    t.client.setAgentModel.mockImplementationOnce(() => new Promise<void>(() => {}));
+    t.client.setThreadModel.mockImplementationOnce(() => new Promise<void>(() => {}));
     t.settings.pickModel("claude", "m2");
     flush();
     t.settings.pickModel("codex", "m1");
@@ -259,20 +262,20 @@ describe("createComposerSettings contract", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("applies same-harness profiles optimistically using LiveSettings keys, translates back for applyAgentConfig, reverts on failure, and informs pending transfer warnings", async () => {
+  it("applies same-harness profiles optimistically using LiveSettings keys, translates back for applyThreadConfig, reverts on failure, and informs pending transfer warnings", async () => {
     const t = setup(thread({ currentModeId: "auto", thinkingOptionId: "high", model: "m1" }));
     const profile: Profile = {
       id: "p-safe",
       name: "Safe low",
-      provider: "claude",
+      harnessId: "claude",
       model: "m2",
-      modeId: "default",
-      thinkingOptionId: "low",
+      permissionId: "default",
+      reasoningId: "low",
       options: { fast_mode: false },
     };
 
     let failProfile!: (e: Error) => void;
-    t.client.applyAgentConfig.mockImplementationOnce(
+    t.client.applyThreadConfig.mockImplementationOnce(
       () => new Promise<void>((_, rej) => (failProfile = rej)),
     );
     t.settings.pickProfile(profile);
@@ -280,7 +283,7 @@ describe("createComposerSettings contract", () => {
     expect(t.settings.selection()).toEqual({
       modelId: "m2",
       permissionId: "default",
-      thinkingOptionId: "low",
+      reasoningId: "low",
     });
     expect(t.settings.reasoningId()).toBe("low");
     expect([
@@ -288,9 +291,9 @@ describe("createComposerSettings contract", () => {
       t.settings.applyingPermissions(),
       t.settings.applyingReasoning(),
     ]).toEqual([true, true, true]);
-    expect(t.client.applyAgentConfig).toHaveBeenCalledWith(
+    expect(t.client.applyThreadConfig).toHaveBeenCalledWith(
       "a",
-      { modelId: "m2", modeId: "default", thinkingOptionId: "low", options: { fast_mode: false } },
+      { modelId: "m2", permissionId: "default", reasoningId: "low", options: { fast_mode: false } },
       "claude",
     );
 
@@ -299,13 +302,13 @@ describe("createComposerSettings contract", () => {
     expect(t.settings.selection()).toEqual({
       modelId: "m1",
       permissionId: "auto",
-      thinkingOptionId: "high",
+      reasoningId: "high",
     });
     expect(t.settings.reasoningId()).toBe("high");
     expect(t.errors.a).toBe("Profile rejected");
 
     const pendingReq = Promise.withResolvers<void>();
-    t.client.applyAgentConfig.mockImplementationOnce(() => pendingReq.promise);
+    t.client.applyThreadConfig.mockImplementationOnce(() => pendingReq.promise);
     t.settings.pickProfile(profile);
     flush();
     expect(t.settings.selection().permissionId).toBe("default");
@@ -325,23 +328,23 @@ describe("createComposerSettings contract", () => {
       defaults: {},
     }));
     const client = {
-      setAgentModel: vi.fn(async () => {}),
-      setAgentThinkingOption: vi.fn(async () => {}),
-      setAgentMode: vi.fn(async () => {}),
-      setAgentOptions: vi.fn(async () => {}),
-      applyAgentConfig: vi.fn(async () => {}),
-      providers: {
+      setThreadModel: vi.fn(async () => {}),
+      setThreadReasoning: vi.fn(async () => {}),
+      setThreadPermissions: vi.fn(async () => {}),
+      setThreadOptions: vi.fn(async () => {}),
+      applyThreadConfig: vi.fn(async () => {}),
+      harnesses: {
         listControls,
         listModels: vi.fn(async () => null),
         listModes: vi.fn(async () => null),
       },
     };
     const draftSource = {
-      provider: "claude",
+      harnessId: "claude",
       modelId: "m1",
-      thinkingOptionId: "high",
+      reasoningId: "high",
       permissionId: "auto",
-      providerOptions: null,
+      harnessOptions: null,
       carriesOptions: false,
       cwd: "/ren",
       matchedProfileId: null,

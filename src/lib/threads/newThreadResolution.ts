@@ -24,34 +24,34 @@ export interface NewThreadDraft {
   worktreeOptions: NewWorktreeOptions | null;
   folderId: string | null;
   hasExplicitFolder: boolean;
-  provider: string | null;
+  harnessId: string | null;
   modelId: string | null;
-  thinkingOptionId: string | null;
-  modeId: string | null;
+  reasoningId: string | null;
+  permissionId: string | null;
   harnessOrigin?: DraftHarnessOrigin | undefined;
   profileId?: string | null | undefined;
-  systemPrompt: string | null;
-  systemPromptSource: string | null;
-  providerOptions: Record<string, unknown> | null;
+  instructions: string | null;
+  instructionsSource: string | null;
+  harnessOptions: Record<string, unknown> | null;
   carriesOptions: boolean;
-  createdWorkspaceId: string | null;
-  pendingAgentId: string | null;
+  createdLocationId: string | null;
+  pendingThreadId: string | null;
   pendingClientMessageId: string | null;
   pendingHadImages: boolean;
   pendingHadAttachments: boolean;
 }
 
 export const NO_CHOICE = {
-  provider: null,
+  harnessId: null,
   modelId: null,
-  thinkingOptionId: null,
-  modeId: null,
+  reasoningId: null,
+  permissionId: null,
   harnessOrigin: undefined,
   profileId: null,
-  providerOptions: null,
+  harnessOptions: null,
   carriesOptions: false,
-  systemPrompt: null,
-  systemPromptSource: null,
+  instructions: null,
+  instructionsSource: null,
 } satisfies Partial<NewThreadDraft>;
 
 function savedModelId(
@@ -68,11 +68,11 @@ export function draftTargetIssue(input: {
   locationValid: boolean;
   locationsSettled: boolean;
   retryProjects: (() => void) | undefined;
-  provider: string | null;
-  harnesses: readonly { provider: string }[];
+  harnessId: string | null;
+  harnesses: readonly { harnessId: string }[];
   harnessesSettled: boolean;
 }): DraftTargetIssue | null {
-  const { location, provider: harnessId, harnesses } = input;
+  const { location, harnessId, harnesses } = input;
   if (input.retryProjects && !input.locationValid) {
     const translator = i18n();
     return {
@@ -97,7 +97,7 @@ export function draftTargetIssue(input: {
     harnessId &&
     input.harnessesSettled &&
     harnesses.length > 0 &&
-    !harnesses.some((h) => h.provider === harnessId)
+    !harnesses.some((h) => h.harnessId === harnessId)
   ) {
     const translator = i18n();
     return {
@@ -117,20 +117,20 @@ export function resolveGlobalDraftHarness(
 ) {
   const { lastProvider: lastHarnessId, providerPrefs: harnessPrefs } = sidebarState;
   const savedHarnessAvailable =
-    entries.length === 0 || entries.some((e) => e.provider === lastHarnessId);
-  const harnessId = (savedHarnessAvailable && lastHarnessId) || entries[0]?.provider || null;
+    entries.length === 0 || entries.some((e) => e.harnessId === lastHarnessId);
+  const harnessId = (savedHarnessAvailable && lastHarnessId) || entries[0]?.harnessId || null;
   const pref = harnessId ? harnessPrefs[harnessId] : undefined;
-  const entry = entries.find((e) => e.provider === harnessId);
+  const entry = entries.find((e) => e.harnessId === harnessId);
   return {
-    provider: harnessId,
+    harnessId,
     modelId: savedModelId(entry, pref?.modelId),
-    thinkingOptionId: pref?.thinkingOptionId ?? null,
-    modeId: pref?.modeId ?? null,
+    reasoningId: pref?.thinkingOptionId ?? null,
+    permissionId: pref?.modeId ?? null,
     harnessOrigin: "global" as const,
-    providerOptions: null,
+    harnessOptions: null,
     carriesOptions: false,
-    systemPrompt: null,
-    systemPromptSource: null,
+    instructions: null,
+    instructionsSource: null,
   };
 }
 
@@ -146,19 +146,19 @@ export function resolveProjectDraftHarness(
   if (!projectDefault) return null;
   const profile = profiles.find((p) => p.id === projectDefault.profileId);
   if (!profile) return null;
-  if (entries && !entries.some((e) => e.provider === profile.provider)) return null;
+  if (entries && !entries.some((e) => e.harnessId === profile.harnessId)) return null;
   const resolved = resolveProfileApplication(profile, entries ?? []);
   return {
-    provider: resolved.provider,
+    harnessId: resolved.harnessId,
     modelId: resolved.modelId,
-    thinkingOptionId: resolved.thinkingOptionId,
-    modeId: resolved.permissionId,
+    reasoningId: resolved.reasoningId,
+    permissionId: resolved.permissionId,
     harnessOrigin: "project" as const,
     profileId: profile.id,
-    providerOptions: resolved.options,
+    harnessOptions: resolved.options,
     carriesOptions: false,
-    systemPrompt: resolved.systemPrompt,
-    systemPromptSource: resolved.systemPrompt ? profile.name : null,
+    instructions: resolved.instructions,
+    instructionsSource: resolved.instructions ? profile.name : null,
   };
 }
 
@@ -177,16 +177,16 @@ export function resolveProfileDraftPatch(
 ): Partial<NewThreadDraft> {
   const resolved = resolveProfileApplication(profile, entries);
   return {
-    provider: resolved.provider,
+    harnessId: resolved.harnessId,
     modelId: resolved.modelId,
-    thinkingOptionId: resolved.thinkingOptionId,
-    modeId: resolved.permissionId,
+    reasoningId: resolved.reasoningId,
+    permissionId: resolved.permissionId,
     harnessOrigin: "manual",
     profileId: profile.id,
-    providerOptions: resolved.options,
+    harnessOptions: resolved.options,
     carriesOptions: false,
-    systemPrompt: resolved.systemPrompt,
-    systemPromptSource: resolved.systemPrompt ? profile.name : null,
+    instructions: resolved.instructions,
+    instructionsSource: resolved.instructions ? profile.name : null,
   };
 }
 
@@ -201,38 +201,38 @@ export function resolveModelChangePatch(input: {
   permissionId: string | null;
 }): Partial<NewThreadDraft> | null {
   const { entry, shownDraft, nextHarness, nextModelId } = input;
-  const currentHarnessId = shownDraft.provider ?? entry?.provider ?? null;
+  const currentHarnessId = shownDraft.harnessId ?? entry?.harnessId ?? null;
   const resolvedHarness = nextHarness ?? currentHarnessId;
   const clearedProfile = {
-    systemPrompt: null,
-    systemPromptSource: null,
+    instructions: null,
+    instructionsSource: null,
     harnessOrigin: "manual" as const,
   };
   if (!resolvedHarness || resolvedHarness === currentHarnessId) {
     const nextModel = entry?.models.find((m) => m.id === nextModelId) ?? null;
     return {
       ...clearedProfile,
-      carriesOptions: Boolean(shownDraft.providerOptions),
+      carriesOptions: Boolean(shownDraft.harnessOptions),
       modelId: nextModelId,
-      thinkingOptionId: resolveModelReasoningOption(nextModel, input.reasoningId),
+      reasoningId: resolveModelReasoningOption(nextModel, input.reasoningId),
     };
   }
-  const nextEntry = input.harnessCatalog.find((g) => g.provider === resolvedHarness);
+  const nextEntry = input.harnessCatalog.find((g) => g.harnessId === resolvedHarness);
   if (!nextEntry) return null;
   const target = resolveHarnessSwitchTarget({
     entry: nextEntry,
     modelId: nextModelId,
     savedPref: input.providerPrefs[resolvedHarness],
-    prevPermission: entry?.modes.find((m) => m.id === input.permissionId) ?? null,
+    prevPermission: entry?.permissions.find((m) => m.id === input.permissionId) ?? null,
   });
   return {
     ...clearedProfile,
-    providerOptions: null,
+    harnessOptions: null,
     carriesOptions: false,
-    provider: target.provider,
+    harnessId: target.harnessId,
     modelId: target.modelId,
-    thinkingOptionId: target.thinkingOptionId,
-    modeId: target.permissionId,
+    reasoningId: target.reasoningId,
+    permissionId: target.permissionId,
   };
 }
 
@@ -246,7 +246,7 @@ export function resolveHostSwitchPatch(
     hasExplicitHost: true,
     location,
     worktreeOptions,
-    createdWorkspaceId: null,
+    createdLocationId: null,
     ...NO_CHOICE,
     harnessOrigin: hostId ? undefined : "global",
   };
@@ -266,14 +266,14 @@ export function resolveForkDraftPatch(
     worktreeOptions: null,
     folderId: null,
     hasExplicitFolder: false,
-    provider: source.provider,
+    harnessId: source.provider,
     modelId: source.model ?? null,
-    thinkingOptionId: source.thinkingOptionId ?? null,
-    modeId: source.currentModeId ?? null,
-    systemPrompt: null,
-    systemPromptSource: null,
-    providerOptions: null,
+    reasoningId: source.thinkingOptionId ?? null,
+    permissionId: source.currentModeId ?? null,
+    instructions: null,
+    instructionsSource: null,
+    harnessOptions: null,
     carriesOptions: false,
-    createdWorkspaceId: null,
+    createdLocationId: null,
   };
 }

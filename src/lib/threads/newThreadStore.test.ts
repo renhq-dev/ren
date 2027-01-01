@@ -30,7 +30,7 @@ import { NO_PROJECT_REASON, UNSET_PROJECT_REASON } from "../composer/firstRun";
 import { createOptimisticStore } from "../composer/optimistic";
 import { mergeOptimisticItems } from "../timeline/timelineReconcile";
 import { verifiedOptions } from "../harnesses/options";
-import type { DaemonConnState, ForkContextAttachment, RenDaemonClient } from "../daemon/daemon";
+import type { DaemonConnState, ForkContextAttachment } from "../daemon/daemon";
 import { toHostKey, asHostKey, asHostId } from "../daemon/hostRef";
 import type { Profile } from "../harnesses/profiles";
 import type { QueueAttachment } from "../composer/queue";
@@ -43,47 +43,53 @@ import {
 } from "../sidebar/sidebar";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import { fakePluginClient } from "../../test/fakePluginClient";
-import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
+import {
+  fakeCatalogClient,
+  fakeDaemon,
+  fakeHostPool,
+  fakePeer,
+  fakeProfiles,
+} from "../../test/fakeDaemon";
 import { must } from "../../test/assert";
 
 const catalog: HarnessCatalogEntry[] = [
   {
-    provider: "claude",
+    harnessId: "claude",
     label: "Claude",
     models: [
-      { id: "opus", label: "Opus", isDefault: true, thinkingOptions: [] },
-      { id: "opus-next", label: "Opus Next", thinkingOptions: [] },
-      { id: "haiku", label: "Haiku", thinkingOptions: [] },
+      { id: "opus", label: "Opus", isDefault: true, reasoningOptions: [] },
+      { id: "opus-next", label: "Opus Next", reasoningOptions: [] },
+      { id: "haiku", label: "Haiku", reasoningOptions: [] },
     ],
-    modes: [{ id: "plan", label: "Plan" }],
-    defaultModeId: "plan",
+    permissions: [{ id: "plan", label: "Plan" }],
+    defaultPermissionId: "plan",
   },
   {
-    provider: "codex",
+    harnessId: "codex",
     label: "Codex",
     models: [
-      { id: "gpt", label: "GPT", isDefault: true, thinkingOptions: [] },
+      { id: "gpt", label: "GPT", isDefault: true, reasoningOptions: [] },
       {
         id: "gpt-next",
         label: "GPT Next",
-        defaultThinkingOptionId: "low",
-        thinkingOptions: [
+        defaultReasoningId: "low",
+        reasoningOptions: [
           { id: "low", label: "Low" },
           { id: "deep", label: "Deep" },
         ],
       },
     ],
-    modes: [
+    permissions: [
       { id: "ask", label: "Ask" },
       { id: "full", label: "Full" },
     ],
-    defaultModeId: "ask",
+    defaultPermissionId: "ask",
   },
 ];
 
 const projectProfiles: Profile[] = [
-  { id: "review", name: "Review", provider: "claude", model: "opus" },
-  { id: "build", name: "Build", provider: "codex", model: "gpt" },
+  { id: "review", name: "Review", harnessId: "claude", model: "opus" },
+  { id: "build", name: "Build", harnessId: "codex", model: "gpt" },
 ];
 
 const project = {
@@ -144,16 +150,6 @@ const uploadedFile = (id: string): QueueAttachment => ({
 });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const hostClient = (entries: HarnessCatalogEntry[]) =>
-  ({
-    providers: {
-      subscribe: () => () => {},
-      snapshot: async () => ({
-        entries: entries.map((entry) => ({ ...entry, status: "ready", enabled: true })),
-      }),
-    },
-  }) as unknown as RenDaemonClient;
-
 let disposeControls = () => {};
 
 function setup(
@@ -209,7 +205,7 @@ function setup(
       ? [
           fakePeer(
             "srv_gpu",
-            Object.assign(hostClient(opts.remoteCatalog), { admin: plugin.client }),
+            Object.assign(fakeCatalogClient(opts.remoteCatalog), { admin: plugin.client }),
             {
               catalogLoaded: catalogReady,
               projects: remoteProjects,
@@ -222,7 +218,7 @@ function setup(
     const [online, setOnline] = createSignal(true);
     const [registered, setRegistered] = createSignal(true);
     const daemon = fakeDaemon({
-      getClient: () => hostClient([]),
+      getClient: () => fakeCatalogClient([]),
       hostPool: fakeHostPool({
         loaded: poolLoaded,
         ...(opts.primaryHost && { primaryHost: opts.primaryHost }),
@@ -443,7 +439,7 @@ describe("newThreadStore", () => {
       createDraftOptions({
         hostId: ctx.store.newThreadHostId,
         client: () =>
-          ({ providers: { listControls: () => new Promise((r) => (res = r)) } }) as never,
+          ({ harnesses: { listControls: () => new Promise((r) => (res = r)) } }) as never,
         clientEpoch: () => 1,
         connState: () => "connected",
         target: ctx.store.composerDraft,
@@ -694,7 +690,7 @@ describe("newThreadStore", () => {
     });
   });
 
-  it("adopts threads that arrive after timeout and stops trusting createdWorkspaceId once listed", async () => {
+  it("adopts threads that arrive after timeout and stops trusting createdLocationId once listed", async () => {
     const first = ctx.startThread("Ship it");
     flush();
     first.options.onLocationCreated(asHostKey("w2"));
@@ -702,7 +698,7 @@ describe("newThreadStore", () => {
     flush();
     first.reject(new Error("timeout"));
     await settle();
-    expect(loadNewThreadDraft().createdWorkspaceId).toBeNull();
+    expect(loadNewThreadDraft().createdLocationId).toBeNull();
 
     ctx.setAgents((prev) => [agent(first.options.rawThreadId), ...prev]);
     flush();
@@ -778,7 +774,7 @@ describe("newThreadStore", () => {
     saveNewThreadDraft({
       ...createEmptyNewThreadDraft(),
       text: "Retry",
-      pendingAgentId: "ag-retry",
+      pendingThreadId: "ag-retry",
     });
     ctx.dispose();
     ctx = setup({ initialAgents: [] });
@@ -821,7 +817,7 @@ describe("newThreadStore", () => {
       text: "Ship it",
       folderId: "f1",
       hasExplicitFolder: true,
-      pendingAgentId: "ag-shared",
+      pendingThreadId: "ag-shared",
     };
     saveNewThreadDraft(saved);
     ctx.dispose();
@@ -882,7 +878,7 @@ describe("newThreadStore", () => {
     saveNewThreadDraft({
       ...createEmptyNewThreadDraft(),
       text: "Retry",
-      pendingAgentId: "ag-r",
+      pendingThreadId: "ag-r",
       pendingClientMessageId: "msg-r",
     });
     ctx.dispose();
@@ -895,11 +891,11 @@ describe("newThreadStore", () => {
     expect(ctx.store.composerDraft()!.canSubmit).toBe(false);
     update((d) => removeAttachment(d, must(d.attachments[0])));
     flush();
-    expect(loadNewThreadDraft().pendingAgentId).toBe("ag-r");
+    expect(loadNewThreadDraft().pendingThreadId).toBe("ag-r");
     update((d) => startUploads(d, [pendingUpload("u3")]));
     flush();
     update((d) => settleUpload(d, "u3", { attachment: uploadedFile("f3") }));
-    expect(loadNewThreadDraft().pendingAgentId).toBeNull();
+    expect(loadNewThreadDraft().pendingThreadId).toBeNull();
     update((d) =>
       settleImage(startImages(d, [image("i2")]), "i2", { attachment: uploadedImage("i2") }),
     );
@@ -934,18 +930,18 @@ describe("newThreadStore", () => {
     flush();
     ctx.store.selectLocation({ kind: "workspace", workspaceId: "w2" });
     flush();
-    expect(ctx.store.composerDraft()!.provider).toBe("codex");
+    expect(ctx.store.composerDraft()!.harnessId).toBe("codex");
     ctx.setProfiles([]);
     flush();
-    expect(ctx.store.composerDraft()!.provider).toBe("claude");
+    expect(ctx.store.composerDraft()!.harnessId).toBe("claude");
     ctx.setProfiles(projectProfiles);
     flush();
-    expect(ctx.store.composerDraft()!.provider).toBe("codex");
+    expect(ctx.store.composerDraft()!.harnessId).toBe("codex");
     ctx.store.composerDraft()!.onModelChange("claude", "opus");
     flush();
     ctx.store.selectLocation({ kind: "workspace", workspaceId: "w2" });
     flush();
-    expect(ctx.store.composerDraft()!.provider).toBe("claude");
+    expect(ctx.store.composerDraft()!.harnessId).toBe("claude");
 
     localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
     reopen({
@@ -962,7 +958,7 @@ describe("newThreadStore", () => {
     flush();
     ctx.store.selectLocation({ kind: "workspace", workspaceId: "w2" });
     flush();
-    expect([ctx.store.composerDraft()!.provider, ctx.store.composerDraft()!.issue]).toEqual([
+    expect([ctx.store.composerDraft()!.harnessId, ctx.store.composerDraft()!.issue]).toEqual([
       "claude",
       null,
     ]);
@@ -979,7 +975,7 @@ describe("newThreadStore", () => {
     flush();
     ctx.store.selectHost(asHostId("srv_gpu"));
     await settle();
-    expect(ctx.store.composerDraft()!.provider).toBe("codex");
+    expect(ctx.store.composerDraft()!.harnessId).toBe("codex");
 
     ctx.store.openDraft();
     flush();
@@ -988,7 +984,7 @@ describe("newThreadStore", () => {
     flush();
     expect([
       ctx.store.newThreadHostId(),
-      draft().provider,
+      draft().harnessId,
       draft().modelId,
       draft().issue,
       draft().canSubmit,
@@ -1017,8 +1013,8 @@ describe("newThreadStore", () => {
       ctx.store.drafts.commitText(NEW_THREAD, "Ship it");
     };
     const picked = () => {
-      const { provider, modelId, issue, canSubmit } = ctx.store.composerDraft()!;
-      return [provider, modelId, issue, canSubmit];
+      const { harnessId, modelId, issue, canSubmit } = ctx.store.composerDraft()!;
+      return [harnessId, modelId, issue, canSubmit];
     };
     openWith({ lastProvider: "codex", providerPrefs });
     flush();
@@ -1059,8 +1055,8 @@ describe("newThreadStore", () => {
       ctx.setHarnessesSettled(true);
       flush();
       const { text } = ctx.store.drafts.newThread();
-      const { provider, modelId, issue, canSubmit } = ctx.store.composerDraft()!;
-      return [text, provider, modelId, issue, canSubmit];
+      const { harnessId, modelId, issue, canSubmit } = ctx.store.composerDraft()!;
+      return [text, harnessId, modelId, issue, canSubmit];
     };
     const claude = must(catalog[0]);
     const claudeOpus = { ...claude, models: claude.models.slice(0, 1) };
@@ -1101,7 +1097,7 @@ describe("newThreadStore", () => {
     pickedAfterLoad([], [], "codex");
     ctx.setHarnesses([claude]);
     flush();
-    expect([ctx.store.composerDraft()!.provider, ctx.store.composerDraft()!.modelId]).toEqual([
+    expect([ctx.store.composerDraft()!.harnessId, ctx.store.composerDraft()!.modelId]).toEqual([
       "claude",
       "haiku",
     ]);
@@ -1109,17 +1105,16 @@ describe("newThreadStore", () => {
     pickedAfterLoad([must(claude)], catalog, "codex");
     ctx.setHarnesses([claude]);
     flush();
-    expect([ctx.store.composerDraft()!.provider, ctx.store.composerDraft()!.issue?.field]).toEqual([
-      "codex",
-      "harness",
-    ]);
+    expect([ctx.store.composerDraft()!.harnessId, ctx.store.composerDraft()!.issue?.field]).toEqual(
+      ["codex", "harness"],
+    );
   });
 
   it("keeps a failed submission's stored prompt and IDs when an untouched draft settles", () => {
     const failed = {
       ...createEmptyNewThreadDraft(),
       text: "Retry me",
-      pendingAgentId: "ag-r",
+      pendingThreadId: "ag-r",
       pendingClientMessageId: "msg-r",
     };
     ctx.setHarnessesSettled(false);
@@ -1133,7 +1128,7 @@ describe("newThreadStore", () => {
     flush();
     expect(loadNewThreadDraft()).toMatchObject({
       text: "Retry me",
-      pendingAgentId: "ag-r",
+      pendingThreadId: "ag-r",
       pendingClientMessageId: "msg-r",
     });
   });
@@ -1143,7 +1138,7 @@ describe("newThreadStore", () => {
     ctx.store.openDraft();
     flush();
     expect(ctx.store.drafts.newThread().text).toBe("");
-    expect(ctx.store.composerDraft()?.provider).toBe("claude");
+    expect(ctx.store.composerDraft()?.harnessId).toBe("claude");
     expect(loadNewThreadDraft().text).toBe("Other tab");
   });
 
@@ -1164,9 +1159,9 @@ describe("newThreadStore", () => {
         {
           id: "fable",
           name: "Fable",
-          provider: "claude",
+          harnessId: "claude",
           model,
-          systemPrompt: "Be brief.",
+          instructions: "Be brief.",
         } as Profile,
       ]);
       flush();
@@ -1174,8 +1169,8 @@ describe("newThreadStore", () => {
       flush();
       ctx.store.openDraft();
       flush();
-      expect(ctx.store.composerDraft()!.systemPrompt).toBe("Be brief.");
-      ctx.store.composerDraft()!.onClearSystemPrompt();
+      expect(ctx.store.composerDraft()!.instructions).toBe("Be brief.");
+      ctx.store.composerDraft()!.onClearProfileInstructions();
       flush();
       ctx.setHarnesses([...catalog]);
       flush();
@@ -1187,7 +1182,7 @@ describe("newThreadStore", () => {
       flush();
       expect(must(ctx.calls[0]).options).toMatchObject({
         harnessModel: "claude/opus",
-        systemPrompt: null,
+        instructions: null,
       });
     }
   });
@@ -1203,8 +1198,8 @@ describe("newThreadStore", () => {
     flush();
     ctx.setHarnessesSettled(true);
     flush();
-    const { provider, modelId, permissionId } = ctx.store.composerDraft()!;
-    expect([provider, modelId, permissionId]).toEqual(["codex", "gpt", "full"]);
+    const { harnessId, modelId, permissionId } = ctx.store.composerDraft()!;
+    expect([harnessId, modelId, permissionId]).toEqual(["codex", "gpt", "full"]);
   });
 
   it("resolves an early choice for the host, project and catalog the draft ends up with", async () => {
@@ -1229,8 +1224,8 @@ describe("newThreadStore", () => {
       ctx.store.openDraft();
     };
     const picked = () => {
-      const { provider, modelId, issue } = ctx.store.composerDraft()!;
-      return [provider, modelId, issue];
+      const { harnessId, modelId, issue } = ctx.store.composerDraft()!;
+      return [harnessId, modelId, issue];
     };
     const claude = catalog[0];
 
@@ -1329,20 +1324,20 @@ describe("newThreadStore", () => {
     ctx.store.openDraft();
     flush();
     const draft = () => ctx.store.composerDraft()!;
-    expect(draft().provider).toBe("codex");
+    expect(draft().harnessId).toBe("codex");
     expect(readDefault).toHaveBeenCalled();
     readDefault.mockClear();
     ctx.store.drafts.commitText(NEW_THREAD, "a");
     flush();
     ctx.store.drafts.commitText(NEW_THREAD, "ab");
     flush();
-    expect(draft().provider).toBe("codex");
+    expect(draft().harnessId).toBe("codex");
     expect(readDefault).not.toHaveBeenCalled();
     ctx.setSidebarState((s) =>
       setProjectDefault(s, "p1", { kind: "profile", profileId: "review" }),
     );
     flush();
-    expect(draft().provider).toBe("claude");
+    expect(draft().harnessId).toBe("claude");
   });
 
   it("opens the same location, harness, model, reasoning and permissions whichever thread is open or location is recent", () => {
@@ -1367,8 +1362,8 @@ describe("newThreadStore", () => {
       });
       ctx.store.openDraft("", folderId);
       flush();
-      const { provider, modelId, thinkingOptionId, permissionId } = ctx.store.composerDraft()!;
-      return [ctx.store.location(), provider, modelId, thinkingOptionId, permissionId];
+      const { harnessId, modelId, reasoningId, permissionId } = ctx.store.composerDraft()!;
+      return [ctx.store.location(), harnessId, modelId, reasoningId, permissionId];
     };
     for (const selected of ["a1", "a2", null]) {
       for (const folderId of [undefined, "f1"]) {
@@ -1399,13 +1394,13 @@ describe("newThreadStore", () => {
     flush();
     const draft = () => ctx.store.composerDraft()!;
     expect(ctx.store.location()).toMatchObject({ kind: "directory", directoryPath: "/acme-mono" });
-    expect(draft().provider).toBe("codex");
+    expect(draft().harnessId).toBe("codex");
     ctx.store.drafts.commitText(NEW_THREAD, "Keep me");
     flush();
     draft().projectDefault!.set(null);
     flush();
     expect(ctx.sidebarState().projectDefaults).toBeUndefined();
-    expect([ctx.store.drafts.newThread().text, draft().provider, draft().canSubmit]).toEqual([
+    expect([ctx.store.drafts.newThread().text, draft().harnessId, draft().canSubmit]).toEqual([
       "Keep me",
       "codex",
       true,
@@ -1509,7 +1504,7 @@ describe("newThreadStore", () => {
     saveNewThreadDraft({
       ...createEmptyNewThreadDraft(),
       text: "Resume",
-      provider: "codex",
+      harnessId: "codex",
       harnessOrigin: "manual",
       modelId: "retired",
     });
@@ -1638,9 +1633,9 @@ describe("newThreadStore", () => {
     const profile = {
       id: "shared",
       name: "Build",
-      provider: "codex",
+      harnessId: "codex",
       model: "gpt-next",
-      systemPrompt: "Peer",
+      instructions: "Peer",
     } as Profile;
     reopen({
       ...twoProjects,
@@ -1648,7 +1643,7 @@ describe("newThreadStore", () => {
       remoteCatalog: catalog,
       remoteProfiles: [profile, ...projectProfiles],
     });
-    ctx.setProfiles([{ ...profile, systemPrompt: "Primary" }]);
+    ctx.setProfiles([{ ...profile, instructions: "Primary" }]);
     flush();
     ctx.setRemoteProjects([project, p2]);
     flush();
@@ -1680,12 +1675,12 @@ describe("newThreadStore", () => {
     });
     expect(draft()).toMatchObject({
       modelId: "gpt-next",
-      systemPrompt: "Peer",
+      instructions: "Peer",
       matchedProfileId: "shared",
     });
     ctx.store.selectLocation({ kind: "worktree", projectId: "p1", serverId: "srv_gpu" });
     flush();
-    expect([draft().modelId, draft().systemPrompt]).toEqual(["opus", null]);
+    expect([draft().modelId, draft().instructions]).toEqual(["opus", null]);
     draft().onModelChange("claude", "haiku");
     flush();
     ctx.store.selectLocation({ kind: "worktree", projectId: "p2", serverId: "srv_gpu" });
@@ -1707,7 +1702,7 @@ describe("newThreadStore", () => {
     const plugin = fakePluginClient();
     const secondPeer = fakePeer(
       "other",
-      Object.assign(hostClient([catalog[1]!]), { admin: plugin.client }),
+      Object.assign(fakeCatalogClient([catalog[1]!]), { admin: plugin.client }),
       { projects: () => [project] },
     );
     reopen({ remoteCatalog: [catalog[0]!], secondPeer });
@@ -1722,10 +1717,10 @@ describe("newThreadStore", () => {
     ctx.store.selectHost(asHostId("srv_gpu"));
     await settle();
     const draft = () => ctx.store.composerDraft()!;
-    expect(draft().provider).toBe("claude");
+    expect(draft().harnessId).toBe("claude");
     ctx.store.selectHost(asHostId("other"));
     await settle();
-    expect([draft().provider, draft().modelId, draft().issue]).toEqual(["codex", "gpt", null]);
+    expect([draft().harnessId, draft().modelId, draft().issue]).toEqual(["codex", "gpt", null]);
   });
 
   it("uses and records only peer harness preferences when a remote launch settles on primary", async () => {
@@ -1745,7 +1740,7 @@ describe("newThreadStore", () => {
     ctx.store.selectHost(asHostId("srv_gpu"));
     await settle();
     const draft = () => ctx.store.composerDraft()!;
-    expect([draft().provider, draft().modelId]).toEqual(["codex", "gpt-next"]);
+    expect([draft().harnessId, draft().modelId]).toEqual(["codex", "gpt-next"]);
     draft().onModelChange("codex", "gpt");
     flush();
     ctx.store.drafts.commitText(NEW_THREAD, "Build");
@@ -1783,7 +1778,7 @@ describe("newThreadStore", () => {
       draft().needsLocation,
       draft().blockedReason,
       draft().canSubmit,
-      draft().provider,
+      draft().harnessId,
     ]).toEqual([false, true, UNSET_PROJECT_REASON, false, "claude"]);
     ctx.setConnState("reconnecting");
     flush();
@@ -1797,7 +1792,7 @@ describe("newThreadStore", () => {
       draft().needsLocation,
       draft().blockedReason,
       draft().canSubmit,
-      draft().provider,
+      draft().harnessId,
     ]).toEqual([false, null, true, "codex"]);
 
     reopen({ initialProjects: [], initialWorkspaces: [], initialAgents: [] });
@@ -1829,18 +1824,18 @@ describe("newThreadStore", () => {
         {
           id: "open",
           name: "Open",
-          provider: "codex",
+          harnessId: "codex",
           model: "gpt",
-          modeId: "full",
-          systemPrompt: "Go fast.",
+          permissionId: "full",
+          instructions: "Go fast.",
         },
         {
           id: "careful",
           name: "Careful",
-          provider: "codex",
+          harnessId: "codex",
           model: "gpt",
-          modeId: "ask",
-          systemPrompt: "Ask first.",
+          permissionId: "ask",
+          instructions: "Ask first.",
         },
       ] as Profile[]);
       flush();
@@ -1850,7 +1845,7 @@ describe("newThreadStore", () => {
       flush();
       expect(ctx.store.composerDraft()).toMatchObject({
         permissionId: "full",
-        systemPrompt: "Go fast.",
+        instructions: "Go fast.",
       });
       if (whileClosed) ctx.store.closeDraft();
       flush();
@@ -1865,7 +1860,7 @@ describe("newThreadStore", () => {
       expect(must(ctx.calls[0]).options).toMatchObject({
         location: { projectId: "p2" },
         permissionId: "ask",
-        systemPrompt: "Ask first.",
+        instructions: "Ask first.",
       });
     }
   });
@@ -1991,7 +1986,7 @@ describe("newThreadStore", () => {
     restored.resolve();
     await settle();
     expect(ctx.sidebarState().agentFolders[key]).toBeUndefined();
-    expect(loadNewThreadDraft().pendingAgentId).toBeNull();
+    expect(loadNewThreadDraft().pendingThreadId).toBeNull();
   });
 
   it("does not checkpoint a foreign or preview workspace as a created location", () => {
@@ -2015,7 +2010,7 @@ describe("newThreadStore", () => {
   it("offers a retry for a failed pinned peer and clears the issue only after verification", async () => {
     const [loaded, setLoaded] = createSignal(false);
     const refreshProjects = vi.fn();
-    const client = Object.assign(hostClient(catalog), { projects: { refreshProjects } });
+    const client = Object.assign(fakeCatalogClient(catalog), { projects: { refreshProjects } });
     reopen({
       initialSidebar: { defaultProjectId: "srv_linux:p1" },
       secondPeer: fakePeer("srv_linux", client, {
@@ -2143,7 +2138,7 @@ describe("newThreadStore", () => {
       ...createEmptyNewThreadDraft(),
       folderId: "f1",
       hasExplicitFolder: true,
-      createdWorkspaceId: "w9",
+      createdLocationId: "w9",
     });
     ctx = setup();
     ctx.store.openInboxDraft();
@@ -2181,13 +2176,13 @@ describe("newThreadStore", () => {
       text: "User: hi",
     });
     flush();
-    const { provider, modelId, permissionId } = ctx.store.composerDraft()!;
+    const { harnessId, modelId, permissionId } = ctx.store.composerDraft()!;
     expect(ctx.store.location()).toMatchObject({
       kind: "workspace",
       workspaceId: "w2",
       projectId: "p2",
     });
-    expect([provider, modelId, permissionId]).toEqual(["codex", "gpt-next", "full"]);
+    expect([harnessId, modelId, permissionId]).toEqual(["codex", "gpt-next", "full"]);
   });
 
   it("does not report thread creation as failed when local optimistic ackSend throws", async () => {
@@ -2304,7 +2299,7 @@ describe("newThreadStore", () => {
     expect(ctx.store.drafts.newThread().text).toBe("ask @Alpha");
     expect(ctx.store.drafts.newThread().mentions).toEqual([mention]);
     expect(loadNewThreadDraft().text).toBe("ask [@Alpha](thread://srv_mac:a1)");
-    expect(loadNewThreadDraft().provider).toBeNull();
+    expect(loadNewThreadDraft().harnessId).toBeNull();
 
     ctx.dispose();
     ctx = setup({ initialAgents: [agent("a1", { title: "Alpha" })] });
@@ -2407,7 +2402,7 @@ describe("newThreadStore", () => {
     ctx.store.selectHost(null);
     flush();
     expect([
-      ctx.store.composerDraft()!.provider,
+      ctx.store.composerDraft()!.harnessId,
       ctx.store.composerDraft()!.modelId,
       ctx.store.composerDraft()!.permissionId,
     ]).toEqual(["codex", "gpt", "ask"]);
@@ -2482,12 +2477,12 @@ describe("newThreadStore", () => {
     await settle();
     ctx.store.selectLocation({ kind: "workspace", workspaceId: "w1", projectId: "p1" });
     flush();
-    expect(ctx.store.composerDraft()!.provider).toBe("claude");
+    expect(ctx.store.composerDraft()!.harnessId).toBe("claude");
 
     ctx.store.selectLocation({ kind: "workspace", workspaceId: "w2", projectId: "p2" });
     flush();
     expect([
-      ctx.store.composerDraft()!.provider,
+      ctx.store.composerDraft()!.harnessId,
       ctx.store.composerDraft()!.modelId,
       ctx.store.composerDraft()!.permissionId,
     ]).toEqual(["codex", "gpt-next", "full"]);
@@ -2513,7 +2508,7 @@ describe("newThreadStore", () => {
 
     expect(ctx.store.newThreadHostId()).toBeNull();
     expect(ctx.store.location()).toEqual({ kind: "workspace", workspaceId: "w1", projectId: "p1" });
-    expect(ctx.store.composerDraft()!.providerOptions).toBeNull();
+    expect(ctx.store.composerDraft()!.harnessOptions).toBeNull();
   });
 
   it("does not infer a fork from a chat history attachment alone", () => {
@@ -2800,16 +2795,16 @@ describe("newThreadStore", () => {
   const target = {
     hostId: null,
     location: { kind: "directory" as const, directoryPath: "/a" },
-    provider: "claude",
+    harnessId: "claude",
   };
   const pending = {
     ...createEmptyNewThreadDraft(),
     location: target.location,
-    provider: target.provider,
-    pendingAgentId: "ag-1",
+    harnessId: target.harnessId,
+    pendingThreadId: "ag-1",
   };
 
-  it("only reuses IDs for the same host, directory and provider", () => {
+  it("only reuses IDs for the same host, directory and harnessId", () => {
     const peer = {
       ...target,
       hostId: "srv_gpu",
@@ -2819,13 +2814,13 @@ describe("newThreadStore", () => {
       ...pending,
       hostId: peer.hostId,
       location: peer.location,
-      pendingAgentId: "srv_gpu:ag-1",
+      pendingThreadId: "srv_gpu:ag-1",
     };
     expect(canReusePendingSubmissionIds(remote, 0, peer)).toBe(true);
     expect(canReusePendingSubmissionIds(remote, 0, target)).toBe(false);
     expect(
       canReusePendingSubmissionIds(
-        { ...pending, pendingAgentId: remote.pendingAgentId },
+        { ...pending, pendingThreadId: remote.pendingThreadId },
         0,
         target,
       ),
@@ -2837,7 +2832,7 @@ describe("newThreadStore", () => {
         location: { kind: "directory", directoryPath: "/b" },
       }),
     ).toBe(false);
-    expect(canReusePendingSubmissionIds(pending, 0, { ...target, provider: "codex" })).toBe(false);
+    expect(canReusePendingSubmissionIds(pending, 0, { ...target, harnessId: "codex" })).toBe(false);
   });
 
   it("rejects changed project identity even when the workspace or directory is unchanged", () => {
@@ -2856,7 +2851,7 @@ describe("newThreadStore", () => {
     const depth = 12000;
     const leaf = '{"__proto__":{},"prototype":1,"constructor":2,"safe":true}';
     const raw = `{"providerOptions":{"list":${"[".repeat(depth)}${leaf}${"]".repeat(depth)}}}`;
-    let value = loadNewThreadDraft({ getItem: () => raw }).providerOptions?.list;
+    let value = loadNewThreadDraft({ getItem: () => raw }).harnessOptions?.list;
     for (let i = 0; i < depth && Array.isArray(value); i++) value = value[0];
     expect(value).toEqual({ safe: true });
     expect(Object.keys(value as object)).toEqual(["safe"]);
@@ -2882,10 +2877,10 @@ describe("newThreadStore", () => {
       '{"text":"hi","providerOptions":{"__proto__":{"polluted":true},"constructor":{"prototype":{"polluted":true}},"prototype":{"x":1},"nested":{"__proto__":{"y":2},"ok":true},"safe":42}}',
     );
     const loaded = loadNewThreadDraft(storage);
-    expect(loaded.providerOptions).toEqual({ nested: { ok: true }, safe: 42 });
-    expect(Object.hasOwn(loaded.providerOptions!, "__proto__")).toBe(false);
-    expect(Object.hasOwn(loaded.providerOptions!, "constructor")).toBe(false);
-    expect(Object.hasOwn(loaded.providerOptions!, "prototype")).toBe(false);
+    expect(loaded.harnessOptions).toEqual({ nested: { ok: true }, safe: 42 });
+    expect(Object.hasOwn(loaded.harnessOptions!, "__proto__")).toBe(false);
+    expect(Object.hasOwn(loaded.harnessOptions!, "constructor")).toBe(false);
+    expect(Object.hasOwn(loaded.harnessOptions!, "prototype")).toBe(false);
     expect(Object.prototype).not.toHaveProperty("polluted");
 
     for (const corrupt of ["", "{", "null", "[]", '"str"']) {
@@ -2918,11 +2913,11 @@ describe("newThreadStore", () => {
     const deepDraft: NewThreadDraft = {
       ...createEmptyNewThreadDraft(),
       text: "Deep options",
-      providerOptions: deep,
+      harnessOptions: deep,
     };
     const deepStorage = makeStorage();
     saveNewThreadDraft(deepDraft, deepStorage);
-    expect(loadNewThreadDraft(deepStorage).providerOptions).toEqual(deep);
+    expect(loadNewThreadDraft(deepStorage).harnessOptions).toEqual(deep);
 
     for (const badId of [
       "constructor",
@@ -2940,10 +2935,10 @@ describe("newThreadStore", () => {
         }),
       );
       const loadedBad = loadNewThreadDraft(badStorage);
-      expect(loadedBad.pendingAgentId, badId).toBeNull();
+      expect(loadedBad.pendingThreadId, badId).toBeNull();
       expect(loadedBad.pendingClientMessageId, badId).toBeNull();
       expect(
-        canReusePendingSubmissionIds({ ...pending, pendingAgentId: badId }, 0, target),
+        canReusePendingSubmissionIds({ ...pending, pendingThreadId: badId }, 0, target),
         badId,
       ).toBe(false);
     }
@@ -2959,7 +2954,7 @@ describe("newThreadStore", () => {
       }),
     );
     const loadedTruncated = loadNewThreadDraft(truncatedStorage);
-    expect(loadedTruncated.pendingAgentId).toBeNull();
+    expect(loadedTruncated.pendingThreadId).toBeNull();
     expect(loadedTruncated.pendingClientMessageId).toBeNull();
   });
 });

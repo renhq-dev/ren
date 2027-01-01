@@ -48,7 +48,7 @@ export const makeLocation = (id: string, overrides: Partial<Location> = {}): Loc
 export const makeModel = (id: string, label = id): ModelOption => ({
   id,
   label,
-  thinkingOptions: [],
+  reasoningOptions: [],
 });
 
 export const makeToolCall = (

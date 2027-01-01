@@ -38,8 +38,8 @@ export interface CreateThreadOptions {
   worktreeOptions?: NewWorktreeOptions | null;
   harnessModel: string;
   permissionId?: string | null;
-  thinkingOptionId?: string | null;
-  systemPrompt?: string | null;
+  reasoningId?: string | null;
+  instructions?: string | null;
   options?: Record<string, unknown> | null;
   prompt?: string;
   clientMessageId: string;
@@ -94,23 +94,23 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
   const reuse = canReusePendingSubmissionIds(draft, attached.length, {
     hostId,
     location: chosen,
-    provider: harnessId,
+    harnessId,
   });
   const rawId =
-    reuse && draft.pendingAgentId
-      ? rawIdFromKey(draft.pendingAgentId)
+    reuse && draft.pendingThreadId
+      ? rawIdFromKey(draft.pendingThreadId)
       : asRawId(crypto.randomUUID());
   const threadId = toHostKey(hostId, rawId);
   const clientMessageId = (reuse && draft.pendingClientMessageId) || crypto.randomUUID();
-  const providerOptions = verifiedOptions(draft);
+  const harnessOptions = verifiedOptions(draft);
   const createdAt = new Date().toISOString();
 
   const input: PendingThreadInput = {
     ...resolvePendingLocation(chosen, currentCatalog),
     modelId: pref.modelId,
-    thinkingOptionId: pref.thinkingOptionId,
+    reasoningId: pref.thinkingOptionId,
     permissionId: pref.modeId,
-    providerOptions,
+    harnessOptions,
     threadId,
     harnessId,
     prompt: text,
@@ -144,7 +144,7 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
       projectId,
       ...(chosen.label !== undefined ? { label: chosen.label } : {}),
     };
-    patchIfPending(threadId, { location: target, createdWorkspaceId: locationId });
+    patchIfPending(threadId, { location: target, createdLocationId: locationId });
     pendingThreads.patchPending(threadId, {
       phase: "starting",
       error: null,
@@ -196,10 +196,10 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
         ...(hostId ? { hostId } : {}),
         rawThreadId: rawId,
         harnessModel: `${harnessId}/${pref.modelId}`,
-        thinkingOptionId: pref.thinkingOptionId,
+        reasoningId: pref.thinkingOptionId,
         permissionId: pref.modeId,
-        systemPrompt: draft.systemPrompt,
-        options: providerOptions,
+        instructions: draft.instructions,
+        options: harnessOptions,
         ...(text ? { prompt: text } : {}),
         clientMessageId,
         attachments: outgoingAttachments(attached, attachments),
@@ -221,12 +221,12 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
 
   save({
     ...draft,
-    providerOptions,
+    harnessOptions,
     carriesOptions: false,
     hostId: draft.hostId ?? hostId,
-    provider: draft.provider ?? harnessId,
+    harnessId: draft.harnessId ?? harnessId,
     location: chosen,
-    pendingAgentId: threadId,
+    pendingThreadId: threadId,
     pendingClientMessageId: clientMessageId,
     pendingHadImages: attached.length > 0,
     pendingHadAttachments: attachments.length > 0,

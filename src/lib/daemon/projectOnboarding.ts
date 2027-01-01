@@ -5,6 +5,8 @@ import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { normalizePosixPath, shortDisplayPath } from "../links";
 
+export { ProjectAddError };
+
 export type CloneRequest = Required<Parameters<DaemonClient["cloneGithubProject"]>[0]>;
 export type CloneProtocol = CloneRequest["cloneProtocol"];
 export type NewDirectoryRequest = Parameters<DaemonClient["createProjectDirectory"]>[0];

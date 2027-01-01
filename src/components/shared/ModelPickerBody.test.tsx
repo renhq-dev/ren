@@ -26,29 +26,29 @@ const model = (id: string, label: string, legacy = false): ModelOption => ({
   id,
   label,
   legacy,
-  thinkingOptions: [],
+  reasoningOptions: [],
 });
 
 const CLAUDE: HarnessCatalogEntry = {
-  provider: "claude",
+  harnessId: "claude",
   label: "Claude Code",
   models: [model("opus", "Opus"), model("sonnet", "Sonnet"), model("old-opus", "Old Opus", true)],
-  modes: [],
+  permissions: [],
 };
 
 const CLAUDE_WORK: HarnessCatalogEntry = {
-  provider: "claude-work",
+  harnessId: "claude-work",
   label: "Work",
-  parentProvider: "claude",
+  parentHarnessId: "claude",
   models: [model("sonnet", "Sonnet")],
-  modes: [],
+  permissions: [],
 };
 
 const CODEX: HarnessCatalogEntry = {
-  provider: "codex",
+  harnessId: "codex",
   label: "Codex",
   models: [model("gpt-5", "GPT-5")],
-  modes: [],
+  permissions: [],
 };
 
 describe("ModelPickerBody", () => {
@@ -147,14 +147,14 @@ describe("ModelPickerBody", () => {
 
   it("shows search only above 10 models and temporarily expands matching legacy models", () => {
     const many: HarnessCatalogEntry = {
-      provider: "codex",
+      harnessId: "codex",
       label: "Codex",
       models: [
         ...Array.from({ length: 10 }, (_, i) => model(`m-${i}`, `Model ${i}`)),
         model("vintage-x", "Vintage X", true),
         model("vintage-y", "Vintage Y", true),
       ],
-      modes: [],
+      permissions: [],
     };
     dispose = render(
       () => (
@@ -230,10 +230,10 @@ describe("ModelPickerBody", () => {
 
   it("prevents Enter from submitting a wrapping form when search has no enabled matches", () => {
     const many: HarnessCatalogEntry = {
-      provider: "codex",
+      harnessId: "codex",
       label: "Codex",
       models: Array.from({ length: 11 }, (_, i) => model(`m-${i}`, `Model ${i}`)),
-      modes: [],
+      permissions: [],
     };
     const onSubmit = vi.fn((e: Event) => e.preventDefault());
     dispose = render(
@@ -264,10 +264,10 @@ describe("ModelPickerBody", () => {
 
   it("ignores IME keyCode 229 Enter in model search", () => {
     const many: HarnessCatalogEntry = {
-      provider: "codex",
+      harnessId: "codex",
       label: "Codex",
       models: Array.from({ length: 11 }, (_, i) => model(`m-${i}`, `Model ${i}`)),
-      modes: [],
+      permissions: [],
     };
     const onSelectModel = vi.fn();
     dispose = render(

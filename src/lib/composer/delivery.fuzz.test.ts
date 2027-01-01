@@ -140,7 +140,7 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
           );
 
         const client = fakeRoutedClient({
-          sendAgentMessage: (
+          sendMessage: (
             threadId: string,
             _text: string,
             opts: { messageId?: string; activeTurnBehavior?: string },
@@ -173,7 +173,7 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
             });
             return deferred.promise;
           },
-          switchAgentProvider: (
+          switchThreadHarness: (
             threadId: string,
             opts: { messageId?: string; activeTurnBehavior?: string },
           ) => {
@@ -204,7 +204,7 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
             });
             return deferred.promise;
           },
-          agents: {
+          threads: {
             ref: (threadId: string) => ({
               queue: {
                 subscribe: (listener: (state: { items: ThreadQueueItem[] }) => void) => {
@@ -445,9 +445,9 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
                 drafts[tid] = { ...EMPTY_DRAFT, text: tag };
                 const switchTarget = useSwitch
                   ? {
-                      provider: "codex",
+                      harnessId: "codex",
                       modelId: "m1",
-                      thinkingOptionId: "low",
+                      reasoningId: "low",
                       permissionId: "auto",
                     }
                   : null;

@@ -117,7 +117,7 @@ export function createTimelinePagination(
       const client = options.client();
       const cursor = history.olderCursor;
       if (!client || !cursor || !wanted()) return;
-      const handle = client.agents.ref(threadId);
+      const handle = client.threads.ref(threadId);
       const isCurrent = () => wanted() && sameTimelineCursor(history.olderCursor, cursor);
       try {
         const page = await fetchTimelineMessagePage((opts) => handle.timeline.refetch(opts), {

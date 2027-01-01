@@ -86,7 +86,7 @@ export function mount(
 
   const [primaryHost, setPrimaryHost] = createSignal({});
   const client = fakeRoutedClient({
-    agents: {
+    threads: {
       ref: (threadId: string) =>
         primaryHost() && {
           timeline: {

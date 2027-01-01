@@ -20,7 +20,7 @@ import { errorText } from "../errorText";
 import { i18n } from "../i18n/runtime";
 
 export function createThreadStop(
-  getClient: Accessor<Pick<RoutedRenDaemonClient, "cancelAgent"> | null>,
+  getClient: Accessor<Pick<RoutedRenDaemonClient, "cancelThread"> | null>,
   setError: (id: string, message: string | null) => void,
 ) {
   const [stoppingIds, setStoppingIds] = createSignal<ReadonlySet<string>>(new Set());
@@ -40,7 +40,7 @@ export function createThreadStop(
     setError(id, null);
     let stopError: string | null = null;
     try {
-      await client.cancelAgent(id);
+      await client.cancelThread(id);
     } catch (err) {
       stopError = errorText(err, { fallback: i18n().t("composer.error.stopFailed") });
     } finally {

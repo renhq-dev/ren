@@ -510,12 +510,12 @@ describe("QuickSwitcher search", () => {
 
   it("shows the primary host notice only for Sessions", async () => {
     const client = {
-      fetchAgentHistory: async () => ({
+      fetchThreadHistory: async () => ({
         entries: [],
         pageInfo: { hasMore: false, nextCursor: null },
       }),
-      listArchivedWorkspaces: async () => ({ workspaces: [], hasMore: false }),
-      fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
+      listArchivedLocations: async () => ({ workspaces: [], hasMore: false }),
+      fetchRecentHarnessSessions: async () => ({ entries: [], providerErrors: [] }),
     };
     await mountSwitcher({
       history: { client: client as never, hostLabel: "Mac Studio" },
@@ -547,7 +547,7 @@ describe("QuickSwitcher search", () => {
   });
 
   const archiveClient = (archivedAt: string) => ({
-    fetchAgentHistory: vi.fn().mockResolvedValue({
+    fetchThreadHistory: vi.fn().mockResolvedValue({
       entries: [
         {
           agent: makeThread("same", {
@@ -560,11 +560,11 @@ describe("QuickSwitcher search", () => {
       ],
       pageInfo: { hasMore: false },
     }),
-    listArchivedWorkspaces: vi.fn().mockResolvedValue({
+    listArchivedLocations: vi.fn().mockResolvedValue({
       workspaces: [{ workspaceId: "ws", name: "Example", archivedAt, agents: [] }],
       hasMore: false,
     }),
-    fetchRecentProviderSessions: vi.fn().mockResolvedValue({ entries: [] }),
+    fetchRecentHarnessSessions: vi.fn().mockResolvedValue({ entries: [] }),
   });
   const archiveOptions = () => [
     ...document.querySelectorAll<HTMLElement>('[role="tabpanel"]:not([hidden]) [role="option"]'),
@@ -575,7 +575,7 @@ describe("QuickSwitcher search", () => {
   it("keeps matching worktree and thread details distinct while navigating archive results", async () => {
     const archivedAt = "2026-12-14T10:00:00Z";
     const client = archiveClient(archivedAt);
-    client.listArchivedWorkspaces.mockResolvedValue({
+    client.listArchivedLocations.mockResolvedValue({
       workspaces: [
         {
           workspaceId: "ws",
@@ -657,8 +657,8 @@ describe("QuickSwitcher search", () => {
   it("retries a partial archive error, drops disconnected peers and keeps Sessions local", async () => {
     const client = archiveClient("2026-12-14T10:00:00Z");
     const peer = archiveClient("2026-12-13T10:00:00Z");
-    peer.fetchAgentHistory.mockRejectedValueOnce(new Error("peer unavailable"));
-    peer.listArchivedWorkspaces.mockRejectedValueOnce(new Error("peer unavailable"));
+    peer.fetchThreadHistory.mockRejectedValueOnce(new Error("peer unavailable"));
+    peer.listArchivedLocations.mockRejectedValueOnce(new Error("peer unavailable"));
     const [peers, setPeers] = createSignal([
       { hostId: asHostId("srv"), label: "Mini", client: peer },
     ]);
@@ -681,7 +681,7 @@ describe("QuickSwitcher search", () => {
     must(retries[0]).click();
     await vi.waitFor(() => expect(archiveOptions()).toHaveLength(4));
     expect(document.body.textContent).not.toContain("peer unavailable");
-    expect(client.fetchAgentHistory).toHaveBeenCalledTimes(1);
+    expect(client.fetchThreadHistory).toHaveBeenCalledTimes(1);
     setPeers([]);
     await vi.waitFor(() =>
       expect(archiveOptions().map((row) => row.dataset.hostId)).toEqual(["", ""]),
@@ -689,16 +689,16 @@ describe("QuickSwitcher search", () => {
     setPeers([{ hostId: asHostId("srv"), label: "Mini", client: peer }]);
     flushSync();
     document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[2]!.click();
-    await vi.waitFor(() => expect(client.fetchRecentProviderSessions).toHaveBeenCalledTimes(1));
-    expect(peer.fetchRecentProviderSessions).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(client.fetchRecentHarnessSessions).toHaveBeenCalledTimes(1));
+    expect(peer.fetchRecentHarnessSessions).not.toHaveBeenCalled();
   });
 
   it("withholds the empty state until the failed section returns", async () => {
     const client = archiveClient("2026-12-14T10:00:00Z");
-    client.fetchAgentHistory
+    client.fetchThreadHistory
       .mockRejectedValueOnce(new Error("unavailable"))
       .mockResolvedValue({ entries: [], pageInfo: { hasMore: false } });
-    client.listArchivedWorkspaces.mockResolvedValue({ workspaces: [], hasMore: false });
+    client.listArchivedLocations.mockResolvedValue({ workspaces: [], hasMore: false });
     await mountSwitcher({ history: { client } });
     openArchive();
     await vi.waitFor(() => expect(document.body.textContent).toContain("unavailable"));
@@ -708,7 +708,7 @@ describe("QuickSwitcher search", () => {
       [...document.querySelectorAll("button")].find((button) => button.textContent === "Retry"),
     ).click();
     await vi.waitFor(() => expect(document.body.textContent).toContain(empty));
-    expect(client.listArchivedWorkspaces).toHaveBeenCalledTimes(1);
+    expect(client.listArchivedLocations).toHaveBeenCalledTimes(1);
   });
 
   it("clears the query and focuses the field when the tab changes", async () => {
@@ -728,8 +728,8 @@ describe("QuickSwitcher search", () => {
 
   it("reloads history after reconnect and ignores a previous client's late restore", async () => {
     const makeClient = (name: string) => ({
-      fetchAgentHistory: async () => ({ entries: [], pageInfo: { hasMore: false } }),
-      listArchivedWorkspaces: async () => ({
+      fetchThreadHistory: async () => ({ entries: [], pageInfo: { hasMore: false } }),
+      listArchivedLocations: async () => ({
         workspaces: [{ workspaceId: "ws", name, archivedAt: "2026-12-14T10:00:00Z", agents: [] }],
         hasMore: false,
       }),
@@ -779,8 +779,8 @@ describe("QuickSwitcher search", () => {
       project: null,
     }));
     const client = {
-      fetchAgentHistory: async () => ({ entries, pageInfo: { hasMore: false, nextCursor: null } }),
-      listArchivedWorkspaces: async () => ({ workspaces: [], hasMore: false }),
+      fetchThreadHistory: async () => ({ entries, pageInfo: { hasMore: false, nextCursor: null } }),
+      listArchivedLocations: async () => ({ workspaces: [], hasMore: false }),
     };
     const { input } = await mountSwitcher({ history: { client: client as never } });
     document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!.click();
@@ -819,14 +819,14 @@ describe("QuickSwitcher search", () => {
       },
       project: null,
     });
-    const fetchAgentHistory = vi
+    const fetchThreadHistory = vi
       .fn()
       .mockResolvedValueOnce({
         entries: [makeEntry("t1", "First archived"), makeEntry("t2", "Second archived")],
         pageInfo: { hasMore: false, nextCursor: null },
       })
       .mockReturnValue(new Promise(() => {}));
-    const listArchivedWorkspaces = vi.fn(async () => ({
+    const listArchivedLocations = vi.fn(async () => ({
       workspaces: [
         {
           workspaceId: "ws-t1",
@@ -841,9 +841,9 @@ describe("QuickSwitcher search", () => {
       hasMore: false,
     }));
     const client = {
-      fetchAgentHistory,
-      listArchivedWorkspaces,
-      fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
+      fetchThreadHistory,
+      listArchivedLocations,
+      fetchRecentHarnessSessions: async () => ({ entries: [], providerErrors: [] }),
     };
     const [open, setOpen] = createSignal(true);
     const onClose = vi.fn(() => setOpen(false));
@@ -920,7 +920,7 @@ describe("QuickSwitcher search", () => {
         }),
     );
     const client = {
-      fetchAgentHistory: async () => ({
+      fetchThreadHistory: async () => ({
         entries: [
           {
             agent: {
@@ -939,8 +939,8 @@ describe("QuickSwitcher search", () => {
         ],
         pageInfo: { hasMore: false, nextCursor: null },
       }),
-      listArchivedWorkspaces: async () => ({ workspaces: [], hasMore: false }),
-      fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
+      listArchivedLocations: async () => ({ workspaces: [], hasMore: false }),
+      fetchRecentHarnessSessions: async () => ({ entries: [], providerErrors: [] }),
     };
     await mountSwitcher({
       history: { client: client as never, onResume },
@@ -1018,12 +1018,12 @@ describe("QuickSwitcher search", () => {
   it("resets scrollTop to 0 before DOM mutation when filtering across Active and Archived tabs", async () => {
     const frames = stubFrames();
     const client = {
-      fetchAgentHistory: async () => ({
+      fetchThreadHistory: async () => ({
         entries: [],
         pageInfo: { hasMore: false, nextCursor: null },
       }),
-      listArchivedWorkspaces: async () => ({ workspaces: [], hasMore: false }),
-      fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
+      listArchivedLocations: async () => ({ workspaces: [], hasMore: false }),
+      fetchRecentHarnessSessions: async () => ({ entries: [], providerErrors: [] }),
     };
     const { input, type } = await mountSwitcher({
       items: [
@@ -1114,7 +1114,7 @@ describe("QuickSwitcher search", () => {
 
   it("syncs aria-expanded and single-listbox aria-controls across tabs, pairs tabpanels, and guards modifiers and zero-match arrows", async () => {
     const client = {
-      fetchAgentHistory: async () => ({
+      fetchThreadHistory: async () => ({
         entries: [
           {
             agent: {
@@ -1133,7 +1133,7 @@ describe("QuickSwitcher search", () => {
         ],
         pageInfo: { hasMore: false, nextCursor: null },
       }),
-      listArchivedWorkspaces: async () => ({
+      listArchivedLocations: async () => ({
         workspaces: [
           {
             workspaceId: "ws-2",
@@ -1147,7 +1147,7 @@ describe("QuickSwitcher search", () => {
         ],
         hasMore: false,
       }),
-      fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
+      fetchRecentHarnessSessions: async () => ({ entries: [], providerErrors: [] }),
     };
     const { input } = await mountSwitcher({
       items: [thread("a", "one", null, "Alpha"), thread("b", "two", null, "Beta")],

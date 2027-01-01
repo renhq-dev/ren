@@ -18,9 +18,9 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-const harness = (provider: string, patch: Partial<Harness> = {}): Harness => ({
-  provider,
-  label: provider,
+const harness = (harnessId: string, patch: Partial<Harness> = {}): Harness => ({
+  harnessId,
+  label: harnessId,
   status: "unavailable",
   enabled: false,
   error: null,

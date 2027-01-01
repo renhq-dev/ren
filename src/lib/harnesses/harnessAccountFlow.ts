@@ -41,7 +41,7 @@ export interface AccountProbeOptions {
 
 function defaultEvaluateAccountAuth(input: AccountAuthInput): AccountAuthOutcome {
   const cleanId = input.account.id.trim().toLowerCase();
-  const harness = input.harnesses.find((entry) => entry.provider.trim().toLowerCase() === cleanId);
+  const harness = input.harnesses.find((entry) => entry.harnessId.trim().toLowerCase() === cleanId);
   if (harness?.authStatus === "not_signed_in") return { kind: "not_signed_in" };
   if (harness && (harness.status === "error" || harness.error)) {
     return {
@@ -117,7 +117,7 @@ export function resolveAddAccountTarget(input: {
   if (conflict) return { ok: false, error: conflict, field: "configDir" };
 
   const existingIds = new Set<string>([
-    ...(input.harnesses ?? []).map((h) => h.provider),
+    ...(input.harnesses ?? []).map((h) => h.harnessId),
     ...existingAccounts.map((a) => a.id),
     ...Object.keys(input.existingConfig ?? {}),
   ]);
@@ -137,7 +137,7 @@ interface AccountAuthFlowOptions {
   getAccounts: () => readonly AlternateAccount[];
   accountsSynced: () => boolean;
   isOpen: () => boolean;
-  refreshProviders: () => Promise<unknown>;
+  refreshHarnesses: () => Promise<unknown>;
   reload: () => Promise<void>;
 }
 
@@ -240,7 +240,7 @@ export function createAccountAuthFlow(flow: AccountAuthFlowOptions) {
 
     let refreshError: string | null = null;
     try {
-      await flow.refreshProviders();
+      await flow.refreshHarnesses();
     } catch (err) {
       refreshError = errorText(err);
     }

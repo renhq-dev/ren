@@ -730,7 +730,7 @@ describe("createUsageStore", () => {
         account: { id: "codex", parentHarnessId: "codex" },
         harnesses: [
           {
-            provider: "codex",
+            harnessId: "codex",
             label: "Codex",
             status: "ready",
             authStatus: "ready",

@@ -122,7 +122,7 @@ export function createHarnessesStore(
     getAccounts: accounts,
     accountsSynced,
     isOpen,
-    refreshProviders: () => client.providers.refresh(),
+    refreshHarnesses: () => client.harnesses.refresh(),
     reload: () => load(false),
   });
 
@@ -163,15 +163,15 @@ export function createHarnessesStore(
 
   const settleSwitches = (list: readonly Harness[]) => {
     for (const [harnessId, enabled] of switching()) {
-      if (list.find((h) => h.provider === harnessId)?.enabled === enabled)
+      if (list.find((h) => h.harnessId === harnessId)?.enabled === enabled)
         setSwitch(harnessId, null);
     }
   };
 
   const forgetChangedDiagnostics = (before: readonly Harness[], after: readonly Harness[]) => {
     for (const harnessId of diagnostics.keys()) {
-      const was = before.find((h) => h.provider === harnessId);
-      const now = after.find((h) => h.provider === harnessId);
+      const was = before.find((h) => h.harnessId === harnessId);
+      const now = after.find((h) => h.harnessId === harnessId);
       if (!was || !now || !sameHarness(was, now)) diagnostics.delete(harnessId);
     }
   };
@@ -188,7 +188,7 @@ export function createHarnessesStore(
     const run = (async () => {
       try {
         const [snapshot, harnessConfigs] = await Promise.all([
-          client.providers.snapshot(),
+          client.harnesses.snapshot(),
           readHarnessConfigs().catch(() => undefined),
         ]);
         if (seq !== listSeq) {
@@ -280,7 +280,7 @@ export function createHarnessesStore(
       const failed = discovery.failedChecks();
       await load(false);
       await discovery.loadDetails(
-        (harnesses() ?? []).filter((h) => failed.has(h.provider)),
+        (harnesses() ?? []).filter((h) => failed.has(h.harnessId)),
         true,
       );
     },
@@ -289,7 +289,7 @@ export function createHarnessesStore(
       setActionFailure(null);
       diagnostics.clear();
       discovery.resetOnOpen();
-      const offProviders = client.providers.subscribe(() => void load(false));
+      const offProviders = client.harnesses.subscribe(() => void load(false));
       const offConfig = hostConfig.subscribe((cfg) => {
         if (cfg) syncConfigSideEffects(asRecord(cfg.providers) ?? {});
       });
@@ -308,7 +308,7 @@ export function createHarnessesStore(
       diagnostics.clear();
       accountFlow.clearTransientAccountStates();
       try {
-        await client.providers.refresh();
+        await client.harnesses.refresh();
         await load(true);
       } catch (err) {
         setActionFailure({
@@ -320,12 +320,12 @@ export function createHarnessesStore(
     update: discovery.update,
     setEnabled: async (harnessId: string, enabled: boolean) => {
       if (switching().has(harnessId)) return;
-      const label = harnesses()?.find((h) => h.provider === harnessId)?.label ?? harnessId;
+      const label = harnesses()?.find((h) => h.harnessId === harnessId)?.label ?? harnessId;
       setActionFailure(null);
       setSwitch(harnessId, enabled);
       try {
         await patchHarnessConfigs({ providers: { [harnessId]: { enabled } } });
-        await client.providers.refresh();
+        await client.harnesses.refresh();
         await load(false);
       } catch (err) {
         setSwitch(harnessId, null);
@@ -449,7 +449,7 @@ export function createHarnessesStore(
       try {
         await patchHarnessConfigs({ removeProviders: [accountId] });
         accountFlow.dropAccountState(accountId);
-        await client.providers.refresh();
+        await client.harnesses.refresh();
         await load(false);
         return true;
       } catch (err) {
@@ -481,12 +481,12 @@ export function createHarnessesStore(
         const patch = buildAcpAddPatch(entry, collectHarnessIds(harnesses() ?? [], current));
         if (!patch) return { ok: false, error: null };
         await patchHarnessConfigs(patch);
-        await client.providers.refresh();
+        await client.harnesses.refresh();
         await load(false);
         await discovery.waitForDetail(entry.id);
         if (
           !discovery.details().has(entry.id) &&
-          harnesses()?.some((h) => h.provider === entry.id)
+          harnesses()?.some((h) => h.harnessId === entry.id)
         ) {
           await discovery.loadDetail(entry.id, false);
           await discovery.waitForDetail(entry.id);
@@ -514,7 +514,7 @@ export function createHarnessesStore(
         await patchHarnessConfigs(patch);
         diagnostics.delete(harnessId);
         discovery.invalidateDetail(harnessId);
-        await client.providers.refresh();
+        await client.harnesses.refresh();
         await load(false);
         return true;
       } catch (err) {
@@ -533,7 +533,7 @@ export function createHarnessesStore(
     diagnostic: (harnessId: string): Promise<string> => {
       const known = diagnostics.get(harnessId);
       if (known) return known;
-      const pending = client.providers.diagnostic(harnessId).then((res) => res.diagnostic);
+      const pending = client.harnesses.diagnostic(harnessId).then((res) => res.diagnostic);
       diagnostics.set(harnessId, pending);
       pending.catch(() => {
         if (diagnostics.get(harnessId) === pending) diagnostics.delete(harnessId);

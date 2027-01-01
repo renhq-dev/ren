@@ -12,12 +12,12 @@ import {
 import type { HarnessSelection } from "../harnesses/models";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 
-export interface DraftOptionsTarget extends Omit<HarnessSelection, "provider"> {
-  provider: string | null;
+export interface DraftOptionsTarget extends Omit<HarnessSelection, "harnessId"> {
+  harnessId: string | null;
   cwd: string;
 }
 
-type Scope = [provider: string, model: string, cwd: string];
+type Scope = [harnessId: string, model: string, cwd: string];
 
 interface Lookup {
   key: string;
@@ -29,7 +29,7 @@ interface Lookup {
 }
 
 export function createDraftOptions(input: {
-  client: () => { providers: Pick<RenDaemonClient["providers"], "listControls"> } | null;
+  client: () => { harnesses: Pick<RenDaemonClient["harnesses"], "listControls"> } | null;
   clientEpoch: () => number;
   hostId: () => string | null;
   connState: () => DaemonConnState;
@@ -44,12 +44,12 @@ export function createDraftOptions(input: {
 
   const scope = createMemo<Scope | null>((prev) => {
     const target = input.target();
-    if (!target?.provider) return null;
-    const { provider } = target;
+    if (!target?.harnessId) return null;
+    const { harnessId } = target;
     const model = target.modelId ?? "";
     const cwd = target.cwd || ".";
-    if (prev?.[0] === provider && prev[1] === model && prev[2] === cwd) return prev;
-    return [provider, model, cwd];
+    if (prev?.[0] === harnessId && prev[1] === model && prev[2] === cwd) return prev;
+    return [harnessId, model, cwd];
   });
   const key = createMemo(() => {
     const current = scope();
@@ -111,7 +111,7 @@ export function createDraftOptions(input: {
   const carriedOptions = (current: Lookup) => {
     const selection = input.target();
     return selection?.carriesOptions
-      ? { options: reconcileOptionValues(selection.providerOptions, current.options) }
+      ? { options: reconcileOptionValues(selection.harnessOptions, current.options) }
       : undefined;
   };
 
@@ -134,14 +134,14 @@ export function createDraftOptions(input: {
       const [harnessId, model, cwd] = currentScope;
       const {
         permissionId,
-        thinkingOptionId: reasoningId,
-        providerOptions: optionValues,
+        reasoningId,
+        harnessOptions: optionValues,
       } = untrack(() => {
         const target = input.target();
         return {
           permissionId: target?.permissionId,
-          thinkingOptionId: target?.thinkingOptionId,
-          providerOptions: target && verifiedOptions(target),
+          reasoningId: target?.reasoningId,
+          harnessOptions: target && verifiedOptions(target),
         };
       });
       const token = ++lastToken;
@@ -155,7 +155,7 @@ export function createDraftOptions(input: {
       const isStale = () => stale;
       void (async () => {
         try {
-          const res = await client.providers.listControls({
+          const res = await client.harnesses.listControls({
             provider: `${harnessId}/${model}`,
             cwd,
             modeId: permissionId ?? undefined,
@@ -211,7 +211,7 @@ export function createDraftOptions(input: {
     edit: (patch: OptionValues) => {
       const target = input.target();
       if (target && ready()) {
-        input.onOptionsChange(mergeOptionValues(target.providerOptions, patch));
+        input.onOptionsChange(mergeOptionValues(target.harnessOptions, patch));
       }
     },
   };

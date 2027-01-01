@@ -26,32 +26,32 @@ const newThreadDraft = (onSubmit: () => Promise<void>) =>
   ({
     issue: null,
     canSubmit: true,
-    provider: "claude",
+    harnessId: "claude",
     modelId: "haiku",
-    thinkingOptionId: null,
+    reasoningId: null,
     permissionId: null,
-    providerOptions: null,
+    harnessOptions: null,
     carriesOptions: false,
     cwd: "/repo",
     matchedProfileId: null,
-    systemPrompt: null,
-    systemPromptSource: null,
+    instructions: null,
+    instructionsSource: null,
     focusKey: 0,
     onModelChange: () => {},
     onApplyProfile: () => {},
     onReasoningChange: () => {},
     onPermissionsChange: () => {},
     onOptionsChange: () => {},
-    onClearSystemPrompt: () => {},
+    onClearProfileInstructions: () => {},
     onChooseLocation: () => {},
     onSubmit,
   }) as unknown as ComposerProps["newThread"];
-const entry = (provider: string, label: string) => ({
-  provider,
+const entry = (harnessId: string, label: string) => ({
+  harnessId,
   label,
-  defaultModeId: "auto",
-  models: [{ id: `${provider}-m`, label: `${label} M`, thinkingOptions: [] }],
-  modes: [{ id: "auto", label: "Auto", permissionTier: "moderate" }],
+  defaultPermissionId: "auto",
+  models: [{ id: `${harnessId}-m`, label: `${label} M`, reasoningOptions: [] }],
+  permissions: [{ id: "auto", label: "Auto", permissionTier: "moderate" }],
 });
 
 beforeAll(() => {
@@ -174,8 +174,8 @@ describe("Composer", () => {
   });
 
   it("steers on plain Enter during a running persistent turn while keeping the explicit Queue button", async () => {
-    const sendAgentMessage = vi.fn(async () => ({ messageId: "m-1" }));
-    const client = fakeRoutedClient({ sendAgentMessage });
+    const sendMessage = vi.fn(async () => ({ messageId: "m-1" }));
+    const client = fakeRoutedClient({ sendMessage });
     const container = mountComposer({
       client,
       catalog: [entry("codex", "Codex")],
@@ -204,8 +204,8 @@ describe("Composer", () => {
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
     );
-    await vi.waitFor(() => expect(sendAgentMessage).toHaveBeenCalledTimes(1));
-    expect(sendAgentMessage).toHaveBeenCalledWith(
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+    expect(sendMessage).toHaveBeenCalledWith(
       "t-persistent",
       "Steer mid-turn",
       expect.objectContaining({ activeTurnBehavior: "steer" }),
@@ -216,8 +216,8 @@ describe("Composer", () => {
     flush();
     await vi.waitFor(() => expect(queueButton()?.disabled).toBe(false));
     queueButton()!.click();
-    await vi.waitFor(() => expect(sendAgentMessage).toHaveBeenCalledTimes(2));
-    expect(sendAgentMessage).toHaveBeenLastCalledWith(
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2));
+    expect(sendMessage).toHaveBeenLastCalledWith(
       "t-persistent",
       "Explicitly queued",
       expect.objectContaining({ activeTurnBehavior: "queue" }),
@@ -383,8 +383,8 @@ describe("Composer", () => {
           return [
             {
               ...entry("claude", "Claude"),
-              models: [{ id: "haiku", label: "Haiku", thinkingOptions: choices }],
-              modes: choices,
+              models: [{ id: "haiku", label: "Haiku", reasoningOptions: choices }],
+              permissions: choices,
             },
           ];
         },
@@ -1462,13 +1462,13 @@ describe("Composer", () => {
       "Transport closed (code 1006)",
       "DAEMON_CONNECTION_LOST",
     );
-    const sendAgentMessage = vi.fn((_id: string, _text: string, opts?: { messageId?: string }) => {
+    const sendMessage = vi.fn((_id: string, _text: string, opts?: { messageId?: string }) => {
       capturedMessageId = opts?.messageId ?? "";
       return Promise.reject(nextFailure);
     });
     const client = fakeRoutedClient(
       new Proxy(
-        { sendAgentMessage },
+        { sendMessage },
         {
           get(target, key) {
             if (typeof key === "symbol" || key === "then") return undefined;
@@ -1535,7 +1535,7 @@ describe("Composer", () => {
     let capturedMessageId = "";
     let rejectSecond: ((err: Error) => void) | null = null;
     let calls = 0;
-    const sendAgentMessage = vi.fn((_id: string, _text: string, opts?: { messageId?: string }) => {
+    const sendMessage = vi.fn((_id: string, _text: string, opts?: { messageId?: string }) => {
       calls += 1;
       capturedMessageId = opts?.messageId ?? "";
       if (calls === 1) {
@@ -1549,7 +1549,7 @@ describe("Composer", () => {
     });
     const client = fakeRoutedClient(
       new Proxy(
-        { sendAgentMessage },
+        { sendMessage },
         {
           get(target, key) {
             if (typeof key === "symbol" || key === "then") return undefined;
@@ -1682,7 +1682,7 @@ describe("Composer", () => {
     const client = fakeRoutedClient(
       new Proxy(
         {
-          sendAgentMessage: vi.fn(
+          sendMessage: vi.fn(
             () =>
               new Promise<never>((_resolve, reject) => {
                 rejectSend = reject;
@@ -1794,10 +1794,10 @@ describe("Composer", () => {
 
   it("appends plain visual drafts via ComposerHandle, preserves indentation and @mentions on send, focuses caret at end, and rejects offline, held, archived, or full drafts", async () => {
     let handle: ComposerHandle | null = null;
-    const sendAgentMessage = vi.fn(async () => ({ messageId: "m-1" }));
+    const sendMessage = vi.fn(async () => ({ messageId: "m-1" }));
     const client = fakeRoutedClient(
       new Proxy(
-        { sendAgentMessage },
+        { sendMessage },
         {
           get(target, key) {
             if (typeof key === "symbol" || key === "then") return undefined;
@@ -1907,8 +1907,8 @@ describe("Composer", () => {
       host
         .querySelector("form")!
         .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-      await vi.waitFor(() => expect(sendAgentMessage).toHaveBeenCalledTimes(1));
-      expect(sendAgentMessage).toHaveBeenCalledWith(
+      await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+      expect(sendMessage).toHaveBeenCalledWith(
         "t-draft",
         `ask [@Alpha](thread://${alphaId})  \n\nKeep spring glide.`,
         expect.any(Object),

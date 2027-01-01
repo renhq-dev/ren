@@ -73,12 +73,12 @@ function setup(threads: string[] = [], initialPrimary?: HostId | null, initialTe
   });
   const sends: PromiseWithResolvers<{ messageId: string }>[] = [];
   const client = {
-    sendAgentMessage: vi.fn(() => {
+    sendMessage: vi.fn(() => {
       const d = Promise.withResolvers<{ messageId: string }>();
       sends.push(d);
       return d.promise;
     }),
-    switchAgentProvider: vi.fn(),
+    switchThreadHarness: vi.fn(),
     respondToPermission: vi.fn(),
   };
   const out = createRoot((d) => {
@@ -275,7 +275,7 @@ describe("draft store contract", () => {
     }
     flush();
     const send = t.send("a");
-    expect(t.client.sendAgentMessage).toHaveBeenCalledWith(
+    expect(t.client.sendMessage).toHaveBeenCalledWith(
       "a",
       "edit",
       expect.objectContaining({ attachments: [a, report, notes, b] }),
@@ -426,7 +426,7 @@ describe("draft store contract", () => {
     t.setPrimary(asHostId("srv_mac"));
     expect(t.drafts.snapshot("a").mentions.map((m) => m.threadId)).toEqual([id, "gpu:" + id]);
     const sent = t.send("a");
-    expect(t.client.sendAgentMessage).toHaveBeenCalledWith(
+    expect(t.client.sendMessage).toHaveBeenCalledWith(
       "a",
       "[@Home](thread://" + id + ") [@Peer](thread://gpu:" + id + ")",
       expect.anything(),
@@ -453,7 +453,7 @@ describe("draft store contract", () => {
       `[@Home](thread://${home}) [@Mini](thread://srv_mini:${peer})`,
     );
     const sent = t.send(id);
-    expect(t.client.sendAgentMessage).toHaveBeenCalledWith(id, wire, expect.anything());
+    expect(t.client.sendMessage).toHaveBeenCalledWith(id, wire, expect.anything());
     must(t.sends[0]).resolve({ messageId: "resent" });
     await sent;
   });

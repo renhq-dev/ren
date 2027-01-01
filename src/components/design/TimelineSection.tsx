@@ -758,12 +758,12 @@ export function TimelineSection() {
                     <ComposerAttachments
                       images={[]}
                       attachments={composerAttachments()}
-                      systemPrompt={null}
-                      systemPromptSource={null}
+                      profileInstructions={null}
+                      profileInstructionsSource={null}
                       removable
                       onRemoveImage={() => {}}
                       onRemoveAttachment={() => {}}
-                      onClearSystemPrompt={() => {}}
+                      onClearProfileInstructions={() => {}}
                     />
                     <div class={composer.inputWrap}>
                       <textarea

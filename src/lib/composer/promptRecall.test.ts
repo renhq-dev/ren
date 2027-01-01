@@ -133,7 +133,7 @@ describe("prompt history", () => {
     items: [{ key: "ten", type: "user_message" as const, text: "recent", seqStart: 10 }],
     beforeSeq: 10,
     connection: "1:0",
-    client: { fetchAgentPrompts: vi.fn() },
+    client: { fetchThreadPrompts: vi.fn() },
   });
   const historyFor = (source: Parameters<typeof createPromptHistory>[0]) =>
     createRoot((dispose) => {
@@ -148,7 +148,7 @@ describe("prompt history", () => {
     const wire = "[@Home](thread://srv_mac:" + id + ") [@Peer](thread://b)";
     const draft = "[@Home](thread://" + id + ") [@Peer](thread://srv_mini:b)";
     source.items[0]!.text = wire;
-    source.client.fetchAgentPrompts.mockResolvedValueOnce({
+    source.client.fetchThreadPrompts.mockResolvedValueOnce({
       epoch: "ep",
       prompts: [{ seqStart: 9, text: `older ${wire}` }],
       hasOlder: false,
@@ -186,7 +186,7 @@ describe("prompt history", () => {
   it("prefetches once and walks filtered pages across the local seam without shifting indices", async () => {
     const source = local();
     source.items.push({ key: "sending", type: "user_message", text: "optimistic", seqStart: 11 });
-    const fetch = source.client.fetchAgentPrompts;
+    const fetch = source.client.fetchThreadPrompts;
     fetch
       .mockResolvedValueOnce({
         epoch: "ep",
@@ -210,12 +210,12 @@ describe("prompt history", () => {
     const read = historyFor(() => source);
     expect(fetch).not.toHaveBeenCalled();
     expect(read("srv:one", 0)?.prompts.map((item) => item.text)).toEqual(["optimistic", "recent"]);
-    expect(fetch).toHaveBeenCalledWith({ agentId: "srv:one", beforeSeq: 10 });
+    expect(fetch).toHaveBeenCalledWith({ threadId: "srv:one", beforeSeq: 10 });
     const boundary = read("srv:one", 2);
     expect(read("srv:one", 2)?.pending).toBe(boundary?.pending);
     expect(await boundary?.pending).toBe(true);
     expect(await read("srv:one", 2)?.pending).toBe(true);
-    expect(fetch).toHaveBeenLastCalledWith({ agentId: "srv:one", beforeSeq: 7 });
+    expect(fetch).toHaveBeenLastCalledWith({ threadId: "srv:one", beforeSeq: 7 });
     expect(read("srv:one", 2)?.prompts.map((item) => item.text)).toEqual([
       "optimistic",
       "recent",
@@ -236,7 +236,7 @@ describe("prompt history", () => {
   it("discards stale responses, mismatched epochs and cached pages after a rewind", async () => {
     const source = local();
     const read = historyFor(() => source);
-    source.client.fetchAgentPrompts.mockResolvedValue({
+    source.client.fetchThreadPrompts.mockResolvedValue({
       epoch: "ep",
       prompts: [{ seqStart: 8, text: "old" }],
       hasOlder: false,
@@ -261,7 +261,7 @@ describe("prompt history", () => {
     const recall = createPromptRecall();
     const input = { text: "", selectionStart: 0, selectionEnd: 0 };
     const old = Promise.withResolvers<unknown>();
-    source.client.fetchAgentPrompts.mockReturnValue(old.promise);
+    source.client.fetchThreadPrompts.mockReturnValue(old.promise);
     const first = read("srv:one", 0)!.pending!;
     const resume = vi.fn();
     recall.waitForPage(first, input, resume);
@@ -271,7 +271,7 @@ describe("prompt history", () => {
       hasOlder: false,
       nextBeforeSeq: null,
     };
-    source.client = { fetchAgentPrompts: vi.fn().mockResolvedValue(page) };
+    source.client = { fetchThreadPrompts: vi.fn().mockResolvedValue(page) };
     const second = read("srv:one", 0)!.pending!;
     expect(second).not.toBe(first);
     recall.waitForPage(second, { ...input }, resume);
@@ -287,7 +287,7 @@ describe("prompt history", () => {
     const source = local();
     let online = false;
     const read = historyFor(() => ({ ...source, client: online ? source.client : null }));
-    const fetch = source.client.fetchAgentPrompts
+    const fetch = source.client.fetchThreadPrompts
       .mockRejectedValueOnce(
         new DaemonRpcError({ requestId: "r", error: "Unknown request", code: "unknown_schema" }),
       )
@@ -311,7 +311,7 @@ describe("prompt history", () => {
   it("keeps healthy threads available after a thread error or timeout", async () => {
     const source = local();
     const read = historyFor(() => source);
-    source.client.fetchAgentPrompts
+    source.client.fetchThreadPrompts
       .mockRejectedValueOnce(new Error("Unknown agent"))
       .mockRejectedValueOnce(new Error("Timeout"))
       .mockResolvedValueOnce({
