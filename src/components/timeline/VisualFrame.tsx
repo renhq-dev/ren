@@ -1,17 +1,24 @@
 import { ownedRef } from "../../lib/ownedRef";
-import { createMemo, Match, Switch, untrack } from "solid-js";
+import { createMemo, Match, Show, Switch, untrack } from "solid-js";
+import CircleAlert from "@lucide/solid/icons/circle-exclamation-point";
 import Maximize2 from "@lucide/solid/icons/maximize-2";
 import Play from "@lucide/solid/icons/play";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { t } from "../../lib/i18n/runtime";
-import { createVisualFrameState, VISUAL_LOAD_EVENT } from "../../lib/visuals/visualArrival";
-import { visualDocs } from "../../lib/visuals/visualStore";
+import {
+  createVisualFrameState,
+  VISUAL_LOAD_EVENT,
+  type VisualDocsReader,
+} from "../../lib/visuals/visualArrival";
+import { visualDocs, type VisualDoc } from "../../lib/visuals/visualStore";
 import {
   addVisualDraft,
   bindVisualInspect,
   openVisualDialog,
 } from "../../lib/visuals/visualInteract";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
+import { focusFirstAvailable, isFocusLost } from "../../lib/interaction/focusHandoff";
+import { bindObserver } from "../../lib/interaction/reactive";
 import {
   shadowSelectionActive,
   visualPathOpens,
@@ -28,8 +35,15 @@ interface VisualFrameProps {
   hostId?: string | null | undefined;
   draftThreadId?: string | null | undefined;
   readFile?: RenDaemonClient["readFile"] | null;
+  connected?: boolean | undefined;
   arrive?: boolean;
 }
+
+const visualStoreReader: VisualDocsReader<VisualDoc, RenDaemonClient["readFile"]> = {
+  peek: (path, hostId) => visualDocs.peek(path, hostId),
+  fetchDoc: (path, signal, hostId, readFile) =>
+    visualDocs.fetchDoc(path, signal, hostId ? { hostId, readFile: readFile ?? null } : null),
+};
 
 interface StaticVisualProps {
   title: string;
@@ -39,6 +53,7 @@ interface StaticVisualProps {
   onOpen: (trigger: HTMLElement, byKeyboard: boolean) => void;
   onAddDraft: (text: string) => void;
   frameRef: (el: HTMLElement) => void;
+  focusRef: (el: HTMLElement) => () => void;
 }
 
 function StaticVisual(props: StaticVisualProps) {
@@ -75,9 +90,14 @@ function StaticVisual(props: StaticVisualProps) {
           {props.title}
         </span>
         <Button
-          ref={(el) => {
+          ref={ownedRef((el) => {
             openBtnEl = el;
-          }}
+            const releaseFocus = props.focusRef(el);
+            return () => {
+              if (openBtnEl === el) openBtnEl = undefined;
+              releaseFocus();
+            };
+          })}
           icon
           size="xs"
           aria-label={openLabel()}
@@ -102,23 +122,51 @@ function StaticVisual(props: StaticVisualProps) {
 }
 
 export function VisualFrame(props: VisualFrameProps) {
-  const remoteSource = () =>
-    props.hostId ? { hostId: props.hostId, readFile: props.readFile ?? null } : null;
-  const docs = {
-    peek: (path: string) => visualDocs.peek(path, props.hostId),
-    fetchDoc: (path: string, signal?: AbortSignal) =>
-      visualDocs.fetchDoc(path, signal, remoteSource()),
-  };
   let frameEl: HTMLElement | undefined;
-  const { doc, arriving, settle } = createVisualFrameState({
+  let retryBtnEl: HTMLButtonElement | undefined;
+  let recoveryFocusEl: HTMLElement | undefined;
+  const { doc, arriving, retrying, canRetry, retry, settle } = createVisualFrameState({
     path: () => props.path,
+    hostId: () => props.hostId,
+    reader: () => props.readFile,
+    connected: () => props.connected,
     arrive: untrack(() => Boolean(props.arrive)),
-    docs,
+    docs: visualStoreReader,
     onLateDoc: () => frameEl?.dispatchEvent(new Event(VISUAL_LOAD_EVENT, { bubbles: true })),
   });
 
   const titleLabel = () => props.title || t("timeline.visual.title");
   const draftThreadId = createMemo(() => props.draftThreadId ?? null);
+  const staticVisual = createMemo(() => doc()?.visual ?? null);
+  const isInteractive = createMemo(() => {
+    const current = doc();
+    return Boolean(current && !current.visual);
+  });
+  const isUnavailable = createMemo(() => doc() === null);
+
+  const bindRecoveryFocus = (el: HTMLElement) => {
+    recoveryFocusEl = el;
+    return () => {
+      if (recoveryFocusEl === el) recoveryFocusEl = undefined;
+    };
+  };
+
+  bindObserver(
+    () =>
+      (staticVisual() || isInteractive()) && retryBtnEl && document.activeElement === retryBtnEl
+        ? retryBtnEl
+        : null,
+    (retryEl) => {
+      let active = true;
+      queueMicrotask(() => {
+        if (!active || !isFocusLost(retryEl)) return;
+        focusFirstAvailable([recoveryFocusEl]);
+      });
+      return () => {
+        active = false;
+      };
+    },
+  );
 
   const openModal = (trigger: HTMLElement, byKeyboard = false) => {
     openVisualDialog({
@@ -138,7 +186,7 @@ export function VisualFrame(props: VisualFrameProps) {
 
   return (
     <Switch>
-      <Match when={doc()?.visual}>
+      <Match when={staticVisual()}>
         {(visual) => (
           <StaticVisual
             title={titleLabel()}
@@ -150,14 +198,20 @@ export function VisualFrame(props: VisualFrameProps) {
             frameRef={(el) => {
               frameEl = el;
             }}
+            focusRef={bindRecoveryFocus}
           />
         )}
       </Match>
-      <Match when={doc() !== undefined}>
+      <Match when={isInteractive()}>
         <BaseButton
-          ref={(el) => {
+          ref={ownedRef((el) => {
             frameEl = el;
-          }}
+            const releaseFocus = bindRecoveryFocus(el);
+            return () => {
+              if (frameEl === el) frameEl = undefined;
+              releaseFocus();
+            };
+          })}
           class={styles.envelope}
           data-arrive={arriving() ? "materialize" : undefined}
           onAnimationEnd={settle}
@@ -179,6 +233,48 @@ export function VisualFrame(props: VisualFrameProps) {
             <Maximize2 size={13} strokeWidth={1.85} />
           </span>
         </BaseButton>
+      </Match>
+      <Match when={isUnavailable()}>
+        <div
+          ref={(el) => {
+            frameEl = el;
+          }}
+          class={styles.unavailable}
+          data-arrive={arriving() ? "materialize" : undefined}
+          onAnimationEnd={settle}
+          onAnimationCancel={settle}
+          role="status"
+        >
+          <span class={styles.unavailableInfo}>
+            <span class={styles.unavailableBadge} aria-hidden="true">
+              <CircleAlert size={14} strokeWidth={1.85} />
+            </span>
+            <span class={styles.main}>
+              <span class={styles.title} data-tooltip={titleLabel()} data-tooltip-overflow="true">
+                {titleLabel()}
+              </span>
+              <span class={styles.subtitle}>{t("timeline.visual.loadErrorTitle")}</span>
+            </span>
+          </span>
+          <Show when={canRetry()}>
+            <Button
+              ref={ownedRef((el) => {
+                retryBtnEl = el;
+                return () => {
+                  if (retryBtnEl === el) retryBtnEl = undefined;
+                };
+              })}
+              variant="secondary"
+              size="sm"
+              class={styles.retryAction}
+              aria-disabled={retrying() ? "true" : undefined}
+              pending={retrying()}
+              onClick={retry}
+            >
+              {t("timeline.state.retry")}
+            </Button>
+          </Show>
+        </div>
       </Match>
     </Switch>
   );

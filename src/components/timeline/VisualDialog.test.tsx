@@ -635,3 +635,181 @@ it("routes [data-ren-draft] from interactive and expanded static VisualDialog th
     clearDraft();
   }
 });
+
+it("renders failed visual fetches as an unavailable card with Retry instead of Interactive prototype and recovers inline", async () => {
+  const onOpen = vi.fn();
+  const clearDialog = setVisualDialogHandler(onOpen);
+  const content = document.createElement("div");
+  content.textContent = "Workflow comparison table";
+  const staticDoc = {
+    mode: "static" as const,
+    template: null,
+    visual: { css: "", content },
+  };
+  let attempts = 0;
+  const peekSpy = vi.spyOn(visualDocs, "peek").mockReturnValue(null);
+  const fetchSpy = vi.spyOn(visualDocs, "fetchDoc").mockImplementation(async () => {
+    attempts += 1;
+    return attempts === 1 ? null : staticDoc;
+  });
+
+  try {
+    dispose = render(
+      () => <VisualFrame title="ren vs Claude Code workflows" path="/v/comparison.html" />,
+      host,
+    );
+    await vi.waitFor(() => {
+      const status = host.querySelector<HTMLElement>('[role="status"]');
+      expect(status).not.toBeNull();
+      expect(status!.textContent).toContain("ren vs Claude Code workflows");
+      expect(status!.textContent).toContain("Couldn't load visual");
+    });
+    expect(host.textContent).not.toContain("Interactive prototype");
+    expect(onOpen).not.toHaveBeenCalled();
+
+    const retryBtn = host.querySelector<HTMLButtonElement>("button")!;
+    expect(retryBtn.textContent).toContain("Retry");
+    retryBtn.focus();
+    expect(document.activeElement).toBe(retryBtn);
+    retryBtn.click();
+    flushSync();
+
+    await vi.waitFor(() => {
+      const figure = host.querySelector<HTMLElement>('[role="figure"]');
+      expect(figure).not.toBeNull();
+      expect(figure!.textContent).toContain("ren vs Claude Code workflows");
+      const openBtn = figure!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Open visual ren vs Claude Code workflows"]',
+      );
+      expect(openBtn).not.toBeNull();
+      expect(document.activeElement).toBe(openBtn);
+    });
+    expect(attempts).toBe(2);
+    expect(onOpen).not.toHaveBeenCalled();
+
+    dispose();
+    dispose = null;
+    host.replaceChildren();
+    let interactiveAttempts = 0;
+    fetchSpy.mockImplementation(async () => {
+      interactiveAttempts += 1;
+      return interactiveAttempts === 1
+        ? null
+        : {
+            mode: "interactive",
+            template: null,
+            visual: null,
+          };
+    });
+    dispose = render(() => <VisualFrame title="Spring playground" path="/v/spring.html" />, host);
+    const interactiveRetryBtn = await vi.waitFor(() => {
+      const btn = host.querySelector<HTMLButtonElement>("button");
+      expect(btn?.textContent).toContain("Retry");
+      return btn!;
+    });
+    interactiveRetryBtn.focus();
+    interactiveRetryBtn.click();
+    flushSync();
+    const card = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLButtonElement>(
+        'button[aria-label="Open Spring playground"]',
+      );
+      expect(el).not.toBeNull();
+      expect(el!.textContent).toContain("Interactive prototype");
+      expect(document.activeElement).toBe(el);
+      return el!;
+    });
+    card.click();
+    flushSync();
+    expect(onOpen).toHaveBeenCalledTimes(1);
+
+    dispose();
+    dispose = null;
+    host.replaceChildren();
+    const outside = document.createElement("button");
+    outside.textContent = "Outside";
+    host.append(outside);
+    let resolvePending: ((value: typeof staticDoc | null) => void) | null = null;
+    let movedAttempts = 0;
+    fetchSpy.mockImplementation(() => {
+      movedAttempts += 1;
+      if (movedAttempts === 1) return Promise.resolve(null);
+      return new Promise((resolve) => {
+        resolvePending = resolve;
+      });
+    });
+    dispose = render(() => <VisualFrame title="Moved focus" path="/v/moved.html" />, host);
+    const movedRetryBtn = await vi.waitFor(() => {
+      const btn = host.querySelector<HTMLButtonElement>('[role="status"] button');
+      expect(btn?.textContent).toContain("Retry");
+      return btn!;
+    });
+    movedRetryBtn.focus();
+    movedRetryBtn.click();
+    flushSync();
+    outside.focus();
+    expect(document.activeElement).toBe(outside);
+    resolvePending!(staticDoc);
+    await vi.waitFor(() => {
+      expect(host.querySelector('[role="figure"]')).not.toBeNull();
+    });
+    await new Promise((resolve) => queueMicrotask(() => resolve(undefined)));
+    expect(document.activeElement).toBe(outside);
+  } finally {
+    clearDialog();
+    peekSpy.mockRestore();
+    fetchSpy.mockRestore();
+  }
+});
+
+it("keeps remote static visuals inline once readFile arrives instead of getting stuck on Interactive prototype", async () => {
+  const content = document.createElement("div");
+  content.textContent = "Remote comparison table";
+  const staticDoc = {
+    mode: "static" as const,
+    template: null,
+    visual: { css: "", content },
+  };
+  const peekSpy = vi.spyOn(visualDocs, "peek").mockReturnValue(null);
+  const fetchSpy = vi
+    .spyOn(visualDocs, "fetchDoc")
+    .mockImplementation(async (_path, _signal, remote) => (remote?.readFile ? staticDoc : null));
+
+  const [readFile, setReadFile] = createSignal<NonNullable<
+    Parameters<typeof VisualFrame>[0]["readFile"]
+  > | null>(null);
+  const [connected, setConnected] = createSignal(false);
+
+  try {
+    dispose = render(
+      () => (
+        <VisualFrame
+          title="ren vs Claude Code workflows"
+          path="/v/remote-comparison.html"
+          hostId="srv_mini"
+          readFile={readFile()}
+          connected={connected()}
+        />
+      ),
+      host,
+    );
+    flushSync();
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("Couldn't load visual");
+    expect(host.textContent).not.toContain("Interactive prototype");
+    expect(host.querySelector("button")).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    setReadFile((() => Promise.resolve({ kind: "text", bytes: new Uint8Array() })) as never);
+    setConnected(true);
+    flushSync();
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[role="figure"]')).not.toBeNull();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(host.textContent).not.toContain("Interactive prototype");
+  } finally {
+    peekSpy.mockRestore();
+    fetchSpy.mockRestore();
+  }
+});

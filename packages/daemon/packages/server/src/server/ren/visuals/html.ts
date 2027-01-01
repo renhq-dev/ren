@@ -375,10 +375,10 @@ function injectThemeFromDoc(
   return `<!DOCTYPE html><html>${headBlock}<body>${html}</body></html>`;
 }
 
-export async function buildVisualHtml(
+export async function buildVisual(
   raw: string,
   mode: VisualModeOption = "auto",
-): Promise<string> {
+): Promise<{ html: string; mode: VisualMode }> {
   if (!raw.trim()) throw new VisualValidationError("HTML is empty.");
   if (Buffer.byteLength(raw, "utf8") > MAX_HTML_BYTES) {
     throw new VisualValidationError(`HTML exceeds ${MAX_HTML_BYTES / 1048576} MiB.`);
@@ -386,7 +386,7 @@ export async function buildVisualHtml(
   const rejectInteractive = (doc: DefaultTreeAdapterTypes.Document) => {
     if (mode === "static" && detectVisualModeDoc(doc) === "interactive") {
       throw new VisualValidationError(
-        'A static visual can\'t contain <script>, inline on* event handlers, <canvas>, or the interactive ren-visual-mode meta. Remove them, or pass mode "interactive" to render a prototype that opens in a dialog.',
+        'A static visual can\'t contain <script>, inline on* event handlers, <canvas>, interactive SVG animations, or the interactive ren-visual-mode meta. Remove them to render inline (use CSS <details>/:checked or data-ren-draft for simple interaction), or pass mode "interactive" only if it genuinely needs a scriptable prototype in a dialog.',
       );
     }
   };
@@ -400,11 +400,18 @@ export async function buildVisualHtml(
   const inlined = await inlineLocalImagesFromDoc(themed, themedDoc);
   if (!inlined.changed) {
     if (Buffer.byteLength(themed, "utf8") > MAX_HTML_BYTES) throw budgetError();
-    return themed;
+    return { html: themed, mode: detectVisualModeDoc(themedDoc) };
   }
   if (Buffer.byteLength(inlined.html, "utf8") > MAX_HTML_BYTES) throw budgetError();
   const finalDoc = parseHtml(inlined.html);
   assertSandboxSafeDoc(finalDoc);
   rejectInteractive(finalDoc);
-  return inlined.html;
+  return { html: inlined.html, mode: detectVisualModeDoc(finalDoc) };
+}
+
+export async function buildVisualHtml(
+  raw: string,
+  mode: VisualModeOption = "auto",
+): Promise<string> {
+  return (await buildVisual(raw, mode)).html;
 }

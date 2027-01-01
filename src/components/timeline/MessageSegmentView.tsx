@@ -60,6 +60,7 @@ export function MessageSegmentView(props: MessageSegmentViewProps) {
               hostId={props.hostId}
               draftThreadId={props.draftThreadId}
               readFile={props.readFile}
+              connected={props.connected}
               arrive={Boolean(props.live)}
             />
           </LazyBoundary>

@@ -26,14 +26,16 @@ describe("visual tools", () => {
   });
   afterEach(() => rm(dir, { recursive: true, force: true }));
 
-  it("renders a themed visual and returns the line to paste", async () => {
+  it("renders a themed static visual by default and returns the line to paste", async () => {
     const png = vi.fn();
     const render = tool(createVisualTools({ dir: () => dir, png }), "render_visual");
     const result = await call(render, { title: "Queue depth", html: "<p>depth</p>" });
-    const content = result.structuredContent as { path: string; markdown: string };
+    const content = result.structuredContent as { path: string; markdown: string; mode: string };
     expect(result.isError).toBeUndefined();
     expect(result.text?.split("\n")[0]).toBe(content.markdown);
     expect(content.markdown).toBe(`[Queue depth](file://${content.path} "visual")`);
+    expect(content.mode).toBe("static");
+    expect(result.text).not.toContain("Interactive prototype");
     expect(await readFile(content.path, "utf8")).toContain('<style id="ren-visual-theme">');
     expect(png).not.toHaveBeenCalled();
   });
@@ -46,8 +48,11 @@ describe("visual tools", () => {
     expect(await readdir(dir)).toEqual([]);
   });
 
-  it("rejects interactive HTML in static mode as a tool error without writing a file", async () => {
+  it("rejects interactive HTML by default and in explicit static mode without writing a file", async () => {
     const render = tool(createVisualTools({ dir: () => dir }), "render_visual");
+    const defaulted = await call(render, { title: "x", html: "<script>1</script>" });
+    expect(defaulted.isError).toBe(true);
+    expect(defaulted.text).toContain("A static visual can't contain");
     const result = await call(render, { title: "x", html: "<canvas></canvas>", mode: "static" });
     expect(result.isError).toBe(true);
     expect(result.text).toContain("A static visual can't contain");
@@ -57,14 +62,27 @@ describe("visual tools", () => {
     ).rejects.toThrow(/Invalid option|static|interactive/i);
   });
 
-  it("marks interactive prototypes and leaves auto visuals for ren to classify", async () => {
+  it("marks explicit interactive prototypes and warns when auto mode classifies HTML as interactive", async () => {
     const render = tool(createVisualTools({ dir: () => dir }), "render_visual");
     const forced = await call(render, { title: "Proto", html: "<p>x</p>", mode: "interactive" });
-    const auto = await call(render, { title: "Auto", html: "<p>x</p>" });
+    const autoStatic = await call(render, { title: "Auto", html: "<p>x</p>", mode: "auto" });
+    const autoInteractive = await call(render, {
+      title: "Scripted",
+      html: "<script>1</script>",
+      mode: "auto",
+    });
     const read = async (result: typeof forced) =>
       readFile((result.structuredContent as { path: string }).path, "utf8");
     expect(await read(forced)).toContain('<meta name="ren-visual-mode" content="interactive">');
-    expect(await read(auto)).not.toContain("ren-visual-mode");
+    expect(forced.structuredContent).toMatchObject({ mode: "interactive" });
+    expect(forced.text).toContain("Interactive prototype card");
+    expect(await read(autoStatic)).not.toContain("ren-visual-mode");
+    expect(autoStatic.structuredContent).toMatchObject({ mode: "static" });
+    expect(autoStatic.text).not.toContain("Interactive prototype");
+    expect(await read(autoInteractive)).not.toContain("ren-visual-mode");
+    expect(autoInteractive.structuredContent).toMatchObject({ mode: "interactive" });
+    expect(autoInteractive.text).toContain("Interactive prototype card");
+    expect(autoInteractive.text).toContain("Remove them if this should render inline");
   });
 
   it("rejects a missing title or HTML through the input schema", async () => {

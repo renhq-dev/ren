@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  buildVisual,
   buildVisualHtml,
   CANVAS_WIDTH,
   MAX_HTML_BYTES,
@@ -292,9 +293,17 @@ describe("buildVisualHtml", () => {
     await expect(buildVisualHtml('<p onclick="x()">x</p>', "static")).rejects.toThrow(
       'pass mode "interactive"',
     );
-    const fixed = await buildVisualHtml("<p>x</p>", "static");
-    const auto = await buildVisualHtml("<script>1</script>");
-    for (const html of [fixed, auto]) expect(html).not.toContain("ren-visual-mode");
+    const fixed = await buildVisual("<p>x</p>", "static");
+    const autoStatic = await buildVisual("<p>x</p>", "auto");
+    const autoInteractive = await buildVisual("<script>1</script>");
+    expect([fixed.mode, autoStatic.mode, autoInteractive.mode]).toEqual([
+      "static",
+      "static",
+      "interactive",
+    ]);
+    for (const html of [fixed.html, autoStatic.html, autoInteractive.html]) {
+      expect(html).not.toContain("ren-visual-mode");
+    }
   });
 
   it("marks interactive mode once inside the head, ahead of the theme", async () => {

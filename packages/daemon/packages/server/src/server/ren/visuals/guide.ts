@@ -23,9 +23,9 @@ Paste that line unchanged, on its own line, where the figure belongs in your rep
 
 \`mode\` picks how ren shows it:
 
-- \`auto\` (the default) renders static HTML, CSS, and SVG inline as native content, and turns anything with \`<script>\`, inline \`on*\` handlers, or \`<canvas>\` into an \`Interactive prototype\` card that opens in a dialog.
-- \`static\` guarantees the inline figure and rejects JavaScript, inline handlers, and \`<canvas>\` upfront.
-- \`interactive\` always renders the prototype card, even without a script.
+- \`static\` (the default) guarantees an inline HTML, CSS, and SVG figure at its natural height and rejects \`<script>\`, inline \`on*\` handlers, \`<canvas>\`, and interactive SVG animations upfront.
+- \`interactive\` renders a compact \`Interactive prototype\` card that opens in a dialog; pass it explicitly only when the figure genuinely needs JavaScript or \`<canvas>\`.
+- \`auto\` classifies from the HTML instead of rejecting scripts; prefer omitting \`mode\` so stray scripts never demote an inline figure into a dialog card.
 
 Pass \`exportPng: true\` to also render a ${CANVAS_WIDTH * 2}px-wide PNG beside the HTML when Chrome is installed. Use it as a self-check for dense SVGs or multi-column layouts, then look at the PNG for clipped labels or collisions before replying.
 
@@ -40,7 +40,7 @@ Pass \`exportPng: true\` to also render a ${CANVAS_WIDTH * 2}px-wide PNG beside 
 
 ## Static by default, earn every click
 
-Prefer HTML, CSS, and SVG: static visuals show inline at their natural height, with selectable text and working links. Pure CSS covers most in-place interaction there, through \`<details>\` and \`<summary>\`, \`:checked\` toggles on a radio or checkbox \`<input>\` with its \`<label>\`, \`:hover\`, and CSS transitions and animations. Use JavaScript, or \`mode: "interactive"\`, only for a prototype that needs script, such as live math, dragging, or \`<canvas>\`; it shows as a compact card in the thread and runs when opened.
+Always prefer inline static HTML, CSS, and SVG: it shows right in the thread at its natural height, with selectable text, working links, and zero extra click. Comparison tables, charts, timelines, flows, and static UI mockups must stay inline — never pass \`mode: "interactive"\` or add JS for them. Pure CSS covers most in-place interaction inline, through \`<details>\` and \`<summary>\`, \`:checked\` toggles on a radio or checkbox \`<input>\` with its \`<label>\`, \`:hover\`, and CSS transitions and animations, and \`data-ren-draft\` handles 1-click option choices without JS. Opt into \`mode: "interactive"\` with JavaScript only for a real prototype that needs script, such as live math, dragging, or \`<canvas>\`; it collapses to a compact card in the thread and only runs when opened.
 
 The initial state must read cleanly on its own, since a PNG export captures only that. Never use interactivity to hide things: no filter pills that only show fewer items (use labeled groups instead), no tabs hiding the options you are comparing (show them side by side or stacked), no collapsed \`<details>\` hiding primary rows, and no tabs packing separate charts into one box (render 2 or 3 separate visuals instead). Add controls only when clicking reveals or computes something a static layout cannot:
 

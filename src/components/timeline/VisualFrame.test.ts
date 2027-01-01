@@ -164,4 +164,78 @@ describe("VisualFrame arrival", () => {
     expect(announced).toEqual([lateDoc]);
     frame.dispose();
   });
+
+  it("waits for remote readers when connected, recovers automatically on reconnect, and retries manually after failure", async () => {
+    const staticDoc: FakeDoc = { visual: { title: "Remote table" } };
+    const fetchCalls: { path: string; hostId: string | null | undefined; reader: unknown }[] = [];
+    let nextResult: FakeDoc | null = null;
+    let resolvePending: ((doc: FakeDoc | null) => void) | null = null;
+    const docs: VisualDocsReader<FakeDoc, string> = {
+      peek: () => null,
+      fetchDoc(path, _signal, hostId, reader) {
+        fetchCalls.push({ path, hostId, reader });
+        if (nextResult === null && fetchCalls.length === 1) {
+          return Promise.resolve(null);
+        }
+        return new Promise((resolve) => {
+          resolvePending = resolve;
+        });
+      },
+    };
+
+    const [reader, setReader] = createSignal<string | null>(null);
+    const [connected, setConnected] = createSignal<boolean>(true);
+
+    const frame = createRoot((dispose) => ({
+      state: createVisualFrameState({
+        path: () => "/remote/table.html",
+        hostId: () => "srv_mini",
+        reader,
+        connected,
+        arrive: false,
+        docs,
+      }),
+      dispose,
+    }));
+
+    flushSync();
+    expect(frame.state.doc()).toBeUndefined();
+    expect(fetchCalls).toEqual([]);
+
+    setConnected(false);
+    flushSync();
+    expect(frame.state.doc()).toBeNull();
+    expect(frame.state.canRetry()).toBe(false);
+
+    setReader("reader-1");
+    setConnected(true);
+    flushSync();
+    expect(fetchCalls).toHaveLength(1);
+    await Promise.resolve();
+    flushSync();
+    expect(frame.state.doc()).toBeNull();
+    expect(frame.state.canRetry()).toBe(true);
+    expect(frame.state.retrying()).toBe(false);
+
+    nextResult = staticDoc;
+    frame.state.retry();
+    flushSync();
+    expect(frame.state.retrying()).toBe(true);
+    expect(frame.state.doc()).toBeNull();
+    expect(fetchCalls).toHaveLength(2);
+
+    resolvePending!(staticDoc);
+    await Promise.resolve();
+    flushSync();
+    expect(frame.state.doc()).toBe(staticDoc);
+    expect(frame.state.retrying()).toBe(false);
+
+    setConnected(false);
+    setReader(null);
+    flushSync();
+    expect(frame.state.doc()).toBe(staticDoc);
+    expect(fetchCalls).toHaveLength(2);
+
+    frame.dispose();
+  });
 });
