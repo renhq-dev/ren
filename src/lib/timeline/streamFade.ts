@@ -299,9 +299,11 @@ function normalizeTextPrefix(text: string): string {
 function activeSelectionRanges(doc: Document): Range[] {
   const view = doc.defaultView ?? (typeof window !== "undefined" ? window : null);
   const selection = view?.getSelection();
-  if (!selection || selection.rangeCount === 0) return [];
+  if (!selection) return [];
+  const count = selection.rangeCount;
+  if (count === 0) return [];
   const ranges: Range[] = [];
-  for (let i = 0; i < selection.rangeCount; i++) {
+  for (let i = 0; i < count; i++) {
     const range = selection.getRangeAt(i);
     if (!range.collapsed) ranges.push(range);
   }

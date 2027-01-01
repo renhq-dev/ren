@@ -380,7 +380,11 @@ describe("createBlockPatcher", () => {
     sel.removeAllRanges();
     sel.addRange(collapsed);
 
-    const getSelectionSpy = vi.spyOn(dom!.window, "getSelection");
+    const rangeCountGetter = vi.fn(() => 1);
+    Object.defineProperty(sel, "rangeCount", {
+      configurable: true,
+      get: rangeCountGetter,
+    });
     const isCollapsedGetter = vi.fn(() => true);
     Object.defineProperty(sel, "isCollapsed", {
       configurable: true,
@@ -393,7 +397,7 @@ describe("createBlockPatcher", () => {
       false,
       true,
     );
-    expect(getSelectionSpy).toHaveBeenCalledTimes(1);
+    expect(rangeCountGetter).toHaveBeenCalledTimes(1);
     expect(isCollapsedGetter).not.toHaveBeenCalled();
     expect(Array.from(root.querySelectorAll("span[data-word]"), (el) => el.textContent)).toEqual([
       "more",
