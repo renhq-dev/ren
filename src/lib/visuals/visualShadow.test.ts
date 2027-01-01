@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createVisualDocs } from "./visualDocs";
 import { must } from "../../test/assert";
 
 interface Jsdom {
@@ -57,6 +58,26 @@ afterEach(() => {
 });
 
 describe("visual mode detection", () => {
+  it("keeps sanitized peer fragments inline without allowing relative links in srcdoc", async () => {
+    vi.stubGlobal("DOMParser", dom.window.DOMParser);
+    vi.stubGlobal("document", dom.window.document);
+    const docs = createVisualDocs(4, undefined, analyzeVisual);
+    const remote = {
+      hostId: "peer",
+      readFile: async (_dir: string, name: string) => ({
+        kind: "text",
+        bytes: new TextEncoder().encode(
+          `<!doctype html><body><a href="#notes">Notes</a>${name === "interactive.html" ? "<canvas></canvas>" : ""}</body>`,
+        ),
+      }),
+    };
+    const doc = await docs.fetchDoc("/chart.html", undefined, remote);
+    expect(doc?.visual?.content.querySelector("a")?.getAttribute("href")).toBe("#notes");
+    expect(doc?.template).toBeNull();
+    await docs.fetchDoc("/interactive.html", undefined, remote);
+    expect(docs.peek("/interactive.html", remote.hostId).status).toBe("failed");
+  });
+
   it("strips exactly the bridge the server injected for this fetch token", () => {
     const html = served("<p>hi</p>");
     const stripped = stripVisualBridge(html, TOKEN);

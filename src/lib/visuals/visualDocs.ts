@@ -14,7 +14,7 @@ const VISUAL_DOC_MAX_BYTES = 12 * 1024 * 1024;
 export const VISUAL_DOC_DEADLINE_MS = 10_000;
 const MAX_REMOTE_VISUAL_BYTES = 2 * 1024 * 1024;
 
-type RemoteVisualReadFile = (
+export type RemoteVisualReadFile = (
   cwd: string,
   filePath: string,
   requestId?: string,
@@ -140,6 +140,10 @@ function parsedVisualIsSafe(doc: ParsedVisual, policy: string): boolean {
   for (const el of Array.from(doc.querySelectorAll("meta[http-equiv]"))) {
     if (el.getAttribute("http-equiv")?.trim().toLowerCase() === "refresh") return false;
   }
+  return true;
+}
+
+function hasOnlyAbsoluteLinks(doc: ParsedVisual): boolean {
   for (const link of Array.from(doc.querySelectorAll("a, area"))) {
     const href = link.getAttribute("href");
     if ((href !== null || link.hasAttribute?.("href")) && !isAbsoluteUrl(href ?? "")) {
@@ -206,6 +210,14 @@ export function prepareVisualDoc(
   csp: string | null,
   fetchToken: string,
 ): VisualDocTemplate | null {
+  return prepareVisualSource(html, csp, fetchToken)?.template ?? null;
+}
+
+function prepareVisualSource(
+  html: string,
+  csp: string | null,
+  fetchToken: string,
+): { template: VisualDocTemplate | null } | null {
   const needle = bridgeNeedle(fetchToken);
   if (html.split(needle).length !== 2 || NOSCRIPT.test(html)) return null;
   const policy = metaPolicy(csp);
@@ -218,6 +230,7 @@ export function prepareVisualDoc(
   const parser = new Parser();
   const parsedDoc = parser.parseFromString(prepared, "text/html");
   if (!parsedVisualIsSafe(parsedDoc, policy)) return null;
+  if (!hasOnlyAbsoluteLinks(parsedDoc)) return { template: null };
 
   let themeStyleEnd: number | null = null;
   if (parsedDoc.querySelector("style#ren-visual-theme")) {
@@ -230,6 +243,7 @@ export function prepareVisualDoc(
       const prev = probeStyle?.previousElementSibling;
       if (
         parsedVisualIsSafe(probedDoc, policy) &&
+        hasOnlyAbsoluteLinks(probedDoc) &&
         prev?.localName === "style" &&
         prev.getAttribute("id") === "ren-visual-theme"
       ) {
@@ -238,7 +252,7 @@ export function prepareVisualDoc(
       }
     }
   }
-  return { html: prepared, needle, themeStyleEnd };
+  return { template: { html: prepared, needle, themeStyleEnd } };
 }
 
 export function instantiateVisualDoc(
@@ -265,9 +279,10 @@ type Analyze<A> = (html: string, fetchToken: string, strippedHtml?: string | nul
 
 export type VisualDocEntry<A> = A & { template: VisualDocTemplate | null };
 
-function estimateVisualDocBytes(template: VisualDocTemplate | null, rawHtml = ""): number {
-  return template ? (template.html.length + template.needle.length) * 2 : rawHtml.length * 2;
-}
+export type VisualLookup<D> =
+  | { status: "hit"; doc: D }
+  | { status: "failed"; doc: null }
+  | { status: "miss"; doc: undefined };
 
 export function createVisualDocs<A extends object = object>(
   limit = VISUAL_DOC_LIMIT,
@@ -282,25 +297,22 @@ export function createVisualDocs<A extends object = object>(
     waiters: number;
   }
 
-  const docs = createByteLru<VisualDoc>({
+  const docs = createByteLru<VisualDoc | null>({
     maxBytes,
     maxEntries: limit,
-    sizeOf: (doc) => estimateVisualDocBytes(doc.template),
   });
   const loads = new Map<string, Inflight>();
 
-  const remember = (key: string, doc: VisualDoc, size: number) => {
-    docs.set(key, doc, size);
-  };
-
   const fetchEntry = async (
     path: string,
-    key: string,
     signal: AbortSignal,
     remote?: RemoteVisualSource | null,
-  ): Promise<VisualDoc | null> => {
+  ): Promise<{ doc: VisualDoc; bytes: number } | null> => {
     try {
       const fetchToken = crypto.randomUUID();
+      let html: string;
+      let stripped: string | null;
+      let csp: string | null;
       if (remote) {
         if (!remote.readFile || !path.toLowerCase().endsWith(".html")) return null;
         const { dir, name } = splitVisualPath(path);
@@ -313,34 +325,32 @@ export function createVisualDocs<A extends object = object>(
         );
         if (signal.aborted || result.kind !== "text") return null;
         const rawHtml = new TextDecoder().decode(result.bytes);
-        const stripped = rawHtml.includes(bridgeNeedle(fetchToken)) ? null : rawHtml;
-        const html = injectVisualBridge(rawHtml, fetchToken);
-        const template = prepareVisualDoc(html, VISUAL_CSP, fetchToken);
-        const doc = { ...analyze(html, fetchToken, stripped), template } as VisualDoc;
-        remember(key, doc, estimateVisualDocBytes(template, html));
-        return doc;
-      }
-      const res = request
-        ? await request(visualFrameSrc(path, fetchToken), { signal })
-        : await fetchLocalVisual(path, fetchToken, { signal });
-      if (!res.ok) return null;
-      const rawHtml = await res.text();
-      const stripped = stripVisualBridge(rawHtml, fetchToken);
-      let html = rawHtml;
-      if (stripped !== null && findThemeStyleEnds(stripped, 1).length > 0) {
-        const currentBridge = buildVisualBridge(fetchToken);
-        if (!rawHtml.includes(currentBridge)) {
-          html = injectVisualBridge(stripped, fetchToken);
+        stripped = rawHtml.includes(bridgeNeedle(fetchToken)) ? null : rawHtml;
+        html = injectVisualBridge(rawHtml, fetchToken);
+        csp = VISUAL_CSP;
+      } else {
+        const res = request
+          ? await request(visualFrameSrc(path, fetchToken), { signal })
+          : await fetchLocalVisual(path, fetchToken, { signal });
+        if (!res.ok) return null;
+        const rawHtml = await res.text();
+        stripped = stripVisualBridge(rawHtml, fetchToken);
+        html = rawHtml;
+        if (stripped !== null && findThemeStyleEnds(stripped, 1).length > 0) {
+          const currentBridge = buildVisualBridge(fetchToken);
+          if (!rawHtml.includes(currentBridge)) {
+            html = injectVisualBridge(stripped, fetchToken);
+          }
         }
+        csp = res.headers.get("Content-Security-Policy");
       }
-      const template = prepareVisualDoc(
-        html,
-        res.headers.get("Content-Security-Policy"),
-        fetchToken,
-      );
-      const doc = { ...analyze(html, fetchToken, stripped), template } as VisualDoc;
-      if (!signal.aborted) remember(key, doc, estimateVisualDocBytes(template, html));
-      return doc;
+      const source = prepareVisualSource(html, csp, fetchToken);
+      if (!source) return null;
+      const { template } = source;
+      const doc = { ...analyze(html, fetchToken, stripped), template };
+      if (!template && remote && !("visual" in doc && doc.visual)) return null;
+      const bytes = (template ? template.html.length + template.needle.length : html.length) * 2;
+      return { doc, bytes };
     } catch {
       return null;
     }
@@ -350,25 +360,34 @@ export function createVisualDocs<A extends object = object>(
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), VISUAL_DOC_DEADLINE_MS);
     const entry: Inflight = { controller, waiters: 0, promise: Promise.resolve(null) };
-    entry.promise = fetchEntry(path, key, controller.signal, remote).finally(() => {
+    entry.promise = fetchEntry(path, controller.signal, remote).then((result) => {
       clearTimeout(deadline);
-      if (loads.get(key) === entry) loads.delete(key);
+      const doc = result?.doc ?? null;
+      if (loads.get(key) === entry) {
+        loads.delete(key);
+        docs.set(key, doc, result?.bytes ?? 64);
+      }
+      return doc;
     });
     return entry;
   };
 
-  const peek = (path: string, hostId?: string | null): VisualDoc | null => {
-    return docs.get(visualCacheKey(path, hostId)) ?? null;
+  const peek = (path: string, hostId?: string | null): VisualLookup<VisualDoc> => {
+    const doc = docs.get(visualCacheKey(path, hostId));
+    if (doc === undefined) return { status: "miss", doc };
+    return doc === null ? { status: "failed", doc } : { status: "hit", doc };
   };
 
   const fetchDoc = (
     path: string,
     signal?: AbortSignal,
     remote?: RemoteVisualSource | null,
+    force = false,
   ): Promise<VisualDoc | null> => {
     const key = visualCacheKey(path, remote?.hostId);
     const hit = peek(path, remote?.hostId);
-    if (hit) return Promise.resolve(hit);
+    if (hit.status === "hit" || (hit.status === "failed" && !force))
+      return Promise.resolve(hit.doc);
     if (signal?.aborted) return Promise.resolve(null);
     let entry = loads.get(key);
     if (!entry) {
@@ -405,7 +424,7 @@ export function createVisualDocs<A extends object = object>(
     token: string,
     hostId?: string | null,
     themeVars?: VisualThemeVars | null,
-  ): string | null => instance(peek(path, hostId), token, themeVars);
+  ): string | null => instance(peek(path, hostId).doc ?? null, token, themeVars);
 
   const load = async (
     path: string,

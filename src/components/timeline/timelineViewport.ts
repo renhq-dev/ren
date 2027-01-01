@@ -9,7 +9,8 @@ import {
 import { prefersReducedMotion } from "../../lib/platform/media";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
 import { isScrollKeyBlocked } from "../../lib/interaction/overlay";
-import { preloadTimelineVisuals } from "./MessageSegmentView";
+import { preloadTimelineRows } from "./timelinePreload";
+import type { RemoteVisualReadFile } from "../../lib/visuals/visualDocs";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import {
   createTimelineAnchor,
@@ -27,6 +28,7 @@ interface TimelineViewportOptions {
   columnEl: () => HTMLDivElement;
   replyKey: () => string | null;
   ready: () => boolean;
+  readFileFor: (threadId: string) => RemoteVisualReadFile | null;
   beforeWrite?: () => void;
   embedded?: boolean;
 }
@@ -84,7 +86,8 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
   });
 
   const sessionView: TimelineSessionView = {
-    measure: preloadTimelineVisuals,
+    measure: (items, threadId) =>
+      preloadTimelineRows(items, threadId, options.readFileFor(threadId)),
     requestFrame: (run) => requestAnimationFrame(run),
     cancelFrame: (id) => cancelAnimationFrame(id),
     reveal: (isCurrent, shown, arrive, fromOpacity = 0) => {
@@ -178,23 +181,25 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
     bound = binding;
     onSettled(() => {
       const scrollEl = options.scrollEl();
+      const events = ["load", "error", "loadedmetadata", VISUAL_LOAD_EVENT];
       const onMediaLoad = (e: Event) => {
+        if (!session.ready() || !anchor().isStuck()) return;
         if (
-          (e.type === VISUAL_LOAD_EVENT || e.target instanceof HTMLImageElement) &&
-          session.ready()
+          e.type === VISUAL_LOAD_EVENT ||
+          (e.type === "loadedmetadata"
+            ? e.target instanceof HTMLVideoElement
+            : e.target instanceof HTMLImageElement)
         ) {
           anchor().settleContent(300);
           anchor().write();
         }
       };
-      scrollEl.addEventListener("load", onMediaLoad, true);
-      scrollEl.addEventListener(VISUAL_LOAD_EVENT, onMediaLoad);
+      for (const type of events) scrollEl.addEventListener(type, onMediaLoad, true);
 
       return () => {
         cancelAnimationFrame(revealFrame);
         threadArrival.cancel();
-        scrollEl.removeEventListener("load", onMediaLoad, true);
-        scrollEl.removeEventListener(VISUAL_LOAD_EVENT, onMediaLoad);
+        for (const type of events) scrollEl.removeEventListener(type, onMediaLoad, true);
       };
     });
 

@@ -41,8 +41,13 @@ interface VisualFrameProps {
 
 const visualStoreReader: VisualDocsReader<VisualDoc, RenDaemonClient["readFile"]> = {
   peek: (path, hostId) => visualDocs.peek(path, hostId),
-  fetchDoc: (path, signal, hostId, readFile) =>
-    visualDocs.fetchDoc(path, signal, hostId ? { hostId, readFile: readFile ?? null } : null),
+  fetchDoc: (path, signal, hostId, readFile, force) =>
+    visualDocs.fetchDoc(
+      path,
+      signal,
+      hostId ? { hostId, readFile: readFile ?? null } : null,
+      force,
+    ),
 };
 
 interface StaticVisualProps {
@@ -52,7 +57,6 @@ interface StaticVisualProps {
   onSettle?: (e: AnimationEvent) => void;
   onOpen: (trigger: HTMLElement, byKeyboard: boolean) => void;
   onAddDraft: (text: string) => void;
-  frameRef: (el: HTMLElement) => void;
   focusRef: (el: HTMLElement) => () => void;
 }
 
@@ -69,7 +73,6 @@ function StaticVisual(props: StaticVisualProps) {
     <div
       ref={ownedRef((el) => {
         cardEl = el;
-        props.frameRef(el);
         const unbind = bindVisualInspect(el, {
           opensFrom: (path) =>
             (!openBtnEl || !path.includes(openBtnEl)) && visualPathOpens(path, el),
@@ -195,9 +198,6 @@ export function VisualFrame(props: VisualFrameProps) {
             onSettle={settle}
             onOpen={openModal}
             onAddDraft={handleAddDraft}
-            frameRef={(el) => {
-              frameEl = el;
-            }}
             focusRef={bindRecoveryFocus}
           />
         )}

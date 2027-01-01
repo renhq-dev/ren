@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TimelineItem } from "../timeline/timeline";
 import type { VisualDoc } from "./visualStore";
+import { createVisualDocs } from "./visualDocs";
 import { preloadVisuals, visualPaths } from "./visualPreload";
 
 const assistant = (key: string, ...paths: string[]) => ({
@@ -10,6 +11,9 @@ const assistant = (key: string, ...paths: string[]) => ({
 });
 
 const doc: VisualDoc = { mode: "interactive", visual: null, template: null };
+
+const hit = { status: "hit", doc } as const;
+const miss = { status: "miss", doc: undefined } as const;
 
 describe("visual preload", () => {
   it("lists each rendered visual once and ignores ones that only appear as text", () => {
@@ -25,7 +29,7 @@ describe("visual preload", () => {
   it("fetches only uncached visuals and waits for them so rows mount at their real height", async () => {
     const fetched: string[] = [];
     const docs = {
-      peek: (path: string) => (path === "/v/cached.html" ? doc : null),
+      peek: (path: string) => (path === "/v/cached.html" ? hit : miss),
       fetchDoc: vi.fn(async (path: string) => {
         fetched.push(path);
         return doc;
@@ -36,7 +40,7 @@ describe("visual preload", () => {
   });
 
   it("waits for the renderer only on threads with visuals, even if documents are cached", async () => {
-    const docs = { peek: () => doc, fetchDoc: vi.fn(async () => doc) };
+    const docs = { peek: () => hit, fetchDoc: vi.fn(async () => doc) };
     const ready = Promise.withResolvers<void>();
     const preloadFrame = vi.fn(() => ready.promise);
     await preloadVisuals([assistant("a")], "local", { docs, preloadFrame });
@@ -56,16 +60,50 @@ describe("visual preload", () => {
   });
 
   it("never preloads a remote thread's visuals through this host's server", async () => {
-    const docs = { peek: () => null, fetchDoc: vi.fn(async () => doc) };
+    const docs = { peek: () => miss, fetchDoc: vi.fn(async () => doc) };
     await preloadVisuals([assistant("a", "/home/peer/v.html")], "srv_gpu:remote-1", { docs });
     expect(docs.fetchDoc).not.toHaveBeenCalled();
+  });
+
+  it("shares a slow peer read with mount and keeps failures scoped to that peer", async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = Promise.withResolvers<never>();
+      const readFile = vi.fn(() => pending.promise);
+      const local = vi.fn();
+      const docs = createVisualDocs(4, local, () => doc);
+      const path = "/peer/chart.html";
+      const remote = { hostId: "srv_gpu", readFile };
+      const preload = () =>
+        preloadVisuals([assistant("a", path)], "srv_gpu:thread", { docs, readFile });
+      const waiting = preload();
+      await vi.advanceTimersByTimeAsync(500);
+      await waiting;
+      expect(readFile).toHaveBeenCalledWith(
+        "/peer",
+        "chart.html",
+        undefined,
+        expect.any(Number),
+        expect.any(Number),
+      );
+      const mounted = docs.fetchDoc(path, undefined, remote);
+      pending.reject(new Error("peer unavailable"));
+      expect(await mounted).toBeNull();
+      await preload();
+      expect(docs.peek(path, remote.hostId).status).toBe("failed");
+      expect(docs.peek(path).status).toBe("miss");
+      expect(readFile).toHaveBeenCalledTimes(1);
+      expect(local).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("stops waiting at its deadline and leaves the fetch running for the frame to join", async () => {
     vi.useFakeTimers();
     let resolve: (value: VisualDoc | null) => void = () => {};
     const docs = {
-      peek: () => null,
+      peek: () => miss,
       fetchDoc: vi.fn(() => new Promise<VisualDoc | null>((done) => (resolve = done))),
     };
     let settled = false;
@@ -80,7 +118,7 @@ describe("visual preload", () => {
     await vi.advanceTimersByTimeAsync(1);
     await waiting;
     expect(settled).toBe(true);
-    expect(docs.fetchDoc).toHaveBeenCalledWith("/v/slow.html");
+    expect(docs.fetchDoc).toHaveBeenCalledWith("/v/slow.html", undefined, null);
     resolve(doc);
     vi.useRealTimers();
   });

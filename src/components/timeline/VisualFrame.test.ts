@@ -1,5 +1,5 @@
 import { flush as flushSync, createRenderEffect, createRoot, createSignal } from "solid-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createVisualFrameState, type VisualDocsReader } from "../../lib/visuals/visualArrival";
 
 interface FakeDoc {
@@ -17,9 +17,9 @@ describe("VisualFrame arrival", () => {
 
     const docs: VisualDocsReader<FakeDoc> = {
       peek(path) {
-        if (path === "/cached-static.html") return staticDoc;
-        if (path === "/cached-interactive.html") return interactiveDoc;
-        return null;
+        if (path === "/cached-static.html") return { status: "hit", doc: staticDoc };
+        if (path === "/cached-interactive.html") return { status: "hit", doc: interactiveDoc };
+        return { status: "miss", doc: undefined };
       },
       fetchDoc(path) {
         if (path === "/live-static.html") {
@@ -133,7 +133,10 @@ describe("VisualFrame arrival", () => {
     const lateDoc: FakeDoc = { visual: { title: "Late" } };
     const pending = new Map<string, (doc: FakeDoc | null) => void>();
     const docs: VisualDocsReader<FakeDoc> = {
-      peek: (path) => (path === "/cached.html" ? lateDoc : null),
+      peek: (path) =>
+        path === "/cached.html"
+          ? { status: "hit", doc: lateDoc }
+          : { status: "miss", doc: undefined },
       fetchDoc: (path) => new Promise((resolve) => pending.set(path, resolve)),
     };
     const announced: (FakeDoc | null | undefined)[] = [];
@@ -165,13 +168,46 @@ describe("VisualFrame arrival", () => {
     frame.dispose();
   });
 
+  it("mounts a cached failure immediately and bypasses it only on retry or reconnect", async () => {
+    const fetchDoc = vi.fn(async () => null);
+    const frame = createRoot((dispose) => {
+      const [connected, setConnected] = createSignal(true);
+      const state = createVisualFrameState({
+        path: () => "/broken.html",
+        hostId: () => "srv_mini",
+        reader: () => "peer",
+        connected,
+        arrive: true,
+        docs: { peek: () => ({ status: "failed", doc: null }), fetchDoc },
+      });
+      return { state, setConnected, dispose };
+    });
+    flushSync();
+    expect(frame.state.doc()).toBeNull();
+    expect(frame.state.arriving()).toBe(false);
+    expect(fetchDoc).not.toHaveBeenCalled();
+    frame.state.retry();
+    flushSync();
+    await Promise.resolve();
+    flushSync();
+    frame.setConnected(false);
+    flushSync();
+    frame.setConnected(true);
+    flushSync();
+    expect(fetchDoc).toHaveBeenCalledTimes(2);
+    for (const args of fetchDoc.mock.calls) {
+      expect(args).toEqual(["/broken.html", expect.any(AbortSignal), "srv_mini", "peer", true]);
+    }
+    frame.dispose();
+  });
+
   it("waits for remote readers when connected, recovers automatically on reconnect, and retries manually after failure", async () => {
     const staticDoc: FakeDoc = { visual: { title: "Remote table" } };
     const fetchCalls: { path: string; hostId: string | null | undefined; reader: unknown }[] = [];
     let nextResult: FakeDoc | null = null;
     let resolvePending: ((doc: FakeDoc | null) => void) | null = null;
     const docs: VisualDocsReader<FakeDoc, string> = {
-      peek: () => null,
+      peek: () => ({ status: "miss", doc: undefined }),
       fetchDoc(path, _signal, hostId, reader) {
         fetchCalls.push({ path, hostId, reader });
         if (nextResult === null && fetchCalls.length === 1) {

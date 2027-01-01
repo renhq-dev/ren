@@ -116,6 +116,37 @@ describe("visualDocs cache & multi-host loading", () => {
     expect(await pending).toBeNull();
   });
 
+  it("bounds failed loads in the LRU, retries explicitly and ignores abandoned reads", async () => {
+    const request = server();
+    const docs = createVisualDocs(2, request);
+    request.mockResolvedValueOnce({ ok: false, headers: new Headers(), text: async () => "" });
+    await docs.fetchDoc("/missing.html");
+    expect(docs.peek("/missing.html").status).toBe("failed");
+    expect(docs.bytes()).toBeGreaterThan(0);
+    expect(await docs.fetchDoc("/missing.html")).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+    await docs.fetchDoc("/missing.html", undefined, null, true);
+    expect(docs.peek("/missing.html").status).toBe("hit");
+    request.mockRejectedValueOnce(new Error("offline"));
+    await docs.fetchDoc("/network.html");
+    request.mockResolvedValueOnce({
+      ok: true,
+      headers: new Headers(),
+      text: async () => "invalid",
+    });
+    await docs.fetchDoc("/invalid.html");
+    expect(docs.peek("/network.html").status).toBe("failed");
+    expect(docs.peek("/invalid.html").status).toBe("failed");
+    expect(docs.peek("/missing.html").status).toBe("miss");
+
+    const controller = new AbortController();
+    const pending = docs.fetchDoc("/abort.html", controller.signal);
+    controller.abort();
+    await pending;
+    await Promise.resolve();
+    expect(docs.peek("/abort.html").status).toBe("miss");
+  });
+
   it("reads remote visuals via peer readFile without hitting /local-visual and enforces byte budget/trim", async () => {
     const request = vi.fn(server());
     const readFile = vi.fn(async () => ({
@@ -131,8 +162,8 @@ describe("visualDocs cache & multi-host loading", () => {
       request.mock.calls.length,
       html?.includes("<p>GPU</p>"),
       tokenIn(html ?? ""),
-      docs.peek("/shared/chart.html"),
-    ]).toEqual([0, true, "tok-gpu", null]);
+      docs.peek("/shared/chart.html").status,
+    ]).toEqual([0, true, "tok-gpu", "miss"]);
     expect(
       await docs.load("/shared/notes.txt", "tok-bad", undefined, { hostId: "srv_gpu", readFile }),
     ).toBeNull();

@@ -1,6 +1,7 @@
-import { isRemoteHostKey } from "../daemon/hostRef";
+import { hostIdFromKey } from "../daemon/hostRef";
 import { parseMessageSegments } from "../timeline/segments";
 import type { TimelineItem } from "../timeline/timeline";
+import type { RemoteVisualReadFile } from "./visualDocs";
 import type { visualDocs } from "./visualStore";
 
 const VISUAL_PRELOAD_MS = 500;
@@ -23,15 +24,28 @@ export async function preloadVisuals(
   threadKey: string | null,
   {
     docs,
+    readFile,
     waitMs = VISUAL_PRELOAD_MS,
     preloadFrame,
-  }: { docs?: Docs; waitMs?: number; preloadFrame?: () => Promise<unknown> } = {},
+  }: {
+    docs?: Docs;
+    readFile?: RemoteVisualReadFile | null;
+    waitMs?: number;
+    preloadFrame?: () => Promise<unknown>;
+  } = {},
 ): Promise<void> {
-  if (isRemoteHostKey(threadKey)) return;
+  const hostId = hostIdFromKey(threadKey);
   const paths = visualPaths(items);
   if (!paths.length) return;
-  const fetchMissing = (store: Docs) =>
-    Promise.all(paths.filter((path) => !store.peek(path)).map((path) => store.fetchDoc(path)));
+  const fetchMissing = (store: Docs) => {
+    if (hostId && !readFile) return undefined;
+    const remote = hostId ? { hostId, readFile: readFile ?? null } : null;
+    return Promise.all(
+      paths
+        .filter((path) => store.peek(path, hostId).status === "miss")
+        .map((path) => store.fetchDoc(path, undefined, remote)),
+    );
+  };
   const loads = docs
     ? fetchMissing(docs)
     : import("./visualStore").then(

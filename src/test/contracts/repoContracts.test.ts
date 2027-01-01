@@ -1781,6 +1781,72 @@ describe("repoContracts", () => {
     });
   });
 
+  it("preloads inline lazy timeline components before measurement completes", () => {
+    const overlays = new Set([
+      "StatusRow.tsx:WaitingMenu",
+      "WaitingMenu.tsx:PrWatchBackgroundRows",
+      "VisualDialog.tsx:VisualDialogView",
+      "FilePreviewDialog.tsx:FilePreviewView",
+    ]);
+    const inline: string[] = [];
+    const preloaded = new Set<string>();
+    let measured = false;
+    for (const [file, code] of sources) {
+      const dir = "src/components/timeline/";
+      if (!file.startsWith(dir)) continue;
+      const relative = file.slice(dir.length);
+      const { program, module } = parseTsModule(file, code);
+      const aliases = new Set(["lazy"]);
+      for (const item of module.staticImports) {
+        if (item.moduleRequest.value !== "solid-js") continue;
+        for (const entry of item.entries) {
+          if (entry.importName.name === "lazy") aliases.add(entry.localName.value);
+        }
+      }
+      walkWithAncestors(program, (node, ancestors) => {
+        if (node.type !== "CallExpression" || !isNode(node.callee)) return;
+        const callee = unwrapExpr(node.callee);
+        const name = callee.type === "MemberExpression" ? memberPropertyName(callee) : callee.name;
+        if (typeof name !== "string") return;
+        if (aliases.has(name)) {
+          const declaration = ancestors.at(-1);
+          const id =
+            declaration?.type === "VariableDeclarator" &&
+            isNode(declaration.id) &&
+            typeof declaration.id.name === "string"
+              ? declaration.id.name
+              : lineAt(code, node.start);
+          const key = `${relative}:${id}`;
+          if (!overlays.delete(key)) inline.push(key);
+        }
+        if (
+          name === "preload" &&
+          isNode(callee.object) &&
+          typeof callee.object.name === "string" &&
+          ancestors.some(
+            (parent) =>
+              parent.type === "FunctionDeclaration" &&
+              isNode(parent.id) &&
+              parent.id.name === "preloadTimelineRows",
+          )
+        )
+          preloaded.add(`${relative}:${callee.object.name}`);
+        if (
+          relative === "timelineViewport.ts" &&
+          name === "preloadTimelineRows" &&
+          ancestors.some(
+            (parent) => parent.type === "Property" && propertyKeyName(parent) === "measure",
+          )
+        )
+          measured = true;
+      });
+    }
+    expect(measured).toBe(true);
+    expect(inline.length).toBeGreaterThan(0);
+    expect(inline.filter((key) => !preloaded.has(key))).toEqual([]);
+    expect([...overlays]).toEqual([]);
+  });
+
   it("scans non-empty file sets across src/, server/, daemon ren/, and folder registries", () => {
     expect(srcFiles.length).toBeGreaterThan(0);
     expect(serverFiles.length).toBeGreaterThan(0);

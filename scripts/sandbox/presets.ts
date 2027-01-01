@@ -1082,6 +1082,10 @@ return {display:{summary:"Build verified"}};`,
   const rVisual = uuid(5, 2);
   const rChild = uuid(5, 3);
 
+  const queueHistory = Array.from({ length: 8 }, (_, index) => [
+    user(`Check queue sample ${index + 1}.`),
+    say(`Sample ${index + 1} stayed within budget.`),
+  ]).flat();
   const peerServerId = options.peerServerId;
   const crossLabels: Record<string, string> = peerServerId
     ? { "ren.parent-server-id": peerServerId, "ren.parent-agent-id": rMain }
@@ -1114,7 +1118,13 @@ return {display:{summary:"Build verified"}};`,
           updatedAgoMin: 1,
           attention: "finished",
           timeline: [
+            ...queueHistory,
             user("Summarize local stream coalescer status alongside the remote buildbox."),
+            tool("queue-review", "mcp__ren__run_workflow", {
+              type: "unknown",
+              input: { name: "review" },
+              output: { structuredContent: { runId: uuid(4, 4), name: "review" } },
+            }),
             say(
               [
                 "Local worktree changes are ready:",
@@ -1212,6 +1222,7 @@ return {display:{summary:"Build verified"}};`,
           createdAgoMin: 40,
           updatedAgoMin: 4,
           timeline: [
+            ...queueHistory,
             user("Render a summary card for the remote worker queue."),
             say(
               [

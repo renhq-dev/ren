@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Locator } from "playwright-core";
@@ -122,6 +122,34 @@ function observeTimeline(scroll: Locator, finished: string) {
         await next();
         img.remove();
       },
+      async settleMedia(clip: string | null) {
+        const media = clip
+          ? el.ownerDocument.createElement("video")
+          : el.ownerDocument.createElement("img");
+        media.style.cssText = "display:block;width:96px;height:0";
+        column.append(media);
+        const before = el.scrollHeight;
+        const settled = new Promise<void>((resolve, reject) => {
+          media.addEventListener(
+            clip ? "loadedmetadata" : "error",
+            () => {
+              media.style.height = "160px";
+              resolve();
+            },
+            { once: true },
+          );
+          if (clip) media.onerror = () => reject(new Error("video metadata unavailable"));
+        });
+        media.src = clip ?? "data:image/png;base64,AA==";
+        await settled;
+        await next();
+        await next();
+        await next();
+        if (el.scrollHeight < before + 150) throw new Error("media failed to resize");
+        media.remove();
+        await next();
+        await next();
+      },
       stop() {
         win.cancelAnimationFrame(raf);
         observer.disconnect();
@@ -134,7 +162,7 @@ function observeTimeline(scroll: Locator, finished: string) {
 export const threadSwitchStabilityScenario: QaScenario = {
   name: "thread-switch-stability",
   description:
-    "Sample every frame of cached and held switches, long turn completion and late image growth for scroll flashes",
+    "Sample every frame of cached and held switches, long turn completion and late image loads, errors and video metadata for scroll flashes",
   preset: "stress",
   async run({ page, viewport, name, sandbox, outDir }) {
     const heavy = sandbox?.threads.heavy;
@@ -195,6 +223,12 @@ export const threadSwitchStabilityScenario: QaScenario = {
       await delay(500);
       await checkpoint("media");
       await probe.evaluate((watch) => watch.grow());
+      const clip = await readFile("src/components/design/design-clip.mp4", "base64");
+      for (const source of [null, `data:video/mp4;base64,${clip}`]) {
+        await delay(350);
+        await checkpoint(source ? "video-metadata" : "image-error");
+        await probe.evaluate((watch, src) => watch.settleMedia(src), source);
+      }
       await checkpoint("setup");
       const advance = (step: string) => writeFile(toolStreamGate(sandbox.stateDir, id, step), "");
       await Promise.all(
@@ -253,6 +287,8 @@ export const threadSwitchStabilityScenario: QaScenario = {
       "streaming",
       "completion",
       "media",
+      "video-metadata",
+      "image-error",
       "running",
       "held",
       "fresh",

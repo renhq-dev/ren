@@ -204,7 +204,7 @@ export default function VisualDialogView(props: VisualDialogFrameProps) {
       ? { hostId: props.target.hostId, readFile: props.target.readFile ?? null }
       : null;
   const [entry, setEntry] = createSignal<VisualDoc | null | undefined>(
-    untrack(() => visualDocs.peek(props.target.path, props.target.hostId)) ?? undefined,
+    untrack(() => visualDocs.peek(props.target.path, props.target.hostId).doc),
   );
   const docLoad = new AbortController();
   let bodyEl: HTMLDivElement | undefined;

@@ -1,5 +1,6 @@
 import { createMemo, onSettled } from "solid-js";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
+import { VISUAL_LOAD_EVENT } from "../../lib/visuals/visualArrival";
 import { mountVisualShadow, type SanitizedVisual } from "../../lib/visuals/visualShadow";
 import styles from "./VisualShadow.module.css";
 
@@ -15,9 +16,11 @@ export function VisualShadow(props: VisualShadowProps) {
   const onAddDraft = createMemo(() => props.onAddDraft);
   onSettled(() => {
     if (!host) return undefined;
-    return mountVisualShadow(host, props.visual, {
+    const dispose = mountVisualShadow(host, props.visual, {
       onAddDraft: (text) => onAddDraft()?.(text),
     });
+    host.dispatchEvent(new Event(VISUAL_LOAD_EVENT, { bubbles: true }));
+    return dispose;
   });
   return (
     <div class={props.class ? `${styles.container} ${props.class}` : styles.container}>

@@ -30,7 +30,7 @@ import {
   deriveWorkingStatus,
   formatWorkingStatus,
 } from "../../lib/timeline/turnStatus";
-import { preloadTimelineVisuals } from "../timeline/MessageSegmentView";
+import { preloadTimelineRows } from "../timeline/timelinePreload";
 import { TurnStatusRow } from "../timeline/StatusRow";
 import { StepsGroup } from "../timeline/StepsGroup";
 import { TimelineRow } from "../timeline/TimelineRow";
@@ -288,14 +288,15 @@ export interface SubagentViewProps {
 
 export default function SubagentView(props: SubagentViewProps) {
   const parentThreadId = createMemo(() => props.parentThreadId);
+  const client = createMemo(() => props.client);
   const timeline = createSubagentTimeline({
-    client: () => props.client,
+    client,
     subscription: () => props.subscription,
     recover: () => props.onRecover(),
     parentThreadId,
     subagentId: () => props.subagent.id,
     onTimeline: (handler) => untrack(() => props.onTimeline)(handler),
-    prepare: (items) => preloadTimelineVisuals(items, parentThreadId()),
+    prepare: (items) => preloadTimelineRows(items, parentThreadId(), client()?.readFile ?? null),
   });
 
   let transcriptEl!: HTMLDivElement;

@@ -2,7 +2,6 @@ import {
   createMemo,
   Errored,
   For,
-  lazy,
   Match,
   Show,
   Loading,
@@ -31,9 +30,6 @@ import {
 } from "../../lib/composer/mentions";
 import { PrimaryHostContext } from "../../lib/daemon/hostRef";
 import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
-import { workflowWakeId } from "../../lib/workflows/workflow";
-import { swarmWakeId } from "../../lib/swarm/swarm";
-import { swarmLaunch, workflowLaunch } from "../../lib/timeline/daemonTools";
 import { isPrWakeMessage } from "../../lib/prWatch/prWatchCore";
 import {
   parseMessageSegments,
@@ -79,10 +75,13 @@ import { UserFileChip, userFileKey, UserImage, UserVideo } from "./TimelineMedia
 import styles from "./TimelineRow.module.css";
 import { createForkRun, TurnFooter, TurnFooterReserve } from "./TurnFooter";
 import { MessageSegmentView } from "./MessageSegmentView";
-
-const SwarmRow = lazy(() => import("./SwarmRow"));
-const WorkflowRow = lazy(() => import("./WorkflowRow"));
-const PrTimelineRow = lazy(() => import("./PrWatchRows"));
+import {
+  SwarmRow,
+  WorkflowRow,
+  PrTimelineRow,
+  swarmReference,
+  workflowReference,
+} from "./timelinePreload";
 
 export interface TimelineRowProps {
   item: TimelineItem;
@@ -462,14 +461,8 @@ export function TimelineRow(props: TimelineRowProps) {
     const kind = classifyTurnFailure(failed);
     return kind === "generic" ? null : { failed, kind };
   });
-  const swarm = createMemo(() => swarmLaunch(item()));
-  const swarmId = createMemo(() =>
-    props.item.type === "user_message" ? swarmWakeId(props.item.messageId) : swarm()?.runId,
-  );
-  const launch = createMemo(() => workflowLaunch(item()));
-  const workflowId = createMemo(() =>
-    props.item.type === "user_message" ? workflowWakeId(props.item.messageId) : launch()?.runId,
-  );
+  const swarm = createMemo(() => swarmReference(item()));
+  const workflow = createMemo(() => workflowReference(item()));
   const messageMenu: MessageMenuBuilder = (text, canFork, rewind) => {
     const forkNow = canFork && !fork.forking() ? forkAction() : undefined;
     return messageMenuItems({
@@ -490,14 +483,14 @@ export function TimelineRow(props: TimelineRowProps) {
   const messageProps = { row: props, fork, forkAction, messageMenu };
   return (
     <Switch fallback={<ErrorBox {...props} />}>
-      <Match when={swarmId()}>
-        {(id) => (
+      <Match when={swarm()}>
+        {(run) => (
           <Errored fallback={null}>
             <Loading>
               <SwarmRow
                 thread={props.threadId ?? null}
-                id={id()}
-                launch={swarm()}
+                id={run().id}
+                launch={run().launch}
                 itemKey={item().key}
                 timestamp={item().timestamp}
                 isTurnStart={props.isTurnStart}
@@ -509,14 +502,14 @@ export function TimelineRow(props: TimelineRowProps) {
           </Errored>
         )}
       </Match>
-      <Match when={workflowId()}>
-        {(id) => (
+      <Match when={workflow()}>
+        {(run) => (
           <Errored fallback={null}>
             <Loading>
               <WorkflowRow
                 thread={props.threadId ?? null}
-                id={id()}
-                launch={launch()}
+                id={run().id}
+                launch={run().launch}
                 itemKey={item().key}
                 timestamp={item().timestamp}
                 isTurnStart={props.isTurnStart}

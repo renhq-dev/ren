@@ -8,6 +8,7 @@ import { multiHostProvenanceScenario } from "./multiHostProvenance.ts";
 import { offlineReconnectRecoveryScenario } from "./offlineReconnectRecovery.ts";
 import { sidebarAndKeyboardFlowScenario } from "./sidebarAndKeyboardFlow.ts";
 import { threadSwitchStabilityScenario } from "./threadSwitchStability.ts";
+import { timelinePreloadScenario } from "./timelinePreload.ts";
 import { timelineScrollAndStreamScenario } from "./timelineScrollAndStream.ts";
 import { toolStreamStabilityScenario } from "./toolStreamStability.ts";
 import { uiMonkeyChaosScenario } from "./uiMonkeyChaos.ts";
@@ -19,6 +20,7 @@ export const QA_SCENARIOS: readonly QaScenario[] = [
   sidebarAndKeyboardFlowScenario,
   timelineScrollAndStreamScenario,
   threadSwitchStabilityScenario,
+  timelinePreloadScenario,
   toolStreamStabilityScenario,
   workflowOutcomeScenario,
   swarmBoardScenario,

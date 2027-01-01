@@ -183,7 +183,10 @@ export function Timeline(props: TimelineProps) {
 
   const promptStatus = () => promptStatusLabel(props.thread?.pendingPermissions);
 
+  const client = createMemo(() => props.client);
+  const threadId = createMemo(() => props.threadId);
   const viewport = createTimelineViewport({
+    readFileFor: (id) => (id === threadId() ? (client()?.readFile ?? null) : null),
     scrollEl: () => scrollEl,
     columnEl: () => columnEl,
     replyKey: () => replyKey(),
@@ -193,7 +196,6 @@ export function Timeline(props: TimelineProps) {
   });
 
   const primaryHostId = useContext(PrimaryHostContext);
-  const client = createMemo(() => props.client);
   const threads = createMemo(() => props.threads ?? []);
   const optimistic = createMemo(() => props.optimistic);
   const session = createTimelineSession({
@@ -203,7 +205,7 @@ export function Timeline(props: TimelineProps) {
       if (current) senderLookup.preload(current, items, threadId, primaryHostId(), threads());
     },
     clientEpoch: () => props.clientEpoch,
-    threadId: () => props.threadId,
+    threadId,
     creating: () => Boolean(props.creating),
     connState: () => props.connState,
     threadStatus: () => props.thread?.status,
@@ -231,7 +233,7 @@ export function Timeline(props: TimelineProps) {
 
   const searchOpen = createMemo(() => props.searchOpen);
   const atBottom = viewport.bind(session, {
-    threadId: () => props.threadId,
+    threadId,
     creating: () => Boolean(props.creating),
     optimistic,
     displayedItems,
@@ -266,7 +268,7 @@ export function Timeline(props: TimelineProps) {
     items,
     blocks,
     historyVersion: session.historyVersion,
-    threadId: () => props.threadId,
+    threadId,
     open: searchOpen,
     bottomInset: () => props.bottomInset,
     search: (threadId, query, cursor) =>

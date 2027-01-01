@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, onFlush, untrack, type Accessor } from "solid-js";
+import type { VisualLookup } from "./visualDocs";
 
 export const VISUAL_LOAD_EVENT = "renvisualload";
 
@@ -7,12 +8,13 @@ function initialVisualArrival(arrive: boolean, cached: boolean): boolean {
 }
 
 export interface VisualDocsReader<D, R = unknown> {
-  peek: (path: string, hostId?: string | null) => D | null;
+  peek: (path: string, hostId?: string | null) => VisualLookup<D>;
   fetchDoc: (
     path: string,
     signal?: AbortSignal,
     hostId?: string | null,
     reader?: R | null,
+    force?: boolean,
   ) => Promise<D | null>;
 }
 
@@ -34,20 +36,20 @@ export function createVisualFrameState<D, R = unknown>(options: {
     { equals: (prev, next) => prev.path === next.path && prev.hostId === next.hostId },
   );
 
-  const [loaded, setLoaded] = createSignal<D | null | undefined>(() => target().hit ?? undefined);
+  const [loaded, setLoaded] = createSignal<D | null | undefined>(() => target().hit.doc);
   const [retryCount, setRetryCount] = createSignal(() => (target(), 0));
   const [retryingAttempt, setRetryingAttempt] = createSignal<number | null>(() => (target(), null));
   const [arriving, setArriving] = createSignal(() =>
-    initialVisualArrival(options.arrive, Boolean(target().hit)),
+    initialVisualArrival(options.arrive, target().hit.status !== "miss"),
   );
 
   const request = createMemo(() => {
-    const { path, hostId, hit } = target();
+    const { path, hostId } = target();
     const reader = hostId ? (options.reader?.() ?? null) : null;
     const connected = options.connected?.();
     const canFetch = !hostId || (Boolean(reader) && connected !== false);
     const attempt = retryCount();
-    return { path, hostId, hit, reader, connected, canFetch, attempt };
+    return { path, hostId, reader, connected, canFetch, attempt };
   });
 
   const canRetry = createMemo(() => request().canFetch);
@@ -83,10 +85,15 @@ export function createVisualFrameState<D, R = unknown>(options: {
     setRetryCount(nextAttempt);
   };
 
-  createEffect(request, (req) => {
-    if (req.hit) return undefined;
-    if (untrack(loaded) != null) return undefined;
-    if (!req.canFetch) return undefined;
+  createEffect(request, (req, previous) => {
+    if (!req.canFetch || untrack(loaded) != null) return undefined;
+    const reconnected =
+      previous?.path === req.path &&
+      previous.hostId === req.hostId &&
+      (!previous.canFetch || previous.connected === false) &&
+      req.connected !== false;
+    const force = untrack(retrying) || reconnected;
+    if (untrack(loaded) === null && !force) return undefined;
     const load = new AbortController();
     const finish = (next: D | null) => {
       if (load.signal.aborted) return;
@@ -100,7 +107,7 @@ export function createVisualFrameState<D, R = unknown>(options: {
       }
     };
     void options.docs
-      .fetchDoc(req.path, load.signal, req.hostId, req.reader)
+      .fetchDoc(req.path, load.signal, req.hostId, req.reader, force)
       .then(finish, () => finish(null));
     return () => load.abort();
   });
