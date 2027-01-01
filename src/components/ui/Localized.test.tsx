@@ -1,9 +1,9 @@
 import { flush, onSettled } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it } from "vitest";
-import { catalog as enCatalog } from "../../lib/i18n/generated/catalogs/en.ts";
-import { catalog as esCatalog } from "../../lib/i18n/generated/catalogs/es.ts";
-import { catalog as jaCatalog } from "../../lib/i18n/generated/catalogs/ja.ts";
+import { catalog as enCatalog } from "virtual:ren-i18n/en";
+import { catalog as esCatalog } from "virtual:ren-i18n/es";
+import { catalog as jaCatalog } from "virtual:ren-i18n/ja";
 import { SUPPORTED_LOCALES } from "../../lib/i18n/locales.ts";
 import { createTranslator } from "../../lib/i18n/messages.ts";
 import { createI18nRuntime } from "../../lib/i18n/runtime";

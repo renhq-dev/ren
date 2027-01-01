@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalog as enCatalog } from "./generated/catalogs/en.ts";
+import { catalog as enCatalog } from "virtual:ren-i18n/en";
 import type { MessageKey, PlainMessageArgs } from "./generated/types.ts";
 import { createTranslator, type CompiledMessage, type TranslateFn } from "./messages.ts";
 import type { CatalogLoader, I18nLoadStatus, I18nSwitchResult } from "./runtime";

@@ -1,9 +1,10 @@
-import crypto from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkGeneratedArtifacts, validateI18nCatalogs } from "../../../scripts/i18n/compile.mjs";
+import { domainDigest, sha256Canonical } from "../../../scripts/i18n/review.mjs";
 import { parseEnglishWhatsNew, validateWhatsNew } from "../../../scripts/i18n/whats-new.mjs";
+import { CATALOG_LOADERS } from "../../lib/i18n/generated/loaders.ts";
 import { SUPPORTED_LOCALES } from "../../lib/i18n/locales.ts";
 import { childNodes, isNode, memberPropertyName, parseTsModule, type AstNode } from "../ast";
 import {
@@ -229,56 +230,6 @@ function inspectLoadersIsolation(
   return issues;
 }
 
-function compareCodeUnit(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-function canonicalizeJson(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonicalizeJson);
-  if (value !== null && typeof value === "object") {
-    const record = value as Record<string, unknown>;
-    const out: Record<string, unknown> = {};
-    for (const key of Object.keys(record).sort(compareCodeUnit)) {
-      out[key] = canonicalizeJson(record[key]);
-    }
-    return out;
-  }
-  return value;
-}
-
-function sha256Canonical(value: unknown): string {
-  return crypto
-    .createHash("sha256")
-    .update(JSON.stringify(canonicalizeJson(value)))
-    .digest("hex");
-}
-
-function normalizeCatalogEntry(raw: unknown): unknown {
-  if (typeof raw === "string") return raw;
-  if (raw !== null && typeof raw === "object") {
-    const obj = raw as Record<string, unknown>;
-    if ("plural" in obj) {
-      return {
-        plural: canonicalizeJson(obj.plural),
-        ...(obj.allowMissingCount === true ? { allowMissingCount: true } : {}),
-      };
-    }
-    if ("message" in obj) {
-      return obj.rich === true ? { rich: true, message: obj.message } : obj.message;
-    }
-  }
-  return raw;
-}
-
-function normalizeDomainCatalog(filePath: string): Record<string, unknown> {
-  const raw = JSON.parse(readFileSync(filePath, "utf8")) as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
-  for (const key of Object.keys(raw).sort(compareCodeUnit)) {
-    out[key] = normalizeCatalogEntry(raw[key]);
-  }
-  return out;
-}
-
 function findRuntimeReviewImports(dir: string, issues: string[]): void {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
@@ -305,7 +256,7 @@ function findRuntimeReviewImports(dir: string, issues: string[]): void {
 }
 
 describe("i18n contracts", () => {
-  it("validates all source catalogs and glossaries with zero errors", () => {
+  it("loads each validated catalog through its own virtual module", async () => {
     const result = validateI18nCatalogs(ROOT);
     expect(result.errors).toEqual([]);
 
@@ -315,8 +266,11 @@ describe("i18n contracts", () => {
     expect(expectedKeys.length).toBeGreaterThan(0);
 
     for (const locale of SUPPORTED_LOCALES) {
-      const localeKeys = [...(result.byLocale.get(locale)?.keys() ?? [])].sort((a, b) =>
-        a.localeCompare(b),
+      const entries = result.byLocale.get(locale)!;
+      const localeKeys = [...entries.keys()].sort((a, b) => a.localeCompare(b));
+      const { catalog } = await CATALOG_LOADERS[locale]();
+      expect(catalog, locale).toEqual(
+        Object.fromEntries([...entries].map(([key, entry]) => [key, entry.compiled])),
       );
       expect(localeKeys, `${locale} catalog key parity with en`).toEqual(expectedKeys);
     }
@@ -413,15 +367,13 @@ describe("i18n contracts", () => {
 
     const domains = readdirSync(path.join(ROOT, "src/lib/i18n/catalogs/en"))
       .filter((name) => name.endsWith(".json"))
-      .sort(compareCodeUnit)
+      .sort()
       .map((name) => name.slice(0, -".json".length));
 
     const enDomainDigests = Object.fromEntries(
       domains.map((domain) => [
         domain,
-        sha256Canonical(
-          normalizeDomainCatalog(path.join(ROOT, `src/lib/i18n/catalogs/en/${domain}.json`)),
-        ),
+        domainDigest(path.join(ROOT, `src/lib/i18n/catalogs/en/${domain}.json`)),
       ]),
     );
 
@@ -439,7 +391,7 @@ describe("i18n contracts", () => {
       expect(manifest.version).toBe(1);
       expect(manifest.locale).toBe(locale);
       expect(manifest.glossaryRevision).toBe(expectedGlossaryRev);
-      expect(Object.keys(manifest.catalogs).sort(compareCodeUnit)).toEqual(domains);
+      expect(Object.keys(manifest.catalogs).sort()).toEqual(domains);
 
       for (const domain of domains) {
         const entry = manifest.catalogs[domain];
@@ -449,11 +401,7 @@ describe("i18n contracts", () => {
           enDomainDigests[domain],
         );
         expect(entry.translationDigest, `${locale}.${domain} translationDigest`).toBe(
-          sha256Canonical(
-            normalizeDomainCatalog(
-              path.join(ROOT, `src/lib/i18n/catalogs/${locale}/${domain}.json`),
-            ),
-          ),
+          domainDigest(path.join(ROOT, `src/lib/i18n/catalogs/${locale}/${domain}.json`)),
         );
         expect(entry.glossaryRevision, `${locale}.${domain} glossaryRevision`).toBe(
           expectedGlossaryRev,
@@ -485,7 +433,7 @@ describe("i18n contracts", () => {
     expect(reviewImports).toEqual([]);
   });
 
-  it("keeps checked-in generated i18n declarations and compiled catalogs in sync", () => {
+  it("keeps checked-in i18n declarations, startup strings and loaders in sync", () => {
     const result = checkGeneratedArtifacts(ROOT);
     expect(
       result.errors,
@@ -536,7 +484,7 @@ describe("i18n contracts", () => {
       inspectLoadersIsolation(
         catalogs,
         readFileSync(path.join(ROOT, catalogs), "utf8"),
-        SUPPORTED_LOCALES.map((locale) => `./catalogs/${locale}.ts`),
+        SUPPORTED_LOCALES.map((locale) => `virtual:ren-i18n/${locale}`),
       ),
     ).toEqual([]);
     const notes = "src/lib/i18n/whats-new/loaders.ts";
@@ -651,9 +599,9 @@ describe("i18n contracts", () => {
   });
 
   it("catches eager re-exports and duplicate or unexpected lazy imports", () => {
-    expect(
-      findStaticCatalogImports("eager.ts", 'export * from "./generated/catalogs/en.ts";'),
-    ).toEqual(['eager.ts: static import "./generated/catalogs/en.ts"']);
+    expect(findStaticCatalogImports("eager.ts", 'export * from "virtual:ren-i18n/en";')).toEqual([
+      'eager.ts: static import "virtual:ren-i18n/en"',
+    ]);
     const code = [
       'export type { Catalog } from "./types.ts";',
       'export { catalog } from "./catalogs/en.ts";',

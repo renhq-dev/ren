@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { allCopy, collectCopy, type Copy } from "./copyCorpus";
 import { THREAD_STATUS_KEYS } from "../../lib/daemon/threads";
-import { catalog as enCatalog } from "../../lib/i18n/generated/catalogs/en.ts";
+import { catalog as enCatalog } from "virtual:ren-i18n/en";
 
 const EN_CATALOG_DIR = path.resolve(import.meta.dirname, "../../lib/i18n/catalogs/en");
 

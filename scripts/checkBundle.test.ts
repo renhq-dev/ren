@@ -264,10 +264,10 @@ describe("check-bundle", () => {
   it("rejects non-English locale catalog chunks leaked via static import, re-export, modulepreload, or script tag", () => {
     const nonEnLocales = [...SUPPORTED_LOCALES.filter((locale) => locale !== "en"), PSEUDO_LOCALE];
     for (const locale of nonEnLocales) {
-      const chunk = `assets/${locale}-D4oW5v-r.js`;
+      const chunk = `assets/_i18n-catalog-${locale}-D4oW5v-r.js`;
       const dir = createDist(
         {
-          "assets/index-CtmRyyuI.js": `import "./${locale}-D4oW5v-r.js";`,
+          "assets/index-CtmRyyuI.js": `import "./_i18n-catalog-${locale}-D4oW5v-r.js";`,
           [chunk]: "export const catalog = {};",
         },
         '<script type="module" crossorigin src="/assets/index-CtmRyyuI.js"></script>',

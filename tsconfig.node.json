@@ -14,6 +14,7 @@
     "vitest.config.ts",
     "server/**/*.ts",
     "scripts/**/*.ts",
+    "src/lib/i18n/virtual.d.ts",
     "src/lib/i18n/locales.ts",
     "src/lib/i18n/format.ts",
     "src/lib/i18n/messages.ts",

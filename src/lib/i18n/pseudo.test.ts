@@ -9,11 +9,8 @@ import {
   validateI18nCatalogs,
   writeGeneratedArtifacts,
 } from "../../../scripts/i18n/compile.mjs";
-import {
-  createPseudoCatalogPlugin,
-  pseudoLocalizePlain,
-  pseudoLocalizeRich,
-} from "../../../scripts/i18n/pseudo.mjs";
+import { createCatalogPlugin } from "../../../scripts/i18n/catalogs.mjs";
+import { pseudoLocalizePlain, pseudoLocalizeRich } from "../../../scripts/i18n/pseudo.mjs";
 import { SUPPORTED_LOCALES } from "./locales.ts";
 import { formatPlainTemplate, parsePlainMessage } from "./messages.ts";
 
@@ -261,10 +258,15 @@ describe("en-XA pseudo-locale and catalog validator", () => {
 
     const written = await writeGeneratedArtifacts(dir);
     expect(written.ok).toBe(true);
-    expect(written.written).not.toContain("src/lib/i18n/generated/catalogs/en-XA.ts");
+    expect(written.written).toEqual([
+      "src/lib/i18n/generated/types.ts",
+      "src/lib/i18n/generated/startup.ts",
+      "src/lib/i18n/generated/loaders.ts",
+    ]);
     expect(checkGeneratedArtifacts(dir)).toEqual({ ok: true, errors: [] });
 
     const stalePseudo = path.join(dir, "src/lib/i18n/generated/catalogs/en-XA.ts");
+    mkdirSync(path.dirname(stalePseudo));
     writeFileSync(stalePseudo, "export const catalog = {};\n");
     const staleCheck = checkGeneratedArtifacts(dir);
     expect(staleCheck.ok).toBe(false);
@@ -273,12 +275,14 @@ describe("en-XA pseudo-locale and catalog validator", () => {
     );
     rmSync(stalePseudo);
 
-    const enCatalogPath = path.join(dir, "src/lib/i18n/generated/catalogs/en.ts");
-    writeFileSync(enCatalogPath, 'export const catalog = { "common.quoted.hint": "changed" };\n');
+    writeFileSync(
+      path.join(dir, "src/lib/i18n/generated/startup.ts"),
+      "export const STARTUP_CATALOGS = {};\n",
+    );
     const driftCheck = checkGeneratedArtifacts(dir);
     expect(driftCheck.ok).toBe(false);
     expect(driftCheck.errors).toContain(
-      "out-of-date generated file: src/lib/i18n/generated/catalogs/en.ts",
+      "out-of-date generated file: src/lib/i18n/generated/startup.ts",
     );
 
     const emptyRichDir = createTempFixture(
@@ -311,24 +315,13 @@ describe("en-XA pseudo-locale and catalog validator", () => {
     expect(checkGeneratedArtifacts(multiSlotDir)).toEqual({ ok: true, errors: [] });
   });
 
-  it("serves virtual en-XA catalog in serve/gallery/test modes and blocks it in production builds", () => {
+  it("serves isolated virtual catalogs in each mode and excludes en-XA in production", () => {
     const dir = createTempFixture({
-      "src/lib/i18n/catalogs/en/common.json": {
-        "common.actions.save": "Save",
-        "common.items.count": {
-          plural: { one: "{count} item", other: "{count} items" },
-        },
-        "common.help.learnMore": {
-          rich: true,
-          message: "Read <docs>docs</docs>.",
-          slots: { docs: "Link" },
-        },
-      },
+      "src/lib/i18n/catalogs/ja/startup.json": { "startup.reload": "再読み込み" },
     });
-    const plugin = createPseudoCatalogPlugin(dir);
-
-    plugin.configResolved({ command: "build", mode: "production" });
-    expect(plugin.resolveId("virtual:ren-i18n/en-XA")).toBeNull();
+    const plugin = createCatalogPlugin(dir);
+    expect(plugin.resolveId("virtual:ren-i18n/../review/ja")).toBeNull();
+    expect(plugin.load("\0i18n-catalog-unknown.js")).toBeNull();
 
     for (const cfg of [
       { command: "serve", mode: "development" },
@@ -336,12 +329,27 @@ describe("en-XA pseudo-locale and catalog validator", () => {
       { command: "serve", mode: "test" },
     ]) {
       plugin.configResolved(cfg);
-      const resolvedId = plugin.resolveId("virtual:ren-i18n/en-XA");
-      expect(resolvedId).toBeTruthy();
-      const loaded = plugin.load(resolvedId);
-      expect(typeof loaded).toBe("string");
-      expect(loaded).toContain("common.actions.save");
-      expect(loaded).toContain("<docs>");
+      const ja = plugin.resolveId("virtual:ren-i18n/ja");
+      expect(ja).toBe("\0i18n-catalog-ja.js");
+      expect(plugin.load(ja)).toContain("再読み込み");
+      expect(plugin.load(ja)).not.toContain("Reload");
+      const pseudo = plugin.resolveId("virtual:ren-i18n/en-XA");
+      expect(plugin.load(pseudo)).toContain(pseudoLocalizePlain("Reload"));
     }
+    plugin.configResolved({ command: "build", mode: "production" });
+    expect(plugin.load(plugin.resolveId("virtual:ren-i18n/ja"))).toContain("再読み込み");
+    expect(plugin.resolveId("virtual:ren-i18n/en-XA")).toBeNull();
+    expect(plugin.load("\0i18n-catalog-en-XA.js")).toBeNull();
+  });
+
+  it("rejects invalid catalog inputs before emitting virtual modules", () => {
+    const plugin = createCatalogPlugin(
+      createTempFixture({
+        "src/lib/i18n/catalogs/ja/startup.json": { "startup.reload": "<script>unsafe</script>" },
+      }),
+    );
+    expect(() => plugin.load(plugin.resolveId("virtual:ren-i18n/ja"))).toThrow(
+      /ja\/startup.json: plain key "startup.reload" contains markup/,
+    );
   });
 });

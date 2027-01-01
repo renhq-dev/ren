@@ -636,7 +636,7 @@ function renderStartupTs(startupByLocale, startupKeys) {
 
 function renderLoadersTs() {
   const loaderLines = SUPPORTED_LOCALES.map(
-    (locale) => `  ${formatPropKey(locale)}: () => import("./catalogs/${locale}.ts"),`,
+    (locale) => `  ${formatPropKey(locale)}: () => import("virtual:ren-i18n/${locale}"),`,
   );
 
   return [
@@ -647,32 +647,6 @@ function renderLoadersTs() {
     "",
     "export const CATALOG_LOADERS: Readonly<Record<Locale, LazyCatalogLoader>> = {",
     ...loaderLines,
-    "};",
-    "",
-  ].join("\n");
-}
-
-function renderCompiledCatalogTs(compiledMap) {
-  const sortedKeys = [...compiledMap.keys()].sort((a, b) => a.localeCompare(b));
-  const lines = [];
-  for (const key of sortedKeys) {
-    const value = compiledMap.get(key);
-    if (typeof value === "string") {
-      lines.push(`  ${formatPropKey(key)}: ${JSON.stringify(value)},`);
-    } else {
-      const branchOrder = PLURAL_CATEGORIES.filter((cat) => Object.hasOwn(value, cat));
-      const branchLines = branchOrder.map(
-        (cat) => `    ${formatPropKey(cat)}: ${JSON.stringify(value[cat])},`,
-      );
-      lines.push(`  ${formatPropKey(key)}: {`, ...branchLines, "  },");
-    }
-  }
-
-  return [
-    'import type { CompiledCatalog } from "../../messages.ts";',
-    "",
-    "export const catalog: CompiledCatalog = {",
-    ...lines,
     "};",
     "",
   ].join("\n");
@@ -727,15 +701,6 @@ function renderGeneratedArtifacts(rootDir) {
     renderStartupTs(validation.startupByLocale, validation.startupKeys),
   );
   files.set(`${GENERATED_REL}/loaders.ts`, renderLoadersTs());
-
-  for (const locale of SUPPORTED_LOCALES) {
-    const entries = validation.byLocale.get(locale) ?? new Map();
-    const compiled = new Map();
-    for (const [key, entry] of entries) {
-      compiled.set(key, entry.compiled);
-    }
-    files.set(`${GENERATED_REL}/catalogs/${locale}.ts`, renderCompiledCatalogTs(compiled));
-  }
 
   return { errors: [], files };
 }

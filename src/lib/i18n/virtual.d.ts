@@ -1,4 +1,4 @@
-declare module "virtual:ren-i18n/en-XA" {
+declare module "virtual:ren-i18n/*" {
   export const catalog: Readonly<
     Record<
       string,

@@ -1,8 +1,8 @@
 import { createEffect, createRoot, flush } from "solid-js";
 import { describe, expect, it } from "vitest";
-import { catalog as enCatalog } from "./generated/catalogs/en.ts";
-import { catalog as esCatalog } from "./generated/catalogs/es.ts";
-import { catalog as jaCatalog } from "./generated/catalogs/ja.ts";
+import { catalog as enCatalog } from "virtual:ren-i18n/en";
+import { catalog as esCatalog } from "virtual:ren-i18n/es";
+import { catalog as jaCatalog } from "virtual:ren-i18n/ja";
 import { LANGUAGE_STORAGE_KEY, SUPPORTED_LOCALES, type RuntimeLocale } from "./locales.ts";
 import type { CompiledCatalog } from "./messages.ts";
 import {

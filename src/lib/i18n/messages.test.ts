@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { catalog as enCatalog } from "./generated/catalogs/en.ts";
-import { catalog as esCatalog } from "./generated/catalogs/es.ts";
-import { catalog as frCatalog } from "./generated/catalogs/fr.ts";
-import { catalog as jaCatalog } from "./generated/catalogs/ja.ts";
-import { catalog as ptCatalog } from "./generated/catalogs/pt-BR.ts";
+import { catalog as enCatalog } from "virtual:ren-i18n/en";
+import { catalog as esCatalog } from "virtual:ren-i18n/es";
+import { catalog as frCatalog } from "virtual:ren-i18n/fr";
+import { catalog as jaCatalog } from "virtual:ren-i18n/ja";
+import { catalog as ptCatalog } from "virtual:ren-i18n/pt-BR";
 import { SUPPORTED_LOCALES, type Locale } from "./locales.ts";
 import {
   createTranslator,
