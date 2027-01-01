@@ -5,6 +5,10 @@ export type MarkdownCodeSegment =
   | { kind: "markdown"; key: string; text: string }
   | { kind: "code"; key: string; lang: string; code: string };
 
+export type RenderedSegment =
+  | { kind: "markdown"; key: string; blocks: readonly string[] }
+  | Extract<MarkdownCodeSegment, { kind: "code" }>;
+
 export interface VideoSegment {
   kind: "video";
   key: string;
@@ -361,6 +365,22 @@ export function parseMarkdownCodeSegments(text: string): MarkdownCodeSegment[] {
   return parseSegments(text, false).filter(
     (seg): seg is MarkdownCodeSegment => seg.kind === "markdown" || seg.kind === "code",
   );
+}
+
+export function renderMarkdownSegments(
+  segments: readonly MarkdownCodeSegment[],
+  render: (text: string) => readonly string[],
+): RenderedSegment[] {
+  const out: RenderedSegment[] = [];
+  for (const segment of segments) {
+    if (segment.kind === "code") {
+      out.push(segment);
+      continue;
+    }
+    const blocks = render(segment.text);
+    if (blocks.length) out.push({ kind: "markdown", key: segment.key, blocks });
+  }
+  return out;
 }
 
 function sameSegment(a: MessageSegment, b: MessageSegment): boolean {

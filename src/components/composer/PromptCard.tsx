@@ -4,10 +4,8 @@ import {
   createRenderEffect,
   createSignal,
   For,
-  Match,
   onCleanup,
   Show,
-  Switch,
   untrack,
 } from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
@@ -38,7 +36,6 @@ import {
   readPlanText,
   readQuestions,
   segmentPlanMarkdown,
-  type PlanSegment,
   type PromptAnswer,
   type PromptQuestion,
   type PromptRequest,
@@ -47,8 +44,7 @@ import { createDelayedPending } from "../../lib/pending";
 import { haptic } from "../../lib/platform/platform";
 import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
-import { CodeBlock } from "../timeline/CodeBlock";
-import { Markdown } from "../ui/Markdown";
+import { RenderedSegmentView } from "../timeline/RenderedSegmentView";
 import { Button } from "../ui/Button";
 import { ChoiceRow } from "../ui/ChoiceRow";
 import { CopyButton } from "../ui/CopyButton";
@@ -258,24 +254,12 @@ function PromptBody(props: PromptBodyProps) {
                 <div class={styles.planSegments}>
                   <Keyed each={planSegments()} by={(seg) => seg.key}>
                     {(seg) => (
-                      <Switch>
-                        <Match when={seg().kind === "code"}>
-                          <CodeBlock
-                            lang={(seg() as Extract<PlanSegment, { kind: "code" }>).lang}
-                            code={(seg() as Extract<PlanSegment, { kind: "code" }>).code}
-                          />
-                        </Match>
-                        <Match when={seg().kind === "markdown"}>
-                          <Markdown
-                            compact
-                            segment
-                            blocks={(seg() as Extract<PlanSegment, { kind: "markdown" }>).blocks}
-                            listCode={(block) => <CodeBlock lang={block.lang} code={block.code} />}
-                            hostId={props.hostId}
-                            readFile={props.readFile}
-                          />
-                        </Match>
-                      </Switch>
+                      <RenderedSegmentView
+                        segment={seg()}
+                        compact
+                        hostId={props.hostId}
+                        readFile={props.readFile}
+                      />
                     )}
                   </Keyed>
                 </div>
@@ -569,8 +553,8 @@ export function PromptCard(props: PromptCardProps) {
       for (const child of group.children) {
         const style = getComputedStyle(child);
         const height =
-          style.flexShrink === "0"
-            ? (child as HTMLElement).offsetHeight
+          style.flexShrink === "0" && child instanceof HTMLElement
+            ? child.offsetHeight
             : parseFloat(style.minHeight) || 0;
         floor += height + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
       }

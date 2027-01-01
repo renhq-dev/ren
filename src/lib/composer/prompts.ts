@@ -3,13 +3,9 @@ import type { PlainMessageKey } from "../i18n/generated/types.ts";
 import { t } from "../i18n/runtime";
 import { asRecord } from "@ren/protocol/ren/records";
 import { extractMarkdownLinks, renderMarkdownBlocks } from "../timeline/markdown";
-import { parseMarkdownCodeSegments } from "../timeline/segments";
+import { parseMarkdownCodeSegments, renderMarkdownSegments } from "../timeline/segments";
 
 export type PromptRequest = RenAgent["pendingPermissions"][number];
-
-export type PlanSegment =
-  | { kind: "markdown"; key: string; blocks: string[] }
-  | { kind: "code"; key: string; lang: string; code: string };
 
 interface PromptScopeEntry {
   rules: string;
@@ -346,21 +342,11 @@ function describeRule(rule: unknown): string {
   return content ? `${tool}(${content})` : tool;
 }
 
-export function segmentPlanMarkdown(text: string, remote: boolean): PlanSegment[] {
-  const docLinks = extractMarkdownLinks(text);
-  const links = Object.keys(docLinks).length > 0 ? docLinks : undefined;
-  const out: PlanSegment[] = [];
-  for (const seg of parseMarkdownCodeSegments(text)) {
-    if (seg.kind === "code") {
-      out.push(seg);
-      continue;
-    }
-    const blocks = renderMarkdownBlocks(seg.text, { remote, ...(links ? { links } : {}) });
-    if (blocks.length > 0) {
-      out.push({ kind: "markdown", key: seg.key, blocks });
-    }
-  }
-  return out;
+export function segmentPlanMarkdown(text: string, remote: boolean) {
+  const options = { remote, links: extractMarkdownLinks(text) };
+  return renderMarkdownSegments(parseMarkdownCodeSegments(text), (part) =>
+    renderMarkdownBlocks(part, options),
+  );
 }
 
 const SCOPE_PLACEHOLDER = "\uE000";
@@ -429,28 +415,26 @@ export function promptActions(request: PromptRequest): PromptAction[] {
   }
 
   const rules = (request.suggestions ?? []).filter(
-    (s) => s.type === "addRules" && s.behavior === "allow" && Array.isArray(s.rules),
+    (s): s is typeof s & { rules: unknown[] } =>
+      s.type === "addRules" && s.behavior === "allow" && Array.isArray(s.rules),
   );
-  const scopeEntries: PromptScopeEntry[] = rules
-    .map((s) => ({
-      rules: (s.rules as unknown[]).map(describeRule).filter(Boolean).join(", "),
-      destination: formatRuleDestination(String(s.destination)),
-    }))
-    .filter((entry) => entry.rules || entry.destination);
-  const always: PromptAction[] =
-    rules.length > 0
-      ? [
-          {
-            id: "always",
-            label: t("composer.prompt.action.alwaysAllow"),
-            scopeEntries,
-            variant: "ghost",
-            response: { behavior: "allow", updatedPermissions: rules },
-          },
-        ]
-      : [];
-  return [
-    ...always,
+  const actions: PromptAction[] = [];
+  if (rules.length) {
+    const scopeEntries = rules
+      .map((s) => ({
+        rules: s.rules.map(describeRule).filter(Boolean).join(", "),
+        destination: formatRuleDestination(String(s.destination)),
+      }))
+      .filter((entry) => entry.rules || entry.destination);
+    actions.push({
+      id: "always",
+      label: t("composer.prompt.action.alwaysAllow"),
+      scopeEntries,
+      variant: "ghost",
+      response: { behavior: "allow", updatedPermissions: rules },
+    });
+  }
+  actions.push(
     {
       id: "deny",
       label: t("composer.prompt.action.deny"),
@@ -463,7 +447,8 @@ export function promptActions(request: PromptRequest): PromptAction[] {
       variant: "primary",
       response: { behavior: "allow" },
     },
-  ];
+  );
+  return actions;
 }
 
 export function promptStatusLabel(

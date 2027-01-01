@@ -1,4 +1,4 @@
-import { createEffect, createMemo, For, Match, onSettled, Show, Switch } from "solid-js";
+import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { Keyed } from "../../lib/keyed";
 import { t } from "../../lib/i18n/runtime";
@@ -14,14 +14,9 @@ import {
   resolveZoomableImage,
   type MediaViewerGallery,
 } from "../../lib/media/mediaViewerGallery";
-import {
-  findHeadingElement,
-  renderMarkdownDocument,
-  type DocumentSegment,
-} from "../../lib/media/markdownDocument";
+import { findHeadingElement, renderMarkdownDocument } from "../../lib/media/markdownDocument";
 import { attachScrollFade, type ScrollFadeHandle } from "../../lib/motion/scrollFade";
-import { Markdown } from "../ui/Markdown";
-import { CodeBlock } from "./CodeBlock";
+import { RenderedSegmentView } from "./RenderedSegmentView";
 import styles from "./FilePreviewMarkdown.module.css";
 
 export interface FilePreviewMarkdownProps {
@@ -194,23 +189,11 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
           <div class={styles.segments}>
             <Keyed each={doc().segments} by={(seg) => `${fileIdentity()}\0${seg.key}`}>
               {(seg) => (
-                <Switch>
-                  <Match when={seg().kind === "code"}>
-                    <CodeBlock
-                      lang={(seg() as Extract<DocumentSegment, { kind: "code" }>).lang}
-                      code={(seg() as Extract<DocumentSegment, { kind: "code" }>).code}
-                    />
-                  </Match>
-                  <Match when={seg().kind === "markdown"}>
-                    <Markdown
-                      segment
-                      blocks={(seg() as Extract<DocumentSegment, { kind: "markdown" }>).blocks}
-                      listCode={(block) => <CodeBlock lang={block.lang} code={block.code} />}
-                      hostId={remoteHostId()}
-                      readFile={props.readFile}
-                    />
-                  </Match>
-                </Switch>
+                <RenderedSegmentView
+                  segment={seg()}
+                  hostId={remoteHostId()}
+                  readFile={props.readFile}
+                />
               )}
             </Keyed>
           </div>

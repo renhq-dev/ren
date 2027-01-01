@@ -29,7 +29,12 @@ import {
   type DocumentMarkdownImageTarget,
   type DocumentMarkdownLinkTarget,
 } from "../timeline/markdown";
-import { parseMessageSegments, type MarkdownCodeSegment } from "../timeline/segments";
+import {
+  parseMessageSegments,
+  renderMarkdownSegments,
+  type MarkdownCodeSegment,
+  type RenderedSegment,
+} from "../timeline/segments";
 import { MAX_HIGHLIGHT_BYTES, type FileOrigin } from "./filePreview";
 import { nextHeadingSlug, slugifyHeading } from "./headingSlug";
 
@@ -49,13 +54,9 @@ interface ExtractedMarkdown {
 type DocumentLinkTarget = DocumentMarkdownLinkTarget;
 type DocumentImageTarget = DocumentMarkdownImageTarget;
 
-export type DocumentSegment =
-  | { kind: "markdown"; key: string; blocks: readonly string[] }
-  | Extract<MarkdownCodeSegment, { kind: "code" }>;
-
 interface RenderedMarkdownDocument {
   frontmatter: readonly FrontmatterEntry[];
-  segments: readonly DocumentSegment[];
+  segments: readonly RenderedSegment[];
 }
 
 interface RenderMarkdownDocumentOptions {
@@ -382,7 +383,7 @@ function segmentMarkdownDocument(body: string): MarkdownCodeSegment[] {
   for (const seg of rawSegments) {
     if (seg.kind === "code") {
       flushMarkdown();
-      out.push({ kind: "code", key: seg.key, lang: seg.lang, code: seg.code });
+      out.push(seg);
     } else if (seg.kind === "markdown") {
       mdParts.push(seg.text);
     } else if (seg.kind === "image") {
@@ -418,16 +419,8 @@ export function renderMarkdownDocument(
     nextHeadingSlug,
   };
   const docLinks = extractDocumentMarkdownLinks(extracted.body);
-  const segments: DocumentSegment[] = [];
-  for (const seg of segmentMarkdownDocument(extracted.body)) {
-    if (seg.kind === "code") {
-      segments.push(seg);
-      continue;
-    }
-    const blocks = renderDocumentMarkdownBlocks(seg.text, docLinks, ctx);
-    if (blocks.length > 0) {
-      segments.push({ kind: "markdown", key: seg.key, blocks });
-    }
-  }
+  const segments = renderMarkdownSegments(segmentMarkdownDocument(extracted.body), (text) =>
+    renderDocumentMarkdownBlocks(text, docLinks, ctx),
+  );
   return { frontmatter: extracted.entries, segments };
 }
