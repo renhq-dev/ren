@@ -33,6 +33,24 @@ const contracts = {
 
 export const TASKS = {
   ...contracts,
+  tooltips: [
+    [
+      bin("vitest"),
+      [
+        "run",
+        "--project",
+        "node",
+        "--no-cache",
+        "--maxWorkers",
+        "1",
+        "src/components/ui/TooltipHost.test.ts",
+        "src/test/contracts/designSystem.test.ts",
+        "src/test/contracts/i18n.test.ts",
+        "src/test/contracts/terminology.test.ts",
+        "src/styles/cssInvariants/designSystem.test.ts",
+      ],
+    ],
+  ],
   "build:daemon": [node("scripts/build-daemon.mjs")],
   "tsc:app": [[bin("tsc"), ["--noEmit"]]],
   "tsc:node": [[bin("tsc"), ["--noEmit", "-p", "tsconfig.node.json"]]],
@@ -55,7 +73,7 @@ export const GROUPS = {
   lint: { prereqs: [], parallel: lint },
   static: { prereqs: [], parallel: checks },
   build: { prereqs: ["build:daemon"], parallel: ["tsc:app", "vite:build"] },
-  verify: { prereqs: ["build:daemon"], parallel: [...checks, "vite:build"] },
+  verify: { prereqs: ["build:daemon"], parallel: [...checks, "tooltips", "vite:build"] },
 };
 
 function runCommand(cmd, args, commands) {

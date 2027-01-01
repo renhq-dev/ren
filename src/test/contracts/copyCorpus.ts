@@ -19,8 +19,10 @@ const EXCLUDED_PREFIXES = [
   "lib/i18n/locales.ts",
 ] as const;
 
+export const TOOLTIP_NAME =
+  /^(data-tooltip(-detail|-overflow-text|-overflow-detail)?|tooltip|tooltipDetail|triggerTooltip|triggerTooltipDetail|removeTooltip|restartTooltip)$/;
 const COPY_NAME =
-  /^(aria-(label|description|roledescription|valuetext)|title|subtitle|alt|placeholder|label|heading|description|detail|message|text|hint|note|meta|tooltip|triggerTooltip|data-tooltip|data-tooltip-detail|action|error|reason|notice|fallback|noun|summary|status|value)$/;
+  /^(aria-(label|description|roledescription|valuetext)|title|subtitle|alt|placeholder|label|heading|description|detail|message|text|hint|note|meta|action|error|reason|notice|fallback|noun|summary|status|value)$/;
 const NON_COPY_ATTRIBUTE =
   /^(class|className|.*Class|style|type|role|id|for|name|ref|href|src|rel|target|key|data-.+|aria-(controls|labelledby|describedby|keyshortcuts)|icon|by|placement|variant|size|align|side|tone|mode|kind|dir|lang|inputMode|autoComplete|enterKeyHint)$/;
 const SVG_ATTRIBUTE =
@@ -63,8 +65,10 @@ const jsxTagName = (node: unknown): string => {
   return "element";
 };
 
-const LABEL_NAME =
-  /^(title|label|placeholder|aria-label|subtitle|tooltip|triggerTooltip|data-tooltip)$/;
+const LABEL_NAME = /^(title|label|placeholder|aria-label|subtitle)$/;
+
+const isLabel = (name: string) => LABEL_NAME.test(name) || TOOLTIP_NAME.test(name);
+const isCopy = (name: string) => COPY_NAME.test(name) || TOOLTIP_NAME.test(name);
 
 const MEDIA_QUERY = /^\([a-z-]+: [^)]+\)$/;
 const KEY_NAME =
@@ -104,10 +108,10 @@ function findLabelSources(program: AstNode) {
   const feeds = new Map<string, string>();
   const parameters = new Map<string, string[]>();
   const note = (name: string, value: unknown) => {
-    if (!COPY_NAME.test(name)) return;
+    if (!isCopy(name)) return;
     for (const source of sourcesOf(value)) {
       const current = feeds.get(source);
-      if (!current || (!LABEL_NAME.test(current) && LABEL_NAME.test(name))) feeds.set(source, name);
+      if (!current || (!isLabel(current) && isLabel(name))) feeds.set(source, name);
     }
   };
   walk(program, (node) => {
@@ -144,6 +148,11 @@ const partText = (node: AstNode) => {
   }
   return "{}";
 };
+
+export function copyExpressionText(node: AstNode): string | null {
+  const parts = concatParts(node);
+  return parts.some(isStringPart) ? parts.map(partText).join("") : null;
+}
 
 const isText = (node: AstNode) => node.type === "JSXText" && String(node.value).trim() !== "";
 const isInline = (node: AstNode) =>
@@ -232,15 +241,7 @@ export function collectCopy(file: string, code: string): Copy[] {
           ? add(node, node.value, inCopy, "literal", name, scope)
           : undefined;
       case "TemplateLiteral": {
-        const quasis = node.quasis as { value: { cooked: string } }[];
-        add(
-          node,
-          quasis.map(({ value }) => value.cooked).join("{}"),
-          inCopy,
-          "template",
-          name,
-          scope,
-        );
+        add(node, partText(node), inCopy, "template", name, scope);
         return (node.expressions as AstNode[]).forEach((item) =>
           visit(item, inCopy, name, undefined, scope),
         );
@@ -248,7 +249,7 @@ export function collectCopy(file: string, code: string): Copy[] {
       case "JSXAttribute": {
         const attribute = nameOf(node.name);
         if (!isNode(node.value)) return;
-        const copy = COPY_NAME.test(attribute);
+        const copy = isCopy(attribute);
         if (!copy && (NON_COPY_ATTRIBUTE.test(attribute) || SVG_ATTRIBUTE.test(attribute))) {
           return visitNestedJsx(node.value);
         }
@@ -273,7 +274,7 @@ export function collectCopy(file: string, code: string): Copy[] {
       }
       case "Property": {
         const key = nameOf(node.key);
-        return visit(node.value as AstNode, COPY_NAME.test(key), key, undefined, `prop:${key}`);
+        return visit(node.value as AstNode, isCopy(key), key, undefined, `prop:${key}`);
       }
       case "VariableDeclarator": {
         const feeding = fed(node.id);

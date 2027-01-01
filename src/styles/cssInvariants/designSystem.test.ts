@@ -1107,7 +1107,47 @@ function findDisallowedContentPunctuationOffenders(rules: readonly Rule[]): stri
   return offenders;
 }
 
+const TOOLTIP_CSS = "src/components/ui/TooltipHost.module.css";
+
+function hasTooltipHeightCap(value: string): boolean {
+  const bounds =
+    value.startsWith("min(") && value.endsWith(")") ? splitTopLevel(value.slice(4, -1)) : [value];
+  return bounds.some((bound) => /^\d+(?:\.\d+)?px$/.test(bound) && parseFloat(bound) <= 160);
+}
+
+function findTooltipSizeOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  const required = new Set([".primary", ".detail", ".content"]);
+  for (const rule of rules) {
+    if (rule.file !== TOOLTIP_CSS) continue;
+    for (const selector of parseSelectors(rule.selector)) {
+      for (const target of subjectClasses(selector)) {
+        if (target !== ".primary" && target !== ".detail" && target !== ".content") continue;
+        const property = target === ".content" ? "max-height" : "-webkit-line-clamp";
+        const value = rule.decls.get(property);
+        if (value === undefined) continue;
+        if (
+          selector.toString().trim() === target &&
+          rule.context.every((context) => context.startsWith("@layer"))
+        )
+          required.delete(target);
+        if (target === ".content" ? !hasTooltipHeightCap(value) : !/^[1-3]$/.test(value)) {
+          offenders.push(`${label(rule)} ${property}=${value}`);
+        }
+      }
+    }
+  }
+  return [
+    ...offenders,
+    ...Array.from(required, (target) => `${TOOLTIP_CSS} ${target} missing cap`),
+  ];
+}
+
 describe("design system CSS guardrails", () => {
+  it("caps tooltip text at three lines per field and 160px overall", () => {
+    expect(findTooltipSizeOffenders(RULES)).toEqual([]);
+  });
+
   it("reserves ren-fade-in for one-shot entrances and keeps live status text immediate", () => {
     expect(findFadeInOffenders(RULES, FADE_IN_ENTRANCE_ALLOWLIST)).toEqual({
       offenders: [],
@@ -1533,6 +1573,24 @@ describe("design system CSS guardrails", () => {
 });
 
 describe("design system CSS detector non-vacuity", () => {
+  it("checks both tooltip fields and the absolute height bound, including overrides", () => {
+    const check = (css: string) => findTooltipSizeOffenders(parseRules(TOOLTIP_CSS, css));
+    const lines = ".primary, .detail { -webkit-line-clamp: 3; }";
+    const height = ".content { max-height: min(calc(100dvh - 32px), 160px); }";
+    expect(check(lines + height)).toEqual([]);
+    expect(check(lines + ".content { max-height: 120px; }")).toEqual([]);
+    expect(
+      check(
+        ".primary { -webkit-line-clamp: 12; } .detail { -webkit-line-clamp: 4; } .content { max-height: min(240px, calc(100vh - 10px)); }",
+      ),
+    ).toHaveLength(3);
+    expect(
+      check(lines + height + "@media (hover: hover) { .detail { -webkit-line-clamp: none; } }"),
+    ).toHaveLength(1);
+    expect(check(lines + ".content { max-height: max(100px, 50vh); }")).toHaveLength(1);
+    expect(check(".primary { color: red; }")).toHaveLength(3);
+  });
+
   const f = "src/components/a.module.css";
 
   it("checks each fade selector and never exempts a live swap", () => {

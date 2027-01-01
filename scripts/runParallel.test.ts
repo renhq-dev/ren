@@ -90,7 +90,7 @@ describe("scripts/run-parallel.mjs", () => {
       expect(new Set(plan.parallel).size).toBe(plan.parallel.length);
     }
     expect(GROUPS.verify.parallel).toEqual(
-      expect.arrayContaining(["vite:build", "oxlint", "knip"]),
+      expect.arrayContaining(["vite:build", "oxlint", "knip", "tooltips"]),
     );
     expect(GROUPS["fmt:check"].parallel).toEqual(["oxfmt"]);
   });

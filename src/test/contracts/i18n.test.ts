@@ -574,6 +574,32 @@ describe("i18n contracts", () => {
     ]);
   });
 
+  it.each([
+    "data-tooltip",
+    "data-tooltip-detail",
+    "data-tooltip-overflow-text",
+    "data-tooltip-overflow-detail",
+    "tooltip",
+    "tooltipDetail",
+    "triggerTooltip",
+    "triggerTooltipDetail",
+    "removeTooltip",
+    "restartTooltip",
+  ])("tracks %s as label copy even when a shared source also feeds body text", (name) => {
+    const entries = collectCopy(
+      "demo.tsx",
+      `
+      const value = "cpu";
+      const view = <Row message={value} ${name}={value} data-tooltip-tone="warn" />;
+      const other = <Row ${name}="gpu" data-tooltip-overflow="true" />;
+    `,
+    );
+    expect(entries.map((entry) => [entry.name, entry.text])).toEqual([
+      [name, "cpu"],
+      [name, "gpu"],
+    ]);
+  });
+
   it("enforces the file-scoped copyCorpus baseline ratchet without relying on line numbers", () => {
     const baseline = JSON.parse(readFileSync(BASELINE_PATH, "utf8")) as CopyBaselineSnapshot;
     const current = computeCopyBaseline(allCopy);

@@ -204,7 +204,25 @@ const NON_HOST_CONTENT_DIALOG_ALLOWLIST = new Set([
   "src/components/timeline/RewindDialog.tsx",
 ]);
 
-const STATIC_TOOLTIP_TAGS = new Set(["span", "div", "label", "p", "time", "h3"]);
+const STATIC_TOOLTIP_TAGS = new Set([
+  "span",
+  "div",
+  "label",
+  "p",
+  "dd",
+  "dt",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "time",
+  "code",
+  "li",
+]);
+
+const STATIC_TOOLTIP_WRAPPERS = new Set(["Pill", "HostTag", "AccountTag", "FileChip"]);
 
 const STATIC_TOOLTIP_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/rightSidebar/RightSidebarDetails.tsx": 1,
@@ -1174,6 +1192,76 @@ function hasTabbableTabIndex(attrs: ReadonlyMap<string, AstNode>): boolean {
   );
 }
 
+function attributeExpression(attr: AstNode | undefined): AstNode | null {
+  const value = attr?.value;
+  if (!isNode(value)) return null;
+  return value.type === "JSXExpressionContainer" && isNode(value.expression)
+    ? unwrapExpr(value.expression)
+    : value;
+}
+
+function usesTooltipFocus(attrs: ReadonlyMap<string, AstNode>): boolean {
+  const ref = attributeExpression(attrs.get("ref"));
+  return (
+    ref?.type === "CallExpression" && isNode(ref.callee) && ref.callee.name === "tooltipFocusRef"
+  );
+}
+
+function hasConditionalTooltipFocus(attrs: ReadonlyMap<string, AstNode>, code: string): boolean {
+  const focus = attributeExpression(attrs.get("tabIndex") ?? attrs.get("tabindex"));
+  let tip = attributeExpression(attrs.get("data-tooltip"));
+  if (
+    !tip ||
+    focus?.type !== "ConditionalExpression" ||
+    !isTabbableExpr(focus.consequent as AstNode)
+  )
+    return false;
+  const test = exprSource(code, focus.test as AstNode);
+  if (test === exprSource(code, tip)) return true;
+  if (
+    tip.type === "ChainExpression" &&
+    isNode(tip.expression) &&
+    tip.expression.type === "MemberExpression"
+  ) {
+    return test === exprSource(code, tip.expression.object as AstNode);
+  }
+
+  const overflow = attributeExpression(attrs.get("data-tooltip-overflow"));
+  if (overflow?.type !== "ConditionalExpression" || !isTrueVal(overflow.consequent as AstNode))
+    return false;
+  const comparison = overflow.test as AstNode;
+  if (comparison.type !== "BinaryExpression" || comparison.operator !== "===") return false;
+  const guards: string[] = [];
+  if (tip.type === "ConditionalExpression" && isNullishFallbackExpr(tip.alternate as AstNode)) {
+    guards.push(exprSource(code, tip.test as AstNode));
+    tip = unwrapExpr(tip.consequent as AstNode);
+  }
+  if (
+    tip.type === "LogicalExpression" &&
+    tip.operator === "??" &&
+    isNullishFallbackExpr(tip.right as AstNode)
+  ) {
+    tip = unwrapExpr(tip.left as AstNode);
+  }
+  guards.push(exprSource(code, tip), exprSource(code, comparison).replace("===", "!=="));
+  return test === guards.join(" && ");
+}
+
+function focusManagedTags(files: readonly string[], sources: ReadonlyMap<string, string>) {
+  const managed = new Set<string>();
+  for (const file of files) {
+    const code = sources.get(file);
+    if (!code?.includes("tooltipFocusRef")) continue;
+    forEachOpening(parseTsx(file, code).program, (node, ancestors) => {
+      const attrs = jsxAttributes(node);
+      if (!attrs.has("data-tooltip") || !usesTooltipFocus(attrs)) return;
+      const owner = ancestors.findLast((parent) => parent.type === "FunctionDeclaration");
+      if (isNode(owner?.id)) managed.add(String(owner.id.name));
+    });
+  }
+  return managed;
+}
+
 function findStaticTagTooltipOffenders(
   files: readonly string[],
   sources: ReadonlyMap<string, string>,
@@ -1181,10 +1269,10 @@ function findStaticTagTooltipOffenders(
 ): { offenders: string[]; stale: string[] } {
   const offenders: string[] = [];
   const counts = new Map<string, number>();
+  const managed = focusManagedTags(files, sources);
   for (const file of files) {
-    if (!file.startsWith("src/components/")) continue;
     const code = sources.get(file);
-    if (!code?.includes("data-tooltip")) continue;
+    if (!code?.includes("tooltip")) continue;
     const { program } = parseTsx(file, code);
     const bindings = new Map<string, AstNode | null>();
     walk(program, (node) => {
@@ -1201,11 +1289,27 @@ function findStaticTagTooltipOffenders(
     const sites: string[] = [];
     forEachOpening(program, (node) => {
       const tag = jsxTagName(node);
-      if (!tag || !STATIC_TOOLTIP_TAGS.has(tag)) return;
+      if (!tag || (!STATIC_TOOLTIP_TAGS.has(tag) && !STATIC_TOOLTIP_WRAPPERS.has(tag))) return;
       const attrs = jsxAttributes(node);
-      if (!attrs.has("data-tooltip")) return;
-      if (hasOverflowTooltipAttr(attrs, code, bindings) || hasTabbableTabIndex(attrs)) return;
-      sites.push(`${file}:${lineAt(code, node.start)} <${tag} data-tooltip>`);
+      if (
+        tag === "FileChip" &&
+        (!isStaticallyDisabledBoolAttr(attrs.get("interactive")) ||
+          !isStaticallyDisabledBoolAttr(attrs.get("onClick")))
+      )
+        return;
+      if (hasTabbableTabIndex(attrs) || usesTooltipFocus(attrs)) return;
+      for (const name of STATIC_TOOLTIP_WRAPPERS.has(tag)
+        ? ["data-tooltip", "tooltip"]
+        : ["data-tooltip"]) {
+        if (isStaticallyDisabledBoolAttr(attrs.get(name))) continue;
+        if (name === "tooltip" && managed.has(tag)) continue;
+        if (
+          hasOverflowTooltipAttr(attrs, code, bindings) ||
+          hasConditionalTooltipFocus(attrs, code)
+        )
+          continue;
+        sites.push(`${file}:${lineAt(code, node.start)} <${tag} ${name}>`);
+      }
     });
     if (sites.length === 0) continue;
     counts.set(file, sites.length);
@@ -2489,16 +2593,71 @@ describe("design system TSX contracts", () => {
     ).toEqual([]);
   });
 
-  it("bans data-tooltip on static non-interactive HTML tags without guaranteed data-tooltip-overflow or tabbable tabIndex", () => {
+  it("keeps non-overflow tooltips on static tags and wrappers keyboard reachable", () => {
     const result = findStaticTagTooltipOffenders(tsxFiles, sources, STATIC_TOOLTIP_ALLOWLIST);
     expect(
       result.offenders,
-      'Do not attach data-tooltip to static <span>, <div>, <label>, <p>, <time>, or <h3> elements without guaranteed overflow-only data-tooltip-overflow="true" or tabbable tabIndex (>= 0); move tooltips onto focusable controls so keyboard users can reach them',
+      "Move tooltip content to a keyboard-reachable target or make it overflow-only",
     ).toEqual([]);
     expect(
       result.stale,
       "Update or remove stale entries in STATIC_TOOLTIP_ALLOWLIST in src/test/contracts/designSystem.test.ts",
     ).toEqual([]);
+  });
+
+  it("detects unreachable static targets and distinguishes outer chip and removal controls", () => {
+    const file = "src/example.tsx";
+    const check = (code: string, allowlist = {}) =>
+      findStaticTagTooltipOffenders([file], new Map([[file, code]]), allowlist);
+    for (const tag of [
+      "dd",
+      "dt",
+      "h1",
+      "h2",
+      "h3",
+      "h4",
+      "h5",
+      "h6",
+      "time",
+      "code",
+      "li",
+      "Pill",
+      "AccountTag",
+      "HostTag",
+      "FileChip",
+    ]) {
+      const name = tag.endsWith("Tag") ? "tooltip" : "data-tooltip";
+      const code = `<>
+        <${tag} ${name}="Info" tabindex={-1} />
+        <${tag} ${name}="Info" data-tooltip-overflow="true" />
+        <${tag} ${name}="Info" tabIndex={0} />
+      </>`;
+      expect(check(code).offenders).toEqual([`${file}:2 <${tag} ${name}>`]);
+    }
+    const code = `
+      function AccountTag(props) { return <Pill ref={tooltipFocusRef(active)} data-tooltip={props.tooltip} />; }
+      const view = <>
+        <AccountTag tooltip="Account" />
+        <AccountTag data-tooltip="Account" />
+        <FileChip onRemove={remove} removeTooltip="Remove" />
+        <FileChip interactive={false} onRemove={remove} data-tooltip="Path" />
+        <FileChip interactive data-tooltip="Open" />
+        <FileChip onClick={open} data-tooltip="Open" />
+        <Pill tabindex={full && short !== full ? 0 : undefined} data-tooltip={full} data-tooltip-overflow={short === full ? "true" : undefined} />
+        <Pill tabindex={unrelated ? 0 : undefined} data-tooltip={full} data-tooltip-overflow={short === full ? "true" : undefined} />
+        <dd tabindex={info ? 0 : undefined} data-tooltip={info?.text} />
+        <dd tabindex={ready ? 0 : undefined} data-tooltip={info?.text} />
+      </>;
+    `;
+    expect(check(code).offenders).toEqual([
+      `${file}:5 <AccountTag data-tooltip>`,
+      `${file}:7 <FileChip data-tooltip>`,
+      `${file}:11 <Pill data-tooltip>`,
+      `${file}:13 <dd data-tooltip>`,
+    ]);
+    expect(check(code, { [file]: 2 }).offenders).toHaveLength(1);
+    expect(check(code, { [file]: 4 })).toEqual({ offenders: [], stale: [] });
+    expect(check(code, { [file]: 5 }).stale).toHaveLength(1);
   });
 
   it("counts raw buttons and asserted allowlists and rejects indirect entries", () => {
@@ -2529,6 +2688,7 @@ describe("design system TSX contracts", () => {
     const CEILINGS = {
       rawButtons: 1,
       keyedRemounts: 40,
+      staticTooltips: 1,
       allowlistEntries: 38,
       allowlistCounts: {
         BACKDROP_FILTER_OWNER_ALLOWLIST: 9,
@@ -2544,6 +2704,10 @@ describe("design system TSX contracts", () => {
       {
         rawButtons,
         keyedRemounts: KEYED_REMOUNT_ALLOWLIST.length,
+        staticTooltips: Object.values(STATIC_TOOLTIP_ALLOWLIST).reduce(
+          (total, count) => total + count,
+          0,
+        ),
         allowlistEntries: counts.reduce((sum, [, count]) => sum + count, 0),
         allowlistCounts: Object.fromEntries(counts),
       },
