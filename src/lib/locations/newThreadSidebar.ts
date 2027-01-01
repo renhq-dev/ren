@@ -2,10 +2,16 @@ import type { RenWorkspace } from "@ren/client";
 import {
   newThreadLocationKind,
   parseRepoRemote,
-  resolveThreadLocation,
+  describeCheckout,
+  repoFields,
   type ThreadLocationInfo,
 } from "./location";
-import { isLocationValid, resolvePendingLocation, type NewThreadCatalog } from "./locationCatalog";
+import {
+  isLocationValid,
+  projectLocations,
+  resolvePendingLocation,
+  type NewThreadCatalog,
+} from "./locationCatalog";
 import type { NewWorktreeOptions } from "./worktreeOptions";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
@@ -53,8 +59,8 @@ export function draftWorktreeBase(
 }
 
 function projectRemote(catalog: NewThreadCatalog, projectId: string | null) {
-  const group = projectId ? catalog.activeGroups.find((g) => g.projectId === projectId) : undefined;
-  for (const entry of group?.locations ?? []) {
+  if (!projectId) return null;
+  for (const entry of projectLocations(catalog, projectId)) {
     const remote = parseRepoRemote(entry.location.gitRuntime?.remoteUrl);
     if (remote) return remote;
   }
@@ -69,75 +75,32 @@ export function resolveDraftDetails(
 ): DraftDetails | null {
   if (!location || !isLocationValid(location, catalog)) return null;
   const { projectId, projectLabel } = resolvePendingLocation(location, catalog);
-  const existingLocation =
+  const locationRecord =
     location.kind === "workspace"
       ? (catalog.locationById.get(location.workspaceId)?.location ?? null)
       : null;
+  const cwd = location.kind === "directory" ? location.directoryPath : "";
+  const info = describeCheckout(cwd, locationRecord, translator);
+  const draft = { location: info, locationRecord, projectId, projectLabel, worktreeBase: null };
+  if (locationRecord) return draft;
 
-  if (existingLocation) {
-    const info = resolveThreadLocation(
-      { cwd: existingLocation.workspaceDirectory },
-      existingLocation,
-      translator,
-    );
-    return (
-      info && {
-        location: info,
-        locationRecord: existingLocation,
-        projectId,
-        projectLabel,
-        worktreeBase: null,
-      }
-    );
-  }
-
-  const remote = projectRemote(catalog, projectId);
   const project = projectId ? catalog.projectById.get(projectId) : undefined;
-  const repo = {
-    rootPath: project?.rootPath ?? "",
-    repoLabel: projectLabel,
-    repoSlug: remote?.slug ?? null,
-    repoUrl: remote?.url ?? null,
-    repoHost: remote?.host ?? null,
-  };
-
-  if (location.kind === "worktree") {
-    return {
-      location: {
-        ...repo,
-        branch: null,
-        kind: "worktree",
-        pathLabel: translator.t("locations.worktree.new"),
-        isGit: true,
-        isDirty: null,
-        aheadCount: 0,
-        behindCount: 0,
-        diffStat: null,
-        rawCwd: "",
-      },
-      locationRecord: null,
-      projectId,
-      projectLabel,
-      worktreeBase: draftWorktreeBase(worktreeOptions, translator),
-    };
-  }
-
-  const info = resolveThreadLocation(
-    { cwd: location.kind === "directory" ? location.directoryPath : "" },
-    null,
-    translator,
-  );
-  if (!info) return null;
+  const planned = location.kind === "worktree";
   return {
+    ...draft,
     location: {
       ...info,
-      ...(project ? repo : {}),
+      ...(project
+        ? {
+            rootPath: project.rootPath,
+            repoLabel: projectLabel,
+            ...repoFields(projectRemote(catalog, projectId)),
+          }
+        : {}),
       kind: newThreadLocationKind(location, catalog),
+      pathLabel: planned ? translator.t("locations.worktree.new") : info.pathLabel,
       isGit: Boolean(project?.isGit),
     },
-    locationRecord: null,
-    projectId,
-    projectLabel,
-    worktreeBase: null,
+    worktreeBase: planned ? draftWorktreeBase(worktreeOptions, translator) : null,
   };
 }

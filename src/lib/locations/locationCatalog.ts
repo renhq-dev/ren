@@ -256,13 +256,10 @@ export function isLocationValid(
   if (!location) return false;
   const catalogHost = catalog.hostId ?? null;
   if (location.kind === "workspace") return catalog.locationById.has(location.workspaceId);
-  if (location.kind === "worktree") {
-    if ((location.serverId ?? null) !== catalogHost) return false;
-    const p = catalog.projectById.get(location.projectId);
-    return Boolean(p?.isGit);
-  }
   if ((location.serverId ?? null) !== catalogHost) return false;
-  return Boolean(location.directoryPath.trim());
+  return location.kind === "worktree"
+    ? Boolean(catalog.projectById.get(location.projectId)?.isGit)
+    : Boolean(location.directoryPath.trim());
 }
 
 export function formatLocationLabel(

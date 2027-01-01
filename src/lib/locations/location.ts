@@ -161,6 +161,14 @@ export function parseRepoRemote(
   return { host, slug, url: `https://${parsed.host}/${slug}` };
 }
 
+export function repoFields(remote: ReturnType<typeof parseRepoRemote>) {
+  return {
+    repoSlug: remote?.slug ?? null,
+    repoUrl: remote?.url ?? null,
+    repoHost: remote?.host ?? null,
+  };
+}
+
 function countAheadBehind(git: RenWorkspace["gitRuntime"]): { ahead: number; behind: number } {
   return git?.aheadBehind ?? { ahead: git?.aheadOfOrigin ?? 0, behind: git?.behindOfOrigin ?? 0 };
 }
@@ -202,18 +210,25 @@ export function resolveThreadLocation(
   location: RenWorkspace | null,
   translator: Translator = i18n(),
 ): ThreadLocationInfo | null {
-  if (!thread) return null;
+  return thread && describeCheckout(thread.cwd, location, translator);
+}
 
-  const rawCwd = thread.cwd || location?.workspaceDirectory || location?.projectRootPath || "";
-  const displayCwd = rawCwd ? formatHomePath(rawCwd) : "";
-  const repoFromUrl = parseRepoRemote(location?.gitRuntime?.remoteUrl);
+export function describeCheckout(
+  cwd: string,
+  location: RenWorkspace | null,
+  translator: Translator,
+): ThreadLocationInfo {
+  const rootPath = location?.projectRootPath || "";
+  const rawCwd = cwd || location?.workspaceDirectory || rootPath;
+  const displayCwd = formatHomePath(rawCwd);
+  const git = location?.gitRuntime;
   const locationName = (
     location?.projectCustomName ||
     location?.projectDisplayName ||
     location?.name ||
     ""
   ).trim();
-  const branch = location?.gitRuntime?.currentBranch || location?.branch || null;
+  const branch = git?.currentBranch || location?.branch || null;
   const isGit = Boolean(branch || location?.projectKind === "git");
   const repoLabel =
     locationName ||
@@ -221,29 +236,21 @@ export function resolveThreadLocation(
       ? pathBasename(rawCwd) || translator.t("locations.fallback.project")
       : null);
 
-  const counts = countAheadBehind(location?.gitRuntime);
-  const rawDiff = location?.diffStat;
-  const diffStat =
-    rawDiff && (rawDiff.additions > 0 || rawDiff.deletions > 0)
-      ? { additions: rawDiff.additions, deletions: rawDiff.deletions }
-      : null;
-
+  const { ahead, behind } = countAheadBehind(git);
+  const diff = location?.diffStat;
   return {
     repoLabel,
-    repoSlug: repoFromUrl?.slug ?? null,
-    repoUrl: repoFromUrl?.url ?? null,
-    repoHost: repoFromUrl?.host ?? null,
+    ...repoFields(parseRepoRemote(git?.remoteUrl)),
     branch,
     kind: resolveLocationKind(location),
     pathLabel: resolvePathLabel(location, rawCwd, displayCwd),
     isGit,
-    isDirty:
-      typeof location?.gitRuntime?.isDirty === "boolean" ? location.gitRuntime.isDirty : null,
-    aheadCount: counts.ahead,
-    behindCount: counts.behind,
-    diffStat,
+    isDirty: git?.isDirty ?? null,
+    aheadCount: ahead,
+    behindCount: behind,
+    diffStat: diff && (diff.additions > 0 || diff.deletions > 0) ? diff : null,
     rawCwd,
-    rootPath: location?.projectRootPath || "",
+    rootPath,
   };
 }
 
