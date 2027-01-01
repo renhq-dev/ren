@@ -299,7 +299,7 @@ function normalizeTextPrefix(text: string): string {
 function selectionIntersectsNode(node: Node, doc: Document): boolean {
   const view = doc.defaultView ?? (typeof window !== "undefined" ? window : null);
   const selection = view?.getSelection();
-  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return false;
+  if (!selection || selection.rangeCount === 0) return false;
   for (let i = 0; i < selection.rangeCount; i++) {
     const range = selection.getRangeAt(i);
     if (!range.collapsed && range.intersectsNode(node)) return true;

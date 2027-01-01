@@ -72,8 +72,6 @@
   overflow-anchor: none;
   touch-action: pan-y;
   padding: var(--timeline-pad-top) var(--space-5) 0;
-  scroll-padding-top: var(--timeline-scroll-pad-top, var(--timeline-pad-top));
-  scroll-padding-bottom: var(--timeline-scroll-pad-bottom, 0px);
 }
 
 .scroll[data-search-pad] {

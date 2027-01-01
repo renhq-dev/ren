@@ -364,4 +364,34 @@ describe("createBlockPatcher", () => {
       vi.useRealTimers();
     }
   });
+
+  it("checks range.collapsed without reading selection.isCollapsed during streaming retirement", () => {
+    const root = mountDom();
+    const doc = dom!.window.document;
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    const patch = createBlockPatcher(root, "block", "fade");
+    patch(["<p>Alpha beta</p>"], false, true);
+
+    const text = root.querySelector("span[data-word]")!.firstChild!;
+    const collapsed = doc.createRange();
+    collapsed.setStart(text, 2);
+    collapsed.setEnd(text, 2);
+    const sel = dom!.window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(collapsed);
+
+    const isCollapsedGetter = vi.fn(() => true);
+    Object.defineProperty(sel, "isCollapsed", {
+      configurable: true,
+      get: isCollapsedGetter,
+    });
+
+    now.mockReturnValue(FADE_MS + 1);
+    patch(["<p>Alpha beta gamma</p>"], false, true);
+    expect(isCollapsedGetter).not.toHaveBeenCalled();
+    expect(Array.from(root.querySelectorAll("span[data-word]"), (el) => el.textContent)).toEqual([
+      "gamma",
+    ]);
+    patch.dispose();
+  });
 });

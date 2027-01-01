@@ -716,8 +716,8 @@ export function Timeline(props: TimelineProps) {
       <div
         class={`${styles.scroll} ${!viewport.stickToBottom() ? styles.scrollAnchored : ""}`}
         style={{
-          "--timeline-scroll-pad-top": scrollPaddingTop(),
-          "--timeline-scroll-pad-bottom": scrollPaddingBottom(),
+          "scroll-padding-top": scrollPaddingTop(),
+          "scroll-padding-bottom": scrollPaddingBottom(),
         }}
         tabindex={0}
         role="region"

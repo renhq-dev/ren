@@ -679,7 +679,7 @@ describe("Timeline bottom space and node stability", () => {
       Boolean(scroll.compareDocumentPosition(jumpBtn) & Node.DOCUMENT_POSITION_FOLLOWING),
     ).toBe(true);
 
-    expect(scroll.style.getPropertyValue("--timeline-scroll-pad-bottom")).toContain("+ 36px");
+    expect(scroll.style.getPropertyValue("scroll-padding-bottom")).toContain("+ 36px");
     jumpBtn.focus();
     jumpBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     flush();
