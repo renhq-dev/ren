@@ -1,3 +1,4 @@
+import type { AccountVerificationState } from "../harnesses/harnessAccounts";
 import type { AccountAuthInput, AccountAuthOutcome } from "../harnesses/harnessAccountFlow";
 import { t } from "../i18n/runtime";
 import { formatUsageProblem } from "./usageFormat";
@@ -28,4 +29,16 @@ export function evaluateAccountAuthStatus(input: AccountAuthInput): AccountAuthO
   if (problem) return { kind: "error", message: formatUsageProblem(problem) };
   const failure = (report?.status === "error" && report.error.trim()) || input.refreshError?.trim();
   return failure ? { kind: "error", message: failure } : { kind: "not_signed_in" };
+}
+
+export function accountVerification(
+  explicit: AccountVerificationState | undefined,
+  live: AccountAuthOutcome | null,
+): AccountVerificationState | null {
+  if (!live || explicit?.kind === "setting_up" || explicit?.kind === "checking_sign_in")
+    return explicit ?? null;
+  if (live.kind === "signed_in")
+    return explicit?.kind === "signed_in" ? explicit : { ...live, highlight: false };
+  if (live.kind === "error") return explicit && explicit.kind !== "signed_in" ? explicit : live;
+  return explicit ?? { ...live, afterSignIn: false };
 }

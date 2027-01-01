@@ -7,12 +7,11 @@ import Trash from "@lucide/solid/icons/trash";
 import { ANTIGRAVITY_HARNESS_ID } from "../../lib/usage/apiKeyFallback";
 import { t } from "../../lib/i18n/runtime";
 import { createArmConfirm } from "../../lib/interaction/confirm";
-import { evaluateAccountAuthStatus } from "../../lib/usage/accountAuth";
+import { accountVerification, evaluateAccountAuthStatus } from "../../lib/usage/accountAuth";
 import {
   describeAccountSignInAction,
   getAccountHarnessSpec,
   resolveAccountSignInCommand,
-  type AccountVerificationState,
   type AlternateAccount,
 } from "../../lib/harnesses/harnessAccounts";
 import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
@@ -241,25 +240,19 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                   parentHarnessByAccountId: parentHarnessByAccountId(),
                 });
               });
-              const state = createMemo<AccountVerificationState | null>(() => {
-                const explicit = props.store.accountStates().get(account().id);
-                const live = liveOutcome();
-                if (explicit) {
-                  if (explicit.kind === "setting_up" || explicit.kind === "checking_sign_in") {
-                    return explicit;
-                  }
-                  if (live?.kind === "signed_in" && explicit.kind !== "signed_in") {
-                    return { kind: "signed_in", highlight: false };
-                  }
-                  if (live?.kind === "error" && explicit.kind === "signed_in") {
-                    return { kind: "error", message: live.message };
-                  }
-                  return explicit;
-                }
-                if (!live) return null;
-                if (live.kind === "signed_in") return { kind: "signed_in", highlight: false };
-                if (live.kind === "error") return { kind: "error", message: live.message };
-                return { kind: "not_signed_in", afterSignIn: false };
+              const state = createMemo(() =>
+                accountVerification(props.store.accountStates().get(account().id), liveOutcome()),
+              );
+              const afterSignIn = createMemo(() => {
+                const current = state();
+                return current?.kind === "not_signed_in" && current.afterSignIn;
+              });
+              const progress = createMemo(() => {
+                const kind = state()?.kind;
+                if (kind === "setting_up") return t("settings.harnesses.accounts.settingUp");
+                if (kind === "checking_sign_in")
+                  return t("settings.harnesses.accounts.checkingSignIn");
+                return null;
               });
               const rowToneClass = () => {
                 const current = state();
@@ -267,8 +260,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                 if (current.kind === "setting_up") return styles.accountRowSetup;
                 if (current.kind === "signed_in" && current.highlight)
                   return styles.accountRowSuccess;
-                if (current.kind === "not_signed_in" && current.afterSignIn)
-                  return styles.accountRowWarn;
+                if (afterSignIn()) return styles.accountRowWarn;
                 return "";
               };
               const badge = () => {
@@ -315,21 +307,8 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                 const current = state();
                 return current?.kind === "error" ? current.message : null;
               };
-              const signedInHighlight = () => {
-                const current = state();
-                return current?.kind === "signed_in" && current.highlight;
-              };
               const showsAccountError = createMemo(
-                () =>
-                  Boolean(accountError()) &&
-                  !accountRemoval.isArmed(account().id) &&
-                  state()?.kind !== "setting_up" &&
-                  state()?.kind !== "checking_sign_in" &&
-                  !(
-                    state()?.kind === "not_signed_in" &&
-                    (state() as Extract<AccountVerificationState, { kind: "not_signed_in" }>)
-                      .afterSignIn
-                  ),
+                () => Boolean(accountError()) && !accountRemoval.isArmed(account().id),
               );
               return (
                 <div
@@ -345,8 +324,8 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                           <Pill
                             size="sm"
                             tone={pill().tone}
-                            role={signedInHighlight() ? "status" : undefined}
-                            aria-live={signedInHighlight() ? "polite" : undefined}
+                            role={pill().tone === "success" ? "status" : undefined}
+                            aria-live={pill().tone === "success" ? "polite" : undefined}
                           >
                             {pill().label}
                           </Pill>
@@ -389,37 +368,21 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                             : t("settings.harnesses.accounts.removeWarningCustom")}
                         </span>
                       </Match>
-                      <Match when={state()?.kind === "setting_up"}>
-                        <span
-                          class={`${list.subtitle} ${styles.accountLive}`}
-                          role="status"
-                          aria-live="polite"
-                        >
-                          <span class={styles.accountLiveSlot} aria-hidden="true">
-                            <LiveDot />
+                      <Match when={progress()} keyed>
+                        {(label) => (
+                          <span
+                            class={`${list.subtitle} ${styles.accountLive}`}
+                            role="status"
+                            aria-live="polite"
+                          >
+                            <span class={styles.accountLiveSlot} aria-hidden="true">
+                              <LiveDot />
+                            </span>
+                            <span>{label}</span>
                           </span>
-                          <span>{t("settings.harnesses.accounts.settingUp")}</span>
-                        </span>
+                        )}
                       </Match>
-                      <Match when={state()?.kind === "checking_sign_in"}>
-                        <span
-                          class={`${list.subtitle} ${styles.accountLive}`}
-                          role="status"
-                          aria-live="polite"
-                        >
-                          <span class={styles.accountLiveSlot} aria-hidden="true">
-                            <LiveDot />
-                          </span>
-                          <span>{t("settings.harnesses.accounts.checkingSignIn")}</span>
-                        </span>
-                      </Match>
-                      <Match
-                        when={
-                          state()?.kind === "not_signed_in" &&
-                          (state() as Extract<AccountVerificationState, { kind: "not_signed_in" }>)
-                            .afterSignIn
-                        }
-                      >
+                      <Match when={afterSignIn()}>
                         <span
                           class={`${list.subtitle} ${styles.accountStatusWarn}`}
                           role="status"

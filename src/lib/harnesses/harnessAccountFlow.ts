@@ -269,34 +269,28 @@ export function createAccountAuthFlow(flow: AccountAuthFlowOptions) {
       refreshError,
     });
 
-    if (outcome.kind === "signed_in") {
-      const active = options?.isActive ? options.isActive() : flow.isOpen();
-      const highlight = mode === "sign_in" && active;
-      setAccountState(accountId, { kind: "signed_in", highlight });
-      if (highlight) {
-        const timer = setTimeout(() => {
-          accountTimers.delete(accountId);
-          if (accountGens.get(accountId) !== gen) return;
-          const current = accountStates().get(accountId);
-          if (current?.kind === "signed_in" && current.highlight) {
-            setAccountState(accountId, { kind: "signed_in", highlight: false });
-          }
-        }, SIGNED_IN_LINGER_MS);
-        accountTimers.set(accountId, timer);
-      }
-      return;
-    }
-
     if (outcome.kind === "error") {
-      setAccountState(accountId, { kind: "error", message: outcome.message });
+      setAccountState(accountId, outcome);
       return;
     }
-
-    const active = options?.isActive ? options.isActive() : flow.isOpen();
-    setAccountState(accountId, {
-      kind: "not_signed_in",
-      afterSignIn: mode === "sign_in" && active,
-    });
+    const active = options?.isActive?.() ?? flow.isOpen();
+    const afterSignIn = mode === "sign_in" && active;
+    if (outcome.kind === "not_signed_in") {
+      setAccountState(accountId, { ...outcome, afterSignIn });
+      return;
+    }
+    setAccountState(accountId, { ...outcome, highlight: afterSignIn });
+    if (afterSignIn) {
+      const timer = setTimeout(() => {
+        accountTimers.delete(accountId);
+        if (accountGens.get(accountId) !== gen) return;
+        const current = accountStates().get(accountId);
+        if (current?.kind === "signed_in" && current.highlight) {
+          setAccountState(accountId, { kind: "signed_in", highlight: false });
+        }
+      }, SIGNED_IN_LINGER_MS);
+      accountTimers.set(accountId, timer);
+    }
   };
 
   return {

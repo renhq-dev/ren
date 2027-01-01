@@ -209,9 +209,7 @@ export function readDaemonSummary(
     version: status?.version ?? info?.version ?? null,
     build: stamp?.renBuild || null,
     builtAt: stamp?.renBuiltAt ?? "",
-    listen: [status?.listen, ...extra.map((listener) => listener.address)].filter(
-      (address) => !!address,
-    ) as string[],
+    listen: [status?.listen ?? "", ...extra.map((listener) => listener.address)].filter(Boolean),
     clients: clients?.filter((client) => client.socketCount > 0).length ?? null,
   };
 }

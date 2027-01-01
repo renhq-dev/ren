@@ -6,7 +6,7 @@ import Plus from "@lucide/solid/icons/plus";
 import RefreshCw from "@lucide/solid/icons/refresh-cw";
 import SquareCode from "@lucide/solid/icons/square-code";
 import TriangleExclamationPoint from "@lucide/solid/icons/triangle-exclamation-point";
-import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
+import { API_KEY_HARNESSES, type ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { describeAcpRemoval, installLinkHost } from "../../lib/harnesses/acpHarnesses";
 import { i18n, t } from "../../lib/i18n/runtime";
@@ -166,6 +166,11 @@ function HarnessDetail(props: HarnessDetailProps) {
     onAccountsChanged: () => props.onAccountsChanged?.(),
   });
 
+  const apiKey = createMemo(() => {
+    const id = ctrl.harnessId();
+    const harness = API_KEY_HARNESSES.find((entry) => entry === id);
+    return harness && props.apiKeys ? { harness, store: props.apiKeys[harness] } : null;
+  });
   const hasInstalledVersion = () => {
     const inspection = props.store.details().get(ctrl.harnessId())?.installation?.inspection;
     return Boolean(inspection?.status === "installed" && inspection.version?.trim());
@@ -384,11 +389,11 @@ function HarnessDetail(props: HarnessDetailProps) {
                 onAddAccount={ctrl.openAddAccount}
                 onEdit={ctrl.editEnvironment}
               />
-              <Show when={props.apiKeys?.[ctrl.harnessId() as ApiKeyHarness]}>
-                {(store) => (
+              <Show when={apiKey()}>
+                {(key) => (
                   <ApiKeySection
-                    harness={ctrl.harnessId() as ApiKeyHarness}
-                    store={store()}
+                    harness={key().harness}
+                    store={key().store}
                     connected={props.connected}
                   />
                 )}

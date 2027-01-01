@@ -435,37 +435,27 @@ function GeminiForm(props: GeminiFormProps) {
         </Button>
         <Show
           when={!problem() && result()}
+          keyed
           fallback={<span class={styles.testNote}>{t("settings.dictation.gemini.testNote")}</span>}
         >
-          {(shown) => (
-            <Show
-              when={shown().ok}
-              fallback={
-                <span class={`${styles.testNote} ${parts.danger}`} role="status">
-                  {!shown().ok ? (shown() as Extract<VoiceTestResult, { ok: false }>).error : ""}
-                  <Show
-                    when={
-                      !shown().ok &&
-                      (shown() as Extract<VoiceTestResult, { ok: false }>).code === "quota"
-                    }
-                  >
-                    {" "}
-                    <InlineExternalLink href={GEMINI_BILLING_URL}>
-                      {t("settings.dictation.gemini.addCredit")}
-                    </InlineExternalLink>
-                  </Show>
-                </span>
-              }
+          {(outcome) => (
+            <span
+              class={`${styles.testNote} ${outcome.ok ? styles.pass : parts.danger}`}
+              role="status"
             >
-              <span class={`${styles.testNote} ${styles.pass}`} role="status">
-                {shown().ok
-                  ? t("settings.dictation.gemini.testPassed", {
-                      model: (shown() as Extract<VoiceTestResult, { ok: true }>).model,
-                      ms: (shown() as Extract<VoiceTestResult, { ok: true }>).latencyMs,
-                    })
-                  : ""}
-              </span>
-            </Show>
+              {outcome.ok
+                ? t("settings.dictation.gemini.testPassed", {
+                    model: outcome.model,
+                    ms: outcome.latencyMs,
+                  })
+                : outcome.error}
+              <Show when={!outcome.ok && outcome.code === "quota"}>
+                {" "}
+                <InlineExternalLink href={GEMINI_BILLING_URL}>
+                  {t("settings.dictation.gemini.addCredit")}
+                </InlineExternalLink>
+              </Show>
+            </span>
           )}
         </Show>
       </div>

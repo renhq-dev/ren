@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { UsageReportEntry } from "../daemon/client";
 import { buildParentHarnessByAccountId } from "../harnesses/accountRegistry";
 import type { Harness } from "../harnesses/harnessesAdmin";
-import { evaluateAccountAuthStatus } from "./accountAuth";
+import { accountVerification, evaluateAccountAuthStatus } from "./accountAuth";
 
 function harness(overrides: Partial<Harness> = {}): Harness {
   return {
@@ -85,4 +85,14 @@ describe("evaluateAccountAuthStatus", () => {
       message: "Daemon unreachable",
     });
   });
+});
+
+it("holds an in-progress sign-in and reconciles completed checks with live account changes", () => {
+  const checking = { kind: "checking_sign_in" } as const;
+  const accepted = { kind: "signed_in", highlight: true } as const;
+  const denied = { kind: "error", message: "expired" } as const;
+  expect(accountVerification(checking, accepted)).toEqual(checking);
+  expect(accountVerification(denied, accepted)).toEqual({ kind: "signed_in", highlight: false });
+  expect(accountVerification(accepted, denied)).toEqual(denied);
+  expect(accountVerification(accepted, { kind: "not_signed_in" })).toEqual(accepted);
 });
