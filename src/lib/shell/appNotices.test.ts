@@ -401,16 +401,16 @@ describe("resolveForegroundOfflineTarget", () => {
     const opener = {} as HTMLElement;
     const trigger = {} as HTMLElement;
     expect(suppressesQuietConnection(undefined)).toBe(false);
-    expect(
-      suppressesQuietConnection({ offline: { suppressesQuietConnection: () => true } }),
-    ).toBe(true);
+    expect(suppressesQuietConnection({ offline: { suppressesQuietConnection: () => true } })).toBe(
+      true,
+    );
     expect(resolveOpenHostsReturnFocus(undefined, opener)).toBe(opener);
     expect(
       resolveOpenHostsReturnFocus({ offline: { hostsReturnFocus: () => trigger } }, opener),
     ).toBe(trigger);
-    expect(
-      resolveOpenHostsReturnFocus({ offline: { hostsReturnFocus: () => null } }, opener),
-    ).toBe(opener);
+    expect(resolveOpenHostsReturnFocus({ offline: { hostsReturnFocus: () => null } }, opener)).toBe(
+      opener,
+    );
     expect(
       scopeOfflineNotice({
         offlineNotice: () => null,

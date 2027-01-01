@@ -57,9 +57,7 @@ export function resolveForegroundOfflineTarget(options: {
   return { kind: "stage" };
 }
 
-export function suppressesQuietConnection(
-  topModal: ForegroundOfflineModal | undefined,
-): boolean {
+export function suppressesQuietConnection(topModal: ForegroundOfflineModal | undefined): boolean {
   return Boolean(topModal?.offline?.suppressesQuietConnection?.());
 }
 

@@ -164,10 +164,7 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     }
   };
 
-  const confirmArchiveRunningThread = (
-    thread: RenAgent,
-    returnFocus: () => HTMLElement | null,
-  ) => {
+  const confirmArchiveRunningThread = (thread: RenAgent, returnFocus: () => HTMLElement | null) => {
     if (threadActions.powerState(thread.id)?.pending) return Promise.resolve(false);
     return requestArchiveConfirm(
       runningThreadArchiveRequest({
