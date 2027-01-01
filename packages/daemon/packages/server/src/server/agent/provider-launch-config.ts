@@ -14,6 +14,7 @@ export {
   ProviderOverrideSchema,
   ProviderOverridesSchema,
   type AgentProviderRuntimeSettingsMap,
+  type ProviderCommand,
   type ProviderOverride,
   type ProviderProfileModel,
   type ProviderRuntimeSettings,
