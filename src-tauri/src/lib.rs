@@ -531,6 +531,9 @@ pub fn run() {
 }
 
 #[cfg(test)]
+mod contract_tests;
+
+#[cfg(test)]
 mod tests {
     use super::{LAUNCH_BG_RGB, main_window_config};
     use tauri::utils::config::{Color, WindowConfig};

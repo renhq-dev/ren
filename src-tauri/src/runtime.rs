@@ -191,26 +191,17 @@ impl Runtime {
         let deadline = Instant::now() + Duration::from_secs(45);
         let root = host.dir.join("current");
         while Instant::now() < deadline {
-            if Self::healthy(&url)?.is_some() {
+            if let Some(page) = Self::healthy(&url)? {
                 let expected = serde_json::from_slice::<Value>(
                     &fs::read(root.join("dist/manifest.json")).map_err(failure)?,
                 )
                 .map_err(failure)?;
-                let response = tauri::async_runtime::block_on(async {
-                    probe::no_redirect_client()
-                        .map_err(failure)?
-                        .get(format!("{url}/api/bundle-manifest"))
-                        .timeout(Duration::from_secs(3))
-                        .send()
-                        .await
-                        .map_err(failure)?
-                        .error_for_status()
-                        .map_err(failure)?
-                        .bytes()
-                        .await
-                        .map_err(failure)
-                })?;
-                let actual: Value = serde_json::from_slice(&response).map_err(failure)?;
+                let actual = tauri::async_runtime::block_on(probe::bundle_manifest(
+                    probe::no_redirect_client().map_err(failure)?,
+                    &page,
+                    Duration::from_secs(3),
+                ))
+                .ok_or_else(|| failure("Could not read the managed bundle manifest"))?;
                 if expected["bundleId"].is_string() && actual["bundleId"] == expected["bundleId"] {
                     return host.check_daemon(&root);
                 }
@@ -601,19 +592,27 @@ mod tests {
         );
     }
 
-    fn running_server(manifest: &'static str) -> u16 {
+    fn running_server(manifest: &str) -> u16 {
+        serve_requests(
+            manifest,
+            if manifest.starts_with("HTTP/1.1 200") {
+                2
+            } else {
+                3
+            },
+        )
+    }
+
+    fn serve_requests(manifest: &str, requests: usize) -> u16 {
+        let manifest = manifest.to_owned();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten().take(3) {
+            for mut stream in listener.incoming().flatten().take(requests) {
                 let mut buf = [0u8; 1024];
                 let _ = stream.read(&mut buf);
                 let response: &[u8] = if buf.starts_with(b"GET /api/bundle-manifest ") {
-                    let _ = stream.write_all(manifest.as_bytes());
-                    if manifest.starts_with("HTTP/1.1 200") {
-                        break;
-                    }
-                    continue;
+                    manifest.as_bytes()
                 } else if buf.starts_with(b"GET / ") {
                     b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 6\r\nConnection: close\r\n\r\n<html>"
                 } else {
@@ -623,6 +622,27 @@ mod tests {
             }
         });
         port
+    }
+
+    #[test]
+    fn managed_startup_rejects_an_oversized_manifest_even_when_the_bundle_matches() {
+        let fixture = Fixture::new("managed-manifest", false);
+        let mut host = Host::standard().unwrap();
+        host.dir = fixture.dir.join("runtimes");
+        let dist = host.dir.join("current/dist");
+        fs::create_dir_all(&dist).unwrap();
+        let manifest = r#"{"bundleId":"expected"}"#;
+        fs::write(dist.join("manifest.json"), manifest).unwrap();
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{manifest}{}",
+            " ".repeat(64 * 1024)
+        );
+        let port = serve_requests(&response, 7);
+        let err = fixture
+            .runtime(port)
+            .start_managed(&host, port)
+            .unwrap_err();
+        assert_eq!(err.message, "Could not read the managed bundle manifest");
     }
 
     #[test]

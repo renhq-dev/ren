@@ -173,7 +173,7 @@ async fn read_metadata(mut response: reqwest::Response) -> reqwest::Result<Optio
     Ok(Some(body))
 }
 
-async fn bundle_manifest(
+pub(crate) async fn bundle_manifest(
     client: &reqwest::Client,
     page: &Url,
     timeout: Duration,
