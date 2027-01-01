@@ -59,6 +59,10 @@ export const timelineScrollAndStreamScenario: QaScenario = {
         scrollHeight: el.scrollHeight,
         clientHeight: el.clientHeight,
       }));
+    const atBottom = async () => {
+      const { scrollHeight, clientHeight, scrollTop } = await readMetrics();
+      return scrollHeight - clientHeight - scrollTop <= 2;
+    };
 
     const topBtn = page.getByRole("button", { name: "Top of last reply" });
     const latestBtn = page.getByRole("button", { name: "Scroll to latest" });
@@ -114,12 +118,7 @@ export const timelineScrollAndStreamScenario: QaScenario = {
 
     await latestBtn.click();
     await waitForVisible(topBtn);
-    await waitForCondition(async () => {
-      const jumpedMetrics = await readMetrics();
-      return (
-        jumpedMetrics.scrollHeight - jumpedMetrics.clientHeight - jumpedMetrics.scrollTop <= 32
-      );
-    }, "Scroll to latest glide to reach bottom");
+    await waitForCondition(atBottom, "Scroll to latest glide to reach bottom");
 
     await stopBtn.click();
     await waitForHidden(stopBtn);
@@ -139,10 +138,7 @@ export const timelineScrollAndStreamScenario: QaScenario = {
       `jump direction changed the scroll range (before=${settled.scrollHeight}, after=${reading.scrollHeight})`,
     );
     await page.keyboard.press("End");
-    await waitForCondition(async () => {
-      const { scrollHeight, clientHeight, scrollTop } = await readMetrics();
-      return scrollHeight - clientHeight - scrollTop <= 2;
-    }, "one End key to reach the bottom of the completed reply");
+    await waitForCondition(atBottom, "one End key to reach the bottom of the completed reply");
 
     const input = page.locator("main textarea").first();
     await waitForVisible(input);
@@ -161,5 +157,6 @@ export const timelineScrollAndStreamScenario: QaScenario = {
     await waitForHidden(stopBtn);
     await waitForHidden(topBtn);
     await waitForHidden(latestBtn);
+    await waitForCondition(atBottom, "follow the next send through completion");
   },
 };

@@ -107,7 +107,7 @@ Resolve language from `?lang=` (dev/QA only), Apple per-app locale, `ren:languag
 
 ## Scrolling and Motion
 
-- **Timeline scroll** (`scrollAnchor.ts`): `follow`/`reading`, native momentum, `overflow-anchor: auto` only while reading, WebKit `holdReadingAnchor` around `fetchTail()` + turn-settle.
+- **Timeline scroll** (`scrollAnchor.ts`) keeps native momentum. In `follow`, let sends glide through stream growth. In `reading`, use `overflow-anchor: auto` with a JS fallback for late layout. Size tail clearance from reply geometry independently of jump direction.
 - **Pane glides** (`paneGlide.ts`): transform-only + counter-translated `overflow: clip` (WebKit runs `clip-path` on main thread); `--bar-inset` persists between glides.
 - **Springs:** WAAPI `animateSpring` with WebKit sampled keyframes ([why](UPSTREAM_WORKAROUNDS.md#sampled-keyframes-instead-of-linear-springs)).
 - **Terminal resize:** locks xterm width during rail glide (one `fit()` + PTY resize). Compositor rules: `src/styles/cssInvariants.test.ts`.
@@ -116,8 +116,8 @@ Resolve language from `?lang=` (dev/QA only), Apple per-app locale, `ren:languag
 
 Don't reintroduce without new evidence.
 
-- Timeline estimates from `content-visibility: auto` corrupt scroll anchors. Batch mounting causes pop-in and fights wheel input. Tail-only projection adds bookkeeping without a gain. Byte caps and background eviction break warm switches. Trim inactive threads on writes instead.
-- Avoid runways, JS message morphs and wheel locks. They fight native momentum and compositor scrolling. Keep two scroll modes and CSS arrivals. Rapid momentum makes `scrollend` cooldowns unreliable.
+- Timeline estimates from `content-visibility: auto` corrupt scroll anchors. Batch mounting causes pop-in and fights wheel input. Tail projection adds overhead. Byte caps and background eviction break warm switches. Trim inactive threads on writes instead.
+- Runways, JS message morphs and wheel locks fight native scrolling. Keep CSS arrivals. Momentum defeats `scrollend` cooldowns.
 - Virtualize only long files and diffs. Clamp to the last full viewport. `hidden="until-found"` can't search unmounted content.
 - Don't cache streaming Markdown drafts or reuse lists, quotes and indented code before the next block fixes their end. Avoid highlight prefix splits, mid-stream span unwrapping and global `selectionchange` listeners.
 - Main-thread animation loops and View Transitions conflict with compositor and timing requirements. Safari 17.0 needs sampled spring keyframes. Preserve custom overlay focus, Escape order and springs when evaluating native dialogs, popovers, anchor positioning or switches.
