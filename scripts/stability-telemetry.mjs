@@ -25,10 +25,30 @@ export const DEFAULT_STABILITY_SELECTOR = [
   "[data-notice-dismiss]",
 ].join(",");
 
+export const BOOT_DELAY_CONFIG = {
+  fetchRules: [
+    { match: "/api/voice-config", delayMs: 220 },
+    { match: "/api/remote-access", delayMs: 240 },
+    { match: "/api/system", delayMs: 260 },
+  ],
+  wsRules: [
+    { match: "controls", delayMs: 240 },
+    { match: "instructions", delayMs: 260 },
+    { match: "providers", delayMs: 180 },
+    { match: "profiles", delayMs: 220 },
+    { match: "config", delayMs: 200 },
+    { match: '"watches"', delayMs: 260 },
+    { match: '"runs"', delayMs: 260 },
+    { match: "ren-workflows", delayMs: 260 },
+    { match: "ren-swarm", delayMs: 260 },
+    { match: "ren-pr-watch", delayMs: 260 },
+  ],
+};
+
 export function installStabilityObserverInitScript(config) {
   if (
+    typeof window === "undefined" ||
     typeof document === "undefined" ||
-    typeof document.querySelectorAll !== "function" ||
     typeof requestAnimationFrame !== "function"
   ) {
     return;
@@ -36,34 +56,7 @@ export function installStabilityObserverInitScript(config) {
 
   const opts = config && typeof config === "object" ? config : {};
   const selector =
-    typeof opts.selector === "string" && opts.selector
-      ? opts.selector
-      : [
-          "main",
-          "aside",
-          "header",
-          "nav",
-          "form",
-          "h1",
-          "h2",
-          "h3",
-          "section",
-          "button",
-          "textarea",
-          "input",
-          "[role='alert']",
-          "[role='status']",
-          "[role='tablist']",
-          "[data-picker-trigger]",
-          "[data-composer-slot]",
-          "[data-folder-chip]",
-          "[data-fork-meta]",
-          "[data-timeline-key]",
-          "[data-timeline-scroll]",
-          "[data-swarm-id]",
-          "[data-thread-row]",
-          "[data-notice-dismiss]",
-        ].join(",");
+    typeof opts.selector === "string" && opts.selector ? opts.selector : "main, aside, button";
   const thresholdPx =
     typeof opts.thresholdPx === "number" && opts.thresholdPx > 0 ? opts.thresholdPx : 1;
   const inputGraceMs =
@@ -269,16 +262,9 @@ export function installStabilityObserverInitScript(config) {
     const elapsed = Math.round(now - state.bootStartedAt);
     const cur = snapshot(document);
     if (now - lastInputAt > inputGraceMs && bootPrev) {
-      diffSnapshots(
-        bootPrev,
-        cur,
-        elapsed,
-        !splash,
-        state.bootShifts,
-        (score) => {
-          state.bootSyntheticCls += score;
-        },
-      );
+      diffSnapshots(bootPrev, cur, elapsed, !splash, state.bootShifts, (score) => {
+        state.bootSyntheticCls += score;
+      });
     }
     bootPrev = cur;
     if (elapsed >= bootWindowMs && !splash) {
@@ -363,7 +349,11 @@ export function installDelayedRpcInitScript(config) {
   const fetchRules = Array.isArray(opts.fetchRules) ? opts.fetchRules : [];
   const defaultWsDelay = typeof opts.defaultWsDelay === "number" ? opts.defaultWsDelay : 0;
 
-  if (fetchRules.length > 0 && typeof window !== "undefined" && typeof window.fetch === "function") {
+  if (
+    fetchRules.length > 0 &&
+    typeof window !== "undefined" &&
+    typeof window.fetch === "function"
+  ) {
     const origFetch = window.fetch.bind(window);
     window.fetch = async (...args) => {
       const rawUrl = typeof args[0] === "string" ? args[0] : args[0]?.url || "";

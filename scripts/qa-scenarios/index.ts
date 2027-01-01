@@ -3,6 +3,7 @@ import { workflowOutcomeScenario } from "./workflowOutcome.ts";
 import { composerDraftMentionQueueScenario } from "./composerDraftMentionQueue.ts";
 import { domLeakCycleScenario } from "./domLeakCycle.ts";
 import { hostSettingsIsolationScenario } from "./hostSettingsIsolation.ts";
+import { layoutStabilityScenario } from "./layoutStability.ts";
 import { localeOverflowScenario } from "./localeOverflow.ts";
 import { multiHostProvenanceScenario } from "./multiHostProvenance.ts";
 import { offlineReconnectRecoveryScenario } from "./offlineReconnectRecovery.ts";
@@ -17,6 +18,7 @@ import type { QaScenario } from "./types.ts";
 export const QA_SCENARIOS: readonly QaScenario[] = [
   multiHostProvenanceScenario,
   hostSettingsIsolationScenario,
+  layoutStabilityScenario,
   sidebarAndKeyboardFlowScenario,
   timelineScrollAndStreamScenario,
   threadSwitchStabilityScenario,

@@ -9,6 +9,7 @@ import { parseArgs as parseFlags } from "node:util";
 import { webkit } from "playwright-core";
 import { installFocusRingGuard } from "./focus-rings.mjs";
 import {
+  DEFAULT_STABILITY_SELECTOR,
   formatStabilityCulprits,
   installStabilityObserverInitScript,
 } from "./stability-telemetry.mjs";
@@ -514,8 +515,7 @@ async function drainQaTelemetry(page) {
         const stability = globalThis.__renQaStability?.getReport?.();
         if (state && typeof state.flush === "function") state.flush();
         const nextCsp = Array.isArray(state?.cspViolations) ? state.cspViolations.splice(0) : [];
-        const cls =
-          typeof state?.cls === "number" && Number.isFinite(state.cls) ? state.cls : 0;
+        const cls = typeof state?.cls === "number" && Number.isFinite(state.cls) ? state.cls : 0;
         const nextSynthetic =
           typeof stability?.syntheticCls === "number" && Number.isFinite(stability.syntheticCls)
             ? stability.syntheticCls
@@ -620,7 +620,9 @@ async function run(signal) {
         });
         await page.addInitScript(installFocusRingGuard);
         await page.addInitScript(installQaTelemetryInitScript);
-        await page.addInitScript(installStabilityObserverInitScript);
+        await page.addInitScript(installStabilityObserverInitScript, {
+          selector: DEFAULT_STABILITY_SELECTOR,
+        });
         let maxObservedCls = 0;
         let clsSupported = false;
         let maxObservedSyntheticCls;
@@ -767,6 +769,8 @@ async function run(signal) {
           dpr: viewport.deviceScaleFactor,
           cls: clsResult.cls,
           clsSupported,
+          nativeCls: roundCls(maxObservedCls),
+          syntheticCls: roundCls(maxObservedSyntheticCls),
           bootShifts: latestBootShifts.length,
         });
       } finally {

@@ -4,6 +4,7 @@
     "src/test/contracts/designSystem.test.ts",
     "src/test/contracts/docsBudget.test.ts",
     "src/test/contracts/i18n.test.ts",
+    "src/test/contracts/layoutStability.test.ts",
     "src/test/contracts/repoContracts.test.ts",
     "src/test/contracts/swarm.test.ts",
     "src/test/contracts/terminology.test.ts"
@@ -401,6 +402,11 @@
       "description": "Verify host-scoped Settings tabs re-key across hosts without mutating primary settings and Escape closes layers in order",
       "file": "scripts/qa-scenarios/hostSettingsIsolation.ts",
       "preset": "multi-host"
+    },
+    "layout-stability": {
+      "description": "Verify zero post-splash layout shifts on new thread, plugin-backed threads, draft switches, and Settings under delayed RPCs",
+      "file": "scripts/qa-scenarios/layoutStability.ts",
+      "preset": "default"
     },
     "locale-overflow": {
       "description": "Switch languages in Settings and check for clipped host rows and thread actions",

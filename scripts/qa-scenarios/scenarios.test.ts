@@ -29,6 +29,7 @@ describe("qa-scenarios registry", () => {
       expect.arrayContaining([
         "multi-host-provenance",
         "host-settings-isolation",
+        "layout-stability",
         "sidebar-and-keyboard-flow",
         "timeline-scroll-and-stream",
         "thread-switch-stability",

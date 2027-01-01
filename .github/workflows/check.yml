@@ -199,6 +199,22 @@ jobs:
             pnpm run qa:webkit -- --scenario "$scenario" --built --viewports desktop,phone
           done
 
+  stability:
+    needs: [build-daemon, verify]
+    if: needs.build-daemon.outputs.gallery == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: web
+          path: dist
+      - run: pnpm run check:stability -- --built
+
   pack:
     needs: verify
     runs-on: ubuntu-latest
