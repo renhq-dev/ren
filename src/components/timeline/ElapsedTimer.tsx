@@ -54,6 +54,8 @@ export function ElapsedTimer(props: { clock: ElapsedClock }) {
     <Show when={props.clock.text() !== null}>
       <span
         class={styles.timer}
+        data-minutes={formatElapsedSeconds((59 * 60 + 59) * 1000)}
+        data-hours={formatElapsedSeconds((23 * 60 + 59) * 60_000)}
         data-state={props.clock.exiting() ? "closed" : "open"}
         aria-hidden={props.clock.exiting() ? "true" : undefined}
       >

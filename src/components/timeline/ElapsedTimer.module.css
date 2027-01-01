@@ -10,6 +10,21 @@
   transition: opacity var(--dur-press) var(--ease-exit);
 }
 
+.timer::before,
+.timer::after {
+  display: block;
+  height: 0;
+  visibility: hidden;
+}
+
+.timer::before {
+  content: attr(data-minutes);
+}
+
+.timer::after {
+  content: attr(data-hours);
+}
+
 [data-shimmer-copy] .timer {
   color: var(--shimmer-crest-muted);
 }

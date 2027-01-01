@@ -51,6 +51,7 @@ const STABILITY_SUITES = [
       },
       {
         id: "default-orchestrator",
+        checkTimer: true,
         thread: "orchestrator",
         viewports: ["desktop"],
         forbiddenText: ["Workflow unavailable"],
@@ -219,6 +220,23 @@ async function runBootCase(browser, manifest, entry, viewportName, opts) {
         bootShifts: Array.isArray(stability.bootShifts) ? stability.bootShifts : [],
       };
     });
+
+    if (entry.checkTimer) {
+      const row = page.locator("[data-working-status]");
+      const action = row.locator("button[data-disclosure]");
+      const width = () => action.evaluate((el) => el.getBoundingClientRect().width);
+      const before = await width();
+      const initial = await row.textContent();
+      await page.clock.setFixedTime(Date.now() + 3_600_000);
+      await page.waitForFunction(
+        (text) => document.querySelector("[data-working-status]")?.textContent !== text,
+        initial,
+        { timeout: 5000 },
+      );
+      const after = await width();
+      if (before !== after)
+        errors.push(`Status timer resized its action from ${before}px to ${after}px`);
+    }
 
     const budget = evaluateClsBudget(viewportName, telemetry.nativeCls, opts.maxCls, {
       syntheticCls: telemetry.syntheticCls,
