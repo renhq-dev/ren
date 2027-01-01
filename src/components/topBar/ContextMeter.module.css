@@ -1,18 +1,14 @@
 .trigger {
   --button-md: 32px;
-  --button-radius: var(--radius-sm);
+  --button-radius: var(--radius-full);
   position: relative;
+  width: 32px;
   height: 32px;
-  padding: 0 8px;
-  gap: var(--gap-inline);
+  padding: 0;
   border: 0;
+  border-radius: var(--radius-full);
   background: transparent;
   color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
 }
 
 .trigger[data-enter="true"] {
@@ -45,7 +41,7 @@
 }
 
 .track {
-  stroke: var(--border-default);
+  stroke: var(--context-ring-track);
 }
 
 .arc {
@@ -94,8 +90,6 @@
 }
 
 .trigger[data-tone="danger"] {
-  --button-radius: var(--radius-full);
-  padding: 0 10px 0 8px;
   background: var(--danger-soft);
   color: var(--danger-text);
 }
@@ -127,27 +121,16 @@
   color: var(--danger-text);
 }
 
-.used {
-  white-space: nowrap;
-}
-
 @media (max-width: 767px) {
   .trigger {
-    --button-radius: var(--radius-full);
     width: 28px;
     height: 28px;
     margin-inline: var(--space-2);
-    padding: 0;
     justify-content: center;
-    border-radius: var(--radius-full);
   }
 
   .trigger::before {
     inset: calc(50% - 22px);
-  }
-
-  .used {
-    display: none;
   }
 }
 

@@ -68,12 +68,37 @@
   z-index: var(--z-top-bar);
   height: var(--stage-bar-h);
   padding: var(--stage-top) var(--space-3) var(--stage-bar-pad) var(--space-2);
-  background: var(--glass-header-bg);
-  border-bottom: 1px solid var(--on-glass-border-subtle);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   column-gap: var(--space-2);
+}
+
+.topBar::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 0;
+  right: 0;
+  height: calc(var(--stage-bar-h) + 16px);
+  z-index: -2;
+  -webkit-backdrop-filter: var(--glass-header-blur);
+  backdrop-filter: var(--glass-header-blur);
+  -webkit-mask-image: var(--edge-fade-top-mask);
+  mask-image: var(--edge-fade-top-mask);
+  pointer-events: none;
+}
+
+.topBar::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 0;
+  right: 0;
+  height: calc(var(--stage-bar-h) + 18px);
+  z-index: -1;
+  background: var(--edge-fade-top-bg);
+  pointer-events: none;
 }
 
 .topBar[data-start] {

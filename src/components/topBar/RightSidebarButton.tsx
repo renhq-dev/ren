@@ -172,7 +172,7 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
           }
           mark={Boolean(badgeTone())}
         >
-          <PanelRight size={20} strokeWidth={1.75} />
+          <PanelRight size={18} strokeWidth={1.85} />
         </IconBadge>
       }
     >

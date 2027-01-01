@@ -37,14 +37,14 @@ export function NewThreadGlyph(props: { active: boolean }) {
   return (
     <Show
       when={props.active}
-      fallback={<SquarePen size={20} strokeWidth={1.75} aria-hidden="true" />}
+      fallback={<SquarePen size={18} strokeWidth={1.85} aria-hidden="true" />}
     >
       <svg
-        width={20}
-        height={20}
+        width={18}
+        height={18}
         viewBox="0 0 24 24"
         fill="none"
-        stroke-width="1.75"
+        stroke-width="1.85"
         stroke-linecap="round"
         stroke-linejoin="round"
         aria-hidden="true"
@@ -53,7 +53,7 @@ export function NewThreadGlyph(props: { active: boolean }) {
         <rect x="3" y="3" width="18" height="18" rx="2" fill="var(--accent-soft)" stroke="none" />
         <path
           d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"
-          stroke="var(--text-primary)"
+          stroke="var(--text-secondary)"
         />
         <path
           d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"
@@ -104,7 +104,7 @@ export function LeftSidebarToggleButton(props: {
         }
         mark={hasUpdate()}
       >
-        <PanelLeft size={20} strokeWidth={1.75} />
+        <PanelLeft size={18} strokeWidth={1.85} />
       </IconBadge>
     </Button>
   );
@@ -120,7 +120,7 @@ export function QuickSwitcherButton(props: { onOpen: (byKeyboard: boolean) => vo
       aria-label={t("chrome.topBar.openQuickSwitcher")}
       data-tooltip={t("chrome.topBar.quickSwitcher")}
     >
-      <Search size={20} strokeWidth={1.75} />
+      <Search size={18} strokeWidth={1.85} />
     </Button>
   );
 }
@@ -173,7 +173,7 @@ export function TerminalsButton(props: {
       aria-label={terminalsButtonLabel(props.hasTerminals)}
       data-tooltip={t("chrome.topBar.terminals")}
     >
-      <TerminalGlyph badge={props.hasTerminals} size={20} />
+      <TerminalGlyph badge={props.hasTerminals} size={18} />
     </Button>
   );
 }

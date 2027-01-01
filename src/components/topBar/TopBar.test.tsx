@@ -761,7 +761,8 @@ describe("TopBar & TopChrome", () => {
     const titleBtn = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Actions for Ship the release"]',
     )!;
-    expect(contextBtn.textContent).toBe("84k");
+    expect(contextBtn.textContent).toBe("");
+    expect(contextBtn.getAttribute("aria-label")).toBe("Context: 84k of 200k tokens, 42%");
     expect(host.querySelector('[translate="no"]')?.textContent).toBe("ren");
 
     contextBtn.click();

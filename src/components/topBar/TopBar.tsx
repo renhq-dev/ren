@@ -228,15 +228,6 @@ export function TopBar(props: TopBarProps) {
               </Show>
             </Show>
           </div>
-          <Show when={bar().title && !layout.isMobile()}>
-            <span
-              ref={glassSheenRef({ rail: "horizontal" })}
-              class={styles.headerRailGlint}
-              aria-hidden="true"
-            >
-              <span class={styles.headerRailGlintBeam} />
-            </span>
-          </Show>
         </header>
       )}
     </Show>

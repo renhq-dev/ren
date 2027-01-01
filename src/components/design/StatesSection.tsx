@@ -727,7 +727,7 @@ export function StatesSection() {
             <Caption>Draft</Caption>
           </span>
           <span class={styles.mark}>
-            <TerminalGlyph badge size={20} />
+            <TerminalGlyph badge size={18} />
             <Caption>Terminals</Caption>
           </span>
           <span class={styles.mark}>
@@ -736,25 +736,25 @@ export function StatesSection() {
           </span>
           <span class={styles.mark}>
             <IconBadge badge={<UpdateGlyph size={10} tone="accent" />} mark>
-              <PanelLeft size={20} strokeWidth={1.75} />
+              <PanelLeft size={18} strokeWidth={1.85} />
             </IconBadge>
             <Caption>Update</Caption>
           </span>
           <span class={styles.mark}>
             <IconBadge badge={<UpdateGlyph size={10} tone="warn" />} mark>
-              <PanelLeft size={20} strokeWidth={1.75} />
+              <PanelLeft size={18} strokeWidth={1.85} />
             </IconBadge>
             <Caption>Update warn</Caption>
           </span>
           <span class={styles.mark}>
             <IconBadge badge={<LiveDot />}>
-              <PanelRight size={20} strokeWidth={1.75} />
+              <PanelRight size={18} strokeWidth={1.85} />
             </IconBadge>
             <Caption>Subagents</Caption>
           </span>
           <span class={styles.mark}>
             <IconBadge badge={<AlertGlyph size={10} strokeWidth={3.1} />} mark>
-              <PanelRight size={20} strokeWidth={1.75} />
+              <PanelRight size={18} strokeWidth={1.85} />
             </IconBadge>
             <Caption>Attention</Caption>
           </span>

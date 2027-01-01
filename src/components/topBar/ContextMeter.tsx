@@ -44,6 +44,7 @@ export function ContextMeter(props: ContextMeterProps) {
           label={t("composer.context.window")}
           triggerVariant="ghost"
           triggerSize="md"
+          triggerIcon
           triggerClass={styles.trigger}
           triggerDataTone={alertTone()}
           triggerDataEnter={arrivesLater ? "true" : undefined}
@@ -62,23 +63,18 @@ export function ContextMeter(props: ContextMeterProps) {
           initialFocus={DETAILS_FIRST}
           popoverClass={styles.popover}
           trigger={
-            <>
-              <svg class={styles.ring} viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <circle class={styles.track} cx="8" cy="8" r={RING_RADIUS} />
-                <circle
-                  class={styles.arc}
-                  cx="8"
-                  cy="8"
-                  r={RING_RADIUS}
-                  transform="rotate(-90 8 8)"
-                  stroke-dasharray={`${RING_LENGTH}`}
-                  style={{ "stroke-dashoffset": `${RING_LENGTH * (1 - info().percent / 100)}` }}
-                />
-              </svg>
-              <span class={styles.used} translate="no">
-                {info().usedLabel}
-              </span>
-            </>
+            <svg class={styles.ring} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle class={styles.track} cx="8" cy="8" r={RING_RADIUS} />
+              <circle
+                class={styles.arc}
+                cx="8"
+                cy="8"
+                r={RING_RADIUS}
+                transform="rotate(-90 8 8)"
+                stroke-dasharray={`${RING_LENGTH}`}
+                style={{ "stroke-dashoffset": `${RING_LENGTH * (1 - info().percent / 100)}` }}
+              />
+            </svg>
           }
         >
           <div class={styles.details} data-tone={alertTone()} data-context-details="" tabindex={-1}>

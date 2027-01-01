@@ -1,6 +1,6 @@
 .group {
   align-items: center;
-  gap: var(--gap-list);
+  gap: 0;
 }
 
 .backButton {
@@ -43,9 +43,9 @@
   max-width: 140px;
   padding-left: var(--space-2);
   color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
+  font-size: var(--text-header);
+  line-height: var(--text-header-leading);
+  letter-spacing: var(--text-header-tracking);
   font-weight: 400;
   -webkit-user-select: none;
   user-select: none;
@@ -64,7 +64,7 @@
 
 .slash {
   flex-shrink: 0;
-  color: var(--border-strong);
+  color: var(--crumb-slash);
 }
 
 .slash::before {
@@ -115,9 +115,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
+  font-size: var(--text-header);
+  line-height: var(--text-header-leading);
+  letter-spacing: var(--text-header-tracking);
   font-weight: 500;
 }
 
@@ -128,9 +128,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
+  font-size: var(--text-header);
+  line-height: var(--text-header-leading);
+  letter-spacing: var(--text-header-tracking);
   color: var(--text-muted);
 }
 

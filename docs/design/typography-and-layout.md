@@ -44,7 +44,7 @@ Specimens: `/?design&specimen=spacing`, `/?design&specimen=concentric-radii`, `/
 
 Specimens: `/?design&specimen=thread-status`, `/?design&specimen=status-marks`, `/?design&specimen=brand-marks`.
 
-Strokes are `1.85` at 13–16px and on 18px empty and error states, `2` at 12px and below, on other 17–18px icons, and on checkmarks, and `1.75` on 20px pane toggles. The default size is 14px.
+Strokes are `1.85` at 13–16px and on 18px chrome toggles, empty and error states, and `2` at 12px and below, on 17px icons, and on checkmarks. The default size is 14px.
 
 Each icon has one meaning:
 

@@ -640,15 +640,6 @@ function ThreadHeaderSpecimen() {
                     </Show>
                   </Show>
                 </div>
-                <Show when={!phone()}>
-                  <span
-                    ref={glassSheenRef({ rail: "horizontal" })}
-                    class={appStyles.headerRailGlint}
-                    aria-hidden="true"
-                  >
-                    <span class={appStyles.headerRailGlintBeam} />
-                  </span>
-                </Show>
               </header>
               <div class={styles.stageLines} aria-hidden="true">
                 <span />
@@ -1889,7 +1880,7 @@ export function ChromeSection() {
       <Specimen
         title="Stage bar"
         source="App.tsx TopChrome.tsx ThreadTitleMenu ContextMeter topBarControls"
-        note="The flat full-height stage (border-radius: 0) on the app frame, separated from open sidebars by 1px vertical hairlines. Every thread sits under a frosted glass stage header with a subtle horizontal rail glint on its bottom seam, a left-aligned bare ThreadTitleMenu on desktop (quiet repo / title prefix on top-level threads, ghost Back button on undocked subagents or link returns, and hover-revealed fill and chevron), a two-line centered title and subtitle with flat ghost controls on phone, plus ContextMeter at the trailing edge (inline token count on desktop, ring-only on phone, soft danger pill near the limit). Corner controls stay in TopChrome glass capsules when their pane is closed on desktop and on bar-less phone drafts, un-frosting into pane headers or the frosted phone bar on threads. Pin, Mark as unread, and Move to update this page only."
+        note="The flat full-height stage (border-radius: 0) on the app frame, separated from open sidebars by 1px vertical hairlines. Every thread sits under a masked progressive-blur stage header with an opaque safe-area fade and no bottom hairline, a left-aligned bare ThreadTitleMenu on desktop (quiet repo / title prefix on top-level threads, ghost Back button on undocked subagents or link returns, and hover-revealed fill and chevron), a two-line centered title and subtitle with flat ghost controls on phone, plus a ring-only ContextMeter at the trailing edge (soft danger circle near the limit). Corner controls stay in TopChrome glass capsules when their pane is closed on desktop and on bar-less phone drafts, un-frosting into pane headers or the phone bar on threads. Pin, Mark as unread, and Move to update this page only."
         wide
       >
         <ThreadHeaderSpecimen />
