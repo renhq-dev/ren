@@ -15,6 +15,7 @@ import {
   type Accessor,
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
+import { useBootGate } from "../../lib/bootBarrier";
 import { useActivityFreeze } from "../../lib/daemon/hostConnectivity";
 import { shouldCollapseList } from "../../lib/collapsibleList";
 import {
@@ -37,6 +38,7 @@ import type { WorktreeSetupStore } from "../../lib/locations/worktreeSetup";
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { SwarmContext } from "../../lib/swarm/swarmStore";
+import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { OpenHeartbeat } from "../../lib/threads/heartbeatDialog";
@@ -111,6 +113,7 @@ export function RightSidebar(props: RightSidebarProps) {
   const hostLabelFor = useContext(HostLabelContext);
   const prWatch = useContext(PrWatchContext);
   const swarms = useContext(SwarmContext);
+  const workflows = useContext(WorkflowContext);
   const invokedSubagents = useContext(InvokedSubagentContext);
   const subagentCatalog = createMemo(
     () => invokedSubagents?.catalog?.() ?? primaryHarnessCatalog.getCached(),
@@ -132,16 +135,19 @@ export function RightSidebar(props: RightSidebarProps) {
   );
   const stabilizeDynamic = createMemo(() => popoverFrozen() || dockedPaused());
   const orderResetKey = createMemo(() => joinResetKey(threadId(), props.freezeResetKey));
-  const { siblings, hasSubagentTree, activeTreeEntries, completedEntries, prs, background } =
+  const { ready, siblings, hasSubagentTree, activeTreeEntries, completedEntries, prs, background } =
     createSidebarActivity({
       threadId,
       activity: () => props.activity,
+      hasBackgroundWork: () => Boolean(props.thread?.backgroundWork?.count),
+      runsPending: (host) => Boolean(workflows.store()?.pending(host) || swarms?.pending(host)),
       siblings: () => props.sameWorktreeThreads,
       prWatch,
       popoverFrozen,
       stabilizeDynamic,
       resetKey: orderResetKey,
     });
+  const hasWorkflows = createMemo(() => Boolean(workflows.store()?.runsFor(threadId()).length));
   const subscriptions = createMemo(() => props.activity.subscriptions());
   const stopError = createMemo(() => (props.thread ? props.activity.stopError() : null));
 
@@ -229,6 +235,65 @@ export function RightSidebar(props: RightSidebarProps) {
     },
     { defer: true },
   );
+
+  function Activity() {
+    useBootGate("right-sidebar-activity", ready);
+    return (
+      <>
+        <Errored fallback={null}>
+          <Show when={hasWorkflows()}>
+            <WorkflowSection
+              thread={threadId()}
+              frozen={stabilizeDynamic()}
+              resetKey={orderResetKey()}
+            />
+          </Show>
+        </Errored>
+        <Errored fallback={null}>
+          <Show when={hasSwarms()}>
+            <SwarmSection
+              thread={threadId()}
+              frozen={stabilizeDynamic()}
+              resetKey={orderResetKey()}
+            />
+          </Show>
+        </Errored>
+        <Show when={hasBackground()}>
+          <section class={styles.section} aria-label={t("rightSidebar.section.background")}>
+            <SectionHeader>{t("rightSidebar.section.background")}</SectionHeader>
+
+            <BackgroundRows
+              items={background.items()}
+              onOpenHeartbeat={actions().onOpenHeartbeat}
+              endedIds={background.settledKeys()}
+              activity={props.activity}
+              threadId={threadId()}
+            />
+
+            <Show when={prs.items().length > 0 && props.thread}>
+              {(shown) => (
+                <PrWatchBackgroundRows
+                  threadKey={shown().id}
+                  rows={prs.items()}
+                  endedKeys={prs.settledKeys()}
+                />
+              )}
+            </Show>
+          </section>
+        </Show>
+
+        <Show when={siblings.items().length > 0}>
+          <section class={styles.section} aria-label={t("rightSidebar.section.sameWorktree")}>
+            <SectionHeader>{t("rightSidebar.section.sameWorktree")}</SectionHeader>
+
+            <Keyed each={siblings.items()} by={(n) => n.thread.id}>
+              {(n) => <ThreadRow node={n()} disabled={siblings.isSettled(n().thread.id)} />}
+            </Keyed>
+          </section>
+        </Show>
+      </>
+    );
+  }
 
   return (
     <div
@@ -416,59 +481,11 @@ export function RightSidebar(props: RightSidebarProps) {
         </section>
       </Show>
 
-      <Errored fallback={null}>
-        <Loading>
-          <WorkflowSection
-            thread={threadId()}
-            frozen={stabilizeDynamic()}
-            resetKey={orderResetKey()}
-          />
-        </Loading>
-      </Errored>
-      <Errored fallback={null}>
-        <Show when={hasSwarms()}>
-          <SwarmSection
-            thread={threadId()}
-            frozen={stabilizeDynamic()}
-            resetKey={orderResetKey()}
-          />
+      <Loading>
+        <Show when={ready()}>
+          <Activity />
         </Show>
-      </Errored>
-      <Show when={hasBackground()}>
-        <section class={styles.section} aria-label={t("rightSidebar.section.background")}>
-          <SectionHeader>{t("rightSidebar.section.background")}</SectionHeader>
-
-          <BackgroundRows
-            items={background.items()}
-            onOpenHeartbeat={actions().onOpenHeartbeat}
-            endedIds={background.settledKeys()}
-            activity={props.activity}
-            threadId={threadId()}
-          />
-
-          <Show when={prs.items().length > 0 && props.thread}>
-            {(shown) => (
-              <Loading>
-                <PrWatchBackgroundRows
-                  threadKey={shown().id}
-                  rows={prs.items()}
-                  endedKeys={prs.settledKeys()}
-                />
-              </Loading>
-            )}
-          </Show>
-        </section>
-      </Show>
-
-      <Show when={siblings.items().length > 0}>
-        <section class={styles.section} aria-label={t("rightSidebar.section.sameWorktree")}>
-          <SectionHeader>{t("rightSidebar.section.sameWorktree")}</SectionHeader>
-
-          <Keyed each={siblings.items()} by={(n) => n.thread.id}>
-            {(n) => <ThreadRow node={n()} disabled={siblings.isSettled(n().thread.id)} />}
-          </Keyed>
-        </section>
-      </Show>
+      </Loading>
     </div>
   );
 }

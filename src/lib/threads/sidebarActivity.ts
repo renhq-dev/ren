@@ -2,6 +2,7 @@ import { createMemo, type Accessor } from "solid-js";
 import { hostIdFromKey } from "../daemon/hostRef";
 import { i18n } from "../i18n/runtime";
 import { createFrozenSection, createOpenSnapshot, joinResetKey } from "../interaction/stableOrder";
+import { createDelayedPending, SLOW_LOADING_DELAY_MS } from "../pending";
 import { isPrWatchWork, withoutPrWatchWork } from "../prWatch/prWatchDetails";
 import type { PrWatchStore } from "../prWatch/prWatchStore";
 import type { SidebarNode } from "../sidebar/sidebar";
@@ -12,6 +13,8 @@ import type { ThreadActivityStore } from "./threadActivity";
 export function createSidebarActivity(options: {
   threadId: Accessor<string | null>;
   activity: Accessor<ThreadActivityStore>;
+  hasBackgroundWork: Accessor<boolean>;
+  runsPending: (hostId: string | null) => boolean;
   siblings: Accessor<readonly SidebarNode[]>;
   prWatch: Accessor<PrWatchStore | null>;
   popoverFrozen: Accessor<boolean>;
@@ -54,6 +57,19 @@ export function createSidebarActivity(options: {
     const id = threadId();
     return Boolean(id && prWatch()?.hostState(hostIdFromKey(id)));
   });
+  const initialActivity = createMemo(() => {
+    const id = threadId();
+    if (!id) return () => true;
+    const host = hostIdFromKey(id);
+    const pending = createMemo(
+      () =>
+        options.runsPending(host) ||
+        (options.hasBackgroundWork() && !activity().bgKnown()) ||
+        (!prLoaded() && activity().bgItems().some(isPrWatchWork)),
+    );
+    const stalled = createDelayedPending(pending, SLOW_LOADING_DELAY_MS);
+    return createMemo<boolean>((shown) => shown || !pending() || stalled());
+  });
   const prs = createFrozenSection(
     createMemo(() => {
       const id = threadId();
@@ -77,6 +93,7 @@ export function createSidebarActivity(options: {
   );
   return {
     siblings,
+    ready: () => initialActivity()(),
     hasSubagentTree,
     activeTreeEntries,
     completedEntries: completed.items,

@@ -1,7 +1,7 @@
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import { HostConnectionContext } from "../../lib/daemon/hostConnectivity";
 import { t } from "../../lib/i18n/runtime";
-import { PEER_RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
+import { PEER_RECONNECT_NOTICE_DELAY_MS, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
 import { HostLabelContext } from "../ui/HostTag";
 import { emptyInstructions, type AppliedOpen } from "@ren/protocol/ren/instructions";
 import { flush, createSignal } from "solid-js";
@@ -990,6 +990,39 @@ describe("RightSidebar", () => {
     expect(gitIcon().getAttribute("aria-label")).toBe("Branch");
     expect(gitIcon().querySelector("svg")!.innerHTML).not.toBe(draftSvg);
     expect(section("Git")!.textContent).toContain("feat/pr-42");
+  });
+
+  it("holds sibling targets until initial activity settles, retaining them on refresh and bounding stalled waits", async () => {
+    vi.useFakeTimers();
+    try {
+      const [known, setKnown] = createSignal(false);
+      const [current, setCurrent] = createSignal({
+        ...thread,
+        backgroundWork: { count: 1, runningCount: 0, heartbeatCount: 1 },
+      });
+      const sibling = { thread: { ...thread, id: "t2" }, children: [] } as unknown as SidebarNode;
+      mount({
+        thread: current,
+        activity: { bgKnown: known },
+        sameWorktreeThreads: [sibling],
+      });
+      expect(section("Location")).not.toBeNull();
+      expect(section("Same worktree")).toBeNull();
+      setKnown(true);
+      flush();
+      const target = must(section("Same worktree")?.querySelector("button"));
+      setKnown(false);
+      flush();
+      expect(section("Same worktree")?.querySelector("button")).toBe(target);
+      setCurrent((value) => ({ ...value, id: "other" }));
+      flush();
+      expect(section("Same worktree")).toBeNull();
+      await vi.advanceTimersByTimeAsync(SLOW_LOADING_DELAY_MS);
+      flush();
+      expect(section("Same worktree")).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows Same worktree siblings when thread is null during draft and creating", () => {
