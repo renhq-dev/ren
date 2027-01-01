@@ -1,4 +1,4 @@
-import { lazy, Match, Show, Switch, untrack } from "solid-js";
+import { createMemo, lazy, Match, Show, Switch, untrack } from "solid-js";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { t } from "../../lib/i18n/runtime";
 import { isLocalVideoUrl } from "../../lib/platform/edgeContract";
@@ -25,7 +25,7 @@ interface MessageSegmentViewProps {
   draftThreadId: string | null | undefined;
   readFile: RenDaemonClient["readFile"] | null;
   connected: boolean | undefined;
-  peerVideo: "file" | "omit";
+  cwd?: string | null | undefined;
   compact?: boolean;
   live?: boolean;
   streaming?: boolean;
@@ -37,6 +37,14 @@ export function MessageSegmentView(props: MessageSegmentViewProps) {
   const code = () => props.segment.kind === "code" && props.segment;
   const image = () => props.segment.kind === "image" && props.segment;
   const video = () => props.segment.kind === "video" && props.segment;
+  const peerVideo = createMemo(() => {
+    const segment = video();
+    return segment && props.hostId && isLocalVideoUrl(segment.src) ? segment : null;
+  });
+  const videoLink = createMemo(() => {
+    const segment = peerVideo();
+    return segment && renderVideoFileBlock(segment);
+  });
   const markdown = () => props.segment.kind === "markdown" && props.segment;
   return (
     <Switch>
@@ -82,9 +90,9 @@ export function MessageSegmentView(props: MessageSegmentViewProps) {
       <Match when={video()}>
         {(seg) => (
           <Show
-            when={!props.hostId || !isLocalVideoUrl(seg().src)}
+            when={!peerVideo()}
             fallback={
-              <Show when={props.peerVideo === "file" && renderVideoFileBlock(seg())}>
+              <Show when={videoLink()}>
                 {(block) => <Markdown segment compact blocks={[block()]} />}
               </Show>
             }
@@ -108,6 +116,7 @@ export function MessageSegmentView(props: MessageSegmentViewProps) {
               />
             )}
             text={seg().text}
+            cwd={props.cwd}
             streaming={Boolean(props.streaming)}
             liveArrival={Boolean(props.live)}
             hydrating={props.hydrating}

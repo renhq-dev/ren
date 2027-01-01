@@ -204,7 +204,7 @@ describe("TimelineRow user images", () => {
   });
 });
 
-it("omits peer-local assistant video and keeps external video and code mounted as the tail streams", () => {
+it("links peer-local assistant video and keeps external video and code mounted as the tail streams", () => {
   const [tail, setTail] = createSignal("first");
   const item = (): TimelineItem => ({
     key: "assistant",
@@ -221,7 +221,7 @@ it("omits peer-local assistant video and keeps external video and code mounted a
   const code = host.querySelector("pre");
   expect(host.querySelectorAll("video")).toHaveLength(1);
   expect(video?.src).toBe("https://example.org/movie.mp4");
-  expect(host.querySelector("[data-file-path]")).toBeNull();
+  expect(host.querySelector('button[data-file-path="/tmp/movie.mp4"]')).not.toBeNull();
   expect(code?.textContent).toContain("first");
   setTail("first\nsecond\n```\nDone");
   flushSync();

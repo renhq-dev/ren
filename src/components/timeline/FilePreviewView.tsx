@@ -18,6 +18,7 @@ import {
   clampLineRange,
   fileReadHostId,
   highlightLanguage,
+  MAX_REMOTE_VIDEO_BYTES,
   previewCacheKey,
   previewWindow,
   sameLineRange,
@@ -26,7 +27,6 @@ import {
   type CachedPreview,
   type FilePreviewMode,
   type FilePreviewTarget,
-  type LocalFileRef,
   type PreviewFailure,
 } from "../../lib/media/filePreview";
 import {
@@ -61,7 +61,7 @@ import { formatBytes } from "../../lib/composer/queue";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { haptic } from "../../lib/platform/platform";
 import { tokenize, type CodeToken } from "../../lib/timeline/highlight";
-import { fileBaseName } from "../../lib/links";
+import { fileBaseName, isVideoPath } from "../../lib/links";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import {
   createVirtualLineScroller,
@@ -353,20 +353,20 @@ function initialVideoState(session: VideoSession): VideoLoadState {
   return { status: "loading", sessionId: session.id };
 }
 
-function VideoView(props: { file: LocalFileRef }) {
-  const src = createMemo(() => localVideoUrl(props.file.path));
-  const label = createMemo(() => fileBaseName(props.file.path));
+function VideoView(props: { path: string; src: string }) {
+  const label = createMemo(() => fileBaseName(props.path));
   const [retryCount, setRetryCount] = createSignal(0);
   let sessionSeq = 0;
   const session = createMemo<VideoSession>((prev) => {
-    const videoSrc = src();
+    const videoSrc = props.src;
     const retries = retryCount();
     const isRetry = prev?.src === videoSrc && prev.retryCount !== retries;
     const attempt = isRetry ? prev.attempt + 1 : 0;
     return {
       id: ++sessionSeq,
       src: videoSrc,
-      requestSrc: attempt > 0 ? `${videoSrc}&_r=${attempt}` : videoSrc,
+      requestSrc:
+        attempt > 0 && !videoSrc.startsWith("blob:") ? `${videoSrc}&_r=${attempt}` : videoSrc,
       retryCount: retries,
       attempt,
       useCache: !isRetry,
@@ -557,6 +557,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
     onMarkdownAvailable: (available) => props.onMarkdownAvailable?.(available),
   });
   const textFile = () => ofKind(loader.ready(), "text");
+  const videoFile = createMemo(() => ofKind(loader.ready(), "video"));
   const binaryFile = () => ofKind(loader.ready(), "binary");
   const selectEntry = (entry: DirectoryEntry) => {
     const shown = loader.listing();
@@ -571,6 +572,16 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
     return current.status === "failed" ? current : null;
   };
   const failureDetail = (failed: NonNullable<ReturnType<typeof failure>>) => {
+    if (
+      failed.reason === "too_large" &&
+      !loader.listsDirectory() &&
+      isVideoPath(props.target.path)
+    ) {
+      return t("composer.attachments.fileSizeLimit", {
+        name: fileBaseName(props.target.path),
+        limitMb: MAX_REMOTE_VIDEO_BYTES / (1024 * 1024),
+      });
+    }
     const fixed = failureCopy()[failed.reason].detail;
     if (fixed !== null) return fixed;
     if (failed.offlineKind === "host") return t("errors.common.hostOffline");
@@ -581,7 +592,16 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
   return (
     <div class={styles.body}>
       <Switch>
-        <Match when={loader.localVideoFile()}>{(file) => <VideoView file={file()} />}</Match>
+        <Match when={loader.localVideoFile()}>
+          {(file) => <VideoView path={file().path} src={localVideoUrl(file().path)} />}
+        </Match>
+        <Match when={videoFile()} keyed>
+          {(file) => {
+            const src = URL.createObjectURL(file.blob);
+            onCleanup(() => URL.revokeObjectURL(src));
+            return <VideoView path={file.path} src={src} />;
+          }}
+        </Match>
         <Match when={failure()}>
           {(failed) => (
             <MessagePane

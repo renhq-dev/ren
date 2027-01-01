@@ -995,8 +995,8 @@ describe("ThreadPeekDialog", () => {
     await vi.waitFor(() => expect(readFile).toHaveBeenCalled());
     expect(contentHostId(document.querySelector('[role="region"]'))).toBe("srv_gpu");
     expect(readFile.mock.calls[0]).toEqual([
-      "/home/peer",
-      "plot.png",
+      "/",
+      "/home/peer/plot.png",
       undefined,
       expect.any(Number),
       expect.any(Number),

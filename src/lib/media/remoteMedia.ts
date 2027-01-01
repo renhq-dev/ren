@@ -7,10 +7,20 @@ export const MAX_REMOTE_IMAGE_BYTES = 8 * 1024 * 1024;
 export const REMOTE_IMAGE_CACHE_MAX_BYTES = 24 * 1024 * 1024;
 export const REMOTE_IMAGE_BG_TRIM_DELAY_MS = 15_000;
 const REMOTE_IMAGE_BG_TRIM_RATIO = 0.5;
-const REMOTE_IMAGE_TIMEOUT_MS = 20_000;
+const PREVIEW_TIMEOUT_MS = 20_000;
 const REMOTE_IMAGE_CACHE_LIMIT = 64;
 
-export function imageBlob({ bytes, mime }: { bytes: Uint8Array; mime: string }): Blob {
+export function readPreviewFile(
+  reader: RenDaemonClient["readFile"],
+  path: string,
+  maxBytes: number,
+) {
+  const root = isAbsoluteFsPath(path) ? "/" : /^[a-z]:[\\/]/i.exec(path)?.[0];
+  const cwd = root ?? fileDirName(path);
+  return reader(cwd, root ? path : fileBaseName(path), undefined, maxBytes, PREVIEW_TIMEOUT_MS);
+}
+
+export function mediaBlob({ bytes, mime }: { bytes: Uint8Array; mime: string }): Blob {
   const data =
     bytes.buffer instanceof ArrayBuffer
       ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -146,18 +156,12 @@ export function loadRemoteImage(
   const key = remoteImageKey(hostId, path);
   const existing = inflight.get(key);
   if (existing) return existing;
-  const promise = readFile(
-    fileDirName(path),
-    fileBaseName(path),
-    undefined,
-    MAX_REMOTE_IMAGE_BYTES,
-    REMOTE_IMAGE_TIMEOUT_MS,
-  )
+  const promise = readPreviewFile(readFile, path, MAX_REMOTE_IMAGE_BYTES)
     .then((result) => {
       if (result.kind !== "image") return null;
       const size = result.bytes.byteLength;
       if (size > REMOTE_IMAGE_CACHE_MAX_BYTES) return null;
-      const url = URL.createObjectURL(imageBlob(result));
+      const url = URL.createObjectURL(mediaBlob(result));
       if (!cache.set(key, { url, bytes: size })) {
         if (typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
         return null;

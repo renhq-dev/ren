@@ -11,7 +11,7 @@ import { createByteLru } from "../byteLru";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
-import { fileBaseName, fileDirName, isVideoPath } from "../links";
+import { isVideoPath, videoMimeType } from "../links";
 import { isLanguageLoaded, loadLanguage, raceGrammar, type Language } from "../timeline/highlight";
 import { computeLineRangeScrollTop, LINE_HEIGHT_PX } from "../timeline/virtualLines";
 import { childNameWithin, sortDirectoryEntries, type DirectoryEntry } from "./directoryPreview";
@@ -24,7 +24,7 @@ import {
   GRAMMAR_WAIT_MS,
   highlightLanguage,
   MAX_PREVIEW_BYTES,
-  PREVIEW_TIMEOUT_MS,
+  MAX_REMOTE_VIDEO_BYTES,
   previewCacheKey,
   previewLanguage,
   readCachedPreview,
@@ -37,8 +37,10 @@ import {
   type PreviewFailure,
 } from "./filePreview";
 import { canPreviewMarkdown } from "./markdownDocument";
+import { mediaBlob, readPreviewFile } from "./remoteMedia";
 
 type FilePreviewLoaded =
+  | { kind: "video"; path: string; blob: Blob }
   | ({ kind: "text" } & CachedPreview)
   | { kind: "binary"; mime: string; size: number }
   | { kind: "directory"; path: string; entries: readonly DirectoryEntry[] };
@@ -381,11 +383,13 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
     const path = target.path;
     const hostId = fileReadHostId(target.origin);
     const cacheKey = previewCacheKey(path, hostId);
+    const showFile = (file: FilePreviewLoaded) => setState({ status: "ready", cacheKey, file });
     if (!refresh) setState({ status: "loading" });
     refreshPending = false;
     const readFile = options.readFile();
     const listDirectory = options.listDirectory();
     const directory = listsDirectory();
+    const videoMime = directory ? undefined : videoMimeType(path);
     const list = async (reader: RenDaemonClient["listDirectory"]) => ({
       kind: "directory" as const,
       path,
@@ -393,12 +397,10 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
     });
     const read = async (reader: RenDaemonClient["readFile"]) => {
       try {
-        return await reader(
-          fileDirName(path),
-          fileBaseName(path),
-          undefined,
-          MAX_PREVIEW_BYTES,
-          PREVIEW_TIMEOUT_MS,
+        return await readPreviewFile(
+          reader,
+          path,
+          videoMime ? MAX_REMOTE_VIDEO_BYTES : MAX_PREVIEW_BYTES,
         );
       } catch (err) {
         if (current !== token || !listDirectory || classifyReadError(err) !== "not_file") throw err;
@@ -435,7 +437,13 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
           scrollTop: listings.get(cacheKey)?.scrollTop ?? 0,
         });
         setReveal(state().status === "loading");
-        setState({ status: "ready", cacheKey, file: result });
+        showFile(result);
+        return;
+      }
+      if (videoMime) {
+        const mime = result.mime.startsWith("video/") ? result.mime : videoMime;
+        const blob = mediaBlob({ bytes: result.bytes, mime });
+        showFile({ kind: "video", path, blob });
         return;
       }
       const waitForGrammar =
@@ -455,19 +463,11 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
         cachePreview(cacheKey, { text, size: result.size });
         const shown = shownText();
         if (shown?.text === text && shown.size === result.size) return;
-        setState({
-          status: "ready",
-          cacheKey,
-          file: { kind: "text", text, size: result.size },
-        });
+        showFile({ kind: "text", text, size: result.size });
         return;
       }
       forgetPreview(cacheKey);
-      setState({
-        status: "ready",
-        cacheKey,
-        file: { kind: "binary", mime: result.mime, size: result.size },
-      });
+      showFile({ kind: "binary", mime: result.mime, size: result.size });
     } catch (err) {
       if (current !== token) return;
       const reason = classifyReadError(err);
@@ -498,9 +498,13 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
         options.readFile() !== null,
         localVideoFile() !== null,
       ] as const,
-    ([path, hostId, connected, , isVideo], previous) =>
+    ([path, hostId, connected, , isLocalVideo], previous) =>
       untrack(() => {
-        if (isVideo) return;
+        if (isLocalVideo) {
+          token++;
+          setState({ status: "loading" });
+          return;
+        }
         if (previous?.[0] === path && previous[1] === hostId && !previous[4]) {
           const current = state();
           const reload = reloadOnReconnect({

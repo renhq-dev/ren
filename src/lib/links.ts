@@ -86,7 +86,13 @@ export interface FileLink {
 export const LINE_FRAGMENT_RE = /^L(\d+)(?:-L?(\d+))?$/i;
 const SANDBOX_HREF_RE = /^sandbox:(\/(?!\/).*)$/i;
 export const LINE_SUFFIX_RE = /:(\d+)(?:-(\d+)|:\d+)?$/;
-const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|ogv)$/i;
+const VIDEO_MIME = new Map([
+  [".mp4", "video/mp4"],
+  [".m4v", "video/mp4"],
+  [".webm", "video/webm"],
+  [".mov", "video/quicktime"],
+  [".ogv", "video/ogg"],
+]);
 const IMAGE_FILE_RE = /[^/]\.(png|jpe?g|gif|webp|svg)$/i;
 const LOCAL_ROOT_RE = /^\/(Users|home|tmp|var\/folders|private)\//;
 
@@ -134,6 +140,14 @@ export function parseFileHref(href: string): FileLink | null {
   const suffix = sandboxPath ? LINE_SUFFIX_RE.exec(rawPath) : null;
   const path = safeDecode(suffix ? rawPath.slice(0, suffix.index) : rawPath);
   if (!path || path === "/") return null;
+  return fileLinkWithRange(path, fragment, suffix);
+}
+
+export function fileLinkWithRange(
+  path: string,
+  fragment: string,
+  suffix: RegExpExecArray | null = null,
+): FileLink {
   const range = LINE_FRAGMENT_RE.exec(fragment) ?? suffix;
   const start = range ? Number(range[1]) : null;
   const end = range?.[2] ? Number(range[2]) : null;
@@ -169,8 +183,12 @@ export function formatLineRange(link: Pick<FileLink, "line" | "endLine">): strin
   return link.endLine ? `${link.line}–${link.endLine}` : String(link.line);
 }
 
+export function videoMimeType(path: string): string | undefined {
+  return VIDEO_MIME.get(path.slice(path.lastIndexOf(".")).toLowerCase());
+}
+
 export function isVideoPath(value: string): boolean {
-  return VIDEO_EXT_RE.test(value);
+  return videoMimeType(value) !== undefined;
 }
 
 export function isImageFilePath(value: string): boolean {

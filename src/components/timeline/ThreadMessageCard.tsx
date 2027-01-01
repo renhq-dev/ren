@@ -176,10 +176,10 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
               <MessageSegmentView
                 segment={seg()}
                 hostId={hostId()}
+                cwd={sender()?.cwd}
                 draftThreadId={props.draftThreadId}
                 readFile={content()?.readFile ?? null}
                 connected={content()?.connected}
-                peerVideo="file"
                 compact
               />
             )}

@@ -50,6 +50,7 @@ interface MarkdownProps {
   compact?: boolean;
   segment?: boolean;
   listCode?: ListCode;
+  cwd?: string | null | undefined;
   hostId?: string | null | undefined;
   readFile?: RenDaemonClient["readFile"] | null;
   connected?: boolean | undefined;
@@ -240,15 +241,17 @@ export function Markdown(props: MarkdownProps) {
       return props.blocks;
     }
     const text = props.text ?? "";
-    const remote = Boolean(props.hostId);
+    const options = { remote: Boolean(props.hostId), cwd: props.cwd };
     if (props.streaming) {
-      streamState = renderStreamingMarkdownBlocks(streamState, completeStreamingMarkdown(text), {
-        remote,
-      });
+      streamState = renderStreamingMarkdownBlocks(
+        streamState,
+        completeStreamingMarkdown(text),
+        options,
+      );
       return streamState.blocks;
     }
     streamState = null;
-    return renderMarkdownBlocks(text, { remote });
+    return renderMarkdownBlocks(text, options);
   });
   let streamed = false;
   const [rootEl, setRootEl] = createSignal<HTMLDivElement>();

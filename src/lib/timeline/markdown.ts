@@ -8,6 +8,7 @@ import { formatThreadLinkLabel, parseThreadHref } from "../daemon/threadLinks";
 import { i18n, t } from "../i18n/runtime";
 import {
   fileBaseName,
+  fileLinkWithRange,
   formatLineRange,
   isAbsoluteFsPath,
   isLocalPath,
@@ -36,16 +37,17 @@ interface TrustedElement {
 }
 
 type RenderMode =
-  | { kind: "timeline" | "stream" | "isolated"; remote: boolean }
+  | { kind: "timeline" | "stream" | "isolated"; remote: boolean; cwd: string | null }
   | { kind: "document"; ctx: DocumentMarkdownContext };
 
 interface ActiveRender {
   trusted: Map<string, TrustedElement> | null;
   document: (DocumentMarkdownContext & { inHeading: boolean }) | null;
   remote: boolean;
+  cwd: string | null;
 }
 
-let active: ActiveRender = { trusted: null, document: null, remote: false };
+let active: ActiveRender = { trusted: null, document: null, remote: false, cwd: null };
 let trustedSeq = 0;
 
 function withTrustedRender<T>(mode: RenderMode, run: () => T): T {
@@ -54,6 +56,7 @@ function withTrustedRender<T>(mode: RenderMode, run: () => T): T {
     trusted: getPurify() ? new Map() : null,
     document: mode.kind === "document" ? { ...mode.ctx, inHeading: false } : null,
     remote: mode.kind !== "document" && mode.remote,
+    cwd: mode.kind === "document" ? null : mode.cwd,
   };
   try {
     return run();
@@ -257,7 +260,7 @@ function renderFileLink(
 export function renderVideoFileBlock(video: VideoSegment): string | null {
   const path = parseLocalVideoQueryPath(video.src);
   if (!path || !isAbsoluteFsPath(path) || hasControlChar(path) || !isVideoPath(path)) return null;
-  return withTrustedRender({ kind: "timeline", remote: false }, () => {
+  return withTrustedRender({ kind: "timeline", remote: false, cwd: null }, () => {
     const link = { path, line: null, endLine: null };
     const button = renderFileLink(link, escapeAttr(video.caption), video.caption);
     return sanitizeHtml(`<p>${button}</p>`);
@@ -272,13 +275,24 @@ function renderThreadLink(threadRef: string, labelHtml: string, imageOnly: boole
   return `<button type="button" class="${THREAD_LINK_CLASS}" ${trust}>${label === "@" ? escapeAttr(t("timeline.markdown.threadMentionFallback")) : label}</button>`;
 }
 
+function relativeFileLink(href: string, cwd: string | null): FileLink | null {
+  if (!cwd || !isAbsoluteFsPath(cwd) || hasControlChar(href)) return null;
+  const [rawPath, fragment] = href.trim().split("#", 2);
+  if (!rawPath || /[?&]/.test(rawPath)) return null;
+  const relative = safeDecode(rawPath);
+  if (relative.startsWith("/") || /[:\\]/.test(relative) || hasControlChar(relative)) return null;
+  const path = resolvePosixPath(cwd, relative);
+  if (path === "/") return null;
+  return fileLinkWithRange(path, fragment ?? "");
+}
+
 renderer.link = function ({ href, tokens }) {
   const label = this.parser.parseInline(tokens);
   if (href === PENDING_LINK_HREF) return `<a class="ren-pending-link">${label}</a>`;
   const threadRef = parseThreadHref(href);
   if (threadRef)
     return renderThreadLink(threadRef, label, tokens.length === 1 && tokens[0]?.type === "image");
-  const file = href ? parseFileHref(href) : null;
+  const file = parseFileHref(href) ?? relativeFileLink(href, active.cwd);
   if (file && !hasControlChar(file.path)) {
     return renderFileLink(file, label, tokens.map((token) => token.raw).join(""));
   }
@@ -739,12 +753,14 @@ export function clearMarkdownCache(): void {
 type MarkdownLinks = TokensList["links"];
 
 interface RenderMarkdownOptions {
+  cwd?: string | null | undefined;
   remote?: boolean;
   streaming?: boolean;
   links?: MarkdownLinks | undefined;
 }
 
 export interface StreamingMarkdownState {
+  cwd: string | null;
   locale: string;
   remote: boolean;
   source: string;
@@ -839,18 +855,19 @@ function stablePrefix(tail: string, tokens: TokensList) {
 export function renderStreamingMarkdownBlocks(
   prev: StreamingMarkdownState | null,
   markdown: string,
-  options?: Pick<RenderMarkdownOptions, "remote">,
+  options?: Pick<RenderMarkdownOptions, "remote" | "cwd">,
 ): StreamingMarkdownState {
   const locale = i18n().locale;
   const remote = Boolean(options?.remote);
-  const prior = prev?.locale === locale && prev.remote === remote ? prev : null;
+  const cwd = options?.cwd ?? null;
+  const prior = prev?.locale === locale && prev.remote === remote && prev.cwd === cwd ? prev : null;
   if (prior?.source === markdown) return prior;
-  const source = { locale, remote, source: markdown };
+  const source = { locale, remote, cwd, source: markdown };
   const empty = { stableRaw: "", settledRaw: "", stableBlocks: [] };
   const full = () => ({
     ...source,
     ...empty,
-    blocks: renderMarkdownBlocks(markdown, { remote, streaming: true }),
+    blocks: renderMarkdownBlocks(markdown, { remote, cwd, streaming: true }),
   });
   if (markdown.includes("\r")) return full();
 
@@ -871,6 +888,7 @@ export function renderStreamingMarkdownBlocks(
     const rendered = renderTokens(tokens, {
       kind: previous.length || count ? "isolated" : "stream",
       remote,
+      cwd,
     });
     const blocks = previous.length ? [...previous, ...rendered] : rendered;
     const stableBlocks = count ? blocks.slice(0, previous.length + count) : previous;
@@ -885,17 +903,18 @@ export function renderStreamingMarkdownBlocks(
 export function renderMarkdownBlocks(markdown: string, options?: RenderMarkdownOptions): string[] {
   const locale = i18n().locale;
   const remote = Boolean(options?.remote);
+  const cwd = options?.cwd ?? null;
   const links = options?.links;
   if (links && Object.keys(links).length) {
-    return renderWithLinks(markdown, links, { kind: "isolated", remote });
+    return renderWithLinks(markdown, links, { kind: "isolated", remote, cwd });
   }
-  const docKey = `${locale}\0${remote ? "r\0" : ""}${markdown}`;
+  const docKey = `${locale}\0${remote ? "r" : "l"}\0${cwd ?? ""}\0${markdown}`;
   const cachedDoc = docBlocksCache.get(docKey);
   if (cachedDoc !== undefined) return cachedDoc;
 
   let result: string[];
   try {
-    result = renderTokens(marked.lexer(markdown), { kind: "timeline", remote });
+    result = renderTokens(marked.lexer(markdown), { kind: "timeline", remote, cwd });
   } catch (err) {
     if (!(err instanceof RangeError)) throw err;
     result = fallbackPlainBlock(markdown);

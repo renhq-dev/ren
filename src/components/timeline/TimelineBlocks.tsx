@@ -180,6 +180,7 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
                   <TimelineRow
                     item={b().item}
                     threadId={renderedId()}
+                    cwd={props.cwd}
                     draftThreadId={props.draftThreadId ?? null}
                     harnessId={rowHarnessIds().get(b().item.key) ?? provider()}
                     hostId={hostId()}

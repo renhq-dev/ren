@@ -2,27 +2,29 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clearRemoteImageCache,
   extractLocalMediaPath,
-  imageBlob,
   loadRemoteImage,
+  mediaBlob,
   peekRemoteImage,
   pinRemoteImage,
+  readPreviewFile,
   REMOTE_IMAGE_BG_TRIM_DELAY_MS,
   REMOTE_IMAGE_CACHE_MAX_BYTES,
   remoteImageCacheStats,
   trimRemoteImageCache,
 } from "./remoteMedia";
 import type { RenDaemonClient } from "../daemon/daemon";
+import { fileBaseName } from "../links";
 import { must } from "../../test/assert";
 
 function fakeReader(bytesByName: Record<string, number>): RenDaemonClient["readFile"] {
-  return vi.fn(async (dir, file) => {
-    const size = bytesByName[file] ?? 1024;
+  return vi.fn(async (_dir, file) => {
+    const size = bytesByName[fileBaseName(file)] ?? 1024;
     return {
       kind: "image" as const,
       mime: "image/png",
       bytes: new Uint8Array(size),
       size,
-      path: `${dir}/${file}`,
+      path: file,
       modifiedAt: "2026-12-20T00:00:00.000Z",
     };
   });
@@ -30,9 +32,19 @@ function fakeReader(bytesByName: Record<string, number>): RenDaemonClient["readF
 
 it("keeps only the image byte range when a file shares its buffer", async () => {
   const bytes = Uint8Array.of(0, 1, 2, 3).subarray(1, 3);
-  const blob = imageBlob({ bytes, mime: "image/png" });
+  const blob = mediaBlob({ bytes, mime: "image/png" });
   expect(blob.type).toBe("image/png");
   expect(new Uint8Array(await blob.arrayBuffer())).toEqual(Uint8Array.of(1, 2));
+});
+
+it.each([
+  ["/repo/link.png", "/", "/repo/link.png"],
+  ["C:\\repo\\link.png", "C:\\", "C:\\repo\\link.png"],
+  ["images/link.png", "images", "link.png"],
+])("scopes preview reads for %s", async (path, cwd, file) => {
+  const reader = fakeReader({});
+  await readPreviewFile(reader, path, 50);
+  expect(reader).toHaveBeenCalledWith(cwd, file, undefined, 50, expect.any(Number));
 });
 
 describe("extractLocalMediaPath", () => {

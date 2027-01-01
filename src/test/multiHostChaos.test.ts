@@ -10,6 +10,7 @@ import { asHostId, hostIdFromKey, rawIdFromKey, toHostKey } from "../lib/daemon/
 import { rebaseThreadLinksForHost, resolveThreadRef } from "../lib/daemon/threadLinks";
 import { createHostScope } from "../lib/harnesses/hostScope";
 import { createPluginHosts } from "../lib/daemon/pluginHosts";
+import { readPreviewFile } from "../lib/media/remoteMedia";
 import { createPrWatchStore } from "../lib/prWatch/prWatchStore";
 import { createHarnessCatalogSync } from "../lib/settings/settingsController";
 import { createAppDaemon } from "../lib/shell/appDaemon";
@@ -69,6 +70,18 @@ async function draftFixture() {
   };
   return { app, draft, sidebar, project, origin, peer, channel, wire, reconnect, build };
 }
+
+it("previews cross-directory peer symlinks while preserving daemon state protection", async ({
+  skip,
+}) => {
+  const { peer, channel } = await draftFixture();
+  if (!peer.cwd.startsWith("/")) skip();
+  const { link, protectedLink } = await peer.previewLinks();
+  const reader = channel()!.client.readFile;
+  const result = await readPreviewFile(reader, link, 1024);
+  expect(new TextDecoder().decode(result.bytes)).toBe("peer notes");
+  await expect(readPreviewFile(reader, protectedLink, 1024)).rejects.toThrow(/daemon state/i);
+});
 
 it("keeps a pinned peer draft off the primary during an outage and sends it once after reconnect", async () => {
   const { app, draft, sidebar, project, origin, peer, channel, wire, reconnect } =

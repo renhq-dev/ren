@@ -61,8 +61,8 @@ describe("PromptCard on a remote thread", () => {
     );
     expect(sources.some((src) => src.includes("/local-image"))).toBe(false);
     expect(readFile).toHaveBeenCalledWith(
-      "/home/peer",
-      "plot.png",
+      "/",
+      "/home/peer/plot.png",
       undefined,
       expect.any(Number),
       expect.any(Number),

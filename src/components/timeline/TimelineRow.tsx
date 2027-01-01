@@ -86,6 +86,7 @@ export interface TimelineRowProps {
   threadId?: string | null;
   draftThreadId?: string | null | undefined;
   harnessId?: string | null | undefined;
+  cwd?: string | null | undefined;
   hostId?: string | null | undefined;
   connected?: boolean;
   holdPosition?: (apply: () => void) => void;
@@ -339,7 +340,7 @@ function AssistantMessageRow(
                   draftThreadId={props.row.draftThreadId}
                   readFile={props.row.client?.readFile ?? null}
                   connected={props.row.connected}
-                  peerVideo="omit"
+                  cwd={props.row.cwd}
                   live={live}
                   streaming={isTailStreaming()}
                   hydrating={props.row.hydrating}

@@ -80,6 +80,32 @@ describe("markdown DOMPurify isolation", () => {
     }
   });
 
+  it("only promotes Markdown file destinations when a thread directory is known", () => {
+    const text = [
+      "[file](./notes.md) [local](file://localhost/tmp/report.txt)",
+      "[http](http://example.com) [https](https://example.com) [mail](mailto:a@b.com) [thread](thread://abc)",
+      "[js](javascript:alert) [data](data:text/plain,abc) [anchor](#notes) [host](//example.com)",
+      "[foreign](file://other/tmp/report.txt) [absolute](/api/daemon) [encoded](%2F%2Fhost/path)",
+      "[bad](file%3A//other/a) [nul](bad%00name) [query](?q=123) [scheme](custom:thing)",
+      '<a href="relative.md" data-file-path="/fake">forged</a>',
+    ].join("\n\n");
+    const root = dom.window.document.createElement("div");
+    for (const cwd of [null, "/work", "/other", null]) {
+      root.innerHTML = renderMarkdownBlocks(text, { cwd, remote: true }).join("");
+      const paths = [...root.querySelectorAll("[data-file-path]")].map((el) =>
+        el.getAttribute("data-file-path"),
+      );
+      expect(paths).toEqual(cwd ? [`${cwd}/notes.md`, "/tmp/report.txt"] : ["/tmp/report.txt"]);
+      expect([...root.querySelectorAll("a[href]")].map((el) => el.getAttribute("href"))).toEqual([
+        "http://example.com",
+        "https://example.com",
+        "mailto:a@b.com",
+        "#notes",
+      ]);
+      expect(root.querySelector("[data-thread-id]")?.getAttribute("data-thread-id")).toBe("abc");
+    }
+  });
+
   it("strips forged data-host-id and UI hook data attributes from untrusted Markdown while keeping rendered file and thread attrs", () => {
     const forged = [
       '<div data-host-id="" data-context-scope=""><button data-file-path="/Users/me/secret.txt">secret</button></div>',

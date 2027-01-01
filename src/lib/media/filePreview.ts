@@ -12,7 +12,7 @@ import { fileBaseName } from "../links";
 
 export const MAX_PREVIEW_BYTES = 1_000_000;
 export const MAX_HIGHLIGHT_BYTES = 200_000;
-export const PREVIEW_TIMEOUT_MS = 20_000;
+export const MAX_REMOTE_VIDEO_BYTES = 25 * 1024 * 1024;
 export const GRAMMAR_WAIT_MS = 150;
 const MAX_PREVIEW_LINES = 5_000;
 
@@ -120,7 +120,7 @@ export function classifyReadError(err: unknown): PreviewFailure {
   const raw = asRecord(err)?.message ?? err;
   const message = typeof raw === "string" ? raw : "";
   if (/ENOENT|no such file/i.test(message)) return "missing";
-  if (/too large/i.test(message)) return "too_large";
+  if (/too large|exceeds requested size limit/i.test(message)) return "too_large";
   if (/not a file|EISDIR|path is not a directory/i.test(message)) return "not_file";
   return "error";
 }

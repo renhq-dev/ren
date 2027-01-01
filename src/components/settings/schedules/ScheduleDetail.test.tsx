@@ -117,8 +117,8 @@ describe("ScheduleDetail run output", () => {
     expect(image.getAttribute("src") ?? "").not.toContain("/local-image");
     await vi.waitFor(() => expect(image.getAttribute("src")).toBe("blob:peer-chart"));
     expect(readFile).toHaveBeenCalledWith(
-      "/Users/sam/repo",
-      "chart.png",
+      "/",
+      "/Users/sam/repo/chart.png",
       undefined,
       expect.any(Number),
       expect.any(Number),

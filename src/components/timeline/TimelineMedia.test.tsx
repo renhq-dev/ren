@@ -630,8 +630,8 @@ describe("Markdown inline images", () => {
     expect(rawRemote.getAttribute("src")).toBe("blob:raw-remote-shot");
     expect(rawRemote.getAttribute("width")).toBe("120");
     expect(readFileImpl).toHaveBeenCalledWith(
-      "/home/dev",
-      "shot.png",
+      "/",
+      "/home/dev/shot.png",
       undefined,
       expect.any(Number),
       expect.any(Number),

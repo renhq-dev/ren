@@ -120,7 +120,7 @@ describe("thread message on a remote thread", () => {
       makeToolCall("m1", {
         name: "agent_message",
         status: "completed",
-        agentMessage: { event: "message", sender: { id: "s1" }, text: "Done training." },
+        agentMessage: { event: "message", sender: { id: "s1" }, text: "[Results](results.txt)" },
       }),
       "10",
     );
@@ -135,11 +135,24 @@ describe("thread message on a remote thread", () => {
     const client = fakeRoutedClient({ fetchAgent });
 
     dispose = render(
-      () => <TimelineRow item={item} hostId="srv_gpu" client={client} threads={[sender]} />,
+      () => (
+        <TimelineRow
+          item={item}
+          hostId="srv_gpu"
+          cwd="/receiver"
+          client={client}
+          threads={[sender]}
+        />
+      ),
       document.body,
     );
 
     expect(document.body.textContent).toContain("GPU trainer");
+    document.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    flushSync();
+    expect(document.querySelector("button[data-file-path]")?.getAttribute("data-file-path")).toBe(
+      "/home/peer/results.txt",
+    );
     expect(fetchAgent).not.toHaveBeenCalled();
   });
 
@@ -309,7 +322,7 @@ describe("thread message body origin", () => {
       );
       expect(Boolean(body.querySelector('[src*="/local-image"]'))).toBe(!expected);
       const files = () => readFile.mock.calls.map(([, name]) => name).sort();
-      const images = ["shot.png", "small.png"];
+      const images = ["/tmp/work/shot.png", "/tmp/work/small.png"];
       expect(files()).toEqual(expected && sender !== "offline" ? images : []);
       setOnline(true);
       flushSync();

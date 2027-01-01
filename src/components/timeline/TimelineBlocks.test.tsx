@@ -179,6 +179,58 @@ describe("TimelineBlocks", () => {
     ]).toEqual([null, true]);
   });
 
+  it.each(["local", "peer:remote"])(
+    "resolves streaming and settled file links against the displayed cwd on %s",
+    (id) => {
+      const reply = toTimelineItem(
+        {
+          type: "assistant_message",
+          text: "[manifest](package.json) [guide](./My%20Guide.md#L10)\n\n[lines](src/./foo.ts#L1-L5) [parent](../sibling.ts)",
+          messageId: "m1",
+        },
+        "e1:2",
+      );
+      const [cwd, setCwd] = createSignal<string | null>(null);
+      const [streaming, setStreaming] = createSignal(true);
+      dispose = render(
+        () => (
+          <TimelineBlocks
+            {...baseProps}
+            blocks={[
+              { kind: "item", key: reply.key, item: reply, isTurnEnd: true, isTurnStart: true },
+            ]}
+            renderedId={id}
+            clientThreadId={id}
+            cwd={cwd()}
+            working={streaming()}
+            streamingKey={reply.key}
+          />
+        ),
+        document.body,
+      );
+      const files = () =>
+        [...document.querySelectorAll<HTMLElement>("button[data-file-path]")].map(({ dataset }) => [
+          dataset.filePath,
+          dataset.fileLine,
+          dataset.fileLineEnd,
+        ]);
+      expect(files()).toEqual([]);
+      for (const live of [true, false]) {
+        setStreaming(live);
+        for (const dir of ["/work/a", "/work/b"]) {
+          setCwd(dir);
+          flushSync();
+          expect(files()).toEqual([
+            [`${dir}/package.json`, undefined, undefined],
+            [`${dir}/My Guide.md`, "10", undefined],
+            [`${dir}/src/foo.ts`, "1", "5"],
+            ["/work/sibling.ts", undefined, undefined],
+          ]);
+        }
+      }
+    },
+  );
+
   it("withholds remote file reads until clientThreadId matches renderedId", () => {
     const reply = toTimelineItem(
       { type: "assistant_message", text: "![plot](/home/peer/plot.png)", messageId: "m1" },
@@ -204,8 +256,8 @@ describe("TimelineBlocks", () => {
     setClientThreadId("srv_gpu:remote-1");
     flushSync();
     expect(readFile).toHaveBeenCalledWith(
-      "/home/peer",
-      "plot.png",
+      "/",
+      "/home/peer/plot.png",
       undefined,
       expect.any(Number),
       expect.any(Number),

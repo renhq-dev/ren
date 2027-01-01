@@ -1,10 +1,9 @@
 import { createEffect, createMemo, createSignal, onSettled, untrack } from "solid-js";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
-import { fileBaseName, fileDirName } from "../links";
-import { classifyReadError, PREVIEW_TIMEOUT_MS, type PreviewFailure } from "./filePreview";
+import { classifyReadError, type PreviewFailure } from "./filePreview";
 import type { ImageFileTarget } from "./mediaViewerGallery";
-import { imageBlob, MAX_REMOTE_IMAGE_BYTES } from "./remoteMedia";
+import { MAX_REMOTE_IMAGE_BYTES, mediaBlob, readPreviewFile } from "./remoteMedia";
 
 export interface ImageFileFailure {
   reason: PreviewFailure | "unreadable" | "offline";
@@ -49,19 +48,13 @@ export function createImageFile(input: ImageFileInput) {
     const current = ++token;
     replace({ status: "loading" });
     try {
-      const result = await readFile(
-        fileDirName(file.path),
-        fileBaseName(file.path),
-        undefined,
-        MAX_REMOTE_IMAGE_BYTES,
-        PREVIEW_TIMEOUT_MS,
-      );
+      const result = await readPreviewFile(readFile, file.path, MAX_REMOTE_IMAGE_BYTES);
       if (current !== token) return;
       if (result.kind !== "image") {
         fail("unreadable");
         return;
       }
-      const blob = imageBlob(result);
+      const blob = mediaBlob(result);
       replace({ status: "ready", url: URL.createObjectURL(blob), blob });
     } catch (err) {
       if (current !== token) return;

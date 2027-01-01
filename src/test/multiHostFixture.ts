@@ -4,6 +4,7 @@ interface TestHost {
   port: number;
   stop(): Promise<void>;
   archive(id: string): Promise<unknown>;
+  previewLinks(): Promise<{ link: string; protectedLink: string }>;
   terminal(): Promise<string>;
 }
 

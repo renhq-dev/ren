@@ -2,6 +2,7 @@ import { createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asHostId } from "../../lib/daemon/hostRef";
+import { fileBaseName } from "../../lib/links";
 import { isDisabled } from "../../lib/interaction/inputGuards";
 import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
 import {
@@ -98,8 +99,8 @@ describe("MediaViewer for a linked file", () => {
     expect(dialog()!.getAttribute("aria-label")).toBe("final chart.png");
     await shown();
     expect(readFile).toHaveBeenCalledWith(
-      "/Users/me/shots",
-      "final chart.png",
+      "/",
+      "/Users/me/shots/final chart.png",
       undefined,
       8 * 1024 * 1024,
       expect.any(Number),
@@ -404,7 +405,12 @@ describe("MediaViewer for a directory gallery", () => {
       blobs.set(url, (blob as Blob).type);
       return url;
     };
-    openGallery(vi.fn(async (_dir: string, name: string) => ({ ...png, mime: `image/${name}` })));
+    openGallery(
+      vi.fn(async (_dir: string, name: string) => ({
+        ...png,
+        mime: `image/${fileBaseName(name)}`,
+      })),
+    );
     await vi.waitFor(() => expect(slide(1).getAttribute("src")).toMatch(/^blob:/));
     expect([0, 1].map((index) => blobs.get(slide(index).getAttribute("src")!))).toEqual([
       "image/a.png",
@@ -433,7 +439,7 @@ describe("MediaViewer for a directory gallery", () => {
 
   it("explains a sibling that failed to load, blocks saving it, and still moves past it by key or swipe", async () => {
     const readFile = vi.fn(async (_dir: string, name: string) => {
-      if (name === "b.png") throw new Error("File is too large to display");
+      if (name === "/shots/b.png") throw new Error("File is too large to display");
       return png;
     });
     openGallery(readFile);
@@ -459,7 +465,7 @@ describe("MediaViewer for a directory gallery", () => {
   it("keeps arrow keys working after leaving a failed image whose Retry had focus", async () => {
     openGallery(
       vi.fn(async (_dir: string, name: string) => {
-        if (name === "a.png") throw new Error("File is too large to display");
+        if (name === "/shots/a.png") throw new Error("File is too large to display");
         return png;
       }),
     );

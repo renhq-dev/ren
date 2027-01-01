@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { connect, createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -52,6 +52,15 @@ async function boot(dir: string, peer = false) {
     port: target.port,
     id: daemon.getServerId(),
     terminal,
+    async previewLinks() {
+      const link = join(cwd, "linked.txt");
+      const protectedLink = join(cwd, "protected.txt");
+      await writeFile(join(dir, "notes.txt"), "peer notes");
+      await symlink("../notes.txt", link);
+      await writeFile(join(renHome, "hosts.json.fixture"), "protected");
+      await symlink("../daemon/hosts.json.fixture", protectedLink);
+      return { link, protectedLink };
+    },
     archive: (id: string) => daemon.agentManager.archiveAgent(id),
   };
 }

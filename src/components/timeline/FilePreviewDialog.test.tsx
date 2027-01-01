@@ -68,7 +68,7 @@ afterEach(() => {
 });
 
 describe("FilePreviewDialog", () => {
-  it("hides local actions and /local-video for remote or unresolved-host files, keeping actions for local Mac files", async () => {
+  it("hides local actions for remote or unresolved-host files", async () => {
     const readText = reader("console.log('remote');\n");
     renderDialog(
       {
@@ -81,8 +81,8 @@ describe("FilePreviewDialog", () => {
     );
     await vi.waitFor(() =>
       expect(readText).toHaveBeenCalledWith(
-        "/home/ml",
-        "train.py",
+        "/",
+        "/home/ml/train.py",
         undefined,
         expect.any(Number),
         expect.any(Number),
@@ -105,19 +105,88 @@ describe("FilePreviewDialog", () => {
     expect(document.querySelector('[aria-label="File actions"]')).toBeNull();
     dispose!();
     dispose = null;
+  });
 
-    const readVideo = reader("", "video/mp4", "binary");
+  it("plays peer video blobs and revokes each URL on target change and close", async () => {
+    const createObjectURL = vi.fn((blob: Blob) => `blob:${blob.type}`);
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static override createObjectURL = createObjectURL;
+        static override revokeObjectURL = revokeObjectURL;
+      },
+    );
+    const readFile = vi.fn<NonNullable<DialogProps["readFile"]>>(async (_cwd, path) => ({
+      path,
+      kind: "binary",
+      mime: path.endsWith(".mov") ? "application/octet-stream" : "video/mp4",
+      bytes: new Uint8Array(32),
+      size: 32,
+      modifiedAt: "",
+    }));
+    const targetFor = (path: string): FilePreviewTarget => ({
+      path,
+      line: null,
+      endLine: null,
+      origin: { kind: "remote", hostId: asHostId("srv_gpu") },
+    });
+    const [target, setTarget] = createSignal<FilePreviewTarget | null>(
+      targetFor("/home/ml/demo.mp4"),
+    );
+    dispose = render(
+      () => (
+        <FilePreviewDialog
+          target={target()}
+          isMobile={false}
+          readFile={readFile}
+          listDirectory={null}
+          connected
+          onOpenMediaViewer={() => {}}
+          onClose={() => setTarget(null)}
+        />
+      ),
+      host,
+    );
+    const src = () => document.querySelector("video")?.getAttribute("src");
+    await vi.waitFor(() => expect(src()).toBe("blob:video/mp4"));
+    expect(readFile).toHaveBeenCalledWith(
+      "/",
+      "/home/ml/demo.mp4",
+      undefined,
+      25 * 1024 * 1024,
+      expect.any(Number),
+    );
+    expect(document.querySelector('[aria-label="File actions"]')).toBeNull();
+    expect(createObjectURL.mock.calls[0]?.[0].size).toBe(32);
+    document.querySelector("video")!.dispatchEvent(new Event("error"));
+    flushSync();
+    document.querySelector<HTMLButtonElement>('[role="alert"] button')!.click();
+    flushSync();
+    expect(src()).toBe("blob:video/mp4");
+    setTarget(targetFor("/home/ml/take.mov"));
+    await vi.waitFor(() => expect(src()).toBe("blob:video/quicktime"));
+    expect(revokeObjectURL.mock.calls).toEqual([["blob:video/mp4"]]);
+    setTarget(null);
+    await vi.waitFor(() =>
+      expect(revokeObjectURL.mock.calls).toEqual([["blob:video/mp4"], ["blob:video/quicktime"]]),
+    );
+  });
+
+  it("shows the remote video size limit after a bounded read fails", async () => {
+    const readFile = reader("", "video/webm", "binary").mockRejectedValue(
+      new Error("File is too large to display"),
+    );
     renderDialog(
       {
-        path: "/home/ml/demo.mp4",
+        path: "/home/ml/big.webm",
         line: null,
         endLine: null,
         origin: { kind: "remote", hostId: asHostId("srv_gpu") },
       },
-      readVideo,
+      readFile,
     );
-    await vi.waitFor(() => expect(readVideo).toHaveBeenCalled());
-    await vi.waitFor(() => expect(document.body.textContent).toContain("No preview for this file"));
+    await vi.waitFor(() => expect(document.body.textContent).toContain("25 MB"));
     expect(document.querySelector("video")).toBeNull();
   });
 
@@ -163,7 +232,7 @@ describe("FilePreviewDialog", () => {
     cachePreview(previewCacheKey(aPath, null), { text: aText, size: aText.length });
     cachePreview(previewCacheKey(bPath, null), { text: bText, size: bText.length });
     const readFile = vi.fn(async (_dir: string, name: string) => {
-      const text = name === "cache-a.txt" ? aText : bText;
+      const text = name === aPath ? aText : bText;
       return {
         kind: "text" as const,
         bytes: new TextEncoder().encode(text),
@@ -379,8 +448,8 @@ describe("FilePreviewDialog directories", () => {
       expect(document.querySelector('[data-line="1"]')?.textContent).toContain("hello log"),
     );
     expect(readFile).toHaveBeenCalledWith(
-      "/Users/me/evidence/raw",
-      "log.txt",
+      "/",
+      "/Users/me/evidence/raw/log.txt",
       undefined,
       expect.any(Number),
       expect.any(Number),
@@ -541,8 +610,7 @@ describe("FilePreviewDialog markdown preview", () => {
       "/Users/me/ren/docs/DESIGN_SYSTEM.md": SIBLING_MD,
     },
   ) => {
-    const readFile = vi.fn(async (cwd: string, name: string) => {
-      const fullPath = cwd === "/" ? `/${name}` : `${cwd}/${name}`;
+    const readFile = vi.fn(async (_cwd: string, fullPath: string) => {
       const content = files[fullPath];
       if (content === undefined) throw new Error("ENOENT: no such file");
       return {
@@ -797,7 +865,7 @@ describe("FilePreviewDialog markdown preview", () => {
     const revokeObjectURL = vi.fn();
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL }));
     const readFile = vi.fn(async (cwd: string, name: string) => {
-      if (name === "REMOTE.md") {
+      if (name === "/home/dev/docs/REMOTE.md") {
         const text = "# Remote\n\n![Shot](./shot.png)\n";
         return {
           kind: "text" as const,
@@ -806,7 +874,7 @@ describe("FilePreviewDialog markdown preview", () => {
           size: text.length,
         };
       }
-      if (cwd === "/home/dev/docs" && name === "shot.png") {
+      if (cwd === "/" && name === "/home/dev/docs/shot.png") {
         return {
           kind: "image" as const,
           bytes: new Uint8Array([137, 80, 78, 71]),
@@ -846,8 +914,8 @@ describe("FilePreviewDialog markdown preview", () => {
     expect(img.getAttribute("data-remote-image-path")).toBe("/home/dev/docs/shot.png");
     await vi.waitFor(() => expect(img.getAttribute("src")).toBe("blob:remote-diagram"));
     expect(readFile).toHaveBeenCalledWith(
-      "/home/dev/docs",
-      "shot.png",
+      "/",
+      "/home/dev/docs/shot.png",
       undefined,
       expect.any(Number),
       expect.any(Number),
@@ -859,7 +927,7 @@ describe("FilePreviewDialog markdown preview", () => {
     const revokeObjectURL = vi.fn();
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL }));
     const readFile = vi.fn(async (cwd: string, name: string) => {
-      if (cwd === "/home/dev/a" && name === "README.md") {
+      if (cwd === "/" && name === "/home/dev/a/README.md") {
         const text = "# Root\n\n[![one](one.png)](sub/other.md)\n\n[more](sub/other.md)\n";
         return {
           kind: "text" as const,
@@ -868,7 +936,7 @@ describe("FilePreviewDialog markdown preview", () => {
           size: text.length,
         };
       }
-      if (cwd === "/home/dev/a" && name === "one.png") {
+      if (cwd === "/" && name === "/home/dev/a/one.png") {
         return {
           kind: "image" as const,
           bytes: new Uint8Array([137, 80, 78, 71]),
@@ -876,7 +944,7 @@ describe("FilePreviewDialog markdown preview", () => {
           size: 4,
         };
       }
-      if (cwd === "/home/dev/a/sub" && name === "other.md") {
+      if (cwd === "/" && name === "/home/dev/a/sub/other.md") {
         const text = "# Other\n\nPlain body.\n";
         return {
           kind: "text" as const,
@@ -932,7 +1000,7 @@ describe("FilePreviewDialog markdown preview", () => {
       await vi.waitFor(() =>
         expect(document.querySelector('[aria-label="other.md preview"]')).not.toBeNull(),
       );
-      const requested = readFile.mock.calls.map(([cwd, name]) => `${cwd}/${name}`);
+      const requested = readFile.mock.calls.map(([, path]) => path);
       expect(requested).not.toContain("/home/dev/a/sub/one.png");
     } finally {
       forgetPreview(previewCacheKey("/home/dev/a/README.md", "srv_gpu"));
