@@ -164,10 +164,10 @@ interface PasteFieldProps {
 }
 
 function PasteField(props: PasteFieldProps) {
-  let fieldEl!: HTMLTextAreaElement;
+  let fieldEl: HTMLTextAreaElement | undefined;
   const [composing, setComposing] = createSignal<string | null>(null);
   onSettled(() => {
-    if (props.autofocus) fieldEl.focus();
+    if (props.autofocus) fieldEl?.focus();
   });
 
   const insert = (byKeyboard = false) => {

@@ -176,12 +176,12 @@ function Message(props: FeedProps & { message: SwarmMessage }) {
 
 export function SwarmFeed(props: FeedProps) {
   const board = untrack(() => props.board);
-  let feed!: HTMLDivElement;
+  let feed: HTMLDivElement | undefined;
   let following = true;
   bindObserver(
     () => props.visible && board.messages().length,
     (count) => {
-      if (count && following) feed.scrollTop = feed.scrollHeight;
+      if (count && following && feed) feed.scrollTop = feed.scrollHeight;
     },
   );
   const empty = createMemo(() => !board.messages().length && !board.failure() && board.online());
@@ -194,7 +194,7 @@ export function SwarmFeed(props: FeedProps) {
       data-terminal={!board.active() || undefined}
       tabindex={0}
       onScroll={() => {
-        following = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 24;
+        if (feed) following = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 24;
       }}
     >
       <Show when={empty()}>

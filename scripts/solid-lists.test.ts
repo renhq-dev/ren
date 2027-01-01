@@ -20,6 +20,38 @@ tester.run("ren/solid-reactivity", solidLists.rules["solid-reactivity"], {
     { filename, code: `<For keyed={false} each={rows()}>{() => <button style={{color}} />}</For>` },
     { filename: "src/components/design/Examples.tsx", code: `<For each={rows()} />` },
     { filename: "src/components/Picker.test.tsx", code: `<For each={rows()} />` },
+    { filename: "src/components/Picker.test.tsx", code: `let anchor!: object; void anchor;` },
+    { filename: "src/components/Picker.fixtures.tsx", code: `let anchor!: object; void anchor;` },
+    { filename: "src/components/design/Examples.tsx", code: `let anchor!: object; void anchor;` },
+    {
+      filename,
+      code: `function f() { let anchor: object | null = null; const ensure = () => (anchor ??= {}); onSettled(() => { ensure(); }); createEffect(() => x(), () => ensure()); }`,
+    },
+    {
+      filename,
+      code: `function f() { let settled = false; onSettled(() => { settled = true; return () => { settled = false; }; }); onCleanup(() => { void settled; }); }`,
+    },
+    {
+      filename,
+      code: `function f() { let sizes: (() => void) | undefined; onSettled(() => { sizes = () => {}; return () => sizes?.(); }); }`,
+    },
+    {
+      filename,
+      code: `function f() { let dirty = false; const onClick = () => onSettled(() => { dirty = true; }); createEffect(() => open(), () => { if (dirty) dirty = false; }); return onClick; }`,
+    },
+    {
+      filename: "packages/daemon/packages/server/src/server/ren/foo.ts",
+      code: `let release!: () => void; void release;`,
+    },
+    {
+      filename,
+      code: `function f() { let anchor: object | null = null; const ensure = () => (anchor ??= {}); onSettled(ensure); createEffect(() => x(), () => ensure()); }`,
+    },
+    {
+      filename,
+      code: `function f() { let disposed = false; onSettled(() => () => { disposed = true; }); createEffect(() => x(), () => { if (!disposed) work(); }); }`,
+    },
+    { filename, code: `function f() { createEffect(() => x(), () => {}); }` },
   ],
   invalid: [
     {
@@ -63,5 +95,48 @@ tester.run("ren/solid-reactivity", solidLists.rules["solid-reactivity"], {
     },
     { filename, code: `createMemo(() => active() ? <LiveDot /> : null)`, errors: 1 },
     { filename, code: `createMemo(() => { if (pending()) return <><Badge /></>; })`, errors: 1 },
+    { filename, code: `function f() { let el!: HTMLDivElement; return el; }`, errors: 1 },
+    {
+      filename: "src/lib/state.ts",
+      code: `function f() { let anchor!: object; return anchor; }`,
+      errors: 1,
+    },
+    { filename, code: `createEffect(() => undefined, () => {})`, errors: 1 },
+    { filename, code: `createEffect(() => { return null; }, () => {})`, errors: 1 },
+    {
+      filename,
+      code: `import {createEffect as eff} from "solid-js"; eff(() => 0, () => {})`,
+      errors: 1,
+    },
+    {
+      filename,
+      code: `function f() { let anchor: { grace(): void } | null = null; onSettled(() => { anchor = make(); }); createEffect(() => loaded(), () => { anchor?.grace(); }); }`,
+      errors: 1,
+    },
+    {
+      filename,
+      code: `function f() { let anchor: { sync(): void } | null = null; const sync = () => anchor?.sync(); onSettled(() => { anchor = make(); }); bindObserver(() => active(), sync); }`,
+      errors: 1,
+    },
+    {
+      filename,
+      code: `function f() { const once = () => undefined; createEffect(once, () => {}); }`,
+      errors: 1,
+    },
+    {
+      filename,
+      code: `function f() { function once() { return undefined; } createEffect(once, () => {}); }`,
+      errors: 1,
+    },
+    {
+      filename,
+      code: `function f() { let anchor: { sync(): void } | null = null; const setup = () => { anchor = make(); }; onSettled(setup); createEffect(() => ready(), () => anchor?.sync()); }`,
+      errors: 1,
+    },
+    {
+      filename,
+      code: `function f() { let anchor: { sync(): void; dispose(): void } | null = null; onSettled(() => { return (anchor = make()).dispose; }); createEffect(() => ready(), () => anchor?.sync()); }`,
+      errors: 1,
+    },
   ],
 });

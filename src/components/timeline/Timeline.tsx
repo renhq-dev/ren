@@ -172,10 +172,10 @@ export function Timeline(props: TimelineProps) {
     () => props.threadId,
     () => null,
   );
-  let wrapEl!: HTMLDivElement;
-  let scrollEl!: HTMLDivElement;
-  let columnEl!: HTMLDivElement;
-  let clearanceEl!: HTMLDivElement;
+  let wrapEl: HTMLDivElement | undefined;
+  let scrollEl: HTMLDivElement | undefined;
+  let columnEl: HTMLDivElement | undefined;
+  let clearanceEl: HTMLDivElement | undefined;
   let jumpEl: HTMLButtonElement | undefined;
   const liveJumpEl = () => (jumpEl?.isConnected ? jumpEl : null);
   const embedded = untrack(() => Boolean(props.embedded));
@@ -541,20 +541,23 @@ export function Timeline(props: TimelineProps) {
     return () => props.handleRef?.(null);
   });
 
-  onSettled(() => props.scrollRef?.(scrollEl, columnEl));
+  onSettled(() => (scrollEl && columnEl ? props.scrollRef?.(scrollEl, columnEl) : undefined));
   const topOverlays = untrack(() => props.topOverlays) ?? createTopOverlayStack();
   const observeSearch = topOverlays.createObserver(searchOpen);
   bindObserver(topOverlays.height, (height) => {
-    const apply = () => wrapEl.style.setProperty("--timeline-notice-height", `${height}px`);
+    const wrap = wrapEl;
+    const scroll = scrollEl;
+    if (!wrap || !scroll) return;
+    const apply = () => wrap.style.setProperty("--timeline-notice-height", `${height}px`);
     const view = viewport.sessionView;
-    if (scrollEl.scrollTop <= 0) apply();
+    if (scroll.scrollTop <= 0) apply();
     else if (!view.isStuck() && view.holdReadingAnchor)
       view.holdReadingAnchor(apply, { flush: false });
     else {
-      const before = scrollEl.scrollHeight;
-      const atBottom = distanceFromBottom(scrollEl) <= 2;
+      const before = scroll.scrollHeight;
+      const atBottom = distanceFromBottom(scroll) <= 2;
       apply();
-      if (scrollEl.scrollHeight === before) return;
+      if (scroll.scrollHeight === before) return;
       if (atBottom) view.write();
       else view.sync();
     }
@@ -897,7 +900,7 @@ export function Timeline(props: TimelineProps) {
             const byKeyboard = isKeyboardActivation(e);
             if (jumpToReply()) viewport.revealTop(viewport.replyTop, !prefersReducedMotion());
             else viewport.glide(!prefersReducedMotion());
-            if (byKeyboard) scrollEl.focus({ preventScroll: true });
+            if (byKeyboard) scrollEl?.focus({ preventScroll: true });
           }}
           aria-label={jumpLabel()}
           data-tooltip={jumpLabel()}

@@ -124,18 +124,20 @@ export function MiddleTruncate(props: MiddleTruncateProps) {
   const rest = omit(props, "text", "tooltip", "class");
   const text = createMemo(() => props.text.replace(/\r\n|\r|\n/g, " "));
   const parts = createMemo(() => splitMiddleText(text()));
-  let root!: HTMLSpanElement;
-  let full!: HTMLSpanElement;
-  let start!: HTMLSpanElement;
-  let end!: HTMLSpanElement;
-  let display!: HTMLSpanElement;
+  let root: HTMLSpanElement | undefined;
+  let full: HTMLSpanElement | undefined;
+  let start: HTMLSpanElement | undefined;
+  let end: HTMLSpanElement | undefined;
+  let display: HTMLSpanElement | undefined;
 
   const measure = (value: ReturnType<typeof splitMiddleText>) => {
+    if (!root || !full || !start || !display) return;
     if (!root.clientWidth || start.scrollWidth <= start.clientWidth + 1) {
       delete display.dataset.start;
       delete display.dataset.end;
       return;
     }
+    const fullEl = full;
     const range = document.createRange();
     const budget =
       root.getBoundingClientRect().right -
@@ -143,7 +145,7 @@ export function MiddleTruncate(props: MiddleTruncateProps) {
       display.getBoundingClientRect().width;
     const label = fitMiddleText(value, budget, (part, from, to) => {
       if (from === to) return 0;
-      const node = full.firstChild;
+      const node = fullEl.firstChild;
       if (!node) return 0;
       const offset = part === "end" ? value.start.length : 0;
       range.setStart(node, offset + from);
@@ -155,7 +157,9 @@ export function MiddleTruncate(props: MiddleTruncateProps) {
   };
 
   createEffect(parts, measure, { defer: true });
-  onSettled(() => observeSize([root, start, end], () => measure(parts())));
+  onSettled(() =>
+    root && start && end ? observeSize([root, start, end], () => measure(parts())) : undefined,
+  );
 
   return (
     <span

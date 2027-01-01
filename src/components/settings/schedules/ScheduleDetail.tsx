@@ -87,13 +87,13 @@ function Prompt(props: { text: string }) {
   const promptId = createUniqueId();
   const [overflows, setOverflows] = createSignal(false);
 
-  let prompt!: HTMLParagraphElement;
+  let prompt: HTMLParagraphElement | undefined;
   const measure = () => {
-    if (!expanded()) setOverflows(prompt.scrollHeight > prompt.clientHeight + 1);
+    if (!expanded() && prompt) setOverflows(prompt.scrollHeight > prompt.clientHeight + 1);
   };
 
   bindObserver(() => (expanded() ? null : props.text), measure, { defer: true });
-  onSettled(() => observeSize([prompt], measure));
+  onSettled(() => (prompt ? observeSize([prompt], measure) : undefined));
 
   return (
     <>

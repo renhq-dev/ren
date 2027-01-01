@@ -348,7 +348,7 @@ function StepRow(props: StepRowProps) {
     return stripped.length ? stripped : null;
   });
   const onToggle = createMemo(() => props.onToggle);
-  let rowEl!: HTMLDivElement;
+  let rowEl: HTMLDivElement | undefined;
 
   return (
     <div
@@ -363,7 +363,9 @@ function StepRow(props: StepRowProps) {
         data-step-key={props.stepKey}
         aria-expanded={props.open ? "true" : "false"}
         aria-controls={props.open ? detailId : undefined}
-        onClick={(e) => onToggle()(rowEl, e.currentTarget)}
+        onClick={(e) => {
+          if (rowEl) onToggle()(rowEl, e.currentTarget);
+        }}
       >
         <span
           class={`${styles.statusSlot} ${slot().status === "failed" ? styles.statusSlotFailed : ""} ${slot().status === "canceled" ? styles.statusSlotCanceled : ""}`}
@@ -493,15 +495,16 @@ interface StepsListProps extends StepContext {
 
 function StepsList(props: StepsListProps) {
   const [stickToBottom, setStickToBottom] = createSignal(true);
-  let frameEl!: HTMLDivElement;
-  let listEl!: HTMLDivElement;
-  let innerEl!: HTMLDivElement;
+  let frameEl: HTMLDivElement | undefined;
+  let listEl: HTMLDivElement | undefined;
+  let innerEl: HTMLDivElement | undefined;
   let anchor: ReturnType<typeof bindStepsScroll> | null = null;
   let fade: ScrollFadeHandle | null = null;
 
   bindObserver(
     () => !props.standalone,
     () => {
+      if (!frameEl || !listEl || !innerEl) return undefined;
       const nextAnchor = bindStepsScroll(listEl, innerEl, setStickToBottom);
       const nextFade = attachEdgeFade(listEl, {
         frameEl,

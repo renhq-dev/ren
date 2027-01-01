@@ -2,6 +2,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  onCleanup,
   onSettled,
   untrack,
   type Accessor,
@@ -258,19 +259,25 @@ export function createVirtualLineScroller<T>(options: {
       };
     });
 
+  let disposed = false;
+  const ensureFade = (): ScrollFadeHandle | null => {
+    if (fadeHandle || disposed || !scrollerEl) return fadeHandle;
+    fadeHandle = attachScrollFade(scrollerEl, { observeMutations: false, readMetrics });
+    return fadeHandle;
+  };
+
   onSettled(() => {
-    if (!scrollerEl) return undefined;
-    const fade = attachScrollFade(scrollerEl, { observeMutations: false, readMetrics });
-    fadeHandle = fade;
-    return () => {
-      fadeHandle = null;
-      fade.stop();
-    };
+    ensureFade();
+  });
+  onCleanup(() => {
+    disposed = true;
+    fadeHandle?.stop();
+    fadeHandle = null;
   });
 
   createEffect(
     () => [options.items(), virtualized()] as const,
-    () => fadeHandle?.update(),
+    () => ensureFade()?.update(),
     { defer: true },
   );
 
@@ -280,7 +287,7 @@ export function createVirtualLineScroller<T>(options: {
     syncVerticalPadding(el);
     setViewportHeight(el.clientHeight);
     setScrollTop(el.scrollTop);
-    fadeHandle?.update();
+    ensureFade()?.update();
     const onScroll = () => setScrollTop(el.scrollTop);
     el.addEventListener("scroll", onScroll, { passive: true });
     const ro = new ResizeObserver(() => {
@@ -289,7 +296,7 @@ export function createVirtualLineScroller<T>(options: {
       setViewportHeight(el.clientHeight);
       setScrollTop(el.scrollTop);
 
-      onSettled(() => fadeHandle?.refresh());
+      onSettled(() => ensureFade()?.refresh());
     });
     ro.observe(el);
     return () => {

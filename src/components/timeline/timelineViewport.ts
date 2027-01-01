@@ -28,8 +28,8 @@ import { VISUAL_LOAD_EVENT } from "../../lib/visuals/visualArrival";
 import { forwardWheelToScroller } from "../../lib/platform/wheelPassthrough";
 
 interface TimelineViewportOptions {
-  scrollEl: () => HTMLDivElement;
-  columnEl: () => HTMLDivElement;
+  scrollEl: () => HTMLDivElement | undefined;
+  columnEl: () => HTMLDivElement | undefined;
   replyKey: () => string | null;
   ready: () => boolean;
   readFileFor: (threadId: string) => RemoteVisualReadFile | null;
@@ -67,27 +67,35 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
     if (options.embedded) return undefined;
     return addFlightPart({
       order: 1,
-      maxOffset: () => (anchor().isStuck() ? 0 : Infinity),
-      el: options.columnEl,
+      maxOffset: () => ((anchor()?.isStuck() ?? true) ? 0 : Infinity),
+      el: () => options.columnEl() ?? null,
       travel: (distance) => {
         const scroll = options.scrollEl();
+        if (!scroll) return 0;
+        const stuck = anchor()?.isStuck() ?? true;
         if (distance < 0) {
           const max = scroll.scrollHeight - scroll.clientHeight;
-          const top = anchor().isStuck() ? max : scroll.scrollTop;
+          const top = stuck ? max : scroll.scrollTop;
           return Math.min(0, Math.max(0, max + distance) - top);
         }
-        if (!anchor().isStuck()) return 0;
+        if (!stuck) return 0;
         if (scroll.scrollHeight > scroll.clientHeight) return distance;
         const bottom = scroll.lastElementChild?.getBoundingClientRect().bottom;
         const slack = bottom === undefined ? 0 : scroll.getBoundingClientRect().bottom - bottom;
         return Math.max(0, distance - slack);
       },
-      y: () =>
-        options.columnEl().getBoundingClientRect().top +
-        options.scrollEl().scrollTop -
-        anchor().predictTop(),
-      settle: () => anchor().settle(),
-      begin: (ms) => anchor().grace(flightGraceMs(ms)),
+      y: () => {
+        const scroll = options.scrollEl();
+        const column = options.columnEl();
+        if (!scroll || !column) return null;
+        return (
+          column.getBoundingClientRect().top +
+          scroll.scrollTop -
+          (anchor()?.predictTop() ?? scroll.scrollTop)
+        );
+      },
+      settle: () => anchor()?.settle(),
+      begin: (ms) => anchor()?.grace(flightGraceMs(ms)),
     });
   });
 
@@ -101,8 +109,9 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
       const token = ++revealSeq;
       threadArrival.cancel();
       const arriveNow = () => {
-        if (!arrive) return;
-        threadArrival.play(options.columnEl(), prefersReducedMotion());
+        const column = options.columnEl();
+        if (!arrive || !column) return;
+        threadArrival.play(column, prefersReducedMotion());
       };
       let arrived = false;
       const playIfVisible = () => {
@@ -111,13 +120,13 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
         arriveNow();
       };
       onFlush(playIfVisible);
-      anchor().settleContent(450);
+      anchor()?.settleContent(450);
       cancelAnimationFrame(revealFrame);
       revealFrame = requestAnimationFrame(() => {
         if (token !== revealSeq || !isCurrent()) return;
         if (stickToBottom()) {
-          anchor().grace(450);
-          anchor().write();
+          anchor()?.grace(450);
+          anchor()?.write();
         }
         shown();
         if (!arrived) {
@@ -127,23 +136,31 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
         revealFrame = requestAnimationFrame(() => {
           if (token !== revealSeq || !isCurrent()) return;
           if (stickToBottom()) {
-            anchor().grace(350);
-            anchor().write();
+            anchor()?.grace(350);
+            anchor()?.write();
           }
         });
       });
     },
-    grace: (ms) => anchor().grace(ms),
-    stick: () => anchor().stick(),
-    write: () => anchor().write(),
+    grace: (ms) => anchor()?.grace(ms),
+    stick: () => anchor()?.stick(),
+    write: () => anchor()?.write(),
     beforeWrite: () => options.beforeWrite?.(),
-    sync: () => anchor().sync(),
-    isStuck: () => anchor().isStuck(),
-    holdOffset: (update) => anchor().holdOffset(update),
-    holdReadingAnchor: (update, options) => anchor().holdReadingAnchor(update, options),
+    sync: () => anchor()?.sync(),
+    isStuck: () => anchor()?.isStuck() ?? true,
+    holdOffset: (update) => {
+      const current = anchor();
+      if (current) current.holdOffset(update);
+      else update();
+    },
+    holdReadingAnchor: (update, holdOptions) => {
+      const current = anchor();
+      if (current) current.holdReadingAnchor(update, holdOptions);
+      else update();
+    },
     landLive: (threadId, items, snapshot) => {
       const binding = bound;
-      if (!binding) return () => anchor().write();
+      if (!binding) return () => anchor()?.write();
       if (!snapshot) {
         liveCommit.begin();
       }
@@ -151,7 +168,7 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
       const suppressedKeys = new Set<string>();
       const landing = planLiveLanding(
         arrivals,
-        { atLatest: anchor().atLatest(), stuck: untrack(stickToBottom) },
+        { atLatest: anchor()?.atLatest() ?? true, stuck: untrack(stickToBottom) },
         (sent) => {
           const match = binding.optimistic()?.matchPromotedLanding(threadId, sent);
           if (!match) return null;
@@ -170,11 +187,11 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
           liveArrivals.clear();
           const smooth = !prefersReducedMotion();
           if (landing.kind === "scroll") {
-            anchor().glide(smooth);
+            anchor()?.glide(smooth);
           } else if (landing.kind === "glide") {
-            anchor().arrive(smooth);
+            anchor()?.arrive(smooth);
           } else if (snapshot) {
-            anchor().write();
+            anchor()?.write();
           }
         });
     },
@@ -190,17 +207,18 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
     bound = binding;
     onSettled(() => {
       const scrollEl = options.scrollEl();
+      if (!scrollEl) return undefined;
       const events = ["load", "error", "loadedmetadata", VISUAL_LOAD_EVENT];
       const onMediaLoad = (e: Event) => {
-        if (!session.ready() || !anchor().isStuck()) return;
+        if (!session.ready() || !anchor()?.isStuck()) return;
         if (
           e.type === VISUAL_LOAD_EVENT ||
           (e.type === "loadedmetadata"
             ? e.target instanceof HTMLVideoElement
             : e.target instanceof HTMLImageElement)
         ) {
-          anchor().settleContent(300);
-          anchor().write();
+          anchor()?.settleContent(300);
+          anchor()?.write();
         }
       };
       for (const type of events) scrollEl.addEventListener(type, onMediaLoad, true);
@@ -216,10 +234,10 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
     return bindTimelineViewportEffects({
       session,
       anchor: {
-        grace: (ms) => anchor().grace(ms),
-        arrive: (smooth) => anchor().arrive(smooth),
-        sync: () => anchor().sync(),
-        glide: (smooth) => anchor().glide(smooth),
+        grace: (ms) => anchor()?.grace(ms),
+        arrive: (smooth) => anchor()?.arrive(smooth),
+        sync: () => anchor()?.sync(),
+        glide: (smooth) => anchor()?.glide(smooth),
       },
       threadArrival,
       atLatest,
@@ -235,10 +253,12 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
   const forwardWheel = (e: WheelEvent) => {
     if (!options.ready()) return;
     const scrollEl = options.scrollEl();
-    if (!scrollEl.isConnected) return;
+    if (!scrollEl?.isConnected) return;
+    const current = anchor();
+    if (!current) return;
     forwardWheelToScroller(e, {
       scrollEl,
-      onWheel: anchor().wheel,
+      onWheel: current.wheel,
     });
   };
 
@@ -249,14 +269,20 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
     jumpTarget,
     replyTop,
     forwardWheel,
-    holdOffset: (update: () => void, options?: { flush?: boolean }) =>
-      anchor().holdOffset(update, options),
-    holdToggle: (update: () => void, opts: { isLast: boolean }) =>
-      anchor().holdToggle(update, opts),
+    holdOffset: (update: () => void, holdOptions?: { flush?: boolean }) => {
+      const current = anchor();
+      if (current) current.holdOffset(update, holdOptions);
+      else update();
+    },
+    holdToggle: (update: () => void, opts: { isLast: boolean }) => {
+      const current = anchor();
+      if (current) current.holdToggle(update, opts);
+      else update();
+    },
     revealTop: (resolveTop: () => number | null, smooth: boolean) =>
-      anchor().reveal(resolveTop, smooth),
-    cancelReveal: () => anchor().cancelReveal(),
-    glide: (smooth: boolean) => anchor().glide(smooth),
+      anchor()?.reveal(resolveTop, smooth),
+    cancelReveal: () => anchor()?.cancelReveal(),
+    glide: (smooth: boolean) => anchor()?.glide(smooth),
     arrivalFor: (block: TimelineBlock): ArrivalMotion | null => {
       if (block.kind === "item") {
         const live = liveArrivals.get(block.item.key);

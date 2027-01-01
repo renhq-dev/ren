@@ -109,7 +109,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
     return title ? t("thread.peek.messagesIn", { title }) : t("timeline.scroll.defaultLabel");
   });
   const atBottom = createMemo(() => timeline()?.atBottom() ?? true);
-  let transcriptEl!: HTMLDivElement;
+  let transcriptEl: HTMLDivElement | undefined;
   let fade: ScrollFadeHandle | null = null;
   bindScrollFadeRefresh(atBottom, () => fade);
 
@@ -168,6 +168,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
                     bottomInset={0}
                     onReadyChange={props.onReadyChange}
                     scrollRef={(scrollEl, contentEl) => {
+                      if (!transcriptEl) return undefined;
                       const handle = attachEdgeFade(scrollEl, {
                         frameEl: transcriptEl,
                         contentEl,

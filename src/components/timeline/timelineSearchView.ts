@@ -60,8 +60,8 @@ export function measureTopOverlaysBottom(
 type SearchResults = NonNullable<ReturnType<TimelineSearch["state"]>["results"]>;
 
 interface TimelineSearchViewOptions {
-  scrollEl: () => HTMLDivElement;
-  columnEl: () => HTMLDivElement;
+  scrollEl: () => HTMLDivElement | undefined;
+  columnEl: () => HTMLDivElement | undefined;
   items: () => readonly TimelineItem[];
   blocks: () => readonly TimelineBlock[];
   historyVersion: () => string;
@@ -92,18 +92,20 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
   };
 
   const rowFor = (key: string) =>
-    options.columnEl().querySelector(`[data-timeline-key="${CSS.escape(key)}"]`);
+    options.columnEl()?.querySelector(`[data-timeline-key="${CSS.escape(key)}"]`) ?? null;
 
   const setSearchPad = (padded: boolean): boolean => {
     const scrollEl = options.scrollEl();
-    if (scrollEl.hasAttribute("data-search-pad") === padded) return false;
+    if (!scrollEl || scrollEl.hasAttribute("data-search-pad") === padded) return false;
     anchor.holdOffset(() => scrollEl.toggleAttribute("data-search-pad", padded), { flush: false });
     return true;
   };
 
   const searchViewport = () => {
-    const scrollRect = options.scrollEl().getBoundingClientRect();
-    const top = measureTopOverlaysBottom(options.scrollEl(), { barEl, scrollRect });
+    const scrollEl = options.scrollEl();
+    if (!scrollEl) return { top: 0, bottom: 0 };
+    const scrollRect = scrollEl.getBoundingClientRect();
+    const top = measureTopOverlaysBottom(scrollEl, { barEl, scrollRect });
     return {
       top: top + SEARCH_REVEAL_GAP_PX,
       bottom: scrollRect.bottom - options.bottomInset() - SEARCH_REVEAL_GAP_PX,
@@ -111,14 +113,12 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
   };
 
   const scrollToRange = (range: Range) => {
-    const resolveTop = () =>
-      range.collapsed
+    const resolveTop = () => {
+      const scrollEl = options.scrollEl();
+      return range.collapsed || !scrollEl
         ? null
-        : resolveRevealTop(
-            range.getBoundingClientRect(),
-            searchViewport(),
-            options.scrollEl().scrollTop,
-          );
+        : resolveRevealTop(range.getBoundingClientRect(), searchViewport(), scrollEl.scrollTop);
+    };
     const top = resolveTop();
     const padded = (top ?? 0) < 0 && setSearchPad(true);
     anchor.revealTop(padded ? resolveTop : () => top, !prefersReducedMotion());
@@ -129,9 +129,11 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
     search: options.search,
     view: {
       anchorSeq: () => {
+        const columnEl = options.columnEl();
+        if (!columnEl) return null;
         const { top } = searchViewport();
         const byKey = new Map(options.items().map((item) => [item.key, item]));
-        for (const row of options.columnEl().querySelectorAll<HTMLElement>("[data-timeline-key]")) {
+        for (const row of columnEl.querySelectorAll<HTMLElement>("[data-timeline-key]")) {
           if (row.getBoundingClientRect().bottom <= top) continue;
           const item = byKey.get(row.dataset.timelineKey ?? "");
           if (item?.seqStart !== undefined) return item.seqStart;
@@ -162,10 +164,11 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
   ) => {
     const ranges = new Map<number, Range[]>();
     const pattern = patternFor(query);
-    if (!pattern) return ranges;
+    const columnEl = options.columnEl();
+    if (!pattern || !columnEl) return ranges;
     const locateItem = createLocationItemIndex(options.items(), epoch);
     const rows = new Map(
-      Array.from(options.columnEl().querySelectorAll<HTMLElement>("[data-timeline-key]"), (row) => [
+      Array.from(columnEl.querySelectorAll<HTMLElement>("[data-timeline-key]"), (row) => [
         row.dataset.timelineKey,
         row,
       ]),

@@ -72,8 +72,8 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   const onExitFocus = createMemo(() => props.onExitFocus);
   const onFocusChange = createMemo(() => props.onFocusChange);
   const hintId = createUniqueId();
-  let hostEl!: HTMLDivElement;
-  let hintEl: HTMLSpanElement | undefined;
+  let hostEl: HTMLDivElement | undefined;
+  const [hintEl, setHintEl] = createSignal<HTMLSpanElement>();
   const terminalId = createMemo(() => props.terminalId);
   const startup = createMemo(() => props.startup);
   const onStartupStatus = createMemo(() => props.onStartupStatus);
@@ -163,9 +163,10 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   let lastFitHeight = 0;
   const runFit = () => {
     const created = renderer();
+    if (!created || !hostEl) return;
     const width = hostEl.clientWidth;
     const height = hostEl.clientHeight;
-    if (!created || width === 0 || height === 0) return;
+    if (width === 0 || height === 0) return;
     if (width === lastFitWidth && height === lastFitHeight) return;
     lastFitWidth = width;
     lastFitHeight = height;
@@ -182,7 +183,9 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   };
 
   onSettled(() => {
-    const created = props.createRenderer(hostEl);
+    const host = hostEl;
+    if (!host) return undefined;
+    const created = props.createRenderer(host);
     const { term } = created;
     setRenderer(created);
     if (startup()) setRevealed(true);
@@ -233,31 +236,33 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     };
     term.textarea?.addEventListener("focus", onTermFocus);
     term.textarea?.addEventListener("blur", onTermBlur);
+    let hintNode: HTMLSpanElement | undefined;
     if (term.textarea) {
       const hint = document.createElement("span");
       hint.id = hintId;
       hint.className = "ren-xterm-hint";
       const root = term.textarea.getRootNode();
       if (root instanceof ShadowRoot) root.append(hint);
-      else hostEl.append(hint);
-      hintEl = hint;
+      else host.append(hint);
+      hintNode = hint;
+      setHintEl(hint);
       term.textarea.setAttribute("aria-describedby", hintId);
     }
 
     const resizeObserver = new ResizeObserver(scheduleFit);
-    resizeObserver.observe(hostEl);
-    const unbindTouchScroll = bindTouchScroll(term, hostEl);
+    resizeObserver.observe(host);
+    const unbindTouchScroll = bindTouchScroll(term, host);
 
     const focus = () => {
       if (!autofocus()) return;
       const active = document.activeElement;
-      const dialog = hostEl.closest('[role="dialog"]');
+      const dialog = host.closest('[role="dialog"]');
       const origin = autofocusOrigin();
       const canSteal =
         !active ||
         active === document.body ||
         active === dialog ||
-        hostEl.contains(active) ||
+        host.contains(active) ||
         (origin !== null && active === origin);
       if (canSteal) term.focus();
     };
@@ -270,8 +275,8 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
       term.textarea?.removeEventListener("focus", onTermFocus);
       term.textarea?.removeEventListener("blur", onTermBlur);
       onFocusChange()?.(false);
-      hintEl?.remove();
-      hintEl = undefined;
+      hintNode?.remove();
+      setHintEl(undefined);
       resizeObserver.disconnect();
       unbindTouchScroll();
       created.dispose();
@@ -283,15 +288,16 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   createEffect(
     () => ({
       textarea: renderer()?.term.textarea,
+      hintNode: hintEl(),
       label: props.label,
       hint: escapeCloses()
         ? t("terminals.canvas.hintEscapeCloses")
         : t("terminals.canvas.hintDefault"),
     }),
-    ({ textarea, label, hint }) => {
+    ({ textarea, hintNode, label, hint }) => {
       if (!textarea) return;
       textarea.setAttribute("aria-label", label);
-      if (hintEl) hintEl.textContent = hint;
+      if (hintNode) hintNode.textContent = hint;
     },
   );
 

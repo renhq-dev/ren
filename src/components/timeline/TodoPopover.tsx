@@ -33,7 +33,7 @@ interface TodoPopoverProps {
 }
 
 export function TodoPopover(props: TodoPopoverProps) {
-  let anchor!: HTMLButtonElement;
+  let anchor: HTMLButtonElement | undefined;
   const [open, setOpen] = createKeyedSignal(
     () => props.resetKey,
     () => false,
@@ -48,7 +48,7 @@ export function TodoPopover(props: TodoPopoverProps) {
   const label = () => t("timeline.checklist.progress", { progress: progress() });
   let region: HTMLElement | null = null;
   const rememberRegion = () => {
-    region = anchor.closest<HTMLElement>('[role="region"]');
+    region = anchor?.closest<HTMLElement>('[role="region"]') ?? null;
   };
   const forgetRegion = () => {
     region = null;
@@ -77,7 +77,7 @@ export function TodoPopover(props: TodoPopoverProps) {
             setOpen(false);
             return;
           }
-          anchor.focus({ preventScroll: true });
+          anchor?.focus({ preventScroll: true });
           setByKeyboard(isKeyboardActivation(event));
           setOpen(true);
         }}

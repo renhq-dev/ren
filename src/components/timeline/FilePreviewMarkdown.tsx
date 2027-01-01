@@ -1,4 +1,4 @@
-import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { Keyed } from "../../lib/keyed";
 import { t } from "../../lib/i18n/runtime";
@@ -74,19 +74,23 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
     t("timeline.preview.markdownRegion", { name: fileBaseName(filePath()) }),
   );
   let scroller: HTMLDivElement | undefined;
-  let fadeHandle: ScrollFadeHandle | null = null;
+  const [fadeHandle, setFadeHandle] = createSignal<ScrollFadeHandle | null>(null);
 
   onSettled(() => {
     if (!scroller) return undefined;
     const fade = attachScrollFade(scroller, { observeMutations: false });
-    fadeHandle = fade;
+    setFadeHandle(fade);
     return () => {
-      fadeHandle = null;
+      setFadeHandle(null);
       fade.stop();
     };
   });
 
-  createEffect(doc, () => fadeHandle?.update(), { defer: true });
+  createEffect(
+    () => ({ doc: doc(), fade: fadeHandle() }),
+    ({ fade }) => fade?.update(),
+    { defer: true },
+  );
 
   createEffect(
     () => ({ identity: fileIdentity(), fragment: fragment(), doc: doc() }),

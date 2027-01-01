@@ -1,10 +1,18 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
-import { flush as flushSync, createSignal } from "solid-js";
+import {
+  createMemo,
+  createRenderEffect,
+  createRoot,
+  createSignal,
+  flush as flushSync,
+  Show,
+} from "solid-js";
 import { render } from "@solidjs/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
+import * as scrollAnchor from "../../lib/motion/scrollAnchor";
 import { PANE_LOADING_DELAY_MS, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
 import { ARRIVAL_AFTER_MS } from "../../lib/timeline/threadArrival";
 import * as timelineEffects from "../../lib/timeline/timelineEffects";
@@ -431,5 +439,102 @@ it("animates arrival with transform only after columnReady commits, and skips WA
     expect(animateCalls).toHaveLength(0);
   } finally {
     HTMLElement.prototype.animate = originalAnimate;
+  }
+});
+
+it("binds the bottom anchor once and survives sibling search effects landing ahead of mount under a held async flush", async () => {
+  const realBind = scrollAnchor.bindBottomAnchor;
+  const disposeSpy = vi.fn();
+  const bindSpy = vi.spyOn(scrollAnchor, "bindBottomAnchor").mockImplementation((options) => {
+    const anchor = realBind(options);
+    const originalDispose = anchor.dispose;
+    return {
+      ...anchor,
+      dispose: () => {
+        disposeSpy();
+        originalDispose();
+      },
+    };
+  });
+  let resolveHold!: (value: string) => void;
+  const [step, setStep] = createSignal(0);
+  const [mounted, setMounted] = createSignal(false);
+  const [searchOpen, setSearchOpen] = createSignal(true);
+  try {
+    dispose = render(() => {
+      const held = createMemo(() =>
+        step() === 0
+          ? "idle"
+          : new Promise<string>((resolve) => {
+              resolveHold = resolve;
+            }),
+      );
+      createRenderEffect(held, () => {});
+      return (
+        <Show when={mounted()}>
+          <Timeline
+            client={client}
+            threadId="loaded"
+            thread={{ status: "idle" } as RenAgent}
+            creating={false}
+            creatingStatus={null}
+            optimistic={createOptimisticStore()}
+            connState="connected"
+            bottomInset={0}
+            searchOpen={searchOpen()}
+            onCloseSearch={() => {}}
+            isMobile={true}
+            refresh={null}
+            historyDiverged={false}
+            onDismissHistoryDiverged={() => {}}
+            onRewind={() => Promise.resolve()}
+            onFork={() => Promise.resolve()}
+          />
+        </Show>
+      );
+    }, document.body);
+
+    flushSync();
+    setStep(1);
+    setSearchOpen(false);
+    flushSync();
+    setMounted(true);
+    flushSync();
+
+    resolveHold("done");
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Loaded message"));
+    expect(bindSpy).toHaveBeenCalledTimes(1);
+
+    dispose();
+    dispose = null;
+    expect(disposeSpy).toHaveBeenCalledTimes(1);
+    expect(bindSpy).toHaveBeenCalledTimes(1);
+  } finally {
+    bindSpy.mockRestore();
+  }
+});
+
+it("handles synchronous onChange when createTimelineAnchor initializes while already ready", () => {
+  const scrollEl = document.createElement("div");
+  const columnEl = document.createElement("div");
+  scrollEl.append(columnEl);
+  document.body.append(scrollEl);
+  let handle!: ReturnType<typeof timelineEffects.createTimelineAnchor>;
+  const stop = createRoot((d) => {
+    handle = timelineEffects.createTimelineAnchor({
+      scrollEl: () => scrollEl,
+      columnEl: () => columnEl,
+      replyKey: () => null,
+      ready: () => true,
+      isKeyBlocked: () => false,
+    });
+    return d;
+  });
+  try {
+    expect(() => flushSync()).not.toThrow();
+    expect(handle.stickToBottom()).toBe(true);
+    expect(handle.atLatest()).toBe(true);
+  } finally {
+    stop();
   }
 });

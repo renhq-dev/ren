@@ -1,5 +1,13 @@
 import { sameValue } from "../../lib/sameValue";
-import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onSettled,
+  Show,
+  untrack,
+} from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { Keyed, ofKind } from "../../lib/keyed";
 import type { HarnessSubagentInfo, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
@@ -51,15 +59,16 @@ interface TranscriptProps {
   hostId: string | null;
   client: RoutedRenDaemonClient | null;
   threads: readonly RenAgent[];
-  frameEl: HTMLDivElement;
+  frameEl: () => HTMLDivElement | undefined;
 }
 
 function Transcript(props: TranscriptProps) {
   const [stickToBottom, setStickToBottom] = createSignal(true);
   const [revealed, setRevealed] = createSignal(false);
-  let scrollEl!: HTMLDivElement;
-  let columnEl!: HTMLDivElement;
-  let anchor!: BottomAnchor;
+  let scrollEl: HTMLDivElement | undefined;
+  let columnEl: HTMLDivElement | undefined;
+  let anchor: BottomAnchor | null = null;
+  let disposed = false;
   let revealFrame = 0;
 
   const state = () => props.timeline.state();
@@ -100,11 +109,12 @@ function Transcript(props: TranscriptProps) {
   const groupKey = (blockKey: string) => `${groupScope()}:${blockKey}`;
 
   const bindFade = edgeFadeRef({
-    frameEl: () => props.frameEl,
+    frameEl: () => props.frameEl(),
     contentEl: () => columnEl,
     suppressEnd: stickToBottom,
   });
-  onSettled(() => {
+  const ensureAnchor = (): BottomAnchor | null => {
+    if (anchor || disposed || !scrollEl || !columnEl) return anchor;
     anchor = bindBottomAnchor({
       scrollEl,
       contentEl: columnEl,
@@ -112,11 +122,16 @@ function Transcript(props: TranscriptProps) {
       isKeyBlocked: isScrollKeyBlocked,
       onChange: setStickToBottom,
     });
-    bindFade(scrollEl);
-    return () => {
-      cancelAnimationFrame(revealFrame);
-      anchor.dispose();
-    };
+    return anchor;
+  };
+  onSettled(() => {
+    ensureAnchor();
+    if (scrollEl) bindFade(scrollEl);
+  });
+  onCleanup(() => {
+    disposed = true;
+    cancelAnimationFrame(revealFrame);
+    anchor?.dispose();
   });
 
   createEffect(loaded, (isLoaded) => {
@@ -126,23 +141,30 @@ function Transcript(props: TranscriptProps) {
       setRevealed(false);
       return;
     }
-    anchor.grace(450);
+    ensureAnchor()?.grace(450);
     revealFrame = requestAnimationFrame(() => {
       revealFrame = 0;
-      anchor.grace(450);
-      if (stickToBottom()) anchor.write();
+      const current = ensureAnchor();
+      current?.grace(450);
+      if (stickToBottom()) current?.write();
       setRevealed(true);
       revealFrame = requestAnimationFrame(() => {
         revealFrame = 0;
         if (stickToBottom()) {
-          anchor.grace(350);
-          anchor.sync();
+          const settled = ensureAnchor();
+          settled?.grace(350);
+          settled?.sync();
         }
       });
     });
   });
 
-  const loadOlder = () => void props.timeline.loadOlder((apply) => anchor.holdOffset(apply));
+  const loadOlder = () =>
+    void props.timeline.loadOlder((apply) => {
+      const current = ensureAnchor();
+      if (current) current.holdOffset(apply);
+      else apply();
+    });
   const olderSlow = createDelayedPending(() => state().loadingOlder);
 
   return (
@@ -223,15 +245,26 @@ function Transcript(props: TranscriptProps) {
                       open={stepsGroupOpen.isOpen(groupKey(b().key))}
                       onToggle={() => {
                         const key = groupKey(b().key);
-                        anchor.holdToggle(() => stepsGroupOpen.toggle(key), {
-                          isLast: isLast() && !showWorking(),
-                        });
+                        const apply = () => stepsGroupOpen.toggle(key);
+                        const current = ensureAnchor();
+                        if (current) {
+                          current.holdToggle(apply, {
+                            isLast: isLast() && !showWorking(),
+                          });
+                        } else {
+                          apply();
+                        }
                       }}
-                      holdPosition={(apply) =>
-                        anchor.holdToggle(apply, {
-                          isLast: isLast() && !showWorking(),
-                        })
-                      }
+                      holdPosition={(apply) => {
+                        const current = ensureAnchor();
+                        if (current) {
+                          current.holdToggle(apply, {
+                            isLast: isLast() && !showWorking(),
+                          });
+                        } else {
+                          apply();
+                        }
+                      }}
                     />
                   )}
                 </Show>
@@ -299,7 +332,7 @@ export default function SubagentView(props: SubagentViewProps) {
     prepare: (items) => preloadTimelineRows(items, parentThreadId(), client()?.readFile ?? null),
   });
 
-  let transcriptEl!: HTMLDivElement;
+  let transcriptEl: HTMLDivElement | undefined;
 
   return (
     <>
@@ -323,7 +356,7 @@ export default function SubagentView(props: SubagentViewProps) {
               hostId={hostIdFromKey(parentThreadId())}
               client={props.client}
               threads={props.threads}
-              frameEl={transcriptEl}
+              frameEl={() => transcriptEl}
             />
           )}
         </Show>

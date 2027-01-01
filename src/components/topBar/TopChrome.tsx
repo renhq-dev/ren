@@ -29,11 +29,11 @@ interface UnitProps {
 }
 
 function Unit(props: UnitProps) {
-  let surface!: HTMLSpanElement;
+  let surface: HTMLSpanElement | undefined;
   createEffect(
     () => props.collapsed,
     (collapsed) => {
-      return collapsed ? glassSheen(surface) : undefined;
+      return collapsed && surface ? glassSheen(surface) : undefined;
     },
   );
   return (
