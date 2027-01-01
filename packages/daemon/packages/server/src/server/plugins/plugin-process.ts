@@ -681,6 +681,9 @@ export function createPluginWorker(options: {
           },
         },
         callScopeId,
+        // A handler that never uses `context.ren` then costs the daemon no session. Both clients talk
+        // to the same daemon, so what the plugin's own one knows about it holds here too.
+        daemonClient?.getLastServerInfoMessage(),
       ),
     });
     const api = createRenApi(client);
