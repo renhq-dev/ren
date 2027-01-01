@@ -32,6 +32,7 @@ import {
   hasPopover,
   tabbableIn,
   wrapFocus,
+  type ModalOfflineMeta,
   type OverlayCloseReason,
 } from "../../lib/interaction/overlay";
 import {
@@ -82,6 +83,7 @@ export interface DialogProps<T>
   expandForKeyboard?: boolean | undefined;
   tabStops?: (() => HTMLElement[]) | undefined;
   passKey?: ((e: KeyboardEvent) => boolean) | undefined;
+  offline?: ModalOfflineMeta | undefined;
   onInteractiveChange?: ((interactive: boolean) => void) | undefined;
   ref?: ((el: HTMLDivElement) => void) | undefined;
   onPanelChange?: ((el: HTMLDivElement | undefined) => void) | undefined;
@@ -169,6 +171,7 @@ export function Dialog<T>(props: DialogProps<T>) {
     "requestDismiss",
     "tabStops",
     "passKey",
+    "offline",
     "onInteractiveChange",
     "onKeyDown",
     "ref",
@@ -235,6 +238,14 @@ export function Dialog<T>(props: DialogProps<T>) {
     focusReady: () => !props.sheet || props.byKeyboard || entered(),
     tabStops: () => props.tabStops?.(),
     passKey: (e) => props.passKey?.(e) ?? false,
+    offline: {
+      hostId: () => props.offline?.hostId?.() ?? null,
+      notice: () => props.offline?.notice?.(),
+      hasOwnOfflinePane: () => props.offline?.hasOwnOfflinePane?.() ?? false,
+      suppressesHostNotice: () => props.offline?.suppressesHostNotice?.() ?? false,
+      suppressesQuietConnection: () => props.offline?.suppressesQuietConnection?.() ?? false,
+      hostsReturnFocus: () => props.offline?.hostsReturnFocus?.(),
+    },
     deferRestoreMs: () => (usesWaapiExit() ? WAAPI_SAFETY_EXIT_MS : 0),
     registerFlushRestore: (flush) => {
       flushRestore = flush;

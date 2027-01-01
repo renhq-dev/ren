@@ -12,5 +12,4 @@ export interface SwarmEnvironment {
   catalog: (host: HostId | null) => readonly HarnessCatalogEntry[];
   peek: (threadId: string, byKeyboard: boolean, trigger: HTMLElement) => void;
   onContentClick: (event: MouseEvent) => void;
-  onSwarmGitOfflinePaneChange?: ((open: boolean) => void) | undefined;
 }

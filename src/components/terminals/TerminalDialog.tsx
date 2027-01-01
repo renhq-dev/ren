@@ -241,7 +241,10 @@ export function TerminalDialog(props: TerminalDialogProps) {
       tone="surface"
       motion={props.motion}
       data-terminal-dialog=""
-      data-notice-scope="terminals"
+      offline={{
+        hostId: () => hostIdFromKey(props.store.activeId()),
+        hostsReturnFocus: () => props.getReturnFocusEl?.(),
+      }}
       data-host-id={contentHostId()}
       data-rail-collapsed={isSplit() && railCollapsed() ? "true" : undefined}
       data-rail-gliding={isSplit() && railGliding() ? "true" : undefined}

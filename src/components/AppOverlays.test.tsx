@@ -19,7 +19,7 @@ import * as quickSwitcher from "../lib/shell/quickSwitcher";
 import { createTopOverlayStack } from "../lib/timeline/timelineEffects";
 import { stubMatchMedia } from "../test/domStubs";
 import { fakeDaemon } from "../test/fakeDaemon";
-import { AppContext, type AppContextValue } from "./AppContext";
+import { ShellContext, type ShellRuntime } from "../lib/shell/shellContext";
 import { AppOverlays } from "./AppOverlays";
 
 let dispose: (() => void) | null = null;
@@ -95,8 +95,122 @@ function createTestContext(
   const topOverlays = createOwned(() => createTopOverlayStack());
 
   return {
-    daemon: daemon as never,
-    sidebar: { expandFolder: () => {} },
+    core: {
+      daemon: daemon as never,
+      sidebar: { expandFolder: () => {} } as never,
+      harnessCatalog: { catalog: () => [], refresh: () => {} } as never,
+      usage: { primaryReports: () => [], refreshAll: async () => {} } as never,
+      apiKeys: {} as never,
+      skillCache: {} as never,
+    } as never,
+    workspace: {
+      navigation: {
+        sidebarSections: opts.sections ?? (() => ({ pinned: [], folders: [], inbox: [] })),
+        routeThreadId: () => null,
+        selectThread: () => {},
+        openLocation: () => {},
+        openNewThread: () => {},
+        nextAttentionThreadId: () => null,
+        isSelectable: () => true,
+      } as never,
+      newThread: {
+        effectiveSidebarState: () => DEFAULT_SIDEBAR_STATE,
+        primaryCatalog: () => emptyCatalog,
+        newThreadOpen: () => false,
+        focusComposer: () => {},
+        pendingThreadIds: () => new Set<string>(),
+      } as never,
+      locationGit: {
+        draft: () => null,
+        hasGit: opts.hasGit ?? (() => false),
+        location: () => null,
+        host: () => null,
+        changesView: () => null,
+        changesMotion: () => undefined,
+        locationDiff: {
+          mode: () => "working",
+          files: () => [],
+          branch: () => null,
+          baseBranch: () => null,
+          hostId: () => null,
+          offline: () => false,
+          settled: () => true,
+          selectedPath: () => null,
+          selectFile: () => {},
+          setMode: () => {},
+          loading: () => false,
+          error: () => null,
+          refresh: () => {},
+        } as never,
+        gitHistory: {
+          commits: () => [],
+          selectedSha: () => null,
+          selectedCommit: () => null,
+          files: () => [],
+          selectedPath: () => null,
+          loading: () => false,
+          error: () => null,
+          selectCommit: () => {},
+          selectFile: () => {},
+          refresh: () => {},
+        } as never,
+        changesReturnFocus: () => null,
+        setChangesView: () => {},
+        closeChanges: () => {},
+        openGit: () => {},
+      } as never,
+      attention: { markThreadRead: () => {} } as never,
+      peek: {
+        open: () => false,
+        entry: () => null,
+        previousEntry: () => null,
+        threadId: () => null,
+        presentedTargetId: () => null,
+        openedByKeyboard: () => false,
+        depth: () => 0,
+        previousThreadId: () => null,
+        promoting: () => false,
+        exitVariant: () => "dismiss",
+        restoreFocus: () => true,
+        returnFocusEl: () => null,
+        setPanel: () => {},
+        setTimeline: () => {},
+        setReadyThreadId: () => {},
+        back: () => {},
+        close: () => {},
+        peek: () => {},
+        peekHarness: () => {},
+      } as never,
+      peekScope: {
+        catalog: () => [],
+        alternateAccounts: () => [],
+        hostInfo: () => null,
+        hostId: () => null,
+        offlineNotice: () => null,
+        offlineBusy: () => false,
+        offlineConnecting: () => false,
+      } as never,
+      threadLookup: {
+        get: () => null,
+        byId: () => null,
+        request: () => {},
+      } as never,
+      harnessSubagents: {
+        forThread: () => [],
+        subscription: () => null,
+        recover: () => {},
+        onTimeline: () => {},
+      } as never,
+      threadActivity: { bgItems: () => [] } as never,
+      rightSidebar: { remote: () => false } as never,
+      worktreeSetup: undefined as never,
+      worktreeName: () => null,
+      worktreeHostId: () => null,
+      threadScope: { hostId: () => null, catalog: () => [] } as never,
+      readyThread: () => null,
+      selectedThread: () => null,
+      presentedId: () => null,
+    } as never,
     layout: {
       isMobile: opts.isMobile ?? (() => false),
       mobileLeftSidebarOpen: opts.mobileLeftSidebarOpen ?? (() => false),
@@ -104,61 +218,11 @@ function createTestContext(
       leftSidebarOpen: opts.leftSidebarOpen ?? (() => false),
       rightSidebarSlot: opts.rightSidebarSlot ?? (() => false),
       main: () => undefined,
+      rightAside: () => undefined,
       revealFolder: () => {},
       toggleLeftSidebar: () => {},
       toggleRightSidebar: () => {},
       rightSidebarAvailable: () => false,
-    } as never,
-    navigation: {
-      sidebarSections: opts.sections ?? (() => ({ pinned: [], folders: [], inbox: [] })),
-      routeThreadId: () => null,
-      selectThread: () => {},
-      openLocation: () => {},
-      openNewThread: () => {},
-      nextAttentionThreadId: () => null,
-      isSelectable: () => true,
-    } as never,
-    newThread: {
-      effectiveSidebarState: () => DEFAULT_SIDEBAR_STATE,
-      primaryCatalog: () => emptyCatalog,
-      newThreadOpen: () => false,
-      focusComposer: () => {},
-      pendingThreadIds: () => new Set<string>(),
-    } as never,
-    locationGit: {
-      draft: () => null,
-      hasGit: opts.hasGit ?? (() => false),
-      location: () => null,
-      changesView: () => null,
-      changesMotion: () => undefined,
-      locationDiff: {
-        mode: () => "working",
-        files: () => [],
-        branch: () => null,
-        baseBranch: () => null,
-        selectedPath: () => null,
-        selectFile: () => {},
-        setMode: () => {},
-        loading: () => false,
-        error: () => null,
-        refresh: () => {},
-      } as never,
-      gitHistory: {
-        commits: () => [],
-        selectedSha: () => null,
-        selectedCommit: () => null,
-        files: () => [],
-        selectedPath: () => null,
-        loading: () => false,
-        error: () => null,
-        selectCommit: () => {},
-        selectFile: () => {},
-        refresh: () => {},
-      } as never,
-      changesReturnFocus: () => null,
-      setChangesView: () => {},
-      closeChanges: () => {},
-      openGit: () => {},
     } as never,
     threadDialogs: {
       terminals: {
@@ -195,6 +259,11 @@ function createTestContext(
         loaded: () => true,
       } as never,
       hostScope: () => null,
+      scope: {
+        offlineNotice: () => null,
+        offlineBusy: () => false,
+        offlineConnecting: () => false,
+      } as never,
       primaryClient: () => null,
       entryPage: () => null,
       clearEntryPage: () => {},
@@ -206,7 +275,6 @@ function createTestContext(
       schedulesForHost: () => ({}) as never,
       profiles: {} as never,
     } as never,
-    attention: { markThreadRead: () => {} } as never,
     overlays,
     notices,
     inlineNotice: opts.inlineNotice ?? (() => null),
@@ -216,67 +284,25 @@ function createTestContext(
     noticeBelowBar: opts.noticeBelowBar ?? (() => false),
     stageSearchOpen: opts.stageSearchOpen ?? (() => false),
     stageHasStatusNotice: opts.stageHasStatusNotice ?? (() => false),
-    setPeekOfflinePane: () => {},
-    setGitOfflinePane: () => {},
-    setSwarmGitOfflinePane: () => {},
     onOpenHosts: opts.onOpenHosts ?? (() => {}),
     topBar: opts.topBar ?? (() => null),
-    peek: {
-      open: () => false,
-      entry: () => null,
-      previousEntry: () => null,
-      threadId: () => null,
-      openedByKeyboard: () => false,
-      depth: () => 0,
-      previousThreadId: () => null,
-      promoting: () => false,
-      exitVariant: () => "dismiss",
-      restoreFocus: () => true,
-      returnFocusEl: () => null,
-      setPanel: () => {},
-      setTimeline: () => {},
-      setReadyThreadId: () => {},
-      back: () => {},
-      close: () => {},
-      peek: () => {},
-      peekHarness: () => {},
-    } as never,
-    peekScope: {
-      catalog: () => [],
-      alternateAccounts: () => [],
-      hostInfo: () => null,
-      hostId: () => null,
-      offlineNotice: () => null,
-    } as never,
-    threadLookup: {
-      get: () => null,
-      byId: () => null,
-      request: () => {},
-    } as never,
-    harnessSubagents: {
-      subscription: () => null,
-      recover: () => {},
-      onTimeline: () => {},
-    } as never,
-    harnessCatalog: { catalog: () => [], refresh: () => {} } as never,
-    usage: { reports: () => [], refreshAll: async () => {} } as never,
-    apiKeys: {} as never,
-    skillCache: {} as never,
-    readyThread: () => null,
-    selectedThread: () => null,
     summarizeThread: () => ({}) as never,
     onOpenPeekedThread: () => {},
-    appUpdates: {} as never,
+    updates: {
+      appUpdates: {} as never,
+      checkForUpdates: () => {},
+      showUpdateInSidebar: () => {},
+      openWhatsNew: opts.onOpenWhatsNew ?? (() => {}),
+      markWhatsNewViewed: () => {},
+      whatsNewReturnFocus: overlays.whatsNewReturnFocus,
+    } as never,
     whatsNew: opts.whatsNew ?? null,
-    onCheckForUpdates: () => {},
-    onShowUpdateInSidebar: () => {},
-    onOpenWhatsNew: opts.onOpenWhatsNew ?? (() => {}),
-    onWhatsNewViewed: () => {},
-    getWhatsNewReturnFocus: overlays.whatsNewReturnFocus,
-    bootPhase: () => "ready",
-    splashError: () => ({ title: null, command: null, hint: null }),
+    boot: {
+      phase: () => "ready",
+      splashError: () => ({ title: null, command: null, hint: null }),
+    } as never,
     onContentClick: () => {},
-  } as unknown as AppContextValue;
+  } as unknown as ShellRuntime;
 }
 
 describe("AppOverlays", () => {
@@ -289,9 +315,9 @@ describe("AppOverlays", () => {
 
     dispose = render(
       () => (
-        <AppContext value={appContext}>
+        <ShellContext value={appContext}>
           <AppOverlays />
-        </AppContext>
+        </ShellContext>
       ),
       document.body,
     );
@@ -332,9 +358,9 @@ describe("AppOverlays", () => {
     const withNews = createTestContext({ overlays, whatsNew: whatsNewMeta, onOpenWhatsNew });
     dispose = render(
       () => (
-        <AppContext value={withNews}>
+        <ShellContext value={withNews}>
           <AppOverlays />
-        </AppContext>
+        </ShellContext>
       ),
       document.body,
     );
@@ -372,9 +398,9 @@ describe("AppOverlays", () => {
     const withoutNews = createTestContext({ overlays, whatsNew: null });
     dispose = render(
       () => (
-        <AppContext value={withoutNews}>
+        <ShellContext value={withoutNews}>
           <AppOverlays />
-        </AppContext>
+        </ShellContext>
       ),
       document.body,
     );
@@ -393,9 +419,9 @@ describe("AppOverlays", () => {
       const context = createTestContext({ overlays });
       dispose = render(
         () => (
-          <AppContext value={context}>
+          <ShellContext value={context}>
             <AppOverlays />
-          </AppContext>
+          </ShellContext>
         ),
         document.body,
       );
@@ -460,9 +486,9 @@ describe("AppOverlays", () => {
       });
       dispose = render(
         () => (
-          <AppContext value={context}>
+          <ShellContext value={context}>
             <AppOverlays />
-          </AppContext>
+          </ShellContext>
         ),
         document.body,
       );
@@ -555,9 +581,9 @@ describe("AppOverlays", () => {
       });
       dispose = render(
         () => (
-          <AppContext value={context}>
+          <ShellContext value={context}>
             <AppOverlays />
-          </AppContext>
+          </ShellContext>
         ),
         document.body,
       );
@@ -686,9 +712,9 @@ describe("AppOverlays", () => {
     });
     dispose = render(
       () => (
-        <AppContext value={context}>
+        <ShellContext value={context}>
           <AppOverlays />
-        </AppContext>
+        </ShellContext>
       ),
       document.body,
     );

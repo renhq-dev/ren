@@ -11,6 +11,7 @@ import {
 } from "solid-js";
 import { PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
 import { t } from "../../lib/i18n/runtime";
+import type { OverlayOfflineNotice } from "../../lib/interaction/overlay";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { isHostEntryPage } from "../../lib/settings/settingsData";
 import { ownedRef } from "../../lib/ownedRef";
@@ -98,6 +99,7 @@ interface SettingsDialogProps extends AdminSettingsProps, AppSettingsInputs, Hos
   entryPage: SettingsEntryPage | null;
   schedulesForHost: (hostKey: string) => SchedulesSettingsData;
   hostScope: SettingsHostScope | null;
+  offlineNotice?: OverlayOfflineNotice | null | undefined;
   onWhatsNewViewed?: AppSettingsPageDeps["onWhatsNewViewed"] | undefined;
   onClick?: (e: MouseEvent) => void;
 }
@@ -308,7 +310,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
       tone="canvas"
       motion={props.motion}
       data-settings-dialog=""
-      data-notice-scope="settings"
+      offline={{
+        hostId: remoteHostId,
+        notice: () => props.offlineNotice,
+        suppressesHostNotice: () => !isHostSettingsTab(props.tab),
+      }}
       expandForKeyboard
       returnFocus={props.getReturnFocusEl}
       restoreFocus={props.restoreFocus}

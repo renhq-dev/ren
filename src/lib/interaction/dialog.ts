@@ -17,6 +17,7 @@ import {
   focusTarget,
   popoverOpener,
   type BackdropOptions,
+  type ModalOfflineMeta,
   type OverlayCloseReason,
 } from "./overlay";
 import {
@@ -82,6 +83,7 @@ interface DialogBinding {
   initialFocus?: (() => HTMLElement | null | undefined) | undefined;
   tabStops?: (() => HTMLElement[] | undefined) | undefined;
   passKey?: ((e: KeyboardEvent) => boolean) | undefined;
+  offline?: ModalOfflineMeta | undefined;
   deferRestoreMs?: (() => number) | undefined;
   registerFlushRestore?: ((flush: () => void) => void) | undefined;
   onClose: (reason: OverlayCloseReason) => void;
@@ -262,6 +264,7 @@ export function bindDialog(dialog: DialogBinding): (reason: OverlayCloseReason) 
       panel: dialog.panel,
       tabStops: dialog.tabStops,
       passKey: dialog.passKey,
+      offline: dialog.offline,
       onClose: close,
     });
     return () => {

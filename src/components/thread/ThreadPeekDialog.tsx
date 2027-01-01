@@ -65,7 +65,10 @@ interface ThreadPeekDialogProps extends Omit<
   | "onTimeline"
   | "restoring"
   | "restoreError"
+  | "onOfflinePaneChange"
+  | "scope"
 > {
+  scope: ThreadPeekViewProps["scope"] & { offlineConnecting?: () => boolean };
   peek: ThreadPeek;
   host?: HostInfo | null;
   stageThreadId?: string | null;
@@ -84,6 +87,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
   const peek = untrack(() => props.peek);
   const hostStatus = createHostStatus(() => (peek.open() ? (props.host ?? null) : null));
   const [panel, setPanel] = createSignal<HTMLDivElement>();
+  const [offlinePane, setOfflinePane] = createSignal(false);
   let contentEl: HTMLDivElement | undefined;
   bindDeferredFocus(
     () => {
@@ -294,7 +298,21 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
       sheet={props.isMobile}
       byKeyboard={peek.openedByKeyboard()}
       promoteExit={peek.exitVariant() === "promote"}
-      data-notice-scope="peek"
+      offline={{
+        hostId: () => hostIdFromKey(peek.presentedTargetId()),
+        notice: () => {
+          const message = props.scope.offlineNotice();
+          return message
+            ? {
+                message,
+                busy: props.scope.offlineBusy(),
+                connecting: props.scope.offlineConnecting?.() ?? false,
+              }
+            : null;
+        },
+        hasOwnOfflinePane: () => peek.open() && offlinePane(),
+        suppressesQuietConnection: () => peek.open() && offlinePane(),
+      }}
       returnFocus={peek.returnFocusEl}
       restoreFocus={peek.restoreFocus()}
       aria-label={
@@ -512,6 +530,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
                     restoring={Boolean(restoring())}
                     restoreError={restoreError()}
                     onRestore={restore}
+                    onOfflinePaneChange={setOfflinePane}
                   />
                 </LazyBoundary>
               )}

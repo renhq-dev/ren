@@ -19,6 +19,21 @@ export interface BackdropOptions {
   progress: () => number;
 }
 
+export interface OverlayOfflineNotice {
+  message: string;
+  busy: boolean;
+  connecting: boolean;
+}
+
+export interface ModalOfflineMeta {
+  hostId?: (() => string | null) | undefined;
+  notice?: (() => OverlayOfflineNotice | null | undefined) | undefined;
+  hasOwnOfflinePane?: (() => boolean) | undefined;
+  suppressesHostNotice?: (() => boolean) | undefined;
+  suppressesQuietConnection?: (() => boolean) | undefined;
+  hostsReturnFocus?: (() => HTMLElement | null | undefined) | undefined;
+}
+
 interface ModalLayer {
   backdrop?: BackdropOptions | undefined;
   modal: true;
@@ -26,6 +41,7 @@ interface ModalLayer {
   panel?: (() => HTMLElement | undefined) | undefined;
   tabStops?: (() => HTMLElement[] | undefined) | undefined;
   passKey?: ((e: KeyboardEvent) => boolean) | undefined;
+  offline?: ModalOfflineMeta | undefined;
   onClose: (reason: OverlayCloseReason) => void;
 }
 

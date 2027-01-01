@@ -33,7 +33,12 @@ export function HeartbeatDialog(props: HeartbeatDialogProps) {
       byKeyboard={props.byKeyboard}
       aria-label={current()?.title ?? t("timeline.waiting.heartbeat")}
       data-host-id={hostIdFromKey(current()?.threadId) ?? ""}
-      data-notice-scope="heartbeat"
+      offline={{
+        hostId: () => {
+          const item = target();
+          return item ? hostIdFromKey(item.threadId) : null;
+        },
+      }}
       returnFocus={props.getReturnFocusEl}
       onClose={() => close()()}
     >

@@ -19,7 +19,14 @@ import {
   type DialogExitVariant,
 } from "./dialog";
 import { stubFrames } from "../../test/domStubs";
-import { attachFocusTrap, bindOverlay, isModalOpen, modalLayers, wrapFocus } from "./overlay";
+import {
+  attachFocusTrap,
+  bindOverlay,
+  isModalOpen,
+  modalLayers,
+  wrapFocus,
+  type ModalOfflineMeta,
+} from "./overlay";
 import {
   createEnterPhase,
   createPresence,
@@ -220,6 +227,7 @@ function mountDialog(
     restoreFocus?: () => boolean;
     initialFocus?: () => FakeElement | null | undefined;
     passKey?: (e: KeyboardEvent) => boolean;
+    offline?: ModalOfflineMeta;
   } = {},
 ) {
   const host = new FakeElement("DIV");
@@ -242,6 +250,7 @@ function mountDialog(
         ? () => opts.initialFocus!() as unknown as HTMLElement | null | undefined
         : undefined,
       passKey: opts.passKey,
+      offline: opts.offline,
       onClose: () => {
         if (!veto) setOpen(false);
       },
@@ -500,15 +509,29 @@ describe("bindDialog focus and stacking", () => {
   });
 
   it("tracks modal stacking order reactively in modalLayers across stacked overlays", () => {
-    const lower = mountDialog();
-    const upper = mountDialog();
+    const [lowerHost, setLowerHost] = createSignal<string | null>("srv_mini");
+    const [upperPane, setUpperPane] = createSignal(false);
+    const lower = mountDialog({ offline: { hostId: lowerHost } });
+    const upper = mountDialog({
+      offline: { hostId: () => "srv_gpu", hasOwnOfflinePane: upperPane },
+    });
     expect(modalLayers()).toHaveLength(0);
     lower.open();
     expect(modalLayers().at(-1)?.panel?.()).toBe(asEl(lower.panel));
+    expect(modalLayers().at(-1)?.offline?.hostId?.()).toBe("srv_mini");
+    setLowerHost("srv_dev");
+    flush();
+    expect(modalLayers().at(-1)?.offline?.hostId?.()).toBe("srv_dev");
     upper.open();
     expect(modalLayers().at(-1)?.panel?.()).toBe(asEl(upper.panel));
+    expect(modalLayers().at(-1)?.offline?.hostId?.()).toBe("srv_gpu");
+    expect(modalLayers().at(-1)?.offline?.hasOwnOfflinePane?.()).toBe(false);
+    setUpperPane(true);
+    flush();
+    expect(modalLayers().at(-1)?.offline?.hasOwnOfflinePane?.()).toBe(true);
     upper.close();
     expect(modalLayers().at(-1)?.panel?.()).toBe(asEl(lower.panel));
+    expect(modalLayers().at(-1)?.offline?.hostId?.()).toBe("srv_dev");
     lower.close();
     expect(modalLayers()).toHaveLength(0);
   });

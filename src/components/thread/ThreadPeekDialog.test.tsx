@@ -15,6 +15,7 @@ import type {
   RoutedRenDaemonClient,
 } from "../../lib/daemon/daemon";
 import { t } from "../../lib/i18n/runtime";
+import { modalLayers } from "../../lib/interaction/overlay";
 import { RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
 import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { createSkillCache } from "../../lib/composer/skills";
@@ -130,7 +131,6 @@ async function openPeek(
     onOpen?: (id: string) => void;
     onRespond?: (threadId: string, requestId: string) => Promise<void>;
     onRestore?: (thread: RenAgent) => Promise<void>;
-    onOfflinePaneChange?: (open: boolean) => void;
     summary?: ThreadPeekSummary | ((t: RenAgent) => ThreadPeekSummary);
     harnessCatalog?: () => readonly HarnessCatalogEntry[];
     alternateAccounts?: AlternateAccount[];
@@ -188,7 +188,6 @@ async function openPeek(
             onTurnStatusChange={() => {}}
             onRespond={opts.onRespond ?? (() => Promise.resolve())}
             onRestore={opts.onRestore ?? (() => Promise.resolve())}
-            onOfflinePaneChange={opts.onOfflinePaneChange}
           />
         </HarnessScopeContext>
       </HostRuntimeContext>
@@ -253,7 +252,7 @@ describe("ThreadPeekDialog", () => {
       );
       const hostOffline = "GPU Box is offline";
       const [offlineBusy, setBusy] = createSignal(false);
-      let offlinePane = false;
+      const offlinePane = () => Boolean(modalLayers().at(-1)?.offline?.hasOwnOfflinePane?.());
       const { body, header, setThread } = await openPeek(liveThread({ id, ...bashPrompt() }), {
         id,
         isMobile,
@@ -262,14 +261,16 @@ describe("ThreadPeekDialog", () => {
         offlineBusy,
         hostLabel: "GPU Box",
         stageThreadId: "local",
-        onOfflinePaneChange: (open) => {
-          offlinePane = open;
-        },
       });
       await vi.waitFor(() => expect(body.textContent).toContain("Cached message"));
       expect(header.querySelector("[data-status-dot]")).toBeTruthy();
       expect(body.querySelector("[data-floating-notice]")).toBeNull();
-      expect(offlinePane).toBe(false);
+      expect(offlinePane()).toBe(false);
+      expect(modalLayers().at(-1)?.offline?.notice?.()).toEqual({
+        message: hostOffline,
+        busy: false,
+        connecting: false,
+      });
       setBusy(true);
       flush();
       setThread(null);
@@ -291,14 +292,13 @@ describe("ThreadPeekDialog", () => {
       const client = fakeTimelineClient(
         empty ? [] : [{ type: "user_message", text: "Saved message", messageId: "saved" }],
       );
-      let offlinePane = false;
+      const offlinePane = () => Boolean(modalLayers().at(-1)?.offline?.hasOwnOfflinePane?.());
+      const suppressQuiet = () =>
+        Boolean(modalLayers().at(-1)?.offline?.suppressesQuietConnection?.());
       const { body } = await openPeek(liveThread({ id, ...bashPrompt() }), {
         id,
         connState,
         client,
-        onOfflinePaneChange: (open) => {
-          offlinePane = open;
-        },
       });
       await vi.advanceTimersByTimeAsync(0);
       vi.advanceTimersToNextFrame();
@@ -312,7 +312,8 @@ describe("ThreadPeekDialog", () => {
       expect(allow.disabled).toBe(true);
       await vi.advanceTimersByTimeAsync(RECONNECT_NOTICE_DELAY_MS - 1);
       expect(body.textContent).not.toContain(t("chrome.notice.reconnecting"));
-      expect(offlinePane).toBe(false);
+      expect(offlinePane()).toBe(false);
+      expect(suppressQuiet()).toBe(false);
       setConn("connected");
       flush();
       expect(allow.disabled).toBe(false);
@@ -322,12 +323,14 @@ describe("ThreadPeekDialog", () => {
       flush();
       await vi.advanceTimersByTimeAsync(RECONNECT_NOTICE_DELAY_MS);
       expect(body.querySelector("[data-floating-notice]")).toBeNull();
-      expect(offlinePane).toBe(empty);
+      expect(offlinePane()).toBe(empty);
+      expect(suppressQuiet()).toBe(empty);
       expect(body.textContent?.includes(t("chrome.notice.reconnecting"))).toBe(empty);
       expect(body.textContent?.includes("Saved message")).toBe(!empty);
       setConn("connected");
       flush();
-      expect(offlinePane).toBe(false);
+      expect(offlinePane()).toBe(false);
+      expect(suppressQuiet()).toBe(false);
       expect(body.textContent).not.toContain(t("chrome.notice.reconnecting"));
     },
   );
@@ -335,19 +338,16 @@ describe("ThreadPeekDialog", () => {
   it("lets an empty embedded transcript own its offline explanation and reports it", async () => {
     const id = "gpu:empty";
     const hostOffline = "GPU Box is offline";
-    let offlinePane = false;
+    const offlinePane = () => Boolean(modalLayers().at(-1)?.offline?.hasOwnOfflinePane?.());
     const { body } = await openPeek(liveThread({ id }), {
       id,
       hostOffline,
       hostLabel: "GPU Box",
-      onOfflinePaneChange: (open) => {
-        offlinePane = open;
-      },
     });
     await vi.waitFor(() => expect(body.textContent).toContain(hostOffline));
     expect(body.querySelector("[data-floating-notice]")).toBeNull();
     expect(body.textContent?.split(hostOffline)).toHaveLength(2);
-    expect(offlinePane).toBe(true);
+    expect(offlinePane()).toBe(true);
   });
 
   it("stops loading a missing peer while the primary reconnects, then resumes the lookup", async () => {

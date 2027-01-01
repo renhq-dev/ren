@@ -34,7 +34,7 @@ export function SwarmOverlay(props: { env: SwarmEnvironment }) {
             class={styles.panel}
             expandForKeyboard
             data-host-id={target()?.hostId ?? ""}
-            data-notice-scope="swarm"
+            offline={{ hostId: () => target()?.hostId ?? null }}
             byKeyboard={target()?.byKeyboard}
             aria-label={name() || t("timeline.swarm.board")}
             returnFocus={() => target()?.trigger}

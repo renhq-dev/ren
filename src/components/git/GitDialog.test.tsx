@@ -5,6 +5,7 @@ import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { setLocale, t } from "../../lib/i18n/runtime";
+import { modalLayers } from "../../lib/interaction/overlay";
 import {
   DIFF_ORDER_STORAGE_KEY,
   setDiffOrderMode,
@@ -76,7 +77,6 @@ async function open(
     behind?: number;
     uncommitted?: readonly ReturnType<typeof fixtureFile>[];
     cachedCommitFile?: () => ReturnType<typeof fixtureFile> | null;
-    onOfflinePaneChange?: (open: boolean) => void;
   } = {},
 ) {
   const baseRef = options.baseRef === undefined ? BASE_REF : options.baseRef;
@@ -114,7 +114,6 @@ async function open(
           behind={options.behind ?? 0}
           isMobile={isMobile()}
           onViewChange={setView}
-          onOfflinePaneChange={options.onOfflinePaneChange}
           onClose={onClose}
         />
       </HostRuntimeContext>
@@ -870,51 +869,50 @@ describe("GitDialog across the phone breakpoint", () => {
     expect(refresh.nextElementSibling).toBe(close);
   });
 
-  it("reports offlinePane only when an uncached commit file shows the offline MessagePane, not on cached diffs, lists, or overviews", async () => {
+  it("reports offlinePane on the modal layer only when an uncached commit file shows the offline MessagePane, not on cached diffs, lists, or overviews", async () => {
     const [cachedFile, setCachedFile] = createSignal<ReturnType<typeof fixtureFile> | null>(null);
-    let offlinePane = false;
+    const offlinePane = () => Boolean(modalLayers().at(-1)?.offline?.hasOwnOfflinePane?.());
     const { setView } = await open(false, {
       start: { tab: "commits", sha: OWN.sha, path: null },
       hostId: "srv_gpu",
       offline: true,
       cachedCommitFile: cachedFile,
-      onOfflinePaneChange: (open) => {
-        offlinePane = open;
-      },
     });
-    expect(offlinePane).toBe(false);
+    expect(modalLayers().at(-1)?.offline?.hostId?.()).toBe("srv_gpu");
+    expect(offlinePane()).toBe(false);
 
     setView({ tab: "commits", sha: OWN.sha, path: "src/a.ts" });
     flushSync();
-    expect(offlinePane).toBe(true);
+    expect(offlinePane()).toBe(true);
 
     setCachedFile(fixtureFile("src/a.ts"));
     flushSync();
-    expect(offlinePane).toBe(false);
+    expect(offlinePane()).toBe(false);
 
     setCachedFile(null);
     flushSync();
-    expect(offlinePane).toBe(true);
+    expect(offlinePane()).toBe(true);
 
     setView({ tab: "commits", sha: OWN.sha, path: null });
     flushSync();
-    expect(offlinePane).toBe(false);
+    expect(offlinePane()).toBe(false);
 
     setView({ tab: "commits", sha: SOLO.sha, path: null });
     flushSync();
-    expect(offlinePane).toBe(true);
+    expect(offlinePane()).toBe(true);
 
     setCachedFile(fixtureFile("src/solo.ts"));
     flushSync();
-    expect(offlinePane).toBe(false);
+    expect(offlinePane()).toBe(false);
 
     setCachedFile(null);
     flushSync();
-    expect(offlinePane).toBe(true);
+    expect(offlinePane()).toBe(true);
 
     const unmount = () => {
       dispose?.();
       dispose = null;
+      flushSync();
     };
     unmount();
 
@@ -923,21 +921,18 @@ describe("GitDialog across the phone breakpoint", () => {
       hostId: "srv_gpu",
       offline: true,
       cachedCommitFile: cachedFile,
-      onOfflinePaneChange: (open) => {
-        offlinePane = open;
-      },
     });
-    expect(offlinePane).toBe(false);
+    expect(offlinePane()).toBe(false);
 
     phone.setView({ tab: "commits", sha: OWN.sha, path: null });
     flushSync();
-    expect(offlinePane).toBe(false);
+    expect(offlinePane()).toBe(false);
 
     phone.setView({ tab: "commits", sha: OWN.sha, path: "src/a.ts" });
     flushSync();
-    expect(offlinePane).toBe(true);
+    expect(offlinePane()).toBe(true);
 
     unmount();
-    expect(offlinePane).toBe(false);
+    expect(offlinePane()).toBe(false);
   });
 });

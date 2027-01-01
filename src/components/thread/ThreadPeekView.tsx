@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Match, onCleanup, Switch, untrack } from "solid-js";
+import { createMemo, createSignal, Match, Switch } from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import WifiOff from "@lucide/solid/icons/wifi-off";
 import { previewConnectionNotice } from "../../lib/threads/threadPeek";
@@ -79,14 +79,12 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
     Boolean((!props.thread && offlineNotice()) || timeline()?.offlinePaneOpen()),
   );
   bindObserver(
-    () => ({ open: offlinePaneOpen(), notify: props.onOfflinePaneChange }),
-    ({ open, notify }) => {
-      notify?.(open);
+    () => (offlinePaneOpen() ? props.onOfflinePaneChange : false),
+    (notify) => {
+      notify(true);
+      return () => notify(false);
     },
   );
-  onCleanup(() => {
-    untrack(() => props.onOfflinePaneChange)?.(false);
-  });
   const connected = () => !offlineNotice();
   const onRestore = createMemo(() => props.onRestore);
   const blocked = useBlockedAction(() => hostIdFromKey(props.threadId), connected);

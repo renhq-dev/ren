@@ -6,9 +6,10 @@ import { RECONNECT_NOTICE_DELAY_MS } from "../pending";
 import {
   createAppNotices,
   createInlineNotice,
-  parseNoticeModalScope,
-  resolveForegroundOfflineSource,
-  type ForegroundOfflineSurface,
+  resolveForegroundOfflineTarget,
+  resolveOpenHostsReturnFocus,
+  scopeOfflineNotice,
+  suppressesQuietConnection,
   type OfflineHostNotice,
   RECONNECT_RELOAD_DELAY_MS,
   RECONNECT_RETRY_DELAY_MS,
@@ -310,115 +311,119 @@ describe("createInlineNotice", () => {
   });
 });
 
-describe("resolveForegroundOfflineSource", () => {
-  const mini: OfflineHostNotice = {
-    message: "mini is offline, retrying in 4s",
-    busy: true,
-    connecting: false,
-  };
+describe("resolveForegroundOfflineTarget", () => {
   const gpu: OfflineHostNotice = {
     message: "gpu is offline",
     busy: false,
     connecting: false,
   };
-  const base = (overrides: Partial<ForegroundOfflineSurface> = {}): ForegroundOfflineSurface => ({
-    topModalScope: null,
-    settingsHostTab: false,
-    settingsNotice: () => gpu,
-    peekOfflinePane: false,
-    peekNotice: () => gpu,
-    terminalHostId: () => null,
-    gitOfflinePane: false,
-    gitHostId: () => null,
-    swarmGitOfflinePane: false,
-    swarmGitHostId: () => null,
-    swarmHostId: () => null,
-    heartbeatHostId: () => null,
-    worktreeSetupHostId: () => null,
-    stageNotice: () => mini,
-    ...overrides,
+
+  it("uses the stage when no modal is open unless the mobile drawer is foregrounded", () => {
+    expect(resolveForegroundOfflineTarget({ topModal: undefined })).toEqual({ kind: "stage" });
+    expect(resolveForegroundOfflineTarget({ topModal: undefined, drawerForeground: true })).toEqual(
+      { kind: "none" },
+    );
   });
 
-  it("uses the stage offline notice when no modal is open", () => {
-    expect(resolveForegroundOfflineSource(base())).toEqual({ kind: "notice", notice: mini });
-  });
-
-  it("scopes terminals to the active terminal host and clears background stage notice on healthy local terminals", () => {
+  it("resolves host-bound modals directly from the top modal layer metadata", () => {
     expect(
-      resolveForegroundOfflineSource(
-        base({ topModalScope: "terminals", terminalHostId: () => "srv_mini" }),
-      ),
+      resolveForegroundOfflineTarget({
+        topModal: { offline: { hostId: () => "srv_mini" } },
+      }),
     ).toEqual({ kind: "host", hostId: "srv_mini" });
     expect(
-      resolveForegroundOfflineSource(
-        base({ topModalScope: "terminals", terminalHostId: () => null }),
-      ),
+      resolveForegroundOfflineTarget({
+        topModal: { offline: { hostId: () => null } },
+      }),
     ).toEqual({ kind: "none" });
   });
 
-  it("suppresses offline notice on Settings Hosts/app tabs and scopes host tabs to Settings host", () => {
+  it("honors suppressesHostNotice, hasOwnOfflinePane, and modal-owned delayed notices", () => {
     expect(
-      resolveForegroundOfflineSource(base({ topModalScope: "settings", settingsHostTab: false })),
+      resolveForegroundOfflineTarget({
+        topModal: {
+          offline: {
+            hostId: () => "srv_gpu",
+            notice: () => gpu,
+            suppressesHostNotice: () => true,
+          },
+        },
+      }),
     ).toEqual({ kind: "none" });
     expect(
-      resolveForegroundOfflineSource(base({ topModalScope: "settings", settingsHostTab: true })),
+      resolveForegroundOfflineTarget({
+        topModal: {
+          offline: {
+            hostId: () => "srv_gpu",
+            notice: () => gpu,
+            suppressesHostNotice: () => false,
+          },
+        },
+      }),
     ).toEqual({ kind: "notice", notice: gpu });
-  });
-
-  it("suppresses Peek and Git notices when an empty offline pane explains the disconnect", () => {
     expect(
-      resolveForegroundOfflineSource(base({ topModalScope: "peek", peekOfflinePane: true })),
+      resolveForegroundOfflineTarget({
+        topModal: {
+          offline: {
+            hostId: () => "srv_gpu",
+            notice: () => null,
+          },
+        },
+      }),
+    ).toEqual({ kind: "notice", notice: null });
+    expect(
+      resolveForegroundOfflineTarget({
+        topModal: {
+          offline: {
+            hostId: () => "srv_gpu",
+            hasOwnOfflinePane: () => true,
+          },
+        },
+      }),
     ).toEqual({ kind: "none" });
     expect(
-      resolveForegroundOfflineSource(base({ topModalScope: "peek", peekOfflinePane: false })),
-    ).toEqual({ kind: "notice", notice: gpu });
-    expect(
-      resolveForegroundOfflineSource(
-        base({ topModalScope: "git", gitOfflinePane: true, gitHostId: () => "srv_mini" }),
-      ),
-    ).toEqual({ kind: "none" });
-    expect(
-      resolveForegroundOfflineSource(
-        base({ topModalScope: "git", gitOfflinePane: false, gitHostId: () => "srv_mini" }),
-      ),
-    ).toEqual({ kind: "host", hostId: "srv_mini" });
-    expect(parseNoticeModalScope("swarm-git")).toBe("swarm-git");
-    expect(
-      resolveForegroundOfflineSource(
-        base({
-          topModalScope: "swarm-git",
-          gitOfflinePane: false,
-          gitHostId: () => "srv_mini",
-          swarmGitOfflinePane: true,
-          swarmGitHostId: () => "srv_gpu",
-        }),
-      ),
-    ).toEqual({ kind: "none" });
-    expect(
-      resolveForegroundOfflineSource(
-        base({
-          topModalScope: "swarm-git",
-          gitOfflinePane: true,
-          gitHostId: () => "srv_mini",
-          swarmGitOfflinePane: false,
-          swarmGitHostId: () => "srv_gpu",
-        }),
-      ),
+      resolveForegroundOfflineTarget({
+        topModal: {
+          offline: {
+            hostId: () => "srv_gpu",
+            hasOwnOfflinePane: () => false,
+          },
+        },
+      }),
     ).toEqual({ kind: "host", hostId: "srv_gpu" });
   });
 
-  it("suppresses background remote notices whenever a neutral dialog is topmost (e.g. MediaViewer over Peek or NameDialog over stage)", () => {
-    expect(parseNoticeModalScope(undefined)).toBe("neutral");
-    expect(parseNoticeModalScope("unknown")).toBe("neutral");
-    expect(parseNoticeModalScope("peek")).toBe("peek");
+  it("suppresses background notices when a neutral modal without offline metadata is topmost", () => {
+    expect(resolveForegroundOfflineTarget({ topModal: {} })).toEqual({ kind: "none" });
+  });
+
+  it("reads quiet connection suppression, hosts return focus, and scope notices", () => {
+    const opener = {} as HTMLElement;
+    const trigger = {} as HTMLElement;
+    expect(suppressesQuietConnection(undefined)).toBe(false);
     expect(
-      resolveForegroundOfflineSource(
-        base({
-          topModalScope: "neutral",
-          peekOfflinePane: false,
-          terminalHostId: () => "srv_mini",
-        }),
-      ),
-    ).toEqual({ kind: "none" });
+      suppressesQuietConnection({ offline: { suppressesQuietConnection: () => true } }),
+    ).toBe(true);
+    expect(resolveOpenHostsReturnFocus(undefined, opener)).toBe(opener);
+    expect(
+      resolveOpenHostsReturnFocus({ offline: { hostsReturnFocus: () => trigger } }, opener),
+    ).toBe(trigger);
+    expect(
+      resolveOpenHostsReturnFocus({ offline: { hostsReturnFocus: () => null } }, opener),
+    ).toBe(opener);
+    expect(
+      scopeOfflineNotice({
+        offlineNotice: () => null,
+        offlineBusy: () => true,
+        offlineConnecting: () => true,
+      }),
+    ).toBeNull();
+    expect(
+      scopeOfflineNotice({
+        offlineNotice: () => "mini is connecting…",
+        offlineBusy: () => true,
+        offlineConnecting: () => true,
+      }),
+    ).toEqual({ message: "mini is connecting…", busy: true, connecting: true });
   });
 });

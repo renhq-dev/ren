@@ -26,10 +26,8 @@ export default function SwarmGitDialog(props: {
       ahead={0}
       behind={0}
       isMobile={app.mobile()}
-      noticeScope="swarm-git"
       getReturnFocusEl={git.returnFocus}
       onViewChange={git.setView}
-      onOfflinePaneChange={app.onSwarmGitOfflinePaneChange}
       onClose={props.onClose}
     />
   );

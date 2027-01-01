@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, untrack, type Accessor } from "
 import type { DaemonConnState } from "../daemon/daemon";
 import { probeUnreachable } from "../daemon/reachability";
 import { t } from "../i18n/runtime";
+import type { ModalOfflineMeta, OverlayOfflineNotice } from "../interaction/overlay";
 import { createPresenceValue } from "../motion/presence";
 import { observeSize } from "../motion/observeSize";
 import { ownedRef } from "../ownedRef";
@@ -13,109 +14,60 @@ export const RECONNECT_RETRY_RELOAD_DELAY_MS = 4_000;
 
 type ReconnectAction = "none" | "retry" | "reload";
 
-export interface OfflineHostNotice {
-  message: string;
-  busy: boolean;
-  connecting: boolean;
-}
+export type OfflineHostNotice = OverlayOfflineNotice;
 
-export type NoticeModalScope =
-  | "settings"
-  | "peek"
-  | "terminals"
-  | "git"
-  | "swarm-git"
-  | "swarm"
-  | "heartbeat"
-  | "worktree-setup"
-  | "neutral";
-
-const NEUTRAL_MODAL_SCOPE: NoticeModalScope = "neutral";
-
-export function parseNoticeModalScope(value: string | undefined): NoticeModalScope {
-  switch (value) {
-    case "settings":
-    case "peek":
-    case "terminals":
-    case "git":
-    case "swarm-git":
-    case "swarm":
-    case "heartbeat":
-    case "worktree-setup":
-      return value;
-    case "neutral":
-    case undefined:
-    default:
-      return NEUTRAL_MODAL_SCOPE;
-  }
-}
-
-export type ActiveOfflineSource<H extends string = string> =
+export type ForegroundOfflineTarget =
   | { kind: "none" }
+  | { kind: "stage" }
   | { kind: "notice"; notice: OfflineHostNotice | null }
-  | { kind: "host"; hostId: H };
+  | { kind: "host"; hostId: string };
 
-export interface ForegroundOfflineSurface<H extends string = string> {
-  topModalScope: NoticeModalScope | null;
-  settingsHostTab: boolean;
-  settingsNotice: () => OfflineHostNotice | null;
-  peekOfflinePane: boolean;
-  peekNotice: () => OfflineHostNotice | null;
-  terminalHostId: () => H | null;
-  gitOfflinePane: boolean;
-  gitHostId: () => H | null;
-  swarmGitOfflinePane: boolean;
-  swarmGitHostId: () => H | null;
-  swarmHostId: () => H | null;
-  heartbeatHostId: () => H | null;
-  worktreeSetupHostId: () => H | null;
-  stageNotice: () => OfflineHostNotice | null;
+export interface ForegroundOfflineModal {
+  offline?: ModalOfflineMeta | undefined;
 }
 
-export function resolveForegroundOfflineSource<H extends string>(
-  surface: ForegroundOfflineSurface<H>,
-): ActiveOfflineSource<H> {
-  if (surface.topModalScope === null) {
-    return { kind: "notice", notice: surface.stageNotice() };
-  }
-  switch (surface.topModalScope) {
-    case "settings":
-      return surface.settingsHostTab
-        ? { kind: "notice", notice: surface.settingsNotice() }
-        : { kind: "none" };
-    case "peek":
-      return surface.peekOfflinePane
-        ? { kind: "none" }
-        : { kind: "notice", notice: surface.peekNotice() };
-    case "terminals": {
-      const hostId = surface.terminalHostId();
-      return hostId ? { kind: "host", hostId } : { kind: "none" };
-    }
-    case "git": {
-      const hostId = surface.gitHostId();
-      return hostId && !surface.gitOfflinePane ? { kind: "host", hostId } : { kind: "none" };
-    }
-    case "swarm-git": {
-      const hostId = surface.swarmGitHostId();
-      return hostId && !surface.swarmGitOfflinePane ? { kind: "host", hostId } : { kind: "none" };
-    }
-    case "swarm": {
-      const hostId = surface.swarmHostId();
-      return hostId ? { kind: "host", hostId } : { kind: "none" };
-    }
-    case "heartbeat": {
-      const hostId = surface.heartbeatHostId();
-      return hostId ? { kind: "host", hostId } : { kind: "none" };
-    }
-    case "worktree-setup": {
-      const hostId = surface.worktreeSetupHostId();
-      return hostId ? { kind: "host", hostId } : { kind: "none" };
-    }
-    case "neutral":
+export function scopeOfflineNotice(scope: {
+  offlineNotice: () => string | null;
+  offlineBusy: () => boolean;
+  offlineConnecting: () => boolean;
+}): OfflineHostNotice | null {
+  const message = scope.offlineNotice();
+  return message
+    ? { message, busy: scope.offlineBusy(), connecting: scope.offlineConnecting() }
+    : null;
+}
+
+export function resolveForegroundOfflineTarget(options: {
+  topModal: ForegroundOfflineModal | undefined;
+  drawerForeground?: boolean | undefined;
+}): ForegroundOfflineTarget {
+  if (options.topModal) {
+    const offline = options.topModal.offline;
+    if (!offline || offline.suppressesHostNotice?.() || offline.hasOwnOfflinePane?.()) {
       return { kind: "none" };
-    default:
-      return { kind: "none" };
+    }
+    const notice = offline.notice?.();
+    if (notice !== undefined) {
+      return { kind: "notice", notice };
+    }
+    const hostId = offline.hostId?.() ?? null;
+    return hostId ? { kind: "host", hostId } : { kind: "none" };
   }
+  if (options.drawerForeground) return { kind: "none" };
+  return { kind: "stage" };
+}
+
+export function suppressesQuietConnection(
+  topModal: ForegroundOfflineModal | undefined,
+): boolean {
+  return Boolean(topModal?.offline?.suppressesQuietConnection?.());
+}
+
+export function resolveOpenHostsReturnFocus(
+  topModal: ForegroundOfflineModal | undefined,
+  opener: HTMLElement,
+): HTMLElement {
+  return topModal?.offline?.hostsReturnFocus?.() ?? opener;
 }
 
 export function createGlobalNoticeClearance(visible: Accessor<boolean>): (el: HTMLElement) => void {
