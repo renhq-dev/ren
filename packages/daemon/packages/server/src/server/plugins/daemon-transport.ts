@@ -23,8 +23,6 @@ function serverInfoFrame(serverInfo: ServerInfoStatusPayload): string {
     serverId: serverInfo.serverId,
     hostname: serverInfo.hostname,
     version: serverInfo.version,
-    machineKind: serverInfo.machineKind,
-    desktopManaged: serverInfo.desktopManaged,
     passwordConfigured: serverInfo.passwordConfigured,
     passwordManagedByEnv: serverInfo.passwordManagedByEnv,
     capabilities: serverInfo.capabilities,
