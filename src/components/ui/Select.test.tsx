@@ -322,6 +322,10 @@ describe("Select keyboard", () => {
     press("ArrowDown");
     const secondActive = trigger.getAttribute("aria-activedescendant");
     expect(secondActive).not.toBe(firstActive);
+    expect(press("Enter", { shiftKey: true }).defaultPrevented).toBe(false);
+    expect(press("ArrowUp", { altKey: true, ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(trigger.getAttribute("aria-activedescendant")).toBe(secondActive);
 
     setOptions([{ value: "opus", label: "Opus" }]);
     flush();

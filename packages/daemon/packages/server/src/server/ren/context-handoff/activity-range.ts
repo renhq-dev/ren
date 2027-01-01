@@ -303,14 +303,13 @@ export async function fetchRemoteAgentActivity(
       else matches.delete(seq);
     }
     const nextSeq = (forward ? page.endCursor : page.startCursor)?.seq;
-    if (nextSeq !== undefined) scannedSeq = nextSeq;
+    if (nextSeq === undefined) break;
+    scannedSeq = nextSeq;
     const hasMore = forward ? page.hasNewer : page.hasOlder;
     if (
       matches.size >= limit ||
       !hasMore ||
-      nextSeq === undefined ||
-      (forward && beforeSeq !== undefined && nextSeq >= beforeSeq) ||
-      (forward ? nextSeq <= cursorSeq : nextSeq >= cursorSeq)
+      (forward ? !inRange(nextSeq, cursorSeq, beforeSeq) : nextSeq >= cursorSeq)
     ) {
       break;
     }

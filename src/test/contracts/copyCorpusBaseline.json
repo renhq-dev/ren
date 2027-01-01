@@ -449,7 +449,7 @@
       "template": 1
     },
     "src/components/ui/Select.tsx": {
-      "literal": 11
+      "literal": 10
     },
     "src/components/ui/Spinner.tsx": {
       "jsx:svg:jsx-attr:viewBox:template": 1,

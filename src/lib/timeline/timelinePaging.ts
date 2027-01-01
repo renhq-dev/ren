@@ -141,10 +141,12 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
   const limit = options.limit ?? TIMELINE_BATCH_LIMIT;
   const minMessages = options.minMessages ?? TIMELINE_TARGET_MESSAGES;
   const shouldContinue = options.shouldContinue ?? (() => true);
+  const fetchBefore = (cursor: TimelineCursor) =>
+    fetchPage({ direction: "before", cursor, limit, wholeTurns: true });
   const before = options.direction === "before";
   const untilSeq = (before ? options.untilSeq : undefined) ?? Infinity;
   const first = await (before
-    ? fetchPage({ direction: "before", cursor: options.cursor, limit, wholeTurns: true })
+    ? fetchBefore(options.cursor)
     : (options.firstPage ?? fetchPage({ direction: "tail", limit, wholeTurns: true })));
 
   if (!shouldContinue()) return null;
@@ -155,7 +157,6 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
   let startCursor = invalidCursor ? null : first.startCursor;
   let hasOlder = first.hasOlder && startCursor !== null;
   let minEntrySeq = firstMapped.minSeq;
-  const maxEntrySeq = firstMapped.maxSeq;
   let visibleCount = firstMapped.items.filter(isVisibleMessageItem).length;
   const chunks: TimelineItem[][] = [firstMapped.items];
   const retirements: TimelineRetirement[] = first.retirements ? [...first.retirements] : [];
@@ -165,13 +166,7 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
   let reset = first.reset || invalidCursor;
   for (let pages = 1; pages < TIMELINE_MAX_PAGES && hasOlder && startCursor; pages++) {
     if (bridge ? !gap() : visibleCount >= minMessages && minEntrySeq <= untilSeq) break;
-    const prevCursor = startCursor;
-    const next = await fetchPage({
-      direction: "before",
-      cursor: prevCursor,
-      limit,
-      wholeTurns: true,
-    });
+    const next = await fetchBefore(startCursor);
     if (!shouldContinue()) return null;
 
     if (next.reset || next.staleCursor || next.epoch !== epoch) {
@@ -189,14 +184,14 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
 
     const nextMapped = mapRawPageEntries(next.entries, epoch);
     chunks.push(nextMapped.items);
-    if (nextMapped.minSeq < minEntrySeq) minEntrySeq = nextMapped.minSeq;
+    minEntrySeq = Math.min(minEntrySeq, nextMapped.minSeq);
     visibleCount += nextMapped.items.filter(isVisibleMessageItem).length;
 
     const nextCursor = next.startCursor;
     if (
       !next.hasOlder ||
       !nextCursor ||
-      (nextCursor.epoch === prevCursor.epoch && nextCursor.seq >= prevCursor.seq)
+      (nextCursor.epoch === startCursor.epoch && nextCursor.seq >= startCursor.seq)
     ) {
       hasOlder = false;
       startCursor = null;
@@ -211,7 +206,7 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
     epoch,
     reset: reset || (hasOlder && gap()),
     minEntrySeq,
-    maxEntrySeq,
+    maxEntrySeq: firstMapped.maxSeq,
     windowMaxSeq: first.window.maxSeq,
     startCursor,
     hasOlder,

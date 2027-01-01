@@ -306,7 +306,7 @@ export default defineConfig({
       rules: {
         "typescript/no-non-null-assertion": "error",
         "eslint/max-depth": ["error", 4],
-        "eslint/complexity": ["error", 45],
+        "eslint/complexity": ["error", 40],
         "eslint/no-useless-call": "error",
         "eslint/no-useless-constructor": "error",
         "eslint/no-useless-computed-key": "error",

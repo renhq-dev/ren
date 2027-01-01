@@ -263,8 +263,6 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     const right = next.right ?? rightSidebarOpen();
     const slot = right && hasRightSidebarSurface() && canDockRightSidebar(widthBeside(left));
     const prevRightSidebarWidth = rightSidebarSlot() ? effectiveRightSidebarWidth() : 0;
-    const leftTrackActive = leftSidebarGliding();
-    const rightTrackActive = rightSidebarGliding();
     const from = {
       left: livePaneWidth("left", leftSidebarOpen() ? leftSidebarWidth() : 0),
       right: livePaneWidth("right", prevRightSidebarWidth),
@@ -276,49 +274,39 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
         : 0,
     };
     const moved = {
-      left: left !== leftSidebarOpen() || leftTrackActive,
+      left: left !== leftSidebarOpen() || leftSidebarGliding(),
       right:
         slot !== rightSidebarSlot() ||
-        rightTrackActive ||
+        rightSidebarGliding() ||
         (slot && Math.round(from.right) !== to.right),
     };
-    const rightTrackWidth =
-      glide && moved.right
-        ? Math.max(
-            rightTrackActive && activeRightGlideWidth !== null
-              ? activeRightGlideWidth
-              : prevRightSidebarWidth,
-            to.right,
-          )
-        : null;
+    const panes = (["left", "right"] as const).filter((pane) => moved[pane]);
+    const glideRight = glide && moved.right;
+    const rightTrackWidth = Math.max(activeRightGlideWidth ?? prevRightSidebarWidth, to.right);
     const focusIn = {
       left: holdsFocus(options.refs.aside()),
       right: holdsFocus(options.refs.rightAside()),
     };
-    for (const pane of ["left", "right"] as const) {
-      if (!moved[pane]) continue;
+    for (const pane of panes) {
       setGliding(pane, glide);
       if (glide) armMorph(pane, PANE_GLIDE_MS);
       else if (morphArmed[pane]) {
         options.refs.chrome()?.style.setProperty(`--chrome-morph-${pane}`, "0ms");
       }
     }
-    if (rightTrackWidth !== null) {
-      activeRightGlideWidth = rightTrackWidth;
-    }
+    if (glideRight) activeRightGlideWidth = rightTrackWidth;
     setLeftSidebarOpen(left);
     setRightSidebarOpen(right);
     if (glide) flush();
     const asideEl = options.refs.aside();
     const rightAsideEl = options.refs.rightAside();
     const chromeEl = options.refs.chrome();
-    if (rightTrackWidth !== null) {
+    if (glideRight) {
       if (rightAsideEl) rightAsideEl.style.width = `${rightTrackWidth}px`;
       chromeEl?.style.setProperty("--right-w", `${slot ? to.right : rightTrackWidth}px`);
     }
     const requests: Partial<Record<ChromeSide, PaneGlideRequest>> = {};
-    for (const pane of ["left", "right"] as const) {
-      if (!moved[pane]) continue;
+    for (const pane of panes) {
       const el = paneEl(pane);
       const closing = to[pane] === 0;
       if (closing && focusIn[pane]) focusToggle(pane);
@@ -326,7 +314,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
       requests[pane] = {
         from: from[pane],
         to: to[pane],
-        width: pane === "left" ? leftSidebarWidth() : (rightTrackWidth ?? prevRightSidebarWidth),
+        width: pane === "left" ? leftSidebarWidth() : rightTrackWidth,
         onSettle: () => {
           if (closing && holdsFocus(el)) focusToggle(pane);
           armMorph(pane, 0);
@@ -335,7 +323,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
       };
     }
     if (before) {
-      glideChrome(before, moved, slot && rightTrackWidth ? { right: rightTrackWidth } : undefined);
+      glideChrome(before, moved, slot && glideRight ? { right: rightTrackWidth } : undefined);
     }
     if (requests.left || requests.right) {
       glidePanes(

@@ -191,6 +191,25 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}) {
     return cards.size > 0;
   };
 
+  const animateCard = (
+    el: HTMLElement,
+    from: CardPose,
+    to: CardPose,
+    onRest: () => void,
+    velocity: readonly number[] = [],
+  ) =>
+    animateSpring({
+      channels: [
+        { from: from.y, to: to.y, velocity: velocity[0], rest: REST_PX },
+        { from: from.scale, to: to.scale, velocity: velocity[1], rest: REST_UNIT },
+        { from: from.alpha, to: to.alpha, velocity: velocity[2], rest: ALPHA_REST },
+      ],
+      layers: cardLayers(el),
+      preset,
+      reducedMotion,
+      onRest,
+    });
+
   const commit = ({
     zoneEl,
     listEl,
@@ -201,17 +220,15 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}) {
     fanOutFromDeck,
     ghostClass,
   }: QueueDeckCommitParams): void => {
-    const before = pending;
-    pending = null;
-
     if (!zoneEl || reducedMotion()) {
       reset();
       return;
     }
-
+    const before = pending;
+    pending = null;
     const afterZoneRect = readRect(zoneEl);
 
-    if (before && ghosts.size > 0) {
+    if (before) {
       const dzTop = afterZoneRect.top - before.zoneRect.top;
       const dzLeft = afterZoneRect.left - before.zoneRect.left;
       if (dzTop !== 0 || dzLeft !== 0) {
@@ -224,7 +241,7 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}) {
       }
     }
 
-    if (before && ghostLayerEl && exited.length > 0) {
+    if (before && ghostLayerEl) {
       for (const { id, exit } of exited) {
         const snap = before.cards.get(id);
         if (!snap?.inViewport) continue;
@@ -249,22 +266,11 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}) {
         clone.style.height = `${round(snap.unscaledHeight)}px`;
         ghostLayerEl.appendChild(clone);
 
-        const target = EXIT_TARGETS[exit];
-        const motion = animateSpring({
-          channels: [
-            { from: 0, to: target.y, rest: REST_PX },
-            { from: snap.pose.scale, to: target.scale, rest: REST_UNIT },
-            { from: snap.pose.alpha, to: target.alpha, rest: ALPHA_REST },
-          ],
-          layers: cardLayers(clone),
-          preset,
-          reducedMotion,
-          onRest: () => {
-            clone.remove();
-            if (!ghosts.delete(clone)) return;
-            notifyGhosts();
-            checkRest();
-          },
+        const motion = animateCard(clone, { ...snap.pose, y: 0 }, EXIT_TARGETS[exit], () => {
+          clone.remove();
+          if (!ghosts.delete(clone)) return;
+          notifyGhosts();
+          checkRest();
         });
         if (motion.isRunning()) ghosts.set(clone, { baseLeft, baseTop, motion });
       }
@@ -300,16 +306,15 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}) {
 
       let startPose: CardPose | null = null;
       if (snap) {
-        const startY = snap.centerY - layoutCenterY;
-        const startScale = snap.pose.scale;
-        const startAlpha = snap.pose.alpha;
-        const moved =
-          Math.abs(startY - rest.y) >= FLIP_MIN_PX ||
-          Math.abs(startScale - rest.scale) >= 0.002 ||
-          Math.abs(startAlpha - rest.alpha) >= 0.01;
-        if (moved || prevFlight) {
-          startPose = { y: startY, scale: startScale, alpha: startAlpha };
-        }
+        const { scale, alpha } = snap.pose;
+        const y = snap.centerY - layoutCenterY;
+        if (
+          prevFlight ||
+          Math.abs(y - rest.y) >= FLIP_MIN_PX ||
+          Math.abs(scale - rest.scale) >= 0.002 ||
+          Math.abs(alpha - rest.alpha) >= 0.01
+        )
+          startPose = { y, scale, alpha };
       } else if (deckCenterY !== undefined) {
         startPose = { y: deckCenterY - layoutCenterY, scale: 0.92, alpha: 0 };
       } else if (animateEnter && enteredIds.has(id)) {
@@ -321,25 +326,19 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}) {
 
       if (!startPose) continue;
 
-      const prevVelocity = prevState?.velocity ?? [0, 0, 0];
       if (prevFlight) {
         prevFlight.stop();
         liveFlights.delete(el);
       }
-
-      const motion = animateSpring({
-        channels: [
-          { from: startPose.y, to: rest.y, velocity: prevVelocity[0], rest: REST_PX },
-          { from: startPose.scale, to: rest.scale, velocity: prevVelocity[1], rest: REST_UNIT },
-          { from: startPose.alpha, to: rest.alpha, velocity: prevVelocity[2], rest: ALPHA_REST },
-        ],
-        layers: cardLayers(el),
-        preset,
-        reducedMotion,
-        onRest: () => {
+      const motion = animateCard(
+        el,
+        startPose,
+        rest,
+        () => {
           if (liveFlights.delete(el)) checkRest();
         },
-      });
+        prevState?.velocity,
+      );
       if (motion.isRunning()) liveFlights.set(el, motion);
     }
   };

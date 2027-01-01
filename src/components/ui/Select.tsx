@@ -9,6 +9,7 @@ import {
   ignoreHeldKey,
   isImeKeyEvent,
   isKeyboardActivation,
+  isPlainKey,
 } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
 import { attachScrollFade, type ScrollFadeHandle } from "../../lib/motion/scrollFade";
@@ -204,6 +205,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
 
   const onKeyDown = (e: KeyboardEvent, fromSearch: boolean) => {
     if (props.disabled || isImeKeyEvent(e) || e.defaultPrevented) return;
+    const plain = isPlainKey(e);
     if (open()) {
       if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key === "ArrowUp") {
         e.preventDefault();
@@ -211,19 +213,12 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
         return;
       }
       const step = MOVES[e.key];
-      if (
-        step &&
-        !e.altKey &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.shiftKey &&
-        !(fromSearch && (e.key === "Home" || e.key === "End"))
-      ) {
+      if (plain && step && !(fromSearch && (e.key === "Home" || e.key === "End"))) {
         e.preventDefault();
         move(moveSelectActive(visible(), activeIndex(), step));
         return;
       }
-      if (e.key === "Enter" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      if (plain && e.key === "Enter") {
         e.preventDefault();
         if (e.repeat) return;
         choose(visible()[activeIndex()], true);
@@ -236,20 +231,11 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
         hide(fromSearch);
         return;
       }
-    } else if (
-      !e.altKey &&
-      !e.ctrlKey &&
-      !e.metaKey &&
-      !e.shiftKey &&
-      (e.key === "ArrowDown" || e.key === "ArrowUp")
-    ) {
+    } else if (plain && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
       show(true);
       return;
-    } else if (e.key === "Enter" && e.repeat) {
-      blockRepeatedEnter(e);
-      return;
-    }
+    } else if (blockRepeatedEnter(e)) return;
     if (!isTypeaheadKey(e)) return;
     const action = selectPrintableKey(
       {

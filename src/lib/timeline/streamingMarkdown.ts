@@ -165,18 +165,19 @@ function completeInline(line: string): string {
       }
       end = close + run;
     } else if (ch === "!" && end === line.length && isSpace(prev)) break;
-    else if (ch === "[" || (ch === "!" && line[end] === "[")) {
+    else if (ch === "[" || line.startsWith("![", i)) {
       bracketCloses ??= buildBracketCloseMap(line);
       const link = readLink(line, i, bracketCloses);
-      if (link.kind === "open") {
-        trimmedEnd ??= line.trimEnd().length;
-        if (ch === "!" || isFileLabel(line, end, trimmedEnd, false)) break;
-        i = end;
-        continue;
-      }
-      if (link.kind === "partial") {
-        if (ch === "!" || isFileLabel(line, end, link.labelEnd, true)) break;
-        const label = line.slice(end, link.labelEnd);
+      if (link.kind !== "copy") {
+        if (ch === "!") break;
+        const closed = link.kind === "partial";
+        const labelEnd = closed ? link.labelEnd : (trimmedEnd ??= line.trimEnd().length);
+        if (isFileLabel(line, end, labelEnd, closed)) break;
+        if (!closed) {
+          i = end;
+          continue;
+        }
+        const label = line.slice(end, labelEnd);
         out += link.pending ? `[${label}](${PENDING_LINK_HREF})` : label;
         break;
       }
@@ -197,7 +198,7 @@ function completeInline(line: string): string {
     out += line.slice(i, end);
     i = end;
   }
-  while (out.length === openedAt && open.length) {
+  while (out.length === openedAt) {
     const top = open.pop();
     if (!top) break;
     out = out.slice(0, -top.marker.length);

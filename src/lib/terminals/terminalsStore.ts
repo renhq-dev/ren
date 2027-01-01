@@ -608,24 +608,24 @@ export function createTerminalsStore(options: {
 
   const create = async (
     scope: TerminalScope,
-    createOptions?: { name?: string; initialInput?: string; dedicated?: boolean },
+    createOptions: { name?: string; initialInput?: string; dedicated?: boolean } = {},
   ) => {
+    const { name, initialInput, dedicated } = createOptions;
     const targetHostId = scope.hostId ?? null;
     const host = clientForHost(targetHostId);
     if (pendingCreate) return;
-    const isDedicated = Boolean(createOptions?.dedicated);
     const rawId =
-      !isDedicated && host?.admin.getLastServerInfoMessage()?.features?.terminalCreateWithId
+      !dedicated && host?.admin.getLastServerInfoMessage()?.features?.terminalCreateWithId
         ? createTerminalId()
         : null;
     const id = rawId && toHostKey(targetHostId, rawId, options.primaryHostId());
 
-    const request = { heldId: isDedicated ? null : untrack(activeId) };
+    const request = { heldId: dedicated ? null : untrack(activeId) };
     setActionError(null);
     if (id) {
       setStart(id, {
         id,
-        name: createOptions?.name ?? (pathBasename(scope.cwd) || i18n().t("terminals.singleTitle")),
+        name: name ?? (pathBasename(scope.cwd) || i18n().t("terminals.singleTitle")),
         cwd: scope.cwd,
         workspaceId: scope.locationId ?? undefined,
         startup: { kind: "creating", input: createTerminalInputQueue() },
@@ -638,7 +638,7 @@ export function createTerminalsStore(options: {
 
     try {
       if (!host) throw offlineError(targetHostId);
-      const res = await host.createTerminal(scope.cwd, createOptions?.name, undefined, {
+      const res = await host.createTerminal(scope.cwd, name, undefined, {
         ...(rawId ? { terminalId: rawId } : {}),
         ...(scope.locationId ? { workspaceId: rawIdFromKey(scope.locationId) } : {}),
         defaultColors: activeTerminalColors(),
@@ -648,18 +648,21 @@ export function createTerminalsStore(options: {
       const terminal = targetHostId
         ? scopeRemoteTerminal(rawTerminal, targetHostId, options.primaryHostId())
         : rawTerminal;
-      const pending = id ? starts().get(id) : undefined;
-      if (pending === "closed") {
-        await killClosed(terminal.id, host);
-        return;
+      let input: ReturnType<typeof createTerminalInputQueue> | null = null;
+      if (id) {
+        const pending = starts().get(id);
+        if (pending === "closed") {
+          await killClosed(terminal.id, host);
+          return;
+        }
+        if (pending?.startup.kind !== "creating") return;
+        input = pending.startup.input;
       }
-      const startup = pending?.startup;
-      if (id && startup?.kind !== "creating") return;
-      if (createOptions?.initialInput) {
+      if (initialInput) {
         try {
           host.sendTerminalInput(rawTerminal.id, {
             type: "input",
-            data: `${createOptions.initialInput}\r`,
+            data: `${initialInput}\r`,
           });
         } catch {
           void 0;
@@ -671,15 +674,15 @@ export function createTerminalsStore(options: {
       if (id) {
         setStart(
           id,
-          startup?.kind === "creating" && startup.input && openTargetId() === id
-            ? { ...terminal, startup: { kind: "attaching", input: startup.input } }
+          input && openTargetId() === id
+            ? { ...terminal, startup: { kind: "attaching", input } }
             : undefined,
         );
         return;
       }
       if (request !== pendingCreate) return;
       abandonCreate();
-      if (isDedicated) {
+      if (dedicated) {
         setSession((prev) =>
           prev.kind === "dedicated" ? { ...prev, selectedId: terminal.id } : prev,
         );

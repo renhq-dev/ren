@@ -505,6 +505,8 @@ describe("bundle-files", () => {
     const bundle = await materializeHandoffBundle({
       handoffsDir,
       agentId: "agent-fork",
+      agentTitle: "  Pagination  ",
+      cwd: "  ",
       surface: "fork",
       epoch: "ep-1",
       maxSeq: 4,
@@ -516,6 +518,9 @@ describe("bundle-files", () => {
 
     const conversation = readFileSync(bundle!.conversationPath, "utf8");
     const index = readFileSync(bundle!.indexPath, "utf8");
+    expect(conversation).toContain(
+      "Title: Pagination\nTimeline epoch: ep-1\nCheckpoint cutoff: seq <= 4",
+    );
     expect(conversation).toContain("Fix pagination");
     expect(conversation).not.toContain("SECRET_POST_FORK_ASSISTANT_TEXT");
     expect(conversation).not.toContain("SECRET_POST_FORK_PLAN_RESULT");

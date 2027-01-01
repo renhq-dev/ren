@@ -23,6 +23,7 @@ import {
   provider,
   resolveWorker,
   workspace,
+  type Origin,
   type WorkerHost,
 } from "./workers.js";
 
@@ -100,6 +101,21 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
     for (const { run } of active.values()) if (run.originAgentId === agentId) end(run, "stopped");
   }
 
+  async function validateScript(script: string, target: Origin) {
+    const parsed = parseScript(script);
+    const checked = new Set<string>();
+    for (const { profileId, provider: explicit, workspaceId } of parsed.selections) {
+      const name = profileId ? profile(host, profileId).provider : explicit;
+      if (workspaceId === null) continue;
+      const { cwd } = workspaceId === undefined ? target : await workspace(host, workspaceId);
+      const key = JSON.stringify([name, cwd]);
+      if (!name || checked.has(key)) continue;
+      await provider(host, name, cwd);
+      checked.add(key);
+    }
+    return parsed;
+  }
+
   async function launch(agentId: string, input: z.output<typeof LaunchInput>) {
     const previous = input.resumeRunId ? store.get(input.resumeRunId, agentId) : null;
     if (previous && !["interrupted", "failed", "stopped"].includes(previous.status))
@@ -114,7 +130,7 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
       throw new WorkflowError("RESUME_MISMATCH", "Workspace changed");
     const targetId = input.workspaceId ?? workspaceId;
     const resolved = targetId ? await workspace(host, targetId) : null;
-    const target = resolved ? { ...origin, ...resolved } : origin;
+    const target = { ...origin, ...resolved };
     const script = count ? await source(input, target.cwd) : saved?.script;
     if (!script) throw new Error("Missing script");
     const program: Program = {
@@ -128,21 +144,8 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
       (program.hash !== saved.hash || JSON.stringify(program.args) !== JSON.stringify(saved.args))
     )
       throw new WorkflowError("RESUME_MISMATCH", "Script or arguments changed");
-    const parsed = parseScript(script);
-    const { meta, selections } = parsed;
-    const checked = new Set<string>();
-    for (const selection of selections) {
-      const name = selection.profileId
-        ? profile(host, selection.profileId).provider
-        : selection.provider;
-      if (selection.workspaceId === null) continue;
-      const { cwd } =
-        selection.workspaceId === undefined ? target : await workspace(host, selection.workspaceId);
-      const key = JSON.stringify([name, cwd]);
-      if (!name || checked.has(key)) continue;
-      await provider(host, name, cwd);
-      checked.add(key);
-    }
+    const parsed = await validateScript(script, target);
+    const { meta } = parsed;
     if (input.validateOnly) return { ...meta, valid: true };
     if (disposed || !(await host.isThreadActive(agentId)))
       throw new Error("Origin thread is inactive");
