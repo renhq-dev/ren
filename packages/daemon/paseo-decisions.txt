@@ -893,3 +893,4 @@ f5ac2dfa462561e320b91ee27620d2008f8961fa	adapt	chore(release): cut 0.23.0	Use pa
 32e36a775606123dce7e5e513aa66d6094ea69e3	skip	docs(changelog): add 0.23.1 release notes	Paseo changelogs are not vendored.
 179c8d255933b02335d0efd6d3ea5a2af89b2cc9	skip	chore(release): cut 0.23.1	Skip intermediate version pins. The final release tag sets all private manifests with workspace dependencies.
 3f6ccb69c10675b5b45b2ab3b954a612b2707d49	skip	chore(release): update nix npm-deps hash for 0.23.1	No Nix npm dependency hash in ren.
+9bcbb7fc1684aa8ddc19c7fcb72867edc86503a7	take	fix(server): declare @noble/curves for daemon startup under pnpm (#15563)	The server already declares @noble/curves 2.4.0 directly, matching Paseo.
