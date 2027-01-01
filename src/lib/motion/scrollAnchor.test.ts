@@ -884,6 +884,32 @@ describe("scrollAnchor", () => {
     h.flushFrame(16);
     expect([h.anchor.mode(), h.scrollEl.scrollTop]).toEqual(["reading", draggedTop]);
     h.anchor.dispose();
+
+    const late = makeHarness({ scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 });
+    late.triggerResize();
+    late.flushFrame(16);
+    vi.advanceTimersByTime(600);
+
+    late.setScrollHeight(2200);
+    late.triggerResize();
+    late.setScrollHeight(2080);
+    late.flushFrame(16);
+    const lateMid = late.scrollEl.scrollTop;
+    expect(lateMid).toBeGreaterThan(1500);
+    expect(lateMid).toBeLessThan(1580);
+
+    late.triggerResize();
+    const lateDragged = lateMid - 20;
+    late.scrollEl.scrollTop = lateDragged;
+    late.scrollEl.emit("scroll");
+    expect([late.anchor.mode(), late.scrollEl.scrollTop, late.pendingRafs()]).toEqual([
+      "reading",
+      lateDragged,
+      0,
+    ]);
+    late.flushFrame(16);
+    expect([late.anchor.mode(), late.scrollEl.scrollTop]).toEqual(["reading", lateDragged]);
+    late.anchor.dispose();
   });
 
   it("writes scrollTop on stick and reset to abort an active native smooth scroll even at equal position", () => {

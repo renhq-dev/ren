@@ -234,7 +234,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   let resizeRaf = 0;
   let resizeQueuedAt = 0;
   let observedContentHeight: number | null = null;
-  let observedMaxTop = 0;
+  let contentToMaxOffset: number | null = null;
   let pendingClampFloor: number | null = null;
   let chaseValue = scrollEl.scrollTop;
   let chaseOffset = 0;
@@ -247,7 +247,9 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   const isFollowing = () => mode === "follow";
   const measure = (): ScrollMetrics => {
     const cur = readMetrics(scrollEl);
-    observedMaxTop = maxScrollTop(cur);
+    const contentHeight =
+      typeof contentEl.offsetHeight === "number" ? contentEl.offsetHeight : cur.scrollHeight;
+    contentToMaxOffset = cur.scrollHeight - cur.clientHeight - contentHeight;
     return cur;
   };
   const enterFollow = () => {
@@ -743,21 +745,19 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   const scheduleResize = (entries?: readonly ResizeObserverEntry[]) => {
     const nextHeight = readObservedContentHeight(entries);
     if (nextHeight !== null) {
-      if (observedContentHeight !== null) {
-        const delta = nextHeight - observedContentHeight;
-        observedMaxTop = Math.max(0, observedMaxTop + delta);
-        if (
-          delta < -0.5 &&
-          isFollowing() &&
-          !touchActive &&
-          !touchMovedUp &&
-          performance.now() >= intentUntil &&
-          observedMaxTop < lastScrollTop - 0.5
-        ) {
+      if (
+        observedContentHeight !== null &&
+        contentToMaxOffset !== null &&
+        nextHeight < observedContentHeight - 0.5 &&
+        isFollowing() &&
+        !touchActive &&
+        !touchMovedUp &&
+        performance.now() >= intentUntil
+      ) {
+        const nextMaxTop = Math.max(0, nextHeight + contentToMaxOffset);
+        if (nextMaxTop < lastScrollTop - 0.5) {
           pendingClampFloor =
-            pendingClampFloor === null
-              ? observedMaxTop
-              : Math.min(pendingClampFloor, observedMaxTop);
+            pendingClampFloor === null ? nextMaxTop : Math.min(pendingClampFloor, nextMaxTop);
         }
       }
       observedContentHeight = nextHeight;
@@ -822,7 +822,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     cancelResizeRaf();
     pendingClampFloor = null;
     observedContentHeight = null;
-    observedMaxTop = 0;
+    contentToMaxOffset = null;
     interruptSmooth();
     cancelChase();
     clearTouch();
