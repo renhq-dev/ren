@@ -30,7 +30,7 @@ import { Keyed } from "../../lib/keyed";
 import { isMacDesktop, openLocalPath } from "../../lib/links";
 import {
   describeLocationRows,
-  LOCATION_KIND_LABELS,
+  formatLocationKindLabel,
   type RepoHost,
 } from "../../lib/locations/location";
 import { LOCAL_FILE_ORIGIN, type LocalFileRef } from "../../lib/media/filePreview";
@@ -381,7 +381,7 @@ export function RightSidebarDetails(
               <Show when={rows().location}>
                 {(location) => (
                   <MetaRow
-                    label={LOCATION_KIND_LABELS[location().kind]}
+                    label={formatLocationKindLabel(location().kind)}
                     icon={<LocationKindIcon kind={location().kind} />}
                     actions={
                       <Show when={location().path}>

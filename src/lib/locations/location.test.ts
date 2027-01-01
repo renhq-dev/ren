@@ -8,9 +8,9 @@ import {
   describeProjectPill,
   describeWorktreePill,
   formatAheadBehind,
-  isChoiceSelected,
+  isMainCheckoutSelected,
   isProjectChoiceSelected,
-  LOCATION_KIND_LABELS,
+  formatLocationKindLabel,
   newThreadLocationKind,
   parseRepoRemote,
   pickBrowseProject,
@@ -268,20 +268,20 @@ describe("location lists, pills, and Details rows", () => {
     ]);
     expect(buildProjectList(catalog, "journal").active.map((p) => p.label)).toEqual(["notes"]);
 
-    const renWt = buildWorktreeList(catalog, "ren", "", "main")!;
+    const renWt = buildWorktreeList(catalog, "ren")!;
     expect([renWt.newWorktree.title, renWt.main.title, renWt.existing.map((c) => c.title)]).toEqual(
       ["New worktree", "Main checkout", ["stacked"]],
     );
     expect(buildWorktreeList(catalog, "notes")).toBeNull();
     expect(
-      isChoiceSelected(renWt.main, {
+      isMainCheckoutSelected(renWt.main, {
         kind: "directory",
         projectId: "ren",
         directoryPath: "/Users/h/Developer/ren/",
       }),
     ).toBe(true);
     expect(
-      isChoiceSelected(renWt.main, {
+      isMainCheckoutSelected(renWt.main, {
         kind: "directory",
         directoryPath: "/Users/h/Developer/ren",
         serverId: "peer",
@@ -344,7 +344,7 @@ describe("location lists, pills, and Details rows", () => {
     });
   });
 
-  it("supports explicit translator snapshots and reactive LOCATION_KIND_LABELS", async () => {
+  it("supports explicit translator snapshots and reactive location kind labels", async () => {
     const custom = createTranslator({
       locale: "ja",
       catalog: {
@@ -371,10 +371,10 @@ describe("location lists, pills, and Details rows", () => {
 
     await setLocale("en-XA", "en");
     try {
-      expect(LOCATION_KIND_LABELS.main).not.toBe("Main checkout");
+      expect(formatLocationKindLabel("main")).not.toBe("Main checkout");
     } finally {
       await setLocale("en", "en");
     }
-    expect(LOCATION_KIND_LABELS.main).toBe("Main checkout");
+    expect(formatLocationKindLabel("main")).toBe("Main checkout");
   });
 });

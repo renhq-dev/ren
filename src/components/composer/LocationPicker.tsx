@@ -216,7 +216,7 @@ export default function LocationPicker(
     if (!id) return null;
     const catalog = pickerCatalog();
     const scoped = projectMatchesQuery(catalog, id, query()) ? "" : query();
-    return buildWorktreeList(catalog, id, scoped, browseBase());
+    return buildWorktreeList(catalog, id, scoped);
   });
   const customWorktree = createMemo(
     () =>

@@ -316,7 +316,9 @@ export function projectRootLocation(
   };
 }
 
-export function existingNewThreadLocation(entry: CatalogLocation): NewThreadLocation {
+export function existingNewThreadLocation(
+  entry: CatalogLocation,
+): Extract<NewThreadLocation, { kind: "workspace" }> {
   return {
     kind: "workspace",
     workspaceId: entry.location.id,

@@ -2,7 +2,7 @@ import { shortDisplayPath } from "../../lib/links";
 import { shouldCollapseList } from "../../lib/collapsibleList";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show } from "solid-js";
-import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
+import { locationKey, type NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { DEFAULT_PROJECT_LOCATION, type ProjectLocationDefaults } from "../../lib/sidebar/sidebar";
 import { Pill } from "../ui/Pill";
 import { ProjectDefaultFooter } from "./ProjectDefaultFooter";
@@ -21,11 +21,10 @@ import { bindObserver, snapSelection } from "../../lib/interaction/reactive";
 import { Keyed } from "../../lib/keyed";
 import {
   formatAheadBehind,
-  isChoiceSelected,
+  isMainCheckoutSelected,
   isProjectChoiceSelected,
-  LOCATION_KIND_LABELS,
+  formatLocationKindLabel,
   sameProject,
-  type LocationChoice,
   type LocationKind,
   type ProjectChoice,
   type ProjectList,
@@ -510,10 +509,11 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
   const browseId = createMemo(() => props.browseId);
   const browseLabel = createMemo(() => props.browseLabel);
 
-  const existingRow = (choice: () => LocationChoice) => {
-    const selected = createMemo(() =>
-      isChoiceSelected(choice(), props.location, props.catalog.hostId ?? null),
-    );
+  const existingRow = (choice: () => WorktreeList["existing"][number]) => {
+    const selected = createMemo(() => {
+      const current = props.location;
+      return current?.kind === "workspace" && current.workspaceId === choice().location.workspaceId;
+    });
     return (
       <div class={styles.rowWrap}>
         <PickRow
@@ -533,7 +533,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
             data-tooltip={t("composer.location.changeBaseBranch")}
             aria-label={t("composer.location.changeBaseBranchOf", { name: choice().title })}
             onClick={() => {
-              const locationId = choice().locationId;
+              const locationId = choice().location.workspaceId;
               if (locationId) props.onOpenBase(locationId, choice().title);
             }}
           >
@@ -557,7 +557,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
     const id = browseId();
     const list = props.worktrees;
     if (!id || !mode || !list || !props.inBrowse || props.customWorktree) return null;
-    const main = isChoiceSelected(list.main, props.location, props.catalog.hostId ?? null);
+    const main = isMainCheckoutSelected(list.main, props.location, props.catalog.hostId ?? null);
     if (!main && (props.location?.kind !== "worktree" || mode === "worktree")) return null;
     const reset = main && mode === "main";
     return {
@@ -578,7 +578,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
       () => props.inBrowse && props.location?.kind === "worktree" && !props.customWorktree,
     );
     const mainSelected = createMemo(() =>
-      isChoiceSelected(list().main, props.location, props.catalog.hostId ?? null),
+      isMainCheckoutSelected(list().main, props.location, props.catalog.hostId ?? null),
     );
     const customFromBase = createMemo(() => {
       const options = props.draftWorktreeOptions;
@@ -612,7 +612,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
         />
         <PickRow
           icon={kindIcon("main")}
-          title={LOCATION_KIND_LABELS.main}
+          title={list().main.title}
           aside={list().main.aside}
           middleAside
           behind={formatAheadBehind({ behind: list().main.behindCount })}
@@ -642,7 +642,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
           <SectionHeader class={styles.groupHeader}>
             {t("composer.location.existingWorktrees")}
           </SectionHeader>
-          <Keyed each={list().existing} by={(choice) => choice.key}>
+          <Keyed each={list().existing} by={(choice) => locationKey(choice.location)}>
             {(choice) => existingRow(choice)}
           </Keyed>
           <Show when={isSearching() && list().existing.length === 0}>
@@ -707,7 +707,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
               {(choice) => (
                 <PickRow
                   icon={kindIcon("directory")}
-                  title={LOCATION_KIND_LABELS.directory}
+                  title={formatLocationKindLabel("directory")}
                   aside={shortDisplayPath(choice().path)}
                   middleAside
                   selected={isProjectChoiceSelected(choice(), props.location, props.catalog)}

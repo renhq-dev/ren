@@ -8,7 +8,7 @@ import {
   locationHostId,
   normalizeFsPath,
   projectNewThreadLocation,
-  projectRootLocation,
+  newWorktreeLocation,
   type CatalogLocation,
   type CatalogProject,
   type NewThreadCatalog,
@@ -23,37 +23,26 @@ import { shortDisplayPath, formatHomePath } from "../links";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { parseGitRemoteLocation } from "@ren/protocol/git-remote";
-import {
-  locationKey,
-  type NewThreadLocation,
-  type ProjectLocationMode,
-} from "@ren/protocol/ren/sidebar";
-
-type LocationChoiceRole = "main" | "new-worktree" | "existing";
-
-export interface LocationChoice {
-  key: string;
-  role: LocationChoiceRole;
-  kind: LocationKind;
-  title: string;
-  aside: string;
-  path: string;
-  location: NewThreadLocation;
-  rootPath: string;
-  locationIds: readonly string[];
-  locationId: string | null;
-  canEditBase: boolean;
-}
-
-interface MainCheckoutChoice extends LocationChoice {
-  behindCount: number;
-  isDirty: boolean;
-}
+import type { NewThreadLocation, ProjectLocationMode } from "@ren/protocol/ren/sidebar";
 
 export interface WorktreeList {
-  newWorktree: LocationChoice;
-  main: MainCheckoutChoice;
-  existing: LocationChoice[];
+  newWorktree: { title: string; location: NewThreadLocation };
+  main: {
+    title: string;
+    aside: string;
+    location: NewThreadLocation;
+    rootPath: string;
+    locationIds: readonly string[];
+    behindCount: number;
+    isDirty: boolean;
+  };
+  existing: {
+    kind: LocationKind;
+    title: string;
+    aside: string;
+    location: ReturnType<typeof existingNewThreadLocation>;
+    canEditBase: boolean;
+  }[];
   total: number;
 }
 
@@ -94,18 +83,6 @@ export function formatLocationKindLabel(
 ): string {
   return translator.t(LOCATION_KIND_KEYS[kind]);
 }
-
-export const LOCATION_KIND_LABELS: Record<LocationKind, string> = {
-  get worktree() {
-    return formatLocationKindLabel("worktree");
-  },
-  get main() {
-    return formatLocationKindLabel("main");
-  },
-  get directory() {
-    return formatLocationKindLabel("directory");
-  },
-};
 
 export function resolveLocationKind(
   location: Pick<RenWorkspace, "workspaceKind"> | null | undefined,
@@ -310,21 +287,17 @@ export function describeLocationRows(
   return info.pathLabel ? withLocation(info.pathLabel) : { project, location: null };
 }
 
-export function isChoiceSelected(
-  choice: LocationChoice,
+export function isMainCheckoutSelected(
+  choice: WorktreeList["main"],
   selected: NewThreadLocation | null,
   hostId: string | null = null,
 ): boolean {
-  if (!selected) return false;
-  if (choice.role === "main") {
-    if (selected.kind === "workspace") return choice.locationIds.includes(selected.workspaceId);
-    if (selected.kind !== "directory") return false;
-    return (
-      (selected.serverId ?? null) === hostId &&
-      normalizeFsPath(selected.directoryPath) === choice.rootPath
-    );
-  }
-  return locationKey(selected) === locationKey(choice.location);
+  if (selected?.kind === "workspace") return choice.locationIds.includes(selected.workspaceId);
+  return (
+    selected?.kind === "directory" &&
+    (selected.serverId ?? null) === hostId &&
+    normalizeFsPath(selected.directoryPath) === choice.rootPath
+  );
 }
 
 function checkoutBranch(entry: CatalogLocation | undefined): string {
@@ -444,7 +417,6 @@ export function buildWorktreeList(
   catalog: NewThreadCatalog,
   projectId: string,
   query = "",
-  defaultBase: string | null = null,
   translator: Translator = i18n(),
 ): WorktreeList | null {
   const project = catalog.projectById.get(projectId);
@@ -455,47 +427,25 @@ export function buildWorktreeList(
   const roots = rootEntries(project, locations);
   const root = roots.at(0);
   const rootIds = roots.map((w) => w.location.id);
-  const base = { rootPath, canEditBase: false };
   const others = locations.filter((w) => !rootIds.includes(w.location.id));
-  const existing = others.filter(matchesLocation).map<LocationChoice>((w) => ({
-    key: `ws:${w.location.id}`,
-    role: "existing",
+  const existing = others.filter(matchesLocation).map((w) => ({
     kind: resolveLocationKind(w.location),
     title: w.isWorktree ? worktreeName(w) : w.label,
     aside: w.isWorktree ? w.latestTitle : "",
-    path: w.subtitle,
     location: existingNewThreadLocation(w),
-    rootPath,
-    locationIds: [w.location.id],
-    locationId: w.location.id,
     canEditBase: Boolean(w.isWorktree && w.location.worktreeSlug),
   }));
   return {
     newWorktree: {
-      ...base,
-      key: `new:${projectId}`,
-      role: "new-worktree",
-      kind: "worktree",
       title: translator.t("locations.worktree.new"),
-      aside: defaultBase ? translator.t("locations.worktree.fromBase", { base: defaultBase }) : "",
-      path: "",
-      location: projectNewThreadLocation(project, catalog.hostId),
-      locationIds: [],
-      locationId: null,
+      location: newWorktreeLocation(project, catalog.hostId),
     },
     main: {
-      ...base,
-      key: `main:${projectId}`,
-      role: "main",
-      kind: "main",
       title: formatLocationKindLabel("main", translator),
       aside: checkoutBranch(root),
-      path: rootPath,
-      location: root
-        ? existingNewThreadLocation(root)
-        : projectRootLocation(project, catalog.hostId),
+      rootPath,
+      location: projectNewThreadLocation(project, catalog.hostId, "main", root),
       locationIds: rootIds,
-      locationId: root?.location.id ?? null,
       behindCount: countAheadBehind(root?.location.gitRuntime).behind,
       isDirty: root?.location.gitRuntime?.isDirty === true,
     },
