@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, omit, onSettled } from "solid-js";
+import { createEffect, createMemo, omit, onSettled } from "solid-js";
+import { observeSize } from "../../lib/motion/observeSize";
 import styles from "./MiddleTruncate.module.css";
 
 const TAIL_MIN_WIDTH = 4;
@@ -123,7 +124,6 @@ export function MiddleTruncate(props: MiddleTruncateProps) {
   const rest = omit(props, "text", "tooltip", "class");
   const text = createMemo(() => props.text.replace(/\r\n|\r|\n/g, " "));
   const parts = createMemo(() => splitMiddleText(text()));
-  const [label, setLabel] = createSignal<ReturnType<typeof fitMiddleText>>();
   let root!: HTMLSpanElement;
   let full!: HTMLSpanElement;
   let start!: HTMLSpanElement;
@@ -132,7 +132,8 @@ export function MiddleTruncate(props: MiddleTruncateProps) {
 
   const measure = (value: ReturnType<typeof splitMiddleText>) => {
     if (!root.clientWidth || start.scrollWidth <= start.clientWidth + 1) {
-      setLabel(undefined);
+      delete display.dataset.start;
+      delete display.dataset.end;
       return;
     }
     const range = document.createRange();
@@ -140,28 +141,21 @@ export function MiddleTruncate(props: MiddleTruncateProps) {
       root.getBoundingClientRect().right -
       start.getBoundingClientRect().left -
       display.getBoundingClientRect().width;
-    setLabel(
-      fitMiddleText(value, budget, (part, from, to) => {
-        if (from === to) return 0;
-        const node = full.firstChild;
-        if (!node) return 0;
-        const offset = part === "end" ? value.start.length : 0;
-        range.setStart(node, offset + from);
-        range.setEnd(node, offset + to);
-        return range.getBoundingClientRect().width;
-      }),
-    );
+    const label = fitMiddleText(value, budget, (part, from, to) => {
+      if (from === to) return 0;
+      const node = full.firstChild;
+      if (!node) return 0;
+      const offset = part === "end" ? value.start.length : 0;
+      range.setStart(node, offset + from);
+      range.setEnd(node, offset + to);
+      return range.getBoundingClientRect().width;
+    });
+    display.dataset.start = label.start;
+    display.dataset.end = label.end;
   };
 
-  createEffect(parts, measure);
-  onSettled(() => {
-    if (typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(() => measure(parts()));
-    observer.observe(root);
-    observer.observe(start);
-    observer.observe(end);
-    return () => observer.disconnect();
-  });
+  createEffect(parts, measure, { defer: true });
+  onSettled(() => observeSize([root, start, end], () => measure(parts())));
 
   return (
     <span
@@ -204,8 +198,6 @@ export function MiddleTruncate(props: MiddleTruncateProps) {
         }}
         class={styles.display}
         aria-hidden="true"
-        data-start={label()?.start}
-        data-end={label()?.end}
       />
     </span>
   );

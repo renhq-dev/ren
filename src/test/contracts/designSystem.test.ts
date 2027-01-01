@@ -489,6 +489,103 @@ function jsxTagName(opening: AstNode): string | null {
   return typeof opening.name.name === "string" ? opening.name.name : null;
 }
 
+const KEYED_REMOUNT_ALLOWLIST = [
+  "composer/PromptCard.tsx Show requestId()",
+  "firstRun/HarnessSetup.tsx Show props.client",
+  "firstRun/HostSetupCard.tsx Match itemOf(step())",
+  "git/FileDiff.tsx Show diffKey()",
+  "git/GitWindow.tsx Show phone()",
+  "rightSidebar/PrWatchBackgroundRows.tsx Show props.threadKey",
+  "settings/DictationSettings.tsx Show props.client",
+  'settings/GeneralSettings.tsx Match page() === "titles" && store()',
+  'settings/GeneralSettings.tsx Match page() === "predictions" && store()',
+  "settings/HarnessesSettings.tsx Match ctrl.openHarnessId()",
+  "settings/HostsSettings.tsx Match ctrl.editingHostId()",
+  "settings/InstructionsSettings.tsx Match editing()",
+  "settings/ProjectsSettings.tsx Match ctrl.editingId()",
+  "settings/SettingsDialog.tsx Show activePage()",
+  "settings/schedules/SchedulesSettings.tsx Show editing() ? null : selected()?.id",
+  "settings/schedules/SchedulesSettings.tsx Show editing()",
+  "sidebar/QuickSwitcher.tsx Show historySession()",
+  "sidebar/SwitcherResults.tsx Match action()?.action",
+  "sidebar/ThreadListMenus.tsx Show m().menu",
+  "swarm/SwarmOverlay.tsx Show store",
+  "swarm/SwarmOverlay.tsx Show current()",
+  "swarm/SwarmOverlay.tsx Show git.value()",
+  "terminals/TerminalView.tsx Match store.activeId()",
+  "thread/ArchiveWarningDialog.tsx Show entry()",
+  "thread/HeartbeatDialog.tsx Show value()",
+  "thread/SubagentView.tsx Show timeline()",
+  "timeline/FilePreviewDialog.tsx Show path()",
+  "timeline/FilePreviewView.tsx Show mountedSession()",
+  "timeline/FilePreviewView.tsx Match videoFile()",
+  "timeline/FilePreviewView.tsx Show path()",
+  "timeline/Timeline.tsx Show !embedded && props.tail && ready() && renderedThreadId()",
+  "timeline/TimelineMedia.tsx Show image.imgMountKey()",
+  'timeline/VisualDialog.tsx Show `${target().hostId ?? ""}\\0${target().path}`',
+  "topBar/TopBar.tsx Show props.thread?.id",
+  "ui/Dialog.tsx Show session.id()",
+  "ui/HarnessIcon.tsx Show mark()",
+  "ui/ImageFrame.tsx Show activeMountKey()",
+  "ui/ModelIcon.tsx Show mark()",
+  "ui/NameDialog.tsx Show props.request.hint",
+  "ui/Popover.tsx Show session.id()",
+];
+
+const LIVE_COMPONENTS = new Set(["Shimmer", "LiveDot", "FloatingNotice"]);
+
+function inspectComponentMotion(file: string, code: string) {
+  const remounts: string[] = [];
+  const offenders: string[] = [];
+  const keyed = new Set<AstNode>();
+  const { program, module } = parseTsx(file, code);
+  const aliases = new Map<string, string>();
+  for (const imp of module.staticImports) {
+    for (const entry of imp.entries) {
+      if (entry.importName.kind === "Name" && entry.importName.name) {
+        aliases.set(entry.localName.value, entry.importName.name);
+      }
+    }
+  }
+  forEachOpening(program, (node, ancestors) => {
+    const name = jsxTagName(node);
+    const member = isNode(node.name) && isNode(node.name.property) ? node.name.property.name : null;
+    const tag = name ? (aliases.get(name) ?? name) : typeof member === "string" ? member : null;
+    const attrs = jsxAttributes(node);
+    if ((tag === "Show" || tag === "Match") && !isStaticallyDisabledBoolAttr(attrs.get("keyed"))) {
+      keyed.add(node);
+      remounts.push(
+        `${file.slice("src/components/".length)} ${tag} ${attrRawSource(attrs.get("when"), code)}`,
+      );
+    }
+    if (attrs.has("data-arrive")) {
+      for (const event of ["onAnimationEnd", "onAnimationCancel"]) {
+        const handler = attrs.get(event);
+        if (
+          !isNode(handler?.value) ||
+          handler.value.type !== "JSXExpressionContainer" ||
+          isStaticallyDisabledBoolAttr(handler)
+        ) {
+          offenders.push(`${file}:${lineAt(code, node.start)} data-arrive missing ${event}`);
+        }
+      }
+    }
+    if (!keyed.size) return;
+    const parent = ancestors.findLast(
+      (ancestor) => ancestor.type === "JSXElement" && ancestor.openingElement !== node,
+    );
+    if (!isNode(parent?.openingElement) || !keyed.has(parent.openingElement)) return;
+    if (
+      (tag && LIVE_COMPONENTS.has(tag)) ||
+      attrStringBranches(attrs.get("role")).literals.includes("status") ||
+      attrs.has("aria-live")
+    ) {
+      offenders.push(`${file}:${lineAt(code, node.start)} keyed remount of live <${tag}>`);
+    }
+  });
+  return { remounts, offenders };
+}
+
 function findSingleItemToggleOffenders(file: string, code: string): string[] {
   if (!code.includes("CollapseToggle")) return [];
   const offenders: string[] = [];
@@ -2113,6 +2210,19 @@ describe("design system TSX contracts", () => {
     tsxFiles.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
   );
 
+  it("keeps live children mounted and settles every arrival on end and cancellation", () => {
+    const motion = tsxFiles
+      .filter(
+        (file) => file.startsWith("src/components/") && !file.startsWith("src/components/design/"),
+      )
+      .map((file) => inspectComponentMotion(file, sources.get(file)!));
+    expect(motion.flatMap(({ offenders }) => offenders)).toEqual([]);
+    expect(
+      motion.flatMap(({ remounts }) => remounts).sort(),
+      "Reserve keyed Show and Match for reviewed resets and remove stale entries",
+    ).toEqual([...KEYED_REMOUNT_ALLOWLIST].sort());
+  });
+
   it("requires list toggles to hide at least two items", () => {
     expect(
       tsxFiles.flatMap((file) => findSingleItemToggleOffenders(file, sources.get(file)!)),
@@ -2353,35 +2463,29 @@ describe("design system TSX contracts", () => {
   it("ratchets design-system allowlist and raw-button ceilings so structural debt cannot silently grow", () => {
     const CEILINGS = {
       rawButtons: 1,
-      allowlistEntries: 29,
+      keyedRemounts: 40,
+      allowlistEntries: 39,
       allowlistCounts: {
         BACKDROP_FILTER_OWNER_ALLOWLIST: 9,
+        FADE_IN_ENTRANCE_ALLOWLIST: 12,
         RADIUS_FULL_BADGE_ALLOWLIST: 7,
-        OUTLINE_NONE_SHELL_ALLOWLIST: 6,
+        OUTLINE_NONE_SHELL_ALLOWLIST: 4,
         STATIC_DOT_ALLOWLIST: 4,
         INLINE_PROSE_RING_ALLOWLIST: 3,
       } as Readonly<Record<string, number>>,
     };
 
-    const regressions: string[] = [];
-    if (report.rawButtons.total > CEILINGS.rawButtons) {
-      regressions.push(`rawButtons: ${CEILINGS.rawButtons} -> ${report.rawButtons.total}`);
-    }
-    if (report.cssInvariantAllowlists.totalEntries > CEILINGS.allowlistEntries) {
-      regressions.push(
-        `allowlistEntries: ${CEILINGS.allowlistEntries} -> ${report.cssInvariantAllowlists.totalEntries}`,
-      );
-    }
-    for (const item of report.cssInvariantAllowlists.allowlists) {
-      const cap = CEILINGS.allowlistCounts[item.name] ?? 0;
-      if (item.count > cap) {
-        regressions.push(`allowlist.${item.name}: ${cap} -> ${item.count}`);
-      }
-    }
     expect(
-      regressions,
-      "Design-system drift exceeded checked-in ceilings; clean up the drift instead of raising ceilings (or ratchet ceilings downward as drift drops)",
-    ).toEqual([]);
+      {
+        rawButtons: report.rawButtons.total,
+        keyedRemounts: KEYED_REMOUNT_ALLOWLIST.length,
+        allowlistEntries: report.cssInvariantAllowlists.totalEntries,
+        allowlistCounts: Object.fromEntries(
+          report.cssInvariantAllowlists.allowlists.map(({ name, count }) => [name, count]),
+        ),
+      },
+      "Clean up new drift or tighten ceilings as entries are removed",
+    ).toEqual(CEILINGS);
   });
 
   it("scans a non-empty set of src TSX files", () => {
@@ -2391,6 +2495,56 @@ describe("design system TSX contracts", () => {
 });
 
 describe("design system TSX detector non-vacuity", () => {
+  it("detects keyed live children through fragments and render callbacks independently of the allowlist", () => {
+    const check = (code: string) => inspectComponentMotion("src/components/Example.tsx", code);
+    for (const child of [
+      "<Shimmer />",
+      "<LiveDot />",
+      "<FloatingNotice />",
+      '<span role={"status"} />',
+      '<div aria-live="polite" />',
+    ]) {
+      expect(check(`<Show keyed when={id()}>{() => <>${child}</>}</Show>`).offenders).toHaveLength(
+        1,
+      );
+      expect(check(`<Match when={id()} keyed={true}>${child}</Match>`).offenders).toHaveLength(1);
+      expect(check(`<Show when={id()}>${child}</Show>`).offenders).toEqual([]);
+    }
+    expect(
+      check("<Solid.Show keyed when={id()}><UI.LiveDot /></Solid.Show>").offenders,
+    ).toHaveLength(1);
+    expect(
+      check(`
+      import { Match as Case } from "solid-js";
+      <><Show when={session()} keyed><Panel /></Show>
+        <Case keyed when={file()}><Video /></Case>
+        <Show keyed={false} when={label()}><LiveDot /></Show></>
+    `),
+    ).toEqual({
+      remounts: ["Example.tsx Show session()", "Example.tsx Match file()"],
+      offenders: [],
+    });
+  });
+
+  it("requires end and cancellation cleanup on the arriving element itself", () => {
+    const check = (code: string) =>
+      inspectComponentMotion("src/components/Example.tsx", code).offenders;
+    expect(
+      check(
+        "<div data-arrive={arrival.motion()} onAnimationEnd={arrival.settle} onAnimationCancel={arrival.settle} />",
+      ),
+    ).toEqual([]);
+    expect(
+      check(
+        "<div data-arrive={active()}><span onAnimationEnd={done} onAnimationCancel={done}/></div>",
+      ),
+    ).toHaveLength(2);
+    expect(
+      check("<div data-arrive={active()} onAnimationEnd={done} onAnimationCancel={undefined} />"),
+    ).toHaveLength(1);
+    expect(check("<div data-arrive={active()} onAnimationCancel={done} />")).toHaveLength(1);
+  });
+
   it("recognizes direct length and count checks on list toggles", () => {
     const check = (when: string) =>
       findSingleItemToggleOffenders("Toggle.tsx", `<Show when={${when}}><CollapseToggle /></Show>`);

@@ -90,6 +90,28 @@ const FOCUSABLE_HELPER_NAME_RE =
 const FOCUSABLE_SELECTOR_RE =
   /\bbutton\b[\s\S]*\btextarea\b[\s\S]*\[tabindex|\btextarea\b[\s\S]*\bbutton\b[\s\S]*\[tabindex/;
 
+const RAW_RESIZE_OBSERVER_ALLOWLIST: Readonly<Record<string, number>> = {
+  "src/components/composer/NewThreadCanvas.tsx": 1,
+  "src/components/composer/PromptCard.tsx": 1,
+  "src/components/composer/SuggestionPopover.tsx": 1,
+  "src/components/design/ChromeSection.tsx": 1,
+  "src/components/terminals/TerminalCanvas.tsx": 1,
+  "src/components/ui/ImageFrame.tsx": 1,
+  "src/components/ui/LinkPreview.tsx": 1,
+  "src/components/ui/Popover.tsx": 1,
+  "src/components/ui/States.tsx": 1,
+  "src/components/ui/TooltipHost.tsx": 1,
+  "src/lib/composer/composerDock.ts": 2,
+  "src/lib/motion/gestures.ts": 2,
+  "src/lib/motion/hoverGlide.ts": 1,
+  "src/lib/motion/observeSize.ts": 1,
+  "src/lib/motion/scrollAnchor.ts": 1,
+  "src/lib/motion/scrollFade.ts": 1,
+  "src/lib/timeline/timelineEffects.ts": 1,
+  "src/lib/timeline/virtualLines.ts": 1,
+};
+const RAW_RESIZE_OBSERVER_MAX_CALLS = 20;
+
 const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/composer/ComposerToolbar.tsx": 1,
   "src/components/composer/DictationBar.tsx": 1,
@@ -527,6 +549,20 @@ function isGlobalReference(node: AstNode, name: string): boolean {
     GLOBAL_RECEIVERS.has(receiver.name) &&
     memberPropertyName(target) === name
   );
+}
+
+function countRawResizeObservers(file: string, code: string): number {
+  if (!code.includes("ResizeObserver")) return 0;
+  let count = 0;
+  walk(parseTsModule(file, code).program, (node) => {
+    if (
+      node.type === "NewExpression" &&
+      isNode(node.callee) &&
+      isGlobalReference(node.callee, "ResizeObserver")
+    )
+      count++;
+  });
+  return count;
 }
 
 function isGlobalCall(node: AstNode, name: string): boolean {
@@ -2256,6 +2292,20 @@ describe("repoContracts", () => {
     ).toEqual([]);
   });
 
+  it("requires synchronous observeSize outside the raw ResizeObserver allowlist", () => {
+    const counts: Record<string, number> = {};
+    for (const file of shippedSrc) {
+      const count = countRawResizeObservers(file, sources.get(file)!);
+      if (count) counts[file] = count;
+    }
+    expect(counts, "Use observeSize or remove stale ResizeObserver entries").toEqual(
+      RAW_RESIZE_OBSERVER_ALLOWLIST,
+    );
+    expect(Object.values(counts).reduce((sum, count) => sum + count, 0)).toBeLessThanOrEqual(
+      RAW_RESIZE_OBSERVER_MAX_CALLS,
+    );
+  });
+
   it("confines raw createEffect calls in feature src/components/ to the ratcheted allowlist", () => {
     const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
     expect(shippedSrc.filter(isFeatureComponentFile).length).toBeGreaterThan(0);
@@ -2592,6 +2642,20 @@ describe("repoContracts", () => {
 });
 
 describe("contract detector non-vacuity", () => {
+  it("counts only direct and global ResizeObserver construction", () => {
+    const count = (code: string) => countRawResizeObservers("src/example.ts", code);
+    expect(
+      count(
+        'new ResizeObserver(sync); new window.ResizeObserver(sync); new globalThis["ResizeObserver"](sync);',
+      ),
+    ).toBe(3);
+    expect(
+      count(
+        'const example = "new ResizeObserver(sync)"; observeSize([el], sync); new other.ResizeObserver(sync);',
+      ),
+    ).toBe(0);
+  });
+
   it("tracks aliased and namespace listeners, orphaned constants and raw native events", () => {
     expect(
       nativeListeners(

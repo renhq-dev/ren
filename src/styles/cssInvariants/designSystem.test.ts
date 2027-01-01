@@ -531,6 +531,79 @@ function findBackdropFilterOwnerOffenders(
   };
 }
 
+const FADE_IN_ENTRANCE_ALLOWLIST = new Set([
+  "src/components/composer/Composer.module.css .dictationCaret",
+  "src/components/composer/Composer.module.css .ghostLayer",
+  "src/components/firstRun/HostSetupCard.module.css .card",
+  'src/components/timeline/FilePreviewView.module.css .content[data-reveal="fade"]',
+  'src/components/timeline/FilePreviewView.module.css .video[data-reveal="fade"]',
+  "src/components/ui/DialogFooter.module.css .confirm",
+  "src/components/ui/Markdown.module.css .newChrome",
+  "src/components/ui/Markdown.module.css .newWord",
+  "src/components/ui/Spinner.module.css .fade",
+  "src/components/ui/States.module.css .fade",
+  "src/components/ui/States.module.css .slowSlot",
+  "src/components/ui/TitleReveal.module.css .in",
+]);
+
+const LIVE_TEXT_CLASSES = new Set([
+  "swapText",
+  "groupHeaderBody",
+  "status",
+  "statusText",
+  "dictationHint",
+  "transcribing",
+  "shimmer",
+  "liveDot",
+]);
+
+function isLiveSelector(selector: SelectorNode): boolean {
+  let live = false;
+  walkSelector(selector, (part) => {
+    if (part.type === "class" && part.value && LIVE_TEXT_CLASSES.has(part.value)) live = true;
+    if (
+      part.type === "attribute" &&
+      (part.attribute === "data-swap" ||
+        part.attribute === "data-shimmer" ||
+        part.attribute === "data-live-dot" ||
+        part.attribute === "aria-live" ||
+        (part.attribute === "role" && part.value === "status"))
+    )
+      live = true;
+  });
+  return live;
+}
+
+function findFadeInOffenders(rules: readonly Rule[], allowlist: ReadonlySet<string>) {
+  const offenders: string[] = [];
+  const stale = new Set(allowlist);
+  for (const rule of rules) {
+    if (
+      !rule.entries.some(
+        ([property, value]) =>
+          /^(?:-webkit-)?animation(?:-name)?$/.test(property) &&
+          /(?<![\w-])ren-fade-in(?![\w-])/.test(value),
+      )
+    )
+      continue;
+    for (const selector of parseSelectors(rule.selector)) {
+      const name = selector.toString().trim();
+      const key = rule.file + " " + name;
+      const entrance = subjectCompound(selector).some(
+        (part) =>
+          part.type === "attribute" &&
+          (part.attribute === "data-arrive" || part.attribute === "data-enter"),
+      );
+      if (isLiveSelector(selector) || (!entrance && !allowlist.has(key))) {
+        offenders.push(`${rule.file}:${rule.line} ${name}`);
+      } else if (!entrance) {
+        stale.delete(key);
+      }
+    }
+  }
+  return { offenders, stale: [...stale] };
+}
+
 function findDuplicateOpacityKeyframesOffenders(rules: readonly Rule[]): string[] {
   const groups = new Map<string, { file: string; kf: string; rules: Rule[] }>();
   for (const r of rules) {
@@ -1021,6 +1094,13 @@ function findSpinnerSurfaceCenteringOffenders(rules: readonly Rule[]): string[] 
 }
 
 describe("design system CSS guardrails", () => {
+  it("reserves ren-fade-in for one-shot entrances and keeps live status text immediate", () => {
+    expect(findFadeInOffenders(RULES, FADE_IN_ENTRANCE_ALLOWLIST)).toEqual({
+      offenders: [],
+      stale: [],
+    });
+  });
+
   it("snaps persistent row backgrounds when selection moves", () => {
     expect(
       findMissingSelectionSnapOffenders(RULES),
@@ -1433,6 +1513,34 @@ describe("design system CSS guardrails", () => {
 
 describe("design system CSS detector non-vacuity", () => {
   const f = "src/components/a.module.css";
+
+  it("checks each fade selector and never exempts a live swap", () => {
+    const rules = parseRules(
+      f,
+      `
+      .row[data-arrive="materialize"], .chip[data-enter], .spinner, .other {
+        animation: spin 1s infinite, global(ren-fade-in) 100ms;
+      }
+      .swapText, .groupHeaderBody[data-arrive], [data-swap] .label, [role="status"][data-enter] {
+        animation-name: ren-fade-in;
+      }
+      :not([data-enter]), [data-arrive] .child { animation: ren-fade-in 1s; }
+      .status { animation: spin 1s; }
+    `,
+    );
+    const allowed = new Set([`${f} .spinner`, `${f} .swapText`, `${f} .gone`]);
+    const { offenders, stale } = findFadeInOffenders(rules, allowed);
+    expect(offenders.map((entry) => entry.replace(/^.*?:\d+ /, ""))).toEqual([
+      ".other",
+      ".swapText",
+      ".groupHeaderBody[data-arrive]",
+      "[data-swap] .label",
+      '[role="status"][data-enter]',
+      ":not([data-enter])",
+      "[data-arrive] .child",
+    ]);
+    expect(stale).toEqual([`${f} .swapText`, `${f} .gone`]);
+  });
 
   it("requires snap on the selectable row itself or instant cursor, touch and reduced-motion coverage", () => {
     const rows = `

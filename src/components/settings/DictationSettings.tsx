@@ -262,6 +262,20 @@ function GeminiForm(props: GeminiFormProps) {
   );
   const problems = createMemo(() => voiceDraftProblems(props.draft));
   const problem = () => problems().model ?? problems().apiKey;
+  const testResult = createMemo(() => {
+    const outcome = result();
+    if (problem() || !outcome) return null;
+    return {
+      ok: outcome.ok,
+      message: outcome.ok
+        ? t("settings.dictation.gemini.testPassed", {
+            model: outcome.model,
+            ms: outcome.latencyMs,
+          })
+        : outcome.error,
+      quota: !outcome.ok && outcome.code === "quota",
+    };
+  });
   const keyProblem = () => problems().apiKey;
   const modelProblem = () => problems().model;
   const fieldId = (name: string) => `voice-gemini-${name}`;
@@ -434,22 +448,16 @@ function GeminiForm(props: GeminiFormProps) {
           {t("settings.dictation.gemini.test")}
         </Button>
         <Show
-          when={!problem() && result()}
-          keyed
+          when={testResult()}
           fallback={<span class={styles.testNote}>{t("settings.dictation.gemini.testNote")}</span>}
         >
           {(outcome) => (
             <span
-              class={`${styles.testNote} ${outcome.ok ? styles.pass : parts.danger}`}
+              class={`${styles.testNote} ${outcome().ok ? styles.pass : parts.danger}`}
               role="status"
             >
-              {outcome.ok
-                ? t("settings.dictation.gemini.testPassed", {
-                    model: outcome.model,
-                    ms: outcome.latencyMs,
-                  })
-                : outcome.error}
-              <Show when={!outcome.ok && outcome.code === "quota"}>
+              {outcome().message}
+              <Show when={outcome().quota}>
                 {" "}
                 <InlineExternalLink href={GEMINI_BILLING_URL}>
                   {t("settings.dictation.gemini.addCredit")}

@@ -56,6 +56,31 @@ describe("Tabs control grammar", () => {
     expect(radios.map((radio) => radio.getAttribute("aria-checked"))).toEqual(["false", "true"]);
   });
 
+  it("keeps one observer as tabs join and leave the list", () => {
+    const observe = vi.spyOn(ResizeObserver.prototype, "observe");
+    const unobserve = vi.spyOn(ResizeObserver.prototype, "unobserve");
+    const disconnect = vi.spyOn(ResizeObserver.prototype, "disconnect");
+    const [items, setItems] = createSignal<readonly (typeof ITEMS)[number][]>(ITEMS);
+    const host = mount(() => (
+      <Tabs variant="underline" items={items()} value="a" onChange={() => {}} />
+    ));
+    const second = host.querySelectorAll("button")[1]!;
+    expect(observe).toHaveBeenCalledWith(second);
+    setItems([ITEMS[0]]);
+    flush();
+    expect(unobserve).toHaveBeenCalledWith(second);
+    setItems(ITEMS);
+    flush();
+    const replacement = host.querySelectorAll("button")[1]!;
+    expect(replacement).not.toBe(second);
+    expect(observe).toHaveBeenCalledWith(replacement);
+    expect(new Set(observe.mock.contexts).size).toBe(1);
+    expect(disconnect).not.toHaveBeenCalled();
+    dispose?.();
+    dispose = null;
+    expect(disconnect).toHaveBeenCalledOnce();
+  });
+
   it("measures the rail on settle and reads all tabs before writing ink on resize", () => {
     let resize!: () => void;
     vi.stubGlobal(

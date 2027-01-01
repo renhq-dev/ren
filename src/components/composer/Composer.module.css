@@ -608,8 +608,6 @@
   color: var(--text-muted);
   -webkit-user-select: none;
   user-select: none;
-  animation: global(ren-fade-in) var(--dur-press) var(--ease-out);
-  transition: opacity var(--dur-press) var(--ease-out);
 }
 
 .dictationCaretHidden,
@@ -630,7 +628,6 @@
   color: var(--text-muted);
   -webkit-user-select: none;
   user-select: none;
-  animation: global(ren-fade-in) var(--dur-press) var(--ease-out);
   display: inline-flex;
   vertical-align: top;
 }

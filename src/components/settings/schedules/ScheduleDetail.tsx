@@ -17,6 +17,7 @@ import { createArmConfirm } from "../../../lib/interaction/confirm";
 import { focusFirstAvailable, isFocusLost } from "../../../lib/interaction/focusHandoff";
 import { bindObserver } from "../../../lib/interaction/reactive";
 import { hoverGlideRef } from "../../../lib/motion/hoverGlide";
+import { observeSize } from "../../../lib/motion/observeSize";
 import { Keyed } from "../../../lib/keyed";
 import {
   resolveModelBrand,
@@ -91,12 +92,8 @@ function Prompt(props: { text: string }) {
     if (!expanded()) setOverflows(prompt.scrollHeight > prompt.clientHeight + 1);
   };
 
-  bindObserver(() => (expanded() ? null : props.text), measure);
-  onSettled(() => {
-    const observer = new ResizeObserver(measure);
-    observer.observe(prompt);
-    return () => observer.disconnect();
-  });
+  bindObserver(() => (expanded() ? null : props.text), measure, { defer: true });
+  onSettled(() => observeSize([prompt], measure));
 
   return (
     <>
