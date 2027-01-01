@@ -561,20 +561,24 @@ function findCompositeRingOffenders(
               (!s.parents.length || scoped.includes(s)) &&
               s.tokens.some((t) => local.has(t)),
           );
+          for (const ref of child.refs) {
+            if (ref.file === file) continue;
+            for (const s of modules.get(ref.file) ?? []) {
+              if (
+                !s.parents.length &&
+                !hasPseudoElement(s.subject) &&
+                s.tokens.includes(ref.token)
+              ) {
+                matches.push(s);
+              }
+            }
+          }
           for (const s of matches) {
             if (compoundHasFocusVisible(s.subject) && paintsFocusRing(s.rule)) {
               offenders.add(`${label(s.rule)} paints inside ${sel.toString().trim()}`);
             }
           }
-          const cleared = matches.some((s) => s.clears);
-          const shared = child.refs.some(
-            (ref) =>
-              ref.file !== file &&
-              modules
-                .get(ref.file)
-                ?.some((s) => !s.parents.length && s.tokens.includes(ref.token) && s.clears),
-          );
-          if (!cleared && !shared)
+          if (!matches.some((s) => s.clears))
             offenders.add(`${label(rule)} leaves the reset outline on ${target}`);
         }
       }
@@ -2059,6 +2063,33 @@ const view = <div class={s.frame}><input class={[s.editor, form.framedInput]} />
       ".framedInput { outline: none; }",
     );
     expect(findCompositeRingOffenders([...rules, ...shared], shells)).toEqual([]);
+  });
+
+  it("rejects a shared input that paints its own ring inside a feature shell", () => {
+    const rules = [
+      ...parseRules(
+        "src/components/board/Note.module.css",
+        ".frame:has(input:focus-visible) { border-color: var(--ring); }",
+      ),
+      ...parseRules(
+        FORM,
+        `.input, .framedInput { outline: none; }
+.input:focus-visible { box-shadow: inset 0 0 0 1px var(--ring); }
+.other .framedInput:focus-visible, .framedInput:focus-visible::after { outline: 2px solid var(--ring); }`,
+      ),
+    ];
+    const check = (name: string) => {
+      const { shells } = collectFields({
+        "src/components/board/Note.tsx": `import form from "../ui/FormControls.module.css";
+import s from "./Note.module.css";
+const view = <div class={s.frame}><input class={form.${name}} /></div>`,
+      });
+      return findCompositeRingOffenders(rules, shells);
+    };
+    expect(check("input")).toEqual([
+      `${FORM}:2 .input:focus-visible paints inside .frame:has(input:focus-visible)`,
+    ]);
+    expect(check("framedInput")).toEqual([]);
   });
 
   it("resolves field classes from imports on the control, including aliases and mixed classes", () => {
