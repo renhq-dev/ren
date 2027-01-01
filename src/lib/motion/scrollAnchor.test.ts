@@ -42,7 +42,8 @@ function makeHarness(
   let scrollTop = opts.scrollTop ?? 1500;
   let reducedMotion = false;
   let layoutReads = 0;
-  let resizeCb: (() => void) | null = null;
+  let resizeCb: ((entries?: ResizeObserverEntry[]) => void) | null = null;
+  const contentEl = {} as HTMLElement;
   const changes: Array<{ stuck: boolean; distance: number; pill: boolean }> = [];
   const scrollToCalls: ScrollToOptions[] = [];
   const win = createFakeTarget();
@@ -63,7 +64,7 @@ function makeHarness(
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      constructor(cb: () => void) {
+      constructor(cb: (entries?: ResizeObserverEntry[]) => void) {
         resizeCb = cb;
       }
       observe() {}
@@ -101,7 +102,7 @@ function makeHarness(
   let keyBlocked: ((e: KeyboardEvent, el: HTMLElement) => boolean) | null = null;
   const anchor = bindBottomAnchor({
     scrollEl: scrollEl as unknown as HTMLElement,
-    contentEl: {} as HTMLElement,
+    contentEl,
     isEnabled: () => true,
     isKeyBlocked: (e, el) => Boolean(keyBlocked?.(e, el)),
     onChange: (stuck, distance, pill) => changes.push({ stuck, distance, pill }),
@@ -133,7 +134,14 @@ function makeHarness(
     setKeyBlocked: (fn: ((e: KeyboardEvent, el: HTMLElement) => boolean) | null) => {
       keyBlocked = fn;
     },
-    triggerResize: () => resizeCb?.(),
+    triggerResize: () =>
+      resizeCb?.([
+        {
+          target: contentEl,
+          borderBoxSize: [{ blockSize: scrollHeight, inlineSize: clientWidth }],
+          contentRect: { height: scrollHeight, width: clientWidth },
+        } as unknown as ResizeObserverEntry,
+      ]),
     flushFrame,
     pendingRafs: frames.pending,
     layoutReads: () => layoutReads,
@@ -823,6 +831,56 @@ describe("scrollAnchor", () => {
     expect([h.anchor.mode(), h.pendingRafs()]).toEqual(["reading", 0]);
     h.flushFrame(16);
     expect([h.scrollEl.scrollTop, writes.mock.calls.length]).toEqual([1600, 1]);
+    writes.mockRestore();
+    h.anchor.dispose();
+  });
+
+  it("keeps following across a content shrink-clamp-grow before scroll delivery while still exiting on genuine upward drags", () => {
+    const h = makeHarness({ scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 });
+    h.triggerResize();
+    h.flushFrame(16);
+    vi.advanceTimersByTime(600);
+
+    h.setScrollHeight(1800);
+    h.scrollEl.scrollTop = 1300;
+    h.triggerResize();
+    h.setScrollHeight(1900);
+    h.scrollEl.emit("scroll");
+    expect(h.anchor.mode()).toBe("follow");
+    for (let i = 0; i < 40 && h.pendingRafs() > 0; i++) h.flushFrame(16);
+    expect([h.anchor.mode(), h.scrollEl.scrollTop]).toEqual(["follow", 1400]);
+
+    h.setScrollHeight(1700);
+    h.triggerResize();
+    h.scrollEl.scrollTop = 900;
+    h.scrollEl.emit("scroll");
+    expect([h.anchor.mode(), h.scrollEl.scrollTop, h.pendingRafs()]).toEqual(["reading", 900, 0]);
+    h.anchor.dispose();
+  });
+
+  it("writes scrollTop on stick and reset to abort an active native smooth scroll even at equal position", () => {
+    const h = makeHarness({ scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 });
+    h.flushFrame(16);
+    const writes = vi.spyOn(h.scrollEl, "scrollTop", "set");
+
+    h.anchor.reveal(() => 950, true);
+    expect(h.scrollToCalls.at(-1)).toEqual({ top: 950, behavior: "smooth" });
+    h.anchor.stick();
+    expect([h.anchor.mode(), h.scrollEl.scrollTop, writes.mock.calls.length]).toEqual([
+      "follow",
+      1500,
+      1,
+    ]);
+
+    h.anchor.stick();
+    expect(writes).toHaveBeenCalledTimes(1);
+
+    h.anchor.reveal(() => 950, true);
+    h.anchor.reset();
+    expect(writes).toHaveBeenCalledTimes(2);
+
+    h.anchor.reset();
+    expect(writes).toHaveBeenCalledTimes(2);
     writes.mockRestore();
     h.anchor.dispose();
   });
