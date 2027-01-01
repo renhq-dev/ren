@@ -10,6 +10,7 @@ edition = "2024"
 rust-version = "1.92"
 
 [features]
+default = ["managed-host"]
 managed-host = []
 
 [lib]

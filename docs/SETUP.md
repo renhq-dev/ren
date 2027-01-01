@@ -45,7 +45,7 @@ This writes `~/Library/LaunchAgents/dev.renhq.server.plist` with your current `P
 
 ### Managed Mac host
 
-On Apple silicon builds with [managed onboarding enabled](RELEASING.md#release-the-apps), choose `Use this Mac` to download and verify ren host. If asked, open System Settings, allow ren under Login Items and retry. Quitting ren.app leaves the host running. Node and npm are unnecessary.
+On Apple silicon Macs, choose `Use this Mac` to download and verify ren host. If asked, open System Settings, allow ren under Login Items and retry. Quitting ren.app leaves the host running. Node and npm are unnecessary.
 
 From `Settings > Hosts`, choose `Install command-line tools` and confirm in the Mac setup screen. The command at `~/.local/bin/ren` follows the active runtime. Add `~/.local/bin` to your shell PATH if needed. Existing commands are preserved.
 
