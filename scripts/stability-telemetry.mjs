@@ -174,7 +174,7 @@ export function installStabilityObserverInitScript(config) {
   }
 
   const state = {
-    bootSyntheticCls: 0,
+    bootSyntheticCls: null,
     bootShifts: [],
     bootStartedAt: null,
     splashGoneAt: null,
@@ -267,6 +267,7 @@ export function installStabilityObserverInitScript(config) {
     const elapsed = Math.round(now - state.bootStartedAt);
     const cur = snapshot(document);
     if (now - lastInputAt > inputGraceMs && bootPrev) {
+      state.bootSyntheticCls ??= 0;
       diffSnapshots(bootPrev, cur, elapsed, !splash, state.bootShifts, (score) => {
         state.bootSyntheticCls += score;
       });

@@ -29,7 +29,7 @@ interface StabilityEvent {
 }
 
 interface StabilityReport {
-  syntheticCls: number;
+  syntheticCls: number | null;
   bootShifts: StabilityEvent[];
   hadSplash: boolean;
   bootComplete: boolean;
@@ -52,14 +52,10 @@ interface StabilityGlobal {
 async function readBootStability(page: Page): Promise<StabilityReport> {
   return page.evaluate(() => {
     const api = (globalThis as unknown as StabilityGlobal).__renQaStability;
-    return (
-      api?.getReport() ?? {
-        syntheticCls: 0,
-        bootShifts: [],
-        hadSplash: false,
-        bootComplete: false,
-      }
-    );
+    const report = api?.getReport();
+    if (!report || report.syntheticCls === null)
+      throw new Error("Missing boot geometry measurements");
+    return report;
   });
 }
 

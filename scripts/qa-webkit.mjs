@@ -131,7 +131,11 @@ export function evaluateClsBudget(viewport, rawCls, maxCls, stability) {
   const syntheticActual = normalizeRawCls(stability?.syntheticCls);
   const actual = Math.max(nativeActual, syntheticActual);
   const cls = roundCls(actual);
-  if (maxCls !== undefined && stability?.clsSupported === false && !Number.isFinite(stability.syntheticCls)) {
+  if (
+    maxCls !== undefined &&
+    stability?.clsSupported === false &&
+    !Number.isFinite(stability.syntheticCls)
+  ) {
     return {
       cls,
       error: {
@@ -798,7 +802,10 @@ async function run(signal) {
         maxObservedCls = Math.max(maxObservedCls, finalTelemetry.cls);
         clsSupported ||= finalTelemetry.clsSupported;
         if (finalTelemetry.syntheticCls !== undefined) {
-          maxObservedSyntheticCls = Math.max(maxObservedSyntheticCls ?? 0, finalTelemetry.syntheticCls);
+          maxObservedSyntheticCls = Math.max(
+            maxObservedSyntheticCls ?? 0,
+            finalTelemetry.syntheticCls,
+          );
         }
         if (finalTelemetry.bootShifts.length > latestBootShifts.length) {
           latestBootShifts = finalTelemetry.bootShifts;
@@ -819,7 +826,8 @@ async function run(signal) {
           cls: clsResult.cls,
           clsSupported,
           nativeCls: roundCls(maxObservedCls),
-          syntheticCls: roundCls(maxObservedSyntheticCls),
+          syntheticCls:
+            maxObservedSyntheticCls === undefined ? null : roundCls(maxObservedSyntheticCls),
           bootShifts: latestBootShifts.length,
         });
       } finally {

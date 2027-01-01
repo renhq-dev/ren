@@ -586,9 +586,12 @@ describe("qa-webkit CLS rounding and budget evaluation", () => {
         kind: "cls-unsupported",
         cls: 0,
         maxCls: 0.05,
-        message:
-          "--max-cls budget 0.05 requires native or synthetic layout-shift measurements",
+        message: "--max-cls budget 0.05 requires native or synthetic layout-shift measurements",
       },
+    });
+    expect(evaluateClsBudget("desktop", 0, 0, { clsSupported: false, syntheticCls: 0 })).toEqual({
+      cls: 0,
+      error: null,
     });
     expect(
       evaluateClsBudget("desktop", 0, 0, {

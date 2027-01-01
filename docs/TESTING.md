@@ -22,13 +22,14 @@ If a change alters canonical registries tracked by [FEATURE_MAP.json](FEATURE_MA
 [Check](../.github/workflows/check.yml) validates PR titles or pushed commits and prepares the daemon cache. After that, `verify` builds the web app, the test matrix runs node, dom and scripts (including offline Paseo checks), and eligible daemon shards and the accessibility scan run in parallel. The Node 22 pack job [smoke-tests](../scripts/smoke-pack.mjs) both tarballs with the verified web build. [Rust](../.github/workflows/rust.yml) splits macOS and iOS checks for native changes outside Markdown and changes to that workflow.
 
 - The `timeline-qa` job runs WebKit against the verified build on desktop and phone. Test frame positions, scroll range and keyboard landings directly.
+- The `stability` job runs `pnpm run check:stability -- --built` in Chrome. Append `--browser webkit` for WebKit. Both check delayed startup and thread-to-draft switches.
 - Reproduce the CI accessibility scan with `pnpm run a11y -- --built --concurrency 2` (or isolate a slice with `--shard <index>/<total>`).
 - `pnpm run test:daemon` defaults to `protocol client plugin server cli`. CI groups core suites with `plugins` and runs three shards each for `server providers` and `e2e`. Reproduce one with `pnpm run test:daemon e2e --shard 1/3`. Daemon code, workspace or lockfile changes, setup, daemon scripts and daemon job edits trigger these jobs. Use `--all` for syncs and releases.
 - Locally `pnpm run verify` builds the daemon, runs static checks and builds the [web bundle](ARCHITECTURE.md#bundle). `pnpm run check` runs static checks, node, dom and accessibility scans. Run scripts and daemon suites separately.
 
 ## Primary: Headless WebKit (`pnpm run qa:webkit`)
 
-Use headless WebKit for Safari and WKWebView fidelity. The runner uses cached Playwright WebKit without taking focus and prints screenshot paths as JSON. Treat page, console, same-origin request, CSP and unexpected boot chunk errors as failures. Add `--axe` for serious or critical accessibility violations. Check `clsSupported` before interpreting CLS. Without the `layout-shift` API, `--max-cls <number>` fails and a reported zero is unmeasured.
+Use headless WebKit for Safari and WKWebView fidelity. The runner uses cached Playwright WebKit without taking focus and prints screenshot paths as JSON. Treat page, console, same-origin request, CSP and unexpected boot chunk errors as failures. Add `--axe` for serious or critical accessibility violations. `clsSupported` indicates native `layout-shift` support. WebKit can still measure boot geometry changes (`syntheticCls`, null when unmeasured). `--max-cls <number>` checks the larger available score and fails if neither is available.
 
 ```sh
 pnpm run qa:webkit -- --preset default --built --viewports desktop,ipad,phone --axe --out /tmp/ren-qa

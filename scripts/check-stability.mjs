@@ -209,17 +209,15 @@ async function runBootCase(browser, manifest, entry, viewportName, opts) {
     const telemetry = await page.evaluate(() => {
       const native = globalThis.__renQaTelemetry;
       if (native && typeof native.flush === "function") native.flush();
-      const stability = globalThis.__renQaStability?.getReport?.() ?? {
-        syntheticCls: 0,
-        bootShifts: [],
-      };
+      const stability = globalThis.__renQaStability?.getReport?.();
+      if (!Number.isFinite(stability?.syntheticCls)) {
+        throw new Error("Missing boot geometry measurements");
+      }
       return {
         nativeCls: typeof native?.cls === "number" && Number.isFinite(native.cls) ? native.cls : 0,
-        syntheticCls:
-          typeof stability.syntheticCls === "number" && Number.isFinite(stability.syntheticCls)
-            ? stability.syntheticCls
-            : 0,
-        bootShifts: Array.isArray(stability.bootShifts) ? stability.bootShifts : [],
+        clsSupported: native?.clsSupported === true,
+        syntheticCls: stability.syntheticCls,
+        bootShifts: stability.bootShifts,
       };
     });
 
@@ -240,10 +238,7 @@ async function runBootCase(browser, manifest, entry, viewportName, opts) {
         errors.push(`Status timer resized its action from ${before}px to ${after}px`);
     }
 
-    const budget = evaluateClsBudget(viewportName, telemetry.nativeCls, opts.maxCls, {
-      syntheticCls: telemetry.syntheticCls,
-      bootShifts: telemetry.bootShifts,
-    });
+    const budget = evaluateClsBudget(viewportName, telemetry.nativeCls, opts.maxCls, telemetry);
     if (budget.error) errors.push(budget.error.message);
     if (opts.maxCls === 0 && telemetry.bootShifts.length > 0 && !budget.error) {
       errors.push(
