@@ -28,7 +28,6 @@ const contracts = {
   "i18n:whats-new:check": [node("scripts/i18n/whats-new.mjs", "check")],
   "feature-map": [node("scripts/feature-map.mjs", "--check")],
   paseo: [node("scripts/paseo.mjs", "check", "--offline")],
-  "audit:design": [node("scripts/audit-design-system.mjs")],
   iosPlist: [[bin("vitest"), ["run", "scripts/iosPlist.test.ts", "--no-cache"]]],
 };
 

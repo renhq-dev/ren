@@ -1,4 +1,4 @@
-import { createMemo, lazy, onSettled, Show, Loading, Errored, untrack } from "solid-js";
+import { createMemo, Show, Errored, untrack } from "solid-js";
 import Folder from "@lucide/solid/icons/folder";
 import X from "@lucide/solid/icons/x";
 import type { ProjectLocationDefaults } from "../../lib/sidebar/sidebar";
@@ -8,7 +8,6 @@ import { isCoarsePointer } from "../../lib/platform/media";
 import { describeLocationTrigger, type DraftHostPicker } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
 import { createPressToggle, isKeyboardActivation } from "../../lib/interaction/inputGuards";
-import { attachOverlay } from "../../lib/interaction/overlay";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import type { NewThreadCatalog } from "../../lib/locations/locationCatalog";
 import type { LocationHost } from "../../lib/locations/locationFlow";
@@ -21,6 +20,7 @@ import { DialogHeader } from "../ui/DialogHeader";
 import { Pill } from "../ui/Pill";
 import { LocationHostMenu } from "./LocationHostMenu";
 import { LocationTriggerButton } from "./LocationTriggerButton";
+import LocationPicker from "./LocationPicker";
 import styles from "./NewThreadLocationBar.module.css";
 
 export type { DraftHostPicker } from "../../lib/composer/locationTrigger";
@@ -47,9 +47,6 @@ export interface NewThreadLocationBarProps {
   onSelectLocation: (location: NewThreadLocation, options?: NewWorktreeOptions | null) => void;
   onDonePicker?: () => void;
 }
-
-const LocationPicker = lazy(() => import("./LocationPicker"));
-export const preloadLocationPicker = () => LocationPicker.preload();
 
 export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const hostOnly = createMemo(() => Boolean(props.hostOnly));
@@ -112,21 +109,6 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     },
     { defer: true },
   );
-  let failed = false;
-  const PendingPicker = () => {
-    onSettled(() =>
-      attachOverlay({
-        modal: false,
-        contains: (target) => triggerButton()?.contains(target) ?? false,
-        opener: triggerButton,
-        onClose: () => {
-          if (!failed) setRequest(null);
-        },
-      }),
-    );
-    return null;
-  };
-
   return (
     <div class={styles.wrap}>
       <LocationHostMenu
@@ -187,7 +169,6 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
 
       <Errored
         fallback={(readError) => {
-          failed = true;
           const entry = recordClientCrash("lazy-boundary", readError(), {
             boundary: untrack(() => t("composer.location.pickerLoadError")),
           });
@@ -221,23 +202,15 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
           );
         }}
       >
-        <Loading
-          fallback={
-            <Show when={request()}>
-              <PendingPicker />
-            </Show>
-          }
-        >
-          <LocationPicker
-            {...props}
-            trigger={triggerButton}
-            triggerView={triggerView()}
-            presentation={presentation()}
-            setPresentation={setPresentation}
-            request={request()}
-            onConsume={() => setRequest(null)}
-          />
-        </Loading>
+        <LocationPicker
+          {...props}
+          trigger={triggerButton}
+          triggerView={triggerView()}
+          presentation={presentation()}
+          setPresentation={setPresentation}
+          request={request()}
+          onConsume={() => setRequest(null)}
+        />
       </Errored>
     </div>
   );

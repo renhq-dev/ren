@@ -43,7 +43,6 @@ export interface AxisDrag {
   applied: (position: number) => number;
   bound?: (position: number) => number;
   scrimAt: (position: number) => number;
-  restingAt: () => number;
   render: (position: number, held: boolean, scrimOverride?: number) => void;
   completeAt: () => number;
   cancelAt: () => number;
@@ -102,7 +101,6 @@ interface Flight {
   motion: WaapiSpringHandle;
   layers: HTMLElement[];
   scrimEl: HTMLElement | undefined;
-  watcher: MutationObserver;
 }
 
 export function dragTarget({ target }: PointerEvent) {
@@ -199,7 +197,6 @@ export function bindAxisDrag({
   const retire = (current: Flight) => {
     flight = null;
     current.motion.stop();
-    current.watcher.disconnect();
     for (const el of current.layers) delete el.dataset.gliding;
   };
 
@@ -299,15 +296,7 @@ export function bindAxisDrag({
         }
       },
     });
-    const watcher = new MutationObserver(() => {
-      if (!nextFlight || flight !== nextFlight) return;
-      const rest = flying.restingAt();
-      retarget(flying.bound?.(rest) ?? rest);
-    });
-    for (const el of layers) {
-      watcher.observe(el, { attributes: true, attributeFilter: ["class", "data-state"] });
-    }
-    nextFlight = { drag: flying, target: to, motion, layers, scrimEl, watcher };
+    nextFlight = { drag: flying, target: to, motion, layers, scrimEl };
     flight = nextFlight;
     if (!motion.isRunning() || !panelEl.isConnected) land();
   };

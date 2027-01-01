@@ -12,8 +12,7 @@ vi.mock("../platform/viewport", async (importOriginal) => ({
 }));
 
 const { createShellLayout } = await import("./shellLayout");
-const { INITIAL_BAR_POPOVER, reduceBarPopover } = await import("./barPopover");
-const { createMobileDrawerController, reduceMobileDrawerPhase } = await import("./mobileDrawer");
+const { createMobileDrawerController } = await import("./mobileDrawer");
 const { bindOverlay } = await import("../interaction/overlay");
 const { isPaneGliding, livePaneWidth, PANE_GLIDE_MS, stopChromeGlide, stopPaneGlide } =
   await import("./paneGlide");
@@ -1189,37 +1188,19 @@ describe("createShellLayout", () => {
     expect(leftGetAnimations).not.toHaveBeenCalled();
   });
 
-  it("enforces BarPopoverState and MobileDrawerPhase reducer transitions", () => {
-    const opened = reduceBarPopover(INITIAL_BAR_POPOVER, {
-      type: "open",
-      name: "rightSidebar",
-      motion: "none",
-      byKeyboard: true,
-      returnFocus: null,
-    });
-    expect(reduceBarPopover(opened, { type: "close", name: "title" })).toBe(opened);
-    const closed = reduceBarPopover(opened, { type: "close", name: "rightSidebar" });
-    expect(closed).toEqual({
-      kind: "closed",
-      motion: "none",
-      lastByKeyboard: true,
-      lastReturnFocus: null,
-    });
-
-    const openDrawer = reduceMobileDrawerPhase(
-      { kind: "closed", motion: undefined },
-      { type: "open", motion: "none" },
-    );
-    expect(reduceMobileDrawerPhase(openDrawer, { type: "settle" })).toBe(openDrawer);
-    const closingDrawer = reduceMobileDrawerPhase(openDrawer, {
-      type: "close-animated",
-      motion: undefined,
-    });
-    expect(closingDrawer).toEqual({ kind: "closing", motion: undefined });
-    expect(reduceMobileDrawerPhase(closingDrawer, { type: "settle" })).toEqual({
-      kind: "closed",
-      motion: undefined,
-    });
+  it("ignores a stale popover close and retains keyboard focus details through exit", () => {
+    const layout = mount();
+    const opener = {} as HTMLElement;
+    layout.setBarPopoverOpen("title", true, "none", true, opener);
+    layout.setBarPopoverOpen("context", false);
+    flush();
+    expect(layout.barPopover()).toBe("title");
+    layout.setBarPopoverOpen("title", false);
+    flush();
+    expect(layout.barPopover()).toBeNull();
+    expect(layout.barPopoverMotion()).toBe("none");
+    expect(layout.barPopoverByKeyboard()).toBe(true);
+    expect(layout.barPopoverReturnFocus()).toBe(opener);
   });
 
   it("sizes and glides a right sidebar mounted inside the open batch", () => {
@@ -1361,14 +1342,9 @@ describe("createShellLayout", () => {
       activeElement: null,
       documentElement: { dataset: {}, style: { setProperty: () => {} } },
     });
-    class NoopMO {
-      observe() {}
-      disconnect() {}
-    }
     vi.stubGlobal("window", win);
     vi.stubGlobal("document", doc);
     vi.stubGlobal("HTMLElement", DragEl);
-    vi.stubGlobal("MutationObserver", NoopMO);
     const frames = stubFrames();
 
     const shell = new DragEl();
@@ -1522,14 +1498,9 @@ describe("createShellLayout", () => {
       activeElement: null,
       documentElement: { dataset: {}, style: { setProperty: () => {} } },
     });
-    class NoopMO {
-      observe() {}
-      disconnect() {}
-    }
     vi.stubGlobal("window", win);
     vi.stubGlobal("document", doc);
     vi.stubGlobal("HTMLElement", TrackedEl);
-    vi.stubGlobal("MutationObserver", NoopMO);
     stubFrames();
 
     const shell = new TrackedEl();

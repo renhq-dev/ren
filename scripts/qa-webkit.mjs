@@ -316,6 +316,12 @@ export function checkColdBootI18nChunks(urls, origin, expectedLocale) {
   for (const rawUrl of urls) {
     const match = classifyI18nChunkUrl(rawUrl, origin);
     if (!match) continue;
+    if (
+      match.kind === "catalog" &&
+      match.locale === "en" &&
+      DEV_CATALOG_CHUNK_RE.test(new URL(rawUrl).pathname)
+    )
+      continue;
     if (match.kind === "catalog" && !catalogLocales.includes(match.locale)) {
       catalogLocales.push(match.locale);
     } else if (match.kind === "whats-new" && !whatsNewLocales.includes(match.locale)) {
@@ -332,7 +338,7 @@ export function checkColdBootI18nChunks(urls, origin, expectedLocale) {
     );
   }
   if (expectedLocale) {
-    if (catalogLocales.length === 0) {
+    if (catalogLocales.length === 0 && expectedLocale !== "en") {
       errors.push(`expected locale catalog chunk "${expectedLocale}" at cold boot, loaded none`);
     } else if (catalogLocales.length === 1 && catalogLocales[0] !== expectedLocale) {
       errors.push(

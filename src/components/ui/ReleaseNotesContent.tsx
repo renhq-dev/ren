@@ -1,7 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, Match, Show, Switch } from "solid-js";
-import { i18n, t } from "../../lib/i18n/runtime";
-import { startupText } from "../../lib/i18n/startup";
+import { startupText, i18n, t } from "../../lib/i18n/runtime";
 import type { WhatsNewViewState } from "../../lib/i18n/whats-new/loader";
 import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { Button } from "./Button";

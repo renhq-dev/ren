@@ -11,15 +11,8 @@ import {
 
 const BARE_LOADING_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/AppNewThreadStage.tsx": 1,
-  "src/components/composer/QueueBar.tsx": 3,
-  "src/components/rightSidebar/RightSidebar.tsx": 1,
-  "src/components/swarm/SwarmOverlay.tsx": 1,
-  "src/components/timeline/StatusRow.tsx": 1,
-  "src/components/timeline/TimelineRow.tsx": 3,
-  "src/components/timeline/WaitingMenu.tsx": 1,
-  "src/components/ui/MediaViewer.tsx": 1,
 };
-const BARE_LOADING_MAX_CALLS = 12;
+const BARE_LOADING_MAX_CALLS = 1;
 
 const LAYOUT_TRANSITION_ALLOWLIST = new Set([
   "src/components/topBar/TopChrome.module.css .mobileSlot",

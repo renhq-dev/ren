@@ -1,6 +1,6 @@
 import { shouldCollapseList } from "../../lib/collapsibleList";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createRenderEffect, createSignal, lazy, onSettled, Show } from "solid-js";
+import { createMemo, createRenderEffect, createSignal, onSettled, Show } from "solid-js";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { isCoarsePointer } from "../../lib/platform/media";
 import { createAnimationFrames } from "../../lib/platform/clock";
@@ -63,10 +63,9 @@ import {
   LocationProjectsColumn,
   LocationSearchField,
 } from "./LocationPickerViews";
+import LocationFormView from "../ui/LocationFormView";
 import styles from "./NewThreadLocationBar.module.css";
 import type { NewThreadLocationBarProps } from "./NewThreadLocationBar";
-
-const LocationFormView = lazy(() => import("../ui/LocationFormView"));
 
 const placeTargetPicker = createAnchoredPlacer({ kind: "main", maxHeight: 344, minRoom: 180 });
 
@@ -111,7 +110,6 @@ export default function LocationPicker(
   const [expanded, setShowAllProjects] = createSignal<boolean>();
   const [browsePick, setBrowsePick] = createSignal<ProjectRef | null>(null);
   const [sheetStep, setSheetStep] = createSignal<SheetStep>("locations");
-  const preloadForm = () => LocationFormView.preload();
 
   const onColumnKeyDown = createRovingFocus({ items: COLUMN_ROWS, reveal: true });
   let projectsEl: HTMLDivElement | undefined;
@@ -359,7 +357,6 @@ export default function LocationPicker(
       setPresentation("closed");
       return;
     }
-    void preloadForm().catch(() => {});
     lastProjectEl = null;
     lastLocation = null;
     setOpenedByKeyboard(byKeyboard);

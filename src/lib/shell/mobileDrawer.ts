@@ -19,36 +19,9 @@ export function asFocusableEl(node: unknown): HTMLElement | null {
   return typeof HTMLElement !== "undefined" && node instanceof HTMLElement ? node : null;
 }
 
-type MobileDrawerPhase =
-  | { kind: "closed"; motion: "none" | undefined }
-  | { kind: "open"; motion: "none" | undefined }
-  | { kind: "closing"; motion: "none" | undefined };
-
-type MobileDrawerEvent =
-  | { type: "open"; motion: "none" | undefined }
-  | { type: "close-immediate"; motion: "none" | undefined }
-  | { type: "close-animated"; motion: "none" | undefined }
-  | { type: "settle" }
-  | { type: "clear-motion" };
-
-export function reduceMobileDrawerPhase(
-  prev: MobileDrawerPhase,
-  event: MobileDrawerEvent,
-): MobileDrawerPhase {
-  switch (event.type) {
-    case "open":
-      return { kind: "open", motion: event.motion };
-    case "close-immediate":
-      return { kind: "closed", motion: event.motion };
-    case "close-animated":
-      return { kind: "closing", motion: event.motion };
-    case "settle":
-      return prev.kind === "closing" ? { kind: "closed", motion: prev.motion } : prev;
-    case "clear-motion":
-      return prev.motion === undefined ? prev : { ...prev, motion: undefined };
-    default:
-      return prev;
-  }
+interface MobileDrawerPhase {
+  kind: "closed" | "open" | "closing";
+  motion: "none" | undefined;
 }
 
 interface MobileDrawerRefs {
@@ -85,9 +58,6 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
     motion: undefined,
   });
   const deferredClose = createDeferredClose();
-
-  const dispatch = (event: MobileDrawerEvent) =>
-    setPhase((prev) => reduceMobileDrawerPhase(prev, event));
 
   const mobileLeftSidebarOpen = createMemo(() => phase().kind === "open");
   const mobileLeftSidebarMotion = createMemo(() => phase().motion);
@@ -138,7 +108,7 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
 
   const settle = () => {
     clearSettleTimer();
-    dispatch({ type: "settle" });
+    setPhase((prev) => (prev.kind === "closing" ? { ...prev, kind: "closed" } : prev));
   };
 
   const engageMainInert = () => {
@@ -227,39 +197,23 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
     restoreOnClose = true;
   };
 
-  const blurMainFocus = () => {
-    const mainEl = options.refs.main();
-    if (
-      mainEl &&
-      document.activeElement instanceof HTMLElement &&
-      mainEl.contains(document.activeElement)
-    ) {
-      document.activeElement.blur();
-    }
+  const blurWithin = (el: HTMLElement | undefined) => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && el?.contains(active)) active.blur();
   };
-
-  const blurLeftSidebarFocus = () => {
-    const asideEl = options.refs.aside();
-    if (
-      asideEl &&
-      document.activeElement instanceof HTMLElement &&
-      asideEl.contains(document.activeElement)
-    ) {
-      document.activeElement.blur();
-    }
-  };
+  const blurMainFocus = () => blurWithin(options.refs.main());
 
   const applyOpen = (next: boolean | ((prev: boolean) => boolean), motion?: "none") => {
     deferredClose.cancel();
     const prevOpen = untrack(mobileLeftSidebarOpen);
     const target = typeof next === "function" ? next(prevOpen) : next;
     if (target) {
-      dispatch({ type: "open", motion });
+      setPhase({ kind: "open", motion });
       return true;
     }
     const immediate =
       !untrack(options.isMobile) || !prevOpen || prefersReducedMotion() || motion === "none";
-    dispatch({ type: immediate ? "close-immediate" : "close-animated", motion });
+    setPhase({ kind: immediate ? "closed" : "closing", motion });
     return false;
   };
 
@@ -309,6 +263,7 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
 
   createEffect(
     () => ({
+      mounted: options.mounted?.(),
       mobile: options.isMobile(),
       isOpen: mobileLeftSidebarOpen(),
       settled: mobileLeftSidebarSettled(),
@@ -360,7 +315,7 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
         settle();
       } else if (settled) {
         if (closingOnMobile) {
-          blurLeftSidebarFocus();
+          blurWithin(asideEl);
           clearSettleTimer();
         }
         if (asideEl) asideEl.inert = true;
@@ -368,7 +323,7 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
         if (closingOnMobile) maybeRestoreMobileFocus();
         return undefined;
       } else if (closingOnMobile) {
-        blurLeftSidebarFocus();
+        blurWithin(asideEl);
         clearSettleTimer();
         settleTimer = setTimeout(settle, 900);
         flushPendingMainFocus();
@@ -410,7 +365,7 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
       onClose: () => setMobileLeftSidebarOpen(false),
       onOpenCommit: blurMainFocus,
       onDragStart: () => {
-        dispatch({ type: "clear-motion" });
+        setPhase((prev) => (prev.motion ? { ...prev, motion: undefined } : prev));
         deferredClose.cancel();
       },
       onSettle: (open) => {
@@ -426,10 +381,16 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
   const mountDrag = () =>
     createRoot((dispose) => {
       const active = createMemo(() => (options.mounted?.() ?? true) && options.isMobile());
+      let drag: ReturnType<typeof bindDrag>;
       createEffect(active, (enabled) => {
         if (!enabled) return undefined;
-        return bindDrag();
+        drag = bindDrag();
+        return () => {
+          drag?.dispose();
+          drag = undefined;
+        };
       });
+      createEffect(mobileLeftSidebarOpen, (open) => drag?.syncOpen(open));
       return dispose;
     });
 

@@ -1,15 +1,16 @@
-import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildFeatureMap,
+  collectUiComponents,
   checkFeatureMap,
   formatFeatureMap,
   parseFeatureMapArgs,
 } from "./feature-map.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const SCRIPT = path.join(ROOT, "scripts/feature-map.mjs");
 
 function findUnsortedKeyPaths(value: unknown, trail = "root", out: string[] = []): string[] {
   if (Array.isArray(value)) {
@@ -75,16 +76,29 @@ describe("scripts/feature-map.mjs", () => {
     );
   });
 
-  it("verifies docs/FEATURE_MAP.json freshness via API and --check CLI and fails on drift", () => {
-    const check = checkFeatureMap(ROOT);
-    expect(check.ok).toBe(true);
-    expect(checkFeatureMap(ROOT, `${check.expected}\n`).ok).toBe(false);
+  it("rejects missing and stale maps", () => {
+    const expected = formatFeatureMap(buildFeatureMap(ROOT));
+    expect(checkFeatureMap(ROOT, expected).ok).toBe(true);
+    expect(checkFeatureMap(ROOT, expected + "\n").ok).toBe(false);
     expect(checkFeatureMap(ROOT, null).ok).toBe(false);
+  });
 
-    const stdout = execFileSync(process.execPath, [SCRIPT, "--check"], {
-      cwd: ROOT,
-      encoding: "utf8",
-    });
-    expect(stdout).toContain("docs/FEATURE_MAP.json is up to date");
+  it("indexes UI exports and rejects name collisions and files without exports", ({
+    onTestFinished,
+  }) => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "ren-primitives-"));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    const file = "src/components/ui/Marks.tsx";
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(
+      path.join(root, file),
+      "export function Mark() {} export const Badge = () => null;",
+    );
+    expect(Object.fromEntries(collectUiComponents(root))).toEqual({ Mark: file, Badge: file });
+    const other = path.join(root, "src/components/ui/Other.tsx");
+    writeFileSync(other, "export function Mark() {}");
+    expect(() => collectUiComponents(root)).toThrow(/Mark.*Marks.tsx.*Other.tsx/);
+    writeFileSync(other, "export type Name = string;");
+    expect(() => collectUiComponents(root)).toThrow(/no UI export/);
   });
 });

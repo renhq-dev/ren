@@ -37,7 +37,7 @@ import {
   type Place,
   type PlacementMetrics,
 } from "../../lib/interaction/placement";
-import { createPresenceController, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
+import { createPresence, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { SPRING_OVERLAY_IN, SPRING_OVERLAY_OUT } from "../../lib/motion/spring";
 import { dismissActiveTooltips } from "../../lib/interaction/tooltip";
 import {
@@ -223,8 +223,7 @@ export function Popover<T>(props: PopoverProps<T>) {
     "class",
   );
   const session = createOpenSession<T>(() => props.when);
-  const presence = createPresenceController(untrack(session.isOpen));
-  onCleanup(presence.dispose);
+
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   const [placed, setPlaced] = createSignal(false);
   let glassEl: HTMLSpanElement | undefined;
@@ -243,6 +242,15 @@ export function Popover<T>(props: PopoverProps<T>) {
     !prefersReducedMotion() &&
     untrack(() => props.motion) !== "none" &&
     hasEntered;
+
+  const [shown, setShown] = createSignal(untrack(session.isOpen));
+  const presence = createPresence(shown, () =>
+    !hasEntered || prefersReducedMotion() || untrack(() => props.motion) === "none"
+      ? 0
+      : usesWaapiExit()
+        ? WAAPI_SAFETY_EXIT_MS
+        : PRESENCE_EXIT_MS,
+  );
 
   const cancelRestore = () => {
     restoreToken++;
@@ -417,13 +425,7 @@ export function Popover<T>(props: PopoverProps<T>) {
       dismissActiveTooltips();
       blurInside();
     }
-    const budget =
-      !hasEntered || prefersReducedMotion() || untrack(() => props.motion) === "none"
-        ? 0
-        : usesWaapiExit()
-          ? WAAPI_SAFETY_EXIT_MS
-          : PRESENCE_EXIT_MS;
-    presence.setOpen(open, budget);
+    setShown(open);
   });
 
   createEffect(

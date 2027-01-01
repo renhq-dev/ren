@@ -75,7 +75,7 @@ describe("MediaViewer loading", () => {
     ]);
   });
 
-  it("lets Escape dismiss an image clicked before the media viewer loaded, so it never opens", async () => {
+  it("lets Escape dismiss the first image once the viewer mounts", async () => {
     const source = thumbnail();
     const [image, setImage] = createSignal<MediaViewerItem | null>({
       src: source.src,
@@ -88,16 +88,19 @@ describe("MediaViewer loading", () => {
     document.body.append(host);
     dispose = render(() => <MediaViewer image={image()} onClose={onClose} />, host);
 
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
     expect(onClose).toHaveBeenCalledTimes(1);
-    await import("./MediaViewerDialog");
+    flush();
     frames.flush();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("opens an image clicked before the media viewer loaded once it arrives, then closes it", async () => {
+  it("mounts closed before opening an initial image from its thumbnail", async () => {
     const createStage = vi.spyOn(mediaStage, "createMediaViewerStage");
     const source = thumbnail();
     const [image, setImage] = createSignal<MediaViewerItem | null>({
@@ -109,7 +112,6 @@ describe("MediaViewer loading", () => {
     document.body.append(host);
     dispose = render(() => <MediaViewer image={image()} onClose={() => setImage(null)} />, host);
 
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
     const dialog = await vi.waitFor(() => {
       const el = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Shot"]');
       expect(el).not.toBeNull();

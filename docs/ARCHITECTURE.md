@@ -90,13 +90,13 @@ In-process plugins bypass `pluginsEnabled` and `listPlugins()`. Pass the client 
 
 ## Bundle
 
-[Bundle checks](../scripts/check-bundle.mjs) follow module scripts, preloads and static imports. Keep secondary surfaces, release notes and non-English catalogs off the initial graph.
+[Bundle checks](../scripts/check-bundle.mjs) follow module scripts, preloads and static imports. The initial static graph has a 2 MB budget. The app connects to the daemon while the workspace shell loads. Both graphs together must stay under 3 MB. Wait for the main stage and boot gates before revealing it. The shell includes the inspector, location picker and timeline rows. Wait for plugin snapshots and visual documents before measuring rows.
 
-Load `Dialog` eagerly and wrap bodies in `LazyBoundary` (optional fallback `header`). Defer right sidebar content, switcher results/history and visuals. Mount `MediaViewerDialog` closed before passing the image. Keep xterm behind `loadTerminalRenderer`, Tauri API out of main and Zod out of the browser (`@ren/client` checks envelopes/defaults).
+Load `Dialog` eagerly. Keep Settings navigation and its pages behind one `LazyBoundary` in `SettingsDialog`. Defer the ACP catalog, Git window, file previews, terminal renderer, highlight.js, release notes and design gallery. Mount the media viewer closed before passing the image. Keep Tauri API out of main and Zod out of the browser (`@ren/client` checks envelopes/defaults).
 
 ## Localization
 
-Resolve language from `?lang=` (dev/QA only), Apple per-app locale, `ren:language:v1`, browser languages, browser language, then English. Explicit Chinese script beats region. Load only the active locale at boot and release notes on open. See [locales.ts](../src/lib/i18n/locales.ts) for supported tags and the pseudo-locale.
+Resolve language from `?lang=` (dev/QA only), Apple per-app locale, `ren:language:v1`, browser languages, browser language, then English. Explicit Chinese script beats region. Bundle English for immediate use and fallback. Load the selected non-English catalog at boot and release notes on open. See [locales.ts](../src/lib/i18n/locales.ts) for supported tags and the pseudo-locale.
 
 ## Lists and Hover
 

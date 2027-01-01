@@ -1,5 +1,15 @@
+import GeneralSettings from "./GeneralSettings";
+import InstructionsSettings from "./InstructionsSettings";
+import HostsSettings from "./HostsSettings";
+import HarnessesSettings from "./HarnessesSettings";
+import ProfilesSettings from "./ProfilesSettings";
+import ProjectsSettings from "./ProjectsSettings";
+import SkillsSettings from "./SkillsSettings";
+import SchedulesSettings from "./schedules/SchedulesSettings";
+import ShortcutsView from "./ShortcutsView";
+import AboutView from "./AboutView";
 import type { JSX } from "@solidjs/web";
-import { lazy, type Component } from "solid-js";
+import type { Component } from "solid-js";
 import CalendarClock from "@lucide/solid/icons/calendar-clock";
 import Folder from "@lucide/solid/icons/folder";
 import Info from "@lucide/solid/icons/info";
@@ -31,12 +41,10 @@ import type {
   SchedulesSettingsData,
   SettingsEntryPage,
 } from "../../lib/settings/settingsData";
-import {
-  isHostSettingsTab,
-  type AppSettingsPage,
-  type HostSettingsPage,
-  type SettingsPage,
-  type SettingsView,
+import type {
+  AppSettingsPage,
+  HostSettingsPage,
+  SettingsView,
 } from "../../lib/settings/settingsTabs";
 import type { ApiKeyStore } from "../../lib/usage/apiKeyStore";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
@@ -51,9 +59,6 @@ export type {
   ProjectDefaults,
   SettingsEntryPage,
 };
-
-export const isHostEntryPage = (entry: SettingsEntryPage): entry is HostSettingsEntryPage =>
-  isHostSettingsTab(entry.tab);
 
 export type { SignInAccountRequest };
 
@@ -117,7 +122,6 @@ export interface HostSettingsPageDeps extends HostSettingsInputs, Readonly<Admin
 
 interface SettingsPageDescriptor<D extends object> {
   readonly icon: SettingsNavIcon;
-  readonly component: { preload: () => Promise<unknown> };
   readonly render: Component<D>;
 }
 
@@ -126,171 +130,127 @@ type SettingsPageRegistry = Record<AppSettingsPage, SettingsPageDescriptor<AppSe
 
 function definePage<D extends object, P extends object>(
   icon: SettingsNavIcon,
-  load: () => Promise<{ default: Component<P> }>,
+  Page: Component<P>,
   render: (Page: Component<P>, deps: D) => JSX.Element,
 ): SettingsPageDescriptor<D> {
-  const Page = lazy(load);
-  return { icon, component: Page, render: (deps) => render(Page, deps) };
+  return { icon, render: (deps) => render(Page, deps) };
 }
 
 export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {
-  general: definePage(
-    SlidersHorizontal,
-    () => import("./GeneralSettings"),
-    (Page, deps) => (
-      <Page
-        client={deps.primaryClient}
-        connected={deps.primaryConnected}
-        harnessCatalog={deps.primaryHarnessCatalog}
-        entryPage={deps.entryPage?.tab === "general" ? deps.entryPage.page : null}
-        onEntryPageShown={deps.onEntryPageShown}
-        onRequestDialogClose={deps.onRequestDialogClose}
-        onRegisterCloseGuard={deps.onRegisterCloseGuard}
-      />
-    ),
-  ),
-  instructions: definePage(
-    ScrollText,
-    () => import("./InstructionsSettings"),
-    (Page, deps) => (
-      <Page
-        client={deps.primaryClient}
-        connected={deps.primaryConnected}
-        onOpenHarnesses={() => deps.onNavigateTab("harnesses")}
-        onOpenSkills={() => deps.onNavigateTab("skills")}
-        harnessCatalog={deps.primaryHarnessCatalog}
-        entryPage={deps.entryPage?.tab === "instructions" ? deps.entryPage.page : null}
-        onEntryPageShown={deps.onEntryPageShown}
-        onRegisterCloseGuard={deps.onRegisterCloseGuard}
-        onRequestDialogClose={deps.onRequestDialogClose}
-      />
-    ),
-  ),
-  hosts: definePage(
-    Server,
-    () => import("./HostsSettings"),
-    (Page, deps) => (
-      <Page
-        data={deps.hosts}
-        primaryClient={deps.primaryClient}
-        current={deps.appUpdates.current}
-        shell={deps.appUpdates.shell}
-        fleet={deps.appUpdates.fleet}
-        serverUpdateVersion={deps.appUpdates.serverUpdateVersion()}
-        hostUpdate={deps.appUpdates.hostUpdate()}
-        connected={deps.primaryConnected}
-        isMobile={deps.isMobile}
-        entryPage={deps.entryPage?.tab === "hosts" ? deps.entryPage.page : null}
-        onEntryPageShown={deps.onEntryPageShown}
-        onRegisterCloseGuard={deps.onRegisterCloseGuard}
-        onRequestDialogClose={deps.onRequestDialogClose}
-      />
-    ),
-  ),
-  harnesses: definePage(
-    SquareCode,
-    () => import("./HarnessesSettings"),
-    (Page, deps) => (
-      <Page
-        client={deps.client}
-        connected={deps.connected}
-        hostLabel={deps.remoteHostLabel}
-        accounts={deps.alternateAccounts}
-        usageReports={deps.usageReports}
-        apiKeys={deps.apiKeys}
-        instructionsCatalog={deps.instructionsCatalog}
-        syncGlobalRegistry={!deps.isRemote}
-        entryPage={deps.entryPage?.tab === "harnesses" ? deps.entryPage.page : null}
-        onEntryPageShown={deps.onEntryPageShown}
-        onOpenProfiles={() => deps.onNavigateTab("profiles")}
-        onSignInAccount={deps.onSignInAccount}
-        onAccountsChanged={deps.onAccountsChanged}
-        onRegisterCloseGuard={deps.onRegisterCloseGuard}
-        onRequestDialogClose={deps.onRequestDialogClose}
-      />
-    ),
-  ),
-  profiles: definePage(
-    Layers,
-    () => import("./ProfilesSettings"),
-    (Page, deps) => (
-      <Page
-        {...deps.profiles}
-        isMobile={deps.isMobile}
-        entryPage={deps.entryPage?.tab === "profiles" ? deps.entryPage.page : null}
-        onEntryPageShown={deps.onEntryPageShown}
-        onOpenInstructions={() => deps.onNavigateTab("instructions")}
-        onRequestDialogClose={deps.onRequestDialogClose}
-        onRegisterCloseGuard={deps.onRegisterCloseGuard}
-      />
-    ),
-  ),
-  projects: definePage(
-    Folder,
-    () => import("./ProjectsSettings"),
-    (Page, deps) => (
-      <Page
-        client={deps.client}
-        connected={deps.connected}
-        defaults={deps.projectDefaults}
-        onNewProfile={() => deps.onNavigateTab({ tab: "profiles", page: "new-profile" })}
-        harnessCatalog={deps.harnessCatalog}
-        profiles={deps.profiles.profiles.list()}
-        alternateAccounts={deps.alternateAccounts}
-        allowBrowse={!deps.isRemote}
-        isMobile={deps.isMobile}
-        onRequestDialogClose={deps.onRequestDialogClose}
-        onRegisterCloseGuard={deps.onRegisterCloseGuard}
-      />
-    ),
-  ),
-  skills: definePage(
-    Puzzle,
-    () => import("./SkillsSettings"),
-    (Page, deps) => (
-      <Page
-        client={deps.client}
-        connected={deps.connected}
-        harnessCatalog={deps.harnessCatalog}
-        hostId={deps.hostId}
-        onOpenInstructions={() => deps.onNavigateTab("instructions")}
-        onRegisterCloseGuard={deps.onRegisterCloseGuard}
-      />
-    ),
-  ),
-  schedules: definePage(
-    CalendarClock,
-    () => import("./schedules/SchedulesSettings"),
-    (Page, deps) => (
-      <Page
-        {...deps.schedulesData}
-        open={deps.isActiveHost}
-        isMobile={deps.isMobile}
-        panelEl={deps.panelEl}
-        keepStore={deps.keepSchedulesStore}
-        onRegisterCloseGuard={deps.onRegisterCloseGuard}
-        onRequestDialogClose={deps.onRequestDialogClose}
-      />
-    ),
-  ),
-  shortcuts: definePage(
-    Keyboard,
-    () => import("./ShortcutsView"),
-    (Page) => <Page />,
-  ),
-  about: definePage(
-    Info,
-    () => import("./AboutView"),
-    (Page, deps) => (
-      <Page
-        appUpdates={deps.appUpdates}
-        onShowUpdateInSidebar={deps.onShowUpdateInSidebar}
-        onOpenHosts={() => deps.onNavigateTab("hosts")}
-        onWhatsNewViewed={deps.onWhatsNewViewed}
-      />
-    ),
-  ),
+  general: definePage(SlidersHorizontal, GeneralSettings, (Page, deps) => (
+    <Page
+      client={deps.primaryClient}
+      connected={deps.primaryConnected}
+      harnessCatalog={deps.primaryHarnessCatalog}
+      entryPage={deps.entryPage?.tab === "general" ? deps.entryPage.page : null}
+      onEntryPageShown={deps.onEntryPageShown}
+      onRequestDialogClose={deps.onRequestDialogClose}
+      onRegisterCloseGuard={deps.onRegisterCloseGuard}
+    />
+  )),
+  instructions: definePage(ScrollText, InstructionsSettings, (Page, deps) => (
+    <Page
+      client={deps.primaryClient}
+      connected={deps.primaryConnected}
+      onOpenHarnesses={() => deps.onNavigateTab("harnesses")}
+      onOpenSkills={() => deps.onNavigateTab("skills")}
+      harnessCatalog={deps.primaryHarnessCatalog}
+      entryPage={deps.entryPage?.tab === "instructions" ? deps.entryPage.page : null}
+      onEntryPageShown={deps.onEntryPageShown}
+      onRegisterCloseGuard={deps.onRegisterCloseGuard}
+      onRequestDialogClose={deps.onRequestDialogClose}
+    />
+  )),
+  hosts: definePage(Server, HostsSettings, (Page, deps) => (
+    <Page
+      data={deps.hosts}
+      primaryClient={deps.primaryClient}
+      current={deps.appUpdates.current}
+      shell={deps.appUpdates.shell}
+      fleet={deps.appUpdates.fleet}
+      serverUpdateVersion={deps.appUpdates.serverUpdateVersion()}
+      hostUpdate={deps.appUpdates.hostUpdate()}
+      connected={deps.primaryConnected}
+      isMobile={deps.isMobile}
+      entryPage={deps.entryPage?.tab === "hosts" ? deps.entryPage.page : null}
+      onEntryPageShown={deps.onEntryPageShown}
+      onRegisterCloseGuard={deps.onRegisterCloseGuard}
+      onRequestDialogClose={deps.onRequestDialogClose}
+    />
+  )),
+  harnesses: definePage(SquareCode, HarnessesSettings, (Page, deps) => (
+    <Page
+      client={deps.client}
+      connected={deps.connected}
+      hostLabel={deps.remoteHostLabel}
+      accounts={deps.alternateAccounts}
+      usageReports={deps.usageReports}
+      apiKeys={deps.apiKeys}
+      instructionsCatalog={deps.instructionsCatalog}
+      syncGlobalRegistry={!deps.isRemote}
+      entryPage={deps.entryPage?.tab === "harnesses" ? deps.entryPage.page : null}
+      onEntryPageShown={deps.onEntryPageShown}
+      onOpenProfiles={() => deps.onNavigateTab("profiles")}
+      onSignInAccount={deps.onSignInAccount}
+      onAccountsChanged={deps.onAccountsChanged}
+      onRegisterCloseGuard={deps.onRegisterCloseGuard}
+      onRequestDialogClose={deps.onRequestDialogClose}
+    />
+  )),
+  profiles: definePage(Layers, ProfilesSettings, (Page, deps) => (
+    <Page
+      {...deps.profiles}
+      isMobile={deps.isMobile}
+      entryPage={deps.entryPage?.tab === "profiles" ? deps.entryPage.page : null}
+      onEntryPageShown={deps.onEntryPageShown}
+      onOpenInstructions={() => deps.onNavigateTab("instructions")}
+      onRequestDialogClose={deps.onRequestDialogClose}
+      onRegisterCloseGuard={deps.onRegisterCloseGuard}
+    />
+  )),
+  projects: definePage(Folder, ProjectsSettings, (Page, deps) => (
+    <Page
+      client={deps.client}
+      connected={deps.connected}
+      defaults={deps.projectDefaults}
+      onNewProfile={() => deps.onNavigateTab({ tab: "profiles", page: "new-profile" })}
+      harnessCatalog={deps.harnessCatalog}
+      profiles={deps.profiles.profiles.list()}
+      alternateAccounts={deps.alternateAccounts}
+      allowBrowse={!deps.isRemote}
+      isMobile={deps.isMobile}
+      onRequestDialogClose={deps.onRequestDialogClose}
+      onRegisterCloseGuard={deps.onRegisterCloseGuard}
+    />
+  )),
+  skills: definePage(Puzzle, SkillsSettings, (Page, deps) => (
+    <Page
+      client={deps.client}
+      connected={deps.connected}
+      harnessCatalog={deps.harnessCatalog}
+      hostId={deps.hostId}
+      onOpenInstructions={() => deps.onNavigateTab("instructions")}
+      onRegisterCloseGuard={deps.onRegisterCloseGuard}
+    />
+  )),
+  schedules: definePage(CalendarClock, SchedulesSettings, (Page, deps) => (
+    <Page
+      {...deps.schedulesData}
+      open={deps.isActiveHost}
+      isMobile={deps.isMobile}
+      panelEl={deps.panelEl}
+      keepStore={deps.keepSchedulesStore}
+      onRegisterCloseGuard={deps.onRegisterCloseGuard}
+      onRequestDialogClose={deps.onRequestDialogClose}
+    />
+  )),
+  shortcuts: definePage(Keyboard, ShortcutsView, (Page) => <Page />),
+  about: definePage(Info, AboutView, (Page, deps) => (
+    <Page
+      appUpdates={deps.appUpdates}
+      onShowUpdateInSidebar={deps.onShowUpdateInSidebar}
+      onOpenHosts={() => deps.onNavigateTab("hosts")}
+      onWhatsNewViewed={deps.onWhatsNewViewed}
+    />
+  )),
 };
-
-export const preloadSettingsPage = (page: SettingsPage) =>
-  void SETTINGS_PAGE_DESCRIPTORS[page].component.preload().catch(() => {});

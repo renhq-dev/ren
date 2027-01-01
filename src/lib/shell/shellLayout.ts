@@ -96,15 +96,17 @@ export function createShellLayout(options: ShellLayoutOptions) {
     () => panes.rightSidebarDocked() || popovers.barPopover() === "rightSidebar",
   );
 
-  createEffect(options.hasBooted, (booted) => {
-    if (shellEl) shellEl.inert = !booted;
-  });
+  createEffect(
+    () => [mounted(), options.hasBooted()] as const,
+    ([, booted]) => {
+      if (shellEl) shellEl.inert = !booted;
+    },
+  );
 
   const disposeDrag = drawer.mountDrag();
   onCleanup(disposeDrag);
 
   onSettled(() => {
-    setMounted(true);
     const unbindViewport = bindVisualViewport({
       instantKeyboard: () => isModalOpen() || (isMobile() && drawer.mobileLeftSidebarOpen()),
     });
@@ -273,6 +275,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
     refs: {
       shell: (el: HTMLDivElement) => {
         shellEl = el;
+        setMounted(true);
       },
       aside: (el: HTMLElement) => {
         asideEl = el;

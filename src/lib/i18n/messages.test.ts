@@ -1,3 +1,4 @@
+import { startupText } from "./runtime.ts";
 import { describe, expect, it } from "vitest";
 import { catalog as enCatalog } from "virtual:ren-i18n/en";
 import { catalog as esCatalog } from "virtual:ren-i18n/es";
@@ -15,7 +16,6 @@ import {
   selectPluralBranch,
   selectPluralCategory,
 } from "./messages.ts";
-import { startupText } from "./startup.ts";
 
 describe("i18n message parsing, plurals, and formatting", () => {
   it("parses and formats plain placeholders and escaped braces", () => {

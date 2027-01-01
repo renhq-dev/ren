@@ -318,12 +318,13 @@ export function Dialog<T>(props: DialogProps<T>) {
     },
   );
 
+  let sheetDrag: ReturnType<typeof bindBottomSheetDrag> | undefined;
   createEffect(
     () => (mounted() && props.sheet ? { sheetEl: panel(), dragHandle: props.dragHandle } : null),
     (current) => {
       if (!current?.sheetEl) return undefined;
       const { sheetEl, dragHandle } = current;
-      return bindBottomSheetDrag({
+      sheetDrag = bindBottomSheetDrag({
         sheetEl,
         isOpen: () => state() === "open",
         canReopen: () => session.isOpen(),
@@ -349,7 +350,15 @@ export function Dialog<T>(props: DialogProps<T>) {
         dragHandle,
         grabber: () => grabberEl,
       });
+      return () => {
+        sheetDrag?.dispose();
+        sheetDrag = undefined;
+      };
     },
+  );
+  createEffect(
+    () => state() === "open",
+    (open) => sheetDrag?.syncOpen(open),
   );
 
   createEffect(

@@ -1,3 +1,4 @@
+import { isHostEntryPage } from "../../lib/settings/settingsData";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   isHostSettingsTab,
@@ -8,20 +9,18 @@ import {
   settingsTabLabel,
 } from "../../lib/settings/settingsTabs";
 import {
-  isHostEntryPage,
   SETTINGS_PAGE_DESCRIPTORS,
   type AppSettingsPageDeps,
   type HostSettingsPageDeps,
 } from "./settingsTabs";
 
 describe("Settings page descriptors", () => {
-  it("registers every page in metadata order with a renderer, lazy loading, and labels", () => {
+  it("registers every page in metadata order with a renderer and labels", () => {
     expect(Object.keys(SETTINGS_PAGE_DESCRIPTORS)).toEqual([...SETTINGS_PAGE_IDS]);
     expect(SETTINGS_TABS.filter(isHostSettingsTab)).toEqual(SETTINGS_GROUPS.host);
 
     for (const page of SETTINGS_PAGE_IDS) {
       const descriptor = SETTINGS_PAGE_DESCRIPTORS[page];
-      expect(typeof descriptor.component.preload).toBe("function");
       expect(typeof descriptor.render).toBe("function");
       expect(settingsTabLabel(page).length).toBeGreaterThan(0);
       expect(settingsPageLoadingName(page).length).toBeGreaterThan(0);

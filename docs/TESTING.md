@@ -15,7 +15,7 @@ Run `pnpm run build:daemon` after `pnpm install`. Iterate with `pnpm vitest run 
 | Native shell code (`src-tauri/`) | Native Cargo/Clippy/Simulator checks in [src-tauri/AGENTS.md](../src-tauri/AGENTS.md#verification) |
 | Shared core / plumbing (`src/lib/daemon/`, global stores, `src/test/`, `vitest.config.ts`, `package.json`, `packages/daemon/`) or release | Full `pnpm run test` (or `pnpm run check`) once per change |
 
-If a change alters canonical registries tracked by [FEATURE_MAP.json](FEATURE_MAP.json), run `pnpm run feature-map` and verify the result with `pnpm vitest run src/test/contracts/repoContracts.test.ts`.
+If a change alters canonical registries tracked by [FEATURE_MAP.json](FEATURE_MAP.json), run `pnpm run feature-map` and verify the result with `pnpm run verify`.
 
 ## Continuous integration
 
@@ -23,7 +23,7 @@ If a change alters canonical registries tracked by [FEATURE_MAP.json](FEATURE_MA
 
 - The `timeline-qa` job runs WebKit against the verified build on desktop and phone. Test frame positions, scroll range and keyboard landings directly.
 - The `stability` job runs `pnpm run check:stability -- --built` in Chrome. Append `--browser webkit` for WebKit. Both check delayed startup and thread-to-draft switches.
-- Reproduce the CI accessibility scan with `pnpm run a11y -- --built --concurrency 2` (or isolate a slice with `--shard <index>/<total>`).
+- Reproduce the CI accessibility scan with `pnpm run a11y -- --built --concurrency 2`.
 - `pnpm run test:daemon` defaults to `protocol client plugin server cli`. CI groups core suites with `plugins` and runs three shards each for `server providers` and `e2e`. Reproduce one with `pnpm run test:daemon e2e --shard 1/3`. Daemon code, workspace or lockfile changes, setup, daemon scripts and daemon job edits trigger these jobs. Use `--all` for syncs and releases.
 - Locally `pnpm run verify` builds the daemon, runs static checks and builds the [web bundle](ARCHITECTURE.md#bundle). `pnpm run check` runs static checks, node, dom and accessibility scans. Run scripts and daemon suites separately.
 

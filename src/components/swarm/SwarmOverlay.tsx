@@ -1,25 +1,15 @@
 import { WAAPI_SAFETY_EXIT_MS } from "../../lib/interaction/overlayExit";
 import { createPresenceValue } from "../../lib/motion/presence";
-import {
-  Loading,
-  Errored,
-  createMemo,
-  createSignal,
-  lazy,
-  Show,
-  useContext,
-  untrack,
-} from "solid-js";
+import { Errored, createMemo, createSignal, Show, useContext, untrack } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
 import { SwarmContext } from "../../lib/swarm/swarmStore";
 import type { SwarmEnvironment } from "./environment";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader } from "../ui/DialogHeader";
 import { LazyBoundary } from "../ui/LazyBoundary";
+import SwarmGitDialog from "./SwarmGitDialog";
+import SwarmDialog from "./SwarmDialog";
 import styles from "./SwarmOverlay.module.css";
-
-const SwarmGitDialog = lazy(() => import("./SwarmGitDialog"));
-const SwarmDialog = lazy(() => import("./SwarmDialog"));
 
 export function SwarmOverlay(props: { env: SwarmEnvironment }) {
   const store = useContext(SwarmContext);
@@ -80,14 +70,12 @@ export function SwarmOverlay(props: { env: SwarmEnvironment }) {
           <Show when={git.value()} keyed>
             {(current) => (
               <Errored fallback={null}>
-                <Loading>
-                  <SwarmGitDialog
-                    env={app}
-                    target={current}
-                    visible={Boolean(activeStore.gitTarget())}
-                    onClose={() => activeStore.setGitTarget(null)}
-                  />
-                </Loading>
+                <SwarmGitDialog
+                  env={app}
+                  target={current}
+                  visible={Boolean(activeStore.gitTarget())}
+                  onClose={() => activeStore.setGitTarget(null)}
+                />
               </Errored>
             )}
           </Show>

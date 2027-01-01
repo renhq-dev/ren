@@ -13,20 +13,14 @@ export function createCopyIconState(
   copied: Accessor<boolean>,
   reducedMotion: () => boolean = prefersReducedMotion,
 ): CopyIconState {
-  const presence = createPresence(copied, () => (reducedMotion() ? 0 : COPY_ICON_EXIT_MS));
-  const shown = createEnterPhase({
-    mounted: presence.mounted,
-    visible: presence.visible,
-    immediate: () => !presence.animated(),
-  });
-  return {
-    engaged: presence.mounted,
-    shown,
-  };
+  return createSwapState(copied, () => (reducedMotion() ? 0 : COPY_ICON_EXIT_MS));
 }
 
-export function createSwapState(active: Accessor<boolean>): CopyIconState {
-  const presence = createPresence(active, () => COPY_ICON_EXIT_MS);
+export function createSwapState(
+  active: Accessor<boolean>,
+  exitMs: number | Accessor<number> = COPY_ICON_EXIT_MS,
+): CopyIconState {
+  const presence = createPresence(active, exitMs);
   const shown = createEnterPhase({
     mounted: presence.mounted,
     visible: presence.visible,

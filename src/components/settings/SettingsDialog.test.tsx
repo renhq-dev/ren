@@ -21,7 +21,6 @@ import {
   type SettingsPage,
   type SettingsTab,
 } from "./SettingsDialog";
-import { SETTINGS_PAGE_DESCRIPTORS } from "./settingsTabs";
 import { fakeStore } from "./settingsTrail.fixtures";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
 import { createSidebarStore } from "../../lib/sidebar/sidebarStore";
@@ -1181,27 +1180,6 @@ describe("SettingsDialog", () => {
     await step(() => button("Check for updates").click());
     expect(onShowUpdateInSidebar).toHaveBeenCalledOnce();
     expect(errors).toEqual([]);
-  });
-
-  it("keeps pages cold until open, pointer intent or keyboard focus", async () => {
-    const loaded = new Set<string>();
-    const spies = Object.entries(SETTINGS_PAGE_DESCRIPTORS).map(([page, descriptor]) =>
-      vi.spyOn(descriptor.component, "preload").mockImplementation(async () => {
-        loaded.add(page);
-      }),
-    );
-    try {
-      const { settings } = await open(false, undefined, { closed: true });
-      await vi.advanceTimersByTimeAsync(3000);
-      expect(loaded.size).toBe(0);
-      await step(() => settings.openSettings());
-      expect([...loaded]).toEqual(["general"]);
-      row("projects").dispatchEvent(new Event("pointerenter"));
-      row("skills").focus();
-      expect([...loaded]).toEqual(["general", "projects", "skills"]);
-    } finally {
-      for (const spy of spies) spy.mockRestore();
-    }
   });
 
   it("navigates from the first SettingsRail tab even when the shortcuts utility view is active and ignores IME keyCode 229", async () => {

@@ -1,7 +1,7 @@
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import { flush, createRoot, createSignal, untrack } from "solid-js";
 import { render } from "@solidjs/web";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { must } from "../../test/assert";
 import { buildHostOptions, PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
 import {
@@ -17,7 +17,7 @@ import {
 import type { NewWorktreeOptions } from "../../lib/locations/worktreeOptions";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { setLocale } from "../../lib/i18n/runtime";
-import { NewThreadLocationBar, preloadLocationPicker } from "./NewThreadLocationBar";
+import { NewThreadLocationBar } from "./NewThreadLocationBar";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
 const grouped = buildNewThreadCatalog(
@@ -230,9 +230,6 @@ function mount(
 }
 
 describe("NewThreadLocationBar", () => {
-  beforeAll(async () => {
-    await preloadLocationPicker();
-  });
   it.each([
     ["root", "ren", "ren/Main checkout", "~/ren", "ren / Main checkout"],
     ["tree", "ren", "ren/sort-fix", "~/.ren-daemon/worktrees/x/sort-fix", "ren / sort-fix"],

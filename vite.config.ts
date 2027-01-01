@@ -104,6 +104,16 @@ export default defineConfig({
     },
   ],
   build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "boot", tags: ["$initial"] },
+            { name: "AppShell", test: "AppShell.tsx" },
+          ],
+        },
+      },
+    },
     chunkSizeWarningLimit: 1500,
     target: BROWSER_TARGET,
     cssTarget: BROWSER_TARGET,

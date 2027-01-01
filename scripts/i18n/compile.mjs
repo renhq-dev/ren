@@ -635,7 +635,7 @@ function renderStartupTs(startupByLocale, startupKeys) {
 }
 
 function renderLoadersTs() {
-  const loaderLines = SUPPORTED_LOCALES.map(
+  const loaderLines = SUPPORTED_LOCALES.filter((locale) => locale !== "en").map(
     (locale) => `  ${formatPropKey(locale)}: () => import("virtual:ren-i18n/${locale}"),`,
   );
 
@@ -645,7 +645,7 @@ function renderLoadersTs() {
     "",
     "export type LazyCatalogLoader = () => Promise<{ readonly catalog: CompiledCatalog }>;",
     "",
-    "export const CATALOG_LOADERS: Readonly<Record<Locale, LazyCatalogLoader>> = {",
+    'export const CATALOG_LOADERS: Readonly<Record<Exclude<Locale, "en">, LazyCatalogLoader>> = {',
     ...loaderLines,
     "};",
     "",

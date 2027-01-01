@@ -2,8 +2,7 @@ import { lazy } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearCopyAnnouncement, copyAnnouncement } from "../../lib/copyFeedback";
-import { initI18n } from "../../lib/i18n/runtime";
-import { startupText } from "../../lib/i18n/startup";
+import { startupText, initI18n } from "../../lib/i18n/runtime";
 import { clearCrashLog, readCrashLog } from "../../lib/platform/crashLog";
 import { LazyBoundary } from "./LazyBoundary";
 

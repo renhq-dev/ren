@@ -77,25 +77,28 @@ function entryClosure(entry = ENTRY) {
 
 describe("Settings entry boundary", () => {
   const { closure, dynamic } = entryClosure();
+  const shell = entryClosure("src/components/AppShell.tsx");
+  const startup = new Set([...closure, ...shell.closure]);
   const registeredPages = extractSettingsPages(ROOT);
 
   it("walks the real entry closure", () => {
     expect(closure).toContain("src/App.tsx");
+    expect(dynamic).toContain("src/components/AppShell.tsx");
     expect(closure).toContain("src/components/settings/SettingsDialog.tsx");
-    expect(closure).not.toContain("src/components/settings/SettingsNav.tsx");
+    expect(startup).not.toContain("src/components/settings/SettingsNav.tsx");
     expect(dynamic).toContain("src/components/settings/SettingsNav.tsx");
-    expect(closure).toContain(REGISTRY_FILE);
+    expect(startup).not.toContain(REGISTRY_FILE);
     expect(closure).toContain("src/lib/daemon/hostPool.ts");
   });
 
-  it("registers every Settings page with its matching scope and a lazy dynamic import", () => {
+  it("registers every Settings page with its matching scope", () => {
     expect(Object.keys(registeredPages)).toEqual([...SETTINGS_PAGE_IDS]);
     expect(registeredPages).toEqual(settingsPages);
     for (const id of SETTINGS_PAGE_IDS)
       expect(settingsPages[id].scope, id).toBe(isHostSettingsTab(id) ? "host" : "app");
   });
 
-  it("flags an eagerly imported page registered without a dynamic import", () => {
+  it("rejects a page without a static component reference", () => {
     const eagerRegistry = `
       import GeneralSettings from "./GeneralSettings";
       export const SETTINGS_PAGE_DESCRIPTORS = {
@@ -103,17 +106,19 @@ describe("Settings entry boundary", () => {
       };
     `;
     expect(() => extractSettingsPages(ROOT, eagerRegistry)).toThrow(
-      "missing loader import for SETTINGS_PAGE_DESCRIPTORS.general",
+      "missing page import for SETTINGS_PAGE_DESCRIPTORS.general",
     );
   });
 
-  it("keeps every registered section body out of the static entry closure and reaches each through a dynamic import", () => {
+  it("keeps every registered section body out of the static entry closure and loads them together with Settings navigation", () => {
+    const body = entryClosure("src/components/settings/SettingsNav.tsx");
+    expect(body.closure).toContain(REGISTRY_FILE);
     const tabModules = SETTINGS_PAGE_IDS.map((id) => settingsPages[id].module);
 
     expect(new Set(tabModules).size).toBe(SETTINGS_PAGE_IDS.length);
     for (const tab of tabModules) {
-      expect(closure, tab).not.toContain(tab);
-      expect(dynamic, tab).toContain(tab);
+      expect(startup, tab).not.toContain(tab);
+      expect(body.closure, tab).toContain(tab);
     }
     for (const part of [
       "AddAccountForm.tsx",
@@ -126,15 +131,15 @@ describe("Settings entry boundary", () => {
       "RemoteAccessSettings.tsx",
       "ThreadTitlesSection.tsx",
     ]) {
-      expect(closure).not.toContain(`src/components/settings/${part}`);
+      expect(startup).not.toContain(`src/components/settings/${part}`);
     }
-    expect(closure).not.toContain("src/lib/settings/schedulesStore.ts");
+    expect(startup).not.toContain("src/lib/settings/schedulesStore.ts");
   });
 
   it("loads the ACP harness catalog and its icons only on demand, even from Harnesses", () => {
     const harnesses = entryClosure("src/components/settings/HarnessesSettings.tsx");
     const list = "src/components/settings/AddHarnessList.tsx";
-    expect(closure).not.toContain(list);
+    expect(startup).not.toContain(list);
     expect(harnesses.closure).not.toContain(list);
     expect(harnesses.dynamic).toContain(list);
     const importers = (files: Iterable<string>) =>
@@ -144,6 +149,6 @@ describe("Settings entry boundary", () => {
           runtimeImports(parse(file).module).includes("@ren/protocol/acp-catalog"),
       );
     expect(importers([list])).toEqual([list]);
-    expect(importers([...closure, ...harnesses.closure])).toEqual([]);
+    expect(importers([...startup, ...harnesses.closure])).toEqual([]);
   });
 });

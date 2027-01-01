@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { checkGeneratedArtifacts, validateI18nCatalogs } from "../../../scripts/i18n/compile.mjs";
 import { domainDigest, sha256Canonical } from "../../../scripts/i18n/review.mjs";
 import { parseEnglishWhatsNew, validateWhatsNew } from "../../../scripts/i18n/whats-new.mjs";
+import { catalog as english } from "virtual:ren-i18n/en";
 import { CATALOG_LOADERS } from "../../lib/i18n/generated/loaders.ts";
 import { SUPPORTED_LOCALES } from "../../lib/i18n/locales.ts";
 import { childNodes, isNode, memberPropertyName, parseTsModule, type AstNode } from "../ast";
@@ -22,7 +23,6 @@ const NODE_SHARED_I18N_FILES = [
   "src/lib/i18n/locales.ts",
   "src/lib/i18n/format.ts",
   "src/lib/i18n/messages.ts",
-  "src/lib/i18n/startup.ts",
   "src/lib/i18n/generated/types.ts",
   "src/lib/i18n/generated/startup.ts",
 ] as const;
@@ -31,7 +31,6 @@ const EAGER_I18N_FILES = [
   "src/lib/i18n/locales.ts",
   "src/lib/i18n/format.ts",
   "src/lib/i18n/messages.ts",
-  "src/lib/i18n/startup.ts",
   "src/lib/i18n/runtime.ts",
 ] as const;
 
@@ -268,7 +267,7 @@ describe("i18n contracts", () => {
     for (const locale of SUPPORTED_LOCALES) {
       const entries = result.byLocale.get(locale)!;
       const localeKeys = [...entries.keys()].sort((a, b) => a.localeCompare(b));
-      const { catalog } = await CATALOG_LOADERS[locale]();
+      const catalog = locale === "en" ? english : (await CATALOG_LOADERS[locale]()).catalog;
       expect(catalog, locale).toEqual(
         Object.fromEntries([...entries].map(([key, entry]) => [key, entry.compiled])),
       );
@@ -473,18 +472,20 @@ describe("i18n contracts", () => {
     ]);
   });
 
-  it("never statically imports compiled locale catalogs from eager i18n modules", () => {
+  it("bundles only English and defers all other compiled catalogs and release notes", () => {
     const offenders = EAGER_I18N_FILES.flatMap((fileRel) =>
       findStaticCatalogImports(fileRel, readFileSync(path.join(ROOT, fileRel), "utf8")),
     );
-    expect(offenders).toEqual([]);
+    expect(offenders).toEqual(['src/lib/i18n/runtime.ts: static import "virtual:ren-i18n/en"']);
 
     const catalogs = "src/lib/i18n/generated/loaders.ts";
     expect(
       inspectLoadersIsolation(
         catalogs,
         readFileSync(path.join(ROOT, catalogs), "utf8"),
-        SUPPORTED_LOCALES.map((locale) => `virtual:ren-i18n/${locale}`),
+        SUPPORTED_LOCALES.filter((locale) => locale !== "en").map(
+          (locale) => `virtual:ren-i18n/${locale}`,
+        ),
       ),
     ).toEqual([]);
     const notes = "src/lib/i18n/whats-new/loaders.ts";

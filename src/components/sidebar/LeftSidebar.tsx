@@ -3,7 +3,7 @@ import Settings from "@lucide/solid/icons/settings";
 import type { HarnessKeyView } from "@ren/protocol/ren/credentials";
 import { hostIdFromKey, type HostKeyInput } from "../../lib/daemon/hostRef";
 import type { NewThreadStore } from "../../lib/threads/newThreadStore";
-import type { createDaemonStore } from "../../lib/daemon/daemon";
+import type { DaemonStore } from "../../lib/daemon/daemon";
 import { chromeDragRegion } from "../../lib/platform/platform";
 import type { ThreadPeek } from "../../lib/threads/threadPeek";
 import { t } from "../../lib/i18n/runtime";
@@ -42,7 +42,7 @@ interface LeftSidebarProps {
   layout: ShellLayout;
   navigation: ThreadNavigation;
   daemon: Pick<
-    ReturnType<typeof createDaemonStore>,
+    DaemonStore,
     | "selectedId"
     | "connState"
     | "error"
@@ -300,8 +300,8 @@ export function LeftSidebar(props: LeftSidebarProps) {
             const byKeyboard = e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType));
             props.onOpenSettings(e.currentTarget, byKeyboard);
           }}
-          onPointerEnter={() => preloadSettings(layout.isMobile())}
-          onFocus={() => preloadSettings(layout.isMobile())}
+          onPointerEnter={preloadSettings}
+          onFocus={preloadSettings}
           aria-label={t("sidebar.footer.settings")}
           aria-description={hostUpdateLabel()}
           data-tooltip-detail={hostUpdateLabel()}

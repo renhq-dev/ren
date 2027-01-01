@@ -106,22 +106,6 @@ class FakeElement extends PhasedTarget {
     if (this.capturedPointer === id) this.capturedPointer = null;
   }
 }
-class FakeMO {
-  static active = new Set<FakeMO>();
-  targets: unknown[] = [];
-  readonly cb: () => void;
-  constructor(cb: () => void) {
-    this.cb = cb;
-  }
-  observe(t: unknown) {
-    this.targets.push(t);
-    FakeMO.active.add(this);
-  }
-  disconnect() {
-    FakeMO.active.delete(this);
-  }
-}
-
 describe("gestures", () => {
   it("computes rubberband, dismiss thresholds, axis classification, and transforms", () => {
     expect([
@@ -162,7 +146,6 @@ describe("gestures", () => {
     reduced = false;
     selected = "";
     FakeElement.activeAnimations.clear();
-    FakeMO.active.clear();
     win = Object.assign(new PhasedTarget(), {
       innerWidth: 390,
       getComputedStyle: (el: FakeElement) => ({
@@ -183,7 +166,6 @@ describe("gestures", () => {
     vi.stubGlobal("window", win);
     vi.stubGlobal("document", doc);
     vi.stubGlobal("HTMLElement", FakeElement);
-    vi.stubGlobal("MutationObserver", FakeMO);
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) =>
       setTimeout(() => cb(performance.now()), 16),
     );
@@ -238,7 +220,7 @@ describe("gestures", () => {
       canDismiss: () => allowed,
       requestDismiss,
       dragHandle: () => asEl(header),
-    });
+    }).dispose;
     fire(btn, "pointerdown", 100, 100);
     fire(btn, "pointermove", 100, 250);
     fire(btn, "pointermove", 100, 400);
@@ -282,7 +264,7 @@ describe("gestures", () => {
       sheetEl: asEl(sheet),
       scrimEl: asEl(new FakeElement()),
       onDismiss,
-    });
+    }).dispose;
 
     fire(gripIcon, "pointerdown", 30, 100, { pointerId: 1 });
     fire(gripIcon, "pointermove", 30, 260, { pointerId: 1 });
@@ -330,7 +312,7 @@ describe("gestures", () => {
       onOpen: () => calls.push("open"),
       onOpenCommit: () => calls.push("commit"),
       onClose: () => calls.push("close"),
-    });
+    }).dispose;
     fire(chip, "pointerdown", 60, 400);
     fire(chip, "pointermove", 200, 400);
     fire(chip, "pointerup", 200, 400);
@@ -359,7 +341,7 @@ describe("gestures", () => {
     });
     const asideChip = new FakeElement();
     aside.append(asideRow.append(asideChip));
-    unbind = bindMobileDrawerDrag({
+    const binding = bindMobileDrawerDrag({
       shellEl: asEl(shell),
       mainEl: asEl(main),
       asideEl: asEl(aside),
@@ -371,6 +353,7 @@ describe("gestures", () => {
       onOpenCommit: () => calls.push("commit"),
       onClose: () => calls.push("close"),
     });
+    unbind = binding.dispose;
 
     fire(asideChip, "pointerdown", 250, 400);
     fire(asideChip, "pointermove", 80, 400);
@@ -387,7 +370,7 @@ describe("gestures", () => {
     fire(aside, "pointermove", 200, 400);
     expect(aside.dataset.swiping).toBe("true");
     drawerMode = false;
-    for (const obs of Array.from(FakeMO.active)) if (obs.targets.includes(aside)) obs.cb();
+    binding.syncOpen(true);
     expect([aside.dataset.swiping, aside.style.transform]).toEqual([undefined, ""]);
   });
 
@@ -397,7 +380,7 @@ describe("gestures", () => {
     const main = new FakeElement();
     shell.append(aside, main);
     let open = false;
-    unbind = bindMobileDrawerDrag({
+    const binding = bindMobileDrawerDrag({
       shellEl: asEl(shell),
       asideEl: asEl(aside),
       mainEl: asEl(main),
@@ -413,9 +396,10 @@ describe("gestures", () => {
       },
       onOpenCommit: vi.fn(),
     });
+    unbind = binding.dispose;
     const toggle = () => {
       open = !open;
-      for (const obs of Array.from(FakeMO.active)) if (obs.targets.includes(aside)) obs.cb();
+      binding.syncOpen(open);
       return aside.anim.last()!;
     };
     return { aside, main, toggle };
@@ -423,13 +407,10 @@ describe("gestures", () => {
 
   it.each(["dispose", "cancel"])("lands a connected drawer on %s", (action) => {
     const { aside, toggle } = mountDrawer();
-    const bindings = FakeMO.active.size;
     const animation = toggle();
     expect(aside.dataset.gliding).toBe("true");
-    expect(FakeMO.active.size).toBeGreaterThan(bindings);
     if (action === "dispose") unbind();
     else animation.cancel();
-    expect(FakeMO.active.size).toBe(action === "dispose" ? 0 : bindings);
     expect(FakeElement.activeAnimations.size).toBe(0);
     expect(aside.dataset.gliding).toBeUndefined();
     expect(aside.style.transition).toBe("");
@@ -551,7 +532,7 @@ describe("gestures", () => {
       onOpen,
       onOpenCommit: () => {},
       onClose,
-    });
+    }).dispose;
 
     fire(content, "pointerdown", 40, 300, { pointerId: 1 });
     vi.advanceTimersByTime(200);
@@ -679,7 +660,7 @@ describe("gestures", () => {
       onOpen,
       onOpenCommit,
       onClose: () => {},
-    });
+    }).dispose;
 
     expect(
       shell.addedListeners.some(
@@ -760,7 +741,7 @@ describe("gestures", () => {
       onOpen,
       onOpenCommit,
       onClose: () => {},
-    });
+    }).dispose;
     fire(row, "pointerdown", 240, 200, { pointerId: 6 });
     aside.dataset.gestureLock = "true";
     expect(fireTouchMove(row, [{ clientX: 220, clientY: 200 }]).defaultPrevented).toBe(false);
@@ -774,7 +755,7 @@ describe("gestures", () => {
       sheetEl: asEl(sheet),
       scrimEl: asEl(new FakeElement()),
       onDismiss: onSheetDismiss,
-    });
+    }).dispose;
     fire(sheet, "pointerdown", 100, 100, { pointerId: 3 });
     vi.advanceTimersByTime(200);
     fire(sheet, "pointermove", 100, 160, { pointerId: 3 });
@@ -827,7 +808,7 @@ describe("gestures", () => {
       onOpen,
       onOpenCommit: () => {},
       onClose: () => {},
-    });
+    }).dispose;
 
     fire(content, "pointerdown", 40, 300, { pointerId: 1 });
     vi.advanceTimersByTime(16);
@@ -964,7 +945,7 @@ describe("gestures", () => {
       onOpen: () => calls.push("open"),
       onOpenCommit: () => calls.push("commit"),
       onClose: () => calls.push("close"),
-    });
+    }).dispose;
 
     aside.dataset.gestureLock = "true";
     fire(row, "pointerdown", 240, 200, { pointerType: "touch" });
@@ -1001,7 +982,7 @@ describe("gestures", () => {
       sheetEl: asEl(sheet),
       scrimEl: asEl(new FakeElement()),
       onDismiss,
-    });
+    }).dispose;
 
     scroller.scrollTop = 0;
     fire(scroller, "scroll");
@@ -1042,7 +1023,8 @@ describe("gestures", () => {
     );
     const sheet = Object.assign(new FakeElement(), { isConnected: true });
     sheet.dataset.state = "open";
-    unbind = bindBottomSheetDrag({ sheetEl: asEl(sheet), onDismiss: vi.fn() });
+    const binding = bindBottomSheetDrag({ sheetEl: asEl(sheet), onDismiss: vi.fn() });
+    unbind = binding.dispose;
     const measure = vi.spyOn(window, "getComputedStyle");
     resize(0);
     expect(measure).not.toHaveBeenCalled();
@@ -1052,7 +1034,7 @@ describe("gestures", () => {
     measure.mockClear();
     const rect = vi.spyOn(sheet, "getBoundingClientRect");
     sheet.dataset.state = "closed";
-    for (const obs of Array.from(FakeMO.active)) if (obs.targets.includes(sheet)) obs.cb();
+    binding.syncOpen(false);
     const motion = sheet.anim.last()!;
     expect(motion.keyframes.at(-1)?.transform).toContain("530.0px");
     motion.finish();
@@ -1068,15 +1050,16 @@ describe("gestures", () => {
     let mounted = false;
     const requestDismiss = vi.fn(() => false);
     const onDismiss = vi.fn();
-    unbind = bindBottomSheetDrag({
+    const binding = bindBottomSheetDrag({
       sheetEl: asEl(sheet),
       getScrimEl: () => (mounted ? asEl(scrim) : undefined),
       canReopen: () => false,
       requestDismiss,
       onDismiss,
     });
+    unbind = binding.dispose;
     sheet.dataset.state = "closed";
-    for (const obs of Array.from(FakeMO.active)) if (obs.targets.includes(sheet)) obs.cb();
+    binding.syncOpen(false);
     sheet.anim.last()?.seek(80);
     mounted = true;
     fire(sheet, "pointerdown", 100, 200);
@@ -1100,7 +1083,7 @@ describe("gestures", () => {
       scrimEl: asEl(scrim),
       onDismiss,
       onScrimProgress: (p) => progress.push(Math.round(p * 100) / 100),
-    });
+    }).dispose;
 
     fire(sheet, "pointerdown", 100, 100, { pointerId: 1 });
     fire(sheet, "pointermove", 100, 160, { pointerId: 1 });
@@ -1166,7 +1149,6 @@ describe("gestures", () => {
           start: () => -300,
           applied: (p) => p,
           scrimAt: () => 1,
-          restingAt: () => -300,
           render: () => {},
           completeAt: () => 0,
           cancelAt: () => -300,

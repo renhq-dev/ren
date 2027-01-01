@@ -9,8 +9,7 @@ import {
 } from "../../lib/pending";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { isDiagnosticText } from "../../lib/errorText";
-import { i18n, t } from "../../lib/i18n/runtime";
-import { startupText } from "../../lib/i18n/startup";
+import { startupText, i18n, t } from "../../lib/i18n/runtime";
 import { createEnterPhase } from "../../lib/motion/presence";
 import {
   focusablesInScope,

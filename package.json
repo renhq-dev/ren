@@ -48,7 +48,6 @@
     "paseo": "node scripts/paseo.mjs",
     "a11y": "node scripts/check-a11y.mjs",
     "check:stability": "node scripts/check-stability.mjs",
-    "audit:design": "node scripts/audit-design-system.mjs",
     "regen": "pnpm run i18n:gen && pnpm run i18n:review && pnpm run feature-map",
     "feature-map": "node scripts/feature-map.mjs",
     "i18n:gen": "node scripts/i18n/cli.mjs gen",

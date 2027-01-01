@@ -1,4 +1,4 @@
-import { createMemo, lazy, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
 import {
@@ -11,8 +11,7 @@ import { LiveDot } from "../ui/LiveDot";
 import { Pill } from "../ui/Pill";
 import { ReadingDialog, ReadingHeader, ReadingError } from "../ui/ReadingDialog";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
-
-const HeartbeatView = lazy(() => import("./HeartbeatView"));
+import HeartbeatView from "./HeartbeatView";
 
 interface HeartbeatDialogProps extends HeartbeatSource {
   target: HeartbeatTarget | null;
@@ -41,7 +40,6 @@ export function HeartbeatDialog(props: HeartbeatDialogProps) {
       {(value) => (
         <Show keyed when={value()}>
           {(item) => {
-            void HeartbeatView.preload().catch(() => {});
             const store = createHeartbeatDialog(item, {
               getClientForHost: props.getClientForHost,
               bgItems: props.bgItems,

@@ -906,22 +906,6 @@ function selectViewports(raw) {
   return selected;
 }
 
-export function parseShard(raw) {
-  if (raw === undefined) return null;
-  const match = /^([1-9]\d*)\/([1-9]\d*)$/.exec(raw.trim());
-  if (!match) {
-    throw new Error(
-      `check-a11y: invalid --shard "${raw}" (expected "<index>/<total>", e.g. "1/3")`,
-    );
-  }
-  const index = Number(match[1]);
-  const total = Number(match[2]);
-  if (index > total) {
-    throw new Error(`check-a11y: invalid --shard "${raw}" (index ${index} exceeds total ${total})`);
-  }
-  return { index, total };
-}
-
 export function parseConcurrency(raw) {
   if (raw === undefined) return DEFAULT_CONCURRENCY;
   const trimmed = raw.trim();
@@ -939,7 +923,6 @@ export function parseA11yArgs(argv) {
       built: { type: "boolean", default: false },
       "gallery-dir": { type: "string" },
       viewport: { type: "string" },
-      shard: { type: "string" },
       concurrency: { type: "string" },
     },
   });
@@ -948,7 +931,6 @@ export function parseA11yArgs(argv) {
     built: values.built,
     galleryDir: values["gallery-dir"] ? path.resolve(values["gallery-dir"]) : undefined,
     viewports: selectViewports(values.viewport),
-    shard: parseShard(values.shard),
     concurrency: parseConcurrency(values.concurrency),
   };
 }
@@ -965,7 +947,6 @@ export function buildTaskPlan(viewports) {
           viewport,
           sections: null,
           entries: [{ label: viewport.name, mode }],
-          weight: mode === "Normal" ? 5 : 4,
         })),
         {
           name: `${viewport.name}:interactions`,
@@ -973,7 +954,6 @@ export function buildTaskPlan(viewports) {
           viewport,
           sections: INTERACTION_SECTIONS,
           entries: [{ label: viewport.name, checks: INTERACTIONS }],
-          weight: 3,
         },
         {
           name: `${viewport.name}:overlays`,
@@ -981,7 +961,6 @@ export function buildTaskPlan(viewports) {
           viewport,
           sections: OVERLAY_SECTIONS,
           entries: [{ label: viewport.name, checks: OVERLAYS }],
-          weight: 6,
         },
       );
       continue;
@@ -1006,7 +985,6 @@ export function buildTaskPlan(viewports) {
         viewport,
         sections: null,
         entries: [{ label: viewport.name, mode }],
-        weight: 5,
       })),
       ...PREFERENCE_SWEEPS.map((sweep) => ({
         name: `${viewport.name}:${sweep.name}:${COPY_MODES[0]}`,
@@ -1014,7 +992,6 @@ export function buildTaskPlan(viewports) {
         viewport,
         sections: null,
         entries: [sweepEntry(sweep, { mode: COPY_MODES[0] })],
-        weight: sweep.name === "black" ? 5 : 4,
       })),
       {
         name: `${viewport.name}:states`,
@@ -1022,7 +999,6 @@ export function buildTaskPlan(viewports) {
         viewport,
         sections: STATES_SECTIONS,
         entries: interactiveEntries,
-        weight: 7,
       },
       {
         name: `${viewport.name}:overlays:default`,
@@ -1033,7 +1009,6 @@ export function buildTaskPlan(viewports) {
           { label: viewport.name, checks: OVERLAYS },
           sweepEntry(blackSweep, { checks: blackSweep.overlays }),
         ],
-        weight: 11,
       },
       {
         name: `${viewport.name}:overlays:prefs`,
@@ -1041,7 +1016,6 @@ export function buildTaskPlan(viewports) {
         viewport,
         sections: OVERLAY_SECTIONS,
         entries: otherSweeps.map((sweep) => sweepEntry(sweep, { checks: sweep.overlays })),
-        weight: 11,
       },
       {
         name: `${viewport.name}:interactions`,
@@ -1049,38 +1023,10 @@ export function buildTaskPlan(viewports) {
         viewport,
         sections: INTERACTION_SECTIONS,
         entries: [{ label: viewport.name, checks: INTERACTIONS }],
-        weight: 3,
       },
     );
   }
   return tasks;
-}
-
-export function selectShardTasks(tasks, shard) {
-  if (!shard) return tasks;
-  if (shard.total > tasks.length) {
-    throw new Error(
-      `check-a11y: --shard ${shard.index}/${shard.total} exceeds available task count (${tasks.length})`,
-    );
-  }
-  const buckets = Array.from({ length: shard.total }, () => ({ weight: 0, entries: [] }));
-  const ranked = tasks
-    .map((task, order) => ({ task, order }))
-    .sort((a, b) => {
-      if (b.task.weight !== a.task.weight) return b.task.weight - a.task.weight;
-      return a.order - b.order;
-    });
-  for (const entry of ranked) {
-    let lightest = buckets[0];
-    for (let i = 1; i < buckets.length; i++) {
-      if (buckets[i].weight < lightest.weight) lightest = buckets[i];
-    }
-    lightest.weight += entry.task.weight;
-    lightest.entries.push(entry);
-  }
-  return buckets[shard.index - 1].entries
-    .sort((a, b) => a.order - b.order)
-    .map((entry) => entry.task);
 }
 
 export async function runWithConcurrency(items, concurrency, workerFn, options = {}) {
@@ -1121,7 +1067,7 @@ export async function runWithConcurrency(items, concurrency, workerFn, options =
 
 async function main() {
   const args = parseA11yArgs(process.argv.slice(2));
-  const tasks = selectShardTasks(buildTaskPlan(args.viewports), args.shard);
+  const tasks = buildTaskPlan(args.viewports);
   const workerCount = Math.max(1, Math.min(args.concurrency, tasks.length));
   const executablePath = process.env.CHROME_PATH;
   const launchBrowser = () =>
@@ -1204,15 +1150,14 @@ async function main() {
   const failed = groups.size + inkGroups.size + blind.length;
   const checked = report.coverage.reduce((n, c) => n + c.contrastChecked, 0);
   const incomplete = report.coverage.reduce((n, c) => n + (c.contrastIncomplete ?? 0), 0);
-  const shardSuffix = args.shard ? ` (shard ${args.shard.index}/${args.shard.total})` : "";
   if (failed) {
     console.error(
-      `check-a11y: ${failed} failure(s) ${JSON.stringify(byRule)} across ${report.runs.length} runs${shardSuffix}`,
+      `check-a11y: ${failed} failure(s) ${JSON.stringify(byRule)} across ${report.runs.length} runs`,
     );
     process.exit(1);
   }
   console.log(
-    `check-a11y: no serious or critical violations across ${report.runs.length} runs${shardSuffix} (${checked} contrast checks, ${incomplete} left incomplete by axe)`,
+    `check-a11y: no serious or critical violations across ${report.runs.length} runs (${checked} contrast checks, ${incomplete} left incomplete by axe)`,
   );
 }
 

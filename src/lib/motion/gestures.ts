@@ -40,7 +40,7 @@ export interface BottomSheetDragOptions extends Pick<AxisDrag, "onCatch"> {
   grabber?: (() => HTMLElement | null | undefined) | undefined;
 }
 
-export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void {
+export function bindBottomSheetDrag(options: BottomSheetDragOptions) {
   const {
     sheetEl,
     scrimEl,
@@ -90,7 +90,6 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     },
     applied,
     scrimAt,
-    restingAt: () => (isOpen() ? 0 : height()),
     render: (y, _held, scrimOverride) => {
       const progress = scrimOverride ?? scrimAt(y);
       sheetEl.style.transform = translateAlong("y", applied(y));
@@ -136,8 +135,7 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     },
   });
 
-  const watcher = new MutationObserver(() => {
-    const open = isOpen();
+  const syncOpen = (open: boolean) => {
     if (open === shownOpen) return;
     shownOpen = open;
     if (suppressExitGlide?.()) {
@@ -146,14 +144,13 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     }
     if (control.isHolding() || prefersReducedMotion() || sheetEl.dataset.motion === "none") return;
     control.glide(drag, open ? height() : 0, open ? 0 : height());
-  });
-  watcher.observe(sheetEl, { attributes: true, attributeFilter: ["class", "data-state"] });
+  };
 
-  return () => {
+  const dispose = () => {
     resizes.disconnect();
-    watcher.disconnect();
     control.dispose();
   };
+  return { syncOpen, dispose };
 }
 
 interface MobileDrawerDragOptions extends Pick<AxisDragSurface, "getScrimEl"> {
@@ -171,7 +168,7 @@ interface MobileDrawerDragOptions extends Pick<AxisDragSurface, "getScrimEl"> {
   onSettle?: (open: boolean) => void;
 }
 
-export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => void {
+export function bindMobileDrawerDrag(options: MobileDrawerDragOptions) {
   const {
     shellEl,
     mainEl,
@@ -239,14 +236,13 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     return liveX > 0 ? invertRubberband(liveX, DRAWER_OVERSHOOT_LIMIT_PX) : bound(liveX);
   };
 
-  const restingAt = () => (isOpen() ? 0 : -width);
+  const restingAt = () => (untrack(isOpen) ? 0 : -width);
   const drawer = {
     axis: "x",
     lockRatio: 1.2,
     applied,
     bound,
     scrimAt,
-    restingAt,
     render,
     cancelAt: restingAt,
     clearsSelection: true,
@@ -309,9 +305,8 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     },
   });
 
-  const watcher = new MutationObserver(() => {
-    const open = isOpen();
-    if (!isDrawer()) {
+  const syncOpen = (open: boolean) => {
+    if (!untrack(isDrawer)) {
       shownOpen = open;
       control.stop();
       return;
@@ -324,16 +319,15 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     }
     ensureWidth();
     control.glide(open ? opening : closing, open ? -width : 0, open ? 0 : -width);
-  });
-  watcher.observe(asideEl, { attributes: true, attributeFilter: ["class", "data-state"] });
+  };
 
-  return () => {
-    watcher.disconnect();
+  const dispose = () => {
     resizes.disconnect();
     window.removeEventListener("resize", invalidateWidth);
     if (!untrack(isDrawer)) control.stop();
     control.dispose();
   };
+  return { syncOpen, dispose };
 }
 
 interface FloatingNoticeDragOptions {
@@ -361,7 +355,6 @@ export function bindFloatingNoticeDrag(options: FloatingNoticeDragOptions): () =
     },
     applied,
     scrimAt: () => 0,
-    restingAt: () => 0,
     render: (y) => {
       noticeEl.style.transform = translateAlong("y", applied(y));
     },

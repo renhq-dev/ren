@@ -1,4 +1,4 @@
-import { createMemo, Errored, lazy, Show, Loading, useContext } from "solid-js";
+import { createMemo, Errored, Show, useContext } from "solid-js";
 import type { RenAgent, RenAgentQueueItem } from "@ren/client";
 import ArrowUp from "@lucide/solid/icons/arrow-up";
 import Clock from "@lucide/solid/icons/clock";
@@ -63,15 +63,9 @@ import { Pill } from "../ui/Pill";
 import { ThreadLink } from "../ui/ThreadLink";
 import styles from "./QueueBar.module.css";
 
-const QueuedSwarm = lazy(() =>
-  import("../timeline/SwarmRow").then((m) => ({ default: m.QueuedSwarm })),
-);
-const QueuedWorkflow = lazy(() =>
-  import("../timeline/WorkflowRow").then((m) => ({ default: m.QueuedWorkflow })),
-);
-const QueuedPrWake = lazy(() =>
-  import("../timeline/PrWatchRows").then((m) => ({ default: m.QueuedPrWake })),
-);
+import { QueuedSwarm } from "../timeline/SwarmRow";
+import { QueuedWorkflow } from "../timeline/WorkflowRow";
+import { QueuedPrWake } from "../timeline/PrWatchRows";
 
 type QueueBarOptions = Parameters<typeof createQueueBarController>[0];
 
@@ -317,29 +311,23 @@ export function QueueBar(props: QueueBarProps) {
                           <Show when={swarm()}>
                             {(id) => (
                               <Errored fallback={null}>
-                                <Loading>
-                                  <QueuedSwarm thread={props.threadId ?? null} id={id()} />
-                                </Loading>
+                                <QueuedSwarm thread={props.threadId ?? null} id={id()} />
                               </Errored>
                             )}
                           </Show>
                           <Show when={workflow()}>
                             {(id) => (
                               <Errored fallback={null}>
-                                <Loading>
-                                  <QueuedWorkflow thread={props.threadId ?? null} id={id()} />
-                                </Loading>
+                                <QueuedWorkflow thread={props.threadId ?? null} id={id()} />
                               </Errored>
                             )}
                           </Show>
                           <Show when={prWake()}>
                             <Errored fallback={null}>
-                              <Loading>
-                                <QueuedPrWake
-                                  messageId={item().id}
-                                  hostId={hostIdFromKey(props.threadId)}
-                                />
-                              </Loading>
+                              <QueuedPrWake
+                                messageId={item().id}
+                                hostId={hostIdFromKey(props.threadId)}
+                              />
                             </Errored>
                           </Show>
                           <Show when={switchTarget()}>

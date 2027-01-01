@@ -5,9 +5,9 @@ import { buildNewThreadCatalog } from "../../lib/locations/locationCatalog";
 import { offlineLocationHost } from "../../lib/locations/locationFlow";
 import { makeLocation, makeProject } from "../../test/builders";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
-import { NewThreadLocationBar, preloadLocationPicker } from "./NewThreadLocationBar";
+import { NewThreadLocationBar } from "./NewThreadLocationBar";
 
-it("keeps the trigger mounted and cancels an opening request while the picker loads", async () => {
+it("keeps the trigger mounted and dismisses the picker with Escape", async () => {
   const frames = stubFrames();
   stubMatchMedia();
   const location = { kind: "workspace", workspaceId: "root", projectId: "ren" } as const;
@@ -53,17 +53,12 @@ it("keeps the trigger mounted and cancels an opening request while the picker lo
   target.focus();
   openTarget();
   expect(expanded()).toBe("true");
-  expect(picker()).toBeNull();
-  target.click();
-  flush();
-  expect(expanded()).toBe("false");
-  openTarget();
+  await vi.waitFor(() => expect(picker()).not.toBeNull());
   escape();
   expect(expanded()).toBe("false");
-  await preloadLocationPicker();
   await Promise.resolve();
   frames.flush();
-  expect(picker()).toBeNull();
+  await vi.waitFor(() => expect(picker()).toBeNull());
   expect(document.activeElement).toBe(target);
   openTarget();
   await vi.waitFor(() => expect(picker()).not.toBeNull());

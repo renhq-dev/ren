@@ -3,14 +3,12 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  getOwner,
-  isDisposed,
   onCleanup,
   onSettled,
-  runWithOwner,
   untrack,
   type ParentProps,
-  Show,
+  lazy,
+  Loading,
 } from "solid-js";
 import { resolveThreadLocation } from "./lib/locations/location";
 import { selectSameWorktreeThreads } from "./lib/threads/activeWork";
@@ -22,24 +20,19 @@ import {
   hostIdFromKey,
   worktreeSetupHostId,
 } from "./lib/daemon/hostRef";
-import { preloadSoon } from "./lib/idle";
 import { t } from "./lib/i18n/runtime";
 import { LOCAL_FILE_ORIGIN, type FileOrigin } from "./lib/media/filePreview";
 import { createHostScope, createOfflineHost } from "./lib/harnesses/hostScope";
 import { modalLayers, popoverOpener, topModalPanel } from "./lib/interaction/overlay";
 import { announcePolite } from "./lib/interaction/liveAnnouncement";
-import {
-  focusablesInScope,
-  isFocusableTarget,
-  queryComposerInput,
-} from "./lib/interaction/focusHandoff";
 import { copyText } from "./lib/platform/clipboard";
 import { bindThreadLinks, setThreadLinkHandler } from "./lib/threads/threadLinks";
 import { createThreadLookup, createThreadPeek } from "./lib/threads/threadPeek";
 import { createAppBoot } from "./lib/daemon/appBoot";
+import { withBootDeadline } from "./lib/boot";
 import { BootBarrierContext, createBootBarrier } from "./lib/bootBarrier";
 import { createConnectionLifecycle } from "./lib/daemon/connectionLifecycle";
-import { RIGHT_SIDEBAR_MIN, LEFT_MAX, resolveTopBar } from "./lib/shell/layout";
+import { resolveTopBar } from "./lib/shell/layout";
 import { createReturnTarget } from "./lib/threads/returnTarget";
 import { focusOpenedThread } from "./lib/threads/mainFocus";
 import { findAdjacentSubagentTarget } from "./lib/threads/subagentTree";
@@ -113,18 +106,12 @@ import {
   createHarnessCatalogSync,
   createSettingsController,
 } from "./lib/settings/settingsController";
-import { LeftSidebar } from "./components/sidebar/LeftSidebar";
-import { PaneResizer } from "./components/sidebar/PaneResizer";
 import { HostLabelContext } from "./components/ui/HostTag";
 import { AppContext, type AppContextValue } from "./components/AppContext";
-import { AppMainStage, type AppMainStageHandle } from "./components/AppMainStage";
+import { BootHold } from "./components/ui/LazyBoundary";
+import type { AppMainStageHandle } from "./components/AppMainStage";
 import { AppOverlays } from "./components/AppOverlays";
 import { createOutOfQuotaTail } from "./components/timeline/OutOfQuotaTail";
-import {
-  preloadRightSidebar,
-  RightSidebarPanel,
-} from "./components/rightSidebar/RightSidebarPanel";
-import { TopChrome } from "./components/topBar/TopChrome";
 import {
   sanitizeVisualDraftText,
   setVisualDialogHandler,
@@ -143,14 +130,14 @@ import {
   InvokedSubagentContext,
   invokedSubagentsForStage,
 } from "./lib/threads/invokedSubagentContext";
-import type { PrWatchStore } from "./lib/prWatch/prWatchStore";
-import styles from "./App.module.css";
+import { createPrWatchStore } from "./lib/prWatch/prWatchStore";
+
+const AppShell = lazy(() => withBootDeadline(import("./components/AppShell")));
 
 export default function App() {
   const [mainStage, setMainStage] = createSignal<AppMainStageHandle | null>(null);
   const overlays = createAppOverlayStore();
   const [readyTimelineThreadId, setReadyTimelineThreadId] = createSignal<string | null>(null);
-  preloadSoon(preloadRightSidebar);
   const [timelineRefresh, setTimelineRefresh] = createSignal<{ threadId: string } | null>(null);
   const [divergedIds, setDivergedIds] = createSignal<ReadonlySet<string>>(new Set());
   const threadActionState = createThreadActionState({
@@ -232,19 +219,8 @@ export default function App() {
   const [workflowTarget, setWorkflowTarget] = createSignal<{ thread: string; id: string } | null>(
     null,
   );
-  const [prWatch, setPrWatch] = createSignal<PrWatchStore | null>(null);
-  const prWatchOwner = getOwner();
-  onSettled(() => {
-    void Promise.all([
-      import("./lib/prWatch/prWatchStore"),
-      import("./components/rightSidebar/PrWatchBackgroundRows"),
-    ])
-      .then(([{ createPrWatchStore }]) => {
-        if (prWatchOwner && !isDisposed(prWatchOwner))
-          setPrWatch(runWithOwner(prWatchOwner, () => createPrWatchStore(pluginHosts)));
-      })
-      .catch(() => {});
-  });
+  const watches = createPrWatchStore(pluginHosts);
+  const prWatch = () => watches;
   let stageSwitch: StageSwitch | null = null;
   const route = readThreadRoute(window.location.search, window.history.state);
   const newThread = createNewThreadStore({
@@ -354,7 +330,7 @@ export default function App() {
   ]);
   const boot = createAppBoot({
     daemon,
-    sidebarSettled: () => sidebar.initialSettled() && navigation.routerSettled(),
+    sidebarSettled: () => !!mainStage() && sidebar.initialSettled() && navigation.routerSettled(),
     readyTimelineThreadId: () =>
       selected.hostOffline() ? daemon.selectedId() : readyTimelineThreadId(),
     inDraft: newThread.newThreadOpen,
@@ -406,7 +382,7 @@ export default function App() {
       areTimelineRowsWarm(cachedPage(page).visible, threadId, {
         swarmPending: swarms.pending,
         workflowPending: workflows.pending,
-        prWatchPending: (hostId) => prWatch()?.pending(hostId) ?? true,
+        prWatchPending: (hostId) => watches.pending(hostId),
       }),
     draftReady,
   });
@@ -647,18 +623,10 @@ export default function App() {
     isMobile: layout.isMobile,
   });
 
-  const openQuickSwitcher = (byKeyboard: boolean) => {
-    layout.closeMobileLeftSidebar();
-    overlays.setQuickSwitcherOpen(true, byKeyboard);
-  };
-
   const openTerminals = (returnFocusEl: HTMLElement, byKeyboard = false) => {
     layout.closeMobileLeftSidebar();
     threadDialogs.openTerminal(null, returnFocusEl, byKeyboard);
   };
-
-  const openSettings = (returnFocusEl: HTMLElement, byKeyboard = false) =>
-    settings.openSettings(null, returnFocusEl, undefined, byKeyboard);
 
   const findInThread = (byKeyboard = false) => mainStage()?.findInThread(byKeyboard);
 
@@ -835,15 +803,6 @@ export default function App() {
           : opener;
     settings.openSettings("hosts", target);
   };
-
-  const threadListVisible = createMemo(
-    () =>
-      layout.leftSidebarVisible() &&
-      !settings.open() &&
-      !overlays.whatsNewOpen() &&
-      locationGit.changesView() === null &&
-      !threadDialogs.terminals.isOpen(),
-  );
 
   const setDiverged = (threadId: string, diverged: boolean) =>
     setDivergedIds((prev) => {
@@ -1088,23 +1047,6 @@ export default function App() {
     reloadThread: threadRefresh.reload,
   });
 
-  const skipToMain = (e: MouseEvent) => {
-    e.preventDefault();
-    if (layout.isMobile() && layout.mobileLeftSidebarOpen()) {
-      layout.closeMobileLeftSidebar({ restoreFocus: false, byKeyboard: true });
-    }
-    layout.runWhenMainInteractive(() => {
-      const main = layout.main();
-      if (!main) return;
-      const timeline = main.querySelector<HTMLElement>("[data-timeline-scroll]");
-      const composer = queryComposerInput(main);
-      const target = [timeline, composer, ...focusablesInScope(main), main].find((el) =>
-        isFocusableTarget(el),
-      );
-      target?.focus({ preventScroll: true });
-    });
-  };
-
   const appContext: AppContextValue = {
     daemon,
     sidebar,
@@ -1226,130 +1168,15 @@ export default function App() {
           <InvokedSubagentContext value={invokedSubagents}>
             <BootBarrierContext value={bootBarrier}>
               <AppContext value={appContext}>
-                <div
-                  ref={layout.refs.shell}
-                  class={`${styles.shell} ${layout.draggingPane() ? styles.isDragging : ""}`}
-                >
-                  <a href="#main-content" tabindex={0} class={styles.skipLink} onClick={skipToMain}>
-                    {t("chrome.app.skipToMainContent")}
-                  </a>
-                  <Show when={!layout.isMobile()}>
-                    <TopChrome
-                      layout={layout}
-                      navigation={navigation}
-                      rightSidebar={rightSidebar}
-                      held={stage.holding()}
-                      actions={appContext.rightSidebarActions}
-                      newThreadOpen={draftPresented()}
-                      hasDraft={newThread.hasContent()}
-                      hasRightSidebarContent={hasRightSidebarContent()}
-                      harnessBlocked={harnessBlocked()}
-                      thread={presentedReadyThread()}
-                      sameWorktreeThreads={sameWorktreeThreads()}
-                      hasTerminals={threadDialogs.terminals.hasTerminals()}
-                      updateDot={updates.collapsedUpdateDot()}
-                      onOpenQuickSwitcher={openQuickSwitcher}
-                      onOpenTerminals={openTerminals}
-                      onClick={onContentClick}
-                    />
-                  </Show>
-                  <div class={styles.titlebarDrag} aria-hidden="true" />
-                  <Show when={layout.isMobile()}>
-                    <div
-                      ref={layout.refs.scrim}
-                      class={styles.scrim}
-                      data-state={layout.mobileLeftSidebarOpen() ? "open" : "closed"}
-                      data-motion={layout.mobileLeftSidebarMotion()}
-                      aria-hidden={layout.mobileLeftSidebarOpen() ? "false" : "true"}
-                      onClick={() => layout.setMobileLeftSidebarOpen(false)}
-                    />
-                  </Show>
-
-                  <LeftSidebar
-                    layout={layout}
-                    navigation={navigation}
-                    daemon={daemon}
-                    sidebar={sidebar}
-                    newThread={newThread}
-                    usage={usage}
-                    appUpdates={updates.appUpdates}
-                    updateFeedback={updates.manualUpdateCheck.feedback()}
-                    postUpdateNotes={updates.postUpdateNotes()}
-                    onCheckForUpdates={() => updates.checkForUpdates(false)}
-                    onDismissUpdateError={updates.manualUpdateCheck.dismissError}
-                    onOpenWhatsNew={updates.openWhatsNew}
-                    onDismissWhatsNew={updates.dismissPostUpdate}
-                    antigravityKeyView={apiKeys.antigravity.view()}
-                    claudeKeyView={apiKeys.claude.view()}
-                    reconnecting={hasBooted() && notices.reconnecting()}
-                    suppressConnectionError={notices.connection.value() !== null}
-                    listVisible={threadListVisible()}
-                    searchActive={overlays.quickSwitcherOpen()}
-                    findInThreadId={readyThread()?.id ?? null}
-                    threadActions={threadActions.handlers}
-                    onRegisterFlip={threadActions.registerSidebarFlip}
-                    onFindInThread={findInThread}
-                    onPeekThread={peek.peek}
-                    onOpenQuickSwitcher={openQuickSwitcher}
-                    onOpenSettings={openSettings}
-                    onOpenHarness={(harnessId, opener, hostId) =>
-                      settings.openSettings(
-                        { tab: "harnesses", page: { harnessId } },
-                        opener,
-                        hostId,
-                      )
-                    }
-                    onClick={onContentClick}
-                  />
-
-                  <Show when={layout.leftSidebarResizer()}>
-                    <PaneResizer
-                      side="left"
-                      layout={layout}
-                      min={layout.leftMin}
-                      max={LEFT_MAX}
-                      width={layout.leftSidebarWidth()}
-                      onResizeBy={layout.resizeLeftBy}
-                    />
-                  </Show>
-
-                  <MessageFileReaderContext value={messageFileReader}>
-                    <AppMainStage handleRef={setMainStage} />
-                  </MessageFileReaderContext>
-
-                  <Show when={layout.rightSidebarPresent()}>
-                    <>
-                      <Show when={layout.rightSidebarResizer()}>
-                        <PaneResizer
-                          side="right"
-                          layout={layout}
-                          min={RIGHT_SIDEBAR_MIN}
-                          max={layout.maxRightSidebarWidth()}
-                          width={layout.effectiveRightSidebarWidth()}
-                          onResizeBy={layout.resizeRightSidebarBy}
-                        />
-                      </Show>
-                      <RightSidebarPanel
-                        ref={layout.refs.rightAside}
-                        thread={presentedReadyThread()}
-                        rightSidebar={rightSidebar}
-                        held={stage.holding()}
-                        showEmpty={draftPresented()}
-                        sameWorktreeThreads={sameWorktreeThreads()}
-                        actions={appContext.rightSidebarActions}
-                        glide={
-                          layout.rightSidebarGliding()
-                            ? layout.rightSidebarSlot()
-                              ? "in"
-                              : "out"
-                            : undefined
-                        }
-                        onClick={onContentClick}
-                      />
-                    </>
-                  </Show>
-                </div>
                 <MessageFileReaderContext value={messageFileReader}>
+                  <Loading fallback={<BootHold label={t("startup.splash.ariaLabel")} />}>
+                    <AppShell
+                      handleRef={setMainStage}
+                      updates={updates}
+                      onRegisterFlip={threadActions.registerSidebarFlip}
+                      onFindInThread={findInThread}
+                    />
+                  </Loading>
                   <AppOverlays />
                 </MessageFileReaderContext>
               </AppContext>

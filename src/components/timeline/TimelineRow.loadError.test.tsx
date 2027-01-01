@@ -4,13 +4,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import { TimelineRow } from "./TimelineRow";
 
-vi.mock("./PrWatchRows", () => {
-  throw new Error("chunk failed");
-});
+vi.mock("./PrWatchRows", () => ({
+  default() {
+    throw new Error("render failed");
+  },
+}));
 
-vi.mock("./WorkflowRow", () => {
-  throw new Error("chunk failed");
-});
+vi.mock("./WorkflowRow", () => ({
+  default() {
+    throw new Error("render failed");
+  },
+}));
 
 let host: HTMLDivElement;
 let dispose: (() => void) | null = null;
@@ -21,8 +25,8 @@ afterEach(() => {
   host?.remove();
 });
 
-describe("TimelineRow lazy plugin failure", () => {
-  it("contains a rejected lazy import without crashing surrounding timeline rows", async () => {
+describe("TimelineRow plugin failure", () => {
+  it("contains a plugin render failure without crashing surrounding timeline rows", async () => {
     host = document.createElement("div");
     document.body.append(host);
 

@@ -3,67 +3,6 @@ import { createDeferredClose } from "../interaction/dialog";
 
 type BarPopover = "title" | "rightSidebar" | "context";
 
-type BarPopoverState =
-  | {
-      kind: "closed";
-      motion: "none" | undefined;
-      lastByKeyboard: boolean;
-      lastReturnFocus: HTMLElement | null;
-    }
-  | {
-      kind: "open";
-      name: BarPopover;
-      motion: "none" | undefined;
-      byKeyboard: boolean;
-      returnFocus: HTMLElement | null;
-    };
-
-type BarPopoverEvent =
-  | {
-      type: "open";
-      name: BarPopover;
-      motion: "none" | undefined;
-      byKeyboard: boolean;
-      returnFocus: HTMLElement | null;
-    }
-  | {
-      type: "close";
-      name?: BarPopover | undefined;
-      motion?: "none" | undefined;
-    };
-
-export const INITIAL_BAR_POPOVER: BarPopoverState = {
-  kind: "closed",
-  motion: undefined,
-  lastByKeyboard: false,
-  lastReturnFocus: null,
-};
-
-export function reduceBarPopover(prev: BarPopoverState, event: BarPopoverEvent): BarPopoverState {
-  if (event.type === "open") {
-    return {
-      kind: "open",
-      name: event.name,
-      motion: event.motion,
-      byKeyboard: event.byKeyboard,
-      returnFocus: event.returnFocus,
-    };
-  }
-  const nextMotion = event.motion !== undefined ? event.motion : prev.motion;
-  if (prev.kind === "closed") {
-    return nextMotion === prev.motion ? prev : { ...prev, motion: nextMotion };
-  }
-  if (event.name !== undefined && prev.name !== event.name) {
-    return nextMotion === prev.motion ? prev : { ...prev, motion: nextMotion };
-  }
-  return {
-    kind: "closed",
-    motion: nextMotion,
-    lastByKeyboard: prev.byKeyboard,
-    lastReturnFocus: prev.returnFocus,
-  };
-}
-
 interface BarPopoverControllerOptions {
   hasRightSidebarContent: () => boolean;
   rightSidebarDockable: () => boolean;
@@ -72,24 +11,15 @@ interface BarPopoverControllerOptions {
 }
 
 export function createBarPopoverController(options: BarPopoverControllerOptions) {
-  const [state, setState] = createSignal<BarPopoverState>(INITIAL_BAR_POPOVER);
+  const [barPopover, setName] = createSignal<BarPopover | null>(null);
+  const [barPopoverMotion, setMotion] = createSignal<"none">();
+  const [barPopoverByKeyboard, setByKeyboard] = createSignal(false);
+  const [barPopoverReturnFocus, setReturnFocus] = createSignal<HTMLElement | null>(null);
   const deferredClose = createDeferredClose();
 
-  const dispatch = (event: BarPopoverEvent) => setState((prev) => reduceBarPopover(prev, event));
-
-  const barPopover = createMemo<BarPopover | null>(() => {
-    const current = state();
-    return current.kind === "open" ? current.name : null;
-  });
-  const barPopoverMotion = createMemo<"none" | undefined>(() => state().motion);
-  const barPopoverByKeyboard = createMemo(() => {
-    const current = state();
-    return current.kind === "open" ? current.byKeyboard : current.lastByKeyboard;
-  });
-  const barPopoverReturnFocus = createMemo<HTMLElement | null>(() => {
-    const current = state();
-    return current.kind === "open" ? current.returnFocus : current.lastReturnFocus;
-  });
+  const close = (name?: BarPopover) => {
+    setName((current) => (name === undefined || current === name ? null : current));
+  };
 
   const closeStaleRightSidebar = createMemo(
     () => !options.hasRightSidebarContent() && barPopover() === "rightSidebar",
@@ -98,14 +28,14 @@ export function createBarPopoverController(options: BarPopoverControllerOptions)
   createEffect(closeStaleRightSidebar, (shouldClose) => {
     if (!shouldClose) return;
     deferredClose.cancel();
-    dispatch({ type: "close", name: "rightSidebar" });
+    close("rightSidebar");
   });
 
   createEffect(
     () => [options.rightSidebarDockable(), options.leftSidebarVisible()] as const,
     () => {
       deferredClose.cancel();
-      dispatch({ type: "close" });
+      close();
     },
     { defer: true },
   );
@@ -115,11 +45,11 @@ export function createBarPopoverController(options: BarPopoverControllerOptions)
     () => {
       const current = untrack(barPopover);
       if (current === "rightSidebar") {
-        deferredClose.schedule(() => dispatch({ type: "close", name: "rightSidebar" }));
+        deferredClose.schedule(() => close("rightSidebar"));
         return;
       }
       deferredClose.cancel();
-      if (current !== null) dispatch({ type: "close" });
+      if (current !== null) close();
     },
     { defer: true },
   );
@@ -133,16 +63,14 @@ export function createBarPopoverController(options: BarPopoverControllerOptions)
   ) => {
     deferredClose.cancel();
     if (open) {
-      dispatch({
-        type: "open",
-        name,
-        motion,
-        byKeyboard: byKeyboard ?? motion === "none",
-        returnFocus: returnFocus ?? null,
-      });
-      return;
+      setName(name);
+      setMotion(motion);
+      setByKeyboard(byKeyboard ?? motion === "none");
+      setReturnFocus(returnFocus ?? null);
+    } else {
+      if (motion) setMotion(motion);
+      close(name);
     }
-    dispatch({ type: "close", name, motion });
   };
 
   return {

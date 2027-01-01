@@ -1,5 +1,4 @@
-import { createEffect, createMemo, type Accessor } from "solid-js";
-import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
+import { mapArray, createMemo, type Accessor } from "solid-js";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { needsProjectCue } from "../composer/firstRun";
 import type { DaemonStore } from "../daemon/daemon";
@@ -65,13 +64,6 @@ function partitionPeers<T extends { id: HostKeyInput }>(rows: Accessor<readonly 
   });
 }
 
-interface CatalogSnapshot {
-  projects: readonly RenProject[];
-  locations: readonly RenWorkspace[];
-  threads: readonly RenAgent[];
-  catalog: NewThreadCatalog;
-}
-
 const EMPTY: readonly never[] = [];
 
 export function createDraftLocation(options: DraftLocationOptions) {
@@ -79,39 +71,53 @@ export function createDraftLocation(options: DraftLocationOptions) {
   const { remoteHostId } = daemon;
   const peerLocations = partitionPeers(daemon.locations);
   const peerThreads = partitionPeers(daemon.threads);
-  const cache = new Map<HostId | null, CatalogSnapshot>();
-  createEffect(daemon.hostPool.hostById, (registered) => {
-    for (const id of cache.keys()) {
-      if (id !== null && !registered.has(id)) cache.delete(id);
-    }
-  });
-  const catalogForHost = (hostId: HostId | null) => {
+  const catalogInputs = (hostId: HostId | null) => {
     const ctx = daemon.getHostContext(hostId);
-    const locations = hostId ? (peerLocations().get(hostId) ?? EMPTY) : daemon.primaryLocations();
-    const threads = hostId ? (peerThreads().get(hostId) ?? EMPTY) : daemon.primaryThreads();
-    const loaded =
-      ctx.loaded !== false && (hostId !== null || (options.locationsSettled?.() ?? true));
-    const retry =
-      ctx.projectsFailed && ctx.connected ? ctx.client?.projects.refreshProjects : undefined;
-    const last = cache.get(hostId);
-    if (
-      last &&
-      sameRows(last.locations, locations) &&
-      sameRows(last.threads, threads) &&
-      sameRows(last.projects, ctx.projects) &&
-      last.catalog.loaded === loaded &&
-      last.catalog.retryProjects === retry
-    ) {
-      return last.catalog;
-    }
-    const catalog = buildNewThreadCatalog(ctx.projects, locations, threads, hostId, loaded);
+    return {
+      projects: ctx.projects,
+      locations: hostId ? (peerLocations().get(hostId) ?? EMPTY) : daemon.primaryLocations(),
+      threads: hostId ? (peerThreads().get(hostId) ?? EMPTY) : daemon.primaryThreads(),
+      loaded: ctx.loaded !== false && (hostId !== null || (options.locationsSettled?.() ?? true)),
+      retry: ctx.projectsFailed && ctx.connected ? ctx.client?.projects.refreshProjects : undefined,
+    };
+  };
+  const build = (
+    hostId: HostId | null,
+    { projects, locations, threads, loaded, retry }: ReturnType<typeof catalogInputs>,
+  ) => {
+    const catalog = buildNewThreadCatalog(projects, locations, threads, hostId, loaded);
     if (retry) catalog.retryProjects = retry;
-    if (hostId === null || daemon.hostPool.hostById().has(hostId)) {
-      cache.set(hostId, { projects: ctx.projects, locations, threads, catalog });
-    }
     return catalog;
   };
-  const primaryCatalog = createMemo(() => catalogForHost(null));
+  const catalogReader = (hostId: HostId | null) => {
+    let last: ReturnType<typeof catalogInputs> | undefined;
+    let catalog: NewThreadCatalog;
+    return () => {
+      const next = catalogInputs(hostId);
+      if (
+        !last ||
+        last.loaded !== next.loaded ||
+        last.retry !== next.retry ||
+        !sameRows(last.projects, next.projects) ||
+        !sameRows(last.locations, next.locations) ||
+        !sameRows(last.threads, next.threads)
+      ) {
+        last = next;
+        catalog = build(hostId, next);
+      }
+      return catalog;
+    };
+  };
+  const primaryCatalog = createMemo(catalogReader(null));
+  const peers = mapArray(
+    () => [...daemon.hostPool.hostById().keys()],
+    (id) => [id, catalogReader(id)] as const,
+  );
+  const peerCatalogs = createMemo(() => new Map(peers()));
+  const catalogForHost = (hostId: HostId | null): NewThreadCatalog =>
+    hostId === null
+      ? primaryCatalog()
+      : (peerCatalogs().get(hostId)?.() ?? build(hostId, catalogInputs(hostId)));
 
   const defaultProject = createMemo<{
     session: number;

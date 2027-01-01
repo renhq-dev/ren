@@ -8,7 +8,6 @@ import type { OxlintOverride } from "oxlint";
 import oxlint from "../../../oxlint.config.ts";
 import bridge from "../../../src-tauri/src/bridge.json";
 import { createBundleManifest } from "../../lib/platform/bundleManifest";
-import { checkFeatureMap } from "../../../scripts/feature-map.mjs";
 import { createLocalRoutes } from "../../../server/localRoutes";
 import { EDGE_ROUTES, EDGE_WS_ROUTES } from "../../lib/platform/edgeContract";
 import { VOICE_LIVE_PATH } from "../../lib/voice/voiceLiveProtocol";
@@ -51,7 +50,7 @@ const SERVER_EDGE_ROUTE_FILES = [
   "server/update.ts",
 ] as const;
 const MAIN_ENTRY_FILE = "src/index.tsx";
-const BLOCKED_MAIN_ENTRY_PACKAGES = ["@xterm/*", "@tauri-apps/api", "zod"] as const;
+const BLOCKED_MAIN_ENTRY_PACKAGES = ["@xterm/*", "@tauri-apps/api", "zod", "highlight.js"] as const;
 const NODE_EXT = /\.(?:ts|mjs|js|json)$/;
 const GLOBAL_RECEIVERS = new Set(["window", "globalThis", "self"]);
 
@@ -1781,15 +1780,9 @@ describe("repoContracts", () => {
     });
   });
 
-  it("preloads inline lazy timeline components before measurement completes", () => {
-    const overlays = new Set([
-      "StatusRow.tsx:WaitingMenu",
-      "WaitingMenu.tsx:PrWatchBackgroundRows",
-      "VisualDialog.tsx:VisualDialogView",
-      "FilePreviewDialog.tsx:FilePreviewView",
-    ]);
+  it("keeps inline timeline components eager and preloads row data before measurement completes", () => {
+    const overlays = new Set(["FilePreviewDialog.tsx:FilePreviewView"]);
     const inline: string[] = [];
-    const preloaded = new Set<string>();
     let measured = false;
     for (const [file, code] of sources) {
       const dir = "src/components/timeline/";
@@ -1820,19 +1813,6 @@ describe("repoContracts", () => {
           if (!overlays.delete(key)) inline.push(key);
         }
         if (
-          relative === "timelinePreload.ts" &&
-          name === "preload" &&
-          isNode(callee.object) &&
-          typeof callee.object.name === "string" &&
-          ancestors.some(
-            (parent) =>
-              parent.type === "FunctionDeclaration" &&
-              isNode(parent.id) &&
-              parent.id.name === "preloadTimelineRows",
-          )
-        )
-          preloaded.add(`${relative}:${callee.object.name}`);
-        if (
           relative === "timelineViewport.ts" &&
           name === "preloadTimelineRows" &&
           ancestors.some(
@@ -1843,8 +1823,7 @@ describe("repoContracts", () => {
       });
     }
     expect(measured).toBe(true);
-    expect(inline.length).toBeGreaterThan(0);
-    expect(inline.filter((key) => !preloaded.has(key))).toEqual([]);
+    expect(inline).toEqual([]);
     expect([...overlays]).toEqual([]);
   });
 
@@ -2089,11 +2068,13 @@ describe("repoContracts", () => {
       specs.get(file)?.staticRuntimeImports ??
       collectModuleSpecifiers(file, readFileSync(path.join(ROOT, file), "utf8"))
         .staticRuntimeImports;
-    const offenders = findBlockedEntryImports(
-      MAIN_ENTRY_FILE,
-      BLOCKED_MAIN_ENTRY_PACKAGES,
-      getStaticRuntimeImports,
-      resolveViteOrWorkspace,
+    const offenders = [MAIN_ENTRY_FILE, "src/components/AppShell.tsx"].flatMap((entry) =>
+      findBlockedEntryImports(
+        entry,
+        BLOCKED_MAIN_ENTRY_PACKAGES,
+        getStaticRuntimeImports,
+        resolveViteOrWorkspace,
+      ),
     );
     expect(
       offenders,
@@ -2691,20 +2672,6 @@ describe("repoContracts", () => {
       const iconPath = path.join(ROOT, "public", (icon.src ?? "").replace(/^\//, ""));
       expect(existsSync(iconPath), `Missing manifest icon ${icon.src}`).toBe(true);
     }
-  });
-
-  it("keeps docs/FEATURE_MAP.json up to date with canonical registries", () => {
-    const fresh = checkFeatureMap(ROOT);
-    expect(
-      fresh.ok,
-      'docs/FEATURE_MAP.json is out of date with canonical code registries. Run "pnpm run feature-map" to regenerate it.',
-    ).toBe(true);
-    expect(
-      fresh.actual,
-      'docs/FEATURE_MAP.json must match scripts/feature-map.mjs output. Run "pnpm run feature-map".',
-    ).toBe(fresh.expected);
-    expect(checkFeatureMap(ROOT, `${fresh.expected.trimEnd()}\n  "stale": true\n`).ok).toBe(false);
-    expect(checkFeatureMap(ROOT, null).ok).toBe(false);
   });
 });
 

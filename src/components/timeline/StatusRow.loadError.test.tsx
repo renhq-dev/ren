@@ -6,9 +6,11 @@ import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { stubMatchMedia } from "../../test/domStubs";
 import { TurnStatusRow } from "./StatusRow";
 
-vi.mock("./WaitingMenu", () => {
-  throw new Error("chunk failed");
-});
+vi.mock("./WaitingMenu", () => ({
+  default() {
+    throw new Error("render failed");
+  },
+}));
 
 let host: HTMLDivElement;
 let dispose: (() => void) | null = null;
@@ -26,8 +28,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("TurnStatusRow lazy WaitingMenu failure", () => {
-  it("contains a rejected WaitingMenu chunk, resets expanded state, and lets single-thread clicks peek", async () => {
+describe("TurnStatusRow WaitingMenu failure", () => {
+  it("contains a WaitingMenu render failure, resets expanded state, and lets single-thread clicks peek", async () => {
     const activity = {
       subagents: () => [],
       waitingPeers: () => [],

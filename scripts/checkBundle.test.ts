@@ -174,13 +174,11 @@ describe("check-bundle", () => {
   it.each([
     "SettingsNav",
     "GitWindow",
-    "HeartbeatView",
-    "RightSidebar",
-    "SwarmDialog",
-    "SwarmGitDialog",
-    "SwarmRow",
-    "SwarmSection",
-    "LocationPicker",
+    "TerminalCanvas",
+    "TerminalView",
+    "DesignSystemPage",
+    "AddHarnessList",
+    "xterm",
   ])("rejects preloading the %s surface at startup", (name) => {
     const file = `assets/${name}-abc_def.js`;
     const dir = createDist(
@@ -191,6 +189,21 @@ describe("check-bundle", () => {
       ok: false,
       error: expect.stringContaining(file),
     });
+  });
+
+  it("checks the workspace shell for eager catalogs separately from the static budget", () => {
+    const dir = createDist(
+      {
+        "assets/index-start.js": 'import("./AppShell-ui.js");',
+        "assets/AppShell-ui.js": 'import "./_i18n-catalog-ja-12345678.js";',
+        "assets/_i18n-catalog-ja-12345678.js": "export const catalog = {};",
+      },
+      '<script type="module" src="/assets/index-start.js"></script>',
+    );
+    expect(measureInitialStaticGraph(dir).ok).toBe(true);
+    const result = spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("_i18n-catalog-ja-12345678.js");
   });
 
   it("rejects lazy whats-new release-note chunks that leak into the initial static graph or modulepreload", () => {

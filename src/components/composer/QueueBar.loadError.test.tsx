@@ -6,9 +6,11 @@ import type { QueueExit } from "../../lib/composer/queueRows";
 import { stubMatchMedia } from "../../test/domStubs";
 import { QueueBar, type QueueBarProps } from "./QueueBar";
 
-vi.mock("../timeline/PrWatchRows", () => {
-  throw new Error("chunk failed");
-});
+vi.mock("../timeline/PrWatchRows", () => ({
+  QueuedPrWake() {
+    throw new Error("render failed");
+  },
+}));
 
 let dispose: (() => void) | null = null;
 
@@ -34,8 +36,8 @@ const queueOf = (items: () => RenAgentQueueItem[]): QueueBarProps["queue"] => ({
   withdraw: async () => {},
 });
 
-describe("QueueBar lazy QueuedPrWake failure", () => {
-  it("keeps the queued row intact when QueuedPrWake fails to load", async () => {
+describe("QueueBar QueuedPrWake failure", () => {
+  it("keeps the queued row intact when QueuedPrWake fails to render", async () => {
     const queued: RenAgentQueueItem = {
       id: "pr-watch:pw_a:1",
       seq: 1,

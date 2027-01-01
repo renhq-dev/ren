@@ -6,6 +6,7 @@ import { catalog as jaCatalog } from "virtual:ren-i18n/ja";
 import { LANGUAGE_STORAGE_KEY, SUPPORTED_LOCALES, type RuntimeLocale } from "./locales.ts";
 import type { CompiledCatalog } from "./messages.ts";
 import {
+  startupText,
   createI18nRuntime,
   defaultCatalogLoader,
   i18n,
@@ -17,7 +18,6 @@ import {
   t,
   type CatalogModule,
 } from "./runtime.ts";
-import { startupText } from "./startup.ts";
 
 function createMemoryStorage(initial: Record<string, string> = {}) {
   const map = new Map<string, string>(Object.entries(initial));
@@ -87,11 +87,11 @@ describe("i18n SolidJS runtime", () => {
     expect(runtime.resolveInitialLocale().source).toBe("navigator");
     expect(runtime.status()).toBe("ready");
     expect(doc.documentElement.lang).toBe("ja");
-    expect(observed).toEqual(["common.actions.save", "保存"]);
+    expect(observed).toEqual(["Save", "保存"]);
 
     await runtime.setLocale("es");
     expect(doc.documentElement.lang).toBe("es");
-    expect(observed).toEqual(["common.actions.save", "保存", "Guardar"]);
+    expect(observed).toEqual(["Save", "保存", "Guardar"]);
 
     dispose();
   });
@@ -230,7 +230,7 @@ describe("i18n SolidJS runtime", () => {
     expect(runtime.i18n().locale).toBe("en");
   });
 
-  it("loads compiled locale chunks lazily via defaultCatalogLoader and exposes singleton runtime controls", async () => {
+  it("loads English immediately and other locales lazily via defaultCatalogLoader and exposes singleton runtime controls", async () => {
     const enMod = await defaultCatalogLoader("en");
     expect(enMod.catalog["common.actions.cancel"]).toBe("Cancel");
     const pseudoMod = await defaultCatalogLoader("en-XA");

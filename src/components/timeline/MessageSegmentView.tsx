@@ -4,7 +4,7 @@ import { t } from "../../lib/i18n/runtime";
 import { isLocalVideoUrl } from "../../lib/platform/edgeContract";
 import { renderVideoFileBlock } from "../../lib/timeline/markdown";
 import type { MessageSegment } from "../../lib/timeline/segments";
-import { VisualFrame } from "./timelinePreload";
+import { VisualFrame } from "./VisualFrame";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import { Markdown } from "../ui/Markdown";
 import { CodeBlock } from "./CodeBlock";

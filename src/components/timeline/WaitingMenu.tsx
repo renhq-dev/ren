@@ -1,15 +1,6 @@
 import { shortTooltip } from "../../lib/timeline/tooltip";
 import { ownedRef } from "../../lib/ownedRef";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  lazy,
-  Show,
-  Loading,
-  untrack,
-  useContext,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, Show, untrack, useContext } from "solid-js";
 import SquareTerminal from "@lucide/solid/icons/square-terminal";
 import {
   swarmWorkItemId,
@@ -59,9 +50,8 @@ import { HostLabelContext } from "../ui/HostTag";
 import rows from "../ui/MenuRows.module.css";
 import { Popover } from "../ui/Popover";
 import { ErrorBanner } from "../ui/States";
+import PrWatchBackgroundRows from "../rightSidebar/PrWatchBackgroundRows";
 import styles from "./WaitingMenu.module.css";
-
-const PrWatchBackgroundRows = lazy(() => import("../rightSidebar/PrWatchBackgroundRows"));
 
 const MENU_ITEMS = '[role="menuitem"]:not(:disabled):not([aria-busy="true"])';
 const WAITING_POPUP_FOCUS = [MENU_ITEMS, "a[href]", TOOLBAR_ITEMS, '[tabindex="-1"]'];
@@ -433,13 +423,11 @@ export default function WaitingMenu(props: WaitingMenuProps) {
           />
           <Show when={prSection.items().length > 0 && props.threadId}>
             {(threadKey) => (
-              <Loading>
-                <PrWatchBackgroundRows
-                  threadKey={threadKey()}
-                  rows={prSection.items()}
-                  endedKeys={prSection.settledKeys()}
-                />
-              </Loading>
+              <PrWatchBackgroundRows
+                threadKey={threadKey()}
+                rows={prSection.items()}
+                endedKeys={prSection.settledKeys()}
+              />
             )}
           </Show>
           <Keyed each={commandsSection.items()} by={(c) => c.key}>

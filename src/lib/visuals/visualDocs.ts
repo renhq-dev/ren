@@ -1,4 +1,3 @@
-import { visualCacheKey } from "./visualCache";
 import { createByteLru } from "../byteLru";
 import { fetchLocalVisual } from "../platform/edgeClient";
 import { localVisualUrl } from "../platform/edgeContract";
@@ -26,6 +25,10 @@ export type RemoteVisualReadFile = (
 interface RemoteVisualSource {
   hostId: string;
   readFile: RemoteVisualReadFile | null;
+}
+
+function visualCacheKey(path: string, hostId?: string | null): string {
+  return hostId ? `${hostId}\0${path}` : path;
 }
 
 function splitVisualPath(filePath: string): { dir: string; name: string } {

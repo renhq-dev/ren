@@ -101,7 +101,6 @@ describe("scripts/run-parallel.mjs", () => {
       ["i18n:whats-new:check"],
       ["feature-map", "--check"],
       ["paseo", "check", "--offline"],
-      ["audit:design"],
     ] as const;
     for (const plan of [GROUPS.static, GROUPS.verify]) {
       for (const [name] of contracts) expect(plan.parallel).toContain(name);

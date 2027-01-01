@@ -3,9 +3,11 @@ import { render } from "@solidjs/web";
 import { afterEach, expect, it, vi } from "vitest";
 import { UsageMenu } from "./UsageMenu";
 
-vi.mock("./UsageMenuView", () => {
-  throw new Error("chunk failed");
-});
+vi.mock("./UsageMenuView", () => ({
+  default() {
+    throw new Error("render failed");
+  },
+}));
 
 const disposers: (() => void)[] = [];
 
@@ -14,7 +16,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-it("keeps the title and × on the sheet when the usage panel fails to load, and still closes", async () => {
+it("keeps the title and × on the sheet when the usage panel fails to render, and still closes", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   disposers.push(

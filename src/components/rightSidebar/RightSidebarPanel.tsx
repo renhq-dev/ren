@@ -1,4 +1,4 @@
-import { createMemo, lazy, Show, untrack } from "solid-js";
+import { createMemo, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { draftDetailsEmpty } from "../../lib/locations/newThreadSidebar";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
@@ -7,14 +7,8 @@ import { chromeDragRegion } from "../../lib/platform/platform";
 import { t } from "../../lib/i18n/runtime";
 import { InlineEmpty } from "../ui/States";
 import { LazyBoundary } from "../ui/LazyBoundary";
-import type { RightSidebarActions } from "./RightSidebar";
+import { RightSidebar, type RightSidebarActions } from "./RightSidebar";
 import styles from "./RightSidebarPanel.module.css";
-
-const RightSidebar = lazy(() =>
-  import("./RightSidebar").then((mod) => ({ default: mod.RightSidebar })),
-);
-
-export const preloadRightSidebar = () => RightSidebar.preload();
 
 export interface RightSidebarContentProps {
   thread: RenAgent | null;

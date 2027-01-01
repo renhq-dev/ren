@@ -1,9 +1,7 @@
 import { createRenderEffect, createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  createDisclosurePresence,
   createPresence,
-  createPresenceController,
   createPresenceValue,
   PRESENCE_EXIT_MS,
   type PresenceState,
@@ -35,99 +33,6 @@ const read = ({ mounted, visible, exiting }: PresenceState) => ({
   mounted: mounted(),
   visible: visible(),
   exiting: exiting(),
-});
-
-describe("createPresenceController", () => {
-  it("is open as soon as it opens and unmounts once the exit time is up", () => {
-    const presence = createPresenceController(false);
-    expect(read(presence)).toEqual(CLOSED);
-    presence.setOpen(true, 160);
-    flush();
-    expect(read(presence)).toEqual(OPEN);
-    presence.setOpen(false, 160);
-    flush();
-    expect(read(presence)).toEqual(EXITING);
-    vi.advanceTimersByTime(159);
-    flush();
-    expect(read(presence)).toEqual(EXITING);
-    vi.advanceTimersByTime(1);
-    flush();
-    expect(read(presence)).toEqual(CLOSED);
-  });
-
-  it("stays open when it reopens during the exit", () => {
-    const presence = createPresenceController(false);
-    presence.setOpen(true, 160);
-    presence.setOpen(false, 160);
-    vi.advanceTimersByTime(80);
-    presence.setOpen(true, 160);
-    flush();
-    expect(read(presence)).toEqual(OPEN);
-    vi.advanceTimersByTime(1000);
-    flush();
-    expect(read(presence)).toEqual(OPEN);
-  });
-
-  it("unmounts at once without an exit time, even when already exiting", () => {
-    const presence = createPresenceController(true);
-    presence.setOpen(false, 0);
-    flush();
-    expect(read(presence)).toEqual(CLOSED);
-    presence.setOpen(true, 160);
-    presence.setOpen(false, 160);
-    presence.setOpen(false, 0);
-    flush();
-    expect(read(presence)).toEqual(CLOSED);
-  });
-
-  it("keeps the first exit deadline when it is closed again while exiting", () => {
-    const presence = createPresenceController(true);
-    presence.setOpen(false, 160);
-    vi.advanceTimersByTime(80);
-    presence.setOpen(false, 160);
-    vi.advanceTimersByTime(79);
-    flush();
-    expect(read(presence)).toEqual(EXITING);
-    vi.advanceTimersByTime(1);
-    flush();
-    expect(read(presence)).toEqual(CLOSED);
-  });
-
-  it("stays closed when it is closed again", () => {
-    const presence = createPresenceController(false);
-    presence.setOpen(false, 160);
-    flush();
-    expect(read(presence)).toEqual(CLOSED);
-  });
-
-  it("drops a pending exit on reset", () => {
-    const presence = createPresenceController(true);
-    presence.setOpen(false, 160);
-    presence.reset(false);
-    flush();
-    expect(read(presence)).toEqual(CLOSED);
-    presence.setOpen(true, 160);
-    presence.setOpen(false, 160);
-    presence.reset(true);
-    vi.advanceTimersByTime(1000);
-    flush();
-    expect(read(presence)).toEqual(OPEN);
-  });
-
-  it("animates only an opening, never an initial or reset open", () => {
-    const presence = createPresenceController(true);
-    expect(presence.animated()).toBe(false);
-    presence.setOpen(true, 160);
-    flush();
-    expect(presence.animated()).toBe(false);
-    presence.setOpen(false, 0);
-    presence.setOpen(true, 160);
-    flush();
-    expect(presence.animated()).toBe(true);
-    presence.reset(true);
-    flush();
-    expect(presence.animated()).toBe(false);
-  });
 });
 
 describe("createPresence", () => {
@@ -182,6 +87,31 @@ describe("createPresence", () => {
     expect(read(presence)).toEqual(CLOSED);
   });
 
+  it("keeps the original deadline through a delay change and cancels it on reopen", () => {
+    const [open, setOpen] = createSignal(true);
+    const [delay, setDelay] = createSignal(160);
+    const presence = mount(() => createPresence(open, delay));
+    flush();
+    setOpen(false);
+    flush();
+    vi.advanceTimersByTime(80);
+    setDelay(320);
+    flush();
+    vi.advanceTimersByTime(80);
+    flush();
+    expect(read(presence)).toEqual(CLOSED);
+    setOpen(true);
+    flush();
+    setOpen(false);
+    flush();
+    expect(read(presence)).toEqual(EXITING);
+    setOpen(true);
+    flush();
+    vi.advanceTimersByTime(320);
+    flush();
+    expect(read(presence)).toEqual(OPEN);
+  });
+
   it("holds a caught exit until rest, and ignores rest after reopening", () => {
     const [open, setOpen] = createSignal(true);
     const presence = mount(() => createPresence(open));
@@ -226,22 +156,14 @@ describe("createPresenceValue", () => {
     return { presence, setValue, setKey };
   };
 
-  it("resets the exiting value and disclosure together with the thread", () => {
+  it("resets the exiting value together with the thread", () => {
     const [thread, setThread] = createSignal("a");
     const [open, setOpen] = createSignal(true);
     const frames: unknown[] = [];
     mount(() => {
       const value = createPresenceValue(() => (open() ? thread() : null), PRESENCE_EXIT_MS, thread);
-      const disclosure = createDisclosurePresence(open);
       createRenderEffect(
-        () => [
-          thread(),
-          open(),
-          value.value(),
-          value.exiting(),
-          disclosure.mounted(),
-          disclosure.enter(),
-        ],
+        () => [thread(), open(), value.value(), value.exiting()],
         (frame) => {
           frames.push(frame);
         },
@@ -255,10 +177,10 @@ describe("createPresenceValue", () => {
     setOpen(true);
     flush();
     expect(frames).toEqual([
-      ["a", true, "a", false, true, undefined],
-      ["a", false, "a", true, false, undefined],
-      ["b", false, null, false, false, undefined],
-      ["b", true, "b", false, true, "true"],
+      ["a", true, "a", false],
+      ["a", false, "a", true],
+      ["b", false, null, false],
+      ["b", true, "b", false],
     ]);
   });
 

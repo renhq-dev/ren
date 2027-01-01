@@ -13,7 +13,7 @@ Keep status inside the app. Avoid OS notifications, sounds and Dock badges. Keep
 
 ## Primitives Catalog
 
-Look up `uiPrimitives` in [FEATURE_MAP.json](FEATURE_MAP.json) for exported components and their source files, including internal helpers. Run `pnpm run feature-map` after changing exports. `pnpm run audit:design` checks catalog drift and reports raw buttons and CSS exceptions. Inspect live examples at `/?design` on a dev server without a daemon.
+Look up `uiPrimitives` in [FEATURE_MAP.json](FEATURE_MAP.json) for exported components and their source files, including internal helpers. Run `pnpm run feature-map` after changing exports. Verification checks catalog drift, raw buttons and CSS exceptions. Inspect live examples at `/?design` on a dev server without a daemon.
 
 ### Choosing a primitive
 

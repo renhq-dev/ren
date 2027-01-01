@@ -134,6 +134,7 @@ function mount(initial: {
     children: children(),
   });
   const prStore = {
+    pending: () => false,
     available: () => true,
     watchedPrs: (threadId: string) => (threadId === "p" ? (initial.prRows ?? []) : []),
     stop: vi.fn(),

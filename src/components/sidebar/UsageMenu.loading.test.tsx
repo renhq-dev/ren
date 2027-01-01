@@ -4,12 +4,6 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import { UsageMenu } from "./UsageMenu";
 
-const panelGate = vi.hoisted(() => {
-  let release = () => {};
-  return { ready: new Promise<void>((r) => (release = r)), release: () => release() };
-});
-vi.mock("./UsageMenuView", async (importOriginal) => (await panelGate.ready, importOriginal()));
-
 const disposers: (() => void)[] = [];
 afterEach(() => {
   for (const dispose of disposers.splice(0)) dispose();
@@ -62,22 +56,20 @@ function openMenu(isMobile: boolean) {
   return trigger;
 }
 
-it("shows loading stage on mobile/desktop until panel resolves, then focuses Edit", async () => {
-  const mobile = openMenu(true);
-  expect(document.querySelector('[role=dialog] [aria-busy="true"]')).not.toBeNull();
-  document
-    .querySelector<HTMLButtonElement>('[role=dialog] button[aria-label="Close usage"]')!
-    .click();
+it("opens the mobile sheet immediately and closes it from the header", () => {
+  const trigger = openMenu(true);
+  const dialog = document.querySelector("[role=dialog]")!;
+  expect(dialog.textContent).toContain("Claude");
+  expect(dialog.querySelector('[aria-busy="true"]')).toBeNull();
+  dialog.querySelector<HTMLButtonElement>('button[aria-label="Close usage"]')!.click();
   flushSync();
-  expect(mobile.getAttribute("aria-expanded")).toBe("false");
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+});
 
+it("focuses Edit when the desktop panel opens", async () => {
   openMenu(false);
-  expect(document.querySelector("[role=dialog]")?.getAttribute("tabindex")).toBe("-1");
-  expect(document.querySelector('[role=dialog] [aria-busy="true"]')).not.toBeNull();
-  panelGate.release();
-  await import("./UsageMenuView");
-  await vi.waitFor(() =>
-    expect(document.querySelector("[role=dialog]")?.textContent).toContain("Claude"),
-  );
+  const dialog = document.querySelector("[role=dialog]")!;
+  expect(dialog.getAttribute("tabindex")).toBe("-1");
+  expect(dialog.textContent).toContain("Claude");
   await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Edit"));
 });

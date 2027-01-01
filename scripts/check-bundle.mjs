@@ -15,7 +15,7 @@ const LIMIT = 3_000_000;
 const BUDGET = 2_000_000;
 const LAZY_ONLY_INITIAL_CHUNK_RE = /^assets\/_?whats-new-[^/]+\.js$/;
 const LAZY_SURFACE_RE =
-  /^assets\/(?:SettingsNav|GitWindow|HeartbeatView|RightSidebar|SwarmDialog|SwarmGitDialog|SwarmSection|SwarmRow|LocationPicker)-[^/]+\.js$/;
+  /^assets\/(?:SettingsNav|GitWindow|TerminalCanvas|TerminalView|DesignSystemPage|AddHarnessList|xterm)-[^/]+\.js$/;
 const NON_EN_LOCALES = [...SUPPORTED_LOCALES.filter((locale) => locale !== "en"), PSEUDO_LOCALE];
 const NON_EN_LOCALE_PATTERN = [...NON_EN_LOCALES]
   .sort((a, b) => b.length - a.length)
@@ -75,7 +75,7 @@ function resolveRelativeAsset(fromRel, specifier) {
   return path.posix.normalize(path.posix.join(path.posix.dirname(fromRel), clean));
 }
 
-export function measureInitialStaticGraph(outDir) {
+export function measureInitialStaticGraph(outDir, extraEntries = []) {
   const htmlPath = path.join(outDir, "index.html");
   const html = fs.readFileSync(htmlPath, "utf8");
   const { entry, scripts, preloads } = extractStaticAssetPaths(html);
@@ -85,7 +85,7 @@ export function measureInitialStaticGraph(outDir) {
 
   const visited = new Map();
   let gzipBytes = 0;
-  const queue = [entry, ...scripts, ...preloads];
+  const queue = [entry, ...scripts, ...preloads, ...extraEntries];
 
   while (queue.length > 0) {
     const relAsset = queue.shift();
@@ -184,6 +184,28 @@ function main() {
   if (!measurement.ok) {
     console.error(measurement.error);
     process.exit(1);
+  }
+
+  const shell = fs
+    .readdirSync(path.join(outDir, "assets"))
+    .find((file) => /^AppShell-.*\.js$/.test(file));
+  if (shell) {
+    const workspace = measureInitialStaticGraph(outDir, ["assets/" + shell]);
+    if (!workspace.ok) {
+      console.error(workspace.error);
+      process.exit(1);
+    }
+    console.log(
+      "check-bundle: including workspace shell " +
+        kb(workspace.totalBytes) +
+        " raw, " +
+        kb(workspace.gzipBytes) +
+        " gzip",
+    );
+    if (workspace.totalBytes >= LIMIT) {
+      console.error("check-bundle: workspace startup exceeds " + kb(LIMIT));
+      process.exit(1);
+    }
   }
 
   const collisions = findLazyCssCollisions(outDir);

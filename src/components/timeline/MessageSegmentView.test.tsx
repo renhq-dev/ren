@@ -4,12 +4,14 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { initI18n } from "../../lib/i18n/runtime";
 import { clearCrashLog, readCrashLog } from "../../lib/platform/crashLog";
 
-const visualMock = vi.hoisted(() => ({
-  pending: Promise.withResolvers<{ VisualFrame: () => HTMLElement }>(),
-  fail: false,
+import { MessageSegmentView } from "./MessageSegmentView";
+const visualMock = vi.hoisted(() => ({ fail: false }));
+vi.mock("./VisualFrame", () => ({
+  VisualFrame() {
+    if (visualMock.fail) throw new Error("visual render crashed");
+    return document.createElement("figure");
+  },
 }));
-
-vi.mock("./VisualFrame", () => visualMock.pending.promise);
 
 let host: HTMLDivElement;
 let dispose: (() => void) | null = null;
@@ -27,9 +29,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("MessageSegmentView visual lazy loading", () => {
-  it("renders no loading pane placeholder while VisualFrame chunk is pending and mounts once resolved", async () => {
-    const { MessageSegmentView } = await import("./MessageSegmentView");
+describe("MessageSegmentView inline visuals", () => {
+  it("mounts the visual immediately without a loading pane", () => {
     host = document.createElement("div");
     document.body.append(host);
 
@@ -51,25 +52,12 @@ describe("MessageSegmentView visual lazy loading", () => {
     expect(host.querySelector('[aria-busy="true"]')).toBeNull();
     expect(host.querySelector('[role="alert"]')).toBeNull();
 
-    visualMock.pending.resolve({
-      VisualFrame: () => {
-        if (visualMock.fail) throw new Error("visual render crashed");
-        const el = document.createElement("div");
-        el.setAttribute("data-visual-loaded", "true");
-        el.textContent = "Loaded visual";
-        return el;
-      },
-    });
-    await import("./VisualFrame");
-
-    await vi.waitFor(() => expect(host.querySelector("[data-visual-loaded]")).not.toBeNull());
-    expect(host.textContent).toContain("Loaded visual");
+    expect(host.querySelector("figure")).not.toBeNull();
   });
 
   it("retains LazyBoundary crash logging and reload recovery on failure without crashing siblings", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     visualMock.fail = true;
-    const { MessageSegmentView } = await import("./MessageSegmentView");
     host = document.createElement("div");
     document.body.append(host);
 

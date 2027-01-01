@@ -1,14 +1,4 @@
-import {
-  createMemo,
-  Errored,
-  For,
-  Match,
-  Show,
-  Loading,
-  Switch,
-  untrack,
-  useContext,
-} from "solid-js";
+import { createMemo, Errored, For, Match, Show, Switch, untrack, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { reportActionFailure } from "../../lib/actionFailure";
@@ -77,13 +67,10 @@ import { createForkRun, TurnFooter, TurnFooterReserve } from "./TurnFooter";
 import type { TurnDiff } from "../../lib/timeline/stepsSummary";
 import { TurnDiffStrip, type ReviewTurn } from "./TurnDiffStrip";
 import { MessageSegmentView } from "./MessageSegmentView";
-import {
-  SwarmRow,
-  WorkflowRow,
-  PrTimelineRow,
-  swarmReference,
-  workflowReference,
-} from "./timelinePreload";
+import SwarmRow from "./SwarmRow";
+import WorkflowRow from "./WorkflowRow";
+import PrTimelineRow from "./PrWatchRows";
+import { swarmReference, workflowReference } from "./timelinePreload";
 
 export interface TimelineRowProps {
   item: TimelineItem;
@@ -509,54 +496,48 @@ export function TimelineRow(props: TimelineRowProps) {
       <Match when={swarm()}>
         {(run) => (
           <Errored fallback={null}>
-            <Loading>
-              <SwarmRow
-                thread={props.threadId ?? null}
-                id={run().id}
-                launch={run().launch}
-                itemKey={item().key}
-                timestamp={item().timestamp}
-                isTurnStart={props.isTurnStart}
-                searchActive={props.searchActive}
-                arrival={props.arrival}
-                holdPosition={props.holdPosition}
-              />
-            </Loading>
+            <SwarmRow
+              thread={props.threadId ?? null}
+              id={run().id}
+              launch={run().launch}
+              itemKey={item().key}
+              timestamp={item().timestamp}
+              isTurnStart={props.isTurnStart}
+              searchActive={props.searchActive}
+              arrival={props.arrival}
+              holdPosition={props.holdPosition}
+            />
           </Errored>
         )}
       </Match>
       <Match when={workflow()}>
         {(run) => (
           <Errored fallback={null}>
-            <Loading>
-              <WorkflowRow
-                thread={props.threadId ?? null}
-                id={run().id}
-                launch={run().launch}
-                itemKey={item().key}
-                timestamp={item().timestamp}
-                isTurnStart={props.isTurnStart}
-                searchActive={props.searchActive}
-                arrival={props.arrival}
-                holdPosition={props.holdPosition}
-              />
-            </Loading>
+            <WorkflowRow
+              thread={props.threadId ?? null}
+              id={run().id}
+              launch={run().launch}
+              itemKey={item().key}
+              timestamp={item().timestamp}
+              isTurnStart={props.isTurnStart}
+              searchActive={props.searchActive}
+              arrival={props.arrival}
+              holdPosition={props.holdPosition}
+            />
           </Errored>
         )}
       </Match>
       <Match when={isPrWakeMessage(item()) && user()}>
         {(wake) => (
           <Errored fallback={null}>
-            <Loading>
-              <PrTimelineRow
-                item={wake()}
-                hostId={props.hostId}
-                isTurnStart={props.isTurnStart}
-                searchActive={props.searchActive}
-                arrival={props.arrival}
-                holdPosition={props.holdPosition}
-              />
-            </Loading>
+            <PrTimelineRow
+              item={wake()}
+              hostId={props.hostId}
+              isTurnStart={props.isTurnStart}
+              searchActive={props.searchActive}
+              arrival={props.arrival}
+              holdPosition={props.holdPosition}
+            />
           </Errored>
         )}
       </Match>

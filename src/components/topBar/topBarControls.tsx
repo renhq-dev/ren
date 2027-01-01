@@ -7,7 +7,6 @@ import { t } from "../../lib/i18n/runtime";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import { terminalsButtonLabel } from "../../lib/terminals/terminalsStore";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
-import { preloadOnIntent } from "../../lib/idle";
 import { preloadTerminalCanvas } from "../terminals/terminalPaneLoader";
 import { Button } from "../ui/Button";
 import { IconBadge } from "../ui/IconBadge";
@@ -156,7 +155,7 @@ export function NewThreadButton(props: {
   );
 }
 
-const preloadTerminal = preloadOnIntent(preloadTerminalCanvas);
+const preloadTerminal = () => void preloadTerminalCanvas().catch(() => {});
 
 export function TerminalsButton(props: {
   hasTerminals: boolean;

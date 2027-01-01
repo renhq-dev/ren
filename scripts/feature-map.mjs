@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseSync } from "vite";
-import { collectUiComponents } from "./audit-design-system.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const OUTPUT_REL_PATH = "docs/FEATURE_MAP.json";
@@ -228,15 +227,6 @@ function extractDaemonPlugins(rootDir) {
   return { nativeIds, reservedIds, rpcMethods };
 }
 
-function extractDynamicImportSpecifier(node) {
-  const expr = unwrapExpr(node);
-  const body =
-    expr?.type === "ArrowFunctionExpression" || expr?.type === "FunctionExpression"
-      ? unwrapExpr(expr.body)
-      : expr;
-  return body?.type === "ImportExpression" ? readString(body.source, "dynamic import") : null;
-}
-
 export function extractSettingsPages(rootDir, registrySource) {
   const tabsPath = "src/lib/settings/settingsTabs.ts";
   const tabsParsed = parseSource(rootDir, tabsPath);
@@ -268,7 +258,15 @@ export function extractSettingsPages(rootDir, registrySource) {
   }
 
   const descriptorsPath = "src/components/settings/settingsTabs.tsx";
-  const { program } = parseSource(rootDir, descriptorsPath, registrySource);
+  const { program, module } = parseSource(rootDir, descriptorsPath, registrySource);
+  const components = new Map();
+  for (const item of module.staticImports) {
+    for (const entry of item.entries) {
+      if (!entry.isType && entry.importName.kind === "Default") {
+        components.set(entry.localName.value, item.moduleRequest.value);
+      }
+    }
+  }
   const registry = "SETTINGS_PAGE_DESCRIPTORS";
   const pages = {};
   for (const [pageId, value] of readObjectEntries(
@@ -277,11 +275,10 @@ export function extractSettingsPages(rootDir, registrySource) {
   )) {
     if (value?.type !== "CallExpression" || value.callee?.name !== "definePage")
       throw new Error(`feature-map: expected definePage for ${registry}.${pageId}`);
-    const loader = unwrapExpr(value.arguments[1]);
-    const specifier = extractDynamicImportSpecifier(
-      loader?.type === "Identifier" ? findVarInit(program, loader.name, descriptorsPath) : loader,
-    );
-    if (!specifier) throw new Error(`feature-map: missing loader import for ${registry}.${pageId}`);
+    const page = unwrapExpr(value.arguments[1]);
+    const specifier = page?.type === "Identifier" && components.get(page.name);
+    if (!specifier)
+      throw new Error("feature-map: missing page import for " + registry + "." + pageId);
     const meta = metaById.get(pageId);
     if (!meta) throw new Error(`feature-map: page ${pageId} missing from ${tabsPath}`);
     pages[pageId] = {
@@ -361,6 +358,100 @@ function extractQaScenarios(rootDir) {
     };
   }
   return scenarios;
+}
+
+const PASCAL_COMPONENT_NAME = /^[A-Z][A-Za-z0-9]*[a-z]/;
+
+function isComponentVariableInit(init) {
+  return (
+    init?.type === "ArrowFunctionExpression" ||
+    init?.type === "FunctionExpression" ||
+    init?.type === "CallExpression"
+  );
+}
+
+export function collectUiComponents(rootDir) {
+  const uiFiles = fs
+    .globSync("src/components/ui/**/*.tsx", { cwd: rootDir })
+    .map((file) => file.replaceAll("\\", "/"))
+    .filter((file) => !file.endsWith(".test.tsx"))
+    .sort(compareStrings);
+  const components = new Map();
+
+  for (const file of uiFiles) {
+    const add = (name) => {
+      const previous = components.get(name);
+      if (previous && previous !== file) {
+        throw new Error(`Duplicate UI export ${name} in ${previous} and ${file}`);
+      }
+      components.set(name, file);
+    };
+    const { program } = parseSource(rootDir, file);
+    const localFunctions = new Map();
+    for (const stmt of program.body ?? []) {
+      if (stmt.type === "FunctionDeclaration" && stmt.id?.name) {
+        localFunctions.set(stmt.id.name, stmt);
+      } else if (stmt.type === "VariableDeclaration") {
+        for (const decl of stmt.declarations ?? []) {
+          if (decl.id?.type === "Identifier" && isComponentVariableInit(decl.init)) {
+            localFunctions.set(decl.id.name, decl.init);
+          }
+        }
+      }
+    }
+
+    for (const stmt of program.body ?? []) {
+      if (stmt.type === "ExportNamedDeclaration" && stmt.declaration) {
+        const decl = stmt.declaration;
+        if (decl.type === "FunctionDeclaration" && decl.id?.name && /^[A-Z]/.test(decl.id.name)) {
+          add(decl.id.name);
+        } else if (decl.type === "VariableDeclaration") {
+          for (const varDecl of decl.declarations ?? []) {
+            if (
+              varDecl.id?.type === "Identifier" &&
+              PASCAL_COMPONENT_NAME.test(varDecl.id.name) &&
+              isComponentVariableInit(varDecl.init)
+            ) {
+              add(varDecl.id.name);
+            }
+          }
+        }
+      } else if (
+        stmt.type === "ExportNamedDeclaration" &&
+        stmt.specifiers?.length &&
+        !stmt.source
+      ) {
+        for (const spec of stmt.specifiers) {
+          if (spec.exportKind === "type") continue;
+          const localName = spec.local?.name;
+          const exportedName = spec.exported?.name ?? spec.exported?.value;
+          const targetFn = localName ? localFunctions.get(localName) : null;
+          if (targetFn && exportedName && PASCAL_COMPONENT_NAME.test(exportedName)) {
+            add(exportedName);
+          }
+        }
+      } else if (stmt.type === "ExportDefaultDeclaration" && stmt.declaration) {
+        const decl = stmt.declaration;
+        if (decl.type === "FunctionDeclaration") {
+          const compName = decl.id?.name ?? path.basename(file, ".tsx");
+          if (/^[A-Z]/.test(compName)) {
+            add(compName);
+          }
+        } else if (decl.type === "Identifier") {
+          const targetFn = localFunctions.get(decl.name);
+          if (targetFn && PASCAL_COMPONENT_NAME.test(decl.name)) {
+            add(decl.name);
+          }
+        }
+      }
+    }
+  }
+
+  const covered = new Set(components.values());
+  for (const file of uiFiles) {
+    if (!covered.has(file)) throw new Error("feature-map: no UI export in " + file);
+  }
+  return components;
 }
 
 function extractContractTests(rootDir) {

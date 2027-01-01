@@ -5,11 +5,9 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
-  lazy,
   Match,
   onSettled,
   Show,
-  Loading,
   Switch,
   useContext,
   type Accessor,
@@ -58,11 +56,10 @@ import {
   ThreadRow,
 } from "./ActivityRows";
 import { RightSidebarDetails } from "./RightSidebarDetails";
+import SwarmSection from "./SwarmSection";
+import WorkflowSection from "./WorkflowSection";
+import PrWatchBackgroundRows from "./PrWatchBackgroundRows";
 import styles from "./RightSidebar.module.css";
-
-const SwarmSection = lazy(() => import("./SwarmSection"));
-const WorkflowSection = lazy(() => import("./WorkflowSection"));
-const PrWatchBackgroundRows = lazy(() => import("./PrWatchBackgroundRows"));
 
 export interface RightSidebarActions {
   onOpenSubagent: (
@@ -481,11 +478,9 @@ export function RightSidebar(props: RightSidebarProps) {
         </section>
       </Show>
 
-      <Loading>
-        <Show when={ready()}>
-          <Activity />
-        </Show>
-      </Loading>
+      <Show when={ready()}>
+        <Activity />
+      </Show>
     </div>
   );
 }

@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { TimelineItem } from "../timeline/timeline";
 import type { VisualDoc } from "./visualStore";
 import { createVisualDocs } from "./visualDocs";
-import { registerVisualCache } from "./visualCache";
 import { areVisualsCached, preloadVisuals, visualPaths } from "./visualPreload";
 
 const assistant = (key: string, ...paths: string[]) => ({
@@ -38,47 +37,6 @@ describe("visual preload", () => {
     };
     await preloadVisuals([assistant("a", "/v/cached.html", "/v/new.html")], "local-1", { docs });
     expect(fetched).toEqual(["/v/new.html"]);
-  });
-
-  it("waits for the renderer only on threads with visuals, even if documents are cached", async () => {
-    const docs = { peek: () => hit, fetchDoc: vi.fn(async () => doc) };
-    const ready = Promise.withResolvers<void>();
-    const preloadFrame = vi.fn(() => ready.promise);
-    await preloadVisuals([assistant("a")], "local", { docs, preloadFrame });
-    expect(preloadFrame).not.toHaveBeenCalled();
-    const mounted = vi.fn();
-    const waiting = preloadVisuals([assistant("a", "/v/cached.html")], "local", {
-      docs,
-      preloadFrame,
-    }).then(mounted);
-    expect(preloadFrame).toHaveBeenCalledOnce();
-    expect(docs.fetchDoc).not.toHaveBeenCalled();
-    await Promise.resolve();
-    expect(mounted).not.toHaveBeenCalled();
-    ready.resolve();
-    await waiting;
-    expect(mounted).toHaveBeenCalledOnce();
-  });
-
-  it("limits the peer read without revealing a still-loading renderer", async () => {
-    vi.useFakeTimers();
-    try {
-      const renderer = Promise.withResolvers<void>();
-      const peer = Promise.withResolvers<VisualDoc>();
-      const reveal = vi.fn();
-      const waiting = preloadVisuals([assistant("a", "/v/chart.html")], "srv_gpu:thread", {
-        docs: { peek: () => miss, fetchDoc: () => peer.promise },
-        readFile: vi.fn(),
-        preloadFrame: () => renderer.promise,
-      }).then(reveal);
-      await vi.advanceTimersByTimeAsync(501);
-      expect(reveal).not.toHaveBeenCalled();
-      renderer.resolve();
-      await waiting;
-      expect(reveal).toHaveBeenCalledOnce();
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("never preloads a remote thread's visuals through this host's server", async () => {
@@ -152,13 +110,12 @@ describe("visual preload", () => {
       () => doc,
       200,
     );
-    registerVisualCache(docs);
     const items = [assistant("a", "/v/evict.html")];
     expect(areVisualsCached([assistant("plain")], "local")).toBe(true);
-    expect(areVisualsCached(items, "local")).toBe(false);
+    expect(areVisualsCached(items, "local", docs)).toBe(false);
     await docs.fetchDoc("/v/evict.html");
-    expect([docs.size(), areVisualsCached(items, "local")]).toEqual([1, true]);
+    expect([docs.size(), areVisualsCached(items, "local", docs)]).toEqual([1, true]);
     await docs.fetchDoc("/v/other.html");
-    expect([docs.size(), areVisualsCached(items, "local")]).toEqual([1, false]);
+    expect([docs.size(), areVisualsCached(items, "local", docs)]).toEqual([1, false]);
   });
 });

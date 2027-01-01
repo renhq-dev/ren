@@ -1,14 +1,4 @@
-import {
-  createMemo,
-  createSignal,
-  flush,
-  Match,
-  onCleanup,
-  onSettled,
-  Show,
-  Switch,
-  untrack,
-} from "solid-js";
+import { createMemo, createSignal, flush, Match, onSettled, Show, Switch, untrack } from "solid-js";
 import { Portal } from "@solidjs/web";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import FileIcon from "@lucide/solid/icons/file";
@@ -27,7 +17,7 @@ import {
   type ClipBox,
   type LinkPreviewText,
 } from "../../lib/interaction/linkPreview";
-import { createPresenceController } from "../../lib/motion/presence";
+import { createPresenceValue } from "../../lib/motion/presence";
 import { ownedRef } from "../../lib/ownedRef";
 import { claimTooltipEscape, TOOLTIP_EXIT_MS } from "../../lib/interaction/tooltip";
 import { hasAnyHover } from "../../lib/platform/media";
@@ -86,16 +76,15 @@ function fragmentRect(link: HTMLElement, fragment: number): DOMRect {
 
 export function LinkPreview(props: LinkPreviewProps = {}) {
   const [source, setSource] = createSignal<PreviewSource | null>(null);
+  const [instant, setInstant] = createSignal(false);
+  const presence = createPresenceValue(source, () => (instant() ? 0 : TOOLTIP_EXIT_MS));
   const text = createMemo(() => {
-    const current = source();
+    const current = presence.value();
     return current && "threadRef" in current
       ? describeThread(current.threadRef, current.threadSource)
       : current;
   });
-  const presence = createPresenceController(false);
-  onCleanup(presence.dispose);
   const [state, setState] = createSignal<"open" | "closed">("closed");
-  const [instant, setInstant] = createSignal(false);
   let el: HTMLDivElement | undefined;
   let anchor: { link: HTMLElement; fragment: number; top: number; left: number } | null = null;
   let stopTracking = () => {};
@@ -212,7 +201,7 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
     surface.clearLastPointer();
     setInstant(immediate);
     setState("closed");
-    presence.setOpen(false, immediate ? 0 : TOOLTIP_EXIT_MS);
+    setSource(null);
   };
 
   const intent = createPreviewIntent<HTMLElement>({
@@ -225,7 +214,6 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
         "threadRef" in next ? describeThread(next.threadRef, next.threadSource) : next;
       if (!resolved) return false;
       setSource(next);
-      presence.setOpen(true, 0);
       if (untrack(state) === "open") {
         flush();
         place(link, fragmentAt(link, pointerY));
@@ -262,7 +250,7 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
   });
 
   return (
-    <Show when={presence.mounted()}>
+    <Show when={presence.value()}>
       {(_mounted) => {
         const previewRef = ownedRef<HTMLDivElement>((node) => {
           el = node;

@@ -1,9 +1,7 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { globSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import featureMap from "../../../docs/FEATURE_MAP.json";
 import solidLists from "../../../scripts/solid-lists.mjs";
-import { auditDesignSystem } from "../../../scripts/audit-design-system.mjs";
 import {
   CSS_SOURCES,
   parseRules,
@@ -2200,8 +2198,42 @@ function findSpinnerCenteringContractOffenders(
   return offenders;
 }
 
+function rawButtonCount(file: string, code: string) {
+  let count = 0;
+  forEachOpening(parseTsModule(file, code).program, ({ name }) => {
+    if (isNode(name) && name.type === "JSXIdentifier" && name.name === "button") count++;
+  });
+  return count;
+}
+
+function cssAllowlistCounts(file: string, code: string) {
+  const counts: [string, number][] = [];
+  walk(parseTsModule(file, code).program, ({ type, id, init }) => {
+    if (
+      type !== "VariableDeclarator" ||
+      !isNode(id) ||
+      typeof id.name !== "string" ||
+      !id.name.endsWith("ALLOWLIST")
+    )
+      return;
+    if (
+      !isNode(init) ||
+      init.type !== "NewExpression" ||
+      !isNode(init.callee) ||
+      init.callee.name !== "Set"
+    )
+      return;
+    const arg = Array.isArray(init.arguments) && init.arguments[0];
+    const entries = isNode(arg) ? unwrapExpr(arg).elements : [];
+    if (!Array.isArray(entries) || entries.some((entry) => entry?.type === "SpreadElement")) {
+      throw new Error(file + ": cannot count " + id.name);
+    }
+    counts.push([id.name, entries.length]);
+  });
+  return counts;
+}
+
 describe("design system TSX contracts", () => {
-  const report = auditDesignSystem(ROOT);
   const tsxFiles = listSrcTsx();
   const sources = new Map(
     tsxFiles.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
@@ -2447,17 +2479,24 @@ describe("design system TSX contracts", () => {
     ).toEqual([]);
   });
 
-  it("indexes UI exports and their source files in docs/FEATURE_MAP.json", () => {
-    expect(report.primitiveCatalog, "Run pnpm run feature-map").toEqual({
-      uncataloged: [],
-      stale: [],
-    });
-    expect(new Set(Object.values(featureMap.uiPrimitives))).toEqual(
-      new Set(tsxFiles.filter((file) => file.startsWith("src/components/ui/"))),
-    );
+  it("counts raw buttons and asserted allowlists and rejects indirect entries", () => {
+    expect(rawButtonCount("app.tsx", "const app = < button />;")).toBe(1);
+    expect(
+      cssAllowlistCounts("lists.ts", 'const TEST_ALLOWLIST = new Set(["a", "b"] as const);'),
+    ).toEqual([["TEST_ALLOWLIST", 2]]);
+    expect(() =>
+      cssAllowlistCounts("lists.ts", "const TEST_ALLOWLIST = new Set([...entries]);"),
+    ).toThrow(/cannot count TEST_ALLOWLIST/);
   });
 
   it("ratchets design-system allowlist and raw-button ceilings so structural debt cannot silently grow", () => {
+    const rawButtons = tsxFiles
+      .filter((file) => !/^src\/components\/(design|ui)\//.test(file))
+      .reduce((sum, file) => sum + rawButtonCount(file, sources.get(file)!), 0);
+    const counts = globSync(
+      ["src/styles/cssInvariants.test.ts", "src/styles/cssInvariants/**/*.ts"],
+      { cwd: ROOT },
+    ).flatMap((file) => cssAllowlistCounts(file, readFileSync(path.join(ROOT, file), "utf8")));
     const CEILINGS = {
       rawButtons: 1,
       keyedRemounts: 40,
@@ -2474,12 +2513,10 @@ describe("design system TSX contracts", () => {
 
     expect(
       {
-        rawButtons: report.rawButtons.total,
+        rawButtons,
         keyedRemounts: KEYED_REMOUNT_ALLOWLIST.length,
-        allowlistEntries: report.cssInvariantAllowlists.totalEntries,
-        allowlistCounts: Object.fromEntries(
-          report.cssInvariantAllowlists.allowlists.map(({ name, count }) => [name, count]),
-        ),
+        allowlistEntries: counts.reduce((sum, [, count]) => sum + count, 0),
+        allowlistCounts: Object.fromEntries(counts),
       },
       "Clean up new drift or tighten ceilings as entries are removed",
     ).toEqual(CEILINGS);

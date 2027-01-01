@@ -1,13 +1,4 @@
-import {
-  untrack,
-  onSettled,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  For,
-  lazy,
-  Show,
-} from "solid-js";
+import { untrack, onSettled, createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { FIRST_MENU_ITEM, focusFirstMenuItem } from "../../lib/interaction/menuKeys";
 import { t } from "../../lib/i18n/runtime";
 import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
@@ -18,7 +9,6 @@ import type { HarnessKeyView } from "@ren/protocol/ren/credentials";
 import { isOnApiKey } from "../../lib/usage/apiKeyFallback";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
-import { preloadOnIntent } from "../../lib/idle";
 import { Keyed } from "../../lib/keyed";
 import { createDelayedPending } from "../../lib/pending";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
@@ -39,10 +29,8 @@ import { HarnessIcon } from "../ui/HarnessIcon";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import { Popover } from "../ui/Popover";
 import { UsageSourceIcon } from "./UsageSourceIcon";
+import UsageMenuView from "./UsageMenuView";
 import styles from "./UsageMenu.module.css";
-
-const UsageMenuView = lazy(() => import("./UsageMenuView"));
-const preloadUsageMenu = preloadOnIntent(UsageMenuView.preload);
 
 export interface UsageMenuProps {
   reports: readonly UsageReportEntry[];
@@ -303,10 +291,8 @@ export function UsageMenu(props: UsageMenuProps) {
           }
           setOpenWithNotify(next);
         }}
-        onPointerEnter={preloadUsageMenu}
         onFocus={() => {
           props.onSyncClock?.();
-          preloadUsageMenu();
         }}
         aria-expanded={open() ? "true" : "false"}
         aria-controls={open() ? (props.isMobile ? sheetId : popoverId) : undefined}

@@ -1,8 +1,29 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { stripMarkdownFences as withoutFences } from "../../../scripts/audit-design-system.mjs";
 import { nextHeadingSlug } from "../../lib/media/headingSlug";
+
+function withoutFences(text: string) {
+  const lines = text.split(/\r?\n/);
+  const out = [];
+  let fenceChar: string | null = null;
+  let fenceLen = 0;
+  for (const line of lines) {
+    if (!fenceChar) {
+      const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (open?.[1]) {
+        fenceChar = open[1].charAt(0);
+        fenceLen = open[1].length;
+        continue;
+      }
+      out.push(line);
+    } else if (new RegExp(`^ {0,3}${fenceChar}{${fenceLen},}[ \\t]*$`).test(line)) {
+      fenceChar = null;
+      fenceLen = 0;
+    }
+  }
+  return out.join("\n");
+}
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const DOC_BYTE_CEILINGS = {

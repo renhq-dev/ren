@@ -2,15 +2,9 @@ import type { JSX } from "@solidjs/web";
 import { lazy, Loading } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  applyInitialBootLocale,
-  bootClient,
-  loadBootstrapCatalog,
-  RootErrorBoundary,
-} from "./index";
+import { applyInitialBootLocale, bootClient, RootErrorBoundary } from "./index";
 import { SplashScreen } from "./components/ui/SplashScreen";
-import { setLocale } from "./lib/i18n/runtime";
-import { startupText } from "./lib/i18n/startup";
+import { startupText, setLocale, t } from "./lib/i18n/runtime";
 import { clearCrashLog, readCrashLog } from "./lib/platform/crashLog";
 
 let host: HTMLDivElement;
@@ -201,7 +195,6 @@ describe("zero-flash boot and bootstrap recovery", () => {
         new Promise((resolve) => {
           resolveCatalog = resolve;
         }),
-      fallbackEnglish: async () => ({ ok: true, locale: "en", formatLocale: "en" }),
       loadSetup: () => {
         screenStarted = true;
         return new Promise((resolve) => {
@@ -230,70 +223,30 @@ describe("zero-flash boot and bootstrap recovery", () => {
     expect(document.getElementById("ren-boot-splash")).not.toBeNull();
   });
 
-  it("falls back to English once when the desired locale catalog times out or fails", async () => {
-    vi.useFakeTimers();
-    const fallbackEnglish = vi
-      .fn()
-      .mockResolvedValue({ ok: true as const, locale: "en" as const, formatLocale: "en" });
-    const promise = loadBootstrapCatalog({
-      desiredLocale: "ja",
-      init: () => new Promise(() => {}),
-      fallbackEnglish,
-      timeoutMs: 500,
-    });
-
-    await vi.advanceTimersByTimeAsync(500);
-    const result = await promise;
-    expect(result).toEqual({ ok: true, locale: "en", fellBackToEnglish: true });
-    expect(fallbackEnglish).toHaveBeenCalledTimes(1);
-  });
-
-  it("clears the splash and renders localized startup recovery UI when both primary and English fallback fail, and recovers on Retry", async () => {
-    vi.useFakeTimers();
-    installSplash();
-    host = document.createElement("div");
-    document.body.append(host);
-
-    let attempt = 0;
-    const initCatalog = vi.fn(() => {
-      attempt += 1;
-      if (attempt === 1)
-        return Promise.resolve({ ok: false as const, stale: false as const, error: "boom" });
-      return Promise.resolve({ ok: true as const, locale: "ja" as const, formatLocale: "ja" });
-    });
-    const fallbackEnglish = vi
-      .fn()
-      .mockResolvedValue({ ok: false as const, stale: false as const, error: "en boom" });
-
-    const handle = bootClient({
-      root: host,
-      screen: "app",
-      resolveLocale: () => "ja",
-      initCatalog,
-      fallbackEnglish,
-      loadApp: async () => () => <div data-test="app-mounted">ok</div>,
-    });
-    dispose = handle.dispose;
-
-    await handle.ready;
-
-    expect(fallbackEnglish).toHaveBeenCalledTimes(1);
-    expect(document.getElementById("ren-boot-splash")).toBeNull();
-    expect(document.getElementById("ren-boot-splash-style")).toBeNull();
-    const alert = host.querySelector<HTMLElement>('[role="alert"]');
-    expect(alert?.textContent).toContain(startupText("ja", "startup.catalogLoadFailed"));
-
-    const retryBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
-      (btn) => btn.textContent === startupText("ja", "startup.retry"),
-    );
-    expect(retryBtn).toBeDefined();
-    retryBtn?.click();
-
-    await vi.waitFor(() => {
-      expect(host.querySelector('[data-test="app-mounted"]')?.textContent).toBe("ok");
-    });
-    expect(initCatalog).toHaveBeenCalledTimes(2);
-  });
+  it.each(["timeout", "failure"])(
+    "boots in English after a non-English catalog %s",
+    async (kind) => {
+      vi.useFakeTimers();
+      installSplash();
+      host = document.createElement("div");
+      document.body.append(host);
+      const handle = bootClient({
+        root: host,
+        screen: "app",
+        resolveLocale: () => "ja",
+        initCatalog: () =>
+          kind === "timeout" ? new Promise(() => {}) : Promise.reject(new Error("offline")),
+        timeoutMs: 500,
+        loadApp: async () => () => <div>{t("common.actions.save")}</div>,
+      });
+      dispose = handle.dispose;
+      await vi.advanceTimersByTimeAsync(500);
+      await handle.ready;
+      expect(document.documentElement.lang).toBe("en");
+      expect(host.textContent).toBe("Save");
+      expect(document.getElementById("ren-boot-splash")).not.toBeNull();
+    },
+  );
 
   it("recovers cleanly instead of deadlocking the splash when a lazy screen chunk fails to load", async () => {
     installSplash();
@@ -305,7 +258,6 @@ describe("zero-flash boot and bootstrap recovery", () => {
       screen: "setup",
       resolveLocale: () => "en",
       initCatalog: async () => ({ ok: true, locale: "en", formatLocale: "en" }),
-      fallbackEnglish: async () => ({ ok: true, locale: "en", formatLocale: "en" }),
       loadSetup: () => Promise.reject(new Error("offline chunk")),
     });
     dispose = handle.dispose;
@@ -336,21 +288,18 @@ describe("zero-flash boot and bootstrap recovery", () => {
       root: host,
       screen: "local",
       resolveLocale: () => "en",
-      initCatalog: async () => {
-        attempt += 1;
-        if (attempt === 1) return { ok: false, stale: false, error: "offline" };
-        return { ok: true, locale: "en", formatLocale: "en" };
+      loadSetup: async () => {
+        if (++attempt === 1) throw new Error("offline");
+        return () => (
+          <SplashScreen
+            phase="error"
+            error="Couldn't reach ren"
+            hint="Make sure ren is running on this Mac, then retry."
+            onRetry={() => {}}
+            onExited={() => {}}
+          />
+        );
       },
-      fallbackEnglish: async () => ({ ok: false, stale: false, error: "offline" }),
-      loadSetup: async () => () => (
-        <SplashScreen
-          phase="error"
-          error="Couldn't reach ren"
-          hint="Make sure ren is running on this Mac, then retry."
-          onRetry={() => {}}
-          onExited={() => {}}
-        />
-      ),
     });
     dispose = handle.dispose;
 
@@ -386,7 +335,6 @@ describe("zero-flash boot and bootstrap recovery", () => {
       timeoutMs: 500,
       resolveLocale: () => "en",
       initCatalog: async () => ({ ok: true, locale: "en", formatLocale: "en" }),
-      fallbackEnglish: async () => ({ ok: true, locale: "en", formatLocale: "en" }),
       loadSetup: () => pendingSetup.promise,
     });
     dispose = handle.dispose;

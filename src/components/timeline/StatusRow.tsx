@@ -1,15 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import {
-  createMemo,
-  createSignal,
-  Errored,
-  lazy,
-  onSettled,
-  Show,
-  Loading,
-  untrack,
-  useContext,
-} from "solid-js";
+import { createMemo, createSignal, Errored, onSettled, Show, untrack, useContext } from "solid-js";
 import type { AgentTaskItem } from "@ren/protocol/agent-types";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { isElementOverflowing } from "../../lib/interaction/tooltip";
@@ -39,11 +29,9 @@ import { BaseButton } from "../ui/BaseButton";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { createElapsedClock, ElapsedTimer } from "./ElapsedTimer";
 import { Shimmer } from "../ui/Shimmer";
+import WaitingMenu from "./WaitingMenu";
 import styles from "./StatusRow.module.css";
 import { TodoPopover } from "./TodoPopover";
-
-const loadWaitingMenu = () => import("./WaitingMenu");
-const WaitingMenu = lazy(loadWaitingMenu);
 
 export interface WaitingActions {
   activity: ThreadActivityStore;
@@ -317,13 +305,6 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
     };
   });
 
-  bindObserver(
-    () => waitingTarget()?.kind === "menu",
-    () => {
-      void loadWaitingMenu().catch(() => {});
-    },
-  );
-
   const openWaiting = (e?: MouseEvent) => {
     const run = actions();
     if (!run) return;
@@ -424,28 +405,26 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
               return null;
             }}
           >
-            <Loading>
-              <WaitingMenu
-                open={menuOpen()}
-                byKeyboard={menuByKeyboard()}
-                popupRole={waitingMenuRole()}
-                anchor={() => triggerEl}
-                targets={waitingTargets()}
-                activity={currentActions().activity}
-                threadId={currentActions().threadId}
-                onPeek={(id, el, byKeyboard) =>
-                  byKeyboard || menuByKeyboard()
-                    ? actions()?.peek(id, true, el)
-                    : actions()?.peek(id, false, el)
-                }
-                onOpenSubagent={(id, el, byKeyboard) =>
-                  byKeyboard || menuByKeyboard()
-                    ? actions()?.openSubagent(id, el, true)
-                    : actions()?.openSubagent(id, el)
-                }
-                onClose={() => setMenuOpen(false)}
-              />
-            </Loading>
+            <WaitingMenu
+              open={menuOpen()}
+              byKeyboard={menuByKeyboard()}
+              popupRole={waitingMenuRole()}
+              anchor={() => triggerEl}
+              targets={waitingTargets()}
+              activity={currentActions().activity}
+              threadId={currentActions().threadId}
+              onPeek={(id, el, byKeyboard) =>
+                byKeyboard || menuByKeyboard()
+                  ? actions()?.peek(id, true, el)
+                  : actions()?.peek(id, false, el)
+              }
+              onOpenSubagent={(id, el, byKeyboard) =>
+                byKeyboard || menuByKeyboard()
+                  ? actions()?.openSubagent(id, el, true)
+                  : actions()?.openSubagent(id, el)
+              }
+              onClose={() => setMenuOpen(false)}
+            />
           </Errored>
         )}
       </Show>

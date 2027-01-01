@@ -28,7 +28,7 @@ function InitialWait(props: { startedAt: number; children: JSX.Element }) {
   );
 }
 
-function BootHold(props: { label: string }) {
+export function BootHold(props: { label: string }) {
   useBootGate(`lazy:${untrack(() => props.label)}`, () => false);
   return null;
 }

@@ -3,8 +3,7 @@ import type { CompiledCatalog } from "../messages.ts";
 
 export type LazyCatalogLoader = () => Promise<{ readonly catalog: CompiledCatalog }>;
 
-export const CATALOG_LOADERS: Readonly<Record<Locale, LazyCatalogLoader>> = {
-  en: () => import("virtual:ren-i18n/en"),
+export const CATALOG_LOADERS: Readonly<Record<Exclude<Locale, "en">, LazyCatalogLoader>> = {
   ja: () => import("virtual:ren-i18n/ja"),
   es: () => import("virtual:ren-i18n/es"),
   "zh-Hans": () => import("virtual:ren-i18n/zh-Hans"),

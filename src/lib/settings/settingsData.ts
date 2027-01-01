@@ -1,3 +1,4 @@
+import { isHostSettingsTab } from "./settingsTabs";
 import type { HostIdInput, RegistrationIdInput } from "../daemon/hostRef";
 import type { HostAdd, HostDirectory, HostSummary, HostUpdate, RenProject } from "@ren/client";
 import type { SchedulesClient } from "../daemon/client";
@@ -27,6 +28,9 @@ export type HostSettingsEntryPage =
   | { tab: "harnesses"; page: HarnessesEntryPage };
 
 export type SettingsEntryPage = AppSettingsEntryPage | HostSettingsEntryPage;
+
+export const isHostEntryPage = (entry: SettingsEntryPage): entry is HostSettingsEntryPage =>
+  isHostSettingsTab(entry.tab);
 
 export interface SettingsHostScope {
   offlineNotice?: string | null;

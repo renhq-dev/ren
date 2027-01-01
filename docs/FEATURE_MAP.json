@@ -568,6 +568,7 @@
     "ArmedButton": "src/components/ui/ArmedButton.tsx",
     "AttachmentKindIcon": "src/components/ui/AttachmentKindIcon.tsx",
     "BaseButton": "src/components/ui/BaseButton.tsx",
+    "BootHold": "src/components/ui/LazyBoundary.tsx",
     "BrandFrame": "src/components/ui/BrandFrame.tsx",
     "BusyLabel": "src/components/ui/States.tsx",
     "Button": "src/components/ui/Button.tsx",

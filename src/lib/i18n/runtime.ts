@@ -5,7 +5,7 @@ import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
 import { nativeShell } from "../platform/platform";
 import { registerPlatformTranslator } from "../platform/platformText";
 import { CATALOG_LOADERS } from "./generated/loaders.ts";
-import type { PlainMessageKey } from "./generated/types.ts";
+import type { PlainMessageKey, StartupMessageKey } from "./generated/types.ts";
 import {
   ENABLED_LOCALES,
   LANGUAGE_STORAGE_KEY,
@@ -25,9 +25,16 @@ import {
   type PlainTranslateArgs,
   type Translator,
 } from "./messages.ts";
-import { startupText } from "./startup.ts";
+import { catalog as english } from "virtual:ren-i18n/en";
+import { STARTUP_CATALOGS } from "./generated/startup.ts";
 
-export type I18nLoadStatus = "idle" | "loading" | "ready" | "error";
+export function startupText(locale: RuntimeLocale, key: StartupMessageKey): string {
+  return locale === PSEUDO_LOCALE
+    ? "[" + STARTUP_CATALOGS.en[key] + "]"
+    : STARTUP_CATALOGS[locale][key];
+}
+
+export type I18nLoadStatus = "loading" | "ready" | "error";
 
 export interface CatalogModule {
   readonly catalog: CompiledCatalog;
@@ -67,9 +74,8 @@ interface I18nRuntime {
   readonly setLanguagePreference: (preference: LanguagePreference) => Promise<I18nSwitchResult>;
 }
 
-const EMPTY_CATALOG: CompiledCatalog = Object.freeze({});
-
 export function defaultCatalogLoader(locale: RuntimeLocale): Promise<CatalogModule> {
+  if (locale === "en") return Promise.resolve({ catalog: english });
   if (locale === PSEUDO_LOCALE) {
     if (
       import.meta.env.DEV ||
@@ -147,27 +153,22 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
     }
   };
 
-  const catalogCache = new Map<RuntimeLocale, CompiledCatalog>();
-  let fallbackCatalog: CompiledCatalog | undefined = options.fallbackCatalog;
-  if (options.initialCatalog) {
-    catalogCache.set("en", options.initialCatalog);
-    fallbackCatalog ??= options.initialCatalog;
-  }
+  const initialCatalog = options.initialCatalog ?? english;
+  const catalogCache = new Map<RuntimeLocale, CompiledCatalog>([["en", initialCatalog]]);
+  const fallbackCatalog = options.fallbackCatalog ?? initialCatalog;
 
   const initialPref = parseLanguagePreference(readStorage(), enabledLocales) ?? "system";
   const initialTranslator = createTranslator({
     locale: "en",
     formatLocale: "en",
-    catalog: options.initialCatalog ?? EMPTY_CATALOG,
-    ...(fallbackCatalog ? { fallbackCatalog } : {}),
+    catalog: initialCatalog,
+    fallbackCatalog,
   });
 
   const [translator, setTranslator] = createSignal<Translator>(initialTranslator);
   const [preference, setPreference] = createSignal<LanguagePreference>(initialPref);
   const [pendingPreference, setPendingPreference] = createSignal<LanguagePreference | null>(null);
-  const [status, setStatus] = createSignal<I18nLoadStatus>(
-    options.initialCatalog ? "ready" : "idle",
-  );
+  const [status, setStatus] = createSignal<I18nLoadStatus>("ready");
 
   let loadSeq = 0;
 
@@ -197,18 +198,13 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
         }
         catalog = loaded;
         catalogCache.set(targetLocale, catalog);
-        if (targetLocale === "en" && !fallbackCatalog) {
-          fallbackCatalog = catalog;
-        }
-      } else if (seq !== loadSeq) {
-        return { ok: false, stale: true };
       }
 
       const nextTranslator = createTranslator({
         locale: targetLocale,
         formatLocale: targetFormatLocale,
         catalog,
-        ...(fallbackCatalog && targetLocale !== "en" ? { fallbackCatalog } : {}),
+        fallbackCatalog,
       });
 
       setTranslator(nextTranslator);

@@ -7,13 +7,13 @@ import App from "./App";
 import { DialogBackdrop } from "./components/ui/Dialog";
 import {
   i18n,
+  startupText,
   initI18n,
   resolveInitialLocale,
   setLocale,
   type I18nSwitchResult,
 } from "./lib/i18n/runtime";
 import type { RuntimeLocale } from "./lib/i18n/locales";
-import { startupText, type StartupMessageKey } from "./lib/i18n/startup";
 import { nativeShell, previewShell, startScreen, type LaunchScreen } from "./lib/platform/platform";
 import { copyText } from "./lib/platform/clipboard";
 import {
@@ -26,7 +26,7 @@ import { bindSurface } from "./lib/surface";
 import { bindContextMenus } from "./lib/interaction/contextMenu";
 import { bindWindowActive } from "./lib/platform/windowActive";
 
-export const BOOTSTRAP_CATALOG_TIMEOUT_MS = 8_000;
+import { withBootDeadline } from "./lib/boot";
 
 function removeBootSplash(doc: Document = document) {
   doc.querySelectorAll("#ren-boot-splash, #ren-boot-splash-style").forEach((el) => el.remove());
@@ -193,78 +193,6 @@ export function RootErrorBoundary(props: { children: JSX.Element; onReload?: () 
   );
 }
 
-function StartupRecovery(props: {
-  locale: RuntimeLocale;
-  messageKey: StartupMessageKey;
-  details?: string | undefined;
-  onRetry: () => void;
-  onReload: () => void;
-}) {
-  return (
-    <RecoveryView
-      message={startupText(props.locale, props.messageKey)}
-      retryLabel={startupText(props.locale, "startup.retry")}
-      reloadLabel={startupText(props.locale, "startup.reload")}
-      onRetry={props.onRetry}
-      onReload={props.onReload}
-    >
-      <Show when={props.details !== undefined}>
-        {crashDisclosure(props.locale, () => props.details ?? "")}
-      </Show>
-    </RecoveryView>
-  );
-}
-
-function raceWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
-  return new Promise((resolve) => {
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      resolve(null);
-    }, timeoutMs);
-    void promise
-      .then((value) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve(value);
-      })
-      .catch(() => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve(null);
-      });
-  });
-}
-
-export interface BootstrapCatalogResult {
-  readonly ok: boolean;
-  readonly locale: RuntimeLocale;
-  readonly fellBackToEnglish: boolean;
-}
-
-export async function loadBootstrapCatalog(options: {
-  readonly desiredLocale: RuntimeLocale;
-  readonly init: () => Promise<I18nSwitchResult>;
-  readonly fallbackEnglish: () => Promise<I18nSwitchResult>;
-  readonly timeoutMs?: number | undefined;
-}): Promise<BootstrapCatalogResult> {
-  const timeoutMs = options.timeoutMs ?? BOOTSTRAP_CATALOG_TIMEOUT_MS;
-  const primary = await raceWithTimeout(options.init(), timeoutMs);
-  if (primary?.ok) {
-    return { ok: true, locale: primary.locale, fellBackToEnglish: false };
-  }
-  if (options.desiredLocale !== "en") {
-    const fallback = await raceWithTimeout(options.fallbackEnglish(), timeoutMs);
-    if (fallback?.ok) {
-      return { ok: true, locale: fallback.locale, fellBackToEnglish: true };
-    }
-  }
-  return { ok: false, locale: options.desiredLocale, fellBackToEnglish: false };
-}
-
 type SetupComponent = Component<{ screen: Exclude<LaunchScreen, "app"> }>;
 type DesignComponent = Component;
 const designEnabled = import.meta.env.DEV || import.meta.env.MODE === "gallery";
@@ -277,7 +205,6 @@ export interface BootClientOptions {
   readonly timeoutMs?: number | undefined;
   readonly resolveLocale?: () => RuntimeLocale;
   readonly initCatalog?: () => Promise<I18nSwitchResult>;
-  readonly fallbackEnglish?: () => Promise<I18nSwitchResult>;
   readonly loadApp?: () => Promise<Component>;
   readonly loadDesign?: () => Promise<DesignComponent>;
   readonly loadSetup?: () => Promise<SetupComponent>;
@@ -293,7 +220,6 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
   const doc = options.doc ?? document;
   const resolveLocale = options.resolveLocale ?? (() => resolveInitialLocale().locale);
   const initCatalog = options.initCatalog ?? (() => initI18n());
-  const fallbackEnglish = options.fallbackEnglish ?? (() => setLocale("en", "en"));
   const loadApp = options.loadApp ?? (() => Promise.resolve(App));
   const loadDesign =
     options.loadDesign ??
@@ -306,194 +232,94 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
   const onReload = options.onReload ?? (() => location.reload());
 
   let disposed = false;
-  const isDisposed = () => disposed;
-  let disposeRender: (() => void) | null = null;
-  let attemptSeq = 0;
-  let savedSplash: HTMLElement | null = null;
-  let savedSplashStyle: HTMLElement | null = null;
+  let disposeRender: (() => void) | undefined;
+  const splash = doc.getElementById("ren-boot-splash");
+  const splashStyle = doc.getElementById("ren-boot-splash-style");
 
-  const detachBootSplash = () => {
-    const splash = doc.getElementById("ren-boot-splash");
-    if (splash) {
-      savedSplash = splash;
-      splash.remove();
+  const loadScreen = async (): Promise<() => JSX.Element> => {
+    const screen = options.screen;
+    if (screen !== "app") {
+      const Setup = await loadSetup();
+      return () => <Setup screen={screen} />;
     }
-    const style = doc.getElementById("ren-boot-splash-style");
-    if (style) {
-      savedSplashStyle = style;
-      style.remove();
-    }
+    const Page = await (options.design && loadDesign ? loadDesign() : loadApp());
+    return () => <Page />;
   };
 
-  const restoreBootSplash = () => {
-    if (savedSplashStyle && !doc.getElementById("ren-boot-splash-style")) {
-      doc.head.append(savedSplashStyle);
-    }
-    if (savedSplash && !doc.getElementById("ren-boot-splash")) {
-      savedSplash.removeAttribute("data-phase");
-      savedSplash.removeAttribute("data-exit");
-      savedSplash.setAttribute("data-enter", "");
-      savedSplash.setAttribute("aria-busy", "true");
-      if (options.root.parentNode) {
-        options.root.parentNode.insertBefore(savedSplash, options.root);
-      } else {
-        doc.body.append(savedSplash);
-      }
-    }
+  const initLocale = async () => {
+    const desired = resolveLocale();
+    applyInitialBootLocale(doc, desired);
+    const result = await withBootDeadline(initCatalog(), options.timeoutMs).catch(() => null);
+    if (disposed) return;
+    if (!result?.ok) await setLocale("en");
+    doc.documentElement.lang = result?.ok ? result.locale : "en";
   };
 
-  const mountRender = (view: () => JSX.Element) => {
-    disposeRender?.();
-    disposeRender = null;
-    if (isDisposed()) return;
-    disposeRender = render(view, options.root);
-  };
-
-  const runAttempt = async (): Promise<void> => {
-    const seq = ++attemptSeq;
-    const timeoutMs = options.timeoutMs ?? BOOTSTRAP_CATALOG_TIMEOUT_MS;
-    if (seq > 1) {
-      disposeRender?.();
-      disposeRender = null;
-      restoreBootSplash();
-    }
-    const desiredLocale = resolveLocale();
-    applyInitialBootLocale(doc, desiredLocale);
-
-    const catalogPromise = loadBootstrapCatalog({
-      desiredLocale,
-      init: initCatalog,
-      fallbackEnglish,
-      timeoutMs,
-    });
-
-    type ScreenLoad =
-      | { readonly ok: true; readonly renderView: () => JSX.Element }
-      | { readonly ok: false; readonly error: unknown };
-
-    const loadScreen = async (): Promise<ScreenLoad> => {
-      try {
-        if (options.screen === "app") {
-          if (options.design && loadDesign) {
-            const DesignPage = await loadDesign();
-            return {
-              ok: true,
-              renderView: () => (
-                <RootErrorBoundary onReload={onReload}>
-                  <DesignPage />
-                </RootErrorBoundary>
-              ),
-            };
-          }
-          const AppPage = await loadApp();
-          return {
-            ok: true,
-            renderView: () => (
-              <RootErrorBoundary onReload={onReload}>
-                <AppPage />
-              </RootErrorBoundary>
-            ),
-          };
-        }
-        const setupScreen = options.screen;
-        const ServerSetup = await loadSetup();
-        return {
-          ok: true,
-          renderView: () => (
-            <RootErrorBoundary onReload={onReload}>
-              <ServerSetup screen={setupScreen} />
-            </RootErrorBoundary>
-          ),
-        };
-      } catch (error) {
-        return { ok: false, error };
-      }
-    };
-
-    const screenLoadPromise = loadScreen();
-    const screenPromise = raceWithTimeout(screenLoadPromise, timeoutMs);
-
-    const catalogResult = await catalogPromise;
-    if (isDisposed() || seq !== attemptSeq) return;
-
-    if (!catalogResult.ok) {
-      const entry = recordClientCrash(
-        "lazy-boundary",
-        new Error(["catalog_load_failed", desiredLocale].join(":")),
-        { boundary: "boot:catalog", log: false },
-      );
-      const formatted = formatCrashEntry(entry);
-      detachBootSplash();
-      doc.documentElement.lang = desiredLocale;
-      mountRender(() => (
-        <StartupRecovery
-          locale={desiredLocale}
-          messageKey="startup.catalogLoadFailed"
-          details={formatted}
-          onRetry={() => void runAttempt()}
-          onReload={onReload}
-        />
-      ));
-      return;
-    }
-
-    doc.documentElement.lang = catalogResult.locale;
-    const screenResult = await screenPromise;
-    if (isDisposed() || seq !== attemptSeq) return;
-
-    if (!screenResult?.ok) {
-      const bootError =
-        screenResult === null
-          ? new Error(["boot_timeout", `${timeoutMs}ms`].join(":"))
-          : screenResult.error;
-      const entry = recordClientCrash("lazy-boundary", bootError, {
-        boundary: `boot:${options.screen}`,
-        log: false,
-      });
-      const [details, setDetails] = createSignal(formatCrashEntry(entry));
-      if (screenResult === null) {
-        void screenLoadPromise.then((late) => {
-          if (late.ok || isDisposed() || seq !== attemptSeq) return;
-          const lateEntry = recordClientCrash("lazy-boundary", late.error, {
-            boundary: `boot:${options.screen}`,
+  const runAttempt = async () => {
+    const localeReady = initLocale();
+    const screen = loadScreen();
+    const result = await withBootDeadline(screen, options.timeoutMs).then(
+      (view) => ({ ok: true as const, view }),
+      (error: unknown) => ({ ok: false as const, error }),
+    );
+    await localeReady;
+    if (disposed) return;
+    if (!result.ok) {
+      const record = (error: unknown) =>
+        formatCrashEntry(
+          recordClientCrash("lazy-boundary", error, {
+            boundary: "boot:" + options.screen,
             log: false,
-          });
-          setDetails(formatCrashEntry(lateEntry));
-        });
-      }
-      detachBootSplash();
-      mountRender(() => (
-        <StartupRecovery
-          locale={catalogResult.locale}
-          messageKey="startup.somethingWentWrong"
-          details={details()}
-          onRetry={() => void runAttempt()}
-          onReload={onReload}
-        />
-      ));
+          }),
+        );
+      const [details, setDetails] = createSignal(record(result.error));
+      const locale = i18n().locale;
+      let retried = false;
+      void screen.catch((error: unknown) => {
+        if (!disposed && !retried && error !== result.error) setDetails(record(error));
+      });
+      const retry = () => {
+        retried = true;
+        disposeRender?.();
+        disposeRender = undefined;
+        if (splashStyle) doc.head.append(splashStyle);
+        if (splash) options.root.before(splash);
+        void runAttempt();
+      };
+      removeBootSplash(doc);
+      disposeRender = render(
+        () => (
+          <RecoveryView
+            message={startupText(locale, "startup.somethingWentWrong")}
+            retryLabel={startupText(locale, "startup.retry")}
+            reloadLabel={startupText(locale, "startup.reload")}
+            onRetry={retry}
+            onReload={onReload}
+          >
+            {crashDisclosure(locale, details)}
+          </RecoveryView>
+        ),
+        options.root,
+      );
       return;
     }
-
-    if (options.screen === "app" && options.design) {
-      removeBootSplash(doc);
-    }
-    mountRender(() => (
-      <>
-        <DialogBackdrop />
-        {screenResult.renderView()}
-      </>
-    ));
+    if (options.screen === "app" && options.design) removeBootSplash(doc);
+    disposeRender = render(
+      () => (
+        <>
+          <DialogBackdrop />
+          <RootErrorBoundary onReload={onReload}>{result.view()}</RootErrorBoundary>
+        </>
+      ),
+      options.root,
+    );
   };
 
   return {
     ready: runAttempt(),
     dispose: () => {
       disposed = true;
-      attemptSeq++;
       disposeRender?.();
-      disposeRender = null;
-      savedSplash = null;
-      savedSplashStyle = null;
     },
   };
 }

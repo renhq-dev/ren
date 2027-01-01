@@ -1,5 +1,20 @@
 import type { DaemonConnState } from "./daemon/daemon";
 
+export async function withBootDeadline<T>(load: Promise<T>, timeoutMs = 8000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(["boot_timeout", String(timeoutMs) + "ms"].join(":"))),
+      timeoutMs,
+    );
+  });
+  try {
+    return await Promise.race([load, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const SLOW_BOOT_MS = 2500;
 export const STAGE_BOOT_TIMEOUT_MS = 2000;
 export const SPLASH_EXIT_MS = 280;

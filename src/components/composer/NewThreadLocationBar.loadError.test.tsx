@@ -7,9 +7,11 @@ import { clearCrashLog, readCrashLog } from "../../lib/platform/crashLog";
 import { stubMatchMedia } from "../../test/domStubs";
 import { NewThreadLocationBar } from "./NewThreadLocationBar";
 
-vi.mock("./LocationPicker", () => {
-  throw new Error("chunk failed");
-});
+vi.mock("./LocationPicker", () => ({
+  default() {
+    throw new Error("picker failed");
+  },
+}));
 
 let dispose: (() => void) | undefined;
 

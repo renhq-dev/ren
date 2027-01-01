@@ -1,4 +1,4 @@
-import { createEffect, createSignal, untrack, type Accessor } from "solid-js";
+import { createEffect, createSignal, type Accessor } from "solid-js";
 import {
   parseReleaseDate,
   RELEASE_DATE_FORMAT_OPTIONS,
@@ -6,7 +6,7 @@ import {
   type ReleaseMetadata,
 } from "../../platform/changelog.ts";
 import { ENABLED_LOCALES, PSEUDO_LOCALE, type Locale, type RuntimeLocale } from "../locales.ts";
-import { i18n, i18nStatus, initI18n } from "../runtime.ts";
+import { i18n } from "../runtime.ts";
 import { PSEUDO_WHATS_NEW_LOADER, WHATS_NEW_LOADERS, type LazyWhatsNewModule } from "./loaders.ts";
 
 type WhatsNewModuleLoader = (locale: RuntimeLocale) => Promise<LazyWhatsNewModule>;
@@ -134,7 +134,6 @@ export function warmWhatsNew(
   loader: WhatsNewLoader = defaultWhatsNewLoader,
 ): Promise<void> {
   if (!meta) return Promise.resolve();
-  if (i18nStatus() === "idle") void initI18n().catch(() => {});
   if (loader.getCached(meta, locale)) return Promise.resolve();
   return loader.load(meta, locale).then(
     () => undefined,
@@ -179,10 +178,6 @@ export function createWhatsNewState(options: WhatsNewStateOptions): WhatsNewStat
         notifiedVersion = null;
         setState({ kind: "idle" });
         return invalidate;
-      }
-
-      if (untrack(i18nStatus) === "idle") {
-        void initI18n().catch(() => {});
       }
 
       const cached = loader.getCached(currentMeta, currentLocale);

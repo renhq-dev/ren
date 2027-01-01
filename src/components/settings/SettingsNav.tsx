@@ -32,7 +32,7 @@ import {
   type SettingsTab,
   type SettingsView,
 } from "../../lib/settings/settingsTabs";
-import { preloadSettingsPage, SETTINGS_PAGE_DESCRIPTORS } from "./settingsTabs";
+import { SETTINGS_PAGE_DESCRIPTORS } from "./settingsTabs";
 
 export type { SettingsHostScope };
 
@@ -165,8 +165,6 @@ function RailGroup(props: RailProps & { group: "app" | "host"; tabStop: Settings
             aria-current={props.view === tab() ? "page" : undefined}
             tabindex={tab() === props.tabStop ? 0 : -1}
             disabled={props.disabled}
-            onPointerEnter={() => preloadSettingsPage(tab())}
-            onFocus={() => preloadSettingsPage(tab())}
             onClick={() => props.onSelect(tab())}
           >
             <TabIcon tab={tab()} size={14} />
@@ -251,8 +249,6 @@ export function SettingsRail(props: RailProps) {
           aria-label={t("settings.nav.shortcuts")}
           aria-current={props.view === "shortcuts" ? "page" : undefined}
           disabled={props.disabled}
-          onPointerEnter={() => preloadSettingsPage("shortcuts")}
-          onFocus={() => preloadSettingsPage("shortcuts")}
           onClick={() => props.onSelect("shortcuts")}
         >
           <TabIcon tab="shortcuts" size={13} />
@@ -272,8 +268,6 @@ export function SettingsRail(props: RailProps) {
           aria-current={props.view === "about" ? "page" : undefined}
           disabled={props.disabled}
           translate="no"
-          onPointerEnter={() => preloadSettingsPage("about")}
-          onFocus={() => preloadSettingsPage("about")}
           onClick={() => props.onSelect("about")}
         >
           {`v${__REN_VERSION__}`}
@@ -307,8 +301,6 @@ function IndexGroup(props: SettingsNavProps & { group: keyof typeof SETTINGS_GRO
             <BaseButton
               class={list.row}
               data-settings-tab={tab()}
-              onPointerEnter={() => preloadSettingsPage(tab())}
-              onFocus={() => preloadSettingsPage(tab())}
               onClick={() => props.onSelect(tab())}
             >
               <span class={list.icon}>
@@ -359,7 +351,7 @@ export default function SettingsBody(
     disabled: boolean;
     contentRef: (el: HTMLDivElement) => void;
     header: JSX.Element;
-    children: JSX.Element;
+    children: (pages: typeof SETTINGS_PAGE_DESCRIPTORS) => JSX.Element;
   },
 ) {
   return (
@@ -371,7 +363,7 @@ export default function SettingsBody(
         {props.header}
         <div ref={props.contentRef} class={`${dialog.content} ${parts.contentFrame}`}>
           <Show when={props.view !== "index"} fallback={<SettingsIndex {...props} />}>
-            {props.children}
+            {props.children(SETTINGS_PAGE_DESCRIPTORS)}
           </Show>
         </div>
       </div>

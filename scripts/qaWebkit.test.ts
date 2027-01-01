@@ -420,6 +420,16 @@ describe("qa-webkit cold-boot i18n chunk checks", () => {
       errors: [],
     });
 
+    expect(checkColdBootI18nChunks([], origin, "en").errors).toEqual([]);
+    expect(checkColdBootI18nChunks([], origin, "ja").errors).toHaveLength(1);
+    expect(
+      checkColdBootI18nChunks(
+        [origin + "/@id/__x00__i18n-catalog-en.js", origin + "/@id/__x00__i18n-catalog-ja.js"],
+        origin,
+        "ja",
+      ).errors,
+    ).toEqual([]);
+
     const bad = checkColdBootI18nChunks(
       [
         `${origin}/assets/en-Bk-OoPmH.js`,
