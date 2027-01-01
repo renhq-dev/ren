@@ -104,13 +104,6 @@ export function createDiffListing(
 export type LocationDiffStore = StoreAccessors<ReturnType<typeof createLocationDiffStore>>;
 
 const MAX_CACHE_ENTRIES = 32;
-const activeComparisons = new Set<{ cacheKey: string }>();
-
-export function trimLocationDiffCache() {
-  const active = new Set(Array.from(activeComparisons, ({ cacheKey }) => cacheKey));
-  diffCache.trim(MAX_DIFF_CACHE_BYTES / 4, (key) => active.has(key));
-}
-
 const diffCache = createByteLru<readonly LocationDiffFile[]>({
   maxBytes: MAX_DIFF_CACHE_BYTES,
   maxEntries: MAX_CACHE_ENTRIES,
@@ -447,17 +440,6 @@ export function createDiffComparison(
       cacheKey: cwd ? diffCacheKey(hostId, cwd, ref, hideWhitespace) : null,
     };
   });
-  createEffect(
-    () => request().cacheKey,
-    (cacheKey) => {
-      if (!cacheKey) return undefined;
-      const comparison = { cacheKey };
-      activeComparisons.add(comparison);
-      return () => {
-        activeComparisons.delete(comparison);
-      };
-    },
-  );
   const [result, setResult] = createSignal((): Result => {
     const { cacheKey, ref, enabled, offline } = request();
     if (!cacheKey) return { phase: "idle" };

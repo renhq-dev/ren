@@ -1,5 +1,4 @@
 import { asRecord } from "@ren/protocol/ren/records";
-import { createCachePins } from "../timeline/cachePins";
 import { createByteLru } from "../byteLru";
 import {
   asHostId,
@@ -168,13 +167,6 @@ const previewCache = createByteLru<CachedPreview>({
   maxEntries: MAX_CACHED_PREVIEWS,
   sizeOf: (preview) => Math.max(preview.text.length * 2, preview.size),
 });
-
-const previewPins = createCachePins();
-export const pinPreview = previewPins.pin;
-
-export function trimPreviewCache() {
-  previewCache.trim(MAX_PREVIEW_CACHE_BYTES / 4, previewPins.has);
-}
 
 export function readCachedPreview(path: string): CachedPreview | undefined {
   return previewCache.get(path);

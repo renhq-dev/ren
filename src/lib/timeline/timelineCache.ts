@@ -1,4 +1,4 @@
-import { createEffect, createMemo, onCleanup, untrack } from "solid-js";
+import { createEffect } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type { DaemonConnState } from "../daemon/daemon";
 import { isTurnActive } from "../daemon/threads";
@@ -28,10 +28,7 @@ export const MAX_CACHED_THREADS = 40;
 const timelineCache = new Map<string, CachedTimeline>();
 const activeThreadSessions = new Map<string, Set<CacheUser>>();
 
-let syncFreshness: (() => void) | undefined;
-
 export function readCachedTimeline(threadId: string): CachedTimeline | undefined {
-  syncFreshness?.();
   return timelineCache.get(threadId);
 }
 
@@ -107,7 +104,7 @@ export function stampCachedTimeline(threadId: string, updatedAt: string | undefi
 
 function markCachedTimelineStale(threadId: string) {
   const cached = timelineCache.get(threadId);
-  if (!cached) return;
+  if (!cached || cached.stale) return;
   for (const session of activeThreadSessions.get(threadId) ?? []) {
     if (session.live) return;
   }
@@ -123,43 +120,36 @@ export function reconcileCachedTimelines(
     const unchanged =
       cached.updatedAt !== null && Date.parse(updatedAt) <= Date.parse(cached.updatedAt);
     if (!unchanged || isTurnActive(status)) {
-      if (!cached.stale) markCachedTimelineStale(id);
+      markCachedTimelineStale(id);
     } else if (cached.stale) {
       timelineCache.set(id, { ...cached, stale: false });
     }
   }
 }
 
-export function trackCachedTimelineFreshness(options: {
+export function bindTimelineCache(options: {
   threads: () => readonly Pick<RenAgent, "id" | "status">[];
   connState: () => DaemonConnState | undefined;
 }) {
-  const connected = createMemo(() => options.connState() === "connected");
-  const snapshot = createMemo(() => ({
-    connected: connected(),
-    statuses: new Map(options.threads().map(({ id, status }) => [id, status])),
-  }));
-  let previous: ReturnType<typeof snapshot> | undefined;
-  const sync = () => {
-    const next = untrack(snapshot);
-    if (previous === next) return;
-    for (const [id, cached] of timelineCache) {
-      if (previous && previous.connected !== next.connected) {
-        timelineCache.set(id, { ...cached, stale: true });
-        continue;
+  createEffect(
+    () => options.connState() === "connected",
+    () => {
+      for (const cached of timelineCache.values()) cached.stale = true;
+    },
+    { defer: true },
+  );
+  createEffect(
+    () => {
+      const active = new Map<string, boolean>();
+      for (const { id, status } of options.threads()) {
+        if (timelineCache.has(id)) active.set(id, isTurnActive(status));
       }
-      const status = next.statuses.get(id);
-      if (status === undefined) continue;
-      const prev = previous?.statuses.get(id);
-      if (prev === undefined || (isTurnActive(prev) && !isTurnActive(status))) {
-        markCachedTimelineStale(id);
+      return active;
+    },
+    (active, previous) => {
+      for (const id of timelineCache.keys()) {
+        if (active.get(id) !== false || previous?.get(id)) markCachedTimelineStale(id);
       }
-    }
-    previous = next;
-  };
-  syncFreshness = sync;
-  createEffect(snapshot, sync);
-  onCleanup(() => {
-    if (syncFreshness === sync) syncFreshness = undefined;
-  });
+    },
+  );
 }

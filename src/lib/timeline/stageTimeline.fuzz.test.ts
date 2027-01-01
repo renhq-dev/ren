@@ -7,7 +7,7 @@ import { makeTimelineEntry, makeTimelinePage } from "../../test/builders";
 import { runSeeded } from "../../test/prng";
 import { createStageSwitch, STAGE_SETTLE_MS } from "./stageSwitch";
 import type { RawTimelinePageResult, TimelinePageFetchOptions } from "./timeline";
-import { reconcileCachedTimelines, trackCachedTimelineFreshness } from "./timelineCache";
+import { reconcileCachedTimelines, bindTimelineCache } from "./timelineCache";
 import { createTimelineSession, RECONNECT_HOLD_MS, SWITCH_HOLD_MS } from "./timelineSession";
 
 type FakeAgent = { status: string };
@@ -164,7 +164,7 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
         let resetCalls = 0;
         const landings: string[] = [];
         const { stage, session, dispose } = createRoot((d) => {
-          trackCachedTimelineFreshness({
+          bindTimelineCache({
             threads: () => threads.map((id) => ({ id, status: statusByThread()[id] ?? "idle" })),
             connState,
           });

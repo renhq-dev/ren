@@ -1,4 +1,4 @@
-import { createEffect, createMemo, Show } from "solid-js";
+import { createEffect, createMemo, For, Show } from "solid-js";
 import {
   fileChangeTag,
   keyedDiffLines,
@@ -14,9 +14,8 @@ import {
   DIFF_META_HEIGHT_PX,
   LINE_HEIGHT_PX,
   lineColumns,
-  VirtualRows,
 } from "../../lib/timeline/virtualLines";
-import { DiffRow } from "../timeline/ToolDetail";
+import { renderDiffRow } from "../timeline/ToolDetail";
 import { DiffCounts } from "../ui/DiffCounts";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
@@ -160,22 +159,24 @@ export function FileDiff(props: FileDiffProps) {
               <Show
                 when={virtual.window()}
                 fallback={
-                  <VirtualRows
-                    class={styles.lines ?? ""}
-                    items={lines()}
-                    render={(line) => <DiffRow line={line} />}
-                  />
+                  <div class={styles.lines}>
+                    <For keyed={(line) => line} each={lines()}>
+                      {renderDiffRow}
+                    </For>
+                  </div>
                 }
               >
                 {(win) => (
                   <div class={styles.lines}>
                     <div class={styles.virtualTrack} style={{ height: `${win().totalHeightPx}px` }}>
-                      <VirtualRows
-                        class={styles.rows ?? ""}
-                        offsetY={win().topSpacerPx}
-                        items={virtual.visibleItems()}
-                        render={(line) => <DiffRow line={line} />}
-                      />
+                      <div
+                        class={styles.rows}
+                        style={{ transform: `translate3d(0,${win().topSpacerPx}px,0)` }}
+                      >
+                        <For keyed={(line) => line} each={virtual.visibleItems()}>
+                          {renderDiffRow}
+                        </For>
+                      </div>
                     </div>
                   </div>
                 )}

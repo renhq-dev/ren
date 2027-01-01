@@ -132,10 +132,6 @@ export function loadRemoteImage(
   return promise;
 }
 
-export function trimRemoteImageCache(targetBytes = REMOTE_IMAGE_CACHE_MAX_BYTES / 2): number {
-  return cache.trim(targetBytes);
-}
-
 export function remoteImageCacheStats(): { entries: number; bytes: number } {
   return { entries: cache.size, bytes: cache.bytes };
 }

@@ -83,7 +83,7 @@ describe("createByteLru", () => {
     expect(evicted).toEqual([["a", "123456"]]);
   });
 
-  it("deletes, trims to a target byte budget, evicts all unpinned entries, and clears unconditionally", () => {
+  it("deletes individual entries and clears pinned entries unconditionally", () => {
     const pinned = new Set<string>(["b"]);
     const onEvict = vi.fn();
     const lru = createByteLru<string>({
@@ -101,12 +101,6 @@ describe("createByteLru", () => {
     expect(lru.delete("d")).toBe(true);
     expect(lru.delete("missing")).toBe(false);
     expect(lru.bytes).toBe(15);
-
-    expect(lru.trim(10)).toBe(1);
-    expect(lru.has("a")).toBe(false);
-    expect(lru.has("b")).toBe(true);
-    expect(lru.has("c")).toBe(true);
-    expect(lru.bytes).toBe(10);
 
     lru.clear();
     expect(lru.size).toBe(0);
@@ -129,7 +123,7 @@ describe("createByteLru", () => {
     });
     expect(tolerant.set("a", "hello")).toBe(true);
     expect(tolerant.bytes).toBe(0);
-    expect(tolerant.trim(-1)).toBe(0);
+    expect(tolerant.prune()).toBe(0);
   });
 
   it("never immediately evicts the newly inserted entry when older entries are pinned", () => {
@@ -149,7 +143,7 @@ describe("createByteLru", () => {
     expect(onEvict).not.toHaveBeenCalled();
 
     pinned.delete("a");
-    lru.trim(10);
+    lru.prune();
     expect(lru.has("a")).toBe(false);
     expect(lru.has("b")).toBe(true);
     expect(onEvict).toHaveBeenCalledWith("a", "12345678");

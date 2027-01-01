@@ -1,13 +1,7 @@
 import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { asHostId } from "../daemon/hostRef";
-import {
-  cachePreview,
-  forgetPreview,
-  previewCacheKey,
-  readCachedPreview,
-  trimPreviewCache,
-} from "./filePreview";
+import { cachePreview, forgetPreview, previewCacheKey, readCachedPreview } from "./filePreview";
 import {
   createFilePreviewLoader,
   resolveWrapAnchorScrollTop,
@@ -48,32 +42,6 @@ it("drops a stale text preview when a remote file becomes binary without evictin
     forgetPreview(path);
     forgetPreview(remote);
   }
-});
-
-it("keeps the active remote preview across decay and drops its cold local namesake", () => {
-  const path = "/shared/large";
-  const hostId = asHostId("peer");
-  const remote = previewCacheKey(path, hostId);
-  cachePreview(remote, { text: "r".repeat(900_000), size: 900_000 });
-  cachePreview(path, { text: "l".repeat(900_000), size: 900_000 });
-  const dispose = createRoot((dispose) => {
-    createFilePreviewLoader({
-      target: () => ({ path, line: null, endLine: null, origin: { kind: "remote", hostId } }),
-      mode: () => undefined,
-      readFile: () => null,
-      listDirectory: () => null,
-      connected: () => false,
-      onListing: () => {},
-    });
-    return dispose;
-  });
-  flushSync();
-  trimPreviewCache();
-  expect(readCachedPreview(remote)?.size).toBe(900_000);
-  expect(readCachedPreview(path)).toBeUndefined();
-  dispose();
-  trimPreviewCache();
-  expect(readCachedPreview(remote)).toBeUndefined();
 });
 
 it("bounds directory listings and restores recent scroll positions when offline", async () => {

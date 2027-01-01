@@ -148,7 +148,7 @@ const LATEST_JUMP_HYSTERESIS_PX = 32;
 
 export function createReplyClearance(
   replyKey: Accessor<string | null>,
-  overlayHeight: Accessor<number>,
+  inset: Accessor<readonly [number, boolean]>,
   scrollEl: Accessor<HTMLElement>,
   columnEl: Accessor<HTMLElement>,
   clearanceEl: Accessor<HTMLElement>,
@@ -156,7 +156,7 @@ export function createReplyClearance(
 ) {
   const [reserved, setReserved] = createSignal(false);
   createEffect(
-    () => [replyKey(), overlayHeight()] as const,
+    () => [replyKey(), inset()] as const,
     ([key]) => {
       if (!key) {
         setReserved(false);
@@ -204,22 +204,21 @@ export function createTimelineAnchor(options: {
   const [stickToBottom, setStickToBottom] = createSignal(true);
   const [atLatest, setAtLatest] = createSignal(true);
   const [jumpTarget, setJumpTarget] = createSignal<JumpTarget>(null);
-  const replyTop = () => {
+  let padding = 0;
+  const replyOffset = () => {
     const key = untrack(options.replyKey);
     if (!key) return null;
     const column = options.columnEl();
     let row = column.lastElementChild;
     while (row && row.getAttribute("data-timeline-key") !== key) row = row.previousElementSibling;
-    if (!row) return null;
-    const scroll = options.scrollEl();
-    const padding =
-      Number.parseFloat(getComputedStyle(scroll).scrollPaddingTop) || column.offsetTop;
-    return (
-      scroll.scrollTop +
-      row.getBoundingClientRect().top -
-      scroll.getBoundingClientRect().top -
-      padding
-    );
+    if (!(row instanceof HTMLElement)) return null;
+    return row.offsetTop + (row.offsetParent === column ? column.offsetTop : 0) - padding;
+  };
+  const replyTop = () => {
+    padding =
+      Number.parseFloat(getComputedStyle(options.scrollEl()).scrollPaddingTop) ||
+      options.columnEl().offsetTop;
+    return replyOffset();
   };
   let anchor!: BottomAnchor;
   createEffect(
@@ -233,7 +232,7 @@ export function createTimelineAnchor(options: {
         onChange: (stuck, distance, pill) => {
           setStickToBottom(stuck);
           setAtLatest(anchor.atLatest());
-          const top = distance <= JUMP_PILL_DISTANCE_PX ? replyTop() : null;
+          const top = distance <= JUMP_PILL_DISTANCE_PX ? replyOffset() : null;
           const clipped = top === null ? 0 : options.scrollEl().scrollTop - top - REPLY_TOP_GAP_PX;
           setJumpTarget((previous) => resolveTimelineJumpTarget(previous, distance, pill, clipped));
         },

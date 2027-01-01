@@ -1,6 +1,3 @@
-import { createRoot, flush } from "solid-js";
-import { createVisualFrameState } from "./visualArrival";
-import { trimVisualCache, registerVisualCache } from "./visualCache";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { injectVisualBridge, stripVisualBridge } from "./visualBridge";
 import {
@@ -36,34 +33,6 @@ const server = (csp: string | null = CSP) =>
         served(`<p>${u.searchParams.get("path") ?? ""}</p>`, u.searchParams.get("token") ?? ""),
     };
   });
-
-it("retains mounted visuals through decay until the last frame closes", async () => {
-  const docs = createVisualDocs(4, server(), undefined, 2000);
-  registerVisualCache(docs);
-  const path = "/v/current.html";
-  const active = await docs.fetchDoc(path);
-  expect(active).toBeTruthy();
-  await docs.fetchDoc("/v/cold.html");
-  const mount = () =>
-    createRoot((dispose) => {
-      createVisualFrameState({
-        path: () => path,
-        arrive: false,
-        docs: { peek: docs.peek, fetchDoc: (key) => docs.fetchDoc(key) },
-      });
-      return dispose;
-    });
-  const first = mount();
-  const second = mount();
-  flush();
-  first();
-  trimVisualCache();
-  expect(docs.peek(path).doc).toBe(active);
-  expect(docs.peek("/v/cold.html").kind).toBe("miss");
-  second();
-  trimVisualCache();
-  expect(docs.size()).toBe(0);
-});
 
 describe("visualDocs security & sanitization", () => {
   it("strips sandbox into head meta CSP only after valid HTML5 doctype and rejects unsafe markup/missing tokens", () => {
@@ -178,7 +147,7 @@ describe("visualDocs cache & multi-host loading", () => {
     expect(docs.peek("/abort.html").kind).toBe("miss");
   });
 
-  it("reads remote visuals via peer readFile without hitting /local-visual and enforces byte budget/trim", async () => {
+  it("reads remote visuals via peer readFile without hitting /local-visual and enforces the byte budget", async () => {
     const request = vi.fn(server());
     const readFile = vi.fn(async () => ({
       kind: "text",

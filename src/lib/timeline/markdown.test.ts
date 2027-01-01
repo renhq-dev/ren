@@ -1,9 +1,7 @@
-import { createRoot } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { marked } from "marked";
 import {
   clearMarkdownCache,
-  trimMarkdownCache,
   extractMarkdownLinks,
   MARKDOWN_CACHE_MAX_BYTES,
   renderMarkdownBlocks,
@@ -401,22 +399,6 @@ describe("markdown byte cache", () => {
       lexerSpy.mockRestore();
       parseSpy.mockRestore();
     }
-  });
-
-  it("keeps mounted Markdown during decay and releases it on disposal", () => {
-    clearMarkdownCache();
-    const text = "m".repeat(600_000);
-    const { active, dispose } = createRoot((dispose) => ({
-      active: renderMarkdownBlocks(text),
-      dispose,
-    }));
-    const cold = renderMarkdownBlocks("cold");
-    trimMarkdownCache();
-    expect(renderMarkdownBlocks(text)).toBe(active);
-    expect(renderMarkdownBlocks("cold")).not.toBe(cold);
-    dispose();
-    trimMarkdownCache();
-    expect(renderMarkdownBlocks(text)).not.toBe(active);
   });
 
   it("enforces bounded doc cache budget and protects settled docs from streaming churn", () => {

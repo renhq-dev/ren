@@ -155,6 +155,15 @@ describe("FileDiff contract", () => {
     expect(track.style.height).toBe(expectedHeight);
     expect(rowsEl.style.transform).toBe(initialTransform);
 
+    const overlapping = Array.from(region.querySelectorAll("[data-kind]")).find((row) =>
+      row.textContent?.endsWith("row 551"),
+    );
+    expect(overlapping).toBeDefined();
+    region.scrollTop = 550 * 20;
+    region.dispatchEvent(new Event("scroll"));
+    flushSync();
+    expect(region.contains(overlapping!)).toBe(true);
+
     region.scrollTop = 1000 * 20;
     region.dispatchEvent(new Event("scroll"));
     flushSync();

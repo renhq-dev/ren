@@ -593,7 +593,7 @@ export function Timeline(props: TimelineProps) {
   );
   const reserveReply = createReplyClearance(
     replyKey,
-    topOverlays.height,
+    () => [topOverlays.height(), searchOpen()],
     () => scrollEl,
     () => columnEl,
     () => clearanceEl,

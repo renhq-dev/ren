@@ -436,7 +436,6 @@ export function createVisualDocs<A extends object = object>(
     load,
     size: () => docs.size,
     bytes: () => docs.bytes,
-    trim: (keep: (key: string) => boolean) => docs.trim(maxBytes / 4, keep),
     clear: () => docs.clear(),
   };
 }

@@ -67,7 +67,6 @@ import {
   createVirtualLineScroller,
   LINE_HEIGHT_PX,
   lineColumns,
-  VirtualRows,
 } from "../../lib/timeline/virtualLines";
 import { Button } from "../ui/Button";
 import { CopyButton } from "../ui/CopyButton";
@@ -243,8 +242,6 @@ function CodeView(
     </div>
   );
 
-  const renderVirtualLine = (line: PreviewLineEntry) => renderLine(() => line);
-
   return (
     <div class={styles.codePane}>
       <div class={styles.toolbar}>
@@ -312,11 +309,11 @@ function CodeView(
             >
               {(win) => (
                 <div class={styles.virtualTrack} style={{ height: `${win().totalHeightPx}px` }}>
-                  <VirtualRows
-                    offsetY={win().topSpacerPx}
-                    items={virtual.visibleItems()}
-                    render={renderVirtualLine}
-                  />
+                  <div style={{ transform: `translate3d(0,${win().topSpacerPx}px,0)` }}>
+                    <For keyed={(line) => line.lineNumber} each={virtual.visibleItems()}>
+                      {renderLine}
+                    </For>
+                  </div>
                 </div>
               )}
             </Show>

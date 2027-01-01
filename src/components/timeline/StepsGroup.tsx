@@ -45,8 +45,7 @@ import { Keyed } from "../../lib/keyed";
 import type { PrWatchLookup } from "../../lib/prWatch/prWatchCore";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
-import { isScrollKeyBlocked } from "../../lib/interaction/overlay";
-import { bindBottomAnchor, type BottomAnchor } from "../../lib/motion/scrollAnchor";
+import { bindStepsScroll } from "../../lib/timeline/stepsScroll";
 import {
   attachEdgeFade,
   bindScrollFadeRefresh,
@@ -69,7 +68,6 @@ import type { StepIconKind } from "../../lib/timeline/toolDescription";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
 import type { ToolImage } from "../../lib/timeline/turns";
 import {
-  computeStepRevealDelta,
   formatStepsGroupHeader,
   isStepsGroupOpen,
   sameStepsGroupHeader,
@@ -474,18 +472,13 @@ function StepsList(props: StepsListProps) {
   let frameEl!: HTMLDivElement;
   let listEl!: HTMLDivElement;
   let innerEl!: HTMLDivElement;
-  let anchor: BottomAnchor | null = null;
+  let anchor: ReturnType<typeof bindStepsScroll> | null = null;
   let fade: ScrollFadeHandle | null = null;
 
   bindObserver(
     () => !props.standalone,
     () => {
-      const nextAnchor = bindBottomAnchor({
-        scrollEl: listEl,
-        contentEl: innerEl,
-        isKeyBlocked: isScrollKeyBlocked,
-        onChange: setStickToBottom,
-      });
+      const nextAnchor = bindStepsScroll(listEl, innerEl, setStickToBottom);
       const nextFade = attachEdgeFade(listEl, {
         frameEl,
         contentEl: innerEl,
@@ -512,19 +505,8 @@ function StepsList(props: StepsListProps) {
       apply();
       return;
     }
-    anchor.holdToggle(apply, { isLast: !opening });
-    if (!opening) return;
-    const listRect = listEl.getBoundingClientRect();
-    const delta = computeStepRevealDelta({
-      btnTop: btnEl.getBoundingClientRect().top - listRect.top,
-      rowBottom: rowEl.getBoundingClientRect().bottom - listRect.top,
-      listHeight: listEl.clientHeight,
-    });
-    if (Math.abs(delta) > 0.5) {
-      const targetTop = Math.max(0, listEl.scrollTop + delta);
-      anchor.reveal(() => targetTop, false);
-      fade?.refresh();
-    }
+    anchor.toggle(apply, opening, rowEl, btnEl);
+    fade?.refresh();
   };
 
   bindScrollFadeRefresh(

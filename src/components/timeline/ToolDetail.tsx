@@ -1,4 +1,12 @@
-import { createMemo, createRenderEffect, For, onSettled, Show, untrack } from "solid-js";
+import {
+  createMemo,
+  createRenderEffect,
+  For,
+  onSettled,
+  Show,
+  untrack,
+  type Accessor,
+} from "solid-js";
 import { ownedRef } from "../../lib/ownedRef";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import { t } from "../../lib/i18n/runtime";
@@ -39,14 +47,19 @@ function formatToolSectionsForCopy(sections: readonly ToolSection[]): string {
     .join("\n\n");
 }
 
-export function DiffRow(props: { line: DiffLine }) {
-  const content = () => (props.line.kind === "gap" ? undefined : props.line);
-  const gap = () =>
-    props.line.kind === "gap" && t("timeline.diff.unchangedLines", { count: props.line.count });
+export function renderDiffRow(line: Accessor<DiffLine>) {
+  const content = () => {
+    const row = line();
+    return row.kind === "gap" ? undefined : row;
+  };
+  const gap = () => {
+    const row = line();
+    return row.kind === "gap" && t("timeline.diff.unchangedLines", { count: row.count });
+  };
   return (
     <div
       class={styles.line}
-      data-kind={props.line.kind}
+      data-kind={line().kind}
       data-paired={content()?.segments ? "true" : undefined}
       translate={content() ? "no" : undefined}
     >
@@ -75,7 +88,7 @@ export function DiffRow(props: { line: DiffLine }) {
 function DiffLines(props: { lines: readonly DiffLine[] }) {
   return (
     <For keyed={false} each={props.lines}>
-      {(line) => <DiffRow line={line()} />}
+      {renderDiffRow}
     </For>
   );
 }

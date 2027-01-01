@@ -9,7 +9,7 @@ import {
   type TimelineRetirement,
 } from "./timeline";
 
-type FetchTimelineMessagePageInput<TThread> = {
+type FetchTimelineMessagePageInput = {
   minMessages?: number;
   limit?: number;
   shouldContinue?: () => boolean;
@@ -17,7 +17,6 @@ type FetchTimelineMessagePageInput<TThread> = {
   | {
       direction: "tail";
       bridge?: TimelineCursor | null;
-      firstPage?: Promise<RawTimelinePageResult<TThread>>;
     }
   | { direction: "before"; cursor: TimelineCursor; untilSeq?: number | undefined }
 );
@@ -36,11 +35,6 @@ interface TimelineMessagePage<TThread = unknown> {
 }
 
 export const TIMELINE_BATCH_LIMIT = 150;
-export const FIRST_TAIL_REQUEST: TimelinePageFetchOptions = {
-  direction: "tail",
-  limit: TIMELINE_BATCH_LIMIT,
-  wholeTurns: true,
-};
 export const TIMELINE_TARGET_MESSAGES = 20;
 const TIMELINE_MAX_PAGES = 12;
 
@@ -136,7 +130,7 @@ export function mapRawPageEntries(
 
 export async function fetchTimelineMessagePage<TThread = unknown>(
   fetchPage: (opts: TimelinePageFetchOptions) => Promise<RawTimelinePageResult<TThread>>,
-  options: FetchTimelineMessagePageInput<TThread>,
+  options: FetchTimelineMessagePageInput,
 ): Promise<TimelineMessagePage<TThread> | null> {
   const limit = options.limit ?? TIMELINE_BATCH_LIMIT;
   const minMessages = options.minMessages ?? TIMELINE_TARGET_MESSAGES;
@@ -147,7 +141,7 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
   const untilSeq = (before ? options.untilSeq : undefined) ?? Infinity;
   const first = await (before
     ? fetchBefore(options.cursor)
-    : (options.firstPage ?? fetchPage({ direction: "tail", limit, wholeTurns: true })));
+    : fetchPage({ direction: "tail", limit, wholeTurns: true }));
 
   if (!shouldContinue()) return null;
 

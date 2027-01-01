@@ -1,5 +1,4 @@
 import { createRenderEffect, createRoot, createSignal, flush } from "solid-js";
-import { bindCacheDecay, CACHE_TRIM_DELAY_MS } from "./cacheDecay";
 import { createImageLoad } from "./imageLoad";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -12,7 +11,6 @@ import {
   readPreviewFile,
   REMOTE_IMAGE_CACHE_MAX_BYTES,
   remoteImageCacheStats,
-  trimRemoteImageCache,
 } from "./remoteMedia";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { fileBaseName } from "../links";
@@ -128,40 +126,6 @@ describe("remote image byte cache", () => {
     expect(revoked).toEqual([urlA]);
   });
 
-  it("protects pinned images during trim and eviction until released", async () => {
-    let seq = 0;
-    const revoked: string[] = [];
-    URL.createObjectURL = vi.fn(() => `blob:pin-${++seq}`);
-    URL.revokeObjectURL = vi.fn((url: string) => void revoked.push(url));
-
-    const chunk = 8 * 1024 * 1024;
-    const readFile = fakeReader({
-      "pinned.png": chunk,
-      "cold.png": chunk,
-      "fresh.png": chunk,
-    });
-
-    const releasePinned = pinRemoteImage("srv_1", "/img/pinned.png");
-    const releaseDuplicate = pinRemoteImage("srv_1", "/img/pinned.png");
-    const pinnedUrl = await loadRemoteImage("srv_1", "/img/pinned.png", readFile);
-    const coldUrl = await loadRemoteImage("srv_1", "/img/cold.png", readFile);
-
-    expect(trimRemoteImageCache(Math.floor(REMOTE_IMAGE_CACHE_MAX_BYTES / 2))).toBe(1);
-    expect(peekRemoteImage("srv_1", "/img/pinned.png")).toBe(pinnedUrl);
-    expect(peekRemoteImage("srv_1", "/img/cold.png")).toBeNull();
-    expect(revoked).toEqual([coldUrl]);
-
-    releasePinned();
-    releasePinned();
-    expect(trimRemoteImageCache(0)).toBe(0);
-    expect(peekRemoteImage("srv_1", "/img/pinned.png")).toBe(pinnedUrl);
-
-    releaseDuplicate();
-    expect(trimRemoteImageCache(0)).toBe(1);
-    expect(peekRemoteImage("srv_1", "/img/pinned.png")).toBeNull();
-    expect(revoked).toEqual([coldUrl, pinnedUrl]);
-  });
-
   it("rejects an oversized image before creating an object URL and keeps warm entries", async () => {
     let seq = 0;
     const createSpy = vi.fn(() => `blob:big-${++seq}`);
@@ -202,7 +166,11 @@ describe("remote image byte cache", () => {
 
     expect(remoteImageCacheStats()).toEqual({ entries: 5, bytes: chunk * 5 });
 
+    const duplicate = pinRemoteImage("srv_1", "/img/1.png");
     must(releases[0])();
+    must(releases[0])();
+    expect(revoked).toEqual([]);
+    duplicate();
     expect(remoteImageCacheStats()).toEqual({ entries: 4, bytes: chunk * 4 });
     expect(revoked).toEqual(["blob:over-1"]);
 
@@ -212,69 +180,5 @@ describe("remote image byte cache", () => {
 
     for (const release of releases.slice(2)) release();
     expect(remoteImageCacheStats()).toEqual({ entries: 3, bytes: chunk * 3 });
-  });
-
-  it.each(["hidden", "blur"])("trims only unpinned images after sustained %s", async (mode) => {
-    vi.useFakeTimers();
-    const win = new EventTarget();
-    const doc = Object.assign(new EventTarget(), {
-      visibilityState: "visible",
-    });
-    vi.stubGlobal("document", doc);
-    vi.stubGlobal("window", win);
-    const background = (away: boolean) => {
-      if (mode === "blur") win.dispatchEvent(new Event(away ? "blur" : "focus"));
-      else {
-        doc.visibilityState = away ? "hidden" : "visible";
-        doc.dispatchEvent(new Event("visibilitychange"));
-      }
-    };
-    const trim = vi.fn(() => trimRemoteImageCache());
-    const stop = bindCacheDecay(trim);
-
-    let seq = 0;
-    const revoked: string[] = [];
-    URL.createObjectURL = vi.fn(() => `blob:bg-${++seq}`);
-    URL.revokeObjectURL = vi.fn((url: string) => void revoked.push(url));
-
-    try {
-      const readFile = fakeReader({
-        "keep.png": 4 * 1024 * 1024,
-        "drop1.png": 8 * 1024 * 1024,
-        "drop2.png": 8 * 1024 * 1024,
-      });
-      const releaseKeep = pinRemoteImage("srv_1", "/img/keep.png");
-      const keepUrl = await loadRemoteImage("srv_1", "/img/keep.png", readFile);
-      const drop1Url = await loadRemoteImage("srv_1", "/img/drop1.png", readFile);
-      const drop2Url = await loadRemoteImage("srv_1", "/img/drop2.png", readFile);
-
-      background(true);
-      vi.advanceTimersByTime(CACHE_TRIM_DELAY_MS - 1);
-      expect(revoked).toEqual([]);
-
-      background(false);
-      vi.advanceTimersByTime(CACHE_TRIM_DELAY_MS * 2);
-      expect(revoked).toEqual([]);
-
-      background(true);
-      vi.advanceTimersByTime(CACHE_TRIM_DELAY_MS);
-      expect(remoteImageCacheStats().bytes).toBeLessThanOrEqual(
-        Math.floor(REMOTE_IMAGE_CACHE_MAX_BYTES * 0.5),
-      );
-      expect(peekRemoteImage("srv_1", "/img/keep.png")).toBe(keepUrl);
-      expect(peekRemoteImage("srv_1", "/img/drop1.png")).toBeNull();
-      expect(peekRemoteImage("srv_1", "/img/drop2.png")).toBe(drop2Url);
-      expect(revoked).toEqual([drop1Url]);
-
-      releaseKeep();
-      background(false);
-      background(true);
-      stop();
-      vi.advanceTimersByTime(CACHE_TRIM_DELAY_MS);
-      expect(trim).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.useRealTimers();
-      vi.unstubAllGlobals();
-    }
   });
 });

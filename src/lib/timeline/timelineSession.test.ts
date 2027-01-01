@@ -21,7 +21,7 @@ import { rowText, makeTimelineEntry, makeTimelinePage, makeToolCall } from "../.
 import { RECONNECT_HOLD_MS, SWITCH_HOLD_MS, SWITCH_LEAVE_MS } from "./timelineSession";
 import { applyLiveBatch } from "./timelineState";
 import {
-  trackCachedTimelineFreshness,
+  bindTimelineCache,
   MAX_CACHED_THREADS,
   readCachedTimeline,
   reconcileCachedTimelines,
@@ -504,7 +504,7 @@ describe("switches that share the stage", () => {
       ];
       createRoot((dispose) => {
         disposers.push(dispose);
-        trackCachedTimelineFreshness({ threads, connState: () => "connected" });
+        bindTimelineCache({ threads, connState: () => "connected" });
       });
       const t = mount(b, {
         settled: () => true,
@@ -1426,7 +1426,7 @@ describe("stale cached thread switch", () => {
     const t = mount(a, { status: (id) => (id ? (statusById.get(id) ?? null) : null), connState });
     createRoot((dispose) => {
       disposers.push(dispose);
-      trackCachedTimelineFreshness({ threads, connState });
+      bindTimelineCache({ threads, connState });
     });
     await seedA(t);
     t.setThreadId(b);
@@ -1908,7 +1908,7 @@ describe("stale cached thread switch", () => {
     const t = mount(a, { connState });
     createRoot((dispose) => {
       disposers.push(dispose);
-      trackCachedTimelineFreshness({
+      bindTimelineCache({
         threads: () => [
           { id: a, status: "idle" },
           { id: b, status: "idle" },
@@ -1987,7 +1987,7 @@ describe("stale cached thread switch", () => {
     const t = mount(b, { connState });
     createRoot((dispose) => {
       disposers.push(dispose);
-      trackCachedTimelineFreshness({
+      bindTimelineCache({
         threads: () => [
           { id: a, status: "idle" },
           { id: b, status: "idle" },
@@ -2078,57 +2078,23 @@ describe("stale cached thread switch", () => {
     expect([t.isStuck(), t.texts().length, t.session.loadError()]).toEqual([false, 4, null]);
   });
 
-  it("asks for the first page again right away when the connection returns before the subscription answered", async () => {
-    const { t, a, setConnState } = await awayFromCachedThread();
-    setConnState("reconnecting");
-    flushSync();
-    const before = t.requests.length;
-    t.setThreadId(a);
-    await drain();
-    t.requests.at(-1)!.fail(new Error("Not connected"));
-    await drain();
-    setConnState("connected");
-    flushSync();
-    await drain();
-    expect(t.requests.length - before).toBe(2);
-    t.requests
-      .at(-1)!
-      .respond(page([user(1, "from a"), reply(2, "partial done"), user(3, "final")]));
-    t.subs.at(-1)!.ready.resolve();
-    await settle();
-    t.flushFrames();
-    expect([t.requests.length - before, t.texts()]).toEqual([2, freshA]);
-  });
-
-  it("retries a failed first page when the initial reconnect succeeds", async () => {
-    const [connState, setConnState] = createSignal<DaemonConnState>("reconnecting");
-    const t = mount(nextThread(), { connState });
-    await drain();
-    must(t.requests[0]).fail(new Error("Not connected"));
-    await drain();
-    expect(t.requests).toHaveLength(1);
-    setConnState("connected");
-    await drain();
-    expect(t.requests).toHaveLength(2);
-    await loadInitial(t, [user(1)]);
-    expect(t.texts()).toEqual(["1:prompt 1"]);
-  });
-
-  it("keeps a first page queued while connecting instead of asking twice when the connection opens", async () => {
-    const [connState, setConnState] = createSignal<DaemonConnState>("reconnecting");
-    const t = mount(nextThread(), { connState });
-    await drain();
-    setConnState("connecting");
-    flushSync();
-    setConnState("connected");
-    flushSync();
-    await drain();
-    expect(t.requests.length).toBe(1);
-    must(t.requests[0]).respond(page([user(1)]));
-    must(t.subs[0]).ready.resolve();
-    await settle();
-    expect([t.requests.length, t.texts()]).toEqual([1, ["1:prompt 1"]]);
-  });
+  it.each(["reconnecting", "connecting"] as const)(
+    "waits for the subscription through %s and requests a single fresh tail",
+    async (state) => {
+      const { t, a, setConnState } = await awayFromCachedThread();
+      setConnState(state);
+      flushSync();
+      const before = t.requests.length;
+      t.setThreadId(a);
+      await drain();
+      setConnState("connected");
+      flushSync();
+      await drain();
+      expect(t.requests).toHaveLength(before);
+      await loadInitial(t, [user(1, "from a"), reply(2, "partial done"), user(3, "final")]);
+      expect([t.requests.length - before, t.texts()]).toEqual([1, freshA]);
+    },
+  );
 
   it("keeps an open thread stale when its refresh commits during a disconnect", async () => {
     const a = nextThread();
@@ -2139,7 +2105,7 @@ describe("stale cached thread switch", () => {
     const t = mount(a, { connState, measure: () => (gated ? gate.promise : Promise.resolve()) });
     createRoot((dispose) => {
       disposers.push(dispose);
-      trackCachedTimelineFreshness({
+      bindTimelineCache({
         threads: () => [
           { id: a, status: "idle" },
           { id: b, status: "idle" },
@@ -2168,45 +2134,32 @@ describe("stale cached thread switch", () => {
   });
 });
 
-describe("first page behind the subscribe", () => {
-  it("asks for the first page before the subscription answers and lands it without a second request", async () => {
+describe("first page after subscription", () => {
+  it("waits for readiness across host relists and merges deltas received before the tail", async () => {
     const t = mount(nextThread());
     await drain();
+    t.relistHosts();
+    await drain();
+    expect([t.subs.length, t.requests.length]).toEqual([1, 0]);
+    t.live(3, { type: "assistant_message", text: " late" });
+    must(t.subs[0]).ready.resolve();
+    await settle();
     expect(t.requests.map((r) => r.opts)).toEqual([
       { direction: "tail", limit: 150, wholeTurns: true },
     ]);
     must(t.requests[0]).respond(page([user(1), reply(2, "Answer")]));
     await settle();
-    expect(t.texts()).toEqual([]);
-    t.live(3, { type: "assistant_message", text: " late" });
-    must(t.subs[0]).ready.resolve();
-    await settle();
-    expect([t.requests.length, t.texts()]).toEqual([1, ["1:prompt 1", "2:Answer late"]]);
+    expect(t.texts()).toEqual(["1:prompt 1", "2:Answer late"]);
   });
 
-  it("keeps the load running when the host list its client reads refreshes", async () => {
+  it("does not fetch a page when subscription fails", async () => {
     const t = mount(nextThread());
-    await drain();
-    t.relistHosts();
-    await drain();
-    expect([t.subs.length, t.requests.length]).toEqual([1, 1]);
+    must(t.subs[0]).ready.reject(new Error("Subscription failed"));
+    await settle();
+    expect([t.requests.length, t.session.loadError()]).toEqual([0, "Subscription failed"]);
   });
 
-  it("asks again once subscribed when the early request failed first", async () => {
-    const t = mount(nextThread());
-    await drain();
-    must(t.requests[0]).fail(new Error("Not connected"));
-    await settle();
-    expect(t.session.loadError()).toBeNull();
-    must(t.subs[0]).ready.resolve();
-    await settle();
-    expect(t.requests.length).toBe(2);
-    must(t.requests[1]).respond(page([user(1)]));
-    await settle();
-    expect([t.session.loadError(), t.texts()]).toEqual([null, ["1:prompt 1"]]);
-  });
-
-  it("shows a failure of the early request once the subscription has answered", async () => {
+  it("shows a first-page failure", async () => {
     const t = mount(nextThread());
     must(t.subs[0]).ready.resolve();
     await settle();
@@ -2215,30 +2168,17 @@ describe("first page behind the subscribe", () => {
     expect([t.requests.length, t.session.loadError()]).toEqual([1, "Thread not found"]);
   });
 
-  it("keeps a turn that started after the early request running when its idle page lands", async () => {
+  it("keeps a turn that started after the first request running when its idle page lands", async () => {
     const t = mount(nextThread());
+    must(t.subs[0]).ready.resolve();
     await drain();
     must(t.subs[0]).emit({ type: "turn_started" });
-    must(t.subs[0]).ready.resolve();
     must(t.requests[0]).respond(page([user(1)]));
     await settle();
     expect([t.statuses, t.session.streamBusy()]).toEqual([["running"], true]);
   });
 
-  it("replaces an early page that a rewind overtook before the subscription answered", async () => {
-    const t = mount(nextThread());
-    await drain();
-    must(t.subs[0]).emit({ type: "rewind", retireFromSeq: 3, seq: 5 });
-    must(t.requests[0]).respond(page([user(1), reply(2, "kept"), user(3, "rewound")]));
-    must(t.subs[0]).ready.resolve();
-    await settle();
-    expect([t.requests.length, t.texts()]).toEqual([2, []]);
-    must(t.requests[1]).respond(page([user(1), reply(2, "kept")]));
-    await settle();
-    expect(t.texts()).toEqual(["1:prompt 1", "2:kept"]);
-  });
-
-  it("asks for one early page per burst when threads are skipped before their subscriptions answer", async () => {
+  it("skips page requests for threads left before their subscriptions answer", async () => {
     const [a, b, c, d] = [nextThread(), nextThread(), nextThread(), nextThread()];
     const t = mount(a);
     await loadInitial(t, [user(1)]);
@@ -2247,10 +2187,10 @@ describe("first page behind the subscribe", () => {
       t.setThreadId(id);
       await drain();
     }
-    expect(t.requests.slice(before).map((r) => r.threadId)).toEqual([b]);
-    t.subs.at(-1)!.ready.resolve();
+    expect(t.requests).toHaveLength(before);
+    for (const sub of t.subs.slice(1)) sub.ready.resolve();
     await settle();
-    expect(t.requests.slice(before).map((r) => r.threadId)).toEqual([b, d]);
+    expect(t.requests.slice(before).map((r) => r.threadId)).toEqual([d]);
   });
 });
 

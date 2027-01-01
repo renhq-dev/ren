@@ -58,7 +58,6 @@ it("tracks lazy chunk and visual cache warmth synchronously", async () => {
   };
   let cached = false;
   registerVisualCache({
-    trim: () => {},
     peek: () => (cached ? { kind: "hit" } : { kind: "miss" }),
   });
   expect(areTimelineRowsWarm([plain], "local")).toBe(true);

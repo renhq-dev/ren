@@ -18,7 +18,6 @@ import {
   gitViewLabel,
   keyedDiffLines,
   locationDiffCacheStats,
-  trimLocationDiffCache,
   reuseDiffLines,
   selectGitView,
   shownChangePath,
@@ -559,7 +558,7 @@ describe("createLocationDiffStore & byte cache", () => {
     }
   });
 
-  it("evicts oldest diffs past MAX_DIFF_CACHE_BYTES, skips oversized diffs, and trims to target", () => {
+  it("evicts oldest diffs past MAX_DIFF_CACHE_BYTES and skips oversized diffs", () => {
     const { observers, observeDiff } = makeObserve();
     const { store, setCwd, dispose } = createRoot((d) => {
       const [cwd, setCwd] = createSignal<string | null>("/repo/1");
@@ -604,14 +603,12 @@ describe("createLocationDiffStore & byte cache", () => {
       flushSync();
       expect(locationDiffCacheStats().entries).toBe(2);
       expect(locationDiffCacheStats().bytes).toBeLessThanOrEqual(MAX_DIFF_CACHE_BYTES);
-      trimLocationDiffCache();
-      expect(locationDiffCacheStats().entries).toBe(1);
       expect(store.files()[0]?.path).toBe("c.ts");
       setCwd("/repo/4");
       flushSync();
       must(observers[3]).snapshot(ready([big("huge.ts", MAX_DIFF_CACHE_BYTES)]));
       flushSync();
-      expect(locationDiffCacheStats().entries).toBe(1);
+      expect(locationDiffCacheStats().entries).toBe(2);
       clearLocationDiffCache();
       expect(locationDiffCacheStats()).toEqual({ entries: 0, bytes: 0 });
       expect(store.files()).toHaveLength(1);

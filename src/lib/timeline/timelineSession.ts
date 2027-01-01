@@ -35,7 +35,6 @@ import {
 import { confirmTimelineOptimistic } from "./timelineEffects";
 import {
   fetchTimelineMessagePage,
-  FIRST_TAIL_REQUEST,
   sameTimelineCursor,
   sliceCachedTimelineTail,
   TIMELINE_BATCH_LIMIT,
@@ -53,7 +52,6 @@ import {
   peelBufferedOlder,
   createTimelinePhase,
   settledStreamingKey,
-  type EarlyTail,
   type LoadSession,
   type OlderPageState,
   type PendingLiveEntry,
@@ -181,7 +179,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   let pendingRetirements: TimelineRetirement[] = [];
   let confirmedEpoch = "";
   let confirmedMaxSeq = -1;
-  let activeRefetch: ((missedEvents?: boolean) => Promise<void>) | null = null;
+  let activeRefetch: ((missedEvents?: boolean) => void) | null = null;
   let unsub: (() => void) | null = null;
 
   let liveFrame = 0;
@@ -658,7 +656,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
             );
           });
         } else if (page.reset) {
-          void activeRefetch?.();
+          activeRefetch?.();
         } else {
           preserveReadingPosition(() => {
             advanceCursor();
@@ -768,13 +766,11 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     const newLanding = prepared !== null && prepared !== consumedLanding;
     const sameThread = !newLanding && (current?.threadId ?? shownId) === threadId;
     const rendered = !newLanding && shownId === threadId;
-    const skippedPrevious =
-      !sameThread && (current?.state === "creating" || current?.state === "subscribing");
-    return { shownId, sameThread, rendered, skippedPrevious };
+    return { shownId, sameThread, rendered };
   };
 
   const openThread = (threadId: string) => {
-    const { shownId, sameThread, rendered, skippedPrevious } = previousView(threadId);
+    const { shownId, sameThread, rendered } = previousView(threadId);
     const previousBuffer = bufferedOlder;
     const previousExpansion = expandedOlder;
     const cached = readCachedTimeline(threadId);
@@ -832,16 +828,15 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       waitForPage(session, hasPending ? "optimistic" : holdsShown ? "hold" : "empty");
     }
 
-    return { session, skippedPrevious, bridgeInitial };
+    return { session, bridgeInitial };
   };
 
   const load = async (client: RoutedRenDaemonClient, threadId: string) => {
-    const { session, skippedPrevious, bridgeInitial } = openThread(threadId);
+    const { session, bridgeInitial } = openThread(threadId);
     const handle = client.agents.ref(threadId);
     let latest: { turnEpoch: number } | null = null;
     let activeRefetches = 0;
     let turnEpoch = 0;
-    let earlyTail: EarlyTail | null = null;
     let recentLive: PendingLiveEntry[] = [];
     pendingRetirements = [];
     detachSession = () => releaseThreadSession(threadId, session);
@@ -869,24 +864,18 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       }
     };
 
-    const fetchTail = async (
-      isCurrent: () => boolean,
-      startTurnEpoch: number,
-      firstPage = handle.timeline.refetch(FIRST_TAIL_REQUEST),
-    ) => {
+    const fetchTail = async (isCurrent: () => boolean, startTurnEpoch: number) => {
       const startDrops = connDrops;
-      void firstPage
-        .then(() => {
-          if (session.landing === "waiting") session.landing = "arrived";
-        })
-        .catch(() => {});
       const bridge = session.state === "ready" || bridgeInitial ? confirmed() : null;
-      const page = await fetchTimelineMessagePage((opts) => handle.timeline.refetch(opts), {
-        direction: "tail",
-        firstPage,
-        bridge,
-        shouldContinue: isCurrent,
-      });
+      const page = await fetchTimelineMessagePage(
+        async (opts) => {
+          const result = await handle.timeline.refetch(opts);
+          if (opts.direction === "tail" && session.landing === "waiting")
+            session.landing = "arrived";
+          return result;
+        },
+        { direction: "tail", bridge, shouldContinue: isCurrent },
+      );
       if (!page) return;
       const coldOverPage = !bridge && (page.hasOlder || page.items.length > TIMELINE_BATCH_LIMIT);
       await measureTail(page.items, coldOverPage);
@@ -1000,13 +989,13 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       }
     };
 
-    const refetch = async (early: EarlyTail | null = null) => {
-      const request = early ?? { turnEpoch };
+    const refetch = async () => {
+      const request = { turnEpoch };
       latest = request;
       const isCurrent = () => session.isCurrent() && latest === request;
       activeRefetches++;
       try {
-        await fetchTail(isCurrent, request.turnEpoch, early?.page);
+        await fetchTail(isCurrent, request.turnEpoch);
       } catch (err) {
         if (!isCurrent() || (session.state === "ready" && !session.behind)) return;
         const errText = !unsub && session.error !== null ? session.error : errorText(err);
@@ -1019,29 +1008,11 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       }
     };
 
-    const requestEarlyTail = async () => {
-      if (skippedPrevious) return;
-      await Promise.resolve();
-      if (!session.isCurrent() || session.state !== "subscribing" || earlyTail) return;
-      const early: EarlyTail = {
-        turnEpoch,
-        page: handle.timeline.refetch(FIRST_TAIL_REQUEST),
-      };
-      earlyTail = early;
-      early.page.catch(() => {
-        if (session.state === "subscribing" && earlyTail === early) earlyTail = null;
-      });
-    };
-
-    activeRefetch = (missedEvents) => {
+    const refreshTail = (missedEvents = false) => {
       if (missedEvents) setSessionBehind(session, true);
-      return session.state === "subscribing" ? requestEarlyTail() : refetch();
+      if (session.state !== "subscribing") void refetch();
     };
-
-    const refreshTail = (missedEvents: boolean) => {
-      earlyTail = null;
-      void activeRefetch?.(missedEvents);
-    };
+    activeRefetch = refreshTail;
 
     const rewind = ({ seq, retireFromSeq }: TimelineRetirement) => {
       const retirement = { seq, retireFromSeq };
@@ -1185,8 +1156,6 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       });
 
       unsub = sub;
-      await requestEarlyTail();
-      if (!session.isCurrent()) return;
       try {
         await sub.ready;
       } catch (err) {
@@ -1197,9 +1166,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       if (!session.isCurrent()) return;
 
       session.state = "pending";
-      const early = earlyTail;
-      earlyTail = null;
-      await refetch(early);
+      await refetch();
     } catch (err) {
       if (!session.isCurrent()) return;
       setSessionBehind(session, true);
@@ -1219,7 +1186,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
 
   const resync = (showFailure = false) => {
     if (current?.error || !unsub) reload();
-    else void activeRefetch?.(showFailure);
+    else activeRefetch?.(showFailure);
   };
 
   const reloadIfUnsubscribed = (threadId: string) => {

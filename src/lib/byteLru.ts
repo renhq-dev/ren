@@ -18,7 +18,6 @@ export interface ByteLru<V> {
   delete(key: string): boolean;
   clear(): void;
   entries(): [string, V][];
-  trim(targetBytes: number, keep?: (key: string) => boolean): number;
   prune(): number;
 }
 
@@ -56,15 +55,11 @@ export function createByteLru<V>(options: ByteLruOptions<V>): ByteLru<V> {
     if (notify) onEvict?.(key, entry.value);
   };
 
-  const evictUntil = (
-    byteLimit: number,
-    entryLimit: number,
-    keep?: (key: string) => boolean,
-  ): number => {
+  const prune = (keep?: string): number => {
     let evicted = 0;
     for (const [key, entry] of entries) {
-      if (totalBytes <= byteLimit && entries.size <= entryLimit) break;
-      if (keep?.(key) || isPinned?.(key, entry.value)) continue;
+      if (totalBytes <= maxBytes && entries.size <= maxEntries) break;
+      if (key === keep || isPinned?.(key, entry.value)) continue;
       removeEntry(key, entry, true);
       evicted++;
     }
@@ -104,7 +99,7 @@ export function createByteLru<V>(options: ByteLruOptions<V>): ByteLru<V> {
       }
       entries.set(key, { value, bytes: entryBytes });
       totalBytes += entryBytes;
-      evictUntil(maxBytes, maxEntries, (candidate) => candidate === key);
+      prune(key);
       return true;
     },
     delete(key) {
@@ -127,11 +122,6 @@ export function createByteLru<V>(options: ByteLruOptions<V>): ByteLru<V> {
     entries() {
       return Array.from(entries, ([key, entry]) => [key, entry.value]);
     },
-    trim(targetBytes, keep) {
-      return evictUntil(normalizeBytes(targetBytes), Number.POSITIVE_INFINITY, keep);
-    },
-    prune() {
-      return evictUntil(maxBytes, maxEntries);
-    },
+    prune: () => prune(),
   };
 }

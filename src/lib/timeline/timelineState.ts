@@ -1,5 +1,4 @@
 import { createMemo, createSignal } from "solid-js";
-import type { RenThreadHandle } from "../daemon/client";
 import type { BottomAnchor } from "../motion/scrollAnchor";
 import type { TimelineCursor, TimelineItem, TimelineRetirement } from "./timeline";
 import { sliceCachedTimelineTail, TIMELINE_BATCH_LIMIT } from "./timelinePaging";
@@ -128,11 +127,6 @@ export interface LoadSession {
   live: boolean;
   error: string | null;
   behind: boolean;
-}
-
-export interface EarlyTail {
-  turnEpoch: number;
-  page: ReturnType<RenThreadHandle["timeline"]["refetch"]>;
 }
 
 export interface TimelineSessionView extends Pick<

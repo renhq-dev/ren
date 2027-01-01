@@ -108,9 +108,10 @@ export const timelinePreloadScenario: QaScenario = {
           if (requests === 2) {
             return original(input, init).then(async (res) => {
               const text = await res.text();
+              const cacheChars = (12 * 1024 * 1024) / 2;
               const padded = text.replace(
                 "</body>",
-                `<div hidden>${"x".repeat(3_500_000)}</div></body>`,
+                `<div hidden>${"x".repeat(cacheChars - text.length - 1024)}</div></body>`,
               );
               return new Response(padded, { status: res.status, headers: res.headers });
             });
@@ -129,8 +130,8 @@ export const timelinePreloadScenario: QaScenario = {
     });
     const retry = scroll.getByRole("button", { name: "Retry", exact: true });
     const figure = scroll.getByRole("figure", { name: "Buildbox queue telemetry" });
-    const check = async (phase: "broken" | "revisit" | "evicted" | "peer" | "late") => {
-      const local = phase === "broken" || phase === "revisit" || phase === "evicted";
+    const check = async (phase: "broken" | "revisit" | "warm" | "evicted" | "peer" | "late") => {
+      const local = phase !== "peer" && phase !== "late";
       const probe = await observeReveal(scroll, local, phase === "broken" || phase === "revisit");
       await select(local ? "Local host coordination" : "Buildbox telemetry figure");
       if (phase === "late") {
@@ -143,7 +144,7 @@ export const timelinePreloadScenario: QaScenario = {
         release();
       }
       const target =
-        phase === "evicted"
+        phase === "warm" || phase === "evicted"
           ? scroll.getByRole("figure", { name: "Local frame latency" })
           : local
             ? retry
@@ -190,16 +191,14 @@ export const timelinePreloadScenario: QaScenario = {
     await retry.click();
     await waitForVisible(scroll.getByRole("figure", { name: "Local frame latency" }));
     assertScenario((await count.evaluate((get) => get())) === 2, "expected one explicit retry");
+    await away();
+    await check("warm");
+    assertScenario((await count.evaluate((get) => get())) === 2, "retry result was not cached");
     await check("peer");
     assertScenario(
       reads === 1 && (await count.evaluate((get) => get())) === 2,
       "expected one routed peer read",
     );
-    await scroll.evaluate((el) => {
-      const win = el.ownerDocument.defaultView!;
-      win.dispatchEvent(new win.Event("blur"));
-    });
-    await delay(15_400);
     await check("evicted");
     assertScenario(
       (await count.evaluate((get) => get())) === 3,

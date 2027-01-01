@@ -10,7 +10,6 @@ import {
   loadRemoteImage,
   peekRemoteImage,
   pinRemoteImage,
-  trimRemoteImageCache,
 } from "../../lib/media/remoteMedia";
 import { MediaViewer } from "./MediaViewer";
 import MediaViewerDialog from "./MediaViewerDialog";
@@ -136,7 +135,7 @@ describe("MediaViewer loading", () => {
     expect(measure).not.toHaveBeenCalled();
   });
 
-  it("pins gallery remote image blob URLs while open so row unmount and trim cannot revoke them", async () => {
+  it("pins gallery remote image blob URLs while open so row unmount and cache pressure cannot revoke them", async () => {
     const origCreate = URL.createObjectURL;
     const origRevoke = URL.revokeObjectURL;
     let seq = 0;
@@ -184,18 +183,23 @@ describe("MediaViewer loading", () => {
 
       releaseRowA();
       releaseRowB();
-      expect(trimRemoteImageCache(0)).toBe(0);
+      const fillCache = async (prefix: string) => {
+        for (let i = 0; i < 64; i++)
+          await loadRemoteImage("srv_1", `/img/${prefix}-${i}.png`, readFile);
+      };
+      await fillCache("open");
       expect(peekRemoteImage("srv_1", "/img/a.png")).toBe(urlA);
       expect(peekRemoteImage("srv_1", "/img/b.png")).toBe(urlB);
-      expect(revoked).toEqual([]);
+      expect(revoked).not.toContain(urlA);
+      expect(revoked).not.toContain(urlB);
 
       setIndex(null);
       await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
 
-      expect(trimRemoteImageCache(0)).toBe(2);
+      await fillCache("closed");
       expect(peekRemoteImage("srv_1", "/img/a.png")).toBeNull();
       expect(peekRemoteImage("srv_1", "/img/b.png")).toBeNull();
-      expect(revoked).toEqual([urlA, urlB]);
+      expect(revoked).toEqual(expect.arrayContaining([urlA, urlB]));
     } finally {
       clearRemoteImageCache();
       URL.createObjectURL = origCreate;

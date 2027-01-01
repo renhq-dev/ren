@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { TimelineItem } from "../timeline/timeline";
 import type { VisualDoc } from "./visualStore";
 import { createVisualDocs } from "./visualDocs";
-import { registerVisualCache, trimVisualCache } from "./visualCache";
+import { registerVisualCache } from "./visualCache";
 import { areVisualsCached, preloadVisuals, visualPaths } from "./visualPreload";
 
 const assistant = (key: string, ...paths: string[]) => ({
@@ -145,9 +145,9 @@ describe("visual preload", () => {
     vi.useRealTimers();
   });
 
-  it("reports visual warmth synchronously and turns cold after cache-decay eviction", async () => {
+  it("reports visual warmth synchronously and turns cold after LRU eviction", async () => {
     const docs = createVisualDocs(
-      4,
+      1,
       async () => new Response(null, { status: 404 }),
       () => doc,
       200,
@@ -158,7 +158,7 @@ describe("visual preload", () => {
     expect(areVisualsCached(items, "local")).toBe(false);
     await docs.fetchDoc("/v/evict.html");
     expect([docs.size(), areVisualsCached(items, "local")]).toEqual([1, true]);
-    trimVisualCache();
-    expect([docs.size(), areVisualsCached(items, "local")]).toEqual([0, false]);
+    await docs.fetchDoc("/v/other.html");
+    expect([docs.size(), areVisualsCached(items, "local")]).toEqual([1, false]);
   });
 });
