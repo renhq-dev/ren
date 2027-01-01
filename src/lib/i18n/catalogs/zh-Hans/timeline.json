@@ -457,5 +457,6 @@
   },
   "timeline.workflow.started": "已启动",
   "timeline.workflow.resumed": "已继续",
-  "timeline.workflow.offline": "主机离线"
+  "timeline.workflow.offline": "主机离线",
+  "timeline.workflow.workingCount": "{count} 项运行中"
 }

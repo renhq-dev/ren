@@ -2646,6 +2646,7 @@ export const catalog: CompiledCatalog = {
   "timeline.workflow.title": "工作流",
   "timeline.workflow.unavailable": "工作流不可用",
   "timeline.workflow.withWorker": "{trail}（{worker}）",
+  "timeline.workflow.workingCount": "{count} 项运行中",
   "ui.actions.dismiss": "忽略",
   "ui.actions.done": "完成",
   "ui.actions.edit": "编辑",

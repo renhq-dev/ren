@@ -2923,6 +2923,7 @@ export const catalog: CompiledCatalog = {
   "timeline.workflow.title": "Fluxos de trabalho",
   "timeline.workflow.unavailable": "Fluxo indisponível",
   "timeline.workflow.withWorker": "{trail} ({worker})",
+  "timeline.workflow.workingCount": "{count} em andamento",
   "ui.actions.dismiss": "Dispensar",
   "ui.actions.done": "Concluído",
   "ui.actions.edit": "Editar",

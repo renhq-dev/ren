@@ -457,5 +457,6 @@
   },
   "timeline.workflow.started": "開始",
   "timeline.workflow.resumed": "再開",
-  "timeline.workflow.offline": "ホストはオフラインです"
+  "timeline.workflow.offline": "ホストはオフラインです",
+  "timeline.workflow.workingCount": "{count} 件実行中"
 }

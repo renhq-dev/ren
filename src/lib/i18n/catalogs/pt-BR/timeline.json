@@ -479,5 +479,6 @@
   },
   "timeline.workflow.started": "iniciado",
   "timeline.workflow.resumed": "retomado",
-  "timeline.workflow.offline": "Host offline"
+  "timeline.workflow.offline": "Host offline",
+  "timeline.workflow.workingCount": "{count} em andamento"
 }

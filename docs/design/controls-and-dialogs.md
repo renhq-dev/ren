@@ -67,7 +67,7 @@ A toggle costs a row. Only collapse a list, show an overflow button, or fold a g
 - Keep a distinct status such as Completed or Inactive under a muted, static heading with the row visible. Omit the count and chevron.
 - Decide when pinning the list ([Stable Click Targets](#stable-click-targets)). Reapply the threshold to search results.
 
-Detail disclosures, user-managed folders and sections, decks with a visible front item, and remote pagination with an unknown remaining count are outside this rule.
+Detail disclosures, user-managed folders and sections, decks with a visible front item, and remote pagination with an unknown remaining count are outside this rule. Keep card and row disclosures [zero-CLS](typography-and-layout.md#spacing-and-layout), and never auto-collapse a card a user already opened or while pointer or focus is inside its container.
 
 ## Stable Click Targets
 

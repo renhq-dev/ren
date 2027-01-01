@@ -457,5 +457,6 @@
   },
   "timeline.workflow.started": "시작됨",
   "timeline.workflow.resumed": "재개됨",
-  "timeline.workflow.offline": "호스트 오프라인"
+  "timeline.workflow.offline": "호스트 오프라인",
+  "timeline.workflow.workingCount": "{count}개 작업 중"
 }

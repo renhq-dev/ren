@@ -2485,6 +2485,7 @@ export interface PlainMessageArgs {
   "timeline.workflow.title": never;
   "timeline.workflow.unavailable": never;
   "timeline.workflow.withWorker": { readonly trail: string; readonly worker: string };
+  "timeline.workflow.workingCount": { readonly count: number };
   "ui.actions.dismiss": never;
   "ui.actions.done": never;
   "ui.actions.edit": never;

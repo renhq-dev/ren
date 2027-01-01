@@ -85,9 +85,10 @@ function mount(
   mode: "sidebar" | "wake" | "launch" | "queue",
   changes: Partial<WorkflowRun> = {},
   thread = "peer:a",
+  onResume?: () => Promise<unknown>,
 ) {
   const peer = fakePluginClient(async (_, method, input) => {
-    if (method === "resume") return { runId: "new" };
+    if (method === "resume") return onResume ? onResume() : { runId: "new" };
     if (method === "get-history")
       return (input as { cursor: number }).cursor === 0
         ? { entries: [{ kind: "log", message: "secret" }], nextCursor: 87 }
@@ -419,7 +420,10 @@ it("pins live order, reveals newly added work and disables stale actions offline
   peer.close();
   flushSync();
   expect(document.querySelector("[data-host-tag]")).toBeNull();
-  for (const action of [button("[data-arm]"), button('[data-workflow-id="pause"] button')]) {
+  for (const action of [
+    button("[data-arm]"),
+    button('[data-workflow-id="pause"] button:not([aria-expanded])'),
+  ]) {
     expect(action.getAttribute("aria-disabled")).toBe("true");
     action.click();
     flushSync();
@@ -516,4 +520,201 @@ it("does not carry a pending notice from an empty section into the first online 
   update({});
   expect(document.querySelector("[data-workflow-id]")).toBeTruthy();
   expect(document.querySelector("[data-offline]")).toBeNull();
+});
+
+it("auto-collapses multiple running workflows, keeps lone and interrupted runs expanded, and never collapses an already-open card", () => {
+  const phases: WorkflowRun["phases"] = [
+    { title: "Implement", status: "succeeded" },
+    { title: "Review", status: "running" },
+    { title: "Fix", status: "pending" },
+  ];
+  const { peer } = mount("sidebar", { title: "simplify handoff", phases });
+  const toggleFor = (id: string) =>
+    document.querySelector<HTMLButtonElement>(`[data-workflow-id="${id}"] [aria-expanded]`);
+
+  expect(toggleFor("r")?.getAttribute("aria-expanded")).toBe("true");
+  expect(document.querySelector('[data-workflow-id="r"] ol')).toBeTruthy();
+
+  const second: WorkflowRun = { ...base, id: "second", title: "simplify composer", phases };
+  const paused: WorkflowRun = {
+    ...base,
+    id: "paused",
+    title: "Stream reconnects",
+    status: "interrupted",
+    phases: [
+      { title: "Implement", status: "succeeded" },
+      { title: "Review", status: "interrupted" },
+    ],
+    calls: [],
+  };
+  peer.push({ runs: [{ ...base, title: "simplify handoff", phases }, second, paused] });
+  flushSync();
+
+  expect(toggleFor("r")?.getAttribute("aria-expanded")).toBe("true");
+  expect(toggleFor("second")?.getAttribute("aria-expanded")).toBe("false");
+  expect(document.querySelector('[data-workflow-id="second"] ol')).toBeNull();
+  expect(toggleFor("paused")?.getAttribute("aria-expanded")).toBe("true");
+
+  button('[data-workflow-id="second"] [data-arm]').click();
+  flushSync();
+  expect(toggleFor("second")?.getAttribute("aria-expanded")).toBe("false");
+
+  toggleFor("second")!.click();
+  flushSync();
+  expect(toggleFor("second")?.getAttribute("aria-expanded")).toBe("true");
+  expect(document.querySelector('[data-workflow-id="second"] ol')).toBeTruthy();
+  expect(document.querySelector('[data-workflow-id="second"] [data-thread-id]')).toBeTruthy();
+
+  toggleFor("paused")!.click();
+  flushSync();
+  expect(toggleFor("paused")?.getAttribute("aria-expanded")).toBe("false");
+  peer.push({
+    runs: [
+      { ...base, title: "simplify handoff", phases },
+      { ...second, status: "interrupted" },
+      { ...paused, errorSummary: "Host restarted." },
+    ],
+  });
+  flushSync();
+  expect(toggleFor("paused")?.getAttribute("aria-expanded")).toBe("false");
+  expect(toggleFor("second")?.getAttribute("aria-expanded")).toBe("true");
+
+  peer.push({ runs: [] });
+  flushSync();
+  peer.push({
+    runs: [
+      { ...base, id: "first", title: "simplify handoff", phases },
+      { ...base, id: "third", title: "simplify timeline", phases },
+    ],
+  });
+  flushSync();
+  expect(toggleFor("first")?.getAttribute("aria-expanded")).toBe("false");
+  expect(toggleFor("third")?.getAttribute("aria-expanded")).toBe("false");
+
+  peer.push({ runs: [{ ...base, id: "third", title: "simplify timeline", phases }] });
+  flushSync();
+  expect(toggleFor("third")?.getAttribute("aria-expanded")).toBe("false");
+});
+
+it("expands a collapsed workflow on timeline reveal and omits disclosure controls for detail-free runs", () => {
+  const frames = stubFrames();
+  const { peer, jump } = mount("sidebar", {
+    title: "audit-imports",
+    name: "audit-imports",
+    phases: [],
+    calls: [],
+  });
+  expect(document.querySelector('[data-workflow-id="r"] [aria-expanded]')).toBeNull();
+  expect(button('[data-workflow-id="r"] [data-arm]')).toBeTruthy();
+  expect(document.querySelector('[data-workflow-id="r"]')?.textContent).toContain("running");
+
+  const parallel: WorkflowRun = {
+    ...base,
+    id: "verify",
+    title: "Reconnect handling",
+    phases: [
+      { title: "Implement", status: "succeeded" },
+      { title: "Verify", status: "running" },
+    ],
+    calls: [
+      { ...base.calls[0]!, id: "c1", label: "neon" },
+      { ...base.calls[0]!, id: "c2", childThreadId: "w2", label: "opus" },
+    ],
+  };
+  peer.push({
+    runs: [
+      { ...base, id: "r", title: "audit-imports", name: "audit-imports", phases: [], calls: [] },
+      parallel,
+    ],
+  });
+  flushSync();
+
+  const verifyCard = document.querySelector<HTMLElement>('[data-workflow-id="verify"]')!;
+  expect(verifyCard.textContent).toContain("2 working");
+  expect(verifyCard.querySelector("[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
+  verifyCard.scrollIntoView = vi.fn();
+  jump("verify");
+  flushSync();
+  frames.flush();
+  expect(verifyCard.querySelector("[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true");
+  expect(document.activeElement).toBe(verifyCard);
+});
+
+it("keeps an in-flight resume pending and preserves late errors across collapse and reopen", async () => {
+  let rejectResume!: (err: Error) => void;
+  const { peer } = mount(
+    "sidebar",
+    { status: "interrupted", calls: [] },
+    "peer:a",
+    () =>
+      new Promise((_, reject) => {
+        rejectResume = reject;
+      }),
+  );
+  const toggle = () => button('[data-workflow-id="r"] [aria-expanded]');
+  const resumeBtn = () => button('[data-workflow-id="r"] button:not([aria-expanded])');
+
+  resumeBtn().click();
+  flushSync();
+  expect(peer.invoke).toHaveBeenCalledTimes(1);
+  expect(resumeBtn().getAttribute("aria-disabled")).toBe("true");
+
+  toggle().click();
+  flushSync();
+  expect(toggle().getAttribute("aria-expanded")).toBe("false");
+  toggle().click();
+  flushSync();
+  expect(toggle().getAttribute("aria-expanded")).toBe("true");
+  expect(resumeBtn().getAttribute("aria-disabled")).toBe("true");
+  resumeBtn().click();
+  flushSync();
+  expect(peer.invoke).toHaveBeenCalledTimes(1);
+
+  toggle().click();
+  flushSync();
+  rejectResume(new Error("Resume failed"));
+  await Promise.resolve();
+  await Promise.resolve();
+  toggle().click();
+  flushSync();
+  await vi.waitFor(() => {
+    expect(
+      document.querySelector('[data-workflow-id="r"] [role="status"]')?.textContent,
+    ).toBeTruthy();
+  });
+  expect(resumeBtn().getAttribute("aria-disabled")).toBe("false");
+});
+
+it("switches long stage lists to a compact fraction and keeps static summary tooltips keyboard-accessible", () => {
+  const stages: WorkflowRun["phases"] = Array.from({ length: 32 }, (_, i) => ({
+    title: `Step ${i + 1}`,
+    status: i < 11 ? "succeeded" : i === 11 ? "running" : "pending",
+  }));
+  const { peer } = mount("sidebar", {
+    title: "Long pipeline",
+    phases: stages,
+  });
+  const card = document.querySelector<HTMLElement>('[data-workflow-id="r"]')!;
+  expect(card.textContent).toContain("12/32");
+  expect(card.querySelectorAll('[data-tone="pending"], [data-tone="succeeded"]')).toHaveLength(31);
+
+  peer.push({
+    runs: [
+      {
+        ...base,
+        id: "solo",
+        name: "audit-very-long-package-graph-cycles",
+        title: undefined,
+        phases: [],
+        calls: [],
+      },
+    ],
+  });
+  flushSync();
+  const staticCard = document.querySelector<HTMLElement>('[data-workflow-id="solo"]')!;
+  expect(staticCard.hasAttribute("data-expandable")).toBe(false);
+  const title = staticCard.querySelector<HTMLElement>('[data-tooltip-overflow="true"]')!;
+  expect(title.getAttribute("tabindex")).toBe("0");
+  expect(title.getAttribute("data-tooltip")).toBe("audit-very-long-package-graph-cycles");
+  expect(staticCard.querySelector("[data-arm]")).toBeTruthy();
 });

@@ -2785,6 +2785,7 @@ export const catalog: CompiledCatalog = {
   "timeline.workflow.title": "ワークフロー",
   "timeline.workflow.unavailable": "ワークフローを利用できません",
   "timeline.workflow.withWorker": "{trail}（{worker}）",
+  "timeline.workflow.workingCount": "{count} 件実行中",
   "ui.actions.dismiss": "非表示にする",
   "ui.actions.done": "完了",
   "ui.actions.edit": "編集",

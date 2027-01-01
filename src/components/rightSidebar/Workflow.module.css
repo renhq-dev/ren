@@ -60,21 +60,21 @@
   --signal: var(--success);
 }
 
-[data-tone="warn"]:is(.heading, .worker, .tag),
-[data-tone="interrupted"]:is(.heading, .worker, .phase) {
+[data-tone="warn"]:is(.heading, .worker, .tag, .status, .summaryStage),
+[data-tone="interrupted"]:is(.heading, .worker, .phase, .status, .summaryStage) {
   --signal: var(--warn);
 }
 
-[data-tone="danger"]:is(.heading, .worker, .tag),
-[data-tone="failed"]:is(.heading, .worker, .phase) {
+[data-tone="danger"]:is(.heading, .worker, .tag, .status, .summaryStage),
+[data-tone="failed"]:is(.heading, .worker, .phase, .status, .summaryStage) {
   --signal: var(--danger-text);
 }
 
-[data-tone="running"]:is(.heading, .worker) {
+[data-tone="running"]:is(.heading, .worker, .workingCount) {
   --signal: var(--accent);
 }
 
-[data-offline] :is(.heading, .worker, .phase)[data-tone="running"] {
+[data-offline] :is(.heading, .worker, .phase, .workingCount)[data-tone="running"] {
   --signal: var(--text-muted);
 }
 
@@ -157,13 +157,260 @@
 
 .run[data-workflow-id] {
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: 0;
+  padding: 0;
   min-width: 0;
   scroll-margin-block: var(--space-4);
+  transition: border-color var(--dur-press) var(--ease-out);
 }
 
 .run + .run {
   margin-top: var(--space-1);
+}
+
+.summary {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--sidebar-icon-slot) minmax(0, 1fr);
+  gap: var(--gap-list) var(--gap-row);
+  align-items: center;
+  padding: var(--space-2) var(--pad-row-x);
+  border-radius: inherit;
+  corner-shape: inherit;
+  transition: background-color var(--dur-press) var(--ease-out);
+}
+
+.summaryToggle {
+  position: absolute;
+  inset: -1px;
+  z-index: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.summaryToggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.summaryIcon {
+  grid-column: 1;
+  grid-row: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--sidebar-icon-slot);
+  height: var(--sidebar-icon-slot);
+  color: var(--text-muted);
+}
+
+.summaryIcon :global([data-state-glyph="working"]) {
+  color: var(--text-secondary);
+}
+
+.summaryTop {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-height: 20px;
+  min-width: 0;
+}
+
+.summaryTop .status {
+  font-weight: 500;
+}
+
+.summaryTitle {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summaryTitle:focus-visible,
+.summaryStage:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 0;
+  border-radius: var(--radius-xs);
+}
+
+.summaryAction {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  pointer-events: auto;
+}
+
+.summaryStop {
+  margin: -2px 0;
+}
+
+.summaryAction:last-child .summaryStop {
+  margin-right: calc(-1 * var(--icon-btn-outset-xs));
+}
+
+.summaryChevron {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition:
+    color var(--dur-press) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.run[data-open="true"] .summaryChevron {
+  color: var(--text-secondary);
+}
+
+.summaryMeta {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 19px;
+  min-width: 0;
+  color: var(--text-muted);
+}
+
+.run[data-expandable="true"] :is(.summaryIcon, .summaryTop, .summaryMeta) {
+  pointer-events: none;
+}
+
+.summaryStage {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summaryPrefix {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.summaryPrefix + .summaryCurrent::before {
+  content: " › ";
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.summaryCurrent {
+  color: var(--signal, var(--text-secondary));
+  font-weight: 500;
+}
+
+.segments {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-list);
+  flex: 0 1 auto;
+  max-width: 45%;
+  min-width: 0;
+}
+
+.segment {
+  flex: 1 1 10px;
+  width: 10px;
+  max-width: 10px;
+  min-width: 4px;
+  height: 3px;
+  border-radius: var(--radius-full);
+  background: var(--bg-surface-3);
+}
+
+.stageCount {
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.segment[data-tone="succeeded"] {
+  background: var(--border-control);
+}
+
+.segment[data-tone="running"] {
+  background: var(--accent);
+}
+
+.segment[data-tone="interrupted"] {
+  background: var(--warn);
+}
+
+.segment[data-tone="failed"] {
+  background: var(--danger);
+}
+
+[data-offline] .segment[data-tone="running"] {
+  background: var(--text-muted);
+}
+
+.workingCount {
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: var(--signal, var(--accent));
+  font-variant-numeric: tabular-nums;
+}
+
+.stopError {
+  padding: 0 var(--pad-row-x) var(--space-2)
+    calc(var(--pad-row-x) + var(--sidebar-icon-slot) + var(--gap-row));
+  color: var(--danger-text);
+  overflow-wrap: anywhere;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 6px var(--pad-row-x) 10px;
+  min-width: 0;
+}
+
+@media (any-hover: hover) {
+  .run:has(.summaryToggle:hover) {
+    border-color: var(--border-default);
+    transition-duration: 0ms;
+  }
+
+  .summary:has(.summaryToggle:hover) .summaryChevron {
+    color: var(--text-primary);
+    transition-duration: 0ms, var(--dur-press);
+  }
+}
+
+.summary:has(.summaryToggle:active) {
+  background: var(--bg-active);
+  transition-duration: var(--dur-press-in);
+}
+
+.summary:has(.summaryToggle:active) .summaryChevron {
+  color: var(--text-primary);
+}
+
+@media (forced-colors: active) {
+  .segment {
+    forced-color-adjust: none;
+    border: 1px solid GrayText;
+    background: transparent;
+  }
+
+  .segment[data-tone="succeeded"],
+  .segment[data-tone="running"],
+  .segment[data-tone="interrupted"],
+  .segment[data-tone="failed"] {
+    border-color: Highlight;
+    background: Highlight;
+  }
 }
 
 .offline {
@@ -372,6 +619,10 @@
 @media (max-width: 767px) {
   .run [data-arm] {
     margin-right: 0;
+  }
+
+  .summaryTop {
+    gap: var(--space-2);
   }
 
   .launch:not(:has(.jump)),

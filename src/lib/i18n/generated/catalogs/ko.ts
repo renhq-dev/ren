@@ -2740,6 +2740,7 @@ export const catalog: CompiledCatalog = {
   "timeline.workflow.title": "워크플로",
   "timeline.workflow.unavailable": "워크플로를 사용할 수 없음",
   "timeline.workflow.withWorker": "{trail} ({worker})",
+  "timeline.workflow.workingCount": "{count}개 작업 중",
   "ui.actions.dismiss": "숨기기",
   "ui.actions.done": "완료",
   "ui.actions.edit": "편집",

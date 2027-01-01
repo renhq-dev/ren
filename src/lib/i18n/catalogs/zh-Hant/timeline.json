@@ -457,5 +457,6 @@
   },
   "timeline.workflow.started": "已啟動",
   "timeline.workflow.resumed": "已繼續",
-  "timeline.workflow.offline": "主機離線"
+  "timeline.workflow.offline": "主機離線",
+  "timeline.workflow.workingCount": "{count} 項執行中"
 }

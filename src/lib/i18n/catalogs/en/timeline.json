@@ -1004,5 +1004,15 @@
   },
   "timeline.workflow.started": "started",
   "timeline.workflow.resumed": "resumed",
-  "timeline.workflow.offline": "Host offline"
+  "timeline.workflow.offline": "Host offline",
+  "timeline.workflow.workingCount": {
+    "message": "{count} working",
+    "description": "Count of active subagents shown in a workflow summary row when multiple run in parallel",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of currently working subagents"
+      }
+    }
+  }
 }

@@ -2800,6 +2800,7 @@ export const catalog: CompiledCatalog = {
   "timeline.workflow.title": "Workflows",
   "timeline.workflow.unavailable": "Workflow unavailable",
   "timeline.workflow.withWorker": "{trail} ({worker})",
+  "timeline.workflow.workingCount": "{count} working",
   "ui.actions.dismiss": "Dismiss",
   "ui.actions.done": "Done",
   "ui.actions.edit": "Edit",

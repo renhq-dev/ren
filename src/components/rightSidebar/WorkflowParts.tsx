@@ -1,6 +1,6 @@
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import ListTree from "@lucide/solid/icons/list-tree";
-import { createMemo, createSignal, createUniqueId, For, Show, useContext } from "solid-js";
+import { createMemo, createUniqueId, For, Show, useContext } from "solid-js";
 import { hostIdFromKey, toHostKey } from "../../lib/daemon/hostRef";
 import { daemonErrorText } from "../../lib/daemon/daemonRpc";
 import { t } from "../../lib/i18n/runtime";
@@ -10,10 +10,12 @@ import { Keyed } from "../../lib/keyed";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
 import {
   activeWorkflows,
+  createWorkflowActionState,
   workerLabel,
   workflowStatus,
   workflowTitle,
   workflowVerdict,
+  type WorkflowActionState,
 } from "../../lib/workflows/workflow";
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { BaseButton } from "../ui/BaseButton";
@@ -75,11 +77,7 @@ export function WorkflowHeading(props: {
   );
 }
 
-export function RunHeading(props: {
-  run: WorkflowRun;
-  sidebar?: boolean;
-  now?: number | undefined;
-}) {
+export function RunHeading(props: { run: WorkflowRun; now?: number | undefined }) {
   const run = createMemo(() => props.run);
   const elapsed = createMemo(() => {
     const end = run().finishedAt;
@@ -90,11 +88,7 @@ export function RunHeading(props: {
     <WorkflowHeading
       name={run().name}
       titled={Boolean(workflowTitle(run()))}
-      label={
-        props.sidebar && run().status === "running"
-          ? undefined
-          : workflowVerdict(verdict()?.label, run().status)
-      }
+      label={workflowVerdict(verdict()?.label, run().status)}
       tone={verdict()?.tone ?? run().status}
       elapsed={elapsed()}
     />
@@ -205,22 +199,37 @@ export function WorkflowWorkers(props: WorkflowProps & { live?: boolean }) {
   );
 }
 
-export function WorkflowAction(props: WorkflowProps & { initialArmed?: boolean }) {
+export function WorkflowAction(
+  props: WorkflowProps & {
+    initialArmed?: boolean;
+    stopClass?: string | undefined;
+    actionState?: WorkflowActionState | undefined;
+    onError?: ((message: string) => void) | undefined;
+  },
+) {
   const context = useContext(WorkflowContext);
   const thread = createMemo(() => props.thread);
   const host = createMemo(() => hostIdFromKey(thread()));
   const run = createMemo(() => props.run);
   const key = createMemo(() => toHostKey(host(), run().id));
-  const [pending, setPending] = createSignal(false);
-  const [error, setError] = createSignal("");
+  const onError = createMemo(() => props.onError);
+  const fallbackState = createWorkflowActionState();
+  const state = createMemo(() => props.actionState ?? fallbackState);
+  const pending = createMemo(() => state().pending());
+  const error = createMemo(() => state().error());
   const available = createMemo(() => context.store()?.available(host()));
+  const reportError = (targetState: WorkflowActionState, message: string) => {
+    targetState.setError(message);
+    onError()?.(message);
+  };
   const perform = async () => {
     const store = context.store();
-    if (!store || pending() || !available()) return;
+    const currentState = state();
+    if (!store || currentState.pending() || !available()) return;
     const owner = thread();
     const id = run().id;
-    setError("");
-    setPending(true);
+    reportError(currentState, "");
+    currentState.setPending(true);
     try {
       if (run().status === "running") await store.stop(host(), id);
       else if (run().status === "interrupted") {
@@ -228,9 +237,9 @@ export function WorkflowAction(props: WorkflowProps & { initialArmed?: boolean }
         context.reveal(owner, launch.runId);
       }
     } catch (e) {
-      setError(daemonErrorText(e));
+      reportError(currentState, daemonErrorText(e));
     } finally {
-      setPending(false);
+      currentState.setPending(false);
     }
   };
   const confirm = createArmConfirm({ targetKey: key, onConfirm: perform });
@@ -248,7 +257,10 @@ export function WorkflowAction(props: WorkflowProps & { initialArmed?: boolean }
         <StopButton
           armed={armed()}
           stopping={pending()}
-          class={`${sidebar.bgStop} ${armed() || pending() ? sidebar.bgStopArmed : ""}`}
+          class={
+            props.stopClass ??
+            `${sidebar.bgStop} ${armed() || pending() ? sidebar.bgStopArmed : ""}`
+          }
           aria-label={
             armed()
               ? t("timeline.waiting.stopConfirm", { label: target() })
@@ -285,7 +297,7 @@ export function WorkflowAction(props: WorkflowProps & { initialArmed?: boolean }
           </Button>
         </Show>
       </Show>
-      <Show when={error()}>
+      <Show when={!onError() && error()}>
         <span class={styles.error} role="status">
           {error()}
         </span>
