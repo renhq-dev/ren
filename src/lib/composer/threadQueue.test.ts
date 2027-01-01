@@ -158,13 +158,14 @@ describe("createThreadQueue", () => {
     vi.useFakeTimers();
     const { queue, optimistic, push, ids, setAgentId } = setup();
     push("a", item("m1"));
-    optimistic.startQueue({
+    const queuedSwitch = {
       id: "s1",
       threadId: "a",
       text: "go",
       providerSwitch: { provider: "codex", modeId: "auto" },
-    });
-    optimistic.ackQueue("a", "s1");
+    };
+    optimistic.startQueue(queuedSwitch);
+    optimistic.ackQueue(queuedSwitch);
     setAgentId("b");
     vi.advanceTimersByTime(60_000);
     setAgentId("a");

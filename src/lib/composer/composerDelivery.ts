@@ -151,22 +151,14 @@ export function createComposerDelivery(ops: DeliveryOps) {
             ...sharedSendOptions,
             ...(mode === "send" || steersPrompt ? { activeTurnBehavior: "steer" as const } : {}),
           });
-      const queued = receipt.deliveryStatus === "queued";
-
-      if (mode === "send") {
-        if (queued) {
+      if (receipt.deliveryStatus === "queued") {
+        if (mode === "send") {
           ops.optimistic.confirmMessages(targetId, [messageId]);
           ops.optimistic.startQueue(queuedMessage);
-          ops.optimistic.ackQueue(targetId, messageId);
-        } else {
-          ops.optimistic.ackSend(targetId, messageId);
         }
-      } else if (queued) {
-        ops.optimistic.ackQueue(targetId, messageId);
-      } else {
-        ops.optimistic.dismissQueue(targetId, messageId);
-      }
-
+        ops.optimistic.ackQueue(queuedMessage);
+      } else if (mode === "send") ops.optimistic.ackSend(targetId, messageId);
+      else ops.optimistic.dismissQueue(targetId, messageId);
       return null;
     } catch (err) {
       if (mode === "send") {

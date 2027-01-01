@@ -385,10 +385,9 @@ describe("composerDelivery contract", () => {
     must(t.sends[1]).resolve({ messageId: "server", deliveryStatus: "queued" });
     await tx;
     expect(t.ops.optimistic.confirmMessages).toHaveBeenCalledWith("a", [id]);
-    expect(t.ops.optimistic.startQueue).toHaveBeenCalledWith(
-      expect.objectContaining({ threadId: "a", id, text: "continue" }),
-    );
-    expect(t.ops.optimistic.ackQueue).toHaveBeenCalledWith("a", id);
+    const queued = expect.objectContaining({ threadId: "a", id, text: "continue" });
+    expect(t.ops.optimistic.startQueue).toHaveBeenCalledWith(queued);
+    expect(t.ops.optimistic.ackQueue).toHaveBeenCalledWith(queued);
     expect(t.ops.optimistic.ackSend).not.toHaveBeenCalled();
     expect(t.delivery.sendState("a")).toBe("ordinary");
     must(t.sends[0]).resolve({ messageId: "editor" });

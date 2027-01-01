@@ -6,6 +6,7 @@ import { createFreshKeys } from "../timeline/arrivals";
 import {
   buildOptimisticQueueAttachments,
   extractUploadedImageRefs,
+  landsAsUserMessage,
   type QueueAttachment,
 } from "./queue";
 import {
@@ -27,22 +28,18 @@ type PromoteReceipt =
     }
   | { kind: "error"; message: string };
 
-interface PromoteSettlement {
-  accepted: boolean;
-  rolledBack: boolean;
-  error?: string;
-}
+type PromoteSettlement =
+  | { kind: "accepted" }
+  | { kind: "ignored" }
+  | { kind: "rolledBack"; error?: string };
 
 interface SendNowEntry {
   readonly key: string;
   readonly threadId: string;
   readonly id: string;
-  readonly landsAsUserMessage: boolean;
-  phase: "launching" | "mounted" | "landed";
-  masked: boolean;
-  sawDispatching: boolean;
-  wasHeld: boolean;
-  accepted: boolean;
+  phase: "notice" | "launching" | "mounted" | "landed";
+  queue: "held" | "queued" | "dispatching" | null;
+  settled: boolean;
 }
 
 interface PendingOptimisticMessage {
@@ -59,8 +56,6 @@ interface StartSendNowOptions {
   item: RenAgentQueueItem;
   delayMs: number;
   startWorking: boolean;
-  landsAsUserMessage?: boolean;
-  serverItem?: RenAgentQueueItem | null;
 }
 
 interface StartQueueOptions {
@@ -84,19 +79,46 @@ const EMPTY_MASK: ReadonlySet<string> = new Set();
 
 const sendNowKey = (threadId: string, id: string) => `sendNow:${threadId}:${id}`;
 
-function readPromoteReceipt(
-  id: string,
-  receipt: PromoteReceipt,
-): { accepted: boolean; error?: string } {
-  if (receipt.kind === "error") return { accepted: false, error: receipt.message };
+function readPromoteReceipt(id: string, receipt: PromoteReceipt): PromoteSettlement {
+  if (receipt.kind === "error") return { kind: "rolledBack", error: receipt.message };
   const { result, serverItemState } = receipt;
-  if (result.promoted) {
-    const stayedQueued =
-      serverItemState === "queued" && result.dispatchedIds?.includes(id) === false;
-    return { accepted: !stayedQueued };
+  if (!result.promoted && result.reason !== "already_dispatching")
+    return { kind: "rolledBack", error: queueNotFoundError() };
+  if (
+    result.promoted &&
+    serverItemState === "queued" &&
+    result.dispatchedIds?.includes(id) === false
+  )
+    return { kind: "rolledBack" };
+  return { kind: "accepted" };
+}
+
+function rememberRecent(seen: Set<string>, ids: readonly string[], limit: number) {
+  for (const id of ids) {
+    seen.delete(id);
+    seen.add(id);
   }
-  if (result.reason === "already_dispatching") return { accepted: true };
-  return { accepted: false, error: queueNotFoundError() };
+  for (const id of seen) {
+    if (seen.size <= limit) break;
+    seen.delete(id);
+  }
+}
+
+type ThreadRows<T> = Partial<Record<string, T[]>>;
+
+function filterRows<T>(
+  prev: ThreadRows<T>,
+  threadId: string,
+  keep: (row: T) => boolean,
+): ThreadRows<T> {
+  const list = prev[threadId];
+  if (!list?.length) return prev;
+  const rows = list.filter(keep);
+  if (rows.length === list.length) return prev;
+  const next = { ...prev };
+  if (rows.length) next[threadId] = rows;
+  else delete next[threadId];
+  return next;
 }
 
 export function optimisticUserItem({
@@ -146,11 +168,9 @@ function promotedTimelineItem(
 
 export function createOptimisticStore() {
   const [messagesByThread, setMessagesByThread] = createSignal<
-    Partial<Record<string, PendingOptimisticMessage[]>>
+    ThreadRows<PendingOptimisticMessage>
   >({});
-  const [queueByThread, setQueueByThread] = createSignal<
-    Partial<Record<string, RenAgentQueueItem[]>>
-  >({});
+  const [queueByThread, setQueueByThread] = createSignal<ThreadRows<RenAgentQueueItem>>({});
   const [lastSend, setLastSend] = createSignal<{
     readonly threadId: string;
     readonly seq: number;
@@ -166,7 +186,6 @@ export function createOptimisticStore() {
   const MAX_SENT_IMAGES = 40;
   const sentImagesById = createByteLru<readonly UserImageRef[]>({ maxEntries: MAX_SENT_IMAGES });
   const ackedQueueIds = new Set<string>();
-  const providerSwitchQueueIds = new Set<string>();
   const observedQueueIds = new Set<string>();
   const MAX_OBSERVED_QUEUE_IDS = 200;
   const freshSends = createFreshKeys();
@@ -177,11 +196,8 @@ export function createOptimisticStore() {
   };
 
   const clearTimer = (key: string) => {
-    const id = timers.get(key);
-    if (id !== undefined) {
-      clearTimeout(id);
-      timers.delete(key);
-    }
+    clearTimeout(timers.get(key));
+    timers.delete(key);
   };
 
   const scheduleCleanup = (key: string, delayMs: number, fn: () => void) => {
@@ -198,54 +214,31 @@ export function createOptimisticStore() {
   const removeMessages = (threadId: string, ids: ReadonlySet<string>) => {
     if (ids.size === 0) return;
     for (const id of ids) clearTimer(`msg:${threadId}:${id}`);
-    setMessagesByThread((prev) => {
-      const list = prev[threadId];
-      if (!list || list.length === 0) return prev;
-      const filtered = list.filter((m) => !ids.has(m.id));
-      if (filtered.length === list.length) return prev;
-      const next = { ...prev };
-      if (filtered.length === 0) delete next[threadId];
-      else next[threadId] = filtered;
-      return next;
-    });
+    setMessagesByThread((prev) => filterRows(prev, threadId, (row) => !ids.has(row.id)));
   };
 
   const removeQueueIds = (threadId: string, ids: ReadonlySet<string>, includeAcked = false) => {
-    if (ids.size === 0 && !includeAcked) return;
     for (const id of ids) {
       clearTimer(`queue:${threadId}:${id}`);
       ackedQueueIds.delete(id);
-      providerSwitchQueueIds.delete(id);
     }
-    setQueueByThread((prev) => {
-      const list = prev[threadId];
-      if (!list || list.length === 0) return prev;
-      const filtered = list.filter((q) => {
-        const drop = ids.has(q.id) || (includeAcked && ackedQueueIds.has(q.id));
-        if (drop) {
-          clearTimer(`queue:${threadId}:${q.id}`);
-          ackedQueueIds.delete(q.id);
-          providerSwitchQueueIds.delete(q.id);
+    setQueueByThread((prev) =>
+      filterRows(prev, threadId, ({ id }) => {
+        if (includeAcked && ackedQueueIds.delete(id)) {
+          clearTimer(`queue:${threadId}:${id}`);
+          return false;
         }
-        return !drop;
-      });
-      if (filtered.length === list.length) return prev;
-      const next = { ...prev };
-      if (filtered.length === 0) delete next[threadId];
-      else next[threadId] = filtered;
-      return next;
-    });
+        return !ids.has(id);
+      }),
+    );
   };
 
-  const mountSend = (
-    { id, threadId, item, startWorking }: StartSendOptions,
-    draftThreadLinks = true,
-  ) => {
+  const mountSend = ({ id, threadId, item, startWorking }: StartSendOptions) => {
     freshSends.add(item.key);
     rememberImages(id, item.images);
     const entry: PendingOptimisticMessage = {
       id,
-      item: draftThreadLinks ? { ...item, draftThreadLinks } : item,
+      item,
       state: "sending",
       startWorking,
     };
@@ -255,8 +248,6 @@ export function createOptimisticStore() {
     }));
     setLastSend((prev) => ({ threadId, seq: (prev?.seq ?? 0) + 1 }));
   };
-
-  const startSend: (options: StartSendOptions) => void = mountSend;
 
   const ackSend = (
     threadId: string,
@@ -271,9 +262,11 @@ export function createOptimisticStore() {
     scheduleCleanup(`msg:${threadId}:${id}`, POST_ACK_TTL_MS, expire);
   };
 
-  const setMasked = (entry: SendNowEntry, masked: boolean) => {
-    if (entry.masked === masked) return;
-    entry.masked = masked;
+  const setQueueState = (entry: SendNowEntry, queue: SendNowEntry["queue"]) => {
+    const masked = queue !== null;
+    const wasMasked = entry.queue !== null;
+    entry.queue = queue;
+    if (masked === wasMasked) return;
     setSendingNowMaskByThread((prev) => {
       const ids = new Set(prev[entry.threadId]);
       if (masked) ids.add(entry.id);
@@ -286,8 +279,7 @@ export function createOptimisticStore() {
   };
 
   const forgetIfDone = (entry: SendNowEntry) => {
-    if (entry.phase === "landed" && entry.accepted && !entry.masked)
-      sendNowEntries.delete(entry.key);
+    if (entry.phase === "landed" && entry.settled && !entry.queue) sendNowEntries.delete(entry.key);
   };
 
   const landSendNow = (entry: SendNowEntry) => {
@@ -299,7 +291,7 @@ export function createOptimisticStore() {
 
   const dropSendNow = (entry: SendNowEntry) => {
     landSendNow(entry);
-    setMasked(entry, false);
+    setQueueState(entry, null);
     sendNowEntries.delete(entry.key);
   };
 
@@ -310,7 +302,7 @@ export function createOptimisticStore() {
     let landed: T | null = null;
     const replacedKeys = new Set<string>();
     for (const entry of sendNowEntries.values()) {
-      if (entry.threadId !== threadId || !entry.landsAsUserMessage || entry.phase === "landed")
+      if (entry.threadId !== threadId || entry.phase === "notice" || entry.phase === "landed")
         continue;
       const echo = items.find((item) => isMessageEcho(item, entry.id));
       if (!echo) continue;
@@ -321,24 +313,18 @@ export function createOptimisticStore() {
     return { landed, replacedKeys };
   };
 
-  const recordConfirmedIds = (threadId: string, ids: readonly string[]) => {
-    if (ids.length === 0) return;
-    const existing = confirmedByThread.get(threadId);
-    const recent = ids.length > MAX_OBSERVED_QUEUE_IDS ? ids.slice(-MAX_OBSERVED_QUEUE_IDS) : ids;
+  const recordConfirmedIds = (threadId: string, ids: readonly string[], fromQueue = false) => {
+    if (!ids.length && !fromQueue) return;
+    const existing = ids.length ? confirmedByThread.get(threadId) : undefined;
+    const recent = ids.slice(-MAX_OBSERVED_QUEUE_IDS);
     if (recent.some((id) => !existing?.has(id))) {
       const next = new Set(existing);
-      for (const id of recent) {
-        next.delete(id);
-        next.add(id);
-      }
-      for (const id of next) {
-        if (next.size <= 2 * MAX_OBSERVED_QUEUE_IDS) break;
-        next.delete(id);
-      }
+      rememberRecent(next, recent, 2 * MAX_OBSERVED_QUEUE_IDS);
       confirmedByThread.set(threadId, next);
       setConfirmedRevision((n) => n + 1);
     }
-    removeQueueIds(threadId, new Set(ids));
+    if (fromQueue) rememberRecent(observedQueueIds, ids, MAX_OBSERVED_QUEUE_IDS);
+    removeQueueIds(threadId, new Set(ids), fromQueue);
   };
 
   return {
@@ -366,86 +352,69 @@ export function createOptimisticStore() {
       );
     },
     lastSend,
-    startSend,
-    startSendNow({
-      threadId,
-      item,
-      delayMs,
-      startWorking,
-      landsAsUserMessage = true,
-      serverItem,
-    }: StartSendNowOptions): SendNowHandle {
+    startSend: ({ item, ...options }: StartSendOptions) =>
+      mountSend({ ...options, item: { ...item, draftThreadLinks: true } }),
+    startSendNow({ threadId, item, delayMs, startWorking }: StartSendNowOptions): SendNowHandle {
       const { id } = item;
-      const queued = serverItem ?? item;
       const previews = sentImagesById.get(id);
       const entry: SendNowEntry = {
         key: sendNowKey(threadId, id),
         threadId,
         id,
-        landsAsUserMessage,
-        phase: "launching",
-        masked: false,
-        sawDispatching: queued.state === "dispatching",
-        wasHeld: queued.held,
-        accepted: false,
+        phase: landsAsUserMessage(item) ? "launching" : "notice",
+        queue: null,
+        settled: false,
       };
       const ackBubble = () => ackSend(threadId, id, () => landSendNow(entry));
       const mountBubble = () => {
         entry.phase = "mounted";
-        mountSend(
-          { id, threadId, item: promotedTimelineItem(item, previews), startWorking },
-          !serverItem,
-        );
-        if (entry.accepted) ackBubble();
+        mountSend({ id, threadId, item: promotedTimelineItem(item, previews), startWorking });
+        if (entry.settled) ackBubble();
       };
       const previous = sendNowEntries.get(entry.key);
       if (previous) dropSendNow(previous);
       sendNowEntries.set(entry.key, entry);
-      setMasked(entry, true);
-      if (landsAsUserMessage) {
+      setQueueState(
+        entry,
+        item.state === "dispatching" ? "dispatching" : item.held ? "held" : "queued",
+      );
+      if (entry.phase === "launching") {
         if (delayMs > 0) scheduleCleanup(entry.key, delayMs, mountBubble);
         else mountBubble();
       }
 
       return {
         settle(receipt) {
-          if (sendNowEntries.get(entry.key) !== entry)
-            return { accepted: false, rolledBack: false };
-          const { accepted, error } = readPromoteReceipt(id, receipt);
-          if (!accepted) {
-            if (entry.phase === "landed") {
-              entry.accepted = true;
-              forgetIfDone(entry);
-              return { accepted: false, rolledBack: false };
-            }
+          if (sendNowEntries.get(entry.key) !== entry) return { kind: "ignored" };
+          const outcome = readPromoteReceipt(id, receipt);
+          if (outcome.kind === "rolledBack" && entry.phase !== "landed") {
             dropSendNow(entry);
-            return { accepted: false, rolledBack: true, ...(error ? { error } : {}) };
+            return outcome;
           }
-          entry.accepted = true;
+          entry.settled = true;
           if (entry.phase === "mounted") ackBubble();
           else forgetIfDone(entry);
-          return { accepted, rolledBack: false };
+          return outcome.kind === "accepted" ? outcome : { kind: "ignored" };
         },
       };
     },
     syncQueueSnapshot(threadId: string, items: readonly RenAgentQueueItem[]): ReadonlySet<string> {
       const masked = new Set<string>();
       for (const entry of sendNowEntries.values()) {
-        if (entry.threadId !== threadId || !entry.masked) continue;
+        if (entry.threadId !== threadId || !entry.queue) continue;
         const row = items.find((it) => it.id === entry.id);
         if (!row) {
-          setMasked(entry, false);
-          if (!entry.landsAsUserMessage) entry.phase = "landed";
+          setQueueState(entry, null);
+          if (entry.phase === "notice") entry.phase = "landed";
           forgetIfDone(entry);
-        } else if (row.state === "dispatching") {
-          entry.sawDispatching = true;
-          entry.wasHeld = false;
-          masked.add(entry.id);
-        } else if (entry.sawDispatching || (row.held && !entry.wasHeld)) {
-          dropSendNow(entry);
-        } else {
-          masked.add(entry.id);
+          continue;
         }
+        if (row.state === "dispatching") entry.queue = "dispatching";
+        else if (entry.queue === "dispatching" || (row.held && entry.queue !== "held")) {
+          dropSendNow(entry);
+          continue;
+        }
+        masked.add(entry.id);
       }
       return masked.size > 0 ? masked : EMPTY_MASK;
     },
@@ -496,20 +465,23 @@ export function createOptimisticStore() {
         state: "queued",
         ...(providerSwitch ? { providerSwitch } : {}),
       };
-      if (providerSwitch) providerSwitchQueueIds.add(id);
       setQueueByThread((prev) => ({
         ...prev,
         [threadId]: [...(prev[threadId] ?? []), item],
       }));
     },
     imagePreviewsFor: (id: string) => sentImagesById.get(id),
-    ackQueue(threadId: string, id: string) {
+    ackQueue({
+      threadId,
+      id,
+      providerSwitch,
+    }: Pick<StartQueueOptions, "threadId" | "id" | "providerSwitch">) {
       if (observedQueueIds.has(id) || confirmedByThread.peek(threadId)?.has(id)) {
         removeQueueIds(threadId, new Set([id]));
         return;
       }
       ackedQueueIds.add(id);
-      if (providerSwitchQueueIds.has(id)) return;
+      if (providerSwitch) return;
       scheduleCleanup(`queue:${threadId}:${id}`, POST_ACK_QUEUE_TTL_MS, () => {
         removeQueueIds(threadId, new Set([id]));
       });
@@ -521,18 +493,8 @@ export function createOptimisticStore() {
       sentImagesById.delete(id);
       removeQueueIds(threadId, new Set([id]));
     },
-    confirmQueueIds(threadId: string, ids: readonly string[]) {
-      recordConfirmedIds(threadId, ids);
-      for (const id of ids) {
-        observedQueueIds.delete(id);
-        observedQueueIds.add(id);
-      }
-      for (const id of observedQueueIds) {
-        if (observedQueueIds.size <= MAX_OBSERVED_QUEUE_IDS) break;
-        observedQueueIds.delete(id);
-      }
-      removeQueueIds(threadId, new Set(ids), true);
-    },
+    confirmQueueIds: (threadId: string, ids: readonly string[]) =>
+      recordConfirmedIds(threadId, ids, true),
     takeFreshSend: (key: string) => freshSends.take(key),
     matchPromotedLanding: landEchoes,
     dispose() {
@@ -541,7 +503,8 @@ export function createOptimisticStore() {
       }
       timers.clear();
       sendNowEntries.clear();
-      providerSwitchQueueIds.clear();
+      ackedQueueIds.clear();
+      observedQueueIds.clear();
       confirmedByThread.clear();
       sentImagesById.clear();
       if (!getOwner()) {

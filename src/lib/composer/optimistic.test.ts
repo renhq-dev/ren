@@ -7,7 +7,6 @@ import { imagePreviewRefs } from "./images";
 import { createOptimisticStore, PROMOTE_HANDOFF_DELAY_MS, queueNotFoundError } from "./optimistic";
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import type { DaemonConnState } from "../daemon/daemon";
-import { landsAsUserMessage } from "./queue";
 import { createThreadQueue } from "./threadQueue";
 import { toTimelineItem } from "../timeline/timeline";
 import { bindTimelineViewportEffects } from "../timeline/timelineEffects";
@@ -67,15 +66,16 @@ describe("optimistic store", () => {
     vi.useFakeTimers();
     const store = createOptimisticStore();
     store.startQueue({ id: "q1", threadId: "a1", text: "first" });
-    store.startQueue({
+    const queuedSwitch = {
       id: "q2",
       threadId: "a1",
       text: "switch",
       providerSwitch: { provider: "claude", model: "claude-opus-5-5" },
-    });
+    };
+    store.startQueue(queuedSwitch);
     store.startQueue({ id: "q3", threadId: "a1", text: "sent directly" });
-    store.ackQueue("a1", "q1");
-    store.ackQueue("a1", "q2");
+    store.ackQueue({ threadId: "a1", id: "q1" });
+    store.ackQueue(queuedSwitch);
     store.dismissQueue("a1", "q3");
     flush();
     expect(store.queueFor("a1").map((q) => q.id)).toEqual(["q1", "q2"]);
@@ -106,7 +106,7 @@ describe("optimistic store", () => {
       expect.objectContaining({ id: "upload_1", role: "image", path: shot.previewUrl }),
       pdf,
     ]);
-    store.ackQueue("a1", "q1");
+    store.ackQueue({ threadId: "a1", id: "q1" });
     flush();
 
     const echo = toTimelineItem(
@@ -182,8 +182,6 @@ describe("send now", () => {
           const handoff = optimistic.startSendNow({
             threadId: "t1",
             item,
-            serverItem: serverItems.find((it) => it.id === item.id) ?? null,
-            landsAsUserMessage: landsAsUserMessage(item),
             delayMs,
             startWorking: true,
           });
@@ -248,7 +246,7 @@ describe("send now", () => {
     push(m1);
     const handoff = promote(m1);
     expect([rows(), bubbles()]).toEqual([[], []]);
-    expect(handoff.accept()).toEqual({ accepted: true, rolledBack: false });
+    expect(handoff.accept()).toEqual({ kind: "accepted" });
     vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS);
     flush();
     expect([bubbles(), optimistic.isStarting("t1")]).toEqual([[["m1", "sent"]], true]);
@@ -310,7 +308,7 @@ describe("send now", () => {
     });
     expect(result).toEqual({
       duringHandoff: [[], []],
-      accept: { accepted: true, rolledBack: false },
+      accept: { kind: "accepted" },
       afterAccept: ["m1"],
     });
   });
@@ -321,7 +319,7 @@ describe("send now", () => {
     });
     expect(result).toEqual({
       duringHandoff: [[], []],
-      accept: { accepted: true, rolledBack: false },
+      accept: { kind: "accepted" },
       afterAccept: ["m1"],
     });
   });
@@ -358,7 +356,7 @@ describe("send now", () => {
       expect(rows()).toEqual([]);
       push(queueItem("m1", { held: true }));
       expect([rows(), bubbles()]).toEqual([["m1"], []]);
-      expect(handoff.accept()).toEqual({ accepted: false, rolledBack: false });
+      expect(handoff.accept()).toEqual({ kind: "ignored" });
       vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS * 2);
       expect([rows(), bubbles()]).toEqual([["m1"], []]);
       push();
@@ -374,18 +372,15 @@ describe("send now", () => {
     const { push, promote, rows, bubbles } = setup();
     push(queueItem("m1"));
     expect(promote(queueItem("m1")).refuse("not_found")).toEqual({
-      accepted: false,
-      rolledBack: true,
+      kind: "rolledBack",
       error: queueNotFoundError(),
     });
     expect(promote(queueItem("m1"), 0).fail("offline")).toEqual({
-      accepted: false,
-      rolledBack: true,
+      kind: "rolledBack",
       error: "offline",
     });
     expect(promote(queueItem("m1")).accept(["other"])).toEqual({
-      accepted: false,
-      rolledBack: true,
+      kind: "rolledBack",
     });
     vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS * 2);
     expect([rows(), bubbles()]).toEqual([["m1"], []]);
@@ -393,8 +388,7 @@ describe("send now", () => {
     const dispatching = promote(queueItem("m1"));
     push(queueItem("m1", { state: "dispatching" }));
     expect(dispatching.refuse("already_dispatching")).toEqual({
-      accepted: true,
-      rolledBack: false,
+      kind: "accepted",
     });
     vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS);
     flush();
@@ -409,13 +403,13 @@ describe("send now", () => {
     push(queueItem("m1", { held: true }));
     vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS - 5);
     const second = promote(queueItem("m1", { held: true }));
-    expect(first.fail("stale")).toEqual({ accepted: false, rolledBack: false });
+    expect(first.fail("stale")).toEqual({ kind: "ignored" });
     vi.advanceTimersByTime(10);
     expect([rows(), bubbles()]).toEqual([[], []]);
     vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS);
     flush();
     expect(bubbles()).toEqual([["m1", "sending"]]);
-    expect(second.accept()).toEqual({ accepted: true, rolledBack: false });
+    expect(second.accept()).toEqual({ kind: "accepted" });
     expect(bubbles()).toEqual([["m1", "sent"]]);
   });
 
@@ -427,7 +421,7 @@ describe("send now", () => {
     push(note);
     const handoff = promote(note, 0);
     expect([rows(), bubbles(), optimistic.isStarting("t1")]).toEqual([[], [], false]);
-    expect(handoff.accept().accepted).toBe(true);
+    expect(handoff.accept().kind).toBe("accepted");
     push({ ...note, state: "dispatching" });
     expect(rows()).toEqual([]);
     push();
@@ -482,13 +476,14 @@ describe("send now", () => {
     expect(optimistic.queueFor("t1")).toEqual([]);
 
     optimistic.recordConfirmedIds("t1", ["m-late"]);
-    optimistic.startQueue({
+    const queuedSwitch = {
       id: "m-late",
       threadId: "t1",
       text: "late queued receipt",
       providerSwitch: { provider: "codex" },
-    });
-    optimistic.ackQueue("t1", "m-late");
+    };
+    optimistic.startQueue(queuedSwitch);
+    optimistic.ackQueue(queuedSwitch);
     flush();
     expect(optimistic.queueFor("t1")).toEqual([]);
   });
@@ -498,7 +493,7 @@ describe("send now", () => {
     push(queueItem("m1"));
     const handoff = promote(queueItem("m1"));
     optimistic.confirmPromotedItems("t1", [userEcho("m1")]);
-    expect(handoff.refuse("not_found")).toEqual({ accepted: false, rolledBack: false });
+    expect(handoff.refuse("not_found")).toEqual({ kind: "ignored" });
     expect(rows()).toEqual([]);
     expect(optimistic.sendingNowMaskFor("t1").has("m1")).toBe(true);
     push();
@@ -507,7 +502,7 @@ describe("send now", () => {
     push(queueItem("m2"));
     const handoff2 = promote(queueItem("m2"));
     optimistic.confirmPromotedItems("t1", [userEcho("m2")]);
-    expect(handoff2.fail("offline")).toEqual({ accepted: false, rolledBack: false });
+    expect(handoff2.fail("offline")).toEqual({ kind: "ignored" });
     expect(rows()).toEqual([]);
     push();
     expect(optimistic.sendingNowMaskFor("t1").has("m2")).toBe(false);

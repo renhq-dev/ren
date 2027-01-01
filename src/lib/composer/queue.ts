@@ -80,11 +80,8 @@ function readQueuedThreadMessage({ sender, text }: RenAgentQueueItem): ThreadMes
 
 function sameAttachments(a?: readonly QueueAttachment[], b?: readonly QueueAttachment[]): boolean {
   if (a === b) return true;
-  const listA = a ?? [];
-  const listB = b ?? [];
-  if (listA.length !== listB.length) return false;
-  if (listA.length === 0) return true;
-  return JSON.stringify(listA) === JSON.stringify(listB);
+  if (!a?.length) return !b?.length;
+  return a.length === b?.length && JSON.stringify(a) === JSON.stringify(b);
 }
 
 function sameSwitch(
@@ -98,30 +95,25 @@ function senderServer(sender: RenAgentQueueItem["sender"]): string | undefined {
   return "serverId" in sender ? sender.serverId : undefined;
 }
 
+export function sameQueueItem(a: RenAgentQueueItem, b: RenAgentQueueItem | undefined) {
+  if (!b) return false;
+  return (
+    a.id === b.id &&
+    a.state === b.state &&
+    a.text === b.text &&
+    a.held === b.held &&
+    a.sender.kind === b.sender.kind &&
+    senderServer(a.sender) === senderServer(b.sender) &&
+    sameSwitch(a.providerSwitch, b.providerSwitch) &&
+    sameAttachments(a.attachments, b.attachments)
+  );
+}
+
 export function sameQueue(
   a: readonly RenAgentQueueItem[],
   b: readonly RenAgentQueueItem[],
 ): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    const left = a[i];
-    const right = b[i];
-    if (
-      !left ||
-      !right ||
-      left.id !== right.id ||
-      left.state !== right.state ||
-      left.text !== right.text ||
-      left.held !== right.held ||
-      left.sender.kind !== right.sender.kind ||
-      senderServer(left.sender) !== senderServer(right.sender) ||
-      !sameSwitch(left.providerSwitch, right.providerSwitch) ||
-      !sameAttachments(left.attachments, right.attachments)
-    ) {
-      return false;
-    }
-  }
-  return true;
+  return a.length === b.length && a.every((item, index) => sameQueueItem(item, b[index]));
 }
 
 export function formatBytes(bytes: number | undefined): string | undefined {

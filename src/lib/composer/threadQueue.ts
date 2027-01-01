@@ -8,7 +8,7 @@ import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import { prefersReducedMotion } from "../platform/media";
 import { haptic } from "../platform/platform";
-import { canRoundTripEdit, landsAsUserMessage, sameQueue, type QueueAttachment } from "./queue";
+import { canRoundTripEdit, sameQueue, sameQueueItem, type QueueAttachment } from "./queue";
 import type { QueueExit } from "./queueRows";
 
 type ThreadQueueClient = Pick<RoutedRenDaemonClient, "agents"> &
@@ -44,7 +44,7 @@ function reuseQueueItems(
   const byId = new Map(prev.map((it) => [it.id, it]));
   return next.map((it) => {
     const old = byId.get(it.id);
-    return old && sameQueue([old], [it]) ? old : it;
+    return old && sameQueueItem(it, old) ? old : it;
   });
 }
 
@@ -126,8 +126,11 @@ export function createThreadQueue(options: ThreadQueueOptions) {
           const wasHydrated = hydrated;
           hydrated = true;
           const masked = optimistic.syncQueueSnapshot(id, state.items);
-          const visibleCount = state.items.filter((it) => !masked.has(it.id)).length;
-          const shouldAnimate = threadId() === id && wasHydrated && wasEmpty && visibleCount > 0;
+          const shouldAnimate =
+            threadId() === id &&
+            wasHydrated &&
+            wasEmpty &&
+            state.items.some((item) => !masked.has(item.id));
           setHydratedId(id);
           optimistic.confirmQueueIds(
             id,
@@ -209,14 +212,12 @@ export function createThreadQueue(options: ThreadQueueOptions) {
     const handoff = optimistic.startSendNow({
       threadId: id,
       item,
-      serverItem: item,
-      landsAsUserMessage: landsAsUserMessage(item),
       delayMs: prefersReducedMotion() ? 0 : PROMOTE_HANDOFF_DELAY_MS,
       startWorking: !options.running(),
     });
     const settle = (receipt: Parameters<typeof handoff.settle>[0]) => {
       const outcome = handoff.settle(receipt);
-      if (!outcome.rolledBack) return;
+      if (outcome.kind !== "rolledBack") return;
       if (threadId() === id) intents.delete(item.id);
       if (outcome.error) options.onError(id, outcome.error);
     };
