@@ -328,61 +328,23 @@ function findMissingFolderBoundaries(
   return folders.filter((area) => !Object.hasOwn(boundaries, area));
 }
 
-function findStronglyConnectedComponents(
-  graph: Readonly<Record<string, readonly string[]>>,
-): string[][] {
-  const nodes = new Set<string>(Object.keys(graph));
-  for (const targets of Object.values(graph)) {
-    for (const target of targets) nodes.add(target);
-  }
-  const sortedNodes = [...nodes].sort();
-  const indices = new Map<string, number>();
-  const lowlink = new Map<string, number>();
-  const onStack = new Set<string>();
-  const stack: string[] = [];
-  const sccs: string[][] = [];
-  let nextIndex = 0;
-
-  const visit = (node: string): void => {
-    indices.set(node, nextIndex);
-    lowlink.set(node, nextIndex);
-    nextIndex++;
-    stack.push(node);
-    onStack.add(node);
-
-    for (const target of (graph[node] ?? []).toSorted()) {
-      if (!indices.has(target)) {
-        visit(target);
-        lowlink.set(node, Math.min(lowlink.get(node)!, lowlink.get(target)!));
-      } else if (onStack.has(target)) {
-        lowlink.set(node, Math.min(lowlink.get(node)!, indices.get(target)!));
-      }
-    }
-
-    if (lowlink.get(node) === indices.get(node)) {
-      const component: string[] = [];
-      while (true) {
-        const member = stack.pop()!;
-        onStack.delete(member);
-        component.push(member);
-        if (member === node) break;
-      }
-      sccs.push(component.sort());
-    }
-  };
-
-  for (const node of sortedNodes) {
-    if (!indices.has(node)) visit(node);
-  }
-  return sccs.sort((a, b) => (a[0] ?? "").localeCompare(b[0] ?? ""));
-}
-
 function findFolderCycles(graph: Readonly<Record<string, readonly string[]>>): string[][] {
-  return findStronglyConnectedComponents(graph).filter((component) => {
-    if (component.length > 1) return true;
-    const [sole] = component;
-    return sole !== undefined && (graph[sole]?.includes(sole) ?? false);
-  });
+  const reachable = new Map<string, Set<string>>();
+  for (const [source, direct] of Object.entries(graph)) {
+    const targets = new Set(direct);
+    for (const target of targets) {
+      for (const next of graph[target] ?? []) targets.add(next);
+    }
+    reachable.set(source, targets);
+  }
+
+  const cycles: string[][] = [];
+  for (const [source, targets] of reachable) {
+    if (!targets.has(source)) continue;
+    const cycle = [...targets].filter((target) => reachable.get(target)?.has(source)).sort();
+    if (cycle[0] === source) cycles.push(cycle);
+  }
+  return cycles.sort(([a = ""], [b = ""]) => a.localeCompare(b));
 }
 
 function findDisallowedReducedMotionQueries(
@@ -565,28 +527,23 @@ function findUncancelledComponentTimers(
   return offenders;
 }
 
-function isGlobalCall(node: AstNode, target: string): boolean {
-  if (node.type !== "CallExpression" || !isNode(node.callee)) return false;
-  const callee = unwrapParens(node.callee);
-  if (callee.type === "Identifier" && callee.name === target) return true;
-  if (callee.type !== "MemberExpression" || !isNode(callee.object) || !isNode(callee.property)) {
-    return false;
-  }
-  const obj = unwrapParens(callee.object);
-  if (
-    obj.type !== "Identifier" ||
-    typeof obj.name !== "string" ||
-    !GLOBAL_RECEIVERS.has(obj.name)
-  ) {
-    return false;
-  }
-  if (!callee.computed && callee.property.type === "Identifier") {
-    return callee.property.name === target;
-  }
-  if (callee.computed && callee.property.type === "Literal") {
-    return callee.property.value === target;
-  }
-  return false;
+function isGlobalReference(node: AstNode, name: string): boolean {
+  const target = unwrapParens(node);
+  if (target.type === "Identifier") return target.name === name;
+  if (target.type !== "MemberExpression" || !isNode(target.object)) return false;
+  const receiver = unwrapParens(target.object);
+  return (
+    receiver.type === "Identifier" &&
+    typeof receiver.name === "string" &&
+    GLOBAL_RECEIVERS.has(receiver.name) &&
+    memberPropertyName(target) === name
+  );
+}
+
+function isGlobalCall(node: AstNode, name: string): boolean {
+  return (
+    node.type === "CallExpression" && isNode(node.callee) && isGlobalReference(node.callee, name)
+  );
 }
 
 const TS_RUNTIME_EXPRESSION_PARENTS = new Set([
@@ -685,19 +642,6 @@ function findEdgeRouteParityProblems(
   return problems;
 }
 
-function isJsonObject(node: AstNode): boolean {
-  const target = unwrapParens(node);
-  if (target.type === "Identifier" && target.name === "JSON") return true;
-  if (target.type !== "MemberExpression" || !isNode(target.object)) return false;
-  const receiver = unwrapParens(target.object);
-  return (
-    receiver.type === "Identifier" &&
-    typeof receiver.name === "string" &&
-    GLOBAL_RECEIVERS.has(receiver.name) &&
-    memberPropertyName(target) === "JSON"
-  );
-}
-
 function isJsonParseCall(node: AstNode): boolean {
   if (node.type !== "CallExpression" || !isNode(node.callee)) return false;
   const callee = unwrapParens(node.callee);
@@ -705,21 +649,21 @@ function isJsonParseCall(node: AstNode): boolean {
     callee.type === "MemberExpression" &&
     isNode(callee.object) &&
     memberPropertyName(callee) === "parse" &&
-    isJsonObject(callee.object)
+    isGlobalReference(callee.object, "JSON")
   );
 }
 
-function findJsonParseCasts(files: ReadonlyMap<string, string>): string[] {
+function findCasts(
+  files: ReadonlyMap<string, string>,
+  hint: string,
+  matches: (inner: AstNode) => boolean,
+): string[] {
   const offenders: string[] = [];
   for (const [file, code] of files) {
-    if (!code.includes("JSON") || !code.includes("parse")) continue;
-    const { program } = parseTsModule(file, code);
-    walk(program, (node) => {
-      if (
-        (node.type === "TSAsExpression" || node.type === "TSTypeAssertion") &&
-        isNode(node.expression) &&
-        isJsonParseCall(unwrapParens(node.expression))
-      ) {
+    if (!code.includes(hint)) continue;
+    walk(parseTsModule(file, code).program, (node) => {
+      if (node.type !== "TSAsExpression" && node.type !== "TSTypeAssertion") return;
+      if (isNode(node.expression) && matches(unwrapParens(node.expression))) {
         offenders.push(`${file}:${lineAt(code, node.start)}`);
       }
     });
@@ -889,24 +833,12 @@ function findRawHostMarkers(files: ReadonlyMap<string, string>) {
   return { offenders, checkedCasts, checkedTags };
 }
 
-function findDoubleCasts(files: ReadonlyMap<string, string>): string[] {
-  const offenders: string[] = [];
-  for (const [file, code] of files) {
-    if (!code.includes("unknown")) continue;
-    const { program } = parseTsModule(file, code);
-    walk(program, (node) => {
-      if (node.type !== "TSAsExpression" || !isNode(node.expression)) return;
-      const inner = unwrapParens(node.expression);
-      if (
-        inner.type === "TSAsExpression" &&
-        isNode(inner.typeAnnotation) &&
-        unwrapTypeParen(inner.typeAnnotation).type === "TSUnknownKeyword"
-      ) {
-        offenders.push(`${file}:${lineAt(code, node.start)}`);
-      }
-    });
-  }
-  return offenders;
+function isUnknownCast(node: AstNode): boolean {
+  return (
+    (node.type === "TSAsExpression" || node.type === "TSTypeAssertion") &&
+    isNode(node.typeAnnotation) &&
+    unwrapTypeParen(node.typeAnnotation).type === "TSUnknownKeyword"
+  );
 }
 
 function isAllowedIsComposingSite(
@@ -1972,11 +1904,6 @@ describe("repoContracts", () => {
       "Keep lib/platform as a strict leaf with zero cross-folder imports",
     ).toEqual([]);
 
-    const declaredSccs = findStronglyConnectedComponents(FOLDER_IMPORTS);
-    expect(
-      declaredSccs.every((scc) => scc.length === 1),
-      "Every SCC in FOLDER_IMPORTS must have size 1 (no folder-level cycles)",
-    ).toBe(true);
     expect(
       findFolderCycles(FOLDER_IMPORTS),
       "Break folder-level cycles in FOLDER_IMPORTS so src/lib/* and src/components/* remain an acyclic DAG",
@@ -1991,11 +1918,6 @@ describe("repoContracts", () => {
     const actualGraph: Record<string, string[]> = Object.fromEntries(
       [...actualEdges.entries()].map(([area, targets]) => [area, [...targets].sort()]),
     );
-    const actualSccs = findStronglyConnectedComponents(actualGraph);
-    expect(
-      actualSccs.every((scc) => scc.length === 1),
-      "Every SCC in actual runtime and type imports across src/lib/* and src/components/* must have size 1",
-    ).toBe(true);
     expect(
       findFolderCycles(actualGraph),
       "Break folder-level runtime or type import cycles across src/lib/* and src/components/*",
@@ -2005,39 +1927,19 @@ describe("repoContracts", () => {
       "Keep src/lib/platform/ free of all runtime and type imports from sibling folders",
     ).toEqual([]);
 
+    expect(findFolderCycles({ a: ["b", "c"], b: ["d"], c: ["d"], d: [] })).toEqual([]);
     expect(
       findFolderCycles({
-        "lib/platform": [],
-        "lib/daemon": ["lib/platform"],
-        "lib/motion": ["lib/platform"],
-        "lib/shell": ["lib/daemon", "lib/motion", "lib/platform"],
+        root: ["a"],
+        a: ["b", "c"],
+        b: ["a"],
+        c: ["d"],
+        d: ["e"],
+        e: ["c", "leaf"],
+        leaf: [],
+        self: ["self"],
       }),
-      "Tarjan SCC checker must pass an acyclic diamond DAG",
-    ).toEqual([]);
-    expect(
-      findFolderCycles({
-        "lib/alpha": ["lib/beta"],
-        "lib/beta": ["lib/alpha", "lib/leaf"],
-        "lib/leaf": [],
-      }),
-      "Tarjan SCC checker must detect a synthetic 2-folder cycle",
-    ).toEqual([["lib/alpha", "lib/beta"]]);
-    expect(
-      findFolderCycles({
-        "lib/root": ["lib/a"],
-        "lib/a": ["lib/b"],
-        "lib/b": ["lib/c"],
-        "lib/c": ["lib/a", "lib/leaf"],
-        "lib/leaf": [],
-      }),
-      "Tarjan SCC checker must detect a synthetic 3-folder cycle",
-    ).toEqual([["lib/a", "lib/b", "lib/c"]]);
-    expect(
-      findFolderCycles({
-        "lib/self": ["lib/self"],
-      }),
-      "Tarjan SCC checker must detect a self-loop",
-    ).toEqual([["lib/self"]]);
+    ).toEqual([["a", "b"], ["c", "d", "e"], ["self"]]);
   });
 
   it("keeps src/lib/platform/ free of direct or transitive runtime imports from sibling src/lib/* folders", () => {
@@ -2506,7 +2408,7 @@ describe("repoContracts", () => {
     expect(shippedAll.size).toBeGreaterThan(0);
     expect(daemonRenSources.size).toBeGreaterThan(0);
     expect(
-      findJsonParseCasts(shippedAll),
+      findCasts(shippedAll, "JSON", isJsonParseCall),
       "Assign JSON.parse(...) to `unknown` (e.g. `const parsed: unknown = JSON.parse(...)`) and narrow with `isRecord` / `asRecord` or type guards instead of casting `JSON.parse(...) as T`",
     ).toEqual([]);
   });
@@ -2519,7 +2421,7 @@ describe("repoContracts", () => {
     );
     expect(runtimeFiles.size).toBeGreaterThan(0);
     expect(
-      findDoubleCasts(runtimeFiles),
+      findCasts(runtimeFiles, "unknown", isUnknownCast),
       "Replace `as unknown as` double casts in shipped runtime code with proper typing, `asRecord`/`isRecord`, or a runtime type guard",
     ).toEqual([]);
   });
@@ -2876,21 +2778,26 @@ describe("contract detector non-vacuity", () => {
     ]);
 
     expect(
-      findJsonParseCasts(
+      findCasts(
         new Map([
           ["src/bad.ts", "const x = JSON.parse(s) as Foo;"],
           ["src/ok.ts", "const x: unknown = JSON.parse(s);"],
         ]),
+        "JSON",
+        isJsonParseCall,
       ),
     ).toEqual(["src/bad.ts:1"]);
     expect(
-      findDoubleCasts(
+      findCasts(
         new Map([
           ["src/bad.ts", "const x = y as unknown as Foo;"],
+          ["src/angle.ts", "const x = <Foo>(<unknown>y);"],
           ["src/ok.ts", "const x = y as Foo;"],
         ]),
+        "unknown",
+        isUnknownCast,
       ),
-    ).toEqual(["src/bad.ts:1"]);
+    ).toEqual(["src/bad.ts:1", "src/angle.ts:1"]);
 
     const ime = findRawIsComposingAccesses(
       new Map([["src/components/a.tsx", "export const f = (e: KeyboardEvent) => e.isComposing;"]]),
