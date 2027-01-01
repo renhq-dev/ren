@@ -580,17 +580,26 @@ describe("StepsGroup", () => {
     expect(groupHeader().textContent).toContain("+4");
     expect(groupHeader().textContent).toContain("−2");
     expect(groupHeader().textContent).toContain(", 1 running");
+    expect(groupHeader().textContent).not.toContain("more");
 
-    view.setItems([
+    const completed = [
       read("r1"),
       edit("e1", "/w/src/a.ts", diff),
       edit("e2", "/w/src/b.ts", diff),
       shell("s1", "pnpm test", "completed", "ok", 0),
-    ]);
+    ];
+    const running = shell("s2", "git diff", "running", "");
+    view.setItems([...completed, running]);
+    flushSync();
+    expect(groupHeader().textContent).toContain(", ran tests, +1 more, 1 running");
+    view.setItems([...completed, running, read("r2")]);
+    flushSync();
+    expect(groupHeader().textContent).toContain(", ran tests, +2 more, 1 running");
+    view.setItems(completed);
     flushSync();
     expect(groupHeader().textContent).not.toContain("running");
     expect(groupHeader().textContent).toContain("Edited 2 files");
-    expect(groupHeader().textContent).toContain(", ran tests");
+    expect(groupHeader().textContent).toContain(", ran tests, +1 more");
     const suffix = groupHeader().querySelector<HTMLElement>('[data-tooltip="ran tests"]');
     expect(suffix?.textContent).toBe(", ran tests");
   });

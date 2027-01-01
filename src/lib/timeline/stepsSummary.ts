@@ -20,6 +20,7 @@ export interface FinishedStepsSummary {
   primary: StepsClause;
   secondary?: StepsClause;
   diff?: StepsDiffCounts;
+  omittedCount?: number;
 }
 
 const TEST_COMMAND_BODY =
@@ -160,11 +161,12 @@ export function formatStepsSecondaryTooltip(
 export function summarizeFinishedSteps(
   items: readonly TimelineItem[],
 ): FinishedStepsSummary | null {
-  const counts = { tests: 0, command: 0, subagent: 0, web: 0, fetch: 0, search: 0 };
+  const counts = { tests: 0, command: 0, subagent: 0, web: 0, fetch: 0, read: 0, search: 0 };
   const edited = new Set<string>();
   const read = new Set<string>();
   let added = 0;
   let removed = 0;
+  let omittedCount = 0;
 
   for (const item of items) {
     if (item.type !== "tool_call" || item.status === "running" || item.status === "canceled")
@@ -173,7 +175,10 @@ export function summarizeFinishedSteps(
     const { action } = step;
     const { detail } = item;
     const failed = item.status === "failed";
-    if (!action || (failed && action !== "command")) continue;
+    if (!action || (failed && action !== "command")) {
+      omittedCount++;
+      continue;
+    }
     if (action === "edit") {
       const rawDiff = detail.type === "edit" ? readText(detail.unifiedDiff) : "";
       const diffPaths = rawDiff ? unifiedDiffPaths(rawDiff) : [];
@@ -188,6 +193,7 @@ export function summarizeFinishedSteps(
         removed += step.result.removed;
       }
     } else if (action === "read") {
+      counts.read++;
       read.add("filePath" in detail ? readText(detail.filePath) : "");
     } else if (action === "command") {
       const commandText = (detail.type === "shell" && readText(detail.command)) || step.target;
@@ -206,16 +212,21 @@ export function summarizeFinishedSteps(
     const fileName = singleFileName(edited);
     clauses.push({ kind: "edited", count: edited.size, ...(fileName ? { fileName } : {}) });
   }
-  if (counts.tests > 0) clauses.push({ kind: "ran_tests" });
-  if (counts.command > 0) clauses.push({ kind: "ran_commands", count: counts.command });
-  if (counts.subagent > 0) clauses.push({ kind: "started_subagents", count: counts.subagent });
-  if (counts.web > 0) clauses.push({ kind: "searched_web" });
-  if (counts.fetch > 0) clauses.push({ kind: "fetched_pages", count: counts.fetch });
+  const addClause = (calls: number, clause: StepsClause) => {
+    if (!calls) return;
+    if (clauses.length < 2) clauses.push(clause);
+    else omittedCount += calls;
+  };
+  addClause(counts.tests, { kind: "ran_tests" });
+  addClause(counts.command, { kind: "ran_commands", count: counts.command });
+  addClause(counts.subagent, { kind: "started_subagents", count: counts.subagent });
+  addClause(counts.web, { kind: "searched_web" });
+  addClause(counts.fetch, { kind: "fetched_pages", count: counts.fetch });
   if (read.size > 0) {
     const fileName = singleFileName(read);
-    clauses.push({ kind: "read", count: read.size, ...(fileName ? { fileName } : {}) });
+    addClause(counts.read, { kind: "read", count: read.size, ...(fileName ? { fileName } : {}) });
   }
-  if (counts.search > 0) clauses.push({ kind: "searched_codebase" });
+  addClause(counts.search, { kind: "searched_codebase" });
 
   const primary = clauses[0];
   if (!primary) return null;
@@ -223,6 +234,7 @@ export function summarizeFinishedSteps(
   return {
     primary,
     ...(secondary ? { secondary } : {}),
+    ...(omittedCount ? { omittedCount } : {}),
     ...(added || removed ? { diff: { added, removed } } : {}),
   };
 }

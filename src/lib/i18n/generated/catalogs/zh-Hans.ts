@@ -488,6 +488,7 @@ export const catalog: CompiledCatalog = {
   "format.steps.lead.startedSubagents": {
     other: "启动了 {count} 个子代理",
   },
+  "format.steps.omittedHeader": "，+{count} 项",
   "format.steps.pair": "{primary}，{secondary}",
   "format.steps.secondaryHeader": "，{secondary}",
   "format.steps.thoughts": {

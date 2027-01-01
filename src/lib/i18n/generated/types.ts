@@ -461,6 +461,7 @@ export interface PlainMessageArgs {
   "format.steps.lead.searchedCodebase": never;
   "format.steps.lead.searchedWeb": never;
   "format.steps.lead.startedSubagents": { readonly count: number };
+  "format.steps.omittedHeader": { readonly count: number };
   "format.steps.pair": { readonly primary: string; readonly secondary: string };
   "format.steps.secondaryHeader": { readonly secondary: string };
   "format.steps.thoughts": { readonly count: number };

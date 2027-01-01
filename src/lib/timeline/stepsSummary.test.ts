@@ -50,14 +50,44 @@ it.each([
 });
 
 it("skips unfinished and canceled tools without reading their streaming detail", () => {
-  const detail = {
-    get type(): "plain_text" {
+  const streaming = (status: "running" | "canceled"): ToolItem => ({
+    ...call("Bash", { type: "shell", command: "pnpm test" }, status),
+    get detail(): ToolItem["detail"] {
       throw new Error("unexpected detail read");
     },
-  };
+  });
+  const skipped = [streaming("running"), streaming("canceled")];
+  expect(summarizeFinishedSteps(skipped)).toBeNull();
+  const read = call("Read", { type: "read", filePath: "/w/a.ts" });
+  expect(summarizeFinishedSteps([read, ...skipped])).toEqual(summarizeFinishedSteps([read]));
+});
+
+it("counts calls beyond the two highlights even when several touch the same file", () => {
+  const edit = call("Edit", { type: "edit", filePath: "/w/a.ts" });
+  const read = call("Read", { type: "read", filePath: "/w/b.ts" });
+  const test = call("Bash", { type: "shell", command: "pnpm test" });
+  const command = call("Bash", { type: "shell", command: "git status" });
+  expect(summarizeFinishedSteps([read, edit, command, test, edit, read, test])).toEqual({
+    primary: { kind: "edited", count: 1, fileName: "a.ts" },
+    secondary: { kind: "ran_tests" },
+    omittedCount: 3,
+  });
+});
+
+it("counts unclassified and failed non-command calls only alongside a highlight", () => {
+  const unknown = { type: "unknown", input: {}, output: null } as const;
+  const other = [
+    call("mcp__browser__evaluate_script", unknown),
+    call("manage_task", unknown),
+    call("Edit", { type: "edit", filePath: "/w/a.ts" }, "failed"),
+  ];
+  expect(summarizeFinishedSteps(other)).toBeNull();
   expect(
-    summarizeFinishedSteps([call("Bash", detail, "running"), call("Edit", detail, "canceled")]),
-  ).toBeNull();
+    summarizeFinishedSteps([...other, call("Bash", { type: "shell", command: "ls" })]),
+  ).toEqual({
+    primary: { kind: "ran_commands", count: 1 },
+    omittedCount: 3,
+  });
 });
 
 it("emits structured facts and formats header suffix and tooltip independently without punctuation slicing", () => {

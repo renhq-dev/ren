@@ -240,6 +240,7 @@ interface FormattedStepsGroupHeader {
   label: string;
   runningCount: number;
   diff?: FormattedStepsDiff;
+  omittedText?: string;
 }
 
 export function formatStepsGroupHeader(
@@ -249,12 +250,17 @@ export function formatStepsGroupHeader(
   switch (header.kind) {
     case "summary": {
       const { summary, runningCount } = header;
-      const label = formatStepsSummaryLabel(summary, translator);
-      if (!summary.diff) return { label, runningCount };
-      return {
-        label,
+      const formatted: FormattedStepsGroupHeader = {
+        label: formatStepsSummaryLabel(summary, translator),
         runningCount,
-        diff: {
+      };
+      if (summary.omittedCount) {
+        formatted.omittedText = translator.t("format.steps.omittedHeader", {
+          count: summary.omittedCount,
+        });
+      }
+      if (summary.diff) {
+        formatted.diff = {
           added: summary.diff.added,
           removed: summary.diff.removed,
           secondaryText: summary.secondary
@@ -263,8 +269,9 @@ export function formatStepsGroupHeader(
           secondaryTooltip: summary.secondary
             ? formatStepsSecondaryTooltip(summary.secondary, translator)
             : null,
-        },
-      };
+        };
+      }
+      return formatted;
     }
     case "running_only":
       return { label: "", runningCount: header.runningCount };

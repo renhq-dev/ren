@@ -674,6 +674,7 @@ describe("labels, headers, and time formatting", () => {
       ).toMatchObject({
         label: "Edited a.ts",
         diff: { secondaryText: ", ran tests", secondaryTooltip: "ran tests" },
+        omittedText: ", +2 more",
       });
       expect(
         formattedHeader([edited, run("3", "git status"), run("4", "git diff", "failed")]).diff,
@@ -738,6 +739,29 @@ describe("labels, headers, and time formatting", () => {
       expect(formattedHeader([thought("1"), thought("2")]).label).toBe("2 thoughts");
       expect(formattedHeader([unknown]).label).toBe("1 tool call");
       expect(formattedHeader([unknown, unknown, thought("2")]).label).toBe("2 tools, 1 thought");
+    });
+
+    it("distinguishes omitted tool counts and localizes them separately from the label", () => {
+      const items = [run("1", "pnpm test"), run("2", "ls"), thought("3"), read("4", "/w/a.ts")];
+      const header = stepsGroupSummary(items);
+      expect(formatStepsGroupHeader(header)).toEqual({
+        label: "Ran tests, ran 1 command",
+        omittedText: ", +1 more",
+        runningCount: 0,
+      });
+      expect(
+        sameStepsGroupHeader(header, stepsGroupSummary([...items, read("5", "/w/a.ts")])),
+      ).toBe(false);
+      const large: StepsGroupHeader = {
+        kind: "summary",
+        summary: { primary: { kind: "ran_tests" }, omittedCount: 1_000_000 },
+        runningCount: 0,
+      };
+      const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+      expect(formatStepsGroupHeader(large).omittedText).toBe(", +1,000,000 more");
+      expect(formatStepsGroupHeader(large, pseudo).omittedText).toBe(
+        pseudo.t("format.steps.omittedHeader", { count: 1_000_000 }),
+      );
     });
 
     it("compares diff counts and combines completed summary with running count", () => {

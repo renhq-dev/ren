@@ -501,6 +501,7 @@ export const catalog: CompiledCatalog = {
   "format.steps.lead.startedSubagents": {
     other: "서브에이전트 {count}개 시작",
   },
+  "format.steps.omittedHeader": ", +{count}개",
   "format.steps.pair": "{primary}, {secondary}",
   "format.steps.secondaryHeader": ", {secondary}",
   "format.steps.thoughts": {

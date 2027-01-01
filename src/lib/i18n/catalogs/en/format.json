@@ -250,6 +250,16 @@
     },
     "description": "Primary steps summary clause for spawned subagents"
   },
+  "format.steps.omittedHeader": {
+    "message": ", +{count} more",
+    "description": "Pinned suffix for finished tool calls omitted from a collapsed steps summary",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of omitted tool calls"
+      }
+    }
+  },
   "format.steps.pair": {
     "message": "{primary}, {secondary}",
     "description": "Joins the primary and secondary clauses in a collapsed steps summary",

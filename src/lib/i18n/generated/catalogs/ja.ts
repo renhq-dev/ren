@@ -510,6 +510,7 @@ export const catalog: CompiledCatalog = {
   "format.steps.lead.startedSubagents": {
     other: "{count} 件のサブエージェントを開始",
   },
+  "format.steps.omittedHeader": "、+{count} 件",
   "format.steps.pair": "{primary}、{secondary}",
   "format.steps.secondaryHeader": "、{secondary}",
   "format.steps.thoughts": {

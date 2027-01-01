@@ -261,8 +261,11 @@ function StepsGroupHeaderContent(props: {
         </span>
       </Show>
       <Show when={formatted().diff}>{(diff) => <HeaderDiff diff={diff()} />}</Show>
+      <Show when={formatted().omittedText}>
+        {(text) => <span class={styles.groupCount}>{text()}</span>}
+      </Show>
       <Show when={props.header.runningCount > 0}>
-        <span class={styles.groupRunning}>
+        <span class={styles.groupCount}>
           <Show when={hasLead()}>
             <span class={styles.groupComma}>, </span>
           </Show>

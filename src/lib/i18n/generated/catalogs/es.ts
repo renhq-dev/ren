@@ -542,6 +542,7 @@ export const catalog: CompiledCatalog = {
     many: "Inició {count} de subagentes",
     other: "Inició {count} subagentes",
   },
+  "format.steps.omittedHeader": ", +{count} más",
   "format.steps.pair": "{primary}, {secondary}",
   "format.steps.secondaryHeader": ", {secondary}",
   "format.steps.thoughts": {
