@@ -245,6 +245,24 @@ async fn manage_local_host<R: Runtime>(
     }
 }
 
+#[cfg(target_os = "macos")]
+fn startup_server<R: Runtime>(app: &AppHandle<R>, file: &std::path::Path) -> Option<Url> {
+    let (address, budget) = match primary_host::read(file).ok()? {
+        Some(remote) => (remote.to_string(), Duration::from_millis(400)),
+        None => (
+            app.state::<Arc<runtime::Runtime>>().local_url(),
+            Duration::from_millis(150),
+        ),
+    };
+    let server = tauri::async_runtime::block_on(async {
+        tokio::time::timeout(budget, probe::probe(&address, budget)).await
+    })
+    .ok()?
+    .ok()?;
+    app.state::<ServerPin>().set(app, server.clone()).ok()?;
+    Some(server)
+}
+
 fn main_window_config(window: WindowConfig) -> WindowConfig {
     if cfg!(target_os = "macos") {
         WindowConfig {
@@ -293,12 +311,21 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
             .find(|window| window.label == "main")
             .cloned()
             .ok_or_else(|| {
-                tauri::Error::Io(std::io::Error::new(
-                    std::io::ErrorKind::NotFound,
-                    "main window config",
-                ))
+                std::io::Error::new(std::io::ErrorKind::NotFound, "main window config")
             })?,
     );
+    #[cfg(target_os = "macos")]
+    let config = if !tauri::is_dev()
+        && let Ok(file) = primary_host::preference(app.handle())
+        && let Some(server) = startup_server(app.handle(), &file)
+    {
+        WindowConfig {
+            url: tauri::WebviewUrl::External(server),
+            ..config
+        }
+    } else {
+        config
+    };
     let home = home_url(app.config());
     let locale = navigation::preferred_bundle_locale();
     #[cfg(target_os = "macos")]

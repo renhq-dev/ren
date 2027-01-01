@@ -401,12 +401,12 @@ impl Runtime {
         format!("http://127.0.0.1:{port}")
     }
 
+    pub fn local_url(&self) -> String {
+        Self::url_for(self.effective_port())
+    }
+
     pub async fn probe_local(&self) -> Result<Url, SetupError> {
-        probe::probe(
-            &Self::url_for(self.effective_port()),
-            Duration::from_secs(2),
-        )
-        .await
+        probe::probe(&self.local_url(), Duration::from_secs(2)).await
     }
 
     fn healthy(url: &str) -> Result<Option<Url>, SetupError> {
@@ -508,9 +508,12 @@ fn update_failed(state: &Path) -> Result<bool, SetupError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{ServerPin, attach_host, native::test_support::app, primary_host, startup_server};
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::os::unix::fs::PermissionsExt;
+    use std::sync::Arc;
+    use tauri::Manager;
 
     struct Fixture {
         dir: PathBuf,
@@ -685,6 +688,58 @@ mod tests {
     }
 
     #[test]
+    fn startup_pins_the_configured_local_server_only_without_a_saved_primary() {
+        let fixture = Fixture::new("startup", false);
+        let file = fixture.dir.join("primary-host");
+        let port = running_server("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+        fixture.install_plist(&format!(
+            "<dict><key>EnvironmentVariables</key><dict><key>PORT</key><string>{port}</string></dict></dict>"
+        ));
+        let app = app();
+        app.manage(Arc::new(fixture.runtime(free_port())));
+        let pin = app.state::<ServerPin>();
+        let startup = || startup_server(app.handle(), &file);
+
+        fs::write(&file, "invalid").unwrap();
+        assert_eq!(startup(), None);
+        let stalled = TcpListener::bind("127.0.0.1:0").unwrap();
+        let remote =
+            primary_host::remote(&format!("https://{}", stalled.local_addr().unwrap())).unwrap();
+        primary_host::save(&file, Some(&remote)).unwrap();
+        let start = Instant::now();
+        assert_eq!(startup(), None);
+        assert!(start.elapsed() < Duration::from_secs(2));
+        stalled.set_nonblocking(true).unwrap();
+        assert!(stalled.accept().is_ok());
+        assert_eq!(primary_host::read(&file), Ok(Some(remote)));
+        assert!(crate::lock_unpoisoned(&pin.0).is_none());
+
+        primary_host::save(&file, None).unwrap();
+        let server = startup().unwrap();
+        assert_eq!(server.port(), Some(port));
+        assert_eq!(*crate::lock_unpoisoned(&pin.0), Some(server));
+        assert_eq!(fixture.calls(), "");
+    }
+
+    #[test]
+    fn startup_leaves_offline_and_incompatible_servers_to_setup() {
+        let fixture = Fixture::new("startup-fallback", false);
+        fixture.install();
+        let incompatible =
+            running_server("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"minNativeApi\":999}");
+        for port in [free_port(), incompatible] {
+            let app = app();
+            app.manage(Arc::new(fixture.runtime(port)));
+            assert_eq!(
+                startup_server(app.handle(), &fixture.dir.join("primary-host")),
+                None
+            );
+            assert!(crate::lock_unpoisoned(&app.state::<ServerPin>().0).is_none());
+        }
+        assert_eq!(fixture.calls(), "");
+    }
+
+    #[test]
     fn incompatible_server_does_not_trigger_kickstart() {
         let fixture = Fixture::new("incompatible", false);
         fixture.install();
@@ -708,9 +763,6 @@ mod tests {
 
     #[test]
     fn saved_remote_never_starts_local_services_and_only_clears_after_local_success() {
-        use crate::{ServerPin, attach_host, native::test_support::app, primary_host};
-        use std::sync::Arc;
-
         let app = app();
         let pin = ServerPin::default();
         let fixture = Fixture::new_with_script("remote", "exit 1");
