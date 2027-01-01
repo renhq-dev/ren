@@ -125,12 +125,16 @@ export function StatusRow(props: StatusRowProps) {
     }
   };
 
-  let labelEl!: HTMLSpanElement;
+  let labelEl: HTMLSpanElement | undefined;
   const [overflows, setOverflows] = createSignal(false);
   const overflowTooltip = createMemo(() => !props.action && !props.expanded);
   bindObserver(
     () => interactive() && !props.expanded && props.label,
-    () => observeSize([labelEl], () => setOverflows(isElementOverflowing(labelEl))),
+    () => {
+      const label = labelEl;
+      if (!label) return undefined;
+      return observeSize([label], () => setOverflows(isElementOverflowing(label)));
+    },
   );
   const tooltip = createMemo(() => {
     if (props.expanded) return undefined;
