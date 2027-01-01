@@ -143,8 +143,12 @@ function mount(remote = false) {
 
 describe("ProjectsSettings", () => {
   it("commits a checkout change only when saving and reflects it in the list", async () => {
-    const { root } = mount();
+    const { root, setProjects } = mount();
+    setProjects([{ ...ren(), projectRootPath: "/Users/sam/src/ren" }]);
+    flush();
     const row = () => root.querySelector<HTMLButtonElement>("[data-project-row]")!;
+    expect(row().dataset.tooltip).toBe("~/src/ren");
+    expect(row().dataset.tooltipNoWarm).toBe("true");
     row().click();
     flush();
     const save = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;

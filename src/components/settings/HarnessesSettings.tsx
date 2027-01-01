@@ -528,7 +528,7 @@ function HarnessesView(props: HarnessesViewProps) {
           pending={ctrl.refresh.slow()}
           aria-busy={ctrl.refresh.busy() ? "true" : undefined}
           aria-label={t("settings.harnesses.refreshAria")}
-          data-tooltip={t("settings.harnesses.refreshAria")}
+          data-tooltip={t("settings.actions.refresh")}
           onClick={() => void ctrl.refresh.start()}
         >
           <RefreshCw size={14} strokeWidth={1.85} aria-hidden="true" />

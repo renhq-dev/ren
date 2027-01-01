@@ -44,18 +44,18 @@ function TabIcon(props: { tab: SettingsPage; size: number }) {
   return <Icon size={props.size} strokeWidth={props.size >= 17 ? 2 : 1.85} aria-hidden="true" />;
 }
 
-function TabBadge(props: { tab: SettingsPage; running: boolean; hostUpdate: boolean | undefined }) {
-  const host = createMemo(() => props.tab === "hosts" && props.hostUpdate);
-  const label = createMemo(() =>
-    host()
-      ? t("platform.updates.hostAvailable")
-      : props.tab === "schedules" && props.running && t("settings.schedules.liveBadge"),
-  );
+function badgeLabel(tab: SettingsPage, props: SettingsNavProps) {
+  if (tab === "hosts" && props.hostUpdate) return t("platform.updates.hostAvailable");
+  if (tab === "schedules" && props.schedulesRunning) return t("settings.schedules.liveBadge");
+  return undefined;
+}
+
+function TabBadge(props: { tab: SettingsPage; label: string | undefined }) {
   return (
-    <Show when={label()}>
+    <Show when={props.label}>
       {(label) => (
-        <span class={styles.mark} role="img" aria-label={label()} data-tooltip={label()}>
-          <Show when={host()} fallback={<LiveDot />}>
+        <span class={styles.mark} role="img" aria-label={label()}>
+          <Show when={props.tab === "hosts"} fallback={<LiveDot />}>
             <StatusDot tone="accent" />
           </Show>
         </span>
@@ -102,8 +102,8 @@ function HostScopePicker(props: {
         tag={(option) => (
           <span
             class={option.state().tone === "online" ? styles.srOnly : styles.hostOffline}
-            data-tooltip={option.state().label}
-            data-tooltip-overflow="true"
+            data-tooltip={option.state().tone === "online" ? undefined : option.state().label}
+            data-tooltip-overflow={option.state().tone === "online" ? undefined : "true"}
           >
             {option.state().label}
           </span>
@@ -154,24 +154,29 @@ function RailGroup(props: RailProps & { group: "app" | "host"; tabStop: Settings
         <SectionHeader id={id}>{label()}</SectionHeader>
       </Show>
       <For keyed={(page) => page} each={SETTINGS_GROUPS[props.group]}>
-        {(tab) => (
-          <BaseButton
-            ref={selectionRef(view, tab)}
-            class={[
-              split.railRow,
-              split.railRowActive ? { [split.railRowActive]: props.view === tab() } : undefined,
-            ]}
-            data-settings-tab={tab()}
-            aria-current={props.view === tab() ? "page" : undefined}
-            tabindex={tab() === props.tabStop ? 0 : -1}
-            disabled={props.disabled}
-            onClick={() => props.onSelect(tab())}
-          >
-            <TabIcon tab={tab()} size={14} />
-            <span class={styles.label}>{settingsTabLabel(tab())}</span>
-            <TabBadge tab={tab()} running={props.schedulesRunning} hostUpdate={props.hostUpdate} />
-          </BaseButton>
-        )}
+        {(tab) => {
+          const badge = createMemo(() => badgeLabel(tab(), props));
+          return (
+            <BaseButton
+              ref={selectionRef(view, tab)}
+              class={[
+                split.railRow,
+                split.railRowActive ? { [split.railRowActive]: props.view === tab() } : undefined,
+              ]}
+              data-settings-tab={tab()}
+              data-tooltip={badge()}
+              data-tooltip-no-warm="true"
+              aria-current={props.view === tab() ? "page" : undefined}
+              tabindex={tab() === props.tabStop ? 0 : -1}
+              disabled={props.disabled}
+              onClick={() => props.onSelect(tab())}
+            >
+              <TabIcon tab={tab()} size={14} />
+              <span class={styles.label}>{settingsTabLabel(tab())}</span>
+              <TabBadge tab={tab()} label={badge()} />
+            </BaseButton>
+          );
+        }}
       </For>
     </div>
   );
@@ -297,34 +302,35 @@ function IndexGroup(props: SettingsNavProps & { group: keyof typeof SETTINGS_GRO
         aria-label={hideHeading() ? label() : undefined}
       >
         <For keyed={(page) => page} each={SETTINGS_GROUPS[props.group]}>
-          {(tab) => (
-            <BaseButton
-              class={list.row}
-              data-settings-tab={tab()}
-              onClick={() => props.onSelect(tab())}
-            >
-              <span class={list.icon}>
-                <TabIcon tab={tab()} size={18} />
-              </span>
-              <span class={list.body}>
-                <span class={list.title}>{settingsTabLabel(tab())}</span>
-              </span>
-              <TabBadge
-                tab={tab()}
-                running={props.schedulesRunning}
-                hostUpdate={props.hostUpdate}
-              />
-              <Show when={tab() === "about"}>
-                <span class={list.state} translate="no">{`v${__REN_VERSION__}`}</span>
-              </Show>
-              <ChevronRight
-                size={15}
-                strokeWidth={1.85}
-                class={list.chevron ?? ""}
-                aria-hidden="true"
-              />
-            </BaseButton>
-          )}
+          {(tab) => {
+            const badge = createMemo(() => badgeLabel(tab(), props));
+            return (
+              <BaseButton
+                class={list.row}
+                data-settings-tab={tab()}
+                data-tooltip={badge()}
+                data-tooltip-no-warm="true"
+                onClick={() => props.onSelect(tab())}
+              >
+                <span class={list.icon}>
+                  <TabIcon tab={tab()} size={18} />
+                </span>
+                <span class={list.body}>
+                  <span class={list.title}>{settingsTabLabel(tab())}</span>
+                </span>
+                <TabBadge tab={tab()} label={badge()} />
+                <Show when={tab() === "about"}>
+                  <span class={list.state} translate="no">{`v${__REN_VERSION__}`}</span>
+                </Show>
+                <ChevronRight
+                  size={15}
+                  strokeWidth={1.85}
+                  class={list.chevron ?? ""}
+                  aria-hidden="true"
+                />
+              </BaseButton>
+            );
+          }}
         </For>
       </div>
     </>

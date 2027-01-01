@@ -450,9 +450,8 @@ export function sidebarUpdateSpec(
   };
 }
 
-export function formatBuildTooltip(bundleId: string, builtAt: string): string {
-  const built = formatBuildTimestampTitle(builtAt);
-  return built ? `${bundleId}, ${built}` : bundleId;
+export function formatBuildTooltip(bundleId: string, builtAt: string) {
+  return { text: bundleId, detail: formatBuildTimestampTitle(builtAt) };
 }
 
 function parseBuildTime(iso: string): Date | null {
@@ -523,5 +522,5 @@ export function classifyManualCheckResult(input: {
 export function formatBuildTimestampTitle(iso: string): string | null {
   const date = parseBuildTime(iso);
   if (!date) return null;
-  return localDateFormat({ dateStyle: "full", timeStyle: "long" }).format(date);
+  return localDateFormat({ dateStyle: "medium", timeStyle: "short" }).format(date);
 }

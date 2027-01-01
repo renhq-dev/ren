@@ -13,8 +13,13 @@
   gap: var(--space-2);
 }
 
-.actions > :last-child {
+.actions > button {
   margin-left: auto;
+}
+
+.warning {
+  flex-basis: 100%;
+  color: var(--danger-text);
 }
 
 @media (max-width: 389px) {

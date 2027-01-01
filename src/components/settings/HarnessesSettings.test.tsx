@@ -260,6 +260,14 @@ describe("HarnessesSettings", () => {
       added.parentElement?.querySelector("button") ?? undefined,
       "remove variable",
     );
+    const fallback = remove.getAttribute("aria-label");
+    expect(fallback).toBeTruthy();
+    expect(fallback).not.toBe(remove.dataset.tooltip);
+    added.value = "REN_REGION";
+    added.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flushSync();
+    expect(remove.getAttribute("aria-label")).toContain(added.value);
+    expect(remove.dataset.tooltip).not.toContain(added.value);
     remove.focus();
     remove.click();
     flushSync();

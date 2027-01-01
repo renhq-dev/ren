@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFleetUpdates } from "../../lib/daemon/fleetUpdates";
 import type { PluginHosts } from "../../lib/daemon/pluginHosts";
 import { fakeHostPool, fakePeer } from "../../test/fakeDaemon";
+import { t } from "../../lib/i18n/runtime";
+import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
 import { isDisabled } from "../../lib/interaction/inputGuards";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { sortPeerHosts } from "../../lib/daemon/hostsAdmin";
@@ -203,6 +205,13 @@ function mountHosts(
   };
 }
 
+function expectCopyCommand(scope: string) {
+  const copy = container.querySelector<HTMLButtonElement>(
+    `${scope} button[aria-label*="${UPDATE_COMMAND}"]`,
+  )!;
+  expect(copy.dataset.tooltip).toBe(t("common.actions.copy"));
+}
+
 const button = (name: string) =>
   [...container.querySelectorAll("button")].find((el) => el.textContent?.trim() === name);
 
@@ -252,7 +261,7 @@ describe("HostsSettings contract", () => {
       host("dev", "checkout"),
       host("terminal", "npm"),
     ];
-    mountHosts(
+    const { setCustomLabel } = mountHosts(
       [
         PEER_ONLINE,
         ...["dev", "terminal"].map((id) => ({
@@ -263,6 +272,7 @@ describe("HostsSettings contract", () => {
         })),
       ],
       {
+        primary: fakeClient("0.21.4").client,
         fleet: { hosts: () => hosts, primaryHostId: () => "srv_mac" },
       },
     );
@@ -272,6 +282,14 @@ describe("HostsSettings contract", () => {
     expect(container.querySelector('[data-host-id="terminal"] code')?.textContent).toBe(
       "ren update",
     );
+    expectCopyCommand('[data-host-id="terminal"]');
+    setCustomLabel("Studio");
+    flushSync();
+    const card = container.querySelector("[data-self-host]")!;
+    expect(card.textContent).toContain("Mac Studio");
+    expect(
+      card.querySelector("[data-selectable][data-tooltip], [data-selectable] [data-tooltip]"),
+    ).toBeNull();
     button("Update all")!.click();
     await vi.waitFor(() =>
       expect(actions).toEqual([
@@ -610,12 +628,21 @@ describe("HostsSettings contract", () => {
       / on localhost(:\d+)?, 2\sclients$/,
     );
     expect(card.textContent).toContain("v0.22.3, 56cba74c");
+    for (const id of [BUNDLE_MANIFEST.bundleId, "56cba74c9911"]) {
+      const build = card.querySelector<HTMLElement>(`[data-tooltip="${id}"]`)!;
+      build.focus();
+      expect(document.activeElement).toBe(build);
+    }
     expect(card.textContent).not.toContain("Daemon");
     expect(container.querySelector('[data-host-row="reg_gpu"]')?.textContent).not.toContain(
       "v0.21.4, older",
     );
 
     hosts.click("[data-diagnostics]");
+    const restart = card.querySelector<HTMLButtonElement>('[data-arm="restart:primary"]')!;
+    expect(isDisabled(restart)).toBe(true);
+    expect(restart.dataset.tooltip).toBe(t("settings.hosts.diagnostics.collecting"));
+    expect(restart.dataset.tooltipDetail).toBeUndefined();
     await settle();
     await vi.waitFor(() => expect(hosts.title()).toBe("Diagnostics"));
     const report = JSON.parse(container.querySelector("pre")!.textContent);
@@ -806,6 +833,10 @@ describe("HostsSettings contract", () => {
     hosts.click('[data-host-row="reg_gpu"] button:not([role=switch])');
     await settle();
     expect(container.textContent).toContain("2 connected");
+    const version = container.querySelector<HTMLElement>('dd[data-tooltip="56cba74c9911"]')!;
+    expect(version.textContent).toContain(t("locations.host.versionDrift"));
+    version.focus();
+    expect(document.activeElement).toBe(version);
     expect(peer.get).not.toHaveBeenCalled();
     const label = container.querySelector<HTMLInputElement>("#ren-edit-host-label")!;
     label.value = "Trainer";
@@ -860,6 +891,7 @@ describe("HostsSettings contract", () => {
     });
     expect(container.querySelector('[aria-label="Check for updates"]')).toBeNull();
     expect(update()).not.toBeNull();
+    expectCopyCommand("[data-self-host]");
     expect(container.querySelector("[data-self-host] code")?.textContent).toBe("ren update");
     expect(button("Change host")).toBeDefined();
   });
@@ -887,11 +919,24 @@ describe("HostsSettings contract", () => {
     restart.click();
     await settle();
     expect(restart.textContent?.trim()).toBe("Confirm restart");
+    expect(restart.dataset.tooltip).toBeUndefined();
+    expect(restart.dataset.tooltipDetail).toBeUndefined();
+    const notice = document.getElementById(restart.getAttribute("aria-describedby")!)!;
+    expect(notice.textContent).toBe(t("settings.hosts.restartImpact"));
 
     setConnected(false);
     await settle();
     expect(isDisabled(restart)).toBe(true);
-    expect(diagnostics.disabled).toBe(true);
+    expect(notice.isConnected).toBe(false);
+    expect(restart.dataset.tooltipDetail).toBeUndefined();
+    expect(restart.dataset.tooltip).toBe(
+      t("locations.host.notice.offline", { host: t("locations.host.primary") }),
+    );
+    expect(isDisabled(diagnostics)).toBe(true);
+    restart.focus();
+    expect(document.activeElement).toBe(restart);
+    restart.click();
+    flushSync();
     expect(restart.textContent?.trim()).toBe("Restart");
     expect(peer.admin.restartServer).not.toHaveBeenCalled();
   });
@@ -929,9 +974,9 @@ describe("HostsSettings contract", () => {
     const m1 = mountHosts([], { primary: primary1.client });
     await settle();
     const restartBtn1 = container.querySelector<HTMLButtonElement>('[data-arm="restart:primary"]')!;
-    expect(restartBtn1.dataset.tooltip).toBe(
-      "Restarts ren server and its background service. Stops active turns; terminals keep running.",
-    );
+    expect(restartBtn1.dataset.tooltip).toBe(t("settings.hosts.restartServiceTooltip"));
+    expect(restartBtn1.dataset.tooltipDetail).toBe(t("settings.hosts.restartImpact"));
+    expect(restartBtn1.dataset.tooltip).not.toMatch(/[.。\n]/);
     await confirmRestart();
     expect(okFetch).toHaveBeenCalledWith(
       "/api/restart",
@@ -978,9 +1023,10 @@ describe("HostsSettings contract", () => {
     mountHosts([], { primary: primary4.client });
     await settle();
     const restartBtn4 = container.querySelector<HTMLButtonElement>('[data-arm="restart:primary"]')!;
-    expect(restartBtn4.dataset.tooltip).toBe(
-      "Restarts ren server. Stops active turns; terminals keep running.",
-    );
+    expect(restartBtn4.dataset.tooltip).toBe(t("settings.hosts.restartTooltip"));
+    expect(restartBtn4.dataset.tooltipDetail).toBe(t("settings.hosts.restartImpact"));
+    expect(restartBtn4.dataset.tooltip).not.toMatch(/[.。\n]/);
+    expect(restartBtn4.dataset.tooltipDetail).not.toMatch(/[.。\n]/);
     await confirmRestart();
     expect(termFetch.mock.calls.some(([url]) => url === "/api/restart")).toBe(false);
     expect(primary4.admin.restartServer).toHaveBeenCalledOnce();

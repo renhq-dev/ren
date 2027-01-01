@@ -100,7 +100,8 @@ export function FleetUpdateRow(props: {
             </span>
             <CopyButton
               text={UPDATE_COMMAND}
-              label={t("sidebar.update.copyCommand", { command: UPDATE_COMMAND })}
+              label={t("common.actions.copy")}
+              aria-label={t("sidebar.update.copyCommand", { command: UPDATE_COMMAND })}
             />
           </div>
         </Match>

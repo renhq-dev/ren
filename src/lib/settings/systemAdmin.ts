@@ -244,7 +244,7 @@ const SHORT_BUILD_CHARS = 8;
 
 export function describeDaemon(
   summary: DaemonSummary | null,
-): { text: string; tooltip?: string } | null {
+): { text: string; tooltip?: ReturnType<typeof formatBuildTooltip> } | null {
   const parts = [
     summary?.version && `v${summary.version}`,
     summary?.build?.slice(0, SHORT_BUILD_CHARS),

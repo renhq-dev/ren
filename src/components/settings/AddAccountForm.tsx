@@ -363,7 +363,13 @@ export function AddAccountForm(props: AddAccountFormProps) {
                     <Button
                       icon
                       size="sm"
-                      aria-label={t("settings.actions.remove")}
+                      aria-label={
+                        row()[0].trim()
+                          ? t("settings.harnesses.accounts.removeVariableAria", {
+                              key: row()[0].trim(),
+                            })
+                          : t("settings.harnesses.accounts.removeVariable")
+                      }
                       data-tooltip={t("settings.actions.remove")}
                       disabled={saving()}
                       onClick={() => {

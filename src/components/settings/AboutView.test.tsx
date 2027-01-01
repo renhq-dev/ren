@@ -150,7 +150,11 @@ describe("AboutView", () => {
     const { button, status } = mountAbout({ whatsNew: null });
     const version = host.querySelector<HTMLElement>("[data-tooltip]")!;
     expect(version.textContent).toBe(`ren v${CURRENT.appVersion}`);
-    expect(version.dataset.tooltip).toBe(formatBuildTooltip(CURRENT.bundleId, CURRENT.builtAt));
+    version.focus();
+    expect(document.activeElement).toBe(version);
+    const tip = formatBuildTooltip(CURRENT.bundleId, CURRENT.builtAt);
+    expect(version.dataset.tooltip).toBe(tip.text);
+    expect(version.dataset.tooltipDetail).toBe(tip.detail);
     expect(status()?.textContent).toBe("");
     const checkBtn = button("Check for updates");
     expect(checkBtn.disabled).toBe(false);

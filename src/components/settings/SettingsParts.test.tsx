@@ -2,7 +2,7 @@ import { createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubFrames } from "../../test/domStubs";
-import { SettingsScroll } from "./SettingsParts";
+import { HeaderAddButton, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 
 let host: HTMLDivElement;
@@ -30,6 +30,35 @@ afterEach(() => {
   host.remove();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it("keeps the caller’s explanation reachable as the add action switches to icon-only", () => {
+  const [mobile, setMobile] = createSignal(false);
+  const [reason, setReason] = createSignal<string>();
+  dispose = render(
+    () => (
+      <HeaderAddButton
+        label="Add"
+        isMobile={mobile()}
+        disabled={!!reason()}
+        data-tooltip={reason()}
+      />
+    ),
+    host,
+  );
+  const add = host.querySelector("button")!;
+  expect(add.dataset.tooltip).toBeUndefined();
+  setReason("Offline");
+  flush();
+  add.focus();
+  expect(document.activeElement).toBe(add);
+  expect(add.dataset.tooltip).toBe("Offline");
+  setMobile(true);
+  flush();
+  expect(add.dataset.tooltip).toBe("Offline");
+  setReason(undefined);
+  flush();
+  expect(add.dataset.tooltip).toBe(add.getAttribute("aria-label"));
 });
 
 describe("SettingsScroll", () => {

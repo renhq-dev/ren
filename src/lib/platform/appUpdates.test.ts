@@ -145,12 +145,13 @@ describe("manifest, compatibility & update dot tone", () => {
       formatBuildTimestampTitle(""),
       formatBuildTimestampTitle("bad"),
       formatBuildTooltip("a1b2c3d-1a2b", ""),
-    ]).toEqual([null, null, "a1b2c3d-1a2b"]);
+    ]).toEqual([null, null, { text: "a1b2c3d-1a2b", detail: null }]);
     try {
       vi.stubEnv("TZ", "UTC");
-      expect(formatBuildTooltip("a1b2c3d-1a2b", "2026-12-16T02:17:00.000Z")).toMatch(
-        /^a1b2c3d-1a2b, .*16/,
-      );
+      const tip = formatBuildTooltip("a1b2c3d-1a2b", "2026-12-16T02:17:00.000Z");
+      expect(tip.text).toBe("a1b2c3d-1a2b");
+      expect(tip.detail).toMatch(/16.*2:17/);
+      expect(tip.detail!.length).toBeLessThan(30);
       vi.stubEnv("TZ", "America/New_York");
       expect(formatBuildTimestampTitle("2026-12-16T02:17:00.000Z")).toMatch(/15/);
     } finally {

@@ -47,8 +47,8 @@
     },
     "locations": {
       "status": "draft",
-      "sourceDigest": "3160e8bb5a0a3a314dbb6ed75e91122d831c5a1e10159bcce12ec33194c5304a",
-      "translationDigest": "d6fb705662eead67ac93d90c1f9d4758685fe8e1e5afcbd680ad3ce8df304f7b",
+      "sourceDigest": "6ae5cde9a59a554426052e1278b4155f47b66ea2edeb4b8c8074d4ffef2985b7",
+      "translationDigest": "43b2de50a8e6f265aab93968b83ea366cbcd99333633d3cb4a5f82c259cb792a",
       "glossaryRevision": "b8b4a657dd3d0b485eef44ba70f207480efa039b24307a1eb98dbf8e8c328e1e"
     },
     "platform": {
@@ -71,8 +71,8 @@
     },
     "settings": {
       "status": "draft",
-      "sourceDigest": "276ee0e1be8fbd51af06e31e98f160c93b28a0014899447e981014ff99941610",
-      "translationDigest": "9312578b66d3f3bbcf2e56e467a03d28251b84552d9f3e228dc8f564b7883cbd",
+      "sourceDigest": "979dd81417db2ac03127fff8da1b0605cb37174707f2dc0869010a0c5fce6ccc",
+      "translationDigest": "ccfeb5c7d98c808faf448e2132dd745a3a32ac44347cd652f3ecba9cf0db6c3e",
       "glossaryRevision": "b8b4a657dd3d0b485eef44ba70f207480efa039b24307a1eb98dbf8e8c328e1e"
     },
     "sidebar": {

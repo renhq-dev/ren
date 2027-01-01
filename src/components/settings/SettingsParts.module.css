@@ -177,10 +177,6 @@
   letter-spacing: var(--text-sm-tracking);
 }
 
-.factDetailText {
-  white-space: nowrap;
-}
-
 @media (max-width: 767px) {
   .headerNote {
     display: none;

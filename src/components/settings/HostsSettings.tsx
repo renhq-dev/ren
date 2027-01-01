@@ -297,7 +297,7 @@ function EditHostView(
                   <HostSystemActions
                     store={ctrl.liveSystem()}
                     hostKey={props.host.registrationId}
-                    disabled={ctrl.busy()}
+                    blockedReason={ctrl.busy() ? t("settings.hosts.busy") : undefined}
                     onDiagnostics={ctrl.openDiagnostics}
                   />
                 </Show>
@@ -457,8 +457,8 @@ export default function HostsSettings(props: HostsSettingsProps) {
                       <Button
                         size="sm"
                         variant="ghost"
-                        aria-description={t("settings.hosts.peersFirst")}
-                        data-tooltip={t("settings.hosts.peersFirst")}
+                        aria-description={t("settings.hosts.remoteFirst")}
+                        data-tooltip={t("settings.hosts.remoteFirst")}
                         disabled={ctrl.updateAll.busy() || !props.connected}
                         pending={ctrl.updateAll.slow()}
                         onClick={() => void ctrl.updateAll.start()}

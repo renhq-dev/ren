@@ -279,7 +279,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
           class={dialogHeader.iconAction}
           disabled={!store.connected() || store.pending() !== null || store.startingId() !== null}
           aria-label={t("settings.schedules.editScheduleAria")}
-          data-tooltip={t("settings.schedules.editScheduleAria")}
+          data-tooltip={t("settings.actions.edit")}
           onClick={(e) => {
             const item = selected();
             if (item) openEditor(item.id, isKeyboardActivation(e));

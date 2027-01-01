@@ -156,9 +156,8 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
       aria-label={
         ariaLabel ? ariaLabel() : t("settings.harnesses.accounts.edit", { account: label() })
       }
-      data-tooltip={
-        accountSpec() ? t("settings.harnesses.accounts.advanced") : t("settings.actions.edit")
-      }
+      data-tooltip={t("settings.actions.edit")}
+      data-tooltip-detail={accountSpec() ? t("settings.harnesses.accounts.advanced") : undefined}
       data-edit-environment={id()}
       onClick={() => edit()(id(), label())}
     >
@@ -326,12 +325,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                       fallback={
                         <Show when={displayDir()}>
                           {(dir) => (
-                            <span
-                              class={`${list.subtitle} ${parts.mono}`}
-                              data-tooltip={dir()}
-                              data-tooltip-overflow="true"
-                              translate="no"
-                            >
+                            <span class={`${list.subtitle} ${parts.mono}`} translate="no">
                               {dir()}
                             </span>
                           )}

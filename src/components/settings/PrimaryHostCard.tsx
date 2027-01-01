@@ -223,7 +223,12 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
     !props.store.loaded() &&
     !props.store.loadError(["status", "clients"]);
   const pairedShell = () => (props.shell?.platform === "ios" ? props.shell : null);
-  const buildTooltip = () => formatBuildTooltip(props.current.bundleId, props.current.builtAt);
+  const buildTooltip = createMemo(() =>
+    formatBuildTooltip(props.current.bundleId, props.current.builtAt),
+  );
+  const daemonTooltip = createMemo(() =>
+    !fleetUpdate() && daemon()?.text ? daemon()?.tooltip : undefined,
+  );
   const activeStore = createMemo(() => (props.connected ? props.store : null));
   const localServiceRestart = createMemo(
     () =>
@@ -290,7 +295,9 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
               <span
                 class={`${styles.version} ${parts.mono}`}
                 data-selectable="true"
-                data-tooltip={buildTooltip()}
+                tabindex={0}
+                data-tooltip={buildTooltip().text}
+                data-tooltip-detail={buildTooltip().detail ?? undefined}
                 translate="no"
               >{`v${__REN_VERSION__}`}</span>
             </Show>
@@ -317,10 +324,19 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
               <span
                 class={`${list.subtitle} ${styles.daemon} ${parts.mono}`}
                 data-selectable="true"
-                data-tooltip={daemon()?.tooltip}
                 translate="no"
               >
-                {text()}
+                <Show when={daemonTooltip()} fallback={text()}>
+                  {(tip) => (
+                    <span
+                      tabindex={0}
+                      data-tooltip={tip().text}
+                      data-tooltip-detail={tip().detail ?? undefined}
+                    >
+                      {text()}
+                    </span>
+                  )}
+                </Show>
               </span>
             )}
           </Show>
@@ -402,7 +418,8 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
             </div>
             <CopyButton
               text={UPDATE_COMMAND}
-              label={t("sidebar.update.copyCommand", { command: UPDATE_COMMAND })}
+              label={t("common.actions.copy")}
+              aria-label={t("sidebar.update.copyCommand", { command: UPDATE_COMMAND })}
             />
           </div>
         )}
@@ -493,7 +510,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
       <HostSystemActions
         store={activeStore()}
         hostKey="primary"
-        disabled={applying()}
+        blockedReason={applying() ? t("platform.updates.applying") : undefined}
         onRestart={onRestart()}
         restartTooltip={restartTooltip()}
         onDiagnostics={props.onDiagnostics}

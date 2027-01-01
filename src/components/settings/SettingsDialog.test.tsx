@@ -858,6 +858,7 @@ describe("SettingsDialog", () => {
     expect(dialog().querySelector("[data-switch-primary]")).toBeNull();
 
     const pickerBtn = dialog().querySelector<HTMLElement>("[data-host-scope] button")!;
+    expect(pickerBtn.querySelector('[data-tooltip="Online"]')).toBeNull();
     pickerBtn.focus();
     await step(() => key("ArrowDown"));
     expect(settings.tab()).toBe("instructions");
@@ -1103,6 +1104,12 @@ describe("SettingsDialog", () => {
     await step(() => button("Check for updates").click());
     expect(appUpdates.notice()).toBeNull();
     expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
+    const hosts = row("hosts");
+    hosts.focus();
+    expect(document.activeElement).toBe(hosts);
+    const badge = hosts.querySelector('[role="img"]')!;
+    expect(hosts.dataset.tooltip).toBe(badge.getAttribute("aria-label"));
+    expect(badge.hasAttribute("data-tooltip")).toBe(false);
     await step(() => button("Open Hosts").click());
     expect(settings.tab()).toBe("hosts");
     expect(dialog().querySelector("[data-self-host] code")?.textContent).toBe("ren update");

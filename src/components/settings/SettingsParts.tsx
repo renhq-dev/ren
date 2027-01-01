@@ -127,7 +127,7 @@ interface HeaderAddButtonProps extends ButtonProps {
 }
 
 export function HeaderAddButton(props: HeaderAddButtonProps) {
-  const button = omit(props, "label", "isMobile");
+  const button = omit(props, "label", "isMobile", "data-tooltip");
   return (
     <Button
       {...button}
@@ -136,7 +136,7 @@ export function HeaderAddButton(props: HeaderAddButtonProps) {
       size="sm"
       class={props.isMobile ? dialogHeader.iconAction : styles.toolButton}
       aria-label={props.label}
-      data-tooltip={props.isMobile ? props.label : undefined}
+      data-tooltip={props["data-tooltip"] ?? (props.isMobile ? props.label : undefined)}
     >
       <Plus size={14} strokeWidth={1.85} aria-hidden="true" />
       <Show when={!props.isMobile}>{props.label}</Show>
@@ -152,14 +152,13 @@ export function FactRow(props: ParentProps<Omit<Fact, "value"> & { full?: boolea
         class={`${styles.factValue} ${props.mono ? styles.mono : ""} ${props.danger ? styles.danger : ""}`}
         data-selectable="true"
         translate={props.mono ? "no" : undefined}
-        data-tooltip={props.tooltip}
+        tabindex={props.tooltip ? 0 : undefined}
+        data-tooltip={props.tooltip?.text}
+        data-tooltip-detail={props.tooltip?.detail ?? undefined}
       >
         {props.children}
         <Show when={props.detail}>
-          <span class={styles.factDetail}>
-            {" "}
-            <span class={styles.factDetailText}>{props.detail}</span>
-          </span>
+          <span class={styles.factDetail}> {props.detail}</span>
         </Show>
       </dd>
     </div>

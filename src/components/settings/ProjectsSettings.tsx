@@ -522,7 +522,8 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                         <BaseButton
                           class={list.row}
                           data-project-row={row().projectId}
-                          data-tooltip={summary() ? row().rootPath : undefined}
+                          data-tooltip={summary() ? row().path : undefined}
+                          data-tooltip-no-warm="true"
                           data-tooltip-overflow-text={summary() ? row().name : undefined}
                           onClick={() => ctrl.openEdit(row().projectId)}
                         >

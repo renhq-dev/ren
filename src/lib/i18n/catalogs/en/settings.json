@@ -421,6 +421,17 @@
     }
   },
   "settings.harnesses.accounts.removeTooltip": "Remove account",
+  "settings.harnesses.accounts.removeVariable": "Remove variable",
+  "settings.harnesses.accounts.removeVariableAria": {
+    "message": "Remove {key}",
+    "description": "Accessible label for removing an environment variable",
+    "placeholders": {
+      "key": {
+        "type": "string",
+        "description": "Environment variable name"
+      }
+    }
+  },
   "settings.harnesses.accounts.removeWarningCustom": "Threads on this account keep their history but can't start new turns. Its config directory stays on disk.",
   "settings.harnesses.accounts.removeWarningManaged": "Deletes its managed sign-in. Threads on this account keep their history but can't start new turns.",
   "settings.harnesses.accounts.reserved": "Use Config directory above to set the account path.",
@@ -635,9 +646,11 @@
   "settings.hosts.actions.restart": "Restart",
   "settings.hosts.addFailed": "Couldn't add the host.",
   "settings.hosts.addHost": "Add host",
+  "settings.hosts.busy": "Host is busy",
   "settings.hosts.changeHost": "Change host",
   "settings.hosts.changeHostAria": "Change host",
   "settings.hosts.connected": "Connected",
+  "settings.hosts.diagnostics.collecting": "Collecting diagnostics…",
   "settings.hosts.diagnostics.copied": "Copied diagnostics",
   "settings.hosts.diagnostics.copyFailed": "Couldn't copy. Download the report or select the text instead.",
   "settings.hosts.diagnostics.copyFailedPaired": "Couldn't copy. Select the text instead.",
@@ -688,7 +701,6 @@
   "settings.hosts.loadingDetails": "Loading host details",
   "settings.hosts.loadingRemote": "Loading remote hosts",
   "settings.hosts.notReady": "Not ready",
-  "settings.hosts.peersFirst": "Peers first, primary host last",
   "settings.hosts.primaryLead": "Choose which host’s folders and pins appear in your sidebar. Threads stay on the host where they started.",
   "settings.hosts.primaryStatus.dev": {
     "message": "Dev on {host}",
@@ -762,6 +774,7 @@
     }
   },
   "settings.hosts.remoteEmpty": "No remote hosts yet",
+  "settings.hosts.remoteFirst": "Remote hosts first, primary host last",
   "settings.hosts.remoteOffline": "Reconnect to the primary host to manage remote hosts",
   "settings.hosts.removeFailed": "Couldn't remove the host.",
   "settings.hosts.removeWarning": "Disconnects it from the primary host. Threads and projects on that host stay intact.",
@@ -781,8 +794,10 @@
     }
   },
   "settings.hosts.renamePrimary": "Rename primary host",
-  "settings.hosts.restartServiceTooltip": "Restarts ren server and its background service. Stops active turns; terminals keep running.",
-  "settings.hosts.restartTooltip": "Restarts ren server. Stops active turns; terminals keep running.",
+  "settings.hosts.restartImpact": "Stops active turns but keeps terminals running",
+  "settings.hosts.restartServiceTooltip": "Restart background service",
+  "settings.hosts.restartTooltip": "Restart ren server",
+  "settings.hosts.restarting": "Restarting ren server…",
   "settings.hosts.section.remote": "Remote hosts",
   "settings.hosts.serverUpdate": {
     "rich": true,

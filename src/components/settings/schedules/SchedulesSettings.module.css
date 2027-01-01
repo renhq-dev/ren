@@ -32,7 +32,6 @@
 
 .rowSummary {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   column-gap: var(--space-3);
   min-width: 0;

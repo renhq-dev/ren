@@ -170,7 +170,9 @@ export default function AboutView(props: AboutViewProps) {
                 <span
                   class={`${list.title} ${styles.build}`}
                   data-selectable="true"
-                  data-tooltip={buildTooltip()}
+                  tabindex={0}
+                  data-tooltip={buildTooltip().text}
+                  data-tooltip-detail={buildTooltip().detail ?? undefined}
                   translate="no"
                 >
                   {t("platform.updates.aboutVersion", { version: workspaceVersion() })}

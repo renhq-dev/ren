@@ -698,7 +698,7 @@ export interface PlainMessageArgs {
   "locations.harnesses.status.updating": never;
   "locations.harnesses.status.upToDate": never;
   "locations.harnesses.status.versionAvailable": { readonly version: string };
-  "locations.host.buildDrift": { readonly build: string };
+  "locations.host.buildDrift": never;
   "locations.host.error.duplicateHost": never;
   "locations.host.error.selfHost": never;
   "locations.host.error.serverIdMismatch": never;
@@ -731,8 +731,8 @@ export interface PlainMessageArgs {
   "locations.host.status.retryingIn": { readonly countdown: string };
   "locations.host.validation.invalid": never;
   "locations.host.validation.required": never;
-  "locations.host.versionAhead": { readonly version: string };
-  "locations.host.versionDrift": { readonly version: string };
+  "locations.host.versionAhead": never;
+  "locations.host.versionDrift": never;
   "locations.kind.directory": never;
   "locations.kind.main": never;
   "locations.kind.worktree": never;
@@ -1268,6 +1268,8 @@ export interface PlainMessageArgs {
   "settings.harnesses.accounts.notSignedInYet": never;
   "settings.harnesses.accounts.removeAria": { readonly account: string };
   "settings.harnesses.accounts.removeTooltip": never;
+  "settings.harnesses.accounts.removeVariable": never;
+  "settings.harnesses.accounts.removeVariableAria": { readonly key: string };
   "settings.harnesses.accounts.removeWarningCustom": never;
   "settings.harnesses.accounts.removeWarningManaged": never;
   "settings.harnesses.accounts.reserved": never;
@@ -1332,9 +1334,11 @@ export interface PlainMessageArgs {
   "settings.hosts.actions.restart": never;
   "settings.hosts.addFailed": never;
   "settings.hosts.addHost": never;
+  "settings.hosts.busy": never;
   "settings.hosts.changeHost": never;
   "settings.hosts.changeHostAria": never;
   "settings.hosts.connected": never;
+  "settings.hosts.diagnostics.collecting": never;
   "settings.hosts.diagnostics.copied": never;
   "settings.hosts.diagnostics.copyFailed": never;
   "settings.hosts.diagnostics.copyFailedPaired": never;
@@ -1359,7 +1363,6 @@ export interface PlainMessageArgs {
   "settings.hosts.loadingDetails": never;
   "settings.hosts.loadingRemote": never;
   "settings.hosts.notReady": never;
-  "settings.hosts.peersFirst": never;
   "settings.hosts.primaryLead": never;
   "settings.hosts.primaryStatus.dev": { readonly host: string };
   "settings.hosts.primaryStatus.running": { readonly host: string };
@@ -1376,11 +1379,14 @@ export interface PlainMessageArgs {
   "settings.hosts.remoteAccess.state.public": never;
   "settings.hosts.remoteAccess.usesPort": { readonly port: string };
   "settings.hosts.remoteEmpty": never;
+  "settings.hosts.remoteFirst": never;
   "settings.hosts.remoteOffline": never;
   "settings.hosts.removeFailed": never;
   "settings.hosts.removeWarning": never;
   "settings.hosts.rename": never;
   "settings.hosts.renamePrimary": never;
+  "settings.hosts.restartImpact": never;
+  "settings.hosts.restarting": never;
   "settings.hosts.restartServiceTooltip": never;
   "settings.hosts.restartTooltip": never;
   "settings.hosts.section.remote": never;

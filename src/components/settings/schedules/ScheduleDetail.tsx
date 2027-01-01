@@ -133,6 +133,9 @@ function RunRow(props: {
   const [expanded, setExpanded] = createSignal(false);
   const outputId = createUniqueId();
   const failed = () => props.run.state === "failed";
+  const runStatus = createMemo(() =>
+    failed() ? t("schedules.run.failed") : t("settings.schedules.detail.succeeded"),
+  );
   const snippet = createMemo(() => formatScheduleRunSnippet(props.run));
   const duration = createMemo(() => formatScheduleRunDuration(props.run));
   const threadId = () =>
@@ -163,6 +166,8 @@ function RunRow(props: {
     >
       <BaseButton
         class={styles.run}
+        data-tooltip={runStatus()}
+        data-tooltip-no-warm="true"
         aria-controls={expanded() ? outputId : undefined}
         aria-expanded={expanded() ? "true" : "false"}
         onClick={() => setExpanded((open) => !open)}
@@ -172,16 +177,7 @@ function RunRow(props: {
         </span>
         <span class={styles.runMain}>
           <span class={styles.runHead}>
-            <span
-              class={styles.runStatus}
-              role="img"
-              aria-label={
-                failed() ? t("schedules.run.failed") : t("settings.schedules.detail.succeeded")
-              }
-              data-tooltip={
-                failed() ? t("schedules.run.failed") : t("settings.schedules.detail.succeeded")
-              }
-            >
+            <span class={styles.runStatus} role="img" aria-label={runStatus()}>
               <Show
                 when={failed()}
                 fallback={

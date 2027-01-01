@@ -13,7 +13,7 @@ export interface HostFact {
   label: string;
   value: string;
   detail?: string;
-  tooltip?: string;
+  tooltip?: { text: string; detail: string | null };
   mono?: boolean;
   danger?: boolean;
 }
@@ -160,12 +160,10 @@ export function describeVersionDrift(
 ): string | null {
   const { version, build } = peer;
   if (!host.enabled || host.status !== "online" || !version || !primary.version) return null;
-  if (isNewerVersion(primary.version, version))
-    return translator.t("locations.host.versionDrift", { version });
-  if (isNewerVersion(version, primary.version))
-    return translator.t("locations.host.versionAhead", { version });
+  if (isNewerVersion(primary.version, version)) return translator.t("locations.host.versionDrift");
+  if (isNewerVersion(version, primary.version)) return translator.t("locations.host.versionAhead");
   if (version === primary.version && build && primary.build && build !== primary.build)
-    return translator.t("locations.host.buildDrift", { build: build.slice(0, 8) });
+    return translator.t("locations.host.buildDrift");
   return null;
 }
 
@@ -266,7 +264,7 @@ export function buildHostFacts(
     const index = facts.findIndex((fact) => fact.id === "version");
     const version = facts[index];
     if (version)
-      facts[index] = { ...version, tooltip: [drift, version.tooltip].filter(Boolean).join("\n") };
+      facts[index] = { ...version, detail: [version.detail, drift].filter(Boolean).join(" ") };
   }
   const error = describeHostError(host.error, translator);
   if (error) {

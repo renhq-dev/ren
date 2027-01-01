@@ -114,9 +114,24 @@ describe("host status", () => {
   it("compares online versions both ways and compares builds only when both are known", () => {
     const drift = (version: string | null, build: string | null = primary.build) =>
       describeVersionDrift(host({}), primary, { ...primary, version, build });
-    expect(drift("0.21.4")).toMatch(/0.21.4.*older/);
-    expect(drift("0.23.0")).toMatch(/0.23.0.*newer/);
-    expect(drift(primary.version, "fedcba987654")).toContain("fedcba98");
+    expect(drift("0.21.4")).toMatch(/older/i);
+    expect(drift("0.23.0")).toMatch(/newer/i);
+    const buildDrift = drift(primary.version, "fedcba987654");
+    expect(buildDrift).toBeTruthy();
+    const tooltip = { text: "fedcba987654", detail: null };
+    const version = {
+      id: "version",
+      label: "Version",
+      value: primary.version,
+      detail: "(fedcba98)",
+      tooltip,
+    };
+    const facts = buildHostFacts(host({}), now, [version], undefined, undefined, buildDrift);
+    expect(facts.find((fact) => fact.id === version.id)).toMatchObject({
+      value: version.value,
+      detail: `${version.detail} ${buildDrift}`,
+      tooltip,
+    });
     expect(drift(primary.version)).toBeNull();
     expect(drift(primary.version, null)).toBeNull();
     expect(drift(null)).toBeNull();

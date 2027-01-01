@@ -103,6 +103,35 @@ function mountSchedules(
 }
 
 describe("SchedulesSettings stable ordering and error placement", () => {
+  it("keeps run status on the keyboard disclosure and names the schedule edit action", () => {
+    const schedule = makeSchedule("s1", {
+      runs: [
+        {
+          id: "r1",
+          state: "failed",
+          startedAt: "2026-12-19T07:00:00.000Z",
+          durationMs: 100,
+          text: "Timeout",
+          threadId: null,
+        },
+      ],
+    });
+    const { view: mounted } = mountSchedules([schedule]);
+    mounted.click("[data-schedule-id]");
+    const edit = mounted.container.querySelector<HTMLButtonElement>(
+      '[aria-label="Edit schedule"]',
+    )!;
+    expect(edit.dataset.tooltip).toBeTruthy();
+    expect(edit.dataset.tooltip).not.toBe(edit.getAttribute("aria-label"));
+    const run = mounted.container.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    run.focus();
+    expect(document.activeElement).toBe(run);
+    expect(run.dataset.tooltip).toBe(run.querySelector('[role="img"]')!.getAttribute("aria-label"));
+    run.click();
+    flush();
+    expect(run.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("pins initial order across poll nextRunAt advances and Pause toggles, appends additions, drops deletes, and places refresh errors below rows", () => {
     const s1 = makeSchedule("s1", {
       title: "Morning",
