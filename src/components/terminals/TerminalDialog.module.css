@@ -35,6 +35,12 @@
   scrollbar-gutter: auto;
 }
 
+.railNav:has(> [role="status"]:only-child) {
+  justify-content: center;
+  align-items: center;
+  padding-bottom: 12%;
+}
+
 .railRowMain {
   flex: 1;
   min-width: 0;

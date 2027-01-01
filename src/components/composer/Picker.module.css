@@ -77,7 +77,7 @@ button.triggerPending:not(:focus-visible) {
 }
 
 .popover {
-  width: min(304px, calc(100% - 16px));
+  width: min(328px, calc(100% - 16px));
 }
 
 .popoverCompact {
@@ -159,7 +159,8 @@ button.triggerPending:not(:focus-visible) {
 
 @container composer-toolbar (max-width: 390px) {
   button.triggerModel {
-    padding: 0 5px 0 4px;
+    padding: 0 var(--gap-inline);
+    gap: var(--space-1);
   }
 
   .triggerModel .triggerLabel {

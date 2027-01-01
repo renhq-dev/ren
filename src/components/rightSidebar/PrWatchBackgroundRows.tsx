@@ -33,6 +33,7 @@ export function PrWatchRowCard(props: {
   onBlur?: () => void;
 }) {
   const key = createMemo(() => props.row.key);
+  const renderNumber = () => <span class={styles.bgPrNumber}>{`#${props.row.number}`}</span>;
   const label = createMemo(() => rowLabel(props.row));
   const ended = createMemo(() => Boolean(props.ended));
   const armed = createMemo(() => !ended() && props.armed);
@@ -91,15 +92,10 @@ export function PrWatchRowCard(props: {
           }}
           class={styles.bgLabel}
         >
-          <span class={styles.bgPrNumber}>{`#${props.row.number}`}</span>
-          <Show when={props.row.title}>{` ${props.row.title}`}</Show>
+          <Show when={props.row.title} fallback={renderNumber()}>
+            {props.row.title}
+          </Show>
         </span>
-        <ExternalLink
-          size={13}
-          strokeWidth={1.85}
-          class={`${styles.navArrow} ${styles.bgPrArrow}`}
-          aria-hidden="true"
-        />
         <StopButton
           class={`${styles.bgStop} ${styles.bgPrStop} ${confirming() ? styles.bgStopArmed : ""}`}
           data-arm={key()}
@@ -121,11 +117,18 @@ export function PrWatchRowCard(props: {
         />
       </div>
       <div class={styles.bgMeta}>
+        <Show when={props.row.title}>{renderNumber()}</Show>
         <span
           class={`${styles.bgDetail} ${!ended() && props.row.danger ? styles.bgDetailDanger : ""}`}
         >
           {ended() ? t("rightSidebar.subagents.completed") : props.row.word}
         </span>
+        <ExternalLink
+          size={13}
+          strokeWidth={1.85}
+          class={`${styles.navArrow} ${styles.bgPrArrow}`}
+          aria-hidden="true"
+        />
       </div>
     </div>
   );

@@ -226,6 +226,7 @@ export function Popover<T>(props: PopoverProps<T>) {
 
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   const [placed, setPlaced] = createSignal(false);
+  const [pointerOpen, setPointerOpen] = createSignal(false);
   let glassEl: HTMLSpanElement | undefined;
   let bodyEl: HTMLDivElement | undefined;
   let rimEl: HTMLSpanElement | undefined;
@@ -444,7 +445,9 @@ export function Popover<T>(props: PopoverProps<T>) {
     if (!open) return undefined;
     focusedInside = false;
     keyboardAction = false;
-    const openedByKbd = Boolean(untrack(() => props.byKeyboard));
+    const byKeyboard = untrack(() => props.byKeyboard);
+    const openedByKbd = Boolean(byKeyboard);
+    setPointerOpen(byKeyboard === false);
     const origin = returnOrigin();
     const anchor = anchorElement();
     const initialFocus = untrack(() => props.initialFocus);
@@ -598,6 +601,10 @@ export function Popover<T>(props: PopoverProps<T>) {
         pressedControl =
           target?.closest<HTMLElement>("button, [role='menuitem'], [tabindex]") ?? null;
       };
+      const onDocumentKeyDown = (e: KeyboardEvent) => {
+        if (isImeKeyEvent(e)) return;
+        setPointerOpen(false);
+      };
       const onPanelKeyDown = (e: KeyboardEvent) => {
         if (isImeKeyEvent(e)) return;
         if (e.key === "Enter" || e.key === " ") keyboardAction = true;
@@ -649,6 +656,7 @@ export function Popover<T>(props: PopoverProps<T>) {
       el.addEventListener("keydown", leaveByTab);
       el.addEventListener("focusout", leaveByFocus);
       el.addEventListener("focusin", onFocusIn);
+      document.addEventListener("keydown", onDocumentKeyDown, true);
       document.addEventListener("pointerup", onPressEnd, true);
       document.addEventListener("mouseup", onPressEnd, true);
       document.addEventListener("pointercancel", onPointerCancel, true);
@@ -664,6 +672,7 @@ export function Popover<T>(props: PopoverProps<T>) {
         el.removeEventListener("keydown", leaveByTab);
         el.removeEventListener("focusout", leaveByFocus);
         el.removeEventListener("focusin", onFocusIn);
+        document.removeEventListener("keydown", onDocumentKeyDown, true);
         document.removeEventListener("pointerup", onPressEnd, true);
         document.removeEventListener("mouseup", onPressEnd, true);
         document.removeEventListener("pointercancel", onPointerCancel, true);
@@ -697,6 +706,7 @@ export function Popover<T>(props: PopoverProps<T>) {
         ref={panelRef}
         class={[styles.popover, host() === document.body && styles.popoverFixed, props.class]}
         data-popover=""
+        data-pointer-open={pointerOpen() ? "true" : undefined}
         data-motion={props.motion}
         data-instant-open={props.instantOpen ? "" : undefined}
         data-popover-exiting={presence.exiting() ? "true" : undefined}

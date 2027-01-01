@@ -18,6 +18,7 @@
 }
 
 .groupHeader {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--gap-inline);
@@ -35,6 +36,12 @@
   -webkit-user-select: none;
   user-select: none;
   transition: color var(--dur-press) var(--ease-out);
+}
+
+.groupHeader::before {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 12px) -4px;
 }
 
 .groupHeaderTrack {
@@ -211,8 +218,15 @@
 }
 
 .singleStepBtn {
+  position: relative;
   min-height: 20px;
   padding: 0;
+}
+
+.singleStepBtn::before {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 12px) -4px;
 }
 
 .singleStepBtn::after {

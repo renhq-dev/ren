@@ -153,6 +153,17 @@ const findCatalogLeaks = (entries: readonly CatalogCopyEntry[]) =>
         ),
   );
 
+const BANNED_PUNCTUATION = /[·•—]|\.\.\./;
+
+const findCatalogPunctuationLeaks = (entries: readonly CatalogCopyEntry[]) =>
+  entries.flatMap(({ file, key, text }) =>
+    BANNED_PUNCTUATION.test(text)
+      ? [
+          `${file} (${key}) ${JSON.stringify(text)} uses disallowed punctuation (no mid dots, bullets, em dashes, or ...)`,
+        ]
+      : [],
+  );
+
 const isAllowed = (file: string, text: string) =>
   ALLOWED.some((entry) => entry.file === file && entry.text === text);
 
@@ -214,6 +225,22 @@ describe("user-facing terminology", () => {
       'src/lib/i18n/catalogs/en/planted.json (planted.plural[one]) "{count} agent", use Thread, or Subagent',
       'src/lib/i18n/catalogs/en/planted.json (planted.plural[other]) "{count} agents", use Thread, or Subagent',
     ]);
+  });
+
+  it("enforces docs/TERMINOLOGY.md punctuation rules on English i18n catalogs", () => {
+    expect(
+      findCatalogPunctuationLeaks(englishCatalogCopy),
+      "Use en dashes (–) and real ellipses (…) instead of mid dots (·), bullets (•), em dashes (—), or three periods (...)",
+    ).toEqual([]);
+
+    const planted = extractCatalogEntries("src/lib/i18n/catalogs/en/planted.json", {
+      "planted.middot": "Host · v1",
+      "planted.bullet": "Host • v1",
+      "planted.emdash": "Host — v1",
+      "planted.dots": "Loading...",
+      "planted.ok": "Host – v1…",
+    });
+    expect(findCatalogPunctuationLeaks(planted)).toHaveLength(4);
   });
 
   it("names every thread status with the word its code uses", () => {

@@ -34,7 +34,7 @@
   --pad-compact-x: 18px;
   overflow-x: hidden;
   touch-action: pan-y;
-  padding: var(--space-2) 0 calc(var(--space-3) + var(--sheet-safe-bottom, 0px));
+  padding: var(--space-2) 0 calc(var(--space-3) + var(--sheet-safe-bottom, 0px)) var(--gap-inline);
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   line-height: 1.5;

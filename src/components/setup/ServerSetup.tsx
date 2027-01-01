@@ -706,6 +706,7 @@ interface PairServerViewProps {
 }
 
 export function PairServerView(props: PairServerViewProps) {
+  const inputId = createUniqueId();
   const fallbackErrorId = createUniqueId();
   const errorId = () => props.errorId ?? fallbackErrorId;
   const slow = createDelayedPending(() => props.busy);
@@ -750,11 +751,15 @@ export function PairServerView(props: PairServerViewProps) {
           if (!props.busy) props.onConnect();
         }}
       >
+        <label class={`${forms.label} ${styles.fieldLabel}`} for={inputId}>
+          {t("platform.setup.addressLabel")}
+        </label>
         <input
           ref={ownedRef((el) => {
             props.inputRef?.(el);
             return () => props.inputRef?.(undefined);
           })}
+          id={inputId}
           class={forms.input}
           type="url"
           inputmode="url"
@@ -764,28 +769,12 @@ export function PairServerView(props: PairServerViewProps) {
           spellcheck="false"
           enterkeyhint="go"
           placeholder={t("platform.setup.addressPlaceholder")}
-          aria-label={t("platform.setup.addressLabel")}
           aria-invalid={props.error ? "true" : undefined}
           aria-describedby={errorId()}
           value={props.address}
           disabled={props.busy}
           onInput={(e) => props.onInput(e.currentTarget.value)}
         />
-        <p
-          ref={[
-            (el) => {
-              errorEl = el;
-            },
-            scrollFadeRef(),
-          ]}
-          id={errorId()}
-          class={styles.error}
-          role="alert"
-          tabindex={errorOverflows() ? 0 : undefined}
-          data-selectable="true"
-        >
-          {props.error}
-        </p>
         <div class={styles.actions}>
           <Show when={props.cancellable}>
             <Button
@@ -810,6 +799,21 @@ export function PairServerView(props: PairServerViewProps) {
             {t("platform.setup.connect")}
           </Button>
         </div>
+        <p
+          ref={[
+            (el) => {
+              errorEl = el;
+            },
+            scrollFadeRef(),
+          ]}
+          id={errorId()}
+          class={styles.error}
+          role="alert"
+          tabindex={errorOverflows() ? 0 : undefined}
+          data-selectable="true"
+        >
+          {props.error}
+        </p>
       </form>
     </EditorialSplitCard>
   );

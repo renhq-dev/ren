@@ -681,17 +681,31 @@
   color: var(--row-muted, var(--surface-muted-ink));
 }
 
+.navRowHost {
+  height: auto;
+  min-height: 32px;
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+  padding-block: var(--gap-inline);
+}
+
+.threadHostLine {
+  flex: 1 0 100%;
+  min-width: 0;
+  display: flex;
+  padding-inline-start: calc(var(--sidebar-icon-slot) + var(--gap-row));
+}
+
+.threadHostLine > [data-host-tag] {
+  max-width: 100%;
+}
+
 .threadMeta {
   max-width: 66%;
   gap: var(--gap-inline);
 }
 
-.threadMeta > [data-host-tag] {
-  flex-shrink: 1;
-  max-width: 64px;
-}
-
-.threadMeta > :not([data-host-tag]) {
+.threadMeta > * {
   flex-shrink: 0;
 }
 
@@ -854,6 +868,10 @@
   .setupCardActions {
     row-gap: var(--space-3);
   }
+
+  .bgPrCard {
+    row-gap: var(--space-3);
+  }
 }
 
 .bgPrCard {
@@ -890,8 +908,20 @@
 }
 
 .bgPrNumber {
-  color: var(--text-secondary);
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.bgPrArrow {
+  align-self: center;
+  margin-inline-start: auto;
+  flex-shrink: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out);
 }
 
 .bgDetailDanger {
@@ -900,6 +930,7 @@
 
 .bgPrCard:focus-within .bgPrArrow,
 .bgPrCard:has(.bgPrLink:active) .bgPrArrow {
+  opacity: 1;
   color: var(--text-primary);
 }
 
@@ -915,6 +946,7 @@
   }
 
   .bgPrCard:has(.bgPrLink:hover) .bgPrArrow {
+    opacity: 1;
     color: var(--text-primary);
     transition-duration: 0ms;
   }

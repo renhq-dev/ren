@@ -185,7 +185,8 @@ export function createHarnessDetailController(options: HarnessDetailControllerOp
 
   onCleanup(() => {
     detailMounted = false;
-    store.clearTransientAccountStates(harnessId());
+    const id = untrack(harnessId);
+    queueMicrotask(() => store.clearTransientAccountStates(id));
   });
 
   return {
@@ -414,7 +415,7 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
 
   onCleanup(() => {
     viewMounted = false;
-    store.clearTransientAccountStates();
+    queueMicrotask(() => store.clearTransientAccountStates());
   });
 
   return {

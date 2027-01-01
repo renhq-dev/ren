@@ -3,11 +3,13 @@ const ordinary = "/^(?!(?:-webkit-)?mask(?:-image)?$).+/";
 const rgb = "/(?<![\\w-])rgba?\\(/i";
 const hex = "/(?:^|[^&\\w-])#[0-9a-f]{3,8}\\b/i";
 const glass = [hex, "/(?<![\\w-])rgba?\\((?!\\s*var\\(--glass-sheen-(?:peak|tail)\\))/i"];
+const layoutTransition =
+  "/(?:^|,)\\s*(?:width|height|top|right|bottom|left|margin(?:-[a-z]+)*|padding(?:-[a-z]+)*)(?:\\s|,|$)/i";
 const base = {
   "/.+/": ["/\\bplus-lighter\\b/i"],
   "font-weight": ["/^(?!(?:400|500|600|inherit)$)[\\s\\S]*$/"],
-  transition: ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
-  "transition-property": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
+  transition: ["/(?:^|,)\\s*all(?:\\s|,|$)/i", layoutTransition],
+  "transition-property": ["/(?:^|,)\\s*all(?:\\s|,|$)/i", layoutTransition],
 };
 const design = {
   ...base,

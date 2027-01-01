@@ -35,7 +35,10 @@ import { createInterval } from "../../lib/platform/clock";
 import { formatFullTimestamp, truncateText } from "../../lib/timeFormat";
 import { Keyed } from "../../lib/keyed";
 import type { HarnessSubagentInfo } from "../../lib/daemon/daemon";
-import { formatHarnessSubagentModelLabel } from "../../lib/threads/harnessSubagents";
+import {
+  formatCompactSubagentModelLabel,
+  formatHarnessSubagentModelLabel,
+} from "../../lib/threads/harnessSubagents";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import {
@@ -121,7 +124,7 @@ export function ThreadRow(props: ThreadRowProps) {
       }}
       role={props.role}
       disabled={disabled()}
-      class={`${styles.navRow} ${ink()} ${active() ? styles.navRowActive : ""}`}
+      class={`${styles.navRow} ${ink()} ${active() ? styles.navRowActive : ""} ${props.hostLabel ? styles.navRowHost : ""}`}
       data-tree-depth={treeDepth(props.depth)}
       aria-current={active() ? "page" : undefined}
       data-settled={settled() ? "true" : undefined}
@@ -161,7 +164,6 @@ export function ThreadRow(props: ThreadRowProps) {
         </Show>
       </span>
       <span class={`${rows.rowMeta} ${styles.threadMeta}`}>
-        <Show when={props.hostLabel}>{(host) => <HostTag compact label={host()} />}</Show>
         <Show
           when={!settled()}
           fallback={<span class={rows.rowMetaText}>{t("timeline.waiting.status.finished")}</span>}
@@ -186,6 +188,13 @@ export function ThreadRow(props: ThreadRowProps) {
           </Show>
         </Show>
       </span>
+      <Show when={props.hostLabel}>
+        {(host) => (
+          <span class={styles.threadHostLine}>
+            <HostTag compact label={host()} />
+          </span>
+        )}
+      </Show>
     </BaseButton>
   );
 }
@@ -222,13 +231,21 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
       props.parentHarnessByAccountId,
     ),
   );
-  const metaLabel = createMemo(() =>
+  const metaTooltip = createMemo(() =>
     settled()
       ? t("timeline.waiting.status.finished")
       : (modelLabel() ?? activeHarnessSubagentLabel(status())),
   );
+  const metaLabel = createMemo(() => {
+    const model = !settled() && modelLabel();
+    return model ? formatCompactSubagentModelLabel(model) : metaTooltip();
+  });
+  const modelDetail = createMemo(() =>
+    metaLabel() !== metaTooltip() ? truncateText(metaTooltip() ?? "", 120) : undefined,
+  );
   const title = createMemo(() => truncateText(props.subagent.title, 180));
   const subtitle = createMemo(() => truncateText(props.subagent.subtitle ?? "", 120));
+  const rowDetail = createMemo(() => subtitle() || modelDetail());
   return (
     <BaseButton
       role={props.role}
@@ -236,9 +253,10 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
       data-tree-depth={treeDepth(props.depth)}
       data-subagent-row="true"
       data-settled={settled() ? "true" : undefined}
-      data-tooltip={subtitle() || title()}
-      data-tooltip-overflow={subtitle() ? undefined : "true"}
-      data-tooltip-overflow-text={subtitle() ? title() : undefined}
+      data-tooltip={rowDetail() || title()}
+      data-tooltip-detail={subtitle() ? modelDetail() : undefined}
+      data-tooltip-overflow={rowDetail() ? undefined : "true"}
+      data-tooltip-overflow-text={rowDetail() ? title() : undefined}
       data-tooltip-no-warm="true"
       onClick={(e) => {
         if (isKeyboardActivation(e)) open()(subagentId(), e.currentTarget, true, parentThreadId());
@@ -252,7 +270,12 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
       <span class={rows.rowMeta} data-subagent-meta="">
         <Show when={metaLabel()}>
           {(label) => (
-            <span class={rows.rowMetaText} data-tooltip={label()} data-tooltip-overflow="true">
+            <span
+              class={rows.rowMetaText}
+              data-tooltip={modelDetail() ?? truncateText(label(), 120)}
+              data-tooltip-overflow="true"
+              data-tooltip-no-warm="true"
+            >
               {label()}
             </span>
           )}

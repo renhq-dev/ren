@@ -295,4 +295,13 @@ describe("isDiagnosticText", () => {
   ])("leaves %j as prose", (text) => {
     expect(isDiagnosticText(text)).toBe(false);
   });
+
+  it("rewrites legacy daemon speech unavailability errors without leaking daemon terminology", () => {
+    expect(errorText(new Error("Local speech models are unavailable on this daemon"))).toBe(
+      "Local speech models are unavailable.",
+    );
+    expect(errorText(new Error("Speech is unavailable on this daemon"))).toBe(
+      "Speech is unavailable.",
+    );
+  });
 });

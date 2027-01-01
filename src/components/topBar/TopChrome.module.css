@@ -55,14 +55,15 @@
   overflow: hidden;
   width: var(--button-lg);
   opacity: 1;
+  transform: none;
   transition:
-    width var(--dur-morph) var(--ease-out),
+    transform var(--dur-morph) var(--ease-out),
     opacity var(--dur-press) var(--ease-out);
 }
 
 .mobileSlot[data-state="closed"] {
-  width: 0;
   opacity: 0;
+  transform: var(--swap-scale);
   pointer-events: none;
 }
 

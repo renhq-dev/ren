@@ -160,7 +160,9 @@ type LegacyPatternKey =
   | "errors.common.hostOffline"
   | "errors.common.notConnected"
   | "errors.common.requestTimedOut"
-  | "errors.common.timedOut";
+  | "errors.common.timedOut"
+  | "errors.daemon.localSpeechUnavailable"
+  | "errors.daemon.speechUnavailable";
 
 const LEGACY_PATTERNS: Readonly<Record<string, LegacyPatternKey>> = {
   "Connection lost": "errors.common.connectionLost",
@@ -168,6 +170,8 @@ const LEGACY_PATTERNS: Readonly<Record<string, LegacyPatternKey>> = {
   "Not connected": "errors.common.notConnected",
   "Request timed out": "errors.common.requestTimedOut",
   "Timed out": "errors.common.timedOut",
+  "Local speech models are unavailable on this daemon": "errors.daemon.localSpeechUnavailable",
+  "Speech is unavailable on this daemon": "errors.daemon.speechUnavailable",
 };
 
 type ClassifiedError =

@@ -1,6 +1,7 @@
 import { createMemo, createSignal, onFlush, Show, untrack, type Accessor } from "solid-js";
 import CalendarClock from "@lucide/solid/icons/calendar-clock";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
+import Folder from "@lucide/solid/icons/folder";
 import Pencil from "@lucide/solid/icons/pencil";
 import Plus from "@lucide/solid/icons/plus";
 import type { RegisteredAlternateAccount } from "../../../lib/harnesses/accountRegistry";
@@ -68,6 +69,10 @@ function ScheduleRow(props: {
     resolveHarnessIdentity(props.schedule.provider, props.catalog, props.alternateAccounts),
   );
   const cadence = () => describeCadenceInZone(props.schedule.cadence, props.time);
+  const hasUpcoming = () =>
+    !props.schedule.isRunning &&
+    props.schedule.status === "active" &&
+    Boolean(props.schedule.nextRunAt);
   return (
     <BaseButton
       data-schedule-id={props.schedule.id}
@@ -99,7 +104,12 @@ function ScheduleRow(props: {
           <Show
             when={props.schedule.isRunning}
             fallback={
-              <span class={styles.rowState}>{formatScheduleState(props.schedule, props.time)}</span>
+              <span class={styles.rowState}>
+                <Show when={hasUpcoming()}>
+                  <span class={styles.rowStatePrefix}>{t("settings.schedules.nextPrefix")}</span>
+                </Show>
+                {formatScheduleState(props.schedule, props.time)}
+              </span>
             }
           >
             <span class={`${styles.rowState} ${styles.rowRunning}`}>
@@ -115,12 +125,20 @@ function ScheduleRow(props: {
             </span>
             <Show when={props.schedule.locationName}>
               {(location) => (
-                <span
-                  class={styles.rowLocation}
-                  data-tooltip={location()}
-                  data-tooltip-overflow="true"
-                >
-                  {location()}
+                <span class={styles.rowLocation} translate="no">
+                  <Folder
+                    size={12}
+                    strokeWidth={2}
+                    class={styles.rowLocationIcon ?? ""}
+                    aria-hidden="true"
+                  />
+                  <span
+                    class={styles.rowLocationText}
+                    data-tooltip={location()}
+                    data-tooltip-overflow="true"
+                  >
+                    {location()}
+                  </span>
                 </span>
               )}
             </Show>

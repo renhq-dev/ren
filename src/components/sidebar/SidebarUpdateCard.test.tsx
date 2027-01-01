@@ -462,7 +462,7 @@ describe("SidebarUpdateCard", () => {
     flushSync();
     setChecking(true);
     flushSync();
-    expect(host.textContent).toContain("Host update · v0.28.4");
+    expect(host.textContent).toContain("Host update – v0.28.4");
     expect(host.querySelector("code")?.textContent).toBe("ren update");
     const floatingStatus = host.querySelector<HTMLElement>("[data-sidebar-update-status]");
     expect(floatingStatus?.dataset.sidebarUpdateStatus).toBe("checking");
@@ -522,7 +522,7 @@ describe("SidebarUpdateCard", () => {
     expect(host.textContent).toContain("Couldn't reach npm");
     button("Dismiss update status")!.click();
     flushSync();
-    expect(host.textContent).toContain("Host update · v0.28.4");
+    expect(host.textContent).toContain("Host update – v0.28.4");
   });
 
   it("handles update-ready reload and dismiss, and native-update-ready restart and inline error", () => {
@@ -588,7 +588,7 @@ describe("SidebarUpdateCard", () => {
       latestVersion: "0.28.4",
       onDismiss,
     });
-    expect(host.textContent).toContain("Host update · v0.28.4");
+    expect(host.textContent).toContain("Host update – v0.28.4");
     expect(host.querySelector("code")?.textContent).toBe("ren update");
     button("Copy command")!.click();
     await Promise.resolve();

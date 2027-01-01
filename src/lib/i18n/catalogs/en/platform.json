@@ -472,7 +472,7 @@
     "description": "Update card title when a ren server update is available without a version string"
   },
   "platform.updates.serverVersionTitle": {
-    "message": "Host update · v{version}",
+    "message": "Host update – v{version}",
     "description": "Update card title naming an available ren server version",
     "placeholders": {
       "version": {

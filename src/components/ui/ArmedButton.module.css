@@ -55,6 +55,23 @@
     cursor: default;
   }
 
+  .stop {
+    background: var(--danger-tint);
+    color: var(--danger);
+  }
+
+  @media (any-hover: hover) {
+    .stop:hover:not(:disabled, [aria-disabled="true"]) {
+      background: var(--danger-soft);
+      color: var(--danger-text);
+    }
+  }
+
+  .stop:active:not(:disabled, [aria-disabled="true"]) {
+    background: var(--danger-soft-active);
+    color: var(--danger-text);
+  }
+
   .armed {
     padding: 0 9px;
     background: var(--danger-soft);

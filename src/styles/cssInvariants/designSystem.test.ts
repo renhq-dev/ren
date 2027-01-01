@@ -1092,6 +1092,21 @@ function findSpinnerSurfaceCenteringOffenders(rules: readonly Rule[]): string[] 
   return offenders;
 }
 
+const DISALLOWED_CSS_CONTENT_PUNCTUATION = /[·•—]|\\(?:0*b7|2022|2014)\b/i;
+
+function findDisallowedContentPunctuationOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  for (const r of rules) {
+    if (!r.file.endsWith(".module.css") || r.file.startsWith("src/components/design/")) continue;
+    const content = r.decls.get("content");
+    if (!content) continue;
+    if (DISALLOWED_CSS_CONTENT_PUNCTUATION.test(content)) {
+      offenders.push(`${label(r)} content: ${content}`);
+    }
+  }
+  return offenders;
+}
+
 describe("design system CSS guardrails", () => {
   it("reserves ren-fade-in for one-shot entrances and keeps live status text immediate", () => {
     expect(findFadeInOffenders(RULES, FADE_IN_ENTRANCE_ALLOWLIST)).toEqual({
@@ -1504,6 +1519,13 @@ describe("design system CSS guardrails", () => {
     ).toEqual([]);
   });
 
+  it("bans mid dots, bullets, and em dashes in CSS content declarations", () => {
+    expect(
+      findDisallowedContentPunctuationOffenders(RULES),
+      "Use en dashes (–) or layout spacing instead of mid dots (·), bullets (•), or em dashes (—) in CSS content",
+    ).toEqual([]);
+  });
+
   it("scans a non-empty set of CSS sources and parsed rules", () => {
     expect(Object.keys(CSS_SOURCES).length).toBeGreaterThan(0);
     expect(RULES.length).toBeGreaterThan(0);
@@ -1658,6 +1680,15 @@ describe("design system CSS detector non-vacuity", () => {
       "src/components/sidebar/ThreadList.module.css:1 .rowWrapActive background: var(--bg-control)",
       'src/components/sidebar/ThreadList.module.css :root[data-window-active="false"] .rowWrapActive missing inactive-window dimming',
     ]);
+
+    expect(
+      findDisallowedContentPunctuationOffenders(
+        parseRules(
+          f,
+          '.mid::before { content: "·"; } .em::before { content: "—"; } .ok::before { content: "–"; }',
+        ),
+      ),
+    ).toEqual([`${f}:1 .mid::before content: "·"`, `${f}:1 .em::before content: "—"`]);
 
     expect(
       findMissingSmTrackingOffenders(

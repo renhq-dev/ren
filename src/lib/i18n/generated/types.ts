@@ -370,8 +370,10 @@ export interface PlainMessageArgs {
   "errors.common.timedOut": never;
   "errors.daemon.authFailed": never;
   "errors.daemon.connectionLost": never;
+  "errors.daemon.localSpeechUnavailable": never;
   "errors.daemon.requestTimeout": never;
   "errors.daemon.selfHost": never;
+  "errors.daemon.speechUnavailable": never;
   "errors.edge.badRequest": never;
   "errors.edge.forbidden": never;
   "errors.edge.internalError": never;
@@ -1461,6 +1463,7 @@ export interface PlainMessageArgs {
   "settings.profiles.editor.instructionsHint": never;
   "settings.profiles.editor.instructionsPlaceholder": never;
   "settings.profiles.editor.namePlaceholder": never;
+  "settings.profiles.editor.nameRequired": never;
   "settings.profiles.editor.notesHint": never;
   "settings.profiles.editor.notesLabel": never;
   "settings.profiles.editor.notesPlaceholder": never;
@@ -1636,6 +1639,7 @@ export interface PlainMessageArgs {
   "settings.schedules.location.mainCheckout": never;
   "settings.schedules.location.newWorktree": never;
   "settings.schedules.newSchedule": never;
+  "settings.schedules.nextPrefix": never;
   "settings.schedules.notFound": never;
   "settings.schedules.readSavedFailed": never;
   "settings.skills.confirmDeleteAria": { readonly name: string };

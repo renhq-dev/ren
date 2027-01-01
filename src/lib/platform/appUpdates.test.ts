@@ -469,7 +469,7 @@ describe("npm releases", () => {
       }),
     ).toEqual({
       tone: "accent",
-      title: "Host update · v0.2.0",
+      title: "Host update – v0.2.0",
       detail: null,
       command: "ren update",
       action: { kind: "copy-command", label: "Copy command", variant: "primary" },

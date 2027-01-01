@@ -483,7 +483,7 @@ function ErrorCardContent(props: { card: TimelineErrorCardContent }) {
         title={props.card.title}
         badge={
           hasCode() ? (
-            <code class={styles.errorCode} data-search-text="">
+            <code class={styles.errorCode} data-search-text="" translate="no">
               {props.card.code}
             </code>
           ) : undefined

@@ -1,5 +1,5 @@
 import { Show } from "solid-js";
-import { t } from "../../lib/i18n/runtime";
+import { i18n, t } from "../../lib/i18n/runtime";
 import styles from "./DiffCounts.module.css";
 
 export interface DiffCountsProps {
@@ -13,7 +13,8 @@ export interface DiffCountsProps {
 export function DiffCounts(props: DiffCountsProps) {
   const showAdded = () => !props.hideZero || props.added > 0;
   const showRemoved = () => !props.hideZero || props.removed > 0;
-  const format = (count: number) => (props.format ? props.format(count) : String(count));
+  const format = (count: number) =>
+    props.format ? props.format(count) : i18n().format.number(count);
   const srLabel = () => {
     const added = showAdded()
       ? t("ui.diffCounts.additions", { count: props.added, formatted: format(props.added) })

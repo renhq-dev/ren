@@ -129,6 +129,26 @@ export function sortHarnessSubagents(subs: readonly HarnessSubagentInfo[]): Harn
   );
 }
 
+const COMPACT_CLAUDE_SLUG = /^claude-(opus|sonnet|haiku)-(\d{1,2})(?:-(\d{1,2})(?=-|$))?(?:-.+)?$/i;
+const COMPACT_CLAUDE_LABEL = /^Claude\s+(Opus|Sonnet|Haiku)\b(.*)$/i;
+
+export function formatCompactSubagentModelLabel(label: string): string {
+  const trimmed = label.trim();
+  const slug = COMPACT_CLAUDE_SLUG.exec(trimmed);
+  if (slug?.[1]) {
+    const family = slug[1];
+    const titled = family.slice(0, 1).toUpperCase() + family.slice(1).toLowerCase();
+    return slug[3] ? `${titled} ${slug[2]}.${slug[3]}` : `${titled} ${slug[2]}`;
+  }
+  const named = COMPACT_CLAUDE_LABEL.exec(trimmed);
+  if (named?.[1]) {
+    const family = named[1];
+    const titled = family.slice(0, 1).toUpperCase() + family.slice(1).toLowerCase();
+    return `${titled}${named[2] ?? ""}`.trim();
+  }
+  return trimmed;
+}
+
 export function formatHarnessSubagentModelLabel(
   subagent: Pick<HarnessSubagentInfo, "model" | "provider">,
   catalog: readonly HarnessCatalogEntry[],

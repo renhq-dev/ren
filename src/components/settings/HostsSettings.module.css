@@ -45,6 +45,14 @@
   color: var(--danger-text);
 }
 
+.stateOnline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  color: var(--success);
+  font-weight: 500;
+}
+
 .srOnly {
   composes: srOnly from "../../styles/layout.module.css";
 }

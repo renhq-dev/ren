@@ -17,6 +17,7 @@ import styles from "./ApiKeyForm.module.css";
 
 interface ApiKeyFormProps {
   variant?: "antigravity" | "claude";
+  layout?: "inline" | "footer";
   submitLabel: string;
   hint?: string | undefined;
   disabled?: boolean;
@@ -33,6 +34,7 @@ type ApiKeyFormError = { kind: "empty" } | { kind: "submit"; err: unknown };
 export function ApiKeyForm(props: ApiKeyFormProps) {
   const hintId = createUniqueId();
   const isClaude = () => props.variant === "claude";
+  const isFooter = () => props.layout === "footer";
   const [value, setValue] = createSignal("");
   const [errorState, setErrorState] = createSignal<ApiKeyFormError | null>(null);
   const error = createMemo(() => {
@@ -105,12 +107,60 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
     }
   };
 
+  const renderCreateKeyLink = () => (
+    <InlineExternalLink href={isClaude() ? CLAUDE_CONSOLE_KEYS_URL : GEMINI_KEY_URL}>
+      {isClaude() ? t("ui.apiKeyForm.createClaudeKey") : t("ui.apiKeyForm.createGeminiKey")}
+    </InlineExternalLink>
+  );
+
+  const renderActionButtons = (cancelVariant: "ghost" | "secondary") => (
+    <>
+      <Show when={props.onCancel}>
+        {(cancel) => (
+          <Button
+            type="button"
+            variant={cancelVariant}
+            size="sm"
+            disabled={saving()}
+            onKeyDown={(e) => {
+              blockRepeatedEnter(e);
+            }}
+            onClick={(e) => {
+              if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
+              cancel()();
+            }}
+          >
+            {props.cancelLabel ?? t("common.actions.cancel")}
+          </Button>
+        )}
+      </Show>
+      <Button
+        ref={(el) => {
+          submitBtnEl = el;
+        }}
+        type="submit"
+        variant="primary"
+        size="sm"
+        disabled={props.disabled || saving() || !value().trim()}
+        data-tooltip={props.blockedReason}
+        aria-description={props.blockedReason}
+        pending={slow()}
+        aria-busy={saving() ? "true" : undefined}
+        onKeyDown={(e) => {
+          blockRepeatedEnter(e);
+        }}
+      >
+        {props.submitLabel}
+      </Button>
+    </>
+  );
+
   return (
     <form
       ref={(el) => {
         formEl = el;
       }}
-      class={`${styles.form} ${props.class ?? ""}`}
+      class={`${styles.form} ${isFooter() ? styles.formFooter : ""} ${props.class ?? ""}`}
       onKeyDown={(e) => {
         if (isImeKeyEvent(e) || e.key !== "Enter" || e.altKey || e.ctrlKey || e.metaKey) return;
         if (e.target !== inputEl && e.target !== submitBtnEl) return;
@@ -145,45 +195,9 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
           setErrorState(null);
         }}
       />
-      <div class={styles.actions}>
-        <Show when={props.onCancel}>
-          {(cancel) => (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={saving()}
-              onKeyDown={(e) => {
-                blockRepeatedEnter(e);
-              }}
-              onClick={(e) => {
-                if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
-                cancel()();
-              }}
-            >
-              {props.cancelLabel ?? t("common.actions.cancel")}
-            </Button>
-          )}
-        </Show>
-        <Button
-          ref={(el) => {
-            submitBtnEl = el;
-          }}
-          type="submit"
-          variant="primary"
-          size="sm"
-          disabled={props.disabled || saving() || !value().trim()}
-          data-tooltip={props.blockedReason}
-          aria-description={props.blockedReason}
-          pending={slow()}
-          aria-busy={saving() ? "true" : undefined}
-          onKeyDown={(e) => {
-            blockRepeatedEnter(e);
-          }}
-        >
-          {props.submitLabel}
-        </Button>
-      </div>
+      <Show when={!isFooter()}>
+        <div class={styles.actions}>{renderActionButtons("ghost")}</div>
+      </Show>
       <p id={hintId} class={styles.hint}>
         <Show when={error()} fallback={<span>{props.hint}</span>}>
           {(message) => (
@@ -192,10 +206,14 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
             </span>
           )}
         </Show>
-        <InlineExternalLink href={isClaude() ? CLAUDE_CONSOLE_KEYS_URL : GEMINI_KEY_URL}>
-          {isClaude() ? t("ui.apiKeyForm.createClaudeKey") : t("ui.apiKeyForm.createGeminiKey")}
-        </InlineExternalLink>
+        <Show when={!isFooter()}>{renderCreateKeyLink()}</Show>
       </p>
+      <Show when={isFooter()}>
+        <div class={styles.footer}>
+          {renderCreateKeyLink()}
+          <div class={styles.footerActions}>{renderActionButtons("secondary")}</div>
+        </div>
+      </Show>
     </form>
   );
 }

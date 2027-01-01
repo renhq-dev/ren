@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createUniqueId, Match, onCleanup, Show, Switch } from "solid-js";
+import ExternalLink from "@lucide/solid/icons/external-link";
 import Lock from "@lucide/solid/icons/lock";
 import MonitorSmartphone from "@lucide/solid/icons/monitor-smartphone";
 import Server from "@lucide/solid/icons/server";
@@ -14,6 +15,7 @@ import type { RemoteAccessStore } from "../../lib/platform/remoteAccessStore";
 import { useCloseGuard, type RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import { CopyButton } from "../ui/CopyButton";
 import { Button } from "../ui/Button";
+import buttonStyles from "../ui/Button.module.css";
 import { CollapseToggle } from "../ui/CollapseToggle";
 import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";
 import { Disclosure } from "../ui/Disclosure";
@@ -25,7 +27,6 @@ import {
   EditorialStatus,
   EditorialSteps,
 } from "../ui/EditorialCard";
-import { InlineExternalLink } from "../ui/InlineLink";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
 import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
@@ -470,6 +471,19 @@ function ManageAccess(props: AccessProps & { onCheck: () => void; checkingSlow: 
                   {t("settings.remoteAccess.actions.getTailscale")}
                 </Button>
               </Show>
+              <Show when={props.status.state === "no_https"}>
+                <a
+                  class={`${buttonStyles.button} ${buttonStyles.md} ${buttonStyles.primary} ${styles.adminAction}`}
+                  href={props.store.adminUrl() ?? HTTPS_ADMIN_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span class={buttonStyles.label}>
+                    {t("settings.remoteAccess.actions.openAdmin")}
+                    <ExternalLink size={14} strokeWidth={1.85} aria-hidden="true" />
+                  </span>
+                </a>
+              </Show>
               <Show
                 when={canSwitch()}
                 fallback={
@@ -489,19 +503,12 @@ function ManageAccess(props: AccessProps & { onCheck: () => void; checkingSlow: 
                   status={props.status}
                   checking={props.checking}
                   run={on() ? "disable" : "enable"}
-                  primary={!on()}
+                  primary={!on() && props.status.state !== "no_https"}
                 >
                   {on()
                     ? t("settings.remoteAccess.actions.turnOff")
                     : t("settings.remoteAccess.actions.turnOn")}
                 </ActionButton>
-              </Show>
-              <Show when={props.status.state === "no_https"}>
-                <span class={styles.link}>
-                  <InlineExternalLink href={props.store.adminUrl() ?? HTTPS_ADMIN_URL}>
-                    {t("settings.remoteAccess.actions.openAdmin")}
-                  </InlineExternalLink>
-                </span>
               </Show>
             </>
           }

@@ -1047,6 +1047,7 @@ describe("TerminalDialog phone switcher", () => {
     await frame();
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(trigger);
+    expect(menu()?.closest("[data-popover]")?.getAttribute("data-pointer-open")).toBe("true");
     pointerClick();
     flushSync();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
@@ -1054,6 +1055,7 @@ describe("TerminalDialog phone switcher", () => {
     await frame();
     press("ArrowDown");
     flushSync();
+    expect(menu()?.closest("[data-popover]")?.getAttribute("data-pointer-open")).toBeNull();
     expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
     expect(document.activeElement?.textContent).toContain("two");
 
@@ -1063,6 +1065,10 @@ describe("TerminalDialog phone switcher", () => {
     pointerClick();
     flushSync();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    await frame();
+    expect(menu()?.closest("[data-popover]")?.getAttribute("data-pointer-open")).toBeNull();
   });
 
   it("focuses a keyboard-picked terminal on touch phones but not a tapped one", async () => {

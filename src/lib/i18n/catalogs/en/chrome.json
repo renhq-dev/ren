@@ -216,7 +216,7 @@
     "description": "Accessible label for dismissing the host setup checklist card"
   },
   "chrome.hostSetup.done.dictation": {
-    "message": "Voice dictation is on",
+    "message": "Voice dictation ready",
     "description": "Completed checklist item title when voice dictation is enabled"
   },
   "chrome.hostSetup.done.harness": {
@@ -224,7 +224,7 @@
     "description": "Completed checklist item title when a harness is ready"
   },
   "chrome.hostSetup.done.project": {
-    "message": "First project added",
+    "message": "Project ready",
     "description": "Completed checklist item title when a first project has been added"
   },
   "chrome.hostSetup.done.remoteAccess": {

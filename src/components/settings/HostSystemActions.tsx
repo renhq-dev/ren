@@ -53,6 +53,7 @@ export function HostSystemActions(props: HostSystemActionsProps) {
     <div class={styles.actions}>
       <div class={styles.start}>
         <ArmedButton
+          idleVariant="secondary"
           class={parts.action}
           disabled={blocked()}
           pending={restartSlow()}

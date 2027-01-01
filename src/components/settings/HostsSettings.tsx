@@ -27,6 +27,7 @@ import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
 import { SplitRow } from "../ui/SplitRow";
 import split from "../ui/SplitRow.module.css";
+import { StatusDot } from "../ui/StatusDot";
 import { ErrorBanner, InlineEmpty, InlineLoading } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
 import { LazyBoundary } from "../ui/LazyBoundary";
@@ -527,8 +528,8 @@ export default function HostsSettings(props: HostsSettingsProps) {
                             const note = () =>
                               (status().tone === "error" && describeHostError(host().error)) ||
                               null;
-                            const showWord = () =>
-                              status().tone !== "online" && status().tone !== "disabled" && !note();
+                            const isOnline = () => status().tone === "online";
+                            const showWord = () => status().tone !== "disabled" && !note();
                             const update = createMemo(() => ctrl.peerUpdate(host()));
                             const name = () => hostDisplayLabel(host());
                             const busy = () => ctrl.toggling().has(host().registrationId);
@@ -573,9 +574,16 @@ export default function HostsSettings(props: HostsSettingsProps) {
                                     </Show>
                                   </span>
                                   <span
-                                    class={showWord() ? styles.stateText : styles.srOnly}
+                                    class={
+                                      showWord()
+                                        ? `${styles.stateText} ${isOnline() ? styles.stateOnline : ""}`
+                                        : styles.srOnly
+                                    }
                                     data-tone={status().tone}
                                   >
+                                    <Show when={isOnline()}>
+                                      <StatusDot tone="success" />
+                                    </Show>
                                     {status().label}
                                   </span>
                                 </SplitRow>

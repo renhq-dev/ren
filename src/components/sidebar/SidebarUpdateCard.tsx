@@ -510,7 +510,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                 <Show when={card().command}>
                   {(command) => (
                     <div class={styles.command}>
-                      <code class={styles.code} data-selectable="true">
+                      <code class={styles.code} data-selectable="true" translate="no">
                         {command()}
                       </code>
                       <CopyButton

@@ -70,7 +70,9 @@
 }
 
 .pending {
-  justify-content: flex-start;
+  min-height: 76px;
+  justify-content: center;
+  text-align: center;
 }
 
 .toolButton {

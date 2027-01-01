@@ -1158,4 +1158,55 @@ describe("Popover contract", () => {
     expect(imeTab.defaultPrevented).toBe(false);
     expect(m.open()).toBe(true);
   });
+
+  it("marks only explicit pointer-opened popovers with data-pointer-open until the first keyboard event", () => {
+    const [open, setOpen] = createSignal(false);
+    const [byKeyboard, setByKeyboard] = createSignal<boolean | undefined>(false);
+    let trigger!: HTMLButtonElement;
+    dispose = render(
+      () => (
+        <>
+          <button type="button" ref={(el) => (trigger = el)}>
+            Open
+          </button>
+          <Popover
+            when={open()}
+            anchor={() => trigger}
+            place={place}
+            byKeyboard={byKeyboard()}
+            onClose={() => setOpen(false)}
+          >
+            {() => <button type="button">Option</button>}
+          </Popover>
+        </>
+      ),
+      document.body,
+    );
+
+    setByKeyboard(false);
+    setOpen(true);
+    flush();
+    const panel = document.querySelector<HTMLElement>("[data-popover]")!;
+    expect(panel.getAttribute("data-pointer-open")).toBe("true");
+
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    flush();
+    expect(panel.getAttribute("data-pointer-open")).toBeNull();
+
+    setOpen(false);
+    flush();
+    setByKeyboard(true);
+    setOpen(true);
+    flush();
+    const kbdPanel = document.querySelector<HTMLElement>("[data-popover]")!;
+    expect(kbdPanel.getAttribute("data-pointer-open")).toBeNull();
+
+    setOpen(false);
+    flush();
+    setByKeyboard(undefined);
+    setOpen(true);
+    flush();
+    const defaultPanel = document.querySelector<HTMLElement>("[data-popover]")!;
+    expect(defaultPanel.getAttribute("data-pointer-open")).toBeNull();
+  });
 });

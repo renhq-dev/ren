@@ -1,4 +1,4 @@
-import { onSettled, Show, type Accessor } from "solid-js";
+import { createSignal, onSettled, Show, type Accessor } from "solid-js";
 import { isCoarsePointer } from "../../lib/platform/media";
 import { t } from "../../lib/i18n/runtime";
 import { createAnimationFrames } from "../../lib/platform/clock";
@@ -47,6 +47,8 @@ export function ProfileEditor(props: ProfileEditorProps) {
   const frames = createAnimationFrames();
   const trail = useDialogTrail();
   const draft = () => props.draft();
+  const [nameError, setNameError] = createSignal(false);
+  let nameFieldEl: HTMLDivElement | undefined;
   let nameInputEl: HTMLInputElement | undefined;
   let formInnerEl: HTMLDivElement | undefined;
   const notesFade = createTextareaFade();
@@ -58,6 +60,15 @@ export function ProfileEditor(props: ProfileEditorProps) {
   const optionsLocked = () => locked() || props.harnessOptions.loading();
 
   const submit = async () => {
+    if (!draft().name.trim()) {
+      setNameError(true);
+      nameInputEl?.focus({ preventScroll: true });
+      frames.schedule(() => {
+        nameFieldEl?.scrollIntoView({ block: "nearest" });
+      });
+      return;
+    }
+    setNameError(false);
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     await props.onSave();
     if (focused?.isConnected && document.activeElement === document.body)
@@ -97,7 +108,12 @@ export function ProfileEditor(props: ProfileEditorProps) {
           }}
           class={parts.form}
         >
-          <div class={form.field}>
+          <div
+            ref={(el) => {
+              nameFieldEl = el;
+            }}
+            class={form.field}
+          >
             <label class={form.label} for="profile-name">
               {t("settings.fields.name")}
             </label>
@@ -110,13 +126,21 @@ export function ProfileEditor(props: ProfileEditorProps) {
               class={form.input}
               enterkeyhint="done"
               placeholder={t("settings.profiles.editor.namePlaceholder")}
+              aria-invalid={nameError() ? "true" : undefined}
+              aria-describedby={nameError() ? "profile-name-error" : undefined}
               disabled={locked()}
               value={draft().name}
               onInput={(e) => {
                 const name = e.currentTarget.value;
+                if (name.trim()) setNameError(false);
                 props.onEdit((cur) => ({ ...cur, name }));
               }}
             />
+            <Show when={nameError()}>
+              <p id="profile-name-error" class={form.fieldError} role="alert">
+                {t("settings.profiles.editor.nameRequired")}
+              </p>
+            </Show>
           </div>
 
           <HarnessFields
@@ -284,11 +308,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
           type="submit"
           variant="primary"
           size="sm"
-          disabled={
-            !draft().name.trim() ||
-            !props.canMutate ||
-            props.harnessOptions.holdsSave(draft().options)
-          }
+          disabled={!props.canMutate || props.harnessOptions.holdsSave(draft().options)}
           pending={props.savePending}
           aria-busy={props.saving && !props.deleting ? "true" : undefined}
         >

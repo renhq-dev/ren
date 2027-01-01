@@ -109,7 +109,7 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
               fallback={
                 <>
                   <Button
-                    variant="ghost"
+                    variant="secondary"
                     size="sm"
                     disabled={props.continuing}
                     onClick={() => onWait()()}
@@ -145,6 +145,7 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
         <Show when={!unsupportedModel() && !props.hasKey}>
           <ApiKeyForm
             variant={props.card.harness}
+            layout="footer"
             submitLabel={t("timeline.quota.saveAndContinue")}
             hint={formHint()}
             disabled={Boolean(props.busy) || !props.connected}

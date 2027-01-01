@@ -51,8 +51,8 @@ describe("PR watch Background rows", () => {
     );
     const cards = [...document.querySelectorAll("[data-pr-watch-row]")];
     expect(cards.map((card) => card.textContent)).toEqual([
-      "#10 PR 10test failed",
-      "#4 PR 4In review",
+      "PR 10#10test failed",
+      "PR 4#4In review",
     ]);
     const firstCard = cards[0];
     if (!firstCard) throw new Error("expected first card");

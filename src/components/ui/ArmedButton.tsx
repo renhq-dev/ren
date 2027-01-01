@@ -166,6 +166,7 @@ export interface ArmedButtonProps extends Omit<
   label: string;
   confirmLabel: string;
   confirmAriaLabel?: string | undefined;
+  idleVariant?: "ghost" | "secondary" | undefined;
   acting?: boolean;
   icon?: JSX.Element;
   "data-tooltip"?: string | undefined;
@@ -180,6 +181,7 @@ export function ArmedButton(props: ArmedButtonProps) {
     "label",
     "confirmLabel",
     "confirmAriaLabel",
+    "idleVariant",
     "acting",
     "icon",
     "onImmediate",
@@ -222,7 +224,7 @@ export function ArmedButton(props: ArmedButtonProps) {
       fallback={
         <Button
           {...rest}
-          variant={asking() ? "danger" : "ghost"}
+          variant={asking() ? "danger" : (props.idleVariant ?? "ghost")}
           size="sm"
           pending={props.pending}
           class={props.class}

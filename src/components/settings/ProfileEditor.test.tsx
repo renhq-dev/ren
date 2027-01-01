@@ -1,6 +1,6 @@
 import { createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import type { EditorDraft } from "../../lib/settings/profileEditor";
 import type { ProfileOption, ProfileOptions } from "../../lib/settings/profileOptions";
@@ -117,5 +117,82 @@ describe("ProfileEditor", () => {
     expect(
       Boolean(prompt.compareDocumentPosition(errorAlert) & Node.DOCUMENT_POSITION_FOLLOWING),
     ).toBe(true);
+  });
+
+  it("keeps Create enabled for blank new profiles and validates the name inline on submit", () => {
+    const snapshot = {
+      name: "",
+      provider: "claude",
+      model: "",
+      thinkingOptionId: "",
+      permissionId: "",
+      options: {},
+      notes: "",
+      systemPrompt: "",
+    };
+    const [draft, setDraft] = createSignal<EditorDraft>({
+      ...snapshot,
+      original: null,
+      initial: snapshot,
+    });
+    const onSave = vi.fn(() => Promise.resolve());
+
+    dispose = render(() => {
+      return (
+        <ProfileEditor
+          draft={draft}
+          harnessCatalog={[{ provider: "claude", label: "Claude Code", models: [], modes: [] }]}
+          harnessOptions={{
+            available: () => [],
+            defaults: () => ({}),
+            loading: () => false,
+            error: () => null,
+            holdsSave: () => false,
+            retry: () => 0,
+            reset: () => {},
+          }}
+          canMutate
+          saving={false}
+          savePending={false}
+          deleting={false}
+          deletePending={false}
+          deleteConfirm={createArmConfirm({
+            targetKey: () => null,
+            onConfirm: () => {},
+          })}
+          discardConfirm={null}
+          onEdit={(update) => setDraft(update)}
+          onSave={onSave}
+          onCancel={() => {}}
+        />
+      );
+    }, document.body);
+
+    const createBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent?.trim() === "Create",
+    )!;
+    const nameInput = document.querySelector<HTMLInputElement>("#profile-name")!;
+    const nameField = nameInput.closest<HTMLElement>("div")!;
+    const scrollIntoView = vi.fn();
+    nameField.scrollIntoView = scrollIntoView;
+    const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
+    try {
+      expect(createBtn.disabled).toBe(false);
+      nameInput.focus();
+      createBtn.click();
+      flush();
+      expect(onSave).not.toHaveBeenCalled();
+      expect(nameInput.getAttribute("aria-invalid")).toBe("true");
+      expect(document.activeElement).toBe(nameInput);
+      expect(document.querySelector("#profile-name-error")?.textContent).toBe(
+        "Enter a profile name.",
+      );
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    } finally {
+      rafSpy.mockRestore();
+    }
   });
 });

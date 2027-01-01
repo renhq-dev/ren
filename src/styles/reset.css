@@ -62,3 +62,9 @@ h6 {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
+
+@media (forced-colors: none) {
+  [data-pointer-open="true"] :focus-visible:not(input, textarea, select) {
+    outline: none;
+  }
+}

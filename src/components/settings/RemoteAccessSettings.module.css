@@ -11,8 +11,8 @@
   margin-top: var(--space-6);
 }
 
-.link {
-  margin-inline: var(--space-1);
+.adminAction {
+  text-decoration: none;
 }
 
 .commands {

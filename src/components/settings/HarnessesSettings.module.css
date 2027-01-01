@@ -16,14 +16,12 @@
   margin-top: 0;
 }
 
-.diagnostic {
-  display: flex;
-  padding: var(--space-2) var(--space-3) var(--space-2)
-    calc(var(--space-3) - var(--button-pad-x, 12px));
-}
-
-.diagnosticButton {
-  justify-content: flex-start;
+.diagnosticIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
 }
 
 .meta {

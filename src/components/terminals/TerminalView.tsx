@@ -870,6 +870,7 @@ export default function TerminalView(props: TerminalViewProps) {
         anchor={() => ctrl.switcher()?.trigger}
         place={placeLocationMenu}
         portal="dialog"
+        byKeyboard={ctrl.switcher()?.byKeyboard}
         motion={ctrl.switcherMotion()}
         onClose={ctrl.closeSwitcher}
         initialFocus={ctrl.switcherFocus()}

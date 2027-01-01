@@ -28,7 +28,6 @@
       "template": 1
     },
     "src/components/rightSidebar/PrWatchBackgroundRows.tsx": {
-      "jsx:Show:template": 1,
       "jsx:span:template": 1,
       "var:label:template": 1
     },

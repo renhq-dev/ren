@@ -674,13 +674,9 @@
   "settings.hosts.fields.keepConnectionPlaceholder": "Leave blank to keep current connection",
   "settings.hosts.fields.label": "Label",
   "settings.hosts.fields.labelPlaceholder": "Optional display name",
-  "settings.hosts.tailscale": "Tailscale",
-  "settings.hosts.thisMac": "This Mac",
-  "settings.hosts.useThisMac": "Use this Mac",
-  "settings.hosts.primaryLead": "Choose which host’s folders and pins appear in your sidebar. Threads stay on the host where they started.",
   "settings.hosts.idle": "Idle",
   "settings.hosts.lastKnown": {
-    "message": "Last known · {status}",
+    "message": "Last known – {status}",
     "placeholders": {
       "status": {
         "type": "string",
@@ -688,11 +684,12 @@
       }
     }
   },
-  "settings.hosts.peersFirst": "Peers first, primary host last",
   "settings.hosts.lead": "Computers running ren. Connect another Mac or server to run threads and projects there.",
   "settings.hosts.loadingDetails": "Loading host details",
   "settings.hosts.loadingRemote": "Loading remote hosts",
   "settings.hosts.notReady": "Not ready",
+  "settings.hosts.peersFirst": "Peers first, primary host last",
+  "settings.hosts.primaryLead": "Choose which host’s folders and pins appear in your sidebar. Threads stay on the host where they started.",
   "settings.hosts.primaryStatus.dev": {
     "message": "Dev on {host}",
     "description": "Primary host status line when running in development mode",
@@ -813,6 +810,8 @@
   "settings.hosts.sidebar.title": "Manage sidebar folders",
   "settings.hosts.sidebar.useLocal": "Use local sidebar",
   "settings.hosts.sidebar.waiting": "Waiting for the remote host to connect and accept control",
+  "settings.hosts.tailscale": "Tailscale",
+  "settings.hosts.thisMac": "This Mac",
   "settings.hosts.updateAll": "Update all",
   "settings.hosts.updateFailed": "Couldn't update the host.",
   "settings.hosts.updateNamedFailed": {
@@ -842,8 +841,9 @@
       }
     }
   },
+  "settings.hosts.useThisMac": "Use this Mac",
   "settings.hosts.waitingFor": {
-    "message": "Updating when idle · Waiting on {work}",
+    "message": "Updating when idle – Waiting on {work}",
     "placeholders": {
       "work": {
         "type": "string",
@@ -1010,8 +1010,9 @@
   "settings.nav.shortcutsShort": "Shortcuts",
   "settings.nav.skills": "Skills",
   "settings.profiles.editor.instructionsHint": "Copied when starting a thread, subagent, or schedule. Later edits don't change existing threads.",
-  "settings.profiles.editor.instructionsPlaceholder": "For example: Review only. Don't edit files, and list the most serious problems first.",
-  "settings.profiles.editor.namePlaceholder": "e.g. Opus Extra",
+  "settings.profiles.editor.instructionsPlaceholder": "Review only. Don't edit files, and list the most serious problems first.",
+  "settings.profiles.editor.namePlaceholder": "Opus Extra",
+  "settings.profiles.editor.nameRequired": "Enter a profile name.",
   "settings.profiles.editor.notesHint": "Shown in the profile picker and to threads spawning subagents",
   "settings.profiles.editor.notesLabel": "Notes",
   "settings.profiles.editor.notesPlaceholder": "When to use this profile…",
@@ -1324,6 +1325,7 @@
   "settings.schedules.location.mainCheckout": "Main checkout",
   "settings.schedules.location.newWorktree": "New worktree",
   "settings.schedules.newSchedule": "New schedule",
+  "settings.schedules.nextPrefix": "Next",
   "settings.schedules.notFound": "Schedule not found",
   "settings.schedules.readSavedFailed": "Couldn't read the saved schedule.",
   "settings.skills.confirmDeleteAria": {

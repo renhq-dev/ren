@@ -169,7 +169,7 @@ export default function SwarmRow(
                         aria-description={gitBlocked()}
                         onClick={(event) => git(event.currentTarget, commit().sha)}
                       >
-                        <code>{commit().shortSha}</code>
+                        <code translate="no">{commit().shortSha}</code>
                         <span translate="no">{commit().subject}</span>
                       </BaseButton>
                     )}

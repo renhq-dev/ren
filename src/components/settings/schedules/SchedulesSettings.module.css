@@ -33,20 +33,43 @@
 .rowSummary {
   display: flex;
   flex-wrap: wrap;
-  column-gap: var(--gap-row);
+  align-items: center;
+  column-gap: var(--space-3);
   min-width: 0;
   height: 1lh;
   overflow: hidden;
 }
 
 .rowCadence,
-.rowLocation,
+.rowLocationText,
 .runSnippet,
 .value {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.rowLocation {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-code-inline);
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.rowLocationIcon {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.rowStatePrefix {
+  color: var(--text-muted);
+  font-weight: 400;
+  margin-inline-end: var(--space-1);
 }
 
 .rowTitle {

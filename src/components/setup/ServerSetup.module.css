@@ -77,13 +77,17 @@
   visibility: hidden;
 }
 
+.fieldLabel {
+  margin-bottom: var(--gap-inline);
+}
+
 .error {
   align-self: stretch;
   height: calc(var(--text-sm) * var(--text-sm-leading) * var(--error-lines, 2));
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  margin: var(--gap-inline) 0;
+  margin: var(--space-2) 0 0;
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
@@ -95,6 +99,7 @@
   display: flex;
   gap: var(--space-2);
   align-self: stretch;
+  margin-top: var(--space-3);
 }
 
 .button {

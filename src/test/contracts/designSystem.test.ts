@@ -2232,6 +2232,36 @@ function cssAllowlistCounts(file: string, code: string) {
   return counts;
 }
 
+function findUntranslatedCodeOffenders(
+  files: readonly string[],
+  sourceMap: ReadonlyMap<string, string>,
+): string[] {
+  const offenders: string[] = [];
+  for (const file of files) {
+    if (!file.startsWith("src/components/") || file.startsWith("src/components/design/")) continue;
+    const code = sourceMap.get(file);
+    if (!code?.includes("<code")) continue;
+    const { program } = parseTsModule(file, code);
+    forEachOpening(program, (node, ancestors) => {
+      if (!isNode(node.name)) return;
+      if (node.name.type !== "JSXIdentifier" || node.name.name !== "code") return;
+      const owner = ancestors.findLast(
+        (anc) =>
+          anc.type === "JSXElement" &&
+          isNode(anc.openingElement) &&
+          jsxAttributes(anc.openingElement).has("translate"),
+      );
+      if (
+        !isNode(owner?.openingElement) ||
+        stringLiteral(jsxAttributes(owner.openingElement).get("translate")) !== "no"
+      ) {
+        offenders.push(`${file}:${lineAt(code, node.start)} <code>`);
+      }
+    });
+  }
+  return offenders;
+}
+
 describe("design system TSX contracts", () => {
   const tsxFiles = listSrcTsx();
   const sources = new Map(
@@ -2488,6 +2518,13 @@ describe("design system TSX contracts", () => {
     ).toThrow(/cannot count TEST_ALLOWLIST/);
   });
 
+  it('requires translate="no" on every product <code> element or its ancestor', () => {
+    expect(
+      findUntranslatedCodeOffenders(tsxFiles, sources),
+      'Add translate="no" to every <code> element (or an enclosing <pre translate="no">) so browser translation never rewrites commands, SHAs, or error codes',
+    ).toEqual([]);
+  });
+
   it("ratchets design-system allowlist and raw-button ceilings so structural debt cannot silently grow", () => {
     const rawButtons = tsxFiles
       .filter((file) => !/^src\/components\/(design|ui)\//.test(file))
@@ -2528,6 +2565,26 @@ describe("design system TSX contracts", () => {
 });
 
 describe("design system TSX detector non-vacuity", () => {
+  it('requires translate="no" on product <code> elements unless inherited from an ancestor', () => {
+    const file = "src/components/Example.tsx";
+    const synthetic = [
+      "export function Demo() {",
+      "  return (",
+      "    <div>",
+      "      <code>bad_code</code>",
+      '      <code translate="no">good_code</code>',
+      '      <pre translate="no"><code>inherited_code</code></pre>',
+      '      <pre translate="no"><code translate="yes">bad_override</code></pre>',
+      "    </div>",
+      "  );",
+      "}",
+    ].join("\n");
+    expect(findUntranslatedCodeOffenders([file], new Map([[file, synthetic]]))).toEqual([
+      `${file}:4 <code>`,
+      `${file}:7 <code>`,
+    ]);
+  });
+
   it("detects keyed live children through fragments and render callbacks independently of the allowlist", () => {
     const check = (code: string) => inspectComponentMotion("src/components/Example.tsx", code);
     for (const child of [

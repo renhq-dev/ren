@@ -9,6 +9,7 @@ import {
   createHarnessSubagentStore,
   createHarnessSubagentTracker,
   findInvokedSubagent,
+  formatCompactSubagentModelLabel,
   formatHarnessSubagentModelLabel,
   matchInvokedSubagent,
   selectHarnessSubagents,
@@ -478,5 +479,17 @@ describe("createHarnessSubagentStore", () => {
     expect(
       formatHarnessSubagentModelLabel({ provider: "claude", model: null }, catalog),
     ).toBeNull();
+  });
+
+  it("compacts raw Claude slugs and brand-prefixed labels for narrow sidebar rows", () => {
+    expect(formatCompactSubagentModelLabel("claude-opus-4-6")).toBe("Opus 4.6");
+    expect(formatCompactSubagentModelLabel("claude-opus-4-6-extended-context-preview")).toBe(
+      "Opus 4.6",
+    );
+    expect(formatCompactSubagentModelLabel("claude-sonnet-4-5-20250929")).toBe("Sonnet 4.5");
+    expect(formatCompactSubagentModelLabel("claude-sonnet-4-20250514")).toBe("Sonnet 4");
+    expect(formatCompactSubagentModelLabel("claude-opus-4-20250514")).toBe("Opus 4");
+    expect(formatCompactSubagentModelLabel("Claude Sonnet 4.6")).toBe("Sonnet 4.6");
+    expect(formatCompactSubagentModelLabel("GPT-5.4")).toBe("GPT-5.4");
   });
 });

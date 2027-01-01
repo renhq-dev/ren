@@ -1,5 +1,6 @@
 import { createMemo, lazy, Match, merge, Show, Switch, untrack } from "solid-js";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
+import Check from "@lucide/solid/icons/check";
 import Copy from "@lucide/solid/icons/copy";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import Plus from "@lucide/solid/icons/plus";
@@ -41,6 +42,7 @@ import { LiveDot } from "../ui/LiveDot";
 import list from "../ui/SettingsList.module.css";
 import { SplitRow } from "../ui/SplitRow";
 import split from "../ui/SplitRow.module.css";
+import { Spinner } from "../ui/Spinner";
 import { ErrorBanner, MessagePane, PaneAction } from "../ui/States";
 import { StatusDot } from "../ui/StatusDot";
 import { Switch as Toggle } from "../ui/Switch";
@@ -361,20 +363,26 @@ function HarnessDetail(props: HarnessDetailProps) {
                     </BaseButton>
                   )}
                 </Show>
-                <div class={styles.diagnostic}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    class={`${parts.toolButton} ${styles.diagnosticButton}`}
-                    disabled={ctrl.copy.busy() || !props.connected}
-                    pending={ctrl.copy.slow()}
-                    done={ctrl.copy.done()}
-                    onClick={() => void ctrl.copy.start()}
-                  >
-                    <Copy size={14} strokeWidth={1.85} aria-hidden="true" />
-                    {t("settings.harnesses.copyDiagnostic")}
-                  </Button>
-                </div>
+                <BaseButton
+                  class={list.row}
+                  disabled={ctrl.copy.busy() || !props.connected}
+                  aria-busy={ctrl.copy.busy() ? "true" : undefined}
+                  onClick={() => void ctrl.copy.start()}
+                >
+                  <span class={list.body}>
+                    <span class={list.title}>{t("settings.harnesses.copyDiagnostic")}</span>
+                  </span>
+                  <span class={styles.diagnosticIcon} aria-hidden="true">
+                    <Switch fallback={<Copy size={14} strokeWidth={1.85} />}>
+                      <Match when={ctrl.copy.slow()}>
+                        <Spinner size={14} />
+                      </Match>
+                      <Match when={ctrl.copy.done()}>
+                        <Check size={14} strokeWidth={2} />
+                      </Match>
+                    </Switch>
+                  </span>
+                </BaseButton>
               </div>
               <HarnessAccountsSection
                 harnessId={ctrl.harnessId()}

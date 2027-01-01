@@ -1,5 +1,5 @@
 .card {
-  max-width: 480px;
+  max-width: calc(var(--column-max-w) + 2 * var(--pad-card-frame));
 }
 
 .done {
