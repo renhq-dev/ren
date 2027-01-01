@@ -5,10 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
+import { resolveBundledSkillsDir } from "../../orchestration-skills/internal/paths.js";
 import { DaemonClient, waitForAgentState } from "../../test-utils/daemon-client.js";
 import { createTestAgentClient } from "../../test-utils/fake-agent-client.js";
 import { createTestRenDaemon, type TestRenDaemon } from "../../test-utils/ren-daemon.js";
 import { callMcp } from "../../test-utils/ren/mcp.js";
+import { readBundledSkills } from "../skills/catalog.js";
 
 let cwd: string;
 let stateDir: string;
@@ -75,6 +77,16 @@ async function start() {
   });
   return { thread, run, tool };
 }
+
+it("bundles a user-invocable ren-swarm skill covering the live coordinator and peer tools", async () => {
+  const { thread, run } = await start();
+  const skills = await readBundledSkills(resolveBundledSkillsDir());
+  const skill = skills.get("ren-swarm");
+  expect(skill?.userInvocable).toBe(true);
+  const tools = [...(await names(thread.id)), ...(await names(run.peers[0]!.agentId))];
+  const swarmTools = tools.filter((name) => name.startsWith("swarm_") || name.endsWith("_swarm"));
+  expect(new Set(skill?.body.match(/\b(?:swarm_\w+|\w+_swarm)\b/g))).toEqual(new Set(swarmTools));
+});
 
 it("keeps blocked coordinators first in discovery and visible to local tools after unloading", async () => {
   const { thread, run, tool } = await start();
