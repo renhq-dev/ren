@@ -2,7 +2,7 @@ import { flush as flushSync } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../../lib/i18n/runtime";
-import { SERVER_URL_KEY } from "../../lib/platform/platform";
+import { HOST_URL_KEY } from "../../lib/platform/platform";
 import { RELEASES_URL, TESTFLIGHT_URL } from "../../lib/platform/appUpdateState";
 import {
   decodeSetupError,
@@ -21,14 +21,14 @@ vi.mock("../../lib/platform/shellBridge", async (importOriginal) => {
   const actual = await importOriginal<typeof ShellBridge>();
   return {
     ...actual,
-    attachLocalServer: attachLocal,
+    attachLocalHost: attachLocal,
     manageLocalHost: manage,
     onNavigationBlocked: onBlocked,
-    probeServer: probe,
+    probeHost: probe,
   };
 });
 
-const { default: ServerSetup } = await import("./ServerSetup");
+const { default: HostSetup } = await import("./HostSetup");
 
 let dispose: (() => void) | null = null;
 afterEach(async () => {
@@ -48,7 +48,7 @@ afterEach(async () => {
 const mount = () => {
   const root = document.createElement("div");
   document.body.append(root);
-  dispose = render(() => <ServerSetup screen="setup" />, root);
+  dispose = render(() => <HostSetup screen="setup" />, root);
   const input = root.querySelector("input")!;
   const submit = (address: string) => {
     input.value = address;
@@ -69,7 +69,7 @@ const mount = () => {
   };
 };
 
-describe("ServerSetup", () => {
+describe("HostSetup", () => {
   it("offers checks and focuses the address input once the host doesn't answer", async () => {
     probe.mockRejectedValue(new Error("Couldn't reach mac.tail0a1b2c.ts.net."));
     const { root, input, submit, help } = mount();
@@ -79,9 +79,9 @@ describe("ServerSetup", () => {
     submit("https://mac.tail0a1b2c.ts.net:5173");
     flushSync();
     await vi.waitFor(() => expect(help()).toBe(true));
-    expect(root.querySelector("#server-setup-error")!.textContent).toContain("Couldn't reach");
+    expect(root.querySelector("#host-setup-error")!.textContent).toContain("Couldn't reach");
     expect(input.getAttribute("aria-invalid")).toBe("true");
-    expect(input.getAttribute("aria-describedby")).toBe("server-setup-error");
+    expect(input.getAttribute("aria-describedby")).toBe("host-setup-error");
     expect(document.activeElement).toBe(input);
     expect(input.value).toBe("https://mac.tail0a1b2c.ts.net:5173");
     input.dispatchEvent(new InputEvent("input", { bubbles: true }));
@@ -99,10 +99,10 @@ describe("ServerSetup", () => {
       const { input, submit, help } = mount();
       submit(saved);
       await vi.waitFor(() => expect(replace).toHaveBeenCalledWith(saved));
-      expect(localStorage.getItem(SERVER_URL_KEY)).toBe(saved);
+      expect(localStorage.getItem(HOST_URL_KEY)).toBe(saved);
       onBlocked.mock.calls[0]![0]("https://other.example");
       flushSync();
-      expect(localStorage.getItem(SERVER_URL_KEY)).toBeNull();
+      expect(localStorage.getItem(HOST_URL_KEY)).toBeNull();
       expect(help()).toBe(true);
       expect(input.value).toBe(saved);
       expect(document.activeElement).toBe(input);
@@ -130,7 +130,7 @@ describe("ServerSetup", () => {
       </div>
       <div id="root"></div>`;
     attachLocal.mockRejectedValue(new Error("probe failed: connect ECONNREFUSED 127.0.0.1:5173"));
-    dispose = render(() => <ServerSetup screen="local" />, document.getElementById("root")!);
+    dispose = render(() => <HostSetup screen="local" />, document.getElementById("root")!);
     const splash = document.getElementById("ren-boot-splash")!;
     await vi.waitFor(() => expect(splash.dataset.phase).toBe("error"));
     expect(splash.querySelector("h1")?.textContent).toBe("Couldn't reach ren");
@@ -148,8 +148,8 @@ describe("ServerSetup", () => {
     const replace = vi.fn();
     vi.stubGlobal("location", { replace });
     try {
-      localStorage.setItem(SERVER_URL_KEY, "https://other.example");
-      dispose = render(() => <ServerSetup screen="local" />, document.body);
+      localStorage.setItem(HOST_URL_KEY, "https://other.example");
+      dispose = render(() => <HostSetup screen="local" />, document.body);
       const button = (label: string) =>
         [...document.querySelectorAll("button")].find((el) => el.textContent.includes(label))!;
       await vi.waitFor(() => expect(button("Use this Mac")).toBeDefined());
@@ -179,7 +179,7 @@ describe("ServerSetup", () => {
       submit("https://studio.local:5181/");
       await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("https://studio.local:5181"));
       expect(probe.mock.calls).toEqual([["https://studio.local:5181"]]);
-      expect(localStorage.getItem(SERVER_URL_KEY)).toBe("https://other.example");
+      expect(localStorage.getItem(HOST_URL_KEY)).toBe("https://other.example");
       expect(attachLocal.mock.calls).toEqual([[false]]);
     } finally {
       vi.unstubAllGlobals();
@@ -200,7 +200,7 @@ describe("ServerSetup", () => {
           return pending.promise;
         })
         .mockResolvedValue(undefined);
-      dispose = render(() => <ServerSetup screen="local" />, document.body);
+      dispose = render(() => <HostSetup screen="local" />, document.body);
       const button = (label: string) =>
         [...document.querySelectorAll("main button")].find((el) =>
           el.textContent.includes(label),
@@ -240,7 +240,7 @@ describe("ServerSetup", () => {
       vi.stubGlobal("location", { search: "?host=" + kind });
       try {
         manage.mockRejectedValue(new Error("offline"));
-        dispose = render(() => <ServerSetup screen="local" />, document.body);
+        dispose = render(() => <HostSetup screen="local" />, document.body);
         flushSync();
         const button = [...document.querySelectorAll<HTMLButtonElement>("main button")].find((el) =>
           el.textContent.includes(label),
@@ -271,7 +271,7 @@ describe("ServerSetup", () => {
     const replace = vi.fn();
     vi.stubGlobal("location", { replace });
     try {
-      dispose = render(() => <ServerSetup screen="local" />, document.body);
+      dispose = render(() => <HostSetup screen="local" />, document.body);
       const buttons = () => document.querySelectorAll<HTMLButtonElement>("main button");
       await vi.waitFor(() => expect(buttons()).toHaveLength(3));
       buttons()[1]!.click();
@@ -297,7 +297,7 @@ describe("ServerSetup", () => {
     const replace = vi.fn();
     vi.stubGlobal("location", { replace });
     try {
-      const stop = render(() => <ServerSetup screen="local" />, document.createElement("div"));
+      const stop = render(() => <HostSetup screen="local" />, document.createElement("div"));
       expect(attachLocal).toHaveBeenCalledOnce();
       stop();
       local.resolve("http://localhost:5173");
@@ -311,7 +311,7 @@ describe("ServerSetup", () => {
   it.each(["null", "https:/mac.local", "https://mac\n.local"])(
     "shows pairing without probing a damaged saved origin %j",
     (saved) => {
-      localStorage.setItem(SERVER_URL_KEY, saved);
+      localStorage.setItem(HOST_URL_KEY, saved);
       flushSync();
       const { input } = mount();
       expect(probe).not.toHaveBeenCalled();
@@ -322,7 +322,7 @@ describe("ServerSetup", () => {
   it("retries once behind the splash screen when a saved host transiently fails on cold launch", async () => {
     vi.useFakeTimers();
     const saved = "https://mac.tail0a1b2c.ts.net:5173";
-    localStorage.setItem(SERVER_URL_KEY, saved);
+    localStorage.setItem(HOST_URL_KEY, saved);
     flushSync();
     const replace = vi.fn();
     const originalLocation = window.location;
@@ -339,7 +339,7 @@ describe("ServerSetup", () => {
         .mockResolvedValueOnce(undefined);
       const root = document.createElement("div");
       document.body.append(root);
-      dispose = render(() => <ServerSetup screen="setup" />, root);
+      dispose = render(() => <HostSetup screen="setup" />, root);
 
       await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(1));
       expect(root.querySelector("form")).toBeNull();
@@ -360,13 +360,13 @@ describe("ServerSetup", () => {
   it("falls back to the pairing form after the cold-launch transient retry also fails", async () => {
     vi.useFakeTimers();
     const saved = "https://mac.tail0a1b2c.ts.net:5173";
-    localStorage.setItem(SERVER_URL_KEY, saved);
+    localStorage.setItem(HOST_URL_KEY, saved);
     probe
       .mockRejectedValueOnce(new Error("Couldn't reach mac.tail0a1b2c.ts.net."))
       .mockRejectedValueOnce(new Error("Couldn't reach mac.tail0a1b2c.ts.net."));
     const root = document.createElement("div");
     document.body.append(root);
-    dispose = render(() => <ServerSetup screen="setup" />, root);
+    dispose = render(() => <HostSetup screen="setup" />, root);
 
     await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(1));
     expect(root.querySelector("form")).toBeNull();
@@ -374,14 +374,14 @@ describe("ServerSetup", () => {
     await vi.advanceTimersByTimeAsync(1_500);
     await vi.waitFor(() => expect(root.querySelector("form")).not.toBeNull());
     expect(probe).toHaveBeenCalledTimes(2);
-    expect(root.querySelector("#server-setup-error")!.textContent).toContain("Couldn't reach");
+    expect(root.querySelector("#host-setup-error")!.textContent).toContain("Couldn't reach");
     expect(root.querySelector<HTMLInputElement>("input")!.value).toBe(saved);
   });
 
   it("opens only the probed origin when a saved host requires a newer app", async () => {
     vi.useFakeTimers();
     const saved = "https://studio.local:5181";
-    localStorage.setItem(SERVER_URL_KEY, saved);
+    localStorage.setItem(HOST_URL_KEY, saved);
     flushSync();
     const error = decodeSetupError({
       code: "native_update_required",
@@ -405,7 +405,7 @@ describe("ServerSetup", () => {
     action("Change host").click();
     flushSync();
     expect(document.activeElement).toBe(root.querySelector("input"));
-    expect(localStorage.getItem(SERVER_URL_KEY)).toBe(saved);
+    expect(localStorage.getItem(HOST_URL_KEY)).toBe(saved);
   });
 
   it("keeps Releases and local recovery available for a newer saved Mac host", async () => {
@@ -419,7 +419,7 @@ describe("ServerSetup", () => {
       )
       .mockRejectedValueOnce(new Error("Unavailable"));
     const open = vi.spyOn(window, "open").mockReturnValue(null);
-    dispose = render(() => <ServerSetup screen="local" />, document.body);
+    dispose = render(() => <HostSetup screen="local" />, document.body);
     const buttons = () => document.querySelectorAll<HTMLButtonElement>("main button");
     await vi.waitFor(() => expect(buttons()).toHaveLength(3));
     buttons()[0]!.click();
@@ -431,7 +431,7 @@ describe("ServerSetup", () => {
   it("offers Releases instead of a connection retry on an incompatible Mac", async () => {
     attachLocal.mockRejectedValue(decodeSetupError({ code: "native_update_required" }));
     const open = vi.spyOn(window, "open").mockReturnValue(null);
-    dispose = render(() => <ServerSetup screen="local" />, document.body);
+    dispose = render(() => <HostSetup screen="local" />, document.body);
     await vi.waitFor(() => expect(document.activeElement?.tagName).toBe("BUTTON"));
     document.querySelector<HTMLButtonElement>("main button:focus")!.click();
     flushSync();
@@ -442,25 +442,25 @@ describe("ServerSetup", () => {
   it("skips the cold-launch retry for non-transient server errors", async () => {
     vi.useFakeTimers();
     const saved = "https://mac.tail0a1b2c.ts.net:5173";
-    localStorage.setItem(SERVER_URL_KEY, saved);
+    localStorage.setItem(HOST_URL_KEY, saved);
     probe.mockRejectedValueOnce(new Error("mac.tail0a1b2c.ts.net isn't running ren."));
     const root = document.createElement("div");
     document.body.append(root);
-    dispose = render(() => <ServerSetup screen="setup" />, root);
+    dispose = render(() => <HostSetup screen="setup" />, root);
 
     await vi.waitFor(() => expect(root.querySelector("form")).not.toBeNull());
     expect(probe).toHaveBeenCalledTimes(1);
-    expect(root.querySelector("#server-setup-error")!.textContent).toContain("isn't running ren");
+    expect(root.querySelector("#host-setup-error")!.textContent).toContain("isn't running ren");
   });
 
   it("cancels a pending cold-launch retry if unmounted during backoff", async () => {
     vi.useFakeTimers();
     const saved = "https://mac.tail0a1b2c.ts.net:5173";
-    localStorage.setItem(SERVER_URL_KEY, saved);
+    localStorage.setItem(HOST_URL_KEY, saved);
     probe.mockRejectedValue(new Error("Couldn't reach mac.tail0a1b2c.ts.net."));
     const root = document.createElement("div");
     document.body.append(root);
-    dispose = render(() => <ServerSetup screen="setup" />, root);
+    dispose = render(() => <HostSetup screen="setup" />, root);
 
     await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(1));
     dispose();
@@ -474,7 +474,7 @@ describe("ServerSetup", () => {
     vi.useFakeTimers();
     await setLocale("en-XA", "en");
     const saved = "https://mac.tail0a1b2c.ts.net:5173";
-    localStorage.setItem(SERVER_URL_KEY, saved);
+    localStorage.setItem(HOST_URL_KEY, saved);
     flushSync();
     const localizedErr = new SetupCommandError("ホストに接続できませんでした。", {
       code: "unreachable",
@@ -485,7 +485,7 @@ describe("ServerSetup", () => {
 
     const root = document.createElement("div");
     document.body.append(root);
-    dispose = render(() => <ServerSetup screen="setup" />, root);
+    dispose = render(() => <HostSetup screen="setup" />, root);
 
     await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(1));
     await vi.advanceTimersByTimeAsync(1_500);
@@ -504,7 +504,7 @@ describe("ServerSetup", () => {
     });
     const root = document.createElement("div");
     document.body.append(root);
-    dispose = render(() => <ServerSetup screen="setup" />, root);
+    dispose = render(() => <HostSetup screen="setup" />, root);
 
     const toggle = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
       (btn) => btn.textContent?.trim() === "Technical details",

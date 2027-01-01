@@ -43,7 +43,7 @@ function registerLazyImports(): Plugin {
   };
 }
 
-const LOCATION_TESTS = ["src/components/setup/ServerSetup.test.tsx"];
+const LOCATION_TESTS = ["src/components/setup/HostSetup.test.tsx"];
 
 function domProject(
   name: string,

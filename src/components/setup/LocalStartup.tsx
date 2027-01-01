@@ -3,7 +3,7 @@ import { t } from "../../lib/i18n/runtime";
 import { createLocalStartup } from "../../lib/setup/setupController";
 import { SplashScreen } from "../shell/SplashScreen";
 import { ManagedSetup } from "./ManagedSetup";
-import { PairServer } from "./PairServer";
+import { PairHost } from "./PairHost";
 import { MacChoice, MacLocalSetup, MacRecovery, UpdateRequired } from "./SetupScreens";
 
 export function LocalStartup() {
@@ -12,7 +12,7 @@ export function LocalStartup() {
     <>
       <Switch>
         <Match when={startup.pairing()}>
-          <PairServer onCancel={startup.cancelPairing} />
+          <PairHost onCancel={startup.cancelPairing} />
         </Match>
         <Match when={startup.showChoice()}>
           <MacChoice

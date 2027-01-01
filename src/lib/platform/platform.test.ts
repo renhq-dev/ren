@@ -4,7 +4,7 @@ import {
   canPickLocalDirectory,
   checkNativeUpdate,
   chromeDragRegion,
-  forgetServerUrl,
+  forgetHostUrl,
   getNativeUpdateStatus,
   focusNativeComposer,
   haptic,
@@ -17,17 +17,17 @@ import {
   isMacShell,
   launchScreen,
   nativeShell,
-  normalizeServerUrl,
+  normalizeHostUrl,
   parseNativeUpdateStatus,
-  parseServerUrl,
+  parseHostUrl,
   pickLocalDirectory,
   previewShell,
   readNativeShell,
-  readServerUrl,
+  readHostUrl,
   relaunchNativeApp,
   saveNativeMedia,
-  saveServerUrl,
-  SERVER_URL_KEY,
+  saveHostUrl,
+  HOST_URL_KEY,
   setupUrl,
   shellNativeApi,
   startScreen,
@@ -123,10 +123,10 @@ describe("platform", () => {
 
   it("normalizes and restricts server URLs (http only on local/private addresses) and persists safely", () => {
     expect([
-      normalizeServerUrl(" https://mac.tail1234.ts.net:5173/ "),
-      normalizeServerUrl("ftp://mac.local"),
-      normalizeServerUrl("javascript://alert(1)"),
-      normalizeServerUrl("https://user:pass@mac.local"),
+      normalizeHostUrl(" https://mac.tail1234.ts.net:5173/ "),
+      normalizeHostUrl("ftp://mac.local"),
+      normalizeHostUrl("javascript://alert(1)"),
+      normalizeHostUrl("https://user:pass@mac.local"),
     ]).toEqual(["https://mac.tail1234.ts.net:5173", null, null, null]);
     for (const raw of [
       "http://localhost:5173",
@@ -136,7 +136,7 @@ describe("platform", () => {
       "http://100.64.0.1",
       "http://172.16.0.1",
     ])
-      expect(parseServerUrl(raw)).toEqual({ url: new URL(raw).origin });
+      expect(parseHostUrl(raw)).toEqual({ url: new URL(raw).origin });
     for (const raw of [
       "http://mac.tail1234.ts.net:5173",
       "http://example.com",
@@ -148,18 +148,18 @@ describe("platform", () => {
       "http://[::ffff:127.0.0.1]:5173",
       "http://localhost.example.com",
     ])
-      expect(parseServerUrl(raw)).toEqual({
+      expect(parseHostUrl(raw)).toEqual({
         error: "Use https:// for Tailscale or remote addresses.",
       });
 
     const s = memStorage();
-    saveServerUrl(s, "https://mac.tail1234.ts.net:5173");
-    forgetServerUrl(s, "https://other.tail1234.ts.net");
-    expect(readServerUrl(s)).toBe("https://mac.tail1234.ts.net:5173");
-    forgetServerUrl(s, "https://mac.tail1234.ts.net:5173");
-    expect(readServerUrl(s)).toBeNull();
+    saveHostUrl(s, "https://mac.tail1234.ts.net:5173");
+    forgetHostUrl(s, "https://other.tail1234.ts.net");
+    expect(readHostUrl(s)).toBe("https://mac.tail1234.ts.net:5173");
+    forgetHostUrl(s, "https://mac.tail1234.ts.net:5173");
+    expect(readHostUrl(s)).toBeNull();
     expect(
-      readServerUrl(memStorage({ [SERVER_URL_KEY]: "http://mac.tail1234.ts.net:5173" })),
+      readHostUrl(memStorage({ [HOST_URL_KEY]: "http://mac.tail1234.ts.net:5173" })),
     ).toBeNull();
     expect(
       blockedNavigationText("https://mac.tail1234.ts.net:5173", "https://evil.example/login"),

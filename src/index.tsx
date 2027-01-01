@@ -227,8 +227,7 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
       ? () => import("./components/design/DesignSystemPage").then((mod) => mod.default)
       : undefined);
   const loadSetup =
-    options.loadSetup ??
-    (() => import("./components/setup/ServerSetup").then((mod) => mod.default));
+    options.loadSetup ?? (() => import("./components/setup/HostSetup").then((mod) => mod.default));
   const onReload = options.onReload ?? (() => location.reload());
 
   let disposed = false;

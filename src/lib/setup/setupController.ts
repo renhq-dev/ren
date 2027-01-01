@@ -5,14 +5,14 @@ import { t } from "../i18n/runtime";
 import { browserStorage } from "../platform/browserStorage";
 import {
   blockedNavigationText,
-  forgetServerUrl,
+  forgetHostUrl,
   isChangeRequest,
-  parseServerUrl,
-  readServerUrl,
-  saveServerUrl,
+  parseHostUrl,
+  readHostUrl,
+  saveHostUrl,
 } from "../platform/platform";
 import {
-  attachLocalServer,
+  attachLocalHost,
   manageLocalHost,
   type HostPhase,
   type HostAction,
@@ -20,7 +20,7 @@ import {
   type MacSetupCommands,
   isTransientSetupError,
   onNavigationBlocked,
-  probeServer,
+  probeHost,
   SetupCommandError,
 } from "../platform/shellBridge";
 
@@ -114,7 +114,7 @@ export function createLocalStartup() {
   const [screen, setScreen] = createSignal<MacScreen | null>(panel);
   const [pairing, setPairing] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
-  let server = "";
+  let hostUrl = "";
 
   const fail = (err: unknown, useLocal: boolean) => {
     setBusy(false);
@@ -169,18 +169,18 @@ export function createLocalStartup() {
     setBusy(true);
     if (!screen()) splash.wait();
     try {
-      server = await attachLocalServer(useLocal);
-      if (!isDisposed()) window.location.replace(server);
+      hostUrl = await attachLocalHost(useLocal);
+      if (!isDisposed()) window.location.replace(hostUrl);
     } catch (err) {
       if (!isDisposed()) fail(err, useLocal);
     }
   };
 
   const isDisposed = useSetupNavigation((target) => {
-    if (!server || pairing()) return;
-    const message = blockedNavigationText(server, target);
+    if (!hostUrl || pairing()) return;
+    const message = blockedNavigationText(hostUrl, target);
     fail(
-      server.startsWith("https:")
+      hostUrl.startsWith("https:")
         ? new SetupCommandError(message, { code: "primary_host_failed" })
         : new Error(message),
       false,
@@ -267,7 +267,7 @@ export function createServerPairing(
 ) {
   const mac = Boolean(untrack(cancel));
   const store = mac ? null : browserStorage();
-  const saved = readServerUrl(store);
+  const saved = readHostUrl(store);
   const changing = isChangeRequest(window.location.search);
   const resuming = saved !== null && !changing;
   const splash = createBootSplash(resuming ? "booting" : "ready");
@@ -299,7 +299,7 @@ export function createServerPairing(
   };
 
   const connect = async (raw: string, options?: { retryTransient?: boolean }) => {
-    const parsed = parseServerUrl(raw);
+    const parsed = parseHostUrl(raw);
     if (parsed.error !== undefined) {
       setError(parsed.error);
       onSettled(focusInput);
@@ -314,9 +314,9 @@ export function createServerPairing(
     setBusy(true);
     setError(null);
     try {
-      await probeServer(url);
+      await probeHost(url);
       if (isDisposed()) return;
-      saveServerUrl(store, url);
+      saveHostUrl(store, url);
       pending = url;
       window.location.replace(url);
     } catch (err) {
@@ -340,7 +340,7 @@ export function createServerPairing(
   const isDisposed = useSetupNavigation((target) => {
     const url = pending;
     if (!url) return;
-    forgetServerUrl(store, url);
+    forgetHostUrl(store, url);
     fail(url, blockedNavigationText(url, target));
   });
 

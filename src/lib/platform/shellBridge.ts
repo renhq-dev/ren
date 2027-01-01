@@ -183,7 +183,7 @@ export function isTransientSetupError(err: Error): boolean {
   return LEGACY_TRANSIENT_PROBE_RE.test(message);
 }
 
-export async function probeServer(url: string): Promise<void> {
+export async function probeHost(url: string): Promise<void> {
   if (hasIpc()) {
     try {
       await invoke("probe_server", { url });
@@ -251,7 +251,7 @@ export async function manageLocalHost(
   }
 }
 
-export async function attachLocalServer(useLocal = false): Promise<string> {
+export async function attachLocalHost(useLocal = false): Promise<string> {
   if (!hasIpc()) {
     throw new SetupCommandError(pt("platform.localHost.macOnly"), {
       code: "local_server_unsupported",

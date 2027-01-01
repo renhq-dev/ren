@@ -10,7 +10,7 @@ import { EditorialSplitCard, EditorialSteps } from "../ui/EditorialCard";
 import forms from "../ui/FormControls.module.css";
 import { SplashScreen } from "../shell/SplashScreen";
 import { SetupScreen, UpdateRequired } from "./SetupScreens";
-import styles from "./ServerSetup.module.css";
+import styles from "./HostSetup.module.css";
 
 const beforeYouConnectSteps = () => [
   { title: t("platform.setup.stepHostTitle"), detail: t("platform.setup.stepHostDetail") },
@@ -23,7 +23,7 @@ const troubleshootingChecks = () => [
   { detail: t("platform.setup.checkRemoteAccess") },
 ];
 
-interface PairServerViewProps {
+interface PairHostViewProps {
   as?: "h1" | "h3";
   errorId?: string;
   inputRef?: (el: HTMLInputElement | undefined) => void;
@@ -37,7 +37,7 @@ interface PairServerViewProps {
   onCancel: () => void;
 }
 
-export function PairServerView(props: PairServerViewProps) {
+export function PairHostView(props: PairHostViewProps) {
   const inputId = createUniqueId();
   const fallbackErrorId = createUniqueId();
   const errorId = () => props.errorId ?? fallbackErrorId;
@@ -138,7 +138,7 @@ export function PairServerView(props: PairServerViewProps) {
   );
 }
 
-export function PairServer(props: { onCancel?: () => void }) {
+export function PairHost(props: { onCancel?: () => void }) {
   const cancel = createMemo(() => props.onCancel);
   let inputEl: HTMLInputElement | undefined;
   const focusInput = () => inputEl?.focus({ preventScroll: true });
@@ -147,14 +147,14 @@ export function PairServer(props: { onCancel?: () => void }) {
     <>
       <Show when={pairing.updateRequired()}>
         <UpdateRequired
-          server={pairing.mac ? undefined : pairing.address()}
+          hostUrl={pairing.mac ? undefined : pairing.address()}
           onChangeHost={pairing.changeHost}
         />
       </Show>
       <Show when={pairing.showForm()}>
         <SetupScreen>
-          <PairServerView
-            errorId="server-setup-error"
+          <PairHostView
+            errorId="host-setup-error"
             inputRef={(el) => (inputEl = el)}
             address={pairing.address()}
             error={pairing.error()}

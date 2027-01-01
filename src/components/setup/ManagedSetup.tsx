@@ -6,7 +6,7 @@ import { Button } from "../ui/Button";
 import { EditorialCompactCard } from "../ui/EditorialCard";
 import { Spinner } from "../ui/Spinner";
 import { SetupScreen } from "./SetupScreens";
-import styles from "./ServerSetup.module.css";
+import styles from "./HostSetup.module.css";
 
 const CLI_PATH = "~/.local/bin/ren";
 

@@ -2,10 +2,10 @@ import { Match, onSettled, Show, Switch } from "solid-js";
 import { chromeDragRegion, type LaunchScreen } from "../../lib/platform/platform";
 import { bindVisualViewport } from "../../lib/platform/viewport";
 import { LocalStartup } from "./LocalStartup";
-import { PairServer } from "./PairServer";
-import styles from "./ServerSetup.module.css";
+import { PairHost } from "./PairHost";
+import styles from "./HostSetup.module.css";
 
-export default function ServerSetup(props: { screen: Exclude<LaunchScreen, "app"> }) {
+export default function HostSetup(props: { screen: Exclude<LaunchScreen, "app"> }) {
   onSettled(() => bindVisualViewport());
   const drag = chromeDragRegion(document.documentElement.dataset.shell);
   return (
@@ -15,7 +15,7 @@ export default function ServerSetup(props: { screen: Exclude<LaunchScreen, "app"
           <LocalStartup />
         </Match>
         <Match when={props.screen === "setup"}>
-          <PairServer />
+          <PairHost />
         </Match>
       </Switch>
       <Show when={drag}>

@@ -18,7 +18,7 @@ import { Button } from "../ui/Button";
 import { BaseButton } from "../ui/BaseButton";
 import list from "../ui/SettingsList.module.css";
 import { EditorialCommand, EditorialCompactCard, EditorialList } from "../ui/EditorialCard";
-import styles from "./ServerSetup.module.css";
+import styles from "./HostSetup.module.css";
 
 function SetupCrashLog() {
   const [crashes, setCrashes] = createSignal(readCrashLog());
@@ -61,8 +61,8 @@ export function SetupScreen(props: { children: JSX.Element }) {
   );
 }
 
-export function UpdateRequired(props: { server?: string | undefined; onChangeHost?: () => void }) {
-  const server = createMemo(() => props.server);
+export function UpdateRequired(props: { hostUrl?: string | undefined; onChangeHost?: () => void }) {
+  const hostUrl = createMemo(() => props.hostUrl);
   let primary: HTMLButtonElement | undefined;
   onSettled(() => primary?.focus({ preventScroll: true }));
   return (
@@ -73,12 +73,12 @@ export function UpdateRequired(props: { server?: string | undefined; onChangeHos
         tone="warn"
         icon={<ArrowUpCircle size={16} aria-hidden="true" />}
         title={
-          server()
+          hostUrl()
             ? t("platform.updates.iosRequiredTitle")
             : t("platform.updates.updateClientTitle")
         }
         detail={
-          server()
+          hostUrl()
             ? t("platform.updates.iosRequiredDetail")
             : t("platform.updates.clientRequiredDetail")
         }
@@ -97,13 +97,13 @@ export function UpdateRequired(props: { server?: string | undefined; onChangeHos
               ref={(el) => (primary = el)}
               variant="primary"
               size="sm"
-              onClick={() => openExternalUrl(server() ?? RELEASES_URL)}
+              onClick={() => openExternalUrl(hostUrl() ?? RELEASES_URL)}
             >
-              <Show when={server()} fallback={<ReleasesLabel />}>
+              <Show when={hostUrl()} fallback={<ReleasesLabel />}>
                 {t("platform.updates.actionOpenSafari")}
               </Show>
             </Button>
-            <Show when={server()}>
+            <Show when={hostUrl()}>
               <Button variant="secondary" size="sm" onClick={() => openExternalUrl(TESTFLIGHT_URL)}>
                 {t("platform.updates.actionTestFlight")}
               </Button>
@@ -111,10 +111,10 @@ export function UpdateRequired(props: { server?: string | undefined; onChangeHos
           </>
         }
       >
-        <Show when={props.server}>
-          {(server) => (
+        <Show when={props.hostUrl}>
+          {(hostUrl) => (
             <span class={styles.address} translate="no">
-              {server()}
+              {hostUrl()}
             </span>
           )}
         </Show>

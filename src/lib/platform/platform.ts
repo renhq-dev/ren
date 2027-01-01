@@ -35,7 +35,7 @@ function isNativeUpdateErrorCode(value: unknown): value is NativeUpdateErrorCode
 
 export type LaunchScreen = "app" | "local" | "setup";
 
-export const SERVER_URL_KEY = "ren.serverUrl.v1";
+export const HOST_URL_KEY = "ren.serverUrl.v1";
 
 interface PageLocation {
   protocol: string;
@@ -111,7 +111,7 @@ export function chromeDragRegion(platform: string | undefined): "deep" | undefin
   return platform === "macos" ? "deep" : undefined;
 }
 
-type ServerUrlResult = { url: string; error?: undefined } | { url?: undefined; error: string };
+type HostUrlResult = { url: string; error?: undefined } | { url?: undefined; error: string };
 
 function allowsPlainHttp(hostname: string): boolean {
   if (isLoopbackHost(hostname)) return true;
@@ -127,7 +127,7 @@ function allowsPlainHttp(hostname: string): boolean {
   );
 }
 
-export function parseServerUrl(raw: string): ServerUrlResult {
+export function parseHostUrl(raw: string): HostUrlResult {
   const text = raw.trim();
   if (!text) return { error: pt("platform.hostUrl.empty") };
   const candidate = /^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `https://${text}`;
@@ -146,41 +146,41 @@ export function parseServerUrl(raw: string): ServerUrlResult {
   return { url: url.origin };
 }
 
-export function normalizeServerUrl(raw: string): string | null {
-  return parseServerUrl(raw).url ?? null;
+export function normalizeHostUrl(raw: string): string | null {
+  return parseHostUrl(raw).url ?? null;
 }
 
-export function readServerUrl(storage: Pick<Storage, "getItem"> | null): string | null {
+export function readHostUrl(storage: Pick<Storage, "getItem"> | null): string | null {
   try {
-    const saved = storage?.getItem(SERVER_URL_KEY);
+    const saved = storage?.getItem(HOST_URL_KEY);
     if (!saved) return null;
-    const origin = normalizeServerUrl(saved);
+    const origin = normalizeHostUrl(saved);
     return origin && (saved === origin || saved === `${origin}/`) ? origin : null;
   } catch {
     return null;
   }
 }
 
-export function saveServerUrl(storage: Pick<Storage, "setItem"> | null, url: string): void {
+export function saveHostUrl(storage: Pick<Storage, "setItem"> | null, url: string): void {
   try {
-    storage?.setItem(SERVER_URL_KEY, url);
+    storage?.setItem(HOST_URL_KEY, url);
   } catch {
     return;
   }
 }
 
-export function forgetServerUrl(
+export function forgetHostUrl(
   storage: Pick<Storage, "getItem" | "removeItem"> | null,
   url: string,
 ): void {
   try {
-    if (storage?.getItem(SERVER_URL_KEY) === url) storage.removeItem(SERVER_URL_KEY);
+    if (storage?.getItem(HOST_URL_KEY) === url) storage.removeItem(HOST_URL_KEY);
   } catch {
     return;
   }
 }
 
-export function blockedNavigationText(server: string, target: string): string {
+export function blockedNavigationText(hostUrl: string, target: string): string {
   const host = (raw: string) => {
     try {
       return new URL(raw).host;
@@ -188,7 +188,7 @@ export function blockedNavigationText(server: string, target: string): string {
       return raw;
     }
   };
-  return pt("platform.hostUrl.redirected", { server: host(server), target: host(target) });
+  return pt("platform.hostUrl.redirected", { server: host(hostUrl), target: host(target) });
 }
 
 export function setupUrl(shell: NativeShell): string {
