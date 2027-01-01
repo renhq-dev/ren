@@ -2047,6 +2047,7 @@ export interface PlainMessageArgs {
   "threads.draft.locationUnavailable": never;
   "threads.draft.locationUnavailableNamed": { readonly location: string };
   "threads.draft.modelsLoading": never;
+  "threads.draft.projectsLoadFailed": never;
   "threads.draft.selectedLocationUnavailable": never;
   "threads.history.harnessUnavailable": { readonly harness: string };
   "threads.history.loadSessionsFailed": { readonly harnesses: string };

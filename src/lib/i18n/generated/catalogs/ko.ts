@@ -2273,6 +2273,7 @@ export const catalog: CompiledCatalog = {
   "threads.draft.locationUnavailableNamed":
     "{location}은(는) 더 이상 사용할 수 없습니다. 다른 위치를 선택하세요.",
   "threads.draft.modelsLoading": "하네스 모델을 아직 불러오는 중입니다.",
+  "threads.draft.projectsLoadFailed": "프로젝트를 불러오지 못했습니다.",
   "threads.draft.selectedLocationUnavailable":
     "선택한 위치를 더 이상 사용할 수 없습니다. 위치를 선택하세요.",
   "threads.history.harnessUnavailable": "{harness}을(를) 사용할 수 없음",

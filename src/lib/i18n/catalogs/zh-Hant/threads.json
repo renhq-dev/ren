@@ -49,6 +49,7 @@
   "threads.draft.locationUnavailable": "此位置已無法使用。請選擇其他位置。",
   "threads.draft.locationUnavailableNamed": "{location} 已無法使用。請選擇其他位置。",
   "threads.draft.modelsLoading": "執行器模型仍在載入中。",
+  "threads.draft.projectsLoadFailed": "無法載入專案。",
   "threads.draft.selectedLocationUnavailable": "所選位置已無法使用。請選擇位置。",
   "threads.history.harnessUnavailable": "{harness} 無法使用",
   "threads.history.loadSessionsFailed": "無法從 {harnesses} 載入工作階段。",

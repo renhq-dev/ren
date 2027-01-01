@@ -65,7 +65,7 @@ interface ComposerToolbarProps {
   isRunning: boolean;
   isSending: boolean;
   inputLocked: boolean;
-  canSubmitDraft: boolean;
+  canActivateDraftSend: boolean;
   draftBlockedReason?: string | null | undefined;
   columnWidth: number | null;
   openMenu: PickerMenuId | null;
@@ -151,7 +151,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
       inputLocked() ||
       isCreating() ||
       sendPlan()?.issue === "model" ||
-      (props.isDraftMode ? !props.canSubmitDraft : !drafts().hasContent()),
+      (props.isDraftMode ? !props.canActivateDraftSend : !drafts().hasContent()),
   );
   const sendTooltip = createMemo(() =>
     drafts().uploading()

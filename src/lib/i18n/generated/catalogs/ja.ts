@@ -2316,6 +2316,7 @@ export const catalog: CompiledCatalog = {
   "threads.draft.locationUnavailableNamed":
     "{location} は利用できなくなりました。別の場所を選択してください。",
   "threads.draft.modelsLoading": "ハーネスのモデルを読み込み中です。",
+  "threads.draft.projectsLoadFailed": "プロジェクトを読み込めませんでした。",
   "threads.draft.selectedLocationUnavailable":
     "選択した場所は利用できなくなりました。場所を選択してください。",
   "threads.history.harnessUnavailable": "{harness} は利用できません",

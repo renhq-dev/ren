@@ -2411,6 +2411,7 @@ export const catalog: CompiledCatalog = {
   "threads.draft.locationUnavailableNamed":
     "{location} ist nicht mehr verfügbar. Wähle einen anderen Speicherort.",
   "threads.draft.modelsLoading": "Harness-Modelle werden noch geladen.",
+  "threads.draft.projectsLoadFailed": "Projekte konnten nicht geladen werden.",
   "threads.draft.selectedLocationUnavailable":
     "Der ausgewählte Speicherort ist nicht mehr verfügbar. Wähle einen Speicherort.",
   "threads.history.harnessUnavailable": "{harness} ist nicht verfügbar",

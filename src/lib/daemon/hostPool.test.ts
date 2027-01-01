@@ -1228,7 +1228,13 @@ describe("createHostPool", () => {
     cleanup();
   });
 
-  it("keeps a failed peer catalog unverified, shares its retry and drops old generation replies", async () => {
+  it("keeps a failed peer catalog unverified, shares its automatic retry and drops old generation replies", async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const peer = makeFakePeer();
     peer.listProjects.mockRejectedValueOnce(new Error("unavailable"));
     const { origin, hostsSub } = makeFakeOrigin();
@@ -1238,7 +1244,7 @@ describe("createHostPool", () => {
     }));
     pool.attach(origin);
     hostsSub.emitSnapshot({ self: { serverId: "srv_mac", label: "Mac" }, hosts: [makeHost()] });
-    await waitForUpdates();
+    await vi.advanceTimersByTimeAsync(0);
     peer.workspacesSub.emitSnapshot({ entries: [] });
     flush();
     peer.agentsSub.emitSnapshot({ entries: [] });
@@ -1248,13 +1254,16 @@ describe("createHostPool", () => {
     expect(channel.projectsFailed()).toBe(true);
     const pending = Promise.withResolvers<{ projects: RenProject[] }>();
     peer.listProjects.mockReturnValueOnce(pending.promise);
-    channel.client.projects.refreshProjects();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(peer.listProjects).toHaveBeenCalledTimes(2);
+    expect(channel.catalogLoaded()).toBe(false);
+    expect(channel.projectsFailed()).toBe(true);
     channel.client.projects.refreshProjects();
     expect(peer.listProjects).toHaveBeenCalledTimes(2);
     const alpha = { projectId: "alpha" } as RenProject;
     peer.pushProject({ kind: "upsert", project: alpha });
     pending.resolve({ projects: [] });
-    await waitForUpdates();
+    await vi.advanceTimersByTimeAsync(0);
     expect(channel.catalogLoaded()).toBe(true);
     expect(channel.projects()).toEqual([alpha]);
     const old = Promise.withResolvers<{ projects: RenProject[] }>();
@@ -1262,9 +1271,9 @@ describe("createHostPool", () => {
     channel.client.projects.refreshProjects();
     peer.setStatus("disconnected");
     peer.setStatus("connected");
-    await waitForUpdates();
+    await vi.advanceTimersByTimeAsync(0);
     old.resolve({ projects: [alpha] });
-    await waitForUpdates();
+    await vi.advanceTimersByTimeAsync(0);
     expect(channel.projects()).toEqual([]);
     pool.detach();
     cleanup();

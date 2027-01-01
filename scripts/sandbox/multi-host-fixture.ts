@@ -131,7 +131,10 @@ export async function start(): Promise<MultiHostFixture> {
   const peer = await boot(peerDir, true);
   const wire = await bridge(peer.port);
   let disconnectOrigin: () => void;
-  vi.stubGlobal("window", { location: new URL(`http://127.0.0.1:${primary.port}/`) });
+  vi.stubGlobal(
+    "window",
+    Object.assign(new EventTarget(), { location: new URL(`http://127.0.0.1:${primary.port}/`) }),
+  );
   vi.stubGlobal(
     "WebSocket",
     class extends WebSocket {

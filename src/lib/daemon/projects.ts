@@ -3,6 +3,7 @@ import type { RenAgent, RenApi, RenProject, RenProjectUpdate, RenWorkspace } fro
 import type { DaemonClient, PathInspection } from "@ren/client/internal/daemon-client";
 import { i18n } from "../i18n/runtime";
 import { rawIdFromKey, type HostConnection, type HostId, type HostKeyInput } from "./hostRef";
+import { createCatalogRetry } from "./catalogRetry";
 import { subscribeScopedEvent, type ManagedSub } from "./clientSubscriptions";
 import {
   addLocalProject,
@@ -119,7 +120,9 @@ export function createProjectsHost<C extends HostConnection>(deps: ProjectsHostD
     pending?.changes.push(change);
     setProjects(change);
   };
+  const retry = createCatalogRetry(() => void refreshProjects());
   const invalidate = () => {
+    retry.reset();
     pending = null;
     setState("pending");
   };
@@ -132,13 +135,16 @@ export function createProjectsHost<C extends HostConnection>(deps: ProjectsHostD
       (res) => {
         if (pending?.changes !== changes || !isCurrent(conn)) return;
         pending = null;
+        retry.reset();
         setProjects(changes.reduce((rows, apply) => apply(rows), res.projects));
         setState("ready");
       },
       () => {
         if (pending?.changes !== changes || !isCurrent(conn)) return;
         pending = null;
-        if (state() !== "ready") setState("failed");
+        if (state() === "ready") return;
+        setState("failed");
+        retry.schedule();
       },
     );
     pending = { changes, promise };
@@ -316,6 +322,7 @@ export function createProjectsHost<C extends HostConnection>(deps: ProjectsHostD
       subscription = managed;
     },
     release() {
+      retry.reset();
       subscription?.release();
       subscription = null;
     },

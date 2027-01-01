@@ -416,16 +416,25 @@ export function Composer(props: ComposerProps) {
   const draftIssue = createMemo(() => (bannerMessage() ? null : (newThread()?.issue ?? null)));
   const resolveIssue = (e?: MouseEvent) => {
     const issue = draftIssue();
-    if (issue?.field === "harness") setOpenMenu("model");
+    if (issue?.field === "projects") issue.retry();
+    else if (issue?.field === "harness") setOpenMenu("model");
     else if (issue) newThread()?.onChooseLocation(Boolean(e && isKeyboardActivation(e)));
   };
+
+  const canChooseLocation = createMemo(() => newThread()?.needsLocation && drafts.hasContent());
+  const canActivateDraftSend = createMemo(() =>
+    Boolean(newThread()?.canSubmit || canChooseLocation()),
+  );
 
   const submit = async (mode: DeliveryMode, byKeyboard = false) => {
     if (held() || dictation.active() || inputLocked()) return;
     const draft = newThread();
     if (draft) {
       if (isOffline() || !client() || drafts.reading()) return;
-      if (draft.needsLocation && drafts.hasContent()) draft.onChooseLocation(byKeyboard);
+      if (canChooseLocation()) {
+        draft.onChooseLocation(byKeyboard);
+        return;
+      }
       if (!draft.canSubmit) return;
       haptic("commit");
       const keepFocus = !isCoarsePointer() && Boolean(cardEl?.contains(document.activeElement));
@@ -770,7 +779,7 @@ export function Composer(props: ComposerProps) {
                     isRunning={isRunning()}
                     isSending={isSending()}
                     inputLocked={inputLocked()}
-                    canSubmitDraft={Boolean(newThread()?.canSubmit)}
+                    canActivateDraftSend={canActivateDraftSend()}
                     draftBlockedReason={newThread()?.blockedReason}
                     columnWidth={dock.columnWidth()}
                     openMenu={openMenu()}

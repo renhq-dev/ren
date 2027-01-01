@@ -615,14 +615,23 @@ describe("createDaemonStore", () => {
     rpcFail.dispose();
   });
 
-  it("completes primary boot after a failed project list without declaring the catalog ready", async () => {
+  it("keeps primary boot unverified until a failed list recovers automatically", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { location: window.location }));
     mockState.projects = Promise.reject(new Error("temporarily unavailable"));
     const store = await connected();
     expect(store.initialLoaded()).toBe(true);
     expect(store.getHostContext(null)).toMatchObject({ loaded: false, projectsFailed: true });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(mockState.projectsListCount).toBe(4);
+    expect(store.getHostContext(null)).toMatchObject({ loaded: false, projectsFailed: true });
     mockState.projects = [{ projectId: "ren" }];
-    store.projectsHost.refreshProjects();
-    await vi.waitFor(() => expect(store.getHostContext(null).loaded).toBe(true));
+    window.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(0);
+    flush();
     expect(store.getHostContext(null)).toMatchObject({
       loaded: true,
       projectsFailed: false,

@@ -49,6 +49,7 @@
   "threads.draft.locationUnavailable": "此位置已不可用。请选择其他位置。",
   "threads.draft.locationUnavailableNamed": "{location} 已不可用。请选择其他位置。",
   "threads.draft.modelsLoading": "运行器模型仍在加载中。",
+  "threads.draft.projectsLoadFailed": "无法加载项目。",
   "threads.draft.selectedLocationUnavailable": "所选位置已不可用。请选择一个位置。",
   "threads.history.harnessUnavailable": "{harness} 不可用",
   "threads.history.loadSessionsFailed": "无法从 {harnesses} 加载会话。",

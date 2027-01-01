@@ -44,7 +44,6 @@ interface DraftLocationOptions {
   draft: Accessor<NewThreadDraft>;
   draftShown: Accessor<boolean>;
   sessionId: Accessor<number>;
-  editedSession: Accessor<number>;
   attachedCount: Accessor<number>;
 }
 
@@ -76,7 +75,7 @@ interface CatalogSnapshot {
 const EMPTY: readonly never[] = [];
 
 export function createDraftLocation(options: DraftLocationOptions) {
-  const { daemon, sidebar, draft, draftShown, sessionId, editedSession, attachedCount } = options;
+  const { daemon, sidebar, draft, draftShown, sessionId, attachedCount } = options;
   const { remoteHostId } = daemon;
   const peerLocations = partitionPeers(daemon.locations);
   const peerThreads = partitionPeers(daemon.threads);
@@ -114,29 +113,35 @@ export function createDraftLocation(options: DraftLocationOptions) {
   };
   const primaryCatalog = createMemo(() => catalogForHost(null));
 
-  const resolvePin = () => {
+  const defaultProject = createMemo<{
+    session: number;
+    pin: ParsedHostKey | null;
+    retryProjects?: (() => void) | undefined;
+  } | null>((previous) => {
+    const id = sessionId();
+    if (previous?.session === id) return previous;
+    if (!draftShown()) return null;
     const key = sidebar.state().defaultProjectId;
-    if (!key) return null;
-    const pin = parseHostKey(key);
-    const { hostId, rawId } = pin;
-    if (!hostId) return pin;
-    if (daemon.hostPool.peerSnapshot(hostId).link !== "online") return null;
-    const catalog = catalogForHost(hostId);
-    if (!catalog.loaded) return undefined;
-    return catalog.projectById.has(rawId) ? pin : null;
-  };
-  const defaultProject = createMemo<{ session: number; pin: ParsedHostKey | null } | null>(
-    (previous) => {
-      const id = sessionId();
-      if (previous?.session === id) return previous;
-      if (!draftShown()) return null;
-      const pin = resolvePin();
-      const settled =
-        editedSession() === id ||
-        attachedCount() > 0 ||
-        (daemon.hostPool.loaded() && (sidebar.initialSettled?.() ?? true) && pin !== undefined);
-      return { session: settled ? id : 0, pin: pin ?? null };
-    },
+    let pin = key ? parseHostKey(key) : null;
+    const fixed = attachedCount() > 0;
+    if (pin?.hostId) {
+      const { link } = daemon.hostPool.peerSnapshot(pin.hostId);
+      const peer = catalogForHost(pin.hostId);
+      if (!fixed && link !== "offline" && !peer.loaded) {
+        return { session: 0, pin: null, retryProjects: peer.retryProjects };
+      }
+      if (link !== "online" || !peer.loaded || !peer.projectById.has(pin.rawId)) pin = null;
+    }
+    const settled = fixed || (daemon.hostPool.loaded() && (sidebar.initialSettled?.() ?? true));
+    return { session: settled ? id : 0, pin };
+  });
+  const defaultProjectSettled = createMemo(() => defaultProject()?.session === sessionId());
+  const awaitingDefault = createMemo(
+    () =>
+      !defaultProjectSettled() &&
+      !draft().destination &&
+      !draft().hasExplicitHost &&
+      !draft().hostId,
   );
   const activeHostId = createMemo(() => {
     const cur = draft();
@@ -166,7 +171,7 @@ export function createDraftLocation(options: DraftLocationOptions) {
   const chosenLocation = createMemo(() => draft().destination);
   const draftLocation = createMemo<NewThreadLocation | null>(() => {
     if (chosenLocation()) return chosenLocation();
-    if (!catalog().loaded) return null;
+    if (!catalog().loaded || awaitingDefault()) return null;
     const pin = defaultProject()?.pin;
     return resolveDefaultLocation(catalog(), {
       ...(pin && pin.hostId === activeHostId() && { defaultProjectId: pin.rawId }),
@@ -230,6 +235,9 @@ export function createDraftLocation(options: DraftLocationOptions) {
 
   return {
     activeHostId,
+    defaultProjectSettled,
+    retryProjects: () =>
+      (awaitingDefault() ? defaultProject()?.retryProjects : undefined) ?? catalog().retryProjects,
     newThreadHostId,
     draftHostOnline,
     draftSidebar,

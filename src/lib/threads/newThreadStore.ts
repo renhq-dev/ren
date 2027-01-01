@@ -195,7 +195,6 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     latestSessionId += 1;
     setSessionId(latestSessionId);
   };
-  const [editedSession, setEditedSession] = createSignal(0);
   const [files, setFiles] = createKeyedSignal(handoff, () => NO_FILES);
   const [error, setError] = createKeyedSignal(handoff, (): string | null => null);
   const [focusKey, setFocusKey] = createKeyedSignal(handoff, (created): number =>
@@ -233,6 +232,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const attachedCount = () => files().images.length + files().attachments.length;
   const {
     activeHostId,
+    defaultProjectSettled,
+    retryProjects,
     newThreadHostId,
     draftHostOnline,
     draftSidebar,
@@ -256,7 +257,6 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     draft,
     draftShown,
     sessionId,
-    editedSession,
     attachedCount,
     locationsSettled: options.locationsSettled,
   });
@@ -373,6 +373,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       location: chosenLocation(),
       locationValid: locationValid(),
       locationsSettled: catalog().loaded === true,
+      retryProjects: retryProjects(),
       provider: issueProvider,
       harnesses: harnessCatalog(),
       harnessesSettled: harnessesSettled(),
@@ -388,7 +389,9 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     const entry = harnessEntry();
     if (!entry) return null;
     const id = shownDraft().modelId;
-    return id ? (entry.models.find((m) => m.id === id) ?? null) : pickDefaultModel(entry.models);
+    const saved = entry.models.find((m) => m.id === id);
+    if (id && !saved && !harnessesSettled()) return null;
+    return saved ?? pickDefaultModel(entry.models);
   });
   const reasoningId = createMemo(() =>
     resolveModelReasoningOption(activeModel(), shownDraft().thinkingOptionId),
@@ -407,7 +410,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     return (
       matchProfile(hostScope.profiles(), {
         provider: d.provider ?? harnessEntry()?.provider ?? null,
-        modelId: d.modelId ?? activeModel()?.id ?? null,
+        modelId: activeModel()?.id ?? d.modelId,
         thinkingOptionId: reasoningId(),
         permissionId: permissionId(),
         options: d.providerOptions,
@@ -431,7 +434,6 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   };
   const editDraft = (patch: Partial<NewThreadDraft> = {}) => {
     resetSessionId = null;
-    setEditedSession(latestSessionId);
     patchDraft({
       ...patch,
       pendingAgentId: null,
@@ -780,7 +782,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       return shownDraft().provider ?? harnessEntry()?.provider ?? null;
     },
     get modelId() {
-      return shownDraft().modelId ?? activeModel()?.id ?? null;
+      return activeModel()?.id ?? shownDraft().modelId;
     },
     get thinkingOptionId() {
       return reasoningId();
@@ -813,8 +815,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       setDraftContent({ text, mentions });
       editDraft({
         text: serializeMentionsForWire(text, mentions, primaryHostId()),
-        hostId: activeHostId(),
-        hasExplicitHost: true,
+        ...(defaultProjectSettled() && { hostId: activeHostId(), hasExplicitHost: true }),
       });
     },
     onUpdateFiles: (updater: (draft: FileDraft) => FileDraft, forSessionId: number) => {

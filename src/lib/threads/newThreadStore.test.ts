@@ -190,6 +190,7 @@ function setup(
     const [locationsSettled, setLocationsSettled] = createSignal(true);
     const [sidebarSettled, setSidebarSettled] = createSignal(true);
     const [projects, setProjects] = createSignal(opts.initialProjects ?? [project]);
+    const [poolLoaded, setPoolLoaded] = createSignal(true);
     const [channelReady, setChannelReady] = createSignal(true);
     const [catalogReady, setCatalogReady] = createSignal(true);
     const [remoteProjects, setRemoteProjects] = createSignal<RenProject[]>([]);
@@ -227,6 +228,7 @@ function setup(
       daemon: fakeDaemon({
         getClient: () => hostClient([]),
         hostPool: fakeHostPool({
+          loaded: poolLoaded,
           ...(opts.primaryHost && { primaryHost: opts.primaryHost }),
           connectedChannels: () => (registered() && online() && channelReady() ? peers : []),
           hosts: () =>
@@ -305,6 +307,7 @@ function setup(
       setRemoteProjects,
       setOnline,
       setRegistered,
+      setPoolLoaded,
       setChannelReady,
       setCatalogReady,
       plugin,
@@ -1440,8 +1443,8 @@ describe("newThreadStore", () => {
   });
 
   it.each([false, true])(
-    "waits for an online peer's initial channel and catalog unless the draft is edited (edited: %s)",
-    (edited) => {
+    "resolves the pinned peer after early typing unless the user chose primary (explicit: %s)",
+    (explicit) => {
       reopen({ initialSidebar: { defaultProjectId: "srv_gpu:p2" }, remoteCatalog: catalog });
       ctx.setChannelReady(false);
       flush();
@@ -1452,16 +1455,67 @@ describe("newThreadStore", () => {
       expect(ctx.store.newThreadHostId()).toBeNull();
       ctx.setChannelReady(true);
       flush();
-      if (edited) ctx.store.composerDraft()!.onTextChange("Keep this here");
+      if (explicit) ctx.store.selectHost(null);
+      flush();
+      const draft = ctx.store.composerDraft()!;
+      draft.onTextChange("Keep this here");
+      flush();
+      expect(Boolean(loadNewThreadDraft().hasExplicitHost)).toBe(explicit);
+      expect(draft.canSubmit).toBe(explicit);
       ctx.setRemoteProjects([p2]);
       flush();
       expect(ctx.store.newThreadHostId()).toBeNull();
       ctx.setCatalogReady(true);
       flush();
-      expect(ctx.store.newThreadHostId()).toBe(edited ? null : "srv_gpu");
-      expect(ctx.store.location()?.projectId).toBe(edited ? "p1" : "p2");
+      expect(ctx.store.newThreadHostId()).toBe(explicit ? null : "srv_gpu");
+      expect(ctx.store.location()?.projectId).toBe(explicit ? "p1" : "p2");
     },
   );
+
+  it("keeps resolving the pin when typing before sidebar and host discovery finish", async () => {
+    reopen({ ...twoProjects, remoteCatalog: catalog });
+    ctx.setSidebarSettled(false);
+    ctx.setPoolLoaded(false);
+    ctx.setRemoteProjects([project, p2]);
+    flush();
+    ctx.store.openDraft();
+    flush();
+    const draft = ctx.store.composerDraft()!;
+    draft.onTextChange("Use my default");
+    flush();
+    ctx.setSidebarState((state) => ({ ...state, defaultProjectId: "srv_gpu:p2" }));
+    ctx.setSidebarSettled(true);
+    flush();
+    draft.onTextChange("Use my default project");
+    flush();
+    ctx.setPoolLoaded(true);
+    await settle();
+    expect(ctx.store.location()).toMatchObject({ projectId: "p2", serverId: "srv_gpu" });
+    expect([draft.needsLocation, draft.canSubmit]).toEqual([false, true]);
+    void draft.onSubmit();
+    expect(ctx.calls[0]?.options).toMatchObject({
+      hostId: "srv_gpu",
+      prompt: "Use my default project",
+    });
+  });
+
+  it("shows and sends the default model when a restored draft's model was removed", () => {
+    saveNewThreadDraft({
+      ...createEmptyNewThreadDraft(),
+      text: "Resume",
+      provider: "codex",
+      harnessOrigin: "manual",
+      modelId: "retired",
+    });
+    ctx.dispose();
+    ctx = setup();
+    ctx.store.openDraft();
+    flush();
+    const draft = ctx.store.composerDraft()!;
+    expect([draft.modelId, draft.canSubmit]).toEqual(["gpt", true]);
+    void draft.onSubmit();
+    expect(ctx.calls[0]?.options.harnessModel).toBe("codex/gpt");
+  });
 
   it("restores an unsent draft on the starred peer as the sidebar and peer catalog load", () => {
     const opts = { initialSidebar: { defaultProjectId: "srv_gpu:p2" }, remoteCatalog: catalog };
@@ -1950,6 +2004,34 @@ describe("newThreadStore", () => {
       expect(loadNewThreadDraft().destination?.kind).toBe("worktree");
       expect(ctx.store.selectedPending()?.input.locationId).toBeNull();
     }
+  });
+
+  it("offers a retry for a failed pinned peer and clears the issue only after verification", async () => {
+    const [loaded, setLoaded] = createSignal(false);
+    const refreshProjects = vi.fn();
+    const client = Object.assign(hostClient(catalog), { projects: { refreshProjects } });
+    reopen({
+      initialSidebar: { defaultProjectId: "srv_linux:p1" },
+      secondPeer: fakePeer("srv_linux", client, {
+        projects: () => [project],
+        projectsFailed: () => !loaded(),
+        catalogLoaded: loaded,
+      }),
+    });
+    ctx.store.openDraft();
+    flush();
+    const draft = ctx.store.composerDraft()!;
+    draft.onTextChange("Try again");
+    flush();
+    const issue = draft.issue;
+    if (issue?.field !== "projects") throw new Error("Missing project retry");
+    issue.retry();
+    expect(refreshProjects).toHaveBeenCalledOnce();
+    expect(draft.canSubmit).toBe(false);
+    setLoaded(true);
+    await settle();
+    expect(ctx.store.newThreadHostId()).toBe("srv_linux");
+    expect([draft.issue, draft.canSubmit]).toEqual([null, true]);
   });
 
   it("waits for the chosen host to verify a saved workspace before issuing a warning or sending", async () => {

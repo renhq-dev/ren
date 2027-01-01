@@ -93,6 +93,59 @@ describe("createHostScope", () => {
     });
   });
 
+  it("retries a failed remote catalog while retained and stops when released", async () => {
+    vi.useFakeTimers();
+    const peer = fakeClient();
+    const { scope, dispose } = createRoot((dispose) => ({
+      scope: createHostScope({
+        daemon: daemonWithPeer(peer.client),
+        hostId: () => asHostId("srv_gpu"),
+        primaryCatalog: () => [],
+      }),
+      dispose,
+    }));
+    flushSolid();
+    must(catalogs.pending.shift())([], false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(scope.remoteCatalogLoaded()).toBe(false);
+    must(catalogs.pending.shift())([entry("codex")]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(scope.catalog()).toEqual([entry("codex")]);
+    expect(scope.remoteCatalogLoaded()).toBe(true);
+    peer.restore();
+    must(catalogs.pending.shift())([], false);
+    await vi.advanceTimersByTimeAsync(0);
+    dispose();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(catalogs.pending).toHaveLength(0);
+  });
+
+  it("retries a shared catalog when another consumer opens after bounded retries", async () => {
+    vi.useFakeTimers();
+    const { client } = fakeClient();
+    const options = {
+      daemon: daemonWithPeer(client),
+      hostId: () => asHostId("srv_gpu"),
+      primaryCatalog: () => [],
+    };
+    const observe = () => createRoot((dispose) => ({ scope: createHostScope(options), dispose }));
+    const first = observe();
+    flushSolid();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      must(catalogs.pending.shift())([], false);
+      await vi.advanceTimersByTimeAsync(30_000);
+    }
+    expect(catalogs.pending).toHaveLength(0);
+    const draft = observe();
+    flushSolid();
+    must(catalogs.pending.shift())([entry("codex")]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(draft.scope.remoteCatalogLoaded()).toBe(true);
+    expect(first.scope.catalog()).toEqual([entry("codex")]);
+    draft.dispose();
+    first.dispose();
+  });
+
   it("stays zero-overhead on primary host without remote subscriptions or host labels", () => {
     const primary = [entry("claude")];
     const result = createRoot((dispose) => {

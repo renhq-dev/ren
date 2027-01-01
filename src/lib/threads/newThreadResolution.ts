@@ -41,11 +41,10 @@ export interface NewThreadDraft {
   pendingHadAttachments: boolean;
 }
 
-export interface DraftTargetIssue {
-  field: "location" | "harness";
+export type DraftTargetIssue = {
   message: string;
   action: string;
-}
+} & ({ field: "location" | "harness" } | { field: "projects"; retry: () => void });
 
 export const NO_CHOICE = {
   provider: null,
@@ -75,11 +74,21 @@ export function draftTargetIssue(input: {
   location: NewThreadLocation | null;
   locationValid: boolean;
   locationsSettled: boolean;
+  retryProjects: (() => void) | undefined;
   provider: string | null;
   harnesses: readonly { provider: string }[];
   harnessesSettled: boolean;
 }): DraftTargetIssue | null {
   const { location, provider: harnessId, harnesses } = input;
+  if (input.retryProjects && !input.locationValid) {
+    const translator = i18n();
+    return {
+      field: "projects",
+      message: translator.t("threads.draft.projectsLoadFailed"),
+      action: translator.t("ui.actions.retry"),
+      retry: input.retryProjects,
+    };
+  }
   if (location && input.locationsSettled && !input.locationValid) {
     const label = location.label?.trim();
     const translator = i18n();

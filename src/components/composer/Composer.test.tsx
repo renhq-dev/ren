@@ -312,6 +312,21 @@ describe("Composer", () => {
     expect(drag.defaultPrevented).toBe(false);
   });
 
+  it("retries a failed project list directly from the draft notice", () => {
+    const retry = vi.fn();
+    const onSubmit = vi.fn(async () => {});
+    const el = mountComposer({
+      draft: {
+        ...newThreadDraft(onSubmit)!,
+        canSubmit: false,
+        issue: { field: "projects", message: "Unavailable", action: "Retry", retry },
+      },
+    });
+    el.querySelector<HTMLButtonElement>('[role="alert"] button')!.click();
+    expect(retry).toHaveBeenCalledOnce();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("opens the project picker instead of sending a prompt that has no location yet", () => {
     const onSubmit = vi.fn(async () => {});
     const onChooseLocation = vi.fn();
@@ -328,12 +343,19 @@ describe("Composer", () => {
         .dispatchEvent(
           new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
         );
-    pressEnter(mountComposer({ draft: draft("") }));
+    const empty = mountComposer({ draft: draft("") });
+    const send = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(isDisabled(send(empty))).toBe(true);
+    pressEnter(empty);
     expect(onChooseLocation).not.toHaveBeenCalled();
     dispose!();
     host!.remove();
-    pressEnter(mountComposer({ draft: draft("Ship it") }));
-    expect([onChooseLocation.mock.calls.length, onSubmit.mock.calls.length]).toEqual([1, 0]);
+    const filled = mountComposer({ draft: draft("Ship it") });
+    send(filled).click();
+    expect(onChooseLocation.mock.calls).toEqual([[false]]);
+    pressEnter(filled);
+    expect(onChooseLocation.mock.calls).toEqual([[false], [true]]);
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it.each(["reasoning", "permissions"])(

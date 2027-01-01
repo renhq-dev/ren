@@ -1,3 +1,4 @@
+import { createCatalogRetry } from "../daemon/catalogRetry";
 import { relativeHost, type HostId, type HostInfo } from "../daemon/hostRef";
 import { createMemo, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
 import type { HostSummary } from "@ren/client";
@@ -122,19 +123,28 @@ function createRemoteCatalog(client: ScopeClient) {
   const [loaded, setLoaded] = createSignal(false);
   let consumers = 0;
   const isCurrent = () => consumers > 0;
-  const sync = () => {
+  const retry = createCatalogRetry(() => load());
+  const load = () => {
     if (!isCurrent()) return;
     void cache.load(client, isCurrent).then((result) => {
       if (!result || !isCurrent()) return;
       setEntries(result.entries);
-      if (result.settled) setLoaded(true);
+      if (result.settled) {
+        retry.reset();
+        setLoaded(true);
+      } else retry.schedule();
     });
+  };
+  const sync = () => {
+    retry.reset();
+    load();
   };
   const unsubscribe = client.providers.subscribe(sync, { onRestored: sync });
   const retain = () => {
-    if (++consumers === 1) sync();
+    if (++consumers === 1 || retry.waiting()) sync();
     onCleanup(() => {
       if (--consumers === 0) {
+        retry.reset();
         remoteCatalogs.delete(client.providers);
         unsubscribe();
       }
