@@ -1,6 +1,6 @@
 import type { StoreAccessors } from "../storeAccessors";
 import { errorText } from "../errorText";
-import { createSignal, getOwner, onCleanup, type Accessor } from "solid-js";
+import { createMemo, createSignal, getOwner, onCleanup, type Accessor } from "solid-js";
 import { parseBundleManifest, type BundleManifest } from "./bundleManifest";
 import { callEdgeRoute, type EdgeFetchPriority, type EdgeFetcher } from "./edgeClient";
 import {
@@ -22,7 +22,6 @@ import {
   isIosShell,
   isNativeChannelBusy,
   isNoticeDismissed,
-  READY_DISMISS_FALLBACK,
   readBundleChannelError,
   readNativeChannelError,
   reduceBundleChannel,
@@ -33,12 +32,9 @@ import {
   resolveNativeAvailableVersion,
   resolveNativeVersion,
   resolveOfferKey,
-  type AppUpdateNotice,
-  type AppUpdateState,
   type BundleChannelEvent,
   type BundleChannelState,
-  type BundleState,
-  type DismissedUpdates,
+  type UpdateVersions,
   type ManualCheckFeedback,
   type ManualCheckOutcome,
   type NativeChannelEvent,
@@ -146,7 +142,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     noticeError: null,
   };
   let latestManualCheck = { checking: false, seq: 0 };
-  let latestDismissed: DismissedUpdates = INITIAL_DISMISSED;
+  let latestDismissed: UpdateVersions = INITIAL_DISMISSED;
 
   const [bundleChannel, setBundleChannel] = createSignal<BundleChannelState>(latestBundle);
   const [releaseChannel, setReleaseChannel] = createSignal<ReleaseChannelState>(latestRelease);
@@ -154,7 +150,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
   const [manualCheck, setManualCheck] = createSignal<{ checking: boolean; seq: number }>(
     latestManualCheck,
   );
-  const [dismissed, setDismissed] = createSignal<DismissedUpdates>(latestDismissed);
+  const [dismissed, setDismissed] = createSignal<UpdateVersions>(latestDismissed);
 
   const dispatchBundle = (event: BundleChannelEvent) => {
     latestBundle = reduceBundleChannel(latestBundle, event);
@@ -175,21 +171,19 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     latestManualCheck = updater(latestManualCheck);
     setManualCheck(latestManualCheck);
   };
-  const updateDismissed = (updater: (prev: DismissedUpdates) => DismissedUpdates) => {
+  const updateDismissed = (updater: (prev: UpdateVersions) => UpdateVersions) => {
     latestDismissed = updater(latestDismissed);
     setDismissed(latestDismissed);
   };
 
-  const bundleState = (): BundleState => bundleChannel().kind;
   const manualChecking = () => manualCheck().checking;
   const manualCheckSeq = () => {
     manualCheck();
     return latestManualCheck.seq;
   };
-  const hostManifest = (): BundleManifest | null => {
-    const channel = bundleChannel();
-    return channel.kind === "idle" ? null : channel.hostManifest;
-  };
+  const manifestOf = (channel: BundleChannelState) =>
+    channel.kind === "idle" ? null : channel.hostManifest;
+  const hostManifest = () => manifestOf(bundleChannel());
   const error = () => readBundleChannelError(bundleChannel());
   const latestVersion = () => releaseChannel().latestVersion;
   const releaseFailed = () => releaseChannel().kind === "error";
@@ -210,68 +204,51 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
   let inFlight: Promise<CheckOutcome> | null = null;
   let lastAttemptAt: number | null = null;
 
-  const nativeVersion = () => resolveNativeVersion(nativeUpdateStatus());
-  const nativeAvailableVersion = () =>
-    resolveNativeAvailableVersion(
-      options.shell,
-      nativeSupported,
-      options.current.appVersion,
-      latestVersion(),
-    );
   const nativeBusy = () => isNativeChannelBusy(nativeChannel());
-  const nativeDismissKey = () => nativeVersion() ?? READY_DISMISS_FALLBACK;
-  const serverUpdateVersion = () =>
-    hasReleaseUpdate(options.current.appVersion, hostManifest()?.appVersion, latestVersion())
-      ? latestVersion()
-      : null;
-  const activeNotices = () =>
-    resolveActiveNotices({
-      bundleState: bundleState(),
-      nativeStatus: nativeUpdateStatus(),
-      releaseAvailable: !isIosShell(options.shell) && serverUpdateVersion() !== null,
-      nativeAvailableVersion: nativeAvailableVersion(),
-    });
-
-  const state = (): AppUpdateState => activeNotices().at(0) ?? bundleState();
-
-  const currentHostManifest = () =>
-    latestBundle.kind === "idle" ? null : latestBundle.hostManifest;
-  const currentNativeAvailableVersion = () =>
-    resolveNativeAvailableVersion(
-      options.shell,
-      nativeSupported,
-      options.current.appVersion,
-      latestRelease.latestVersion,
-    );
-  const currentServerUpdateVersion = () =>
-    hasReleaseUpdate(
-      options.current.appVersion,
-      currentHostManifest()?.appVersion,
-      latestRelease.latestVersion,
-    )
-      ? latestRelease.latestVersion
-      : null;
-  const currentActiveNotices = () =>
-    resolveActiveNotices({
-      bundleState: latestBundle.kind,
-      nativeStatus: latestNative.status,
-      releaseAvailable: !isIosShell(options.shell) && currentServerUpdateVersion() !== null,
-      nativeAvailableVersion: currentNativeAvailableVersion(),
-    });
-  const currentState = (): AppUpdateState => currentActiveNotices().at(0) ?? latestBundle.kind;
-  const currentNotice = (): AppUpdateNotice | null => {
-    const current = {
-      nativeDismissKey: resolveNativeVersion(latestNative.status) ?? READY_DISMISS_FALLBACK,
-      latestVersion: latestRelease.latestVersion,
-      nativeAvailableVersion: currentNativeAvailableVersion(),
-      hostBundleId: currentHostManifest()?.bundleId,
+  const resolveUpdates = (
+    bundle: BundleChannelState,
+    release: ReleaseChannelState,
+    native: NativeChannelState,
+    dismissed: UpdateVersions,
+  ) => {
+    const host = manifestOf(bundle);
+    const releaseVersion = release.latestVersion;
+    const versions: UpdateVersions = {
+      bundleId: host?.bundleId ?? null,
+      releaseVersion,
+      nativeVersion: resolveNativeVersion(native.status),
+      nativeAvailableVersion: resolveNativeAvailableVersion(
+        options.shell,
+        nativeSupported,
+        options.current.appVersion,
+        releaseVersion,
+      ),
     };
-    return (
-      currentActiveNotices().find(
-        (candidate) => !isNoticeDismissed(candidate, latestDismissed, current),
-      ) ?? null
-    );
+    const serverUpdateVersion = hasReleaseUpdate(
+      options.current.appVersion,
+      host?.appVersion,
+      releaseVersion,
+    )
+      ? releaseVersion
+      : null;
+    const active = resolveActiveNotices({
+      bundleState: bundle.kind,
+      nativeStatus: native.status,
+      releaseAvailable: !isIosShell(options.shell) && serverUpdateVersion !== null,
+      nativeAvailableVersion: versions.nativeAvailableVersion,
+    });
+    return {
+      state: active[0] ?? bundle.kind,
+      notice: active.find((notice) => !isNoticeDismissed(notice, dismissed, versions)) ?? null,
+      versions,
+      serverUpdateVersion,
+    };
   };
+  const view = createMemo(() =>
+    resolveUpdates(bundleChannel(), releaseChannel(), nativeChannel(), dismissed()),
+  );
+  const currentView = () =>
+    resolveUpdates(latestBundle, latestRelease, latestNative, latestDismissed);
 
   const syncNativeUpdateStatus = async () => {
     if (!readNativeStatus) return;
@@ -303,7 +280,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
       options.shell,
       nativeSupported,
       options.current.appVersion,
-      currentHostManifest()?.appVersion,
+      manifestOf(latestBundle)?.appVersion,
       latestRelease.latestVersion,
     );
     if (!target || target === autoCheckedNativeVersion) return;
@@ -378,7 +355,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
       requestRelease(true),
       shouldCheckNative ? requestNativeCheck() : Promise.resolve(null),
     ]);
-    if (signal.aborted) return currentState();
+    if (signal.aborted) return currentView().state;
     apply(outcome, true);
     applyRelease();
     if (nativeOutcome && nativeSeq === nativeActionSeq) {
@@ -395,7 +372,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
       }));
     }
     updateManualCheck((prev) => ({ ...prev, checking: false }));
-    return currentState();
+    return currentView().state;
   };
 
   const relaunchApp = async () => {
@@ -504,41 +481,27 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     maybeAutoCheckNative();
   };
 
-  const notice = (): AppUpdateNotice | null => {
-    const current = {
-      nativeDismissKey: nativeDismissKey(),
-      latestVersion: latestVersion(),
-      nativeAvailableVersion: nativeAvailableVersion(),
-      hostBundleId: hostManifest()?.bundleId,
-    };
-    const currentDismissed = dismissed();
-    return (
-      activeNotices().find(
-        (candidate) => !isNoticeDismissed(candidate, currentDismissed, current),
-      ) ?? null
-    );
-  };
-
   return {
     current: options.current,
     shell: options.shell,
-    state,
+    state: () => view().state,
     manualChecking,
     manualCheckSeq,
     hostManifest,
     error,
     latestVersion,
-    serverUpdateVersion,
+    serverUpdateVersion: () => view().serverUpdateVersion,
     releaseFailed,
     nativeUpdateStatus,
-    nativeVersion,
-    nativeAvailableVersion,
+    nativeVersion: () => view().versions.nativeVersion,
+    nativeAvailableVersion: () => view().versions.nativeAvailableVersion,
     nativeInstalling,
     nativeBusy,
     nativeFailed,
     nativeError,
     dismissedNativeVersion,
-    notice,
+    notice: () => view().notice,
+    offerKey: () => resolveOfferKey(view().notice, view().versions),
     checkNow,
     checkInBackground,
     checkManifestNow,
@@ -547,16 +510,8 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     relaunchApp,
     dismiss: () => {
       dismissSeq++;
-      const current = currentNotice();
-      if (!current) return;
-      updateDismissed((prev) =>
-        dismissNoticeInState(prev, current, {
-          nativeDismissKey: resolveNativeVersion(latestNative.status) ?? READY_DISMISS_FALLBACK,
-          latestVersion: latestRelease.latestVersion,
-          nativeAvailableVersion: currentNativeAvailableVersion(),
-          hostBundleId: currentHostManifest()?.bundleId ?? null,
-        }),
-      );
+      const { notice, versions } = currentView();
+      if (notice) updateDismissed((prev) => dismissNoticeInState(prev, notice, versions));
     },
     reload,
   };
@@ -573,20 +528,9 @@ export function createManualUpdateCheck(
   let feedbackCheckSeq = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  const offerKey = (): string | null => {
-    const store = updates();
-    return resolveOfferKey({
-      notice: store.notice(),
-      nativeVersion: store.nativeVersion(),
-      nativeAvailableVersion: store.nativeAvailableVersion(),
-      latestVersion: store.latestVersion(),
-      hostBundleId: store.hostManifest()?.bundleId,
-    });
-  };
-
   const setErrorFeedback = (checkSeq: number, title: string, detail: string | null) => {
     feedbackCheckSeq = checkSeq;
-    errorOfferKey = offerKey();
+    errorOfferKey = updates().offerKey();
     setRawFeedback({ kind: "error", title, detail });
   };
 
@@ -595,7 +539,7 @@ export function createManualUpdateCheck(
     if (current.kind === "error" || current.kind === "up-to-date") {
       if (updates().manualCheckSeq() !== feedbackCheckSeq) return { kind: "idle" };
       if (current.kind === "error") {
-        const activeKey = offerKey();
+        const activeKey = updates().offerKey();
         if (activeKey !== null && activeKey !== errorOfferKey) return { kind: "idle" };
       }
     }
@@ -603,10 +547,8 @@ export function createManualUpdateCheck(
   };
 
   const clearTimer = () => {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-      timer = undefined;
-    }
+    clearTimeout(timer);
+    timer = undefined;
   };
 
   if (getOwner()) {

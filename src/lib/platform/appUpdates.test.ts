@@ -17,7 +17,6 @@ import {
   INITIAL_DISMISSED,
   isNativeChannelBusy,
   isNoticeDismissed,
-  READY_DISMISS_FALLBACK,
   reduceBundleChannel,
   reduceNativeChannel,
   reduceReleaseChannel,
@@ -1351,10 +1350,10 @@ describe("macOS native updater bridge", () => {
     for (const notice of ["release-available", "native-update-available"] as const) {
       expect(
         isNoticeDismissed(notice, INITIAL_DISMISSED, {
-          nativeDismissKey: READY_DISMISS_FALLBACK,
-          latestVersion: null,
+          nativeVersion: null,
+          releaseVersion: null,
           nativeAvailableVersion: null,
-          hostBundleId: undefined,
+          bundleId: null,
         }),
       ).toBe(false);
     }

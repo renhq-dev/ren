@@ -12,7 +12,6 @@ import {
   INITIAL_DISMISSED,
   isNativeChannelBusy,
   isNoticeDismissed,
-  READY_DISMISS_FALLBACK,
   readBundleChannelError,
   readNativeChannelError,
   reduceBundleChannel,
@@ -28,7 +27,7 @@ import {
   type AppUpdateNotice,
   type BundleChannelEvent,
   type BundleChannelState,
-  type DismissedUpdates,
+  type UpdateVersions,
   type NativeChannelEvent,
   type NativeChannelState,
   type ReleaseChannelEvent,
@@ -613,7 +612,7 @@ describe("appUpdateState reducers and coordination fuzz", () => {
 
     for (const seed of DISMISS_SEEDS) {
       await runSeeded("dismissal-coordination", seed, (rng) => {
-        let dismissed: DismissedUpdates = INITIAL_DISMISSED;
+        let dismissed: UpdateVersions = INITIAL_DISMISSED;
 
         for (let step = 0; step < 20; step++) {
           const shell = rng.pick(SHELLS);
@@ -646,13 +645,11 @@ describe("appUpdateState reducers and coordination fuzz", () => {
           const releaseAvailable = withContext(ctx, () =>
             hasReleaseUpdate(currentAppVersion, hostAppVersion, latestVersion),
           );
-          const nativeDismissKey = nativeVersion ?? READY_DISMISS_FALLBACK;
-
           const current = {
-            nativeDismissKey,
-            latestVersion,
+            nativeVersion,
+            releaseVersion: latestVersion,
             nativeAvailableVersion,
-            hostBundleId,
+            bundleId: hostBundleId ?? null,
           };
 
           const allCandidates: readonly AppUpdateNotice[] = [
@@ -685,10 +682,7 @@ describe("appUpdateState reducers and coordination fuzz", () => {
           const visible =
             active.find((candidate) => !isNoticeDismissed(candidate, dismissed, current)) ?? null;
           if (visible && rng.bool(0.5)) {
-            const after = dismissNoticeInState(dismissed, visible, {
-              ...current,
-              hostBundleId: hostBundleId ?? null,
-            });
+            const after = dismissNoticeInState(dismissed, visible, current);
             const hasKey =
               visible === "native-update-ready"
                 ? true
@@ -709,13 +703,7 @@ describe("appUpdateState reducers and coordination fuzz", () => {
             dismissed = INITIAL_DISMISSED;
           }
 
-          const offerKey = resolveOfferKey({
-            notice: visible,
-            nativeVersion,
-            nativeAvailableVersion,
-            latestVersion,
-            hostBundleId,
-          });
+          const offerKey = resolveOfferKey(visible, current);
           assertInvariant(
             visible === null ? offerKey === null : typeof offerKey === "string",
             ctx,

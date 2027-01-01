@@ -16,7 +16,7 @@ import {
 
 export const TESTFLIGHT_URL = "https://testflight.apple.com/join/aHVaThwA";
 export const RELEASES_URL = "https://github.com/renhq-dev/ren/releases/latest";
-export const READY_DISMISS_FALLBACK = "__ready__";
+const READY_DISMISS_FALLBACK = "__ready__";
 
 export type BundleState =
   | "idle"
@@ -24,17 +24,16 @@ export type BundleState =
   | "update-ready"
   | "native-update-required"
   | "error";
-export type AppUpdateState =
-  | BundleState
-  | "native-update-ready"
-  | "release-available"
-  | "native-update-available";
-export type AppUpdateNotice =
-  | "native-update-required"
-  | "native-update-ready"
-  | "update-ready"
-  | "release-available"
-  | "native-update-available";
+const NOTICE_FIELD = {
+  "native-update-required": "bundleId",
+  "update-ready": "bundleId",
+  "native-update-ready": "nativeVersion",
+  "release-available": "releaseVersion",
+  "native-update-available": "nativeAvailableVersion",
+} as const;
+
+export type AppUpdateNotice = keyof typeof NOTICE_FIELD;
+export type AppUpdateState = BundleState | AppUpdateNotice;
 
 export type BundleChannelState =
   | { kind: "idle" }
@@ -89,17 +88,11 @@ export function reduceReleaseChannel(
     return event.manual ? { kind: "error", latestVersion: prev.latestVersion } : prev;
   }
   if (event.release.disabled) return { kind: "loaded", latestVersion: null };
-  const latestVersion =
-    event.release.latestVersion || event.release.error === undefined
-      ? event.release.latestVersion
-      : prev.latestVersion;
-  if (event.release.error !== undefined) {
-    if (event.manual) return { kind: "error", latestVersion };
-    if (prev.kind === "error") return { kind: "error", latestVersion };
-    if (prev.kind === "idle" && latestVersion === null) return prev;
-    return { kind: "loaded", latestVersion };
-  }
-  return { kind: "loaded", latestVersion };
+  if (event.release.error === undefined)
+    return { kind: "loaded", latestVersion: event.release.latestVersion };
+  const latestVersion = event.release.latestVersion || prev.latestVersion;
+  if (event.manual || prev.kind === "error") return { kind: "error", latestVersion };
+  return prev.kind === "idle" && latestVersion === null ? prev : { kind: "loaded", latestVersion };
 }
 
 export type NativeChannelState =
@@ -130,19 +123,14 @@ function preserveNativeStatus(
   nextStatus: NativeUpdateStatus,
   protectInstalling: boolean,
 ): NativeUpdateStatus {
-  if (prevStatus.status === "ready") {
-    if (nextStatus.status === "ready") {
-      return isOlderNativeVersion(prevStatus.version, nextStatus.version) ? prevStatus : nextStatus;
-    }
+  if (prevStatus.status !== "ready" && !(protectInstalling && prevStatus.status === "installing"))
+    return nextStatus;
+  if (
+    nextStatus.status !== "ready" &&
+    !(prevStatus.status === "installing" && nextStatus.status === "installing")
+  )
     return prevStatus;
-  }
-  if (protectInstalling && prevStatus.status === "installing") {
-    if (nextStatus.status === "ready" || nextStatus.status === "installing") {
-      return isOlderNativeVersion(prevStatus.version, nextStatus.version) ? prevStatus : nextStatus;
-    }
-    return prevStatus;
-  }
-  return nextStatus;
+  return isOlderNativeVersion(prevStatus.version, nextStatus.version) ? prevStatus : nextStatus;
 }
 
 export function reduceNativeChannel(
@@ -152,16 +140,9 @@ export function reduceNativeChannel(
   switch (event.type) {
     case "sync": {
       const nextStatus = preserveNativeStatus(prev.status, event.status, false);
-      if (prev.kind === "checking" || prev.kind === "installing") {
-        return { ...prev, status: nextStatus };
-      }
-      if (event.status.status === "ready") {
+      if (event.status.status === "ready" && (prev.kind === "idle" || prev.kind === "error"))
         return { kind: "idle", status: nextStatus, noticeError: null };
-      }
-      if (prev.kind === "error") {
-        return { ...prev, status: nextStatus };
-      }
-      return { kind: "idle", status: nextStatus, noticeError: prev.noticeError };
+      return { ...prev, status: nextStatus };
     }
     case "start-check":
       if (prev.kind === "installing") return prev;
@@ -172,26 +153,23 @@ export function reduceNativeChannel(
     case "apply-check": {
       if (prev.kind === "installing") return prev;
       const nextStatus = preserveNativeStatus(prev.status, event.status, true);
-      if (event.status.status === "error") {
-        if (event.manual) {
-          const fallback =
-            event.status.code === "updater_unavailable"
-              ? pt("platform.updates.updaterUnavailable")
-              : event.status.code === "install_failed"
-                ? pt("platform.updates.installFailed")
-                : pt("platform.updates.checkNativeFailed");
-          return {
-            kind: "error",
-            status: nextStatus,
-            message: event.status.message.trim() || fallback,
-          };
-        }
-        if (prev.kind === "error") {
-          return { ...prev, status: nextStatus };
-        }
+      if (event.status.status !== "error")
         return { kind: "idle", status: nextStatus, noticeError: null };
-      }
-      return { kind: "idle", status: nextStatus, noticeError: null };
+      if (!event.manual)
+        return prev.kind === "error"
+          ? { ...prev, status: nextStatus }
+          : { kind: "idle", status: nextStatus, noticeError: null };
+      const fallback =
+        event.status.code === "updater_unavailable"
+          ? pt("platform.updates.updaterUnavailable")
+          : event.status.code === "install_failed"
+            ? pt("platform.updates.installFailed")
+            : pt("platform.updates.checkNativeFailed");
+      return {
+        kind: "error",
+        status: nextStatus,
+        message: event.status.message.trim() || fallback,
+      };
     }
     case "start-install":
       if (prev.kind === "installing") return prev;
@@ -199,27 +177,25 @@ export function reduceNativeChannel(
     case "install-status":
       return prev.kind === "installing" ? { kind: "installing", status: event.status } : prev;
     case "finish-install":
-      if (prev.kind !== "installing") return prev;
-      return { kind: "idle", status: event.status ?? prev.status, noticeError: null };
     case "install-notice":
+    case "install-error": {
       if (prev.kind !== "installing") return prev;
-      return { kind: "idle", status: event.status ?? prev.status, noticeError: event.message };
-    case "install-error":
-      if (prev.kind !== "installing") return prev;
-      return { kind: "error", status: event.status ?? prev.status, message: event.message };
+      const status = event.status ?? prev.status;
+      if (event.type === "install-error") return { kind: "error", status, message: event.message };
+      return {
+        kind: "idle",
+        status,
+        noticeError: event.type === "install-notice" ? event.message : null,
+      };
+    }
     default:
       return prev;
   }
 }
 
-export interface DismissedUpdates {
-  bundleId: string | null;
-  releaseVersion: string | null;
-  nativeVersion: string | null;
-  nativeAvailableVersion: string | null;
-}
+export type UpdateVersions = Record<(typeof NOTICE_FIELD)[AppUpdateNotice], string | null>;
 
-export const INITIAL_DISMISSED: DismissedUpdates = {
+export const INITIAL_DISMISSED: UpdateVersions = {
   bundleId: null,
   releaseVersion: null,
   nativeVersion: null,
@@ -255,16 +231,6 @@ export function evaluateBundleUpdate(
 
 export function isIosShell(shell: NativeShell | null): boolean {
   return shell?.platform === "ios";
-}
-
-function isUpdateOffered(state: AppUpdateState): state is AppUpdateNotice {
-  return (
-    state === "update-ready" ||
-    state === "native-update-ready" ||
-    state === "native-update-required" ||
-    state === "release-available" ||
-    state === "native-update-available"
-  );
 }
 
 function higherVersion(a: string | null | undefined, b: string | null | undefined): string | null {
@@ -341,29 +307,30 @@ export function resolveActiveNotices(input: {
   return list;
 }
 
+function dismissalKey(field: keyof UpdateVersions, versions: UpdateVersions) {
+  return versions[field] ?? (field === "nativeVersion" ? READY_DISMISS_FALLBACK : null);
+}
+
 export function isNoticeDismissed(
-  candidate: AppUpdateNotice,
-  dismissed: DismissedUpdates,
-  current: {
-    nativeDismissKey: string;
-    latestVersion: string | null;
-    nativeAvailableVersion: string | null;
-    hostBundleId: string | undefined;
-  },
+  notice: AppUpdateNotice,
+  dismissed: UpdateVersions,
+  current: UpdateVersions,
 ): boolean {
-  if (candidate === "native-update-ready") {
-    return dismissed.nativeVersion !== null && current.nativeDismissKey === dismissed.nativeVersion;
-  }
-  if (candidate === "release-available") {
-    return dismissed.releaseVersion !== null && current.latestVersion === dismissed.releaseVersion;
-  }
-  if (candidate === "native-update-available") {
-    return (
-      dismissed.nativeAvailableVersion !== null &&
-      current.nativeAvailableVersion === dismissed.nativeAvailableVersion
-    );
-  }
-  return dismissed.bundleId !== null && current.hostBundleId === dismissed.bundleId;
+  const field = NOTICE_FIELD[notice];
+  return dismissed[field] !== null && dismissed[field] === dismissalKey(field, current);
+}
+
+export function dismissNoticeInState(
+  prev: UpdateVersions,
+  notice: AppUpdateNotice,
+  current: UpdateVersions,
+): UpdateVersions {
+  const field = NOTICE_FIELD[notice];
+  return { ...prev, [field]: dismissalKey(field, current) };
+}
+
+export function resolveOfferKey(notice: AppUpdateNotice | null, current: UpdateVersions) {
+  return notice ? `${notice}:${current[NOTICE_FIELD[notice]] ?? ""}` : null;
 }
 
 export function formatAboutVersion(serverVersion: string, shell: NativeShell | null): string {
@@ -379,31 +346,37 @@ export function updateDotTone(notice: AppUpdateNotice | null): "accent" | "warn"
   return notice === "native-update-required" ? "warn" : "accent";
 }
 
-export type SidebarUpdateActionKind =
-  | "reload"
-  | "copy-command"
-  | "open-safari"
-  | "open-testflight"
-  | "relaunch-app"
-  | "install-native-update"
-  | "open-releases"
-  | "open-changelog";
+const PRIMARY_LABEL = {
+  reload: "startup.reload",
+  "copy-command": "platform.updates.actionCopyCommand",
+  "open-safari": "platform.updates.actionOpenSafari",
+  "relaunch-app": "platform.updates.actionRestartApp",
+  "install-native-update": "platform.updates.actionInstallAndRestart",
+  "open-releases": "platform.updates.actionReleases",
+} as const;
 
 type SidebarUpdateSecondaryAction =
-  | { kind: "open-testflight"; label: string }
-  | { kind: "open-releases"; label: string }
+  | { kind: "open-testflight" | "open-releases"; label: string }
   | { kind: "open-changelog"; label: string; version: string | null };
+
+export type SidebarUpdateActionKind =
+  | keyof typeof PRIMARY_LABEL
+  | SidebarUpdateSecondaryAction["kind"];
+
+function primary(kind: keyof typeof PRIMARY_LABEL) {
+  return { kind, label: pt(PRIMARY_LABEL[kind]), variant: "primary" as const };
+}
+
+function changelog(version: string | null): SidebarUpdateSecondaryAction {
+  return { kind: "open-changelog", label: pt("platform.updates.actionWhatsNew"), version };
+}
 
 interface SidebarUpdateSpec {
   tone: "accent" | "warn";
   title: string;
   detail: string | null;
   command: string | null;
-  action: {
-    kind: SidebarUpdateActionKind;
-    label: string;
-    variant: "primary" | "secondary";
-  };
+  action: ReturnType<typeof primary>;
   secondaryAction: SidebarUpdateSecondaryAction | null;
 }
 
@@ -418,148 +391,82 @@ export function sidebarUpdateSpec(
     nativeAvailableVersion?: string | null | undefined;
   } = {},
 ): SidebarUpdateSpec {
-  const ios = isIosShell(shell);
-  const hostVersion = options.hostVersion?.trim() || null;
-  if (notice === "native-update-ready") {
-    const version =
-      options.nativeVersion?.trim() ||
-      (options.nativeStatus?.status === "ready" ? options.nativeStatus.version.trim() : "") ||
-      null;
+  if (notice === "native-update-ready" || notice === "update-ready") {
+    const native = notice === "native-update-ready";
+    const key = native ? "clientReady" : "bundleReady";
+    const version = native
+      ? options.nativeVersion?.trim() ||
+        (options.nativeStatus?.status === "ready" && options.nativeStatus.version.trim()) ||
+        null
+      : options.hostVersion?.trim() || null;
     return {
       tone: "accent",
-      title: pt("platform.updates.clientReadyTitle"),
+      title: pt(`platform.updates.${key}Title`),
       detail: version
-        ? pt("platform.updates.clientReadyDetailVersion", { version })
-        : pt("platform.updates.clientReadyDetail"),
+        ? pt(`platform.updates.${key}DetailVersion`, { version })
+        : pt(`platform.updates.${key}Detail`),
       command: null,
-      action: {
-        kind: "relaunch-app",
-        label: pt("platform.updates.actionRestartApp"),
-        variant: "primary",
-      },
-      secondaryAction: {
-        kind: "open-changelog",
-        label: pt("platform.updates.actionWhatsNew"),
-        version,
-      },
-    };
-  }
-  if (notice === "update-ready") {
-    return {
-      tone: "accent",
-      title: pt("platform.updates.bundleReadyTitle"),
-      detail: hostVersion
-        ? pt("platform.updates.bundleReadyDetailVersion", { version: hostVersion })
-        : pt("platform.updates.bundleReadyDetail"),
-      command: null,
-      action: { kind: "reload", label: pt("startup.reload"), variant: "primary" },
-      secondaryAction: {
-        kind: "open-changelog",
-        label: pt("platform.updates.actionWhatsNew"),
-        version: hostVersion,
-      },
+      action: primary(native ? "relaunch-app" : "reload"),
+      secondaryAction: changelog(version),
     };
   }
   if (notice === "native-update-required") {
-    if (ios) {
+    if (isIosShell(shell)) {
       return {
         tone: "warn",
         title: pt("platform.updates.iosRequiredTitle"),
         detail: pt("platform.updates.iosRequiredDetail"),
         command: null,
-        action: {
-          kind: "open-safari",
-          label: pt("platform.updates.actionOpenSafari"),
-          variant: "primary",
-        },
+        action: primary("open-safari"),
         secondaryAction: {
           kind: "open-testflight",
           label: pt("platform.updates.actionTestFlight"),
         },
       };
     }
-    if (options.nativeStatus?.status === "ready") {
-      return {
-        tone: "warn",
-        title: pt("platform.updates.updateClientTitle"),
-        detail: pt("platform.updates.clientRequiredDetail"),
-        command: null,
-        action: {
-          kind: "relaunch-app",
-          label: pt("platform.updates.actionRestartApp"),
-          variant: "primary",
-        },
-        secondaryAction: { kind: "open-releases", label: pt("platform.updates.actionReleases") },
-      };
-    }
-    if (hasNativeUpdater(shell)) {
-      return {
-        tone: "warn",
-        title: pt("platform.updates.updateClientTitle"),
-        detail: pt("platform.updates.clientRequiredDetail"),
-        command: null,
-        action: {
-          kind: "install-native-update",
-          label: pt("platform.updates.actionInstallAndRestart"),
-          variant: "primary",
-        },
-        secondaryAction: { kind: "open-releases", label: pt("platform.updates.actionReleases") },
-      };
-    }
+    const action =
+      options.nativeStatus?.status === "ready"
+        ? "relaunch-app"
+        : hasNativeUpdater(shell)
+          ? "install-native-update"
+          : "open-releases";
     return {
       tone: "warn",
       title: pt("platform.updates.updateClientTitle"),
       detail: pt("platform.updates.clientRequiredDetail"),
       command: null,
-      action: {
-        kind: "open-releases",
-        label: pt("platform.updates.actionReleases"),
-        variant: "primary",
-      },
-      secondaryAction: null,
+      action: primary(action),
+      secondaryAction:
+        action === "open-releases"
+          ? null
+          : { kind: "open-releases", label: pt("platform.updates.actionReleases") },
     };
   }
   if (notice === "native-update-available") {
-    const available = options.nativeAvailableVersion?.trim() || null;
+    const version = options.nativeAvailableVersion?.trim() || null;
     return {
       tone: "accent",
-      title: available
-        ? pt("platform.updates.clientVersionTitle", { version: available })
+      title: version
+        ? pt("platform.updates.clientVersionTitle", { version })
         : pt("platform.updates.updateClientTitle"),
-      detail: available
-        ? pt("platform.updates.macAvailableDetailVersion", { version: available })
+      detail: version
+        ? pt("platform.updates.macAvailableDetailVersion", { version })
         : pt("platform.updates.macAvailableDetail"),
       command: null,
-      action: {
-        kind: "open-releases",
-        label: pt("platform.updates.actionReleases"),
-        variant: "primary",
-      },
-      secondaryAction: {
-        kind: "open-changelog",
-        label: pt("platform.updates.actionWhatsNew"),
-        version: available,
-      },
+      action: primary("open-releases"),
+      secondaryAction: changelog(version),
     };
   }
-  const latest = options.latestVersion?.trim() || null;
+  const version = options.latestVersion?.trim() || null;
   return {
     tone: "accent",
-    title: latest
-      ? pt("platform.updates.serverVersionTitle", { version: latest })
+    title: version
+      ? pt("platform.updates.serverVersionTitle", { version })
       : pt("platform.updates.serverUpdateTitle"),
     detail: null,
     command: UPDATE_COMMAND,
-    action: {
-      kind: "copy-command",
-      label: pt("platform.updates.actionCopyCommand"),
-      variant: "primary",
-    },
-    secondaryAction: {
-      kind: "open-changelog",
-      label: pt("platform.updates.actionWhatsNew"),
-      version: latest,
-    },
+    action: primary("copy-command"),
+    secondaryAction: changelog(version),
   };
 }
 
@@ -588,41 +495,6 @@ export function readNativeChannelError(channel: NativeChannelState): string | nu
   return null;
 }
 
-export function dismissNoticeInState(
-  prev: DismissedUpdates,
-  notice: AppUpdateNotice,
-  current: {
-    nativeDismissKey: string;
-    latestVersion: string | null;
-    nativeAvailableVersion: string | null;
-    hostBundleId: string | null;
-  },
-): DismissedUpdates {
-  if (notice === "native-update-ready") return { ...prev, nativeVersion: current.nativeDismissKey };
-  if (notice === "release-available") return { ...prev, releaseVersion: current.latestVersion };
-  if (notice === "native-update-available") {
-    return { ...prev, nativeAvailableVersion: current.nativeAvailableVersion };
-  }
-  return { ...prev, bundleId: current.hostBundleId };
-}
-
-export function resolveOfferKey(input: {
-  notice: AppUpdateNotice | null;
-  nativeVersion: string | null;
-  nativeAvailableVersion: string | null;
-  latestVersion: string | null;
-  hostBundleId: string | undefined;
-}): string | null {
-  const { notice } = input;
-  if (!notice) return null;
-  if (notice === "native-update-ready") return `${notice}:${input.nativeVersion ?? ""}`;
-  if (notice === "native-update-available") {
-    return `${notice}:${input.nativeAvailableVersion ?? ""}`;
-  }
-  if (notice === "release-available") return `${notice}:${input.latestVersion ?? ""}`;
-  return `${notice}:${input.hostBundleId ?? ""}`;
-}
-
 type ClassifiedManualCheck =
   | { outcome: "offered" }
   | { outcome: "up-to-date" }
@@ -649,24 +521,19 @@ export function classifyManualCheckResult(input: {
   ) {
     return { outcome: "offered" };
   }
-  if (input.releaseFailed && input.nativeFailed) {
-    return {
-      outcome: "error",
-      title: pt("platform.updates.checkFailedTitle"),
-      detail: input.nativeError,
-    };
-  }
   if (input.nativeFailed) {
     return {
       outcome: "error",
-      title: pt("platform.updates.checkNativeFailedTitle"),
+      title: input.releaseFailed
+        ? pt("platform.updates.checkFailedTitle")
+        : pt("platform.updates.checkNativeFailedTitle"),
       detail: input.nativeError,
     };
   }
   if (input.releaseFailed) {
     return { outcome: "error", title: pt("platform.updates.npmUnreachable"), detail: null };
   }
-  if (isUpdateOffered(input.nextState)) {
+  if (Object.hasOwn(NOTICE_FIELD, input.nextState)) {
     return { outcome: "offered" };
   }
   return { outcome: "up-to-date" };

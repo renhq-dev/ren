@@ -870,7 +870,7 @@
     },
     "src/lib/platform/appUpdateState.ts": {
       "return:literal": 5,
-      "return:template": 6
+      "return:template": 3
     },
     "src/lib/platform/changelog.ts": {
       "prop:timeZone:literal": 1,
