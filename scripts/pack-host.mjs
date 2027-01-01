@@ -27,7 +27,8 @@ const platform = `${process.platform}-${process.arch}`;
 const { version } = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8"));
 const archive = (target) => `ren-host-${version}-${target}.tar.gz`;
 const digest = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
-const run = (file, args, cwd) => execFileSync(file, args, { cwd, stdio: "inherit" });
+const run = (file, args, cwd, env) =>
+  execFileSync(file, args, { cwd, stdio: "inherit", ...(env ? { env } : {}) });
 
 function installNode(root, out) {
   const name = `node-v${NODE}-${platform}`;
@@ -140,7 +141,12 @@ async function pack({ out, dist }) {
       run("ditto", ["-c", "-k", "--keepParent", root, path.join(out, "notarize.zip")]);
     }
     const target = path.join(out, archive(platform));
-    run("tar", ["-czf", target, "."], root);
+    run(
+      "tar",
+      ["-czf", target, "."],
+      root,
+      process.platform === "darwin" ? { ...process.env, COPYFILE_DISABLE: "1" } : undefined,
+    );
     console.log(`pack-host: ${target} (sha256 ${digest(target)})`);
   } finally {
     rmSync(work, { recursive: true, force: true });
