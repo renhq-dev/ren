@@ -365,12 +365,12 @@ describe("createBlockPatcher", () => {
     }
   });
 
-  it("checks range.collapsed without reading selection.isCollapsed during streaming retirement", () => {
+  it("reads selection ranges once before mutating DOM when retiring fades across multiple blocks", () => {
     const root = mountDom();
     const doc = dom!.window.document;
     const now = vi.spyOn(performance, "now").mockReturnValue(0);
     const patch = createBlockPatcher(root, "block", "fade");
-    patch(["<p>Alpha beta</p>"], false, true);
+    patch(["<p>First block</p>\n", "<p>Second block</p>\n", "<p>Third block</p>"], false, true);
 
     const text = root.querySelector("span[data-word]")!.firstChild!;
     const collapsed = doc.createRange();
@@ -380,6 +380,7 @@ describe("createBlockPatcher", () => {
     sel.removeAllRanges();
     sel.addRange(collapsed);
 
+    const getSelectionSpy = vi.spyOn(dom!.window, "getSelection");
     const isCollapsedGetter = vi.fn(() => true);
     Object.defineProperty(sel, "isCollapsed", {
       configurable: true,
@@ -387,10 +388,15 @@ describe("createBlockPatcher", () => {
     });
 
     now.mockReturnValue(FADE_MS + 1);
-    patch(["<p>Alpha beta gamma</p>"], false, true);
+    patch(
+      ["<p>First block</p>\n", "<p>Second block</p>\n", "<p>Third block more</p>"],
+      false,
+      true,
+    );
+    expect(getSelectionSpy).toHaveBeenCalledTimes(1);
     expect(isCollapsedGetter).not.toHaveBeenCalled();
     expect(Array.from(root.querySelectorAll("span[data-word]"), (el) => el.textContent)).toEqual([
-      "gamma",
+      "more",
     ]);
     patch.dispose();
   });

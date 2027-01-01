@@ -296,13 +296,21 @@ function normalizeTextPrefix(text: string): string {
   return text.trim().replace(/\s+/g, " ");
 }
 
-function selectionIntersectsNode(node: Node, doc: Document): boolean {
+function activeSelectionRanges(doc: Document): Range[] {
   const view = doc.defaultView ?? (typeof window !== "undefined" ? window : null);
   const selection = view?.getSelection();
-  if (!selection || selection.rangeCount === 0) return false;
+  if (!selection || selection.rangeCount === 0) return [];
+  const ranges: Range[] = [];
   for (let i = 0; i < selection.rangeCount; i++) {
     const range = selection.getRangeAt(i);
-    if (!range.collapsed && range.intersectsNode(node)) return true;
+    if (!range.collapsed) ranges.push(range);
+  }
+  return ranges;
+}
+
+function rangesIntersectNode(ranges: readonly Range[], node: Node): boolean {
+  for (const range of ranges) {
+    if (range.intersectsNode(node)) return true;
   }
   return false;
 }
@@ -362,7 +370,7 @@ export function createBlockPatcher(
     unwrapTimer = setTimeout(() => {
       unwrapTimer = null;
       if (disposed || !root.isConnected) return;
-      if (selectionIntersectsNode(root, root.ownerDocument)) {
+      if (rangesIntersectNode(activeSelectionRanges(root.ownerDocument), root)) {
         scheduleUnwrap();
         return;
       }
@@ -405,6 +413,12 @@ export function createBlockPatcher(
     const targets: BlockTarget[] = [];
     const update = (el: Element, content: DocumentFragment) =>
       patchChildren(el, content, fadeClass, chromeClass, animateChrome, ignoredAttrsFor);
+    const hasExpiredFades = next.some((_, i) => {
+      const previous = shown[i]?.fades;
+      const oldest = previous?.keys().next().value;
+      return oldest !== undefined && oldest < plan.wrapFrom;
+    });
+    const selectedRanges = hasExpiredFades ? activeSelectionRanges(root.ownerDocument) : [];
     let offset = 0;
     for (const [i, summary] of next.entries()) {
       const start = offset;
@@ -413,7 +427,7 @@ export function createBlockPatcher(
       let blockPlan = plan;
       const oldest = previous?.keys().next().value;
       if (previous && oldest !== undefined && oldest < plan.wrapFrom) {
-        if (selectionIntersectsNode(root.children[i] ?? root, root.ownerDocument)) {
+        if (rangesIntersectNode(selectedRanges, root.children[i] ?? root)) {
           blockPlan = { ...plan, wrapFrom: oldest };
         } else {
           releaseFades(previous, plan.wrapFrom, fadeClass);
