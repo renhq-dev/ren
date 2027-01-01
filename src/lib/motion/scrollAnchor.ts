@@ -125,10 +125,12 @@ interface ReadingAnchor {
 }
 
 interface ReadingPosition {
-  row: ReadingAnchor;
-  segment: ReadingAnchor | null;
+  anchors: ReadingAnchor[];
   height: number;
 }
+
+const VERTICAL_STACK_TAGS = new Set(["UL", "OL", "BLOCKQUOTE"]);
+const MAX_ANCHOR_DEPTH = 8;
 
 function findReadingAnchor(
   contentEl: Element,
@@ -136,26 +138,58 @@ function findReadingAnchor(
   inset: number,
 ): ReadingAnchor | null {
   const children = contentEl.children;
+  if (!children.length) return null;
   let low = 0;
   let high = children.length;
-  let first: ReadingAnchor | null = null;
   while (low < high) {
     const mid = (low + high) >>> 1;
     const child = children[mid];
-    if (!child) return null;
+    if (!child || typeof child.getBoundingClientRect !== "function") return null;
+    if (child.getBoundingClientRect().bottom <= viewTop + inset + 1) low = mid + 1;
+    else high = mid;
+  }
+  for (let i = low; i < children.length; i++) {
+    const child = children[i];
+    if (!child || typeof child.getBoundingClientRect !== "function") continue;
     const rect = child.getBoundingClientRect();
-    if (rect.bottom <= viewTop + inset + 1) low = mid + 1;
-    else {
-      high = mid;
-      if (rect.height > 0)
-        first = {
-          el: child,
-          key: child.getAttribute("data-timeline-key"),
-          top: rect.top - viewTop,
-        };
+    if (rect.height > 0) {
+      return {
+        el: child,
+        key:
+          typeof child.getAttribute === "function" ? child.getAttribute("data-timeline-key") : null,
+        top: rect.top - viewTop,
+      };
     }
   }
-  return first;
+  return null;
+}
+
+function isAnchorStack(el: Element): boolean {
+  if (
+    typeof el.hasAttribute === "function" &&
+    (el.hasAttribute("data-timeline-anchor-stack") ||
+      el.hasAttribute("data-timeline-segments") ||
+      el.hasAttribute("data-markdown-blocks"))
+  ) {
+    return true;
+  }
+  return VERTICAL_STACK_TAGS.has(el.tagName);
+}
+
+function nextAnchorContainer(el: Element): Element | null {
+  if (isAnchorStack(el)) return el;
+  const first = el.firstElementChild;
+  if (!first) return null;
+  if (
+    typeof first.hasAttribute === "function" &&
+    (first.hasAttribute("data-timeline-anchor-stack") ||
+      first.hasAttribute("data-timeline-segments") ||
+      first.hasAttribute("data-markdown-blocks"))
+  ) {
+    return first;
+  }
+  if (el.children.length === 1 && VERTICAL_STACK_TAGS.has(first.tagName)) return first;
+  return null;
 }
 
 function resolveReadingAnchorElement(
@@ -276,11 +310,17 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     const inset = Number.parseFloat(scrollStyle?.scrollPaddingTop ?? "") || 0;
     const row = findReadingAnchor(contentEl, top, inset);
     if (!row) return null;
-    const segments = row.el.firstElementChild;
-    const segment = segments?.hasAttribute("data-timeline-segments")
-      ? findReadingAnchor(segments, top, inset)
-      : null;
-    return { row, segment, height: scrollEl.scrollHeight };
+    const anchors: ReadingAnchor[] = [row];
+    let current = row;
+    for (let depth = 0; depth < MAX_ANCHOR_DEPTH && current.top < inset; depth++) {
+      const container = nextAnchorContainer(current.el);
+      if (!container) break;
+      const child = findReadingAnchor(container, top, inset);
+      if (!child || child.el === current.el) break;
+      anchors.push(child);
+      current = child;
+    }
+    return { anchors, height: scrollEl.scrollHeight };
   };
   const needsReadingAnchor = () =>
     !isFollowing() && !smoothTarget && scrollStyle?.getPropertyValue("overflow-anchor") !== "auto";
@@ -293,23 +333,35 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     lastScrollTop = scrollEl.scrollTop;
   };
   const restoreReadingAnchor = (position: ReadingPosition, movement = 0) => {
-    const anchor = position.segment?.el.isConnected ? position.segment : position.row;
-    const el = resolveReadingAnchorElement(contentEl, anchor);
-    if (!el) return;
-    const top = el.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top;
-    const delta = top - anchor.top + movement;
-    if (Math.abs(delta) > 0.5) {
-      grace();
-      setTop(Math.max(0, scrollEl.scrollTop + delta));
+    const viewTop = scrollEl.getBoundingClientRect().top;
+    for (let i = position.anchors.length - 1; i >= 0; i--) {
+      const anchor = position.anchors[i];
+      if (!anchor) continue;
+      const el =
+        i === 0
+          ? resolveReadingAnchorElement(contentEl, anchor)
+          : anchor.el.isConnected
+            ? anchor.el
+            : null;
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      if (i > 0 && rect.height <= 0) continue;
+      const top = rect.top - viewTop;
+      const delta = top - anchor.top + movement;
+      if (Math.abs(delta) > 0.5) {
+        grace();
+        setTop(Math.max(0, scrollEl.scrollTop + delta));
+      }
+      return;
     }
   };
-  const compensateReadingResize = () => {
+  const compensateReadingResize = (force = false) => {
     if (
       !readingAnchor ||
       !isEnabled() ||
       document.hidden ||
       !needsReadingAnchor() ||
-      scrollEl.scrollHeight === readingAnchor.height
+      (!force && scrollEl.scrollHeight === readingAnchor.height)
     )
       return;
     const clampedTop = Math.min(lastScrollTop, maxScrollTop(scrollEl));
@@ -785,7 +837,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       chaseBottom(frameNow);
       return;
     }
-    compensateReadingResize();
+    compensateReadingResize(true);
     const cur = measure();
     lastScrollTop = cur.scrollTop;
     report(distanceFromBottom(cur));
@@ -960,6 +1012,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       cancelResizeRaf();
       clearSmooth();
       cancelChase();
+      compensateReadingResize(true);
       const beforeH = scrollEl.scrollHeight;
       const beforeTop = scrollEl.scrollTop;
       update();
@@ -975,6 +1028,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
         update();
         return;
       }
+      compensateReadingResize(true);
       const captured = captureReadingAnchor();
       update();
       if (shouldFlush) flush();
@@ -1000,6 +1054,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       cancelResizeRaf();
       clearSmooth();
       cancelChase();
+      compensateReadingResize(true);
       const beforeTop = scrollEl.scrollTop;
       update();
       if (shouldFlush) flush();
@@ -1019,6 +1074,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
         if (touchActive) deferredFollow = true;
         else snapBottom();
       } else {
+        compensateReadingResize(true);
         const cur = measure();
         lastScrollTop = cur.scrollTop;
         report(distanceFromBottom(cur));

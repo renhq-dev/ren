@@ -1409,4 +1409,249 @@ describe("scrollAnchor", () => {
     expect(h.scrollEl.scrollTop).toBe(1050);
     anchor.dispose();
   });
+
+  it("compensates pending late growth above the reader when holdReadingAnchor, holdOffset, holdToggle, or settle runs before ResizeObserver", () => {
+    const h = makeHarness({ scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 });
+    h.anchor.dispose();
+
+    const blocks = [
+      { key: "k-0", height: 400, connected: true },
+      { key: "k-1", height: 400, connected: true },
+      { key: "k-2", height: 600, connected: true },
+      { key: "k-3", height: 600, connected: true },
+    ];
+    const totalHeight = () => blocks.reduce((sum, b) => sum + b.height, 0);
+    const blockY = (target: (typeof blocks)[number]) => {
+      let y = 0;
+      for (const b of blocks) {
+        if (b === target) return y;
+        y += b.height;
+      }
+      return y;
+    };
+    const makeChildren = () =>
+      blocks.map((b) => ({
+        get isConnected() {
+          return b.connected;
+        },
+        getAttribute: (attr: string) => (attr === "data-timeline-key" ? b.key : null),
+        getBoundingClientRect: () => {
+          const top = blockY(b) - h.scrollEl.scrollTop;
+          return { top, bottom: top + b.height, height: b.height };
+        },
+      }));
+    let children = makeChildren();
+    (
+      h.scrollEl as unknown as { getBoundingClientRect: () => { top: number } }
+    ).getBoundingClientRect = () => ({ top: 0 });
+    const contentEl = {
+      get children() {
+        return children;
+      },
+    } as unknown as HTMLElement;
+
+    const anchor = bindBottomAnchor({
+      scrollEl: h.scrollEl as unknown as HTMLElement,
+      contentEl,
+      isEnabled: () => true,
+      onChange: () => {},
+    });
+
+    anchor.wheel(-80);
+    h.scrollEl.scrollTop = 740;
+    h.scrollEl.emit("scroll");
+    expect(anchor.mode()).toBe("reading");
+    const targetTop = () => blockY(blocks[2]!) - h.scrollEl.scrollTop;
+    expect(targetTop()).toBe(60);
+
+    blocks[0]!.height += 180;
+    h.setScrollHeight(totalHeight());
+    anchor.holdReadingAnchor(() => {
+      blocks.push({ key: "k-4", height: 28, connected: true });
+      children = makeChildren();
+      h.setScrollHeight(totalHeight());
+    });
+    expect(targetTop()).toBe(60);
+    h.triggerResize();
+    expect(targetTop()).toBe(60);
+
+    blocks[0]!.height += 90;
+    h.setScrollHeight(totalHeight());
+    anchor.holdOffset(() => {
+      blocks.unshift({ key: "k-pre", height: 60, connected: true });
+      children = makeChildren();
+      h.setScrollHeight(totalHeight());
+    });
+    expect(blockY(blocks[3]!) - h.scrollEl.scrollTop).toBe(60);
+    h.triggerResize();
+    expect(blockY(blocks[3]!) - h.scrollEl.scrollTop).toBe(60);
+
+    blocks[0]!.height += 70;
+    h.setScrollHeight(totalHeight());
+    anchor.holdToggle(() => {
+      blocks[blocks.length - 1]!.height += 40;
+      h.setScrollHeight(totalHeight());
+    });
+    expect(blockY(blocks[3]!) - h.scrollEl.scrollTop).toBe(60);
+
+    blocks[0]!.height += 50;
+    h.setScrollHeight(totalHeight());
+    anchor.settle();
+    expect(blockY(blocks[3]!) - h.scrollEl.scrollTop).toBe(60);
+
+    anchor.dispose();
+  });
+
+  it("tracks nested markdown blocks and lists when earlier inline media grows inside the same segment", () => {
+    const h = makeHarness({ scrollHeight: 2400, clientHeight: 500, scrollTop: 1900 });
+    h.anchor.dispose();
+
+    const mdBlocks = Array.from({ length: 8 }, (_, idx) => ({
+      id: `b-${idx}`,
+      height: idx === 0 ? 225 : 200,
+      connected: true,
+    }));
+    const listItems = Array.from({ length: 10 }, (_, idx) => ({
+      id: `li-${idx}`,
+      height: 120,
+      connected: true,
+    }));
+    const listTotal = () => listItems.reduce((sum, item) => sum + item.height, 0);
+    const mdTotal = () => mdBlocks.reduce((sum, b) => sum + b.height, 0) + listTotal();
+    const mdBlockY = (idx: number) => {
+      let y = 0;
+      for (let i = 0; i < idx; i++) y += mdBlocks[i]!.height;
+      return y;
+    };
+    const listItemY = (idx: number) => {
+      let y = mdBlocks.reduce((sum, b) => sum + b.height, 0);
+      for (let i = 0; i < idx; i++) y += listItems[i]!.height;
+      return y;
+    };
+
+    const liNodes = listItems.map((item, idx) => ({
+      tagName: "LI",
+      get isConnected() {
+        return item.connected;
+      },
+      children: [],
+      firstElementChild: null,
+      hasAttribute: () => false,
+      getAttribute: () => null,
+      getBoundingClientRect: () => {
+        const top = listItemY(idx) - h.scrollEl.scrollTop;
+        return { top, bottom: top + item.height, height: item.height };
+      },
+    }));
+    const ulNode = {
+      tagName: "UL",
+      isConnected: true,
+      children: liNodes,
+      firstElementChild: liNodes[0]!,
+      hasAttribute: () => false,
+      getAttribute: () => null,
+      getBoundingClientRect: () => {
+        const top = listItemY(0) - h.scrollEl.scrollTop;
+        const height = listTotal();
+        return { top, bottom: top + height, height };
+      },
+    };
+    const listWrapperNode = {
+      tagName: "DIV",
+      isConnected: true,
+      children: [ulNode],
+      firstElementChild: ulNode,
+      hasAttribute: () => false,
+      getAttribute: () => null,
+      getBoundingClientRect: () => ulNode.getBoundingClientRect(),
+    };
+    const mdBlockNodes = mdBlocks.map((b, idx) => ({
+      tagName: "DIV",
+      get isConnected() {
+        return b.connected;
+      },
+      children: [],
+      firstElementChild: null,
+      hasAttribute: () => false,
+      getAttribute: () => null,
+      getBoundingClientRect: () => {
+        const top = mdBlockY(idx) - h.scrollEl.scrollTop;
+        return { top, bottom: top + b.height, height: b.height };
+      },
+    }));
+    const markdownEl = {
+      tagName: "DIV",
+      isConnected: true,
+      children: [...mdBlockNodes, listWrapperNode],
+      firstElementChild: mdBlockNodes[0]!,
+      hasAttribute: (attr: string) => attr === "data-markdown-blocks",
+      getAttribute: () => null,
+      getBoundingClientRect: () => {
+        const top = -h.scrollEl.scrollTop;
+        const height = mdTotal();
+        return { top, bottom: top + height, height };
+      },
+    };
+    const segmentsEl = {
+      tagName: "DIV",
+      isConnected: true,
+      children: [markdownEl],
+      firstElementChild: markdownEl,
+      hasAttribute: (attr: string) => attr === "data-timeline-segments",
+      getAttribute: () => null,
+      getBoundingClientRect: () => markdownEl.getBoundingClientRect(),
+    };
+    const rowEl = {
+      tagName: "DIV",
+      isConnected: true,
+      children: [segmentsEl],
+      firstElementChild: segmentsEl,
+      hasAttribute: (attr: string) => attr === "data-timeline-anchor-stack",
+      getAttribute: (attr: string) => (attr === "data-timeline-key" ? "row-0" : null),
+      getBoundingClientRect: () => segmentsEl.getBoundingClientRect(),
+    };
+
+    h.setScrollHeight(mdTotal());
+    (
+      h.scrollEl as unknown as { getBoundingClientRect: () => { top: number } }
+    ).getBoundingClientRect = () => ({ top: 0 });
+    const contentEl = {
+      children: [rowEl],
+    } as unknown as HTMLElement;
+
+    const anchor = bindBottomAnchor({
+      scrollEl: h.scrollEl as unknown as HTMLElement,
+      contentEl,
+      isEnabled: () => true,
+      onChange: () => {},
+    });
+
+    anchor.wheel(-80);
+    h.scrollEl.scrollTop = mdBlockY(5) - 60;
+    h.scrollEl.emit("scroll");
+    expect(mdBlockNodes[5]!.getBoundingClientRect().top).toBe(60);
+
+    mdBlocks[0]!.height = 400;
+    h.setScrollHeight(mdTotal());
+    h.triggerResize();
+    expect(mdBlockNodes[5]!.getBoundingClientRect().top).toBe(60);
+
+    h.scrollEl.scrollTop = listItemY(3) - 60;
+    h.scrollEl.emit("scroll");
+    expect(liNodes[3]!.getBoundingClientRect().top).toBe(60);
+
+    listItems[0]!.height = 295;
+    h.setScrollHeight(mdTotal());
+    h.triggerResize();
+    expect(liNodes[3]!.getBoundingClientRect().top).toBe(60);
+
+    const ulTopBeforeDetach = ulNode.getBoundingClientRect().top;
+    listItems[3]!.connected = false;
+    mdBlocks[0]!.height = 480;
+    h.setScrollHeight(mdTotal());
+    h.triggerResize();
+    expect(ulNode.getBoundingClientRect().top).toBe(ulTopBeforeDetach);
+
+    anchor.dispose();
+  });
 });

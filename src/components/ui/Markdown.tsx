@@ -335,6 +335,7 @@ export function Markdown(props: MarkdownProps) {
       class={`${styles.prose} ${props.compact ? styles.proseCompact : ""} ${props.segment ? styles.segment : ""}`}
       data-selectable="true"
       data-search-text=""
+      data-markdown-blocks=""
     />
   );
 }

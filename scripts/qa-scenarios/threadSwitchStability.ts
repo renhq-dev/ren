@@ -380,6 +380,54 @@ async function checkReadingAnchor(scroll: Locator) {
       await paint();
       const drift = last.getBoundingClientRect().top - before;
       if (Math.abs(drift) > 1) throw new Error(`scroll clamp shifted reading by ${drift}px`);
+
+      const markdown = reply.querySelector("[data-markdown-blocks]");
+      if (!markdown) throw new Error("missing [data-markdown-blocks] in assistant reply");
+      const firstBlock = markdown.firstElementChild;
+      if (!firstBlock) throw new Error("missing first markdown block");
+      const extraBlocks = Array.from({ length: 14 }, (_, i) => {
+        const block = el.ownerDocument.createElement("div");
+        block.textContent = `Intra-segment paragraph ${i} keeping reading anchor stable across inline media decode.`;
+        block.style.cssText = "padding:16px 0";
+        markdown.append(block);
+        return block;
+      });
+      const readingBlock = extraBlocks[10];
+      const blockTop = () =>
+        readingBlock.getBoundingClientRect().top - el.getBoundingClientRect().top;
+      const inlineImg = el.ownerDocument.createElement("img");
+      inlineImg.style.cssText = "display:block;width:96px;height:120px";
+      inlineImg.src =
+        "data:image/svg+xml," +
+        encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="120"/>');
+      try {
+        firstBlock.prepend(inlineImg);
+        await inlineImg.decode();
+        await paint();
+        el.scrollTop += blockTop() - inset;
+        await paint();
+        const blockStart = blockTop();
+        if (Math.abs(blockStart - inset) > 1)
+          throw new Error(`failed to position intra-segment block at ${blockStart}px`);
+        const intraSamples: number[] = [];
+        const intraObserver = new win.ResizeObserver(() => intraSamples.push(blockTop()));
+        try {
+          intraObserver.observe(column);
+          inlineImg.style.height = "300px";
+          await paint();
+          inlineImg.style.height = "150px";
+          await paint();
+          if (intraSamples.length < 2 || intraSamples.some((y) => Math.abs(y - blockStart) > 1))
+            throw new Error(
+              `intra-segment inline media moved reading block from ${blockStart}px: ${intraSamples.join(", ")}`,
+            );
+        } finally {
+          intraObserver.disconnect();
+        }
+      } finally {
+        inlineImg.remove();
+        for (const block of extraBlocks) block.remove();
+      }
     } finally {
       observer.disconnect();
       img.remove();

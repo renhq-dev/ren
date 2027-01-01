@@ -116,6 +116,71 @@ export const timelineScrollAndStreamScenario: QaScenario = {
       `expected reader to stay detached from bottom while streaming (distance=${distanceFromBottom})`,
     );
 
+    const lateAnchorDrift = await scroller.evaluate(async (el) => {
+      const win = el.ownerDocument.defaultView!;
+      const column = el.firstElementChild!;
+      const rows = column.querySelectorAll("[data-timeline-key]");
+      if (rows.length < 2) throw new Error("expected an earlier row above the live reply");
+      const firstRow = rows[0];
+      const liveRow = rows[rows.length - 1];
+      const top = () => liveRow.getBoundingClientRect().top - el.getBoundingClientRect().top;
+      const paint = () =>
+        new Promise<void>((resolve) =>
+          win.requestAnimationFrame(() => win.requestAnimationFrame(() => resolve())),
+        );
+      const waitGrowth = () => {
+        const startText = liveRow.textContent;
+        return new Promise<void>((resolve, reject) => {
+          const deadline = win.performance.now() + 4000;
+          const poll = () => {
+            if (liveRow.textContent.length > startText.length) {
+              resolve();
+              return;
+            }
+            if (win.performance.now() > deadline) {
+              reject(new Error("timed out waiting for live stream update during late media probe"));
+              return;
+            }
+            win.requestAnimationFrame(poll);
+          };
+          poll();
+        });
+      };
+      el.style.setProperty("overflow-anchor", "none");
+      el.dispatchEvent(new win.Event("scroll"));
+      await paint();
+      const baseline = top();
+      const samples: number[] = [];
+      const observer = new win.ResizeObserver(() => samples.push(Math.abs(top() - baseline)));
+      const img = el.ownerDocument.createElement("img");
+      img.style.cssText = "display:block;width:96px;height:180px";
+      img.src =
+        "data:image/svg+xml," +
+        encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="180"/>');
+      try {
+        observer.observe(column);
+        firstRow.append(img);
+        await img.decode();
+        await waitGrowth();
+        await paint();
+        samples.push(Math.abs(top() - baseline));
+        img.style.height = "260px";
+        await waitGrowth();
+        await paint();
+        samples.push(Math.abs(top() - baseline));
+        return Math.max(0, ...samples);
+      } finally {
+        observer.disconnect();
+        img.remove();
+        await paint();
+        el.style.removeProperty("overflow-anchor");
+      }
+    });
+    assertScenario(
+      lateAnchorDrift <= 2,
+      `expected reading anchor to hold within 2px when late media races with live commits (drift=${lateAnchorDrift})`,
+    );
+
     await latestBtn.click();
     await waitForVisible(topBtn);
     await waitForCondition(atBottom, "Scroll to latest glide to reach bottom");

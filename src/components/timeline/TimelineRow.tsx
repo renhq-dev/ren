@@ -200,6 +200,7 @@ function UserMessageRow(props: MessageRowProps<UserItem>) {
       class={`${styles.userBlock} ${props.row.isTurnStart ? styles.turnStart : ""}`}
       data-user-message=""
       data-timeline-key={item().key}
+      data-timeline-anchor-stack=""
       data-search-match={props.row.searchActive ? "active" : undefined}
     >
       <div
@@ -211,6 +212,7 @@ function UserMessageRow(props: MessageRowProps<UserItem>) {
         <div
           class={`${styles.userBubble} ${(hasImages() || hasFiles()) && !hasText() ? styles.userBubbleMediaOnly : ""}`}
           data-selectable="true"
+          data-timeline-anchor-stack=""
         >
           <Show when={hasMedia()}>
             <div class={styles.userMedia}>
@@ -333,6 +335,7 @@ function AssistantMessageRow(
         class={styles.row}
         tabindex={!showFooter() && assistantText().trim() ? 0 : undefined}
         data-timeline-key={item().key}
+        data-timeline-anchor-stack=""
         data-search-match={props.row.searchActive ? "active" : undefined}
       >
         <div class={styles.segments} data-timeline-segments="">
