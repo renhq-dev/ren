@@ -24,7 +24,7 @@ import { focusOpenedThread } from "../threads/mainFocus";
 import { findAdjacentSubagentTarget } from "../threads/subagentTree";
 import type { PeekEntry } from "../threads/threadPeek";
 
-export interface AppShortcutsWorkspace {
+interface AppShortcutsWorkspace {
   newThread: {
     newThreadOpen: () => boolean;
     hasContent: () => boolean;
@@ -68,7 +68,7 @@ export interface AppShortcutsWorkspace {
   toggleDictation: () => void;
 }
 
-export interface AppShortcutsShell {
+interface AppShortcutsShell {
   layout: {
     isMobile: () => boolean;
     mobileLeftSidebarOpen: () => boolean;
@@ -101,7 +101,7 @@ export interface AppShortcutsShell {
   findInThread: (byKeyboard?: boolean) => void;
 }
 
-export interface AppShortcutsOptions {
+interface AppShortcutsOptions {
   hasBooted: () => boolean;
   canDictate: () => boolean;
   workspace: AppShortcutsWorkspace;

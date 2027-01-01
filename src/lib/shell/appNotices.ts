@@ -16,13 +16,13 @@ type ReconnectAction = "none" | "retry" | "reload";
 
 export type OfflineHostNotice = OverlayOfflineNotice;
 
-export type ForegroundOfflineTarget =
+type ForegroundOfflineTarget =
   | { kind: "none" }
   | { kind: "stage" }
   | { kind: "notice"; notice: OfflineHostNotice | null }
   | { kind: "host"; hostId: string };
 
-export interface ForegroundOfflineModal {
+interface ForegroundOfflineModal {
   offline?: ModalOfflineMeta | undefined;
 }
 
