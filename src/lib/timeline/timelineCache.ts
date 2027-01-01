@@ -142,7 +142,7 @@ export function bindTimelineCache(options: {
     () => {
       const active = new Map<string, boolean>();
       for (const { id, status } of options.threads()) {
-        if (timelineCache.has(id)) active.set(id, isTurnActive(status));
+        active.set(id, isTurnActive(status));
       }
       return active;
     },

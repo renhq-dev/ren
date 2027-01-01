@@ -5,6 +5,7 @@ import type { Locator } from "playwright-core";
 import { toolStreamFrames, toolStreamGate } from "../sandbox/tool-stream.ts";
 import {
   assertScenario,
+  deferred,
   isMobileViewport,
   SCENARIO_TIMEOUT,
   selectSidebarThread,
@@ -463,7 +464,8 @@ export const threadSwitchStabilityScenario: QaScenario = {
     const shortRow = scroll.getByText(/Check horizontal overflow/).first();
     const intlRow = scroll.getByText(/bidi 文字列/).first();
     const pending: (() => void)[] = [];
-    let onCompleted: (() => void) | undefined;
+    const heldTail = deferred();
+    const completed = deferred();
     let holdThreadId: string | null = null;
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.routeWebSocket(/\/ws(?:\?.*)?$/, (ws) => {
@@ -473,14 +475,15 @@ export const threadSwitchStabilityScenario: QaScenario = {
           holdThreadId &&
           message.includes("fetch_agent_timeline_request") &&
           message.includes(holdThreadId)
-        )
+        ) {
           pending.push(() => server.send(message));
-        else server.send(message);
+          if (holdThreadId === heavy) heldTail.resolve();
+        } else server.send(message);
       });
       server.onMessage((message) => {
         ws.send(message);
         if (holdThreadId === heavy && message.includes("turn_completed") && message.includes(heavy))
-          onCompleted?.();
+          completed.resolve();
       });
     });
     await page.reload({ waitUntil: "load" });
@@ -551,14 +554,13 @@ export const threadSwitchStabilityScenario: QaScenario = {
       holdThreadId = heavy;
       await select(true);
       await waitForVisible(scroll.locator(":scope > [inert]"));
+      const deadline = delay(700, null, { ref: false });
+      await Promise.race([heldTail.promise, deadline]);
       assertScenario(pending.length, "expected a held tail request");
-      const completed = new Promise<void>((resolve) => {
-        onCompleted = resolve;
-      });
       await advance("finish");
       await Promise.race([
-        completed,
-        delay(700, null, { ref: false }).then(() => {
+        completed.promise,
+        deadline.then(() => {
           throw new Error("turn did not finish during switch hold");
         }),
       ]);

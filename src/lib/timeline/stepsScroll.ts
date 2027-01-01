@@ -9,15 +9,18 @@ export function bindStepsScroll(
   onChange: (following: boolean) => void,
 ) {
   let following = true;
-  const sync = () => {
-    following = distanceFromBottom(list) <= 2;
+  let lastTop = list.scrollTop;
+  const sync = (keepFollowing = false) => {
+    lastTop = list.scrollTop;
+    following = keepFollowing || distanceFromBottom(list) <= 2;
     onChange(following);
   };
   const stop = observeSize([list, content], () => {
     if (following) list.scrollTop = list.scrollHeight;
     sync();
   });
-  list.addEventListener("scroll", sync, { passive: true });
+  const onScroll = () => sync(following && list.scrollTop >= lastTop - 0.5);
+  list.addEventListener("scroll", onScroll, { passive: true });
 
   return {
     toggle(apply: () => void, opening: boolean, row: HTMLElement, button: HTMLElement) {
@@ -38,7 +41,7 @@ export function bindStepsScroll(
     },
     dispose() {
       stop();
-      list.removeEventListener("scroll", sync);
+      list.removeEventListener("scroll", onScroll);
     },
   };
 }

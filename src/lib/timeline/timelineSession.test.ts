@@ -492,12 +492,13 @@ describe("switches that share the stage", () => {
     expect(t.texts()).toEqual(["1:fresh"]);
   });
 
-  it.each(["during hold", "with selection"])(
+  it.each(["during hold", "with selection", "after leaving an already running thread"])(
     "never presents an outdated page when a cached turn ends %s",
     async (timing) => {
       const a = nextThread();
       const b = nextThread();
-      const [running, setRunning] = createSignal(false);
+      const alreadyRunning = timing === "after leaving an already running thread";
+      const [running, setRunning] = createSignal(alreadyRunning);
       const threads = () => [
         { id: a, status: "idle" as const },
         { id: b, status: running() ? ("running" as const) : ("idle" as const) },
@@ -510,12 +511,14 @@ describe("switches that share the stage", () => {
         settled: () => true,
         status: (id) => threads().find((thread) => thread.id === id)?.status ?? null,
       });
-      await loadInitial(t, [user(1, "partial")]);
+      await loadInitial(t, [user(1, "partial")], {
+        agent: { status: alreadyRunning ? "running" : "idle" },
+      });
       t.setThreadId(a);
       await loadInitial(t, [user(1, "reading")]);
       t.setStuck(false);
       t.write.mockClear();
-      setRunning(true);
+      setRunning(!alreadyRunning);
       flushSync();
       if (timing === "with selection") setRunning(false);
       t.setThreadId(b);

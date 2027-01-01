@@ -136,6 +136,59 @@ function observeStream(group: Locator) {
   }, HEADER);
 }
 
+async function checkStepFollowing(step: Locator) {
+  const result = await step.evaluate(async (button) => {
+    const win = button.ownerDocument.defaultView!;
+    const content = button.parentElement!.parentElement!;
+    const list = content.parentElement!;
+    const paint = () =>
+      new Promise<void>((resolve) =>
+        win.requestAnimationFrame(() => win.requestAnimationFrame(() => resolve())),
+      );
+    const gap = () => list.scrollHeight - list.clientHeight - list.scrollTop;
+    const extra = button.ownerDocument.createElement("div");
+    let height = 500;
+    const grow = () => {
+      height += 24;
+      extra.style.height = `${height}px`;
+    };
+    extra.style.height = `${height}px`;
+    content.append(extra);
+    try {
+      list.scrollTop = list.scrollHeight;
+      await paint();
+      list.addEventListener("scroll", grow, { capture: true, once: true });
+      grow();
+      await paint();
+      await paint();
+      list.removeEventListener("scroll", grow, true);
+      const followed = gap();
+      const grew = height === 548;
+      list.scrollTop -= 100;
+      await paint();
+      const reading = list.scrollTop;
+      grow();
+      await paint();
+      const drift = list.scrollTop - reading;
+      list.scrollTop = list.scrollHeight;
+      await paint();
+      grow();
+      await paint();
+      return { grew, followed, drift, resumed: gap() };
+    } finally {
+      extra.remove();
+      await paint();
+    }
+  });
+  assertScenario(result.grew, "missing queued step scroll");
+  assertScenario(
+    Math.abs(result.followed) <= 2,
+    `lost step follow after queued scroll: ${result.followed}px`,
+  );
+  assertScenario(Math.abs(result.drift) <= 2, `step reading position moved: ${result.drift}px`);
+  assertScenario(Math.abs(result.resumed) <= 2, `step follow did not resume: ${result.resumed}px`);
+}
+
 export const toolStreamStabilityScenario: QaScenario = {
   name: "tool-stream-stability",
   description:
@@ -184,6 +237,7 @@ export const toolStreamStabilityScenario: QaScenario = {
       await details(1);
       await advance("second");
       await details(2);
+      await checkStepFollowing(shell);
       await header.click();
       await shell.waitFor({ state: "detached", timeout: SCENARIO_TIMEOUT });
       await advance("collapsed");
