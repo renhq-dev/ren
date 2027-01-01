@@ -90,5 +90,6 @@ export function createPluginSnapshots<P extends "ren-swarm" | "ren-workflows" | 
   const clientFor = (id?: string | null) => hosts().find((h) => h.serverId === resolve(id))?.client;
   const available = (id?: string | null) =>
     Boolean(hostState(id)?.available && (connected?.() ?? true) && clientFor(id));
-  return { hostState, clientFor, available };
+  const pending = (id: string | null) => !hostState(id) && Boolean(clientFor(id));
+  return { hostState, clientFor, available, pending };
 }

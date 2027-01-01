@@ -7,7 +7,7 @@ import { t } from "../i18n/runtime";
 const plugin: typeof WORKFLOWS_PLUGIN_ID = "ren-workflows";
 
 export function createWorkflowStore(options: PluginHosts) {
-  const { hostState, clientFor, available } = createPluginSnapshots(options, plugin);
+  const { hostState, clientFor, available, pending } = createPluginSnapshots(options, plugin);
   const runsFor = (threadKey: string | null) => {
     if (!threadKey) return [];
     const { hostId, rawId } = parseHostKey(threadKey);
@@ -37,7 +37,7 @@ export function createWorkflowStore(options: PluginHosts) {
     invokeRenRpc(onlineClient(host), plugin, "stop", { runId });
   const resume = async (host: string | null, runId: string) =>
     invokeRenRpc(onlineClient(host), plugin, "resume", { runId });
-  return { runsFor, available, result, stop, resume };
+  return { runsFor, pending, available, result, stop, resume };
 }
 
 export type WorkflowStore = ReturnType<typeof createWorkflowStore>;

@@ -29,7 +29,7 @@ export function createSwarmStore(
   threads: () => readonly RenAgent[] = () => [],
 ) {
   const [gitTarget, setGitTarget] = createSignal<SwarmGitTarget | null>(null);
-  const { hostState, clientFor, available } = createPluginSnapshots(options, plugin);
+  const { hostState, clientFor, available, pending } = createPluginSnapshots(options, plugin);
   const [target, setTarget] = createSignal<SwarmTarget | null>(null);
   const open = (
     thread: string,
@@ -77,6 +77,7 @@ export function createSwarmStore(
     runsFor,
     peerActivity,
     lookup,
+    pending,
     available,
     stop,
     postNote,

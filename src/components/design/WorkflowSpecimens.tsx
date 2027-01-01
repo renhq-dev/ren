@@ -264,6 +264,7 @@ export function WorkflowSpecimens() {
         ];
       return all;
     },
+    pending: () => false,
     available: (host?: string | null) => host !== "mini",
     result: async () => null,
     stop: async () => runs()[0]!,

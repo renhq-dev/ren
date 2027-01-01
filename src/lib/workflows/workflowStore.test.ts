@@ -34,8 +34,12 @@ it("routes identical thread and run IDs by host and drops retired streams", asyn
   flush();
   const snap = (name: string) => ({ runs: [{ originAgentId: "a", id: "1", name }] });
   try {
+    expect(store.pending(null)).toBe(true);
+    expect(store.pending("absent")).toBe(false);
     local.push(snap("self"));
     flush();
+    expect(store.pending(null)).toBe(false);
+    expect(store.pending("peer")).toBe(true);
     remote.push(snap("remote"));
     flush();
     expect(store.runsFor("a")[0]?.name).toBe("self");
@@ -57,6 +61,7 @@ it("routes identical thread and run IDs by host and drops retired streams", asyn
     expect(store.available("peer")).toBe(true);
     replacement.close();
     flush();
+    expect(store.pending("peer")).toBe(false);
     expect(store.available("peer")).toBe(false);
     await expect(store.resume("peer", "1")).rejects.toThrow(Error);
     setHosts([primary]);
