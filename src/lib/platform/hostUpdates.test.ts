@@ -121,6 +121,54 @@ it("restores intent and waits through disconnects for an explicit compatible rel
   expect(reload).toHaveBeenCalledOnce();
 });
 
+it("keeps a failed cancellation only until the host advances the request", async () => {
+  const waiting = { work: idle, canSelfUpdate: true, pending: queued };
+  const { store, fetcher, publish } = await setup(waiting);
+  fetcher.mockResolvedValueOnce(new Response(null, { status: 409 }));
+  await store.hostUpdate()?.act("cancel");
+  await publish(waiting);
+  expect(store.hostUpdate()).toMatchObject({ phase: "waiting", failed: true });
+  await publish({ ...waiting, pending: { ...queued, state: "applying" } });
+  expect(store.hostUpdate()).toMatchObject({ phase: "applying", failed: false });
+  await publish(
+    { ...waiting, pending: null },
+    { ...current, bundleId: "next", appVersion: queued.targetVersion },
+  );
+  expect(store.hostUpdate()).toMatchObject({ phase: "reload", failed: false });
+});
+
+it("clears a local error on a replacement request and preserves a real host failure", async () => {
+  const waiting = { work: idle, canSelfUpdate: true, pending: queued };
+  const { store, fetcher, publish } = await setup(waiting);
+  fetcher.mockRejectedValueOnce(new Error("offline"));
+  await store.hostUpdate()?.act("cancel");
+  flush();
+  expect(store.hostUpdate()?.failed).toBe(true);
+  const replacement = { ...queued, requestedAt: "2026-01-02T00:00:00Z" };
+  await publish({ ...waiting, pending: replacement });
+  expect(store.hostUpdate()).toMatchObject({ phase: "waiting", failed: false });
+  await publish({
+    ...waiting,
+    pending: { ...replacement, state: "failed", lastError: "Install failed" },
+  });
+  expect(store.hostUpdate()).toMatchObject({ failed: true, error: "Install failed" });
+});
+
+it("hides a failed action when a new bundle arrives between host polls", async () => {
+  const service = { work: idle, canSelfUpdate: true, pending: null };
+  const { store, fetcher, publish } = await setup(service);
+  fetcher
+    .mockResolvedValueOnce(Response.json(service))
+    .mockResolvedValueOnce(new Response(null, { status: 409 }));
+  await store.hostUpdate()?.act("apply-now");
+  flush();
+  expect(store.hostUpdate()?.failed).toBe(true);
+  await publish(service, { ...current, bundleId: "next", appVersion: queued.targetVersion });
+  await store.checkManifestNow();
+  flush();
+  expect(store.hostUpdate()).toMatchObject({ phase: "reload", failed: false });
+});
+
 it("never assumes that a malformed work response means idle", async () => {
   const { store, requests, publish } = await setup({
     work: idle,

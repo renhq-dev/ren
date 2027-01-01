@@ -139,15 +139,19 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
     }
   };
 
-  const hostUpdate = createMemo(() =>
-    props.notice === "release-available" ? props.hostUpdate : null,
-  );
   const persistentView = createMemo(() => {
     const error = activeError();
     if (error) return { kind: "error" as const, error };
     if (props.notice) return { kind: "notice" as const, notice: props.notice };
     if (props.whatsNew) return { kind: "whats-new" as const, notes: props.whatsNew };
     return null;
+  });
+
+  const hostUpdate = createMemo(() => {
+    const current = persistentView();
+    return current?.kind === "notice" && current.notice === "release-available"
+      ? props.hostUpdate
+      : null;
   });
 
   const spec = createMemo(() => {

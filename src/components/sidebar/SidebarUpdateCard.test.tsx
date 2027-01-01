@@ -64,30 +64,37 @@ const button = (label: string) =>
     (el) => (el.getAttribute("aria-label") ?? el.textContent)?.trim() === label,
   );
 
+const waitingUpdate = (activeAgents: number, act: HostUpdateView["act"]): HostUpdateView => ({
+  phase: "waiting",
+  version: "0.7.0",
+  failed: false,
+  error: null,
+  sending: false,
+  work: {
+    activeAgents,
+    activeWorkflows: 1,
+    activeSchedules: 0,
+    activeSwarms: 0,
+    incompatibleTerminals: 0,
+    blocking: true,
+  },
+  act,
+  refresh: vi.fn(),
+  reload: vi.fn(),
+});
+
 describe("SidebarUpdateCard", () => {
   it("arms interruption, disarms on Escape or a work change, and keeps cancellation direct", () => {
     const act = vi.fn(async () => {});
     const [agents, setAgents] = createSignal(2);
-    const update = (): HostUpdateView => ({
-      phase: "waiting",
-      version: "0.7.0",
-      failed: false,
-      error: null,
-      sending: false,
-      work: {
-        activeAgents: agents(),
-        activeWorkflows: 1,
-        activeSchedules: 0,
-        activeSwarms: 0,
-        incompatibleTerminals: 0,
-        blocking: true,
-      },
-      act,
-      refresh: vi.fn(),
-      reload: vi.fn(),
-    });
     dispose = render(
-      () => <SidebarUpdateCard shell={null} notice="release-available" hostUpdate={update()} />,
+      () => (
+        <SidebarUpdateCard
+          shell={null}
+          notice="release-available"
+          hostUpdate={waitingUpdate(agents(), act)}
+        />
+      ),
       host,
     );
     const interrupt = () => host.querySelector<HTMLButtonElement>("[data-arm]")!;
@@ -461,6 +468,37 @@ describe("SidebarUpdateCard", () => {
     expect(floatingStatus?.dataset.sidebarUpdateStatus).toBe("checking");
     expect(floatingStatus?.dataset.floating).toBe("true");
     expect(host.querySelector('[role="status"]')?.textContent).toContain("Checking for updates…");
+  });
+
+  it("shows a manual check error and Retry over a local update until dismissal", () => {
+    const [feedback, setFeedback] = createSignal<ManualCheckFeedback>({ kind: "idle" });
+    const act = vi.fn(async () => {});
+    const retry = vi.fn();
+    dispose = render(
+      () => (
+        <SidebarUpdateCard
+          notice="release-available"
+          shell={null}
+          hostUpdate={waitingUpdate(2, act)}
+          feedback={feedback()}
+          onRetryCheck={retry}
+          onDismissError={() => setFeedback({ kind: "idle" })}
+        />
+      ),
+      host,
+    );
+    expect(button("Cancel")).toBeDefined();
+    setFeedback({ kind: "error", title: "Couldn't reach npm", detail: null });
+    flushSync();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Couldn't reach npm");
+    expect(button("Cancel")).toBeUndefined();
+    button("Retry")!.click();
+    expect(retry).toHaveBeenCalledOnce();
+    button("Dismiss update status")!.click();
+    flushSync();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(button("Cancel")).toBeDefined();
+    expect(act).not.toHaveBeenCalled();
   });
 
   it("shows manual check error ahead of a cached notice and reveals the notice after dismissing the error", () => {

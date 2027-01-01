@@ -84,6 +84,14 @@ export function createHostUpdates(options: {
   let writing = false;
   let seq = 0;
   const publish = (next: HostUpdateStatus) => {
+    const previous = current?.pending;
+    if (
+      previous?.state !== next.pending?.state ||
+      previous?.mode !== next.pending?.mode ||
+      previous?.requestedAt !== next.pending?.requestedAt ||
+      previous?.targetVersion !== next.pending?.targetVersion
+    )
+      setActionFailed(false);
     current = next;
     setStatus(next);
     setUnavailable(false);
@@ -178,7 +186,9 @@ export function createHostUpdates(options: {
       version,
       phase,
       work,
-      failed: actionFailed() || pending?.state === "failed",
+      failed:
+        pending?.state === "failed" ||
+        (phase !== "applying" && phase !== "reload" && actionFailed()),
       error: pending?.lastError ?? null,
       sending: sending(),
       refresh,
