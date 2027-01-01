@@ -39,6 +39,7 @@ test.each(["text", "binary"] as const)(
       () => [],
       () => {},
       () => false,
+      () => "owner",
       "origin",
       () => 0,
     );

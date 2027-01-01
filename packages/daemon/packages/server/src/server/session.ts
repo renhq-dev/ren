@@ -637,6 +637,7 @@ export interface SessionOptions {
   daemonRuntimeConfig?: DaemonRuntimeConfig;
   getSourceLocalEndpoint?: (source: object) => string | undefined;
   isSourceLocalClient?: (source?: object) => boolean;
+  isHostUpdateClient?: (source: object) => boolean;
   getWebSocketRuntimeMetrics?: () => DaemonWebSocketRuntimeDiagnosticSnapshot | null;
   listConnectedClients?: (options?: {
     includeInternal?: boolean;
@@ -771,9 +772,9 @@ export class Session {
     return this.hostSourceId;
   }
   private hostSourceId: string;
-  setHostSource(sourceId: string, toolClient: boolean): void {
+  setHostSource(sourceId: string): void {
     this.hostSourceId = sourceId;
-    this.connectedHostSession?.setSource(sourceId, toolClient);
+    this.connectedHostSession?.setSource(sourceId);
   }
   setRouted(routed: boolean): void {
     this.routed = routed;
@@ -2579,7 +2580,9 @@ export class Session {
 
   public async applyScope(scope: SessionScope | null | undefined): Promise<void> {
     // Mutate scope synchronously before the first await so in-flight checks observe it immediately.
+    const wasScoped = this.authorization.hasScope();
     this.authorization.replaceScope(scope);
+    if (wasScoped !== this.authorization.hasScope()) this.connectedHostSession?.revoke();
     if (this.authorization.hasScope()) {
       await this.scopeResolver.refresh();
     }
@@ -9027,6 +9030,11 @@ function createHostSession(options: SessionOptions, session: Session): Connected
     () => session.getPermissions(),
     (message) => session.publish(message),
     () => session.isRouted(),
+    (source) => {
+      if (options.pluginId) return `plugin:${options.pluginId}`;
+      if (session.getScope() || !options.isHostUpdateClient?.(source)) return "mcp";
+      return session.getHostSourceId();
+    },
     session.getSessionId(),
     (source) => options.getTransportBufferedAmount?.(source) ?? 0,
   );

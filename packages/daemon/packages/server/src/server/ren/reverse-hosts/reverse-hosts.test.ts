@@ -11,6 +11,9 @@ import { HostDirectorySchema } from "@ren/protocol/hosts";
 import { MAX_HOST_CHANNEL_FRAME_BYTES } from "@ren/protocol/binary-frames/index";
 import { afterEach, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { createPluginDaemonTransportFactory } from "../../plugins/daemon-transport.js";
+import type { PluginProcessRequest } from "../../plugins/plugin-process-protocol.js";
+import { PluginSessionSocket } from "../../plugins/session-socket.js";
 import { Session } from "../../session.js";
 import { ConnectedHosts } from "../../connected-hosts/index.js";
 import { ReverseHosts } from "./index.js";
@@ -198,22 +201,111 @@ async function registration(client: ReturnType<typeof createHostClient>, serverI
   return result.promise.finally(stop);
 }
 
-it("keeps MCP authority on a forward route even if the nested client identifies as CLI", async () => {
-  const a = await start();
-  const b = await start();
-  await a.client.addHost({ connection: b.address });
-  await expect.poll(a.hosts, { timeout: 10000 }).toMatchObject([{ status: "online" }]);
-  const mcp = createHostClient(a.address, { clientId: "tools", clientType: "mcp" });
-  cleanup.push(() => mcp.close());
-  await mcp.connect();
-  const nested = createHostClient(b.address, {
+async function updatePeer(primary: Awaited<ReturnType<typeof start>>) {
+  vi.stubEnv("REN_STATE_DIR", primary.workDir);
+  cleanup.push(async () => vi.unstubAllEnvs());
+  const peer = await createTestRenDaemon({ renFeatures: true });
+  cleanup.push(peer.close);
+  const address = `127.0.0.1:${peer.port}`;
+  await primary.client.addHost({ connection: address });
+  await expect.poll(primary.hosts, { timeout: 10000 }).toMatchObject([{ status: "online" }]);
+  return { address, id: peer.daemon.getServerId() };
+}
+
+async function forwardRoute(origin: DaemonClient, peer: Awaited<ReturnType<typeof updatePeer>>) {
+  const nested = createHostClient(peer.address, {
     clientId: "nested",
-    transportFactory: createHostChannelTransport(mcp, b.id, "nested", null),
+    reconnect: { enabled: false },
+    transportFactory: createHostChannelTransport(origin, peer.id, "nested", null),
   });
   cleanup.push(() => nested.close());
   await nested.connect();
-  await expect(nested.invokePluginRpc("ren-host-update", "status", {})).rejects.toMatchObject({
-    code: "access_denied",
+  expect(nested.getLastServerInfoMessage()?.permissions).toContain("daemon.manage");
+  return nested;
+}
+
+async function expectUpdatesDenied(client: DaemonClient) {
+  for (const method of ["status", "apply-now", "when-idle", "cancel"]) {
+    const input = method === "status" || method === "cancel" ? {} : { targetVersion: "latest" };
+    await expect(client.invokePluginRpc("ren-host-update", method, input)).rejects.toMatchObject({
+      code: "access_denied",
+    });
+  }
+}
+
+it("keeps MCP and caller-scoped plugin authority on forward routes through nested CLI clients", async () => {
+  const a = await start();
+  const b = await updatePeer(a);
+  const mcp = createHostClient(a.address, { clientId: "tools", clientType: "mcp" });
+  cleanup.push(() => mcp.close());
+  await mcp.connect();
+  await expectUpdatesDenied(await forwardRoute(mcp, b));
+
+  let receive: ((message: PluginProcessRequest) => void) | undefined;
+  const socket = new PluginSessionSocket(
+    {
+      send(message, done) {
+        receive?.(message);
+        done?.(null);
+        return true;
+      },
+    },
+    "call",
+  );
+  await a.server.attachPluginScopedSocket(
+    "probe",
+    {
+      principalId: "owner",
+      authMethod: "unprotected",
+      permissions: OWNER_PERMISSIONS,
+    },
+    socket,
+  );
+  const plugin = createHostClient(a.address, {
+    clientId: "plugin:probe:scope:call",
+    transportFactory: createPluginDaemonTransportFactory(
+      {
+        onMessage(handler) {
+          receive = handler;
+          return () => {
+            receive = undefined;
+          };
+        },
+        send(message) {
+          if (message.type === "ren_frame") socket.receive(message.data, message.isBinary);
+          else if (message.type === "ren_close") socket.peerClosed();
+        },
+      },
+      "call",
+    ),
+  });
+  cleanup.push(() => plugin.close());
+  await plugin.connect();
+  expect(plugin.getLastServerInfoMessage()?.sourceId).toBe("owner");
+  await expectUpdatesDenied(await forwardRoute(plugin, b));
+});
+
+it("scoping an admin revokes existing routes and prevents updates on new forward routes", async () => {
+  const a = await start();
+  const b = await updatePeer(a);
+  const admin = createHostClient(a.address, { clientId: "settings" });
+  cleanup.push(() => admin.close());
+  await admin.connect();
+  const sessions = await admin.listConnectedClients({ includeInternal: true });
+  const id = sessions.sessions.find((item) => item.isCurrentSession)!.sessionId;
+  const before = await forwardRoute(admin, b);
+  await expect(before.invokePluginRpc("ren-host-update", "status", {})).resolves.toMatchObject({
+    canSelfUpdate: false,
+  });
+  await a.client.setAccessSessionScope(id, { workspaceIds: [] });
+  await expect.poll(() => before.isConnected).toBe(false);
+  const scoped = await forwardRoute(admin, b);
+  await expectUpdatesDenied(scoped);
+  await a.client.setAccessSessionScope(id, null);
+  await expect.poll(() => scoped.isConnected).toBe(false);
+  const restored = await forwardRoute(admin, b);
+  await expect(restored.invokePluginRpc("ren-host-update", "status", {})).resolves.toMatchObject({
+    canSelfUpdate: false,
   });
 });
 
@@ -249,13 +341,7 @@ it("only direct daemon links register and reverse clients cannot open another ho
     [a, b],
     [b, a],
   ] as const) {
-    await origin.tools.use(destination.id, async (caller) => {
-      for (const method of ["status", "apply-now", "when-idle", "cancel"]) {
-        await expect(caller.invokePluginRpc("ren-host-update", method, {})).rejects.toMatchObject({
-          code: "access_denied",
-        });
-      }
-    });
+    await origin.tools.use(destination.id, expectUpdatesDenied);
   }
   await b.tools.use(a.id, async (routed) => {
     expect(routed.getLastServerInfoMessage()?.serverId).toBe(a.id);

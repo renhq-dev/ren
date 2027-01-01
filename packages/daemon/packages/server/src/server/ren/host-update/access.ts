@@ -1,7 +1,7 @@
 import type { SessionInboundMessage, WSHelloMessage } from "@ren/protocol/messages";
 import { HOST_UPDATE_PLUGIN_ID } from "@ren/protocol/ren/host-update";
 
-export function isToolClient(hello: WSHelloMessage): boolean {
+function isToolClient(hello: WSHelloMessage): boolean {
   return (
     hello.clientType === "mcp" ||
     hello.clientInfo?.appKind === "mcp" ||

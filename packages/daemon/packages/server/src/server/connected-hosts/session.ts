@@ -32,6 +32,7 @@ export class ConnectedHostSession {
     private readonly permissions: () => DaemonPermission[],
     private readonly emit: (message: SessionOutboundMessage) => void,
     private readonly routed: () => boolean,
+    private readonly routeSourceId: (source: object) => string,
     private readonly originSessionId: string,
     private readonly bufferedAmount: (source: object) => number | null,
   ) {}
@@ -44,9 +45,7 @@ export class ConnectedHostSession {
       route.fail("resource_limit", "Host input buffer limit reached");
     }
   }
-  private toolClient = false;
-  setSource(sourceId: string, toolClient: boolean): void {
-    this.toolClient = toolClient;
+  setSource(sourceId: string): void {
     this.actor.sourceId = sourceId;
   }
   dispatch(message: SessionInboundMessage): Promise<void> | undefined {
@@ -211,7 +210,7 @@ export class ConnectedHostSession {
       const route = await this.hosts.openRoute({
         serverId: message.serverId,
         scopeId: message.scopeId,
-        sourceId: this.toolClient ? "mcp" : this.actor.sourceId,
+        sourceId: this.routeSourceId(owner.source),
         originSessionId: this.originSessionId,
         permissions: this.permissions(),
         signal: owner.signal,

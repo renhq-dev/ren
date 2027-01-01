@@ -31,7 +31,7 @@ import { runQueuedProviderSwitch } from "./agent/provider-switch-turn.js";
 import { loadAgentHistory } from "./agent/agent-loading.js";
 import { createToolHosts } from "./agent/host-operations/index.js";
 import { DaemonLinkEndpoint, VirtualHostSocket } from "./connected-hosts/index.js";
-import { isToolClient, permitsHostUpdates, isHostUpdateRpc } from "./ren/host-update/access.js";
+import { permitsHostUpdates, isHostUpdateRpc } from "./ren/host-update/access.js";
 import { isSidebarDelegation, sidebarCaller } from "./ren/sidebar/contribute.js";
 import { ReverseHosts } from "./ren/reverse-hosts/index.js";
 import { ConnectedHosts, type ConnectedHostsOptions } from "./connected-hosts/index.js";
@@ -847,7 +847,7 @@ export class VoiceAssistantWebSocketServer {
   private readonly renHome: string;
   private readonly reverseHosts: ReverseHosts;
   private readonly connectedHosts: ConnectedHosts;
-  private readonly hostUpdateClients = new WeakSet<WebSocketLike>();
+  private readonly hostUpdateClients = new WeakSet<object>();
   private readonly daemonLinks = new WeakSet<WebSocketLike>();
 
   toolHosts(permissions: readonly DaemonPermission[]) {
@@ -2189,6 +2189,7 @@ export class VoiceAssistantWebSocketServer {
       connectedHosts: this.connectedHosts,
       getSourceLocalEndpoint: (source) => this.socketLocalEndpoints.get(source),
       isSourceLocalClient: (source) => this.isSourceLocalClient(source),
+      isHostUpdateClient: (source) => this.hostUpdateClients.has(source),
       sourceId: options.sourceId,
       clientId: options.clientId,
       pluginId: options.pluginId,
@@ -3233,7 +3234,7 @@ export class VoiceAssistantWebSocketServer {
       hello.routed && producer
         ? `route:${[principalId, producer.serverId, producer.sourceId].map(encodeURIComponent).join(":")}`
         : principalId;
-    connection.session.setHostSource(sourceId, isToolClient(hello));
+    connection.session.setHostSource(sourceId);
   }
 
   private resolveCurrentAccountPayload(
