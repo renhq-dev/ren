@@ -1,3 +1,4 @@
+import { wakeMessageId } from "@ren/protocol/ren/swarm";
 import type { AgentTimelineItem } from "@ren/server/sandbox";
 import type {
   HostSeedConfig,
@@ -275,6 +276,87 @@ export function buildPresetHostPlans(
           unreadIds: [],
           sortMode: "attention",
         },
+      },
+    };
+  }
+
+  if (preset === "swarm") {
+    const originAgentId = uuid(4, 1);
+    const peers = ["astra-1", "neon-1", "astra-2", "neon-2", "ember", "opal"].map(
+      (name, index): SeededThreadSpec => ({
+        alias: name,
+        id: uuid(4, index + 2),
+        title: name,
+        repoKey: "horizon",
+        createdAgoMin: 42,
+        updatedAgoMin: 4 + index,
+        provider: index % 2 ? "claude" : "codex",
+        model: index % 2 ? "claude-sonnet-4-6" : "gpt-5.4",
+        attention: index === 1 ? "permission" : null,
+        timeline: [
+          user("Check the stream cache on the shared branch."),
+          say(
+            index === 1
+              ? "Waiting for permission to run WebKit."
+              : "I posted my findings to the board.",
+          ),
+        ],
+      }),
+    );
+    const finished = {
+      id: uuid(5, 1),
+      originAgentId,
+      name: "cache-baseline",
+      goal: "Establish a baseline for stream caching.",
+      finished: true,
+      peers: peers.slice(4),
+    };
+    const active = {
+      id: uuid(5, 2),
+      originAgentId,
+      name: "stream-cache",
+      goal: "Verify cache invalidation and frame latency on the shared branch.",
+      finished: false,
+      peers: peers.slice(0, 4),
+    };
+    const launch = (run: typeof active) =>
+      tool(run.id, "mcp__ren__start_swarm", {
+        type: "unknown",
+        input: { name: run.name, goal: run.goal, peers: run.peers.map((p) => ({ name: p.title })) },
+        output: { structuredContent: { runId: run.id, name: run.name, status: "active" } },
+      });
+    const owner: SeededThreadSpec = {
+      alias: "swarm",
+      id: originAgentId,
+      title: "Stream cache rollout",
+      provider: "codex",
+      model: "gpt-5.4",
+      repoKey: "horizon",
+      createdAgoMin: 50,
+      updatedAgoMin: 1,
+      timeline: [
+        user(finished.goal),
+        launch(finished),
+        {
+          type: "user_message",
+          messageId: wakeMessageId(finished.id),
+          text: "Swarm cache-baseline finished.",
+        },
+        say("Both peers signed off on the baseline."),
+        user(active.goal),
+        launch(active),
+        say("Four peers are checking the stream cache. I’ll follow up when they sign off."),
+      ],
+    };
+    return {
+      primary: {
+        name: "primary",
+        providerMode: "standard",
+        repos: [{ key: "horizon", kind: "horizon" }],
+        visuals: [],
+        threads: [owner, ...peers],
+        swarms: [finished, active],
+        sidebar: { pinnedIds: [originAgentId], sortMode: "attention" },
       },
     };
   }

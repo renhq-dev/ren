@@ -15,7 +15,7 @@ const LIMIT = 3_000_000;
 const BUDGET = 2_000_000;
 const LAZY_ONLY_INITIAL_CHUNK_RE = /^assets\/_?whats-new-[^/]+\.js$/;
 const LAZY_SURFACE_RE =
-  /^assets\/(?:SettingsNav|GitWindow|HeartbeatView|RightSidebar|LocationPicker)-[^/]+\.js$/;
+  /^assets\/(?:SettingsNav|GitWindow|HeartbeatView|RightSidebar|SwarmDialog|SwarmGitDialog|SwarmSection|SwarmRow|LocationPicker)-[^/]+\.js$/;
 const NON_EN_LOCALES = [...SUPPORTED_LOCALES.filter((locale) => locale !== "en"), PSEUDO_LOCALE];
 const NON_EN_LOCALE_PATTERN = [...NON_EN_LOCALES]
   .sort((a, b) => b.length - a.length)

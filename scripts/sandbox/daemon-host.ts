@@ -16,6 +16,7 @@ import {
 } from "@ren/server/sandbox";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import { createSandboxAgentClients, installedProvidersForMode } from "./fake-providers.ts";
+import { seedSwarms } from "./swarm.ts";
 import { setupSandboxRepos } from "./git-fixtures.ts";
 import { visualPlaceholder } from "./presets.ts";
 import type { HostSeedConfig, SeededThreadSpec } from "./types.ts";
@@ -372,6 +373,13 @@ async function runHost(input: DaemonHostInput): Promise<void> {
       JSON.stringify(storedSchedule, null, 2),
       "utf8",
     );
+  }
+
+  if (config.swarms?.length) {
+    const worktree = repoPaths.horizon;
+    const workspaceId = workspaceIds.horizon;
+    if (!worktree || !workspaceId) throw new Error("Missing horizon workspace");
+    await seedSwarms(config.swarms, stateDir, workspaceId, worktree, isoAgoSec);
   }
 
   if (config.workflows?.length) {

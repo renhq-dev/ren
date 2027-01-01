@@ -501,5 +501,38 @@
       "many": "{count} necesitan respuesta",
       "other": "{count} necesitan respuesta"
     }
+  },
+  "timeline.swarm.title": "Enjambre",
+  "timeline.swarm.open": "Abrir tablero",
+  "timeline.tool.verb.startSwarm.done": "Enjambre iniciado",
+  "timeline.tool.verb.startSwarm.running": "Iniciando enjambre",
+  "timeline.swarm.started": "iniciado",
+  "timeline.swarm.peerCount": {
+    "plural": {
+      "one": "{count} par",
+      "many": "{count} pares",
+      "other": "{count} pares"
+    }
+  },
+  "timeline.swarm.unread": {
+    "plural": {
+      "one": "{count} sin leer",
+      "many": "{count} sin leer",
+      "other": "{count} sin leer"
+    }
+  },
+  "timeline.swarm.claimCount": {
+    "plural": {
+      "one": "{count} reserva",
+      "many": "{count} reservas",
+      "other": "{count} reservas"
+    }
+  },
+  "timeline.swarm.commits": {
+    "plural": {
+      "one": "{count} commit",
+      "many": "{count} commits",
+      "other": "{count} commits"
+    }
   }
 }

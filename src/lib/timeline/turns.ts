@@ -1,5 +1,5 @@
 import { createListReconciler } from "../sameValue";
-import { workflowLaunch } from "./daemonTools";
+import { swarmLaunch, workflowLaunch } from "./daemonTools";
 import { parseMessageSegments } from "./segments";
 import {
   API_KEY_SWITCH_TYPE,
@@ -73,7 +73,12 @@ export function readToolImage(item: TimelineItem): ToolImage | null {
 
 export function timelineStep(item: TimelineItem): StepItem | null {
   if (item.type === "reasoning") return item;
-  return item.type === "tool_call" && !item.threadMessage && !workflowLaunch(item) ? item : null;
+  return item.type === "tool_call" &&
+    !item.threadMessage &&
+    !workflowLaunch(item) &&
+    !swarmLaunch(item)
+    ? item
+    : null;
 }
 
 export function isChapterItem(item: TimelineItem): boolean {

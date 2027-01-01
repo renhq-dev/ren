@@ -206,6 +206,11 @@ function manageFolderVerbs(input: Detail | null): ToolVerbKeys {
 }
 
 const REN_TOOLS: Record<string, DaemonToolSpec> = {
+  start_swarm: {
+    verbs: verbPair("startSwarm"),
+    icon: "plan",
+    target: (input) => inputLine(input, "name"),
+  },
   run_workflow: {
     verbs: (input) => (input?.validateOnly ? verbPair("checkWorkflow") : verbPair("runWorkflow")),
     icon: "plan",
@@ -351,7 +356,7 @@ function readDaemonTool(
   return tool && Object.prototype.hasOwnProperty.call(REN_TOOLS, tool) ? tool : null;
 }
 
-function workflowOutput(raw: unknown) {
+function runOutput(raw: unknown) {
   const value = asRecord(raw)?.output ?? raw;
   const output = asRecord(value);
   const result = asRecord(output?.structuredContent) ?? output;
@@ -366,6 +371,21 @@ function workflowOutput(raw: unknown) {
   }
 }
 
+export function swarmLaunch(item: TimelineItem) {
+  if (
+    item.type !== "tool_call" ||
+    item.status !== "completed" ||
+    item.detail.type !== "unknown" ||
+    readDaemonTool(item, readMcpTool(item)) !== "start_swarm"
+  )
+    return undefined;
+  const result = runOutput(item.detail.output);
+  const runId = readText(result?.runId).trim();
+  if (!runId) return undefined;
+  const input = asRecord(item.detail.input);
+  return { runId, name: readText(result?.name) || inputLine(input, "name") };
+}
+
 export function workflowLaunch(item: TimelineItem) {
   if (
     item.type !== "tool_call" ||
@@ -376,7 +396,7 @@ export function workflowLaunch(item: TimelineItem) {
     return undefined;
   const input = asRecord(item.detail.input);
   if (input?.validateOnly) return undefined;
-  const result = workflowOutput(item.detail.output);
+  const result = runOutput(item.detail.output);
   if (typeof result?.runId !== "string" || !result.runId) return undefined;
   return {
     runId: result.runId,

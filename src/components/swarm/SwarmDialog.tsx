@@ -7,11 +7,11 @@ import { createArmConfirm } from "../../lib/interaction/confirm";
 import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import { createInterval } from "../../lib/platform/clock";
 import { createBoard, type BoardActions } from "../../lib/swarm/board";
-import { createSwarmGit } from "../../lib/swarm/swarmGit";
+import { swarmProgress } from "../../lib/swarm/swarm";
+import type { createSwarmGit } from "../../lib/swarm/swarmGit";
 import type { SwarmStore, SwarmTarget } from "../../lib/swarm/swarmStore";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
 import type { SwarmEnvironment } from "./environment";
-import { GitDialog } from "../git/GitDialog";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { DialogHeader } from "../ui/DialogHeader";
@@ -60,7 +60,10 @@ function Board(props: Props & { run: SwarmRun }) {
   const { hostId, runId } = target;
   const run = createMemo(() => props.run);
   const board = untrack(() => createBoard(props.store, target, run, props));
-  const git = createSwarmGit(app.daemon, hostId, run);
+  const store = untrack(() => props.store);
+  const openGit: ReturnType<typeof createSwarmGit>["open"] = (tab, trigger, sha = null) => {
+    store.setGitTarget({ hostId, run: run(), tab, trigger, sha });
+  };
   const [expanded, setExpanded] = createSignal(false);
   const [tab, setTab] = createSignal<Tab>("board");
   const tabs = createMemo(() => [
@@ -78,9 +81,7 @@ function Board(props: Props & { run: SwarmRun }) {
   const outcome = createMemo(() =>
     finished() ? t("threads.statusSentence.finished") : t("timeline.tool.verb.stopThread.done"),
   );
-  const progress = createMemo(() =>
-    t("timeline.swarm.progress", { signed: run().signedOffCount, total: run().peers.length }),
-  );
+  const progress = createMemo(() => swarmProgress(run()));
   const subtitle = createMemo(() => {
     if (!mobile()) return undefined;
     if (finished()) return progress();
@@ -193,7 +194,7 @@ function Board(props: Props & { run: SwarmRun }) {
             run={run()}
             hostId={hostId}
             progress={progress()}
-            openGit={git.open}
+            openGit={openGit}
             online={board.online()}
           />
         </div>
@@ -218,7 +219,7 @@ function Board(props: Props & { run: SwarmRun }) {
             board={board}
             visible={showBoard()}
             hostId={hostId}
-            openGit={git.open}
+            openGit={openGit}
           />
           <Show when={board.active()}>
             <form
@@ -256,19 +257,6 @@ function Board(props: Props & { run: SwarmRun }) {
           </Show>
         </div>
       </div>
-      <GitDialog
-        view={git.view()}
-        diff={git.diff}
-        history={git.history}
-        branch={run().branch}
-        host={app.daemon.hostPool.hostInfoFor(hostId)}
-        ahead={0}
-        behind={0}
-        isMobile={mobile()}
-        getReturnFocusEl={git.returnFocus}
-        onViewChange={git.setView}
-        onClose={() => git.setView(null)}
-      />
     </>
   );
 }

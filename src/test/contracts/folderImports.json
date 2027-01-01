@@ -106,6 +106,7 @@
       "lib/motion",
       "lib/platform",
       "lib/prWatch",
+      "lib/swarm",
       "lib/workflows"
     ],
     "lib/usage": ["lib/daemon", "lib/harnesses", "lib/i18n", "lib/platform", "lib/timeline"],

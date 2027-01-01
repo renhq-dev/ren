@@ -36,6 +36,7 @@ import type { DraftWorktreeBase } from "../../lib/locations/newThreadSidebar";
 import type { WorktreeSetupStore } from "../../lib/locations/worktreeSetup";
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { SwarmContext } from "../../lib/swarm/swarmStore";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { OpenHeartbeat } from "../../lib/threads/heartbeatDialog";
@@ -57,6 +58,7 @@ import {
 import { RightSidebarDetails } from "./RightSidebarDetails";
 import styles from "./RightSidebar.module.css";
 
+const SwarmSection = lazy(() => import("./SwarmSection"));
 const WorkflowSection = lazy(() => import("./WorkflowSection"));
 const PrWatchBackgroundRows = lazy(() => import("./PrWatchBackgroundRows"));
 
@@ -68,7 +70,9 @@ export interface RightSidebarActions {
     parentThreadId?: string,
   ) => void;
   onSelectThread?: ((threadId: string, handOff?: boolean) => void) | undefined;
-  onPeekThread?: ((threadId: string) => void) | undefined;
+  onPeekThread?:
+    | ((threadId: string, byKeyboard?: boolean, trigger?: HTMLElement) => void)
+    | undefined;
   onOpenGit: (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   onOpenHeartbeat?: OpenHeartbeat | undefined;
@@ -106,6 +110,7 @@ export function RightSidebar(props: RightSidebarProps) {
   let glide: HoverGlideHandle | undefined;
   const hostLabelFor = useContext(HostLabelContext);
   const prWatch = useContext(PrWatchContext);
+  const swarms = useContext(SwarmContext);
   const invokedSubagents = useContext(InvokedSubagentContext);
   const subagentCatalog = createMemo(
     () => invokedSubagents?.catalog?.() ?? primaryHarnessCatalog.getCached(),
@@ -116,6 +121,7 @@ export function RightSidebar(props: RightSidebarProps) {
       : undefined,
   );
   const threadId = createMemo(() => props.thread?.id ?? null);
+  const hasSwarms = createMemo(() => Boolean(swarms?.runsFor(threadId()).length));
   const worktreeHostId = createMemo(() =>
     worktreeSetupHostId(props.host, threadId(), !!props.remote),
   );
@@ -432,6 +438,16 @@ export function RightSidebar(props: RightSidebarProps) {
             resetKey={orderResetKey()}
           />
         </Loading>
+      </Errored>
+      <Errored fallback={null}>
+        <Show when={hasSwarms()}>
+          <SwarmSection
+            thread={threadId()}
+            frozen={stabilizeDynamic()}
+            resetKey={orderResetKey()}
+            onPeek={actions().onPeekThread}
+          />
+        </Show>
       </Errored>
       <Show when={hasBackground()}>
         <section class={styles.section} aria-label={t("rightSidebar.section.background")}>

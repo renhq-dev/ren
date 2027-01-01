@@ -501,5 +501,38 @@
       "many": "{count} attendent une réponse",
       "other": "{count} attendent une réponse"
     }
+  },
+  "timeline.swarm.title": "Essaim",
+  "timeline.swarm.open": "Ouvrir le tableau",
+  "timeline.tool.verb.startSwarm.done": "Essaim lancé",
+  "timeline.tool.verb.startSwarm.running": "Lancement de l’essaim",
+  "timeline.swarm.started": "lancé",
+  "timeline.swarm.peerCount": {
+    "plural": {
+      "one": "{count} pair",
+      "many": "{count} pairs",
+      "other": "{count} pairs"
+    }
+  },
+  "timeline.swarm.unread": {
+    "plural": {
+      "one": "{count} non lu",
+      "many": "{count} non lus",
+      "other": "{count} non lus"
+    }
+  },
+  "timeline.swarm.claimCount": {
+    "plural": {
+      "one": "{count} réservation",
+      "many": "{count} réservations",
+      "other": "{count} réservations"
+    }
+  },
+  "timeline.swarm.commits": {
+    "plural": {
+      "one": "{count} commit",
+      "many": "{count} commits",
+      "other": "{count} commits"
+    }
   }
 }

@@ -11,6 +11,7 @@ export interface QaViewport {
 
 interface QaScenarioContext {
   page: Page;
+  outDir: string;
   viewport: QaViewport;
   name: string;
   sandbox: SandboxManifest | null;

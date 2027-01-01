@@ -1,0 +1,68 @@
+.card[data-swarm-id] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.line > span:not([data-state-glyph]) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.line > svg {
+  color: var(--accent);
+  flex: none;
+}
+.name {
+  flex: 1;
+  color: var(--text-primary);
+  text-align: start;
+  font-weight: 500;
+}
+.peers {
+  margin-block: var(--space-1);
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--border-subtle);
+}
+button.line {
+  width: 100%;
+  min-height: 32px;
+  border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape, round);
+}
+.line[data-peer-state="signed_off"] svg,
+.line[data-peer-state="signed_off"] > span:last-child {
+  color: var(--success);
+}
+.warn,
+.line[data-peer-state="needs_input"] > span:last-child {
+  color: var(--warn);
+}
+.link {
+  padding: var(--space-2) var(--pad-row-x);
+  background: var(--bg-card-soft);
+  font-size: var(--text-sm);
+  letter-spacing: var(--text-sm-tracking);
+  line-height: var(--text-sm-leading);
+}
+@media (any-hover: hover) {
+  button.line:hover {
+    background: var(--bg-hover);
+  }
+}
+button.line:active {
+  background: var(--bg-active);
+}
+@media (max-width: 767px) {
+  button.line {
+    min-height: 44px;
+  }
+}

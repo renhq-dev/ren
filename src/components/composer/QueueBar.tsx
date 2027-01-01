@@ -6,6 +6,7 @@ import Ellipsis from "@lucide/solid/icons/ellipsis";
 import Pencil from "@lucide/solid/icons/pencil";
 import Play from "@lucide/solid/icons/play";
 import X from "@lucide/solid/icons/x";
+import { swarmWakeId } from "../../lib/swarm/swarm";
 import { workflowWakeId } from "../../lib/workflows/workflow";
 import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
 import { stripMentionIdsForDisplay } from "../../lib/composer/mentions";
@@ -62,6 +63,9 @@ import { Pill } from "../ui/Pill";
 import { ThreadLink } from "../ui/ThreadLink";
 import styles from "./QueueBar.module.css";
 
+const QueuedSwarm = lazy(() =>
+  import("../timeline/SwarmRow").then((m) => ({ default: m.QueuedSwarm })),
+);
 const QueuedWorkflow = lazy(() =>
   import("../timeline/WorkflowRow").then((m) => ({ default: m.QueuedWorkflow })),
 );
@@ -229,6 +233,7 @@ export function QueueBar(props: QueueBarProps) {
                   const removeArmed = () => ctrl.removal.isArmed(item().id);
                   const removePending = () => rowAction() === "remove";
                   const rowSlow = createDelayedPending(() => rowAction() !== null);
+                  const swarm = createMemo(() => swarmWakeId(item().id));
                   const workflow = createMemo(() => workflowWakeId(item().id));
                   const prWake = createMemo(() => parseWakeMessageId(item().id) !== null);
                   const switchTarget = createMemo(() =>
@@ -246,6 +251,7 @@ export function QueueBar(props: QueueBarProps) {
                   const removeDisabled = createMemo(() => busy() && !removePending());
                   const editable = () =>
                     !threadMessage() &&
+                    !swarm() &&
                     !workflow() &&
                     !prWake() &&
                     canRoundTripEdit(
@@ -306,6 +312,15 @@ export function QueueBar(props: QueueBarProps) {
                                 threads={props.threads}
                                 catalog={props.harnessCatalog ?? []}
                               />
+                            )}
+                          </Show>
+                          <Show when={swarm()}>
+                            {(id) => (
+                              <Errored fallback={null}>
+                                <Loading>
+                                  <QueuedSwarm thread={props.threadId ?? null} id={id()} />
+                                </Loading>
+                              </Errored>
                             )}
                           </Show>
                           <Show when={workflow()}>
@@ -457,7 +472,11 @@ export function QueueBar(props: QueueBarProps) {
                               </Keyed>
                             </div>
                           </Show>
-                          <Show when={!threadMessage() && !workflow() && !prWake() && hasText()}>
+                          <Show
+                            when={
+                              !threadMessage() && !swarm() && !workflow() && !prWake() && hasText()
+                            }
+                          >
                             <span class={styles.text}>{displayText()}</span>
                           </Show>
                         </div>

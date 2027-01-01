@@ -18,6 +18,7 @@ Code names follow the UI terms. SDK fields, RPC names, and stored or wire keys (
 | **Peek** | Floating preview of another thread without leaving the stage | `ThreadPeek`, `peekThread` | — |
 | **Thread** | Any navigable chat session in `ren` | `agent` | `Agent`, `Conversation` |
 | **Session** | External CLI session imported through Quick switcher (`Sessions`) | `fetchRecentProviderSessions` | `Session` for a `ren` thread |
+| **Swarm** / **Board** | Peers work in one worktree and share a chronological board. A peer signs off explicitly. The swarm finishes when every peer has signed off. | `ren-swarm`, `swarm_done` | channels, chat rooms |
 | **Subagent** | Delegated worker spawned by a thread | `parentAgentId`, `provider_subagents` | `Child`, `Child thread`, `Parent` (use `in <title>` / `Back to <title>`) |
 | **Completed** | Subsection of completed or canceled harness subagents in the right sidebar (failed harness subagents stay visible above it) | `completedEntries` | `Finished` for the subsection header |
 | **Thread actions** / **Thread menu** | `Thread actions` for the action trigger and menu; `Thread menu` for the open surface | `ThreadActions`, `ThreadTitleMenu` | — |

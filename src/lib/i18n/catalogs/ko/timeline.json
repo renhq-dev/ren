@@ -477,5 +477,30 @@
     "plural": {
       "other": "{count}명 입력 필요"
     }
+  },
+  "timeline.swarm.title": "스웜",
+  "timeline.swarm.open": "보드 열기",
+  "timeline.tool.verb.startSwarm.done": "스웜 시작됨",
+  "timeline.tool.verb.startSwarm.running": "스웜 시작 중",
+  "timeline.swarm.started": "시작됨",
+  "timeline.swarm.peerCount": {
+    "plural": {
+      "other": "동료 {count}명"
+    }
+  },
+  "timeline.swarm.unread": {
+    "plural": {
+      "other": "읽지 않음 {count}개"
+    }
+  },
+  "timeline.swarm.claimCount": {
+    "plural": {
+      "other": "작업 경로 {count}개"
+    }
+  },
+  "timeline.swarm.commits": {
+    "plural": {
+      "other": "커밋 {count}개"
+    }
   }
 }

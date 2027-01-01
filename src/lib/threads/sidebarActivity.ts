@@ -67,7 +67,7 @@ export function createSidebarActivity(options: {
     () => {
       if (!threadId()) return [];
       const items = withoutPrWatchWork(activity().bgItems(), prs.live()).filter(
-        (item) => !isWorkflowItem(item),
+        (item) => !isWorkflowItem(item) && !item.id.startsWith("daemon:swarm:"),
       );
       return prLoaded() ? items : items.filter((item) => !isPrWatchWork(item));
     },

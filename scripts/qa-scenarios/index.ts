@@ -1,3 +1,4 @@
+import { swarmBoardScenario } from "./swarmBoard.ts";
 import { workflowOutcomeScenario } from "./workflowOutcome.ts";
 import { composerDraftMentionQueueScenario } from "./composerDraftMentionQueue.ts";
 import { domLeakCycleScenario } from "./domLeakCycle.ts";
@@ -16,6 +17,7 @@ export const QA_SCENARIOS: readonly QaScenario[] = [
   sidebarAndKeyboardFlowScenario,
   timelineScrollAndStreamScenario,
   workflowOutcomeScenario,
+  swarmBoardScenario,
   composerDraftMentionQueueScenario,
   offlineReconnectRecoveryScenario,
   domLeakCycleScenario,

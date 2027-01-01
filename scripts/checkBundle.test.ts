@@ -171,20 +171,27 @@ describe("check-bundle", () => {
     });
   });
 
-  it.each(["SettingsNav", "GitWindow", "HeartbeatView", "RightSidebar", "LocationPicker"])(
-    "rejects preloading the %s surface at startup",
-    (name) => {
-      const file = `assets/${name}-abc_def.js`;
-      const dir = createDist(
-        { "assets/index-a.js": "", [file]: "export default 1;" },
-        `<link rel="modulepreload" href="/${file}"><script type="module" src="/assets/index-a.js"></script>`,
-      );
-      expect(measureInitialStaticGraph(dir)).toMatchObject({
-        ok: false,
-        error: expect.stringContaining(file),
-      });
-    },
-  );
+  it.each([
+    "SettingsNav",
+    "GitWindow",
+    "HeartbeatView",
+    "RightSidebar",
+    "SwarmDialog",
+    "SwarmGitDialog",
+    "SwarmRow",
+    "SwarmSection",
+    "LocationPicker",
+  ])("rejects preloading the %s surface at startup", (name) => {
+    const file = `assets/${name}-abc_def.js`;
+    const dir = createDist(
+      { "assets/index-a.js": "", [file]: "export default 1;" },
+      `<link rel="modulepreload" href="/${file}"><script type="module" src="/assets/index-a.js"></script>`,
+    );
+    expect(measureInitialStaticGraph(dir)).toMatchObject({
+      ok: false,
+      error: expect.stringContaining(file),
+    });
+  });
 
   it("rejects lazy whats-new release-note chunks that leak into the initial static graph or modulepreload", () => {
     const staticLeak = createDist(

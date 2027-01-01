@@ -202,7 +202,7 @@ export default function App() {
   const messageFileReader = (hostId: string | null) =>
     daemon.connState() === "connected" ? (daemon.getClientForHost(hostId)?.readFile ?? null) : null;
   const pluginHosts = createPluginHosts(daemon, primaryHostId);
-  const swarms = createSwarmStore(pluginHosts);
+  const swarms = createSwarmStore(pluginHosts, daemon.threads);
   const workflows = createWorkflowStore(pluginHosts);
   const [workflowTarget, setWorkflowTarget] = createSignal<{ thread: string; id: string } | null>(
     null,

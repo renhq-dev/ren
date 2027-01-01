@@ -116,7 +116,8 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
       onOpenSubagent: (id, _row, byKeyboard, parentId) =>
         run(() => onOpenSubagent(id, triggerEl ?? null, byKeyboard, parentId)),
       onSelectThread: onSelectThread && ((id, handOff) => run(() => onSelectThread(id, handOff))),
-      onPeekThread: onPeekThread && ((id) => run(() => onPeekThread(id))),
+      onPeekThread:
+        onPeekThread && ((id, byKeyboard) => run(() => onPeekThread(id, byKeyboard, triggerEl))),
       onOpenGit: (tab, _row, byKeyboard) =>
         run(() => onOpenGit(tab, triggerEl ?? null, byKeyboard)),
       onOpenFiles: (path, _row, byKeyboard) =>

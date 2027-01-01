@@ -489,5 +489,34 @@
       "one": "{count} benötigt Eingabe",
       "other": "{count} benötigen Eingaben"
     }
+  },
+  "timeline.swarm.title": "Schwarm",
+  "timeline.swarm.open": "Pinnwand öffnen",
+  "timeline.tool.verb.startSwarm.done": "Schwarm gestartet",
+  "timeline.tool.verb.startSwarm.running": "Schwarm wird gestartet",
+  "timeline.swarm.started": "gestartet",
+  "timeline.swarm.peerCount": {
+    "plural": {
+      "one": "{count} Mitwirkender",
+      "other": "{count} Mitwirkende"
+    }
+  },
+  "timeline.swarm.unread": {
+    "plural": {
+      "one": "{count} ungelesen",
+      "other": "{count} ungelesen"
+    }
+  },
+  "timeline.swarm.claimCount": {
+    "plural": {
+      "one": "{count} Reservierung",
+      "other": "{count} Reservierungen"
+    }
+  },
+  "timeline.swarm.commits": {
+    "plural": {
+      "one": "{count} Commit",
+      "other": "{count} Commits"
+    }
   }
 }

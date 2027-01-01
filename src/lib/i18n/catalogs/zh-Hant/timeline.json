@@ -477,5 +477,30 @@
     "plural": {
       "other": "{count} 人需要輸入"
     }
+  },
+  "timeline.swarm.title": "叢集",
+  "timeline.swarm.open": "開啟看板",
+  "timeline.tool.verb.startSwarm.done": "已啟動叢集",
+  "timeline.tool.verb.startSwarm.running": "正在啟動叢集",
+  "timeline.swarm.started": "已啟動",
+  "timeline.swarm.peerCount": {
+    "plural": {
+      "other": "{count} 位成員"
+    }
+  },
+  "timeline.swarm.unread": {
+    "plural": {
+      "other": "{count} 則未讀"
+    }
+  },
+  "timeline.swarm.claimCount": {
+    "plural": {
+      "other": "{count} 項認領"
+    }
+  },
+  "timeline.swarm.commits": {
+    "plural": {
+      "other": "{count} 次提交"
+    }
   }
 }

@@ -1046,5 +1046,38 @@
       "other": "{count} need input"
     },
     "description": "Count of peers waiting for input"
+  },
+  "timeline.swarm.title": "Swarm",
+  "timeline.swarm.open": "Open board",
+  "timeline.tool.verb.startSwarm.done": "Started swarm",
+  "timeline.tool.verb.startSwarm.running": "Starting swarm",
+  "timeline.swarm.started": "started",
+  "timeline.swarm.peerCount": {
+    "plural": {
+      "one": "{count} peer",
+      "other": "{count} peers"
+    },
+    "description": "Peers in this swarm"
+  },
+  "timeline.swarm.unread": {
+    "plural": {
+      "one": "{count} unread",
+      "other": "{count} unread"
+    },
+    "description": "Unread board messages for this peer"
+  },
+  "timeline.swarm.claimCount": {
+    "plural": {
+      "one": "{count} claim",
+      "other": "{count} claims"
+    },
+    "description": "Active path claims"
+  },
+  "timeline.swarm.commits": {
+    "plural": {
+      "one": "{count} commit",
+      "other": "{count} commits"
+    },
+    "description": "Commits made by swarm peers"
   }
 }

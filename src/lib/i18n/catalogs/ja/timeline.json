@@ -477,5 +477,30 @@
     "plural": {
       "other": "{count} 件の入力待ち"
     }
+  },
+  "timeline.swarm.title": "スウォーム",
+  "timeline.swarm.open": "ボードを開く",
+  "timeline.tool.verb.startSwarm.done": "スウォームを開始しました",
+  "timeline.tool.verb.startSwarm.running": "スウォームを開始中",
+  "timeline.swarm.started": "開始",
+  "timeline.swarm.peerCount": {
+    "plural": {
+      "other": "{count} 人"
+    }
+  },
+  "timeline.swarm.unread": {
+    "plural": {
+      "other": "未読 {count} 件"
+    }
+  },
+  "timeline.swarm.claimCount": {
+    "plural": {
+      "other": "担当 {count} 件"
+    }
+  },
+  "timeline.swarm.commits": {
+    "plural": {
+      "other": "{count} コミット"
+    }
   }
 }

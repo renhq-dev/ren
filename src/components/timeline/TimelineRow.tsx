@@ -31,7 +31,8 @@ import {
 import { PrimaryHostContext } from "../../lib/daemon/hostRef";
 import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { workflowWakeId } from "../../lib/workflows/workflow";
-import { workflowLaunch } from "../../lib/timeline/daemonTools";
+import { swarmWakeId } from "../../lib/swarm/swarm";
+import { swarmLaunch, workflowLaunch } from "../../lib/timeline/daemonTools";
 import { isPrWakeMessage } from "../../lib/prWatch/prWatchCore";
 import {
   parseMessageSegments,
@@ -78,6 +79,7 @@ import styles from "./TimelineRow.module.css";
 import { createForkRun, TurnFooter, TurnFooterReserve } from "./TurnFooter";
 import { MessageSegmentView } from "./MessageSegmentView";
 
+const SwarmRow = lazy(() => import("./SwarmRow"));
 const WorkflowRow = lazy(() => import("./WorkflowRow"));
 const PrTimelineRow = lazy(() => import("./PrWatchRows"));
 
@@ -433,6 +435,10 @@ export function TimelineRow(props: TimelineRowProps) {
       ? handleStartSignIn
       : undefined;
   });
+  const swarm = createMemo(() => swarmLaunch(item()));
+  const swarmId = createMemo(() =>
+    props.item.type === "user_message" ? swarmWakeId(props.item.messageId) : swarm()?.runId,
+  );
   const launch = createMemo(() => workflowLaunch(item()));
   const workflowId = createMemo(() =>
     props.item.type === "user_message" ? workflowWakeId(props.item.messageId) : launch()?.runId,
@@ -457,6 +463,25 @@ export function TimelineRow(props: TimelineRowProps) {
   const messageProps = { row: props, fork, forkAction, messageMenu };
   return (
     <Switch fallback={<ErrorBox {...props} />}>
+      <Match when={swarmId()}>
+        {(id) => (
+          <Errored fallback={null}>
+            <Loading>
+              <SwarmRow
+                thread={props.threadId ?? null}
+                id={id()}
+                launch={swarm()}
+                itemKey={item().key}
+                timestamp={item().timestamp}
+                isTurnStart={props.isTurnStart}
+                searchActive={props.searchActive}
+                arrival={props.arrival}
+                holdPosition={props.holdPosition}
+              />
+            </Loading>
+          </Errored>
+        )}
+      </Match>
       <Match when={workflowId()}>
         {(id) => (
           <Errored fallback={null}>

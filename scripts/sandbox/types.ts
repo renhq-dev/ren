@@ -2,7 +2,7 @@ import type { AgentTimelineItem } from "@ren/server/sandbox";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
 import type { WorkflowBadge, WorkflowDisplay, WorkflowRun } from "@ren/protocol/ren/workflows";
 
-export const PRESET_NAMES = ["empty", "default", "stress", "live", "multi-host"] as const;
+export const PRESET_NAMES = ["empty", "default", "stress", "swarm", "live", "multi-host"] as const;
 
 export type PresetName = (typeof PRESET_NAMES)[number];
 
@@ -118,6 +118,15 @@ interface SeededPrWatchSpec {
   mergeStateStatus: "CLEAN" | "BLOCKED" | "DIRTY";
 }
 
+export interface SeededSwarmSpec {
+  id: string;
+  name: string;
+  goal: string;
+  originAgentId: string;
+  peers: SeededThreadSpec[];
+  finished: boolean;
+}
+
 export interface HostSeedConfig {
   name: string;
   providerMode: ProviderFixtureMode;
@@ -127,6 +136,7 @@ export interface HostSeedConfig {
   sidebar: Partial<SidebarState>;
   schedules?: SeededScheduleSpec[];
   workflows?: SeededWorkflowSpec[];
+  swarms?: SeededSwarmSpec[];
   prWatches?: SeededPrWatchSpec[];
 }
 

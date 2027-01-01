@@ -501,5 +501,38 @@
       "many": "{count} aguardam resposta",
       "other": "{count} aguardam resposta"
     }
+  },
+  "timeline.swarm.title": "Enxame",
+  "timeline.swarm.open": "Abrir quadro",
+  "timeline.tool.verb.startSwarm.done": "Enxame iniciado",
+  "timeline.tool.verb.startSwarm.running": "Iniciando enxame",
+  "timeline.swarm.started": "iniciado",
+  "timeline.swarm.peerCount": {
+    "plural": {
+      "one": "{count} par",
+      "many": "{count} pares",
+      "other": "{count} pares"
+    }
+  },
+  "timeline.swarm.unread": {
+    "plural": {
+      "one": "{count} não lida",
+      "many": "{count} não lidas",
+      "other": "{count} não lidas"
+    }
+  },
+  "timeline.swarm.claimCount": {
+    "plural": {
+      "one": "{count} reserva",
+      "many": "{count} reservas",
+      "other": "{count} reservas"
+    }
+  },
+  "timeline.swarm.commits": {
+    "plural": {
+      "one": "{count} commit",
+      "many": "{count} commits",
+      "other": "{count} commits"
+    }
   }
 }
