@@ -164,7 +164,6 @@ export function TurnFooter(props: TurnFooterProps) {
                   class={styles.meta}
                   datetime={props.timestamp}
                   tabindex={0}
-                  aria-label={full()}
                   data-tooltip={full()}
                 >
                   {text()}

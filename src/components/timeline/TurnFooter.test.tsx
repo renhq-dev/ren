@@ -1,6 +1,7 @@
 import { flush as flushSync } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { formatFullTimestamp } from "../../lib/timeFormat";
 import { TurnFooter } from "./TurnFooter";
 
 describe("TurnFooter", () => {
@@ -37,7 +38,7 @@ describe("TurnFooter", () => {
     document.body.append(hostA, hostB);
 
     const disposeA = render(
-      () => <TurnFooter text="Hello" timestamp={start.toISOString()} />,
+      () => <TurnFooter text="Hello" timestamp={start.toISOString()} durationMs={12_000} />,
       hostA,
     );
     disposers.push(disposeA);
@@ -57,8 +58,10 @@ describe("TurnFooter", () => {
     time.focus();
     expect(document.activeElement).toBe(time);
     expect(time.dateTime).toBe(start.toISOString());
-    expect(time.dataset.tooltip).toBe(time.getAttribute("aria-label"));
-    expect(hostA.textContent).toContain("1m");
+    expect(time.hasAttribute("aria-label")).toBe(false);
+    expect(time.dataset.tooltip).toBe(formatFullTimestamp(start.toISOString()));
+    expect(time.textContent).toContain("1m");
+    expect(time.textContent).toContain("12s");
     expect(hostB.textContent).toContain("1m");
 
     disposers.pop()?.();
