@@ -10,6 +10,7 @@ import {
 import {
   assertScenario,
   isMobileViewport,
+  openNewThreadDraft,
   SCENARIO_TIMEOUT,
   waitForHidden,
   waitForVisible,
@@ -91,6 +92,60 @@ async function checkColdDelayedBoot(
   }
 }
 
+export async function checkDraftSwitchStability(
+  context: BrowserContext,
+  baseOrigin: string,
+  sourceThreadId: string,
+  mobile: boolean,
+) {
+  const probe = await context.newPage();
+  try {
+    await probe.addInitScript(installDelayedRpcInitScript, BOOT_DELAY_CONFIG);
+    await probe.addInitScript(installStabilityObserverInitScript, {
+      selector: DEFAULT_STABILITY_SELECTOR,
+      bootWindowMs: 1200,
+    });
+    const threadUrl = new URL(baseOrigin);
+    threadUrl.searchParams.set("thread", sourceThreadId);
+    await probe.goto(threadUrl.toString(), { waitUntil: "load" });
+    await waitForHidden(probe.locator("#ren-boot-splash"));
+    await waitForVisible(probe.locator("[data-timeline-scroll]"));
+    assertScenario(
+      (await probe.locator("main h1").count()) === 0,
+      "Draft switch check must start on an existing thread, not a draft",
+    );
+
+    await openNewThreadDraft(probe, mobile);
+    await waitForVisible(probe.locator("main h1"));
+    const started = await probe.evaluate(() => {
+      const api = (globalThis as unknown as StabilityGlobal).__renQaStability;
+      if (!api) return false;
+      api.beginWindow("draft-switch", { root: "main" });
+      return true;
+    });
+    assertScenario(started, "Stability observer missing during draft switch check");
+    await probe.waitForTimeout(700);
+    const switchReport = await probe.evaluate(() => {
+      const api = (globalThis as unknown as StabilityGlobal).__renQaStability;
+      return api ? api.endWindow() : null;
+    });
+    assertScenario(
+      switchReport?.label === "draft-switch",
+      "Stability observer did not produce a draft-switch report",
+    );
+    const optionControl = mobile
+      ? probe.getByRole("button", { name: /^Options:/ })
+      : probe.locator('button[aria-label="Fast mode"]');
+    await waitForVisible(optionControl);
+    assertScenario(
+      switchReport.events.length === 0 && switchReport.syntheticCls === 0,
+      `Thread -> draft switch shifted after reveal (cls=${switchReport.syntheticCls}): ${formatStabilityCulprits(switchReport.events)}`,
+    );
+  } finally {
+    await probe.close();
+  }
+}
+
 export const layoutStabilityScenario: QaScenario = {
   name: "layout-stability",
   description:
@@ -153,22 +208,9 @@ export const layoutStabilityScenario: QaScenario = {
       );
     }
 
-    await page.keyboard.press("Meta+n");
-    await waitForVisible(page.locator('[data-picker-trigger="model"]'));
-    await page.waitForTimeout(250);
-    await page.evaluate(() => {
-      const api = (globalThis as unknown as StabilityGlobal).__renQaStability;
-      api?.beginWindow("draft-settle", { root: "main" });
-    });
-    await page.waitForTimeout(500);
-    const switchReport = await page.evaluate(() => {
-      const api = (globalThis as unknown as StabilityGlobal).__renQaStability;
-      return api?.endWindow() ?? { label: "draft-settle", syntheticCls: 0, events: [] };
-    });
-    assertScenario(
-      switchReport.events.length === 0,
-      `New thread switch shifted after settle: ${formatStabilityCulprits(switchReport.events)}`,
-    );
+    const cliId = sandbox.threads.cli || sandbox.threads.workflow;
+    assertScenario(cliId, "layout-stability requires a non-claude seeded thread alias");
+    await checkDraftSwitchStability(context, baseUrl.origin, cliId, mobile);
 
     await page.waitForTimeout(50);
     await waitForVisible(page.locator("main"), SCENARIO_TIMEOUT);

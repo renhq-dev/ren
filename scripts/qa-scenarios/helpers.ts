@@ -39,6 +39,11 @@ export async function ensureLeftSidebarOpen(page: Page, isMobile: boolean): Prom
     return drawer;
   }
   const sidebar = page.locator('aside[aria-label="Threads"]');
+  if (!(await sidebar.isVisible())) {
+    const toggle = page.getByRole("button", { name: /^Open left sidebar/ });
+    await waitForVisible(toggle);
+    await toggle.click();
+  }
   await waitForVisible(sidebar);
   return sidebar;
 }
@@ -72,16 +77,25 @@ export async function openRightSidebar(page: Page): Promise<Locator> {
 
 export async function openSettingsDialog(page: Page, isMobile: boolean): Promise<Locator> {
   const dialog = page.locator("[data-settings-dialog]");
-  if (isMobile) {
-    const sidebar = await ensureLeftSidebarOpen(page, true);
-    const settingsBtn = sidebar.getByRole("button", { name: "Settings" });
-    await waitForVisible(settingsBtn);
-    await settingsBtn.click();
-  } else {
-    await page.keyboard.press("Meta+,");
-  }
+  const sidebar = await ensureLeftSidebarOpen(page, isMobile);
+  const settingsBtn = sidebar.getByRole("button", { name: "Settings" });
+  await waitForVisible(settingsBtn);
+  await settingsBtn.click();
   await waitForVisible(dialog);
   return dialog;
+}
+
+export async function openNewThreadDraft(page: Page, isMobile: boolean): Promise<void> {
+  if (isMobile) {
+    const sidebar = await ensureLeftSidebarOpen(page, true);
+    const button = sidebar.getByRole("button", { name: /^New thread(?:,|$)/ }).first();
+    await waitForVisible(button);
+    await button.click();
+    return;
+  }
+  const button = page.getByRole("button", { name: /^New thread(?:,|$)/ }).first();
+  await waitForVisible(button);
+  await button.click();
 }
 
 export function escapeRegex(value: string): string {

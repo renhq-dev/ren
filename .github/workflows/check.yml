@@ -75,7 +75,7 @@ jobs:
             ':!src/test' ':(exclude,glob)src/**/*.test.*' \
             packages/daemon/packages/protocol packages/daemon/packages/client \
             ':(exclude,glob)packages/daemon/**/*.test.*' \
-            scripts/check-a11y.mjs scripts/focus-rings.mjs scripts/sandbox/args.ts scripts/i18n \
+            scripts/check-a11y.mjs scripts/check-stability.mjs scripts/qa-webkit.mjs scripts/stability-telemetry.mjs scripts/qa-scenarios/settingsStability.ts scripts/qa-scenarios/layoutStability.ts scripts/qa-scenarios/helpers.ts scripts/focus-rings.mjs scripts/sandbox/args.ts scripts/sandbox/fake-providers.ts scripts/i18n \
             server/devServer.ts server/httpUtils.ts server/localRoutes.ts \
             vite.config.ts tsconfig.json package.json pnpm-lock.yaml pnpm-workspace.yaml \
             .github/actions .github/workflows/check.yml; then

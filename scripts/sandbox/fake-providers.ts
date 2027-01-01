@@ -153,6 +153,22 @@ const PROVIDER_CATALOGS: Partial<Record<string, ProviderCatalog>> = {
   },
 };
 
+type SandboxDraftControls = Awaited<ReturnType<NonNullable<AgentClient["listControls"]>>>;
+
+const CLAUDE_CONTROLS: SandboxDraftControls = {
+  controls: [
+    {
+      type: "toggle",
+      key: "fast_mode",
+      label: "Fast mode",
+      description: "Prioritize lower-latency responses",
+      icon: "zap",
+      defaultValue: false,
+    },
+  ],
+  options: { fast_mode: false },
+};
+
 const SLASH_COMMANDS: AgentSlashCommand[] = [
   {
     name: "review",
@@ -864,6 +880,13 @@ function createAvailableClient(provider: string): AgentClient {
     async listCommands(): Promise<AgentSlashCommand[]> {
       return SLASH_COMMANDS;
     },
+    ...(provider === "claude"
+      ? {
+          async listControls(): Promise<SandboxDraftControls> {
+            return CLAUDE_CONTROLS;
+          },
+        }
+      : {}),
     async isAvailable(): Promise<boolean> {
       return true;
     },

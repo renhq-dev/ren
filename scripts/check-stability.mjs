@@ -6,6 +6,7 @@ import { runQaCli } from "./qa-cli.ts";
 import { cliArgs, parseChoice } from "./sandbox/args.ts";
 import { startSandbox } from "./sandbox/runner.ts";
 import { checkSettingsStability } from "./qa-scenarios/settingsStability.ts";
+import { checkDraftSwitchStability } from "./qa-scenarios/layoutStability.ts";
 import {
   BOOT_DELAY_CONFIG,
   DEFAULT_STABILITY_SELECTOR,
@@ -68,6 +69,7 @@ const STABILITY_SUITES = [
       },
     ],
     settingsStabilityViewports: ["desktop", "narrow"],
+    draftSwitch: { thread: "cli", viewports: ["desktop", "narrow"] },
   },
   {
     preset: "empty",
@@ -262,6 +264,45 @@ async function runBootCase(browser, manifest, entry, viewportName, opts) {
   }
 }
 
+async function runDraftSwitchCase(browser, manifest, threadAlias, viewportName) {
+  const viewport = VIEWPORTS[viewportName];
+  const threadId = manifest.threads[threadAlias];
+  if (!threadId) throw new Error(`check-stability: missing thread alias "${threadAlias}"`);
+  const context = await browser.newContext({
+    viewport: { width: viewport.width, height: viewport.height },
+    deviceScaleFactor: viewport.deviceScaleFactor,
+    hasTouch: viewport.hasTouch ?? false,
+    isMobile: viewport.isMobile ?? false,
+  });
+  try {
+    await checkDraftSwitchStability(
+      context,
+      new URL(manifest.url).origin,
+      threadId,
+      Boolean(viewport.isMobile),
+    );
+    return {
+      id: "default-draft-switch",
+      viewport: viewportName,
+      nativeCls: 0,
+      syntheticCls: 0,
+      bootShifts: 0,
+      errors: [],
+    };
+  } catch (error) {
+    return {
+      id: "default-draft-switch",
+      viewport: viewportName,
+      nativeCls: 0,
+      syntheticCls: 0,
+      bootShifts: 0,
+      errors: [error instanceof Error ? error.message : String(error)],
+    };
+  } finally {
+    await context.close();
+  }
+}
+
 async function runSettingsCase(browser, manifest, viewportName) {
   const viewport = VIEWPORTS[viewportName];
   const context = await browser.newContext({
@@ -330,6 +371,19 @@ async function run(signal) {
         for (const viewportName of suite.settingsStabilityViewports ?? []) {
           signal.throwIfAborted();
           results.push(await runSettingsCase(browser, sandbox.manifest, viewportName));
+        }
+        if (suite.draftSwitch) {
+          for (const viewportName of suite.draftSwitch.viewports) {
+            signal.throwIfAborted();
+            results.push(
+              await runDraftSwitchCase(
+                browser,
+                sandbox.manifest,
+                suite.draftSwitch.thread,
+                viewportName,
+              ),
+            );
+          }
         }
       } finally {
         await sandbox.close();

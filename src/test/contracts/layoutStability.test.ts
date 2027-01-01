@@ -26,38 +26,74 @@ const LAYOUT_TRANSITION_ALLOWLIST = new Set([
 ]);
 
 const LAYOUT_TRANSITION_PROPS = new Set([
+  "all",
   "width",
   "min-width",
   "max-width",
+  "inline-size",
+  "min-inline-size",
+  "max-inline-size",
   "height",
   "min-height",
   "max-height",
+  "block-size",
+  "min-block-size",
+  "max-block-size",
   "top",
   "right",
   "bottom",
   "left",
+  "inset",
+  "inset-block",
+  "inset-inline",
   "margin",
   "margin-top",
   "margin-right",
   "margin-bottom",
   "margin-left",
+  "margin-block",
+  "margin-inline",
   "padding",
   "padding-top",
   "padding-right",
   "padding-bottom",
   "padding-left",
+  "padding-block",
+  "padding-inline",
+  "grid-template-rows",
+  "grid-template-columns",
+  "flex-basis",
+  "gap",
+  "row-gap",
+  "column-gap",
   "font-size",
   "font-weight",
 ]);
+
+function isNullishFallbackAttr(attr: unknown): boolean {
+  if (!isNode(attr) || attr.type !== "JSXAttribute") return true;
+  const value = attr.value;
+  if (!isNode(value) || value.type !== "JSXExpressionContainer") return false;
+  const expr = value.expression;
+  if (!isNode(expr)) return false;
+  if (expr.type === "Literal" && (expr.value === null || expr.value === false)) return true;
+  if (expr.type === "Identifier" && expr.name === "undefined") return true;
+  return false;
+}
+
+function isBareLoadingElement(node: unknown): boolean {
+  if (!isNode(node) || node.type !== "JSXOpeningElement" || !isNode(node.name)) return false;
+  if (node.name.type !== "JSXIdentifier" || node.name.name !== "Loading") return false;
+  const attrs = jsxAttributes(node);
+  if (!attrs.has("fallback")) return true;
+  return isNullishFallbackAttr(attrs.get("fallback"));
+}
 
 function countBareLoadingBoundaries(file: string, source: string): number {
   if (!source.includes("<Loading")) return 0;
   let count = 0;
   walk(parseTsModule(file, source).program, (node) => {
-    if (node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
-    if (node.name.type !== "JSXIdentifier" || node.name.name !== "Loading") return;
-    const attrs = jsxAttributes(node);
-    if (!attrs.has("fallback")) count++;
+    if (isBareLoadingElement(node)) count++;
   });
   return count;
 }
@@ -66,9 +102,7 @@ function findBareLoadingLines(file: string, source: string): string[] {
   if (!source.includes("<Loading")) return [];
   const lines: string[] = [];
   walk(parseTsModule(file, source).program, (node) => {
-    if (node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
-    if (node.name.type !== "JSXIdentifier" || node.name.name !== "Loading") return;
-    if (!jsxAttributes(node).has("fallback")) {
+    if (isBareLoadingElement(node)) {
       lines.push(`${file}:${lineAt(source, node.start)}`);
     }
   });
@@ -92,6 +126,8 @@ function transitionPropertyFromLayer(layer: string): string | null {
     }
   }
   if (current) tokens.push(current);
+  if (tokens.length === 0) return null;
+  if (tokens.some((token) => token.toLowerCase() === "none")) return null;
   const prop =
     tokens.find(
       (token) =>
@@ -106,7 +142,8 @@ function transitionPropertyFromLayer(layer: string): string | null {
     tokens.find((token) => /^(?:-?(?:\d+\.?\d*|\.\d+)m?s|var\(--dur-[\w-]+\))$/i.test(token)) ??
     null;
   if (duration && /^0(?:\.0+)?m?s$/i.test(duration)) return null;
-  return prop?.toLowerCase() ?? null;
+  if (!prop) return duration ? "all" : null;
+  return prop.toLowerCase();
 }
 
 function findLayoutTransitionOffenders(
@@ -192,11 +229,23 @@ describe("layout stability contracts", () => {
 });
 
 describe("layout stability detector non-vacuity", () => {
-  it("flags bare <Loading> while allowing <Loading fallback={...}>", () => {
+  it("flags bare <Loading> and nullish fallbacks while allowing real fallbacks", () => {
     expect(
       countBareLoadingBoundaries(
         "src/components/Bad.tsx",
         "export const Bad = () => <Loading><Child /></Loading>;",
+      ),
+    ).toBe(1);
+    expect(
+      countBareLoadingBoundaries(
+        "src/components/BadNull.tsx",
+        "export const BadNull = () => <Loading fallback={null}><Child /></Loading>;",
+      ),
+    ).toBe(1);
+    expect(
+      countBareLoadingBoundaries(
+        "src/components/BadUndef.tsx",
+        "export const BadUndef = () => <Loading fallback={undefined}><Child /></Loading>;",
       ),
     ).toBe(1);
     expect(
@@ -207,7 +256,7 @@ describe("layout stability detector non-vacuity", () => {
     ).toBe(0);
   });
 
-  it("flags non-zero layout transitions while allowing transform/opacity and 0ms snaps", () => {
+  it("flags layout, all, omitted-property, and grid/logical transitions while allowing compositor props and 0ms/none", () => {
     const fakeRule = (entries: Array<[string, string]>): Rule => ({
       file: "src/components/Example.module.css",
       selector: ".box",
@@ -220,19 +269,25 @@ describe("layout stability detector non-vacuity", () => {
       findLayoutTransitionOffenders(
         [
           fakeRule([["transition", "height 160ms ease, opacity 120ms ease"]]),
+          fakeRule([["transition", "all 150ms ease"]]),
+          fakeRule([["transition", "150ms ease"]]),
+          fakeRule([["transition", "grid-template-rows 180ms ease"]]),
+          fakeRule([["transition", "gap 120ms ease, inline-size 120ms ease"]]),
           fakeRule([
-            ["transition-property", "width, opacity"],
-            ["transition-duration", "150ms, 150ms"],
+            ["transition-property", "width, flex-basis, opacity"],
+            ["transition-duration", "150ms, 150ms, 150ms"],
           ]),
         ],
         new Set(),
       ).offenders,
-    ).toHaveLength(2);
+    ).toHaveLength(8);
     expect(
       findLayoutTransitionOffenders(
         [
           fakeRule([["transition", "transform 160ms ease, opacity 120ms ease"]]),
           fakeRule([["transition", "height 0ms linear"]]),
+          fakeRule([["transition", "none"]]),
+          fakeRule([["transition", "0ms ease"]]),
         ],
         new Set(),
       ).offenders,

@@ -36,7 +36,7 @@ export const BOOT_DELAY_CONFIG = {
     { match: "instructions", delayMs: 260 },
     { match: "providers", delayMs: 180 },
     { match: "profiles", delayMs: 220 },
-    { match: "config", delayMs: 200 },
+    { match: "config", delayMs: 290 },
     { match: '"watches"', delayMs: 260 },
     { match: '"runs"', delayMs: 260 },
     { match: "ren-workflows", delayMs: 260 },
@@ -405,14 +405,19 @@ export function installDelayedRpcInitScript(config) {
           return origAdd(type, listener, listenerOpts);
         };
         let userOnMessage = null;
+        let wrappedOnMessage = null;
         Object.defineProperty(this, "onmessage", {
           get: () => userOnMessage,
           set: (fn) => {
+            if (wrappedOnMessage) {
+              this.removeEventListener("message", wrappedOnMessage);
+              wrappedOnMessage = null;
+            }
             userOnMessage = fn;
-            origAdd(
-              "message",
-              wrap((ev) => userOnMessage?.call(this, ev)),
-            );
+            if (typeof fn === "function") {
+              wrappedOnMessage = wrap((ev) => fn.call(this, ev));
+              origAdd("message", wrappedOnMessage);
+            }
           },
         });
       }
