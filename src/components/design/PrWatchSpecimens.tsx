@@ -4,6 +4,7 @@ import { prWakeCards } from "../../lib/prWatch/prWakeCards";
 import { watchSummary, type PrWatchStepState } from "../../lib/prWatch/prWatchCore";
 import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
 import type { TimelineItem, ToolItem } from "../../lib/timeline/timeline";
+import sidebar from "../rightSidebar/RightSidebar.module.css";
 import { PrWatchRowCard } from "../rightSidebar/PrWatchBackgroundRows";
 import { PrWakeCards } from "../timeline/PrWatchRows";
 import { StepsGroup } from "../timeline/StepsGroup";
@@ -209,7 +210,7 @@ function BackgroundPane() {
   return (
     <div class={styles.rightSidebar}>
       <Caption>Right sidebar › Background</Caption>
-      <div class={styles.pane}>
+      <div class={`${styles.pane} ${sidebar.section}`}>
         <SectionHeader>Background</SectionHeader>
         <For each={rows()}>
           {(entry) => (

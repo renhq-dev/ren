@@ -3,6 +3,10 @@
   contain: layout style;
 }
 
+.row:has(+ :is([data-steps-group], [data-working-status])) {
+  margin-bottom: var(--turn-attach-gap);
+}
+
 .row[tabindex] {
   border-radius: var(--radius-md);
   corner-shape: var(--corner-shape, round);
@@ -713,7 +717,13 @@
   contain: layout style;
 }
 
-.threadMessageBlock:has(+ .threadMessageBlock) {
+@media (min-width: 768px) {
+  [data-workflow-launch] {
+    margin-bottom: var(--space-3);
+  }
+}
+
+[data-workflow-launch]:has(+ [data-workflow-launch]) {
   margin-bottom: var(--space-2);
 }
 
@@ -722,13 +732,13 @@
 }
 
 .threadMessageCard {
-  --thread-message-head-h: 20px;
+  --thread-message-pad-y: 10px;
   position: relative;
   contain: layout style;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto;
-  padding: 10px 14px;
+  padding: var(--thread-message-pad-y) 14px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   corner-shape: var(--corner-shape, round);
@@ -754,7 +764,7 @@
   grid-column: 1 / -1;
   grid-row: 1 / -1;
   position: relative;
-  margin: -10px -14px;
+  margin: calc(-1 * var(--thread-message-pad-y)) -14px;
   border-radius: inherit;
   corner-shape: inherit;
 }
@@ -842,7 +852,7 @@
   align-items: center;
   gap: var(--gap-inline);
   flex-shrink: 0;
-  height: var(--thread-message-head-h);
+  height: 20px;
   min-width: 0;
 }
 
@@ -873,7 +883,7 @@
 
 @media (max-width: 767px) {
   .threadMessageCard {
-    --thread-message-head-h: 24px;
+    --thread-message-pad-y: var(--space-3);
   }
 
   .threadMessageSenderLink::before {
@@ -970,7 +980,7 @@
 }
 
 [data-persistent] .threadMessageBody {
-  padding-top: 14px;
+  padding-top: var(--space-3);
 }
 
 .threadMessageDisclosure {
@@ -1056,11 +1066,5 @@
 
   .userRow[data-arrive="handoff"] {
     animation: none;
-  }
-}
-
-@media (max-width: 767px) {
-  .threadMessageBlock.turnStart {
-    margin-top: 0;
   }
 }

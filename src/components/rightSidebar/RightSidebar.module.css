@@ -15,6 +15,10 @@
   gap: var(--gap-list);
 }
 
+.section:has(> .bgCard) {
+  gap: var(--space-2);
+}
+
 .section + .section {
   margin-top: var(--space-4);
 }
@@ -378,7 +382,6 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--gap-list) var(--space-2);
-  margin: 0 0 var(--space-1);
   padding: var(--space-2) var(--pad-row-x);
   border: 1px solid transparent;
   border-radius: var(--right-sidebar-row-radius, var(--radius-lg));
@@ -397,7 +400,6 @@
 
 [data-waiting-menu] .bgCard {
   flex-shrink: 0;
-  margin: 0;
   padding-block: 6px;
   border: none;
   background: transparent;

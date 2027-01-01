@@ -245,6 +245,7 @@ export default function WorkflowRow(
       class={`${row.threadMessageBlock} ${props.isTurnStart ? row.turnStart : ""}`}
       data-host-id={host() ?? ""}
       data-timeline-key={props.itemKey}
+      data-workflow-launch={props.launch ? "" : undefined}
       data-search-match={props.searchActive ? "active" : undefined}
     >
       <Switch
