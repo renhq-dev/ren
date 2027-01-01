@@ -278,6 +278,10 @@ async function serviceUpdate(
   const result: unknown = await response.json().catch(() => null);
   if (!response.ok || typeof asRecord(result)?.canSelfUpdate !== "boolean")
     fail(field(result, "error") || "This service does not support host updates.");
+  if (action === "apply-now" && asRecord(result)?.pending === null) {
+    ctx.out(`${PACKAGE_NAME} ${ctx.layout.version} is up to date`);
+    return;
+  }
   ctx.out(JSON.stringify(result));
 }
 

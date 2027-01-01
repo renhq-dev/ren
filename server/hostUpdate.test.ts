@@ -8,6 +8,7 @@ import { createHostUpdate, recordActivationFailure, type HostUpdate } from "./ho
 import { claimOwner } from "./service.ts";
 import { SERVICE_LABEL, type Layout } from "./layout.ts";
 import { createLocalRoutes } from "./localRoutes.ts";
+import { createReleaseChecker } from "./releaseCheck.ts";
 import { runUpdate } from "./update.ts";
 
 const idle = {
@@ -23,6 +24,7 @@ const target = { protocolVersion: 9, renProtocolVersion: 1 };
 const work = vi.fn(async () => busy);
 const install = vi.fn(async (_version: string) => {});
 const restart = vi.fn();
+const registry = vi.fn(async () => Response.json({ version: "2.0.0", terminalWorker: target }));
 let stateDir: string;
 let pending: string;
 let fence: string;
@@ -33,10 +35,10 @@ function open(version = "1.0.0", ready = true) {
     stateDir,
     version,
     work,
-    release: async () => ({
-      latestVersion: "2.0.0",
-      checkedAt: Date.now(),
-      terminalWorker: target,
+    release: createReleaseChecker({
+      cacheFile: path.join(stateDir, "release-check.json"),
+      disabled: false,
+      fetch: registry,
     }),
     install,
     ready: async () => ready,
@@ -156,6 +158,28 @@ it("releases admission and records a failed start before the edge can listen", a
   expect(existsSync(fence)).toBe(false);
 });
 
+it("refreshes a mismatched cached release and keeps the selected version pinned", async () => {
+  await fsp.writeFile(
+    path.join(stateDir, "release-check.json"),
+    JSON.stringify({ latestVersion: "1.1.0", checkedAt: Date.now() }),
+  );
+  const result = await updates.act({ action: "when-idle", targetVersion: "2.0.0" });
+  expect(result.pending).toMatchObject({ targetVersion: "2.0.0", terminalWorker: target });
+  expect(registry).toHaveBeenCalledOnce();
+  await updates.act({ action: "apply-now" });
+  expect(registry).toHaveBeenCalledOnce();
+});
+
+it("keeps an available matching release without refreshing it", async () => {
+  await fsp.writeFile(
+    path.join(stateDir, "release-check.json"),
+    JSON.stringify({ latestVersion: "1.1.0", checkedAt: Date.now() }),
+  );
+  const result = await updates.act({ action: "when-idle", targetVersion: "1.1.0" });
+  expect(result.pending?.targetVersion).toBe("1.1.0");
+  expect(registry).not.toHaveBeenCalled();
+});
+
 it("retains verification failures after activation", async () => {
   await updates.act({ action: "apply-now" });
   await updates.poll();
@@ -193,8 +217,8 @@ it("shares the service coordinator with the loopback CLI and rejects non-actions
     const origin = `http://127.0.0.1:${address.port}`;
     const url = origin + "/api/host-update";
     const out = vi.fn();
-    const cli = (arg: string) =>
-      runUpdate([arg], {
+    const cli = (...args: string[]) =>
+      runUpdate(args, {
         layout,
         env: { REN_STATE_DIR: stateDir, REN_LAUNCH_AGENTS_DIR: stateDir, REN_SERVICE_URL: origin },
         out,
@@ -202,7 +226,21 @@ it("shares the service coordinator with the loopback CLI and rejects non-actions
         uid: 0,
         execPath: process.execPath,
       });
-    expect((await fetch(url)).status).toBe(403);
+    const read = await fetch(url);
+    expect(read.status).toBe(200);
+    expect(await read.json()).toMatchObject({ canSelfUpdate: true, work: busy, pending: null });
+    expect((await fetch(url, { headers: { Origin: "https://other.test" } })).status).toBe(403);
+    expect((await fetch(url, { headers: { "X-Forwarded-For": "127.0.0.1" } })).status).toBe(403);
+    expect(
+      (
+        await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "when-idle" }),
+        })
+      ).status,
+    ).toBe(403);
+    expect(registry).not.toHaveBeenCalled();
     const post = (body: unknown) =>
       fetch(url, {
         method: "POST",
@@ -210,16 +248,27 @@ it("shares the service coordinator with the loopback CLI and rejects non-actions
         body: JSON.stringify(body),
       });
     expect((await post({ action: "apply-now", command: "untrusted" })).status).toBe(400);
-    expect((await post({ action: "apply-now", targetVersion: "3.0.0" })).status).toBe(409);
+    await fsp.writeFile(
+      path.join(stateDir, "release-check.json"),
+      JSON.stringify({ latestVersion: "1.0.0", checkedAt: Date.now() }),
+    );
+    registry.mockResolvedValueOnce(Response.json({ version: "1.0.0" }));
+    await cli();
+    expect(out).toHaveBeenLastCalledWith("renhq 1.0.0 is up to date");
+    expect(registry).toHaveBeenCalledOnce();
+    expect(existsSync(pending)).toBe(false);
+    registry.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    await expect(cli()).rejects.toThrow("npm answered 503");
     expect(existsSync(pending)).toBe(false);
     await cli("--when-idle");
     await cli("--status");
     expect(JSON.parse(out.mock.calls.at(-1)?.[0])).toMatchObject({
       canSelfUpdate: true,
-      pending: { mode: "when-idle" },
+      pending: { mode: "when-idle", targetVersion: "2.0.0" },
       work: busy,
     });
     await cli("--cancel");
+    expect((await post({ action: "apply-now", targetVersion: "3.0.0" })).status).toBe(409);
     expect(existsSync(pending)).toBe(false);
     expect(install).not.toHaveBeenCalled();
   } finally {

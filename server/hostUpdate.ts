@@ -22,7 +22,7 @@ import {
   type ReleaseCheck,
 } from "../src/lib/platform/releaseCheck.ts";
 import { writeAtomic } from "./fsAtomic.ts";
-import { CliError, readJsonFile } from "./layout.ts";
+import { CliError, field, readJsonFile } from "./layout.ts";
 
 type Request = EdgeJsonRouteMap["hostUpdateAction"]["body"];
 
@@ -36,10 +36,14 @@ export function parseHostUpdateRequest(raw: unknown): Request | null {
   return targetVersion && action !== "cancel" ? { action, targetVersion } : null;
 }
 
-export async function daemonWork(daemonUrl: string, target?: WorkerTarget): Promise<BlockingWork> {
-  const { DaemonClient } = await import("@ren/client/internal/daemon-client");
-  const client = new DaemonClient({
-    url: new URL("/ws", daemonUrl).href,
+export async function daemonWork(
+  daemonHome: string,
+  daemonUrl: string,
+  target?: WorkerTarget,
+): Promise<BlockingWork> {
+  const { createHostClient } = await import("@ren/client/node");
+  const ownerEndpoint = field(readJsonFile(path.join(daemonHome, "ren.pid")), "ownerEndpoint");
+  const client = createHostClient(ownerEndpoint || daemonUrl, {
     clientId: `host-update-${randomUUID()}`,
     connectTimeoutMs: 3000,
     reconnect: { enabled: false },
@@ -58,7 +62,7 @@ interface HostOptions {
   stateDir: string;
   version: string;
   work(target?: WorkerTarget): Promise<BlockingWork>;
-  release(): Promise<ReleaseCheck>;
+  release(force: boolean): Promise<ReleaseCheck>;
   install(version: string): Promise<void>;
   ready(): Promise<boolean>;
 }
@@ -106,6 +110,8 @@ function failure(request: PendingUpdate, error: unknown): PendingUpdate {
 
 export function createHostUpdate(options: HostOptions) {
   const { stateDir, version } = options;
+  const cachedRelease = () =>
+    parseReleaseCheck(readJsonFile(path.join(stateDir, "release-check.json")));
   const file = path.join(stateDir, "pending-update.json");
   const fence = path.join(stateDir, "daemon", HOST_UPDATE_FENCE);
   let pending = readPending(file);
@@ -184,9 +190,7 @@ export function createHostUpdate(options: HostOptions) {
   }
 
   async function status(): Promise<HostUpdateStatus> {
-    const target =
-      pending?.terminalWorker ??
-      parseReleaseCheck(readJsonFile(path.join(stateDir, "release-check.json")))?.terminalWorker;
+    const target = pending?.terminalWorker ?? cachedRelease()?.terminalWorker;
     const work =
       pending?.state === "applying"
         ? null
@@ -197,6 +201,19 @@ export function createHostUpdate(options: HostOptions) {
     return { canSelfUpdate: true, pending, work };
   }
 
+  async function requestedRelease(targetVersion?: string) {
+    if (pending?.state === "pending")
+      return { latestVersion: pending.targetVersion, terminalWorker: pending.terminalWorker };
+    const cached = cachedRelease()?.latestVersion;
+    const force =
+      !cached ||
+      !isNewerVersion(cached, version) ||
+      (targetVersion !== undefined && targetVersion !== cached);
+    const release = await options.release(force);
+    if (release.error) throw new CliError(release.error);
+    return release;
+  }
+
   async function act({ action, targetVersion }: Request): Promise<HostUpdateStatus> {
     await serialize(async () => {
       if (pending?.state === "applying") throw new CliError("The update is already applying.");
@@ -204,11 +221,9 @@ export function createHostUpdate(options: HostOptions) {
         await save(null);
         return;
       }
-      const release =
-        pending?.state === "pending"
-          ? { latestVersion: pending.targetVersion, terminalWorker: pending.terminalWorker }
-          : await options.release();
+      const release = await requestedRelease(targetVersion);
       const latest = release.latestVersion;
+      if (!targetVersion && latest === version && action === "apply-now") return;
       if (
         !latest ||
         !isNewerVersion(latest, version) ||

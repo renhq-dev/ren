@@ -9,7 +9,7 @@ import { WebSocket } from "ws";
 import type { MultiHostFixture } from "../../src/test/multiHostFixture.ts";
 import { createSandboxAgentClients } from "./fake-providers.ts";
 
-async function boot(dir: string, peer = false) {
+export async function boot(dir: string, peer = false) {
   vi.stubEnv("REN_STATE_DIR", dir);
   const renHome = join(dir, "daemon");
   const cwd = join(dir, "project");
@@ -50,6 +50,7 @@ async function boot(dir: string, peer = false) {
     stop,
     cwd,
     port: target.port,
+    ownerEndpoint: daemon.getOwnerEndpoint(),
     id: daemon.getServerId(),
     terminal,
     async previewLinks() {

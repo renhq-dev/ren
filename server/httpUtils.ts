@@ -258,7 +258,7 @@ type Route<
 };
 
 type ReadRoute = Route<"read", ReadMethod, "allowed", "any">;
-type LocalReadRoute = Route<"local-read", "GET", "strict", "loopback">;
+type LocalReadRoute = Route<"local-read", "GET", "allowed", "loopback">;
 type LoopbackActionRoute = Route<"loopback-action", MutationMethod, "strict", "loopback">;
 type JsonMutationRoute = Route<"json-mutation", MutationMethod, "strict", RouteLocalityPolicy> & {
   readonly maxBytes: number;
@@ -305,7 +305,7 @@ export function loopbackOnlyRead(options: Omit<SameOriginReadOptions, "methods">
     [ROUTE_POLICY_BRAND]: "local-read",
     path: options.path,
     methods: ["GET"],
-    policy: { origin: "strict", locality: "loopback" },
+    policy: { origin: "allowed", locality: "loopback" },
     dispatch: options.handle,
   };
 }

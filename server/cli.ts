@@ -193,16 +193,17 @@ export async function main(argv: readonly string[], options: CliOptions = {}): P
             )
               return serve(options, io);
             const { stateDir, daemonUrl, port, host } = options;
+            const daemonHome = path.join(stateDir, "daemon");
             const local = `http://${reachableHost(host)}:${port}`;
             updates = createHostUpdate({
               stateDir,
               version: layout.version,
-              work: (target) => daemonWork(daemonUrl, target),
-              release: () =>
+              work: (target) => daemonWork(daemonHome, daemonUrl, target),
+              release: (force) =>
                 createReleaseChecker({
                   cacheFile: path.join(stateDir, "release-check.json"),
                   disabled: false,
-                })(false),
+                })(force),
               install: async (target) => {
                 await installPackage(shared, target);
                 const bundle = parseBundleManifest(
@@ -222,7 +223,7 @@ export async function main(argv: readonly string[], options: CliOptions = {}): P
                 );
                 if (!manifest || !bundle || field(JSON.parse(manifest.body), "bundleId") !== bundle)
                   return false;
-                await daemonWork(daemonUrl);
+                await daemonWork(daemonHome, daemonUrl);
                 return true;
               },
             });

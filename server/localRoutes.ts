@@ -183,7 +183,8 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
           return;
         }
         try {
-          sendJson(res, 202, await updates.act(body));
+          const result = await updates.act(body);
+          sendJson(res, body.action === "apply-now" && !result.pending ? 200 : 202, result);
         } catch (error) {
           if (!(error instanceof CliError)) throw error;
           sendJson(res, 409, { error: error.message, code: "edge.invalid_request" });

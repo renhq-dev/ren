@@ -12,11 +12,12 @@ import {
   type WorkflowRun,
 } from "@ren/protocol/ren/workflows";
 import { BUILTIN_PROVIDER_IDS } from "@ren/server/sandbox";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { daemonWork } from "../../server/hostUpdate.ts";
 import { parseSandboxArgs } from "../qa-sandbox.ts";
 import { createSandboxAgentClients, installedProvidersForMode } from "./fake-providers.ts";
 import { generateLargeFixtureFile } from "./git-fixtures.ts";
+import { boot } from "./multi-host-fixture.ts";
 import { buildPresetHostPlans } from "./presets.ts";
 import { buildIsolatedEnv, startSandbox } from "./runner.ts";
 import { PRESET_NAMES } from "./types.ts";
@@ -315,6 +316,33 @@ describe("sandbox daemon integration", () => {
     }
   }, 40_000);
 
+  it("reads work over the published owner socket on a password-protected daemon", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ren-owner-test-"));
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+    vi.stubEnv("HOME", dir);
+    const { port, ownerEndpoint } = await boot(dir);
+    expect(ownerEndpoint).toBeTruthy();
+    const daemonHome = path.join(dir, "daemon");
+    const daemonUrl = `ws://127.0.0.1:${port}`;
+    const client = new DaemonClient({ url: daemonUrl + "/ws", clientId: "sandbox-owner" });
+    try {
+      await client.connect();
+      const result = await client.setDaemonPassword({ password: "sandbox-password" });
+      expect(result.passwordConfigured).toBe(true);
+    } finally {
+      await client.close();
+    }
+    await expect(daemonWork(daemonHome, daemonUrl)).rejects.toThrow(/password/i);
+    fs.writeFileSync(path.join(daemonHome, "ren.pid"), JSON.stringify({ ownerEndpoint }));
+    expect(await daemonWork(daemonHome, daemonUrl)).toMatchObject({
+      blocking: false,
+      activeAgents: 0,
+    });
+  });
+
   it("boots live preset with active streaming, approvable permission, background work, workflow follow-up, and error", async () => {
     const sandbox = await startSandbox({ preset: "live", webServer: false });
     const { daemonUrl, threads } = sandbox.manifest;
@@ -343,7 +371,10 @@ describe("sandbox daemon integration", () => {
         const perm = await client.fetchAgent(permissionId);
         const firstPerm = perm?.agent.pendingPermissions[0];
         if (!firstPerm) throw new Error("Expected a pending permission");
-        const blockers = await daemonWork(daemonUrl);
+        const blockers = await daemonWork(
+          path.join(sandbox.manifest.stateDir, "daemon"),
+          daemonUrl,
+        );
         expect(blockers.blocking).toBe(true);
         expect(blockers.activeAgents).toBeGreaterThanOrEqual(2);
         await client.respondToPermission(permissionId, firstPerm.id, { behavior: "allow" });
