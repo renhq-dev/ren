@@ -14,9 +14,7 @@ const BARE_LOADING_ALLOWLIST: Readonly<Record<string, number>> = {
 };
 const BARE_LOADING_MAX_CALLS = 1;
 
-const LAYOUT_TRANSITION_ALLOWLIST = new Set([
-  "src/components/topBar/TopChrome.module.css .mobileSlot",
-]);
+const LAYOUT_TRANSITION_ALLOWLIST = new Set<string>();
 
 const LAYOUT_TRANSITION_PROPS = new Set([
   "all",

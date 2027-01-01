@@ -228,15 +228,16 @@ export function SidebarSetup(props: {
             >
               {(preview) => (
                 <div class={styles.setupPreview}>
-                  <code
+                  <span
                     class={styles.setupPreviewCode}
                     data-selectable="true"
-                    translate={setup().previewCommand || setup().badge ? "no" : undefined}
                     data-tooltip={conciseTooltip(preview())}
                     data-tooltip-overflow="true"
                   >
-                    {preview()}
-                  </code>
+                    <Show when={setup().previewCommand || setup().badge} fallback={preview()}>
+                      <code translate="no">{preview()}</code>
+                    </Show>
+                  </span>
                 </div>
               )}
             </Show>
