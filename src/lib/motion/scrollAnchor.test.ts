@@ -419,6 +419,9 @@ describe("scrollAnchor", () => {
     h.triggerResize();
     expect([h.scrollEl.scrollTop, h.pendingRafs()]).toEqual([1100, 0]);
 
+    vi.advanceTimersByTime(16);
+    h.scrollEl.scrollTop = 1250;
+    h.scrollEl.emit("scroll");
     h.scrollEl.scrollTop = 1500;
     h.scrollEl.emit("scroll");
     h.scrollEl.emit("scrollend");
@@ -427,6 +430,67 @@ describe("scrollAnchor", () => {
     expect(h.scrollEl.scrollTop).toBeLessThan(1570);
     for (let i = 0; i < 40 && h.pendingRafs() > 0; i++) h.flushFrame(16);
     expect([h.anchor.mode(), h.scrollEl.scrollTop]).toEqual(["follow", 1570]);
+    h.anchor.dispose();
+  });
+
+  it("exits to reading when a native glide ends short of its target with no further progress", () => {
+    const h = makeHarness();
+    h.flushFrame(16);
+    vi.advanceTimersByTime(600);
+    h.scrollEl.scrollTop = 900;
+    h.scrollEl.emit("scroll");
+    h.anchor.glide();
+    h.scrollEl.scrollTop = 1100;
+    h.scrollEl.emit("scroll");
+    h.scrollEl.emit("scrollend");
+    vi.advanceTimersByTime(120);
+    expect([h.anchor.mode(), h.lastChange()?.pill]).toEqual(["reading", true]);
+    h.setScrollHeight(2200);
+    h.triggerResize();
+    expect([h.anchor.mode(), h.scrollEl.scrollTop]).toEqual(["reading", 1100]);
+    h.anchor.dispose();
+  });
+
+  it("resumes following after a stationary tap or cancel mid-glide while upward drag still exits to reading", () => {
+    const h = makeHarness();
+    h.flushFrame(16);
+    vi.advanceTimersByTime(600);
+    h.scrollEl.scrollTop = 650;
+    h.scrollEl.emit("scroll");
+    h.anchor.glide();
+    h.scrollEl.scrollTop = 672;
+    h.scrollEl.emit("scroll");
+
+    const touch = [{ identifier: 1, clientY: 400 }];
+    h.scrollEl.emit("touchstart", { touches: touch, changedTouches: touch });
+    h.scrollEl.emit("touchend", { touches: [], changedTouches: touch });
+    expect(h.anchor.mode()).toBe("follow");
+    for (let i = 0; i < 60 && h.pendingRafs() > 0; i++) h.flushFrame(16);
+    expect([h.anchor.mode(), h.scrollEl.scrollTop]).toEqual(["follow", 1500]);
+
+    h.scrollEl.scrollTop = 650;
+    h.scrollEl.emit("scroll");
+    h.anchor.glide();
+    h.scrollEl.scrollTop = 700;
+    h.scrollEl.emit("scroll");
+    const touch2 = [{ identifier: 2, clientY: 400 }];
+    h.scrollEl.emit("touchstart", { touches: touch2, changedTouches: touch2 });
+    h.win.emit("blur");
+    for (let i = 0; i < 60 && h.pendingRafs() > 0; i++) h.flushFrame(16);
+    expect([h.anchor.mode(), h.scrollEl.scrollTop]).toEqual(["follow", 1500]);
+
+    h.scrollEl.scrollTop = 650;
+    h.scrollEl.emit("scroll");
+    h.anchor.glide();
+    h.scrollEl.scrollTop = 700;
+    h.scrollEl.emit("scroll");
+    const touch3 = [{ identifier: 3, clientY: 400 }];
+    h.scrollEl.emit("touchstart", { touches: touch3, changedTouches: touch3 });
+    h.scrollEl.emit("touchmove", { touches: [{ identifier: 3, clientY: 460 }] });
+    h.scrollEl.scrollTop = 640;
+    h.scrollEl.emit("scroll");
+    h.scrollEl.emit("touchend", { touches: [], changedTouches: [{ identifier: 3, clientY: 460 }] });
+    expect([h.anchor.mode(), h.scrollEl.scrollTop, h.pendingRafs()]).toEqual(["reading", 640, 0]);
     h.anchor.dispose();
   });
 

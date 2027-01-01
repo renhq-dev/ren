@@ -45,6 +45,7 @@ export const SMOOTH_SCROLL_MAX_VIEWPORTS = 2;
 const FOLLOW_CHASE_SPRING: SpringPreset = { stiffness: 484, damping: 44, mass: 1 };
 const FOLLOW_CHASE_REST: SpringRest = { restDelta: 0.6, restSpeed: 8 };
 const STICK_EPSILON_PX = 2;
+const GLIDE_END_SETTLE_MS = 100;
 const SPACE_CONTROLS =
   'button, summary, [role="button"], a[href], input, textarea, select, [contenteditable]';
 
@@ -223,6 +224,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   let graceUntil = 0;
   let intentUntil = 0;
   let smoothTarget: { kind: "glide" | "reveal"; top: number } | null = null;
+  let glideEndTimer: ReturnType<typeof setTimeout> | null = null;
   let touchActive = false;
   let touchMovedUp = false;
   let deferredFollow = false;
@@ -248,7 +250,15 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     scrollEl.scrollTop = top;
     lastScrollTop = scrollEl.scrollTop;
   };
+  const activeGlide = () => (smoothTarget?.kind === "glide" ? smoothTarget : null);
+  const clearGlideEndTimer = () => {
+    if (glideEndTimer !== null) {
+      clearTimeout(glideEndTimer);
+      glideEndTimer = null;
+    }
+  };
   const clearSmooth = () => {
+    clearGlideEndTimer();
     smoothTarget = null;
   };
   const interruptSmooth = () => {
@@ -330,7 +340,17 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     const target = maxScrollTop(cur);
     const delta = target - cur.scrollTop;
     const now = performance.now();
-    if (smoothTarget?.kind === "glide" && now >= graceUntil && target >= smoothTarget.top) return;
+    const glide = activeGlide();
+    if (
+      glide &&
+      now >= graceUntil &&
+      isEnabled() &&
+      !prefersReducedMotion() &&
+      delta > STICK_EPSILON_PX &&
+      target >= glide.top
+    ) {
+      return;
+    }
     if (
       !isEnabled() ||
       now < graceUntil ||
@@ -462,12 +482,14 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       }
     }
 
-    if (smoothTarget?.kind === "glide") {
+    const glide = activeGlide();
+    if (glide) {
+      if (deltaTop > 0) clearGlideEndTimer();
       if (distance <= STICK_EPSILON_PX) {
         clearSmooth();
         enterFollow();
         report(0);
-      } else if (cur.scrollTop >= smoothTarget.top - STICK_EPSILON_PX) {
+      } else if (cur.scrollTop >= glide.top - STICK_EPSILON_PX) {
         clearSmooth();
         chaseBottom();
       } else report(distance);
@@ -497,6 +519,27 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     if (!smoothTarget) return;
     if (smoothTarget.kind === "glide") {
       onScroll();
+      const pending = activeGlide();
+      if (pending && glideEndTimer === null) {
+        const targetTop = pending.top;
+        glideEndTimer = setTimeout(() => {
+          glideEndTimer = null;
+          if (!activeGlide()) return;
+          const cur = readMetrics(scrollEl);
+          const distance = distanceFromBottom(cur);
+          lastScrollTop = cur.scrollTop;
+          clearSmooth();
+          if (!isEnabled()) return;
+          if (distance <= STICK_EPSILON_PX && !touchActive) {
+            enterFollow();
+            report(0);
+          } else if (cur.scrollTop >= targetTop - STICK_EPSILON_PX) {
+            chaseBottom();
+          } else {
+            exitToReading(distance);
+          }
+        }, GLIDE_END_SETTLE_MS);
+      }
       return;
     }
     const cur = readMetrics(scrollEl);
@@ -531,10 +574,10 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   };
 
   const onTouchStart = (e: TouchEvent) => {
-    const wasChasing = chasing;
+    const wasFollowingMotion = chasing || activeGlide() !== null;
     interruptSmooth();
     cancelChase();
-    if (wasChasing && isFollowing()) deferredFollow = true;
+    if (wasFollowingMotion && isFollowing()) deferredFollow = true;
     for (let i = 0; i < e.changedTouches.length; i++) {
       const touch = e.changedTouches[i];
       if (touch) activeTouchIds.add(touch.identifier);
