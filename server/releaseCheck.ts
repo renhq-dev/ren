@@ -1,3 +1,4 @@
+import { hostRelease } from "./hostRuntime.ts";
 import fsp from "node:fs/promises";
 import { parseReleaseCheck, type ReleaseCheck } from "../src/lib/platform/releaseCheck.ts";
 import { isRecord } from "../packages/daemon/packages/protocol/src/ren/records.ts";
@@ -12,6 +13,7 @@ type SavedRelease = ReleaseCheck & { checkedAt: number };
 interface ReleaseCheckerOptions {
   cacheFile: string;
   disabled: boolean;
+  managed?: boolean;
   fetch?: typeof fetch;
   now?: () => number;
 }
@@ -43,6 +45,14 @@ export function createReleaseChecker(options: ReleaseCheckerOptions) {
   };
 
   const requestLatest = async (): Promise<SavedRelease> => {
+    if (options.managed) {
+      const release = await hostRelease(undefined, fetcher);
+      return {
+        latestVersion: release.version,
+        terminalWorker: release.terminalWorker,
+        checkedAt: now(),
+      };
+    }
     const res = await fetcher(RELEASE_URL, {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(RELEASE_TIMEOUT_MS),

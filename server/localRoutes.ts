@@ -126,11 +126,13 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
     options.serverMode !== "dev" &&
     (options.releaseCheckEnabled ?? isPackageInstall(fileURLToPath(import.meta.url)));
 
-  const checkRelease = createReleaseChecker({
-    cacheFile: path.join(stateDir, "release-check.json"),
-    disabled: !releaseCheckEnabled || isReleaseCheckDisabled(env),
-    ...(options.releaseFetch !== undefined ? { fetch: options.releaseFetch } : {}),
-  });
+  const checkRelease =
+    options.hostUpdate?.release ??
+    createReleaseChecker({
+      cacheFile: path.join(stateDir, "release-check.json"),
+      disabled: !releaseCheckEnabled || isReleaseCheckDisabled(env),
+      ...(options.releaseFetch !== undefined ? { fetch: options.releaseFetch } : {}),
+    });
 
   const remoteAccess = createRemoteAccess({
     env,

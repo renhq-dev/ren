@@ -20,7 +20,7 @@ export const CLI_ENTRY =
   path.basename(SELF) === "layout.ts" ? path.join(path.dirname(SELF), "cli.ts") : SELF;
 
 export interface Layout {
-  mode: "package" | "checkout";
+  mode: "package" | "checkout" | "managed";
   root: string;
   entry: string;
   version: string;
@@ -30,16 +30,34 @@ export interface Layout {
   appSource: string | null;
 }
 
+export function runtimeDirectory(env: Env, platform: NodeJS.Platform = process.platform): string {
+  const home = env.HOME?.trim() || os.homedir();
+  const data =
+    platform === "darwin"
+      ? path.join(home, "Library/Application Support/dev.renhq.ren")
+      : path.join(env.XDG_DATA_HOME?.trim() || path.join(home, ".local/share"), "ren");
+  const root = path.resolve(data, "runtimes");
+  const state = path.resolve(stateDirOf(env));
+  if (root === state || root.startsWith(state + path.sep))
+    throw new CliError("Managed runtimes must be outside REN_STATE_DIR.");
+  return root;
+}
+
+export function ownerOf(layout: Layout) {
+  return {
+    kind: layout.mode === "package" ? "npm" : layout.mode,
+    root: canonicalPath(layout.mode === "managed" ? path.dirname(layout.root) : layout.root),
+  };
+}
+
 export function checkOwner(stateDir: string, layout: Layout): boolean {
   const file = path.join(stateDir, "owner.json");
   if (!existsSync(file)) return false;
   const owner = readJsonFile(file);
   const kind = field(owner, "kind");
   const root = field(owner, "root");
-  if (
-    kind !== (layout.mode === "package" ? "npm" : "checkout") ||
-    root !== canonicalPath(layout.root)
-  ) {
+  const expected = ownerOf(layout);
+  if (kind !== expected.kind || root !== expected.root) {
     throw new CliError(
       `${stateDir} belongs to ${kind || "an unknown installation"} at ${root || file}. Use that install or set REN_STATE_DIR to a new directory. To switch, stop the old service and daemon, then move ${file} aside.`,
     );
@@ -195,18 +213,22 @@ export function resolveLayout(entry: string, env: Env): Layout {
       createRequire(path.join(root, "package.json")).resolve("@renhq/daemon/package.json"),
     );
     const internal = path.join(daemonRoot, "node_modules/@ren");
+    const managed = field(manifest, "hostPlatform");
+    if (managed && managed !== `${process.platform}-${process.arch}`)
+      throw new CliError("Wrong host runtime platform.");
     return {
-      mode: "package",
+      mode: managed ? "managed" : "package",
       root,
       entry,
       version,
-      daemon: override
-        ? [override]
-        : [
-            process.execPath,
-            "--disable-warning=DEP0040",
-            path.join(daemonRoot, "bin/ren-daemon.mjs"),
-          ],
+      daemon:
+        override && !managed
+          ? [override]
+          : [
+              managed ? path.join(root, "libexec/node") : process.execPath,
+              "--disable-warning=DEP0040",
+              path.join(daemonRoot, "bin/ren-daemon.mjs"),
+            ],
       daemonManifest: path.join(internal, "cli/package.json"),
       daemonStamp: path.join(internal, "server/dist/.ren-build"),
       appSource: path.join(root, "dist"),
@@ -315,9 +337,15 @@ export interface DaemonStatus {
   stderr: string;
 }
 
-export async function daemonStatus(layout: Layout, env: Env, home: string): Promise<DaemonStatus> {
+export async function daemonStatus(
+  layout: Layout,
+  env: Env,
+  home: string,
+  timeoutMs?: number,
+): Promise<DaemonStatus> {
   const result = await run([...layout.daemon, "daemon", "status", "--json", "--home", home], {
     env,
+    ...(timeoutMs !== undefined && { timeoutMs }),
   });
   let parsed: unknown = {};
   try {

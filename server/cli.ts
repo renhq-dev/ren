@@ -22,7 +22,19 @@ import { runRestart, runService } from "./service.ts";
 import { runUp, serve, watchForUpgrade } from "./up.ts";
 import { parseBundleManifest } from "../src/lib/platform/bundleManifest.ts";
 import { EDGE_ROUTES } from "../src/lib/platform/edgeContract.ts";
-import { createHostUpdate, daemonWork, type HostUpdate } from "./hostUpdate.ts";
+import {
+  createHostUpdate,
+  daemonWork,
+  recordActivationFailure,
+  type HostUpdate,
+} from "./hostUpdate.ts";
+import {
+  activateRuntime,
+  managedEnvironment,
+  RecoveryRequired,
+  runtimeHealthy,
+  stageRuntime,
+} from "./hostRuntime.ts";
 import { createReleaseChecker, isReleaseCheckDisabled } from "./releaseCheck.ts";
 import { installPackage, runUpdate } from "./update.ts";
 
@@ -51,7 +63,7 @@ export const USAGE = `usage: ren <command>
   up                         run ren server in this terminal
   restart                    restart ren server on this host
   service install|uninstall|restart|status
-                             manage the dev.renhq.server background service (macOS)
+                             manage the background service (macOS or managed Linux)
   update [--check] [--force] update ren server to its latest release
   update --when-idle|--cancel|--status
                              schedule, cancel or inspect a local service update
@@ -132,7 +144,7 @@ function holdUp(
     const onSignal = (signal: NodeJS.Signals) => {
       if (signal === "SIGINT") {
         const stopDaemon =
-          layout.mode === "package" ? "ren daemon stop" : "node server/cli.ts daemon stop";
+          layout.mode !== "checkout" ? "ren daemon stop" : "node server/cli.ts daemon stop";
         io.out(`up: stopped serving ren; ren server is still running (${stopDaemon} stops it)`);
       }
       finish(0);
@@ -165,6 +177,7 @@ export async function main(argv: readonly string[], options: CliOptions = {}): P
       return 0;
     }
     const layout = resolveLayout(options.entry ?? fileURLToPath(import.meta.url), env);
+    const managed = layout.mode === "managed";
     const shared = {
       layout,
       env,
@@ -182,13 +195,16 @@ export async function main(argv: readonly string[], options: CliOptions = {}): P
         return 0;
       case "up": {
         let updates: HostUpdate | undefined;
+        let activate: (() => Promise<void>) | undefined;
+        if (managed) shared.env = await managedEnvironment(shared);
         const stop = await runUp({
           ...shared,
           serve: (options) => {
             if (
-              layout.mode !== "package" ||
               options.serverMode !== "service" ||
-              shared.platform !== "darwin" ||
+              (managed
+                ? env.REN_HOST_TRIAL === "1"
+                : layout.mode !== "package" || shared.platform !== "darwin") ||
               isReleaseCheckDisabled(env)
             )
               return serve(options, io);
@@ -199,12 +215,19 @@ export async function main(argv: readonly string[], options: CliOptions = {}): P
               stateDir,
               version: layout.version,
               work: (target) => daemonWork(daemonHome, daemonUrl, target),
-              release: (force) =>
-                createReleaseChecker({
-                  cacheFile: path.join(stateDir, "release-check.json"),
-                  disabled: false,
-                })(force),
+              release: createReleaseChecker({
+                cacheFile: path.join(stateDir, "release-check.json"),
+                managed,
+                disabled: false,
+              }),
+              ...(managed && {
+                stage: (target: string) => stageRuntime(layout, shared.env, target),
+              }),
               install: async (target) => {
+                if (managed) {
+                  activate = () => activateRuntime(layout, target, shared.env, local);
+                  return;
+                }
                 await installPackage(shared, target);
                 const bundle = parseBundleManifest(
                   readJsonFile(path.join(layout.root, "dist/manifest.json")),
@@ -213,6 +236,7 @@ export async function main(argv: readonly string[], options: CliOptions = {}): P
                   throw new CliError(`Installed app does not match renhq ${target}.`);
               },
               ready: async () => {
+                if (managed) return runtimeHealthy(layout, shared.env, local);
                 const manifest = await probe(
                   local + EDGE_ROUTES.bundleManifest.path,
                   "application/json",
@@ -231,11 +255,21 @@ export async function main(argv: readonly string[], options: CliOptions = {}): P
           },
         });
         if (!stop) return 0;
-        return await (options.onUp ?? ((s, l, i) => holdUp(s, l, i, env, updates)))(
+        const code = await (options.onUp ?? ((s, l, i) => holdUp(s, l, i, env, updates)))(
           stop,
           layout,
           io,
         );
+        if (code === EX_TEMPFAIL && activate) {
+          try {
+            await activate();
+          } catch (error) {
+            io.err(String(error));
+            await recordActivationFailure(stateDirOf(env), error);
+            return error instanceof RecoveryRequired ? 0 : EX_TEMPFAIL;
+          }
+        }
+        return code;
       }
       case "restart":
         await runRestart(rest, shared);

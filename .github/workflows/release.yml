@@ -5,6 +5,10 @@ on:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
+      build_host:
+        description: Build, sign, notarize and smoke-test managed hosts without publishing
+        type: boolean
+        default: false
       build_macos_app:
         description: Build Mac artifacts on a branch or publish the Mac app and tap on a version tag
         type: boolean
@@ -77,6 +81,136 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm run build:daemon
       - run: pnpm run a11y -- --built --shard ${{ matrix.shard }} --concurrency 1
+
+  host-pack:
+    if: github.event_name == 'push' || inputs.build_host == true
+    needs: [check, a11y]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-arm64
+            runner: xcode-27
+          - target: linux-x64
+            runner: ubuntu-24.04
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    environment: release
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm run build
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y patchelf
+          node scripts/pack-host.mjs
+          node scripts/smoke-pack-host.mjs
+      - name: Sign the host and submit its contents for notarization
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          test -n "$APPLE_SIGNING_IDENTITY"
+          dir="$(mktemp -d)"
+          chain="$dir/host.keychain-db"
+          password="$(openssl rand -base64 24)"
+          key="$dir/AuthKey_$APPLE_API_KEY.p8"
+          umask 077
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$dir/cert.p12"
+          printf '%s' "$APPLE_API_KEY_P8" | base64 --decode > "$key"
+          security create-keychain -p "$password" "$chain"
+          trap 'security delete-keychain "$chain"; rm -rf "$dir"' EXIT
+          security unlock-keychain -p "$password" "$chain"
+          security import "$dir/cert.p12" -k "$chain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$chain" >/dev/null
+          export REN_SIGNING_KEYCHAIN="$chain"
+          unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_KEY_P8
+          node scripts/pack-host.mjs
+          xcrun notarytool submit .release/notarize.zip --key "$key" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait --output-format json > "$dir/result.json"
+          cat "$dir/result.json"
+          jq -e '.status == "Accepted"' "$dir/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: host-${{ matrix.target }}
+          path: .release/ren-host-*-${{ matrix.target }}.tar.gz
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  host-mac-smoke:
+    needs: host-pack
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: host-darwin-arm64
+          path: .release
+      - run: node scripts/smoke-pack-host.mjs --dictation
+
+  host-release:
+    needs: [host-mac-smoke, macos-release]
+    if: ${{ !cancelled() && needs.host-mac-smoke.result == 'success' && (needs.macos-release.result == 'success' || needs.macos-release.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: host-*
+          merge-multiple: true
+          path: .release
+      - name: Sign and verify the host manifest
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node scripts/pack-host.mjs --manifest
+      - name: Verify the Linux installer trust key
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y minisign
+          base64 --decode .release/host-latest.json.sig > "$RUNNER_TEMP/host.minisig"
+          minisign -Vm .release/host-latest.json -x "$RUNNER_TEMP/host.minisig" -P "$(sed -n 's/^key=//p' scripts/install-host.sh)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signed-host-manifest
+          path: .release/host-latest.json*
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+      - name: Publish managed host runtimes
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false --title "ren host $GITHUB_REF_NAME" --generate-notes
+          fi
+          gh release upload "$GITHUB_REF_NAME" .release/ren-host-*.tar.gz .release/host-latest.json.sig
+          gh release upload "$GITHUB_REF_NAME" .release/host-latest.json
 
   macos-release:
     if: needs.check.outputs.build_macos_app == 'true' || inputs.build_macos_app == true

@@ -4,12 +4,15 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { EDGE_ROUTES } from "../src/lib/platform/edgeContract.ts";
 import { asRecord } from "../packages/daemon/packages/protocol/src/ren/records.ts";
+import { bootstrapRuntime } from "./hostRuntime.ts";
 import { writeAtomic } from "./fsAtomic.ts";
 import {
   bin,
   CLI_ENTRY,
+  EX_TEMPFAIL,
+  runtimeDirectory,
   checkOwner,
-  canonicalPath,
+  ownerOf,
   CliError,
   DEFAULT_SERVICE_URL,
   daemonStatus,
@@ -18,6 +21,7 @@ import {
   probe,
   reachableHost,
   readVersion,
+  readJsonFile,
   run,
   seconds,
   SERVICE_LABEL,
@@ -155,12 +159,16 @@ export async function serverUp(server: string, fetcher?: typeof fetch): Promise<
   );
 }
 
-export async function claimOwner(stateDir: string, layout: Layout): Promise<void> {
+export async function claimOwner(
+  stateDir: string,
+  layout: Layout,
+  serviceUrl?: string,
+): Promise<void> {
   const file = path.join(stateDir, "owner.json");
   const record =
     JSON.stringify({
-      kind: layout.mode === "package" ? "npm" : "checkout",
-      root: canonicalPath(layout.root),
+      ...ownerOf(layout),
+      ...(serviceUrl && { serviceUrl }),
       version: layout.version,
       updatedAt: new Date().toISOString(),
     }) + "\n";
@@ -169,7 +177,11 @@ export async function claimOwner(stateDir: string, layout: Layout): Promise<void
     await fsp.writeFile(file, record, { flag: "wx", mode: 0o600 });
   } catch (error) {
     if (field(error, "code") !== "EEXIST" || !checkOwner(stateDir, layout)) throw error;
-    if (readVersion(file) !== layout.version) await writeAtomic(file, record, 0o600);
+    if (
+      readVersion(file) !== layout.version ||
+      (serviceUrl && field(readJsonFile(file), "serviceUrl") !== serviceUrl)
+    )
+      await writeAtomic(file, record, 0o600);
   }
 }
 
@@ -224,7 +236,11 @@ export async function guardInstallation(
       );
     }
   }
-  await claimOwner(paths.stateDir, layout);
+  await claimOwner(
+    paths.stateDir,
+    layout,
+    layout.mode === "managed" && env.REN_SERVER_MODE === "service" ? local : undefined,
+  );
   return true;
 }
 
@@ -241,11 +257,11 @@ export async function waitFor(
 }
 
 export function upHint(layout: Layout): string {
-  return layout.mode === "package" ? "ren up" : "pnpm run up";
+  return layout.mode !== "checkout" ? "ren up" : "pnpm run up";
 }
 
 export function installHint(layout: Layout): string {
-  return layout.mode === "package" ? "ren service install" : "pnpm run service:install";
+  return layout.mode !== "checkout" ? "ren service install" : "pnpm run service:install";
 }
 
 export function parseDaemonPort(raw: string, prefix: string): number {
@@ -419,6 +435,10 @@ export async function runRestart(args: readonly string[], ctx: CliContext): Prom
     ctx.out("usage: ren restart\n\nRestart ren on this host while keeping running terminals open.");
     return;
   }
+  if (ctx.layout.mode === "managed" && ctx.platform === "linux" && !args.length) {
+    await linuxService("restart", ctx);
+    return;
+  }
   if (args[0] === "--detached" && args.length <= 2) {
     const rawUid = args.at(1);
     if (rawUid !== undefined && (!/^\d+$/.test(rawUid) || !Number.isSafeInteger(Number(rawUid)))) {
@@ -497,14 +517,102 @@ export function spawnDetachedServiceRestart(options: {
   child.unref();
 }
 
+function unitString(value: string) {
+  return JSON.stringify(value.replaceAll("%", "%%"));
+}
+
+async function linuxService(command: (typeof SERVICE_COMMANDS)[number], ctx: CliContext) {
+  const { env, layout, out } = ctx;
+  const home = env.HOME || fail("HOME is required");
+  const name = "ren-host.service";
+  const unit = path.join(env.XDG_CONFIG_HOME || path.join(home, ".config"), "systemd/user", name);
+  const dir = runtimeDirectory(env, "linux");
+  const state = stateDirOf(env);
+  const start = `ExecStart=${unitString(path.join(dir, "current/ren"))} up`;
+  const stateLine = `Environment=${unitString("REN_STATE_DIR=" + state)}`;
+  const systemctl = async (...args: string[]) => {
+    const result = await run([bin(env, "SYSTEMCTL_BIN", "systemctl"), "--user", ...args], {
+      env,
+      timeoutMs: 60000,
+    });
+    if (result.code) fail(result.stderr.trim() || `systemctl --user ${args.join(" ")} failed`);
+    return result.stdout.trim();
+  };
+  const installed = existsSync(unit);
+  if (installed) {
+    const lines = (await fsp.readFile(unit, "utf8")).split("\n");
+    if (!lines.includes(start) || !lines.includes(stateLine))
+      fail(`${unit} belongs to another installation.`);
+  }
+  if (command === "status") {
+    out(
+      installed
+        ? await systemctl("show", name, "--property=ActiveState,SubState,MainPID,UnitFileState")
+        : "ren host is not installed",
+    );
+    return;
+  }
+  if (command !== "install") {
+    if (!installed) fail("Run ren service install first.");
+    const active = tryRealpath(path.join(dir, "current"));
+    if (!active || !checkOwner(state, { ...layout, root: active }))
+      fail("Missing managed runtime.");
+    if (command === "uninstall") {
+      await systemctl("disable", "--now", name);
+      await fsp.unlink(unit);
+      await systemctl("daemon-reload");
+      out(`service: uninstalled ${name}; kept ${state} and ${dir}`);
+      return;
+    }
+    await systemctl("restart", name);
+    out(`service: restarted ${name}`);
+    return;
+  }
+  const prepared = await bootstrapRuntime(layout, dir, state);
+  await guardInstallation({ ...ctx, layout: prepared });
+  const settings = [...KEPT_ENV, "REN_DAEMON_PORT", "SHELL", "XDG_DATA_HOME"].flatMap((key) => {
+    const value = env[key]?.trim();
+    return value ? [`Environment=${unitString(key + "=" + value)}`] : [];
+  });
+  const content = [
+    "[Unit]",
+    "Description=ren host",
+    "",
+    "[Service]",
+    "Type=exec",
+    start,
+    stateLine,
+    "Environment=REN_SERVER_MODE=service",
+    ...settings,
+    "KillMode=process",
+    `RestartForceExitStatus=${EX_TEMPFAIL}`,
+    "RestartSec=1",
+    "",
+    "[Install]",
+    "WantedBy=default.target",
+    "",
+  ].join("\n");
+  await writeAtomic(unit, content, 0o600);
+  await systemctl("daemon-reload");
+  await systemctl("enable", "--now", name);
+  out(`service: installed ${unit} (CLI: ${path.join(dir, "current/ren")})`);
+}
+
 export async function runService(input: string | undefined, ctx: CliContext): Promise<void> {
   const command = SERVICE_COMMANDS.find((value) => value === input);
   if (!command) {
     throw new CliError(`usage: ren service ${SERVICE_COMMANDS.join("|")}`, 2);
   }
+  if (ctx.layout.mode === "managed") {
+    if (ctx.platform === "linux") {
+      await linuxService(command, ctx);
+      return;
+    }
+    fail("Manage this Mac’s background service in ren.app.");
+  }
   if (ctx.platform !== "darwin") {
     const statusHint =
-      ctx.layout.mode === "package" ? "ren daemon status" : "node server/cli.ts daemon status";
+      ctx.layout.mode !== "checkout" ? "ren daemon status" : "node server/cli.ts daemon status";
     fail(
       `ren service is macOS-only. On Linux, keep ${upHint(ctx.layout)} running in tmux or a systemd user unit, and check it with ${statusHint}.`,
     );

@@ -63,6 +63,7 @@ interface HostOptions {
   version: string;
   work(target?: WorkerTarget): Promise<BlockingWork>;
   release(force: boolean): Promise<ReleaseCheck>;
+  stage?(version: string): Promise<void>;
   install(version: string): Promise<void>;
   ready(): Promise<boolean>;
 }
@@ -118,6 +119,7 @@ export function createHostUpdate(options: HostOptions) {
   let timer: NodeJS.Timeout | undefined;
   let restart: (() => void) | undefined;
   let running = false;
+  let staged: PendingUpdate | undefined;
   let queue = Promise.resolve();
 
   function serialize<T>(fn: () => Promise<T>) {
@@ -153,6 +155,11 @@ export function createHostUpdate(options: HostOptions) {
     if (running || request?.state !== "pending") return;
     running = true;
     try {
+      if (options.stage && staged !== request) {
+        await options.stage(request.targetVersion);
+        staged = request;
+        if (pending !== request || !restart) return;
+      }
       if (request.mode === "when-idle" && (await options.work(request.terminalWorker)).blocking)
         return;
       if (pending !== request || !restart) return;
@@ -247,6 +254,7 @@ export function createHostUpdate(options: HostOptions) {
     status,
     act,
     poll,
+    release: (force: boolean) => options.release(force),
     ownsUpgrade: (next: string) =>
       pending?.state === "applying" ||
       (pending?.state === "failed" && pending.targetVersion === next),

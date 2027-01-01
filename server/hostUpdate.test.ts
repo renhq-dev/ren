@@ -30,11 +30,12 @@ let pending: string;
 let fence: string;
 let updates: HostUpdate;
 
-function open(version = "1.0.0", ready = true) {
+function open(version = "1.0.0", ready = true, stage?: (version: string) => Promise<void>) {
   return createHostUpdate({
     stateDir,
     version,
     work,
+    ...(stage && { stage }),
     release: createReleaseChecker({
       cacheFile: path.join(stateDir, "release-check.json"),
       disabled: false,
@@ -72,6 +73,27 @@ it("leaves idle hosts alone and cancels a request during an outstanding assessme
   expect(existsSync(pending)).toBe(false);
   expect(existsSync(fence)).toBe(false);
   expect(install).not.toHaveBeenCalled();
+});
+
+it("only stages on request, before admission closes, and cancels without activating", async () => {
+  updates.close();
+  const downloaded = Promise.withResolvers<void>();
+  const stage = vi.fn(() => downloaded.promise);
+  updates = open("1.0.0", true, stage);
+  await updates.start(restart);
+  await updates.release(true);
+  await updates.poll();
+  expect(stage).not.toHaveBeenCalled();
+  await updates.act({ action: "when-idle" });
+  const poll = updates.poll();
+  expect(stage).toHaveBeenCalledExactlyOnceWith("2.0.0");
+  expect(existsSync(fence)).toBe(false);
+  await updates.act({ action: "cancel" });
+  downloaded.resolve();
+  await poll;
+  expect(work).not.toHaveBeenCalled();
+  expect(install).not.toHaveBeenCalled();
+  expect(restart).not.toHaveBeenCalled();
 });
 
 it("allows cancellation until the final fenced assessment completes", async () => {

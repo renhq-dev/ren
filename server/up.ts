@@ -43,6 +43,7 @@ const CURRENT_ASSETS = ".deploy-current-assets";
 
 interface ServeOptions {
   hostUpdate?: HostUpdate;
+  env?: Env;
   daemonUrl: string;
   port: number;
   host: string;
@@ -262,12 +263,17 @@ async function startOwnedHost(
   const before = await settle();
   if (before.state !== "stopped") {
     requireRunning(before);
-    if (isDaemonOutdated(before, want)) {
+    if (
+      isDaemonOutdated(before, want) ||
+      (layout.mode === "managed" && env.REN_HOST_TRIAL === "1")
+    ) {
       out(
         `up: upgrading ren server from ${release(before.version, before.build)} to ${release(want.version, want.build)}`,
       );
       const stopped = await daemon("stop", "--keep-terminals");
-      if (stopped.code === 0)
+      if (stopped.code !== 0 && layout.mode === "managed")
+        fail("could not stop the previous managed daemon");
+      if (stopped.code === 0 && layout.mode !== "managed")
         await fsp.rm(path.join(daemonHome, HOST_UPDATE_FENCE), { force: true });
     }
   }
@@ -303,6 +309,7 @@ async function startOwnedHost(
       port,
       host,
       appDir: app,
+      ...(layout.mode === "managed" && { env }),
       stateDir,
       serverMode,
     });
@@ -347,6 +354,7 @@ async function startOwnedHost(
 export async function serve(options: ServeOptions, io: Io): Promise<() => Promise<void>> {
   const { server, close } = createRenServer({
     ...(options.hostUpdate && { hostUpdate: options.hostUpdate }),
+    ...(options.env && { env: options.env }),
     appDir: options.appDir,
     stateDir: options.stateDir,
     daemonUrl: options.daemonUrl,

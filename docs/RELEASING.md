@@ -31,6 +31,7 @@ Run `pnpm run deploy` from a clean checkout at `origin/main`. It builds the daem
 A `v*` tag matching the package version triggers the [release workflow](../.github/workflows/release.yml). After checks and accessibility scans, npm smoke-tests both tarballs and publishes with provenance through Trusted Publishing. It skips published versions and runs independently of the Mac build.
 
 - The first tag builds the Mac app. Later tags build it only when `src-tauri/` or `packaging/homebrew/ren.rb` changed since the previous reachable `v*` tag. A signed, notarized Apple silicon release updates the tap from the DMG hash and [cask template](../packaging/homebrew/ren.rb).
+- Managed hosts ship three tarballs and a signed `host-latest.json`. Host-only releases use `--latest=false`. Dispatch `build_host` to verify signing, notarization and clean Mac PTY and dictation before enabling managed onboarding. Run `node scripts/pack-host.mjs` after a web build (Linux needs `patchelf`), then `node scripts/smoke-pack-host.mjs`. Keep the [Linux installer](../scripts/install-host.sh) key in sync with Tauri.
 - Host-only tags leave the previous Mac release and tap in place. The app checks public metadata at `releases/latest/download/latest.json`. Only a user request downloads, verifies, installs and restarts the app.
 - Manual dispatch dry-runs npm by default. Enable `build_macos_app` on a branch for workflow artifacts or on a matching version tag to publish the Mac release and update the tap even without input changes. Dispatch never publishes to npm.
 

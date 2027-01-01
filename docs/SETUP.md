@@ -43,7 +43,19 @@ pnpm run service:uninstall  # remove the LaunchAgent (leaves threads and state i
 
 This writes `~/Library/LaunchAgents/dev.renhq.server.plist` with your current `PATH` (plus `PORT`, `HOST`, `REN_ALLOWED_HOSTS`, and `REN_NO_UPDATE_CHECK` when set) and logs to `~/.local/state/ren/ren-app.log`. Packaged installs keep the same entry path across `ren update`, and the server exits with code 75 after an upgrade so launchd relaunches it on the new release.
 
-On Linux, run `ren up` in `tmux` or a systemd user unit, and check it with `ren daemon status`.
+### Managed Linux host
+
+On Linux x64 or arm64 with systemd user services, install `curl`, `jq` and `minisign`, then run the [installer](../scripts/install-host.sh). It verifies the signed manifest and archive hash before running `./ren service install` from the extracted tarball. Existing npm and checkout state stays with its owner.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/renhq-dev/ren/main/scripts/install-host.sh | sh
+ren="${XDG_DATA_HOME:-$HOME/.local/share}/ren/runtimes/current/ren"
+"$ren" service status
+```
+
+Use the same path for `service restart` or `service uninstall`. Uninstall keeps state and runtimes. The service uses its private Node executable. Login-shell tools stay on the normal user PATH. For a terminal install, keep `ren up` running in `tmux`.
+
+`update --check` only reads release metadata. Run `update` or `update --when-idle` to request a signed upgrade. Use `update --status` or `update --cancel` to inspect or cancel a pending request. A failed boot restores the previous runtime unless the SQLite reader requirements changed. If recovery is required, check `journalctl --user -u ren-host.service` and repair the new runtime or restore a compatible backup before restarting.
 
 ## Remote access and native apps
 

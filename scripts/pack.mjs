@@ -347,7 +347,7 @@ export async function stageDaemon(dir, version) {
   writeDocs(dir);
 }
 
-async function stageApp(dir, version, webDist) {
+export async function stageApp(dir, version, webDist) {
   const manifest = path.join(webDist, "manifest.json");
   if (!existsSync(manifest) || !existsSync(path.join(webDist, "index.html"))) {
     throw new Error(`pack: ${webDist} has no web build; run pnpm run build first`);
@@ -392,7 +392,7 @@ async function stageApp(dir, version, webDist) {
   writeDocs(dir);
 }
 
-function npmPack(dir, out) {
+export function npmPack(dir, out) {
   const report = packReport(
     execFileSync("npm", ["pack", "--json", "--pack-destination", out], {
       cwd: dir,

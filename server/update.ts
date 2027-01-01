@@ -1,3 +1,4 @@
+import { hostRelease } from "./hostRuntime.ts";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { isLoopbackHost } from "../src/lib/platform/devServer.ts";
@@ -254,17 +255,27 @@ async function serviceUpdate(
 ): Promise<void> {
   const paths = servicePaths(ctx.env);
   if (
-    ctx.layout.mode !== "package" ||
-    !serviceRuns(paths, ctx.layout.entry) ||
+    (ctx.layout.mode !== "managed" &&
+      (ctx.layout.mode !== "package" || !serviceRuns(paths, ctx.layout.entry))) ||
     !checkOwner(paths.stateDir, ctx.layout)
   ) {
     if (action === "status") {
       ctx.out(JSON.stringify({ canSelfUpdate: false, pending: null, work: null }));
       return;
     }
-    fail("This command requires the local npm background service.");
+    fail(
+      ctx.layout.mode === "managed"
+        ? "Start the managed host service first."
+        : "This command requires the local npm background service.",
+    );
   }
-  const url = new URL(EDGE_ROUTES.hostUpdateStatus.path, paths.server);
+  const server =
+    ctx.layout.mode === "managed"
+      ? ctx.env.REN_SERVICE_URL ||
+        field(readJsonFile(path.join(paths.stateDir, "owner.json")), "serviceUrl") ||
+        fail("Start the managed host service first.")
+      : paths.server;
+  const url = new URL(EDGE_ROUTES.hostUpdateStatus.path, server);
   if (url.protocol !== "http:" || !isLoopbackHost(url.hostname))
     fail("Expected a loopback service URL.");
   const response = await (ctx.fetch ?? fetch)(url, {
@@ -272,7 +283,7 @@ async function serviceUpdate(
     headers: { Origin: url.origin, "Content-Type": "application/json" },
     ...(action !== "status" && { body: JSON.stringify({ action }) }),
     redirect: "error",
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(ctx.layout.mode === "managed" ? 15000 : 10000),
   }).catch(() => null);
   if (!response) throw new CliError("update: Could not reach the local service.");
   const result: unknown = await response.json().catch(() => null);
@@ -294,6 +305,19 @@ export async function runUpdate(args: readonly string[], ctx: UpdateContext): Pr
     if (args[0] === "--cancel") return serviceUpdate(ctx, "cancel");
   }
   const options = parseUpdateArgs(args);
+  if (ctx.layout.mode === "managed") {
+    if (!known || options.finish !== null) fail("Expected an installed managed host.");
+    if (options.check) {
+      const { version } = await hostRelease(undefined, ctx.fetch);
+      ctx.out(
+        version === ctx.layout.version
+          ? `ren host ${version} is up to date`
+          : `ren host ${version} is available (installed: ${ctx.layout.version})`,
+      );
+      return;
+    }
+    return serviceUpdate(ctx, "apply-now");
+  }
   if (
     args.length === 0 &&
     known &&
