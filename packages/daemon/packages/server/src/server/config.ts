@@ -34,7 +34,7 @@ export {
   editPersistedConfig,
   type PersistedConfig,
 } from "./persisted-config.js";
-export { getMainListenAddress } from "./listeners.js";
+export { getMainListenAddress, splitListen } from "./listeners.js";
 
 const DEFAULT_TRUSTED_PROXIES = ["loopback"];
 

@@ -267,7 +267,7 @@ export async function runInviteCommand(
     );
     const links = composeInviteLinks({
       token: created.token,
-      directEndpoint: control.getDirectEndpoint(),
+      directEndpoints: await control.getDirectEndpoints(),
     });
     return single(
       {
