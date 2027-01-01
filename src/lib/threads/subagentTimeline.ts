@@ -24,8 +24,8 @@ import {
 export const LIVE_REFRESH_MS = 400;
 
 type FetchSubagentPage = (
-  options: NonNullable<Parameters<RoutedRenDaemonClient["fetchProviderSubagentTimeline"]>[2]>,
-) => ReturnType<RoutedRenDaemonClient["fetchProviderSubagentTimeline"]>;
+  options: NonNullable<Parameters<RoutedRenDaemonClient["fetchHarnessSubagentTimeline"]>[2]>,
+) => ReturnType<RoutedRenDaemonClient["fetchHarnessSubagentTimeline"]>;
 
 type SubagentPage = Awaited<ReturnType<FetchSubagentPage>>;
 
@@ -319,7 +319,7 @@ export interface SubagentTimeline {
 }
 
 export function createSubagentTimeline(options: {
-  client: Accessor<Pick<RoutedRenDaemonClient, "fetchProviderSubagentTimeline"> | null>;
+  client: Accessor<Pick<RoutedRenDaemonClient, "fetchHarnessSubagentTimeline"> | null>;
   subscription: Accessor<HarnessSubagentSubscription>;
   recover: () => void;
   parentThreadId: Accessor<string>;
@@ -346,7 +346,7 @@ export function createSubagentTimeline(options: {
       fetchPage: async (request) => {
         const connection = client();
         if (!connection) throw new Error(i18n().t("errors.common.notConnected"));
-        return connection.fetchProviderSubagentTimeline(threadId, id, request);
+        return connection.fetchHarnessSubagentTimeline(threadId, id, request);
       },
       prepare: options.prepare,
       onChange: setState,
@@ -378,8 +378,8 @@ export function createSubagentTimeline(options: {
   createEffect(active, (session) => {
     if (!session) return undefined;
     const { threadId, id, loader } = session;
-    const unsubscribe = options.onTimeline(({ parentAgentId, subagentId, row }) => {
-      if (parentAgentId !== threadId || subagentId !== id) return;
+    const unsubscribe = options.onTimeline(({ parentThreadId, subagentId, row }) => {
+      if (parentThreadId !== threadId || subagentId !== id) return;
       if (row) loader.applyRow(row);
       else loader.scheduleRefresh();
     });

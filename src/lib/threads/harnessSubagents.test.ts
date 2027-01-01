@@ -24,7 +24,7 @@ import { must } from "../../test/assert";
 
 const sub = (id: string, status: string): HarnessSubagentInfo => ({
   id,
-  provider: "claude",
+  harnessId: "claude",
   model: null,
   title: id,
   subtitle: null,
@@ -32,7 +32,7 @@ const sub = (id: string, status: string): HarnessSubagentInfo => ({
   cwd: null,
   createdAt: "2026-12-14T06:00:00.000Z",
 });
-type Lifecycle = NonNullable<Parameters<RoutedRenDaemonClient["subscribeProviderSubagents"]>[2]>;
+type Lifecycle = NonNullable<Parameters<RoutedRenDaemonClient["subscribeHarnessSubagents"]>[2]>;
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function setupTracker(initial: HarnessSubagentsByThread = new Map()) {
@@ -52,10 +52,10 @@ function setupTracker(initial: HarnessSubagentsByThread = new Map()) {
       current = next;
     },
   });
-  const statuses = (agents: Thread[]) =>
+  const statuses = (threads: Thread[]) =>
     Object.fromEntries(
-      buildSidebarSections(agents, [], DEFAULT_SIDEBAR_STATE, {
-        waitingThreadIds: selectThreadIdsWithRunningSubagents(agents, current),
+      buildSidebarSections(threads, [], DEFAULT_SIDEBAR_STATE, {
+        waitingThreadIds: selectThreadIdsWithRunningSubagents(threads, current),
       }).inbox.map((n) => [n.thread.id, n.effectiveStatus]),
     );
   return { tracker, requests, settle, statuses, current: () => current };
@@ -64,7 +64,7 @@ function setupTracker(initial: HarnessSubagentsByThread = new Map()) {
 describe("harnessSubagentTracker & selection", () => {
   it("tracks running subagents into sidebar status, keeps needs_input/error/closed precedence, and replays in-flight completions", async () => {
     const { tracker, settle, requests, statuses, current } = setupTracker();
-    const agents = [
+    const threads = [
       makeThread("idle"),
       makeThread("unread", { requiresAttention: true, attentionReason: "finished" }),
       makeThread("blocked", { requiresAttention: true, attentionReason: "permission" }),
@@ -73,7 +73,7 @@ describe("harnessSubagentTracker & selection", () => {
     ];
     tracker.sync(["idle", "unread"]);
     tracker.sync(["idle"]);
-    tracker.apply({ kind: "upsert", parentAgentId: "idle", subagent: sub("s1", "completed") });
+    tracker.apply({ kind: "upsert", parentThreadId: "idle", subagent: sub("s1", "completed") });
     settle.get("idle")!.resolve([sub("s1", "running")]);
     settle.get("unread")!.resolve([sub("s2", "running")]);
     await flush();
@@ -81,16 +81,16 @@ describe("harnessSubagentTracker & selection", () => {
     expect(current().get("idle")).toEqual([sub("s1", "completed")]);
 
     for (const id of ["blocked", "failed", "closed"])
-      tracker.apply({ kind: "upsert", parentAgentId: id, subagent: sub("s", "running") });
-    expect(statuses(agents)).toEqual({
+      tracker.apply({ kind: "upsert", parentThreadId: id, subagent: sub("s", "running") });
+    expect(statuses(threads)).toEqual({
       idle: "idle",
       unread: "waiting",
       blocked: "needs_input",
       failed: "failed",
       closed: "idle",
     });
-    tracker.apply({ kind: "remove", parentAgentId: "unread", subagentId: "s2" });
-    expect(statuses(agents).unread).toBe("finished");
+    tracker.apply({ kind: "remove", parentThreadId: "unread", subagentId: "s2" });
+    expect(statuses(threads).unread).toBe("finished");
   });
 
   it("forgets removed parents, ignores their late snapshots and reloads them on return", async () => {
@@ -130,9 +130,9 @@ describe("harnessSubagentTracker & selection", () => {
     await flush();
     expect(current().has("unknown")).toBe(false);
 
-    const byAgent = new Map([["p", [sub("stuck", "running"), sub("done", "completed")]]]);
+    const byThread = new Map([["p", [sub("stuck", "running"), sub("done", "completed")]]]);
     expect(
-      selectHarnessSubagents(makeThread("p", { status: "closed" }), byAgent).map((s) => s.id),
+      selectHarnessSubagents(makeThread("p", { status: "closed" }), byThread).map((s) => s.id),
     ).toEqual(["done"]);
     expect(selectRunningHarnessSubagents([sub("done", "completed")])).toEqual([]);
     const at = (id: string, status: string, m: number) => ({
@@ -180,15 +180,15 @@ describe("createHarnessSubagentStore", () => {
       error: null,
     }));
     const client = fakeRoutedClient({
-      listProviderSubagents: async (id: string) => [sub(`${id}-done`, "completed")],
-      subscribeProviderSubagents: (_apply: unknown, _timeline: unknown, events: Lifecycle) => (
+      listHarnessSubagents: async (id: string) => [sub(`${id}-done`, "completed")],
+      subscribeHarnessSubagents: (_apply: unknown, _timeline: unknown, events: Lifecycle) => (
         (lifecycle = events),
         {
           ready: new Promise<void>((resolve, reject) => readies.push({ resolve, reject })),
           release: () => {},
         }
       ),
-      fetchProviderSubagentTimeline: fetched,
+      fetchHarnessSubagentTimeline: fetched,
     });
     const reconnect = vi.fn();
 
@@ -255,8 +255,8 @@ describe("createHarnessSubagentStore", () => {
     });
     const list = vi.fn(async (id: string) => [sub(`${id}-s`, status)]);
     const client = fakeRoutedClient({
-      listProviderSubagents: list,
-      subscribeProviderSubagents: subscribe,
+      listHarnessSubagents: list,
+      subscribeHarnessSubagents: subscribe,
     });
     await createRoot(async (dispose) => {
       const [connState, setConnState] = createSignal<DaemonConnState>("connected");
@@ -335,8 +335,8 @@ describe("createHarnessSubagentStore", () => {
   it("recovers without a retry when the first subscription failed and a later connection restores it", async () => {
     let lifecycle!: Lifecycle;
     const client = fakeRoutedClient({
-      listProviderSubagents: async (id: string) => [sub(`${id}-s`, "running")],
-      subscribeProviderSubagents: (_apply: unknown, _timeline: unknown, events: Lifecycle) => (
+      listHarnessSubagents: async (id: string) => [sub(`${id}-s`, "running")],
+      subscribeHarnessSubagents: (_apply: unknown, _timeline: unknown, events: Lifecycle) => (
         (lifecycle = events),
         { ready: Promise.reject(new Error("timed out")), release: () => {} }
       ),
@@ -433,51 +433,51 @@ describe("createHarnessSubagentStore", () => {
     ).toBeNull();
     expect(
       findInvokedSubagent(agentCall("call_inv_1"), [
-        { ...must(subs[0]), provider: "claude", model: "claude-haiku-4-5" },
+        { ...must(subs[0]), harnessId: "claude", model: "claude-haiku-4-5" },
       ]),
-    ).toMatchObject({ id: "conv-1", provider: "claude", model: "claude-haiku-4-5" });
+    ).toMatchObject({ id: "conv-1", harnessId: "claude", model: "claude-haiku-4-5" });
   });
 
   it("formats native subagent model labels from catalog, parent account fallback, and raw model fallback", () => {
     const catalog = [
       {
-        provider: "claude",
+        harnessId: "claude",
         label: "Claude Code",
-        models: [{ id: "claude-haiku-4-5", label: "Haiku 4.5", thinkingOptions: [] }],
-        modes: [],
+        models: [{ id: "claude-haiku-4-5", label: "Haiku 4.5", reasoningOptions: [] }],
+        permissions: [],
       },
       {
-        provider: "antigravity",
+        harnessId: "antigravity",
         label: "Antigravity",
-        models: [{ id: "gemini-4-neon", label: "Gemini Neon", thinkingOptions: [] }],
-        modes: [],
+        models: [{ id: "gemini-4-neon", label: "Gemini Neon", reasoningOptions: [] }],
+        permissions: [],
       },
     ];
     const parents = new Map([["claude-work", "claude"]]);
     expect(
-      formatHarnessSubagentModelLabel({ provider: "claude", model: "claude-haiku-4-5" }, catalog),
+      formatHarnessSubagentModelLabel({ harnessId: "claude", model: "claude-haiku-4-5" }, catalog),
     ).toBe("Haiku 4.5");
     expect(
       formatHarnessSubagentModelLabel(
-        { provider: "claude-work", model: "claude-haiku-4-5" },
+        { harnessId: "claude-work", model: "claude-haiku-4-5" },
         catalog,
         parents,
       ),
     ).toBe("Haiku 4.5");
     expect(
       formatHarnessSubagentModelLabel(
-        { provider: "antigravity", model: "gemini-4-neon-high" },
+        { harnessId: "antigravity", model: "gemini-4-neon-high" },
         catalog,
       ),
     ).toBe("Gemini Neon");
     expect(
       formatHarnessSubagentModelLabel(
-        { provider: "omp", model: "anthropic/claude-sonnet-4-5" },
+        { harnessId: "omp", model: "anthropic/claude-sonnet-4-5" },
         catalog,
       ),
     ).toBe("claude-sonnet-4-5");
     expect(
-      formatHarnessSubagentModelLabel({ provider: "claude", model: null }, catalog),
+      formatHarnessSubagentModelLabel({ harnessId: "claude", model: null }, catalog),
     ).toBeNull();
   });
 

@@ -585,7 +585,7 @@ describe("TimelineBlocks", () => {
                   subtitle: null,
                   status: "running",
                   cwd: null,
-                  provider: "claude",
+                  harnessId: "claude",
                   model: model(),
                   createdAt: "2026-12-25T00:00:00Z",
                 },
@@ -593,10 +593,10 @@ describe("TimelineBlocks", () => {
               open,
               catalog: () => [
                 {
-                  provider: "claude",
+                  harnessId: "claude",
                   label: "Claude Code",
-                  models: [{ id: "m-custom", label: "Local model", thinkingOptions: [] }],
-                  modes: [],
+                  models: [{ id: "m-custom", label: "Local model", reasoningOptions: [] }],
+                  permissions: [],
                 },
               ],
             },
@@ -606,10 +606,10 @@ describe("TimelineBlocks", () => {
             value={{
               catalog: () => [
                 {
-                  provider: "claude",
+                  harnessId: "claude",
                   label: "Claude Code",
-                  models: [{ id: "m-custom", label: "Remote model", thinkingOptions: [] }],
-                  modes: [],
+                  models: [{ id: "m-custom", label: "Remote model", reasoningOptions: [] }],
+                  permissions: [],
                 },
               ],
             }}

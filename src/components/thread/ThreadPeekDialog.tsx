@@ -201,7 +201,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     );
     if (!label) return null;
     return {
-      brand: resolveModelBrand(sub.model, sub.provider, parentHarnessByAccountId()),
+      brand: resolveModelBrand(sub.model, sub.harnessId, parentHarnessByAccountId()),
       label,
     };
   });

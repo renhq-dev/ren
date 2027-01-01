@@ -70,63 +70,63 @@ const PERMISSIONS = [
 
 export const HARNESS_CATALOG: HarnessCatalogEntry[] = [
   {
-    provider: "claude",
+    harnessId: "claude",
     label: "Claude Code",
-    defaultModeId: "default",
+    defaultPermissionId: "default",
     models: [
       {
         id: "claude-opus-4-1",
         label: "Opus 4.1",
         description: "Deepest reasoning for long tasks",
         isDefault: true,
-        thinkingOptions: REASONING,
-        defaultThinkingOptionId: "high",
+        reasoningOptions: REASONING,
+        defaultReasoningId: "high",
       },
       {
         id: "claude-sonnet-4-5",
         label: "Sonnet 4.5",
         description: "Fast and capable",
-        thinkingOptions: REASONING,
-        defaultThinkingOptionId: "medium",
+        reasoningOptions: REASONING,
+        defaultReasoningId: "medium",
       },
       {
         id: "claude-3-7-sonnet",
         label: "Sonnet 3.7",
         legacy: true,
-        thinkingOptions: [],
+        reasoningOptions: [],
       },
     ],
-    modes: PERMISSIONS,
+    permissions: PERMISSIONS,
   },
   {
-    provider: "codex",
+    harnessId: "codex",
     label: "Codex",
-    defaultModeId: "default",
+    defaultPermissionId: "default",
     models: [
       {
         id: "gpt-5-codex",
         label: "GPT-5 Codex",
         isDefault: true,
-        thinkingOptions: REASONING,
-        defaultThinkingOptionId: "medium",
+        reasoningOptions: REASONING,
+        defaultReasoningId: "medium",
       },
     ],
-    modes: PERMISSIONS,
+    permissions: PERMISSIONS,
   },
   {
-    provider: "gemini",
+    harnessId: "gemini",
     label: "Antigravity",
-    defaultModeId: "default",
+    defaultPermissionId: "default",
     models: [
       {
         id: "gemini-2.5-pro",
         label: "Gemini 2.5 Pro",
         isDefault: true,
-        thinkingOptions: REASONING,
-        defaultThinkingOptionId: "medium",
+        reasoningOptions: REASONING,
+        defaultReasoningId: "medium",
       },
     ],
-    modes: PERMISSIONS,
+    permissions: PERMISSIONS,
   },
 ];
 
@@ -228,9 +228,9 @@ export const SPECIMEN_HARNESS_SUBAGENTS: readonly HarnessSubagentInfo[] = (
     ["failed", "Measure the iPad corners", "antigravity", "gemini-4-neon-high", null],
     ["canceled", "Compare the old ladder", "claude", null, null],
   ] as const
-).map(([status, title, provider, model, subtitle]) => ({
+).map(([status, title, harnessId, model, subtitle]) => ({
   id: `design-harness-subagent-${status}`,
-  provider,
+  harnessId,
   model,
   title,
   subtitle,
@@ -1017,35 +1017,35 @@ export const DONE_STEP_ITEMS: StepItem[] = [
 export const SWITCH_CATALOG: HarnessCatalogEntry[] = [
   ...HARNESS_CATALOG,
   {
-    provider: "antigravity",
+    harnessId: "antigravity",
     label: "Antigravity",
-    defaultModeId: "default",
+    defaultPermissionId: "default",
     models: [
-      { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", thinkingOptions: [] },
-      { id: "claude-opus-4-1", label: "Claude Opus 4.1", thinkingOptions: [] },
+      { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", reasoningOptions: [] },
+      { id: "claude-opus-4-1", label: "Claude Opus 4.1", reasoningOptions: [] },
     ],
-    modes: PERMISSIONS,
+    permissions: PERMISSIONS,
   },
 ];
 
 export const AMBIGUOUS_SWITCH_CATALOG: HarnessCatalogEntry[] = [
-  ...SWITCH_CATALOG.filter((entry) => entry.provider !== "antigravity"),
+  ...SWITCH_CATALOG.filter((entry) => entry.harnessId !== "antigravity"),
   {
-    provider: "antigravity",
+    harnessId: "antigravity",
     label: "Antigravity",
-    defaultModeId: "default",
+    defaultPermissionId: "default",
     models: [
-      { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", thinkingOptions: [] },
-      { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", thinkingOptions: [] },
+      { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", reasoningOptions: [] },
+      { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", reasoningOptions: [] },
     ],
-    modes: PERMISSIONS,
+    permissions: PERMISSIONS,
   },
   {
-    provider: "gemini",
+    harnessId: "gemini",
     label: "Gemini CLI",
-    defaultModeId: "default",
-    models: [{ id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", thinkingOptions: [] }],
-    modes: PERMISSIONS,
+    defaultPermissionId: "default",
+    models: [{ id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", reasoningOptions: [] }],
+    permissions: PERMISSIONS,
   },
 ];
 
@@ -1348,16 +1348,16 @@ const targetEntry = (
   models: readonly [string, string][],
   parentHarnessId?: string,
 ): HarnessCatalogEntry => ({
-  provider: harnessId,
+  harnessId,
   label,
-  parentProvider: parentHarnessId ?? null,
+  parentHarnessId: parentHarnessId ?? null,
   models: models.map(([id, modelLabel]) => ({
     id,
     label: modelLabel,
     isDefault: false,
-    thinkingOptions: [],
+    reasoningOptions: [],
   })),
-  modes: [],
+  permissions: [],
 });
 
 const TARGET_CATALOG: HarnessCatalogEntry[] = [

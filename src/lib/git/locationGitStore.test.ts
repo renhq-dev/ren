@@ -283,9 +283,9 @@ describe("locationGitStore & detailsView contract", () => {
     const [newThreadOpen, setDraftOpen] = createSignal(false);
     const [harnessBlocked, setHarnessBlocked] = createSignal(false);
     const [composerDraft, setComposerDraft] = createSignal<{
-      provider: string | null;
+      harnessId: string | null;
       modelId: string | null;
-    } | null>({ provider: "claude", modelId: "claude-opus-4-1" });
+    } | null>({ harnessId: "claude", modelId: "claude-opus-4-1" });
     const [pendings, setPendings] = createSignal<
       {
         threadId: string;
@@ -405,7 +405,7 @@ describe("locationGitStore & detailsView contract", () => {
       true,
       "srv_gpu",
       "/repo",
-      { provider: "claude", model: "claude-opus-4-1" },
+      { harnessId: "claude", model: "claude-opus-4-1" },
     ]);
     const pending = {
       threadId: "srv_gpu:a",
@@ -421,7 +421,7 @@ describe("locationGitStore & detailsView contract", () => {
     };
     showPending();
     expect([git.draft() === sent, git.location()?.rawCwd, git.remote(), git.draftTarget()]).toEqual(
-      [true, "/repo", true, { provider: "codex", model: "gpt-5" }],
+      [true, "/repo", true, { harnessId: "codex", model: "gpt-5" }],
     );
 
     open("other", "/other");

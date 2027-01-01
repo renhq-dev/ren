@@ -206,13 +206,13 @@ export function RightSidebarContent(
     ),
   );
   const tracking = createMemo(() => describeRightSidebarBranch(location(), baseRef(), i18n()));
-  const provider = createMemo(() => props.thread?.provider);
+  const harnessId = createMemo(() => props.thread?.provider);
   const model = createMemo(() => props.thread?.model ?? null);
   const instructionRows = createMemo(() => {
     const id = threadId();
-    const harness = provider();
+    const harness = harnessId();
     const target =
-      harness !== undefined ? { provider: harness, model: model() } : props.draftTarget;
+      harness !== undefined ? { harnessId: harness, model: model() } : props.draftTarget;
     if (!target || instructions?.status() !== "ready") return [];
     if (!props.local) return [];
     const file = instructions.file();

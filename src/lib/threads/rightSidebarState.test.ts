@@ -75,7 +75,7 @@ function scene() {
         location: () => null,
         locationDiff,
         draft: () => ({ projectLabel: `draft-${selectedId()}` }) as unknown as DraftSidebarInfo,
-        draftTarget: () => ({ provider: "claude", model: `model-${selectedId()}` }),
+        draftTarget: () => ({ harnessId: "claude", model: `model-${selectedId()}` }),
         host: host as never,
         remote: () => host() !== null,
       },

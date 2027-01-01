@@ -100,7 +100,7 @@ describe("WaitingMenu stability", () => {
     ]);
     const initialHarness: HarnessSubagentInfo = {
       id: "h1",
-      provider: "claude",
+      harnessId: "claude",
       model: null,
       title: "Code scan",
       subtitle: null,

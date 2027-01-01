@@ -210,7 +210,7 @@ interface LocationGitStoreOptions {
     location: () => NewThreadLocation | null;
     catalog: () => NewThreadCatalog;
     worktreeOptions: () => NewWorktreeOptions | null;
-    composerDraft: () => { provider: string | null; modelId: string | null } | null;
+    composerDraft: () => { harnessId: string | null; modelId: string | null } | null;
   };
   harnessBlocked?: () => boolean;
   readyThread: () => Thread | null;
@@ -221,7 +221,7 @@ interface LocationGitStoreOptions {
 }
 
 export interface DraftTarget {
-  provider: string;
+  harnessId: string;
   model: string | null;
 }
 
@@ -285,15 +285,17 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
       const { newThread } = options;
       if (newThread.newThreadOpen()) {
         const composer = newThread.composerDraft();
-        return composer?.provider ? { provider: composer.provider, model: composer.modelId } : null;
+        return composer?.harnessId
+          ? { harnessId: composer.harnessId, model: composer.modelId }
+          : null;
       }
       const pending = pendingDraft();
       if (!pending) return null;
-      return { provider: pending.input.harnessId, model: pending.input.modelId };
+      return { harnessId: pending.input.harnessId, model: pending.input.modelId };
     },
     {
       equals: (a, b) =>
-        a === b || (a !== null && b !== null && a.provider === b.provider && a.model === b.model),
+        a === b || (a !== null && b !== null && a.harnessId === b.harnessId && a.model === b.model),
     },
   );
   const threadLocation = createMemo(() =>

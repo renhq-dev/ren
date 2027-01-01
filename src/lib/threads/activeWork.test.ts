@@ -61,7 +61,7 @@ describe("activeWork", () => {
     expect(formatHeartbeatCountdown(item.startedAt, due)).toBe("Due now");
   });
 
-  it("sorts subagents newest first and replays provider subagent deltas without reviving removed entries", () => {
+  it("sorts subagents newest first and replays harness subagent deltas without reviving removed entries", () => {
     const child = (id: string, createdAt: string) => ({
       ...node(id, id, "idle"),
       thread: { ...node(id, id, "idle").thread, createdAt },
@@ -77,7 +77,7 @@ describe("activeWork", () => {
     const snap = [
       {
         id: "s1",
-        provider: "claude",
+        harnessId: "claude",
         model: null,
         title: "explore",
         status: "running" as const,
@@ -87,7 +87,7 @@ describe("activeWork", () => {
       },
       {
         id: "s2",
-        provider: "claude",
+        harnessId: "claude",
         model: null,
         title: "removed",
         status: "running" as const,
@@ -98,12 +98,12 @@ describe("activeWork", () => {
     ];
     const removed = applyHarnessSubagentDelta(snap, {
       kind: "remove",
-      parentAgentId: "p1",
+      parentThreadId: "p1",
       subagentId: "s2",
     });
     const done = applyHarnessSubagentDelta(removed, {
       kind: "upsert",
-      parentAgentId: "p1",
+      parentThreadId: "p1",
       subagent: { ...must(snap[0]), status: "completed" },
     });
     expect(selectRunningHarnessSubagents(done)).toEqual([]);
@@ -111,7 +111,7 @@ describe("activeWork", () => {
       selectRunningHarnessSubagents(
         applyHarnessSubagentDelta(done, {
           kind: "upsert",
-          parentAgentId: "p1",
+          parentThreadId: "p1",
           subagent: { ...must(snap[0]), id: "s3" },
         }),
       ).map((s) => s.id),

@@ -71,7 +71,7 @@ function makeHarness(
     subtitle: null,
     status,
     cwd: null,
-    provider: "claude",
+    harnessId: "claude",
     model: null,
     createdAt,
   };

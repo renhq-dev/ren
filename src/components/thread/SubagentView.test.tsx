@@ -27,7 +27,7 @@ afterEach(() => {
 
 const SUBAGENT: HarnessSubagentInfo = {
   id: "sub-1",
-  provider: "codex",
+  harnessId: "codex",
   model: null,
   title: "Audit bottom space",
   subtitle: "Codex",
@@ -50,7 +50,7 @@ function mountView(opts: {
   subagent?: HarnessSubagentInfo;
   cwd?: string;
   onTimeline?: (
-    handler: (ref: { parentAgentId: string; subagentId: string }) => void,
+    handler: (ref: { parentThreadId: string; subagentId: string }) => void,
   ) => () => void;
 }) {
   dispose = render(
@@ -74,7 +74,7 @@ function setupReveal() {
   const frames = stubFrames();
   const fetch = vi.fn(() => new Promise((resolve) => (resolveFetch = resolve)));
   let resolveFetch: ((value: unknown) => void) | undefined;
-  const client = fakeRoutedClient({ fetchProviderSubagentTimeline: fetch });
+  const client = fakeRoutedClient({ fetchHarnessSubagentTimeline: fetch });
   mountView({ client });
   const attachScroll = (el: HTMLElement) => {
     let scrollHeight = 2000;
@@ -101,10 +101,10 @@ function setupReveal() {
 describe("SubagentView", () => {
   it("renders a settled trailing assistant message until successive snapshots grow while running", async () => {
     vi.useFakeTimers();
-    const handlers = new Set<(ref: { parentAgentId: string; subagentId: string }) => void>();
+    const handlers = new Set<(ref: { parentThreadId: string; subagentId: string }) => void>();
     let calls = 0;
     const client = fakeRoutedClient({
-      fetchProviderSubagentTimeline: vi.fn().mockImplementation(async () => {
+      fetchHarnessSubagentTimeline: vi.fn().mockImplementation(async () => {
         calls += 1;
         return {
           ...page([
@@ -133,7 +133,8 @@ describe("SubagentView", () => {
       expect(document.querySelector('[role="region"]')?.textContent).toContain("Here is **grow"),
     );
     expect(document.querySelector('[role="region"] strong')).toBeNull();
-    for (const handler of handlers) handler({ parentAgentId: "parent-1", subagentId: SUBAGENT.id });
+    for (const handler of handlers)
+      handler({ parentThreadId: "parent-1", subagentId: SUBAGENT.id });
     await vi.advanceTimersByTimeAsync(500);
     await vi.waitFor(() =>
       expect(document.querySelector('[role="region"] strong')?.textContent).toBe("growing"),
@@ -142,7 +143,7 @@ describe("SubagentView", () => {
 
   it("shows that a running subagent is working before its first reply, and stops once it ends", async () => {
     const client = fakeRoutedClient({
-      fetchProviderSubagentTimeline: vi.fn().mockResolvedValue(
+      fetchHarnessSubagentTimeline: vi.fn().mockResolvedValue(
         page([
           { seq: 1, item: { type: "user_message", text: "Audit the repo", messageId: "u1" } },
           { seq: 2, item: { type: "assistant_message", text: "Checking now.", messageId: "a1" } },
@@ -231,7 +232,7 @@ describe("SubagentView", () => {
           ),
       );
     mountView({
-      client: fakeRoutedClient({ fetchProviderSubagentTimeline: fetchPage }),
+      client: fakeRoutedClient({ fetchHarnessSubagentTimeline: fetchPage }),
     });
 
     const loadEarlier = await vi.waitFor(() => {
@@ -255,7 +256,7 @@ describe("SubagentView", () => {
 
   it("updates the working status and steps summary as subagent results arrive", async () => {
     vi.useFakeTimers();
-    const handlers = new Set<(ref: { parentAgentId: string; subagentId: string }) => void>();
+    const handlers = new Set<(ref: { parentThreadId: string; subagentId: string }) => void>();
     const snapshots = [
       page([
         { seq: 1, item: { type: "user_message", text: "Audit", messageId: "u1" } },
@@ -340,7 +341,7 @@ describe("SubagentView", () => {
     ];
     let step = 0;
     const client = fakeRoutedClient({
-      fetchProviderSubagentTimeline: vi.fn().mockImplementation(async () => ({
+      fetchHarnessSubagentTimeline: vi.fn().mockImplementation(async () => ({
         ...snapshots[step],
         reset: step > 0,
       })),
@@ -359,7 +360,7 @@ describe("SubagentView", () => {
     const emit = async (nextStep: number) => {
       step = nextStep;
       for (const handler of handlers)
-        handler({ parentAgentId: "parent-1", subagentId: SUBAGENT.id });
+        handler({ parentThreadId: "parent-1", subagentId: SUBAGENT.id });
       await vi.advanceTimersByTimeAsync(400);
     };
 

@@ -46,7 +46,7 @@ function makeClient(
   status: Thread["status"] = "idle",
 ) {
   return fakeRoutedClient({
-    agents: {
+    threads: {
       ref: () => ({
         timeline: {
           subscribe: () => Object.assign(() => {}, { ready: Promise.resolve() }),
@@ -219,7 +219,7 @@ describe("Timeline waiting row", () => {
       harness: [
         {
           id: "s1",
-          provider: "claude",
+          harnessId: "claude",
           model: null,
           title: "Audit",
           subtitle: null,
@@ -468,7 +468,7 @@ describe("Timeline waiting row", () => {
       harness: [
         {
           id: "s1",
-          provider: "claude",
+          harnessId: "claude",
           model: "claude-haiku-4-5",
           title: "Audit lanes",
           subtitle: "Explore, High",
@@ -478,7 +478,7 @@ describe("Timeline waiting row", () => {
         },
         {
           id: "s2",
-          provider: "claude",
+          harnessId: "claude",
           model: null,
           title: "Fallback scan",
           subtitle: null,

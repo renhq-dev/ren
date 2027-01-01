@@ -222,7 +222,7 @@ function buildRandomInput(rng: SeededPrng, seed: number) {
         subtitle: rng.bool(0.4) ? rng.pick(TITLE_SAMPLES) : null,
         status: rng.pick<HarnessSubagentInfo["status"]>(["running", "completed", "error"]),
         cwd: null,
-        provider: "claude",
+        harnessId: "claude",
         model: null,
         createdAt: `2026-12-14T10:${String(rng.int(60)).padStart(2, "0")}:00.000Z`,
       });

@@ -21,7 +21,7 @@ import type { HarnessSubagentSubscription } from "./harnessSubagents";
 import type { TimelineBlock } from "../timeline/turns";
 import { must } from "../../test/assert";
 
-type Fetch = RoutedRenDaemonClient["fetchProviderSubagentTimeline"];
+type Fetch = RoutedRenDaemonClient["fetchHarnessSubagentTimeline"];
 type Page = Awaited<ReturnType<Fetch>>;
 type Row = Page["rows"][number];
 type Request = NonNullable<Parameters<Fetch>[2]>;
@@ -297,7 +297,7 @@ describe("subagentTimeline loader & helpers", () => {
       const [subagentId, setId] = createSignal("a");
       const timeline = createSubagentTimeline({
         client: () => ({
-          fetchProviderSubagentTimeline: async (parent, id) => page([reply(1, parent + id)]),
+          fetchHarnessSubagentTimeline: async (parent, id) => page([reply(1, parent + id)]),
         }),
         subscription: () => "ready",
         recover: () => {},
@@ -332,7 +332,7 @@ describe("subagentTimeline loader & helpers", () => {
       const [subagentId, setSubagentId] = createSignal<string | null>("a");
       const [subscription, setSubscription] = createSignal<HarnessSubagentSubscription>("ready");
       const timeline = createSubagentTimeline({
-        client: () => ({ fetchProviderSubagentTimeline: fetch }),
+        client: () => ({ fetchHarnessSubagentTimeline: fetch }),
         subscription,
         recover: () => {},
         parentThreadId: () => "p",
@@ -349,12 +349,12 @@ describe("subagentTimeline loader & helpers", () => {
 
       for (const handler of handlers) {
         handler({
-          parentAgentId: "p",
+          parentThreadId: "p",
           subagentId: "other",
           row: delta(2, { type: "assistant_message", text: "elsewhere" }),
         });
         handler({
-          parentAgentId: "p",
+          parentThreadId: "p",
           subagentId: "b",
           row: delta(2, { type: "assistant_message", text: "streamed" }),
         });
@@ -389,7 +389,7 @@ describe("subagentTimeline loader & helpers", () => {
       const [subagentId, setSubagentId] = createSignal<string | null>("a");
       const [subscription, setSubscription] = createSignal<HarnessSubagentSubscription>("ready");
       const timeline = createSubagentTimeline({
-        client: () => ({ fetchProviderSubagentTimeline: fetch }),
+        client: () => ({ fetchHarnessSubagentTimeline: fetch }),
         subscription,
         recover,
         parentThreadId,

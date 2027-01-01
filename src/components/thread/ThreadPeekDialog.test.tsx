@@ -61,7 +61,7 @@ const fakeTimelineClient = (
     item,
   }));
   return fakeRoutedClient({
-    agents: {
+    threads: {
       ref: () => ({
         timeline: {
           subscribe: () => Object.assign(() => {}, { ready: Promise.resolve() }),
@@ -671,7 +671,7 @@ describe("ThreadPeekDialog", () => {
     ]).toEqual(["Default", true]);
     setRemoteCatalog([
       {
-        provider: "claude",
+        harnessId: "claude",
         label: "Claude Code",
         models: [
           { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, thinkingOptions: [] },
@@ -679,7 +679,7 @@ describe("ThreadPeekDialog", () => {
         modes: [],
       },
       {
-        provider: "opencode",
+        harnessId: "opencode",
         label: "OpenCode",
         models: [{ id: "acme/custom-1", label: "Zenith 1", isDefault: true, thinkingOptions: [] }],
         modes: [],
@@ -700,7 +700,7 @@ describe("ThreadPeekDialog", () => {
   it("names models in a remote peek from the peeked host's catalog, not the one around it", async () => {
     const naming = (label: string): HarnessCatalogEntry[] => [
       {
-        provider: "claude",
+        harnessId: "claude",
         label: "Claude Code",
         models: [
           { id: "m1", label, thinkingOptions: [] },
@@ -849,7 +849,7 @@ describe("ThreadPeekDialog", () => {
     const parent = liveThread({ title: "Parent thread" });
     const harnessClient = fakeRoutedClient({
       ...fakeTimelineClient([{ type: "assistant_message", text: "Parent message" }]),
-      fetchProviderSubagentTimeline: () =>
+      fetchHarnessSubagentTimeline: () =>
         Promise.resolve({
           epoch: "e1",
           reset: false,
@@ -874,7 +874,7 @@ describe("ThreadPeekDialog", () => {
       subtitle: "Researcher · 12k tokens",
       status: "running" as const,
       cwd: null,
-      provider: "claude",
+      harnessId: "claude",
       model: null,
       createdAt: "2026-12-25T00:00:00.000Z",
     };
@@ -936,7 +936,7 @@ describe("ThreadPeekDialog", () => {
     const readFile = vi.fn(() => new Promise<never>(() => {}));
     const remoteClient = fakeRoutedClient({
       readFile,
-      fetchProviderSubagentTimeline: vi.fn().mockResolvedValue({
+      fetchHarnessSubagentTimeline: vi.fn().mockResolvedValue({
         epoch: "e1",
         window: { maxSeq: 1 },
         startCursor: { epoch: "e1", seq: 1 },
@@ -960,7 +960,7 @@ describe("ThreadPeekDialog", () => {
       subtitle: "Codex",
       status: "completed",
       cwd: "/home/peer",
-      provider: "codex",
+      harnessId: "codex",
       model: null,
       createdAt: "2026-12-25T00:00:00.000Z",
     };
@@ -1025,7 +1025,7 @@ describe("ThreadPeekDialog", () => {
 
   it("renders subagent model icon and formatted model label in header when known, and omits it when null", async () => {
     const harnessClient = fakeRoutedClient({
-      fetchProviderSubagentTimeline: vi.fn().mockResolvedValue({
+      fetchHarnessSubagentTimeline: vi.fn().mockResolvedValue({
         epoch: "e1",
         window: { maxSeq: 0 },
         startCursor: null,
@@ -1085,7 +1085,7 @@ describe("ThreadPeekDialog", () => {
       {
         id: "sub-model",
         title: "Explore repo",
-        provider: "claude",
+        harnessId: "claude",
         model: "claude-haiku-4-5",
         subtitle: "Explore, High, 16.5k tokens",
         status: "completed",
@@ -1094,10 +1094,10 @@ describe("ThreadPeekDialog", () => {
       },
       [
         {
-          provider: "claude",
+          harnessId: "claude",
           label: "Claude Code",
-          models: [{ id: "claude-haiku-4-5", label: "Haiku 4.5", thinkingOptions: [] }],
-          modes: [],
+          models: [{ id: "claude-haiku-4-5", label: "Haiku 4.5", reasoningOptions: [] }],
+          permissions: [],
         },
       ],
     );
@@ -1114,7 +1114,7 @@ describe("ThreadPeekDialog", () => {
     mountSubagent({
       id: "sub-null",
       title: "Explore repo",
-      provider: "codex",
+      harnessId: "codex",
       model: null,
       subtitle: "Explore",
       status: "completed",

@@ -62,7 +62,7 @@ const baseLoc: ThreadLocationInfo = {
 
 const sub = (status: string) => ({
   id: status,
-  provider: "claude",
+  harnessId: "claude",
   model: null,
   title: `Subagent ${status}`,
   subtitle: null,
@@ -246,17 +246,17 @@ describe("RightSidebar", () => {
     let stage: StageSwitch;
     const onOpenSubagent = vi.fn();
     const scope = (id: () => string) => {
-      const provider = () => (id() === "srv_a:t1" ? "claude" : "codex");
+      const harnessId = () => (id() === "srv_a:t1" ? "claude" : "codex");
       return {
         catalog: () => [
           {
-            provider: provider(),
-            label: provider(),
-            modes: [],
-            models: [{ id: "custom", label: provider() + " model", thinkingOptions: [] }],
+            harnessId: harnessId(),
+            label: harnessId(),
+            permissions: [],
+            models: [{ id: "custom", label: harnessId() + " model", reasoningOptions: [] }],
           },
         ],
-        alternateAccounts: () => [{ id: "shared", label: "Shared", parentHarnessId: provider() }],
+        alternateAccounts: () => [{ id: "shared", label: "Shared", parentHarnessId: harnessId() }],
       };
     };
     function Scene() {
@@ -285,7 +285,7 @@ describe("RightSidebar", () => {
         key: parentThreadId + status,
         depth: 1,
         parentThreadId,
-        subagent: { ...sub(status), provider: "shared", model: "custom" },
+        subagent: { ...sub(status), harnessId: "shared", model: "custom" },
       });
       const activity = {
         ...baseActivity,
@@ -1006,7 +1006,7 @@ describe("RightSidebar", () => {
       remote: () => false,
       draft: () => (currentThread() ? null : draft),
       draftTarget: () =>
-        currentThread() ? null : { provider: "claude", model: "claude-fable-5-2" },
+        currentThread() ? null : { harnessId: "claude", model: "claude-fable-5-2" },
       view: {
         location: loc,
         isGit: () => true,
@@ -1125,7 +1125,7 @@ describe("RightSidebar", () => {
     const [current, setCurrent] = createSignal<Thread | null>(null);
     mount({
       thread: current,
-      draftTarget: { provider: "claude", model: "claude-fable-5-2" },
+      draftTarget: { harnessId: "claude", model: "claude-fable-5-2" },
       instructions: store,
     });
     const rows = () => [...(section("Instructions")?.querySelectorAll("button") ?? [])];
@@ -1179,7 +1179,7 @@ describe("RightSidebar", () => {
 
     mount({
       thread: () => null,
-      draftTarget: { provider: "claude", model: "claude-fable-5-2" },
+      draftTarget: { harnessId: "claude", model: "claude-fable-5-2" },
       remote: true,
       instructions: store,
     });

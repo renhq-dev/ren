@@ -64,7 +64,7 @@ export function createHarnessSubagentTracker(options: {
   return {
     apply: (update) => {
       if (disposed) return;
-      const threadId = update.parentAgentId;
+      const threadId = update.parentThreadId;
       pendingDeltas.get(threadId)?.push(update);
       replace(threadId, applyHarnessSubagentDelta(current.get(threadId) ?? [], update));
     },
@@ -150,14 +150,14 @@ export function formatCompactSubagentModelLabel(label: string): string {
 }
 
 export function formatHarnessSubagentModelLabel(
-  subagent: Pick<HarnessSubagentInfo, "model" | "provider">,
+  subagent: Pick<HarnessSubagentInfo, "model" | "harnessId">,
   catalog: readonly HarnessCatalogEntry[],
   parentHarnessByAccountId?: ReadonlyMap<string, string>,
 ): string | null {
   const model = subagent.model?.trim();
   if (!model) return null;
   return (
-    resolveModelIconLabel(catalog, subagent.provider, model, parentHarnessByAccountId) ||
+    resolveModelIconLabel(catalog, subagent.harnessId, model, parentHarnessByAccountId) ||
     modelIconLabel(model)
   );
 }
@@ -237,7 +237,7 @@ export function createHarnessSubagentStore(options: {
     for (const [threadId, subs] of untrack(byThread)) {
       if (hostIdFromKey(threadId) !== hostId) continue;
       for (const { id: subagentId } of subs) {
-        for (const handler of timelineHandlers) handler({ parentAgentId: threadId, subagentId });
+        for (const handler of timelineHandlers) handler({ parentThreadId: threadId, subagentId });
       }
     }
   };
@@ -269,12 +269,12 @@ export function createHarnessSubagentStore(options: {
     let active = true;
     const tracker = createHarnessSubagentTracker({
       initial: untrack(byThread),
-      list: (threadId) => client.listProviderSubagents(threadId),
+      list: (threadId) => client.listHarnessSubagents(threadId),
       onChange: setByThread,
     });
-    const subscription = client.subscribeProviderSubagents(
+    const subscription = client.subscribeHarnessSubagents(
       (event) => {
-        if (untrack(threadsById).has(event.parentAgentId)) tracker.apply(event);
+        if (untrack(threadsById).has(event.parentThreadId)) tracker.apply(event);
       },
       (event) => {
         for (const handler of timelineHandlers) handler(event);
