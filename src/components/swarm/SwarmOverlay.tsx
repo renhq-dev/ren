@@ -1,0 +1,68 @@
+import { createMemo, createSignal, lazy, Show, useContext, untrack } from "solid-js";
+import { t } from "../../lib/i18n/runtime";
+import { SwarmContext } from "../../lib/swarm/swarmStore";
+import type { SwarmEnvironment } from "./environment";
+import { Dialog } from "../ui/Dialog";
+import { DialogHeader } from "../ui/DialogHeader";
+import { LazyBoundary } from "../ui/LazyBoundary";
+import styles from "./SwarmOverlay.module.css";
+
+const SwarmDialog = lazy(() => import("./SwarmDialog"));
+
+export function SwarmOverlay(props: { env: SwarmEnvironment }) {
+  const store = useContext(SwarmContext);
+  const app = untrack(() => props.env);
+  const mobile = app.mobile;
+  const [pending, setPending] = createSignal<"post" | "stop" | null>(null);
+  const target = () => store?.target();
+  const name = createMemo(() => {
+    const current = target();
+    return current && store?.lookup(current.hostId, current.runId)?.name;
+  });
+  return (
+    <Show when={store} keyed>
+      {(activeStore) => (
+        <Dialog
+          when={target()}
+          sheet={mobile()}
+          surface={mobile() ? "opaque" : "split"}
+          tone="canvas"
+          class={styles.panel}
+          expandForKeyboard
+          data-host-id={target()?.hostId ?? ""}
+          byKeyboard={target()?.byKeyboard}
+          aria-label={name() || t("timeline.swarm.board")}
+          returnFocus={() => target()?.trigger}
+          canDismiss={() => !pending()}
+          onClose={activeStore.close}
+        >
+          {(current) => (
+            <LazyBoundary
+              title={t("timeline.swarm.unavailable")}
+              label={t("timeline.swarm.board")}
+              header={
+                <DialogHeader
+                  title={name() || t("timeline.swarm.board")}
+                  closeLabel={t("common.actions.close")}
+                  onClose={activeStore.close}
+                />
+              }
+            >
+              <Show when={current()} keyed>
+                {(target) => (
+                  <SwarmDialog
+                    env={app}
+                    target={target}
+                    store={activeStore}
+                    pending={pending}
+                    setPending={setPending}
+                  />
+                )}
+              </Show>
+            </LazyBoundary>
+          )}
+        </Dialog>
+      )}
+    </Show>
+  );
+}

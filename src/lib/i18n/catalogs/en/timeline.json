@@ -1014,5 +1014,37 @@
         "description": "Number of currently working subagents"
       }
     }
+  },
+  "timeline.swarm.board": "Board",
+  "timeline.swarm.peers": "Peers",
+  "timeline.swarm.claims": "Active claims",
+  "timeline.swarm.claimed": "claimed",
+  "timeline.swarm.released": "released",
+  "timeline.swarm.signedOff": "signed off",
+  "timeline.swarm.stopped": "stopped",
+  "timeline.swarm.you": "You",
+  "timeline.swarm.note": "Drop a note to the board…",
+  "timeline.swarm.unavailable": "Board unavailable",
+  "timeline.swarm.empty": "No updates yet",
+  "timeline.swarm.progress": {
+    "message": "{signed}/{total} signed off",
+    "description": "Swarm peers who explicitly signed off",
+    "placeholders": {
+      "signed": {
+        "type": "number",
+        "description": "Signed-off peers"
+      },
+      "total": {
+        "type": "number",
+        "description": "All peers"
+      }
+    }
+  },
+  "timeline.swarm.needsInput": {
+    "plural": {
+      "one": "{count} needs input",
+      "other": "{count} need input"
+    },
+    "description": "Count of peers waiting for input"
   }
 }

@@ -469,5 +469,25 @@
   "timeline.workflow.started": "gestartet",
   "timeline.workflow.resumed": "fortgesetzt",
   "timeline.workflow.offline": "Host offline",
-  "timeline.workflow.workingCount": "{count} arbeiten"
+  "timeline.workflow.workingCount": "{count} arbeiten",
+  "timeline.swarm.board": "Pinnwand",
+  "timeline.swarm.peers": "Mitwirkende",
+  "timeline.swarm.claims": "Reservierte Pfade",
+  "timeline.swarm.claimed": "reserviert",
+  "timeline.swarm.released": "freigegeben",
+  "timeline.swarm.signedOff": "fertig",
+  "timeline.swarm.stopped": "gestoppt",
+  "timeline.swarm.you": "Du",
+  "timeline.swarm.note": "Notiz an die Pinnwand schreiben…",
+  "timeline.swarm.unavailable": "Pinnwand nicht verfügbar",
+  "timeline.swarm.empty": "Noch keine Beiträge",
+  "timeline.swarm.progress": {
+    "message": "{signed}/{total} fertig"
+  },
+  "timeline.swarm.needsInput": {
+    "plural": {
+      "one": "{count} benötigt Eingabe",
+      "other": "{count} benötigen Eingaben"
+    }
+  }
 }

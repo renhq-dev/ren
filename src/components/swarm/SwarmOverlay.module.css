@@ -1,0 +1,6 @@
+.panel {
+  --dialog-w: min(944px, calc(100vw - 48px));
+  --dialog-h: min(720px, calc(var(--vv-height, 100dvh) - 64px));
+  --split-rail-w: clamp(256px, 32vw, 300px);
+  --sheet-h: 90%;
+}

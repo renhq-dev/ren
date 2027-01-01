@@ -458,5 +458,24 @@
   "timeline.workflow.started": "已啟動",
   "timeline.workflow.resumed": "已繼續",
   "timeline.workflow.offline": "主機離線",
-  "timeline.workflow.workingCount": "{count} 項執行中"
+  "timeline.workflow.workingCount": "{count} 項執行中",
+  "timeline.swarm.board": "看板",
+  "timeline.swarm.peers": "成員",
+  "timeline.swarm.claims": "已認領的路徑",
+  "timeline.swarm.claimed": "已認領",
+  "timeline.swarm.released": "已釋出",
+  "timeline.swarm.signedOff": "已確認完成",
+  "timeline.swarm.stopped": "已停止",
+  "timeline.swarm.you": "你",
+  "timeline.swarm.note": "在看板上留言…",
+  "timeline.swarm.unavailable": "看板無法使用",
+  "timeline.swarm.empty": "暫無動態",
+  "timeline.swarm.progress": {
+    "message": "{signed}/{total} 已確認完成"
+  },
+  "timeline.swarm.needsInput": {
+    "plural": {
+      "other": "{count} 人需要輸入"
+    }
+  }
 }

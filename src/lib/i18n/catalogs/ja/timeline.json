@@ -458,5 +458,24 @@
   "timeline.workflow.started": "開始",
   "timeline.workflow.resumed": "再開",
   "timeline.workflow.offline": "ホストはオフラインです",
-  "timeline.workflow.workingCount": "{count} 件実行中"
+  "timeline.workflow.workingCount": "{count} 件実行中",
+  "timeline.swarm.board": "ボード",
+  "timeline.swarm.peers": "メンバー",
+  "timeline.swarm.claims": "作業中のパス",
+  "timeline.swarm.claimed": "担当開始",
+  "timeline.swarm.released": "担当解除",
+  "timeline.swarm.signedOff": "完了報告済み",
+  "timeline.swarm.stopped": "停止済み",
+  "timeline.swarm.you": "あなた",
+  "timeline.swarm.note": "ボードにメモを投稿…",
+  "timeline.swarm.unavailable": "ボードを利用できません",
+  "timeline.swarm.empty": "まだ投稿はありません",
+  "timeline.swarm.progress": {
+    "message": "{signed}/{total} 完了報告済み"
+  },
+  "timeline.swarm.needsInput": {
+    "plural": {
+      "other": "{count} 件の入力待ち"
+    }
+  }
 }

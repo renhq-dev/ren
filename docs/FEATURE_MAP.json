@@ -186,6 +186,9 @@
         "components/thread",
         "components/topBar"
       ],
+      "components/swarm": [
+        "components/git"
+      ],
       "components/terminals": [],
       "components/thread": [
         "components/composer",
@@ -294,6 +297,11 @@
         "lib/motion",
         "lib/platform",
         "lib/usage"
+      ],
+      "lib/swarm": [
+        "lib/daemon",
+        "lib/git",
+        "lib/i18n"
       ],
       "lib/terminals": [
         "lib/daemon",

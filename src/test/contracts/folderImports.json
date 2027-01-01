@@ -8,6 +8,7 @@
     "components/settings": [],
     "components/setup": [],
     "components/sidebar": ["components/settings", "components/thread", "components/topBar"],
+    "components/swarm": ["components/git"],
     "components/terminals": [],
     "components/thread": ["components/composer", "components/settings", "components/timeline"],
     "components/timeline": ["components/rightSidebar"],
@@ -80,6 +81,7 @@
       "lib/platform",
       "lib/usage"
     ],
+    "lib/swarm": ["lib/daemon", "lib/git", "lib/i18n"],
     "lib/terminals": ["lib/daemon", "lib/i18n", "lib/interaction", "lib/locations", "lib/platform"],
     "lib/threads": [
       "lib/composer",

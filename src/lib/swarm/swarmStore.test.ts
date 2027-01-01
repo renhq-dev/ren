@@ -1,0 +1,64 @@
+import { createRoot, createSignal, flush } from "solid-js";
+import { expect, it } from "vitest";
+import { fakePluginClient } from "../../test/fakePluginClient";
+import { createSwarmStore } from "./swarmStore";
+
+it("isolates coordinator and peer lookups and RPCs across disconnect and replacement", async () => {
+  const local = fakePluginClient();
+  const remote = fakePluginClient();
+  const replacement = fakePluginClient();
+  const home = { serverId: "home", client: local.client };
+  const peer = { serverId: "remote", client: remote.client };
+  const { store, setHosts, dispose } = createRoot((dispose) => {
+    const [hosts, setHosts] = createSignal([home, peer]);
+    return {
+      store: createSwarmStore({
+        hosts,
+        primaryHostId: () => "home",
+        registeredPeers: () => ["remote"],
+      }),
+      setHosts,
+      dispose,
+    };
+  });
+  const snapshot = (name: string) => ({
+    runs: [{ id: "r", originAgentId: "a", peers: [{ agentId: "p" }], name }],
+  });
+  try {
+    flush();
+    local.push(snapshot("local"));
+    remote.push(snapshot("other"));
+    store.open("remote:p", "r");
+    flush();
+    expect(store.target()?.hostId).toBe("remote");
+    expect(store.runsFor("a")[0]?.name).toBe("local");
+    expect(store.runsFor("remote:p")[0]?.name).toBe("other");
+    expect(store.runsFor("remote:a")[0]?.name).toBe("other");
+    expect(store.runsFor("remote:b")).toEqual([]);
+    await store.getMessages("remote", "r", 12);
+    await store.postNote("remote", "r", "  check  ");
+    expect(remote.invoke.mock.calls).toEqual([
+      ["ren-swarm", "get-messages", { runId: "r", cursor: 12, limit: 100 }],
+      ["ren-swarm", "post-note", { runId: "r", body: "check" }],
+    ]);
+    setHosts([home]);
+    flush();
+    expect(store.lookup("remote", "r")?.name).toBe("other");
+    expect(store.available("remote")).toBe(false);
+    await expect(store.stop("remote", "r")).rejects.toThrow(Error);
+    await expect(store.postNote("remote", "r", "note")).rejects.toThrow(Error);
+    await expect(store.getMessages("remote", "r", 0)).rejects.toThrow(Error);
+    setHosts([home, { ...peer, client: replacement.client }]);
+    flush();
+    expect(store.available("remote")).toBe(false);
+    replacement.push(snapshot("rejoined"));
+    remote.push(snapshot("stale"));
+    flush();
+    expect(store.lookup("remote", "r")?.name).toBe("rejoined");
+    await store.stop("remote", "r");
+    expect(replacement.invoke).toHaveBeenCalledWith("ren-swarm", "stop", { runId: "r" });
+    expect(local.invoke).not.toHaveBeenCalled();
+  } finally {
+    dispose();
+  }
+});

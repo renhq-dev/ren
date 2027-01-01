@@ -114,6 +114,7 @@ import {
   type VisualDraftRequest,
 } from "./lib/visuals/visualInteract";
 import { guardFileDrops } from "./lib/composer/fileDrop";
+import { SwarmContext, createSwarmStore } from "./lib/swarm/swarmStore";
 import { WorkflowContext } from "./lib/workflows/workflowContext";
 import { createWorkflowStore } from "./lib/workflows/workflowStore";
 import { HostConnectionContext } from "./lib/daemon/hostConnectivity";
@@ -191,7 +192,9 @@ export default function App() {
     <PrimaryHostContext value={primaryHostId}>
       <HostLabelContext value={daemon.hostPool.hostLabelFor}>
         <HostConnectionContext value={hostConnected}>
-          <WorkflowContext value={workflowContext}>{props.children}</WorkflowContext>
+          <SwarmContext value={swarms}>
+            <WorkflowContext value={workflowContext}>{props.children}</WorkflowContext>
+          </SwarmContext>
         </HostConnectionContext>
       </HostLabelContext>
     </PrimaryHostContext>
@@ -199,6 +202,7 @@ export default function App() {
   const messageFileReader = (hostId: string | null) =>
     daemon.connState() === "connected" ? (daemon.getClientForHost(hostId)?.readFile ?? null) : null;
   const pluginHosts = createPluginHosts(daemon, primaryHostId);
+  const swarms = createSwarmStore(pluginHosts);
   const workflows = createWorkflowStore(pluginHosts);
   const [workflowTarget, setWorkflowTarget] = createSignal<{ thread: string; id: string } | null>(
     null,
@@ -964,7 +968,10 @@ export default function App() {
     onOpenTerminals: openTerminals,
     onContentClick,
     summarizeThread: threadLinks.summarizeThread,
-    onOpenPeekedThread: threadLinks.openThread,
+    onOpenPeekedThread: (id: string) => {
+      if (swarms.target()) swarms.close();
+      threadLinks.openThread(id);
+    },
   };
 
   const workflowContext = {

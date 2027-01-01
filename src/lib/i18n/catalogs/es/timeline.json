@@ -480,5 +480,26 @@
   "timeline.workflow.started": "iniciado",
   "timeline.workflow.resumed": "reanudado",
   "timeline.workflow.offline": "Host sin conexión",
-  "timeline.workflow.workingCount": "{count} trabajando"
+  "timeline.workflow.workingCount": "{count} trabajando",
+  "timeline.swarm.board": "Tablero",
+  "timeline.swarm.peers": "Pares",
+  "timeline.swarm.claims": "Reservas activas",
+  "timeline.swarm.claimed": "reservó",
+  "timeline.swarm.released": "liberó",
+  "timeline.swarm.signedOff": "ha terminado",
+  "timeline.swarm.stopped": "detenido",
+  "timeline.swarm.you": "Tú",
+  "timeline.swarm.note": "Deja una nota en el tablero…",
+  "timeline.swarm.unavailable": "Tablero no disponible",
+  "timeline.swarm.empty": "Aún no hay novedades",
+  "timeline.swarm.progress": {
+    "message": "{signed}/{total} han terminado"
+  },
+  "timeline.swarm.needsInput": {
+    "plural": {
+      "one": "{count} necesita respuesta",
+      "many": "{count} necesitan respuesta",
+      "other": "{count} necesitan respuesta"
+    }
+  }
 }

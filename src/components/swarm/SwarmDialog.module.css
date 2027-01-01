@@ -1,0 +1,336 @@
+.title,
+.section,
+.row,
+.claim,
+.byline,
+.commit,
+.event,
+.field,
+.attachment {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.title svg,
+.byline {
+  color: var(--accent);
+}
+.title svg,
+.row svg,
+.commit svg,
+.claim svg {
+  flex: none;
+}
+.meta,
+.section,
+.claim,
+.status,
+.byline time,
+.event,
+.commit time,
+.notice {
+  font-size: var(--text-sm);
+  letter-spacing: var(--text-sm-tracking);
+  line-height: var(--text-sm-leading);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.clip,
+.goal,
+.meta,
+.status,
+.success {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stop {
+  min-width: 32px;
+  height: 32px;
+}
+.region[hidden] {
+  display: none;
+}
+.rail,
+.feed {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-4) var(--pad-dialog-x);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-prose-leading);
+  letter-spacing: var(--text-sm-tracking);
+}
+.rail {
+  padding: var(--space-4) var(--space-2) calc(var(--space-4) + var(--sheet-safe-bottom, 0px));
+}
+.section,
+.claim {
+  padding: 0 var(--pad-row-x);
+  justify-content: space-between;
+}
+.section {
+  font-weight: 500;
+  margin: 0 0 var(--space-2);
+}
+.section:not(:first-child) {
+  margin-top: var(--space-5);
+}
+.section span {
+  text-align: end;
+  font-weight: 400;
+}
+.claim {
+  min-height: 30px;
+}
+.claim .path {
+  flex: 1;
+}
+.claim > :last-child:not(.path) {
+  max-width: 40%;
+  flex-shrink: 0;
+}
+.row,
+.commit,
+.attachment {
+  min-height: 36px;
+  width: 100%;
+  padding: var(--space-1) var(--pad-row-x);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  text-align: start;
+  color: var(--text-secondary);
+}
+.row[data-peer-state] {
+  min-height: 50px;
+}
+.identity {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  flex: 1;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+.identity .meta,
+.path {
+  font-weight: 400;
+  font-size: var(--text-code-inline);
+  color: var(--text-muted);
+}
+.path,
+.commit code {
+  font-family: var(--font-mono);
+}
+.status {
+  max-width: 46%;
+}
+.row[data-peer-state="needs_input"] .status,
+.warn {
+  color: var(--warn);
+}
+.row[data-peer-state="working"] .status {
+  color: var(--accent);
+}
+.row[data-peer-state="signed_off"] .status,
+.success {
+  color: var(--success);
+}
+.goal,
+.notice {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: var(--space-2) var(--pad-dialog-x);
+  flex: none;
+}
+.goal {
+  text-align: start;
+  letter-spacing: var(--text-sm-tracking);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.goal[aria-expanded="true"] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 33%;
+  overflow-y: auto;
+}
+.phone .goal {
+  min-height: 44px;
+}
+.notice {
+  color: var(--warn);
+  overflow-wrap: anywhere;
+}
+.feed[data-terminal] {
+  padding-bottom: calc(var(--space-4) + var(--sheet-safe-bottom, 0px));
+}
+.feed ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.feed li + li {
+  margin-top: var(--space-4);
+}
+.feed p {
+  margin: var(--space-1) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.byline {
+  font-weight: 500;
+}
+.byline time {
+  font-weight: 400;
+}
+.bubble {
+  width: fit-content;
+  max-width: 88%;
+  margin-left: auto;
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-user-bubble);
+  color: var(--text-primary);
+}
+.bubble .byline {
+  color: var(--text-primary);
+  justify-content: space-between;
+}
+.event {
+  white-space: nowrap;
+  gap: var(--gap-inline);
+}
+.event time {
+  margin-left: auto;
+}
+.event .path {
+  color: var(--text-secondary);
+}
+.grow {
+  flex: 1;
+}
+.commit,
+.attachment {
+  background: var(--bg-group-card);
+  border: 1px solid var(--border-default);
+}
+.commit code {
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: var(--text-code-inline);
+  padding: 1px var(--gap-inline);
+  border-radius: var(--radius-sm);
+}
+.commit .grow {
+  color: var(--text-primary);
+}
+.commit span + span {
+  max-width: 24%;
+}
+.attachment {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+}
+.attachment:has(.preview) {
+  flex-direction: column;
+  align-items: start;
+  width: min(100%, 210px);
+}
+.preview {
+  width: 100%;
+  height: 92px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--bg-media);
+}
+.preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+@media (any-hover: hover) {
+  .row:hover:not(:disabled, [aria-disabled="true"]),
+  .commit:hover:not(:disabled, [aria-disabled="true"]),
+  .attachment:hover {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+  }
+}
+.row:active:not(:disabled, [aria-disabled="true"]),
+.commit:active:not(:disabled, [aria-disabled="true"]),
+.attachment:active {
+  background: var(--bg-active);
+}
+.composer {
+  padding: var(--space-3) var(--pad-dialog-x) calc(var(--space-3) + var(--sheet-safe-bottom, 0px));
+  border-top: 1px solid var(--border-subtle);
+}
+.field {
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  border-radius: var(--radius-composer);
+  border: 1px solid var(--border-control);
+  background: var(--bg-surface);
+}
+.field:focus-within {
+  border-color: var(--accent);
+}
+.field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: var(--text-input);
+  letter-spacing: var(--text-input-tracking);
+}
+.field input:placeholder-shown {
+  text-overflow: ellipsis;
+}
+.field input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.send {
+  border-radius: var(--radius-full);
+}
+.phoneHeader {
+  background: var(--bg-raised);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.header {
+  border-bottom: 0;
+}
+.tabs {
+  --tabs-h: 44px;
+}
+.phone,
+.phone .region:not([hidden]) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.phone .row,
+.phone .commit,
+.phone .attachment,
+.phone .send,
+.phone input {
+  min-height: 44px;
+}
+.phone .send {
+  min-width: 44px;
+}
+.phone .event time,
+.phone .commit time {
+  display: none;
+}

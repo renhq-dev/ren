@@ -480,5 +480,26 @@
   "timeline.workflow.started": "lancé",
   "timeline.workflow.resumed": "repris",
   "timeline.workflow.offline": "Hôte hors ligne",
-  "timeline.workflow.workingCount": "{count} en cours"
+  "timeline.workflow.workingCount": "{count} en cours",
+  "timeline.swarm.board": "Tableau",
+  "timeline.swarm.peers": "Pairs",
+  "timeline.swarm.claims": "Réservations en cours",
+  "timeline.swarm.claimed": "a réservé",
+  "timeline.swarm.released": "a libéré",
+  "timeline.swarm.signedOff": "a terminé",
+  "timeline.swarm.stopped": "arrêté",
+  "timeline.swarm.you": "Vous",
+  "timeline.swarm.note": "Laisser une note sur le tableau…",
+  "timeline.swarm.unavailable": "Tableau indisponible",
+  "timeline.swarm.empty": "Aucune nouvelle pour le moment",
+  "timeline.swarm.progress": {
+    "message": "{signed}/{total} ont terminé"
+  },
+  "timeline.swarm.needsInput": {
+    "plural": {
+      "one": "{count} attend une réponse",
+      "many": "{count} attendent une réponse",
+      "other": "{count} attendent une réponse"
+    }
+  }
 }

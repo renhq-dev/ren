@@ -22,6 +22,7 @@ import { useAppContext } from "./AppContext";
 import { GitDialog } from "./git/GitDialog";
 import { SettingsDialog } from "./settings/SettingsDialog";
 import { QuickSwitcher } from "./sidebar/QuickSwitcher";
+import { SwarmOverlay } from "./swarm/SwarmOverlay";
 import { TerminalDialog, type TerminalConnectionState } from "./terminals/TerminalDialog";
 import { ArchiveWarningDialogHost } from "./thread/ArchiveWarningDialog";
 import { HeartbeatDialog } from "./thread/HeartbeatDialog";
@@ -315,6 +316,14 @@ export function AppOverlays() {
         onPeekThread={(threadId, byKeyboard, returnFocusEl) =>
           app.peek.peek(threadId, byKeyboard, returnFocusEl)
         }
+      />
+      <SwarmOverlay
+        env={{
+          daemon: app.daemon,
+          mobile: app.layout.isMobile,
+          peek: app.peek.peek,
+          onContentClick: app.onContentClick,
+        }}
       />
       <GitDialog
         view={app.locationGit.changesView()}

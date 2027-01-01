@@ -458,5 +458,24 @@
   "timeline.workflow.started": "시작됨",
   "timeline.workflow.resumed": "재개됨",
   "timeline.workflow.offline": "호스트 오프라인",
-  "timeline.workflow.workingCount": "{count}개 작업 중"
+  "timeline.workflow.workingCount": "{count}개 작업 중",
+  "timeline.swarm.board": "보드",
+  "timeline.swarm.peers": "동료",
+  "timeline.swarm.claims": "작업 중인 경로",
+  "timeline.swarm.claimed": "작업 시작",
+  "timeline.swarm.released": "작업 해제",
+  "timeline.swarm.signedOff": "완료 보고",
+  "timeline.swarm.stopped": "중지됨",
+  "timeline.swarm.you": "나",
+  "timeline.swarm.note": "보드에 메모 남기기…",
+  "timeline.swarm.unavailable": "보드를 사용할 수 없음",
+  "timeline.swarm.empty": "아직 소식이 없습니다",
+  "timeline.swarm.progress": {
+    "message": "{signed}/{total} 완료 보고"
+  },
+  "timeline.swarm.needsInput": {
+    "plural": {
+      "other": "{count}명 입력 필요"
+    }
+  }
 }

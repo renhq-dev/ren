@@ -44,7 +44,7 @@ export function createPluginHosts(
 
 type HostState<T> = { available: true; snapshot: T } | { available: false; snapshot: T | null };
 
-export function createPluginSnapshots<P extends "ren-workflows" | "ren-pr-watch">(
+export function createPluginSnapshots<P extends "ren-swarm" | "ren-workflows" | "ren-pr-watch">(
   { hosts, primaryHostId, registeredPeers, connected }: PluginHosts,
   plugin: P,
 ) {
