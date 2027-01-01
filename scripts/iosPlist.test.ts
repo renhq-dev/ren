@@ -333,6 +333,7 @@ describe("iOS & macOS Info.plist and .lproj localization contract", () => {
         `lproj/macos/${locale}.lproj/InfoPlist.strings`,
       ]),
     );
+    expectedMacFiles["Library/LaunchAgents/dev.renhq.host.plist"] = "dev.renhq.host.plist";
     expect(tauriConf.bundle?.macOS?.files).toEqual(expectedMacFiles);
 
     const variant = parsePbxVariantGroup(pbxproj);
