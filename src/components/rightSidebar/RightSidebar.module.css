@@ -295,6 +295,10 @@
   color: var(--text-primary);
 }
 
+.setupPreviewCode code {
+  font-family: inherit;
+}
+
 .setupCardActions {
   display: flex;
   flex-wrap: wrap;
