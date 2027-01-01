@@ -57,6 +57,7 @@ export function mount(
     measure?: (items: readonly TimelineItem[]) => Promise<void>;
     status?: (threadId: string | null) => RenAgent["status"] | null;
     connState?: () => DaemonConnState;
+    hasBooted?: () => boolean;
     settled?: (threadId: string) => boolean;
     draftOpen?: (() => boolean) | undefined;
     sending?: ((threadId: string) => boolean) | undefined;
@@ -150,7 +151,7 @@ export function mount(
         selectedId: threadId,
         isPending: () => false,
         sentThreadId: () => null,
-        hasBooted: () => true,
+        hasBooted: mountOptions.hasBooted ?? (() => true),
         reachable: () => true,
         turnActive: () => isTurnActive(mountOptions.status?.(threadId())),
         settled: () => settled(threadId() ?? ""),

@@ -162,6 +162,30 @@ const recovering = (t: ReturnType<typeof mount>) =>
   });
 
 describe("thread switch hold and arrival", () => {
+  it("skips motion for a slow boot preload but animates a slow switch after boot", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const [hasBooted, setHasBooted] = createSignal(false);
+    const t = mount(nextThread(), {
+      hasBooted,
+      settled: () => true,
+      measure: () => new Promise((resolve) => setTimeout(resolve, ARRIVAL_AFTER_MS + 1)),
+    });
+    const reveal = async () => {
+      t.subs.at(-1)!.ready.resolve();
+      await drain();
+      t.requests.at(-1)!.respond(page([user(1)]));
+      await vi.advanceTimersByTimeAsync(ARRIVAL_AFTER_MS + 1);
+      t.flushFrames();
+    };
+
+    await reveal();
+    expect(t.reveals).toEqual([false]);
+    setHasBooted(true);
+    t.setThreadId(nextThread());
+    await reveal();
+    expect(t.reveals).toEqual([false, true]);
+  });
+
   it("settles stream markers and holds the outgoing thread on the first render", async () => {
     const a = nextThread();
     const [status, setStatus] = createSignal<RenAgent["status"]>("running");

@@ -15,6 +15,7 @@ interface CachedStage {
 
 export interface StageGate {
   cached?: Accessor<CachedStage | null>;
+  hasBooted: Accessor<boolean>;
   holding: Accessor<boolean>;
   canCommit: Accessor<boolean>;
   whenOpen: (run: () => void) => void;
@@ -46,6 +47,7 @@ export type StageSwitch = ReturnType<typeof createStageSwitch>;
 const EMPTY_STAGE: Stage = { kind: "none", threadId: null };
 
 export const OPEN_STAGE_GATE: StageGate = {
+  hasBooted: () => true,
   holding: () => false,
   canCommit: () => true,
   whenOpen: (run) => run(),
@@ -181,6 +183,7 @@ export function createStageSwitch(options: StageSwitchOptions) {
   const cached = createMemo(() => state().cached ?? null);
   const gate: StageGate = {
     cached,
+    hasBooted: options.hasBooted,
     holding,
     canCommit,
     whenOpen: (run) => {

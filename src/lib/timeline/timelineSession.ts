@@ -248,6 +248,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   };
 
   const beginWait = () => {
+    if (!untrack(stage.hasBooted)) return;
     wait ??= { since: performance.now(), left: false };
   };
 
