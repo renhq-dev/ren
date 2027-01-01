@@ -81,7 +81,7 @@ describe("check-a11y sharding", () => {
 
   it("rejects shard totals larger than the available task count", () => {
     const phoneOnly = buildTaskPlan(parseA11yArgs(["--viewport", "phone"]).viewports);
-    expect(phoneOnly).toHaveLength(3);
+    expect(phoneOnly).toHaveLength(4);
     expect(() => selectShardTasks(phoneOnly, { index: 1, total: phoneOnly.length + 1 })).toThrow(
       /exceeds available task count/,
     );
@@ -107,5 +107,47 @@ describe("check-a11y runWithConcurrency", () => {
     await vi.runAllTimersAsync();
     expect(peak).toBe(2);
     expect(await results).toEqual(["0:30", "1:5", "2:25", "3:10", "4:15", "5:5"]);
+  });
+
+  it("serializes exclusive items while running non-exclusive items concurrently", async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    let activeTotal = 0;
+    let peakTotal = 0;
+    let activeExclusive = 0;
+    let peakExclusive = 0;
+    const items = [
+      { id: "p1", exclusive: true, ms: 20 },
+      { id: "p2", exclusive: true, ms: 20 },
+      { id: "p3", exclusive: true, ms: 10 },
+      { id: "s1", exclusive: false, ms: 15 },
+      { id: "s2", exclusive: false, ms: 15 },
+    ];
+    type ScheduledItem = (typeof items)[number];
+    const results = runWithConcurrency(
+      items,
+      2,
+      async (item: ScheduledItem) => {
+        activeTotal++;
+        peakTotal = Math.max(peakTotal, activeTotal);
+        if (item.exclusive) {
+          activeExclusive++;
+          peakExclusive = Math.max(peakExclusive, activeExclusive);
+        }
+        await new Promise((resolve) => setTimeout(resolve, item.ms));
+        activeTotal--;
+        if (item.exclusive) activeExclusive--;
+        return item.id;
+      },
+      { isExclusive: (item: ScheduledItem) => item.exclusive },
+    );
+    await vi.runAllTimersAsync();
+    expect(peakTotal).toBe(2);
+    expect(peakExclusive).toBe(1);
+    expect(await results).toEqual(["p1", "p2", "p3", "s1", "s2"]);
   });
 });

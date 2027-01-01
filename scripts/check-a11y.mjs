@@ -603,7 +603,15 @@ async function verifyEnvironment(page, options = {}) {
   }
 }
 
-async function openGallery(browser, origin, viewport, reportRing, options = {}, sections = null) {
+async function openGallery(
+  browser,
+  origin,
+  viewport,
+  reportRing,
+  options = {},
+  sections = null,
+  mode = null,
+) {
   const { surface = "slate" } = options;
   const context = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
@@ -624,6 +632,7 @@ async function openGallery(browser, origin, viewport, reportRing, options = {}, 
     await applyEmulatedMedia(cdp, options);
     const params = new URLSearchParams();
     if (surface === "amoled") params.set("surface", "amoled");
+    if (mode === "Stress") params.set("copy", "stress");
     if (sections?.length) params.set("only", sections.join(","));
     const extra = params.toString();
     await page.goto(`${origin}/?design${extra ? `&${extra}` : ""}`);
@@ -655,15 +664,6 @@ async function switchSweep(page, cdp, call, options = {}) {
   await verifyEnvironment(page, options);
 }
 
-async function setCopyMode(page, call, mode) {
-  const wantStress = mode === "Stress";
-  const isStress = await page.evaluate(() => document.querySelector("[data-stress]") !== null);
-  if (isStress !== wantStress) {
-    await call("click", mode);
-    await call("frame");
-  }
-}
-
 async function runSweep(browser, origin, task) {
   const { viewport, sections, entries } = task;
   const expectedSections = sections?.length ?? SECTIONS.length;
@@ -687,6 +687,7 @@ async function runSweep(browser, origin, task) {
     },
     entries[0].sweep,
     sections,
+    entries[0].mode ?? null,
   );
   const call = (method, ...args) =>
     page.evaluate(([name, params]) => window.__a11y[name](...params), [method, args]);
@@ -798,12 +799,15 @@ async function runSweep(browser, origin, task) {
     for (let i = 0; i < entries.length; i++) {
       const entry = entries[i];
       activeMeta = { viewport: entry.label, state: entry.mode?.toLowerCase() ?? task.kind };
-      if (i > 0) {
-        if (task.kind === "page") await resize(viewport.height);
-        await switchSweep(page, cdp, call, entry.sweep);
-      }
+      if (i > 0) await switchSweep(page, cdp, call, entry.sweep);
       if (task.kind === "page") {
-        await setCopyMode(page, call, entry.mode);
+        const wantStress = entry.mode === "Stress";
+        const isStress = await page.evaluate(
+          () => document.querySelector("[data-stress]") !== null,
+        );
+        if (isStress !== wantStress) {
+          throw new Error(`check-a11y: expected stress=${wantStress}, got ${isStress}`);
+        }
         await runFullPage(entry.label, entry.mode.toLowerCase());
       } else if (task.kind === "states") {
         await runInteractiveStates(entry.label, entry.checks);
@@ -948,21 +952,21 @@ export function buildTaskPlan(viewports) {
   for (const viewport of viewports) {
     if (viewport.mobile) {
       tasks.push(
-        {
-          name: `${viewport.name}:page`,
+        ...COPY_MODES.map((mode) => ({
+          name: `${viewport.name}:${mode}`,
           kind: "page",
           viewport,
           sections: null,
-          entries: COPY_MODES.map((mode) => ({ label: viewport.name, mode })),
-          weight: 4,
-        },
+          entries: [{ label: viewport.name, mode }],
+          weight: mode === "Normal" ? 5 : 4,
+        })),
         {
           name: `${viewport.name}:interactions`,
           kind: "interactions",
           viewport,
           sections: INTERACTION_SECTIONS,
           entries: [{ label: viewport.name, checks: INTERACTIONS }],
-          weight: 2,
+          weight: 3,
         },
         {
           name: `${viewport.name}:overlays`,
@@ -970,7 +974,7 @@ export function buildTaskPlan(viewports) {
           viewport,
           sections: OVERLAY_SECTIONS,
           entries: [{ label: viewport.name, checks: OVERLAYS }],
-          weight: 5,
+          weight: 6,
         },
       );
       continue;
@@ -989,33 +993,29 @@ export function buildTaskPlan(viewports) {
     ];
 
     tasks.push(
-      {
-        name: `${viewport.name}:page:default`,
+      ...COPY_MODES.map((mode) => ({
+        name: `${viewport.name}:${mode}`,
         kind: "page",
         viewport,
         sections: null,
-        entries: [
-          { label: viewport.name, mode: COPY_MODES[0] },
-          sweepEntry(blackSweep, { mode: COPY_MODES[0] }),
-          { label: viewport.name, mode: COPY_MODES[1] },
-        ],
-        weight: 8,
-      },
-      {
-        name: `${viewport.name}:page:prefs`,
+        entries: [{ label: viewport.name, mode }],
+        weight: 5,
+      })),
+      ...PREFERENCE_SWEEPS.map((sweep) => ({
+        name: `${viewport.name}:${sweep.name}:${COPY_MODES[0]}`,
         kind: "page",
         viewport,
         sections: null,
-        entries: otherSweeps.map((sweep) => sweepEntry(sweep, { mode: COPY_MODES[0] })),
-        weight: 6,
-      },
+        entries: [sweepEntry(sweep, { mode: COPY_MODES[0] })],
+        weight: sweep.name === "black" ? 5 : 4,
+      })),
       {
         name: `${viewport.name}:states`,
         kind: "states",
         viewport,
         sections: STATES_SECTIONS,
         entries: interactiveEntries,
-        weight: 9,
+        weight: 7,
       },
       {
         name: `${viewport.name}:overlays:default`,
@@ -1026,7 +1026,7 @@ export function buildTaskPlan(viewports) {
           { label: viewport.name, checks: OVERLAYS },
           sweepEntry(blackSweep, { checks: blackSweep.overlays }),
         ],
-        weight: 7,
+        weight: 11,
       },
       {
         name: `${viewport.name}:overlays:prefs`,
@@ -1034,7 +1034,7 @@ export function buildTaskPlan(viewports) {
         viewport,
         sections: OVERLAY_SECTIONS,
         entries: otherSweeps.map((sweep) => sweepEntry(sweep, { checks: sweep.overlays })),
-        weight: 7,
+        weight: 11,
       },
       {
         name: `${viewport.name}:interactions`,
@@ -1042,7 +1042,7 @@ export function buildTaskPlan(viewports) {
         viewport,
         sections: INTERACTION_SECTIONS,
         entries: [{ label: viewport.name, checks: INTERACTIONS }],
-        weight: 1,
+        weight: 3,
       },
     );
   }
@@ -1076,19 +1076,35 @@ export function selectShardTasks(tasks, shard) {
     .map((entry) => entry.task);
 }
 
-export async function runWithConcurrency(items, concurrency, workerFn) {
+export async function runWithConcurrency(items, concurrency, workerFn, options = {}) {
+  const { isExclusive } = options;
   const limit = Math.max(1, Math.min(concurrency, items.length));
   const results = Array.from({ length: items.length });
-  let nextIndex = 0;
+  const pending = items.map((item, index) => ({
+    item,
+    index,
+    exclusive: isExclusive ? Boolean(isExclusive(item)) : false,
+  }));
+  let exclusiveInFlight = false;
   let aborted = false;
+  const takeNext = () => {
+    const pos = pending.findIndex((entry) => !entry.exclusive || !exclusiveInFlight);
+    if (pos === -1) return null;
+    const [entry] = pending.splice(pos, 1);
+    if (entry.exclusive) exclusiveInFlight = true;
+    return entry;
+  };
   const worker = async (workerIndex) => {
-    while (!aborted && nextIndex < items.length) {
-      const current = nextIndex++;
+    while (!aborted) {
+      const next = takeNext();
+      if (!next) return;
       try {
-        results[current] = await workerFn(items[current], current, workerIndex);
+        results[next.index] = await workerFn(next.item, next.index, workerIndex);
       } catch (error) {
         aborted = true;
         throw error;
+      } finally {
+        if (next.exclusive) exclusiveInFlight = false;
       }
     }
   };
@@ -1133,6 +1149,7 @@ async function main() {
         console.timeEnd(task.name);
         return result;
       },
+      { isExclusive: (task) => task.kind === "page" },
     );
     for (const key of Object.keys(report)) report[key] = results.flatMap((result) => result[key]);
   } finally {
