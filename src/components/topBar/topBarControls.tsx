@@ -7,6 +7,7 @@ import { t } from "../../lib/i18n/runtime";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import { terminalsButtonLabel } from "../../lib/terminals/terminalsStore";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
+import { preloadOnIntent } from "../../lib/idle";
 import { preloadTerminalCanvas } from "../terminals/terminalPaneLoader";
 import { Button } from "../ui/Button";
 import { IconBadge } from "../ui/IconBadge";
@@ -155,6 +156,8 @@ export function NewThreadButton(props: {
   );
 }
 
+const preloadTerminal = preloadOnIntent(preloadTerminalCanvas);
+
 export function TerminalsButton(props: {
   hasTerminals: boolean;
   onOpen: (returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
@@ -168,8 +171,8 @@ export function TerminalsButton(props: {
         const byKeyboard = e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType));
         props.onOpen(e.currentTarget, byKeyboard);
       }}
-      onPointerEnter={() => void preloadTerminalCanvas().catch(() => {})}
-      onFocus={() => void preloadTerminalCanvas().catch(() => {})}
+      onPointerEnter={preloadTerminal}
+      onFocus={preloadTerminal}
       aria-label={terminalsButtonLabel(props.hasTerminals)}
       data-tooltip={t("chrome.topBar.terminals")}
     >

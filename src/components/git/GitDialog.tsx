@@ -6,7 +6,6 @@ import { asHostId, type HostInfo } from "../../lib/daemon/hostRef";
 import { createMemo, createSignal, lazy, Show, useContext } from "solid-js";
 import { pickCommit, type GitHistoryStore } from "../../lib/git/gitHistory";
 import { blockRepeatedEnter, isImeComposing } from "../../lib/interaction/inputGuards";
-import { preloadSoon } from "../../lib/idle";
 import { t } from "../../lib/i18n/runtime";
 import {
   GIT_BRAND,
@@ -89,7 +88,6 @@ function GitLoadingHeader(props: GitWindowProps) {
 }
 
 export function GitDialog(props: GitDialogProps) {
-  preloadSoon(() => GitWindow.preload());
   const hostLabelFor = useContext(HostLabelContext);
   const host = createMemo(() => (props.view ? (props.host ?? null) : null));
   const hostStatus = createHostStatus(host);

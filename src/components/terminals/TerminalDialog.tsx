@@ -3,7 +3,6 @@ import TerminalIcon from "@lucide/solid/icons/terminal";
 import type { OfflineHostPresentation } from "../../lib/harnesses/hostScope";
 import { isCoarsePointer, prefersReducedMotion } from "../../lib/platform/media";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
-import { preloadSoon, schedulePreload } from "../../lib/idle";
 import { t } from "../../lib/i18n/runtime";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
@@ -18,9 +17,8 @@ import split from "../ui/SplitDialog.module.css";
 import styles from "./TerminalDialog.module.css";
 import { preloadTerminalCanvas } from "./terminalPaneLoader";
 
-const loadPanel = () => import("./TerminalView");
 const TerminalView = lazy(async () => {
-  const [view] = await Promise.all([loadPanel(), preloadTerminalCanvas()]);
+  const [view] = await Promise.all([import("./TerminalView"), preloadTerminalCanvas()]);
   return view;
 });
 
@@ -69,7 +67,6 @@ function findInitialFocus(panel: HTMLElement | undefined): HTMLElement | null {
 }
 
 export function TerminalDialog(props: TerminalDialogProps) {
-  preloadSoon(loadPanel);
   let chromeEl: HTMLDivElement | undefined;
   let panelEl: HTMLDivElement | undefined;
   let railEl: HTMLDivElement | undefined;
@@ -184,10 +181,6 @@ export function TerminalDialog(props: TerminalDialogProps) {
   );
   const isSplit = createMemo(() => !props.isMobile && !signInShown());
   const loadingStageClass = createMemo(() => (isSplit() ? split.paneOnly : undefined));
-  const hasTerminals = createMemo(
-    () => props.store.groups().local.length + props.store.groups().other.length > 0,
-  );
-  bindObserver(hasTerminals, () => schedulePreload(preloadTerminalCanvas));
 
   const setChrome = (el: HTMLDivElement) => {
     chromeEl = el;

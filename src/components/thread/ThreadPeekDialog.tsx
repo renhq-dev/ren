@@ -8,7 +8,6 @@ import { useActivityFreeze } from "../../lib/daemon/hostConnectivity";
 import { createHostStatus } from "../../lib/harnesses/hostScope";
 import { crossHostLabel, hostIdFromKey, type HostInfo } from "../../lib/daemon/hostRef";
 import { errorText } from "../../lib/errorText";
-import { preloadSoon } from "../../lib/idle";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { resolveModelBrand, resolveModelIconLabel } from "../../lib/harnesses/models";
 import { escapeStepsBack, type OverlayCloseReason } from "../../lib/interaction/overlay";
@@ -44,10 +43,8 @@ import { MessagePane } from "../ui/States";
 import type { ThreadPeekViewProps } from "./ThreadPeekView";
 import styles from "./ThreadPeekDialog.module.css";
 
-const loadPanel = () => import("./ThreadPeekView");
-const ThreadPeekView = lazy(loadPanel);
-const loadSubagentView = () => import("./SubagentView");
-const SubagentView = lazy(loadSubagentView);
+const ThreadPeekView = lazy(() => import("./ThreadPeekView"));
+const SubagentView = lazy(() => import("./SubagentView"));
 
 export type { ThreadPeekSummary };
 
@@ -84,8 +81,6 @@ interface ThreadPeekDialogProps extends Omit<
 }
 
 export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
-  preloadSoon(loadPanel);
-  preloadSoon(loadSubagentView);
   const hostLabelFor = useContext(HostLabelContext);
   const peek = untrack(() => props.peek);
   const hostStatus = createHostStatus(() => (peek.open() ? (props.host ?? null) : null));

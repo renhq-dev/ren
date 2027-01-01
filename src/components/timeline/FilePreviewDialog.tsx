@@ -16,7 +16,6 @@ import {
   createPreviewNavigation,
   type PreviewNavigation,
 } from "../../lib/media/previewNavigation";
-import { preloadSoon } from "../../lib/idle";
 import { bindDeferredFocus, createKeyedSignal } from "../../lib/interaction/reactive";
 import { fileBaseName, formatLineRange, isMacDesktop } from "../../lib/links";
 import { t } from "../../lib/i18n/runtime";
@@ -173,7 +172,6 @@ function FilePreviewHeader(props: FilePreviewHeaderProps) {
 }
 
 export function FilePreviewDialog(props: FilePreviewDialogProps) {
-  preloadSoon(() => FilePreviewView.preload());
   const navigation = createMemo<PreviewNavigation | null>((current = null) =>
     props.target ? createPreviewNavigation(props.target) : current,
   );

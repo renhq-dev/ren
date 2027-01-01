@@ -75,19 +75,16 @@ function setup({
 }
 
 describe("createAppUpdateLifecycle", () => {
-  it("cancels queued release notes when the app unmounts", () => {
+  it("loads release notes on open and keeps them cold after boot", () => {
     vi.useFakeTimers();
     try {
       const warm = vi.spyOn(notes, "warmWhatsNew").mockResolvedValue();
-      setup({ booted: true });
+      const { lifecycle } = setup({ booted: true });
       flush();
-      dispose?.();
       vi.advanceTimersByTime(2000);
       expect(warm).not.toHaveBeenCalled();
-      setup({ booted: true });
-      flush();
-      vi.advanceTimersByTime(2000);
-      expect(warm).toHaveBeenCalledOnce();
+      lifecycle.openWhatsNew();
+      expect(warm).toHaveBeenCalledExactlyOnceWith(META);
     } finally {
       vi.useRealTimers();
     }

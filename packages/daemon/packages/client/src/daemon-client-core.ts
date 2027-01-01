@@ -173,7 +173,7 @@ import type {
   SessionScope,
   WSHelloChallengeMessage,
 } from "@ren/protocol/messages";
-import { signDeviceAuthChallenge, type DeviceKeypair, type DeviceKeyStore } from "./device-auth.js";
+import type { DeviceKeypair, DeviceKeyStore } from "./device-auth.js";
 export {
   buildDeviceAuthTranscript,
   createMemoryDeviceKeyStore,
@@ -7253,7 +7253,7 @@ export class DaemonClientCore {
     if (deviceKey.enrolling) deviceKey.serverId = effectiveServerId;
     // The hello already carried this daemon's key, or the store has one key for every daemon.
     if (deviceKey.serverId === effectiveServerId || !perDaemon) {
-      this.sendDeviceProof(deviceKey.keypair, proof);
+      void this.sendDeviceProof(deviceKey.keypair, proof);
       return;
     }
     void this.answerWithHostKey(perDaemon.getKeypair(effectiveServerId), deviceKey, proof);
@@ -7290,7 +7290,7 @@ export class DaemonClientCore {
         return;
       }
       if (!saved) deviceKey.serverId ??= proof.serverId;
-      this.sendDeviceProof(deviceKey.keypair, proof);
+      void this.sendDeviceProof(deviceKey.keypair, proof);
     } catch (error) {
       this.abandonHandshake(transport, error, {
         event: "DEVICE_KEY_READ_FAILED",
@@ -7299,17 +7299,30 @@ export class DaemonClientCore {
     }
   }
 
-  private sendDeviceProof(keypair: DeviceKeypair, challenge: DeviceProofChallenge): void {
-    const signatureB64 = signDeviceAuthChallenge({
-      privateKeyBytes: keypair.privateKeyBytes,
-      ...challenge,
-    });
-    this.signedChallengeServerId = challenge.serverId;
-    this.sendHandshakeFrame("hello.proof", "HELLO_PROOF_SEND_FAILED", {
-      type: "hello.proof",
-      alg: "ed25519",
-      signatureB64,
-    });
+  private async sendDeviceProof(
+    keypair: DeviceKeypair,
+    challenge: DeviceProofChallenge,
+  ): Promise<void> {
+    const transport = this.transport;
+    try {
+      const { signDeviceAuthChallenge } = await import("./device-auth.js");
+      if (this.transport !== transport) return;
+      const signatureB64 = signDeviceAuthChallenge({
+        privateKeyBytes: keypair.privateKeyBytes,
+        ...challenge,
+      });
+      this.signedChallengeServerId = challenge.serverId;
+      this.sendHandshakeFrame("hello.proof", "HELLO_PROOF_SEND_FAILED", {
+        type: "hello.proof",
+        alg: "ed25519",
+        signatureB64,
+      });
+    } catch (error) {
+      this.abandonHandshake(transport, error, {
+        event: "HELLO_PROOF_SEND_FAILED",
+        fallbackReason: "Failed to sign device authentication challenge",
+      });
+    }
   }
 
   /** A failed handshake write ends this connection attempt through the normal reconnect path. */

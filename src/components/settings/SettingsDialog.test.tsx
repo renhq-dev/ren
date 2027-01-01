@@ -21,7 +21,7 @@ import {
   type SettingsPage,
   type SettingsTab,
 } from "./SettingsDialog";
-import { preloadSettings, SETTINGS_PAGE_DESCRIPTORS } from "./settingsTabs";
+import { SETTINGS_PAGE_DESCRIPTORS } from "./settingsTabs";
 import { fakeStore } from "./settingsTrail.fixtures";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
 import { createSidebarStore } from "../../lib/sidebar/sidebarStore";
@@ -145,7 +145,7 @@ const onError = (event: ErrorEvent) => {
 };
 const [profiles, setProfiles] = createRoot(() => createSignal<Profile[]>([]));
 
-beforeEach(async () => {
+beforeEach(() => {
   errors = [];
   systemStoreFor = () => systemStore;
   setProfiles([profile("Reviewer"), profile("Builder")]);
@@ -180,7 +180,6 @@ beforeEach(async () => {
   Element.prototype.scrollIntoView = () => {};
   host = document.createElement("div");
   document.body.append(host);
-  await preloadSettings();
   vi.useFakeTimers();
 });
 
@@ -1180,39 +1179,22 @@ describe("SettingsDialog", () => {
     expect(errors).toEqual([]);
   });
 
-  it("staggers background Settings tab preloads with general and harnesses first while preloading all tabs immediately on open", async () => {
-    const idleCallbacks: IdleRequestCallback[] = [];
-    vi.stubGlobal("requestIdleCallback", (cb: IdleRequestCallback) => {
-      idleCallbacks.push(cb);
-      return idleCallbacks.length;
-    });
-    vi.stubGlobal("cancelIdleCallback", () => {});
-
-    const loaded: string[] = [];
+  it("keeps pages cold until open, pointer intent or keyboard focus", async () => {
+    const loaded = new Set<string>();
     const spies = Object.entries(SETTINGS_PAGE_DESCRIPTORS).map(([page, descriptor]) =>
       vi.spyOn(descriptor.component, "preload").mockImplementation(async () => {
-        loaded.push(page);
+        loaded.add(page);
       }),
     );
-
     try {
       const { settings } = await open(false, undefined, { closed: true });
-      expect(loaded).toEqual([]);
-
-      await vi.advanceTimersByTimeAsync(1500);
-      expect(loaded).toEqual(["general"]);
-      expect(idleCallbacks).toHaveLength(1);
-
-      idleCallbacks.shift()!({ didTimeout: false, timeRemaining: () => 50 });
-      for (let i = 0; i < 4; i++) await Promise.resolve();
-      expect(loaded).toEqual(["general", "harnesses"]);
-      expect(idleCallbacks).toHaveLength(1);
-
-      loaded.length = 0;
-      settings.openSettings();
-      flush();
-      await Promise.resolve();
-      expect(new Set(loaded)).toEqual(new Set(Object.keys(SETTINGS_PAGE_DESCRIPTORS)));
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(loaded.size).toBe(0);
+      await step(() => settings.openSettings());
+      expect([...loaded]).toEqual(["general"]);
+      row("projects").dispatchEvent(new Event("pointerenter"));
+      row("skills").focus();
+      expect([...loaded]).toEqual(["general", "projects", "skills"]);
     } finally {
       for (const spy of spies) spy.mockRestore();
     }

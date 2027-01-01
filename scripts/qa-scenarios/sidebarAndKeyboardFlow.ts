@@ -5,7 +5,6 @@ import {
   ensureLeftSidebarOpen,
   isMobileViewport,
   openRightSidebar,
-  SCENARIO_TIMEOUT,
   selectSidebarThread,
   waitForHidden,
   waitForVisible,
@@ -39,14 +38,6 @@ async function checkSubagentSwitch(page: Page, targetId: string) {
     await waitForVisible(main.getByText("Replaced the per-token array copy"));
     await openRightSidebar(page);
     await waitForVisible(target);
-    const css = page.locator(
-      'link[href*="/SubagentView-"][rel="stylesheet"], style[data-vite-dev-id$="/SubagentView.module.css"]',
-    );
-    await page.waitForFunction(
-      (el) => Boolean(el.sheet),
-      await css.elementHandle({ timeout: SCENARIO_TIMEOUT }),
-      { timeout: SCENARIO_TIMEOUT },
-    );
     assertScenario(
       (await startedBy.count()) === 0,
       "expected Started by to stay hidden on the root thread",
@@ -109,6 +100,14 @@ async function checkSubagentSwitch(page: Page, targetId: string) {
   await parent.click();
   await waitForVisible(main.getByText("Replaced the per-token array copy"));
   await waitForHidden(startedBy);
+  assertScenario(
+    (await page
+      .locator(
+        'link[href*="/SubagentView-"][rel="stylesheet"], style[data-vite-dev-id$="/SubagentView.module.css"]',
+      )
+      .count()) === 0,
+    "switching threads should not load the subagent preview",
+  );
 }
 
 async function openQuickSwitcher(page: Page, isMobile: boolean): Promise<Locator> {

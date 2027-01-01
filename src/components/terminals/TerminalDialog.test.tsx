@@ -16,6 +16,7 @@ import * as terminals from "../../lib/terminals/terminalsStore";
 import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
 import { NameDialogHost } from "../ui/NameDialog";
 import { createKeybarState } from "../../lib/terminals/terminalKeybar";
+import { preloadTerminalCanvas } from "./terminalPaneLoader";
 import { TerminalKeybar } from "./TerminalKeybar";
 import {
   TerminalDialog,
@@ -35,7 +36,7 @@ const paneProps: Array<{
 }> = [];
 
 vi.mock("./terminalPaneLoader", () => ({
-  preloadTerminalCanvas: async () => {},
+  preloadTerminalCanvas: vi.fn(async () => {}),
   TerminalCanvas: (props: {
     terminalId: string;
     autofocus: boolean;
@@ -106,6 +107,7 @@ function openDialog(
   signIn: boolean,
   activeId: string | null,
   extra?: {
+    closed?: boolean;
     isMobile?: boolean;
     local?: TerminalInfo[];
     other?: TerminalInfo[];
@@ -147,7 +149,7 @@ function openDialog(
     home: HOME,
   };
   const store = {
-    isOpen: () => true,
+    isOpen: () => !extra?.closed,
     client: () => null,
     clientForTerminal: () => null,
     isTerminalOnline: (id: string) => extra?.isTerminalOnline?.(id) ?? true,
@@ -244,6 +246,20 @@ const frame = async () => {
 
 describe("TerminalDialog behavior", () => {
   beforeAll(loadPanel);
+
+  it("leaves the renderer unloaded while a closed dialog has running terminals", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(preloadTerminalCanvas).mockClear();
+      const { setLocal } = openDialog(false, null, { closed: true });
+      setLocal([term("t1")]);
+      flushSync();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(preloadTerminalCanvas).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("hides rail controls in sign-in mode, retries failed sign-in terminal, and dismisses action errors via ×", () => {
     const signIn = openDialog(true, "t1");

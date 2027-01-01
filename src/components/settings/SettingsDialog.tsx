@@ -11,8 +11,8 @@ import {
 } from "solid-js";
 import { PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
 import { t } from "../../lib/i18n/runtime";
-import { preloadSoon, schedulePreload } from "../../lib/idle";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { ownedRef } from "../../lib/ownedRef";
 import { bindHostResource } from "../../lib/settings/hostResource";
 import type { SchedulesStore } from "../../lib/settings/schedulesStore";
@@ -41,12 +41,8 @@ import {
 } from "../../lib/settings/settingsTabs";
 import {
   isHostEntryPage,
-  loadHarnesses,
-  loadSchedules,
-  loadSystem,
-  preloadSettings,
+  preloadSettingsPage,
   SETTINGS_PAGE_DESCRIPTORS,
-  SETTINGS_PRELOADERS,
   type AdminSettingsProps,
   type AppSettingsEntryPage,
   type AppSettingsInputs,
@@ -78,6 +74,11 @@ export type {
 };
 
 const SettingsBody = lazy(() => import("./SettingsNav"));
+
+export function preloadSettings(isMobile: boolean) {
+  void SettingsBody.preload().catch(() => {});
+  if (!isMobile) preloadSettingsPage("general");
+}
 
 type ActiveSettingsPage =
   | { readonly hostKey: null; readonly page: AppSettingsPage }
@@ -237,25 +238,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
         ?.some((schedule) => schedule.isRunning) ?? false,
   );
 
-  for (const preload of SETTINGS_PRELOADERS) preloadSoon(preload);
-  preloadSoon(() => SettingsBody.preload());
-
-  bindHostResource(
-    () => props.open,
-    () => {
-      void preloadSettings().catch(() => {});
-    },
-  );
-
-  bindHostResource(
-    () => (props.primaryConnected ? props.primaryClient : null),
-    (primary, isLive) =>
-      schedulePreload(() =>
-        loadSystem().then((mod) => {
-          if (isLive()) mod.prime(primary);
-        }),
-      ),
-  );
+  bindObserver(() => props.open && props.tab !== "index" && props.tab, preloadSettingsPage);
 
   const activeHostWarmTarget = createMemo(
     () =>
@@ -272,31 +255,25 @@ export function SettingsDialog(props: SettingsDialogProps) {
           a.remote === b.remote),
     },
   );
-  bindHostResource(activeHostWarmTarget, ({ client, key, remote }, isLive) => {
-    const releases: Array<() => void> = [];
-    void loadHarnesses()
-      .then((mod) => {
-        if (isLive()) releases.push(mod.warm(client, { syncGlobalRegistry: !remote }));
-      })
-      .catch(() => {});
-    void loadSchedules()
-      .then((mod) => {
-        if (isLive()) {
-          const data = props.schedulesForHost(key);
-          keepSchedulesStore(key, () =>
-            mod.openSchedulesStore(data, () => props.open && hostScopeKey() === key),
-          );
-        }
-      })
-      .catch(() => {});
-    return () => {
-      for (const release of releases) release();
-    };
+  bindHostResource(activeHostWarmTarget, async ({ client, remote }, isLive) => {
+    const { getHarnessesStore } = await import("../../lib/harnesses/harnessesStore");
+    return isLive() ? getHarnessesStore(client, { syncGlobalRegistry: !remote }).open() : undefined;
+  });
+  bindHostResource(activeHostWarmTarget, async ({ key }, isLive) => {
+    const { openSchedulesStore } = await import("../../lib/settings/schedulesStore");
+    if (!isLive()) return;
+    const data = props.schedulesForHost(key);
+    keepSchedulesStore(key, () =>
+      openSchedulesStore(data, () => props.open && hostScopeKey() === key),
+    );
   });
 
   bindHostResource(
     () => (props.open && props.primaryConnected ? props.primaryClient : null),
-    (primary, isLive) => loadSystem().then((mod) => (isLive() ? mod.warm(primary) : undefined)),
+    async (primary, isLive) => {
+      const { warm } = await import("../../lib/settings/systemWarm");
+      return isLive() ? warm(primary) : undefined;
+    },
   );
 
   const requestClose = (reason: "escape" | "close") => {

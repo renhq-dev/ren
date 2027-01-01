@@ -10,7 +10,6 @@ import {
 import {
   isHostEntryPage,
   SETTINGS_PAGE_DESCRIPTORS,
-  SETTINGS_PRELOADERS,
   type AppSettingsPageDeps,
   type HostSettingsPageDeps,
 } from "./settingsTabs";
@@ -18,7 +17,6 @@ import {
 describe("Settings page descriptors", () => {
   it("registers every page in metadata order with a renderer, lazy loading, and labels", () => {
     expect(Object.keys(SETTINGS_PAGE_DESCRIPTORS)).toEqual([...SETTINGS_PAGE_IDS]);
-    expect(SETTINGS_PRELOADERS).toHaveLength(SETTINGS_PAGE_IDS.length);
     expect(SETTINGS_TABS.filter(isHostSettingsTab)).toEqual(SETTINGS_GROUPS.host);
 
     for (const page of SETTINGS_PAGE_IDS) {

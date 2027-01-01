@@ -11,7 +11,6 @@ import {
   resolveHarnessIdentity,
 } from "../lib/harnesses/harnessAccounts";
 import { HarnessScopeContext, type HarnessScope } from "../lib/harnesses/harnessScopeContext";
-import { preloadSoon } from "../lib/idle";
 import { t } from "../lib/i18n/runtime";
 import {
   dismissFloatingNotice,
@@ -34,7 +33,6 @@ import type { WorkingStatus } from "../lib/timeline/turnStatus";
 import { useAppContext } from "./AppContext";
 import { AppNewThreadStage } from "./AppNewThreadStage";
 import { Composer, type ComposerHandle } from "./composer/Composer";
-import { preloadLocationPicker } from "./composer/NewThreadLocationBar";
 import type { WaitingActions } from "./timeline/StatusRow";
 import { Timeline, type TimelineHandle } from "./timeline/Timeline";
 import { TopBar } from "./topBar/TopBar";
@@ -60,7 +58,6 @@ interface AppMainStageProps {
 
 export function AppMainStage(props: AppMainStageProps) {
   const app = useAppContext();
-  preloadSoon(preloadLocationPicker);
   const [searchOpen, setSearchOpen] = createKeyedSignal(
     () => app.readyThreadId(),
     () => false,

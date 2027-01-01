@@ -13,7 +13,6 @@ import {
   revealSelectedInColumn,
 } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
-import { preloadSoon } from "../../lib/idle";
 import { canHandlePlainKey } from "../../lib/interaction/inputGuards";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
@@ -113,7 +112,6 @@ export default function LocationPicker(
   const [browsePick, setBrowsePick] = createSignal<ProjectRef | null>(null);
   const [sheetStep, setSheetStep] = createSignal<SheetStep>("locations");
   const preloadForm = () => LocationFormView.preload();
-  preloadSoon(preloadForm);
 
   const onColumnKeyDown = createRovingFocus({ items: COLUMN_ROWS, reveal: true });
   let projectsEl: HTMLDivElement | undefined;

@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, untrack, type Accessor } from "
 import { describeHistoryError } from "../threads/archiveHistory";
 import type { DaemonConnState } from "../daemon/daemon";
 import { t } from "../i18n/runtime";
+import type { SchedulesSettingsData } from "./settingsData";
 import { createInterval } from "../platform/clock";
 import {
   applyScheduleState,
@@ -54,6 +55,15 @@ const ACTION_RPCS = {
 } as const;
 
 export type SchedulesStore = ReturnType<typeof createSchedulesStore>;
+
+export const openSchedulesStore = (data: SchedulesSettingsData, isOpen: () => boolean) =>
+  createSchedulesStore({
+    client: () => data.client,
+    clientEpoch: () => data.clientEpoch,
+    connState: () => data.connState,
+    isOpen,
+    reconnect: () => data.onReconnect(),
+  });
 
 export function createSchedulesStore(options: {
   client: Accessor<SchedulesClient | null>;

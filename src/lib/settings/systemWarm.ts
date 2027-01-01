@@ -12,8 +12,3 @@ export const warm = (client: RenDaemonClient) => {
     stopRemoteAccess();
   };
 };
-
-export const prime = (client: RenDaemonClient) => {
-  const store = getSystemStore(client);
-  if (!store.loaded()) void store.load({ reuseConfig: true });
-};

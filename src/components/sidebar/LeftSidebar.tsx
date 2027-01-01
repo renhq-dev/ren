@@ -26,7 +26,7 @@ import type { createUsageStore } from "../../lib/usage/usageStore";
 import { SidebarUpdateCard } from "./SidebarUpdateCard";
 import { ThreadList } from "./ThreadList";
 import { UsageMenu } from "./UsageMenu";
-import { preloadSettings } from "../settings/settingsTabs";
+import { preloadSettings } from "../settings/SettingsDialog";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
 import {
   LeftSidebarToggleButton,
@@ -299,7 +299,8 @@ export function LeftSidebar(props: LeftSidebarProps) {
             const byKeyboard = e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType));
             props.onOpenSettings(e.currentTarget, byKeyboard);
           }}
-          onPointerEnter={() => void preloadSettings().catch(() => {})}
+          onPointerEnter={() => preloadSettings(layout.isMobile())}
+          onFocus={() => preloadSettings(layout.isMobile())}
           aria-label={t("sidebar.footer.settings")}
           aria-description={hostUpdateLabel()}
           data-tooltip-detail={hostUpdateLabel()}

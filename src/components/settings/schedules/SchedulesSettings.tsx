@@ -17,7 +17,7 @@ import {
   type Schedule,
   type TimeContext,
 } from "../../../lib/settings/schedules";
-import { createSchedulesStore, type SchedulesStore } from "../../../lib/settings/schedulesStore";
+import { openSchedulesStore, type SchedulesStore } from "../../../lib/settings/schedulesStore";
 import { BaseButton } from "../../ui/BaseButton";
 import { AccountTag } from "../../ui/AccountTag";
 import { Button } from "../../ui/Button";
@@ -134,15 +134,6 @@ function ScheduleRow(props: {
     </BaseButton>
   );
 }
-
-export const openSchedulesStore = (data: SchedulesSettingsData, isOpen: () => boolean) =>
-  createSchedulesStore({
-    client: () => data.client,
-    clientEpoch: () => data.clientEpoch,
-    connState: () => data.connState,
-    isOpen,
-    reconnect: () => data.onReconnect(),
-  });
 
 export default function SchedulesSettings(props: SchedulesSettingsProps) {
   const store = untrack(() => {

@@ -33,7 +33,6 @@ import type {
 } from "../../lib/settings/settingsData";
 import {
   isHostSettingsTab,
-  SETTINGS_PAGE_IDS,
   type AppSettingsPage,
   type HostSettingsPage,
   type SettingsPage,
@@ -125,10 +124,6 @@ interface SettingsPageDescriptor<D extends object> {
 type SettingsPageRegistry = Record<AppSettingsPage, SettingsPageDescriptor<AppSettingsPageDeps>> &
   Record<HostSettingsPage, SettingsPageDescriptor<HostSettingsPageDeps>>;
 
-export const loadHarnesses = () => import("./HarnessesSettings");
-export const loadSystem = () => import("../../lib/settings/systemWarm");
-export const loadSchedules = () => import("./schedules/SchedulesSettings");
-
 function definePage<D extends object, P extends object>(
   icon: SettingsNavIcon,
   load: () => Promise<{ default: Component<P> }>,
@@ -192,25 +187,29 @@ export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {
       />
     ),
   ),
-  harnesses: definePage(SquareCode, loadHarnesses, (Page, deps) => (
-    <Page
-      client={deps.client}
-      connected={deps.connected}
-      hostLabel={deps.remoteHostLabel}
-      accounts={deps.alternateAccounts}
-      usageReports={deps.usageReports}
-      apiKeys={deps.apiKeys}
-      instructionsCatalog={deps.instructionsCatalog}
-      syncGlobalRegistry={!deps.isRemote}
-      entryPage={deps.entryPage?.tab === "harnesses" ? deps.entryPage.page : null}
-      onEntryPageShown={deps.onEntryPageShown}
-      onOpenProfiles={() => deps.onNavigateTab("profiles")}
-      onSignInAccount={deps.onSignInAccount}
-      onAccountsChanged={deps.onAccountsChanged}
-      onRegisterCloseGuard={deps.onRegisterCloseGuard}
-      onRequestDialogClose={deps.onRequestDialogClose}
-    />
-  )),
+  harnesses: definePage(
+    SquareCode,
+    () => import("./HarnessesSettings"),
+    (Page, deps) => (
+      <Page
+        client={deps.client}
+        connected={deps.connected}
+        hostLabel={deps.remoteHostLabel}
+        accounts={deps.alternateAccounts}
+        usageReports={deps.usageReports}
+        apiKeys={deps.apiKeys}
+        instructionsCatalog={deps.instructionsCatalog}
+        syncGlobalRegistry={!deps.isRemote}
+        entryPage={deps.entryPage?.tab === "harnesses" ? deps.entryPage.page : null}
+        onEntryPageShown={deps.onEntryPageShown}
+        onOpenProfiles={() => deps.onNavigateTab("profiles")}
+        onSignInAccount={deps.onSignInAccount}
+        onAccountsChanged={deps.onAccountsChanged}
+        onRegisterCloseGuard={deps.onRegisterCloseGuard}
+        onRequestDialogClose={deps.onRequestDialogClose}
+      />
+    ),
+  ),
   profiles: definePage(
     Layers,
     () => import("./ProfilesSettings"),
@@ -259,17 +258,21 @@ export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {
       />
     ),
   ),
-  schedules: definePage(CalendarClock, loadSchedules, (Page, deps) => (
-    <Page
-      {...deps.schedulesData}
-      open={deps.isActiveHost}
-      isMobile={deps.isMobile}
-      panelEl={deps.panelEl}
-      keepStore={deps.keepSchedulesStore}
-      onRegisterCloseGuard={deps.onRegisterCloseGuard}
-      onRequestDialogClose={deps.onRequestDialogClose}
-    />
-  )),
+  schedules: definePage(
+    CalendarClock,
+    () => import("./schedules/SchedulesSettings"),
+    (Page, deps) => (
+      <Page
+        {...deps.schedulesData}
+        open={deps.isActiveHost}
+        isMobile={deps.isMobile}
+        panelEl={deps.panelEl}
+        keepStore={deps.keepSchedulesStore}
+        onRegisterCloseGuard={deps.onRegisterCloseGuard}
+        onRequestDialogClose={deps.onRequestDialogClose}
+      />
+    ),
+  ),
   shortcuts: definePage(
     Keyboard,
     () => import("./ShortcutsView"),
@@ -289,12 +292,5 @@ export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {
   ),
 };
 
-const SETTINGS_PRELOAD_PRIORITY: readonly SettingsPage[] = ["general", "harnesses"];
-
-export const SETTINGS_PRELOADERS: readonly (() => Promise<unknown>)[] = [
-  ...SETTINGS_PRELOAD_PRIORITY,
-  ...SETTINGS_PAGE_IDS.filter((page) => !SETTINGS_PRELOAD_PRIORITY.includes(page)),
-].map((page) => () => SETTINGS_PAGE_DESCRIPTORS[page].component.preload());
-
-export const preloadSettings = () =>
-  Promise.all(Object.values(SETTINGS_PAGE_DESCRIPTORS).map((page) => page.component.preload()));
+export const preloadSettingsPage = (page: SettingsPage) =>
+  void SETTINGS_PAGE_DESCRIPTORS[page].component.preload().catch(() => {});

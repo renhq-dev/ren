@@ -5,7 +5,6 @@ import { getHostConfigStore, setPrimaryHostConfigStore } from "../daemon/hostCon
 import { arePromptPredictionsEnabled } from "./promptPredictionsStore";
 import { NO_TITLES_EDIT, type ModelPick, type SpeechModel } from "./systemAdmin";
 import { createSystemStore } from "./systemStore";
-import { prime } from "./systemWarm";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -252,14 +251,14 @@ describe("createSystemStore", () => {
     expect([store.pendingDictation(), store.dictation()?.enabled]).toEqual([null, true]);
   });
 
-  it("reuses an already-loaded HostConfigStore snapshot when priming Settings without issuing a second config.get", async () => {
-    const { client, config } = setup();
+  it("reuses an already-loaded HostConfigStore snapshot when asked without issuing a second config.get", async () => {
+    const { client, config, store } = setup();
     const hostConfig = getHostConfigStore(client);
     await hostConfig.refresh();
     flush();
     expect(config.get).toHaveBeenCalledTimes(1);
 
-    prime(client);
+    await store.load({ reuseConfig: true });
     await settle();
     expect(config.get).toHaveBeenCalledTimes(1);
   });

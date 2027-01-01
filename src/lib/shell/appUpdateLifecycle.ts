@@ -1,7 +1,5 @@
 import { createEffect, createMemo, createSignal, onSettled, type Accessor } from "solid-js";
-import { i18n } from "../i18n/runtime";
 import { warmWhatsNew } from "../i18n/whats-new/loader";
-import { schedulePreload } from "../idle";
 import {
   BACKGROUND_POLL_INTERVAL_MS,
   createAppUpdatesStore,
@@ -41,17 +39,7 @@ interface AppUpdateLifecycleOptions {
 }
 
 export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
-  const {
-    current,
-    version,
-    whatsNew,
-    hasBooted,
-    autoCheck,
-    connState,
-    layout,
-    overlays,
-    settings,
-  } = options;
+  const { current, version, whatsNew, autoCheck, connState, layout, overlays, settings } = options;
 
   const appUpdates = createAppUpdatesStore({
     fleet: options.fleet,
@@ -86,6 +74,7 @@ export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
 
   const openWhatsNew = (returnFocusEl: HTMLElement | null = null, byKeyboard = false) => {
     if (!whatsNew) return;
+    void warmWhatsNew(whatsNew);
     layout.closeMobileLeftSidebar();
     overlays.openWhatsNew(resolveWhatsNewReturnFocus(returnFocusEl), byKeyboard);
   };
@@ -134,12 +123,6 @@ export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
     },
     { defer: true },
   );
-
-  const preloadLocale = createMemo(() => (whatsNew && hasBooted?.() ? i18n().locale : null));
-  createEffect(preloadLocale, (locale) => {
-    if (!whatsNew || !locale) return undefined;
-    return schedulePreload(() => warmWhatsNew(whatsNew, locale));
-  });
 
   onSettled(() => {
     void appUpdates.checkInBackground();

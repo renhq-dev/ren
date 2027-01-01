@@ -17,7 +17,7 @@ import type { HarnessKeyView } from "@ren/protocol/ren/credentials";
 import { isOnApiKey } from "../../lib/usage/apiKeyFallback";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
-import { preloadSoon } from "../../lib/idle";
+import { preloadOnIntent } from "../../lib/idle";
 import { Keyed } from "../../lib/keyed";
 import { createDelayedPending } from "../../lib/pending";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
@@ -40,8 +40,8 @@ import { Popover } from "../ui/Popover";
 import { UsageSourceIcon } from "./UsageSourceIcon";
 import styles from "./UsageMenu.module.css";
 
-const loadPanel = () => import("./UsageMenuView");
-const UsageMenuView = lazy(loadPanel);
+const UsageMenuView = lazy(() => import("./UsageMenuView"));
+const preloadUsageMenu = preloadOnIntent(UsageMenuView.preload);
 
 export interface UsageMenuProps {
   reports: readonly UsageReportEntry[];
@@ -91,7 +91,6 @@ export interface UsageMenuProps {
 const placeUsage = createAnchoredPlacer({ kind: "above", maxHeight: 560 });
 
 export function UsageMenu(props: UsageMenuProps) {
-  preloadSoon(loadPanel);
   const [open, setOpen] = createSignal(false);
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const overlayMotion = createMemo<"none" | undefined>(() =>
@@ -302,7 +301,11 @@ export function UsageMenu(props: UsageMenuProps) {
           }
           setOpenWithNotify(next);
         }}
-        onFocus={() => props.onSyncClock?.()}
+        onPointerEnter={preloadUsageMenu}
+        onFocus={() => {
+          props.onSyncClock?.();
+          preloadUsageMenu();
+        }}
         aria-expanded={open() ? "true" : "false"}
         aria-controls={open() ? (props.isMobile ? sheetId : popoverId) : undefined}
         aria-haspopup="dialog"

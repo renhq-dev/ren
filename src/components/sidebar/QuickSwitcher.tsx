@@ -25,7 +25,6 @@ import { createDeferredClose } from "../../lib/interaction/dialog";
 import { popoverOpener } from "../../lib/interaction/overlay";
 import { createOpenSession } from "../../lib/interaction/openSession";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
-import { preloadSoon } from "../../lib/idle";
 import { claimsQuickSwitcherFocus, defersQuickSwitcherClose } from "../../lib/shell/appOverlays";
 import type { QuickSwitcherItem, QuickSwitcherInput } from "../../lib/shell/quickSwitcher";
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
@@ -111,8 +110,6 @@ export interface QuickSwitcherProps {
 }
 
 export function QuickSwitcher(props: QuickSwitcherProps) {
-  preloadSoon(() => SwitcherResults.preload());
-  preloadSoon(() => SwitcherHistory.preload());
   const mobile = createMemo(() => props.isMobile);
   const openedByKeyboard = createMemo(() => props.byKeyboard);
   const onSelect = createMemo(() => props.onSelect);

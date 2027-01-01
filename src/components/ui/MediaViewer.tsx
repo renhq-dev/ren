@@ -8,7 +8,6 @@ import {
   Loading,
   untrack,
 } from "solid-js";
-import { preloadSoon } from "../../lib/idle";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { closedTooltip } from "../../lib/interaction/tooltip";
 import type { MediaViewerProps } from "./MediaViewerDialog";
@@ -32,7 +31,6 @@ export function MediaViewer(props: MediaViewerProps) {
   const load = () => MediaViewerDialog.preload().then(() => setReady(true));
   const image = createMemo(() => (armed() ? props.image : null));
   const pending = createMemo(() => props.image !== null && !armed());
-  preloadSoon(load);
   createEffect(
     () => Boolean(props.image) && !ready(),
     (shouldLoad) => {

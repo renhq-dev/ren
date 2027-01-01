@@ -47,11 +47,15 @@ function drain(): void {
   }
 }
 
+export function preloadOnIntent(load: () => Promise<unknown>) {
+  return () => void load().catch(() => {});
+}
+
 export function preloadSoon(load: () => Promise<unknown>): void {
   onCleanup(schedulePreload(load));
 }
 
-export function schedulePreload(load: () => Promise<unknown>): () => void {
+function schedulePreload(load: () => Promise<unknown>): () => void {
   const entry = () => load();
   queue.push(entry);
   scheduleNext(true);

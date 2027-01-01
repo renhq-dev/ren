@@ -7,7 +7,6 @@ import RefreshCw from "@lucide/solid/icons/refresh-cw";
 import SquareCode from "@lucide/solid/icons/square-code";
 import TriangleExclamationPoint from "@lucide/solid/icons/triangle-exclamation-point";
 import { API_KEY_HARNESSES, type ApiKeyHarness } from "@ren/protocol/ren/credentials";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { describeAcpRemoval, installLinkHost } from "../../lib/harnesses/acpHarnesses";
 import { i18n, t } from "../../lib/i18n/runtime";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
@@ -696,9 +695,6 @@ function HarnessesView(props: HarnessesViewProps) {
     </div>
   );
 }
-
-export const warm = (client: RenDaemonClient, options?: { syncGlobalRegistry?: boolean }) =>
-  getHarnessesStore(client, options).open();
 
 export default function HarnessesSettings(props: HarnessesSettingsProps) {
   return (
