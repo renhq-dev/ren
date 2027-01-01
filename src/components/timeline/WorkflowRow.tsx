@@ -15,6 +15,7 @@ import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
 import {
   activeWorkflows,
+  visibleWorkflowPhases,
   workflowPreview,
   workflowTitle,
   workflowVerdict,
@@ -118,7 +119,7 @@ function diagnostic(run: WorkflowRun) {
 
 function hasDetails(run: WorkflowRun) {
   return Boolean(
-    run.phases.length > 1 ||
+    visibleWorkflowPhases(run).length > 1 ||
     run.calls.length ||
     run.display?.items?.length ||
     run.display?.badge ||

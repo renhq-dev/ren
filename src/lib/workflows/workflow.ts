@@ -66,6 +66,12 @@ export function workflowStageProgress(run: WorkflowRun): string {
   return [step, run.phases.length].join("/");
 }
 
+export function visibleWorkflowPhases(run: WorkflowRun) {
+  return run.status === "succeeded"
+    ? run.phases.filter((phase) => phase.status !== "pending")
+    : run.phases;
+}
+
 export function workflowHasSidebarDetails(run: WorkflowRun) {
   return run.phases.length > 1 || run.calls.length > 0 || run.status !== "running";
 }

@@ -408,6 +408,7 @@ function fixture() {
     getLastServerInfoMessage: () => null,
     findWorkspace: async (id: string) => ({ id, workspaceDirectory: roots.get(id) }),
     createAgent: vi.fn(async ({ agentId }: { agentId: string }) => ({ id: agentId })),
+    updateAgent: vi.fn(async () => undefined),
     sendAgentMessage: vi.fn(async (_id: string, _message: string) => undefined),
     waitForFinish: vi.fn(async (_id: string) => ({ status: "idle", lastMessage: "done" })),
     cancelAgentRun: vi.fn(async (_id: string) => ({})),
@@ -987,4 +988,136 @@ it("includes full schema on first in-turn tool retry, after caught failures, and
   );
   expect(missingRun).toMatchObject({ status: "succeeded", result: [1, 2] });
   expect(secondTurnError).not.toContain("Expected JSON Schema:");
+});
+
+it("resets downstream phases when looping back to an earlier stage", async () => {
+  const { service, start, finish } = fixture();
+  const snapshots: { phase: string | undefined; statuses: string[] }[] = [];
+  const off = service.subscribe(() => {
+    const current = service.list("caller")[0];
+    if (!current) return;
+    const entry = {
+      phase: current.phase,
+      statuses: current.phases.map((p) => p.status),
+    };
+    const prev = snapshots.at(-1);
+    if (!prev || prev.phase !== entry.phase || prev.statuses.join(",") !== entry.statuses.join(","))
+      snapshots.push(entry);
+  });
+  try {
+    const run = await finish(
+      await start({
+        script: `export const meta={name:"build",description:"Loop",phases:[{title:"Implement"},{title:"Review"},{title:"Fix"},{title:"Verify"}]};
+          phase("Implement"); await agent("b1");
+          phase("Review"); await agent("r1");
+          phase("Fix"); await agent("f1");
+          phase("Review"); await agent("r1b");
+          phase("Implement"); await agent("b2");
+          phase("Review"); await agent("r2");
+          return "ok";`,
+      }),
+    );
+    expect(run.status).toBe("succeeded");
+    expect(snapshots).toEqual([
+      { phase: undefined, statuses: ["pending", "pending", "pending", "pending"] },
+      { phase: "Implement", statuses: ["running", "pending", "pending", "pending"] },
+      { phase: "Review", statuses: ["succeeded", "running", "pending", "pending"] },
+      { phase: "Fix", statuses: ["succeeded", "succeeded", "running", "pending"] },
+      { phase: "Review", statuses: ["succeeded", "running", "pending", "pending"] },
+      { phase: "Implement", statuses: ["running", "pending", "pending", "pending"] },
+      { phase: "Review", statuses: ["succeeded", "running", "pending", "pending"] },
+      { phase: "Review", statuses: ["succeeded", "succeeded", "pending", "pending"] },
+    ]);
+  } finally {
+    off();
+  }
+});
+
+it("updates a reused worker thread title only when the call label changes", async () => {
+  const { client, start, finish } = fixture();
+  const run = await finish(
+    await start({
+      script:
+        header +
+        `
+      await agent("b1", { session: "builder", label: "astra (Batch 1)" });
+      await agent("f1", { session: "builder", label: "astra (Batch 1)" });
+      await agent("b2", { session: "builder", label: "astra (Batch 2)" });
+      await agent("v", { session: "builder" });
+      return "done";
+    `,
+    }),
+  );
+  expect(run.status).toBe("succeeded");
+  const child = run.calls[0]?.childThreadId;
+  expect(client.updateAgent).toHaveBeenCalledTimes(1);
+  expect(client.updateAgent).toHaveBeenCalledWith(
+    child,
+    { name: "astra (Batch 2)", labels: undefined },
+    expect.anything(),
+  );
+});
+
+it("cancels timed-out workers before failing and preserves reused sessions for resume", async () => {
+  const first = fixture();
+  first.client.waitForFinish.mockResolvedValueOnce({ status: "timeout", lastMessage: "" });
+  const initialRun = await first.finish(
+    await first.start({ script: header + 'return await agent("slow", { label: "worker" });' }),
+  );
+  const initialChild = initialRun.calls[0]?.childThreadId;
+  expect(initialRun).toMatchObject({ status: "failed", error: expect.stringContaining("timeout") });
+  expect(first.client.cancelAgentRun).toHaveBeenCalledWith(initialChild, expect.anything());
+  expect(first.client.archiveAgent).toHaveBeenCalledWith(initialChild);
+
+  const reused = fixture();
+  reused.client.waitForFinish
+    .mockResolvedValueOnce({ status: "idle", lastMessage: "built" })
+    .mockResolvedValueOnce({ status: "timeout", lastMessage: "" });
+  const followUpRun = await reused.finish(
+    await reused.start({
+      script:
+        header +
+        'await agent("b1", { session: "builder" }); return await agent("b2", { session: "builder" });',
+    }),
+  );
+  const builder = followUpRun.calls[0]?.childThreadId;
+  expect(followUpRun).toMatchObject({
+    status: "failed",
+    error: expect.stringContaining("timeout"),
+  });
+  expect(reused.client.cancelAgentRun).toHaveBeenCalledWith(builder, expect.anything());
+  expect(reused.client.archiveAgent).not.toHaveBeenCalled();
+
+  reused.client.waitForFinish.mockResolvedValueOnce({ status: "idle", lastMessage: "recovered" });
+  const resumed = await reused.finish((await reused.service.resume(followUpRun.id)).runId);
+  expect(resumed).toMatchObject({ status: "succeeded", cachedCallCount: 1, result: "recovered" });
+  expect(resumed.calls[1]?.childThreadId).toBe(builder);
+});
+
+it("does not start a follow-up turn if stopped while updating a reused worker title", async () => {
+  const { service, client, start, finish } = fixture();
+  let releaseUpdate!: () => void;
+  let updateStarted!: () => void;
+  const updating = new Promise<void>((resolve) => {
+    updateStarted = resolve;
+  });
+  client.updateAgent.mockImplementationOnce(
+    () =>
+      new Promise<undefined>((resolve) => {
+        updateStarted();
+        releaseUpdate = () => resolve(undefined);
+      }),
+  );
+  const id = await start({
+    script:
+      header +
+      'await agent("b1", { session: "builder", label: "Batch 1" }); return await agent("b2", { session: "builder", label: "Batch 2" });',
+  });
+  await updating;
+  service.stop(id);
+  releaseUpdate();
+  const stopped = await finish(id);
+  expect(stopped.status).toBe("stopped");
+  const child = stopped.calls[0]?.childThreadId;
+  expect(client.sendAgentMessage.mock.calls.filter(([target]) => target === child)).toEqual([]);
 });

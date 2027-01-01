@@ -69,21 +69,21 @@ export function createWorkflows(host: WorkerHost & PrWatchHost, admit: () => voi
     defineRenTool({
       name: "workflow_status",
       title: "Workflow status",
-      input: WorkflowRunInputSchema,
+      input: WorkflowRunInputSchema.extend({ agentId: WorkflowFilterSchema.shape.agentId }),
       description:
-        "Read compact progress, workers and result for this thread's run. Use workflow_history for omitted data.",
-      async execute({ runId }, { agentId }) {
-        return { structuredContent: current().status(runId, agentId) };
+        "Read compact progress, workers and result for a run (pass agentId to inspect another local thread's run). Use workflow_history for omitted data.",
+      async execute({ runId, agentId: targetAgentId }, { agentId }) {
+        return { structuredContent: current().status(runId, targetAgentId ?? agentId) };
       },
     }),
     defineRenTool({
       name: "workflow_history",
       title: "Workflow history",
-      input: WorkflowHistoryInputSchema,
+      input: WorkflowHistoryInputSchema.extend({ agentId: WorkflowFilterSchema.shape.agentId }),
       description:
-        "Page through workflow call results and logs using nextCursor. Pass includePrompts: true to include worker prompts and options.",
-      async execute(input, { agentId }) {
-        return { structuredContent: current().history(input, agentId) };
+        "Page through workflow call results and logs using nextCursor (pass agentId to inspect another local thread's run). Pass includePrompts: true to include worker prompts and options.",
+      async execute({ agentId: targetAgentId, ...input }, { agentId }) {
+        return { structuredContent: current().history(input, targetAgentId ?? agentId) };
       },
     }),
     defineRenTool({

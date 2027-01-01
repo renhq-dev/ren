@@ -316,6 +316,28 @@ describe("native ren features", () => {
       if (!child) throw new Error("Missing builder");
       expect(calls.map((c) => c.childThreadId)).toEqual([child, child]);
       expect(manager.getAgent(child)?.workspaceId).toBe(workspaceId);
+
+      const observer = await client.createAgent({ provider: "claude", cwd });
+      const observe = (name: string, args: object) =>
+        callMcp(daemon, observer.id, "tools/call", { name, arguments: args });
+      expect((await observe("workflow_status", { runId })).isError).toBe(true);
+      expect(
+        (await observe("workflow_status", { runId, agentId: origin.id })).structuredContent,
+      ).toMatchObject({
+        id: runId,
+        status: "succeeded",
+        result: "built and fixed",
+      });
+      expect(
+        (await observe("workflow_history", { runId, agentId: origin.id })).structuredContent,
+      ).toMatchObject({
+        entries: [
+          { kind: "call", status: "succeeded" },
+          { kind: "call", status: "succeeded" },
+          { kind: "result" },
+        ],
+      });
+      expect((await observe("stop_workflow", { runId })).isError).toBe(true);
     },
     30000,
   );

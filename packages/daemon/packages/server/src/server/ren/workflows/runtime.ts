@@ -7,7 +7,8 @@ import { WorkflowError } from "./scripts.js";
 export const budgets = {
   maxAgentCalls: 64,
   maxConcurrentAgents: 6,
-  totalRunTimeoutMs: 3_600_000,
+  totalRunTimeoutMs: 7_200_000,
+  callTimeoutMs: 3_600_000,
   cpuMs: 1000,
 };
 

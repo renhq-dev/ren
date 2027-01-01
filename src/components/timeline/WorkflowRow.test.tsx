@@ -760,3 +760,32 @@ it("switches long stage lists to a compact fraction and keeps static summary too
   expect(title.getAttribute("data-tooltip")).toBe("audit-very-long-package-graph-cycles");
   expect(staticCard.querySelector("[data-arm]")).toBeTruthy();
 });
+
+it("hides unreached pending stages on succeeded runs and omits empty disclosures", () => {
+  const { update } = mount("wake", {
+    status: "succeeded",
+    calls: [{ ...base.calls[0]!, status: "succeeded" }],
+    display: { summary: "1 batch reviewed" },
+    phases: [
+      { title: "Implement", status: "succeeded" },
+      { title: "Review", status: "succeeded" },
+      { title: "Fix", status: "pending" },
+      { title: "Verify", status: "pending" },
+    ],
+  });
+  button("[aria-expanded]").click();
+  flushSync();
+  const labels = [...document.querySelectorAll<HTMLElement>("ol li")].map((el) => el.textContent);
+  expect(labels).toEqual(["Implement", "Review"]);
+
+  update({
+    calls: [],
+    phases: [
+      { title: "Triage", status: "succeeded" },
+      { title: "Implement", status: "pending" },
+      { title: "Review", status: "pending" },
+    ],
+    display: { summary: "Infra only" },
+  });
+  expect(button("[aria-expanded]")).toBeNull();
+});

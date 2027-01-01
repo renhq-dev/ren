@@ -232,6 +232,7 @@ export function createWorkers() {
     signal: AbortSignal,
     followUp = false,
     sameSchema = false,
+    updateTitle = false,
   ) {
     signal.throwIfAborted();
     if (active.has(agentId)) throw new WorkflowError("SESSION_BUSY", agentId);
@@ -297,14 +298,23 @@ export function createWorkers() {
         await cancel();
         signal.throwIfAborted();
       }
-      const timeoutMs = budgets.totalRunTimeoutMs;
+      if (followUp && updateTitle && opts.label) {
+        await raceAbort(
+          handle.update({ title: opts.label }).catch(() => undefined),
+          signal,
+        );
+        signal.throwIfAborted();
+      }
+      const timeoutMs = budgets.callTimeoutMs;
       let turn = await raceAbort(
         followUp ? handle.run(instructions, { timeoutMs }) : handle.waitForFinish(timeoutMs),
         signal,
       );
       while (turn) {
-        if (turn.status !== "idle" || turn.error)
+        if (turn.status !== "idle" || turn.error) {
+          if (turn.status === "timeout") await cancel();
           throw new Error(turn.error ?? `Worker ${turn.status}`);
+        }
         if (!validate) return bounded(turn.lastMessage);
         if (submitted !== undefined) return submitted;
         if (!submit) {
@@ -328,6 +338,7 @@ export function createWorkers() {
         const retry = `Correct your workflow result: ${diagnostic}. ${fullFormat}`;
         diagnostic = "";
         schemaReminded = true;
+        signal.throwIfAborted();
         turn = await raceAbort(handle.run(retry, { timeoutMs }), signal);
       }
       signal.throwIfAborted();

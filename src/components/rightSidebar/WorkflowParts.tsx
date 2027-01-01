@@ -12,6 +12,7 @@ import { formatElapsedSeconds } from "../../lib/timeFormat";
 import {
   activeWorkflows,
   createWorkflowActionState,
+  visibleWorkflowPhases,
   workerLabel,
   workflowStatus,
   workflowTitle,
@@ -98,7 +99,7 @@ export function RunHeading(props: { run: WorkflowRun; now?: number | undefined }
 
 export function WorkflowPhases(props: { run: WorkflowRun; live: boolean }) {
   const headingId = createUniqueId();
-  const phases = createMemo(() => props.run.phases);
+  const phases = createMemo(() => visibleWorkflowPhases(props.run));
   const multiple = createMemo(() => phases().length > 1);
   return (
     <Show when={multiple()}>

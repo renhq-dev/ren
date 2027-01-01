@@ -35,6 +35,17 @@ const key = (run: WorkflowRun) => ({
 });
 const now = () => new Date().toISOString();
 
+function nextWorkerTitle(
+  label: string | undefined,
+  priorTitle: string | undefined,
+  cachedLabel: string | undefined,
+) {
+  return {
+    title: label ?? priorTitle ?? cachedLabel ?? "Workflow worker",
+    changed: Boolean(priorTitle && label && label !== priorTitle),
+  };
+}
+
 export function createService(
   host: WorkerHost & PrWatchHost,
   ren: RenApi,
@@ -212,6 +223,7 @@ export function createService(
         index: number;
         cached: boolean;
         schemaKey: string | undefined;
+        title: string;
       }
     >();
     async function agent({ index, prompt, options }: Request) {
@@ -239,12 +251,18 @@ export function createService(
         ? hash(JSON.stringify([spec.submit, spec.opts.schema]))
         : undefined;
       const sameSchema = Boolean(prior && schemaKey && prior.schemaKey === schemaKey);
+      const { title, changed: updateTitle } = nextWorkerTitle(
+        spec.opts.label,
+        prior?.title,
+        cached?.label,
+      );
       const sessionState = {
         threadId: childThreadId,
         fingerprint,
         index,
         cached: !!cached,
         schemaKey: undefined as string | undefined,
+        title,
       };
       if (session) sessions.set(session, sessionState);
       const call: WorkflowCall = {
@@ -272,7 +290,16 @@ export function createService(
           throw new WorkflowError("SESSION_UNAVAILABLE", childThreadId);
         const result = cached
           ? cached.result
-          : await workers.run(ren, childThreadId, prompt, spec, signal, !!prior, sameSchema);
+          : await workers.run(
+              ren,
+              childThreadId,
+              prompt,
+              spec,
+              signal,
+              !!prior,
+              sameSchema,
+              updateTitle,
+            );
         signal.throwIfAborted();
         if (session && !cached) sessionState.schemaKey = schemaKey;
         if (cached) {
@@ -313,8 +340,10 @@ export function createService(
         },
         phase(title) {
           run.phase = z.string().trim().min(1).max(120).parse(title);
-          for (const phase of run.phases) {
-            if (phase.title === run.phase) phase.status = "running";
+          const targetIndex = run.phases.findIndex((phase) => phase.title === run.phase);
+          for (const [index, phase] of run.phases.entries()) {
+            if (index === targetIndex) phase.status = "running";
+            else if (targetIndex >= 0 && index > targetIndex) phase.status = "pending";
             else if (phase.status === "running") phase.status = "succeeded";
           }
           update();
