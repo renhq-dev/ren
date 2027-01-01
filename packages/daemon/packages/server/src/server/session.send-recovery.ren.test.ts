@@ -156,7 +156,6 @@ function createSessionHarness(options: {
       ...options.agentManager,
     }),
     agentStorage: createStub<SessionOptions["agentStorage"]>({
-      listAll: async () => [],
       listActive: async () => [],
       listByWorkspaces: async () => [],
       lastUserMessageAtByWorkspace: async () => new Map<string, string>(),

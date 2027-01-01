@@ -168,7 +168,7 @@ export function createSingletonAgentCoordinator(
         filter: { archived: "include", labels: { [SINGLETON_KEY_LABEL]: key } },
         order: { kind: "sort", specs: [{ key: "created_at", direction: "desc" }] },
         limit: MAX_AGENT_QUERY_LIMIT,
-        after,
+        ...(after ? { after } : {}),
       });
       for (const { id } of batch.rows) {
         if (id !== winnerId) toRetire.add(id);
