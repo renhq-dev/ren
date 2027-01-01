@@ -108,8 +108,7 @@ export interface AppContextValue {
   onReadyTimelineChange: (id: string | null) => void;
   rightSidebarActions: RightSidebarActions;
   onOpenTerminals: (returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
-  onMainClick: (e: MouseEvent) => void;
-  onDialogClick: (e: MouseEvent) => void;
+  onContentClick: (e: MouseEvent) => void;
   summarizeThread: (thread: RenAgent) => ThreadPeekSummary;
   onOpenPeekedThread: (id: string) => void;
 }

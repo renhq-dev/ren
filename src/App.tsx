@@ -82,7 +82,7 @@ import { createThreadDialogs } from "./lib/threads/threadDialogs";
 import { createAppNotices } from "./lib/shell/appNotices";
 import { createAppOverlayStore } from "./lib/shell/appOverlays";
 import { createAppShortcuts } from "./lib/shell/appShortcuts";
-import { createContentClicks } from "./lib/shell/contentClicks";
+import { createContentClickHandler } from "./lib/shell/contentClicks";
 import { createThreadActionHandlers } from "./lib/threads/threadActionHandlers";
 import { requestArchiveConfirm } from "./lib/threads/archiveConfirm";
 import { runningThreadArchiveRequest } from "./lib/threads/archiveWarnings";
@@ -764,7 +764,7 @@ export default function App() {
     return () => window.removeEventListener("storage", newThread.handleStorageEvent);
   });
 
-  const { onDialogClick, onMainClick } = createContentClicks({
+  const onContentClick = createContentClickHandler({
     stageHostId: () => composerScope().hostId(),
     openFilePreview: (target, byKeyboard) => overlays.openFilePreview(target, null, byKeyboard),
     openMediaViewer: overlays.openMediaViewer,
@@ -958,8 +958,7 @@ export default function App() {
       onOpenSetup: overlays.openWorktreeSetup,
     },
     onOpenTerminals: openTerminals,
-    onMainClick,
-    onDialogClick,
+    onContentClick,
     summarizeThread: threadLinks.summarizeThread,
     onOpenPeekedThread: threadLinks.openThread,
   };
@@ -1012,7 +1011,7 @@ export default function App() {
                     updateDot={updates.collapsedUpdateDot()}
                     onOpenQuickSwitcher={openQuickSwitcher}
                     onOpenTerminals={openTerminals}
-                    onClick={onMainClick}
+                    onClick={onContentClick}
                   />
                 </Show>
                 <div class={styles.titlebarDrag} aria-hidden="true" />
@@ -1056,7 +1055,7 @@ export default function App() {
                   onOpenHarness={(harnessId, opener, hostId) =>
                     settings.openSettings({ tab: "harnesses", page: { harnessId } }, opener, hostId)
                   }
-                  onClick={onDialogClick}
+                  onClick={onContentClick}
                 />
 
                 <Show when={layout.leftSidebarResizer()}>
@@ -1101,7 +1100,7 @@ export default function App() {
                             : "out"
                           : undefined
                       }
-                      onClick={onMainClick}
+                      onClick={onContentClick}
                     />
                   </>
                 </Show>

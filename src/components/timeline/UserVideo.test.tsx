@@ -1,7 +1,7 @@
 import { flush as flushSync } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createContentClicks } from "../../lib/shell/contentClicks";
+import { createContentClickHandler } from "../../lib/shell/contentClicks";
 import { TimelineRow } from "./TimelineRow";
 
 let dispose: (() => void) | null = null;
@@ -81,13 +81,13 @@ describe("an attached user video", () => {
   it("falls back to Play video when unnamed and opens a unified mixed gallery with UserImage", () => {
     const openMediaViewer = vi.fn();
     const openFilePreview = vi.fn();
-    const clicks = createContentClicks({
+    const onContentClick = createContentClickHandler({
       stageHostId: () => null,
       openFilePreview,
       openMediaViewer,
     });
     const host = renderUserMessage({ fileName: "", withImage: true });
-    host.addEventListener("click", (e) => clicks.onMainClick(e));
+    host.addEventListener("click", onContentClick);
 
     const img = host.querySelector<HTMLImageElement>("img")!;
     img.dispatchEvent(new Event("load"));

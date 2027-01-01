@@ -316,7 +316,7 @@ export function AppMainStage(props: AppMainStageProps) {
       data-notice-below-bar={noticeBelowBar() ? "" : undefined}
       data-search-open={searchPresence.mounted() ? "" : undefined}
       onMouseDown={suppressStageMouseFocus}
-      onClick={(e) => app.onMainClick(e)}
+      onClick={app.onContentClick}
     >
       <Show when={chromeDrag}>
         <div

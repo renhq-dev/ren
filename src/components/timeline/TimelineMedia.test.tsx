@@ -10,7 +10,7 @@ import {
 } from "../../lib/media/mediaCache";
 import { clearRemoteImageCache } from "../../lib/media/remoteMedia";
 import { collectMediaViewerGallery, isZoomableImage } from "../../lib/media/mediaViewerGallery";
-import { createContentClicks } from "../../lib/shell/contentClicks";
+import { createContentClickHandler } from "../../lib/shell/contentClicks";
 import { resolveContextTarget } from "../../lib/interaction/contextMenu";
 import { StandaloneImage, StandaloneVideo, UserImage } from "./TimelineMedia";
 import { Markdown } from "../ui/Markdown";
@@ -712,13 +712,13 @@ describe("Markdown inline images", () => {
   it("activates unlinked zoomable images via keyboard button while keeping linked Markdown images as links", () => {
     const openMediaViewer = vi.fn();
     const openFilePreview = vi.fn();
-    const clicks = createContentClicks({
+    const onContentClick = createContentClickHandler({
       stageHostId: () => null,
       openFilePreview,
       openMediaViewer,
     });
     host.addEventListener("click", (e) => {
-      clicks.onMainClick(e);
+      onContentClick(e);
       e.preventDefault();
     });
 

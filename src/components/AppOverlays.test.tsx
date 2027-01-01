@@ -212,7 +212,7 @@ function createTestContext(
     getWhatsNewReturnFocus: overlays.whatsNewReturnFocus,
     bootPhase: () => "ready",
     splashError: () => ({ title: null, command: null, hint: null }),
-    onDialogClick: () => {},
+    onContentClick: () => {},
   } as unknown as AppContextValue;
 }
 

@@ -8,59 +8,50 @@ import {
 } from "../media/mediaViewerGallery";
 import { isImageFilePath, openExternalUrl, opensLinksOutside } from "../links";
 import { isKeyboardActivation } from "../interaction/inputGuards";
+
 interface ContentClicksOptions {
   stageHostId: () => HostIdInput | null;
   openFilePreview: (target: FilePreviewTarget, byKeyboard?: boolean) => void;
   openMediaViewer: (gallery: MediaViewerGallery) => void;
 }
 
-export function createContentClicks(options: ContentClicksOptions) {
-  const openLink = (e: MouseEvent): boolean => {
-    const anchor = (e.target as HTMLElement | null)?.closest("a[href]");
-    if (!anchor) return false;
-    const href = anchor.getAttribute("href") ?? "";
-    if (opensLinksOutside() && /^https?:\/\//i.test(href)) {
-      e.preventDefault();
-      openExternalUrl(href);
+export function createContentClickHandler(options: ContentClicksOptions) {
+  return (event: MouseEvent) => {
+    const { target } = event;
+    if (!(target instanceof Element)) return;
+    const chip = target.closest('[data-image-state]:not([data-image-state="loaded"])')
+      ? null
+      : target.closest<HTMLElement>("[data-file-path]");
+    const path = chip?.dataset.filePath;
+    if (path) {
+      event.preventDefault();
+      const file = { path, origin: fileOriginFromDom(chip, options.stageHostId()) };
+      if (isImageFilePath(path)) {
+        options.openMediaViewer(imageFileGallery(file));
+        return;
+      }
+      const preview = {
+        ...file,
+        line: Number(chip.dataset.fileLine) || null,
+        endLine: Number(chip.dataset.fileLineEnd) || null,
+      };
+      if (isKeyboardActivation(event)) options.openFilePreview(preview, true);
+      else options.openFilePreview(preview);
+      return;
     }
-    return true;
-  };
 
-  const openFile = (e: MouseEvent): boolean => {
-    const target = e.target as HTMLElement | null;
-    if (target?.closest('[data-image-state]:not([data-image-state="loaded"])')) return false;
-    const chip = target?.closest<HTMLElement>("[data-file-path]");
-    const filePath = chip?.dataset.filePath;
-    if (!filePath) return false;
-    e.preventDefault();
-    const origin = fileOriginFromDom(chip, options.stageHostId());
-    const file = {
-      path: filePath,
-      origin,
-    };
-    if (isImageFilePath(filePath)) {
-      options.openMediaViewer(imageFileGallery(file));
-      return true;
+    const href = target.closest("a[href]")?.getAttribute("href");
+    if (href != null) {
+      if (opensLinksOutside() && /^https?:\/\//i.test(href)) {
+        event.preventDefault();
+        openExternalUrl(href);
+      }
+      return;
     }
-    const targetFile: FilePreviewTarget = {
-      ...file,
-      line: Number(chip.dataset.fileLine) || null,
-      endLine: Number(chip.dataset.fileLineEnd) || null,
-    };
-    if (isKeyboardActivation(e)) options.openFilePreview(targetFile, true);
-    else options.openFilePreview(targetFile);
-    return true;
-  };
-
-  const onContentClick = (e: MouseEvent) => {
-    const target = e.target as HTMLElement | null;
-    if (!target || openFile(e) || openLink(e)) return;
     const media = resolveZoomableMedia(target);
     if (media) {
-      e.preventDefault();
+      event.preventDefault();
       options.openMediaViewer(collectMediaViewerGallery(media));
     }
   };
-
-  return { onDialogClick: onContentClick, onMainClick: onContentClick };
 }

@@ -16,7 +16,7 @@ import { arrivalMotion } from "../../lib/timeline/arrivals";
 import { MessageFileReaderContext, toTimelineItem } from "../../lib/timeline/timeline";
 import { makeToolCall } from "../../test/builders";
 import { bindContextMenus } from "../../lib/interaction/contextMenu";
-import { createContentClicks } from "../../lib/shell/contentClicks";
+import { createContentClickHandler } from "../../lib/shell/contentClicks";
 import { HostLabelContext } from "../ui/HostTag";
 import { ContextMenuHost } from "../ui/ContextMenu";
 import { TimelineRow } from "./TimelineRow";
@@ -244,7 +244,7 @@ describe("thread message body origin", () => {
       "origin",
     );
     const openFilePreview = vi.fn();
-    const clicks = createContentClicks({
+    const onContentClick = createContentClickHandler({
       stageHostId: () => owner,
       openFilePreview,
       openMediaViewer: vi.fn(),
@@ -254,7 +254,7 @@ describe("thread message body origin", () => {
       () => (
         <MessageFileReaderContext value={readerForHost}>
           <PrimaryHostContext value={primaryId}>
-            <div data-host-id={owner} data-context-scope="" onClick={clicks.onMainClick}>
+            <div data-host-id={owner} data-context-scope="" onClick={onContentClick}>
               <TimelineRow
                 item={item}
                 hostId={owner}

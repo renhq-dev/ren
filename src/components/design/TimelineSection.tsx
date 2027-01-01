@@ -14,7 +14,7 @@ import { Tabs } from "../ui/Tabs";
 import type { QueueExit } from "../../lib/composer/queueRows";
 import type { QueueAttachment } from "../../lib/composer/queue";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
-import { createContentClicks } from "../../lib/shell/contentClicks";
+import { createContentClickHandler } from "../../lib/shell/contentClicks";
 import { composerPlaceholder } from "../../lib/composer/prompts";
 import { createStepsGroupOpenState } from "../../lib/timeline/stepsGroupOpen";
 import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
@@ -288,7 +288,7 @@ export function TimelineSection() {
   const [answered, setAnswered] = createSignal(false);
   const [gallery, setGallery] = createSignal<MediaViewerGallery | null>(null);
   const singleSteps = singleStepItems();
-  const contentClicks = createContentClicks({
+  const onContentClick = createContentClickHandler({
     stageHostId: () => null,
     openFilePreview: () => {},
     openMediaViewer: setGallery,
@@ -468,12 +468,7 @@ export function TimelineSection() {
         wide
       >
         <WidthFrame>
-          <div
-            class={styles.column}
-            data-context-scope=""
-            data-host-id=""
-            onClick={contentClicks.onMainClick}
-          >
+          <div class={styles.column} data-context-scope="" data-host-id="" onClick={onContentClick}>
             <TimelineRow item={user()} threads={threads()} />
             <TimelineRow item={withSingleVideo()} threads={threads()} />
             <TimelineRow item={withFiles()} threads={threads()} />
@@ -491,12 +486,7 @@ export function TimelineSection() {
         wide
       >
         <WidthFrame>
-          <div
-            class={styles.column}
-            data-context-scope=""
-            data-host-id=""
-            onClick={contentClicks.onMainClick}
-          >
+          <div class={styles.column} data-context-scope="" data-host-id="" onClick={onContentClick}>
             <TimelineRow item={reply()} isTurnEnd onFork={() => Promise.resolve()} />
           </div>
         </WidthFrame>
@@ -751,7 +741,7 @@ export function TimelineSection() {
             </Button>
           </div>
           <WidthFrame>
-            <div class={styles.queueStage} data-host-id="" onClick={contentClicks.onMainClick}>
+            <div class={styles.queueStage} data-host-id="" onClick={onContentClick}>
               <div class={composer.column}>
                 <QueueBar
                   client={null}

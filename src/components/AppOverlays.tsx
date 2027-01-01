@@ -294,7 +294,7 @@ export function AppOverlays() {
         isMobile={app.layout.isMobile()}
         byKeyboard={app.overlays.whatsNewByKeyboard()}
         getReturnFocusEl={app.getWhatsNewReturnFocus}
-        onClick={app.onDialogClick}
+        onClick={app.onContentClick}
         onDisplayed={app.onWhatsNewViewed}
         onClose={app.overlays.closeWhatsNew}
       />
@@ -393,7 +393,7 @@ export function AppOverlays() {
         }}
         onRespond={respondToPeekPermission}
         onRestore={restorePeekThread}
-        onClick={app.onDialogClick}
+        onClick={app.onContentClick}
       />
       <SettingsDialog
         open={app.settings.open()}
@@ -430,7 +430,7 @@ export function AppOverlays() {
         appUpdates={app.appUpdates}
         onShowUpdateInSidebar={app.onShowUpdateInSidebar}
         onWhatsNewViewed={app.onWhatsNewViewed}
-        onClick={app.onDialogClick}
+        onClick={app.onContentClick}
         schedulesForHost={app.settings.schedulesForHost}
         profiles={app.settings.profiles}
       />
