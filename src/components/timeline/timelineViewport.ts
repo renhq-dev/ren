@@ -9,7 +9,11 @@ import {
 import { prefersReducedMotion } from "../../lib/platform/media";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
 import { isScrollKeyBlocked } from "../../lib/interaction/overlay";
-import { areTimelineRowsWarm, preloadTimelineRows, type TimelinePluginGate } from "./timelinePreload";
+import {
+  areTimelineRowsWarm,
+  preloadTimelineRows,
+  type TimelinePluginGate,
+} from "./timelinePreload";
 import type { RemoteVisualReadFile } from "../../lib/visuals/visualDocs";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import {
@@ -88,7 +92,7 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
   });
 
   const sessionView: TimelineSessionView = {
-    isWarm: (items, threadId) => areTimelineRowsWarm(items, threadId),
+    isWarm: (items, threadId) => areTimelineRowsWarm(items, threadId, options.plugins),
     measure: (items, threadId) =>
       preloadTimelineRows(items, threadId, options.readFileFor(threadId), options.plugins),
     requestFrame: (run) => requestAnimationFrame(run),

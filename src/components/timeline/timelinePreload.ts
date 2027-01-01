@@ -62,10 +62,13 @@ export function workflowReference(item: TimelineItem) {
 export function areTimelineRowsWarm(
   items: readonly TimelineItem[],
   threadKey: string | null,
+  plugins?: TimelinePluginGate,
 ): boolean {
-  if (!swarmLoaded && items.some(swarmReference)) return false;
-  if (!workflowLoaded && items.some(workflowReference)) return false;
-  if (!prLoaded && items.some(isPrWakeMessage)) return false;
+  const hostId = hostIdFromKey(threadKey);
+  if ((!swarmLoaded || plugins?.swarmPending?.(hostId)) && items.some(swarmReference)) return false;
+  if ((!workflowLoaded || plugins?.workflowPending?.(hostId)) && items.some(workflowReference))
+    return false;
+  if ((!prLoaded || plugins?.prWatchPending?.(hostId)) && items.some(isPrWakeMessage)) return false;
   return visualFrameLoaded ? areVisualsCached(items, threadKey) : visualPaths(items).length === 0;
 }
 

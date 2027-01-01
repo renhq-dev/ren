@@ -410,7 +410,12 @@ export default function App() {
     reachable: () => threadClient() !== null,
     turnActive: () => isTurnActive(selectedThread()?.status),
     settled: () => rightSidebarState.settled(),
-    isCachedReady: (threadId, page) => areTimelineRowsWarm(cachedPage(page).visible, threadId),
+    isCachedReady: (threadId, page) =>
+      areTimelineRowsWarm(cachedPage(page).visible, threadId, {
+        swarmPending: swarms.pending,
+        workflowPending: workflows.pending,
+        prWatchPending: (hostId) => prWatch()?.pending(hostId) ?? true,
+      }),
     draftReady,
   });
   stageSwitch = stage;

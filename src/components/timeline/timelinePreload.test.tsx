@@ -11,18 +11,19 @@ import {
   VisualFrame,
 } from "./timelinePreload";
 
+const row = (messageId: string) => ({
+  type: "user_message" as const,
+  key: messageId,
+  text: "",
+  messageId,
+});
+
 it("waits for the lazy rows present in the slice and isolates a failed chunk", async () => {
   const pending = Promise.withResolvers<never>();
   const swarm = vi.spyOn(SwarmRow, "preload").mockReturnValue(pending.promise);
   const workflow = vi.spyOn(WorkflowRow, "preload").mockRejectedValue(new Error("chunk failed"));
   const pr = vi.spyOn(PrTimelineRow, "preload");
   const visual = vi.spyOn(VisualFrame, "preload");
-  const row = (messageId: string) => ({
-    type: "user_message" as const,
-    key: messageId,
-    text: "",
-    messageId,
-  });
   try {
     await preloadTimelineRows([row("plain")], "local", null);
     expect(swarm).not.toHaveBeenCalled();
@@ -70,17 +71,23 @@ it("tracks lazy chunk and visual cache warmth synchronously", async () => {
   expect(areTimelineRowsWarm([visual], "local")).toBe(false);
 });
 
+it("requires a snapshot for each referenced plugin on the cached thread's host", async () => {
+  const items = [row("swarm:a:terminal"), row("workflow:r:terminal"), row("pr-watch:pw_a:1")];
+  await preloadTimelineRows(items, "peer:thread", null);
+  expect(areTimelineRowsWarm(items, "peer:thread")).toBe(true);
+  for (const name of ["swarmPending", "workflowPending", "prWatchPending"] as const) {
+    const plugins = { [name]: (hostId: string | null) => hostId === "peer" };
+    expect(areTimelineRowsWarm(items, "peer:thread", plugins)).toBe(false);
+    expect(areTimelineRowsWarm(items, "other:thread", plugins)).toBe(true);
+    expect(areTimelineRowsWarm([row("plain")], "peer:thread", plugins)).toBe(true);
+  }
+});
+
 it("awaits pending initial plugin snapshots for referenced rows and bounds stalled plugins", async () => {
   vi.useFakeTimers();
   vi.spyOn(SwarmRow, "preload").mockResolvedValue(undefined as never);
   vi.spyOn(WorkflowRow, "preload").mockResolvedValue(undefined as never);
   vi.spyOn(PrTimelineRow, "preload").mockResolvedValue(undefined as never);
-  const row = (messageId: string) => ({
-    type: "user_message" as const,
-    key: messageId,
-    text: "",
-    messageId,
-  });
   try {
     const [swarmPending, setSwarmPending] = createSignal(true);
     const [workflowPending, setWorkflowPending] = createSignal(true);
