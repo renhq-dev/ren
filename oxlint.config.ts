@@ -315,6 +315,11 @@ export default defineConfig({
       },
     },
     {
+      files: ["src/components/**/*.{ts,tsx}"],
+      excludeFiles: ["src/components/{ui,design}/**", "**/*.fixtures.{ts,tsx}"],
+      rules: { "eslint/complexity": ["error", 30] },
+    },
+    {
       files: [
         "server/**/*.{ts,tsx}",
         "src/lib/{composer,git,harnesses,locations,media,platform,prWatch,settings,sidebar,terminals,threads,timeline,usage,voice,workflows}/**/*.{ts,tsx}",
