@@ -35,79 +35,23 @@ export function createVoiceLiveEngine(options: VoiceLiveOptions = {}): Dictation
   return (events) => openLiveStream(makeUrl, makeSocket, events);
 }
 
+type StreamPhase =
+  | { kind: "idle" | "ready" | "done" }
+  | { kind: "opening"; resolve: () => void; reject: (err: Error) => void }
+  | { kind: "finishing"; resolve: (text: string) => void; reject: (err: Error) => void };
+
 function openLiveStream(
   makeUrl: () => string,
   makeSocket: SocketFactory,
   events: DictationStreamEvents,
 ): DictationStream {
   let socket: WebSocket | null = null;
-  let opened: { resolve: () => void; reject: (err: Error) => void } | null = null;
-  let finishing: { resolve: (text: string) => void; reject: (err: Error) => void } | null = null;
-  let live = false;
-  let done = false;
+  let phase: StreamPhase = { kind: "idle" };
   let responseTimer: ReturnType<typeof setTimeout> | undefined;
 
   const settle = () => {
+    phase = { kind: "done" };
     clearTimeout(responseTimer);
-    close();
-    done = true;
-    opened = null;
-    finishing = null;
-  };
-
-  const fail = (
-    message: string | (() => string),
-    code?: GeminiFailureCode,
-    detail?: Partial<Pick<DictationFailure, "reason" | "params">>,
-  ) => {
-    if (done) return;
-    const pendingOpen = opened;
-    const pendingFinish = finishing;
-    settle();
-    const failure =
-      typeof message === "function"
-        ? new DictationFailure(message(), code, { ...detail, resolveMessage: message })
-        : new DictationFailure(message, code, detail);
-    if (pendingOpen) pendingOpen.reject(failure);
-    else if (pendingFinish) pendingFinish.reject(failure);
-    else events.onError(failure);
-  };
-
-  const onMessage = (event: MessageEvent) => {
-    if (done || typeof event.data !== "string") return;
-    const message = parseVoiceLiveServerMessage(event.data);
-    if (!message) return;
-    if (message.type === "ready") {
-      if (!opened) return;
-      clearTimeout(responseTimer);
-      live = true;
-      const pending = opened;
-      opened = null;
-      pending.resolve();
-    } else if (message.type === "partial") {
-      if (live) events.onPartial(message.text);
-    } else if (message.type === "final") {
-      if (!live) {
-        fail(liveUnreachableMessage);
-        return;
-      }
-      const pending = finishing;
-      settle();
-      if (pending) pending.resolve(message.text);
-      else events.onFinal?.(message.text);
-    } else {
-      fail(message.message, message.code, { reason: message.reason, params: message.params });
-    }
-  };
-
-  const onClose = () => fail(live ? liveLostMessage : liveUnreachableMessage);
-
-  const abandon = () => {
-    if (opened || finishing) fail(liveCanceledMessage);
-    else settle();
-  };
-
-  const close = () => {
     if (!socket) return;
     socket.removeEventListener("message", onMessage);
     socket.removeEventListener("close", onClose);
@@ -118,6 +62,54 @@ function openLiveStream(
     socket = null;
   };
 
+  const fail = (
+    message: string | (() => string),
+    code?: GeminiFailureCode,
+    detail?: Partial<Pick<DictationFailure, "reason" | "params">>,
+  ) => {
+    if (phase.kind === "done") return;
+    const pending = phase;
+    settle();
+    const failure =
+      typeof message === "function"
+        ? new DictationFailure(message(), code, { ...detail, resolveMessage: message })
+        : new DictationFailure(message, code, detail);
+    if ("reject" in pending) pending.reject(failure);
+    else events.onError(failure);
+  };
+
+  const onMessage = (event: MessageEvent) => {
+    if (phase.kind === "done" || typeof event.data !== "string") return;
+    const message = parseVoiceLiveServerMessage(event.data);
+    if (!message) return;
+    const current = phase;
+    if (message.type === "error") {
+      fail(message.message, message.code, { reason: message.reason, params: message.params });
+    } else if (message.type === "ready") {
+      if (current.kind !== "opening") return;
+      clearTimeout(responseTimer);
+      phase = { kind: "ready" };
+      current.resolve();
+    } else if (current.kind === "ready" || current.kind === "finishing") {
+      if (message.type === "partial") {
+        events.onPartial(message.text);
+        return;
+      }
+      settle();
+      if (current.kind === "finishing") current.resolve(message.text);
+      else events.onFinal?.(message.text);
+    } else if (message.type === "final") {
+      fail(liveUnreachableMessage);
+    }
+  };
+
+  const onClose = () => fail(phase.kind === "opening" ? liveUnreachableMessage : liveLostMessage);
+
+  const abandon = () => {
+    if ("reject" in phase) fail(liveCanceledMessage);
+    else settle();
+  };
+
   const sendText = (text: string) => {
     if (socket?.readyState === WebSocket.OPEN) socket.send(text);
   };
@@ -126,7 +118,7 @@ function openLiveStream(
     chunkSamples: LIVE_CHUNK_SAMPLES,
     open: () =>
       new Promise<void>((resolve, reject) => {
-        opened = { resolve, reject };
+        phase = { kind: "opening", resolve, reject };
         try {
           socket = makeSocket(makeUrl());
         } catch {
@@ -140,12 +132,11 @@ function openLiveStream(
         socket.addEventListener("error", onClose);
       }),
     send: (pcm) => {
-      if (!done && socket?.readyState === WebSocket.OPEN)
-        socket.send(pcm as Int16Array<ArrayBuffer>);
+      if (socket?.readyState === WebSocket.OPEN) socket.send(pcm);
     },
     finish: () =>
       new Promise<string>((resolve, reject) => {
-        if (done) {
+        if (phase.kind === "done") {
           reject(
             new DictationFailure(liveLostMessage(), undefined, {
               resolveMessage: liveLostMessage,
@@ -153,12 +144,12 @@ function openLiveStream(
           );
           return;
         }
-        finishing = { resolve, reject };
+        phase = { kind: "finishing", resolve, reject };
         responseTimer = setTimeout(onClose, RESPONSE_TIMEOUT_MS);
         sendText(JSON.stringify({ type: "finish" }));
       }),
     cancel: () => {
-      if (!done) sendText(JSON.stringify({ type: "cancel" }));
+      sendText(JSON.stringify({ type: "cancel" }));
       abandon();
     },
     release: abandon,

@@ -213,7 +213,7 @@ export function createVoiceService(options: VoiceServiceOptions) {
     try {
       raw = await fsp.readFile(options.file, "utf8");
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") return normalizeStoredVoiceConfig(null);
+      if (isRecord(err) && err.code === "ENOENT") return normalizeStoredVoiceConfig(null);
       throw new Error(
         `Couldn't read voice settings: ${err instanceof Error ? err.message : String(err)}`,
         { cause: err },

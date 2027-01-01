@@ -236,6 +236,24 @@ describe("voiceLiveClient & Gemini Live dictation", () => {
     ]);
   });
 
+  it("settles a canceled finish without delivering a delayed transcript", async () => {
+    const t = setup();
+    await t.begin();
+    const socket = must(t.sockets[0]);
+    socket.serve({ type: "ready" });
+    await flush();
+    t.speak(0.2);
+    const finishing = t.dictation.finish();
+    await flush();
+    expect(socket.texts()).toEqual([{ type: "finish" }]);
+    t.dictation.cancel();
+    socket.serve({ type: "final", text: "late" });
+    await finishing;
+    expect(socket.readyState).toBe(WebSocket.CLOSED);
+    expect(t.onTranscript).not.toHaveBeenCalled();
+    expect(t.onError).not.toHaveBeenCalled();
+  });
+
   it("reports connection drops before/after ready and falls back to host dictation on quota mid-take without retrying Gemini", async () => {
     for (const [ready, msg] of [
       [false, liveUnreachableMessage()],

@@ -101,7 +101,7 @@ export interface DictationStreamEvents {
 export interface DictationStream {
   chunkSamples: number;
   open: () => Promise<void>;
-  send: (pcm: Int16Array) => void;
+  send: (pcm: Int16Array<ArrayBuffer>) => void;
   finish: () => Promise<string>;
   cancel: () => void;
   release: () => void;
@@ -120,8 +120,12 @@ interface DictationOptions {
 }
 
 interface DictationSession {
-  kind: DictationEngineKind;
+  source:
+    | { kind: "host" }
+    | { kind: "live"; take: Int16Array[] }
+    | { kind: "fallback"; error: DictationFailure };
   stream: DictationStream;
+  events: DictationStreamEvents;
   anchor: DictationAnchor;
   capture: AudioCapture;
   started: Promise<void>;
@@ -129,8 +133,6 @@ interface DictationSession {
   downsample: ReturnType<typeof createDownsampler> | null;
   waveform: Waveform;
   queued: Int16Array;
-  take: Int16Array[] | null;
-  fellBack: unknown;
   captured: number;
   sent: number;
 }
@@ -171,13 +173,6 @@ function daemonDictationEngine(client: DictationClient): DictationEngine {
       release,
     };
   };
-}
-
-function concatPcm16(a: Int16Array, b: Int16Array): Int16Array {
-  const joined = new Int16Array(a.length + b.length);
-  joined.set(a);
-  joined.set(b, a.length);
-  return joined;
 }
 
 function joinPcm16(parts: readonly Int16Array[]): Int16Array {
@@ -373,22 +368,14 @@ export function createDictation(options: DictationOptions) {
     return errorText(err);
   };
 
-  const failureResolver = ({ fellBack }: DictationSession, err: unknown): (() => string) =>
-    fellBack !== null
-      ? () => `${resolveErrorText(fellBack)} ${resolveErrorText(err)}`
+  const failureResolver = ({ source }: DictationSession, err: unknown): (() => string) =>
+    source.kind === "fallback"
+      ? () => `${resolveErrorText(source.error)} ${resolveErrorText(err)}`
       : () => resolveErrorText(err);
 
   const failIfCurrent = (failed: DictationSession, err: unknown) => {
     if (session === failed && !recover(failed, err)) cancel(failureResolver(failed, err));
   };
-
-  const streamEvents = (current: DictationSession): DictationStreamEvents => ({
-    onPartial: (text) => {
-      if (session === current) setPartial(text);
-    },
-    onError: (err) => failIfCurrent(current, err),
-    onFinal: (text) => deliver(current, text),
-  });
 
   const openStream = (current: DictationSession): Promise<void> => {
     const stream = current.stream;
@@ -402,18 +389,17 @@ export function createDictation(options: DictationOptions) {
 
   const recover = (current: DictationSession, err: unknown): boolean => {
     if (!(err instanceof DictationFailure) || err.code !== "quota") return false;
-    if (current.fellBack !== null) return true;
+    if (current.source.kind === "fallback") return true;
     options.onQuota?.();
-    const client = current.kind === "live" && current.take ? options.client() : null;
-    if (!client || !current.take) return false;
+    if (current.source.kind !== "live") return false;
+    const client = options.client();
+    if (!client) return false;
     const failed = current.stream;
-    current.kind = "host";
-    current.fellBack = err;
-    current.queued = joinPcm16(current.take);
-    current.take = null;
+    current.queued = joinPcm16(current.source.take);
+    current.source = { kind: "fallback", error: err };
     current.sent = 0;
     current.accepted = false;
-    current.stream = daemonDictationEngine(client)(streamEvents(current));
+    current.stream = daemonDictationEngine(client)(current.events);
     failed.release();
     setEngine("host");
     setPartial("");
@@ -425,10 +411,15 @@ export function createDictation(options: DictationOptions) {
     if (session !== current) return;
     end(current);
     options.onTranscript(text, current.anchor);
-    if (current.fellBack !== null) {
+    if (current.source.kind === "fallback") {
       updateNoticeResolver(liveQuotaFallbackMessage);
       options.onNotice?.(liveQuotaFallbackMessage());
     }
+  };
+
+  const queueSamples = (current: DictationSession, pcm: Int16Array) => {
+    if (current.source.kind === "live") current.source.take.push(pcm);
+    current.queued = current.queued.length ? joinPcm16([current.queued, pcm]) : pcm;
   };
 
   const sendQueued = (current: DictationSession, flush = false) => {
@@ -462,9 +453,7 @@ export function createDictation(options: DictationOptions) {
       if (session !== current) return;
       current.downsample ??= createDownsampler(sampleRate);
       current.captured += samples.length;
-      const pcm = current.downsample(samples);
-      current.take?.push(pcm);
-      current.queued = concatPcm16(current.queued, pcm);
+      queueSamples(current, current.downsample(samples));
       if (current.waveform.push(samples, sampleRate)) setWaveform(current.waveform.levels());
       setSeconds(Math.floor(current.captured / sampleRate));
       try {
@@ -474,13 +463,17 @@ export function createDictation(options: DictationOptions) {
       }
     };
 
+    const events: DictationStreamEvents = {
+      onPartial: (text) => {
+        if (session === current) setPartial(text);
+      },
+      onError: (err) => failIfCurrent(current, err),
+      onFinal: (text) => deliver(current, text),
+    };
     const current: DictationSession = {
-      kind: picked.kind,
-      stream: picked.engine({
-        onPartial: (text) => events.onPartial(text),
-        onError: (err) => events.onError(err),
-        onFinal: (text) => events.onFinal?.(text),
-      }),
+      source: picked.kind === "live" ? { kind: "live", take: [] } : { kind: "host" },
+      events,
+      stream: picked.engine(events),
       anchor: startAnchor,
       capture: openCapture({ onSamples, onEnded: () => void finish() }),
       started: Promise.resolve(),
@@ -488,12 +481,9 @@ export function createDictation(options: DictationOptions) {
       downsample: null,
       waveform: createWaveform(),
       queued: new Int16Array(0),
-      take: picked.kind === "live" ? [] : null,
-      fellBack: null,
       captured: 0,
       sent: 0,
     };
-    const events = streamEvents(current);
     session = current;
     setAnchor(startAnchor);
     setEngine(picked.kind);
@@ -527,8 +517,7 @@ export function createDictation(options: DictationOptions) {
     }
     if (session !== current) return;
     const tail = current.downsample?.(new Float32Array(0), true) ?? new Int16Array(0);
-    current.take?.push(tail);
-    current.queued = concatPcm16(current.queued, tail);
+    queueSamples(current, tail);
     if (current.sent === 0 && current.queued.length === 0) {
       cancel();
       options.onTranscript("", current.anchor);

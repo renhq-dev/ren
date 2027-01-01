@@ -70,9 +70,9 @@ const connectGemini: ConnectUpstream = (url, apiKey, handlers) => {
     handlers.onClose(code, reason);
   };
   socket.addEventListener("open", () => handlers.onOpen());
-  socket.addEventListener("message", (event) => {
-    const data = event.data as unknown;
-    handlers.onMessage(typeof data === "string" ? data : decoder.decode(data as ArrayBuffer));
+  socket.addEventListener("message", ({ data }) => {
+    if (typeof data === "string") handlers.onMessage(data);
+    else if (data instanceof ArrayBuffer) handlers.onMessage(decoder.decode(data));
   });
   socket.addEventListener("close", (event) => closeOnce(event.code, event.reason));
   socket.addEventListener("error", () => closeOnce(1006, ""));
