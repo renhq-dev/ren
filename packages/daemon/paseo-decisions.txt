@@ -943,3 +943,4 @@ afd1d89fbb043c6bd46c1dd8012c51144a6ffb3b	take	fix(server): resolve ACP launches 
 5a385f061c4a2f634cd8f04c6c3839c433d40207	take	fix(acp): read per-model effortOptions from CodeBuddy (#15609)	Read per-model effortOptions from CodeBuddy ACP.
 5a131259a101355bf6dcdd91a7f7f87cbb68b085	take	fix(worktree-include): keep the daemon running when Git stops reading early (#15606)	Handle early Git stdin/stdout close in worktree-include.
 501eb4cb597be6b5575b997eccf2cddefad4c421	take	fix(app): keep substantive and back-to-back replies visible in collapsed turns (#15662)	Share createProviderImageMessageId and isProviderImageMessageId in protocol.
+2ef90993d8b7805335f4ab557ff7fc5645a46228	take	fix(codex): resume custom-provider threads on the agent's model (#15600)	Resume Codex custom-provider threads on the agent's model.
