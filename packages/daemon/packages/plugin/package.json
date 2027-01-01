@@ -1,6 +1,6 @@
 {
   "name": "@ren/plugin",
-  "version": "0.23.2",
+  "version": "0.23.3",
   "private": true,
   "description": "ren plugin SDK package",
   "license": "Apache-2.0",
@@ -75,16 +75,16 @@
     "@agentclientprotocol/sdk": "1.4.0"
   },
   "devDependencies": {
-    "@ren/client": "0.23.2",
-    "@ren/protocol": "0.23.2",
+    "@ren/client": "0.23.3",
+    "@ren/protocol": "0.23.3",
     "@types/node": "20.19.37",
     "typescript": "5.9.3",
     "vitest": "4.1.12",
     "zod": "4.6.7"
   },
   "peerDependencies": {
-    "@ren/client": "0.23.2",
-    "@ren/protocol": "0.23.2",
+    "@ren/client": "0.23.3",
+    "@ren/protocol": "0.23.3",
     "zod": "4.6.7"
   }
 }
