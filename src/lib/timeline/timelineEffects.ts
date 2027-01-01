@@ -179,7 +179,7 @@ export function bindTimelineViewportEffects(options: {
   promptOpen: Accessor<boolean>;
   searchOpen: Accessor<boolean>;
   onAtBottomChange: (atBottom: boolean) => void;
-}): void {
+}): Accessor<boolean> {
   const { session, anchor, threadArrival } = options;
   const promptArrival = createArrivalMark();
   createEffect(
@@ -244,6 +244,7 @@ export function bindTimelineViewportEffects(options: {
     options.onAtBottomChange(bottom);
   });
   onSettled(() => () => options.onAtBottomChange(false));
+  return atBottom;
 }
 
 export function bindTimelineSearchEffects(options: {

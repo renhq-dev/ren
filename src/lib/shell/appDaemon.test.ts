@@ -1,4 +1,4 @@
-import { flush, createEffect, createRoot, createSignal } from "solid-js";
+import { flush, createEffect, createRenderEffect, createRoot, createSignal } from "solid-js";
 import { onTestFinished, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostDirectory, RenAgent, RenWorkspace } from "@ren/client";
 import { DaemonRpcError } from "@ren/client/internal/daemon-client";
@@ -488,8 +488,15 @@ describe("createDaemonStore", () => {
       mockState.deferInitialSnapshots = true;
       const ctx = createRoot((dispose) => {
         const isLive = (id: string | null) =>
-          store.threads().some((a) => a.id === id && !a.archivedAt);
+          newThread.visibleThreads().some((a) => a.id === id && !a.archivedAt);
         const store = createAppDaemon({ reconcileSelectedId: (id) => (isLive(id) ? id : null) });
+        const selections: (string | null)[] = [];
+        createRenderEffect(
+          () => (store.initialLoaded() ? store.selectedId() : undefined),
+          (id) => {
+            if (id !== undefined) selections.push(id);
+          },
+        );
         const optimistic = createOptimisticStore();
         const [sidebarState] = createSignal(DEFAULT_SIDEBAR_STATE);
         const newThread = createNewThreadStore({
@@ -524,6 +531,7 @@ describe("createDaemonStore", () => {
         return {
           store,
           newThread,
+          selections,
           dispose: () => {
             store.dispose();
             optimistic.dispose();
@@ -543,6 +551,7 @@ describe("createDaemonStore", () => {
         ],
       });
       flush();
+      expect(ctx.selections).toEqual([requestedId === "linked" ? "linked" : null]);
       const out = {
         before,
         after: ctx.store.selectedId(),

@@ -1,4 +1,4 @@
-import { flush, createRoot, createSignal } from "solid-js";
+import { flush, createRenderEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildThreadUrl,
@@ -94,8 +94,9 @@ describe("router contract", () => {
         if (opts?.clearSelection) setSelectedId(null);
         setDraftOpen(true);
       });
+      const ready = () => loaded() && settled();
       const router = createThreadRouter({
-        ready: () => loaded() && settled(),
+        ready,
         currentThreadId: () => (newThreadOpen() ? null : selectedId()),
         isSelectable: (id) => agents().includes(id),
         fallbackId: () => (selectedId() && agents().includes(selectedId()!) ? selectedId() : null),
@@ -104,6 +105,7 @@ describe("router contract", () => {
       });
       return {
         win,
+        ready,
         router,
         selectedId,
         newThreadOpen,
@@ -158,6 +160,33 @@ describe("router contract", () => {
       state: null,
     });
     expect(planHistorySync(at(""), DRAFT, null, "push")).toBeNull();
+  });
+
+  it("settles a restored selection with readiness and waits for a different deep link", () => {
+    for (const id of ["a2", "a3"]) {
+      const ctx = setup([{ url: "/?thread=" + id }], "a2");
+      const frames: unknown[] = [];
+      const stop = createRoot((dispose) => {
+        createRenderEffect(
+          () => [ctx.ready(), ctx.selectedId(), ctx.router.settled()],
+          (frame) => {
+            frames.push(frame);
+          },
+        );
+        return dispose;
+      });
+      flush();
+      ctx.boot();
+      flush();
+      expect(frames).toEqual([
+        [false, "a2", false],
+        ...(id === "a3" ? [[true, "a2", false]] : []),
+        [true, id, true],
+      ]);
+      expect(ctx.showThread).toHaveBeenCalledOnce();
+      stop();
+      ctx.dispose();
+    }
   });
 
   it("holds deep links until ready, falls back to draft for dead links, restores saved thread on /, and resolves last Back/Forward entry during startup", () => {

@@ -1,6 +1,12 @@
 import { asHostId } from "../daemon/hostRef";
 import type { HostSummary, RenAgent, RenWorkspace } from "@ren/client";
-import { flush as flushSync, createEffect, createRoot, createSignal } from "solid-js";
+import {
+  flush as flushSync,
+  createEffect,
+  createRenderEffect,
+  createRoot,
+  createSignal,
+} from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveThreadLocation } from "../locations/location";
 import {
@@ -144,7 +150,13 @@ describe("locationGitStore & detailsView contract", () => {
     flushSync();
     expect(view.uncommitted().state).toBe("clean");
 
+    branch.fail("stale revision");
+    expect([view.changes().kind, view.error()]).toEqual(["pending", null]);
+    view.retry();
+    expect(branch.retry).not.toHaveBeenCalled();
+    branch.load({ hostId: null, cwd: "/b", baseRef: MAIN });
     branch.fail("bad revision");
+    expect([view.changes().kind, view.error()]).toEqual(["error", "bad revision"]);
     view.retry();
     flushSync();
     expect(branch.retry).toHaveBeenCalledOnce();
@@ -484,6 +496,34 @@ describe("locationGitStore & detailsView contract", () => {
     open("b", "/b", "feat-1");
     await flush();
     expect(view.changes().kind).toBe("pending");
+  });
+
+  it("drops the offline comparison in the first render of the new checkout", () => {
+    clearLocationDiffCache();
+    const frames: unknown[] = [];
+    const { open, setPeerStatus } = createRoot((d) => {
+      dispose = d;
+      const ctx = setupGit({ baseBranch: MAIN });
+      createRenderEffect(
+        () => [
+          ctx.view.location()?.rawCwd,
+          ctx.git.locationDiff.source().cwd,
+          ctx.git.locationDiff.offline(),
+          ctx.view.changes().kind,
+          ctx.view.error(),
+        ],
+        (frame) => {
+          frames.push(frame);
+        },
+      );
+      return ctx;
+    });
+    setPeerStatus("offline");
+    open("srv_gpu:a", "/peer");
+    expect(frames.at(-1)).toEqual(["/peer", "/peer", true, "offline", null]);
+    frames.length = 0;
+    open("b", "/local");
+    expect(frames).toEqual([["/local", "/local", false, "pending", null]]);
   });
 
   it("says an offline peer isn't connected, and stays calm while a reachable one reconnects", () => {

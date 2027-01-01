@@ -214,7 +214,7 @@ export function createSubagentTimelineLoader(options: {
       pendingRefresh = null;
       clearTimeout(timer);
       timer = undefined;
-      if (!state.loaded) patch({ error: null });
+      if (!state.loaded && state.error) patch({ error: null });
       try {
         await (state.loaded ? loadChanges() : loadTail());
       } catch {
@@ -329,85 +329,80 @@ export function createSubagentTimeline(options: {
 }): Accessor<SubagentTimeline | null> {
   const parentThreadId = createMemo(options.parentThreadId);
   const subagentId = createMemo(options.subagentId);
-  const [timeline, setTimeline] = createSignal<SubagentTimeline | null>(null);
-  const [loaderState, setLoaderState] =
-    createSignal<SubagentTimelineState>(INITIAL_SUBAGENT_TIMELINE);
-  const [activeLoader, setActiveLoader] = createSignal<SubagentTimelineLoader | null>(null);
-  let hadOpenSubagent = false;
+  const client = createMemo(options.client);
+  const active = createMemo(() => {
+    const threadId = parentThreadId();
+    const id = subagentId();
+    if (!id) return null;
 
-  const liveState = createMemo<SubagentTimelineState>(() => {
-    const current = loaderState();
-    return options.subscription() === "failed"
-      ? { ...current, error: describeLoadError(current.loaded) }
-      : current;
+    const [state, setState] = createSignal(INITIAL_SUBAGENT_TIMELINE);
+    const liveState = createMemo(() => {
+      const current = state();
+      return options.subscription() === "failed"
+        ? { ...current, error: describeLoadError(current.loaded) }
+        : current;
+    });
+    const loader = createSubagentTimelineLoader({
+      fetchPage: async (request) => {
+        const connection = client();
+        if (!connection) throw new Error(i18n().t("errors.common.notConnected"));
+        return connection.fetchProviderSubagentTimeline(threadId, id, request);
+      },
+      prepare: options.prepare,
+      onChange: setState,
+    });
+    let frozen: SubagentTimelineState | null = null;
+    const handle: SubagentTimeline = {
+      state: () => frozen ?? liveState(),
+      refresh: () => {
+        if (frozen) return;
+        if (options.subscription() === "failed") options.recover();
+        else void loader.refresh();
+      },
+      loadOlder: async (commit) => {
+        if (!frozen) await loader.loadOlder(commit);
+      },
+    };
+    return {
+      threadId,
+      id,
+      loader,
+      handle,
+      dispose: () => {
+        frozen = untrack(liveState);
+        loader.dispose();
+      },
+    };
   });
 
-  createEffect(
-    () => [parentThreadId(), subagentId()] as const,
-    ([threadId, id]) => {
-      if (!id) {
-        setActiveLoader(null);
-        setLoaderState(INITIAL_SUBAGENT_TIMELINE);
-        if (!hadOpenSubagent) setTimeline(null);
-        hadOpenSubagent = false;
-        return undefined;
-      }
-      hadOpenSubagent = true;
-
-      let currentLoader: SubagentTimelineLoader | null = createSubagentTimelineLoader({
-        fetchPage: async (request) => {
-          const client = options.client();
-          if (!client) throw new Error(i18n().t("errors.common.notConnected"));
-          return client.fetchProviderSubagentTimeline(threadId, id, request);
-        },
-        prepare: options.prepare,
-        onChange: setLoaderState,
-      });
-      const loader = currentLoader;
-      const unsubscribe = options.onTimeline(
-        ({ parentAgentId, subagentId: eventSubagentId, row }) => {
-          if (parentAgentId !== threadId || eventSubagentId !== id) return;
-          if (row) loader.applyRow(row);
-          else loader.scheduleRefresh();
-        },
-      );
-
-      let frozen: SubagentTimelineState | null = null;
-      const handle: SubagentTimeline = {
-        state: () => frozen ?? liveState(),
-        refresh: () => {
-          if (!currentLoader) return;
-          if (options.subscription() === "failed") options.recover();
-          else void currentLoader.refresh();
-        },
-        loadOlder: async (commit) => {
-          if (!currentLoader) return;
-          await currentLoader.loadOlder(commit);
-        },
-      };
-
-      setLoaderState(INITIAL_SUBAGENT_TIMELINE);
-      setActiveLoader(loader);
-      setTimeline(handle);
-
-      return () => {
-        frozen = untrack(liveState);
-        currentLoader = null;
-        loader.dispose();
-        unsubscribe();
-      };
-    },
-  );
-
+  createEffect(active, (session) => {
+    if (!session) return undefined;
+    const { threadId, id, loader } = session;
+    const unsubscribe = options.onTimeline(({ parentAgentId, subagentId, row }) => {
+      if (parentAgentId !== threadId || subagentId !== id) return;
+      if (row) loader.applyRow(row);
+      else loader.scheduleRefresh();
+    });
+    return () => {
+      session.dispose();
+      unsubscribe();
+    };
+  });
   createEffect(
     () => {
-      const loader = activeLoader();
-      return loader && options.subscription() === "ready" ? loader : null;
+      const session = active();
+      return session && options.subscription() === "ready" ? { session, client: client() } : null;
     },
-    (loader) => {
-      if (loader) void loader.refresh();
+    (target) => {
+      if (target) void target.session.loader.refresh();
     },
   );
 
-  return timeline;
+  const shown = createMemo<{ handle: SubagentTimeline; closing: boolean } | null>((prev) => {
+    parentThreadId();
+    const session = active();
+    if (session) return { handle: session.handle, closing: false };
+    return prev && !prev.closing ? { handle: prev.handle, closing: true } : null;
+  });
+  return () => shown()?.handle ?? null;
 }

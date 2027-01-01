@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, onSettled, type Accessor } from "solid-js";
 import { i18n } from "../i18n/runtime";
 import { warmWhatsNew } from "../i18n/whats-new/loader";
-import { preloadSoon } from "../idle";
+import { schedulePreload } from "../idle";
 import {
   BACKGROUND_POLL_INTERVAL_MS,
   createAppUpdatesStore,
@@ -134,8 +134,8 @@ export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
 
   const preloadLocale = createMemo(() => (whatsNew && hasBooted?.() ? i18n().locale : null));
   createEffect(preloadLocale, (locale) => {
-    if (!whatsNew || !locale) return;
-    preloadSoon(() => warmWhatsNew(whatsNew, locale));
+    if (!whatsNew || !locale) return undefined;
+    return schedulePreload(() => warmWhatsNew(whatsNew, locale));
   });
 
   onSettled(() => {

@@ -186,6 +186,7 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
     const key = () => item().key;
     const kind = () => item().kind;
     const active = () => isActive(key());
+    const disabled = createMemo(() => !liveItemsByKey().has(key()));
     const action = () => ofKind(item(), "action");
     const thread = () => ofKind(item(), "thread");
     const terminal = () => ofKind(item(), "terminal");
@@ -204,7 +205,7 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
         role="option"
         tabindex={-1}
         aria-selected={active() ? "true" : "false"}
-        aria-disabled={!liveItemsByKey().has(key()) ? "true" : undefined}
+        aria-disabled={disabled() ? "true" : undefined}
         data-thread-row={kind() === "thread" ? "true" : undefined}
         data-thread-row-active={kind() === "thread" && active() ? "true" : undefined}
         class={`${styles.row} ${active() ? styles.rowActive : ""} ${kind() === "action" ? styles.rowAction : ""}`}
@@ -214,7 +215,7 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
           const moved =
             lastPointerPos && (lastPointerPos.x !== e.clientX || lastPointerPos.y !== e.clientY);
           lastPointerPos = { x: e.clientX, y: e.clientY };
-          if (moved && !isActionLocked() && liveItemsByKey().has(key())) setActiveKey()(key());
+          if (moved && !isActionLocked() && !disabled()) setActiveKey()(key());
         }}
         onClick={() => select()(item(), false)}
       >

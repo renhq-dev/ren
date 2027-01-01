@@ -40,6 +40,7 @@ import {
 } from "../threads/autoRead";
 import type { CreateThreadOptions } from "../threads/threadLaunch";
 import { isPendingWorkspace } from "../threads/pendingThreads";
+import { parseThreadIdFromSearch } from "../threads/router";
 import { senderLookup } from "../threads/senderLookup";
 import { archiveWorktreeIfEmpty, type WorktreeArchiveClient } from "../threads/worktreeArchive";
 
@@ -102,6 +103,7 @@ export function createAppDaemon(options: AppDaemonOptions) {
   };
 
   const base = createDaemonStore({
+    initialThreadId: () => parseThreadIdFromSearch(window.location.search),
     reconcileSelectedId: options.reconcileSelectedId,
     onThreadsListed: options.onThreadsListed,
     admitThread,

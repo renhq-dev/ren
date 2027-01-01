@@ -1435,6 +1435,35 @@ describe("QuickSwitcher search", () => {
     }
   });
 
+  it("updates the action icon and command together in a pinned row", async () => {
+    const action = {
+      kind: "action",
+      key: "action:current",
+      title: "New thread",
+      detail: null,
+      keywords: [],
+      action: "newThread",
+      shortcut: null,
+    } as const;
+    const [items, setItems] = createSignal<readonly QuickSwitcherItem[]>([action]);
+    const onSelect = vi.fn();
+    await mountSwitcher({
+      get items() {
+        return items();
+      },
+      onSelect,
+    });
+    const row = document.querySelector<HTMLButtonElement>('[role="option"]')!;
+    const icon = row.querySelector("svg")!.innerHTML;
+    const next = { ...action, title: "Settings", action: "openSettings" } as const;
+    setItems([next]);
+    flushSync();
+    expect(document.querySelector('[role="option"]')).toBe(row);
+    expect(row.querySelector("svg")!.innerHTML).not.toBe(icon);
+    row.click();
+    expect(onSelect.mock.calls[0]?.[0]).toMatchObject({ action: next.action });
+  });
+
   it("pins row order and membership while open across live thread status/recency updates and nextAttention, updating metadata in place", async () => {
     const makeItem = (
       id: string,

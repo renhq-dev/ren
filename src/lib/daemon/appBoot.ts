@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal } from "solid-js";
-import { resolveBootPhase, SLOW_BOOT_MS } from "../boot";
+import { resolveBootPhase, SLOW_BOOT_MS, type BootPhase } from "../boot";
 import type { DaemonStore } from "./daemon";
 import { createReachProbe, describeUnreachable } from "./reachability";
 
@@ -8,30 +8,33 @@ interface AppBootOptions {
     DaemonStore,
     "connState" | "initialLoaded" | "selectedId" | "threads" | "error" | "clientEpoch"
   >;
-  hasBooted: () => boolean;
   sidebarSettled: () => boolean;
   readyTimelineThreadId: () => string | null;
   inDraft: () => boolean;
   splashMounted: () => boolean;
-  onReady: () => void;
 }
 
 export function createAppBoot(options: AppBootOptions) {
-  const { daemon, hasBooted } = options;
-  const [slowBootElapsed, setSlowBootElapsed] = createSignal(false);
+  const { daemon } = options;
+  const [slowBootElapsed, setSlowBootElapsed] = createSignal(() => {
+    daemon.clientEpoch();
+    return false;
+  });
 
-  const phase = createMemo(() =>
-    resolveBootPhase({
-      connState: daemon.connState(),
-      initialLoaded: daemon.initialLoaded(),
-      sidebarSettled: options.sidebarSettled(),
-      selectedThreadId: daemon.selectedId(),
-      readyTimelineThreadId: options.readyTimelineThreadId(),
-      inDraft: options.inDraft(),
-      threadCount: daemon.threads().length,
-      hasBooted: hasBooted(),
-      slowBootElapsed: slowBootElapsed(),
-    }),
+  const phase = createMemo<BootPhase>((prev) =>
+    prev === "ready"
+      ? prev
+      : resolveBootPhase({
+          connState: daemon.connState(),
+          initialLoaded: daemon.initialLoaded(),
+          sidebarSettled: options.sidebarSettled(),
+          selectedThreadId: daemon.selectedId(),
+          readyTimelineThreadId: options.readyTimelineThreadId(),
+          inDraft: options.inDraft(),
+          threadCount: daemon.threads().length,
+          hasBooted: false,
+          slowBootElapsed: slowBootElapsed(),
+        }),
   );
 
   const connFailing = createMemo(() => {
@@ -46,22 +49,15 @@ export function createAppBoot(options: AppBootOptions) {
       : describeUnreachable(unreachable(), import.meta.env.DEV);
   });
 
-  createEffect(
-    () => !hasBooted() && phase() === "ready",
-    (ready) => {
-      if (ready) options.onReady();
-    },
-  );
-
+  const hasBooted = createMemo(() => phase() === "ready");
   createEffect(
     () => [daemon.clientEpoch(), hasBooted()] as const,
     ([, booted]) => {
-      setSlowBootElapsed(false);
       if (booted) return undefined;
       const timer = setTimeout(() => setSlowBootElapsed(true), SLOW_BOOT_MS);
       return () => clearTimeout(timer);
     },
   );
 
-  return { phase, splashError };
+  return { phase, hasBooted, splashError };
 }

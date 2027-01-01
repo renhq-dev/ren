@@ -7,6 +7,7 @@ import {
   onCleanup,
   onSettled,
   runWithOwner,
+  untrack,
   type ParentProps,
   Show,
 } from "solid-js";
@@ -40,6 +41,7 @@ import { RIGHT_SIDEBAR_MIN, LEFT_MAX, resolveTopBar } from "./lib/shell/layout";
 import { createReturnTarget } from "./lib/threads/returnTarget";
 import { focusOpenedThread } from "./lib/threads/mainFocus";
 import { findAdjacentSubagentTarget } from "./lib/threads/subagentTree";
+import { readThreadRoute } from "./lib/threads/router";
 import { createNewThreadStore } from "./lib/threads/newThreadStore";
 import { resolveDraftDetails } from "./lib/locations/newThreadSidebar";
 import { primaryHostConfigStore } from "./lib/daemon/hostConfigStore";
@@ -132,7 +134,6 @@ export default function App() {
   const overlays = createAppOverlayStore();
   const [readyTimelineThreadId, setReadyTimelineThreadId] = createSignal<string | null>(null);
   preloadSoon(preloadRightSidebar);
-  const [hasBooted, setHasBooted] = createSignal(false);
   const [timelineRefresh, setTimelineRefresh] = createSignal<{ threadId: string } | null>(null);
   const [divergedIds, setDivergedIds] = createSignal<ReadonlySet<string>>(new Set());
   const threadActionState = createThreadActionState({
@@ -172,7 +173,7 @@ export default function App() {
     peerEpoch: daemon.hostPool.peerEpoch,
     isPeerExpected: daemon.hostPool.isPeerExpected,
   });
-  const optimistic = createOptimisticStore();
+  const optimistic = createOptimisticStore(daemon.threads);
   const promptPredictions = createPromptPredictionsStore(primaryAdmin);
   const skillCache = createSkillCache(daemon.threadCache, daemon.primaryHostId);
   const peek = createThreadPeek();
@@ -221,7 +222,9 @@ export default function App() {
       .catch(() => {});
   });
   let stageSwitch: StageSwitch | null = null;
+  const route = readThreadRoute(window.location.search, window.history.state);
   const newThread = createNewThreadStore({
+    initiallyOpen: route.isDraft || (!route.threadId && !untrack(daemon.selectedId)),
     daemon,
     sidebar,
     optimistic,
@@ -246,7 +249,7 @@ export default function App() {
     newThread,
     workingThreadIds,
     waitingThreadIds,
-    hasBooted,
+    hasBooted: (): boolean => boot.hasBooted(),
     markThreadRead: (id) => attention.markThreadRead(id),
     closeMobileLeftSidebar: () =>
       layout.deferCloseMobileLeftSidebar(() => {
@@ -268,6 +271,15 @@ export default function App() {
   const timelineNotice = createMemo(() => mainStage()?.hasTimelineNotice() ?? false);
 
   const selected = createSelectedThread({ daemon, newThread });
+  const boot = createAppBoot({
+    daemon,
+    sidebarSettled: () => sidebar.initialSettled() && navigation.routerSettled(),
+    readyTimelineThreadId: () =>
+      selected.hostOffline() ? daemon.selectedId() : readyTimelineThreadId(),
+    inDraft: newThread.newThreadOpen,
+    splashMounted: overlays.splashMounted,
+  });
+  const { hasBooted } = boot;
   const selectedThread = selected.thread;
   const currentLocation = selected.location;
   const threadClient = createMemo(() => daemon.getClientForThread(daemon.selectedId()));
@@ -502,6 +514,7 @@ export default function App() {
     selectedThread,
     newThreadOpen: newThread.newThreadOpen,
     readyTimelineThreadId,
+    timelineAtBottom: () => mainStage()?.timelineAtBottom() ?? false,
     clearThreadAttention: daemon.clearThreadAttention,
     sidebar,
     peek: () => peek.presence(topModalPanel),
@@ -606,6 +619,7 @@ export default function App() {
 
   const setDiverged = (threadId: string, diverged: boolean) =>
     setDivergedIds((prev) => {
+      if (prev.has(threadId) === diverged) return prev;
       const next = new Set(prev);
       if (diverged) next.add(threadId);
       else next.delete(threadId);
@@ -646,33 +660,6 @@ export default function App() {
     claudeStore: apiKeys.claude,
     reports: primaryUsageReports,
     connected: () => daemon.connState() === "connected",
-  });
-
-  createEffect(
-    () => {
-      const starting = optimistic.startingThreadIds();
-      return starting.size
-        ? daemon
-            .threads()
-            .filter((thread) => starting.has(thread.id) && isTurnActive(thread.status))
-        : [];
-    },
-    (started) => {
-      for (const thread of started) optimistic.clearStarting(thread.id);
-    },
-  );
-
-  const boot = createAppBoot({
-    daemon,
-    hasBooted,
-    sidebarSettled: () => sidebar.initialSettled() && navigation.routerSettled(),
-    readyTimelineThreadId: () =>
-      selected.hostOffline() ? daemon.selectedId() : readyTimelineThreadId(),
-    inDraft: newThread.newThreadOpen,
-    splashMounted: overlays.splashMounted,
-    onReady: () => {
-      setHasBooted(true);
-    },
   });
 
   onSettled(() => guardFileDrops(window));

@@ -38,13 +38,16 @@ function shown(prev: TimelinePhase, threadId: string | null, error: string | nul
 export function createTimelinePhase(
   target?: () => string | null,
   cached?: () => string | undefined,
+  holding?: () => boolean,
 ) {
   const [phase, setPhase] = createSignal((prev: TimelinePhase = IDLE): TimelinePhase => {
     const id = target?.();
     if (!id) return IDLE;
     if (cached?.() === id) return { kind: "ready", threadId: id, error: null };
     if (prev.threadId === id) return prev.kind === "switching" ? shown(prev, id, prev.error) : prev;
-    return prev.threadId === null || prev.kind === "switching"
+    if (prev.threadId === null && !holding?.())
+      return { kind: "loading", threadId: id, error: null };
+    return prev.kind === "switching"
       ? prev
       : { ...prev, kind: "switching", ready: isReady(prev), leaving: false };
   });
@@ -68,7 +71,12 @@ export function createTimelinePhase(
     leaving,
     show: (threadId: string | null, error: string | null) =>
       setPhase((prev) => shown(prev, threadId, error)),
-    startLoading: (threadId: string) => setPhase({ kind: "loading", threadId, error: null }),
+    startLoading: (threadId: string) =>
+      setPhase((prev) =>
+        prev.kind === "loading" && prev.threadId === threadId
+          ? prev
+          : { kind: "loading", threadId, error: null },
+      ),
     stopLoading: () => setPhase(stopLoading),
     markReady: (threadId: string) =>
       setPhase((prev) => {

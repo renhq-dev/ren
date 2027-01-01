@@ -103,8 +103,13 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       ? { ...cached, ...cachedPage(cached.page) }
       : null;
   });
-  const [items, setItems] = createSignal<TimelineItem[]>((prev = []) => landing()?.visible ?? prev);
-  const phase = createTimelinePhase(targetId, () => landing()?.threadId);
+  const [items, setItems] = createSignal<TimelineItem[]>(
+    (prev = []) => landing()?.visible ?? prev,
+    {
+      equals: (a, b) => a === b || (!a.length && !b.length),
+    },
+  );
+  const phase = createTimelinePhase(targetId, () => landing()?.threadId, stage.holding);
   const { renderedThreadId, loading, switching, leaving, ready, loadError } = phase;
   const request = createMemo(() => ({
     client: options.client(),
@@ -1227,7 +1232,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     () => {
       if (switching()) return undefined;
       const id = renderedThreadId();
-      if (!id || id !== current?.threadId) return undefined;
+      if (!id) return undefined;
       const optimistic = options.optimistic();
       if (!optimistic) return undefined;
       const pending = optimistic.messagesFor(id);
@@ -1236,7 +1241,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       return { optimistic, id };
     },
     (pending) => {
-      if (!pending) return;
+      if (!pending || pending.id !== current?.threadId) return;
       const { optimistic, id } = pending;
       const serverItems = untrack(items);
       if (serverItems.length === 0) return;
@@ -1259,7 +1264,8 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   createEffect(request, ({ client, threadId, creating }) => {
     if (!client || !threadId || creating) wait = null;
     if (!client || !threadId) {
-      const keepPage = threadId !== null && threadId === untrack(renderedThreadId);
+      const keepPage =
+        threadId !== null && threadId === untrack(renderedThreadId) && !untrack(loading);
       current = null;
       cleanupSub(keepPage);
       if (keepPage) {

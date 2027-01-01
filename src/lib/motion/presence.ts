@@ -12,6 +12,8 @@ export interface PresenceState {
   visible: Accessor<boolean>;
   exiting: Accessor<boolean>;
   animated: Accessor<boolean>;
+  pauseExit: () => void;
+  finishExit: () => void;
 }
 
 interface PresenceValueState<T> extends Omit<PresenceState, "mounted"> {
@@ -87,14 +89,17 @@ export function createPresence(
     visible: presence.visible,
     exiting: presence.exiting,
     animated: presence.animated,
+    pauseExit: presence.pauseExit,
+    finishExit: presence.finishExit,
   };
 }
 
 export function createDisclosurePresence(open: () => boolean) {
-  const presence = createPresence(open, 0);
+  const mounted = createMemo(open);
+  const initiallyOpen = createMemo<boolean>((initial = true) => initial && mounted());
   return {
-    mounted: presence.mounted,
-    enter: () => (presence.animated() ? "true" : undefined),
+    mounted,
+    enter: () => (mounted() && !initiallyOpen() ? "true" : undefined),
   };
 }
 
@@ -134,6 +139,14 @@ export function createPresenceValue<T>(
     visible: () => frame().phase === "instant" || frame().phase === "open",
     exiting: () => frame().phase === "exiting",
     animated: () => frame().phase === "open",
+    pauseExit: () => {
+      setFrame((prev) => (prev.phase === "exiting" ? { ...prev, delay: 0 } : prev));
+    },
+    finishExit: () => {
+      setFrame((prev) =>
+        prev.phase === "exiting" ? { ...prev, phase: "closed", value: null, delay: 0 } : prev,
+      );
+    },
   };
 }
 

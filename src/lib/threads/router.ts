@@ -1,5 +1,5 @@
 import { asRecord } from "@ren/protocol/ren/records";
-import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, onCleanup, untrack } from "solid-js";
 import { isPhoneViewport, isStandaloneApp } from "../platform/media";
 
 interface UrlParts {
@@ -62,7 +62,6 @@ interface ThreadRouterOptions {
 
 export function createThreadRouter(options: ThreadRouterOptions) {
   const readCurrent = () => readThreadRoute(window.location.search, window.history.state);
-  const [pendingRoute, setPendingRoute] = createSignal<ThreadRoute | null>(readCurrent());
 
   const sync = (threadId: string | null, mode: HistoryMode) => {
     const plan = planHistorySync(window.location, window.history.state, threadId, mode);
@@ -83,36 +82,34 @@ export function createThreadRouter(options: ThreadRouterOptions) {
     else options.showDraft({ clearSelection: route.threadId !== null });
     sync(id, "replace");
   };
+  const initial = createMemo<{ route: ThreadRoute; id: string | null } | null>((prev) => {
+    if (prev || !options.ready()) return prev ?? null;
+    const route = readCurrent();
+    return { route, id: resolveRoute(route) };
+  });
+  const settled = createMemo<boolean>(
+    (done = false) => done || initial()?.id === options.currentThreadId(),
+  );
+  createEffect(initial, (target) => {
+    if (target) untrack(() => apply(target.route, target.id));
+  });
   createEffect(
-    () => {
-      if (!options.ready()) return null;
-      const route = pendingRoute();
-      return { route, id: route ? resolveRoute(route) : options.currentThreadId() };
-    },
-    (state) => {
-      if (!state) return;
-      if (!state.route) {
-        sync(state.id, "replace");
-        return;
-      }
-      const { route, id } = state;
-      untrack(() => apply(route, id));
-      setPendingRoute(null);
+    () => (settled() && options.ready() ? options.currentThreadId() : undefined),
+    (id) => {
+      if (id !== undefined) sync(id, "replace");
     },
   );
 
   const onPopState = () => {
-    if (pendingRoute()) setPendingRoute(readCurrent());
-    else apply(readCurrent());
+    if (initial()) apply(readCurrent());
   };
   window.addEventListener("popstate", onPopState);
   onCleanup(() => window.removeEventListener("popstate", onPopState));
 
   return {
-    settled: () => pendingRoute() === null,
+    settled,
     push: (threadId: string | null) => {
       sync(threadId, isPhoneViewport() || isStandaloneApp() ? "replace" : "push");
-      if (pendingRoute()) setPendingRoute(readCurrent());
     },
   };
 }

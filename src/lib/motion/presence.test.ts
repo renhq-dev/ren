@@ -1,6 +1,7 @@
 import { createRenderEffect, createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  createDisclosurePresence,
   createPresence,
   createPresenceController,
   createPresenceValue,
@@ -181,6 +182,27 @@ describe("createPresence", () => {
     expect(read(presence)).toEqual(CLOSED);
   });
 
+  it("holds a caught exit until rest, and ignores rest after reopening", () => {
+    const [open, setOpen] = createSignal(true);
+    const presence = mount(() => createPresence(open));
+    flush();
+    setOpen(false);
+    flush();
+    presence.pauseExit();
+    flush();
+    vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+    flush();
+    expect(read(presence)).toEqual(EXITING);
+    presence.finishExit();
+    flush();
+    expect(read(presence)).toEqual(CLOSED);
+    setOpen(true);
+    flush();
+    presence.finishExit();
+    flush();
+    expect(read(presence)).toEqual(OPEN);
+  });
+
   it("leaves no exit timer behind once disposed", () => {
     const [open, setOpen] = createSignal(true);
     mount(() => createPresence(open));
@@ -203,6 +225,42 @@ describe("createPresenceValue", () => {
     flush();
     return { presence, setValue, setKey };
   };
+
+  it("resets the exiting value and disclosure together with the thread", () => {
+    const [thread, setThread] = createSignal("a");
+    const [open, setOpen] = createSignal(true);
+    const frames: unknown[] = [];
+    mount(() => {
+      const value = createPresenceValue(() => (open() ? thread() : null), PRESENCE_EXIT_MS, thread);
+      const disclosure = createDisclosurePresence(open);
+      createRenderEffect(
+        () => [
+          thread(),
+          open(),
+          value.value(),
+          value.exiting(),
+          disclosure.mounted(),
+          disclosure.enter(),
+        ],
+        (frame) => {
+          frames.push(frame);
+        },
+      );
+    });
+    flush();
+    setOpen(false);
+    flush();
+    setThread("b");
+    flush();
+    setOpen(true);
+    flush();
+    expect(frames).toEqual([
+      ["a", true, "a", false, true, undefined],
+      ["a", false, "a", true, false, undefined],
+      ["b", false, null, false, false, undefined],
+      ["b", true, "b", false, true, "true"],
+    ]);
+  });
 
   it("keeps the last value through the exit and drops it afterwards", () => {
     const { presence, setValue } = setup(null);

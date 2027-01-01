@@ -1,5 +1,6 @@
 import { createSignal, getOwner } from "solid-js";
-import type { RenAgentQueueItem, RenAgentQueuePromoteResult } from "@ren/client";
+import type { RenAgent, RenAgentQueueItem, RenAgentQueuePromoteResult } from "@ren/client";
+import { isTurnActive } from "../daemon/threads";
 import { createByteLru } from "../byteLru";
 import { t } from "../i18n/runtime";
 import { createFreshKeys } from "../timeline/arrivals";
@@ -167,10 +168,27 @@ function promotedTimelineItem(
   });
 }
 
-export function createOptimisticStore() {
-  const [messagesByThread, setMessagesByThread] = createSignal<
-    ThreadRows<PendingOptimisticMessage>
-  >({});
+type PendingMessages = ThreadRows<PendingOptimisticMessage>;
+
+function clearStarting(prev: PendingMessages, threadId: string): PendingMessages {
+  const list = prev[threadId];
+  if (!list?.some((m) => m.startWorking)) return prev;
+  return {
+    ...prev,
+    [threadId]: list.map((m) => (m.startWorking ? { ...m, startWorking: false } : m)),
+  };
+}
+
+export function createOptimisticStore(threads?: () => readonly RenAgent[]) {
+  const [messagesByThread, setMessagesByThread] = createSignal((prev: PendingMessages = {}) => {
+    const listed = threads?.();
+    if (!listed || !Object.keys(prev).length) return prev;
+    let next = prev;
+    for (const thread of listed) {
+      if (isTurnActive(thread.status)) next = clearStarting(next, thread.id);
+    }
+    return next;
+  });
   const [queueByThread, setQueueByThread] = createSignal<ThreadRows<RenAgentQueueItem>>({});
   const [lastSend, setLastSend] = createSignal<{
     readonly threadId: string;
@@ -441,14 +459,7 @@ export function createOptimisticStore() {
       return confirmedByThread.peek(threadId) ?? EMPTY_MASK;
     },
     clearStarting(threadId: string) {
-      setMessagesByThread((prev) => {
-        const list = prev[threadId];
-        if (!list?.some((m) => m.startWorking)) return prev;
-        return {
-          ...prev,
-          [threadId]: list.map((m) => (m.startWorking ? { ...m, startWorking: false } : m)),
-        };
-      });
+      setMessagesByThread((prev) => clearStarting(prev, threadId));
     },
     startQueue({ id, threadId, text, images, attachments, providerSwitch }: StartQueueOptions) {
       const allPreviewImages = [...(images ?? []), ...extractUploadedImageRefs(attachments)];

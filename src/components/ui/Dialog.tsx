@@ -40,12 +40,7 @@ import {
   layeredSurfaceLayers,
   WAAPI_SAFETY_EXIT_MS,
 } from "../../lib/interaction/overlayExit";
-import {
-  createEnterPhase,
-  createPresence,
-  createPresenceController,
-  SHEET_EXIT_MS,
-} from "../../lib/motion/presence";
+import { createEnterPhase, createPresence, SHEET_EXIT_MS } from "../../lib/motion/presence";
 import { SPRING_OVERLAY_IN, SPRING_OVERLAY_OUT, SPRING_UI } from "../../lib/motion/spring";
 import { dismissActiveTooltips } from "../../lib/interaction/tooltip";
 import styles from "./Overlay.module.css";
@@ -120,8 +115,8 @@ export function DialogBackdrop() {
     pressed = undefined;
   });
   return (
-    <Show when={presence.mounted()}>
-      <Portal>
+    <Portal>
+      <Show when={presence.mounted()}>
         <div
           class={styles.scrim}
           data-dialog-backdrop=""
@@ -145,8 +140,8 @@ export function DialogBackdrop() {
             if (owner && owner === top() && !owner.host()?.inert) owner.onClose("dismiss");
           }}
         />
-      </Portal>
-    </Show>
+      </Show>
+    </Portal>
   );
 }
 
@@ -179,13 +174,8 @@ export function Dialog<T>(props: DialogProps<T>) {
     "children",
   );
   const session = createOpenSession<T>(() => props.when);
-  const presence = createPresenceController(untrack(session.isOpen));
-  onCleanup(presence.dispose);
-  const mounted = createMemo(presence.mounted);
   const exitVariant = (): DialogExitVariant | undefined =>
     props.promoteExit ? "promote" : undefined;
-  const activeExit = createExitVariant(presence.exiting, exitVariant);
-  const exitAttr = () => (activeExit() === "promote" ? "promote" : undefined);
   const [host, setHost] = createSignal<HTMLDivElement>();
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   let grabberEl: HTMLDivElement | undefined;
@@ -207,6 +197,21 @@ export function Dialog<T>(props: DialogProps<T>) {
     hasEntered &&
     !(props.sheet && untrack(() => props.promoteExit));
 
+  const dismissal = createDragDismissal(session.isOpen, () => close("dismiss"));
+  const presence = createPresence(session.isOpen, () => {
+    if (!hasEntered) return 0;
+    const baseExit = resolveDialogExitMs({
+      sheet: props.sheet,
+      hasLeft: dismissal.hasLeft(),
+      exitMs: props.exitMs,
+      exitVariant: untrack(exitVariant),
+      motion: untrack(() => props.motion),
+    });
+    return baseExit > 0 && usesWaapiExit() ? Math.max(baseExit, WAAPI_SAFETY_EXIT_MS) : baseExit;
+  });
+  const mounted = createMemo(presence.mounted);
+  const activeExit = createExitVariant(presence.exiting, exitVariant);
+  const exitAttr = () => (activeExit() === "promote" ? "promote" : undefined);
   const entered = createEnterPhase({
     mounted: presence.mounted,
     visible: presence.visible,
@@ -235,35 +240,19 @@ export function Dialog<T>(props: DialogProps<T>) {
       dismissal.cancel();
     },
   });
-  const stacked = createMemo<boolean>((prev = false) =>
-    session.isOpen() ? dialogLayers().findIndex((layer) => layer.host === host) > 0 : prev,
-  );
-  const dismissal = createDragDismissal(session.isOpen, () => close("dismiss"));
+  const stacked = createMemo<boolean>((prev = false) => {
+    const index = dialogLayers().findIndex((layer) => layer.host === host);
+    return index < 0 ? prev : index > 0;
+  });
   createEffect(
-    () => {
-      const open = session.isOpen();
-      const baseExit = resolveDialogExitMs({
-        sheet: props.sheet,
-        hasLeft: dismissal.hasLeft(),
-        exitMs: props.exitMs,
-        exitVariant: untrack(exitVariant),
-        motion: untrack(() => props.motion),
-      });
-      const budget = !hasEntered
-        ? 0
-        : baseExit > 0 && usesWaapiExit()
-          ? Math.max(baseExit, WAAPI_SAFETY_EXIT_MS)
-          : baseExit;
-      return { open, budget };
+    session.isOpen,
+    (open) => {
+      if (open) return;
+      const hostEl = untrack(host);
+      if (hostEl) cancelHoverGlidesWithin(hostEl);
+      dismissActiveTooltips();
     },
-    ({ open, budget }) => {
-      if (!open && untrack(presence.mounted)) {
-        const hostEl = untrack(host);
-        if (hostEl) cancelHoverGlidesWithin(hostEl);
-        dismissActiveTooltips();
-      }
-      presence.setOpen(open, budget);
-    },
+    { defer: true },
   );
 
   createEffect(

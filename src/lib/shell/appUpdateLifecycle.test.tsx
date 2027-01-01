@@ -1,5 +1,6 @@
 import { createRoot, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as notes from "../i18n/whats-new/loader";
 import { setLocale } from "../i18n/runtime";
 import type { BundleManifest } from "../platform/bundleManifest";
 import { WHATS_NEW_SEEN_VERSION_KEY, type ReleaseMetadata } from "../platform/changelog";
@@ -37,7 +38,8 @@ afterEach(async () => {
 function setup({
   settingsOpen = false,
   trigger = null,
-}: { settingsOpen?: boolean; trigger?: HTMLElement | null } = {}) {
+  booted = false,
+}: { booted?: boolean; settingsOpen?: boolean; trigger?: HTMLElement | null } = {}) {
   const openOverlay = vi.fn();
   const closeMobileLeftSidebar = vi.fn();
   const openSettings = vi.fn();
@@ -48,6 +50,7 @@ function setup({
       current: CURRENT,
       version: "0.3.0",
       whatsNew: META,
+      hasBooted: () => booted,
       autoCheck: false,
       connState: () => "connected",
       layout: {
@@ -72,6 +75,24 @@ function setup({
 }
 
 describe("createAppUpdateLifecycle", () => {
+  it("cancels queued release notes when the app unmounts", () => {
+    vi.useFakeTimers();
+    try {
+      const warm = vi.spyOn(notes, "warmWhatsNew").mockResolvedValue();
+      setup({ booted: true });
+      flush();
+      dispose?.();
+      vi.advanceTimersByTime(2000);
+      expect(warm).not.toHaveBeenCalled();
+      setup({ booted: true });
+      flush();
+      vi.advanceTimersByTime(2000);
+      expect(warm).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   describe("Quick Switcher update checks", () => {
     async function check({
       manifest = CURRENT,

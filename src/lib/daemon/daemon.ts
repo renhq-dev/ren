@@ -112,6 +112,7 @@ export function sortMergedLocations(
 }
 
 interface DaemonStoreOptions {
+  initialThreadId?: () => string | null;
   reconcileSelectedId: (currentId: string | null) => string | null;
   onThreadsListed?: ((threads: readonly RenAgent[]) => void) | undefined;
   admitThread?:
@@ -137,12 +138,11 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   const [connState, setConnState] = createSignal<DaemonConnState>("connecting");
   const [error, setError] = createSignal<string | null>(null);
   const [initialLoaded, setInitialLoaded] = createSignal(false);
-  const [selectedId, setSelectedIdSignal] = createSignal<string | null>(loadSelectedThreadId());
+  const [requested, setRequested] = createSignal({ id: loadSelectedThreadId() });
   const [clientEpoch, setClientEpoch] = createSignal(0);
 
   const setSelectedId = (id: HostKeyInput | null) => {
-    setSelectedIdSignal(id);
-    saveSelectedThreadId(id);
+    setRequested({ id });
   };
 
   const [connection, publishConnection] = createSignal<DaemonConnection | null>(null);
@@ -275,6 +275,29 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   const threads = mergedThreads.items;
   const locations = mergedLocations.items;
 
+  const selection = createMemo<{ request: ReturnType<typeof requested>; id: string | null } | null>(
+    (prev) => {
+      if (!initialLoaded()) return null;
+      const request = requested();
+      const current = !prev
+        ? (options.initialThreadId?.() ?? request.id)
+        : prev.request === request
+          ? prev.id
+          : request.id;
+      threadListRevision();
+      const host = hostIdFromKey(current);
+      if (host) {
+        if (hostPool.isPeerOfflineOrPending(host)) return { request, id: current };
+        threads();
+      } else if (prev && prev.request !== request) {
+        return { request, id: current };
+      }
+      return { request, id: options.reconcileSelectedId(current) };
+    },
+  );
+  const selectedId = createMemo(() => (selection() ?? requested()).id);
+  createEffect(selectedId, saveSelectedThreadId, { defer: true });
+
   createEffect(
     () => {
       if (!initialLoaded()) return null;
@@ -295,34 +318,6 @@ export function createDaemonStore(options: DaemonStoreOptions) {
           list,
           (selected.hostId ?? primary) === hostId ? selected.rawId : null,
         );
-    },
-  );
-
-  createEffect(
-    threadListRevision,
-    () => {
-      const change = untrack(() => {
-        const current = selectedId();
-        const hostId = hostIdFromKey(current);
-        if (hostId && hostPool.isPeerOfflineOrPending(hostId)) return null;
-        return { current, next: options.reconcileSelectedId(current) };
-      });
-      if (change && change.current !== change.next) setSelectedId(change.next);
-    },
-    { defer: true },
-  );
-
-  createEffect(
-    () => {
-      if (!initialLoaded()) return undefined;
-      const current = selectedId();
-      const host = hostIdFromKey(current);
-      if (!host || hostPool.isPeerOfflineOrPending(host)) return undefined;
-      threads();
-      return { current, next: options.reconcileSelectedId(current) };
-    },
-    (change) => {
-      if (change && change.current !== change.next) setSelectedId(change.next);
     },
   );
 

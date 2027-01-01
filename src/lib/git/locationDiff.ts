@@ -430,7 +430,38 @@ function createDiffComparison(
     | { phase: "idle" | "loading" | "offline" }
     | { phase: "ready"; files: readonly LocationDiffFile[] }
     | { phase: "error"; error: string };
-  const [result, setResult] = createSignal<Result>({ phase: "idle" });
+  const [attempt, setAttempt] = createSignal(0);
+  const unavailable = createMemo(() => options.connState() === "error");
+  const source = createMemo(() => ({
+    hostId: options.hostId?.() ?? null,
+    cwd: options.cwd()?.trim() || null,
+    baseRef: options.compareRef(),
+    ignoreWhitespace: ignoreWhitespace(),
+  }));
+  const request = createMemo(() => {
+    const { hostId, cwd, baseRef: ref, ignoreWhitespace: hideWhitespace } = source();
+    return {
+      client: options.client(),
+      epoch: options.clientEpoch(),
+      attempt: attempt(),
+      enabled: options.enabled(),
+      offline: unavailable(),
+      hostId,
+      cwd,
+      ref,
+      hideWhitespace,
+      cacheKey: cwd ? diffCacheKey(hostId, cwd, ref, hideWhitespace) : null,
+    };
+  });
+  const [result, setResult] = createSignal((): Result => {
+    const { cacheKey, ref, enabled, offline } = request();
+    if (!cacheKey) return { phase: "idle" };
+    const cached = diffCache.get(cacheKey);
+    const knownClean = !ref && untrack(() => options.isClean?.() ?? false);
+    if (cached && (!knownClean || cached.length === 0)) return { phase: "ready", files: cached };
+    if (enabled && offline) return { phase: "offline" };
+    return { phase: enabled && !knownClean ? "loading" : "idle" };
+  });
   const baseResolved = () => options.baseResolved?.() ?? true;
   const files = createMemo(() => {
     const current = result();
@@ -441,10 +472,6 @@ function createDiffComparison(
     return current.phase === "error" ? current.error : null;
   });
   const loading = () => result().phase === "loading" || (!baseResolved() && error() === null);
-  const [source, setSource] = createSignal<DiffSource>({ hostId: null, cwd: null, baseRef: null });
-  const [attempt, setAttempt] = createSignal(0);
-  const unavailable = createMemo(() => options.connState() === "error");
-
   const fail = (err: unknown) =>
     setResult({
       phase: "error",
@@ -452,36 +479,9 @@ function createDiffComparison(
     });
 
   createEffect(
-    () => ({
-      client: options.client(),
-      epoch: options.clientEpoch(),
-      attempt: attempt(),
-      cwd: options.cwd()?.trim() || null,
-      hostId: options.hostId?.() ?? null,
-      enabled: options.enabled(),
-      ref: options.compareRef(),
-      hideWhitespace: ignoreWhitespace(),
-      offline: unavailable(),
-    }),
-    ({ client, cwd, hostId, enabled, ref, hideWhitespace, offline }) => {
-      if (!cwd) {
-        setSource({ hostId, cwd: null, baseRef: null });
-        setResult({ phase: "idle" });
-        return undefined;
-      }
-
-      const cacheKey = diffCacheKey(hostId, cwd, ref, hideWhitespace);
-      const cached = diffCache.get(cacheKey);
-      const knownClean = !ref && untrack(() => options.isClean?.() ?? false);
-      setSource({ hostId, cwd, baseRef: ref, ignoreWhitespace: hideWhitespace });
-      if (cached && (!knownClean || cached.length === 0)) {
-        setResult({ phase: "ready", files: cached });
-      } else if (enabled && offline) {
-        setResult({ phase: "offline" });
-      } else {
-        setResult({ phase: enabled && !knownClean ? "loading" : "idle" });
-      }
-      if (!enabled || !client || offline) return undefined;
+    request,
+    ({ client, cwd, hostId, enabled, ref, hideWhitespace, offline, cacheKey }) => {
+      if (!cacheKey || !cwd || !enabled || !client || offline) return undefined;
 
       let active = true;
       let obs: ReturnType<RenDaemonClient["observeDiff"]> | null = null;

@@ -98,8 +98,6 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
   );
 
   const resolveParentId = (id: string): string | null => {
-    const liveParent = sidebarNodeMap().get(id)?.parentId;
-    if (liveParent) return liveParent;
     if (trackedParent?.threadId === id) return trackedParent.parentId;
     const thread = daemon.threads().find((a) => a.id === id);
     if (!thread) return null;
@@ -152,7 +150,7 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
       id !== restoredThreadId && id === parseThreadIdFromSearch(window.location.search);
     awaitingReveal = options.hasBooted() || opensLink ? id : null;
     newThread.closeDraft();
-    daemon.setSelectedId(id);
+    if (daemon.selectedId() !== id) daemon.setSelectedId(id);
     if (id === awaitingReveal) revealSelected(id, slotOf(id));
     if (options.hasBooted()) options.markThreadRead(id);
   };
@@ -166,7 +164,8 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
   };
 
   const showPassiveDraft = (clearSelection = false) => {
-    if (clearSelection) daemon.setSelectedId(null);
+    if (clearSelection && daemon.selectedId()) daemon.setSelectedId(null);
+    if (newThread.newThreadOpen()) return;
     showDraft(() => newThread.openDraft("", undefined, { focus: false }), { focus: false });
   };
 
@@ -186,14 +185,9 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
   });
 
   createEffect(
-    () =>
-      daemon.initialLoaded() &&
-      sidebar.initialSettled() &&
-      router.settled() &&
-      daemon.selectedId() === null,
-    (ready) => {
-      if (!ready || untrack(newThread.newThreadOpen)) return;
-      showPassiveDraft(false);
+    () => (router.settled() ? daemon.selectedId() : undefined),
+    (id, previous) => {
+      if (previous && id === null) untrack(() => showPassiveDraft());
     },
   );
 

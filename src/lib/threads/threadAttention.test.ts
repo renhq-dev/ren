@@ -48,6 +48,7 @@ describe("createThreadAttention", () => {
     const doc = new FakeDocument();
     const win = new EventTarget();
     return createRoot((dispose) => {
+      const [timelineAtBottom, setTimelineAtBottom] = createSignal(false);
       const [booted, setBooted] = createSignal(false);
       const [thread, setThread] = createSignal<RenAgent | null>(finished("a"));
       const [readyTimelineId, setReadyTimelineId] = createSignal<string | null>("a");
@@ -67,6 +68,7 @@ describe("createThreadAttention", () => {
         selectedThread: thread,
         newThreadOpen,
         readyTimelineThreadId: readyTimelineId,
+        timelineAtBottom,
         clearThreadAttention,
         sidebar: {
           state,
@@ -84,6 +86,7 @@ describe("createThreadAttention", () => {
         setBooted,
         setThread,
         setReadyTimelineId,
+        setTimelineAtBottom,
         setDraftOpen,
         setPeek,
         setPeekThread,
@@ -102,7 +105,7 @@ describe("createThreadAttention", () => {
     input(ctx);
     expect(ctx.clearThreadAttention).not.toHaveBeenCalled();
 
-    ctx.attention.setTimelineAtBottom(true);
+    ctx.setTimelineAtBottom(true);
     flush();
     expect(ctx.clearThreadAttention).toHaveBeenCalledWith("a");
     expect(ctx.state().unreadIds).toEqual(["a"]);
@@ -117,7 +120,7 @@ describe("createThreadAttention", () => {
     input(ctx);
     ctx.setDraftOpen(true);
     flush();
-    ctx.attention.setTimelineAtBottom(true);
+    ctx.setTimelineAtBottom(true);
     flush();
     expect(ctx.clearThreadAttention).not.toHaveBeenCalled();
 
@@ -151,7 +154,7 @@ describe("createThreadAttention", () => {
     input(ctx);
     ctx.setReadyTimelineId("b");
     flush();
-    ctx.attention.setTimelineAtBottom(true);
+    ctx.setTimelineAtBottom(true);
     flush();
     expect(ctx.clearThreadAttention).not.toHaveBeenCalled();
     expect(ctx.attention.canAutoClearNow(finished("a"))).toBe(false);
@@ -169,7 +172,7 @@ describe("createThreadAttention", () => {
     flush();
     ctx.setPeek({ threadId: "b", atBottom: false, topmost: true });
     flush();
-    ctx.attention.setTimelineAtBottom(true);
+    ctx.setTimelineAtBottom(true);
     flush();
     expect(ctx.clearThreadAttention).not.toHaveBeenCalled();
     expect(ctx.attention.canAutoClearNow(finished("a"))).toBe(false);
@@ -205,7 +208,7 @@ describe("createThreadAttention", () => {
     flush();
     ctx.setPeek({ threadId: "b", atBottom: false, topmost: true });
     flush();
-    ctx.attention.setTimelineAtBottom(true);
+    ctx.setTimelineAtBottom(true);
     flush();
     expect(ctx.clearThreadAttention).not.toHaveBeenCalled();
 
@@ -234,7 +237,7 @@ describe("createThreadAttention", () => {
     flush();
     ctx.setBooted(true);
     flush();
-    ctx.attention.setTimelineAtBottom(true);
+    ctx.setTimelineAtBottom(true);
     flush();
     ctx.dispose();
     input(ctx);

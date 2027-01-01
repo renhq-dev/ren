@@ -1,4 +1,4 @@
-import { createRoot, createSignal, flush } from "solid-js";
+import { createRenderEffect, createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenAgentQueueItem } from "@ren/client";
 import { findArrivals, planLiveLanding } from "../timeline/arrivals";
@@ -11,6 +11,7 @@ import { createThreadQueue } from "./threadQueue";
 import { toTimelineItem } from "../timeline/timeline";
 import { bindTimelineViewportEffects } from "../timeline/timelineEffects";
 import { findMatchedOptimisticIds, mergeOptimisticItems } from "../timeline/timelineReconcile";
+import { makeThread } from "../../test/builders";
 import { must } from "../../test/assert";
 
 const queueItem = (id: string, extra: Partial<RenAgentQueueItem> = {}): RenAgentQueueItem => ({
@@ -28,6 +29,37 @@ const userEcho = (id: string) =>
 
 describe("optimistic store", () => {
   afterEach(() => vi.useRealTimers());
+
+  it("retires the optimistic start in the render that receives a running thread", () => {
+    const frames: unknown[] = [];
+    const { store, setThreads, dispose } = createRoot((dispose) => {
+      const [threads, setThreads] = createSignal([makeThread("a", { status: "idle" })]);
+      const store = createOptimisticStore(threads);
+      createRenderEffect(
+        () => [threads()[0]?.status, store.isStarting("a")],
+        (frame) => {
+          frames.push(frame);
+        },
+      );
+      return { store, setThreads, dispose };
+    });
+    flush();
+    store.startSend({ id: "m", threadId: "a", item: userEcho("m"), startWorking: true });
+    flush();
+    setThreads([makeThread("a", { status: "running" })]);
+    flush();
+    setThreads([makeThread("a", { status: "idle" })]);
+    flush();
+    expect(frames).toEqual([
+      ["idle", false],
+      ["idle", true],
+      ["running", false],
+      ["idle", false],
+    ]);
+    expect(store.messagesFor("a")).toHaveLength(1);
+    store.dispose();
+    dispose();
+  });
 
   it("tracks pending sends, acks, starting state across concurrent sends, and confirm/reject cleanup", () => {
     vi.useFakeTimers();

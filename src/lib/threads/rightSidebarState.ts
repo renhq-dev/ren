@@ -71,10 +71,9 @@ export function createRightSidebarState(options: RightSidebarStateOptions) {
     return [thread.id, thread.provider, thread.model ?? "", thread.status].join("\n");
   });
   createEffect(
-    () => [instructionsKey(), instructions.file()] as const,
-    ([key]) => {
-      const id = untrack(threadId);
-      if (key && id) void instructions.loadApplied(id);
+    () => [instructionsKey(), threadId(), instructions.file()] as const,
+    ([key, id]) => {
+      if (key && id) void untrack(() => instructions.loadApplied(id));
     },
   );
 

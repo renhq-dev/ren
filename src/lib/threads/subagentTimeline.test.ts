@@ -1,5 +1,5 @@
 import { rowText } from "../../test/builders";
-import { flush, createRoot, createSignal } from "solid-js";
+import { flush, createRenderEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   HarnessSubagentRow,
@@ -288,6 +288,38 @@ describe("subagentTimeline loader & helpers", () => {
     const b1: TimelineBlock[] = groupSubagentBlocks([], items.slice(1));
     const b2 = groupSubagentBlocks(b1, items);
     expect(b2[1]).toMatchObject({ kind: "steps", key: must(b1[0]).key });
+  });
+
+  it("never renders a prior transcript under a new subagent or parent", async () => {
+    const frames: string[] = [];
+    const ctx = createRoot((dispose) => {
+      const [parentThreadId, setParent] = createSignal("p");
+      const [subagentId, setId] = createSignal("a");
+      const timeline = createSubagentTimeline({
+        client: () => ({
+          fetchProviderSubagentTimeline: async (parent, id) => page([reply(1, parent + id)]),
+        }),
+        subscription: () => "ready",
+        recover: () => {},
+        parentThreadId,
+        subagentId,
+        onTimeline: () => () => {},
+      });
+      createRenderEffect(
+        () => [parentThreadId(), subagentId(), timeline()?.state().items.map(rowText)].join("/"),
+        (frame) => {
+          frames.push(frame);
+        },
+      );
+      return { dispose, setId, setParent };
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    ctx.setId("b");
+    await vi.advanceTimersByTimeAsync(0);
+    ctx.setParent("q");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(frames).toEqual(["p/a/", "p/a/pa", "p/b/", "p/b/pb", "q/b/", "q/b/qb"]);
+    ctx.dispose();
   });
 
   it("ignores late replies on switch/close and refreshes on matching activity or resubscribe", async () => {

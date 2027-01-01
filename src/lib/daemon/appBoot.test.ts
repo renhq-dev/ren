@@ -1,4 +1,4 @@
-import { flush, createRoot, createSignal } from "solid-js";
+import { flush, createRenderEffect, createRoot, createSignal } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SLOW_BOOT_MS } from "../boot";
@@ -21,10 +21,8 @@ function setup(connected = true) {
     );
     const [clientEpoch, setClientEpoch] = createSignal(0);
     const [error, setError] = createSignal<string | null>(null);
-    const [hasBooted, setHasBooted] = createSignal(false);
     const [readyTimelineThreadId, setReadyTimeline] = createSignal<string | null>(null);
     const [splashMounted, setSplashMounted] = createSignal(true);
-    const onReady = vi.fn(() => setHasBooted(true));
     const boot = createAppBoot({
       daemon: {
         connState,
@@ -34,16 +32,21 @@ function setup(connected = true) {
         selectedId: () => "a",
         threads: () => [{ id: "a" } as RenAgent],
       },
-      hasBooted,
       readyTimelineThreadId,
       splashMounted,
-      onReady,
       sidebarSettled: () => true,
       inDraft: () => false,
     });
+    const frames: unknown[] = [];
+    createRenderEffect(
+      () => [readyTimelineThreadId(), boot.phase(), boot.hasBooted()],
+      (frame) => {
+        frames.push(frame);
+      },
+    );
     return {
       boot,
-      onReady,
+      frames,
       setConnState,
       setClientEpoch,
       setError,
@@ -57,16 +60,19 @@ describe("createAppBoot", () => {
   it("reports ready once, when the selected thread's timeline is ready, and stays ready through a reconnect", () => {
     const ctx = setup();
     flush();
-    expect([ctx.boot.phase(), ctx.onReady.mock.calls.length]).toEqual(["booting", 0]);
+    expect(ctx.boot.phase()).toBe("booting");
     ctx.setReadyTimeline("a");
     flush();
-    expect([ctx.boot.phase(), ctx.onReady.mock.calls.length]).toEqual(["ready", 1]);
+    expect(ctx.frames).toEqual([
+      [null, "booting", false],
+      ["a", "ready", true],
+    ]);
     ctx.setReadyTimeline(null);
     ctx.setConnState("reconnecting");
     flush();
     vi.advanceTimersByTime(SLOW_BOOT_MS);
     flush();
-    expect([ctx.boot.phase(), ctx.onReady.mock.calls.length]).toEqual(["ready", 1]);
+    expect(ctx.frames.slice(2)).toEqual([[null, "ready", true]]);
   });
 
   it("turns slow after a while and starts the wait again on a new connection", () => {

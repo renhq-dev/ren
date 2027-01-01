@@ -102,6 +102,7 @@ export interface TimelineHandle {
   focusSearch: () => void;
   readSentPrompts: ReadSentPrompts;
   forwardWheel: (e: WheelEvent) => void;
+  atBottom: Accessor<boolean>;
   floatingNoticeOpen: Accessor<boolean>;
   offlinePaneOpen: Accessor<boolean>;
   latestReply: Accessor<LatestReply | null>;
@@ -192,6 +193,7 @@ export function Timeline(props: TimelineProps) {
   const primaryHostId = useContext(PrimaryHostContext);
   const client = createMemo(() => props.client);
   const threads = createMemo(() => props.threads ?? []);
+  const optimistic = createMemo(() => props.optimistic);
   const session = createTimelineSession({
     client,
     preloadSenders: (items, threadId) => {
@@ -204,7 +206,7 @@ export function Timeline(props: TimelineProps) {
     connState: () => props.connState,
     threadStatus: () => props.thread?.status,
     refresh: () => props.refresh,
-    optimistic: () => props.optimistic,
+    optimistic,
     onTurnStatusChange: (status) => props.onTurnStatusChange?.(status),
     onReadyChange: (threadId) => props.onReadyChange?.(threadId),
     onLiveMessages: () => searchView.search.refreshLive(),
@@ -220,18 +222,16 @@ export function Timeline(props: TimelineProps) {
   );
 
   const displayedItems = createMemo<TimelineItem[]>(() =>
-    mergeOptimisticItems(
-      items(),
-      props.optimistic?.messagesFor(renderedThreadId()) ?? [],
-      (msgId) => props.optimistic?.imagePreviewsFor(msgId),
+    mergeOptimisticItems(items(), optimistic()?.messagesFor(renderedThreadId()) ?? [], (msgId) =>
+      optimistic()?.imagePreviewsFor(msgId),
     ),
   );
 
   const searchOpen = createMemo(() => props.searchOpen);
-  viewport.bind(session, {
+  const atBottom = viewport.bind(session, {
     threadId: () => props.threadId,
     creating: () => Boolean(props.creating),
-    optimistic: () => props.optimistic,
+    optimistic,
     displayedItems,
     bottomInset: () => props.bottomInset,
     promptOpen: () => promptStatus() !== null,
@@ -319,7 +319,7 @@ export function Timeline(props: TimelineProps) {
   };
 
   const hasPendingForRendered = () =>
-    !switching() && (props.optimistic?.messagesFor(renderedThreadId()) ?? []).length > 0;
+    !switching() && (optimistic()?.messagesFor(renderedThreadId()) ?? []).length > 0;
 
   const columnVisible = () => ready() || hasPendingForRendered();
   const columnClass = () => {
@@ -345,7 +345,7 @@ export function Timeline(props: TimelineProps) {
     liveTurnStartMs: session.liveTurnStartMs,
     turnFloor: session.turnFloor,
     turnCompletions: session.turnCompletions,
-    isStarting: (threadId) => Boolean(props.optimistic?.isStarting(threadId)),
+    isStarting: (threadId) => Boolean(optimistic()?.isStarting(threadId)),
     displayedItems,
     columnVisible,
   });
@@ -482,7 +482,7 @@ export function Timeline(props: TimelineProps) {
       if (!props.client) {
         const cached = readCachedTimeline(threadId)?.items ?? [];
         return session.promptSource(
-          mergeOptimisticItems(cached, props.optimistic?.messagesFor(threadId) ?? []),
+          mergeOptimisticItems(cached, optimistic()?.messagesFor(threadId) ?? []),
         );
       }
       if (renderedThreadId() !== threadId) return null;
@@ -496,6 +496,7 @@ export function Timeline(props: TimelineProps) {
       focusSearch: () => focusSearch?.(),
       readSentPrompts,
       forwardWheel: viewport.forwardWheel,
+      atBottom,
       floatingNoticeOpen,
       offlinePaneOpen: () => paneState()?.kind === "offline",
       latestReply,

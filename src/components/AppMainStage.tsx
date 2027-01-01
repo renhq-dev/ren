@@ -51,6 +51,7 @@ export interface AppMainStageHandle {
   canAppendDraft: (threadId: string, text?: string) => boolean;
   appendDraft: (threadId: string, text: string) => boolean;
   hasTimelineNotice: Accessor<boolean>;
+  timelineAtBottom: Accessor<boolean>;
 }
 
 interface AppMainStageProps {
@@ -295,6 +296,7 @@ export function AppMainStage(props: AppMainStageProps) {
       canAppendDraft: (threadId, text) => composer?.canAppendDraft(threadId, text) ?? false,
       appendDraft: (threadId, text) => composer?.appendDraft(threadId, text) ?? false,
       hasTimelineNotice,
+      timelineAtBottom: () => timeline()?.atBottom() ?? false,
     });
     return () => props.handleRef(null);
   });
@@ -489,7 +491,6 @@ export function AppMainStage(props: AppMainStageProps) {
                     optimistic={app.optimistic}
                     onReadyChange={(id) => app.onReadyTimelineChange(id)}
                     onBeforeCachedWrite={() => composer?.flushHeight()}
-                    onAtBottomChange={app.attention.setTimelineAtBottom}
                     isMobile={app.layout.isMobile()}
                     refresh={app.timelineRefresh()}
                     historyDiverged={app.divergedIds().has(app.daemon.selectedId() ?? "")}

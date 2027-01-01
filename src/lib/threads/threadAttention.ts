@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, onCleanup, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import {
   canAutoClearAttention,
@@ -17,6 +17,7 @@ interface ThreadAttentionOptions {
   selectedThread: () => RenAgent | null;
   newThreadOpen: () => boolean;
   readyTimelineThreadId: () => string | null;
+  timelineAtBottom: () => boolean;
   clearThreadAttention: (threadId: string) => Promise<unknown>;
   sidebar: Pick<SidebarStore, "state" | "setThreadUnread">;
   peek?: () => PeekPresence | null;
@@ -24,7 +25,7 @@ interface ThreadAttentionOptions {
 }
 
 export function createThreadAttention(options: ThreadAttentionOptions) {
-  const [timelineAtBottom, setTimelineAtBottom] = createSignal(false);
+  const { timelineAtBottom } = options;
   const userPresence = createPresenceTracker({
     doc: options.doc,
     win: options.win,
@@ -50,10 +51,10 @@ export function createThreadAttention(options: ThreadAttentionOptions) {
     );
 
   const autoClearAttention = () => {
-    const thread = untrack(() =>
-      options.peek?.() ? (options.peekThread?.() ?? null) : options.selectedThread(),
-    );
-    if (thread && canAutoClearNow(thread)) void options.clearThreadAttention(thread.id);
+    untrack(() => {
+      const thread = options.peek?.() ? options.peekThread?.() : options.selectedThread();
+      if (thread && canAutoClearNow(thread)) void options.clearThreadAttention(thread.id);
+    });
   };
 
   const peekReading = createMemo(() => {
@@ -82,5 +83,5 @@ export function createThreadAttention(options: ThreadAttentionOptions) {
     }
   };
 
-  return { canAutoClearNow, setTimelineAtBottom, markThreadRead };
+  return { canAutoClearNow, markThreadRead };
 }

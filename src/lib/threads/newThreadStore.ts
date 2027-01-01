@@ -111,6 +111,7 @@ interface NewThreadStoreOptions {
   harnessesSettled?: () => boolean;
   locationsSettled?: () => boolean;
   draftPresented?: () => boolean;
+  initiallyOpen?: boolean;
   onLaunch?: () => void;
 }
 
@@ -129,8 +130,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
 
   const initialDraft = loadNewThreadDraft();
   const initialHydrated = hydrateContent(initialDraft.text);
-  const [newThreadOpen, setDraftOpen] = createSignal(false);
-  const [passiveFallback, setPassiveFallback] = createSignal(false);
+  const [newThreadOpen, setDraftOpen] = createSignal(options.initiallyOpen ?? false);
+  const [passiveFallback, setPassiveFallback] = createSignal(options.initiallyOpen ?? false);
   const draftShown = createMemo(() => newThreadOpen() || Boolean(options.draftPresented?.()));
   const [draft, setDraft] = createSignal<NewThreadDraft>(initialDraft);
   const [draftContent, setDraftContent] = createSignal<DraftContent>(initialHydrated);
@@ -150,7 +151,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const [editedSession, setEditedSession] = createSignal(0);
   const [files, setFiles] = createSignal(NO_FILES);
   const [error, setError] = createSignal<string | null>(null);
-  const [focusKey, setFocusKey] = createSignal(0);
+  const [focusKey, setFocusKey] = createSignal(options.initiallyOpen ? -1 : 0);
   const [locationRequest, setLocationRequest] = createSignal<{
     seq: number;
     byKeyboard: boolean;

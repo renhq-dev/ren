@@ -68,11 +68,14 @@ function createGitSummary(diff: DiffComparison, checkout: Accessor<string | null
   });
   return createMemo((): GitSummary => {
     const shown = changes();
+    if (sourceKey(shown.source) !== checkout()) {
+      return { state: "pending", files: 0, additions: 0, deletions: 0, error: null };
+    }
     const totals = summarizeDiffFiles(shown.files);
     const base = { files: shown.files.length, ...totals, error: shown.error };
     if (shown.offline) return { ...base, state: "offline" };
     if (shown.error) return { ...base, state: "error" };
-    if (shown.loading || !shown.settled || sourceKey(shown.source) !== checkout()) {
+    if (shown.loading || !shown.settled) {
       return { ...base, state: loadSlow() ? "loading" : "pending" };
     }
     return { ...base, state: shown.files.length > 0 ? "changed" : "clean" };

@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import {
@@ -55,7 +55,6 @@ export function createOutOfQuotaTail(deps: OutOfQuotaTailDeps) {
   const [waited, setWaited] = createSignal<ReadonlySet<string>>(new Set());
 
   return (threadId: string, items: () => readonly TimelineItem[]): JSX.Element => {
-    const [nowMs, setNowMs] = createSignal(now());
     const thread = createMemo(() =>
       isRemoteHostKey(threadId)
         ? null
@@ -68,10 +67,17 @@ export function createOutOfQuotaTail(deps: OutOfQuotaTailDeps) {
       if (isDefaultClaudeThread(current)) return deps.claudeStore ?? null;
       return null;
     });
-    createEffect(activeStore, (store) => {
-      if (store) void store.load().catch(() => {});
+    createEffect(
+      () => (deps.connected() ? activeStore() : null),
+      (store) => {
+        if (store) void untrack(store.load).catch(() => {});
+      },
+    );
+    const [nowMs, setNowMs] = createSignal(() => {
+      activeStore();
+      return now();
     });
-    createInterval(() => setNowMs(now()), CLOCK_MS, { when: activeStore, immediate: true });
+    createInterval(() => setNowMs(now()), CLOCK_MS, { when: activeStore });
     const storeContinuation = createMemo(() => activeStore()?.continuation(threadId) ?? null);
     const failureItem = createMemo(() =>
       findTrailingTurnFailure(items(), storeContinuation()?.turnKey),

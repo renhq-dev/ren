@@ -73,6 +73,7 @@ afterEach(() => {
 function mountAgy(
   options: {
     thread?: RenAgent;
+    connected?: () => boolean;
     hasKey?: boolean;
     mode?: AntigravityKeyMode;
     item?: TimelineItem;
@@ -127,7 +128,7 @@ function mountAgy(
     threads,
     store,
     reports: () => options.reports ?? [],
-    connected: () => true,
+    connected: options.connected ?? (() => true),
   });
   let host = document.createElement("div");
   const remount = () => {
@@ -152,6 +153,17 @@ function mountAgy(
 }
 
 describe("out-of-quota tail (Antigravity)", () => {
+  it("loads the active account when a disconnected tail comes online", () => {
+    const [connected, setConnected] = createSignal(false);
+    const { store } = mountAgy({ connected });
+    const load = vi.spyOn(store, "load");
+    flushSync();
+    expect(load).not.toHaveBeenCalled();
+    setConnected(true);
+    flushSync();
+    expect(load).toHaveBeenCalledOnce();
+  });
+
   it("switches to key, reloads, and sends continue; stops cleanly on reload error or rejected send", async () => {
     const t = mountAgy();
     await flush();

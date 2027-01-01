@@ -199,7 +199,7 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
       };
     });
 
-    bindTimelineViewportEffects({
+    return bindTimelineViewportEffects({
       session,
       anchor: {
         grace: (ms) => anchor().grace(ms),
