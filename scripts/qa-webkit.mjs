@@ -7,6 +7,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs as parseFlags } from "node:util";
 import { webkit } from "playwright-core";
+import { installFocusRingGuard } from "./focus-rings.mjs";
 import { formatQaScenarioList, getQaScenario, QA_SCENARIO_NAMES } from "./qa-scenarios/index.ts";
 import { runQaCli } from "./qa-cli.ts";
 import { cliArgs, parseChoice, readSandboxOptions, SANDBOX_OPTIONS } from "./sandbox/args.ts";
@@ -574,6 +575,10 @@ async function run(signal) {
         await page.exposeFunction("__renQaReportCspViolation", (violation) => {
           cspViolations.push(violation);
         });
+        await page.exposeFunction("__renReportDoubleRing", ({ target, summary: message }) => {
+          summary.errors.push({ viewport: name, kind: "double-focus-ring", target, message });
+        });
+        await page.addInitScript(installFocusRingGuard);
         await page.addInitScript(installQaTelemetryInitScript);
         let maxObservedCls = 0;
         const bootRequests = [];

@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright-core";
 import { build, createServer, preview } from "vite";
+import { installFocusRingGuard } from "./focus-rings.mjs";
 import { cliArgs } from "./sandbox/args.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -550,7 +551,7 @@ window.__a11y = (() => {
 })();
 `;
 
-async function openGallery(browser, origin, viewport, options = {}) {
+async function openGallery(browser, origin, viewport, reportRing, options = {}) {
   const { surface = "slate", highContrast = false, reducedTransparency = false } = options;
   const context = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
@@ -565,6 +566,8 @@ async function openGallery(browser, origin, viewport, options = {}) {
       );
     }
     const page = await context.newPage();
+    await page.exposeFunction("__renReportDoubleRing", reportRing);
+    await page.addInitScript(installFocusRingGuard);
     if (highContrast || reducedTransparency) {
       const features = [{ name: "prefers-reduced-motion", value: "reduce" }];
       if (highContrast) features.push({ name: "prefers-contrast", value: "more" });
@@ -610,7 +613,21 @@ async function runSweep(browser, origin, task) {
   const violations = [];
   const inkFailures = [];
   const coverage = [];
-  const page = await openGallery(browser, origin, viewport, sweep);
+  const page = await openGallery(
+    browser,
+    origin,
+    viewport,
+    (failure) => {
+      violations.push({
+        viewport: label,
+        state: task.name,
+        rule: "double-focus-ring",
+        impact: "serious",
+        ...failure,
+      });
+    },
+    sweep,
+  );
   const call = (method, ...args) =>
     page.evaluate(([name, params]) => window.__a11y[name](...params), [method, args]);
   const resize = (height) => page.setViewportSize({ width: viewport.width, height });
@@ -663,7 +680,18 @@ async function runSweep(browser, origin, task) {
       section: "inks",
       contrastChecked: await runInks(state, "body"),
     });
-    runs.push({ viewport: label, state, height });
+    const focused = await page.evaluate(() => {
+      let count = 0;
+      for (const el of document.querySelectorAll(
+        "[data-design-section] :is(input, textarea, select):enabled",
+      )) {
+        el.focus({ preventScroll: true });
+        if (el.matches(":focus-visible")) count++;
+      }
+      return count;
+    });
+    if (!focused) throw new Error(`check-a11y: no focus-visible fields in ${label}`);
+    runs.push({ viewport: label, state, height, focused });
   };
 
   const runInteractiveStates = async () => {

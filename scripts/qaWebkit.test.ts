@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { installFocusRingGuard } from "./focus-rings.mjs";
 import {
   applyTargetLang,
   checkColdBootI18nChunks,
@@ -573,6 +574,71 @@ describe("qa-webkit CLS rounding and budget evaluation", () => {
       },
     });
   });
+});
+
+describe("shared browser focus ring guard", () => {
+  it.for(["border", "inset"])(
+    "reports a focus %s plus a reset outline once",
+    (stroke, { onTestFinished }) => {
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      const report = vi.fn();
+      const listeners = new Map<string, () => void>();
+      const ring = "rgb(99, 150, 214)";
+      const base = { visibility: "visible", boxShadow: "none", getPropertyValue: () => ring };
+      const frame = {
+        localName: "div",
+        classList: ["field"],
+        matches: (selector: string) =>
+          selector === ".field:focus-within" || selector === ".field[data-active]",
+      };
+      const input = {
+        localName: "input",
+        classList: [],
+        parentElement: frame,
+        matches: (selector: string) => selector === ":focus-visible",
+      };
+      const inner = { ...base, outlineWidth: "2px", outlineStyle: "none", outlineColor: ring };
+      const outer = {
+        ...base,
+        borderTopColor: ring,
+        borderTopWidth: "1px",
+        boxShadow: ring + " 0px 0px 0px 1px inset",
+      };
+      const rule = {
+        selectorText: ".field:focus-within",
+        style: ["border-top-color", "box-shadow"],
+      };
+      vi.stubGlobal("document", {
+        activeElement: input,
+        styleSheets: [{ cssRules: [{ cssRules: [rule] }] }],
+        createElement: () => ({ style: {} }),
+        addEventListener: (type: string, fn: () => void) => listeners.set(type, fn),
+      });
+      vi.stubGlobal("getComputedStyle", (el: unknown, pseudo: string) =>
+        pseudo ? { content: "none" } : el === input ? inner : outer,
+      );
+      vi.stubGlobal("__renReportDoubleRing", report);
+      installFocusRingGuard();
+      const focus = listeners.get("focusin")!;
+      focus();
+      expect(report).not.toHaveBeenCalled();
+      inner.outlineStyle = "solid";
+      rule.selectorText = ".field[data-active]";
+      focus();
+      expect(report).not.toHaveBeenCalled();
+      rule.selectorText = ".field:focus-within";
+      if (stroke === "inset") outer.borderTopWidth = "0px";
+      else outer.boxShadow = "none";
+      focus();
+      focus();
+      expect(report).toHaveBeenCalledExactlyOnceWith({
+        target: "input",
+        summary: "Multiple focus rings on input and div.field",
+      });
+    },
+  );
 });
 
 describe("qa-webkit telemetry init script", () => {

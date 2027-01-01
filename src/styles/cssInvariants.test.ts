@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   isNode,
+  jsxAttributes,
+  lineAt,
   memberPropertyName,
   parseTsModule,
   staticStringValue,
   unwrapExpr,
+  walkWithAncestors,
   type AstNode,
 } from "../test/ast";
 import { OUTLINE_NONE_SHELL_ALLOWLIST } from "./cssInvariants/allowlists";
@@ -19,6 +22,7 @@ import {
   collectJsxOpeningElements,
   collectJsxTagNames,
   decl,
+  hasPseudoElement,
   hasSelectorAttribute,
   label,
   parseRules,
@@ -134,22 +138,16 @@ function boxShadowLayerPaints(layer: string): boolean {
   return true;
 }
 
+function paintsFocusStroke([prop, val]: readonly [string, string]): boolean {
+  if (prop === "box-shadow") return splitTopLevel(stripImportant(val)).some(boxShadowLayerPaints);
+  const outline = /^outline(?:-(?:color|style|width))?$/;
+  const border =
+    /^border(?:-(?:top|right|bottom|left|block|inline)(?:-start|-end)?)?(?:-color|-width|-style)?$/;
+  return (outline.test(prop) || border.test(prop)) && !isNonPaintingStrokeOrFill(val);
+}
+
 function paintsFocusRing(r: Rule): boolean {
-  for (const [prop, val] of r.entries) {
-    if (/^outline(?:-(?:color|style|width))?$/.test(prop) && !isNonPaintingStrokeOrFill(val)) {
-      return true;
-    }
-    if (prop === "box-shadow" && splitTopLevel(stripImportant(val)).some(boxShadowLayerPaints)) {
-      return true;
-    }
-    if (
-      /^border(?:-(?:top|right|bottom|left|color))?$/.test(prop) &&
-      !isNonPaintingStrokeOrFill(val)
-    ) {
-      return true;
-    }
-  }
-  return false;
+  return r.entries.some(paintsFocusStroke);
 }
 
 function paintsFocusIndicator(r: Rule): boolean {
@@ -378,6 +376,211 @@ function findOutlineNoneWithoutFocusIndicatorOffenders(
     offenders,
     stale: [...allowlist].filter((entry) => !used.has(entry)),
   };
+}
+
+type ClassRef = { file: string; token: string };
+
+function fieldAttribute(node: AstNode, name: string) {
+  const value = jsxAttributes(node).get(name)?.value;
+  if (!isNode(value)) return undefined;
+  return value.type === "JSXExpressionContainer" && isNode(value.expression)
+    ? value.expression
+    : value;
+}
+
+function fieldClasses(node: AstNode, modules: Map<string, string>): ClassRef[] {
+  const collect = (raw: unknown): ClassRef[] => {
+    if (!isNode(raw)) return [];
+    const expr = unwrapExpr(raw);
+    const parts =
+      expr.type === "ArrayExpression"
+        ? expr.elements
+        : expr.type === "TemplateLiteral"
+          ? expr.expressions
+          : null;
+    if (Array.isArray(parts)) return parts.flatMap(collect);
+    if (expr.type !== "MemberExpression" || !isNode(expr.object)) return [];
+    const file = typeof expr.object.name === "string" && modules.get(expr.object.name);
+    const name = memberPropertyName(expr);
+    return file && name ? [{ file, token: `.${name}` }] : [];
+  };
+  return collect(fieldAttribute(node, "class"));
+}
+
+const FORM = "src/components/ui/FormControls.module.css";
+const SEARCH = "src/components/ui/SearchField.module.css";
+
+function collectFields(sources: Readonly<Record<string, string>>) {
+  const offenders: string[] = [];
+  const shells = new Map<string, { tag: string; refs: ClassRef[] }[]>();
+  for (const [file, source] of Object.entries(sources)) {
+    if (!file.endsWith(".tsx") || !/<(?:input|textarea|select|SearchField)\b/.test(source))
+      continue;
+    const { program, modules } = collectCssModuleDefaultImports(file, source);
+    walkWithAncestors(program, (node, ancestors) => {
+      if (node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
+      const tag = node.name.name;
+      if (tag !== "input" && tag !== "textarea" && tag !== "select" && tag !== "SearchField")
+        return;
+      const type = fieldAttribute(node, "type");
+      if (tag === "input" && type && /^(file|checkbox|radio)$/i.test(staticStringValue(type) ?? ""))
+        return;
+      const refs =
+        tag === "SearchField" ? [{ file: SEARCH, token: ".input" }] : fieldClasses(node, modules);
+      if (
+        (tag === "input" || tag === "textarea") &&
+        !file.startsWith("src/components/ui/") &&
+        file !== "src/components/composer/ComposerInput.tsx" &&
+        !refs.some(
+          (ref) =>
+            (ref.file === FORM && [".input", ".framedInput", ".textarea"].includes(ref.token)) ||
+            (ref.file === SEARCH && ref.token === ".input") ||
+            (tag === "textarea" &&
+              file.startsWith("src/components/design/") &&
+              ref.file === "src/components/composer/Composer.module.css" &&
+              ref.token === ".input"),
+        )
+      ) {
+        offenders.push(`${file}:${lineAt(source, node.start)} <${tag}>`);
+      }
+      for (const parent of ancestors) {
+        if (
+          parent.type !== "JSXElement" ||
+          !isNode(parent.openingElement) ||
+          parent.openingElement === node
+        )
+          continue;
+        for (const shell of fieldClasses(parent.openingElement, modules)) {
+          const key = `${shell.file} ${shell.token}`;
+          const fields = shells.get(key) ?? [];
+          fields.push({ tag: tag === "SearchField" ? "input" : tag, refs });
+          shells.set(key, fields);
+        }
+      }
+    });
+  }
+  return { offenders, shells };
+}
+
+const fields = collectFields(NON_TEST_SOURCES);
+
+function fieldTokens(parts: readonly SelectorPartNode[]): string[] {
+  return parts.flatMap((part) => {
+    if (part.type === "pseudo" && (part.value === ":is" || part.value === ":where")) {
+      return (part.nodes ?? []).flatMap((sel) => fieldTokens(subjectCompound(sel)));
+    }
+    return part.type === "class" || part.type === "tag" ? extractCompoundTokens([part]) : [];
+  });
+}
+
+function clearsFieldOutline(rule: Rule, subject: readonly SelectorPartNode[]) {
+  return (
+    !isForcedColorsRule(rule) &&
+    findClearedOutlineDecl(rule) &&
+    subject.every(
+      (p) =>
+        p.type === "class" ||
+        p.type === "tag" ||
+        [":is", ":where", ":focus-visible", ":focus"].includes(p.value ?? ""),
+    )
+  );
+}
+
+function findCompositeRingOffenders(
+  rules: readonly Rule[],
+  shells: typeof fields.shells = new Map(),
+) {
+  const offenders = new Set<string>();
+  const modules = Map.groupBy(
+    rules
+      .filter((r) => r.file.endsWith(".module.css"))
+      .flatMap((rule) =>
+        parseSelectors(rule.selector).map((sel) => {
+          const subject = subjectCompound(sel);
+          const parents = selectorCompounds(sel).slice(0, -1).flatMap(extractCompoundTokens);
+          return {
+            rule,
+            sel,
+            subject,
+            parents,
+            tokens: fieldTokens(subject),
+            clears: clearsFieldOutline(rule, subject),
+          };
+        }),
+      ),
+    (s) => s.rule.file,
+  );
+  const isField = (token: string) =>
+    /^(input|textarea|select)$|^\..*(input|textarea|select)(field)?$/i.test(token);
+  for (const [file, selectors] of modules) {
+    for (const { rule, sel, subject, tokens } of selectors) {
+      if (!paintsFocusRing(rule)) continue;
+      const within = subject.find((p) => p.type === "pseudo" && p.value === ":focus-within");
+      const focused = subject
+        .filter((p) => p.type === "pseudo" && p.value === ":has")
+        .flatMap((p) => (p.nodes ?? []).flatMap(selectorCompounds).filter(compoundHasFocusVisible));
+      if (!within && !focused.length) continue;
+      const children = tokens.flatMap((t) => shells.get(`${file} ${t}`) ?? []);
+      const scoped = selectors.filter((s) => s.parents.some((t) => tokens.includes(t)));
+      const targets = new Set<string>(focused.flatMap(fieldTokens));
+      if (!targets.size) {
+        for (const child of children) targets.add(child.tag);
+        for (const s of scoped) for (const t of s.tokens.filter(isField)) targets.add(t);
+      }
+      if (within && !focused.length) {
+        const resting = sel.nodes
+          .filter((p) => p !== within)
+          .join("")
+          .trim();
+        if (splitSelectorList(rule.selector).includes(resting)) continue;
+        if (
+          rule.entries.some(
+            (entry) =>
+              paintsFocusStroke(entry) && /var\(\s*--(?:ring|accent)\s*[,)]/.test(entry[1]),
+          )
+        ) {
+          offenders.add(`${label(rule)} colors the shell for every focused child`);
+        }
+      }
+      for (const target of targets) {
+        const bound = children.filter(
+          (c) =>
+            c.tag === target || c.refs.some((ref) => ref.file === file && ref.token === target),
+        );
+        if (!bound.length && !isField(target)) continue;
+        const controls = bound.length ? bound : [{ tag: target, refs: [] }];
+        for (const child of controls) {
+          const local = new Set([target, child.tag]);
+          for (const ref of child.refs) if (ref.file === file) local.add(ref.token);
+          for (const [base, aliases] of Object.entries(CO_APPLIED_FOCUS_ALIASES[file] ?? {})) {
+            if (aliases.includes(target)) local.add(base);
+          }
+          const matches = selectors.filter(
+            (s) =>
+              !hasPseudoElement(s.subject) &&
+              (!s.parents.length || scoped.includes(s)) &&
+              s.tokens.some((t) => local.has(t)),
+          );
+          for (const s of matches) {
+            if (compoundHasFocusVisible(s.subject) && paintsFocusRing(s.rule)) {
+              offenders.add(`${label(s.rule)} paints inside ${sel.toString().trim()}`);
+            }
+          }
+          const cleared = matches.some((s) => s.clears);
+          const shared = child.refs.some(
+            (ref) =>
+              ref.file !== file &&
+              modules
+                .get(ref.file)
+                ?.some((s) => !s.parents.length && s.tokens.includes(ref.token) && s.clears),
+          );
+          if (!cleared && !shared)
+            offenders.add(`${label(rule)} leaves the reset outline on ${target}`);
+        }
+      }
+    }
+  }
+  return [...offenders];
 }
 
 function selectorHasTransientStateAttr(selector: string): boolean {
@@ -1751,6 +1954,19 @@ describe("spring parity and compositor guardrails", () => {
     ).toEqual([]);
   });
 
+  it("routes text controls through shared field styles", () => {
+    expect(fields.offenders, "Use FormControls, SearchField or the shared composer field").toEqual(
+      [],
+    );
+  });
+
+  it("gives composite fields a single focus ring", () => {
+    expect(
+      findCompositeRingOffenders(RULES, fields.shells),
+      "Clear the inner outline and paint the shell with :has(...:focus-visible)",
+    ).toEqual([]);
+  });
+
   it("requires a scoped :focus-visible indicator for outline removal and pairs hover-only action reveals with :focus-within/:focus-visible", () => {
     const outlines = findOutlineNoneWithoutFocusIndicatorOffenders(
       RULES,
@@ -1781,6 +1997,89 @@ describe("spring parity and compositor guardrails", () => {
 });
 
 describe("cssInvariants detector non-vacuity", () => {
+  it("rejects the Swarm double ring and an uncleared reset outline independently", () => {
+    const file = "s/SwarmDialog.module.css";
+    const check = (css: string) => findCompositeRingOffenders(parseRules(file, css));
+    expect(
+      check(`.field:focus-within { border-color: var(--ring); }
+.field input { outline: none; }
+.field input:focus-visible { outline: 2px solid var(--ring); }`),
+    ).toEqual([
+      `${file}:1 .field:focus-within colors the shell for every focused child`,
+      `${file}:3 .field input:focus-visible paints inside .field:focus-within`,
+    ]);
+    expect(
+      check(`.field:has(input:focus-visible) { box-shadow: inset 0 0 0 1px var(--ring); }
+.field input { border: none; }
+.other input, .field input:hover { outline: none; }`),
+    ).toEqual([`${file}:1 .field:has(input:focus-visible) leaves the reset outline on input`]);
+    expect(
+      check(`.field:focus-within { border: 1px solid var(--accent); }
+.field input { outline: none; }`),
+    ).toEqual([`${file}:1 .field:focus-within colors the shell for every focused child`]);
+  });
+
+  it("checks each target and ignores independent states, sibling controls and hover reveals", () => {
+    const file = "s/Field.module.css";
+    const rules = parseRules(
+      file,
+      `.frame:has(> .framedInput:focus-visible)::after { box-shadow: inset 0 0 0 2px var(--ring); }
+.framedInput { outline: none; }
+.framedInput:focus-visible { box-shadow: inset 0 0 0 1px var(--ring); }
+.frame:focus-within { border-color: var(--border-strong); }
+.frame :is(textarea, select) { background: transparent; }
+.frame textarea { outline: 0; }
+.frame button:focus-visible { outline: 2px solid var(--ring); }
+.frame[data-active]::before, .frame[data-active]:focus-within::before { border-color: var(--accent); }
+.frame:focus-within .action { opacity: 1; }
+.other:has(.input:focus-visible) { border-color: transparent; }`,
+    );
+    expect(findCompositeRingOffenders(rules)).toEqual([
+      `${file}:3 .framedInput:focus-visible paints inside .frame:has(> .framedInput:focus-visible)::after`,
+      `${file}:4 .frame:focus-within leaves the reset outline on select`,
+    ]);
+  });
+
+  it("follows an arbitrary inner class to its JSX field and shared outline reset", () => {
+    const file = "src/components/board/Note.module.css";
+    const { shells } = collectFields({
+      "src/components/board/Note.tsx": `import form from "../ui/FormControls.module.css";
+import s from "./Note.module.css";
+const view = <div class={s.frame}><input class={[s.editor, form.framedInput]} /></div>`,
+    });
+    const rules = parseRules(
+      file,
+      ".frame:has(.editor:focus-visible) { border-color: var(--ring); }",
+    );
+    expect(findCompositeRingOffenders(rules, shells)).toEqual([
+      `${file}:1 .frame:has(.editor:focus-visible) leaves the reset outline on .editor`,
+    ]);
+    const shared = parseRules(
+      "src/components/ui/FormControls.module.css",
+      ".framedInput { outline: none; }",
+    );
+    expect(findCompositeRingOffenders([...rules, ...shared], shells)).toEqual([]);
+  });
+
+  it("resolves field classes from imports on the control, including aliases and mixed classes", () => {
+    const file = "src/components/board/Note.tsx";
+    const { offenders } = collectFields({
+      [file]: `import fields from "../ui/FormControls.module.css";
+import form from "./FormControls.module.css";
+const view = <>
+<input />
+<input type={secret ? "password" : "text"} class={form.input} />
+<textarea class={fields.hint} />
+<input type="file" /><input type={"checkbox"} /><input type="radio" />
+<input class={[form.input, fields.framedInput]} />
+<textarea class={\`\${fields.textarea} \${form.area}\`} />
+</>`,
+      "src/components/ui/Control.tsx": "const view = <input />",
+      "src/components/composer/ComposerInput.tsx": "const view = <textarea />",
+    });
+    expect(offenders).toEqual([`${file}:4 <input>`, `${file}:5 <input>`, `${file}:6 <textarea>`]);
+  });
+
   it("catches WebKit corner-shape hazards, -webkit- twin drift, translate-before-transform, focus rings, and hover-only reveals", () => {
     const clip = parseRules(
       "s/clip.module.css",
