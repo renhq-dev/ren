@@ -1,3 +1,4 @@
+import { sameValue } from "../sameValue";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { isTurnActive } from "../daemon/threads";
@@ -13,7 +14,6 @@ import {
   hasLoadingCompactionInTurn,
   streamingAssistantProse,
   runningTurnCommands,
-  sameNullableWorkingStatus,
   type WorkingStatus,
 } from "./turnStatus";
 
@@ -266,7 +266,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
   const creatingStatusHeld = createHeldMemo<WorkingStatus | null>(
     () => options.creatingStatus() ?? null,
     null,
-    sameNullableWorkingStatus,
+    sameValue,
   );
 
   const workingStatus = createHeldMemo<WorkingStatus | null>(
@@ -284,7 +284,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
       });
     },
     null,
-    sameNullableWorkingStatus,
+    sameValue,
   );
 
   const statusLabel = () => {

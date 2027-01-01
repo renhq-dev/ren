@@ -1,3 +1,4 @@
+import { sameValue } from "../sameValue";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { isInsideSurrogatePair } from "@ren/protocol/ren/records";
@@ -6,7 +7,6 @@ import {
   formatStepsSecondaryHeader,
   formatStepsSecondaryTooltip,
   formatStepsSummaryLabel,
-  sameFinishedStepsSummary,
   summarizeFinishedSteps,
   type FinishedStepsSummary,
 } from "./stepsSummary";
@@ -160,41 +160,8 @@ export function streamingAssistantProse(
 }
 
 export type WorkingStatus =
-  | { kind: "starting" }
-  | { kind: "thinking" }
-  | { kind: "working" }
-  | { kind: "compacting" }
-  | { kind: "creating_worktree" }
-  | { kind: "reasoning"; label: string }
-  | { kind: "todo"; label: string }
-  | { kind: "custom"; label: string };
-
-function sameWorkingStatus(a: WorkingStatus, b: WorkingStatus): boolean {
-  if (a.kind !== b.kind) return false;
-  switch (a.kind) {
-    case "reasoning":
-      return b.kind === "reasoning" && a.label === b.label;
-    case "todo":
-      return b.kind === "todo" && a.label === b.label;
-    case "custom":
-      return b.kind === "custom" && a.label === b.label;
-    case "starting":
-    case "thinking":
-    case "working":
-    case "compacting":
-    case "creating_worktree":
-      return true;
-    default:
-      return a satisfies never;
-  }
-}
-
-export function sameNullableWorkingStatus(
-  a: WorkingStatus | null,
-  b: WorkingStatus | null,
-): boolean {
-  return a === b || (a !== null && b !== null && sameWorkingStatus(a, b));
-}
+  | { kind: "starting" | "thinking" | "working" | "compacting" | "creating_worktree" }
+  | { kind: "reasoning" | "todo" | "custom"; label: string };
 
 export function formatWorkingStatus(
   status: WorkingStatus,
@@ -324,27 +291,8 @@ export function formatStepsGroupHeader(
   }
 }
 
-export function sameStepsGroupHeader(a: StepsGroupHeader, b: StepsGroupHeader): boolean {
-  if (a.kind !== b.kind || a.runningCount !== b.runningCount) return false;
-  switch (a.kind) {
-    case "summary":
-      return b.kind === "summary" && sameFinishedStepsSummary(a.summary, b.summary);
-    case "running_only":
-      return true;
-    case "tool_calls":
-      return b.kind === "tool_calls" && a.toolCount === b.toolCount;
-    case "tools_and_thoughts":
-      return (
-        b.kind === "tools_and_thoughts" &&
-        a.toolCount === b.toolCount &&
-        a.thoughtCount === b.thoughtCount
-      );
-    case "thoughts":
-      return b.kind === "thoughts" && a.thoughtCount === b.thoughtCount;
-    default:
-      return a satisfies never;
-  }
-}
+export const sameStepsGroupHeader: (a: StepsGroupHeader, b: StepsGroupHeader) => boolean =
+  sameValue;
 
 export function stepImagesByCall(items: readonly TimelineItem[]): ReadonlyMap<string, ToolImage[]> {
   const byCall = new Map<string, ToolImage[]>();

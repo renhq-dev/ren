@@ -1,3 +1,4 @@
+import { sameValue } from "../../lib/sameValue";
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { Keyed } from "../../lib/keyed";
@@ -28,7 +29,6 @@ import {
   currentTurnTodos,
   deriveWorkingStatus,
   formatWorkingStatus,
-  sameNullableWorkingStatus,
 } from "../../lib/timeline/turnStatus";
 import { preloadTimelineVisuals } from "../timeline/MessageSegmentView";
 import { TurnStatusRow } from "../timeline/StatusRow";
@@ -76,7 +76,7 @@ function Transcript(props: TranscriptProps) {
   const todos = createMemo(() => (working() ? currentTurnTodos(items()) : null));
   const showWorking = () => working() && (streamingKey() === null || Boolean(todos()));
   const workingStatus = createMemo(() => (showWorking() ? deriveWorkingStatus(items()) : null), {
-    equals: sameNullableWorkingStatus,
+    equals: sameValue,
   });
   const workingLabel = () => formatWorkingStatus(workingStatus() ?? { kind: "working" });
   const footerHold = createTurnFooterHold();

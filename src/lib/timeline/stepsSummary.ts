@@ -7,14 +7,9 @@ import type { TimelineItem } from "./timeline";
 import { describeStep } from "./toolCalls";
 
 type StepsClause =
-  | { kind: "edited"; count: number; fileName?: string }
-  | { kind: "ran_tests" }
-  | { kind: "ran_commands"; count: number }
-  | { kind: "started_subagents"; count: number }
-  | { kind: "searched_web" }
-  | { kind: "fetched_pages"; count: number }
-  | { kind: "read"; count: number; fileName?: string }
-  | { kind: "searched_codebase" };
+  | { kind: "edited" | "read"; count: number; fileName?: string }
+  | { kind: "ran_commands" | "started_subagents" | "fetched_pages"; count: number }
+  | { kind: "ran_tests" | "searched_web" | "searched_codebase" };
 
 interface StepsDiffCounts {
   added: number;
@@ -103,98 +98,32 @@ function singleFileName(paths: ReadonlySet<string>): string | undefined {
   return name || undefined;
 }
 
-function sameStepsClause(a: StepsClause | undefined, b: StepsClause | undefined): boolean {
-  if (a === b) return true;
-  if (!a || !b || a.kind !== b.kind) return false;
-  switch (a.kind) {
-    case "edited":
-      return b.kind === "edited" && a.count === b.count && a.fileName === b.fileName;
-    case "read":
-      return b.kind === "read" && a.count === b.count && a.fileName === b.fileName;
-    case "ran_commands":
-      return b.kind === "ran_commands" && a.count === b.count;
-    case "started_subagents":
-      return b.kind === "started_subagents" && a.count === b.count;
-    case "fetched_pages":
-      return b.kind === "fetched_pages" && a.count === b.count;
-    case "ran_tests":
-    case "searched_web":
-    case "searched_codebase":
-      return true;
-    default:
-      return a satisfies never;
-  }
-}
-
-function sameStepsDiffCounts(
-  a: StepsDiffCounts | undefined,
-  b: StepsDiffCounts | undefined,
-): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return a.added === b.added && a.removed === b.removed;
-}
-
-export function sameFinishedStepsSummary(
-  a: FinishedStepsSummary,
-  b: FinishedStepsSummary,
-): boolean {
-  return (
-    sameStepsClause(a.primary, b.primary) &&
-    sameStepsClause(a.secondary, b.secondary) &&
-    sameStepsDiffCounts(a.diff, b.diff)
-  );
-}
-
-function formatStepsClauseLead(clause: StepsClause, translator: Translator): string {
+function formatStepsClause(
+  clause: StepsClause,
+  position: "lead" | "cont",
+  translator: Translator,
+): string {
   switch (clause.kind) {
     case "edited":
       return clause.fileName
-        ? translator.t("format.steps.lead.editedFile", { fileName: clause.fileName })
-        : translator.t("format.steps.lead.editedFiles", { count: clause.count });
+        ? translator.t(`format.steps.${position}.editedFile`, { fileName: clause.fileName })
+        : translator.t(`format.steps.${position}.editedFiles`, { count: clause.count });
     case "ran_tests":
-      return translator.t("format.steps.lead.ranTests");
+      return translator.t(`format.steps.${position}.ranTests`);
     case "ran_commands":
-      return translator.t("format.steps.lead.ranCommands", { count: clause.count });
+      return translator.t(`format.steps.${position}.ranCommands`, { count: clause.count });
     case "started_subagents":
-      return translator.t("format.steps.lead.startedSubagents", { count: clause.count });
+      return translator.t(`format.steps.${position}.startedSubagents`, { count: clause.count });
     case "searched_web":
-      return translator.t("format.steps.lead.searchedWeb");
+      return translator.t(`format.steps.${position}.searchedWeb`);
     case "fetched_pages":
-      return translator.t("format.steps.lead.fetchedPages", { count: clause.count });
+      return translator.t(`format.steps.${position}.fetchedPages`, { count: clause.count });
     case "read":
       return clause.fileName
-        ? translator.t("format.steps.lead.readFile", { fileName: clause.fileName })
-        : translator.t("format.steps.lead.readFiles", { count: clause.count });
+        ? translator.t(`format.steps.${position}.readFile`, { fileName: clause.fileName })
+        : translator.t(`format.steps.${position}.readFiles`, { count: clause.count });
     case "searched_codebase":
-      return translator.t("format.steps.lead.searchedCodebase");
-    default:
-      return clause satisfies never;
-  }
-}
-
-function formatStepsClauseContinuation(clause: StepsClause, translator: Translator): string {
-  switch (clause.kind) {
-    case "edited":
-      return clause.fileName
-        ? translator.t("format.steps.cont.editedFile", { fileName: clause.fileName })
-        : translator.t("format.steps.cont.editedFiles", { count: clause.count });
-    case "ran_tests":
-      return translator.t("format.steps.cont.ranTests");
-    case "ran_commands":
-      return translator.t("format.steps.cont.ranCommands", { count: clause.count });
-    case "started_subagents":
-      return translator.t("format.steps.cont.startedSubagents", { count: clause.count });
-    case "searched_web":
-      return translator.t("format.steps.cont.searchedWeb");
-    case "fetched_pages":
-      return translator.t("format.steps.cont.fetchedPages", { count: clause.count });
-    case "read":
-      return clause.fileName
-        ? translator.t("format.steps.cont.readFile", { fileName: clause.fileName })
-        : translator.t("format.steps.cont.readFiles", { count: clause.count });
-    case "searched_codebase":
-      return translator.t("format.steps.cont.searchedCodebase");
+      return translator.t(`format.steps.${position}.searchedCodebase`);
     default:
       return clause satisfies never;
   }
@@ -204,11 +133,11 @@ export function formatStepsSummaryLabel(
   summary: FinishedStepsSummary,
   translator: Translator = i18n(),
 ): string {
-  const lead = formatStepsClauseLead(summary.primary, translator);
+  const lead = formatStepsClause(summary.primary, "lead", translator);
   if (summary.diff || !summary.secondary) return lead;
   return translator.t("format.steps.pair", {
     primary: lead,
-    secondary: formatStepsClauseContinuation(summary.secondary, translator),
+    secondary: formatStepsClause(summary.secondary, "cont", translator),
   });
 }
 
@@ -217,7 +146,7 @@ export function formatStepsSecondaryHeader(
   translator: Translator = i18n(),
 ): string {
   return translator.t("format.steps.secondaryHeader", {
-    secondary: formatStepsClauseContinuation(clause, translator),
+    secondary: formatStepsClause(clause, "cont", translator),
   });
 }
 
@@ -225,7 +154,7 @@ export function formatStepsSecondaryTooltip(
   clause: StepsClause,
   translator: Translator = i18n(),
 ): string {
-  return formatStepsClauseContinuation(clause, translator);
+  return formatStepsClause(clause, "cont", translator);
 }
 
 export function summarizeFinishedSteps(
