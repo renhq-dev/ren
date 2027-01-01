@@ -472,7 +472,12 @@ export function Timeline(props: TimelineProps) {
     if (!id || id !== props.threadId || switching() || !ready() || working()) return null;
     return findLatestReply(id, displayedItems());
   });
-  const jumpBtnPresence = viewport.jumpPresence;
+  const jumpTarget = createMemo(() => {
+    if (!ready() || leaving() || paneState()) return null;
+    const target = viewport.jumpTarget();
+    return target === "reply" && !replyKey() ? null : target;
+  });
+  const jumpBtnPresence = createPresenceValue(jumpTarget, PRESENCE_EXIT_MS, shownThreadKey);
   const jumpMounted = createMemo(() => jumpBtnPresence.value() !== null);
   const jumpToReply = createMemo(() => jumpBtnPresence.value() === "reply");
   const jumpLabel = createMemo(() =>

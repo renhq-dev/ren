@@ -6,8 +6,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
 import { PANE_LOADING_DELAY_MS, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
+import * as timelineEffects from "../../lib/timeline/timelineEffects";
 import { SWITCH_HOLD_MS, SWITCH_LEAVE_MS } from "../../lib/timeline/timelineSession";
-import { makeToolCall } from "../../test/builders";
+import { makeTimelineEntry, makeTimelinePage, makeToolCall } from "../../test/builders";
 import { stubMatchMedia } from "../../test/domStubs";
 import { Timeline } from "./Timeline";
 
@@ -47,6 +48,10 @@ const page = {
 let arrival = Promise.withResolvers<unknown>();
 const refetches: Record<string, () => Promise<unknown>> = {
   loaded: () => Promise.resolve(page),
+  "long-reply": async () =>
+    makeTimelinePage([
+      makeTimelineEntry(1, { type: "assistant_message", text: "Long reply\n\n".repeat(60) }),
+    ]),
   arriving: () => arrival.promise,
   "sender-loading": () => arrival.promise,
 };
@@ -70,7 +75,8 @@ function mountThread(initial: string, api = client) {
   dispose = render(
     () => (
       <Timeline
-        client={api}
+        client={threadId() === "offline" ? null : api}
+        hostOffline={threadId() === "offline" ? "Host offline" : null}
         threadId={threadId()}
         thread={{ status: "idle" } as RenAgent}
         creating={false}
@@ -151,6 +157,40 @@ it("keeps the loading pane out until the old thread has finished fading", async 
   await vi.advanceTimersByTimeAsync(1);
   expect(document.body.textContent).not.toContain("Loaded message");
   expect(loadingPane()?.contains(spinner())).toBe(true);
+});
+
+it("removes a stale reply jump when loading, error or offline panes replace the reply", async () => {
+  const createAnchor = timelineEffects.createTimelineAnchor;
+  const anchor = vi
+    .spyOn(timelineEffects, "createTimelineAnchor")
+    .mockImplementationOnce((options) => {
+      const [jumpTarget] = createSignal("reply" as const);
+      return { ...createAnchor(options), jumpTarget };
+    });
+  const setThreadId = mountThread("long-reply");
+  anchor.mockRestore();
+  const jump = () => document.querySelector("[data-timeline-jump]");
+  const expectReply = () => {
+    expect(document.body.textContent).toContain("Long reply");
+    expect(jump()).not.toBeNull();
+  };
+  await vi.waitFor(expectReply);
+  vi.useFakeTimers();
+  setThreadId("arriving");
+  await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS + SWITCH_LEAVE_MS);
+  expect(loadingPane()).not.toBeNull();
+  expect(jump()).toBeNull();
+  arrival.reject(new Error("Thread unavailable"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(document.body.textContent).toContain("Thread unavailable");
+  expect(jump()).toBeNull();
+
+  setThreadId("long-reply");
+  await vi.waitFor(expectReply);
+  setThreadId("offline");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(document.body.textContent).toContain("Host offline");
+  expect(jump()).toBeNull();
 });
 
 it("never mounts the loading pane for a thread that arrives while the old one fades", async () => {

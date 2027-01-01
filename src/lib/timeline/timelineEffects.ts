@@ -140,7 +140,9 @@ export function createTimelineAnchor(options: {
 }) {
   const [stickToBottom, setStickToBottom] = createSignal(true);
   const [atLatest, setAtLatest] = createSignal(true);
-  const [jumpTarget, setJumpTarget] = createSignal<"reply" | "latest" | null>(null);
+  const [jumpTarget, setJumpTarget] = createSignal<"reply" | "latest" | null>(null, {
+    ownedWrite: true,
+  });
   const replyTop = () => {
     const key = untrack(options.replyKey);
     if (!key) return null;
@@ -179,7 +181,11 @@ export function createTimelineAnchor(options: {
       return () => anchor.dispose();
     },
   );
-  return { stickToBottom, atLatest, jumpTarget, replyTop, anchor: () => anchor };
+  const reset = () => {
+    anchor.reset();
+    setJumpTarget(null);
+  };
+  return { stickToBottom, atLatest, jumpTarget, replyTop, reset, anchor: () => anchor };
 }
 
 interface TimelineViewportOptimisticSink {
