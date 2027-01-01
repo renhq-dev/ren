@@ -18,14 +18,7 @@ import type { OptimisticStore } from "../composer/optimistic";
 import { isForkTranscript } from "../composer/queue";
 import { normalizeDraftHost, type DraftContent } from "../composer/composerDrafts";
 import type { DaemonStore } from "../daemon/daemon";
-import {
-  hostIdFromKey,
-  rawIdFromKey,
-  toHostKey,
-  asHostKey,
-  asRawId,
-  type HostId,
-} from "../daemon/hostRef";
+import { hostIdFromKey, asHostKey, type HostId } from "../daemon/hostRef";
 import type { Profile } from "../daemon/profileRecords";
 import { threadDisplayName } from "../daemon/threads";
 import { createHostScope, type HostScopeDaemon } from "../harnesses/hostScope";
@@ -35,7 +28,7 @@ import {
   resolveModelReasoningOption,
   type HarnessCatalogEntry,
 } from "../harnesses/models";
-import { verifiedOptions, type OptionValues } from "../harnesses/options";
+import type { OptionValues } from "../harnesses/options";
 import { matchProfile } from "../harnesses/profiles";
 import { joinResetKey } from "../interaction/stableOrder";
 import { i18n } from "../i18n/runtime";
@@ -650,6 +643,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     if (patch) editChoice(patch);
   };
 
+  const blocked = (message: string) => ({ kind: "blocked" as const, message });
   const submission = createMemo(() => {
     const attached = readyFiles(files());
     if (!draftHostOnline() || !hasContent() || !attached || forkPending()) {
@@ -657,72 +651,48 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     }
     if (!catalog().loaded && !locationValid()) return null;
     const issue = targetIssue();
-    if (issue) return issue.message;
+    if (issue) return blocked(issue.message);
     const entry = harnessEntry();
     const model = activeModel();
     if (!entry || !model) {
       const harness = shownDraft().provider;
       const translator = i18n();
-      return harness
-        ? translator.t("threads.draft.harnessModelsLoading", {
-            harness: formatHarnessLabel(harness),
-          })
-        : translator.t("threads.draft.modelsLoading");
+      return blocked(
+        harness
+          ? translator.t("threads.draft.harnessModelsLoading", {
+              harness: formatHarnessLabel(harness),
+            })
+          : translator.t("threads.draft.modelsLoading"),
+      );
     }
     const chosen = draftLocation();
     if (!chosen || !locationValid()) {
-      return i18n().t("threads.draft.selectedLocationUnavailable");
+      return blocked(i18n().t("threads.draft.selectedLocationUnavailable"));
     }
-    return { entry, model, chosen, attached };
+    return {
+      kind: "ready" as const,
+      chosen,
+      files: attached,
+      harnessId: entry.provider,
+      pref: { modelId: model.id, thinkingOptionId: reasoningId(), modeId: permissionId() },
+    };
   });
 
   const submit = async (): Promise<void> => {
     const ready = submission();
     if (!ready) return;
-    if (typeof ready === "string") {
-      setError(ready);
+    if (ready.kind === "blocked") {
+      setError(ready.message);
       return;
     }
-    const { entry, model, chosen, attached } = ready;
-    const chosenOptions = worktreeOptions();
-    const currentShown = shownDraft();
-    const submitted = {
-      ...currentShown,
-      providerOptions: verifiedOptions(currentShown),
-      carriesOptions: false,
-    };
     const content = draftContent();
-    const text = serializeMentionsForWire(content.text, content.mentions).trim();
-    const harnessId = entry.provider;
-    const pref = {
-      modelId: model.id,
-      thinkingOptionId: reasoningId(),
-      modeId: permissionId(),
-    };
-    const hostId = activeHostId();
-    const reuseIds = canReusePendingSubmissionIds(submitted, attached.images.length, {
-      hostId,
-      location: chosen,
-      provider: harnessId,
-    });
-    const rawId =
-      (reuseIds && submitted.pendingAgentId && rawIdFromKey(submitted.pendingAgentId)) ||
-      asRawId(crypto.randomUUID());
-    const threadId = toHostKey(hostId, rawId);
-    const clientMessageId = (reuseIds && submitted.pendingClientMessageId) || crypto.randomUUID();
     await launchThread(
       {
-        hostId,
-        threadId,
-        rawId,
-        clientMessageId,
-        text,
-        submitted,
-        harnessId,
-        pref,
-        files: attached,
-        chosen,
-        chosenOptions,
+        ...ready,
+        hostId: activeHostId(),
+        text: serializeMentionsForWire(content.text, content.mentions).trim(),
+        draft: shownDraft(),
+        chosenOptions: worktreeOptions(),
         currentCatalog: catalog(),
         harnesses: harnessCatalog(),
         startFolderId: movedFolderId(),
@@ -793,8 +763,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       return needsLocation();
     },
     get canSubmit() {
-      const ready = submission();
-      return ready !== null && typeof ready !== "string";
+      return submission()?.kind === "ready";
     },
     get provider() {
       return shownDraft().provider ?? harnessEntry()?.provider ?? null;

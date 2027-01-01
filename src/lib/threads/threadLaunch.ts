@@ -4,7 +4,16 @@ import { imagePreviewRefs, outgoingAttachments } from "../composer/images";
 import { optimisticUserItem, type OptimisticStore } from "../composer/optimistic";
 import type { QueueAttachment } from "../composer/queue";
 import type { DaemonStore } from "../daemon/daemon";
-import type { HostId, HostIdInput, HostKey, RawId, RawIdInput } from "../daemon/hostRef";
+import {
+  asRawId,
+  rawIdFromKey,
+  toHostKey,
+  type HostId,
+  type HostIdInput,
+  type HostKey,
+  type RawIdInput,
+} from "../daemon/hostRef";
+import { verifiedOptions } from "../harnesses/options";
 import { errorText } from "../errorText";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import { i18n } from "../i18n/runtime";
@@ -13,7 +22,7 @@ import { resolveDraftDetails } from "../locations/newThreadSidebar";
 import type { NewWorktreeOptions } from "../locations/worktreeOptions";
 import type { SidebarStore } from "../sidebar/sidebarStore";
 import { parseForkOrigin, parseUserFiles } from "../timeline/timeline";
-import { clearIfPending, patchIfPending, save } from "./draftStorage";
+import { canReusePendingSubmissionIds, clearIfPending, patchIfPending, save } from "./draftStorage";
 import type { NewThreadDraft } from "./newThreadResolution";
 import {
   type createPendingThreadsOverlay,
@@ -40,11 +49,8 @@ export interface CreateThreadOptions {
 
 interface ThreadLaunch {
   hostId: HostId | null;
-  threadId: HostKey;
-  rawId: RawId;
-  clientMessageId: string;
   text: string;
-  submitted: NewThreadDraft;
+  draft: NewThreadDraft;
   harnessId: string;
   pref: { modelId: string; thinkingOptionId: string | null; modeId: string | null };
   files: ReadyFiles;
@@ -73,11 +79,8 @@ interface LaunchServices {
 export async function launchThread(launch: ThreadLaunch, services: LaunchServices): Promise<void> {
   const {
     hostId,
-    threadId,
-    rawId,
-    clientMessageId,
     text,
-    submitted,
+    draft,
     harnessId,
     pref,
     files: { images: attached, attachments },
@@ -88,6 +91,18 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
     startFolderId,
   } = launch;
   const { daemon, sidebar, optimistic, pendingThreads, onLaunch, closeDraft } = services;
+  const reuse = canReusePendingSubmissionIds(draft, attached.length, {
+    hostId,
+    location: chosen,
+    provider: harnessId,
+  });
+  const rawId =
+    reuse && draft.pendingAgentId
+      ? rawIdFromKey(draft.pendingAgentId)
+      : asRawId(crypto.randomUUID());
+  const threadId = toHostKey(hostId, rawId);
+  const clientMessageId = (reuse && draft.pendingClientMessageId) || crypto.randomUUID();
+  const providerOptions = verifiedOptions(draft);
   const createdAt = new Date().toISOString();
 
   const input: PendingThreadInput = {
@@ -95,7 +110,7 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
     modelId: pref.modelId,
     thinkingOptionId: pref.thinkingOptionId,
     permissionId: pref.modeId,
-    providerOptions: submitted.providerOptions,
+    providerOptions,
     threadId,
     harnessId,
     prompt: text,
@@ -183,8 +198,8 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
         harnessModel: `${harnessId}/${pref.modelId}`,
         thinkingOptionId: pref.thinkingOptionId,
         permissionId: pref.modeId,
-        systemPrompt: submitted.systemPrompt,
-        options: submitted.providerOptions,
+        systemPrompt: draft.systemPrompt,
+        options: providerOptions,
         ...(text ? { prompt: text } : {}),
         clientMessageId,
         attachments: outgoingAttachments(attached, attachments),
@@ -205,9 +220,11 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
   };
 
   save({
-    ...submitted,
-    hostId: submitted.hostId ?? hostId,
-    provider: submitted.provider ?? harnessId,
+    ...draft,
+    providerOptions,
+    carriesOptions: false,
+    hostId: draft.hostId ?? hostId,
+    provider: draft.provider ?? harnessId,
     destination: chosen,
     pendingAgentId: threadId,
     pendingClientMessageId: clientMessageId,
