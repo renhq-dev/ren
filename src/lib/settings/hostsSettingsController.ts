@@ -42,7 +42,7 @@ import type { HostsEntryPage, HostsSettingsData } from "./settingsData";
 import type { RegisterCloseGuard } from "./settingsDirtyGuard";
 import { createSettingsDirtyForm, createSettingsDrilldown } from "./settingsListPage";
 import { bindHostResource, bindVanishedDetailFallback } from "./hostResource";
-import { daemonFacts } from "./systemAdmin";
+import { serverFacts } from "./systemAdmin";
 import type { FleetUpdates } from "../platform/hostUpdates";
 import { getSystemStore, updateAllHosts } from "./systemStore";
 
@@ -245,7 +245,7 @@ export function createEditHostController(options: EditHostControllerOptions) {
     buildHostFacts(
       options.host(),
       options.hosts().nowMs(),
-      daemonFacts(system()?.summary() ?? null),
+      serverFacts(system()?.summary() ?? null),
       options.hosts().health(options.host()),
       undefined,
       options.hosts().drift(options.host()),

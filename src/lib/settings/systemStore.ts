@@ -7,7 +7,7 @@ import type { RenDaemonClient } from "../daemon/daemon";
 import { getHostConfigStore } from "../daemon/hostConfigStore";
 import {
   isInstalling,
-  readDaemonSummary,
+  readServerSummary,
   readDictation,
   readMainCheckoutAutoUpdate,
   readPromptPredictions,
@@ -15,7 +15,7 @@ import {
   readVisuals,
   titlesChanges,
   type DaemonConfig,
-  type DaemonSummary,
+  type ServerSummary,
   type SpeechModel,
   NO_TITLES_EDIT,
   type ThreadTitlesEdit,
@@ -81,7 +81,7 @@ export function createSystemStore(client: RenDaemonClient) {
   };
   const [pendingModels, setPendingModels] = createSignal<ReadonlySet<string>>(new Set());
   const activePendingModels = new Set<string>();
-  const [summary, setSummary] = createSignal<DaemonSummary | null>(null);
+  const [summary, setSummary] = createSignal<ServerSummary | null>(null);
   const [pendingFeatures, setPendingFeatures] = createSignal<
     ReadonlyMap<SystemToggleFeature, boolean>
   >(new Map());
@@ -171,7 +171,7 @@ export function createSystemStore(client: RenDaemonClient) {
     clients: PromiseSettledResult<Awaited<ReturnType<typeof readClients>>>,
   ) => {
     setSummary(
-      readDaemonSummary(
+      readServerSummary(
         serverInfo(),
         status.status === "fulfilled" ? status.value : null,
         clients.status === "fulfilled" ? clients.value.sessions : null,

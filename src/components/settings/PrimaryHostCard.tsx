@@ -31,7 +31,7 @@ import {
 } from "../../lib/platform/platform";
 import type { RemoteAccessStatus } from "../../lib/platform/remoteAccess";
 import {
-  describeDaemon,
+  describeServerBuild,
   describePrimaryHost,
   restartLocalService,
 } from "../../lib/settings/systemAdmin";
@@ -167,11 +167,11 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
   const summary = () => props.store?.summary() ?? null;
   const hostname = createMemo(() => props.host?.hostname || summary()?.hostname);
   const hostLabel = createMemo(() => props.host?.label || hostname() || primaryHostLabel());
-  const daemon = createMemo(() => describeDaemon(summary()));
+  const serverBuild = createMemo(() => describeServerBuild(summary()));
   const metadata = createMemo(() => {
     const name = hostname();
     if (fleetUpdate()) return props.host?.customLabel && name !== hostLabel() ? name : null;
-    const details = daemon()?.text ?? props.host?.serverId;
+    const details = serverBuild()?.text ?? props.host?.serverId;
     return name && props.host?.customLabel && name !== hostLabel() && details
       ? i18n().format.list([name, details], { type: "unit", style: "short" })
       : details;
@@ -229,8 +229,8 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
   const buildTooltip = createMemo(() =>
     formatBuildTooltip(props.current.bundleId, props.current.builtAt),
   );
-  const daemonTooltip = createMemo(() =>
-    !fleetUpdate() && daemon()?.text ? daemon()?.tooltip : undefined,
+  const serverBuildTooltip = createMemo(() =>
+    !fleetUpdate() && serverBuild()?.text ? serverBuild()?.tooltip : undefined,
   );
   const activeStore = createMemo(() => (props.connected ? props.store : null));
   const localServiceRestart = createMemo(
@@ -325,11 +325,11 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
           <Show when={metadata()}>
             {(text) => (
               <span
-                class={`${list.subtitle} ${styles.daemon} ${parts.mono}`}
+                class={`${list.subtitle} ${styles.serverBuild} ${parts.mono}`}
                 data-selectable="true"
                 translate="no"
               >
-                <Show when={daemonTooltip()} fallback={text()}>
+                <Show when={serverBuildTooltip()} fallback={text()}>
                   {(tip) => (
                     <span
                       tabindex={0}

@@ -189,7 +189,7 @@ export function describeSpeechModel(model: SpeechModel): { text: string; danger:
   }
 }
 
-export interface DaemonSummary {
+export interface ServerSummary {
   hostname: string | null;
   version: string | null;
   build: string | null;
@@ -198,11 +198,11 @@ export interface DaemonSummary {
   clients: number | null;
 }
 
-export function readDaemonSummary(
+export function readServerSummary(
   info: ServerInfo | null,
   status: DaemonStatus | null,
   clients: ReadonlyArray<Pick<ConnectedClient, "socketCount">> | null,
-): DaemonSummary {
+): ServerSummary {
   const stamp = status?.renBuild ? status : info;
   const extra = (status?.extraListeners ?? []).filter((listener) => listener.state === "listening");
   return {
@@ -243,8 +243,8 @@ export function describePrimaryHost(
 
 const SHORT_BUILD_CHARS = 8;
 
-export function describeDaemon(
-  summary: DaemonSummary | null,
+export function describeServerBuild(
+  summary: ServerSummary | null,
 ): { text: string; tooltip?: ReturnType<typeof formatBuildTooltip> } | null {
   const parts = [
     summary?.version && `v${summary.version}`,
@@ -257,7 +257,7 @@ export function describeDaemon(
   };
 }
 
-export function daemonFacts(summary: DaemonSummary | null): HostFact[] {
+export function serverFacts(summary: ServerSummary | null): HostFact[] {
   if (!summary) return [];
   const facts: HostFact[] = [];
   const version = summary.version ? `v${summary.version}` : summary.build;

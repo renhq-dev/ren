@@ -4,15 +4,15 @@ import { formatBuildTooltip } from "../platform/appUpdateState";
 import {
   applyTitlesEdit,
   assignModel,
-  daemonFacts,
-  describeDaemon,
+  serverFacts,
+  describeServerBuild,
   describePrimaryHost,
   describeSpeechModel,
   diagnosticsFileName,
   splitSpeechModels,
   pickForSlot,
   pickModel,
-  readDaemonSummary,
+  readServerSummary,
   readDictation,
   readPromptPredictions,
   readThreadTitles,
@@ -40,7 +40,7 @@ const model = (patch: Partial<SpeechModel> = {}): SpeechModel => ({
   ...patch,
 });
 
-describe("systemAdmin speech and daemon", () => {
+describe("systemAdmin speech and server", () => {
   it("reads dictation, describes and splits speech models, and names the diagnostics file", () => {
     const cfg = (features: unknown) => ({ features }) as Parameters<typeof readDictation>[0];
     expect(
@@ -86,9 +86,9 @@ describe("systemAdmin speech and daemon", () => {
     expect(describePrimaryHost(false, "service", "127.0.0.1:5173", 2)).toBe("Not connected");
   });
 
-  it("reads the daemon's summary, preferring its status over the handshake", () => {
-    type Info = Parameters<typeof readDaemonSummary>[0];
-    type Status = Parameters<typeof readDaemonSummary>[1];
+  it("reads the server summary, preferring its status over the handshake", () => {
+    type Info = Parameters<typeof readServerSummary>[0];
+    type Status = Parameters<typeof readServerSummary>[1];
     const builtAt = "2026-12-22T10:42:00.000Z";
     const info = {
       version: "0.22.1",
@@ -106,7 +106,7 @@ describe("systemAdmin speech and daemon", () => {
       ],
     } as unknown as Status;
 
-    const live = readDaemonSummary(info, status, [{ socketCount: 1 }, { socketCount: 0 }]);
+    const live = readServerSummary(info, status, [{ socketCount: 1 }, { socketCount: 0 }]);
     expect(live).toEqual({
       hostname: "Studio",
       version: "0.22.3",
@@ -115,7 +115,7 @@ describe("systemAdmin speech and daemon", () => {
       listen: ["127.0.0.1:6768", "100.1:6768"],
       clients: 1,
     });
-    expect(daemonFacts(live)).toEqual([
+    expect(serverFacts(live)).toEqual([
       {
         id: "version",
         label: "Version",
@@ -128,7 +128,7 @@ describe("systemAdmin speech and daemon", () => {
       { id: "clients", label: "Clients", value: "1 connected" },
     ]);
 
-    const handshake = readDaemonSummary(info, null, null);
+    const handshake = readServerSummary(info, null, null);
     expect(handshake).toMatchObject({
       version: "0.22.1",
       build: "edc3c2275470",
@@ -136,15 +136,17 @@ describe("systemAdmin speech and daemon", () => {
       listen: [],
       clients: null,
     });
-    expect(describeDaemon(handshake)).toEqual({
+    expect(describeServerBuild(handshake)).toEqual({
       text: "v0.22.1, edc3c227",
       tooltip: formatBuildTooltip("edc3c2275470", builtAt),
     });
-    expect(describeDaemon(readDaemonSummary({ version: "0.22.1" } as Info, null, null))).toEqual({
+    expect(
+      describeServerBuild(readServerSummary({ version: "0.22.1" } as Info, null, null)),
+    ).toEqual({
       text: "v0.22.1",
     });
-    expect(describeDaemon(readDaemonSummary(null, null, null))).toBeNull();
-    expect(daemonFacts(null)).toEqual([]);
+    expect(describeServerBuild(readServerSummary(null, null, null))).toBeNull();
+    expect(serverFacts(null)).toEqual([]);
   });
 });
 

@@ -56,7 +56,7 @@
   min-height: 1lh;
 }
 
-.daemon {
+.serverBuild {
   align-self: flex-start;
   max-width: 100%;
 }
