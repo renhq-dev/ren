@@ -600,7 +600,7 @@ describe("usage multi-account and multi-host identity", () => {
     const remoteDistinct = make("claude:remote-lab.org99999", "ml@lab.test", 80);
     const merged = mergeMultiHostUsageReports(
       [personal],
-      [{ serverId: "srv_gpu", hostLabel: "GPU Box", reports: [remoteShared, remoteDistinct] }],
+      [{ hostId: "srv_gpu", hostLabel: "GPU Box", reports: [remoteShared, remoteDistinct] }],
       { parentHarnessByAccountId },
     );
     expect(merged.map((r) => [r.id, r.hostLabel ?? null])).toEqual([
@@ -613,7 +613,7 @@ describe("usage multi-account and multi-host identity", () => {
     const bob = make(`claude:acct_bob_0002.${sharedOrg}`, "bob@team.test", 70);
     const orgMerged = mergeMultiHostUsageReports(
       [alice],
-      [{ serverId: "srv_gpu", hostLabel: "GPU Box", reports: [bob] }],
+      [{ hostId: "srv_gpu", hostLabel: "GPU Box", reports: [bob] }],
       { parentHarnessByAccountId },
     );
     expect(orgMerged).toHaveLength(2);
@@ -665,9 +665,9 @@ describe("usage multi-account and multi-host identity", () => {
     const merged = mergeMultiHostUsageReports(
       [primaryRejected],
       [
-        { serverId: "srv_mini", hostLabel: "mini", reports: [peerAvailable] },
+        { hostId: "srv_mini", hostLabel: "mini", reports: [peerAvailable] },
         {
-          serverId: "srv_other",
+          hostId: "srv_other",
           hostLabel: "other",
           reports: [{ ...peerAvailable, id: "codex:other-tail" }],
         },
@@ -715,7 +715,7 @@ describe("usage multi-account and multi-host identity", () => {
     };
     const mergedClaude = mergeMultiHostUsageReports(
       [expiredPrimaryClaude],
-      [{ serverId: "srv_mini", hostLabel: "mini", reports: [healthyPeerClaude] }],
+      [{ hostId: "srv_mini", hostLabel: "mini", reports: [healthyPeerClaude] }],
       { parentHarnessByAccountId },
     );
     expect(mergedClaude).toHaveLength(1);
@@ -734,7 +734,7 @@ describe("usage multi-account and multi-host identity", () => {
     };
     const fromDeferred = mergeMultiHostUsageReports(
       [primaryDeferred],
-      [{ serverId: "srv_mini", hostLabel: "mini", reports: [peerAvailable] }],
+      [{ hostId: "srv_mini", hostLabel: "mini", reports: [peerAvailable] }],
       { parentHarnessByAccountId },
     );
     expect(fromDeferred[0]?.refreshDeferred).toBeUndefined();
@@ -745,7 +745,7 @@ describe("usage multi-account and multi-host identity", () => {
     };
     const fromDisabled = mergeMultiHostUsageReports(
       [primaryDisabled],
-      [{ serverId: "srv_mini", hostLabel: "mini", reports: [peerAvailable] }],
+      [{ hostId: "srv_mini", hostLabel: "mini", reports: [peerAvailable] }],
       { parentHarnessByAccountId },
     );
     expect(fromDisabled[0]?.defaultEnabled).toBeUndefined();
@@ -754,8 +754,8 @@ describe("usage multi-account and multi-host identity", () => {
     const peerOnly = mergeMultiHostUsageReports(
       [],
       [
-        { serverId: "srv_bad", hostLabel: "Bad", reports: [primaryRejected] },
-        { serverId: "srv_good", hostLabel: "Good", reports: [peerAvailable] },
+        { hostId: "srv_bad", hostLabel: "Bad", reports: [primaryRejected] },
+        { hostId: "srv_good", hostLabel: "Good", reports: [peerAvailable] },
       ],
       { parentHarnessByAccountId },
     );
@@ -783,7 +783,7 @@ describe("usage multi-account and multi-host identity", () => {
     };
     const crossWorkspace = mergeMultiHostUsageReports(
       [personalRejected],
-      [{ serverId: "srv_mini", hostLabel: "mini", reports: [teamAvailable] }],
+      [{ hostId: "srv_mini", hostLabel: "mini", reports: [teamAvailable] }],
       { parentHarnessByAccountId },
     );
     expect(crossWorkspace).toHaveLength(1);
@@ -816,7 +816,7 @@ describe("usage multi-account and multi-host identity", () => {
     };
     const crossCopilot = mergeMultiHostUsageReports(
       [copilotPrimaryRejected],
-      [{ serverId: "srv_mini", hostLabel: "mini", reports: [copilotOtherUserAvailable] }],
+      [{ hostId: "srv_mini", hostLabel: "mini", reports: [copilotOtherUserAvailable] }],
       { parentHarnessByAccountId },
     );
     expect(crossCopilot[0]?.report.status).toBe("unavailable");
@@ -844,7 +844,7 @@ describe("usage multi-account and multi-host identity", () => {
     };
     const withPeerDisabledError = mergeMultiHostUsageReports(
       [primaryRejected],
-      [{ serverId: "srv_mini", hostLabel: "mini", reports: [peerDisabledError] }],
+      [{ hostId: "srv_mini", hostLabel: "mini", reports: [peerDisabledError] }],
       { parentHarnessByAccountId },
     );
     expect(filterVisibleUsageReports(withPeerDisabledError)).toHaveLength(1);
@@ -852,7 +852,7 @@ describe("usage multi-account and multi-host identity", () => {
 
     const withPeerEnabledError = mergeMultiHostUsageReports(
       [primaryRejected],
-      [{ serverId: "srv_mini", hostLabel: "mini", reports: [peerEnabledError] }],
+      [{ hostId: "srv_mini", hostLabel: "mini", reports: [peerEnabledError] }],
       { parentHarnessByAccountId },
     );
     expect(withPeerEnabledError[0]?.report.status).toBe("unavailable");
@@ -884,7 +884,7 @@ describe("usage multi-account and multi-host identity", () => {
     };
     const unlabeledPathHash = mergeMultiHostUsageReports(
       [openCodePrimaryRejected],
-      [{ serverId: "srv_mini", hostLabel: "mini", reports: [openCodePeerAvailable] }],
+      [{ hostId: "srv_mini", hostLabel: "mini", reports: [openCodePeerAvailable] }],
       { parentHarnessByAccountId },
     );
     expect(unlabeledPathHash[0]?.report.status).toBe("unavailable");
@@ -912,7 +912,7 @@ describe("usage multi-account and multi-host identity", () => {
     expect(
       mergeMultiHostUsageReports(
         [musePrimaryRejected],
-        [{ serverId: "srv_mini", hostLabel: "mini", reports: [musePeerAvailable] }],
+        [{ hostId: "srv_mini", hostLabel: "mini", reports: [musePeerAvailable] }],
         { parentHarnessByAccountId },
       )[0]?.report.status,
     ).toBe("unavailable");
@@ -940,7 +940,7 @@ describe("usage multi-account and multi-host identity", () => {
     expect(
       mergeMultiHostUsageReports(
         [openRouterPrimaryRejected],
-        [{ serverId: "srv_mini", hostLabel: "mini", reports: [openRouterPeerAvailable] }],
+        [{ hostId: "srv_mini", hostLabel: "mini", reports: [openRouterPeerAvailable] }],
         { parentHarnessByAccountId },
       )[0]?.report.status,
     ).toBe("unavailable");
@@ -967,7 +967,7 @@ describe("usage multi-account and multi-host identity", () => {
     expect(
       mergeMultiHostUsageReports(
         [cursorStorePrimaryRejected],
-        [{ serverId: "srv_mini", hostLabel: "mini", reports: [cursorStorePeerAvailable] }],
+        [{ hostId: "srv_mini", hostLabel: "mini", reports: [cursorStorePeerAvailable] }],
         { parentHarnessByAccountId },
       )[0]?.report.status,
     ).toBe("unavailable");
@@ -983,7 +983,7 @@ describe("usage multi-account and multi-host identity", () => {
     expect(
       mergeMultiHostUsageReports(
         [cursorAccountPrimaryRejected],
-        [{ serverId: "srv_mini", hostLabel: "mini", reports: [cursorAccountPeerAvailable] }],
+        [{ hostId: "srv_mini", hostLabel: "mini", reports: [cursorAccountPeerAvailable] }],
         { parentHarnessByAccountId },
       )[0]?.report.status,
     ).toBe("available");
@@ -1016,7 +1016,7 @@ describe("usage multi-account and multi-host identity", () => {
     };
     const keptNewerLocal = mergeMultiHostUsageReports(
       [primaryNewerError],
-      [{ serverId: "srv_mini", hostLabel: "mini", reports: [stalePeerAvailable] }],
+      [{ hostId: "srv_mini", hostLabel: "mini", reports: [stalePeerAvailable] }],
       { parentHarnessByAccountId },
     );
     expect(keptNewerLocal[0]?.report.status).toBe("error");
@@ -1024,7 +1024,7 @@ describe("usage multi-account and multi-host identity", () => {
 
     const replacedWithFresherPeer = mergeMultiHostUsageReports(
       [primaryNewerError],
-      [{ serverId: "srv_mini", hostLabel: "mini", reports: [peerAvailable] }],
+      [{ hostId: "srv_mini", hostLabel: "mini", reports: [peerAvailable] }],
       { parentHarnessByAccountId },
     );
     expect(replacedWithFresherPeer[0]?.report.status).toBe("available");
@@ -1043,16 +1043,16 @@ describe("usage multi-account and multi-host identity", () => {
     const peerStaleFirst = mergeMultiHostUsageReports(
       [primaryRejected],
       [
-        { serverId: "srv_a", hostLabel: "Peer A", reports: [stalePeerAvailable] },
-        { serverId: "srv_b", hostLabel: "Peer B", reports: [newerExhaustedPeer] },
+        { hostId: "srv_a", hostLabel: "Peer A", reports: [stalePeerAvailable] },
+        { hostId: "srv_b", hostLabel: "Peer B", reports: [newerExhaustedPeer] },
       ],
       { parentHarnessByAccountId },
     );
     const peerFreshFirst = mergeMultiHostUsageReports(
       [primaryRejected],
       [
-        { serverId: "srv_b", hostLabel: "Peer B", reports: [newerExhaustedPeer] },
-        { serverId: "srv_a", hostLabel: "Peer A", reports: [stalePeerAvailable] },
+        { hostId: "srv_b", hostLabel: "Peer B", reports: [newerExhaustedPeer] },
+        { hostId: "srv_a", hostLabel: "Peer A", reports: [stalePeerAvailable] },
       ],
       { parentHarnessByAccountId },
     );
@@ -1093,16 +1093,16 @@ describe("usage multi-account and multi-host identity", () => {
     const deferredOrderAB = mergeMultiHostUsageReports(
       [primaryRejected],
       [
-        { serverId: "srv_a", hostLabel: "Peer A", reports: [olderHealthyPeer] },
-        { serverId: "srv_b", hostLabel: "Peer B", reports: [newerDeferredPeer] },
+        { hostId: "srv_a", hostLabel: "Peer A", reports: [olderHealthyPeer] },
+        { hostId: "srv_b", hostLabel: "Peer B", reports: [newerDeferredPeer] },
       ],
       { parentHarnessByAccountId },
     );
     const deferredOrderBA = mergeMultiHostUsageReports(
       [primaryRejected],
       [
-        { serverId: "srv_b", hostLabel: "Peer B", reports: [newerDeferredPeer] },
-        { serverId: "srv_a", hostLabel: "Peer A", reports: [olderHealthyPeer] },
+        { hostId: "srv_b", hostLabel: "Peer B", reports: [newerDeferredPeer] },
+        { hostId: "srv_a", hostLabel: "Peer A", reports: [olderHealthyPeer] },
       ],
       { parentHarnessByAccountId },
     );
@@ -1133,16 +1133,16 @@ describe("usage multi-account and multi-host identity", () => {
     const peerOnlyAB = mergeMultiHostUsageReports(
       [],
       [
-        { serverId: "srv_a", hostLabel: "Peer A", reports: [olderHealthyPeer] },
-        { serverId: "srv_b", hostLabel: "Peer B", reports: [peerOnlyNewerError] },
+        { hostId: "srv_a", hostLabel: "Peer A", reports: [olderHealthyPeer] },
+        { hostId: "srv_b", hostLabel: "Peer B", reports: [peerOnlyNewerError] },
       ],
       { parentHarnessByAccountId },
     );
     const peerOnlyBA = mergeMultiHostUsageReports(
       [],
       [
-        { serverId: "srv_b", hostLabel: "Peer B", reports: [peerOnlyNewerError] },
-        { serverId: "srv_a", hostLabel: "Peer A", reports: [olderHealthyPeer] },
+        { hostId: "srv_b", hostLabel: "Peer B", reports: [peerOnlyNewerError] },
+        { hostId: "srv_a", hostLabel: "Peer A", reports: [olderHealthyPeer] },
       ],
       { parentHarnessByAccountId },
     );
@@ -1173,16 +1173,16 @@ describe("usage multi-account and multi-host identity", () => {
     const deferredPrimaryAB = mergeMultiHostUsageReports(
       [deferredPrimaryBase],
       [
-        { serverId: "srv_a", hostLabel: "Peer A", reports: [peerHealthyMid] },
-        { serverId: "srv_b", hostLabel: "Peer B", reports: [newerDeferredPeer] },
+        { hostId: "srv_a", hostLabel: "Peer A", reports: [peerHealthyMid] },
+        { hostId: "srv_b", hostLabel: "Peer B", reports: [newerDeferredPeer] },
       ],
       { parentHarnessByAccountId },
     );
     const deferredPrimaryBA = mergeMultiHostUsageReports(
       [deferredPrimaryBase],
       [
-        { serverId: "srv_b", hostLabel: "Peer B", reports: [newerDeferredPeer] },
-        { serverId: "srv_a", hostLabel: "Peer A", reports: [peerHealthyMid] },
+        { hostId: "srv_b", hostLabel: "Peer B", reports: [newerDeferredPeer] },
+        { hostId: "srv_a", hostLabel: "Peer A", reports: [peerHealthyMid] },
       ],
       { parentHarnessByAccountId },
     );
@@ -1266,7 +1266,7 @@ describe("usage multi-account and multi-host identity", () => {
 
     const multiHost = mergeMultiHostUsageReports(
       [unresolvedClaude],
-      [{ serverId: "srv_gpu", hostLabel: "GPU Box", reports: [unresolvedClaude] }],
+      [{ hostId: "srv_gpu", hostLabel: "GPU Box", reports: [unresolvedClaude] }],
       { parentHarnessByAccountId },
     );
     expect(multiHost.map((r) => [r.id, r.hostId ?? null])).toEqual([

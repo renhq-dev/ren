@@ -18,7 +18,7 @@ export function isUnresolvedUsageReport(
 }
 
 interface PeerUsageSource {
-  serverId: string;
+  hostId: string;
   hostLabel: string;
   reports: readonly UsageReportEntry[];
 }
@@ -334,9 +334,9 @@ export function mergeMultiHostUsageReports(
     for (const entry of peer.reports) {
       const peerStamped: UsageReportEntry = {
         ...entry,
-        id: `${entry.id}@${peer.serverId}`,
+        id: `${entry.id}@${peer.hostId}`,
         rawReportId: entry.rawReportId ?? entry.id,
-        hostId: peer.serverId,
+        hostId: peer.hostId,
         hostLabel: peer.hostLabel,
       };
       if (entry.unresolved) {

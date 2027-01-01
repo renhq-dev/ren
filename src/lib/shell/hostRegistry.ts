@@ -77,7 +77,7 @@ export function createHostRegistry(
         return host.id && client
           ? [
               {
-                serverId: host.id,
+                hostId: host.id,
                 get hostLabel() {
                   return pool.hostLabelFor(host.id);
                 },

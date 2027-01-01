@@ -17,7 +17,7 @@ import {
 import { loadUsageCache, saveUsageCache, type PeerUsage } from "./usageCache";
 
 interface UsagePeerClient {
-  serverId: string;
+  hostId: string;
   hostLabel: string;
   client: RenDaemonClient;
 }
@@ -38,7 +38,7 @@ interface UsageStoreOptions {
   clientEpoch: () => number;
   connState: () => DaemonConnState;
   getPeers?: () => readonly UsagePeerClient[];
-  isPeerExpected?: (serverId: string) => boolean;
+  isPeerExpected?: (hostId: string) => boolean;
 }
 
 const SOFT_REFRESH_STALE_MS = 60_000;
@@ -53,7 +53,7 @@ export function createUsageStore(options: UsageStoreOptions) {
 
   const [peerUsageById, setPeerUsageById] = createSignal<ReadonlyMap<string, PeerUsage>>(
     (previous = cached.peers) => {
-      const active = new Set(peers().map((peer) => peer.serverId));
+      const active = new Set(peers().map((peer) => peer.hostId));
       const retained = new Map(previous);
       for (const id of previous.keys()) {
         if (!active.has(id) && !options.isPeerExpected?.(id)) retained.delete(id);
@@ -74,14 +74,14 @@ export function createUsageStore(options: UsageStoreOptions) {
     const primary = primaryReports();
     const live = peers();
     const byId = peerUsageById();
-    const away = [...byId.entries()].flatMap(([serverId, entry]) =>
-      live.some((peer) => peer.serverId === serverId) ? [] : [{ serverId, ...entry }],
+    const away = [...byId.entries()].flatMap(([hostId, entry]) =>
+      live.some((peer) => peer.hostId === hostId) ? [] : [{ hostId, ...entry }],
     );
     const peerSources = [
       ...live.map((peer) => ({
-        serverId: peer.serverId,
+        hostId: peer.hostId,
         hostLabel: peer.hostLabel,
-        reports: byId.get(peer.serverId)?.reports ?? [],
+        reports: byId.get(peer.hostId)?.reports ?? [],
       })),
       ...away,
     ].filter((peer) => peer.reports.length > 0);
@@ -102,7 +102,7 @@ export function createUsageStore(options: UsageStoreOptions) {
       return;
     }
     const label =
-      untrack(() => peers().find((peer) => peer.serverId === key)?.hostLabel) ?? hostLabel;
+      untrack(() => peers().find((peer) => peer.hostId === key)?.hostLabel) ?? hostLabel;
     setPeerUsageById((prev) =>
       new Map(prev).set(key, {
         hostLabel: label,
@@ -225,7 +225,7 @@ export function createUsageStore(options: UsageStoreOptions) {
       return [
         ...(client ? [{ key: null, client, hostLabel: "" }] : []),
         ...peers().map((peer) => ({
-          key: peer.serverId,
+          key: peer.hostId,
           client: peer.client,
           hostLabel: untrack(() => peer.hostLabel),
         })),

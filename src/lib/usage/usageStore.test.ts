@@ -74,8 +74,8 @@ function setup(peer?: RenDaemonClient, expected = true) {
         const current = active();
         const other = second();
         return [
-          ...(current ? [{ serverId: "gpu", hostLabel: "GPU", client: current }] : []),
-          ...(other ? [{ serverId: "box", hostLabel: "Box", client: other }] : []),
+          ...(current ? [{ hostId: "gpu", hostLabel: "GPU", client: current }] : []),
+          ...(other ? [{ hostId: "box", hostLabel: "Box", client: other }] : []),
         ];
       },
       isPeerExpected: () => expected,
@@ -407,7 +407,7 @@ describe("createUsageStore", () => {
     await createRoot(async (d) => {
       dispose = d;
       const [connState, setConnState] = createSignal<DaemonConnState>("connected");
-      const peers = [{ serverId: "srv_gpu", hostLabel: "GPU", client: peer.client }];
+      const peers = [{ hostId: "srv_gpu", hostLabel: "GPU", client: peer.client }];
       const store = createUsageStore({
         getClient: () => primary.client,
         clientEpoch: () => 1,
@@ -472,7 +472,7 @@ describe("createUsageStore", () => {
           clientEpoch: () => 1,
           connState: () => "connected",
           getPeers: () =>
-            connected() ? [{ serverId: "srv_gpu", hostLabel: "GPU", client: gpu.client }] : [],
+            connected() ? [{ hostId: "srv_gpu", hostLabel: "GPU", client: gpu.client }] : [],
           isPeerExpected: expected,
         });
         return {
@@ -610,7 +610,7 @@ describe("createUsageStore", () => {
           if (!peersOpen()) return [];
           return [
             {
-              serverId: "srv_gpu",
+              hostId: "srv_gpu",
               get hostLabel() {
                 return hostDirTick() >= 2 ? "GPU Renamed" : "GPU";
               },
@@ -711,7 +711,7 @@ describe("createUsageStore", () => {
         getClient: () => primaryClient,
         clientEpoch: () => 1,
         connState: () => "connected",
-        getPeers: () => [{ serverId: "srv_mini", hostLabel: "mini", client: peerClient }],
+        getPeers: () => [{ hostId: "srv_mini", hostLabel: "mini", client: peerClient }],
       }),
       cleanup: d,
     }));

@@ -79,10 +79,10 @@ export function loadUsageCache(): UsageCache {
   const stored = readStoredJson(USAGE_CACHE_KEY);
   const peers = new Map<string, PeerUsage>();
   if (!isRecord(stored)) return { primary: [], peers };
-  for (const [serverId, peer] of Object.entries(isRecord(stored.peers) ? stored.peers : {})) {
+  for (const [hostId, peer] of Object.entries(isRecord(stored.peers) ? stored.peers : {})) {
     if (!isRecord(peer) || typeof peer.hostLabel !== "string") continue;
     const reports = readEntries(peer.reports);
-    if (reports.length > 0) peers.set(serverId, { hostLabel: peer.hostLabel, reports });
+    if (reports.length > 0) peers.set(hostId, { hostLabel: peer.hostLabel, reports });
   }
   return { primary: readEntries(stored.primary), peers };
 }
@@ -93,8 +93,8 @@ export function saveUsageCache(cache: {
 }): void {
   const peers = [...cache.peers]
     .map(
-      ([serverId, peer]) =>
-        [serverId, { hostLabel: peer.hostLabel, reports: keepable(peer.reports) }] as const,
+      ([hostId, peer]) =>
+        [hostId, { hostLabel: peer.hostLabel, reports: keepable(peer.reports) }] as const,
     )
     .filter(([, peer]) => peer.reports.length > 0);
   writeStoredJson(USAGE_CACHE_KEY, {
