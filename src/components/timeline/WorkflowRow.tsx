@@ -281,6 +281,7 @@ export default function WorkflowRow(
     ),
   );
   const terminal = createMemo(() => (run()?.status === "running" ? undefined : run()));
+  const pending = createMemo(() => Boolean(ctx.store()?.pending(host())));
   const bodyId = createUniqueId();
   const open = () => {
     const owner = thread();
@@ -295,7 +296,11 @@ export default function WorkflowRow(
       data-search-match={props.searchActive ? "active" : undefined}
     >
       <Switch
-        fallback={<div class={row.threadMessageCard}>{t("timeline.workflow.unavailable")}</div>}
+        fallback={
+          <Show when={!pending()}>
+            <div class={row.threadMessageCard}>{t("timeline.workflow.unavailable")}</div>
+          </Show>
+        }
       >
         <Match when={props.launch}>
           {(launch) => {

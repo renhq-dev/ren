@@ -23,6 +23,9 @@ import {
 import type { SentMessage } from "../../lib/composer/composerDrafts";
 import { senderLookup } from "../../lib/threads/senderLookup";
 import { hostIdFromKey, PrimaryHostContext } from "../../lib/daemon/hostRef";
+import { DEFAULT_PR_WATCH, PrWatchContext } from "../../lib/prWatch/prWatchContext";
+import { SwarmContext } from "../../lib/swarm/swarmStore";
+import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import {
   dismissFloatingNotice,
   findComposerInput,
@@ -189,8 +192,23 @@ export function Timeline(props: TimelineProps) {
 
   const client = createMemo(() => props.client);
   const threadId = createMemo(() => props.threadId);
+  const swarms = useContext(SwarmContext);
+  const workflows = useContext(WorkflowContext);
+  const prWatch = useContext(PrWatchContext);
   const viewport = createTimelineViewport({
     readFileFor: (id) => (id === threadId() ? (client()?.readFile ?? null) : null),
+    plugins: {
+      swarmPending: swarms ? (hostId) => swarms.pending(hostId) : undefined,
+      workflowPending: (hostId) => Boolean(workflows.store()?.pending(hostId)),
+      prWatchPending:
+        prWatch !== DEFAULT_PR_WATCH
+          ? (hostId) => {
+              if (!client()) return false;
+              const store = prWatch();
+              return !store || store.pending(hostId);
+            }
+          : undefined,
+    },
     scrollEl: () => scrollEl,
     columnEl: () => columnEl,
     replyKey: () => replyKey(),

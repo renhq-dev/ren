@@ -1,7 +1,9 @@
+import { createSignal, flush } from "solid-js";
 import { expect, it, vi } from "vitest";
 import { registerVisualCache } from "../../lib/visuals/visualCache";
 import {
   areTimelineRowsWarm,
+  PLUGIN_PRELOAD_TIMEOUT_MS,
   preloadTimelineRows,
   PrTimelineRow,
   SwarmRow,
@@ -66,4 +68,69 @@ it("tracks lazy chunk and visual cache warmth synchronously", async () => {
   expect(areTimelineRowsWarm([visual], "local")).toBe(true);
   cached = false;
   expect(areTimelineRowsWarm([visual], "local")).toBe(false);
+});
+
+it("awaits pending initial plugin snapshots for referenced rows and bounds stalled plugins", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(SwarmRow, "preload").mockResolvedValue(undefined as never);
+  vi.spyOn(WorkflowRow, "preload").mockResolvedValue(undefined as never);
+  vi.spyOn(PrTimelineRow, "preload").mockResolvedValue(undefined as never);
+  const row = (messageId: string) => ({
+    type: "user_message" as const,
+    key: messageId,
+    text: "",
+    messageId,
+  });
+  try {
+    const [swarmPending, setSwarmPending] = createSignal(true);
+    const [workflowPending, setWorkflowPending] = createSignal(true);
+    const [prPending, setPrPending] = createSignal(true);
+    const seenHosts: Array<string | null> = [];
+    let resolved = false;
+    const loading = preloadTimelineRows(
+      [row("swarm:a:terminal"), row("workflow:r:terminal"), row("pr-watch:pw_a:1")],
+      "peer-1:thread-7",
+      null,
+      {
+        swarmPending: (hostId) => {
+          seenHosts.push(hostId);
+          return swarmPending();
+        },
+        workflowPending: () => workflowPending(),
+        prWatchPending: () => prPending(),
+      },
+    ).then(() => {
+      resolved = true;
+    });
+
+    await Promise.resolve();
+    expect(resolved).toBe(false);
+    expect(seenHosts).toContain("peer-1");
+
+    setSwarmPending(false);
+    setWorkflowPending(false);
+    flush();
+    await Promise.resolve();
+    expect(resolved).toBe(false);
+
+    setPrPending(false);
+    flush();
+    await loading;
+    expect(resolved).toBe(true);
+
+    let timedOut = false;
+    const stalled = preloadTimelineRows([row("workflow:stalled:terminal")], "local", null, {
+      workflowPending: () => true,
+    }).then(() => {
+      timedOut = true;
+    });
+    await vi.advanceTimersByTimeAsync(PLUGIN_PRELOAD_TIMEOUT_MS - 1);
+    expect(timedOut).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await stalled;
+    expect(timedOut).toBe(true);
+  } finally {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  }
 });

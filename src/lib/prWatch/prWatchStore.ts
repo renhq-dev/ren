@@ -14,7 +14,10 @@ import type { PrWatchStepState } from "./prWatchCore";
 import { prWatchRows, type PrWatchRow } from "./prWatchDetails";
 
 export function createPrWatchStore(options: PluginHosts) {
-  const { hostState, clientFor, available } = createPluginSnapshots(options, PR_WATCH_PLUGIN_ID);
+  const { hostState, clientFor, available, pending } = createPluginSnapshots(
+    options,
+    PR_WATCH_PLUGIN_ID,
+  );
 
   const watchById = (
     hostId: string | null | undefined,
@@ -90,6 +93,7 @@ export function createPrWatchStore(options: PluginHosts) {
 
   return {
     hostState,
+    pending,
     available,
     watchById,
     stepState,

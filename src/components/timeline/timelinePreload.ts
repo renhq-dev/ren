@@ -1,4 +1,6 @@
 import { lazy } from "solid-js";
+import { hostIdFromKey } from "../../lib/daemon/hostRef";
+import { waitUntilSettled } from "../../lib/interaction/reactive";
 import { isPrWakeMessage } from "../../lib/prWatch/prWatchCore";
 import { swarmWakeId } from "../../lib/swarm/swarm";
 import { swarmLaunch, workflowLaunch } from "../../lib/timeline/daemonTools";
@@ -37,6 +39,14 @@ export const VisualFrame = lazy(() =>
   }),
 );
 
+export const PLUGIN_PRELOAD_TIMEOUT_MS = 1500;
+
+export interface TimelinePluginGate {
+  swarmPending?: ((hostId: string | null) => boolean) | undefined;
+  workflowPending?: ((hostId: string | null) => boolean) | undefined;
+  prWatchPending?: ((hostId: string | null) => boolean) | undefined;
+}
+
 export function swarmReference(item: TimelineItem) {
   const launch = swarmLaunch(item);
   const id = item.type === "user_message" ? swarmWakeId(item.messageId) : launch?.runId;
@@ -63,11 +73,28 @@ export async function preloadTimelineRows(
   items: readonly TimelineItem[],
   threadKey: string | null,
   readFile: RemoteVisualReadFile | null,
+  plugins?: TimelinePluginGate,
 ) {
+  const hostId = hostIdFromKey(threadKey);
+  const hasSwarm = items.some(swarmReference);
+  const hasWorkflow = items.some(workflowReference);
+  const hasPrWatch = items.some(isPrWakeMessage);
+  const swarmPending = plugins?.swarmPending;
+  const workflowPending = plugins?.workflowPending;
+  const prWatchPending = plugins?.prWatchPending;
   await Promise.allSettled([
     preloadVisuals(items, threadKey, { readFile, preloadFrame: () => VisualFrame.preload() }),
-    items.some(swarmReference) && SwarmRow.preload(),
-    items.some(workflowReference) && WorkflowRow.preload(),
-    items.some(isPrWakeMessage) && PrTimelineRow.preload(),
+    hasSwarm && SwarmRow.preload(),
+    hasSwarm &&
+      swarmPending &&
+      waitUntilSettled(() => swarmPending(hostId), PLUGIN_PRELOAD_TIMEOUT_MS),
+    hasWorkflow && WorkflowRow.preload(),
+    hasWorkflow &&
+      workflowPending &&
+      waitUntilSettled(() => workflowPending(hostId), PLUGIN_PRELOAD_TIMEOUT_MS),
+    hasPrWatch && PrTimelineRow.preload(),
+    hasPrWatch &&
+      prWatchPending &&
+      waitUntilSettled(() => prWatchPending(hostId), PLUGIN_PRELOAD_TIMEOUT_MS),
   ]);
 }

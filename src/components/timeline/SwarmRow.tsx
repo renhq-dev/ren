@@ -54,6 +54,7 @@ export default function SwarmRow(
     return current ? t("timeline.swarm.peerCount", { count: current.peers.length }) : undefined;
   });
   const terminal = createMemo(() => (run()?.status === "active" ? undefined : run()));
+  const pending = createMemo(() => Boolean(store?.pending(host())));
   const canGit = createMemo(() => store?.available(host()));
   const bodyId = createUniqueId();
   const open = (event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
@@ -100,7 +101,13 @@ export default function SwarmRow(
       data-timeline-key={props.itemKey}
       data-search-match={props.searchActive ? "active" : undefined}
     >
-      <Switch fallback={<div class={row.threadMessageCard}>{t("timeline.swarm.unavailable")}</div>}>
+      <Switch
+        fallback={
+          <Show when={!pending()}>
+            <div class={row.threadMessageCard}>{t("timeline.swarm.unavailable")}</div>
+          </Show>
+        }
+      >
         <Match when={props.launch}>
           <BaseButton
             class={[row.threadMessageCard, styles.line, styles.receipt]}

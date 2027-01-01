@@ -1,6 +1,7 @@
 import {
   createEffect,
   createMemo,
+  createRoot,
   createSignal,
   getOwner,
   onCleanup,
@@ -148,4 +149,26 @@ export function bindScrollReset(
     },
     { defer: true },
   );
+}
+
+export function waitUntilSettled(isPending: Accessor<boolean>, timeoutMs: number): Promise<void> {
+  if (!untrack(isPending)) return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    let dispose: (() => void) | undefined;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      dispose?.();
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    createRoot((stop) => {
+      dispose = stop;
+      createEffect(isPending, (pending) => {
+        if (!pending) finish();
+      });
+    });
+  });
 }

@@ -9,7 +9,7 @@ import {
 import { prefersReducedMotion } from "../../lib/platform/media";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
 import { isScrollKeyBlocked } from "../../lib/interaction/overlay";
-import { areTimelineRowsWarm, preloadTimelineRows } from "./timelinePreload";
+import { areTimelineRowsWarm, preloadTimelineRows, type TimelinePluginGate } from "./timelinePreload";
 import type { RemoteVisualReadFile } from "../../lib/visuals/visualDocs";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import {
@@ -29,6 +29,7 @@ interface TimelineViewportOptions {
   replyKey: () => string | null;
   ready: () => boolean;
   readFileFor: (threadId: string) => RemoteVisualReadFile | null;
+  plugins?: TimelinePluginGate;
   beforeWrite?: () => void;
   embedded?: boolean;
 }
@@ -89,7 +90,7 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
   const sessionView: TimelineSessionView = {
     isWarm: (items, threadId) => areTimelineRowsWarm(items, threadId),
     measure: (items, threadId) =>
-      preloadTimelineRows(items, threadId, options.readFileFor(threadId)),
+      preloadTimelineRows(items, threadId, options.readFileFor(threadId), options.plugins),
     requestFrame: (run) => requestAnimationFrame(run),
     cancelFrame: (id) => cancelAnimationFrame(id),
     reveal: (isCurrent, shown, arrive) => {
