@@ -262,12 +262,12 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     const left = next.left ?? leftSidebarOpen();
     const right = next.right ?? rightSidebarOpen();
     const slot = right && hasRightSidebarSurface() && canDockRightSidebar(widthBeside(left));
-    const prevRightSidebarWidth = effectiveRightSidebarWidth();
+    const prevRightSidebarWidth = rightSidebarSlot() ? effectiveRightSidebarWidth() : 0;
     const leftTrackActive = leftSidebarGliding();
     const rightTrackActive = rightSidebarGliding();
     const from = {
       left: livePaneWidth("left", leftSidebarOpen() ? leftSidebarWidth() : 0),
-      right: livePaneWidth("right", rightSidebarSlot() ? prevRightSidebarWidth : 0),
+      right: livePaneWidth("right", prevRightSidebarWidth),
     };
     const to = {
       left: left ? leftSidebarWidth() : 0,
@@ -287,9 +287,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
         ? Math.max(
             rightTrackActive && activeRightGlideWidth !== null
               ? activeRightGlideWidth
-              : rightSidebarSlot()
-                ? prevRightSidebarWidth
-                : 0,
+              : prevRightSidebarWidth,
             to.right,
           )
         : null;
@@ -299,6 +297,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     };
     for (const pane of ["left", "right"] as const) {
       if (!moved[pane]) continue;
+      setGliding(pane, glide);
       if (glide) armMorph(pane, PANE_GLIDE_MS);
       else if (morphArmed[pane]) {
         options.refs.chrome()?.style.setProperty(`--chrome-morph-${pane}`, "0ms");
@@ -309,8 +308,6 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     }
     setLeftSidebarOpen(left);
     setRightSidebarOpen(right);
-    if (moved.left) setLeftSidebarGliding(glide);
-    if (moved.right) setRightSidebarGliding(glide);
     if (glide) flush();
     const asideEl = options.refs.aside();
     const rightAsideEl = options.refs.rightAside();

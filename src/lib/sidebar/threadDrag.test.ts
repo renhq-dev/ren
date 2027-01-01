@@ -426,6 +426,44 @@ describe("createSidebarDragController state machine", () => {
     h.controller.dispose();
   });
 
+  it.each([
+    [200, 20 - MOUSE_DRAG_THRESHOLD_PX],
+    [100, 20],
+  ])("arms a floating pin covering the source after moving up or out to (%i, %i)", (x, y) => {
+    const h = setupHarness();
+    h.inboxRow.rect = { ...h.inboxRow.rect, top: 4, bottom: 36 };
+    dispatchPointer(h.listEl, "pointerdown", 180, 20, { eventTarget: h.inboxRow });
+    dispatchPointer(win, "pointermove", 200, 20);
+    expect(h.snapshots.at(-1)).toMatchObject({ phase: "dragging", target: null });
+    dispatchPointer(win, "pointermove", x, y);
+    flushFrames();
+    dispatchPointer(win, "pointerup", 200, 20);
+    expect(h.drops).toEqual([["thread", "t1", { kind: "pinned" }]]);
+    h.controller.dispose();
+  });
+
+  it("prioritizes folders over pinned over inbox and expands only the current target", () => {
+    const h = setupHarness();
+    const pinned = new NodeStub();
+    pinned.dataset = { dropZone: "pinned", collapsed: "true" };
+    h.inboxRow.dataset.dropZone = "inbox";
+    h.inboxRow.dataset.collapsed = "true";
+    h.listEl.append(pinned);
+    dispatchPointer(h.listEl, "pointerdown", 100, 196, { eventTarget: h.inboxRow });
+    dispatchPointer(win, "pointermove", 100, 96);
+    expect(h.snapshots.at(-1)).toMatchObject({ target: { kind: "folder" } });
+    dispatchPointer(win, "pointermove", 100, 196);
+    flushFrames();
+    vi.advanceTimersByTime(SPRING_LOAD_EXPAND_MS);
+    expect(h.expanded).toEqual(["section:pinned"]);
+    pinned.rect.height = 0;
+    dispatchPointer(win, "pointermove", 100, 197);
+    flushFrames();
+    vi.advanceTimersByTime(SPRING_LOAD_EXPAND_MS);
+    expect(h.expanded).toEqual(["section:pinned", "section:inbox"]);
+    h.controller.dispose();
+  });
+
   it("finishes immediately when the destination folder has no mounted row", () => {
     reducedMotion = false;
     const h = setupHarness();

@@ -204,7 +204,7 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
     await build("build:daemon");
   }
 
-  const wantedRaw = env.REN_DAEMON_PORT?.trim() ?? "";
+  const wantedRaw = env.REN_DAEMON_PORT?.trim();
   const wantedPort = wantedRaw ? parseDaemonPort(wantedRaw, "up") : null;
   const configFile = path.join(daemonHome, "config.json");
   const created = await ensureDaemonHomeConfig(ctx, env, daemonHome, "up", wantedPort);
@@ -221,26 +221,28 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
   if (config === null) fail(`couldn't read ${configFile}`);
 
   const want = daemonRelease(layout);
-  const unready = (status: DaemonStatus): never => {
+  const requireRunning = (status: DaemonStatus) => {
+    if (status.state === "running" && status.version) return;
     if (status.stderr.trim()) ctx.err(status.stderr.trimEnd());
-    return fail(`ren server in ${daemonHome} is ${describe(status)}; see ${daemonHome}/daemon.log`);
+    fail(`ren server in ${daemonHome} is ${describe(status)}; see ${daemonHome}/daemon.log`);
   };
   const settle = () =>
     settleDaemonStatus(layout, env, daemonHome, readySeconds, { requireVersion: true });
 
-  let status = await settle();
-  if (status.state !== "stopped" && (status.state !== "running" || !status.version))
-    unready(status);
-  if (status.state === "running" && isDaemonOutdated(status, want)) {
-    out(
-      `up: upgrading ren server from ${release(status.version, status.build)} to ${release(want.version, want.build)}`,
-    );
-    await daemon("stop", "--keep-terminals");
+  const before = await settle();
+  if (before.state !== "stopped") {
+    requireRunning(before);
+    if (isDaemonOutdated(before, want)) {
+      out(
+        `up: upgrading ren server from ${release(before.version, before.build)} to ${release(want.version, want.build)}`,
+      );
+      await daemon("stop", "--keep-terminals");
+    }
   }
   await daemon("start");
 
-  status = await settle();
-  if (status.state !== "running" || !status.version) unready(status);
+  const status = await settle();
+  requireRunning(status);
   if (isDaemonOutdated(status, want)) {
     fail(
       `ren server in ${daemonHome} runs ${release(status.version, status.build)}, but ren needs ${release(want.version, want.build)}`,
@@ -260,7 +262,7 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
 
   const tailscale = await inspectTailscale(env, port, ctx.platform);
   const access = tailscale?.access;
-  const tailnet = access?.state === "active" ? (access.url ?? "") : "";
+  const tailnet = access?.state === "active" ? access.url : null;
   const local = `http://${reachableHost(host)}:${port}`;
   const serverMode = resolveServerMode(env);
   if (serverMode !== "service" && (await serverUp(local, ctx.fetch))) {

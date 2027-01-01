@@ -246,6 +246,14 @@ describe("ren up", { timeout: 15_000 }, () => {
     listen: "127.0.0.1:6768",
   });
 
+  it("accepts a stopped daemon only before starting it", async () => {
+    const stopped = { localDaemon: "stopped" };
+    const { code, calls, stderr } = await run("127.0.0.1:6768", [stopped, stopped]);
+    expect(code).toBe(1);
+    expect(calls).toEqual(["ren-daemon daemon start --home <home>"]);
+    expect(stderr).toMatch(/is stopped; see .*\/daemon\.log/);
+  });
+
   it("upgrades a daemon of the same version whose ren build changed, keeping terminals", async () => {
     const { code, calls, stdout } = await run(
       "127.0.0.1:6768",

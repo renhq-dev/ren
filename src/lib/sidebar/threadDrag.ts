@@ -20,6 +20,7 @@ const FLOATING_PIN_MIN_W = 112;
 const FLOATING_PIN_MAX_W = 128;
 const FOLDER_X_TOLERANCE_PX = 24;
 const FOLDER_Y_TOLERANCE_PX = 4;
+const FOLDER_ZONE = '[data-drop-zone="folder"][data-folder-id]';
 const IGNORED_START_SELECTOR =
   'button[data-arm], [data-drag-ignore], input, textarea, select, [contenteditable="true"]';
 
@@ -89,6 +90,10 @@ export interface SidebarDragController {
   cancelImmediate: () => void;
   setGhostEl: (el: HTMLElement | undefined) => void;
   setFloatingPinEl: (el: HTMLElement | undefined) => void;
+}
+
+function hasArea(rect: DOMRectReadOnly): boolean {
+  return rect.width > 0 && rect.height > 0;
 }
 
 function pointInRect(
@@ -209,20 +214,18 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
     target: SidebarDropTarget | null;
     expandCandidate: SidebarExpandCandidate | null;
   } => {
-    if (item.kind === "thread" && floatingPinRect && floatingPinEl) {
+    const hit = (el: HTMLElement) => {
+      const rect = el.getBoundingClientRect();
+      return hasArea(rect) && pointInRect(pointerX, pointerY, rect);
+    };
+
+    if (floatingPinRect && floatingPinEl) {
       const pinRect = floatingPinEl.getBoundingClientRect();
-      if (pinRect.width > 0 && pinRect.height > 0) {
+      if (hasArea(pinRect)) {
         const insidePin = pointInRect(pointerX, pointerY, pinRect);
-        if (!floatingPinArmed) {
-          if (!insidePin || pointerY <= startY - MOUSE_DRAG_THRESHOLD_PX) {
-            floatingPinArmed = true;
-          }
-        }
+        floatingPinArmed ||= !insidePin || pointerY <= startY - MOUSE_DRAG_THRESHOLD_PX;
         if (floatingPinArmed && insidePin) {
-          return {
-            target: { kind: "pinned" },
-            expandCandidate: null,
-          };
+          return { target: { kind: "pinned" }, expandCandidate: null };
         }
       }
     }
@@ -249,19 +252,11 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
       for (const other of listEl.querySelectorAll<HTMLElement>(
         '[data-section="pinned"], [data-section="inbox"]',
       )) {
-        const rect = other.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0 && pointInRect(pointerX, pointerY, rect)) {
-          return { target: null, expandCandidate: null };
-        }
+        if (hit(other)) return { target: null, expandCandidate: null };
       }
-      const folderNodes = [
-        ...foldersSection.querySelectorAll<HTMLElement>(
-          '[data-drop-zone="folder"][data-folder-id]',
-        ),
-      ];
-      const rects = folderNodes
+      const rects = [...foldersSection.querySelectorAll<HTMLElement>(FOLDER_ZONE)]
         .map((el) => el.getBoundingClientRect())
-        .filter((r) => r.width > 0 && r.height > 0);
+        .filter(hasArea);
       const liveIndex = options.resolveFolderIndex(item.folderId);
       const sourceIndex = liveIndex >= 0 ? liveIndex : item.sourceIndex;
       const target = computeFolderInsertTarget(
@@ -274,43 +269,26 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
       return { target, expandCandidate: null };
     }
 
-    const folders = listEl.querySelectorAll<HTMLElement>(
-      '[data-drop-zone="folder"][data-folder-id]',
-    );
-    for (const el of folders) {
-      const rect = el.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0 || !pointInRect(pointerX, pointerY, rect)) continue;
+    for (const el of listEl.querySelectorAll<HTMLElement>(FOLDER_ZONE)) {
       const folderId = el.dataset.folderId;
-      if (!folderId) continue;
-      const expandCandidate: SidebarExpandCandidate | null =
-        el.dataset.collapsed === "true" ? { kind: "folder", folderId } : null;
-      return { target: { kind: "folder", folderId }, expandCandidate };
+      if (!folderId || !hit(el)) continue;
+      const target = { kind: "folder", folderId } as const;
+      return { target, expandCandidate: el.dataset.collapsed === "true" ? target : null };
     }
 
-    const pinnedZones = listEl.querySelectorAll<HTMLElement>('[data-drop-zone="pinned"]');
-    for (const el of pinnedZones) {
-      const rect = el.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0 || !pointInRect(pointerX, pointerY, rect)) continue;
-      const expandCandidate: SidebarExpandCandidate | null =
-        el.dataset.collapsed === "true" ? { kind: "section", section: "pinned" } : null;
-      return { target: { kind: "pinned" }, expandCandidate };
-    }
-
-    const inboxZones = listEl.querySelectorAll<HTMLElement>('[data-drop-zone="inbox"]');
-    for (const el of inboxZones) {
-      const rect = el.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0 || !pointInRect(pointerX, pointerY, rect)) continue;
-      const expandCandidate: SidebarExpandCandidate | null =
-        el.dataset.collapsed === "true" ? { kind: "section", section: "inbox" } : null;
-      return { target: { kind: "inbox" }, expandCandidate };
+    for (const section of ["pinned", "inbox"] as const) {
+      for (const el of listEl.querySelectorAll<HTMLElement>(`[data-drop-zone="${section}"]`)) {
+        if (!hit(el)) continue;
+        return {
+          target: { kind: section },
+          expandCandidate: el.dataset.collapsed === "true" ? { kind: "section", section } : null,
+        };
+      }
     }
 
     const foldersHeader = listEl.querySelector<HTMLElement>('[data-expand-section="folders"]');
-    if (foldersHeader?.dataset.collapsed === "true") {
-      const rect = foldersHeader.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0 && pointInRect(pointerX, pointerY, rect)) {
-        return { target: null, expandCandidate: { kind: "section", section: "folders" } };
-      }
+    if (foldersHeader?.dataset.collapsed === "true" && hit(foldersHeader)) {
+      return { target: null, expandCandidate: { kind: "section", section: "folders" } };
     }
 
     return { target: null, expandCandidate: null };
