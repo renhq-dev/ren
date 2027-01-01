@@ -52,8 +52,10 @@ describe("check-a11y sharding", () => {
     const plan = buildTaskPlan(parseA11yArgs([]).viewports);
     const counts: Record<string, number> = {};
     for (const task of plan) {
-      const runs = "checks" in task ? task.checks.length : 1;
-      counts[task.label] = (counts[task.label] ?? 0) + runs;
+      for (const entry of task.entries) {
+        const runs = "checks" in entry && entry.checks ? entry.checks.length : 1;
+        counts[entry.label] = (counts[entry.label] ?? 0) + runs;
+      }
     }
     expect(counts).toEqual({
       desktop: 31,
@@ -65,7 +67,7 @@ describe("check-a11y sharding", () => {
     });
   });
 
-  it.each([3, 4])("partitions every task exactly once across %i balanced shards", (total) => {
+  it.each([2, 3, 4])("partitions every task exactly once across %i balanced shards", (total) => {
     const plan: PlannedTask[] = buildTaskPlan(parseA11yArgs([]).viewports);
     const shards: PlannedTask[][] = Array.from({ length: total }, (_, i) =>
       selectShardTasks(plan, { index: i + 1, total }),
@@ -79,7 +81,7 @@ describe("check-a11y sharding", () => {
 
   it("rejects shard totals larger than the available task count", () => {
     const phoneOnly = buildTaskPlan(parseA11yArgs(["--viewport", "phone"]).viewports);
-    expect(phoneOnly).toHaveLength(4);
+    expect(phoneOnly).toHaveLength(3);
     expect(() => selectShardTasks(phoneOnly, { index: 1, total: phoneOnly.length + 1 })).toThrow(
       /exceeds available task count/,
     );

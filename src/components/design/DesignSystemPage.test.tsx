@@ -82,6 +82,26 @@ describe("design workbench sections and URL state", () => {
     expect(inputsCount).toBeGreaterThanOrEqual(10);
   });
 
+  it("mounts only requested sections when ?only= is provided and strips it from Back to app", () => {
+    history.replaceState(null, "", "/?design&only=buttons,inputs,unknown&ren-shell=macos");
+    dispose = render(() => <DesignSystemPage />, host);
+
+    const mountedSections = [...host.querySelectorAll<HTMLElement>("[data-design-section]")].map(
+      (el) => el.dataset.designSection,
+    );
+    expect(mountedSections).toEqual(["buttons", "inputs"]);
+    const navIds = [...host.querySelectorAll<HTMLButtonElement>("[data-nav]")].map(
+      (el) => el.dataset.nav,
+    );
+    expect(navIds).toEqual(["buttons", "inputs"]);
+    expect(
+      host.querySelector<HTMLButtonElement>('[data-nav="buttons"]')?.getAttribute("aria-current"),
+    ).toBe("true");
+    expect(host.querySelector<HTMLAnchorElement>("a")?.getAttribute("href")).toBe(
+      "/?ren-shell=macos",
+    );
+  });
+
   it("renders frozen workflows with accessible blocked controls on first render", () => {
     dispose = render(() => <WorkflowSpecimens />, host);
     expect(

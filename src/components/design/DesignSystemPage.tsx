@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onSettled } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import ChevronLeft from "@lucide/solid/icons/chevron-left";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { isPhoneViewport, PHONE_MEDIA_QUERY, subscribeMediaQuery } from "../../lib/platform/media";
@@ -31,7 +31,15 @@ type WorkbenchSectionId = (typeof SECTIONS)[number]["id"];
 
 const SECTION_SET = new Set<string>(SECTIONS.map((section) => section.id));
 const WIDTH_SET = new Set<string>(["full", "820", "390"]);
-const WORKBENCH_QUERY_KEYS = ["design", "section", "specimen", "width", "stress", "copy"] as const;
+const WORKBENCH_QUERY_KEYS = [
+  "design",
+  "section",
+  "only",
+  "specimen",
+  "width",
+  "stress",
+  "copy",
+] as const;
 
 const WIDTHS = [
   { id: "full" as const, label: "Full" },
@@ -53,18 +61,27 @@ const ACTIVE_OFFSET = 96;
 
 function readInitialQuery(search: string): {
   section: WorkbenchSectionId | null;
+  only: ReadonlySet<WorkbenchSectionId> | null;
   specimen: string | null;
   width: WorkbenchWidth;
   stress: boolean;
 } {
   const params = new URLSearchParams(search);
   const rawSection = params.get("section")?.trim().toLowerCase() ?? "";
+  const rawOnly = params.get("only")?.trim().toLowerCase() ?? "";
+  const onlyIds = rawOnly
+    ? rawOnly
+        .split(",")
+        .map((part) => part.trim())
+        .filter((part): part is WorkbenchSectionId => SECTION_SET.has(part))
+    : [];
   const rawSpecimen = params.get("specimen")?.trim().toLowerCase() ?? "";
   const rawWidth = params.get("width")?.trim() ?? "";
   const rawStress = params.get("stress")?.trim().toLowerCase() ?? "";
   const rawCopy = params.get("copy")?.trim().toLowerCase() ?? "";
   return {
     section: SECTION_SET.has(rawSection) ? (rawSection as WorkbenchSectionId) : null,
+    only: onlyIds.length ? new Set(onlyIds) : null,
     specimen: rawSpecimen ? slugifySpecimen(rawSpecimen) || null : null,
     width: WIDTH_SET.has(rawWidth) ? (rawWidth as WorkbenchWidth) : "full",
     stress: rawStress === "1" || rawStress === "true" || rawCopy === "stress",
@@ -82,8 +99,24 @@ export default function DesignSystemPage() {
   const { width, setWidth, stress, setStress, setPhone, setFocusedSpecimen } = specimenSettings;
 
   const initial = readInitialQuery(location.search);
+  const visibleSections = initial.only
+    ? SECTIONS.filter((section) => initial.only!.has(section.id))
+    : SECTIONS;
+  const show = {
+    foundations: !initial.only || initial.only.has("foundations"),
+    buttons: !initial.only || initial.only.has("buttons"),
+    inputs: !initial.only || initial.only.has("inputs"),
+    overlays: !initial.only || initial.only.has("overlays"),
+    states: !initial.only || initial.only.has("states"),
+    timeline: !initial.only || initial.only.has("timeline"),
+    chrome: !initial.only || initial.only.has("chrome"),
+  };
 
-  const [active, setActive] = createSignal<WorkbenchSectionId>(initial.section ?? "foundations");
+  const [active, setActive] = createSignal<WorkbenchSectionId>(
+    initial.section && (!initial.only || initial.only.has(initial.section))
+      ? initial.section
+      : visibleSections[0].id,
+  );
   const [sectionCounts, setSectionCounts] = createSignal<
     Partial<Record<WorkbenchSectionId, number>>
   >({});
@@ -109,13 +142,13 @@ export default function DesignSystemPage() {
   const syncActive = () => {
     frame = 0;
     const top = stageEl.getBoundingClientRect().top;
-    let current: WorkbenchSectionId = SECTIONS[0].id;
-    for (const section of SECTIONS) {
+    let current: WorkbenchSectionId = visibleSections[0].id;
+    for (const section of visibleSections) {
       const el = sectionEl(section.id);
       if (el && el.getBoundingClientRect().top - top <= ACTIVE_OFFSET) current = section.id;
     }
     if (stageEl.scrollTop + stageEl.clientHeight >= stageEl.scrollHeight - 2) {
-      const last = SECTIONS.at(-1);
+      const last = visibleSections.at(-1);
       if (last) current = last.id;
     }
     if (current !== active()) {
@@ -141,7 +174,7 @@ export default function DesignSystemPage() {
     const previousTitle = document.title;
     document.title = "ren design system";
     const measured: Partial<Record<WorkbenchSectionId, number>> = {};
-    for (const section of SECTIONS) {
+    for (const section of visibleSections) {
       measured[section.id] = sectionEl(section.id)?.querySelectorAll("[data-specimen]").length ?? 0;
     }
     setSectionCounts(measured);
@@ -159,7 +192,7 @@ export default function DesignSystemPage() {
         stageEl.scrollTop +=
           target.getBoundingClientRect().top - stageEl.getBoundingClientRect().top - 16;
       }
-    } else if (initial.section) {
+    } else if (initial.section && (!initial.only || initial.only.has(initial.section))) {
       jump(initial.section);
     }
     return () => {
@@ -210,7 +243,7 @@ export default function DesignSystemPage() {
       </header>
       <div class={styles.body}>
         <nav ref={(el) => (navEl = el)} class={styles.nav} aria-label="Sections">
-          <For each={SECTIONS}>
+          <For each={visibleSections}>
             {(section) => (
               <button
                 type="button"
@@ -233,13 +266,27 @@ export default function DesignSystemPage() {
           }}
         >
           <div class={styles.column} data-stress={stress() ? "true" : undefined}>
-            <FoundationsSection />
-            <ButtonsSection />
-            <InputsSection />
-            <OverlaysSection />
-            <StatesSection />
-            <TimelineSection />
-            <ChromeSection />
+            <Show when={show.foundations}>
+              <FoundationsSection />
+            </Show>
+            <Show when={show.buttons}>
+              <ButtonsSection />
+            </Show>
+            <Show when={show.inputs}>
+              <InputsSection />
+            </Show>
+            <Show when={show.overlays}>
+              <OverlaysSection />
+            </Show>
+            <Show when={show.states}>
+              <StatesSection />
+            </Show>
+            <Show when={show.timeline}>
+              <TimelineSection />
+            </Show>
+            <Show when={show.chrome}>
+              <ChromeSection />
+            </Show>
           </div>
         </main>
       </div>

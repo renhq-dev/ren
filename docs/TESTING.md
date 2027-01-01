@@ -19,9 +19,9 @@ If a change alters canonical registries tracked by [FEATURE_MAP.json](FEATURE_MA
 
 ## Continuous integration
 
-[Check](../.github/workflows/check.yml) validates PR titles or pushed commits and prepares the daemon cache. After that, `verify` builds the web app, the test matrix runs node, dom and scripts (including offline Paseo checks), and eligible daemon and accessibility shards run in parallel. The Node 22 pack job [smoke-tests](../scripts/smoke-pack.mjs) both tarballs with the verified web build. [Rust](../.github/workflows/rust.yml) splits macOS and iOS checks for native changes outside Markdown and changes to that workflow.
+[Check](../.github/workflows/check.yml) validates PR titles or pushed commits and prepares the daemon cache. After that, `verify` builds the web app, the test matrix runs node, dom and scripts (including offline Paseo checks), and eligible daemon shards and the accessibility scan run in parallel. The Node 22 pack job [smoke-tests](../scripts/smoke-pack.mjs) both tarballs with the verified web build. [Rust](../.github/workflows/rust.yml) splits macOS and iOS checks for native changes outside Markdown and changes to that workflow.
 
-- Reproduce a gallery shard with `pnpm run a11y -- --built --shard 1/4 --concurrency 2`. CI shares one gallery build.
+- Reproduce the CI accessibility scan with `pnpm run a11y -- --built --concurrency 2` (or isolate a slice with `--shard <index>/<total>`).
 - `pnpm run test:daemon` defaults to `protocol client plugin server cli`. CI groups core suites with `plugins`, shards `server providers` together and runs `e2e` separately. Use `pnpm run test:daemon server providers --shard 1/3` to reproduce one shard. Use `--all` for syncs and releases.
 - Locally `pnpm run verify` builds the daemon, runs static checks and builds the [web bundle](ARCHITECTURE.md#bundle). `pnpm run check` runs static checks, node, dom and accessibility scans. Run scripts and daemon suites separately.
 
@@ -76,7 +76,7 @@ Use Chrome DevTools MCP for traces or interactive debugging only. Use isolated `
 
 ## Dev Preview Flags & Viewport Matrix
 
-- **`/?design`:** Daemon-free specimen (`Full`/`820`/`390` frames, `Normal`/`Stress` copy; target of `pnpm run a11y`). Vite enables it in dev and in `gallery` mode. `pnpm run a11y -- --built` makes a temporary `gallery` build because production `dist/` omits it. Pass `--gallery-dir <dir>` to reuse output from `vite build --mode gallery`.
+- **`/?design`:** Daemon-free specimen (`Full`/`820`/`390` frames, `Normal`/`Stress` copy, optional `?only=<sections>`; target of `pnpm run a11y`). Vite enables it in dev and in `gallery` mode. `pnpm run a11y -- --built` makes a temporary `gallery` build because production `dist/` omits it. Pass `--gallery-dir <dir>` to reuse output from `vite build --mode gallery`.
 - **`?ren-shell=macos` / `?ren-shell=ios`:** Vite dev-only shell previews (`36px` top chrome, traffic lights, drag band).
 
 | Preset | Size & DPR | Profile | Key layout check |
