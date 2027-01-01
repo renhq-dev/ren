@@ -208,14 +208,14 @@ describe("createThreadQueue", () => {
     expect([
       ids(),
       queue.actionFor("m1"),
-      queue.intents.map.get("m1"),
+      queue.intents.get("m1"),
       calls.onEngage.mock.calls,
     ]).toEqual([[], "sendNow", "launch", [["a"]]]);
 
     sent.resolve({ promoted: false, reason: "not_found" });
     await sending;
     flush();
-    expect([ids(), queue.actionFor("m1"), queue.intents.map.size]).toEqual([["m1"], null, 0]);
+    expect([ids(), queue.actionFor("m1"), queue.intents.size]).toEqual([["m1"], null, 0]);
     expect(calls.onError.mock.calls).toEqual([["a", queueNotFoundError()]]);
 
     rpc.promote.mockRejectedValueOnce(new Error("offline"));
@@ -235,7 +235,7 @@ describe("createThreadQueue", () => {
     rpc.withdraw.mockReturnValueOnce(withdrawn.promise);
     const editing = queue.editItem(must(queue.items()[0]));
     flush();
-    expect([queue.actionFor("m1"), queue.intents.map.get("m1")]).toEqual(["edit", "withdraw"]);
+    expect([queue.actionFor("m1"), queue.intents.get("m1")]).toEqual(["edit", "withdraw"]);
     setAgentId("b");
     expect(queue.actionFor("m1")).toBeNull();
     withdrawn.resolve({ withdrawn: true, item: item("m1") });
@@ -317,9 +317,12 @@ describe("createThreadQueue", () => {
       ["a", queueNotFoundError()],
       ["a", "offline"],
     ]);
-    expect([ids(), queue.intents.map.size, queue.actionFor("m1"), calls.onEdit.mock.calls]).toEqual(
-      [["m1"], 0, null, []],
-    );
+    expect([ids(), queue.intents.size, queue.actionFor("m1"), calls.onEdit.mock.calls]).toEqual([
+      ["m1"],
+      0,
+      null,
+      [],
+    ]);
 
     setConnState("reconnecting");
     await queue.withdraw("m1");

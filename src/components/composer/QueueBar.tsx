@@ -173,51 +173,28 @@ export function QueueBar(props: QueueBarProps) {
     ghostClass: styles.ghost ?? "",
   });
 
+  const expanded = createMemo(() => ctrl.deck().mode === "expanded");
+  const collapsed = createMemo(() => ctrl.deck().mode === "collapsed");
   return (
     <>
       <Show when={ctrl.mounted()}>
         <div
-          ref={ownedRef((el) => {
-            ctrl.setZoneEl(el);
-            return () => ctrl.clearZoneEl(el);
-          })}
+          ref={ctrl.ref("zone")}
           class={`${styles.zone} ${queue().items().length === 0 ? styles.zoneEmpty : ""}`}
           style={{
             height:
-              ctrl.deck().expanded && ctrl.lockedHeight() !== null
-                ? `${ctrl.lockedHeight()}px`
-                : undefined,
+              expanded() && ctrl.lockedHeight() !== null ? `${ctrl.lockedHeight()}px` : undefined,
           }}
-          data-peek-count={ctrl.deck().peekCount > 0 ? String(ctrl.deck().peekCount) : undefined}
-          data-expanded={ctrl.deck().expanded ? "true" : undefined}
+          data-peek-count={collapsed() ? String(ctrl.deck().cards.length - 1) : undefined}
+          data-expanded={expanded() ? "true" : undefined}
           data-locked={ctrl.locked() ? "true" : undefined}
           onKeyDown={ctrl.onZoneKeyDown}
         >
-          <div
-            ref={ownedRef((el) => {
-              ctrl.setBarEl(el);
-              return () => ctrl.clearBarEl(el);
-            })}
-            class={styles.surface}
-          >
-            <div
-              ref={ownedRef((el) => {
-                ctrl.setGhostLayerEl(el);
-                return () => ctrl.clearGhostLayerEl(el);
-              })}
-              class={styles.ghostLayer}
-              aria-hidden="true"
-            />
-            <Show when={ctrl.deck().expanded}>
+          <div ref={ctrl.ref("bar")} class={styles.surface}>
+            <div ref={ctrl.ref("ghostLayer")} class={styles.ghostLayer} aria-hidden="true" />
+            <Show when={expanded()}>
               {(() => {
-                const collapseBtnRef = ownedRef<HTMLButtonElement>((el) => {
-                  ctrl.setCollapseBtnEl(el);
-                  const stopSheen = glassSheen(el);
-                  return () => {
-                    stopSheen();
-                    ctrl.clearCollapseBtnEl(el);
-                  };
-                });
+                const collapseBtnRef = ctrl.ref("collapse", glassSheen);
                 return (
                   <div class={styles.deckBar}>
                     <Button
@@ -235,19 +212,14 @@ export function QueueBar(props: QueueBarProps) {
               })()}
             </Show>
             <div
-              ref={ownedRef((el) => {
-                ctrl.bindListEl(el);
-                return () => ctrl.clearListEl(el);
-              })}
-              class={`${styles.list} ${ctrl.deck().expanded ? styles.listExpanded : ""}`}
+              ref={ownedRef(ctrl.bindListEl)}
+              class={`${styles.list} ${expanded() ? styles.listExpanded : ""}`}
             >
-              <Keyed each={ctrl.deck().cards} by={(entry) => entry.item.id}>
-                {(entry) => {
-                  const item = () => entry().item;
-                  const depth = () => entry().depth;
-                  const isPeek = () => entry().isPeek;
-                  const isFront = () => entry().isFront;
-                  const isInteractiveFront = () => ctrl.deck().collapsed && isFront();
+              <Keyed each={ctrl.deck().cards} by={(item) => item.id}>
+                {(item, index) => {
+                  const isFront = () => index() === 0;
+                  const isPeek = () => collapsed() && !isFront();
+                  const isInteractiveFront = () => collapsed() && isFront();
                   const displayText = () => stripMentionIdsForDisplay(item().text, props.threads);
                   const rowAction = () => queue().actionFor(item().id);
                   const busy = createMemo(() => ctrl.busy(item()));
@@ -279,15 +251,14 @@ export function QueueBar(props: QueueBarProps) {
                     canRoundTripEdit(
                       isDispatching(item()) ? { ...item(), state: "queued" } : item(),
                     );
-                  const canSendNow = () => item().id === ctrl.leadId();
                   const hasText = () => item().text.trim().length > 0;
                   const attachments = createMemo(() => keyQueueAttachments(item().attachments));
                   return (
                     <div
                       class={`${styles.card} ${isInteractiveFront() ? styles.cardInteractive : ""}`}
                       data-flip-key={item().id}
-                      data-front={ctrl.deck().collapsed && isFront() ? "true" : undefined}
-                      data-peek={isPeek() ? String(depth()) : undefined}
+                      data-front={isInteractiveFront() ? "true" : undefined}
+                      data-peek={isPeek() ? String(index()) : undefined}
                       aria-hidden={isPeek() ? "true" : undefined}
                       inert={isPeek()}
                       onClick={(e) => ctrl.onCardClick(e, isInteractiveFront())}
@@ -296,10 +267,7 @@ export function QueueBar(props: QueueBarProps) {
                       <span ref={glassSheenRef()} class={styles.cardRim} aria-hidden="true" />
                       <Show when={isInteractiveFront() && !ctrl.locked()}>
                         {(() => {
-                          const deckHitRef = ownedRef<HTMLButtonElement>((el) => {
-                            ctrl.setDeckHitEl(el);
-                            return () => ctrl.clearDeckHitEl(el);
-                          });
+                          const deckHitRef = ctrl.ref("deckHit");
                           return (
                             <BaseButton
                               ref={deckHitRef}
@@ -516,7 +484,7 @@ export function QueueBar(props: QueueBarProps) {
                               <Pencil size={13} strokeWidth={1.85} />
                             </Button>
                           </Show>
-                          <Show when={canSendNow()}>
+                          <Show when={isFront()}>
                             <Button
                               icon
                               size="xs"

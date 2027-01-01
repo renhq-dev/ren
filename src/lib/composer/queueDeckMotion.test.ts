@@ -30,7 +30,7 @@ interface FakeCard extends FakeAnimatable {
   setAttribute(n: string, v: string): void;
   removeAttribute(n: string): void;
   getBoundingClientRect(): { left: number; top: number; width: number; height: number };
-  cloneNode(): FakeCard;
+  ownerDocument: { importNode: () => FakeCard };
   remove(): void;
 }
 const TRANSFORM_RE = /translate3d\([^,]+,\s*(-?[\d.]+)px,\s*0\)\s*scale\((-?[\d.]+)\)/;
@@ -92,13 +92,15 @@ function makeCard(id: string, top: number, peek: 0 | 1 | 2 = 0): FakeCard {
         height: card.offsetHeight * scale,
       };
     },
-    cloneNode() {
-      const c = makeCard(card.id, card.layoutTop, 0);
-      c.attrs.clear();
-      for (const [k, v] of card.attrs) c.attrs.set(k, v);
-      c.classes.clear();
-      for (const cl of card.classes) c.classes.add(cl);
-      return c;
+    ownerDocument: {
+      importNode() {
+        const c = makeCard(card.id, card.layoutTop, 0);
+        c.attrs.clear();
+        for (const [k, v] of card.attrs) c.attrs.set(k, v);
+        c.classes.clear();
+        for (const cl of card.classes) c.classes.add(cl);
+        return c;
+      },
     },
     remove() {
       card.removed = true;
@@ -141,6 +143,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("createQueueDeckMotion", () => {
   it("enters on WAAPI, detaches inert exit ghosts with directional motion, and cleans up on finish", () => {
+    vi.stubGlobal("HTMLElement", FakeAnimatable);
     const h = makeHarness(652);
     const onGhosts = vi.fn();
     const onRest = vi.fn();

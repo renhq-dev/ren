@@ -33,9 +33,7 @@ const ENTER_FROM: CardPose = { y: 12, scale: 0.97, alpha: 0 };
 const ALPHA_REST = { restDelta: 0.02, restSpeed: 0.35 } as const;
 
 interface CardSnapshot {
-  id: string;
   el: HTMLElement;
-  rect: FlipRect;
   centerX: number;
   centerY: number;
   unscaledWidth: number;
@@ -49,14 +47,7 @@ interface PendingCapture {
   cards: Map<string, CardSnapshot>;
 }
 
-interface LiveFlight {
-  el: HTMLElement;
-  motion: WaapiSpringHandle;
-  rest: CardPose;
-}
-
 interface GhostFlight {
-  el: HTMLElement;
   baseLeft: number;
   baseTop: number;
   motion: WaapiSpringHandle;
@@ -78,21 +69,6 @@ interface QueueDeckCommitParams {
   animateEnter: boolean;
   fanOutFromDeck: boolean;
   ghostClass: string;
-}
-
-interface QueueDeckMotion {
-  capture(
-    zoneEl: HTMLElement | undefined,
-    listEl: HTMLElement | undefined,
-    clipped?: boolean,
-  ): boolean;
-  hasCapturedCard(id: string): boolean;
-  commit(params: QueueDeckCommitParams): void;
-  cancelLive(): void;
-  reset(): void;
-  isRunning(): boolean;
-  liveCount(): number;
-  ghostCount(): number;
 }
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
@@ -135,10 +111,10 @@ function keyedCards(container: HTMLElement): HTMLElement[] {
   return [...container.querySelectorAll<HTMLElement>(`[${FLIP_KEY}]`)];
 }
 
-export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}): QueueDeckMotion {
+export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}) {
   const preset = options.preset ?? SPRING_UI;
   const reducedMotion = options.reducedMotion ?? prefersReducedMotion;
-  const liveFlights = new Map<HTMLElement, LiveFlight>();
+  const liveFlights = new Map<HTMLElement, WaapiSpringHandle>();
   const ghosts = new Map<HTMLElement, GhostFlight>();
   let pending: PendingCapture | null = null;
   let lastReportedGhosts = 0;
@@ -155,14 +131,14 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}): Que
   };
 
   const cancelLive = () => {
-    for (const flight of liveFlights.values()) flight.motion.stop();
+    for (const flight of liveFlights.values()) flight.stop();
     liveFlights.clear();
   };
 
   const clearGhosts = () => {
-    for (const ghost of ghosts.values()) {
+    for (const [element, ghost] of ghosts) {
       ghost.motion.stop();
-      ghost.el.remove();
+      element.remove();
     }
     ghosts.clear();
     notifyGhosts();
@@ -192,7 +168,7 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}): Que
       const rect = readRect(el);
       if (rect.width === 0 && rect.height === 0) continue;
       const flight = liveFlights.get(el);
-      const pose = flight ? poseOf(flight.motion.state().value) : PEEK_POSES[readPeekDepth(el)];
+      const pose = flight ? poseOf(flight.state().value) : PEEK_POSES[readPeekDepth(el)];
       const unscaledWidth =
         el.offsetWidth || (pose.scale > 0 ? rect.width / pose.scale : rect.width);
       const unscaledHeight =
@@ -202,9 +178,7 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}): Que
         clipRect.height === 0 ||
         (rect.top + rect.height > clipRect.top && rect.top < clipRect.top + clipRect.height);
       cards.set(id, {
-        id,
         el,
-        rect,
         centerX: rect.left + rect.width / 2,
         centerY: rect.top + rect.height / 2,
         unscaledWidth,
@@ -241,11 +215,11 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}): Que
       const dzTop = afterZoneRect.top - before.zoneRect.top;
       const dzLeft = afterZoneRect.left - before.zoneRect.left;
       if (dzTop !== 0 || dzLeft !== 0) {
-        for (const ghost of ghosts.values()) {
+        for (const [element, ghost] of ghosts) {
           ghost.baseTop -= dzTop;
           ghost.baseLeft -= dzLeft;
-          ghost.el.style.top = `${round(ghost.baseTop)}px`;
-          ghost.el.style.left = `${round(ghost.baseLeft)}px`;
+          element.style.top = `${round(ghost.baseTop)}px`;
+          element.style.left = `${round(ghost.baseLeft)}px`;
         }
       }
     }
@@ -254,22 +228,18 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}): Que
       for (const { id, exit } of exited) {
         const snap = before.cards.get(id);
         if (!snap?.inViewport) continue;
-        const clone = snap.el.cloneNode(true) as HTMLElement;
+        const clone = snap.el.ownerDocument.importNode(snap.el, true);
         clone.removeAttribute(FLIP_KEY);
         clone.removeAttribute("data-peek");
         clone.removeAttribute("data-front");
         clone.setAttribute("aria-hidden", "true");
         clone.inert = true;
         clone.classList.add(ghostClass);
-        clone.style.removeProperty("--go");
-        clone.style.removeProperty("--gx");
-        clone.style.removeProperty("--gy");
-        clone.style.removeProperty("z-index");
-        for (const child of clone.children) {
-          const style = (child as { style?: CSSStyleDeclaration }).style;
-          style?.removeProperty("--go");
-          style?.removeProperty("--gx");
-          style?.removeProperty("--gy");
+        for (const layer of [clone, ...clone.children]) {
+          if (!(layer instanceof HTMLElement)) continue;
+          layer.style.removeProperty("--go");
+          layer.style.removeProperty("--gx");
+          layer.style.removeProperty("--gy");
         }
         const baseLeft = snap.centerX - snap.unscaledWidth / 2 - afterZoneRect.left;
         const baseTop = snap.centerY - snap.unscaledHeight / 2 - afterZoneRect.top;
@@ -296,7 +266,7 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}): Que
             checkRest();
           },
         });
-        if (motion.isRunning()) ghosts.set(clone, { el: clone, baseLeft, baseTop, motion });
+        if (motion.isRunning()) ghosts.set(clone, { baseLeft, baseTop, motion });
       }
       notifyGhosts();
     }
@@ -305,7 +275,7 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}): Que
     const currentSet = new Set(currentEls);
     for (const [el, flight] of liveFlights) {
       if (!currentSet.has(el)) {
-        flight.motion.stop();
+        flight.stop();
         liveFlights.delete(el);
       }
     }
@@ -316,21 +286,16 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}): Que
       const rest = PEEK_POSES[depth];
       const rect = readRect(el);
       const prevFlight = liveFlights.get(el);
-      const prevState = prevFlight?.motion.state();
+      const prevState = prevFlight?.state();
       return { id, el, depth, rest, rect, prevFlight, prevState };
     });
 
-    let deckCenterY: number | null = null;
-    if (fanOutFromDeck && before && before.cards.size > 0) {
-      deckCenterY = before.cards.values().next().value?.centerY ?? null;
-    }
+    const deckCenterY = fanOutFromDeck ? before?.cards.values().next().value?.centerY : undefined;
 
     for (const { id, el, depth, rest, rect, prevFlight, prevState } of measured) {
       if (rect.width === 0 && rect.height === 0) continue;
-      const afterCenterY = rect.top + rect.height / 2;
-      const layoutCenterY = prevState
-        ? afterCenterY - (prevState.value[0] ?? 0)
-        : afterCenterY - rest.y;
+      const layoutCenterY =
+        rect.top + rect.height / 2 - (prevState ? (prevState.value[0] ?? 0) : rest.y);
       const snap = before?.cards.get(id);
 
       let startPose: CardPose | null = null;
@@ -345,7 +310,7 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}): Que
         if (moved || prevFlight) {
           startPose = { y: startY, scale: startScale, alpha: startAlpha };
         }
-      } else if (fanOutFromDeck && deckCenterY !== null) {
+      } else if (deckCenterY !== undefined) {
         startPose = { y: deckCenterY - layoutCenterY, scale: 0.92, alpha: 0 };
       } else if (animateEnter && enteredIds.has(id)) {
         startPose =
@@ -358,7 +323,7 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}): Que
 
       const prevVelocity = prevState?.velocity ?? [0, 0, 0];
       if (prevFlight) {
-        prevFlight.motion.stop();
+        prevFlight.stop();
         liveFlights.delete(el);
       }
 
@@ -375,13 +340,13 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}): Que
           if (liveFlights.delete(el)) checkRest();
         },
       });
-      if (motion.isRunning()) liveFlights.set(el, { el, motion, rest });
+      if (motion.isRunning()) liveFlights.set(el, motion);
     }
   };
 
   return {
     capture,
-    hasCapturedCard: (id) => Boolean(pending?.cards.get(id)?.inViewport),
+    hasCapturedCard: (id: string) => Boolean(pending?.cards.get(id)?.inViewport),
     commit,
     cancelLive,
     reset,

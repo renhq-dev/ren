@@ -9,7 +9,7 @@ import { t } from "../i18n/runtime";
 import { prefersReducedMotion } from "../platform/media";
 import { haptic } from "../platform/platform";
 import { canRoundTripEdit, landsAsUserMessage, sameQueue, type QueueAttachment } from "./queue";
-import { createQueueIntents, type QueueExit } from "./queueRows";
+import type { QueueExit } from "./queueRows";
 
 type ThreadQueueClient = Pick<RoutedRenDaemonClient, "agents"> &
   Partial<Pick<RoutedRenDaemonClient, "admin">>;
@@ -69,7 +69,7 @@ export function createThreadQueue(options: ThreadQueueOptions) {
   const [serverFilled, setServerFilled] = createSignal(false);
   const [hydratedId, setHydratedId] = createSignal<string | null>(null);
   const [actions, setActions] = createSignal(new Map<string, QueueAction>());
-  const intents = createQueueIntents();
+  const intents = new Map<string, QueueExit>();
 
   const sourceId = createMemo(() => options.upcoming?.()?.threadId ?? threadId());
   const sourceClient = createMemo(() => {
@@ -92,15 +92,13 @@ export function createThreadQueue(options: ThreadQueueOptions) {
     const all = allItems();
     return masked.size === 0 ? all : all.filter((it) => !masked.has(it.id));
   });
-  const localFill = createMemo(
-    (prev: { empty: boolean; filled: boolean } = { empty: false, filled: false }) => {
-      if (hydratedId() !== threadId()) return { empty: false, filled: false };
-      if (items().length === 0) return { empty: true, filled: false };
-      const visibleServer = serverItems().some((it) => !sendingNowIds().has(it.id));
-      return { empty: false, filled: prev.filled || (prev.empty && !visibleServer) };
-    },
-  );
-  const animateIn = createMemo(() => serverFilled() || localFill().filled);
+  const localFill = createMemo<"empty" | "filled" | null>((prev) => {
+    if (hydratedId() !== threadId()) return null;
+    if (!items().length) return "empty";
+    if (prev !== "empty") return prev ?? null;
+    return serverItems().some((it) => !sendingNowIds().has(it.id)) ? null : "filled";
+  });
+  const animateIn = createMemo(() => serverFilled() || localFill() === "filled");
   const queuedSwitch = createMemo(
     () => allItems().findLast((it) => it.providerSwitch)?.providerSwitch ?? null,
   );
@@ -207,7 +205,7 @@ export function createThreadQueue(options: ThreadQueueOptions) {
     const { id, item, queue, finish } = target;
     haptic("commit");
     options.onEngage(id);
-    intents.intend(item.id, "launch");
+    intents.set(item.id, "launch");
     const handoff = optimistic.startSendNow({
       threadId: id,
       item,
@@ -219,7 +217,7 @@ export function createThreadQueue(options: ThreadQueueOptions) {
     const settle = (receipt: Parameters<typeof handoff.settle>[0]) => {
       const outcome = handoff.settle(receipt);
       if (!outcome.rolledBack) return;
-      if (threadId() === id) intents.forget(item.id);
+      if (threadId() === id) intents.delete(item.id);
       if (outcome.error) options.onError(id, outcome.error);
     };
     try {
@@ -232,20 +230,15 @@ export function createThreadQueue(options: ThreadQueueOptions) {
     }
   };
 
-  const takeBack = async (
-    messageId: string,
-    action: QueueAction,
-    exit: QueueExit,
-    onWithdrawn?: (threadId: string, item: RenAgentQueueItem) => void,
-  ) => {
+  const takeBack = async (messageId: string, action: "edit" | "remove") => {
     const target = beginAction(messageId, action);
     if (!target) return;
     const { id, queue, finish } = target;
     const fail = (message: string) => {
-      if (threadId() === id) intents.forget(messageId);
+      if (threadId() === id) intents.delete(messageId);
       options.onError(id, message);
     };
-    intents.intend(messageId, exit);
+    intents.set(messageId, action === "edit" ? "withdraw" : "remove");
     try {
       const res = await queue.withdraw(messageId);
       if (res.withdrawn) {
@@ -253,7 +246,7 @@ export function createThreadQueue(options: ThreadQueueOptions) {
           ...prev,
           [id]: (prev[id] ?? []).filter((it) => it.id !== messageId),
         }));
-        onWithdrawn?.(id, res.item);
+        if (action === "edit") options.onEdit(id, res.item);
       } else {
         fail(
           res.reason === "already_dispatching"
@@ -276,7 +269,7 @@ export function createThreadQueue(options: ThreadQueueOptions) {
     isPending: (messageId: string) => pendingItems().some((it) => it.id === messageId),
     actionFor,
     sendNow,
-    editItem: (item: RenAgentQueueItem) => takeBack(item.id, "edit", "withdraw", options.onEdit),
-    withdraw: (messageId: string) => takeBack(messageId, "remove", "remove"),
+    editItem: (item: RenAgentQueueItem) => takeBack(item.id, "edit"),
+    withdraw: (messageId: string) => takeBack(messageId, "remove"),
   };
 }

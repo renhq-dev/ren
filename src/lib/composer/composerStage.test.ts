@@ -89,7 +89,7 @@ describe("composer stage", () => {
     };
     const source = {
       getBoundingClientRect: () => ({ left: 10, top: 20, width: 300 }),
-      cloneNode: () => ghost,
+      ownerDocument: { importNode: () => ghost },
     } as unknown as HTMLElement;
     const host = {
       getBoundingClientRect: () => ({ left: 0, top: 0 }),

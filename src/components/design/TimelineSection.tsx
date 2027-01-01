@@ -11,7 +11,7 @@ import { StepsGroup } from "../timeline/StepsGroup";
 import { TimelineRow } from "../timeline/TimelineRow";
 import { Button } from "../ui/Button";
 import { Tabs } from "../ui/Tabs";
-import { createQueueIntents } from "../../lib/composer/queueRows";
+import type { QueueExit } from "../../lib/composer/queueRows";
 import type { QueueAttachment } from "../../lib/composer/queue";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { createContentClicks } from "../../lib/shell/contentClicks";
@@ -446,7 +446,7 @@ export function TimelineSection() {
   const queue = {
     items: queued,
     animateIn: queueAnimates,
-    intents: createQueueIntents(),
+    intents: new Map<string, QueueExit>(),
     isPending: () => false,
     actionFor: () => null,
     sendNow: async () => {},

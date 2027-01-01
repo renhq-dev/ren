@@ -552,15 +552,15 @@
     "src/lib/composer/queueDeckMotion.ts": {
       "prop:transform:template": 1
     },
-    "src/lib/composer/queueRows.ts": {
-      "return:literal": 2
-    },
     "src/lib/composer/skills.ts": {
       "template": 1
     },
     "src/lib/composer/suggestionList.ts": {
       "literal": 1,
       "prop:text:template": 1
+    },
+    "src/lib/composer/threadQueue.ts": {
+      "return:literal": 2
     },
     "src/lib/daemon/clientSubscriptions.ts": {
       "literal": 1

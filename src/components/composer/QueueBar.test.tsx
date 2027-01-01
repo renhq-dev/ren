@@ -3,7 +3,7 @@ import { createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import type { RenAgentQueueItem } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createQueueIntents } from "../../lib/composer/queueRows";
+import type { QueueExit } from "../../lib/composer/queueRows";
 import { collectMediaViewerGallery } from "../../lib/media/mediaViewerGallery";
 import { QueueBar, type QueueBarProps } from "./QueueBar";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -24,7 +24,7 @@ const queueOf = (
 ): QueueBarProps["queue"] => ({
   items,
   animateIn: () => false,
-  intents: createQueueIntents(),
+  intents: new Map<string, QueueExit>(),
   isPending: () => false,
   actionFor: () => null,
   sendNow: async () => {},
@@ -367,6 +367,40 @@ describe("QueueBar queued switch", () => {
 });
 
 describe("QueueBar floating expanded deck", () => {
+  it("keeps surviving cards mounted and moves focusable controls with the lead", () => {
+    const [items, setItems] = createSignal(["a", "b", "c", "d"].map(item));
+    dispose = render(
+      () => (
+        <QueueBar
+          client={null}
+          clientEpoch={1}
+          threadId="t1"
+          threads={[]}
+          connState="connected"
+          queue={queueOf(items)}
+        />
+      ),
+      document.body,
+    );
+    const cards = () => [...document.querySelectorAll<HTMLElement>("[data-flip-key]")];
+    const visible = () => cards().filter((el) => !el.inert && !el.hasAttribute("aria-hidden"));
+    const lead = () =>
+      document.querySelector('[data-queue-action="send-now"]')?.closest("[data-flip-key]");
+    const second = cards()[1];
+    expect(cards()).toHaveLength(3);
+    expect(visible()).toEqual([lead()]);
+    setItems((prev) => prev.slice(1));
+    flush();
+    expect(lead()).toBe(second);
+    expect(visible()).toEqual([second]);
+    document
+      .querySelector<HTMLButtonElement>('button[aria-expanded="false"][aria-label^="Show all"]')!
+      .click();
+    flush();
+    expect(visible()).toHaveLength(3);
+    expect(cards()[0]).toBe(second);
+  });
+
   it("locks the outer slot height on expand and clears it on collapse and auto-collapse", () => {
     const [items, setItems] = createSignal<RenAgentQueueItem[]>([item("a"), item("b"), item("c")]);
     dispose = render(

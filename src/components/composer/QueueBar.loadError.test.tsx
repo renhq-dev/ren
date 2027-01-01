@@ -2,7 +2,7 @@ import type { RenAgentQueueItem } from "@ren/client";
 import { Errored } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createQueueIntents } from "../../lib/composer/queueRows";
+import type { QueueExit } from "../../lib/composer/queueRows";
 import { stubMatchMedia } from "../../test/domStubs";
 import { QueueBar, type QueueBarProps } from "./QueueBar";
 
@@ -26,7 +26,7 @@ afterEach(() => {
 const queueOf = (items: () => RenAgentQueueItem[]): QueueBarProps["queue"] => ({
   items,
   animateIn: () => false,
-  intents: createQueueIntents(),
+  intents: new Map<string, QueueExit>(),
   isPending: () => false,
   actionFor: () => null,
   sendNow: async () => {},

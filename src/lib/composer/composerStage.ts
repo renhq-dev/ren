@@ -110,7 +110,7 @@ export function glideToDock(
 export function ghostExit(source: HTMLElement, host: HTMLElement, className: string): () => void {
   const hostRect = host.getBoundingClientRect();
   const rect = source.getBoundingClientRect();
-  const ghost = source.cloneNode(true) as HTMLElement;
+  const ghost = source.ownerDocument.importNode(source, true);
   ghost.setAttribute("aria-hidden", "true");
   ghost.setAttribute("inert", "");
   ghost.classList.add(className);
