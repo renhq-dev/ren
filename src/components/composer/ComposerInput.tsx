@@ -53,6 +53,7 @@ import {
 } from "../../lib/composer/promptRecall";
 import {
   attachScrollFade,
+  attachTextareaFade,
   SCROLL_FADE_SM,
   type ScrollFadeHandle,
 } from "../../lib/motion/scrollFade";
@@ -634,11 +635,7 @@ export function ComposerInput(props: ComposerInputProps) {
           <textarea
             ref={ownedRef((el) => {
               textareaEl = el;
-              const fade = attachScrollFade(el, {
-                size: SCROLL_FADE_SM,
-                observeMutations: false,
-                framedFocus: true,
-              });
+              const fade = attachTextareaFade(el);
               inputFade = fade;
               return () => {
                 fade.stop();

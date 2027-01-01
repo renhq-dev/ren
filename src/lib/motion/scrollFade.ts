@@ -1,3 +1,4 @@
+import { ownedRef } from "../ownedRef";
 import { createEffect, getOwner, onCleanup, untrack } from "solid-js";
 import { onVisualViewportResize } from "../platform/viewport";
 
@@ -451,6 +452,23 @@ export function attachScrollFade(
   }
 
   return handle;
+}
+
+export function attachTextareaFade(el: HTMLTextAreaElement) {
+  return attachScrollFade(el, { size: SCROLL_FADE_SM, observeMutations: false, framedFocus: true });
+}
+
+export function createTextareaFade() {
+  let fade: ScrollFadeHandle | undefined;
+  const ref = ownedRef<HTMLTextAreaElement>((el) => {
+    const current = attachTextareaFade(el);
+    fade = current;
+    return () => {
+      current.stop();
+      fade = undefined;
+    };
+  });
+  return { ref, update: () => fade?.update() };
 }
 
 export function scrollFadeRef(

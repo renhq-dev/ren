@@ -12,12 +12,7 @@ import {
 } from "../../lib/settings/autoModel";
 import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
-import {
-  attachScrollFade,
-  SCROLL_FADE_SM,
-  type ScrollFadeHandle,
-} from "../../lib/motion/scrollFade";
-import { ownedRef } from "../../lib/ownedRef";
+import { createTextareaFade } from "../../lib/motion/scrollFade";
 import {
   createDirtyGuard,
   useCloseGuard,
@@ -97,11 +92,11 @@ function TitlesForm(props: TitlesFormProps) {
   );
   const text = () => props.draft.instructions;
 
-  let styleFade: ScrollFadeHandle | undefined;
+  const styleFade = createTextareaFade();
   createEffect(
     text,
     () => {
-      scheduleAnimationFrame(() => styleFade?.update());
+      scheduleAnimationFrame(styleFade.update);
     },
     { defer: true },
   );
@@ -208,18 +203,7 @@ function TitlesForm(props: TitlesFormProps) {
           </div>
           <div class={form.textareaFrame}>
             <textarea
-              ref={ownedRef((el) => {
-                const fade = attachScrollFade(el, {
-                  size: SCROLL_FADE_SM,
-                  observeMutations: false,
-                  framedFocus: true,
-                });
-                styleFade = fade;
-                return () => {
-                  fade.stop();
-                  if (styleFade === fade) styleFade = undefined;
-                };
-              })}
+              ref={styleFade.ref}
               id="thread-titles-style"
               class={form.textarea}
               rows={3}

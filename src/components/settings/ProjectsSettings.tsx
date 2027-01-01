@@ -11,7 +11,7 @@ import { resolveModelBrand } from "../../lib/harnesses/models";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import { projectLocationKind } from "../../lib/locations/location";
-import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
+import { attachTextareaFade } from "../../lib/motion/scrollFade";
 import { ownedRef } from "../../lib/ownedRef";
 import {
   buildProjectDefaultOptions,
@@ -280,13 +280,9 @@ function ProjectEditor(props: ProjectEditorProps) {
                 <div class={formControls.textareaFrame}>
                   <textarea
                     ref={ownedRef((el) => {
-                      const fade = attachScrollFade(el, {
-                        size: SCROLL_FADE_SM,
-                        observeMutations: false,
-                        framedFocus: true,
-                      });
-                      ctrl.setSetupInputEl(el, () => fade.update());
-                      return () => fade.stop();
+                      const fade = attachTextareaFade(el);
+                      ctrl.setSetupInputEl(el, fade.update);
+                      return fade.stop;
                     })}
                     id={`setup-${props.row.projectId}`}
                     class={`${formControls.textarea} ${parts.mono}`}

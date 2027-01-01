@@ -14,12 +14,7 @@ import {
   setDraftOption,
   type EditorDraft,
 } from "../../lib/settings/profileEditor";
-import {
-  attachScrollFade,
-  SCROLL_FADE_SM,
-  type ScrollFadeHandle,
-} from "../../lib/motion/scrollFade";
-import { ownedRef } from "../../lib/ownedRef";
+import { createTextareaFade } from "../../lib/motion/scrollFade";
 import { Button } from "../ui/Button";
 import { DialogFooter, type DialogFooterConfirm } from "../ui/DialogFooter";
 import { useDialogTrail } from "../ui/DialogTrail";
@@ -57,8 +52,8 @@ export function ProfileEditor(props: ProfileEditorProps) {
   const draft = () => props.draft();
   let nameInputEl: HTMLInputElement | undefined;
   let formInnerEl: HTMLDivElement | undefined;
-  let notesFade: ScrollFadeHandle | undefined;
-  let promptFade: ScrollFadeHandle | undefined;
+  const notesFade = createTextareaFade();
+  const promptFade = createTextareaFade();
 
   const harnesses = createMemo(() => profileHarnesses(props.harnessCatalog, draft().provider));
   const harness = createMemo(
@@ -206,18 +201,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
             </label>
             <div class={form.textareaFrame}>
               <textarea
-                ref={ownedRef((el) => {
-                  const fade = attachScrollFade(el, {
-                    size: SCROLL_FADE_SM,
-                    observeMutations: false,
-                    framedFocus: true,
-                  });
-                  notesFade = fade;
-                  return () => {
-                    fade.stop();
-                    if (notesFade === fade) notesFade = undefined;
-                  };
-                })}
+                ref={notesFade.ref}
                 id="profile-notes"
                 class={form.textarea}
                 disabled={locked()}
@@ -228,7 +212,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
                 onInput={(e) => {
                   const notes = e.currentTarget.value;
                   props.onEdit((cur) => ({ ...cur, notes }));
-                  notesFade?.update();
+                  notesFade.update();
                 }}
               />
             </div>
@@ -243,18 +227,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
             </label>
             <div class={form.textareaFrame}>
               <textarea
-                ref={ownedRef((el) => {
-                  const fade = attachScrollFade(el, {
-                    size: SCROLL_FADE_SM,
-                    observeMutations: false,
-                    framedFocus: true,
-                  });
-                  promptFade = fade;
-                  return () => {
-                    fade.stop();
-                    if (promptFade === fade) promptFade = undefined;
-                  };
-                })}
+                ref={promptFade.ref}
                 id="profile-prompt"
                 class={form.textarea}
                 disabled={locked()}
@@ -265,7 +238,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
                 onInput={(e) => {
                   const systemPrompt = e.currentTarget.value;
                   props.onEdit((cur) => ({ ...cur, systemPrompt }));
-                  promptFade?.update();
+                  promptFade.update();
                 }}
               />
             </div>

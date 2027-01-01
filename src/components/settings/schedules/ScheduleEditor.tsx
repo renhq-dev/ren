@@ -53,12 +53,7 @@ import {
 } from "../../../lib/settings/scheduleDraft";
 import type { Schedule } from "../../../lib/settings/schedules";
 import type { SchedulesStore } from "../../../lib/settings/schedulesStore";
-import {
-  attachScrollFade,
-  SCROLL_FADE_SM,
-  type ScrollFadeHandle,
-} from "../../../lib/motion/scrollFade";
-import { ownedRef } from "../../../lib/ownedRef";
+import { createTextareaFade } from "../../../lib/motion/scrollFade";
 import { AccountTag } from "../../ui/AccountTag";
 import { Button } from "../../ui/Button";
 import { DialogFooter } from "../../ui/DialogFooter";
@@ -221,7 +216,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
   let formEl: HTMLFormElement | undefined;
   let nameEl: HTMLInputElement | undefined;
   let expressionEl: HTMLInputElement | undefined;
-  let promptFade: ScrollFadeHandle | undefined;
+  const promptFade = createTextareaFade();
   let exitByKeyboard = false;
   let submitByKeyboard = false;
   let alive = true;
@@ -412,18 +407,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
             </label>
             <div class={form.textareaFrame}>
               <textarea
-                ref={ownedRef((el) => {
-                  const fade = attachScrollFade(el, {
-                    size: SCROLL_FADE_SM,
-                    observeMutations: false,
-                    framedFocus: true,
-                  });
-                  promptFade = fade;
-                  return () => {
-                    fade.stop();
-                    if (promptFade === fade) promptFade = undefined;
-                  };
-                })}
+                ref={promptFade.ref}
                 id={FIELD_IDS.prompt}
                 class={form.textarea}
                 rows={3}
@@ -433,7 +417,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
                 aria-describedby={describedBy("prompt")}
                 onInput={(e) => {
                   patch({ prompt: e.currentTarget.value });
-                  promptFade?.update();
+                  promptFade.update();
                 }}
               />
             </div>
