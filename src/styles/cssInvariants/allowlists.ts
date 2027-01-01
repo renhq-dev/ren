@@ -34,7 +34,7 @@ export const INLINE_PROSE_RING_ALLOWLIST = new Set([
 ]);
 
 export const OUTLINE_NONE_SHELL_ALLOWLIST = new Set([
-  "src/components/composer/ContextMeter.module.css .details",
+  "src/components/topBar/ContextMeter.module.css .details",
   "src/components/git/FileTree.module.css .tree",
   "src/components/timeline/TimelineRow.module.css .imageHidden",
   "src/components/ui/MediaViewer.module.css .overlay",

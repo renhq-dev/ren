@@ -302,4 +302,42 @@ describe("ThreadTitleMenu", () => {
       host.querySelector('button[aria-label="Actions for retry-spec in oauth-tests"]'),
     ).not.toBeNull();
   });
+
+  it("shows the quiet project prefix outside the trigger on top-level threads and hides it on subagents", () => {
+    const [parentTitle, setParentTitle] = createSignal<string | null>(null);
+    const actions = {
+      isConnected: () => true,
+      powerState: () => null,
+      registerPowerMenu: () => () => {},
+    } as unknown as ThreadActionHandlers;
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(
+      () => (
+        <ThreadTitleMenu
+          thread={{ id: "t1", status: "idle", title: "Refactor daemon sync" } as RenAgent}
+          projectLabel="ren"
+          isSubagent={Boolean(parentTitle())}
+          parentTitle={parentTitle()}
+          sidebarState={DEFAULT_SIDEBAR_STATE}
+          actions={actions}
+          onFindInThread={vi.fn()}
+          open={false}
+          onOpenChange={vi.fn()}
+        />
+      ),
+      host,
+    );
+
+    const trigger = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for Refactor daemon sync"]',
+    )!;
+    expect(trigger.textContent).toBe("Refactor daemon sync");
+    expect(host.querySelector('[translate="no"]')?.textContent).toBe("ren");
+    expect(trigger.contains(host.querySelector('[translate="no"]'))).toBe(false);
+
+    setParentTitle("Parent thread");
+    flushSync();
+    expect(host.querySelector('[translate="no"]')).toBeNull();
+  });
 });

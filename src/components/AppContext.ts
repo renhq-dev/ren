@@ -82,6 +82,7 @@ export interface AppContextValue {
   presentedThread: Accessor<RenAgent | null>;
   presentedReadyThread: Accessor<RenAgent | null>;
   presentedPending: NewThreadStore["selectedPending"];
+  presentedProjectLabel: Accessor<string | null>;
   presentedNode: Accessor<SidebarNode | null>;
   presentedReturnTarget: Accessor<ReturnTarget | null>;
   harnessBlocked: Accessor<boolean>;

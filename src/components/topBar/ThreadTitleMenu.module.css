@@ -1,170 +1,111 @@
-.trigger {
-  composes: pillButton from "../ui/GlassPillButton.module.css";
-  --button-lg: var(--bar-button);
-  max-width: 100%;
-  padding: 0 12px 0 14px;
-  gap: var(--space-1);
-}
-
-.splitPill {
-  composes: pillShell from "../ui/GlassPillButton.module.css";
-  --button-lg: var(--bar-button);
+.group {
   align-items: center;
-  height: var(--button-lg);
-  padding: 3px;
-  gap: 0;
+  gap: var(--gap-list);
 }
 
-.backSegment {
+.backButton {
+  --button-md: 32px;
   position: relative;
-  z-index: var(--z-raised);
   flex-shrink: 0;
-  width: calc(var(--button-lg) - 6px);
-  height: 100%;
+  width: 32px;
+  height: 32px;
   border: 0;
   background: transparent;
-  color: var(--on-glass-text-pill);
+  color: var(--text-muted);
+}
+
+.backButton[data-top-bar-back="exit"] {
+  position: absolute;
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 @media (any-hover: hover) {
-  .backSegment:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--glass-tint-hover);
+  .backButton:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--bg-hover);
     color: var(--text-primary);
   }
 }
 
-.backSegment:active:not(:disabled, [aria-disabled="true"]) {
-  transform: none;
-  background: var(--glass-tint-active);
+.backButton:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--bg-active);
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);
 }
 
-.backSegment:focus-visible {
-  outline-offset: -2px;
+.projectWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 140px;
+  padding-left: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 400;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-.splitTrigger {
+.backButton + .projectWrap {
+  padding-left: var(--space-1);
+}
+
+.project {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slash {
+  flex-shrink: 0;
+  color: var(--border-strong);
+}
+
+.slash::before {
+  content: "/";
+}
+
+.trigger {
+  --button-md: 32px;
+  --button-radius: var(--radius-sm);
+  position: relative;
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
-  height: 100%;
-  border: 0;
-  padding: 0 11px 0 6px;
+  height: 32px;
+  padding: 0 6px;
   gap: var(--space-1);
-  background: transparent;
-  color: var(--on-glass-text-pill);
-}
-
-.splitTrigger::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -6px;
-  right: 0;
-  border-radius: var(--radius-full);
-  pointer-events: none;
-  z-index: 0;
-  background: transparent;
-  transition: background-color var(--dur-press) var(--ease-out);
-}
-
-.splitTrigger .titleSlot,
-.splitTrigger .parent,
-.splitTrigger .hostTag,
-.splitTrigger .chevron {
-  position: relative;
-  z-index: var(--z-raised);
-}
-
-@media (any-hover: hover) {
-  .splitTrigger:hover:not(:disabled, [aria-disabled="true"]) {
-    background: transparent;
-    color: var(--text-primary);
-  }
-
-  .splitTrigger:hover:not(:disabled, [aria-disabled="true"])::before {
-    background: var(--glass-tint-hover);
-    transition-duration: 0ms;
-  }
-}
-
-.splitTrigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]),
-.splitTrigger:active:not(:disabled, [aria-disabled="true"]) {
+  border: 0;
   background: transparent;
   color: var(--text-primary);
 }
 
-.splitTrigger:active:not(:disabled, [aria-disabled="true"]) {
-  transform: none;
+@media (any-hover: hover) {
+  .trigger:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+}
+
+.trigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]),
+.trigger:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+
+.trigger:active:not(:disabled, [aria-disabled="true"]) {
   transition-duration: var(--dur-press-in);
-}
-
-.splitTrigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"])::before,
-.splitTrigger:active:not(:disabled, [aria-disabled="true"])::before {
-  background: var(--glass-tint-active);
-  transition-duration: var(--dur-press-in);
-}
-
-.splitTrigger:focus-visible {
-  outline: none;
-}
-
-.splitTrigger:focus-visible::before {
-  box-shadow: inset 0 0 0 2px var(--ring);
-  outline: var(--focus-region-outline);
-  outline-offset: -2px;
-}
-
-@media (max-width: 767px) {
-  .backSegment::before {
-    inset: -3px 0 -3px -6px;
-  }
-
-  .trigger:has(.hostTag) {
-    padding-inline: 6px 4px;
-    gap: var(--gap-list);
-  }
-
-  .trigger:has(.hostTag) .chevron {
-    width: 12px;
-  }
-
-  .trigger .hostTag {
-    flex-shrink: 1;
-    min-width: 44px;
-    max-width: 56px;
-    margin-left: 0;
-    padding-inline: var(--space-1);
-    gap: var(--gap-list);
-  }
-
-  .splitTrigger:has(.hostTag) {
-    padding-inline: 2px 6px;
-  }
-
-  .splitTrigger .hostTag {
-    max-width: 60px;
-    margin-left: 0;
-  }
-
-  .splitTrigger::after {
-    content: "";
-    position: absolute;
-    inset: -3px -3px -3px 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .splitTrigger::before {
-    transition: none;
-  }
 }
 
 .titleSlot {
   composes: slot from "../ui/TitleReveal.module.css";
-  max-width: 400px;
+  max-width: 480px;
 }
 
 .title {
@@ -177,6 +118,7 @@
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
 }
 
 .parent {
@@ -198,12 +140,6 @@
   }
 }
 
-@media (max-width: 767px) {
-  .parent {
-    display: none;
-  }
-}
-
 .hostTag {
   margin-left: 2px;
 }
@@ -215,10 +151,141 @@
 .titleOut {
   composes: out from "../ui/TitleReveal.module.css";
   inset-inline: 0;
-  margin-inline: auto;
-  width: fit-content;
 }
 
 .chevron {
   color: var(--text-muted);
+  transition: color var(--dur-press) var(--ease-out);
+}
+
+@media (any-hover: hover) {
+  .trigger:not(:hover, :focus-visible, [aria-expanded="true"]) .chevron {
+    color: transparent;
+  }
+}
+
+@media (max-width: 767px) {
+  .group {
+    position: static;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    justify-items: center;
+    gap: 0;
+    width: 100%;
+  }
+
+  .backButton {
+    position: absolute;
+    top: var(--stage-bar-top, var(--stage-top));
+    left: calc(var(--bar-pad-start, var(--space-1)) + var(--bar-button));
+    width: var(--bar-button);
+    height: var(--bar-button);
+    color: var(--on-glass-text-pill);
+  }
+
+  .backButton svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .projectWrap {
+    grid-row: 2;
+    max-width: 100%;
+    padding-left: 0;
+    justify-content: center;
+    font-size: var(--text-xs);
+    line-height: 1.2;
+    letter-spacing: 0;
+    pointer-events: none;
+  }
+
+  .group:has(.hostTag) > .projectWrap {
+    display: none;
+  }
+
+  .slash,
+  .chevron {
+    display: none;
+  }
+
+  .trigger {
+    grid-row: 1;
+    min-width: min(44px, 100%);
+    height: auto;
+    min-height: 20px;
+    padding: 1px var(--space-2);
+    gap: 0;
+  }
+
+  .trigger::before {
+    inset: calc(50% - 22px) 0;
+  }
+
+  .title {
+    line-height: 1.25;
+  }
+
+  .trigger:is(:has(.hostTag), :has(.parent)) > span {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    justify-items: center;
+    row-gap: 1px;
+    column-gap: var(--space-1);
+  }
+
+  .trigger:has(.hostTag):has(.parent) > span {
+    grid-template-columns: minmax(0, auto) minmax(0, auto);
+    justify-content: center;
+  }
+
+  .trigger:is(:has(.hostTag), :has(.parent)) .titleSlot {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    max-width: 100%;
+  }
+
+  .parent {
+    grid-row: 2;
+    max-width: 100%;
+    font-size: var(--text-xs);
+    line-height: 1.2;
+    letter-spacing: 0;
+  }
+
+  .trigger:has(.hostTag):has(.parent) .hostTag {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: end;
+  }
+
+  .trigger:has(.hostTag):has(.parent) .parent {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .trigger .hostTag {
+    grid-row: 2;
+    min-width: 0;
+    max-width: min(76px, 100%);
+    margin-left: 0;
+    padding-inline: var(--space-1);
+    gap: var(--gap-list);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .backButton:hover,
+  .trigger:hover,
+  .trigger[aria-expanded="true"] {
+    border: 1px solid Highlight;
+  }
 }

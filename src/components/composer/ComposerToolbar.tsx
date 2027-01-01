@@ -28,7 +28,6 @@ import {
 } from "../../lib/composer/pendingHarnessSwitch";
 import { Button } from "../ui/Button";
 import type { createComposerDictation } from "./composerDictation";
-import { ContextMeter } from "./ContextMeter";
 import type { DraftProjectDefault } from "../../lib/threads/newThreadStore";
 import { ModelPicker } from "./ModelPicker";
 import { OptionButtons, OptionsPicker } from "./OptionsPicker";
@@ -38,13 +37,7 @@ import { HostLabelContext } from "../ui/HostTag";
 import { WAKE_PILL_RESERVE, WakePill } from "./WakePill";
 import styles from "./Composer.module.css";
 
-export type PickerMenuId =
-  | "model"
-  | "reasoning"
-  | "permissions"
-  | "options"
-  | "context"
-  | `option:${string}`;
+export type PickerMenuId = "model" | "reasoning" | "permissions" | "options" | `option:${string}`;
 
 type ComposerDrafts = ReturnType<typeof createComposerDrafts>;
 type ComposerSettings = ReturnType<typeof createComposerSettings>;
@@ -133,7 +126,6 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
     { defer: true },
   );
 
-  const contextOpen = createMemo(() => props.openMenu === "context");
   const openOptionKey = createMemo(() => {
     const menu = props.openMenu;
     return menu?.startsWith("option:") ? menu.slice(7) : null;
@@ -307,16 +299,6 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
       <div class={styles.actions}>
         <Show when={wakePill()}>
           {(pill) => <WakePill class={styles.wakePill} pill={pill()} />}
-        </Show>
-        <Show when={threadId()} keyed>
-          {(_id) => (
-            <ContextMeter
-              class={styles.contextMeter}
-              lastUsage={props.thread?.lastUsage}
-              open={contextOpen()}
-              onOpenChange={(v) => setPickerOpen()("context", v)}
-            />
-          )}
         </Show>
         <Show when={dictationAvailable()}>
           <Button

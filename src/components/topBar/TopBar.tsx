@@ -11,6 +11,7 @@ import { focusOpenedThread } from "../../lib/threads/mainFocus";
 import { resolveStageBackTarget, type ReturnTarget } from "../../lib/threads/returnTarget";
 import type { SidebarState } from "../../lib/sidebar/sidebar";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
+import { ContextMeter } from "./ContextMeter";
 import { ThreadTitleMenu } from "./ThreadTitleMenu";
 import {
   createDesktopRightSidebarAvailability,
@@ -27,6 +28,7 @@ interface TopBarProps extends TopBarControlProps {
   bar: TopBarSlots | null;
   afterSwitch: (run: () => void) => void;
   pendingThread?: RenAgent | null;
+  projectLabel?: string | null | undefined;
   isSubagent: boolean;
   parentTitle: string | null;
   host?: HostInfo | null;
@@ -49,12 +51,27 @@ export function TopBar(props: TopBarProps) {
   const draftDot = createMemo(() => !props.newThreadOpen && Boolean(props.hasDraft));
   const titlePending = () => !props.thread && Boolean(props.pendingThread);
   const afterSwitch = createMemo(() => props.afterSwitch);
+  const undockedBackTarget = createMemo(() =>
+    resolveStageBackTarget({
+      returnTarget: props.returnTarget,
+      isSubagent: props.isSubagent,
+      rightSidebarSlot: false,
+    }),
+  );
   const stageBackTarget = createMemo(() =>
     resolveStageBackTarget({
       returnTarget: props.returnTarget,
       isSubagent: props.isSubagent,
       rightSidebarSlot: layout.rightSidebarSlot(),
     }),
+  );
+  const exitingBackTarget = createMemo(() =>
+    !stageBackTarget() && layout.rightSidebarGliding() ? undockedBackTarget() : null,
+  );
+  const visibleBackTarget = createMemo(() => stageBackTarget() ?? exitingBackTarget());
+  const backExiting = createMemo(() => !stageBackTarget() && Boolean(exitingBackTarget()));
+  const mobileBackActive = createMemo(
+    () => layout.isMobile() && Boolean(props.bar?.title) && Boolean(stageBackTarget()),
   );
   const handleReturn = (target: ReturnTarget, handOff: boolean) => {
     navigation.selectThread(target.id);
@@ -71,12 +88,14 @@ export function TopBar(props: TopBarProps) {
     <Show when={props.bar}>
       {(bar) => (
         <header
-          ref={wheelPassthroughRef(() => (chromeDrag ? props.onWheelForward : null))}
+          ref={wheelPassthroughRef(() => (chromeDrag || bar().title ? props.onWheelForward : null))}
           class={styles.topBar}
           data-top-bar-header=""
           data-popover-clip-top=""
           data-tauri-drag-region={chromeDrag}
           data-lead={!layout.isMobile() && layout.leftSidebarOpen() ? undefined : ""}
+          data-start={bar().start ? "" : undefined}
+          data-title={bar().title ? "" : undefined}
           data-end={bar().end ? "" : undefined}
         >
           <div class={styles.barStart}>
@@ -93,14 +112,17 @@ export function TopBar(props: TopBarProps) {
                   </>
                 }
               >
-                <div class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`} data-collapsed="">
+                <div
+                  class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}
+                  data-collapsed={bar().title ? undefined : ""}
+                >
                   <span ref={glassSheenRef()} class={chrome.pillSurface} aria-hidden="true" />
                   <LeftSidebarToggleButton
                     layout={layout}
                     open={layout.leftSidebarVisible()}
                     updateDot={props.updateDot}
                   />
-                  <Show when={newThreadBtn.mounted()}>
+                  <Show when={newThreadBtn.mounted() && !mobileBackActive()}>
                     <span
                       class={chrome.mobileSlot}
                       data-state={newThreadBtnOpen() ? "open" : "closed"}
@@ -113,7 +135,11 @@ export function TopBar(props: TopBarProps) {
               </Show>
             </Show>
           </div>
-          <div class={styles.barTitle} inert={props.held || titlePending()}>
+          <div
+            class={styles.barTitle}
+            data-top-bar-edge={bar().title ? "start" : undefined}
+            inert={props.held || titlePending()}
+          >
             <Show
               when={bar().title ? (props.thread ?? props.pendingThread) : null}
               fallback={props.notice}
@@ -121,10 +147,12 @@ export function TopBar(props: TopBarProps) {
               {(thread) => (
                 <ThreadTitleMenu
                   thread={thread()}
+                  projectLabel={props.projectLabel}
                   isSubagent={props.isSubagent}
                   parentTitle={props.parentTitle}
                   host={props.host}
-                  returnTarget={stageBackTarget()}
+                  returnTarget={visibleBackTarget()}
+                  backExiting={backExiting()}
                   onReturn={handleReturn}
                   sidebarState={props.sidebarState}
                   actions={props.threadActions}
@@ -145,6 +173,26 @@ export function TopBar(props: TopBarProps) {
             </Show>
           </div>
           <div class={styles.barEnd}>
+            <Show when={props.thread?.id} keyed>
+              {(_id) => (
+                <div class={styles.barContext} data-top-bar-edge="end">
+                  <ContextMeter
+                    lastUsage={props.thread?.lastUsage}
+                    open={layout.barPopover() === "context"}
+                    motion={layout.barPopoverMotion()}
+                    byKeyboard={layout.barPopoverByKeyboard()}
+                    onOpenChange={(open, byKeyboard) =>
+                      layout.setBarPopoverOpen(
+                        "context",
+                        open,
+                        byKeyboard ? "none" : undefined,
+                        byKeyboard,
+                      )
+                    }
+                  />
+                </div>
+              )}
+            </Show>
             <Show when={bar().end}>
               <Show
                 when={layout.isMobile()}
@@ -157,7 +205,10 @@ export function TopBar(props: TopBarProps) {
                   </>
                 }
               >
-                <div class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`} data-collapsed="">
+                <div
+                  class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}
+                  data-collapsed={bar().title ? undefined : ""}
+                >
                   <span ref={glassSheenRef()} class={chrome.pillSurface} aria-hidden="true" />
                   <TerminalsButton
                     hasTerminals={props.hasTerminals}
@@ -177,6 +228,15 @@ export function TopBar(props: TopBarProps) {
               </Show>
             </Show>
           </div>
+          <Show when={bar().title && !layout.isMobile()}>
+            <span
+              ref={glassSheenRef({ rail: "horizontal" })}
+              class={styles.headerRailGlint}
+              aria-hidden="true"
+            >
+              <span class={styles.headerRailGlintBeam} />
+            </span>
+          </Show>
         </header>
       )}
     </Show>

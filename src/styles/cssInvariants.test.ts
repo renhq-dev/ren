@@ -1375,9 +1375,8 @@ describe("CSS browser, minifier, and perf invariants", () => {
       "--glass-micro-blur",
       "--glass-pill-blur",
       "--glass-bar-blur",
+      "--glass-header-blur",
       "--glass-smoked-blur",
-      "--edge-fade-blur-outer",
-      "--edge-fade-top-blur-inner",
     ]) {
       expect(
         reduced.get(token),

@@ -10,6 +10,7 @@ import {
   type ParentProps,
   Show,
 } from "solid-js";
+import { resolveThreadLocation } from "./lib/locations/location";
 import { selectSameWorktreeThreads } from "./lib/threads/activeWork";
 import { formatDocumentTitle, isTurnActive, threadDisplayName } from "./lib/daemon/threads";
 import {
@@ -296,6 +297,9 @@ export default function App() {
   });
   const presentedThread = stage.createRetained(presentedSelection.thread);
   const presentedLocation = stage.createRetained(presentedSelection.location);
+  const presentedProjectLabel = createMemo(
+    () => resolveThreadLocation(presentedThread(), presentedLocation())?.repoLabel ?? null,
+  );
   const presentedNode = stage.createRetained(
     () => navigation.sidebarNodeMap().get(presentedId() ?? "") ?? null,
   );
@@ -923,6 +927,7 @@ export default function App() {
     presentedThread,
     presentedReadyThread,
     presentedPending,
+    presentedProjectLabel,
     presentedNode,
     presentedReturnTarget,
     harnessBlocked,

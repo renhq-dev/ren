@@ -109,7 +109,7 @@ describe("resolveTopBar", () => {
   const bar = (start: boolean, title: boolean, end: boolean) => ({ start, title, end });
 
   it.each<[string, Partial<TopBarInput>, ReturnType<typeof resolveTopBar>]>([
-    ["mounts nothing with both panes open on a top-level thread", {}, null],
+    ["titles a top-level thread even with both panes open", {}, bar(false, true, false)],
     ["mounts nothing with both panes open on a draft", { hasThread: false }, null],
     [
       "shows the left cluster and the title once the sidebar closes",
@@ -122,9 +122,9 @@ describe("resolveTopBar", () => {
       bar(true, false, false),
     ],
     [
-      "shows only the end cluster while the sidebar stays open and the right sidebar is closed",
+      "shows the title and end cluster while the sidebar stays open and the right sidebar is closed",
       { rightSidebarSlot: false },
-      bar(false, false, true),
+      bar(false, true, true),
     ],
     [
       "shows only the end cluster on a draft while the right sidebar is closed",

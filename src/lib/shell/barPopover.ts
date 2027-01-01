@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { createDeferredClose } from "../interaction/dialog";
 
-type BarPopover = "title" | "rightSidebar";
+type BarPopover = "title" | "rightSidebar" | "context";
 
 type BarPopoverState =
   | {

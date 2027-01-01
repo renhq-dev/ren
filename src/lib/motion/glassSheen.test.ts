@@ -302,6 +302,38 @@ describe("glassSheen", () => {
     }
   });
 
+  it("drives horizontal header rail beams along x with chord scaleX and dy proximity falloff", () => {
+    const env = fakeHost();
+    const s = createGlassSheen(env.host);
+    const rail = fakeEl(260, 52, 900, 1, true);
+    const stop = s.register(rail.el, { rail: "horizontal" });
+
+    env.move(500, 52 + 1 + SHEEN_PROXIMITY_PX + 1);
+    env.flush();
+    expect([rail.writes, rail.beamWrites]).toEqual([[], []]);
+
+    env.move(500, 52);
+    env.flush();
+    expect([
+      rail.props.get("opacity"),
+      rail.beamProps.get("transform"),
+      rail.beamProps.get("opacity"),
+    ]).toEqual(["1", "translate3d(240px, 0, 0) scaleX(1.000)", "1.000"]);
+
+    rail.writes.length = 0;
+    rail.beamWrites.length = 0;
+    env.move(540, 52 + 1 + 70);
+    env.flush();
+    expect([rail.writes, rail.beamProps.get("transform"), rail.beamProps.get("opacity")]).toEqual([
+      [],
+      "translate3d(280px, 0, 0) scaleX(0.917)",
+      "0.250",
+    ]);
+
+    stop();
+    expect([rail.props.size, rail.beamProps.size]).toEqual([0, 0]);
+  });
+
   it("detaches and clears styles on macOS non-vibrant windows and reacts to vibrancy mutations", () => {
     const observers: Array<() => void> = [];
     class FakeObserver {

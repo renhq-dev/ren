@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, onCleanup, useContext, Show } from "solid-js";
+import { createMemo, createSignal, onCleanup, useContext, Show } from "solid-js";
 import ChevronLeft from "@lucide/solid/icons/chevron-left";
 import { crossHostLabel, type HostInfo } from "../../lib/daemon/hostRef";
 import type { RenAgent } from "@ren/client";
@@ -13,7 +13,6 @@ import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import type { ReturnTarget } from "../../lib/threads/returnTarget";
 import { TopBarPopover } from "./TopBarPopover";
 import { ThreadActions, type ThreadActionHandlers } from "../thread/ThreadActions";
-import { glassSheen } from "../../lib/motion/glassSheen";
 import { focusOpenedThread, STAGE_TITLE_FOCUS_KEY } from "../../lib/threads/mainFocus";
 import { HostLabelContext, HostTag } from "../ui/HostTag";
 import { Button } from "../ui/Button";
@@ -25,10 +24,12 @@ const TITLE_MENU_FOCUS = [MENU_ITEMS];
 
 interface ThreadTitleMenuProps {
   thread: RenAgent;
+  projectLabel?: string | null | undefined;
   isSubagent: boolean;
   parentTitle?: string | null;
   host?: HostInfo | null | undefined;
   returnTarget?: ReturnTarget | null;
+  backExiting?: boolean | undefined;
   onReturn?: (target: ReturnTarget, handOff: boolean) => void;
   sidebarState: SidebarState;
   actions: ThreadActionHandlers;
@@ -47,13 +48,17 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
     displayTitle: title,
   });
   const [groupEl, setGroupEl] = createSignal<HTMLDivElement>();
-  const [triggerEl, setTriggerEl] = createSignal<HTMLButtonElement>();
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const effectiveByKeyboard = createMemo(() =>
     props.byKeyboard !== undefined ? props.byKeyboard : openedByKeyboard(),
   );
   const initialFocus = createMemo(() => (effectiveByKeyboard() ? TITLE_MENU_FOCUS : undefined));
   const backTarget = createMemo(() => (props.onReturn ? (props.returnTarget ?? null) : null));
+  const projectLabel = createMemo(() => {
+    if (props.parentTitle) return null;
+    const raw = props.projectLabel?.trim();
+    return raw ? raw : null;
+  });
   const hostLabelFor = useContext(HostLabelContext);
   const backTitle = createMemo(() => {
     const target = backTarget();
@@ -61,9 +66,6 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
     const host = crossHostLabel(target.id, props.thread.id, hostLabelFor);
     return host ? t("threads.nameOnHost", { name: target.title, host }) : target.title;
   });
-  const hasBack = createMemo(() => backTarget() !== null);
-  const groupClass = createMemo(() => (hasBack() ? styles.splitPill : undefined));
-  const triggerClass = createMemo(() => (hasBack() ? styles.splitTrigger : styles.trigger));
   const triggerLabel = createMemo(() => {
     const threadTitle = title();
     const parent = props.parentTitle;
@@ -85,13 +87,6 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
       : title(),
   );
   const onReturn = createMemo(() => props.onReturn);
-
-  createEffect(
-    () => (hasBack() ? groupEl() : triggerEl()),
-    (el) => {
-      return el ? glassSheen(el) : undefined;
-    },
-  );
 
   onCleanup(() => {
     if (groupEl()?.contains(document.activeElement)) focusOpenedThread();
@@ -148,33 +143,56 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
         if (next) setOpenedByKeyboard(Boolean(byKeyboard));
         props.onOpenChange(next, byKeyboard);
       }}
-      align="center"
+      align="left"
       label={t("chrome.threadTitle.menuLabel")}
       triggerLabel={triggerLabel()}
       triggerTooltip={triggerTooltip()}
       triggerTooltipOverflow
-      groupClass={groupClass()}
+      groupClass={styles.group}
       groupRef={setGroupEl}
-      triggerClass={triggerClass()}
-      triggerRef={setTriggerEl}
+      triggerVariant="ghost"
+      triggerSize="md"
+      triggerClass={styles.trigger}
       triggerFocusKey={STAGE_TITLE_FOCUS_KEY}
       escapeStep={() => escapeStep}
       initialFocus={initialFocus()}
       instantOpen
       leading={
-        <Show when={backTarget()}>
-          <Button
-            icon
-            size="lg"
-            class={styles.backSegment}
-            onClick={handleBackClick}
-            aria-label={t("chrome.threadTitle.backTo", { title: backTitle() })}
-            data-tooltip={t("chrome.threadTitle.back")}
-            data-tooltip-detail={backTitle()}
-          >
-            <ChevronLeft size={18} strokeWidth={1.85} />
-          </Button>
-        </Show>
+        <>
+          <Show when={backTarget()}>
+            <Button
+              icon
+              size="md"
+              variant="ghost"
+              class={styles.backButton}
+              data-top-bar-back={props.backExiting ? "exit" : "in"}
+              inert={props.backExiting}
+              tabindex={props.backExiting ? -1 : undefined}
+              aria-hidden={props.backExiting ? "true" : undefined}
+              onClick={handleBackClick}
+              aria-label={t("chrome.threadTitle.backTo", { title: backTitle() })}
+              data-tooltip={t("chrome.threadTitle.back")}
+              data-tooltip-detail={backTitle()}
+            >
+              <ChevronLeft size={16} strokeWidth={1.85} />
+            </Button>
+          </Show>
+          <Show when={projectLabel()}>
+            {(label) => (
+              <span class={styles.projectWrap}>
+                <span
+                  class={styles.project}
+                  translate="no"
+                  data-tooltip={label()}
+                  data-tooltip-overflow="true"
+                >
+                  {label()}
+                </span>
+                <span class={styles.slash} aria-hidden="true" />
+              </span>
+            )}
+          </Show>
+        </>
       }
       trigger={
         <>

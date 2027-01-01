@@ -3,14 +3,15 @@ import { createMemo, createSignal, createUniqueId } from "solid-js";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { escapeStepsBack } from "../../lib/interaction/overlay";
 import { SLIDE_DOWN, type Place } from "../../lib/interaction/placement";
-import { Button } from "../ui/Button";
+import { clamp } from "../../lib/math";
+import { Button, type ButtonProps } from "../ui/Button";
 import { Popover } from "../ui/Popover";
 import styles from "./TopBarPopover.module.css";
 
 interface TopBarPopoverProps {
   open: boolean;
   motion?: "none" | undefined;
-  byKeyboard?: boolean;
+  byKeyboard?: boolean | undefined;
   returnFocus?: () => HTMLElement | null | undefined;
   onOpenChange: (open: boolean, byKeyboard?: boolean) => void;
   onTriggerClick?: ((e: MouseEvent) => void) | undefined;
@@ -18,7 +19,7 @@ interface TopBarPopoverProps {
   escapeStep?: () => (() => boolean) | null;
   initialFocus?: readonly string[] | undefined;
   instantOpen?: boolean;
-  align: "center" | "right";
+  align: "left" | "right";
   label: string;
   triggerLabel: string;
   triggerTooltip: string;
@@ -26,9 +27,14 @@ interface TopBarPopoverProps {
   triggerTooltipTone?: "warn" | "danger" | undefined;
   triggerTooltipOverflow?: boolean;
   triggerIcon?: boolean;
+  triggerVariant?: ButtonProps["variant"] | undefined;
+  triggerSize?: ButtonProps["size"] | undefined;
   triggerClass?: string | undefined;
   triggerFocusKey?: string;
+  triggerDataTone?: "warn" | "danger" | undefined;
+  triggerDataEnter?: "true" | undefined;
   triggerRef?: (el: HTMLButtonElement) => void;
+  popoverClass?: string | undefined;
   leading?: JSX.Element;
   groupClass?: string | undefined;
   groupRef?: (el: HTMLDivElement) => void;
@@ -36,21 +42,47 @@ interface TopBarPopoverProps {
   children: JSX.Element;
 }
 
-const placeBarPopover: Place = ({ anchor, panel }) => ({
-  shift: SLIDE_DOWN,
-  origin: `${Math.round(anchor.left + anchor.width / 2 - panel.left)}px top`,
-});
+const VIEWPORT_INSET = 8;
 
-const ALIGN = {
-  center: styles.alignCenter,
-  right: styles.alignRight,
+function placeBarPopover(
+  align: "left" | "right",
+  { anchor, panel, viewport, main }: Parameters<Place>[0],
+) {
+  const idealLeft = align === "right" ? anchor.left + anchor.width - panel.width : anchor.left;
+  const frameLeft = main ? Math.max(viewport.left, main.left) : viewport.left;
+  const frameRight = main
+    ? Math.min(viewport.left + viewport.width, main.left + main.width)
+    : viewport.left + viewport.width;
+  const hasFrame = frameRight > frameLeft;
+  const minLeft = (hasFrame ? frameLeft : viewport.left) + VIEWPORT_INSET;
+  const maxLeft = Math.max(
+    minLeft,
+    (hasFrame ? frameRight : viewport.left + viewport.width) - VIEWPORT_INSET - panel.width,
+  );
+  const left = Math.round(clamp(idealLeft, minLeft, maxLeft));
+  const originInset = Math.min(16, panel.width / 2);
+  const originX = Math.round(
+    clamp(anchor.left + anchor.width / 2 - left, originInset, panel.width - originInset),
+  );
+  return {
+    left,
+    shift: SLIDE_DOWN,
+    origin: `${originX}px top`,
+  };
+}
+
+const PLACE: Record<"left" | "right", Place> = {
+  left: (metrics) => placeBarPopover("left", metrics),
+  right: (metrics) => placeBarPopover("right", metrics),
 };
 
 export function TopBarPopover(props: TopBarPopoverProps) {
   const popoverId = createUniqueId();
   let triggerEl: HTMLButtonElement | undefined;
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
-  const effectiveByKeyboard = createMemo(() => Boolean(props.byKeyboard) || openedByKeyboard());
+  const effectiveByKeyboard = createMemo(() =>
+    props.byKeyboard !== undefined ? props.byKeyboard : openedByKeyboard(),
+  );
   const popoverMotion = createMemo<"none" | undefined>(() =>
     props.motion === "none" || effectiveByKeyboard() ? "none" : undefined,
   );
@@ -63,16 +95,22 @@ export function TopBarPopover(props: TopBarPopoverProps) {
           triggerEl = el;
           props.triggerRef?.(el);
         }}
-        size="lg"
+        variant={props.triggerVariant}
+        size={props.triggerSize ?? "lg"}
         icon={props.triggerIcon}
         class={`${styles.trigger} ${props.triggerClass ?? ""}`}
         data-focus-key={props.triggerFocusKey}
+        data-tone={props.triggerDataTone}
+        data-enter={props.triggerDataEnter}
+        onMouseDown={(e) => {
+          if (props.open && !props.onTriggerClick) e.preventDefault();
+        }}
         onClick={(e) => {
           if (props.onTriggerClick) props.onTriggerClick(e);
           else {
             const next = !props.open;
             const byKeyboard = isKeyboardActivation(e);
-            if (next) setOpenedByKeyboard(byKeyboard);
+            setOpenedByKeyboard(next ? byKeyboard : false);
             props.onOpenChange(next, byKeyboard);
           }
         }}
@@ -91,7 +129,7 @@ export function TopBarPopover(props: TopBarPopoverProps) {
         id={popoverId}
         when={props.open}
         anchor={() => triggerEl}
-        place={placeBarPopover}
+        place={PLACE[props.align]}
         motion={popoverMotion()}
         byKeyboard={effectiveByKeyboard()}
         returnFocus={props.returnFocus}
@@ -99,9 +137,12 @@ export function TopBarPopover(props: TopBarPopoverProps) {
         initialFocus={props.initialFocus}
         tabindex={-1}
         onClose={(reason) => {
-          if (!escapeStepsBack(reason, props.escapeStep?.() ?? null)) props.onOpenChange(false);
+          if (!escapeStepsBack(reason, props.escapeStep?.() ?? null)) {
+            setOpenedByKeyboard(false);
+            props.onOpenChange(false);
+          }
         }}
-        class={`${styles.popover} ${ALIGN[props.align]}`}
+        class={`${styles.popover} ${props.popoverClass ?? ""}`}
         data-tauri-drag-region="false"
         role="dialog"
         aria-label={props.label}

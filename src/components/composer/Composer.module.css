@@ -808,35 +808,8 @@
   }
 }
 
-.toolbar:has(.queueBtn, .contextMeter[data-tone="danger"])
-  .leftActions
-  > button
-  [data-account-tag] {
+.toolbar:has(.queueBtn) .leftActions > button [data-account-tag] {
   display: none;
-}
-
-.actions:has(.contextMeter):has(.queueBtn) > .wakePill {
-  --wake-text: none;
-  flex: 0 0 auto;
-  width: var(--composer-btn-size);
-  padding: 0;
-}
-
-@media (min-width: 768px) {
-  @container composer-toolbar (max-width: 614px) {
-    .actions:has(.contextMeter[data-tone="danger"]) > .wakePill {
-      --wake-text: none;
-      flex: 0 0 auto;
-      width: var(--composer-btn-size);
-      padding: 0;
-    }
-  }
-}
-
-@container composer-toolbar (max-width: 518px) {
-  .toolbar:has(.contextMeter) .leftActions > button [data-account-tag] {
-    display: none;
-  }
 }
 
 @container composer-toolbar (max-width: 434px) {
@@ -844,8 +817,7 @@
     margin-right: 0;
   }
 
-  .actions:has(.queueBtn) .micBtn,
-  .actions:has(.queueBtn) .contextMeter:not([data-tone]) {
+  .actions:has(.queueBtn) .micBtn {
     display: none;
   }
 }
@@ -873,24 +845,12 @@
 }
 
 @container composer-toolbar (max-width: 458px) {
-  .toolbar:has(.wakePill, .contextMeter, .leftActions > button:nth-of-type(5)) {
+  .toolbar:has(.wakePill, .leftActions > button:nth-of-type(5)) {
     gap: var(--space-1);
 
     & :is(.actions, .leftActions) {
       gap: var(--gap-list);
     }
-  }
-}
-
-@container composer-toolbar (max-width: 390px) {
-  .toolbar:has(.wakePill):has(.contextMeter) .leftActions {
-    --model-label: none;
-  }
-
-  .toolbar:has(.wakePill):has(.contextMeter) .leftActions > button {
-    flex: 0 1 var(--composer-btn-size);
-    min-width: 0;
-    padding: 0;
   }
 }
 
@@ -909,12 +869,6 @@
   .controls,
   .toolbar {
     --composer-btn-size: 30px;
-  }
-}
-
-@container composer-toolbar (max-width: 300px) {
-  .leftActions:has(> button:nth-of-type(5)) + .actions > .contextMeter {
-    --composer-btn-size: 26px;
   }
 }
 

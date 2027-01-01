@@ -93,9 +93,7 @@ export interface TopBar {
 
 export function resolveTopBar(input: TopBarInput): TopBar | null {
   const start = !input.leftSidebarVisible;
-  const title =
-    input.hasThread &&
-    (!input.leftSidebarVisible || input.isMobile || input.isSubagent || input.hasReturn);
+  const title = input.hasThread;
   const end = input.isMobile || !input.rightSidebarSlot;
   return input.isMobile || start || title || end ? { start, title, end } : null;
 }

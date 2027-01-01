@@ -630,7 +630,7 @@ describe("Composer", () => {
     expect(input.value).toBe("edit me");
   });
 
-  it("keeps the context popover and the pickers mutually exclusive, and leaves drafts without a ring", () => {
+  it("keeps ContextMeter out of the composer toolbar", () => {
     const thread = {
       id: "t1",
       provider: "claude",
@@ -644,28 +644,6 @@ describe("Composer", () => {
       lastUsage: { contextWindowMaxTokens: 200_000, contextWindowUsedTokens: 90_000 },
     } as unknown as RenAgent;
     mountComposer({ thread, catalog: [entry("claude", "Claude")] });
-    const context = host!.querySelector<HTMLButtonElement>('button[aria-label^="Context:"]')!;
-    const model = host!.querySelector<HTMLButtonElement>('[data-picker-trigger="model"]')!;
-    const expanded = () => [context, model].map((el) => el.getAttribute("aria-expanded"));
-    expect(
-      context.compareDocumentPosition(
-        host!.querySelector('button[aria-label="Dictate"]') ??
-          host!.querySelector('button[type="submit"]')!,
-      ) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    context.click();
-    flush();
-    expect(expanded()).toEqual(["true", "false"]);
-    model.click();
-    flush();
-    expect(expanded()).toEqual(["false", "true"]);
-    context.click();
-    flush();
-    expect(expanded()).toEqual(["true", "false"]);
-    dispose!();
-    host!.remove();
-
-    mountComposer({ thread, draft: newThreadDraft(async () => {}) });
     expect(host!.querySelector('button[aria-label^="Context:"]')).toBeNull();
   });
 

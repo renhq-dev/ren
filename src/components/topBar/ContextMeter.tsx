@@ -2,22 +2,22 @@ import { createEffect, createMemo, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { resolveContextUsage } from "../../lib/threads/activeWork";
 import { t } from "../../lib/i18n/runtime";
-import { ComposerPopover } from "./Picker";
+import { TopBarPopover } from "./TopBarPopover";
 import styles from "./ContextMeter.module.css";
 
-const RING_RADIUS = 7;
+const RING_RADIUS = 6.5;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 const DETAILS_FIRST = ["[data-context-details]"];
 
 interface ContextMeterProps {
-  class?: string | undefined;
   lastUsage: RenAgent["lastUsage"] | null | undefined;
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  motion?: "none" | undefined;
+  byKeyboard?: boolean | undefined;
+  onOpenChange: (open: boolean, byKeyboard?: boolean) => void;
 }
 
 export function ContextMeter(props: ContextMeterProps) {
-  let triggerEl: HTMLButtonElement | undefined;
   const usage = createMemo(() => resolveContextUsage(props.lastUsage));
   const arrivesLater = untrack(usage) === null;
   const alertTone = createMemo(() => {
@@ -32,51 +32,35 @@ export function ContextMeter(props: ContextMeterProps) {
     },
   );
 
-  createEffect(
-    () => props.open,
-    (isOpen) => {
-      const el = triggerEl;
-      if (!isOpen || !el) return undefined;
-      const ro = new ResizeObserver(() => {
-        if (!el.offsetWidth) props.onOpenChange(false);
-      });
-      ro.observe(el);
-      return () => ro.disconnect();
-    },
-  );
-
   return (
     <Show when={usage()}>
       {(info) => (
-        <ComposerPopover
-          popoverName="context"
-          variant="ghost"
-          size="md"
-          icon
-          class={`${styles.trigger} ${props.class ?? ""}`}
-          triggerRef={(el) => {
-            triggerEl = el;
-          }}
+        <TopBarPopover
+          align="right"
           open={props.open}
+          motion={props.motion}
+          byKeyboard={props.byKeyboard}
           onOpenChange={props.onOpenChange}
-          data-tone={alertTone()}
-          data-enter={arrivesLater ? "true" : undefined}
-          aria-label={t("composer.context.ariaLabel", {
+          label={t("composer.context.window")}
+          triggerVariant="ghost"
+          triggerSize="md"
+          triggerClass={styles.trigger}
+          triggerDataTone={alertTone()}
+          triggerDataEnter={arrivesLater ? "true" : undefined}
+          triggerLabel={t("composer.context.ariaLabel", {
             used: info().usedLabel,
             max: info().maxLabel,
             percent: info().percent,
           })}
-          data-tooltip={t("composer.context.tooltip")}
-          data-tooltip-detail={t("composer.context.tooltipDetail", {
+          triggerTooltip={t("composer.context.tooltip")}
+          triggerTooltipDetail={t("composer.context.tooltipDetail", {
             used: info().usedLabel,
             max: info().maxLabel,
             percent: info().percent,
           })}
-          data-tooltip-tone={alertTone()}
+          triggerTooltipTone={alertTone()}
           initialFocus={DETAILS_FIRST}
           popoverClass={styles.popover}
-          popoverRole="dialog"
-          popoverLabel={t("composer.context.window")}
           trigger={
             <>
               <svg class={styles.ring} viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -91,8 +75,8 @@ export function ContextMeter(props: ContextMeterProps) {
                   style={{ "stroke-dashoffset": `${RING_LENGTH * (1 - info().percent / 100)}` }}
                 />
               </svg>
-              <span class={styles.percent}>
-                {t("composer.context.percent", { percent: info().percent })}
+              <span class={styles.used} translate="no">
+                {info().usedLabel}
               </span>
             </>
           }
@@ -126,7 +110,7 @@ export function ContextMeter(props: ContextMeterProps) {
               </Show>
             </div>
           </div>
-        </ComposerPopover>
+        </TopBarPopover>
       )}
     </Show>
   );

@@ -92,7 +92,6 @@ const FOCUSABLE_SELECTOR_RE =
 
 const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/composer/ComposerToolbar.tsx": 1,
-  "src/components/composer/ContextMeter.tsx": 2,
   "src/components/composer/DictationBar.tsx": 1,
   "src/components/composer/LocationHostMenu.tsx": 1,
   "src/components/composer/ModelPicker.tsx": 1,
@@ -128,12 +127,12 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/timeline/TimelineSearchBar.tsx": 1,
   "src/components/timeline/VisualDialogView.tsx": 1,
   "src/components/timeline/WaitingMenu.tsx": 1,
-  "src/components/topBar/ThreadTitleMenu.tsx": 1,
+  "src/components/topBar/ContextMeter.tsx": 1,
   "src/components/topBar/TopChrome.tsx": 1,
 };
 
-const COMPONENT_CREATE_EFFECT_MAX_FILES = 39;
-const COMPONENT_CREATE_EFFECT_MAX_CALLS = 51;
+const COMPONENT_CREATE_EFFECT_MAX_FILES = 38;
+const COMPONENT_CREATE_EFFECT_MAX_CALLS = 49;
 
 function isFeatureComponentFile(file: string): boolean {
   return (

@@ -63,7 +63,7 @@ Choose the least disruptive confirmation that protects the user.
 - Show model, harness and account in Settings. Compact triggers omit the harness unless `shouldShowHarnessPrefix` requires it. Ambient lists show just the icon. Show Default only for multiple enabled accounts and host tags only outside the host's own context with peers configured.
 - Use `bindOverlay` for Escape and outside clicks. Let `DialogBackdrop` maintain one scrim across replacements and stacks, above inert lower dialogs. Never coordinate scrims between callers.
 - Keep error explanations readable and technical details selectable in `DiagnosticBlock`. Use neutral diagnostics beneath a card or pane title. Reserve danger diagnostics for standalone errors.
-- Allow nested vertical step and tool scrollers to chain back to the timeline at their edges. Contain scrolling in sidebars, dialogs and popovers. Restrict `bindWheelPassthrough` to macOS drag bands. JS wheel locks and non-passive listeners on scrollers break native momentum.
+- Allow nested vertical step and tool scrollers to chain back to the timeline at their edges. Contain scrolling in sidebars, dialogs and popovers. Restrict `wheelPassthroughRef` to macOS drag bands and the pointer-blocking frosted stage header sibling (never on scrollers or their ancestors). JS wheel locks and non-passive listeners on scrollers break native momentum.
 
 ## Collapsed Lists
 

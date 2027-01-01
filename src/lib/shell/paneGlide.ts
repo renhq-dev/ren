@@ -22,6 +22,44 @@ interface StyledTarget extends SpringAnimatable {
   style?: unknown;
 }
 
+export interface BarEdgeGlide {
+  el: StyledTarget;
+  trackEl?: StyledTarget | undefined;
+  side: ChromeSide;
+  fromShift: number;
+  toShift: number;
+  fromInset: number;
+  toInset: number;
+  fromEndShift?: number | undefined;
+  toEndShift?: number | undefined;
+  endFromInset?: number | undefined;
+  endToInset?: number | undefined;
+  trailingInset?: number | undefined;
+}
+
+export interface BarInnerGlide {
+  el: StyledTarget;
+  side: ChromeSide;
+  delta: number;
+  fromInset: number;
+  toInset: number;
+}
+
+export interface BarFadeGlide {
+  el: StyledTarget;
+  side: ChromeSide;
+  from: number;
+  to: number;
+  fromInset: number;
+  toInset: number;
+}
+
+export interface BarGlidePlan {
+  edges: readonly BarEdgeGlide[];
+  inners?: readonly BarInnerGlide[] | undefined;
+  fades?: readonly BarFadeGlide[] | undefined;
+}
+
 interface PaneGlideScene {
   left?: StyledTarget | undefined;
   right?: StyledTarget | undefined;
@@ -30,6 +68,13 @@ interface PaneGlideScene {
   mainLeftEdge?: StyledTarget | undefined;
   mainRightEdge?: StyledTarget | undefined;
   mainInner?: StyledTarget | undefined;
+  barPlan?: BarGlidePlan | undefined;
+  resolveBarPlan?:
+    | ((
+        fromInsets: Record<ChromeSide, number>,
+        toInsets: Record<ChromeSide, number>,
+      ) => BarGlidePlan)
+    | undefined;
 }
 
 export interface PaneGlideRequest {
@@ -42,34 +87,85 @@ export interface PaneGlideRequest {
 type Track = Omit<PaneGlideRequest, "from">;
 
 const px = (value: number) => `${Math.round(value * 1000) / 1000}px`;
+const translateX = (value: number): Keyframe => ({
+  transform: `translate3d(${px(value)}, 0, 0)`,
+});
 
 let scene: PaneGlideScene = {};
 let tracks: Partial<Record<ChromeSide, Track>> = {};
 const motion = createSpringSlot();
 
 export function mainLeftEdgePose(insets: Record<ChromeSide, number>): Keyframe {
-  return {
-    transform: `translate3d(${px(insets.left)}, 0, 0)`,
-  };
+  return translateX(insets.left);
 }
 
 export function mainRightEdgePose(insets: Record<ChromeSide, number>): Keyframe {
-  return {
-    transform: `translate3d(${px(-insets.left - insets.right)}, 0, 0)`,
-  };
+  return translateX(-insets.left - insets.right);
 }
 
 export function mainInnerPose(insets: Record<ChromeSide, number>): Keyframe {
-  return {
-    transform: `translate3d(${px((insets.left + insets.right) / 2)}, 0, 0)`,
-  };
+  return translateX((insets.left + insets.right) / 2);
 }
 
 export function dividerPose(side: ChromeSide, inset: number): Keyframe {
-  const offset = side === "left" ? inset : -inset;
-  return {
-    transform: `translate3d(${px(offset)}, 0, 0)`,
-  };
+  return translateX(side === "left" ? inset : -inset);
+}
+
+const remainingFor = (current: number, from: number, to: number): number => {
+  const span = to - from;
+  return Math.abs(span) < 0.5 ? 0 : (to - current) / span;
+};
+
+const barEdgeOffsets = (
+  edge: Omit<BarEdgeGlide, "el" | "trackEl">,
+  insets: Record<ChromeSide, number>,
+  clipRight = false,
+) => {
+  const rem = remainingFor(insets[edge.side], edge.fromInset, edge.toInset);
+  const center = (insets.left - insets.right) / 2;
+  const shift = edge.toShift + (edge.fromShift - edge.toShift) * rem;
+  if (!clipRight) return { center, shift, clipOffset: 0 };
+  const endRem =
+    edge.endFromInset !== undefined && edge.endToInset !== undefined
+      ? remainingFor(insets.right, edge.endFromInset, edge.endToInset)
+      : 0;
+  const toEnd = edge.toEndShift ?? 0;
+  const fromEnd = edge.fromEndShift ?? toEnd;
+  const rightLimitShift = toEnd + (fromEnd - toEnd) * endRem - (edge.trailingInset ?? 0);
+  return { center, shift, clipOffset: Math.max(0, shift - rightLimitShift) };
+};
+
+export function barEdgePose(
+  edge: Omit<BarEdgeGlide, "el" | "trackEl">,
+  insets: Record<ChromeSide, number>,
+  clipRight = false,
+): Keyframe {
+  const { center, shift, clipOffset } = barEdgeOffsets(edge, insets, clipRight);
+  return translateX(shift - clipOffset - center);
+}
+
+export function barTrackPose(
+  edge: Omit<BarEdgeGlide, "el" | "trackEl">,
+  insets: Record<ChromeSide, number>,
+): Keyframe {
+  return translateX(barEdgeOffsets(edge, insets, true).clipOffset);
+}
+
+export function barInnerPose(
+  inner: Omit<BarInnerGlide, "el">,
+  insets: Record<ChromeSide, number>,
+): Keyframe {
+  const rem = remainingFor(insets[inner.side], inner.fromInset, inner.toInset);
+  return translateX(inner.delta * rem);
+}
+
+export function barFadePose(
+  fade: Omit<BarFadeGlide, "el">,
+  insets: Record<ChromeSide, number>,
+): Keyframe {
+  const rem = remainingFor(insets[fade.side], fade.fromInset, fade.toInset);
+  const opacity = Math.max(0, Math.min(1, fade.to + (fade.from - fade.to) * rem));
+  return { opacity: Math.round(opacity * 1000) / 1000 };
 }
 
 const index = (side: ChromeSide) => SIDES.indexOf(side);
@@ -112,15 +208,43 @@ function layers(): SpringLayer[] {
     return [
       {
         el: scene[side],
-        pose: (values) => {
-          const offset =
-            side === "left" ? (values[0] ?? 0) - track.width : track.width - (values[1] ?? 0);
-          return { transform: `translate3d(${px(offset)}, 0, 0)` };
-        },
+        pose: (values) =>
+          translateX(
+            side === "left" ? (values[0] ?? 0) - track.width : track.width - (values[1] ?? 0),
+          ),
       },
     ];
   });
-  return [...mainLayers, ...dividers, ...panes];
+  const barEdges = (scene.barPlan?.edges ?? []).flatMap((edge): SpringLayer[] => {
+    const clipRight =
+      edge.side === "left" &&
+      Boolean(edge.trackEl) &&
+      Math.max(edge.fromShift, edge.toShift) -
+        Math.min(edge.fromEndShift ?? 0, edge.toEndShift ?? 0) +
+        (edge.trailingInset ?? 0) >
+        0.5;
+    const outer: SpringLayer = {
+      el: edge.el,
+      pose: (values: readonly number[]) => barEdgePose(edge, insetsFor(values), clipRight),
+    };
+    if (!clipRight || !edge.trackEl) return [outer];
+    return [
+      outer,
+      {
+        el: edge.trackEl,
+        pose: (values: readonly number[]) => barTrackPose(edge, insetsFor(values)),
+      },
+    ];
+  });
+  const barInners = (scene.barPlan?.inners ?? []).map((inner): SpringLayer => ({
+    el: inner.el,
+    pose: (values: readonly number[]) => barInnerPose(inner, insetsFor(values)),
+  }));
+  const barFades = (scene.barPlan?.fades ?? []).map((fade): SpringLayer => ({
+    el: fade.el,
+    pose: (values: readonly number[]) => barFadePose(fade, insetsFor(values)),
+  }));
+  return [...mainLayers, ...barEdges, ...barInners, ...barFades, ...dividers, ...panes];
 }
 
 function settle(): void {
@@ -159,6 +283,24 @@ export function stopPaneGlide(side?: ChromeSide): void {
   if (!isPaneGliding(side)) return;
   const state = liveState();
   for (const s of SIDES) if (!side || s === side) delete tracks[s];
+  if (scene.barPlan) {
+    scene = {
+      ...scene,
+      barPlan: side
+        ? {
+            edges: scene.barPlan.edges.map((edge) =>
+              edge.side === side
+                ? { ...edge, fromShift: edge.toShift, fromInset: 0, toInset: 0 }
+                : side === "right"
+                  ? { ...edge, fromEndShift: edge.toEndShift, endFromInset: 0, endToInset: 0 }
+                  : edge,
+            ),
+            inners: scene.barPlan.inners?.filter((inner) => inner.side !== side),
+            fades: scene.barPlan.fades?.filter((fade) => fade.side !== side),
+          }
+        : undefined,
+    };
+  }
   launch(state);
 }
 
@@ -174,7 +316,18 @@ export function glidePanes(
     if (!tracks[side]) state.value[index(side)] = request.from;
     tracks[side] = { to: request.to, width: request.width, onSettle: request.onSettle };
   }
-  scene = next;
+  const fromInsets: Record<ChromeSide, number> = {
+    left: insetFor("left", state.value[0] ?? 0),
+    right: insetFor("right", state.value[1] ?? 0),
+  };
+  const toInsets: Record<ChromeSide, number> = {
+    left: insetFor("left", tracks.left?.to ?? 0),
+    right: insetFor("right", tracks.right?.to ?? 0),
+  };
+  scene = {
+    ...next,
+    barPlan: next.resolveBarPlan?.(fromInsets, toInsets) ?? next.barPlan,
+  };
   launch(state);
 }
 

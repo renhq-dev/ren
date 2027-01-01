@@ -357,6 +357,7 @@ export function AppMainStage(props: AppMainStageProps) {
                 harnessBlocked={app.harnessBlocked()}
                 thread={app.presentedReadyThread()}
                 pendingThread={presentedPendingThread()}
+                projectLabel={app.presentedProjectLabel()}
                 isSubagent={Boolean(app.presentedNode()?.parentId)}
                 parentTitle={presentedParentTitle()}
                 host={threadHost()}

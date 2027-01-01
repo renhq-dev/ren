@@ -189,6 +189,8 @@
   --glass-pill-blur: blur(20px) saturate(140%);
   --glass-bar-bg: rgba(28, 33, 41, 0.78);
   --glass-bar-blur: blur(20px) saturate(134%);
+  --glass-header-bg: rgba(22, 26, 32, 0.6);
+  --glass-header-blur: blur(20px) saturate(140%);
   --glass-queue-bg: rgba(23, 27, 34, 0.82);
   --glass-smoked-bg: rgba(31, 36, 45, 0.86);
   --glass-peek-bg: rgba(20, 24, 31, 0.88);
@@ -227,8 +229,6 @@
   --glass-danger-bg: rgba(45, 24, 28, 0.94);
   --glass-danger-border: color-mix(in srgb, var(--danger) 32%, transparent);
 
-  --edge-fade-blur-outer: blur(3px);
-  --edge-fade-top-blur-inner: blur(10px) brightness(0.9);
   --edge-fade-bottom-bg: linear-gradient(
     to top,
     var(--bg-canvas) 0%,
@@ -236,31 +236,6 @@
     rgba(22, 26, 32, 0.86) 50%,
     rgba(22, 26, 32, 0.36) 76%,
     rgba(22, 26, 32, 0) 100%
-  );
-  --edge-fade-top-bg: linear-gradient(
-    to bottom,
-    rgba(7, 9, 13, 0.44) 0%,
-    rgba(7, 9, 13, 0.14) 62%,
-    transparent 100%
-  );
-  --edge-fade-top-desktop-bg: linear-gradient(
-    to bottom,
-    rgba(22, 26, 32, 0.94) 0%,
-    rgba(22, 26, 32, 0.78) 24%,
-    rgba(22, 26, 32, 0.34) 58%,
-    rgba(22, 26, 32, 0) 100%
-  );
-  --edge-fade-top-mask-outer: linear-gradient(
-    to bottom,
-    #000 0%,
-    rgba(0, 0, 0, 0.72) 52%,
-    transparent 100%
-  );
-  --edge-fade-top-mask-inner: linear-gradient(
-    to bottom,
-    #000 0%,
-    rgba(0, 0, 0, 0.58) 52%,
-    transparent 100%
   );
 
   --on-glass-surface: rgba(205, 228, 255, 0.045);
@@ -443,6 +418,7 @@
 
   --glass-pill-bg: rgba(20, 24, 30, 0.86);
   --glass-bar-bg: rgba(18, 22, 28, 0.88);
+  --glass-header-bg: rgba(0, 0, 0, 0.64);
   --glass-queue-bg: rgba(14, 17, 22, 0.88);
   --glass-smoked-bg: rgba(20, 24, 30, 0.92);
   --glass-peek-bg: rgba(12, 15, 19, 0.94);
@@ -489,19 +465,6 @@
     var(--bg-canvas) 26%,
     rgba(0, 0, 0, 0.86) 50%,
     rgba(0, 0, 0, 0.36) 76%,
-    rgba(0, 0, 0, 0) 100%
-  );
-  --edge-fade-top-bg: linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0.56) 0%,
-    rgba(0, 0, 0, 0.18) 62%,
-    transparent 100%
-  );
-  --edge-fade-top-desktop-bg: linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0.96) 0%,
-    rgba(0, 0, 0, 0.8) 24%,
-    rgba(0, 0, 0, 0.34) 58%,
     rgba(0, 0, 0, 0) 100%
   );
 
@@ -552,6 +515,7 @@
   :root {
     --glass-pill-bg: var(--bg-raised);
     --glass-bar-bg: var(--bg-raised);
+    --glass-header-bg: var(--bg-canvas);
     --glass-queue-bg: var(--bg-card-soft);
     --glass-smoked-bg: var(--bg-group-card);
     --glass-peek-bg: var(--bg-raised);
@@ -559,6 +523,7 @@
     --glass-micro-blur: none;
     --glass-pill-blur: none;
     --glass-bar-blur: none;
+    --glass-header-blur: none;
     --glass-smoked-blur: none;
     --glass-border-focus: var(--border-strong);
     --glass-edge: var(--border-default);
@@ -574,16 +539,6 @@
     --glass-active: var(--bg-active);
     --glass-danger-bg: #2d181c;
     --bg-media-overlay: var(--bg-media);
-    --edge-fade-blur-outer: none;
-    --edge-fade-top-blur-inner: none;
-    --edge-fade-top-bg: linear-gradient(
-      to bottom,
-      var(--bg-canvas) 0%,
-      var(--bg-canvas) 60%,
-      transparent 100%
-    );
-    --edge-fade-top-mask-outer: none;
-    --edge-fade-top-mask-inner: none;
     --on-glass-surface: var(--bg-surface);
     --on-glass-card-soft: var(--bg-card-soft);
     --on-glass-hover: var(--bg-control);
@@ -614,6 +569,7 @@
     --text-muted: #8c94a3;
     --glass-pill-bg: var(--bg-user-bubble);
     --glass-bar-bg: var(--bg-raised);
+    --glass-header-bg: var(--bg-canvas);
     --glass-queue-bg: var(--bg-card-soft);
     --glass-smoked-bg: var(--bg-group-card);
     --glass-peek-bg: var(--bg-card-soft);
@@ -641,12 +597,6 @@
     --on-glass-text-muted: var(--text-muted);
     --on-glass-text-placeholder: #7e8695;
     --glass-danger-bg: #261115;
-    --edge-fade-top-bg: linear-gradient(
-      to bottom,
-      var(--bg-canvas) 0%,
-      var(--bg-canvas) 60%,
-      transparent 100%
-    );
     --window-edge: var(--border-default);
   }
 }

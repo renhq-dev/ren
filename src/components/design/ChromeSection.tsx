@@ -48,7 +48,7 @@ import { usageApiKeyKey, usageWindowPinKey } from "../../lib/usage/usagePrefs";
 import { setUsagePin, setUsageUnpinned } from "../../lib/usage/usageSidebar";
 import { DictationStatus } from "../composer/DictationStatus";
 import { ComposerTransferBar } from "../composer/ComposerTransferBar";
-import { ContextMeter } from "../composer/ContextMeter";
+import { ContextMeter } from "../topBar/ContextMeter";
 import { DictationBar, type DictationView } from "../composer/DictationBar";
 import { ModelPicker } from "../composer/ModelPicker";
 import { OptionButtons, OptionsPicker } from "../composer/OptionsPicker";
@@ -435,6 +435,16 @@ function ThreadHeaderSpecimen() {
   const [panes, setPanes] = createSignal("closed");
   const [context, setContext] = createSignal("subagent");
   const [badge, setBadge] = createSignal("open");
+  const [contextState, setContextState] = createSignal("45");
+  const [contextOpen, setContextOpen] = createSignal(false);
+  const contextUsage = createMemo(() =>
+    contextState() === "none"
+      ? null
+      : {
+          contextWindowMaxTokens: 200_000,
+          contextWindowUsedTokens: Number(contextState()) * 2_000,
+        },
+  );
   const closed = () => panes() === "closed" || phone();
   const isSubagent = () => context() === "subagent";
   const parentTitle = createMemo(() => (isSubagent() ? "Release captain" : null));
@@ -455,7 +465,6 @@ function ThreadHeaderSpecimen() {
       rightSidebarSlot: !closed(),
     }),
   );
-  const showTopBar = () => closed() || isSubagent() || rawReturnTarget() !== null;
   const hasTerminals = () => badge() === "open";
   const togglePanes = () => setPanes((current) => (current === "closed" ? "open" : "closed"));
   const specimenLayout = {
@@ -500,6 +509,13 @@ function ThreadHeaderSpecimen() {
           value={badge()}
           onChange={setBadge}
         />
+        <Tabs
+          variant="rail"
+          aria-label="Context usage"
+          items={CONTEXT_STATES}
+          value={contextState()}
+          onChange={setContextState}
+        />
       </div>
       <WidthFrame>
         <div class={styles.shell}>
@@ -520,103 +536,77 @@ function ThreadHeaderSpecimen() {
           </Show>
           <div class={styles.mainWrap}>
             <div class={styles.main}>
-              <Show when={showTopBar()}>
-                <header class={styles.topBar}>
+              <header class={styles.topBar} data-start={closed() ? "" : undefined}>
+                <Show when={closed()}>
                   <div class={styles.barStart}>
-                    <Show when={closed()}>
-                      <Show
-                        when={!phone()}
-                        fallback={
-                          <div
-                            class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}
-                            data-collapsed=""
-                          >
-                            <span
-                              ref={glassSheenRef()}
-                              class={chrome.pillSurface}
-                              aria-hidden="true"
-                            />
-                            <LeftSidebarToggleButton layout={specimenLayout} open={false} />
-                            <NewThreadButton navigation={specimenNavigation} />
-                          </div>
-                        }
-                      >
-                        <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
+                    <Show
+                      when={!phone()}
+                      fallback={
+                        <div class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}>
                           <span
                             ref={glassSheenRef()}
                             class={chrome.pillSurface}
                             aria-hidden="true"
                           />
                           <LeftSidebarToggleButton layout={specimenLayout} open={false} />
+                          <Show when={!backTarget()}>
+                            <NewThreadButton navigation={specimenNavigation} />
+                          </Show>
                         </div>
-                        <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
-                          <span
-                            ref={glassSheenRef()}
-                            class={chrome.pillSurface}
-                            aria-hidden="true"
-                          />
-                          <QuickSwitcherButton onOpen={() => {}} />
-                          <NewThreadButton navigation={specimenNavigation} />
-                        </div>
-                      </Show>
+                      }
+                    >
+                      <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
+                        <span ref={glassSheenRef()} class={chrome.pillSurface} aria-hidden="true" />
+                        <LeftSidebarToggleButton layout={specimenLayout} open={false} />
+                      </div>
+                      <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
+                        <span ref={glassSheenRef()} class={chrome.pillSurface} aria-hidden="true" />
+                        <QuickSwitcherButton onOpen={() => {}} />
+                        <NewThreadButton navigation={specimenNavigation} />
+                      </div>
                     </Show>
                   </div>
-                  <div class={styles.barTitle}>
-                    <ThreadTitleMenu
-                      thread={thread()}
-                      isSubagent={isSubagent()}
-                      parentTitle={parentTitle()}
-                      returnTarget={backTarget()}
-                      onReturn={() => setOpen(false)}
-                      sidebarState={sidebar()}
-                      actions={actions}
-                      onFindInThread={() => setOpen(false)}
-                      open={open()}
-                      onOpenChange={setOpen}
+                </Show>
+                <div class={styles.barTitle}>
+                  <ThreadTitleMenu
+                    thread={thread()}
+                    projectLabel="ren"
+                    isSubagent={isSubagent()}
+                    parentTitle={parentTitle()}
+                    returnTarget={backTarget()}
+                    onReturn={() => setOpen(false)}
+                    sidebarState={sidebar()}
+                    actions={actions}
+                    onFindInThread={() => setOpen(false)}
+                    open={open()}
+                    onOpenChange={(next) => {
+                      setOpen(next);
+                      if (next) setContextOpen(false);
+                    }}
+                  />
+                </div>
+                <div class={styles.barEnd}>
+                  <div class={styles.barContext}>
+                    <ContextMeter
+                      lastUsage={contextUsage()}
+                      open={contextOpen()}
+                      onOpenChange={(next) => {
+                        setContextOpen(next);
+                        if (next) setOpen(false);
+                      }}
                     />
                   </div>
-                  <div class={styles.barEnd}>
-                    <Show when={closed()}>
-                      <Show
-                        when={!phone()}
-                        fallback={
-                          <div
-                            class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}
-                            data-collapsed=""
-                          >
-                            <span
-                              ref={glassSheenRef()}
-                              class={chrome.pillSurface}
-                              aria-hidden="true"
-                            />
-                            <TerminalsButton hasTerminals={hasTerminals()} onOpen={() => {}} />
-                            <RightSidebarButton
-                              layout={specimenLayout}
-                              thread={thread()}
-                              rightSidebar={specimenRightSidebar}
-                              held={false}
-                              sameWorktreeThreads={[]}
-                              docked={false}
-                              onToggle={togglePanes}
-                              actions={SPECIMEN_SIDEBAR_ACTIONS}
-                            />
-                          </div>
-                        }
-                      >
-                        <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
+                  <Show when={closed()}>
+                    <Show
+                      when={!phone()}
+                      fallback={
+                        <div class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}>
                           <span
                             ref={glassSheenRef()}
                             class={chrome.pillSurface}
                             aria-hidden="true"
                           />
                           <TerminalsButton hasTerminals={hasTerminals()} onOpen={() => {}} />
-                        </div>
-                        <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
-                          <span
-                            ref={glassSheenRef()}
-                            class={chrome.pillSurface}
-                            aria-hidden="true"
-                          />
                           <RightSidebarButton
                             layout={specimenLayout}
                             thread={thread()}
@@ -628,11 +618,38 @@ function ThreadHeaderSpecimen() {
                             actions={SPECIMEN_SIDEBAR_ACTIONS}
                           />
                         </div>
-                      </Show>
+                      }
+                    >
+                      <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
+                        <span ref={glassSheenRef()} class={chrome.pillSurface} aria-hidden="true" />
+                        <TerminalsButton hasTerminals={hasTerminals()} onOpen={() => {}} />
+                      </div>
+                      <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
+                        <span ref={glassSheenRef()} class={chrome.pillSurface} aria-hidden="true" />
+                        <RightSidebarButton
+                          layout={specimenLayout}
+                          thread={thread()}
+                          rightSidebar={specimenRightSidebar}
+                          held={false}
+                          sameWorktreeThreads={[]}
+                          docked={false}
+                          onToggle={togglePanes}
+                          actions={SPECIMEN_SIDEBAR_ACTIONS}
+                        />
+                      </div>
                     </Show>
-                  </div>
-                </header>
-              </Show>
+                  </Show>
+                </div>
+                <Show when={!phone()}>
+                  <span
+                    ref={glassSheenRef({ rail: "horizontal" })}
+                    class={appStyles.headerRailGlint}
+                    aria-hidden="true"
+                  >
+                    <span class={appStyles.headerRailGlintBeam} />
+                  </span>
+                </Show>
+              </header>
               <div class={styles.stageLines} aria-hidden="true">
                 <span />
                 <span />
@@ -1588,15 +1605,6 @@ function ComposerToolbarSpecimen() {
   const [runState, setRunState] = createSignal("idle");
   const [composerState, setComposerState] = createSignal("default");
   const [wakeState, setWakeState] = createSignal("one");
-  const [contextState, setContextState] = createSignal("45");
-  const contextUsage = createMemo(() =>
-    contextState() === "none"
-      ? null
-      : {
-          contextWindowMaxTokens: 200_000,
-          contextWindowUsedTokens: Number(contextState()) * 2_000,
-        },
-  );
   const wakePill = createMemo(() => describeWakePill(WAKE_TARGETS[wakeState()] ?? []));
   const [text, setText] = createSignal("Tighten the radius ladder");
   const [openMenu, setOpenMenu] = createSignal<string | null>(null);
@@ -1695,16 +1703,6 @@ function ComposerToolbarSpecimen() {
             items={WAKE_STATES}
             value={wakeState()}
             onChange={setWakeState}
-          />
-        </div>
-        <div class={s.labeled}>
-          <Caption>context</Caption>
-          <Tabs
-            variant="rail"
-            aria-label="Context usage"
-            items={CONTEXT_STATES}
-            value={contextState()}
-            onChange={setContextState}
           />
         </div>
         <Caption>{`toolbar ${columnWidth() === null ? "" : `${Math.round(columnWidth()!)}px`}`}</Caption>
@@ -1827,12 +1825,6 @@ function ComposerToolbarSpecimen() {
                   <Show when={wakePill()}>
                     {(pill) => <WakePill class={composer.wakePill} pill={pill()} />}
                   </Show>
-                  <ContextMeter
-                    class={composer.contextMeter}
-                    lastUsage={contextUsage()}
-                    open={openMenu() === "context"}
-                    onOpenChange={(v) => setPickerOpen("context", v)}
-                  />
                   <Button
                     variant="ghost"
                     size="lg"
@@ -1896,8 +1888,8 @@ export function ChromeSection() {
     <Section id="chrome" title="Chrome" source="src/App.tsx">
       <Specimen
         title="Stage bar"
-        source="App.tsx TopChrome.tsx ThreadTitleMenu topBarControls"
-        note="The flat full-height stage (border-radius: 0) on the app frame, separated from open sidebars by 1px vertical hairlines. With panes closed, floating glass capsules from TopChrome hold the sidebar toggle circle, Search and New thread capsule, the frosted ThreadTitleMenu centered between equal side tracks, and Terminals and Right sidebar circles on the right; a phone groups its 44px buttons into two joined capsules around the title. Stage-level Back integrates as a leading ‹ segment inside the unified ThreadTitleMenu capsule with a 3px concentric inset and a 6px left hover/active/focus bleed on the title segment: subagents hide ‹ while Started by is docked in the right sidebar and show the split pill when undocked or on phone, while link/Peek returns keep ‹ visible even with panes open. With both panes open on a top-level thread the stage carries no bar at all, and the right sidebar header mirrors the left sidebar's around the stage. Pin, Mark as unread, and Move to update this page only."
+        source="App.tsx TopChrome.tsx ThreadTitleMenu ContextMeter topBarControls"
+        note="The flat full-height stage (border-radius: 0) on the app frame, separated from open sidebars by 1px vertical hairlines. Every thread sits under a frosted glass stage header with a subtle horizontal rail glint on its bottom seam, a left-aligned bare ThreadTitleMenu on desktop (quiet repo / title prefix on top-level threads, ghost Back button on undocked subagents or link returns, and hover-revealed fill and chevron), a two-line centered title and subtitle with flat ghost controls on phone, plus ContextMeter at the trailing edge (inline token count on desktop, ring-only on phone, soft danger pill near the limit). Corner controls stay in TopChrome glass capsules when their pane is closed on desktop and on bar-less phone drafts, un-frosting into pane headers or the frosted phone bar on threads. Pin, Mark as unread, and Move to update this page only."
         wide
       >
         <ThreadHeaderSpecimen />

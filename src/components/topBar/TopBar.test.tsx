@@ -3,6 +3,7 @@ import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import type { DraftDetails } from "../../lib/locations/newThreadSidebar";
 import {
   describeWorktreeSetup,
@@ -57,6 +58,7 @@ function mount(scene: {
   leftSidebarVisible?: boolean;
   thread?: RenAgent | null;
   pendingThread?: RenAgent | null;
+  projectLabel?: string | null;
   newThreadOpen?: boolean;
   hasDraft?: boolean;
   draft?: DraftDetails | null;
@@ -73,6 +75,7 @@ function mount(scene: {
   const isMobile = scene.isMobile ?? true;
   const leftSidebarVisible = scene.leftSidebarVisible ?? false;
   const [rightSidebarSlot, setRightSidebarSlot] = createSignal(scene.rightSidebarSlot ?? false);
+  const [rightSidebarGliding, setRightSidebarGliding] = createSignal(false);
   const [rightSidebarDockable, setRightSidebarDockable] = createSignal(
     scene.rightSidebarDockable ?? false,
   );
@@ -106,6 +109,7 @@ function mount(scene: {
       leftSidebarOpen: () => leftSidebarVisible,
       leftSidebarVisible: () => leftSidebarVisible,
       rightSidebarSlot,
+      rightSidebarGliding,
       rightSidebarDockable,
       toggleLeftSidebar: calls.toggleLeftSidebar,
       barPopover: () => null,
@@ -146,6 +150,7 @@ function mount(scene: {
     get pendingThread() {
       return pending();
     },
+    projectLabel: scene.projectLabel ?? null,
     get returnTarget() {
       return returnTarget();
     },
@@ -170,6 +175,7 @@ function mount(scene: {
     setHasDraft,
     setDraft,
     setRightSidebarSlot,
+    setRightSidebarGliding,
     setRightSidebarDockable,
     setHarnessBlocked,
   };
@@ -184,6 +190,42 @@ it("hands off when the focused thread title disappears", async () => {
   host.querySelector<HTMLElement>('[data-focus-key="thread-title"]')!.focus();
   setSelected(null);
   await vi.waitFor(() => expect(document.activeElement).toBe(main));
+});
+
+it("keeps subagent Back mounted as an inert exit layer while the right sidebar glides open, then unmounts on settle", () => {
+  const { setRightSidebarSlot, setRightSidebarGliding } = mount({
+    isMobile: false,
+    leftSidebarVisible: true,
+    thread,
+    parent: { id: "parent-1", title: "Parent thread" },
+    rightSidebarSlot: false,
+    rightSidebarDockable: true,
+  });
+  flushSync();
+  const back = () => host.querySelector<HTMLButtonElement>("[data-top-bar-back]");
+  expect(back()?.getAttribute("data-top-bar-back")).toBe("in");
+  expect(back()?.hasAttribute("inert")).toBe(false);
+
+  setRightSidebarSlot(true);
+  setRightSidebarGliding(true);
+  flushSync();
+  expect(back()?.getAttribute("data-top-bar-back")).toBe("exit");
+  expect(back()?.hasAttribute("inert")).toBe(true);
+  expect(back()?.getAttribute("aria-hidden")).toBe("true");
+
+  setRightSidebarGliding(false);
+  flushSync();
+  expect(back()).toBeNull();
+});
+
+it("un-frosts phone corner pill capsules on titled threads and keeps them frosted on drafts", () => {
+  const { setSelected } = mount({ isMobile: true, thread });
+  flushSync();
+  expect(host.querySelectorAll("[data-collapsed]").length).toBe(0);
+
+  setSelected(null);
+  flushSync();
+  expect(host.querySelectorAll("[data-collapsed]").length).toBe(2);
 });
 
 function mountChrome(
@@ -374,7 +416,7 @@ describe("TopBar & TopChrome", () => {
     ]).toEqual([null, true]);
   });
 
-  it("seats leading back inside the unified title pill on phone, restores focus after unmount, and keeps .barEnd free of back buttons", async () => {
+  it("seats leading back inside the unified title pill on phone, yields the New thread slot while Back is active, restores focus after unmount, and keeps .barEnd free of back buttons", async () => {
     const scene = mount({
       thread,
       parent: { id: "parent", title: "Plan" },
@@ -384,7 +426,10 @@ describe("TopBar & TopChrome", () => {
       'button[aria-label="Actions for Ship the release in Plan"]',
     )!;
     expect(titleBtn.textContent).toBe("Ship the release in Plan");
-    expect(buttons(2)).toEqual(["Terminals", "Open right sidebar"]);
+    expect([buttons(0), buttons(2)]).toEqual([
+      ["Open left sidebar"],
+      ["Terminals", "Open right sidebar"],
+    ]);
 
     calls.selectThread.mockImplementationOnce(() => {
       scene.setReturnTarget(null);
@@ -399,6 +444,16 @@ describe("TopBar & TopChrome", () => {
     expect(calls.selectThread).toHaveBeenCalledWith("origin");
     await new Promise((r) => requestAnimationFrame(() => r(null)));
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Actions for Captain in Plan");
+
+    dispose?.();
+    const standalone = mount({
+      thread,
+      returnTarget: { id: "origin", title: "Captain", source: "origin" },
+    });
+    expect(buttons(0)).toEqual(["Open left sidebar"]);
+    standalone.setReturnTarget(null);
+    flushSync();
+    expect(buttons(0)).toEqual(["Open left sidebar", "New thread"]);
   });
 
   it("hides parent back on docked desktop subagents, reveals it when undocked, and always shows origin returns", () => {
@@ -443,10 +498,10 @@ describe("TopBar & TopChrome", () => {
     expect(calls.openTerminals).toHaveBeenCalledTimes(1);
   });
 
-  it("forwards wheel events from TopBar only under macOS shell while preserving drag-region attribute", () => {
+  it("forwards wheel events from TopBar on titled glass headers and macOS drag bands while preserving drag-region attribute", () => {
     const forward = vi.fn();
     delete document.documentElement.dataset.shell;
-    mount({ isMobile: false, thread, onWheelForward: forward });
+    mount({ isMobile: false, leftSidebarVisible: false, thread: null, onWheelForward: forward });
     host
       .querySelector("header")!
       .dispatchEvent(new WheelEvent("wheel", { deltaY: 60, bubbles: true, cancelable: true }));
@@ -454,9 +509,18 @@ describe("TopBar & TopChrome", () => {
     expect(host.querySelector("header")!.getAttribute("data-tauri-drag-region")).toBeNull();
 
     dispose?.();
+    mount({ isMobile: false, thread, onWheelForward: forward });
+    host
+      .querySelector("header")!
+      .dispatchEvent(new WheelEvent("wheel", { deltaY: 60, bubbles: true, cancelable: true }));
+    expect(forward).toHaveBeenCalledTimes(1);
+    expect(host.querySelector("header")!.getAttribute("data-tauri-drag-region")).toBeNull();
+
+    dispose?.();
+    forward.mockClear();
     document.documentElement.dataset.shell = "macos";
     try {
-      mount({ isMobile: false, thread, onWheelForward: forward });
+      mount({ isMobile: false, leftSidebarVisible: false, thread: null, onWheelForward: forward });
       const header = host.querySelector("header")!;
       expect(header.getAttribute("data-tauri-drag-region")).toBe("deep");
       header.dispatchEvent(
@@ -622,6 +686,97 @@ describe("TopBar & TopChrome", () => {
     mobileBar.setDraft(null);
     flushSync();
     expect(buttons(2)).toEqual(["Terminals"]);
+  });
+
+  it("renders ContextMeter in the trailing stage bar cluster even when both sidebars are docked and coordinates popovers with the title menu", () => {
+    const withUsage = {
+      ...thread,
+      lastUsage: { contextWindowMaxTokens: 200_000, contextWindowUsedTokens: 84_000 },
+    } as unknown as RenAgent;
+    const [popover, setPopover] = createSignal<"title" | "rightSidebar" | "context" | null>(null);
+    const props = {
+      bar: resolveTopBar({
+        isMobile: false,
+        leftSidebarVisible: true,
+        rightSidebarSlot: true,
+        hasThread: true,
+        isSubagent: false,
+        hasReturn: false,
+      }),
+      layout: {
+        isMobile: () => false,
+        leftSidebarOpen: () => true,
+        leftSidebarVisible: () => true,
+        rightSidebarSlot: () => true,
+        rightSidebarGliding: () => false,
+        rightSidebarDockable: () => true,
+        toggleLeftSidebar: calls.toggleLeftSidebar,
+        barPopover: popover,
+        barPopoverByKeyboard: () => false,
+        barPopoverReturnFocus: () => null,
+        barPopoverMotion: () => "none",
+        setBarPopoverOpen: (name: "title" | "rightSidebar" | "context", open: boolean) =>
+          setPopover(open ? name : null),
+      },
+      navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
+      actions: sidebarActions,
+      rightSidebar: {
+        host: () => null,
+        remote: () => false,
+        draft: () => null,
+        draftTarget: () => null,
+        view: {},
+        activity: {},
+      },
+      held: false,
+      afterSwitch: (run: () => void) => run(),
+      isSubagent: false,
+      parentTitle: null,
+      projectLabel: "ren",
+      newThreadOpen: false,
+      hasDraft: false,
+      hasRightSidebarContent: true,
+      harnessBlocked: false,
+      thread: withUsage,
+      pendingThread: null,
+      returnTarget: null,
+      sidebarState: DEFAULT_SIDEBAR_STATE,
+      sameWorktreeThreads: [],
+      hasTerminals: false,
+      updateDot: null,
+      threadActions: {
+        isConnected: () => true,
+        powerState: () => null,
+        registerPowerMenu: () => () => {},
+      },
+      onFindInThread: () => {},
+      onOpenTerminals: calls.openTerminals,
+      onWheelForward: null,
+    } as unknown as TopBarProps;
+    dispose = render(() => <TopBar {...props} />, host);
+
+    const contextBtn = cluster(2).querySelector<HTMLButtonElement>(
+      'button[aria-label^="Context:"]',
+    )!;
+    const titleBtn = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for Ship the release"]',
+    )!;
+    expect(contextBtn.textContent).toBe("84k");
+    expect(host.querySelector('[translate="no"]')?.textContent).toBe("ren");
+
+    contextBtn.click();
+    flushSync();
+    expect([
+      contextBtn.getAttribute("aria-expanded"),
+      titleBtn.getAttribute("aria-expanded"),
+    ]).toEqual(["true", "false"]);
+
+    titleBtn.click();
+    flushSync();
+    expect([
+      contextBtn.getAttribute("aria-expanded"),
+      titleBtn.getAttribute("aria-expanded"),
+    ]).toEqual(["false", "true"]);
   });
 
   it("prioritizes RightSidebarButton IconBadge across subagent and worktree setup states, clears on fold/dock, and closes popover on setup open", async () => {

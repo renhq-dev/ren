@@ -45,18 +45,23 @@ function mount(percent: number | null) {
 }
 
 describe("ContextMeter", () => {
-  it("follows usage through hidden, normal, warn, and danger", () => {
+  it("follows usage through hidden, normal, warn, and danger with inline token readout", () => {
     const meter = mount(null);
     expect(meter.trigger()).toBeNull();
     const at = (percent: number) => {
       meter.setUsage(used(percent));
       flush();
-      return [meter.trigger()!.dataset.tone, readTooltipContent(meter.trigger()!)?.tone];
+      return [
+        meter.trigger()!.dataset.tone,
+        readTooltipContent(meter.trigger()!)?.tone,
+        meter.trigger()!.textContent,
+      ];
     };
-    expect(at(74)).toEqual([undefined, null]);
-    expect(at(75)).toEqual(["warn", "warn"]);
-    expect(at(89)).toEqual(["warn", "warn"]);
-    expect(at(90)).toEqual(["danger", "danger"]);
+    expect(at(42)).toEqual([undefined, null, "84k"]);
+    expect(at(74)).toEqual([undefined, null, "148k"]);
+    expect(at(75)).toEqual(["warn", "warn", "150k"]);
+    expect(at(89)).toEqual(["warn", "warn", "178k"]);
+    expect(at(90)).toEqual(["danger", "danger", "180k"]);
     expect(meter.trigger()!.getAttribute("aria-label")).toBe("Context: 180k of 200k tokens, 90%");
     expect(readTooltipContent(meter.trigger()!)?.detail).toBe("180k / 200k (90%)");
   });

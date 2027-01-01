@@ -15,12 +15,3 @@
   width: min(288px, calc(100vw - 24px));
   max-height: calc(var(--vv-height, 100dvh) - var(--safe-top) - var(--safe-bottom) - 70px);
 }
-
-.alignCenter {
-  left: 50%;
-  translate: -50%;
-}
-
-.alignRight {
-  right: 0;
-}

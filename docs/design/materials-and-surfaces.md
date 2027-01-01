@@ -17,7 +17,6 @@ Specimens: `/?design&specimen=elevation-materials`, `/?design&specimen=border-ri
 - Use one glass layer per surface. Choose by role.
   - `glassMicro`: tooltips and link previews.
   - `glassPill` for compact floating controls, top chrome and the media viewer. Use `.onGlass` with `glassSheen`, matching hover and active tints even under reduced transparency. Interactive ink rises from `--on-glass-text-pill` to primary.
-  - For joined icon and text pills, put one rim and sheen on `pillShell`. Inset the segments concentrically by 3px. Let the text segment's non-interactive fill extend 6px into the icon's trailing space. This leaves 12px clearance to the label without changing the resting gap or overlapping hit targets.
   - `glassBar`: the composer.
   - `glassSmoked`: menus, popovers, notices, the queue, search, and the `SplitDialog` rail.
 - Give each seam one owner. Prefer solid neutral strokes on opaque surfaces. Reserve alpha rims for variable backgrounds such as glass and media. Separate nested cards with tonal fill to avoid doubled edges.
@@ -26,7 +25,7 @@ Specimens: `/?design&specimen=elevation-materials`, `/?design&specimen=border-ri
 - Media needs translucent outlines or overlay rings because inset shadows disappear under images. See [focus rings](keyboard-and-focus.md#focus-rings) for keyboard edges.
 - **Callers never paint the dialog shell.** They pick a body with `tone` and a size with `--dialog-w`, `--dialog-h`, and `--sheet-h`. `--dialog-w` applies only to centered dialogs, because sheets always span the phone.
 - **On glass or vibrancy,** compose `.onGlass` or `.onVibrancy` for fills and inks. Don't paint opaque fills there.
-- **Composer and top fades:** the bottom and the desktop top are plain canvas gradients, invisible over the bare canvas, and the phone top is a progressive blur.
+- **Stage header and bottom fade:** every thread uses a full-width frosted glass top bar (`--glass-header-bg` and `--glass-header-blur` over a subtle hairline with a desktop horizontal pointer rail glint) so scrolled content passes behind the header cleanly with zero top fog; phone headers un-frost their corner capsules directly onto that glass bar and stack the title over a quiet centered subtitle, while bar-less drafts keep floating corner pills. The composer bottom edge remains a plain canvas gradient.
 - **macOS vibrancy:** the macOS shell paints the translucent `--bg-shell` wash natively between `NSVisualEffectView` and the web view when vibrancy is enabled outside fullscreen. The web view exposes it through a transparent `.shell` only on windowed `Slate` (`data-vibrancy-active="true"`). Everything between `.shell` and the window stays transparent, while `.main` and opaque dialogs keep their own fill. Fullscreen, reduced transparency, and `Black` (`data-surface="amoled"`) stay opaque.
 
 ## Scrollbars and Forced Colors

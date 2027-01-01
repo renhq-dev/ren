@@ -51,18 +51,22 @@ export type SheenHost = Pick<
     readonly document?: { readonly documentElement?: SheenRoot | null } | undefined;
   };
 
+type RailAxis = "vertical" | "horizontal";
+
 interface SheenOptions {
   perimeter?: boolean;
-  rail?: boolean;
+  rail?: boolean | RailAxis;
 }
 
-interface Lit extends Required<SheenOptions> {
+interface Lit {
+  perimeter: boolean;
+  rail: false | RailAxis;
   active: boolean;
   touched: boolean;
   x: number;
   y: number;
   alpha: string;
-  scaleY: string;
+  scale: string;
 }
 
 function isDomNode(value: unknown): value is Node {
@@ -161,7 +165,7 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
     const writes: [SheenTarget, Lit, number, number, boolean, string, string][] = [];
     for (const [el, lit] of registered) {
       if (!at) {
-        if (lit.active) writes.push([el, lit, lit.x, lit.y, false, lit.alpha, lit.scaleY]);
+        if (lit.active) writes.push([el, lit, lit.x, lit.y, false, lit.alpha, lit.scale]);
         continue;
       }
       const rect = el.getBoundingClientRect();
@@ -176,10 +180,15 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
         if (near) {
           const t = Math.max(0, 1 - reach / SHEEN_PROXIMITY_PX);
           const alpha = (t * t).toFixed(3);
-          const scaleY = Math.sqrt(Math.max(0.25, 1 - (dx / SHEEN_RAIL_RADIUS_PX) ** 2)).toFixed(3);
-          writes.push([el, lit, 0, Math.round(at.y - rect.top), true, alpha, scaleY]);
+          const perp = lit.rail === "horizontal" ? dy : dx;
+          const scale = Math.sqrt(Math.max(0.25, 1 - (perp / SHEEN_RAIL_RADIUS_PX) ** 2)).toFixed(
+            3,
+          );
+          const nextX = lit.rail === "horizontal" ? Math.round(at.x - rect.left) : 0;
+          const nextY = lit.rail === "vertical" ? Math.round(at.y - rect.top) : 0;
+          writes.push([el, lit, nextX, nextY, true, alpha, scale]);
         } else if (lit.active) {
-          writes.push([el, lit, 0, lit.y, false, lit.alpha, lit.scaleY]);
+          writes.push([el, lit, lit.x, lit.y, false, lit.alpha, lit.scale]);
         }
         continue;
       }
@@ -195,7 +204,7 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
         ]);
       else if (lit.active) writes.push([el, lit, lit.x, lit.y, false, "", ""]);
     }
-    for (const [el, lit, x, y, near, alpha, scaleY] of writes) {
+    for (const [el, lit, x, y, near, alpha, scale] of writes) {
       if (lit.rail) {
         if (!near) {
           lit.active = false;
@@ -204,8 +213,12 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
         }
         const beam = beamStyle(el);
         if (beam) {
-          if (y !== lit.y || scaleY !== lit.scaleY || !lit.active) {
-            beam.setProperty("transform", `translate3d(0, ${y}px, 0) scaleY(${scaleY})`);
+          const moved = lit.rail === "horizontal" ? x !== lit.x : y !== lit.y;
+          if (moved || scale !== lit.scale || !lit.active) {
+            const tx = lit.rail === "horizontal" ? String(x) + "px" : "0";
+            const ty = lit.rail === "vertical" ? String(y) + "px" : "0";
+            const scaleFn = lit.rail === "horizontal" ? "scaleX" : "scaleY";
+            beam.setProperty("transform", `translate3d(${tx}, ${ty}, 0) ${scaleFn}(${scale})`);
           }
           if (alpha !== lit.alpha || !lit.active) {
             beam.setProperty("opacity", alpha);
@@ -214,9 +227,10 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
         if (!lit.active) el.style.setProperty("opacity", "1");
         lit.active = true;
         lit.touched = true;
+        lit.x = x;
         lit.y = y;
         lit.alpha = alpha;
-        lit.scaleY = scaleY;
+        lit.scale = scale;
         continue;
       }
       if (!near) {
@@ -309,13 +323,13 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
       if (registered.has(el)) return () => {};
       registered.set(el, {
         perimeter: options.perimeter ?? false,
-        rail: options.rail ?? false,
+        rail: options.rail === true ? "vertical" : (options.rail ?? false),
         active: false,
         touched: false,
         x: 0,
         y: 0,
         alpha: "",
-        scaleY: "",
+        scale: "",
       });
       if (registered.size === 1) watchMedia(true);
       sync();

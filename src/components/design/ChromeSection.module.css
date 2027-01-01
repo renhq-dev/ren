@@ -61,42 +61,24 @@
   composes: onGlass from "../../styles/material.module.css";
   --button-lg: var(--bar-button);
   --bar-island-gap: var(--space-2);
-  --bar-start: calc(
-    var(--bar-start-slots, 2) * var(--button-lg) +
-      (var(--bar-start-slots, 2) - var(--bar-start-islands, 2)) * var(--bar-gap, 6px) +
-      (var(--bar-start-islands, 2) - 1) * var(--bar-island-gap)
-  );
-  --bar-end: calc(
-    var(--bar-end-slots, 1) * var(--button-lg) +
-      (var(--bar-end-slots, 1) - var(--bar-end-islands, 1)) * var(--bar-gap, 6px) +
-      (var(--bar-end-islands, 1) - 1) * var(--bar-island-gap)
-  );
-  --bar-side: max(var(--bar-start), var(--bar-end));
-  --bar-fit: calc(1000 * (100% - 2 * var(--space-2) - 2 * var(--bar-side)));
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
   z-index: var(--z-top-bar);
   height: var(--stage-bar-h);
-  padding: var(--stage-top) var(--space-2) var(--stage-bar-pad);
+  padding: var(--stage-top) var(--space-3) var(--stage-bar-pad) var(--space-2);
+  background: var(--glass-header-bg);
+  border-bottom: 1px solid var(--on-glass-border-subtle);
   display: grid;
-  grid-template-columns:
-    minmax(min(var(--bar-side), max(var(--bar-start), var(--bar-side) + var(--bar-fit))), 1fr)
-    minmax(0, auto)
-    minmax(min(var(--bar-side), max(var(--bar-end), var(--bar-side) + var(--bar-fit))), 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   column-gap: var(--space-2);
 }
 
-.topBar:has(> .barStart > :nth-child(2)) {
-  --bar-start-slots: 3;
-  --bar-start-islands: 2;
-}
-
-.topBar:has(> .barEnd > :nth-child(2)) {
-  --bar-end-slots: 2;
-  --bar-end-islands: 2;
+.topBar[data-start] {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding-right: var(--space-2);
 }
 
 .barStart,
@@ -104,17 +86,30 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--bar-island-gap);
+}
+
+@media (max-width: 767px) {
+  .topBar {
+    --bar-island-gap: 0px;
+    column-gap: 0;
+  }
 }
 
 .barEnd {
   justify-content: flex-end;
 }
 
+.barContext {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
 .barTitle {
   min-width: 0;
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
 }
 
 .stageLines {
@@ -211,8 +206,24 @@
     box-shadow: none;
   }
 
-  .topBar {
+  .topBar,
+  .topBar[data-start] {
+    --stage-bar-top: var(--stage-top);
+    --bar-pad-start: var(--space-1);
     grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+    padding-inline: var(--space-1);
+  }
+
+  .topBar[data-start]:has([data-top-bar-back]) > .barStart {
+    padding-right: var(--bar-button);
+  }
+
+  .barTitle {
+    justify-content: center;
+  }
+
+  .topBar :is(.barStart, .barEnd) button {
+    color: var(--on-glass-text-pill);
   }
 }
 

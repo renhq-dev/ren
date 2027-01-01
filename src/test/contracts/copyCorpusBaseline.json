@@ -16,10 +16,6 @@
     "src/components/composer/composerSizing.ts": {
       "return:template": 2
     },
-    "src/components/composer/ContextMeter.tsx": {
-      "jsx:circle:jsx-attr:transform:literal": 1,
-      "jsx:svg:jsx-attr:viewBox:literal": 1
-    },
     "src/components/composer/DictationBar.tsx": {
       "literal": 1
     },
@@ -335,6 +331,10 @@
     },
     "src/components/timeline/WaitingMenu.tsx": {
       "literal": 1
+    },
+    "src/components/topBar/ContextMeter.tsx": {
+      "jsx:circle:jsx-attr:transform:literal": 1,
+      "jsx:svg:jsx-attr:viewBox:literal": 1
     },
     "src/components/topBar/RightSidebarButton.tsx": {
       "return:literal": 7
@@ -974,7 +974,7 @@
       "literal": 2
     },
     "src/lib/shell/paneGlide.ts": {
-      "prop:transform:template": 6,
+      "prop:transform:template": 2,
       "template": 1
     },
     "src/lib/shell/quickSwitcher.ts": {

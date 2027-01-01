@@ -22,6 +22,10 @@ import {
   readChromePose,
   stopChromeGlide,
   stopPaneGlide,
+  type BarEdgeGlide,
+  type BarFadeGlide,
+  type BarGlidePlan,
+  type BarInnerGlide,
   type ChromeSide,
   type PaneGlideRequest,
 } from "./paneGlide";
@@ -66,6 +70,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
 
   let activeDragCleanup: (() => void) | null = null;
   let activeRightGlideWidth: number | null = null;
+  let activeBarClipInset = 0;
   let dragTravel = 0;
   const morphArmed: Record<ShellSidebar, boolean> = { left: false, right: false };
 
@@ -146,6 +151,15 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     morphArmed[pane] = ms > 0;
     options.refs.chrome()?.style.setProperty(`--chrome-morph-${pane}`, `${ms}ms`);
   };
+  const headerElement = () =>
+    [...(options.refs.shell()?.querySelectorAll<HTMLElement>("[data-top-bar-header]") ?? [])].find(
+      (el) => el.dataset.topBarHeader !== undefined,
+    ) ?? null;
+  const clearBarClip = () => {
+    activeBarClipInset = 0;
+    const startEl = headerElement()?.querySelector<HTMLElement>('[data-top-bar-edge="start"]');
+    if (startEl) delete startEl.dataset.topBarClip;
+  };
   const endGlide = (pane: ShellSidebar) => {
     if (pane === "right") {
       activeRightGlideWidth = null;
@@ -154,6 +168,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
       if (!draggingPane()) options.refs.chrome()?.style.removeProperty("--right-w");
     }
     setGliding(pane, false);
+    if (!isPaneGliding()) clearBarClip();
   };
   const settleGlide = (pane: ShellSidebar) => {
     const armed = morphArmed[pane];
@@ -192,6 +207,46 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
   const holdsFocus = (el: HTMLElement | undefined) =>
     Boolean(document.activeElement && el?.contains(document.activeElement));
 
+  const barEdgeElements = () => [
+    ...(options.refs.shell()?.querySelectorAll<HTMLElement>("[data-top-bar-edge]") ?? []),
+  ];
+  const readBarSnapshot = () => {
+    const coords: {
+      start?: number;
+      startRight?: number;
+      end?: number;
+      triggerOffset?: number;
+      backOpacity: number;
+    } = { backOpacity: 0 };
+    const header = headerElement();
+    const startEl = header?.querySelector<HTMLElement>('[data-top-bar-edge="start"]');
+    const trackEl = (startEl?.firstElementChild as HTMLElement | null) ?? startEl;
+    const endEl = header?.querySelector<HTMLElement>('[data-top-bar-edge="end"]');
+    const endRect = endEl?.getBoundingClientRect();
+    const backEl = startEl?.querySelector<HTMLElement>("[data-top-bar-back]");
+    const triggerEl = startEl?.querySelector<HTMLElement>('[data-focus-key="thread-title"]');
+    if (backEl) {
+      const opacity =
+        typeof getComputedStyle === "function" ? Number(getComputedStyle(backEl).opacity) : 1;
+      coords.backOpacity = Number.isFinite(opacity) ? opacity : 1;
+    }
+    if (startEl) {
+      const startRect = startEl.getBoundingClientRect();
+      if (startRect.width > 0) coords.startRight = startRect.right + activeBarClipInset;
+    }
+    if (trackEl) {
+      const rect = trackEl.getBoundingClientRect();
+      if (rect.width > 0) {
+        coords.start = rect.left;
+        if (triggerEl) {
+          const triggerRect = triggerEl.getBoundingClientRect();
+          if (triggerRect.width > 0) coords.triggerOffset = triggerRect.left - rect.left;
+        }
+      }
+    }
+    if (endRect && endRect.width > 0) coords.end = endRect.right;
+    return coords;
+  };
   const canGlide = (intent?: GlideIntent) =>
     isPointerGlideIntent(intent) &&
     !options.isMobile() &&
@@ -203,6 +258,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
   const commitPanes = (next: { left?: boolean; right?: boolean }, intent?: GlideIntent) => {
     const glide = canGlide(intent);
     const before = glide ? readChromePose(chromeUnits()) : null;
+    const beforeBar = glide ? readBarSnapshot() : null;
     const left = next.left ?? leftSidebarOpen();
     const right = next.right ?? rightSidebarOpen();
     const slot = right && hasRightSidebarSurface() && canDockRightSidebar(widthBeside(left));
@@ -294,6 +350,118 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
           mainLeftEdge: options.refs.mainLeftEdge(),
           mainRightEdge: options.refs.mainRightEdge(),
           mainInner: options.refs.mainInner(),
+          resolveBarPlan: beforeBar
+            ? (fromInsets, toInsets): BarGlidePlan => {
+                const edges: BarEdgeGlide[] = [];
+                const inners: BarInnerGlide[] = [];
+                const fades: BarFadeGlide[] = [];
+                const leftSettledShift = toInsets.left > 0 ? toInsets.left + 1 : 0;
+                const rightSettledShift = toInsets.right > 0 ? -(toInsets.right + 1) : 0;
+                const rightMoving = Math.abs(toInsets.right - fromInsets.right) >= 0.5;
+                clearBarClip();
+                for (const el of barEdgeElements()) {
+                  const kind = el.dataset.topBarEdge;
+                  if (kind !== "start" && kind !== "end") continue;
+                  const side: ChromeSide = kind === "start" ? "left" : "right";
+                  const trackEl =
+                    side === "left"
+                      ? ((el.firstElementChild as HTMLElement | null) ?? undefined)
+                      : undefined;
+                  const outerRect = el.getBoundingClientRect();
+                  const rect = trackEl ? trackEl.getBoundingClientRect() : outerRect;
+                  if (rect.width <= 0) continue;
+                  const beforePos = beforeBar[kind];
+                  const afterPos = side === "left" ? rect.left : rect.right;
+                  const toShift = side === "left" ? leftSettledShift : rightSettledShift;
+                  const fromShift = beforePos !== undefined ? beforePos - afterPos : toShift;
+                  let trailingInset = 0;
+                  let fromEndShift = rightSettledShift;
+                  if (side === "left") {
+                    fromEndShift =
+                      beforeBar.startRight !== undefined
+                        ? beforeBar.startRight - outerRect.right
+                        : rightSettledShift;
+                    const triggerEl = el.querySelector<HTMLElement>(
+                      '[data-focus-key="thread-title"]',
+                    );
+                    const beforeSpace =
+                      beforeBar.startRight !== undefined && beforeBar.start !== undefined
+                        ? beforeBar.startRight - beforeBar.start
+                        : outerRect.width;
+                    const settledSpace =
+                      outerRect.right + rightSettledShift - (rect.left + leftSettledShift);
+                    if (triggerEl && rect.width > Math.min(beforeSpace, settledSpace) + 1) {
+                      const triggerRect = triggerEl.getBoundingClientRect();
+                      const chevron = triggerEl.querySelector<SVGElement>("svg:last-of-type");
+                      const chevronRect = chevron?.getBoundingClientRect();
+                      const gap =
+                        typeof getComputedStyle === "function"
+                          ? Number.parseFloat(getComputedStyle(triggerEl).columnGap) || 4
+                          : 4;
+                      trailingInset =
+                        chevronRect && chevronRect.width > 0
+                          ? Math.max(0, triggerRect.right - chevronRect.left + gap)
+                          : 6;
+                      if (trailingInset > 0) {
+                        el.dataset.topBarClip = "true";
+                        activeBarClipInset = trailingInset;
+                      }
+                    }
+                  }
+                  edges.push({
+                    el,
+                    trackEl,
+                    side,
+                    fromShift,
+                    toShift,
+                    fromInset: fromInsets[side],
+                    toInset: toInsets[side],
+                    ...(side === "left"
+                      ? {
+                          fromEndShift,
+                          toEndShift: rightSettledShift,
+                          endFromInset: fromInsets.right,
+                          endToInset: toInsets.right,
+                          trailingInset,
+                        }
+                      : {}),
+                  });
+                  if (kind === "start" && rightMoving) {
+                    const backEl = el.querySelector<HTMLElement>("[data-top-bar-back]");
+                    const triggerEl = el.querySelector<HTMLElement>(
+                      '[data-focus-key="thread-title"]',
+                    );
+                    if (triggerEl && beforeBar.triggerOffset !== undefined) {
+                      const triggerRect = triggerEl.getBoundingClientRect();
+                      const innerDelta = beforeBar.triggerOffset - (triggerRect.left - rect.left);
+                      if (Math.abs(innerDelta) > 0.5) {
+                        inners.push({
+                          el: triggerEl,
+                          side: "right",
+                          delta: innerDelta,
+                          fromInset: fromInsets.right,
+                          toInset: toInsets.right,
+                        });
+                      }
+                    }
+                    if (backEl) {
+                      const toOpacity = backEl.dataset.topBarBack === "exit" ? 0 : 1;
+                      if (Math.abs(beforeBar.backOpacity - toOpacity) > 0.01) {
+                        fades.push({
+                          el: backEl,
+                          side: "right",
+                          from: beforeBar.backOpacity,
+                          to: toOpacity,
+                          fromInset: fromInsets.right,
+                          toInset: toInsets.right,
+                        });
+                      }
+                    }
+                  }
+                }
+                return { edges, inners, fades };
+              }
+            : undefined,
         },
         requests,
       );
