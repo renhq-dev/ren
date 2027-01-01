@@ -10,6 +10,7 @@ import {
   createAgentMessageDelivery,
   createMemoryAgentMessageQueueStore,
 } from "./agent/agent-messages/index.js";
+import { AgentModeUnavailableError } from "./agent/agent-prompt.js";
 import { AgentRunState, type ForegroundPromptStart } from "./agent/agent-run-state.js";
 import type { ManagedAgent } from "./agent/agent-manager.js";
 import { MessageReceipts } from "./message-receipts/index.js";
@@ -884,6 +885,138 @@ describe("send reconnect recovery (daemon server)", () => {
       releaseRetryPrepare.resolve();
       await session.cleanup();
       await agentMessages.close();
+    }
+  });
+
+  it("allows same-ID retry after direct send load rollback or immediate mode rejection without completing the receipt", async () => {
+    const receiptDir = makeTempDir("ren-direct-fail-retry-");
+    const receipts = createReceipts(receiptDir);
+    const store = createMemoryAgentMessageQueueStore();
+    let modeAttempts = 0;
+    let archiveAttempts = 0;
+    let failArchiveLoad = true;
+    let rejectMode = true;
+
+    const delivery = createAgentMessageDelivery({
+      store,
+      onDelivered: async (message) => {
+        if (!message.fingerprint) return;
+        await receipts.complete({
+          agentId: message.recipientId,
+          messageId: message.id,
+          fingerprint: message.fingerprint,
+        });
+      },
+      dispatch: async (batch) => {
+        if (batch.messageIds.includes("msg-archive-fail")) {
+          archiveAttempts += 1;
+          if (failArchiveLoad) {
+            if (batch.rearchiveOnLoadFailure?.()) {
+              await delivery.clearRecipient(batch.recipientId, "archived");
+            }
+            throw new Error("archived history failed");
+          }
+          return { disposition: "turn_started", started: Promise.resolve() };
+        }
+        if (batch.messageIds.includes("msg-mode-fail")) {
+          modeAttempts += 1;
+          if (rejectMode) {
+            throw new AgentModeUnavailableError('Invalid mode "missing"');
+          }
+          return { disposition: "turn_started", started: Promise.resolve() };
+        }
+        return { disposition: "turn_started", started: Promise.resolve() };
+      },
+      onError: () => undefined,
+    });
+
+    try {
+      await expect(
+        receipts.send({
+          agentId: "agent-1",
+          messageId: "msg-archive-fail",
+          request: { text: "wake archived" },
+          send: async () => {
+            await delivery.enqueue({
+              recipientId: "agent-1",
+              messageId: "msg-archive-fail",
+              fingerprint: "fp-archive",
+              text: "wake archived",
+              activeTurnBehavior: "steer",
+              direct: true,
+            });
+          },
+        }),
+      ).rejects.toThrow("archived history failed");
+
+      expect(readReceiptStates(receiptDir)).toEqual([]);
+      failArchiveLoad = false;
+
+      await receipts.send({
+        agentId: "agent-1",
+        messageId: "msg-archive-fail",
+        request: { text: "wake archived" },
+        send: async () => {
+          const receipt = await delivery.enqueue({
+            recipientId: "agent-1",
+            messageId: "msg-archive-fail",
+            fingerprint: "fp-archive",
+            text: "wake archived",
+            activeTurnBehavior: "steer",
+            direct: true,
+          });
+          expect(receipt.status).toBe("dispatched");
+        },
+      });
+      expect(archiveAttempts).toBe(2);
+      expect(readReceiptStates(receiptDir)).toEqual([{ state: "completed", agentId: "agent-1" }]);
+
+      await expect(
+        receipts.send({
+          agentId: "agent-2",
+          messageId: "msg-mode-fail",
+          request: { text: "bad mode", sessionMode: "missing" },
+          send: async () => {
+            await delivery.enqueue({
+              recipientId: "agent-2",
+              messageId: "msg-mode-fail",
+              fingerprint: "fp-mode",
+              text: "bad mode",
+              sessionMode: "missing",
+              activeTurnBehavior: "steer",
+              direct: true,
+            });
+          },
+        }),
+      ).rejects.toThrow('Invalid mode "missing"');
+
+      expect(readReceiptStates(receiptDir).filter((r) => r.agentId === "agent-2")).toEqual([]);
+      rejectMode = false;
+
+      await receipts.send({
+        agentId: "agent-2",
+        messageId: "msg-mode-fail",
+        request: { text: "bad mode", sessionMode: "missing" },
+        send: async () => {
+          const receipt = await delivery.enqueue({
+            recipientId: "agent-2",
+            messageId: "msg-mode-fail",
+            fingerprint: "fp-mode",
+            text: "bad mode",
+            sessionMode: "missing",
+            activeTurnBehavior: "steer",
+            direct: true,
+          });
+          expect(receipt.status).toBe("dispatched");
+        },
+      });
+      expect(modeAttempts).toBe(2);
+      expect(readReceiptStates(receiptDir).filter((r) => r.agentId === "agent-2")).toEqual([
+        { state: "completed", agentId: "agent-2" },
+      ]);
+    } finally {
+      await delivery.close();
+      receipts.close();
     }
   });
 

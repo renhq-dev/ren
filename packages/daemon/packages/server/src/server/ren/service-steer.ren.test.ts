@@ -201,6 +201,81 @@ describe("service-account steer delivery", () => {
     }
   });
 
+  it("runs a Stop-held provider switch ahead of a service steer while letting a human direct prompt bypass Stop-held rows", async () => {
+    let running = true;
+    let onStop: ((agentId: string) => void) | undefined;
+    const dispatched: Array<{ ids: readonly string[]; provider: string | undefined }> = [];
+    const delivery = createAgentMessageDelivery({
+      store: createMemoryAgentMessageQueueStore(),
+      isRunning: () => running,
+      canSteer: () => true,
+      onStop: (notify) => {
+        onStop = notify;
+        return () => {
+          onStop = undefined;
+        };
+      },
+      dispatch: async (request) => {
+        dispatched.push({
+          ids: [...request.messageIds],
+          provider: request.providerSwitch?.provider,
+        });
+        running = true;
+        return { disposition: "turn_started", started: Promise.resolve() };
+      },
+      onError: (error) => {
+        throw error;
+      },
+    });
+
+    try {
+      const queuedSwitch = await delivery.enqueue({
+        recipientId: "a",
+        messageId: "sw-1",
+        text: "Switch to codex",
+        author: HUMAN_AUTHOR,
+        providerSwitch: { provider: "codex", model: "gpt-5.4" },
+        activeTurnBehavior: "queue",
+      });
+      expect(queuedSwitch.status).toBe("queued");
+
+      running = false;
+      onStop?.("a");
+      expect((await delivery.list("a")).held).toBe(true);
+
+      const wake = await delivery.enqueue({
+        recipientId: "a",
+        messageId: "wf-after-stop",
+        text: "Workflow finished",
+        author: SERVICE_AUTHOR,
+        activeTurnBehavior: "steer",
+      });
+      expect(wake.status).toBe("queued");
+      expect(dispatched).toEqual([{ ids: ["sw-1"], provider: "codex" }]);
+      expect((await delivery.list("a")).items.map((item) => item.id)).toEqual(["wf-after-stop"]);
+
+      running = false;
+      onStop?.("a");
+      expect((await delivery.list("a")).held).toBe(true);
+
+      const humanDirect = await delivery.enqueue({
+        recipientId: "a",
+        messageId: "human-direct",
+        text: "New human prompt",
+        author: HUMAN_AUTHOR,
+        direct: true,
+        activeTurnBehavior: "steer",
+      });
+      expect(humanDirect.status).toBe("dispatched");
+      expect(dispatched).toEqual([
+        { ids: ["sw-1"], provider: "codex" },
+        { ids: ["human-direct"], provider: undefined },
+      ]);
+    } finally {
+      await delivery.close();
+    }
+  });
+
   it("steers workflow wakes into an open persistent turn on steering providers and queues without interrupting non-steering providers", async () => {
     const stateDir = await mkdtemp(join(tmpdir(), "ren-service-steer-"));
     tempDirs.push(stateDir);

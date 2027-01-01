@@ -1004,15 +1004,20 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
   /** These can never be delivered. They leave the queue so later messages are not stuck. */
   async function discard(recipientId: string, messages: Admitted[], error: unknown): Promise<void> {
     const ids = idsOf(messages);
-    for (const message of messages) rememberRemoved(recipientId, message.id, message.fingerprint);
+    const acknowledged = messages.filter((message) => !message.directState);
+    for (const message of acknowledged) {
+      rememberRemoved(recipientId, message.id, message.fingerprint);
+    }
     const removed = write(
-      recordDelivered(messages).then(() => store.remove(recipientId, ids)),
+      acknowledged.length
+        ? recordDelivered(acknowledged).then(() => store.remove(recipientId, ids))
+        : store.remove(recipientId, ids),
       recipientId,
       ids,
     );
+    await removed;
     for (const message of messages) fail(message, error);
     report(error, recipientId, ids);
-    await removed;
   }
 
   /** The saved messages of a batch that are still queued, as the prompts they become. */
@@ -1320,7 +1325,10 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     const bypassesHeld =
       unheldPrefix.length > 0 &&
       unheldPrefix.length < prefix.length &&
-      unheldPrefix.every((message) => message.source === null && isUrgent(message));
+      unheldPrefix.every(
+        (message) =>
+          message.source === null && message.author?.service !== true && isUrgent(message),
+      );
     const effectivePrefix = bypassesHeld ? unheldPrefix : prefix;
     const [first] = effectivePrefix;
     if (!first) return null;
@@ -2194,8 +2202,10 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     async clearRecipient(recipientId, reason, options) {
       // A copy: withdrawing takes the message out of the inbox.
       const inboxMessages = inboxes.get(recipientId)?.messages.slice() ?? [];
+      const unacknowledgedIds = new Set<string>();
       for (const message of inboxMessages) {
-        rememberRemoved(recipientId, message.id, message.fingerprint);
+        if (message.directState) unacknowledgedIds.add(message.id);
+        else rememberRemoved(recipientId, message.id, message.fingerprint);
         withdrawFromInbox(message, reason);
       }
       let removed: PersistedQueuedMessage[] = [];
@@ -2211,7 +2221,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
           Pick<Admitted, "recipientId" | "id" | "fingerprint">
         >();
         for (const message of inboxMessages) {
-          if (message.fingerprint) {
+          if (message.fingerprint && !unacknowledgedIds.has(message.id)) {
             fingerprinted.set(message.id, {
               recipientId,
               id: message.id,
@@ -2220,6 +2230,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
           }
         }
         for (const record of removed) {
+          if (unacknowledgedIds.has(record.id)) continue;
           rememberRemoved(recipientId, record.id, record.fingerprint);
           if (record.fingerprint && !fingerprinted.has(record.id)) {
             fingerprinted.set(record.id, {
