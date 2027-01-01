@@ -1,11 +1,13 @@
 {
   "contractTests": [
     "src/test/contracts/copy.test.ts",
-    "src/test/contracts/designSystem.test.ts",
+    "src/test/contracts/designSystemRatchets.test.ts",
     "src/test/contracts/docsBudget.test.ts",
+    "src/test/contracts/edgeAndConfigParity.test.ts",
     "src/test/contracts/i18n.test.ts",
     "src/test/contracts/layoutStability.test.ts",
-    "src/test/contracts/repoContracts.test.ts",
+    "src/test/contracts/moduleGraph.test.ts",
+    "src/test/contracts/nativeBridge.test.ts",
     "src/test/contracts/swarm.test.ts",
     "src/test/contracts/terminology.test.ts"
   ],

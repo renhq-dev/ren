@@ -329,15 +329,13 @@ export default defineConfig({
       files: ["src/**/*.test.{ts,tsx}"],
       rules: { "ren/no-test-raw": "error", "ren/no-test-scan": "error" },
     },
-    { files: ["src/test/contracts/repoContracts.test.ts"], rules: { "ren/no-test-raw": "off" } },
     {
       files: [
         "src/components/settings/settingsBoundary.test.ts",
         "src/components/ui/TooltipHost.test.ts",
         "src/components/timeline/VisualDialog.test.ts",
         "src/test/contracts/docsBudget.test.ts",
-        "src/test/contracts/repoContracts.test.ts",
-        "src/test/contracts/designSystem.test.ts",
+        "src/test/contracts/moduleGraph.test.ts",
         "src/test/contracts/copy.test.ts",
         "src/test/contracts/i18n.test.ts",
         "src/test/contracts/terminology.test.ts",

@@ -47,7 +47,7 @@ export const TASKS = {
         "1",
         "scripts/oxlint-ren.test.ts",
         "src/components/ui/TooltipHost.test.ts",
-        "src/test/contracts/designSystem.test.ts",
+        "src/test/contracts/designSystemRatchets.test.ts",
         "src/test/contracts/i18n.test.ts",
         "src/test/contracts/terminology.test.ts",
         "src/styles/cssInvariants/designSystem.test.ts",

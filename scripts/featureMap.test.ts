@@ -54,7 +54,14 @@ describe("scripts/feature-map.mjs", () => {
 
     expect(findUnsortedKeyPaths(JSON.parse(formatted))).toEqual([]);
 
-    expect(first.contractTests).toContain("src/test/contracts/repoContracts.test.ts");
+    expect(first.contractTests).toEqual(
+      expect.arrayContaining([
+        "src/test/contracts/designSystemRatchets.test.ts",
+        "src/test/contracts/edgeAndConfigParity.test.ts",
+        "src/test/contracts/moduleGraph.test.ts",
+        "src/test/contracts/nativeBridge.test.ts",
+      ]),
+    );
     expect(first.daemonPlugins.nativeIds.length).toBeGreaterThan(0);
     expect(first.daemonPlugins.reservedIds).toEqual(
       expect.arrayContaining(first.daemonPlugins.nativeIds),

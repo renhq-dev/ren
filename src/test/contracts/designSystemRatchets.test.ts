@@ -1,42 +1,73 @@
-import { globSync, readdirSync, readFileSync } from "node:fs";
-import path from "node:path";
+import { globSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { managedTooltipTags, staticTooltips } from "../../../oxlint.config.ts";
 import { importAliases, keyedRemount, lucideImports } from "../../../scripts/lib/oxlint-jsx.mjs";
 import { focusManagedTags } from "../../../scripts/lib/oxlint-coverage";
+import { CSS_SOURCES, parseRules, type Rule } from "../../styles/cssInvariants/parse";
+import { isNode, jsxAttributes, parseTsModule, walk, type AstNode } from "../ast";
 import {
-  CSS_SOURCES,
-  parseRules,
-  splitSelectorList,
-  type Rule,
-} from "../../styles/cssInvariants/parse";
-import {
-  isNode,
-  jsxAttributes,
-  lineAt,
-  parseTsModule,
-  unwrapExpr,
-  unwrapParens,
-  walk,
-  type AstNode,
-} from "../ast";
+  countRawResizeObservers,
+  cssAllowlistCounts,
+  findDisallowedComponentEffects,
+  isFeatureComponentFile,
+} from "./lib/designCounts";
+import { findSpinnerCenteringContractOffenders } from "./lib/spinnerCentering";
+import { filesUnder, isShipped, isTest, read, readSources, ROOT } from "./lib/sources";
 
-const ROOT = path.resolve(import.meta.dirname, "../../..");
-const SRC = path.join(ROOT, "src");
+const RAW_RESIZE_OBSERVER_ALLOWLIST: Readonly<Record<string, number>> = {
+  "src/components/composer/NewThreadCanvas.tsx": 1,
+  "src/components/composer/PromptCard.tsx": 1,
+  "src/components/composer/SuggestionPopover.tsx": 1,
+  "src/components/design/ChromeSection.tsx": 1,
+  "src/components/terminals/TerminalCanvas.tsx": 1,
+  "src/components/ui/ImageFrame.tsx": 1,
+  "src/components/ui/LinkPreview.tsx": 1,
+  "src/components/ui/Popover.tsx": 1,
+  "src/components/ui/States.tsx": 1,
+  "src/components/ui/TooltipHost.tsx": 1,
+  "src/lib/composer/composerDock.ts": 2,
+  "src/lib/motion/gestures.ts": 2,
+  "src/lib/motion/hoverGlide.ts": 1,
+  "src/lib/motion/observeSize.ts": 1,
+  "src/lib/motion/scrollAnchor.ts": 1,
+  "src/lib/motion/scrollFade.ts": 1,
+  "src/lib/timeline/timelineEffects.ts": 1,
+  "src/lib/timeline/virtualLines.ts": 1,
+};
+const RAW_RESIZE_OBSERVER_MAX_CALLS = 20;
 
-function listSrcTsx(): string[] {
-  return readdirSync(SRC, { recursive: true, encoding: "utf8" })
-    .map((entry) => entry.replace(/\\/g, "/"))
-    .filter((entry) => entry.endsWith(".tsx") && !entry.endsWith(".test.tsx"))
-    .map((entry) => `src/${entry}`)
-    .sort();
-}
+const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
+  "src/components/composer/ComposerToolbar.tsx": 1,
+  "src/components/composer/DictationBar.tsx": 1,
+  "src/components/composer/ModelPicker.tsx": 1,
+  "src/components/composer/NewThreadCanvas.tsx": 2,
+  "src/components/composer/PromptCard.tsx": 3,
+  "src/components/composer/SuggestionPopover.tsx": 1,
+  "src/components/git/FileDiff.tsx": 1,
+  "src/components/git/gitNav.tsx": 3,
+  "src/components/rightSidebar/RightSidebar.tsx": 1,
+  "src/components/settings/ThreadTitlesSection.tsx": 1,
+  "src/components/settings/schedules/ScheduleEditor.tsx": 1,
+  "src/components/setup/ServerSetup.tsx": 1,
+  "src/components/sidebar/QuickSwitcher.tsx": 1,
+  "src/components/sidebar/ThreadList.tsx": 1,
+  "src/components/sidebar/ThreadListRow.tsx": 1,
+  "src/components/terminals/TerminalCanvas.tsx": 2,
+  "src/components/thread/SubagentView.tsx": 1,
+  "src/components/thread/ThreadActions.tsx": 1,
+  "src/components/timeline/CodeBlock.tsx": 1,
+  "src/components/timeline/FilePreviewMarkdown.tsx": 2,
+  "src/components/timeline/OutOfQuotaTail.tsx": 1,
+  "src/components/timeline/StepsGroup.tsx": 1,
+  "src/components/timeline/TimelineSearchBar.tsx": 1,
+  "src/components/timeline/VisualDialogView.tsx": 1,
+  "src/components/timeline/WaitingMenu.tsx": 1,
+  "src/components/topBar/ContextMeter.tsx": 1,
+  "src/components/topBar/TopChrome.tsx": 1,
+};
 
-function forEachOpening(program: AstNode, visit: (node: AstNode) => void) {
-  walk(program, (node) => {
-    if (node.type === "JSXOpeningElement") visit(node);
-  });
-}
+const COMPONENT_CREATE_EFFECT_MAX_FILES = 27;
+const COMPONENT_CREATE_EFFECT_MAX_CALLS = 34;
 
 const KEYED_REMOUNT_ALLOWLIST = [
   "composer/PromptCard.tsx Show requestId()",
@@ -81,15 +112,17 @@ const KEYED_REMOUNT_ALLOWLIST = [
   "ui/Popover.tsx Show session.id()",
 ];
 
-function findOnContextMenuFiles(
-  files: readonly string[],
-  sources: ReadonlyMap<string, string>,
-): string[] {
+function forEachOpening(program: AstNode, visit: (node: AstNode) => void) {
+  walk(program, (node) => {
+    if (node.type === "JSXOpeningElement") visit(node);
+  });
+}
+
+function findOnContextMenuFiles(sources: ReadonlyMap<string, string>): string[] {
   const found: string[] = [];
-  for (const file of files) {
+  for (const [file, code] of sources) {
     if (!file.startsWith("src/components/") || file.startsWith("src/components/design/")) continue;
-    const code = sources.get(file);
-    if (!code?.includes("onContextMenu")) continue;
+    if (!code.includes("onContextMenu")) continue;
     const { program } = parseTsModule(file, code);
     let hasAttr = false;
     forEachOpening(program, (node) => {
@@ -100,196 +133,6 @@ function findOnContextMenuFiles(
   return found;
 }
 
-const SPINNER_WRAPPER_DISPLAYS = new Set(["flex", "inline-flex", "grid", "inline-grid"]);
-const SPINNER_COMPONENT_TAGS = new Set(["Spinner", "DelayedSpinner"]);
-const LOADING_CONTAINER_TAGS = new Set(["LoadingPane", "InlineLoading"]);
-
-function collectCssModuleImports(file: string, program: AstNode): Map<string, string> {
-  const imports = new Map<string, string>();
-  const body = Array.isArray(program.body) ? program.body : [];
-  const dir = path.posix.dirname(file);
-  for (const stmt of body) {
-    if (!isNode(stmt) || stmt.type !== "ImportDeclaration") continue;
-    const source =
-      isNode(stmt.source) && typeof stmt.source.value === "string" ? stmt.source.value : null;
-    if (!source?.endsWith(".module.css")) continue;
-    const specifiers = Array.isArray(stmt.specifiers) ? stmt.specifiers : [];
-    const def = specifiers.find((s) => isNode(s) && s.type === "ImportDefaultSpecifier");
-    if (!isNode(def) || !isNode(def.local) || typeof def.local.name !== "string") continue;
-    imports.set(def.local.name, path.posix.normalize(path.posix.join(dir, source)));
-  }
-  return imports;
-}
-
-function collectClassRefsFromExpr(
-  expr: AstNode,
-  cssImports: ReadonlyMap<string, string>,
-  out: { file: string; className: string }[],
-): void {
-  const node = unwrapParens(expr);
-  if (
-    node.type === "MemberExpression" &&
-    !node.computed &&
-    isNode(node.object) &&
-    node.object.type === "Identifier" &&
-    typeof node.object.name === "string" &&
-    isNode(node.property) &&
-    node.property.type === "Identifier" &&
-    typeof node.property.name === "string"
-  ) {
-    const cssFile = cssImports.get(node.object.name);
-    if (cssFile) out.push({ file: cssFile, className: node.property.name });
-    return;
-  }
-  if (node.type === "TemplateLiteral" && Array.isArray(node.expressions)) {
-    for (const sub of node.expressions) {
-      if (isNode(sub)) collectClassRefsFromExpr(sub, cssImports, out);
-    }
-    return;
-  }
-  if (node.type === "ConditionalExpression") {
-    if (isNode(node.consequent)) collectClassRefsFromExpr(node.consequent, cssImports, out);
-    if (isNode(node.alternate)) collectClassRefsFromExpr(node.alternate, cssImports, out);
-    return;
-  }
-  if (node.type === "LogicalExpression") {
-    if (isNode(node.left)) collectClassRefsFromExpr(node.left, cssImports, out);
-    if (isNode(node.right)) collectClassRefsFromExpr(node.right, cssImports, out);
-  }
-}
-
-function collectAttrClassRefs(
-  attr: AstNode | undefined,
-  cssImports: ReadonlyMap<string, string>,
-): { file: string; className: string }[] {
-  const value = attr?.value;
-  if (!isNode(value) || value.type !== "JSXExpressionContainer" || !isNode(value.expression)) {
-    return [];
-  }
-  const out: { file: string; className: string }[] = [];
-  collectClassRefsFromExpr(value.expression, cssImports, out);
-  return out;
-}
-
-function baseClassDecls(
-  rulesByFile: ReadonlyMap<string, readonly Rule[]>,
-  cssFile: string,
-  className: string,
-): Map<string, string> {
-  const rules = rulesByFile.get(cssFile) ?? [];
-  const target = `.${className}`;
-  const decls = new Map<string, string>();
-  for (const r of rules) {
-    if (r.context.some((c) => c.startsWith("@media"))) continue;
-    if (!splitSelectorList(r.selector).includes(target)) continue;
-    for (const [prop, val] of r.entries) decls.set(prop, val);
-  }
-  return decls;
-}
-
-function findSpinnerCenteringContractOffenders(
-  files: readonly string[],
-  sourceByFile: ReadonlyMap<string, string>,
-  rulesByFile: ReadonlyMap<string, readonly Rule[]>,
-): string[] {
-  const offenders: string[] = [];
-  for (const file of files) {
-    if (file.startsWith("src/components/design/")) continue;
-    const code = sourceByFile.get(file);
-    if (!code) continue;
-    const { program } = parseTsModule(file, code);
-    const cssImports = collectCssModuleImports(file, program);
-    if (cssImports.size === 0) continue;
-
-    walk(program, (node) => {
-      if (
-        node.type === "JSXOpeningElement" &&
-        isNode(node.name) &&
-        node.name.type === "JSXIdentifier" &&
-        typeof node.name.name === "string"
-      ) {
-        const tag = node.name.name;
-        if (!LOADING_CONTAINER_TAGS.has(tag)) return;
-        const attrs = jsxAttributes(node);
-        const refs = collectAttrClassRefs(attrs.get("class"), cssImports);
-        for (const ref of refs) {
-          const decls = baseClassDecls(rulesByFile, ref.file, ref.className);
-          const justify = decls.get("justify-content");
-          if (justify !== undefined && justify !== "center") {
-            offenders.push(
-              `${file}:${lineAt(code, node.start)} <${tag}> class ${ref.className} overrides justify-content: ${justify}`,
-            );
-          }
-          const align = decls.get("align-items");
-          if (align !== undefined && align !== "center") {
-            offenders.push(
-              `${file}:${lineAt(code, node.start)} <${tag}> class ${ref.className} overrides align-items: ${align}`,
-            );
-          }
-          if (tag === "LoadingPane" && decls.get("position") === "absolute") {
-            const minH = decls.get("min-height");
-            if (minH !== "0" && minH !== "0px") {
-              offenders.push(
-                `${file}:${lineAt(code, node.start)} <LoadingPane> absolute class ${ref.className} missing min-height: 0`,
-              );
-            }
-          }
-        }
-        return;
-      }
-
-      if (
-        node.type === "JSXElement" &&
-        isNode(node.openingElement) &&
-        isNode(node.openingElement.name) &&
-        node.openingElement.name.type === "JSXIdentifier" &&
-        (node.openingElement.name.name === "span" || node.openingElement.name.name === "div")
-      ) {
-        const children = (Array.isArray(node.children) ? node.children : []).filter((child) => {
-          if (!isNode(child)) return false;
-          if (child.type === "JSXText" && typeof child.value === "string") {
-            return child.value.trim().length > 0;
-          }
-          return true;
-        });
-        if (children.length !== 1) return;
-        const only = children[0];
-        if (
-          !isNode(only) ||
-          only.type !== "JSXElement" ||
-          !isNode(only.openingElement) ||
-          !isNode(only.openingElement.name) ||
-          only.openingElement.name.type !== "JSXIdentifier" ||
-          typeof only.openingElement.name.name !== "string" ||
-          !SPINNER_COMPONENT_TAGS.has(only.openingElement.name.name)
-        ) {
-          return;
-        }
-        const wrapperTag = node.openingElement.name.name;
-        const spinnerTag = only.openingElement.name.name;
-        const attrs = jsxAttributes(node.openingElement);
-        const refs = collectAttrClassRefs(attrs.get("class"), cssImports);
-        if (refs.length === 0) return;
-        const merged = new Map<string, string>();
-        for (const ref of refs) {
-          for (const [k, v] of baseClassDecls(rulesByFile, ref.file, ref.className)) {
-            merged.set(k, v);
-          }
-        }
-        const display = merged.get("display");
-        const aligned =
-          merged.get("align-items") === "center" || merged.get("place-items") === "center";
-        if (!display || !SPINNER_WRAPPER_DISPLAYS.has(display) || !aligned) {
-          offenders.push(
-            `${file}:${lineAt(code, node.start)} <${wrapperTag}> wrapping <${spinnerTag}> must use flex/grid centering (display=${display ?? "missing"}, align-items=${merged.get("align-items") ?? "missing"})`,
-          );
-        }
-      }
-    });
-  }
-  return offenders;
-}
-
 function rawButtonCount(file: string, code: string) {
   let count = 0;
   forEachOpening(parseTsModule(file, code).program, ({ name }) => {
@@ -298,44 +141,82 @@ function rawButtonCount(file: string, code: string) {
   return count;
 }
 
-function cssAllowlistCounts(file: string, code: string) {
-  const counts: [string, number][] = [];
-  walk(parseTsModule(file, code).program, ({ type, id, init }) => {
-    if (
-      type !== "VariableDeclarator" ||
-      !isNode(id) ||
-      typeof id.name !== "string" ||
-      !id.name.endsWith("ALLOWLIST")
-    )
-      return;
-    if (
-      !isNode(init) ||
-      init.type !== "NewExpression" ||
-      !isNode(init.callee) ||
-      init.callee.name !== "Set"
-    )
-      return;
-    const arg = Array.isArray(init.arguments) && init.arguments[0];
-    const entries = isNode(arg) ? unwrapExpr(arg).elements : [];
-    if (!Array.isArray(entries) || entries.some((entry) => entry?.type === "SpreadElement")) {
-      throw new Error(file + ": cannot count " + id.name);
-    }
-    counts.push([id.name, entries.length]);
-  });
-  return counts;
-}
+describe("design system ratchets", () => {
+  const srcFiles = filesUnder("src");
+  const shippedSrc = srcFiles.filter(isShipped);
+  const tsxFiles = srcFiles.filter((file) => file.endsWith(".tsx") && !isTest(file));
+  const sources = readSources([...new Set([...shippedSrc, ...tsxFiles])]);
+  const tsxSources = new Map(tsxFiles.map((file) => [file, sources.get(file)!]));
 
-describe("design system TSX contracts", () => {
-  const tsxFiles = listSrcTsx();
-  const sources = new Map(
-    tsxFiles.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
-  );
+  it("scans a non-empty set of src TSX files", () => {
+    expect(tsxFiles.length).toBeGreaterThan(0);
+    expect(tsxSources.size).toBe(tsxFiles.length);
+  });
+
+  it("requires synchronous observeSize outside the raw ResizeObserver allowlist", () => {
+    const counts: Record<string, number> = {};
+    for (const file of shippedSrc) {
+      const count = countRawResizeObservers(file, sources.get(file)!);
+      if (count) counts[file] = count;
+    }
+    expect(counts, "Use observeSize or remove stale ResizeObserver entries").toEqual(
+      RAW_RESIZE_OBSERVER_ALLOWLIST,
+    );
+    expect(Object.values(counts).reduce((sum, count) => sum + count, 0)).toBeLessThanOrEqual(
+      RAW_RESIZE_OBSERVER_MAX_CALLS,
+    );
+  });
+
+  it("confines raw createEffect calls in feature src/components/ to the ratcheted allowlist", () => {
+    expect(shippedSrc.filter(isFeatureComponentFile).length).toBeGreaterThan(0);
+    const result = findDisallowedComponentEffects(sources, COMPONENT_CREATE_EFFECT_ALLOWLIST);
+    expect(
+      result.offenders,
+      "Do not add raw createEffect calls in feature src/components/; use audited primitives in src/lib/interaction/reactive.ts, src/lib/settings/hostResource.ts, or a controller in src/lib/",
+    ).toEqual([]);
+    expect(
+      result.stale,
+      "Tighten or remove stale entries in COMPONENT_CREATE_EFFECT_ALLOWLIST in designSystemRatchets.test.ts",
+    ).toEqual([]);
+
+    const allowlistEntries = Object.entries(COMPONENT_CREATE_EFFECT_ALLOWLIST);
+    const totalAllowedCalls = allowlistEntries.reduce((sum, [, count]) => sum + count, 0);
+    expect(
+      allowlistEntries.length,
+      `Do not expand COMPONENT_CREATE_EFFECT_ALLOWLIST beyond ${COMPONENT_CREATE_EFFECT_MAX_FILES} files`,
+    ).toBeLessThanOrEqual(COMPONENT_CREATE_EFFECT_MAX_FILES);
+    expect(
+      totalAllowedCalls,
+      `Do not expand COMPONENT_CREATE_EFFECT_ALLOWLIST beyond ${COMPONENT_CREATE_EFFECT_MAX_CALLS} calls`,
+    ).toBeLessThanOrEqual(COMPONENT_CREATE_EFFECT_MAX_CALLS);
+  });
+
+  it("keeps focus handoff and terminal actions delegated to overlay.ts", () => {
+    const focusHandoff = sources.get("src/lib/interaction/focusHandoff.ts") ?? "";
+    expect(
+      focusHandoff,
+      "focusHandoff.ts must delegate isFocusableTarget and focusablesInScope to overlay.ts",
+    ).toContain("canTakeFocus(");
+    expect(
+      focusHandoff,
+      "focusHandoff.ts must delegate focusablesInScope to tabbableIn from overlay.ts",
+    ).toContain("tabbableIn(");
+    const terminalViewActions = sources.get("src/lib/terminals/terminalViewActions.ts") ?? "";
+    expect(
+      terminalViewActions,
+      "terminalViewActions.ts must delegate focusability checks to canTakeFocus / firstFocusable from overlay.ts",
+    ).toContain("canTakeFocus(");
+    expect(
+      terminalViewActions,
+      "terminalViewActions.ts must not define a local focusableCandidate helper",
+    ).not.toContain("focusableCandidate");
+  });
 
   it("keeps the keyed reset inventory exact and exercises the icon and host rules", () => {
     const remounts: string[] = [];
     let icons = 0;
     let hosts = 0;
-    for (const [file, code] of sources) {
+    for (const [file, code] of tsxSources) {
       if (!file.startsWith("src/components/")) continue;
       const { program } = parseTsModule(file, code);
       const imports = lucideImports(program);
@@ -357,11 +238,11 @@ describe("design system TSX contracts", () => {
   });
 
   it("exempts only tooltip wrappers that manage keyboard focus themselves", () => {
-    expect(focusManagedTags(sources)).toEqual(new Set(managedTooltipTags));
+    expect(focusManagedTags(tsxSources)).toEqual(new Set(managedTooltipTags));
   });
 
   it("ensures every ContextMenu action and onContextMenu surface has a non-right-click trigger", () => {
-    const contextLib = readFileSync(path.join(ROOT, "src/lib/interaction/contextMenu.ts"), "utf8");
+    const contextLib = sources.get("src/lib/interaction/contextMenu.ts")!;
     const actionUnionMatch = /export type ContextMenuAction =([\s\S]*?);/.exec(contextLib);
     const actionUnionBody = actionUnionMatch?.[1];
     expect(actionUnionBody).toBeDefined();
@@ -397,7 +278,7 @@ describe("design system TSX contracts", () => {
       "src/components/sidebar/ThreadListRow.tsx",
       "src/components/terminals/TerminalView.tsx",
     ]);
-    const onContextMenuFiles = findOnContextMenuFiles(tsxFiles, sources);
+    const onContextMenuFiles = findOnContextMenuFiles(tsxSources);
     expect(onContextMenuFiles.length).toBeGreaterThan(0);
     expect(
       onContextMenuFiles.filter((file) => !auditedOnContextMenuFiles.has(file)),
@@ -406,7 +287,7 @@ describe("design system TSX contracts", () => {
 
     const auditedProvideContextMenuFiles = new Set(["src/components/timeline/TimelineRow.tsx"]);
     const provideContextMenuFiles: string[] = [];
-    for (const file of tsxFiles) {
+    for (const [file, code] of tsxSources) {
       if (
         !file.startsWith("src/components/") ||
         file.startsWith("src/components/design/") ||
@@ -414,7 +295,6 @@ describe("design system TSX contracts", () => {
       ) {
         continue;
       }
-      const code = sources.get(file)!;
       if (!code.includes("provideContextMenu")) continue;
       provideContextMenuFiles.push(file);
     }
@@ -429,7 +309,7 @@ describe("design system TSX contracts", () => {
       Object.entries(CSS_SOURCES).map(([cssFile, css]) => [cssFile, parseRules(cssFile, css)]),
     );
     expect(
-      findSpinnerCenteringContractOffenders(tsxFiles, sources, rulesByFile),
+      findSpinnerCenteringContractOffenders(tsxSources, rulesByFile),
       "Keep LoadingPane/InlineLoading centered (no non-center justify-content/align-items overrides, min-height: 0 on absolute LoadingPane overlays) and wrap bare Spinner/DelayedSpinner in flex/grid centering",
     ).toEqual([]);
   });
@@ -447,11 +327,11 @@ describe("design system TSX contracts", () => {
   it("ratchets design-system allowlist and raw-button ceilings so structural debt cannot silently grow", () => {
     const rawButtons = tsxFiles
       .filter((file) => !/^src\/components\/(design|ui)\//.test(file))
-      .reduce((sum, file) => sum + rawButtonCount(file, sources.get(file)!), 0);
+      .reduce((sum, file) => sum + rawButtonCount(file, tsxSources.get(file)!), 0);
     const counts = globSync(
       ["src/styles/cssInvariants.test.ts", "src/styles/cssInvariants/**/*.ts"],
       { cwd: ROOT },
-    ).flatMap((file) => cssAllowlistCounts(file, readFileSync(path.join(ROOT, file), "utf8")));
+    ).flatMap((file) => cssAllowlistCounts(file, read(file)));
     const CEILINGS = {
       rawButtons: 1,
       keyedRemounts: 40,
@@ -479,24 +359,51 @@ describe("design system TSX contracts", () => {
     ).toEqual(CEILINGS);
   });
 
-  it("scans a non-empty set of src TSX files", () => {
-    expect(tsxFiles.length).toBeGreaterThan(0);
-    expect(sources.size).toBe(tsxFiles.length);
+  it("counts only direct and global ResizeObserver construction", () => {
+    const count = (code: string) => countRawResizeObservers("src/example.ts", code);
+    expect(
+      count(
+        'new ResizeObserver(sync); new window.ResizeObserver(sync); new globalThis["ResizeObserver"](sync);',
+      ),
+    ).toBe(3);
+    expect(
+      count(
+        'const example = "new ResizeObserver(sync)"; observeSize([el], sync); new other.ResizeObserver(sync);',
+      ),
+    ).toBe(0);
   });
-});
 
-describe("design system TSX detector non-vacuity", () => {
-  it("checks context triggers and spinner centering across sources", () => {
+  it("detects aliased effects in features and stale entries while allowing UI primitives", () => {
+    const fxFiles = new Map([
+      [
+        "src/components/feature/A.tsx",
+        'import { createEffect as fx } from "solid-js";\nfx(() => value(), () => {});',
+      ],
+      [
+        "src/components/ui/Btn.tsx",
+        'import { createEffect } from "solid-js";\ncreateEffect(() => value(), () => {});',
+      ],
+    ]);
+    expect(
+      findDisallowedComponentEffects(fxFiles, { "src/components/feature/Stale.tsx": 1 }),
+    ).toEqual({
+      offenders: ["src/components/feature/A.tsx:2"],
+      stale: ["src/components/feature/Stale.tsx: listed 1, found 0"],
+    });
+  });
+
+  it("distinguishes context menu handlers from JSX text", () => {
     expect(
       findOnContextMenuFiles(
-        ["src/components/f/bad.tsx", "src/components/f/textOnly.tsx"],
         new Map([
           ["src/components/f/bad.tsx", "export const A = () => <div onContextMenu={() => {}} />;"],
           ["src/components/f/textOnly.tsx", 'export const B = () => <div>{"onContextMenu"}</div>;'],
         ]),
       ),
     ).toEqual(["src/components/f/bad.tsx"]);
+  });
 
+  it("catches misaligned loaders and accepts centered wrappers", () => {
     const spinnerCss = "src/components/f/a.module.css";
     const spinnerFiles = new Map([
       [
@@ -530,9 +437,7 @@ describe("design system TSX detector non-vacuity", () => {
         ),
       ],
     ]);
-    expect(
-      findSpinnerCenteringContractOffenders([...spinnerFiles.keys()], spinnerFiles, spinnerRules),
-    ).toEqual([
+    expect(findSpinnerCenteringContractOffenders(spinnerFiles, spinnerRules)).toEqual([
       "src/components/f/a.tsx:4 <InlineLoading> class left overrides justify-content: flex-start",
       "src/components/f/a.tsx:5 <LoadingPane> absolute class abs missing min-height: 0",
       "src/components/f/a.tsx:6 <span> wrapping <DelayedSpinner> must use flex/grid centering (display=missing, align-items=missing)",
