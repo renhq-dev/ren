@@ -83,7 +83,7 @@ it("bundles a user-invocable ren-swarm skill covering the live coordinator and p
   const skills = await readBundledSkills(resolveBundledSkillsDir());
   const skill = skills.get("ren-swarm");
   expect(skill?.userInvocable).toBe(true);
-  const tools = [...(await names(thread.id)), ...(await names(run.peers[0]!.agentId))];
+  const tools = [...(await names(thread.id)), ...(await names(run.peers.at(0)!.agentId))];
   const swarmTools = tools.filter((name) => name.startsWith("swarm_") || name.endsWith("_swarm"));
   expect(new Set(skill?.body.match(/\b(?:swarm_\w+|\w+_swarm)\b/g))).toEqual(new Set(swarmTools));
 });
