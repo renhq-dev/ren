@@ -1,6 +1,7 @@
 import { render } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
+import { t } from "../../lib/i18n/runtime";
 import { attachOverlay } from "../../lib/interaction/overlay";
 import { SwarmContext, createSwarmStore } from "../../lib/swarm/swarmStore";
 import { fakePluginClient } from "../../test/fakePluginClient";
@@ -32,7 +33,7 @@ function mount() {
     );
   }, document.body);
   flush();
-  const push = (status = "active", activity = "working") => {
+  const push = (status = "active", activity = "working", unreadCount = 2) => {
     peer.push({
       runs: [
         {
@@ -50,7 +51,7 @@ function mount() {
             model: "gpt-5.4",
             status: "active",
             activity,
-            unreadCount: 2,
+            unreadCount,
           })),
         },
       ],
@@ -67,6 +68,8 @@ it("keeps the board opener focused through remote activity updates and opens the
   action.focus();
   setFrozen(true);
   flush();
+  expect(action.dataset.tooltip).toBe(t("timeline.swarm.open"));
+  expect(action.dataset.tooltipDetail).toBeUndefined();
   const label = action.getAttribute("aria-label");
   push("active", "needs_input");
   expect(document.activeElement).toBe(action);
@@ -74,6 +77,22 @@ it("keeps the board opener focused through remote activity updates and opens the
   action.click();
   flush();
   expect(store.target()).toMatchObject({ hostId: "mac", runId: "r", trigger: action });
+});
+
+it("keeps Stop reachable and guarded on peer loss", () => {
+  const { peer } = mount();
+  const stop = document.querySelector<HTMLButtonElement>("[data-arm]")!;
+  expect(stop.getAttribute("aria-label")).toContain("check");
+  stop.click();
+  flush();
+  expect(stop.dataset.tooltip).toBeUndefined();
+  peer.close();
+  flush();
+  expect(stop.dataset.tooltip).toBe(t("timeline.workflow.offline"));
+  expect(stop.disabled).toBe(false);
+  expect(stop.getAttribute("aria-disabled")).toBe("true");
+  stop.click();
+  expect(peer.invoke).not.toHaveBeenCalled();
 });
 
 it("disarms inline Stop on Escape and only sends a confirmed stop to the owning host", () => {
@@ -99,6 +118,10 @@ it("keeps only a board link on a peer, clears unrelated threads and retires coor
   const buttons = document.querySelectorAll("button");
   expect(buttons).toHaveLength(1);
   expect(buttons[0]?.dataset.hostId).toBe("mac");
+  expect(buttons[0]?.dataset.tooltipOverflowText).toBe("check");
+  push("active", "working", 0);
+  expect(buttons[0]?.dataset.tooltipOverflow).toBe("true");
+  expect(buttons[0]?.dataset.tooltip).toBe("check");
   buttons[0]?.click();
   flush();
   expect(store.target()).toMatchObject({ hostId: "mac", runId: "r" });

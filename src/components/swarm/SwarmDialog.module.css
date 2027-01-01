@@ -231,6 +231,10 @@
   max-width: 40%;
   flex: none;
 }
+.morePaths {
+  flex: none;
+  color: var(--accent);
+}
 .event .path {
   color: var(--text-secondary);
 }
@@ -308,6 +312,7 @@
 }
 .phone .row,
 .phone .peerLink,
+.phone .morePaths,
 .phone .attachment,
 .phone .send,
 .phone input {

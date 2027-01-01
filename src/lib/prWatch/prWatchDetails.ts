@@ -136,7 +136,7 @@ export function prWatchRows(
         title: status.title,
         glyph: glyphOf(status),
         ...state,
-        summary: watchSummary({ ...watch, afterMerge: status.afterMerge }, translator),
+        summary: watchSummary({ ...watch, afterMerge: status.afterMerge }, translator, targetLabel),
       });
     }
   }

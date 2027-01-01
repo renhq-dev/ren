@@ -28,7 +28,7 @@ const row = (number: number, extra: Partial<PrWatchRow> = {}): PrWatchRow => ({
   word: "In review",
   danger: false,
   rank: 6,
-  summary: ["Wakes on failures", "Stops quietly on merge, wakes on close"],
+  summary: ["Wakes on failures", t("rightSidebar.prWatch.summary.quietOnMerge")],
   ...extra,
 });
 
@@ -57,17 +57,9 @@ describe("PR watch Background rows", () => {
     const link = firstCard.querySelector("a")!;
     expect(link.getAttribute("href")).toBe("https://github.com/acme/app/pull/10");
     expect(link.getAttribute("target")).toBe("_blank");
-    expect(link.getAttribute("data-tooltip")).toBe("Wakes on failures");
-    expect(link.getAttribute("data-tooltip-detail")).toBe("Stops quietly on merge, wakes on close");
-    const labelSpan = firstCard.querySelector<HTMLElement>("[class*='bgLabel']")!;
-    vi.spyOn(labelSpan, "scrollWidth", "get").mockReturnValue(240);
-    vi.spyOn(labelSpan, "clientWidth", "get").mockReturnValue(100);
-    link.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
-    flush();
-    expect(link.getAttribute("data-tooltip")).toBe("#10 PR 10");
-    expect(link.getAttribute("data-tooltip-detail")).toBe(
-      "Wakes on failures\nStops quietly on merge, wakes on close",
-    );
+    expect(link.dataset.tooltip).toBe(t("rightSidebar.prWatch.openTooltip"));
+    expect(link.dataset.tooltipDetail?.split("\n")).toEqual(row(10).summary);
+    expect(link.dataset.tooltipNoWarm).toBe("true");
     expect(firstCard.querySelector("[class*='bgDetailDanger']")?.textContent).toBe("test failed");
     expect(must(cards[1], "second card").querySelector("[class*='bgDetailDanger']")).toBeNull();
     const button = firstCard.querySelector("button")!;
@@ -82,6 +74,26 @@ describe("PR watch Background rows", () => {
     await Promise.resolve();
     flush();
     expect(button.getAttribute("aria-label")).toBe("Stop watching #10 PR 10");
+  });
+
+  it("bounds active rules and removes them on a retained completed link", () => {
+    const watch = row(5, { summary: ["x".repeat(1000), "merge", "checks", "ignore"] });
+    const [ended, setEnded] = createSignal(new Set<string>());
+    dispose = render(
+      () => <PrWatchBackgroundRows threadKey="t" rows={[watch]} endedKeys={ended()} />,
+      document.body,
+    );
+    const link = document.querySelector("a")!;
+    link.focus();
+    const lines = link.dataset.tooltipDetail!.split("\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]?.length).toBeLessThanOrEqual(40);
+    expect(lines[1]).toBe("ignore");
+    setEnded(new Set([watch.key]));
+    flush();
+    expect(document.activeElement).toBe(link);
+    expect(link.dataset.tooltip).toBeUndefined();
+    expect(link.dataset.tooltipDetail).toBeUndefined();
   });
 
   it("disarms on peer loss and keeps the watch and its link accessible", () => {

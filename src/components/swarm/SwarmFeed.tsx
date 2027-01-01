@@ -1,10 +1,10 @@
 import type { SwarmAttachment, SwarmMessage, SwarmPeer } from "@ren/protocol/ren/swarm";
 import File from "@lucide/solid/icons/file";
-import { createMemo, Match, Show, Switch, untrack } from "solid-js";
+import { createMemo, createSignal, Match, Show, Switch, untrack } from "solid-js";
 import type { HostId } from "../../lib/daemon/hostRef";
 import { formatRelativeTime, formatFullTimestamp } from "../../lib/timeFormat";
 import { bindObserver } from "../../lib/interaction/reactive";
-import { i18n, t } from "../../lib/i18n/runtime";
+import { t } from "../../lib/i18n/runtime";
 import { Keyed, ofKind } from "../../lib/keyed";
 import { isImageFilePath } from "../../lib/links";
 import { fileOriginFromContentHost } from "../../lib/media/filePreview";
@@ -64,7 +64,11 @@ function Message(props: FeedProps & { message: SwarmMessage }) {
   const chat = createMemo(() => ofKind(message(), "chat"));
   const user = createMemo(() => message().kind === "user");
   const timestamp = () => (
-    <time datetime={message().createdAt} data-tooltip={formatFullTimestamp(message().createdAt)}>
+    <time
+      tabindex={0}
+      datetime={message().createdAt}
+      data-tooltip={formatFullTimestamp(message().createdAt)}
+    >
       {formatRelativeTime(message().createdAt, props.now)}
     </time>
   );
@@ -77,12 +81,14 @@ function Message(props: FeedProps & { message: SwarmMessage }) {
       icon={Boolean(chat())}
     />
   );
+  const [expanded, setExpanded] = createSignal(false);
   const paths = createMemo(() => {
     const entry = message();
-    return entry.kind === "claim" || entry.kind === "release"
-      ? i18n().format.list(entry.paths, { type: "unit", style: "short" })
-      : null;
+    return entry.kind === "claim" || entry.kind === "release" ? entry.paths : null;
   });
+  const firstPath = createMemo(() => paths()?.[0]);
+  const longPath = createMemo(() => (firstPath()?.length ?? 0) > 180);
+  const remaining = createMemo(() => (paths()?.length ?? 0) - 1);
   const eventLabel = createMemo(() =>
     message().kind === "claim"
       ? t("timeline.swarm.claimed")
@@ -94,26 +100,43 @@ function Message(props: FeedProps & { message: SwarmMessage }) {
     <li data-host-id={props.hostId ?? ""}>
       <Switch
         fallback={
-          <div
-            class={styles.event}
-            data-tooltip={[message().sender, eventLabel(), paths(), message().body]
-              .filter(Boolean)
-              .join(" ")}
-            data-tooltip-overflow="true"
-          >
-            {sender()}
-            <span class={paths() ? undefined : styles.success}>{eventLabel()}</span>
-            <Show when={paths()}>
-              {(path) => <MiddleTruncate class={styles.path} text={path()} tooltip />}
+          <>
+            <div class={styles.event}>
+              {sender()}
+              <span class={paths() ? undefined : styles.success}>{eventLabel()}</span>
+              <Show when={!longPath() && firstPath()}>
+                {(path) => (
+                  <MiddleTruncate class={styles.path} text={path()} tooltip tabindex={0} />
+                )}
+              </Show>
+              <Show when={remaining() > 0}>
+                <BaseButton
+                  class={styles.morePaths}
+                  aria-expanded={expanded() ? "true" : "false"}
+                  onClick={() => setExpanded((value) => !value)}
+                >
+                  {t("timeline.swarm.morePaths", { count: remaining() })}
+                </BaseButton>
+              </Show>
+            </div>
+            <Show when={longPath()}>
+              <p class={styles.path} translate="no" data-selectable="true">
+                {firstPath()}
+              </p>
+            </Show>
+            <Show when={expanded()}>
+              <p class={styles.path} translate="no" data-selectable="true">
+                {paths()?.slice(1).join("\n")}
+              </p>
             </Show>
             <Show when={message().body}>
               {(body) => (
-                <span class={[styles.clip, styles.detail]} translate="no">
+                <p translate="no" data-selectable="true">
                   {body()}
-                </span>
+                </p>
               )}
             </Show>
-          </div>
+          </>
         }
       >
         <Match when={user()}>

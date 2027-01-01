@@ -16,7 +16,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function mount(mobile = false) {
+async function mount(mobile = false, paths?: string[]) {
   stubMatchMedia(() => false);
   const peek = vi.fn();
   const [connState, setConnState] = createSignal<DaemonConnState>("connected");
@@ -31,8 +31,9 @@ async function mount(mobile = false) {
         {
           id,
           sender: "zinc",
-          kind: id === 1 ? "commit" : id === 2 ? "chat" : "done",
-          body: "update " + id,
+          kind: id === 1 ? "commit" : id === 2 ? (paths ? "claim" : "chat") : "done",
+          paths,
+          body: paths ? "x".repeat(id === 3 ? 8192 : 512) : "update " + id,
           createdAt: new Date().toISOString(),
           attachments: [],
         },
@@ -81,7 +82,7 @@ async function mount(mobile = false) {
           id: "r",
           originAgentId: "owner",
           name: "migration",
-          goal: "verify",
+          goal: paths ? "g".repeat(32768) : "verify",
           status: finished ? "finished" : "active",
           worktree: "/repo",
           branch: "feature",
@@ -145,10 +146,39 @@ async function mount(mobile = false) {
   };
 }
 
+it("keeps long goals, claim paths and sign-offs readable outside tooltips", async () => {
+  const paths = Array.from({ length: 128 }, (_, i) => `src/file-${i}.ts`);
+  const { update } = await mount(false, paths);
+  const goal = document.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+  expect(goal.textContent).toHaveLength(32768);
+  expect(goal.dataset.tooltip).toBeUndefined();
+  goal.click();
+  flush();
+  expect(goal.getAttribute("aria-expanded")).toBe("true");
+  const claim = document.querySelector("ol li")!;
+  expect(claim.textContent).toContain(paths[0]);
+  expect(claim.textContent).not.toContain(paths.at(-1));
+  expect(claim.textContent).toContain("x".repeat(512));
+  claim.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+  flush();
+  expect(claim.textContent).toContain(paths.at(-1));
+  update(true);
+  await vi.waitFor(() =>
+    expect(document.querySelector("ol li:last-child")?.textContent).toContain("x".repeat(8192)),
+  );
+  for (const target of document.querySelectorAll<HTMLElement>("ol [data-tooltip]")) {
+    expect(target.dataset.tooltip!.length).toBeLessThanOrEqual(180);
+  }
+});
+
 it("preserves host-scoped peer targets while paging and receiving terminal updates", async () => {
   const { peek, peer, update } = await mount();
   const row = document.querySelector<HTMLButtonElement>("[data-peer-state]")!;
   expect(row.dataset.peerState).toBe("needs_input");
+  const time = document.querySelector<HTMLTimeElement>("ol time")!;
+  time.focus();
+  expect(time.tabIndex).toBe(0);
+  expect(time.dataset.tooltip).toBeTruthy();
   const links = document.querySelectorAll<HTMLButtonElement>('button[aria-label*="@zinc"]');
   expect(links).toHaveLength(2);
   for (const trigger of [row, ...links]) {
@@ -206,8 +236,10 @@ it("retains drafts across phone tabs and a failed post, and requires confirmatio
     body: "verify on mobile",
   });
   const stop = document.querySelector<HTMLButtonElement>("[data-arm]")!;
+  expect(stop.getAttribute("aria-label")).toContain("migration");
   stop.click();
   flush();
+  expect(stop.dataset.tooltip).toBeUndefined();
   expect(peer.invoke.mock.calls.some((call) => call[1] === "stop")).toBe(false);
   stop.click();
   flush();
@@ -242,6 +274,16 @@ it("explains plugin-only disconnection while suppressing the local notice on hos
 
   setPeerConnected(false);
   flush();
+  const blocked = document.querySelectorAll<HTMLButtonElement>(
+    'button[aria-disabled="true"][data-tooltip]',
+  );
+  expect(blocked).toHaveLength(4);
+  for (const control of blocked) {
+    expect(control.disabled).toBe(false);
+    expect(control.dataset.tooltip).toBe(t("timeline.workflow.offline"));
+    control.click();
+  }
+  expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
   expect(document.querySelector('[role="dialog"] [role="status"]')).toBeNull();
 
   setPeerConnected(true);

@@ -1000,6 +1000,7 @@ export interface PlainMessageArgs {
   "rightSidebar.prWatch.listPair": { readonly first: string; readonly second: string };
   "rightSidebar.prWatch.listSeparator": never;
   "rightSidebar.prWatch.openOnGitHub": { readonly label: string };
+  "rightSidebar.prWatch.openTooltip": never;
   "rightSidebar.prWatch.state.changesRequested": never;
   "rightSidebar.prWatch.state.checkFailed": { readonly name: string };
   "rightSidebar.prWatch.state.checksFailed": { readonly count: number };
@@ -2314,6 +2315,7 @@ export interface PlainMessageArgs {
   "timeline.swarm.commits": { readonly count: number };
   "timeline.swarm.empty": never;
   "timeline.swarm.failedCount": { readonly count: number };
+  "timeline.swarm.morePaths": { readonly count: number };
   "timeline.swarm.needsInput": { readonly count: number };
   "timeline.swarm.note": never;
   "timeline.swarm.open": never;
@@ -2559,6 +2561,12 @@ export interface PlainMessageArgs {
   "timeline.workflow.stages": never;
   "timeline.workflow.stageTrail": { readonly name: string; readonly stage: string };
   "timeline.workflow.started": never;
+  "timeline.workflow.statusSentence.failed": never;
+  "timeline.workflow.statusSentence.interrupted": never;
+  "timeline.workflow.statusSentence.pending": never;
+  "timeline.workflow.statusSentence.running": never;
+  "timeline.workflow.statusSentence.stopped": never;
+  "timeline.workflow.statusSentence.succeeded": never;
   "timeline.workflow.stopped": never;
   "timeline.workflow.subagents": never;
   "timeline.workflow.succeeded": never;

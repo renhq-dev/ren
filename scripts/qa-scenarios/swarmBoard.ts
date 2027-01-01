@@ -109,7 +109,7 @@ export const swarmBoardScenario: QaScenario = {
       !(await sidebar.locator("[data-peer-state]").count()),
       "Sidebar repeats peer rows",
     );
-    const openBoard = sidebar.getByRole("button", { name: /stream-cache/ });
+    const openBoard = sidebar.getByRole("button", { name: /^Open board stream-cache/ });
     await waitForVisible(sidebar.locator("[data-arm]"));
     const opener = (await sidebar.locator("xpath=ancestor::aside").count()) ? openBoard : right;
     await openBoard.press("Enter");

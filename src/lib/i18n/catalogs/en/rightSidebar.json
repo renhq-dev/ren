@@ -101,8 +101,8 @@
   "rightSidebar.git.copyBranch": "Copy branch",
   "rightSidebar.git.updateBlocked": "Uncommitted changes block auto-update",
   "rightSidebar.instructions.afterReloadMeta": "Applies after reload",
-  "rightSidebar.instructions.afterReloadTooltip": "Added the next time this thread reloads",
-  "rightSidebar.instructions.liveTooltip": "Added when this thread last opened",
+  "rightSidebar.instructions.afterReloadTooltip": "Not yet active",
+  "rightSidebar.instructions.liveTooltip": "In use",
   "rightSidebar.landmark": "Right sidebar",
   "rightSidebar.location.copiedPath": "Copied path",
   "rightSidebar.location.copyPath": "Copy path",
@@ -386,6 +386,7 @@
     }
   },
   "rightSidebar.prWatch.listSeparator": ", ",
+  "rightSidebar.prWatch.openTooltip": "Open on GitHub",
   "rightSidebar.prWatch.openOnGitHub": {
     "message": "Open {label} on GitHub",
     "description": "Accessible label for opening a watched pull request on GitHub",
@@ -483,7 +484,7 @@
     }
   },
   "rightSidebar.prWatch.summary.noPostMergeChecks": "No post-merge checks found",
-  "rightSidebar.prWatch.summary.quietOnMerge": "Stops quietly on merge, wakes on close",
+  "rightSidebar.prWatch.summary.quietOnMerge": "Stops on merge, wakes on close",
   "rightSidebar.prWatch.summary.waitsAfterMerge": {
     "message": "Waits for {target} after merge",
     "description": "PR watch rule summary line naming post-merge checks or workflows being waited on",

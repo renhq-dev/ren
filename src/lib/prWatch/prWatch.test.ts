@@ -98,7 +98,7 @@ describe("watch summary", () => {
       watchSummary(rules({ wakeOn: ["check_failed", "review_or_comment", "conflicts"] })),
     ).toEqual([
       "Wakes on failures, reviews, comments and conflicts",
-      "Stops quietly on merge, wakes on close",
+      "Stops on merge, wakes on close",
     ]);
     expect(
       watchSummary(
@@ -114,6 +114,14 @@ describe("watch summary", () => {
     ]);
   });
 
+  it("summarizes ignored targets without listing every name", () => {
+    const ignore = Array.from({ length: 128 }, (_, i) => `check-${i}`);
+    const line = watchSummary(rules({ ignore })).at(-1);
+    expect(line).toContain(ignore[0]);
+    expect(line).toContain("127");
+    expect(line).not.toContain(ignore[1]);
+  });
+
   it("names what it waits for after merge, or says no post-merge checks were found", () => {
     expect(watchSummary(rules({ wakeOn: ["after_merge"], afterMerge: ["deploy"] }))).toEqual([
       "Waits for deploy after merge",
@@ -122,7 +130,7 @@ describe("watch summary", () => {
       watchSummary(rules({ wakeOn: ["after_merge"], afterMerge: ["deploy", "docs", "pages"] })),
     ).toEqual(["Waits for deploy and 2 more after merge"]);
     expect(watchSummary(rules({ wakeOn: ["after_merge"], afterMerge: [] }))).toEqual([
-      "Stops quietly on merge, wakes on close",
+      "Stops on merge, wakes on close",
       "No post-merge checks found",
     ]);
     expect(

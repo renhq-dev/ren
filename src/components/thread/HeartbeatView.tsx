@@ -1,4 +1,5 @@
 import { createMemo, Show, untrack } from "solid-js";
+import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { t } from "../../lib/i18n/runtime";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { createDelayedPending } from "../../lib/pending";
@@ -24,8 +25,15 @@ export default function HeartbeatView(props: {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const time = createMemo(() => ({ nowMs: store.nowMs(), timeZone }));
   const pendingSlow = createDelayedPending(() => store.pending() !== null);
-  const disabled = () => !store.client() || Boolean(store.pending());
-  const confirm = createArmConfirm({ onConfirm: () => store.write("stop") });
+  const blocked = useBlockedAction(
+    () => store.hostId,
+    () => Boolean(store.client()),
+  );
+  const disabled = () => Boolean(blocked()) || Boolean(store.pending());
+  const confirm = createArmConfirm({
+    isValid: () => !blocked(),
+    onConfirm: () => store.write("stop"),
+  });
   return (
     <>
       <SettingsScroll role="region" aria-label={item.title} tabindex={0}>
@@ -43,6 +51,7 @@ export default function HeartbeatView(props: {
           class={styles.footer}
           start={
             <ArmedButton
+              data-tooltip={blocked()}
               aria-disabled={disabled() ? "true" : "false"}
               pending={store.pending() === "stop" && pendingSlow()}
               confirm={confirm}
@@ -55,6 +64,7 @@ export default function HeartbeatView(props: {
         >
           <Button
             variant="secondary"
+            data-tooltip={blocked()}
             size="sm"
             aria-disabled={disabled() || store.running() ? "true" : "false"}
             pending={store.pending() === "run" && pendingSlow()}

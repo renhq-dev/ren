@@ -22,6 +22,7 @@ import { Timeline, type TimelineHandle } from "../timeline/Timeline";
 import { ReadingTranscript } from "../ui/ReadingDialog";
 import { BusyLabel, ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
 import styles from "./ThreadPeekDialog.module.css";
+import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 
 type PeekScope = Pick<
@@ -87,7 +88,8 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
   });
   const connected = () => !offlineNotice();
   const onRestore = createMemo(() => props.onRestore);
-  const restoreDisabled = createMemo(() => props.restoring || !connected());
+  const blocked = useBlockedAction(() => hostIdFromKey(props.threadId), connected);
+  const restoreDisabled = createMemo(() => props.restoring || Boolean(blocked()));
   const prompts = createMemo(() => live()?.pendingPermissions ?? []);
 
   const threadId = createMemo(() => props.threadId);
@@ -220,7 +222,11 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
               detail={props.restoreError ?? t("thread.peek.archivedDetail")}
               error={Boolean(props.restoreError)}
             >
-              <PaneAction disabled={restoreDisabled()} onClick={() => void onRestore()(thread())}>
+              <PaneAction
+                data-tooltip={blocked()}
+                disabled={restoreDisabled()}
+                onClick={() => void onRestore()(thread())}
+              >
                 <BusyLabel busy={props.restoring} label={t("thread.peek.restoring")}>
                   {t("thread.peek.restore")}
                 </BusyLabel>

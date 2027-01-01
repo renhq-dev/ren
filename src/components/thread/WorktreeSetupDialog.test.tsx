@@ -188,6 +188,10 @@ describe("WorktreeSetupDialog", () => {
       '[data-tooltip="aleksandra-wisniewska-kowalczyk-org/ren-editorial-worktree-fork #42"]',
     );
     expect(headerPill?.textContent).toBe("#42");
+    expect(headerPill?.tabIndex).toBe(0);
+    expect(
+      el.querySelector('[data-tooltip="goofy-ostrich"][data-tooltip-overflow="true"]'),
+    ).toBeTruthy();
     expect(el.textContent).toContain(
       "aleksandra-wisniewska-kowalczyk-org/ren-editorial-worktree-fork #42",
     );

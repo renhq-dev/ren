@@ -964,11 +964,17 @@
   "timeline.workflow.subagents": "Subagents",
   "timeline.workflow.title": "Workflows",
   "timeline.workflow.running": "running",
+  "timeline.workflow.statusSentence.running": "Running",
   "timeline.workflow.succeeded": "completed",
+  "timeline.workflow.statusSentence.succeeded": "Completed",
   "timeline.workflow.failed": "failed",
+  "timeline.workflow.statusSentence.failed": "Failed",
   "timeline.workflow.interrupted": "interrupted",
+  "timeline.workflow.statusSentence.interrupted": "Interrupted",
   "timeline.workflow.stopped": "stopped",
+  "timeline.workflow.statusSentence.stopped": "Stopped",
   "timeline.workflow.pending": "pending",
+  "timeline.workflow.statusSentence.pending": "Pending",
   "timeline.workflow.resume": "Resume",
   "timeline.workflow.unavailable": "Workflow unavailable",
   "timeline.workflow.loading": "Loading result…",
@@ -1029,6 +1035,16 @@
   "timeline.swarm.board": "Board",
   "timeline.swarm.peers": "Peers",
   "timeline.swarm.claims": "Active claims",
+  "timeline.swarm.morePaths": {
+    "message": "and {count} more",
+    "description": "Number of additional paths in a swarm claim or release",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of additional paths"
+      }
+    }
+  },
   "timeline.swarm.claimed": "claimed",
   "timeline.swarm.released": "released",
   "timeline.swarm.signedOff": "signed off",

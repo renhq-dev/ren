@@ -16,7 +16,6 @@ import {
   visibleWorkflowPhases,
   workerLabel,
   workflowPillTone,
-  workflowStatus,
   workflowTitle,
   workflowVerdict,
   type WorkflowActionState,
@@ -136,6 +135,9 @@ export function WorkflowPhases(props: { run: WorkflowRun; live: boolean }) {
           <For keyed={false} each={phases()}>
             {(phase) => {
               const status = createMemo(() => phase().status);
+              const statusLabel = createMemo(() =>
+                t(`timeline.workflow.statusSentence.${status()}`),
+              );
               const current = createMemo(
                 () => status() === "running" || status() === "interrupted" || status() === "failed",
               );
@@ -143,10 +145,11 @@ export function WorkflowPhases(props: { run: WorkflowRun; live: boolean }) {
                 <li
                   class={styles.phase}
                   tabindex={0}
-                  aria-label={[phase().title, workflowStatus(status())].join(" ")}
+                  aria-label={[phase().title, statusLabel()].join(" ")}
                   data-tone={status()}
-                  data-tooltip={phase().title}
-                  data-tooltip-detail={phase().detail || workflowStatus(status())}
+                  data-tooltip={statusLabel()}
+                  data-tooltip-overflow-text={phase().title}
+                  data-tooltip-no-warm="true"
                   aria-current={current() ? "step" : undefined}
                   translate="no"
                 >
@@ -293,9 +296,11 @@ export function WorkflowAction(
             `${sidebar.bgStop} ${armed() || pending() ? sidebar.bgStopArmed : ""}`
           }
           aria-label={
-            armed()
-              ? t("timeline.waiting.stopConfirm", { label: target() })
-              : t("rightSidebar.activity.stopTarget", { label: target() })
+            pending()
+              ? t("rightSidebar.activity.stopping", { label: target() })
+              : armed()
+                ? t("timeline.waiting.stopConfirm", { label: target() })
+                : t("rightSidebar.activity.stopTarget", { label: target() })
           }
           data-tooltip={blocked() ?? (armed() ? undefined : t("ui.actions.stop"))}
           aria-disabled={blocked() ? "true" : "false"}

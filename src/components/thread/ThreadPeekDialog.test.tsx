@@ -1238,6 +1238,8 @@ describe("ThreadPeekDialog", () => {
     lookup.reset();
     await Promise.resolve();
     expect(document.querySelector("[data-peek-body]")?.textContent).toContain("Resume thread");
-    expect(restoreBtn.disabled).toBe(true);
+    expect(restoreBtn.disabled).toBe(false);
+    expect(restoreBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(restoreBtn.dataset.tooltip).toBe(t("errors.common.notConnected"));
   });
 });

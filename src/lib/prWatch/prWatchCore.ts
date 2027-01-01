@@ -74,7 +74,11 @@ const WAKE_WORD_KEYS: readonly [kind: string, keys: readonly ZeroArgKey[]][] = [
   ["conflicts", ["rightSidebar.prWatch.wakeWord.conflicts"]],
 ];
 
-export function watchSummary(rules: WatchRules, translator: Translator = i18n()): string[] {
+export function watchSummary(
+  rules: WatchRules,
+  translator: Translator = i18n(),
+  formatEvents = joinList,
+): string[] {
   const words = WAKE_WORD_KEYS.filter(([kind]) => rules.wakeOn.includes(kind)).flatMap(([, keys]) =>
     keys.map((key) => translator.formatKey(key)),
   );
@@ -84,7 +88,7 @@ export function watchSummary(rules: WatchRules, translator: Translator = i18n())
     words.length > 0
       ? [
           translator.t("rightSidebar.prWatch.summary.wakesOn", {
-            events: joinList(words, translator),
+            events: formatEvents(words, translator),
           }),
         ]
       : [];
@@ -114,7 +118,7 @@ export function watchSummary(rules: WatchRules, translator: Translator = i18n())
   if (rules.ignore.length > 0)
     lines.push(
       translator.t("rightSidebar.prWatch.summary.ignores", {
-        targets: joinList(rules.ignore, translator),
+        targets: targetLabel(rules.ignore, translator),
       }),
     );
   return lines;

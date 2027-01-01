@@ -1,5 +1,5 @@
 import type { OpenHeartbeat } from "../../lib/threads/heartbeatDialog";
-import { createMemo, createSignal, dynamicComponent, Show, untrack } from "solid-js";
+import { createMemo, createSignal, dynamicComponent, Show } from "solid-js";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import Network from "@lucide/solid/icons/network";
@@ -11,7 +11,7 @@ import Clock from "@lucide/solid/icons/clock";
 import Terminal from "@lucide/solid/icons/terminal";
 import { useActivityFreeze, useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
-import { ownedRef } from "../../lib/ownedRef";
+import { conciseTooltip, createRowTooltip } from "../../lib/threads/rightSidebarView";
 import {
   activeHarnessSubagentLabel,
   backgroundWorkIconKind,
@@ -28,12 +28,11 @@ import { describeRepeats } from "../../lib/settings/scheduleCron";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { bindObserver, snapSelection } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
-import { isElementOverflowing } from "../../lib/interaction/tooltip";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { createInterval } from "../../lib/platform/clock";
-import { formatFullTimestamp } from "../../lib/timeFormat";
+import { formatFullTimestamp, truncateText } from "../../lib/timeFormat";
 import { Keyed } from "../../lib/keyed";
 import type { HarnessSubagentInfo } from "../../lib/daemon/daemon";
 import { formatHarnessSubagentModelLabel } from "../../lib/threads/harnessSubagents";
@@ -88,9 +87,8 @@ interface ThreadRowProps {
   onPeek?: ((threadId: string) => void) | undefined;
 }
 
-function createTreeStyle(props: { depth?: number }) {
-  const depth = createMemo(() => Math.min(Math.max(props.depth ?? 0, 0), 3));
-  return createMemo(() => (depth() > 0 ? { "--tree-depth": String(depth()) } : undefined));
+function treeDepth(depth = 0) {
+  return depth > 0 ? Math.min(depth, 3) : undefined;
 }
 
 export function ThreadRow(props: ThreadRowProps) {
@@ -111,7 +109,6 @@ export function ThreadRow(props: ThreadRowProps) {
   const age = createMemo<string | null | undefined>((previous) =>
     offline() && previous ? previous : props.age,
   );
-  const treeStyle = createTreeStyle(props);
   bindObserver(
     () => (active() ? 1 : 0),
     () => snapSelection(rowEl),
@@ -125,7 +122,7 @@ export function ThreadRow(props: ThreadRowProps) {
       role={props.role}
       disabled={disabled()}
       class={`${styles.navRow} ${ink()} ${active() ? styles.navRowActive : ""}`}
-      style={treeStyle()}
+      data-tree-depth={treeDepth(props.depth)}
       aria-current={active() ? "page" : undefined}
       data-settled={settled() ? "true" : undefined}
       data-tooltip={label()}
@@ -218,7 +215,6 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
   const settled = createMemo(() => props.settled);
   const ink = createMemo(() => inkClass(harnessSubagentKind(status(), settled())));
   const offline = useActivityFreeze(() => hostIdFromKey(parentThreadId()));
-  const treeStyle = createTreeStyle(props);
   const modelLabel = createMemo(() =>
     formatHarnessSubagentModelLabel(
       props.subagent,
@@ -231,15 +227,19 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
       ? t("timeline.waiting.status.finished")
       : (modelLabel() ?? activeHarnessSubagentLabel(status())),
   );
-  const subtitle = createMemo(() => props.subagent.subtitle?.trim() || "");
+  const title = createMemo(() => truncateText(props.subagent.title, 180));
+  const subtitle = createMemo(() => truncateText(props.subagent.subtitle ?? "", 120));
   return (
     <BaseButton
       role={props.role}
       class={`${styles.navRow} ${ink()}`}
-      style={treeStyle()}
+      data-tree-depth={treeDepth(props.depth)}
       data-subagent-row="true"
       data-settled={settled() ? "true" : undefined}
-      data-tooltip={subtitle() || undefined}
+      data-tooltip={subtitle() || title()}
+      data-tooltip-overflow={subtitle() ? undefined : "true"}
+      data-tooltip-overflow-text={subtitle() ? title() : undefined}
+      data-tooltip-no-warm="true"
       onClick={(e) => {
         if (isKeyboardActivation(e)) open()(subagentId(), e.currentTarget, true, parentThreadId());
         else open()(subagentId(), e.currentTarget, false, parentThreadId());
@@ -247,14 +247,7 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
     >
       <span class={rows.rowLeft}>
         <SubagentStatusIcon status={status()} settled={settled() || offline()} />
-        <span
-          class={`${rows.rowLabel} ${styles.navLabel}`}
-          data-tooltip={props.subagent.title}
-          data-tooltip-detail={subtitle() || undefined}
-          data-tooltip-overflow="true"
-        >
-          {props.subagent.title}
-        </span>
+        <span class={`${rows.rowLabel} ${styles.navLabel}`}>{props.subagent.title}</span>
       </span>
       <span class={rows.rowMeta} data-subagent-meta="">
         <Show when={metaLabel()}>
@@ -402,39 +395,25 @@ function RunWaitingRow(props: {
   const confirming = () => armed() || props.stopping;
   let labelEl: HTMLSpanElement | undefined;
   let detailEl: HTMLSpanElement | undefined;
-  const [clipped, setClipped] = createSignal(false);
-  const checkOverflow = (el: HTMLButtonElement) => {
-    const next = Boolean(
-      (labelEl && isElementOverflowing(labelEl)) || (detailEl && isElementOverflowing(detailEl)),
-    );
-    if (next) {
-      el.setAttribute("data-tooltip", untrack(title));
-      el.setAttribute("data-tooltip-detail", untrack(detail));
-    } else {
-      el.removeAttribute("data-tooltip");
-      el.removeAttribute("data-tooltip-detail");
-    }
-    setClipped(next);
-  };
+  const tooltip = createRowTooltip(
+    () => [labelEl, detailEl],
+    (clipped) => ({
+      text: clipped ? title() : undefined,
+      detail: clipped ? detail() : undefined,
+    }),
+  );
   return (
     <div class={`${styles.bgCard} ${styles.bgPrCard}`} role={props.role ? "none" : undefined}>
       <Show when={live()}>
         <BaseButton
-          ref={ownedRef((el) => {
-            const onCheck = () => checkOverflow(el);
-            el.addEventListener("pointerover", onCheck);
-            el.addEventListener("focusin", onCheck);
-            return () => {
-              el.removeEventListener("pointerover", onCheck);
-              el.removeEventListener("focusin", onCheck);
-            };
-          })}
+          ref={tooltip.ref}
+          data-tooltip-no-warm="true"
+          data-tooltip={tooltip.content().text}
+          data-tooltip-detail={tooltip.content().detail}
           class={styles.bgPrLink}
           role={props.role}
           aria-label={title()}
           aria-description={detail()}
-          data-tooltip={clipped() ? title() : undefined}
-          data-tooltip-detail={clipped() ? detail() : undefined}
           aria-haspopup={run().kind === "swarm" ? "dialog" : undefined}
           onClick={(e) => run().open(isKeyboardActivation(e))}
         />
@@ -508,7 +487,6 @@ const BG_ICONS = {
   terminal: Terminal,
   wait: Clock,
 };
-const MAX_CONCISE_COMMAND_TOOLTIP = 180;
 
 interface BackgroundRowProps {
   threadId: string | null;
@@ -527,7 +505,7 @@ function BackgroundRow(props: BackgroundRowProps) {
   const Icon = dynamicComponent(() => BG_ICONS[backgroundWorkIconKind(it())]);
   const ended = () => props.ended;
   const confirm = createMemo(() => props.confirm);
-  const label = () => formatBgWorkLabel(it());
+  const label = createMemo(() => formatBgWorkLabel(it()));
   const open = createMemo(() => props.onOpenHeartbeat);
   const threadId = createMemo(() => props.threadId);
   const heartbeat = createMemo(() => (open() && threadId() ? heartbeatScheduleId(it()) : null));
@@ -548,8 +526,16 @@ function BackgroundRow(props: BackgroundRowProps) {
   const timeLabel = () =>
     nextRunAt() ? t("settings.schedules.detail.nextRun") : t("rightSidebar.activity.started");
   let labelEl: HTMLSpanElement | undefined;
-  const [clipped, setClipped] = createSignal(false);
-  const checkLabel = () => setClipped(Boolean(labelEl && isElementOverflowing(labelEl)));
+  const tooltip = createRowTooltip(
+    () => [labelEl],
+    (clipped) => {
+      const time = timestamp();
+      return {
+        text: clipped ? truncateText(label(), 180) : time ? timeLabel() : undefined,
+        detail: clipped && time ? [timeLabel(), time].join("\n") : time,
+      };
+    },
+  );
   const hasHeartbeatName = () => Boolean(it().description?.trim());
   const stopLabel = () =>
     stopping()
@@ -565,9 +551,7 @@ function BackgroundRow(props: BackgroundRowProps) {
           : t("rightSidebar.activity.stopTarget", { label: label() });
   const commandTooltip = () => {
     if (heartbeat() || confirming()) return undefined;
-    const raw = it().command?.trim() ?? "";
-    if (!raw || raw.includes("\n") || raw.length > MAX_CONCISE_COMMAND_TOOLTIP) return undefined;
-    return raw;
+    return conciseTooltip(it().command?.trim());
   };
   const commandInDetail = () => Boolean(commandTooltip() && detail());
   const ageText = createMemo(() => {
@@ -581,13 +565,21 @@ function BackgroundRow(props: BackgroundRowProps) {
       when={!ended()}
       fallback={<span class={styles.bgAge}>{t("rightSidebar.subagents.completed")}</span>}
     >
-      <span
-        class={styles.bgAge}
-        data-tooltip={!heartbeat() && timestamp() ? timeLabel() : undefined}
-        data-tooltip-detail={heartbeat() ? undefined : timestamp()}
+      <Show
+        when={!heartbeat() && timestamp()}
+        fallback={<span class={styles.bgAge}>{ageText()}</span>}
       >
-        {ageText()}
-      </span>
+        {(time) => (
+          <span
+            class={styles.bgAge}
+            tabindex={0}
+            data-tooltip={timeLabel()}
+            data-tooltip-detail={time()}
+          >
+            {ageText()}
+          </span>
+        )}
+      </Show>
     </Show>
   );
   return (
@@ -600,10 +592,10 @@ function BackgroundRow(props: BackgroundRowProps) {
           class={styles.bgPrLink}
           aria-label={label()}
           aria-haspopup="dialog"
-          onPointerOver={checkLabel}
-          onFocus={checkLabel}
-          data-tooltip={clipped() ? label() : timeLabel()}
-          data-tooltip-detail={timestamp()}
+          ref={tooltip.ref}
+          data-tooltip-no-warm="true"
+          data-tooltip={tooltip.content().text}
+          data-tooltip-detail={tooltip.content().detail}
           onClick={(e) => {
             const scheduleId = heartbeat();
             const thread = threadId();
@@ -626,7 +618,9 @@ function BackgroundRow(props: BackgroundRowProps) {
             labelEl = el;
           }}
           class={styles.bgLabel}
-          data-tooltip={heartbeat() ? label() : !commandInDetail() ? commandTooltip() : undefined}
+          data-tooltip={
+            heartbeat() || commandInDetail() ? conciseTooltip(label()) : commandTooltip()
+          }
           data-tooltip-overflow="true"
         >
           {label()}

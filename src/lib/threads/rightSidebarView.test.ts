@@ -6,7 +6,7 @@ import {
   createRightSidebarSetupMode,
   describeRightSidebarBranch,
   describeRightSidebarChanges,
-  instructionPreview,
+  conciseTooltip,
 } from "./rightSidebarView";
 
 it("moves the file count into the tooltip when line counts occupy the row", () => {
@@ -38,10 +38,11 @@ it("only warns about a blocked update on a dirty main checkout without a compari
   expect(describeRightSidebarBranch({ ...main, behindCount: 0 }, null, i18n()).behind).toBeNull();
 });
 
-it("previews only the first nonblank instruction line", () => {
-  expect(instructionPreview("  \n alpha   beta \n gamma")).toBe("alpha beta");
-  expect(instructionPreview("x".repeat(130))).toHaveLength(120);
-  expect(instructionPreview(" \n ")).toBeUndefined();
+it("only offers short single-line commands as tooltips", () => {
+  expect(conciseTooltip("x".repeat(180))).toHaveLength(180);
+  expect(conciseTooltip("x".repeat(181))).toBeUndefined();
+  expect(conciseTooltip("install\nbuild")).toBeUndefined();
+  expect(conciseTooltip("install\rbuild")).toBeUndefined();
 });
 
 it("allows setup to shrink but never re-expand while frozen until the thread changes", () => {

@@ -1,7 +1,6 @@
 import { ownedRef } from "../../lib/ownedRef";
 import type { JSX } from "@solidjs/web";
 import { dynamicComponent, createMemo, createSignal, Show, untrack, type Accessor } from "solid-js";
-import { instructionsEntry } from "@ren/protocol/ren/instructions";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import Folder from "@lucide/solid/icons/folder";
@@ -39,7 +38,6 @@ import { useInstructions } from "../../lib/settings/instructionsStore";
 import {
   describeRightSidebarChanges,
   describeRightSidebarBranch,
-  instructionPreview,
   createRightSidebarSetupMode,
 } from "../../lib/threads/rightSidebarView";
 import { BaseButton } from "../ui/BaseButton";
@@ -63,6 +61,7 @@ type MetaIcon = (props: {
 }) => JSX.Element;
 
 interface MetaRowProps {
+  value: string;
   label: string;
   icon: JSX.Element;
   actions?: JSX.Element;
@@ -78,12 +77,47 @@ function projectIcon(info: { repoHost: RepoHost | null; isGit: boolean }): MetaI
 function MetaRow(props: MetaRowProps) {
   return (
     <div class={styles.metaRow}>
-      <span class={styles.metaIcon} role="img" aria-label={props.label} data-tooltip={props.label}>
+      <span
+        class={styles.metaIcon}
+        role="img"
+        aria-label={props.label}
+        data-tooltip={props.label === props.value ? undefined : props.label}
+      >
         {props.icon}
       </span>
       <span class={styles.metaValWrap}>{props.children}</span>
       {props.actions}
     </div>
+  );
+}
+
+function MetaValue(props: { label: string; tooltip: string }) {
+  const distinct = createMemo(() => props.tooltip && props.tooltip !== props.label);
+  return (
+    <Show
+      when={distinct()}
+      fallback={
+        <span
+          class={styles.metaVal}
+          data-selectable="true"
+          translate="no"
+          data-tooltip={props.label}
+          data-tooltip-overflow="true"
+        >
+          {props.label}
+        </span>
+      }
+    >
+      <span
+        class={styles.metaVal}
+        data-selectable="true"
+        translate="no"
+        tabindex={0}
+        data-tooltip={props.tooltip}
+      >
+        {props.label}
+      </span>
+    </Show>
   );
 }
 
@@ -96,7 +130,7 @@ function TailVal(props: { value: string }) {
 interface NavRowProps {
   icon: typeof GitCompareArrows;
   label: string;
-  tooltip?: string;
+  tooltip?: string | undefined;
   tooltipDetail?: string | undefined;
   meta?: JSX.Element;
   metaText?: string | undefined;
@@ -194,9 +228,6 @@ export function RightSidebarDetails(
     return layers.map((layer) => ({
       ...layer,
       state: applied === undefined ? null : layer.state,
-      preview: file
-        ? instructionPreview(instructionsEntry(file, layer.scope, layer.key)?.text)
-        : undefined,
     }));
   });
   const localOrigin = createMemo(() => (props.local ? LOCAL_FILE_ORIGIN : null));
@@ -308,6 +339,7 @@ export function RightSidebarDetails(
                   return (
                     <MetaRow
                       label={t("rightSidebar.location.host")}
+                      value={host().label}
                       icon={<HostGlyph tone={status().tone} size={14} />}
                     >
                       <span
@@ -333,6 +365,7 @@ export function RightSidebarDetails(
                     fallback={
                       <MetaRow
                         label={t("rightSidebar.location.project")}
+                        value={repo().label}
                         icon={<ProjectIcon size={14} strokeWidth={1.85} aria-hidden="true" />}
                         actions={
                           <Show when={rows().project.path}>
@@ -340,14 +373,10 @@ export function RightSidebarDetails(
                           </Show>
                         }
                       >
-                        <span
-                          class={styles.metaVal}
-                          data-selectable="true"
-                          data-tooltip={rows().project.tooltip || repo().tooltip}
-                          data-tooltip-overflow={rows().project.tooltip ? undefined : "true"}
-                        >
-                          {repo().label}
-                        </span>
+                        <MetaValue
+                          label={repo().label}
+                          tooltip={rows().project.tooltip || repo().tooltip}
+                        />
                       </MetaRow>
                     }
                   >
@@ -384,6 +413,7 @@ export function RightSidebarDetails(
                 {(location) => (
                   <MetaRow
                     label={formatLocationKindLabel(location().kind)}
+                    value={location().label}
                     icon={<LocationKindIcon kind={location().kind} />}
                     actions={
                       <Show when={location().path}>
@@ -391,17 +421,7 @@ export function RightSidebarDetails(
                       </Show>
                     }
                   >
-                    <span
-                      class={styles.metaVal}
-                      data-selectable="true"
-                      translate="no"
-                      data-tooltip={location().tooltip || undefined}
-                      data-tooltip-overflow={
-                        location().tooltip === location().label ? "true" : undefined
-                      }
-                    >
-                      {location().label}
-                    </span>
+                    <MetaValue label={location().label} tooltip={location().tooltip} />
                   </MetaRow>
                 )}
               </Show>
@@ -448,6 +468,7 @@ export function RightSidebarDetails(
                   return (
                     <MetaRow
                       label={base().label}
+                      value={base().value}
                       icon={<BaseIcon size={14} strokeWidth={1.85} aria-hidden="true" />}
                     >
                       <TailVal value={base().value} />
@@ -460,11 +481,13 @@ export function RightSidebarDetails(
             {(br) => (
               <MetaRow
                 label={t("rightSidebar.git.branch")}
+                value={br()}
                 icon={<GitBranch size={14} strokeWidth={1.85} aria-hidden="true" />}
                 actions={
                   <CopyButton
                     text={br()}
                     label={t("rightSidebar.git.copyBranch")}
+                    aria-label={t("git.branch.copyAria", { branch: br() })}
                     copiedLabel={t("rightSidebar.git.copiedBranch")}
                     feedback={copy}
                     copyKey="branch"
@@ -547,9 +570,8 @@ export function RightSidebarDetails(
                     ? t("rightSidebar.instructions.liveTooltip")
                     : layer().state === "after-reload"
                       ? t("rightSidebar.instructions.afterReloadTooltip")
-                      : layer().label
+                      : undefined
                 }
-                tooltipDetail={layer().preview}
                 meta={
                   layer().state === "after-reload"
                     ? t("rightSidebar.instructions.afterReloadMeta")

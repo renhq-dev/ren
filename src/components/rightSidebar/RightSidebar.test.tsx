@@ -119,6 +119,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("keeps the subagent title and subtitle on a single keyboard target", () => {
+  const agent = { ...sub("running"), subtitle: "Inspect release" };
+  dispose = render(() => <HarnessSubagentRow subagent={agent} onOpen={() => {}} />, host);
+  const row = host.querySelector("button")!;
+  row.focus();
+  expect(readTooltipContent(document.activeElement!)).toMatchObject({
+    text: agent.subtitle,
+    overflowText: agent.title,
+  });
+  expect(row.querySelector(`[data-tooltip="${agent.title}"]`)).toBeNull();
+});
+
 it("does not revisit the row style when a subagent snapshot is refreshed", () => {
   const [agent, update] = createSignal(sub("running"));
   dispose = render(
@@ -418,6 +430,27 @@ describe("RightSidebar", () => {
     expect(onAct).toHaveBeenCalledWith("retry");
   });
 
+  it("exposes exact task times by keyboard and separates clipped labels from commands", () => {
+    const item = {
+      id: "bg",
+      kind: "shell",
+      description: "Build",
+      command: "pnpm build",
+      startedAt: "2026-12-14T04:00:00.000Z",
+      canStop: false,
+    };
+    mount({ activity: { bgItems: () => [item] } });
+    const area = section("Background")!;
+    const age = area.querySelector<HTMLElement>("[data-tooltip-detail]")!;
+    age.focus();
+    expect(document.activeElement).toBe(age);
+    expect(age.tabIndex).toBe(0);
+    for (const text of [item.command, item.description])
+      expect(
+        area.querySelector(`[data-tooltip="${text}"][data-tooltip-overflow="true"]`),
+      ).toBeTruthy();
+  });
+
   it("opens a live heartbeat independently of Stop and retires both actions in a frozen list", () => {
     const startedAt = new Date(Date.now() - 42 * 60_000).toISOString();
     const item = {
@@ -437,6 +470,12 @@ describe("RightSidebar", () => {
     expect(buttons()).toHaveLength(2);
     const [card, stop] = buttons();
     expect(background.textContent).toContain("Heartbeat42m");
+    card.focus();
+    expect(card.dataset.tooltipNoWarm).toBe("true");
+    expect(card.dataset.tooltipDetail).toBeTruthy();
+    setItems([{ ...item, startedAt: "" }, provider]);
+    flush();
+    expect(readTooltipContent(card)).toBeNull();
     card.click();
     expect(onOpenHeartbeat).toHaveBeenCalledWith(
       { threadId: thread.id, scheduleId: "h1", title: "Watch CI" },
@@ -602,7 +641,7 @@ describe("RightSidebar", () => {
       );
     const copyBranch = () =>
       section("Git")!.querySelector<HTMLButtonElement>(
-        'button[aria-label="Copy branch"], button[aria-label="Copied branch"]',
+        'button[aria-label="Copy branch main"], button[aria-label="Copied branch"]',
       )!;
     const commits = () =>
       [...section("Git")!.querySelectorAll("button")].find((el) =>
@@ -780,6 +819,24 @@ describe("RightSidebar", () => {
       detail: null,
       overflowOnly: true,
     });
+  });
+
+  it("makes distinct location and project paths reachable without echoing the checkout type", () => {
+    mount({ loc: { kind: "main", rawCwd: baseLoc.rootPath!, repoUrl: null } });
+    const location = section("Location")!;
+    const values = [...location.querySelectorAll<HTMLElement>("[data-selectable]")];
+    expect(values).toHaveLength(2);
+    for (const value of values) {
+      value.focus();
+      expect(document.activeElement).toBe(value);
+      expect(value.tabIndex).toBe(0);
+      expect(value.dataset.tooltip).toBeTruthy();
+    }
+    expect(
+      location
+        .querySelector('[role="img"][aria-label="Main checkout"]')
+        ?.hasAttribute("data-tooltip"),
+    ).toBe(false);
   });
 
   it("never offers Reveal in Finder for remote threads, with or without a host row", () => {
@@ -1069,12 +1126,13 @@ describe("RightSidebar", () => {
     });
     const rows = () => [...(section("Instructions")?.querySelectorAll("button") ?? [])];
     const hasReloadNote = () =>
-      rows().some((r) => r.getAttribute("data-tooltip")?.includes("next time"));
+      rows().some((r) => r.dataset.tooltip === t("rightSidebar.instructions.afterReloadTooltip"));
 
     expect(rows()).toHaveLength(2);
     expect(hasReloadNote()).toBe(false);
     expect(section("Instructions")!.textContent).not.toContain("Applies after reload");
     const firstRow = must(rows()[0], "first instruction row");
+    expect(readTooltipContent(firstRow)).toBeNull();
     firstRow.click();
     expect(open).toHaveBeenCalledWith(
       { scope: "harness", key: "claude", edit: true },
@@ -1090,6 +1148,7 @@ describe("RightSidebar", () => {
     await vi.waitFor(() => expect(hasReloadNote()).toBe(true));
 
     const secondRow = must(rows()[1], "second instruction row");
+    expect(readTooltipContent(secondRow)?.detail).toBeNull();
     secondRow.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     expect(open).toHaveBeenCalledWith(
       { scope: "family", key: "fable", edit: true },
@@ -1106,6 +1165,10 @@ describe("RightSidebar", () => {
     pending.get("a")!({ provider: "claude", at: "2026-12-21T00:00:00.000Z" });
     await vi.waitFor(() => expect(hasReloadNote()).toBe(false));
 
+    expect(readTooltipContent(firstRow)).toMatchObject({
+      text: t("rightSidebar.instructions.liveTooltip"),
+      detail: null,
+    });
     mount({ remote: true, instructions: store });
     await Promise.resolve();
     expect(section("Instructions")).toBeNull();
@@ -2015,6 +2078,22 @@ describe("RightSidebar", () => {
     expect(onOpenSetup).toHaveBeenCalledWith(runningRow, false);
     runningRow.click();
     expect(onOpenSetup).toHaveBeenCalledWith(runningRow, true);
+    expect(runningRow.querySelector("[data-tooltip]")).toBeTruthy();
+    for (const command of ["x".repeat(181), "install\nbuild"]) {
+      setSnapshot(
+        (current) =>
+          current && {
+            ...current,
+            detail: {
+              ...current.detail,
+              commands: current.detail.commands.map((item) => ({ ...item, command })),
+            },
+          },
+      );
+      flush();
+      expect(runningRow.textContent).toContain(command);
+      expect(runningRow.querySelector("[data-tooltip]")).toBeNull();
+    }
 
     setSnapshot({
       status: "completed",
@@ -2120,7 +2199,9 @@ describe("RightSidebar", () => {
     expect(blockedCard).not.toBeNull();
     expect(blockedCard.textContent).toContain("Setup didn't run");
     expect(blockedCard.textContent).toContain("#42");
-    expect(blockedCard.querySelector('[data-tooltip="contributor/ren #42"]')).not.toBeNull();
+    expect(
+      blockedCard.querySelector<HTMLElement>('[data-tooltip="contributor/ren #42"]')?.tabIndex,
+    ).toBe(0);
     expect(blockedCard.textContent).toContain("pnpm install --frozen-lockfile");
 
     const runBtn = [...blockedCard.querySelectorAll<HTMLButtonElement>("button")].find(

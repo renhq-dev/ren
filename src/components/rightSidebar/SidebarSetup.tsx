@@ -10,6 +10,7 @@ import {
   isKeyboardActivation,
 } from "../../lib/interaction/inputGuards";
 import type { WorktreeSetupState, WorktreeSetupStore } from "../../lib/locations/worktreeSetup";
+import { conciseTooltip } from "../../lib/threads/rightSidebarView";
 import { createDelayedPending } from "../../lib/pending";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
@@ -126,7 +127,7 @@ export function SidebarSetup(props: {
                         setup().status === "running" ? styles.setupMetaMono : ""
                       }`}
                       translate={setup().status === "running" ? "no" : undefined}
-                      data-tooltip={meta()}
+                      data-tooltip={conciseTooltip(meta())}
                       data-tooltip-overflow="true"
                     >
                       {meta()}
@@ -190,6 +191,12 @@ export function SidebarSetup(props: {
                       tone={setup().status === "failed" ? "danger" : "warn"}
                       class={styles.setupCardBadge}
                       translate={setup().status === "blocked" ? "no" : undefined}
+                      tabindex={
+                        setup().status === "blocked" && setup().badge && badge() !== setup().badge
+                          ? 0
+                          : undefined
+                      }
+                      data-tooltip-overflow={badge() === setup().badge ? "true" : undefined}
                       data-tooltip={
                         setup().status === "blocked" ? (setup().badge ?? undefined) : undefined
                       }
@@ -225,7 +232,7 @@ export function SidebarSetup(props: {
                     class={styles.setupPreviewCode}
                     data-selectable="true"
                     translate={setup().previewCommand || setup().badge ? "no" : undefined}
-                    data-tooltip={preview()}
+                    data-tooltip={conciseTooltip(preview())}
                     data-tooltip-overflow="true"
                   >
                     {preview()}

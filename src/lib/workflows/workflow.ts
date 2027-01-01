@@ -8,7 +8,7 @@ export function isWorkflowWake(item: { type: string; messageId?: string }) {
   return item.type === "user_message" && Boolean(workflowWakeId(item.messageId));
 }
 
-export function workflowStatus(status: WorkflowRun["status"] | "pending") {
+function workflowStatus(status: WorkflowRun["status"] | "pending") {
   return t(`timeline.workflow.${status}`);
 }
 
@@ -41,7 +41,7 @@ export function workflowSummaryStage(run: WorkflowRun): WorkflowSummaryStage {
   if (titled && distinctStage) return { prefix: run.name, stage: distinctStage, tone };
   if (distinctStage) return { stage: distinctStage, tone };
   if (titled) return { prefix: run.name };
-  return { fallback: workflowStatus(run.status) };
+  return { fallback: t(`timeline.workflow.statusSentence.${run.status}`) };
 }
 
 export function workflowRunningWorkerCount(run: WorkflowRun) {

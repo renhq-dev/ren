@@ -15,6 +15,7 @@ import { PeerLink } from "./PeerLink";
 import { createMemo, Show, untrack } from "solid-js";
 import { toHostKey, type HostId } from "../../lib/daemon/hostRef";
 import { formatThreadStatusLabel } from "../../lib/daemon/threads";
+import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
@@ -36,6 +37,7 @@ export function SwarmRail(props: {
   const app = untrack(() => props.env);
   const inactive = "idle";
   const host = createMemo(() => props.hostId);
+  const blocked = useBlockedAction(host, () => props.online);
   const peers = createMemo(() =>
     props.run.peers.map((peer) => ({
       peer,
@@ -102,7 +104,7 @@ export function SwarmRail(props: {
                 </span>
                 <span
                   class={[styles.meta, styles.clip]}
-                  data-tooltip={peer().model}
+                  data-tooltip={model()}
                   data-tooltip-overflow="true"
                 >
                   {model()}
@@ -121,7 +123,8 @@ export function SwarmRail(props: {
       <BaseButton
         class={styles.row}
         data-host-id={host() ?? ""}
-        disabled={!props.online}
+        disabled={Boolean(blocked())}
+        data-tooltip={blocked()}
         onClick={(event) => openGit()("changes", event.currentTarget)}
       >
         <GitCompareArrows size={15} aria-hidden="true" />
@@ -137,7 +140,8 @@ export function SwarmRail(props: {
       <BaseButton
         class={styles.row}
         data-host-id={host() ?? ""}
-        disabled={!props.online}
+        disabled={Boolean(blocked())}
+        data-tooltip={blocked()}
         onClick={(event) => openGit()("commits", event.currentTarget)}
       >
         <GitCommitHorizontal size={15} aria-hidden="true" />

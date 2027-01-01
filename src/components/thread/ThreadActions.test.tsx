@@ -1,3 +1,4 @@
+import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
 import type { RenAgent } from "@ren/client";
 import { flush, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
@@ -54,7 +55,8 @@ describe("ThreadActions Move to", () => {
       showArchiveShortcut?: boolean;
       canPeek?: boolean;
       onFindInThread?: () => void;
-      connected?: boolean;
+      connected?: boolean | (() => boolean);
+      parent?: string;
       powerError?: string | null;
       onClose?: () => void;
       dismissFailed?: ReturnType<typeof vi.fn>;
@@ -72,7 +74,8 @@ describe("ThreadActions Move to", () => {
     const dismissFailed = options.dismissFailed ?? vi.fn();
     const actions = {
       moveToFolder,
-      isConnected: () => options.connected ?? true,
+      isConnected: () =>
+        typeof options.connected === "function" ? options.connected() : (options.connected ?? true),
       powerState: () => (options.powerError ? { pending: null, error: options.powerError } : null),
       registerPowerMenu: () => () => {},
       clearPowerError: vi.fn(),
@@ -82,7 +85,13 @@ describe("ThreadActions Move to", () => {
     dispose = render(
       () => (
         <ThreadActions
-          thread={{ id: "t1", status: options.status ?? "idle" } as RenAgent}
+          thread={
+            {
+              id: "t1",
+              labels: { [PARENT_AGENT_ID_LABEL]: options.parent },
+              status: options.status ?? "idle",
+            } as RenAgent
+          }
           sidebarState={state()}
           pendingState={options.pendingState}
           showArchiveShortcut={options.showArchiveShortcut ?? false}
@@ -103,11 +112,40 @@ describe("ThreadActions Move to", () => {
   });
 
   it("replaces the fork explanation with a warning when offline", () => {
-    mount([], { connected: false });
+    mount([], { connected: false, parent: "parent" });
     const fork = button("Fork");
     expect(fork.dataset.tooltipTone).toBe("warn");
     expect(fork.getAttribute("aria-disabled")).toBe("true");
     expect(fork.dataset.tooltipDetail).not.toMatch(/draft/);
+    fork.focus();
+    for (const action of ["Reload", "Detach", "Archive"]) {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+      );
+      const control = button(action);
+      expect(document.activeElement).toBe(control);
+      expect(control.getAttribute("aria-disabled")).toBe("true");
+      expect(control.dataset.tooltip).toBe(fork.dataset.tooltipDetail);
+      control.click();
+      flush();
+      expect(control.textContent).toContain(action);
+    }
+  });
+
+  it("disarms reload when the host disconnects and keeps the reason reachable", () => {
+    const [connected, setConnected] = createSignal(true);
+    mount([], { status: "running", connected });
+    const reload = button("Reload");
+    const label = reload.textContent;
+    reload.focus();
+    reload.click();
+    flush();
+    expect(reload.textContent).not.toBe(label);
+    setConnected(false);
+    flush();
+    expect(reload.textContent).toBe(label);
+    expect(document.activeElement).toBe(reload);
+    expect(reload.dataset.tooltip).toBeTruthy();
   });
 
   it("shows a pinned thread in Pinned, with no folder checked, until it is unpinned", () => {

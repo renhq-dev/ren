@@ -1,9 +1,9 @@
-import { ownedRef } from "../../lib/ownedRef";
 import { createMemo, createSignal, Show, useContext } from "solid-js";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { t } from "../../lib/i18n/runtime";
-import { isElementOverflowing } from "../../lib/interaction/tooltip";
+import { createRowTooltip } from "../../lib/threads/rightSidebarView";
+import { truncateText } from "../../lib/timeFormat";
 import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed } from "../../lib/keyed";
@@ -48,31 +48,38 @@ export function PrWatchRowCard(props: {
   const onStop = createMemo(() => props.onStop);
   const onBlur = createMemo(() => props.onBlur);
   let labelEl: HTMLSpanElement | undefined;
-  const [labelOverflows, setLabelOverflows] = createSignal(false);
-  const checkOverflow = () => setLabelOverflows(Boolean(labelEl && isElementOverflowing(labelEl)));
-  const tooltip = () => (labelOverflows() ? label() : props.row.summary[0] || undefined);
-  const tooltipDetail = () => {
-    if (labelOverflows()) return props.row.summary.join("\n") || undefined;
-    return props.row.summary.slice(1).join("\n") || undefined;
-  };
+  const rules = createMemo(() => {
+    if (ended()) return undefined;
+    const lines = props.row.summary;
+    const first = lines[0];
+    if (!first) return undefined;
+    const last = lines.at(-1);
+    if (lines.length === 1 || !last) return truncateText(first, 80);
+    return [first, last].map((line) => truncateText(line, 40)).join("\n");
+  });
+  const tooltip = createRowTooltip(
+    () => [labelEl],
+    (clipped) => ({
+      text: clipped
+        ? truncateText(label(), 120)
+        : ended()
+          ? undefined
+          : t("rightSidebar.prWatch.openTooltip"),
+      detail: rules(),
+    }),
+  );
   return (
     <div class={`${styles.bgCard} ${styles.bgPrCard}`} data-pr-watch-row={props.row.key}>
       <a
-        ref={ownedRef<HTMLAnchorElement>((el) => {
-          el.addEventListener("pointerover", checkOverflow);
-          el.addEventListener("focusin", checkOverflow);
-          return () => {
-            el.removeEventListener("pointerover", checkOverflow);
-            el.removeEventListener("focusin", checkOverflow);
-          };
-        })}
+        ref={tooltip.ref}
+        data-tooltip-no-warm="true"
+        data-tooltip={tooltip.content().text}
+        data-tooltip-detail={tooltip.content().detail}
         class={styles.bgPrLink}
         href={props.row.url}
         target="_blank"
         rel="noopener noreferrer"
         aria-label={t("rightSidebar.prWatch.openOnGitHub", { label: label() })}
-        data-tooltip={tooltip()}
-        data-tooltip-detail={tooltipDetail()}
       />
       <span class={styles.bgIcon} aria-hidden="true">
         <PrGlyphIcon glyph={props.row.glyph} />

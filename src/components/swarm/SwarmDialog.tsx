@@ -2,6 +2,7 @@ import type { SwarmRun } from "@ren/protocol/ren/swarm";
 import { createMemo, createSignal, createUniqueId, Show, untrack } from "solid-js";
 import ArrowUp from "@lucide/solid/icons/arrow-up";
 import Network from "@lucide/solid/icons/network";
+import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { t } from "../../lib/i18n/runtime";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
@@ -100,9 +101,11 @@ function Board(props: Props & { run: SwarmRun }) {
   const notice = createMemo(() =>
     board.online() ? board.error() : routeHealthy() ? t("timeline.swarm.unavailable") : null,
   );
+  const blocked = useBlockedAction(() => hostId, board.online);
+  const stopping = createMemo(() => board.pending() === "stop");
   const busy = createMemo(() => board.pending() !== null);
   const confirm = createArmConfirm({
-    targetKey: () => (board.writable() ? runId : null),
+    targetKey: () => (!blocked() && board.writable() ? runId : null),
     onConfirm: board.stop,
   });
   const showBoard = createMemo(() => !mobile() || tab() === "board");
@@ -150,16 +153,18 @@ function Board(props: Props & { run: SwarmRun }) {
             <Show when={board.active()}>
               <StopButton
                 armed={confirm.isArmed()}
-                stopping={board.pending() === "stop"}
+                stopping={stopping()}
                 class={styles.stop}
                 data-arm={runId}
-                disabled={!board.writable()}
+                disabled={Boolean(blocked()) || !board.writable()}
                 aria-label={
-                  confirm.isArmed()
-                    ? t("timeline.waiting.stopConfirm", { label: run().name })
-                    : t("ui.actions.stop")
+                  stopping()
+                    ? t("rightSidebar.activity.stopping", { label: run().name })
+                    : confirm.isArmed()
+                      ? t("timeline.waiting.stopConfirm", { label: run().name })
+                      : t("rightSidebar.activity.stopTarget", { label: run().name })
                 }
-                data-tooltip={confirm.isArmed() ? undefined : t("ui.actions.stop")}
+                data-tooltip={blocked() ?? (board.writable() ? t("ui.actions.stop") : undefined)}
                 onClick={() => confirm.press()}
                 onBlur={confirm.blur}
               />
@@ -214,8 +219,6 @@ function Board(props: Props & { run: SwarmRun }) {
             class={styles.goal}
             aria-expanded={expanded() ? "true" : "false"}
             onClick={() => setExpanded((value) => !value)}
-            data-tooltip={run().goal}
-            data-tooltip-overflow="true"
           >
             {run().goal}
           </BaseButton>
@@ -232,7 +235,7 @@ function Board(props: Props & { run: SwarmRun }) {
               class={styles.composer}
               onSubmit={(event) => {
                 event.preventDefault();
-                void board.post();
+                if (!blocked()) void board.post();
               }}
             >
               <div class={[form.inputFrame, styles.field]}>
@@ -253,9 +256,11 @@ function Board(props: Props & { run: SwarmRun }) {
                   type="submit"
                   class={styles.send}
                   aria-label={t("composer.prompt.send")}
-                  data-tooltip={board.sendable() ? t("composer.prompt.send") : undefined}
+                  data-tooltip={
+                    blocked() ?? (board.sendable() ? t("composer.prompt.send") : undefined)
+                  }
                   pending={board.pending() === "post"}
-                  disabled={!board.sendable()}
+                  disabled={Boolean(blocked()) || !board.sendable()}
                 >
                   <ArrowUp size={17} aria-hidden="true" />
                 </Button>

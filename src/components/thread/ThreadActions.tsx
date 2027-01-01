@@ -100,17 +100,20 @@ const POWER_LABEL_KEYS = {
 export function ThreadActions(props: ThreadActionsProps) {
   const frames = createAnimationFrames();
   const [view, setView] = createSignal<ThreadActionsView>("main");
-  const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
+  const moveInMenu = createRovingFocus({
+    items: [MENU_ITEMS, '[role="menuitem"][data-tooltip]:not(:disabled)'].join(", "),
+    reveal: true,
+  });
   const [interrupting, setInterrupting] = createSignal(false);
   const peekClose = createDeferredClose();
   const threadId = createMemo(() => props.thread.id);
   const location = useContext(ForkLocationContext);
-  const forkBlocked = useBlockedAction(
+  const blocked = useBlockedAction(
     () => hostIdFromKey(threadId()),
     () => props.actions.isConnected(),
   );
   const forkDescription = createMemo(
-    () => forkBlocked() ?? forkDetail("thread", location(props.thread)),
+    () => blocked() ?? forkDetail("thread", location(props.thread)),
   );
   const livePendingState = createMemo(() => props.pendingState);
   const liveIsPending = createMemo(() => livePendingState() !== undefined);
@@ -160,7 +163,7 @@ export function ThreadActions(props: ThreadActionsProps) {
   const isRunning = () => isTurnActive(props.thread.status);
   const powerState = () => props.actions.powerState(props.thread.id);
   const powerSlow = createDelayedPending(() => Boolean(powerState()?.pending));
-  const powerDisabled = () => Boolean(powerState()?.pending) || !props.actions.isConnected();
+  const powerDisabled = () => Boolean(powerState()?.pending) || Boolean(blocked());
   const currentFolder = () => {
     const id = props.sidebarState.agentFolders[props.thread.id];
     return props.sidebarState.folders.find((f) => f.id === id) ?? null;
@@ -246,7 +249,7 @@ export function ThreadActions(props: ThreadActionsProps) {
   };
 
   const confirm = createInterruptConfirm({
-    running: isRunning,
+    running: () => isRunning() && !blocked(),
     view,
     onConfirm: (action) => {
       if (action === "archive") {
@@ -276,11 +279,11 @@ export function ThreadActions(props: ThreadActionsProps) {
 
   const isSlow = (action: ThreadAction) => powerSlow() && powerState()?.pending === action;
 
-  const powerLabel = (action: ThreadAction, confirmLabel?: () => string) => (
+  const powerLabel = (action: ThreadAction) => (
     <span class={rows.rowLabel}>
-      <Show when={confirmReload() && confirmLabel} fallback={t(POWER_LABEL_KEYS[action])}>
-        {(label) => label()()}
-      </Show>
+      {action === "reload" && confirmReload()
+        ? t("thread.actions.confirmReloadRunning")
+        : t(POWER_LABEL_KEYS[action])}
     </span>
   );
 
@@ -531,10 +534,10 @@ export function ThreadActions(props: ThreadActionsProps) {
                 <BaseButton
                   role="menuitem"
                   class={`${rows.row} ${styles.powerRow}`}
-                  aria-disabled={powerDisabled() || forkBlocked() ? "true" : undefined}
+                  aria-disabled={powerDisabled() ? "true" : undefined}
                   data-tooltip={t("thread.actions.forkThread")}
                   data-tooltip-detail={forkDescription()}
-                  data-tooltip-tone={forkBlocked() ? "warn" : undefined}
+                  data-tooltip-tone={blocked() ? "warn" : undefined}
                   onClick={() => void runPower("fork")}
                 >
                   <span class={rows.rowLeft}>
@@ -549,6 +552,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                   role="menuitem"
                   class={`${rows.row} ${styles.powerRow} ${confirmReload() ? rows.rowDanger : ""}`}
                   data-arm="reload"
+                  data-tooltip={blocked()}
                   aria-disabled={powerDisabled() ? "true" : undefined}
                   onKeyDown={(e) => {
                     blockRepeatedEnter(e);
@@ -567,7 +571,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                         class={(confirmReload() ? "" : rows.rowIcon) ?? ""}
                       />
                     ))}
-                    {powerLabel("reload", () => t("thread.actions.confirmReloadRunning"))}
+                    {powerLabel("reload")}
                   </span>
                 </BaseButton>
 
@@ -575,6 +579,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                   <BaseButton
                     role="menuitem"
                     class={`${rows.row} ${styles.powerRow}`}
+                    data-tooltip={blocked()}
                     aria-disabled={powerDisabled() || !liveCanDetach() ? "true" : undefined}
                     onClick={() => {
                       if (liveCanDetach()) void runPower("detach");
@@ -597,6 +602,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                   role="menuitem"
                   class={`${rows.row} ${styles.powerRow} ${confirmArchive() ? rows.rowDanger : ""}`}
                   data-arm="archive"
+                  data-tooltip={liveIsFailedPending() ? undefined : blocked()}
                   aria-disabled={!liveIsFailedPending() && powerDisabled() ? "true" : undefined}
                   onKeyDown={(e) => {
                     blockRepeatedEnter(e);

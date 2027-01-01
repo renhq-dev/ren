@@ -2,6 +2,7 @@ import { createSignal, flush as flushSolid } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SchedulesClient } from "../../lib/daemon/client";
+import { t } from "../../lib/i18n/runtime";
 import { isDisabled } from "../../lib/interaction/inputGuards";
 import { contentHostId } from "../../lib/daemon/hostRef";
 import { PANE_LOADING_DELAY_MS } from "../../lib/pending";
@@ -174,6 +175,12 @@ describe("HeartbeatDialog", () => {
     expect(button("Open thread")).toBeUndefined();
     ctx.setOnline(false);
     flushSolid();
+    for (const action of ["Delete", "Run now"]) {
+      const control = button(action)!;
+      expect(control.disabled).toBe(false);
+      expect(control.dataset.tooltip).toBe(t("timeline.workflow.offline"));
+      expect(isDisabled(control)).toBe(true);
+    }
     expect(isDisabled(button("Run now")!)).toBe(true);
     ctx.inspect.mockRejectedValueOnce(
       new Error("Schedule not found: h1 requestType=schedule/inspect code=schedule_request_failed"),

@@ -1,11 +1,12 @@
-import { createMemo, type Accessor } from "solid-js";
+import { createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { baseName } from "../git/gitHistory";
 import { formatFileCount } from "../git/locationDiff";
 import type { ChangesLine } from "../git/locationGitStore";
 import type { Translator } from "../i18n/messages.ts";
 import { formatAheadBehind, type ThreadLocationInfo } from "../locations/location";
 import type { WorktreeSetupState } from "../locations/worktreeSetup";
-import { truncateText } from "../timeFormat";
+import { isElementOverflowing } from "../interaction/tooltip";
+import { ownedRef } from "../ownedRef";
 
 export function describeRightSidebarChanges(
   line: ChangesLine,
@@ -61,12 +62,34 @@ export function describeRightSidebarBranch(
   };
 }
 
-export function instructionPreview(text: string | undefined): string | undefined {
-  const line = text
-    ?.split("\n")
-    .find((entry) => entry.trim())
-    ?.trim();
-  return line ? truncateText(line, 120) : undefined;
+export function conciseTooltip(text: string | undefined) {
+  return text && text.length <= 180 && !/[\r\n]/.test(text) ? text : undefined;
+}
+
+export function createRowTooltip(
+  siblings: () => (HTMLElement | undefined)[],
+  describe: (clipped: boolean) => { text: string | undefined; detail?: string | undefined },
+) {
+  const [clipped, setClipped] = createSignal(false);
+  const content = createMemo(() => describe(clipped()));
+  const ref = ownedRef<HTMLElement>((el) => {
+    const check = () => {
+      const next = siblings().some((node) => node && isElementOverflowing(node));
+      const { text, detail } = untrack(() => describe(next));
+      if (text) el.dataset.tooltip = text;
+      else delete el.dataset.tooltip;
+      if (detail) el.dataset.tooltipDetail = detail;
+      else delete el.dataset.tooltipDetail;
+      setClipped(next);
+    };
+    el.addEventListener("pointerover", check);
+    el.addEventListener("focusin", check);
+    return () => {
+      el.removeEventListener("pointerover", check);
+      el.removeEventListener("focusin", check);
+    };
+  });
+  return { ref, content };
 }
 
 type SetupMode = "none" | "row" | "card";

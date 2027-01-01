@@ -4,6 +4,8 @@ import Network from "@lucide/solid/icons/network";
 import { createMemo, createSignal, onCleanup, Show, useContext } from "solid-js";
 import { hostIdFromKey, rawIdFromKey, toHostKey } from "../../lib/daemon/hostRef";
 import { daemonErrorText } from "../../lib/daemon/daemonRpc";
+import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
+import { createRowTooltip } from "../../lib/threads/rightSidebarView";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
@@ -38,6 +40,7 @@ function Run(props: SectionProps & { run: SwarmRun }) {
     run().peers.find((item) => item.agentId === rawIdFromKey(thread() ?? "")),
   );
   const online = createMemo(() => store?.available(host()));
+  const blocked = useBlockedAction(host, online);
   const [now, setNow] = createSignal(Date.now());
   createInterval(() => setNow(Date.now()), 1000, {
     when: () => !peer() && run().status === "active" && Boolean(online()),
@@ -65,7 +68,7 @@ function Run(props: SectionProps & { run: SwarmRun }) {
   const [error, setError] = createSignal("");
   const active = createMemo(() => run().status === "active");
   const confirm = createArmConfirm({
-    targetKey: () => (active() && online() && !stopping() ? run().id : null),
+    targetKey: () => (active() && !blocked() && !stopping() ? run().id : null),
     onConfirm: async (id) => {
       setStopping(true);
       setError("");
@@ -89,18 +92,14 @@ function Run(props: SectionProps & { run: SwarmRun }) {
     const trigger = popoverOpener(event.currentTarget) ?? event.currentTarget;
     store?.open(owner, run().id, isKeyboardActivation(event), trigger);
   };
-  const heading = () => (
-    <>
-      <Network size={15} aria-hidden="true" />
-      <span
-        class={styles.name}
-        translate="no"
-        data-tooltip={run().name}
-        data-tooltip-overflow="true"
-      >
-        {run().name}
-      </span>
-    </>
+  let titleEl: HTMLSpanElement | undefined;
+  let detailEl: HTMLSpanElement | undefined;
+  const tooltip = createRowTooltip(
+    () => [titleEl, detailEl],
+    (clipped) => ({
+      text: clipped ? run().name : t("timeline.swarm.open"),
+      detail: clipped ? detail() : undefined,
+    }),
   );
   return (
     <Show
@@ -126,8 +125,10 @@ function Run(props: SectionProps & { run: SwarmRun }) {
                 class={card.summaryToggle}
                 data-host-id={host() ?? ""}
                 aria-label={[t("timeline.swarm.open"), run().name, detail()].join(" ")}
-                data-tooltip={run().name}
-                data-tooltip-detail={detail()}
+                ref={tooltip.ref}
+                data-tooltip-no-warm="true"
+                data-tooltip={tooltip.content().text}
+                data-tooltip-detail={tooltip.content().detail}
                 onClick={open}
               />
               <span class={card.summaryIcon} aria-hidden="true">
@@ -136,7 +137,13 @@ function Run(props: SectionProps & { run: SwarmRun }) {
                 </GlyphSlot>
               </span>
               <div class={card.summaryTop}>
-                <span class={card.summaryTitle} translate="no">
+                <span
+                  ref={(el) => {
+                    titleEl = el;
+                  }}
+                  class={card.summaryTitle}
+                  translate="no"
+                >
                   {run().name}
                 </span>
                 <span class={card.age}>{elapsed()}</span>
@@ -147,13 +154,15 @@ function Run(props: SectionProps & { run: SwarmRun }) {
                       armed={confirm.isArmed()}
                       stopping={stopping()}
                       data-arm={run().id}
-                      disabled={!online()}
+                      disabled={Boolean(blocked())}
                       aria-label={
-                        confirm.isArmed()
-                          ? t("timeline.waiting.stopConfirm", { label: run().name })
-                          : t("ui.actions.stop")
+                        stopping()
+                          ? t("rightSidebar.activity.stopping", { label: run().name })
+                          : confirm.isArmed()
+                            ? t("timeline.waiting.stopConfirm", { label: run().name })
+                            : t("rightSidebar.activity.stopTarget", { label: run().name })
                       }
-                      data-tooltip={confirm.isArmed() ? undefined : t("ui.actions.stop")}
+                      data-tooltip={blocked() ?? t("ui.actions.stop")}
                       onClick={() => confirm.press()}
                       onBlur={confirm.blur}
                     />
@@ -162,7 +171,13 @@ function Run(props: SectionProps & { run: SwarmRun }) {
                 <ArrowUpRight class={card.summaryChevron ?? ""} size={14} aria-hidden="true" />
               </div>
               <div class={card.summaryMeta}>
-                <span class={card.summaryStage} data-tone={online() ? summary().kind : undefined}>
+                <span
+                  ref={(el) => {
+                    detailEl = el;
+                  }}
+                  class={card.summaryStage}
+                  data-tone={online() ? summary().kind : undefined}
+                >
                   <span class={card.summaryCurrent}>{detail()}</span>
                 </span>
                 <span class={card.segments} aria-hidden="true">
@@ -204,9 +219,15 @@ function Run(props: SectionProps & { run: SwarmRun }) {
             ]
               .filter(Boolean)
               .join(" ")}
-            data-tooltip={t("timeline.swarm.open")}
+            data-tooltip={current().unreadCount ? t("timeline.swarm.open") : run().name}
+            data-tooltip-overflow={current().unreadCount ? undefined : "true"}
+            data-tooltip-overflow-text={current().unreadCount ? run().name : undefined}
+            data-tooltip-no-warm="true"
           >
-            {heading()}
+            <Network size={15} aria-hidden="true" />
+            <span class={styles.name} translate="no">
+              {run().name}
+            </span>
             <span>
               {current().unreadCount
                 ? t("timeline.swarm.unread", { count: current().unreadCount })

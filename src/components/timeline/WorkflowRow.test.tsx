@@ -290,6 +290,10 @@ it("keeps an armed stop focused through snapshots and cancels it with Escape", (
   stop.click();
   flushSync();
   expect(peer.invoke).toHaveBeenCalledTimes(1);
+  expect(stop.getAttribute("aria-label")).toBe(
+    t("rightSidebar.activity.stopping", { label: base.name }),
+  );
+  expect(stop.dataset.tooltip).toBeUndefined();
 });
 
 it.each(["sidebar", "wake"] as const)("reveals the new run after resume from %s", async (mode) => {
@@ -352,14 +356,16 @@ it("follows the current stage independently of the worker name and preserves foc
   const worker = button('[data-thread-id="peer:worker"]');
   expect(worker.querySelector("[data-live-dot]")).toBeTruthy();
   const phases: WorkflowRun["phases"] = [
-    { title: "Implement", status: "running", detail: "Cache keys" },
+    { title: "Implement", status: "running", detail: "Cache keys. ".repeat(20) },
     { title: "Review", status: "pending" },
   ];
   update({ phases });
   const [first, second] = stages();
-  expect(first?.dataset.tooltipDetail).toBe("Cache keys");
+  expect(first?.dataset.tooltip).toBe(t("timeline.workflow.statusSentence.running"));
+  expect(first?.dataset.tooltipOverflowText).toBe(phases[0]?.title);
+  expect(first?.dataset.tooltipDetail).toBeUndefined();
   expect(first?.querySelector("[data-shimmer]")).toBeTruthy();
-  expect(second?.dataset.tooltipDetail).toBe("pending");
+  expect(second?.dataset.tooltip).toBe(t("timeline.workflow.statusSentence.pending"));
   second!.focus();
   update({
     phases: [{ ...phases[0]!, status: "succeeded" }, ...base.phases],
@@ -367,6 +373,7 @@ it("follows the current stage independently of the worker name and preserves foc
   });
   expect(document.activeElement).toBe(second);
   expect(first?.querySelector("[data-shimmer]")).toBeNull();
+  expect(first?.dataset.tooltip).toBe(t("timeline.workflow.statusSentence.succeeded"));
   expect(second?.getAttribute("aria-current")).toBe("step");
   expect(second?.querySelector("[data-shimmer]")?.textContent).toContain("Review");
   expect(worker.textContent).toContain("Review");
@@ -684,7 +691,9 @@ it("expands a collapsed workflow on timeline reveal and omits disclosure control
   });
   expect(document.querySelector('[data-workflow-id="r"] [aria-expanded]')).toBeNull();
   expect(button('[data-workflow-id="r"] [data-arm]')).toBeTruthy();
-  expect(document.querySelector('[data-workflow-id="r"]')?.textContent).toContain("running");
+  expect(document.querySelector('[data-workflow-id="r"]')?.textContent).toContain(
+    t("timeline.workflow.statusSentence.running"),
+  );
 
   const parallel: WorkflowRun = {
     ...base,
@@ -800,6 +809,7 @@ it("switches long stage lists to a compact fraction and keeps static summary too
   const title = staticCard.querySelector<HTMLElement>('[data-tooltip-overflow="true"]')!;
   expect(title.getAttribute("tabindex")).toBe("0");
   expect(title.getAttribute("data-tooltip")).toBe("audit-very-long-package-graph-cycles");
+  expect(title.dataset.tooltipDetail).toBeUndefined();
   expect(staticCard.querySelector("[data-arm]")).toBeTruthy();
 });
 

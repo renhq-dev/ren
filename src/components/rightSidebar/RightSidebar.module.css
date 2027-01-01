@@ -336,6 +336,18 @@
   color: var(--text-primary);
 }
 
+.navRow[data-tree-depth="1"] {
+  --tree-depth: 1;
+}
+
+.navRow[data-tree-depth="2"] {
+  --tree-depth: 2;
+}
+
+.navRow[data-tree-depth="3"] {
+  --tree-depth: 3;
+}
+
 .navRow {
   position: relative;
   isolation: isolate;

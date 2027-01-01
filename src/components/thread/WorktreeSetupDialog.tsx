@@ -72,7 +72,9 @@ function statusMeta(status: WorktreeSetupState["status"], state: () => WorktreeS
         tone="warn"
         class={styles.headerPill}
         translate="no"
+        tabindex={state().badge && state().compactBadge !== state().badge ? 0 : undefined}
         data-tooltip={state().badge ?? undefined}
+        data-tooltip-overflow={state().compactBadge === state().badge ? "true" : undefined}
       >
         <span class={styles.headerPillText}>{state().compactBadge}</span>
       </Pill>
@@ -116,7 +118,7 @@ export function WorktreeSetupDialog(props: WorktreeSetupDialogProps) {
           <>
             <ReadingHeader
               title={state().title}
-              subtitle={name() ? <span translate="no">{name()}</span> : undefined}
+              subtitle={name() || undefined}
               meta={statusMeta(status(), state)}
               closeLabel={t("thread.worktreeSetup.closeLabel")}
               onClose={() => onClose()()}

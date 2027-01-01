@@ -6,16 +6,14 @@ import {
   For,
   onCleanup,
   Show,
-  untrack,
   useContext,
 } from "solid-js";
 import { hostIdFromKey, toHostKey } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { createStableOrder } from "../../lib/interaction/stableOrder";
-import { isElementOverflowing } from "../../lib/interaction/tooltip";
+import { createRowTooltip } from "../../lib/threads/rightSidebarView";
 import { Keyed } from "../../lib/keyed";
-import { ownedRef } from "../../lib/ownedRef";
 import { useActivityFreeze } from "../../lib/daemon/hostConnectivity";
 import { createInterval } from "../../lib/platform/clock";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
@@ -102,26 +100,17 @@ function Run(
     [primaryTitle(), stageText() || (!running() ? statusLabel() : "")].filter(Boolean).join(" "),
   );
   const [stopError, setStopError] = createSignal("");
-  const [clipped, setClipped] = createSignal(false);
   let root: HTMLDivElement;
   let titleEl: HTMLSpanElement | undefined;
   let stageEl: HTMLSpanElement | undefined;
 
-  const checkOverflow = (el: HTMLButtonElement) => {
-    const next = Boolean(
-      (titleEl && isElementOverflowing(titleEl)) || (stageEl && isElementOverflowing(stageEl)),
-    );
-    if (next) {
-      el.setAttribute("data-tooltip", untrack(primaryTitle));
-      const detail = untrack(stageText);
-      if (detail) el.setAttribute("data-tooltip-detail", detail);
-      else el.removeAttribute("data-tooltip-detail");
-    } else {
-      el.removeAttribute("data-tooltip");
-      el.removeAttribute("data-tooltip-detail");
-    }
-    setClipped(next);
-  };
+  const tooltip = createRowTooltip(
+    () => [titleEl, stageEl],
+    (clipped) => ({
+      text: clipped ? primaryTitle() : undefined,
+      detail: clipped ? stageText() || undefined : undefined,
+    }),
+  );
 
   onCleanup(() => {
     if (root.contains(document.activeElement)) {
@@ -155,21 +144,14 @@ function Run(
       <div class={styles.summary}>
         <Show when={expandable()}>
           <BaseButton
-            ref={ownedRef((el) => {
-              const onCheck = () => checkOverflow(el);
-              el.addEventListener("pointerover", onCheck);
-              el.addEventListener("focusin", onCheck);
-              return () => {
-                el.removeEventListener("pointerover", onCheck);
-                el.removeEventListener("focusin", onCheck);
-              };
-            })}
+            ref={tooltip.ref}
+            data-tooltip-no-warm="true"
+            data-tooltip={tooltip.content().text}
+            data-tooltip-detail={tooltip.content().detail}
             class={styles.summaryToggle}
             aria-expanded={open() ? "true" : "false"}
             aria-controls={open() ? bodyId : undefined}
             aria-label={toggleLabel()}
-            data-tooltip={clipped() ? primaryTitle() : undefined}
-            data-tooltip-detail={clipped() && stageText() ? stageText() : undefined}
             onClick={() => onToggle()()}
           />
         </Show>
@@ -194,7 +176,6 @@ function Run(
             tabindex={expandable() ? undefined : 0}
             translate="no"
             data-tooltip={!expandable() ? primaryTitle() : undefined}
-            data-tooltip-detail={!expandable() && stageText() ? stageText() : undefined}
             data-tooltip-overflow={!expandable() ? "true" : undefined}
           >
             {primaryTitle()}
