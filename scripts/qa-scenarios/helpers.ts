@@ -3,6 +3,14 @@ import type { QaViewport } from "./types.ts";
 
 export const SCENARIO_TIMEOUT = 15_000;
 
+export function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((release) => {
+    resolve = release;
+  });
+  return { promise, resolve };
+}
+
 export function assertScenario(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`qa-scenario assertion failed: ${message}`);
 }

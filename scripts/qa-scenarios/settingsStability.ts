@@ -1,9 +1,15 @@
 import type { Page } from "playwright-core";
-import { assertScenario, openSettingsDialog, waitForHidden, waitForVisible } from "./helpers.ts";
+import {
+  assertScenario,
+  deferred,
+  openSettingsDialog,
+  waitForHidden,
+  waitForVisible,
+} from "./helpers.ts";
 
 export async function checkSettingsStability(page: Page, mobile: boolean) {
-  const summary = Promise.withResolvers<void>();
-  const access = Promise.withResolvers<void>();
+  const summary = deferred();
+  const access = deferred();
   await page.routeWebSocket(/\/ws(?:\?.*)?$/, (ws) => {
     const server = ws.connectToServer();
     ws.onMessage(async (message) => {
@@ -45,7 +51,7 @@ export async function checkSettingsStability(page: Page, mobile: boolean) {
         before.length === partial.length &&
         before.length === ready.length &&
         before.every((value, i) => value === partial[i] && value === ready[i]),
-      `Host actions moved during load: ${before} → ${partial} → ${ready}`,
+      `Host actions moved during load: ${JSON.stringify({ before, partial, ready })}`,
     );
     if (mobile) await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
