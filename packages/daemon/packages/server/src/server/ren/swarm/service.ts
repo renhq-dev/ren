@@ -7,25 +7,20 @@ import {
   type SwarmStart,
   type SwarmCommitInput,
 } from "@ren/protocol/ren/swarm";
-import type { RenHost } from "../features.js";
+import {
+  resolveAgentSelection,
+  resolveWorkspace,
+  resolveProfile,
+  type AgentRunHost,
+} from "../run-host.js";
+import type { SwarmActivityHost } from "./attention.js";
+import { createWakeRetry } from "../wake-retry.js";
 import { createSerialQueue, type SerialQueue } from "../utils.js";
 import { createBoard, now } from "./board.js";
 import { checkout } from "./git.js";
 import { SwarmStore } from "./store.js";
 
-export type SwarmHost = Pick<
-  RenHost,
-  | "profiles"
-  | "canUseTools"
-  | "workflowOrigin"
-  | "workflowWorkspace"
-  | "workflowProvider"
-  | "isThreadActive"
-  | "peerActivity"
-  | "onThreadStateChanged"
-  | "setBackgroundWork"
-  | "removeBackgroundWork"
->;
+export type SwarmHost = AgentRunHost & SwarmActivityHost;
 
 const key = (run: SwarmRun) => ({
   agentId: run.originAgentId,
@@ -45,9 +40,9 @@ export function createSwarmService(
   const queues = new Map<string, SerialQueue>();
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((listener) => listener());
-  const retries = new Map<string, ReturnType<typeof setTimeout>>();
   let disposed = false;
   const isDisposed = () => disposed;
+  const retries = createWakeRetry(isDisposed);
 
   function queueFor(run: SwarmRun) {
     const queue = queues.get(run.worktree);
@@ -55,24 +50,19 @@ export function createSwarmService(
     return queue;
   }
 
-  async function wake(run: SwarmRun, attempt = 0) {
-    retries.delete(run.id);
-    try {
-      if (!(await host.isThreadActive(run.originAgentId)) || disposed) return;
-      const text = `Swarm ${run.name} ${run.status}. ${run.signedOffCount}/${run.peers.length} signed off, ${run.commitCount} commits on ${run.branch}. Use swarm_summary with runId ${run.id}.`;
-      await ren.agents
-        .ref(run.originAgentId)
-        .send(text, { messageId: wakeMessageId(run.id), activeTurnBehavior: "steer" });
-      if (!isDisposed()) store.delivered(run.id);
-    } catch (error) {
-      if (disposed) return;
-      console.error("[ren-swarm] Could not wake coordinator", error);
-      if (attempt < 4)
-        retries.set(
-          run.id,
-          setTimeout(() => void wake(run, attempt + 1), 15000 * 2 ** attempt),
-        );
-    }
+  function wake(run: SwarmRun) {
+    return retries.send(
+      run.id,
+      async () => {
+        if (!(await host.isThreadActive(run.originAgentId)) || disposed) return;
+        const text = `Swarm ${run.name} ${run.status}. ${run.signedOffCount}/${run.peers.length} signed off, ${run.commitCount} commits on ${run.branch}. Use swarm_summary with runId ${run.id}.`;
+        await ren.agents
+          .ref(run.originAgentId)
+          .send(text, { messageId: wakeMessageId(run.id), activeTurnBehavior: "steer" });
+        if (!isDisposed()) store.delivered(run.id);
+      },
+      (error) => console.error("[ren-swarm] Could not wake coordinator", error),
+    );
   }
 
   function changed(run: SwarmRun) {
@@ -182,34 +172,22 @@ export function createSwarmService(
     const names = new Set(input.peers.map((p) => p.name.toLowerCase()));
     if (names.has("user") || names.size !== input.peers.length)
       throw new Error("Choose distinct peer names other than user");
-    const origin = await host.workflowOrigin(originAgentId);
+    const origin = await host.runOrigin(originAgentId);
     const workspaceId = input.workspaceId ?? origin.workspaceId;
     if (!workspaceId || origin.denyTools)
       throw new Error("A local workspace with tools enabled is required");
-    const workspace = await host.workflowWorkspace(workspaceId);
-    if (!workspace || workspace.archivedAt) throw new Error("Unknown swarm workspace");
+    const workspace = await resolveWorkspace(host, workspaceId);
     const target = await checkout(workspace.cwd, input.expectedBranch);
-    const profiles = host.profiles();
     const specs = await Promise.all(
       input.peers.map(async ({ name, profileId }) => {
-        const selection = profileId ? profiles.find((p) => p.id === profileId) : origin.config;
-        if (!selection) throw new Error(`Unknown profile: ${profileId}`);
-        const { provider, modeId, thinkingOptionId, options, systemPrompt } = selection;
+        const selection = profileId ? resolveProfile(host, profileId) : origin.config;
+        const { provider } = selection;
         if (!host.canUseTools(provider, peerTools))
           throw new Error(`Swarm tools unavailable for ${provider}`);
-        const entry = await host.workflowProvider(provider, workspace.cwd);
-        const model = selection.model ?? entry.models?.find((m) => m.isDefault)?.id;
-        if (!entry.enabled || entry.status !== "ready" || !model)
-          throw new Error(`Unavailable provider or model: ${provider}`);
+        const { model, config } = await resolveAgentSelection(host, selection, workspace.cwd);
         return {
           peer: { name, profileId, provider, model, agentId: randomUUID() },
-          config: {
-            provider: `${provider}/${model}`,
-            modeId,
-            thinkingOptionId,
-            options,
-            systemPrompt,
-          },
+          config,
         };
       }),
     );
@@ -336,7 +314,7 @@ export function createSwarmService(
       disposed = true;
       unsubscribe();
       listeners.clear();
-      for (const timer of retries.values()) clearTimeout(timer);
+      retries.dispose();
       await Promise.all(Array.from(queues.values(), (queue) => queue(async () => {})));
       board.dispose();
       for (const run of active.values()) host.removeBackgroundWork(key(run));

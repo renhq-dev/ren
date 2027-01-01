@@ -1,13 +1,11 @@
+import type { z } from "zod";
+import type {
+  PromptPredictionEntrySchema,
+  PromptPredictionsEventSchema,
+} from "./prompt-predictions-schemas.js";
+
 export const PROMPT_PREDICTIONS_PLUGIN_ID = "ren-prompt-predictions";
 
-export interface PromptPredictionEntry {
-  turnKey: string;
-  predictions: string[];
-  updatedAt: string;
-}
-
+export type PromptPredictionEntry = z.infer<typeof PromptPredictionEntrySchema>;
 export type PromptPredictions = Record<string, PromptPredictionEntry>;
-
-export type PromptPredictionsEvent =
-  | { type: "snapshot"; entries: PromptPredictions }
-  | { type: "update"; changes: Record<string, PromptPredictionEntry | null> };
+export type PromptPredictionsEvent = z.infer<typeof PromptPredictionsEventSchema>;

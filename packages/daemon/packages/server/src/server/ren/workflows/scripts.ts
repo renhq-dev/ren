@@ -4,6 +4,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { parse, type Expression, type Node } from "acorn";
 import { WorkflowMetaSchema, type WorkflowTemplate } from "@ren/protocol/ren/workflows";
 import { z } from "zod";
+import { RunError } from "../run-host.js";
 
 export const LaunchInput = z.object({
   title: z.string().trim().min(1).max(120).optional(),
@@ -15,14 +16,6 @@ export const LaunchInput = z.object({
   resumeRunId: z.string().min(1).optional(),
   validateOnly: z.boolean().optional(),
 });
-
-export class WorkflowError extends Error {
-  readonly code: string;
-  constructor(code: string, message: string) {
-    super(`${code}: ${message}`);
-    this.code = code;
-  }
-}
 
 function literal(node: Expression | null): unknown {
   if (node?.type === "Literal" && typeof node.value === "string") return node.value;
@@ -149,6 +142,6 @@ export async function source(input: z.output<typeof LaunchInput>, cwd: string) {
   if (input.script) return input.script;
   if (input.scriptPath) return readScript(resolve(cwd, input.scriptPath), cwd);
   const found = (await templates(cwd)).find((t) => t.name === input.name);
-  if (!found) throw new WorkflowError("UNKNOWN_WORKFLOW", String(input.name));
+  if (!found) throw new RunError("UNKNOWN_WORKFLOW", String(input.name));
   return readScript(found.scriptPath, cwd);
 }

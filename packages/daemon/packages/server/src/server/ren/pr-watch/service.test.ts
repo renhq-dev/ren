@@ -736,6 +736,25 @@ describe("watch service", () => {
     expect(gh.sends.map((send) => send.messageId)).toEqual([`pr-watch:${watch.id}:1`]);
   });
 
+  it("backs off four times for an undeliverable final wake and keeps its message ID", async () => {
+    const send = vi.fn(async () => {
+      throw new Error("offline");
+    });
+    const service = await start({ send });
+    const watch = await service.create({ agentId: "t1", prs: [URL], wakeOn: ["merged_or_closed"] });
+    gh.snap = snapshot({ state: "merged", mergeCommitSha: "merge123" });
+    await service.pollNow(URL);
+    await vi.advanceTimersByTimeAsync(0);
+    for (const [index, delay] of [15_000, 30_000, 60_000, 120_000].entries()) {
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(send).toHaveBeenCalledTimes(index + 1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(send).toHaveBeenLastCalledWith("t1", expect.any(String), `pr-watch:${watch.id}:1`);
+    }
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(send).toHaveBeenCalledTimes(5);
+  });
+
   it("never retries a wake after the watch is stopped", async () => {
     const service = await start();
     const watch = await service.create({

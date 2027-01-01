@@ -14,7 +14,8 @@ import { createService } from "./service.js";
 import { WorkflowStore } from "./store.js";
 import { templates, source } from "./scripts.js";
 import { compact, display } from "./view.js";
-import { createWorkers, resolveWorker, validator, type WorkerHost } from "./workers.js";
+import { createWorkers, resolveWorker, validator } from "./workers.js";
+import type { AgentSelectionHost } from "../run-host.js";
 
 const dirs: string[] = [];
 const services: ReturnType<typeof createService>[] = [];
@@ -29,9 +30,9 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { force: true, recursive: true });
 });
 const origin = { cwd: "/repo", config: { provider: "claude", model: "test" }, denyTools: false };
-const host: WorkerHost = {
-  workflowOrigin: async () => origin,
-  workflowWorkspace: async () => null,
+const host: AgentSelectionHost = {
+  runOrigin: async () => origin,
+  runWorkspace: async () => null,
   profiles: () => [
     {
       id: "fast",
@@ -44,12 +45,12 @@ const host: WorkerHost = {
       systemPrompt: "priority worker",
     },
   ],
-  workflowProvider: async (provider) => ({
+  runProvider: async (provider) => ({
     provider,
     status: "ready",
     enabled: provider !== "absent",
   }),
-  canSubmit: () => true,
+  canUseTools: () => true,
 };
 const header = 'export const meta={name:"check",description:"goal"};';
 
@@ -218,7 +219,6 @@ it("recovers stale calls, sends a stable terminal wake and resumes only matching
   const deps = {
     ...host,
     isThreadActive: async () => true,
-    threadCwd: () => origin.cwd,
     onThreadDeleted: () => vi.fn(),
     setBackgroundWork: vi.fn(),
     removeBackgroundWork: vi.fn(),
@@ -321,7 +321,7 @@ it("overrides permissive modes on explicit and inherited denial, independently o
   await expect(
     resolveWorker(host, restrictive, { provider: "other", model: "test", tools: "allow" }),
   ).rejects.toMatchObject({ code: "TOOLS_DENY_UNSUPPORTED" });
-  const disabled = { ...host, canSubmit: () => false };
+  const disabled = { ...host, canUseTools: () => false };
   expect((await resolveWorker(disabled, origin, {})).config.toolPolicy).toBeUndefined();
   const fallback = await resolveWorker(disabled, origin, { schema: { type: "string" } });
   expect(fallback.submit).toBe(false);
@@ -348,7 +348,6 @@ it("replays a successful branch before a blocked retry and records unique delive
     {
       ...host,
       isThreadActive: async () => true,
-      threadCwd: () => origin.cwd,
       onThreadDeleted: () => vi.fn(),
       setBackgroundWork: vi.fn(),
       removeBackgroundWork: vi.fn(),
@@ -385,8 +384,8 @@ function fixture() {
   const roots = new Map(["main", "nested", "other", "archived"].map((id) => [id, temp()]));
   const deps = {
     ...host,
-    workflowOrigin: async () => ({ ...origin, workspaceId: "main", cwd: roots.get("main")! }),
-    workflowWorkspace: async (id: string) => {
+    runOrigin: async () => ({ ...origin, workspaceId: "main", cwd: roots.get("main")! }),
+    runWorkspace: async (id: string) => {
       const cwd = roots.get(id);
       return cwd
         ? {
@@ -397,9 +396,8 @@ function fixture() {
           }
         : null;
     },
-    workflowProvider: vi.fn(host.workflowProvider),
+    runProvider: vi.fn(host.runProvider),
     isThreadActive: vi.fn(async (_id: string) => true),
-    threadCwd: () => origin.cwd,
     onThreadDeleted: () => vi.fn(),
     setBackgroundWork: vi.fn(),
     removeBackgroundWork: vi.fn(),
@@ -493,7 +491,7 @@ it("uses the target's repo template, checks providers there and places overrides
   await expect(service.launch("caller", { ...input, validateOnly: true })).resolves.toMatchObject({
     valid: true,
   });
-  expect(deps.workflowProvider.mock.calls).toEqual([
+  expect(deps.runProvider.mock.calls).toEqual([
     ["codex", roots.get("nested")],
     ["claude", roots.get("other")],
   ]);
@@ -503,9 +501,7 @@ it("uses the target's repo template, checks providers there and places overrides
     [{ workspaceId: "nested", config: { cwd: roots.get("nested") } }],
     [{ workspaceId: "other", config: { cwd: roots.get("other") } }],
   ]);
-  expect(deps.workflowProvider.mock.calls.slice(-2)).toEqual(
-    deps.workflowProvider.mock.calls.slice(0, 2),
-  );
+  expect(deps.runProvider.mock.calls.slice(-2)).toEqual(deps.runProvider.mock.calls.slice(0, 2));
 });
 
 it.each(["archived", "remote:unknown"])(
@@ -687,7 +683,7 @@ it("replays cached session turns in the saved workspace and refuses an unavailab
     "RESUME_MISMATCH",
   );
   client.createAgent.mockClear();
-  deps.workflowProvider.mockClear();
+  deps.runProvider.mockClear();
   const resumed = await finish((await service.resume(first.id)).runId);
   expect(resumed).toMatchObject({
     status: "succeeded",
@@ -702,7 +698,7 @@ it("replays cached session turns in the saved workspace and refuses an unavailab
   expect(client.createAgent.mock.calls).toMatchObject([
     [{ workspaceId: "nested", initialPrompt: "review" }],
   ]);
-  expect(deps.workflowProvider.mock.calls.map(([, cwd]) => cwd)).toEqual(
+  expect(deps.runProvider.mock.calls.map(([, cwd]) => cwd)).toEqual(
     Array(4).fill(roots.get("nested")),
   );
   expect(

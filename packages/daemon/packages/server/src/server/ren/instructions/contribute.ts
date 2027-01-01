@@ -3,8 +3,8 @@ import { INSTRUCTIONS_PLUGIN_ID } from "@ren/protocol/ren/instructions";
 import { modelFamily } from "@ren/protocol/ren/model-family";
 import { handleRenRpcs } from "../rpc.js";
 import type { SkillProviders } from "../skills/roots.js";
-import { threadLinksPromptNudge } from "../thread-links/contribute.js";
-import { visualsPromptNudge } from "../visuals/contribute.js";
+import { threadLinksPromptNudge } from "./thread-links.js";
+import { visualsPromptNudge } from "../visuals/nudge.js";
 import {
   appliedOpensFile,
   createInstructionsWriter,

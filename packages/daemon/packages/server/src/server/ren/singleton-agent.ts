@@ -7,6 +7,7 @@ import {
   type AgentStorage,
   type StoredAgentRecord,
 } from "../agent/agent-storage.js";
+import { createSerialQueue, type SerialQueue } from "./utils.js";
 
 type AgentStatus = StoredAgentRecord["lastStatus"];
 
@@ -105,24 +106,16 @@ function toStoredMatch(record: StoredAgentRecord): LiveSingletonMatch {
 export function createSingletonAgentCoordinator(
   deps: SingletonAgentCoordinatorDeps,
 ): SingletonAgentCoordinator {
-  const tails = new Map<string, Promise<void>>();
+  const queues = new Map<string, { enqueue: SerialQueue; pending: number }>();
 
   async function withKey<T>(key: string, operation: () => Promise<T>): Promise<T> {
-    const previous = tails.get(key) ?? Promise.resolve();
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const next = previous.then(() => gate);
-    tails.set(key, next);
-    await previous;
+    const queue = queues.get(key) ?? { enqueue: createSerialQueue(), pending: 0 };
+    queues.set(key, queue);
+    queue.pending++;
     try {
-      return await operation();
+      return await queue.enqueue(operation);
     } finally {
-      release();
-      if (tails.get(key) === next) {
-        tails.delete(key);
-      }
+      if (--queue.pending === 0) queues.delete(key);
     }
   }
 

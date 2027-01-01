@@ -1,5 +1,4 @@
 import { join } from "node:path";
-import { defineSubscription } from "@ren/plugin";
 import type { PluginServerContext } from "@ren/plugin/server";
 import {
   WORKFLOWS_PLUGIN_ID,
@@ -9,22 +8,15 @@ import {
   WorkflowSnapshotSchema,
 } from "@ren/protocol/ren/workflows";
 import { z } from "zod";
-import type { PrWatchHost } from "../pr-watch/contribute.js";
-import { handleRenRpcs } from "../rpc.js";
+import type { AgentRunHost } from "../run-host.js";
+import { handleRenRpcs, handleStateSubscription } from "../rpc.js";
 import { renStateDir } from "../state-dir.js";
 import { defineRenTool } from "../tools.js";
 import { compact } from "./view.js";
 import { LaunchInput } from "./scripts.js";
 import { createService } from "./service.js";
-import type { WorkerHost } from "./workers.js";
 
-const state = defineSubscription({
-  name: "state",
-  input: WorkflowFilterSchema,
-  event: WorkflowSnapshotSchema,
-});
-
-export function createWorkflows(host: WorkerHost & PrWatchHost, admit: () => void) {
+export function createWorkflows(host: AgentRunHost, admit: () => void) {
   let service: ReturnType<typeof createService> | undefined;
   function current() {
     if (!service) throw new Error("Workflows are not running");
@@ -43,11 +35,16 @@ export function createWorkflows(host: WorkerHost & PrWatchHost, admit: () => voi
       "get-history": (input) => runs.history(input),
       "list-templates": ({ agentId }) => runs.templates(agentId),
     });
-    server.handle(state, ({ agentId }, ctx) => {
-      const emit = () => void ctx.push({ runs: runs.list(agentId) }).catch(() => undefined);
-      emit();
-      return runs.subscribe(emit);
-    });
+    handleStateSubscription(
+      server,
+      WorkflowFilterSchema,
+      WorkflowSnapshotSchema,
+      ({ agentId }, push) => {
+        const emit = () => push({ runs: runs.list(agentId) });
+        emit();
+        return runs.subscribe(emit);
+      },
+    );
     return () => {
       archive();
       deleted();

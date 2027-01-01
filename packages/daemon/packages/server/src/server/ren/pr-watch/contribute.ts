@@ -1,12 +1,10 @@
-import { defineSubscription } from "@ren/plugin";
 import type { PluginServerContext, PluginServerContribution } from "@ren/plugin/server";
 import { PR_WATCH_PLUGIN_ID, prWatchWorkId, type WatchView } from "@ren/protocol/ren/pr-watch";
+import { WatchSnapshotSchema } from "@ren/protocol/ren/pr-watch-schemas";
 import { z } from "zod";
-import type {
-  DaemonBackgroundWorkInput,
-  DaemonBackgroundWorkKey,
-} from "../../agent/background-work/index.js";
-import { handleRenRpcs } from "../rpc.js";
+import type { DaemonBackgroundWorkKey } from "../../agent/background-work/index.js";
+import { handleRenRpcs, handleStateSubscription } from "../rpc.js";
+import type { BackgroundRunHost } from "../run-host.js";
 import type { RenTool } from "../tools.js";
 import { defaultRunner } from "./gh.js";
 import { parsePrInput, prLabel, prUrl, refFromUrl, samePr } from "./pr-ref.js";
@@ -14,18 +12,8 @@ import { createWatchService, fileStorage, type WatchService } from "./service.js
 import { defaultStateFile } from "./store.js";
 import { createPrWatchTools } from "./tools.js";
 
-const stateSubscription = defineSubscription({
-  name: "state",
-  input: z.object({ agentId: z.string().min(1).optional() }),
-  event: z.unknown(),
-});
-
-export interface PrWatchHost {
+export interface PrWatchHost extends BackgroundRunHost {
   threadCwd(threadId: string): string | null;
-  isThreadActive(threadId: string): Promise<boolean>;
-  onThreadDeleted(listener: (threadId: string) => void): () => void;
-  setBackgroundWork(work: DaemonBackgroundWorkInput): void;
-  removeBackgroundWork(key: DaemonBackgroundWorkKey): void;
 }
 
 interface PrWatch {
@@ -138,15 +126,18 @@ export function createPrWatch(host: PrWatchHost): PrWatch {
       },
     });
 
-    server.handle(stateSubscription, async (input, ctx) => {
-      await started;
-      const emit = () => void ctx.push(service.snapshot(input.agentId)).catch(() => undefined);
-      const unsubscribe = service.subscribe(emit);
-      emit();
-      return () => {
-        unsubscribe();
-      };
-    });
+    handleStateSubscription(
+      server,
+      z.object({ agentId: z.string().min(1).optional() }),
+      WatchSnapshotSchema,
+      async ({ agentId }, push) => {
+        await started;
+        const emit = () => push(service.snapshot(agentId));
+        const unsubscribe = service.subscribe(emit);
+        emit();
+        return unsubscribe;
+      },
+    );
 
     return () => {
       disposed = true;

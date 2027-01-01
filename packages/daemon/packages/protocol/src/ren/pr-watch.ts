@@ -10,33 +10,15 @@ import type {
   WakeViewSchema,
   WatchedStatusSchema,
   WatchViewSchema,
-} from "./plugin-rpc-schemas.js";
+  WatchSnapshotSchema,
+} from "./pr-watch-schemas.js";
+import { WAKE_EVENTS, END_REASONS } from "./plugin-rpc-values.js";
+
+export { WAKE_EVENTS, END_REASONS };
 
 export const PR_WATCH_PLUGIN_ID = "ren-pr-watch";
 
-export const WAKE_EVENTS = [
-  "check_failed",
-  "checks_finished",
-  "review_or_comment",
-  "ready_to_merge",
-  "conflicts",
-  "merged_or_closed",
-  "workflow_finished",
-  "after_merge",
-] as const;
-
 export type WakeEventKind = (typeof WAKE_EVENTS)[number];
-
-export const END_REASONS = [
-  "merged",
-  "closed",
-  "workflow_finished",
-  "after_merge",
-  "stopped",
-  "archived",
-  "replaced",
-  "error",
-] as const;
 
 export type EndReason = (typeof END_REASONS)[number];
 
@@ -55,9 +37,7 @@ export type PrRef = Pick<EventRef, "repo" | "number">;
 
 export type EventRef = Pick<WakeEvent, "repo" | "number" | "title">;
 
-export interface WatchSnapshot {
-  watches: WatchView[];
-}
+export type WatchSnapshot = z.infer<typeof WatchSnapshotSchema>;
 
 const MESSAGE_PREFIX = "pr-watch:";
 

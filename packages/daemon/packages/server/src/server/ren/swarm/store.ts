@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { inTransaction, openRunDb } from "../sqlite-store.js";
 import {
   SwarmMessageSchema,
   SwarmRunSchema,
@@ -10,13 +10,11 @@ import {
 } from "@ren/protocol/ren/swarm";
 
 export class SwarmStore {
-  private db: DatabaseSync;
+  private readonly db;
   constructor(readonly directory: string) {
-    mkdirSync(directory, { recursive: true });
-    this.db = new DatabaseSync(join(directory, "runs.sqlite"));
-    this.db.exec(`
-      PRAGMA journal_mode=WAL;
-      PRAGMA foreign_keys=ON;
+    this.db = openRunDb(
+      directory,
+      `
       CREATE TABLE IF NOT EXISTS runs (
         id TEXT PRIMARY KEY, origin TEXT NOT NULL, snapshot TEXT NOT NULL, wake INTEGER DEFAULT 0
       );
@@ -24,7 +22,8 @@ export class SwarmStore {
         run TEXT REFERENCES runs(id) ON DELETE CASCADE, id INTEGER NOT NULL,
         sender TEXT NOT NULL, entry TEXT NOT NULL, PRIMARY KEY(run,id)
       );
-    `);
+    `,
+    );
   }
 
   create(run: SwarmRun) {
@@ -59,8 +58,7 @@ export class SwarmStore {
   }
 
   save(run: SwarmRun, message?: SwarmMessage) {
-    this.db.exec("BEGIN");
-    try {
+    inTransaction(this.db, () => {
       if (message)
         this.db
           .prepare("INSERT INTO messages VALUES (?,?,?,?)")
@@ -68,11 +66,7 @@ export class SwarmStore {
       this.db
         .prepare("UPDATE runs SET snapshot=?,wake=? WHERE id=?")
         .run(JSON.stringify(run), Number(run.status !== "active"), run.id);
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
+    });
   }
 
   messages(runId: string, cursor = 0, limit = 50, exclude?: string): SwarmMessages {

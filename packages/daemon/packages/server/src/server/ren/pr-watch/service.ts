@@ -306,7 +306,7 @@ export function createWatchService(deps: WatchServiceDeps) {
 
   const subscribe = (subscriber: (snapshot: WatchSnapshot) => void) => {
     subscribers.add(subscriber);
-    return () => subscribers.delete(subscriber);
+    return () => void subscribers.delete(subscriber);
   };
 
   const dispose = async () => {

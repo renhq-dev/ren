@@ -17,7 +17,7 @@ import { DaemonClient } from "../test-utils/daemon-client.js";
 import { createTestAgentClient } from "../test-utils/fake-agent-client.js";
 import { callMcp } from "../test-utils/ren/mcp.js";
 import { createTestRenDaemon, type TestRenDaemon } from "../test-utils/ren-daemon.js";
-import { THREAD_LINK_NUDGE } from "./thread-links/contribute.js";
+import { THREAD_LINK_NUDGE } from "./instructions/thread-links.js";
 import { VISUAL_NUDGE } from "./visuals/guide.js";
 
 const SIDEBAR_TOOLS = ["get_sidebar", "manage_folder", "organize_thread"];

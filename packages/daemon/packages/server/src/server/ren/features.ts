@@ -33,10 +33,9 @@ import { createLimitSkips } from "./warm-helper/limits.js";
 import type { SwarmActivityHost } from "./swarm/attention.js";
 import { createSwarm } from "./swarm/contribute.js";
 import { createWorkflows } from "./workflows/contribute.js";
-import type { WorkerHost } from "./workflows/workers.js";
+import type { AgentSelectionHost } from "./run-host.js";
 
-export interface RenHost extends PrWatchHost, SkillsHost, WorkerHost, SwarmActivityHost {
-  canUseTools(provider: string, names: readonly string[]): boolean;
+export interface RenHost extends PrWatchHost, SkillsHost, AgentSelectionHost, SwarmActivityHost {
   config(): RenConfig | undefined;
   isBackground(threadId: string): boolean;
   renameThread(threadId: string, title: string): Promise<void>;

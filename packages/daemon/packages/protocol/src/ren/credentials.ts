@@ -1,13 +1,12 @@
 import type { z } from "zod";
-import type { HarnessKeyChangeSchema, HarnessKeyViewSchema } from "./plugin-rpc-schemas.js";
+import type { HarnessKeyChangeSchema, HarnessKeyViewSchema } from "./credentials-schemas.js";
+import { API_KEY_HARNESSES, HARNESS_KEY_MODES } from "./plugin-rpc-values.js";
+
+export { API_KEY_HARNESSES, HARNESS_KEY_MODES };
 
 export const CREDENTIALS_PLUGIN_ID = "ren-credentials";
 
-export const API_KEY_HARNESSES = ["antigravity", "claude"] as const;
-
 export type ApiKeyHarness = (typeof API_KEY_HARNESSES)[number];
-
-export const HARNESS_KEY_MODES = ["subscription", "key"] as const;
 
 export type HarnessKeyMode = (typeof HARNESS_KEY_MODES)[number];
 

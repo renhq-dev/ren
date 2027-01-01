@@ -1,4 +1,4 @@
-import { defineRpc } from "@ren/plugin";
+import { defineRpc, defineSubscription, type PluginCleanup } from "@ren/plugin";
 import type { PluginHandlerContext, PluginServerContext } from "@ren/plugin/server";
 import type { RenPluginId } from "@ren/protocol/ren/plugin-rpc";
 import { REN_PLUGIN_RPC_SCHEMAS } from "@ren/protocol/ren/plugin-rpc-schemas";
@@ -38,4 +38,19 @@ export function handleRenRpcs<P extends RenPluginId>(
       schema.output.parse(await handler(input, context)),
     );
   }
+}
+
+export function handleStateSubscription<Input extends ZodType, Event extends ZodType>(
+  server: PluginServerContext,
+  input: Input,
+  event: Event,
+  subscribe: (
+    input: ZodOutput<Input>,
+    push: (value: ZodInput<Event>) => void,
+  ) => PluginCleanup | Promise<PluginCleanup>,
+): void {
+  server.handle<Input, ZodType>(
+    defineSubscription({ name: "state", input, event }),
+    (filter, ctx) => subscribe(filter, (value) => void ctx.push(value).catch(() => undefined)),
+  );
 }

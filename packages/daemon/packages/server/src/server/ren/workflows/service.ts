@@ -10,22 +10,21 @@ import {
   type WorkflowRun,
 } from "@ren/protocol/ren/workflows";
 import { z } from "zod";
-import type { PrWatchHost } from "../pr-watch/contribute.js";
+import {
+  resolveWorkspace,
+  resolveProfile,
+  resolveProvider,
+  RunError,
+  type AgentRunHost,
+  type Origin,
+} from "../run-host.js";
+import { createWakeRetry } from "../wake-retry.js";
 import { errorText, sliceSafeHead } from "../utils.js";
 import { executeScript, type Request } from "./runtime.js";
-import { type LaunchInput, parseScript, source, templates, WorkflowError } from "./scripts.js";
+import { type LaunchInput, parseScript, source, templates } from "./scripts.js";
 import { WorkflowStore, type Program } from "./store.js";
 import { badge, compact, display, finish } from "./view.js";
-import {
-  bounded,
-  createWorkers,
-  profile,
-  provider,
-  resolveWorker,
-  workspace,
-  type Origin,
-  type WorkerHost,
-} from "./workers.js";
+import { bounded, createWorkers, resolveWorker } from "./workers.js";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const key = (run: WorkflowRun) => ({
@@ -47,7 +46,7 @@ function nextWorkerTitle(
 }
 
 export function createService(
-  host: WorkerHost & PrWatchHost,
+  host: AgentRunHost,
   ren: RenApi,
   directory: string,
   admit?: () => void,
@@ -58,35 +57,26 @@ export function createService(
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((listener) => listener());
   let disposed = false;
-  const retries = new Set<ReturnType<typeof setTimeout>>();
   const isDisposed = () => disposed;
-  async function wake(run: WorkflowRun, attempt = 0) {
-    try {
-      if (!(await host.isThreadActive(run.originAgentId)) || disposed) return;
-      const summary =
-        run.display?.summary ??
-        run.errorSummary ??
-        `${run.completedCalls}/${run.totalCalls} calls completed`;
-      const label = run.title && run.title !== run.name ? `${run.name} (${run.title})` : run.name;
-      const message = `Workflow ${label} ${run.status}. ${summary}\nUse workflow_status with runId ${run.id} for the result.`;
-      await ren.agents
-        .ref(run.originAgentId)
-        .send(message, { activeTurnBehavior: "steer", messageId: wakeMessageId(run.id) });
-      if (!isDisposed()) store.delivered(run.id);
-    } catch (error) {
-      if (isDisposed()) return;
-      console.error("[ren-workflows] Could not wake thread", error);
-      if (attempt < 4) {
-        const timer = setTimeout(
-          () => {
-            retries.delete(timer);
-            void wake(run, attempt + 1);
-          },
-          15000 * 2 ** attempt,
-        );
-        retries.add(timer);
-      }
-    }
+  const retries = createWakeRetry(isDisposed);
+  function wake(run: WorkflowRun) {
+    return retries.send(
+      run.id,
+      async () => {
+        if (!(await host.isThreadActive(run.originAgentId)) || disposed) return;
+        const summary =
+          run.display?.summary ??
+          run.errorSummary ??
+          `${run.completedCalls}/${run.totalCalls} calls completed`;
+        const label = run.title && run.title !== run.name ? `${run.name} (${run.title})` : run.name;
+        const message = `Workflow ${label} ${run.status}. ${summary}\nUse workflow_status with runId ${run.id} for the result.`;
+        await ren.agents
+          .ref(run.originAgentId)
+          .send(message, { activeTurnBehavior: "steer", messageId: wakeMessageId(run.id) });
+        if (!isDisposed()) store.delivered(run.id);
+      },
+      (error) => console.error("[ren-workflows] Could not wake thread", error),
+    );
   }
   for (const run of store.list(undefined, "wake=1")) void wake(run);
 
@@ -121,12 +111,13 @@ export function createService(
     const parsed = parseScript(script);
     const checked = new Set<string>();
     for (const { profileId, provider: explicit, workspaceId } of parsed.selections) {
-      const name = profileId ? profile(host, profileId).provider : explicit;
+      const name = profileId ? resolveProfile(host, profileId).provider : explicit;
       if (workspaceId === null) continue;
-      const { cwd } = workspaceId === undefined ? target : await workspace(host, workspaceId);
+      const { cwd } =
+        workspaceId === undefined ? target : await resolveWorkspace(host, workspaceId);
       const key = JSON.stringify([name, cwd]);
       if (!name || checked.has(key)) continue;
-      await provider(host, name, cwd);
+      await resolveProvider(host, name, cwd);
       checked.add(key);
     }
     return parsed;
@@ -135,17 +126,17 @@ export function createService(
   async function launch(agentId: string, input: z.output<typeof LaunchInput>) {
     const previous = input.resumeRunId ? store.get(input.resumeRunId, agentId) : null;
     if (previous && !["interrupted", "failed", "stopped"].includes(previous.status))
-      throw new WorkflowError("NOT_RESUMABLE", previous.status);
+      throw new RunError("NOT_RESUMABLE", previous.status);
     const count = [input.name, input.script, input.scriptPath].filter(Boolean).length;
     if (count > 1 || (!previous && count !== 1))
       throw new Error("Choose one of name, script or scriptPath, or supply resumeRunId");
-    const origin = await host.workflowOrigin(agentId);
+    const origin = await host.runOrigin(agentId);
     const saved = previous ? store.program(previous.id) : null;
     const workspaceId = saved?.workspaceId ?? origin.workspaceId;
     if (saved && input.workspaceId && input.workspaceId !== workspaceId)
-      throw new WorkflowError("RESUME_MISMATCH", "Workspace changed");
+      throw new RunError("RESUME_MISMATCH", "Workspace changed");
     const targetId = input.workspaceId ?? workspaceId;
-    const resolved = targetId ? await workspace(host, targetId) : null;
+    const resolved = targetId ? await resolveWorkspace(host, targetId) : null;
     const target = { ...origin, ...resolved };
     const script = count ? await source(input, target.cwd) : saved?.script;
     if (!script) throw new Error("Missing script");
@@ -159,7 +150,7 @@ export function createService(
       saved &&
       (program.hash !== saved.hash || JSON.stringify(program.args) !== JSON.stringify(saved.args))
     )
-      throw new WorkflowError("RESUME_MISMATCH", "Script or arguments changed");
+      throw new RunError("RESUME_MISMATCH", "Script or arguments changed");
     const parsed = await validateScript(script, target);
     const { meta } = parsed;
     if (input.validateOnly) return { ...meta, valid: true };
@@ -238,7 +229,7 @@ export function createService(
         denied: spec.denied,
       };
       if (session && prior && !isDeepStrictEqual(prior.fingerprint, fingerprint))
-        throw new WorkflowError("SESSION_MISMATCH", session);
+        throw new RunError("SESSION_MISMATCH", session);
       const cacheKey = hash(
         JSON.stringify([program.hash, prompt, options, fingerprint, prior?.threadId, prior?.index]),
       );
@@ -287,7 +278,7 @@ export function createService(
       if (!cached) record();
       try {
         if (prior && !cached && !(await host.isThreadActive(childThreadId)))
-          throw new WorkflowError("SESSION_UNAVAILABLE", childThreadId);
+          throw new RunError("SESSION_UNAVAILABLE", childThreadId);
         const result = cached
           ? cached.result
           : await workers.run(
@@ -396,7 +387,7 @@ export function createService(
         input.limit,
         input.includePrompts,
       ),
-    templates: async (agentId: string) => templates((await host.workflowOrigin(agentId)).cwd),
+    templates: async (agentId: string) => templates((await host.runOrigin(agentId)).cwd),
     list: (agentId?: string) => store.list(agentId),
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -411,7 +402,7 @@ export function createService(
     },
     dispose() {
       disposed = true;
-      for (const timer of retries) clearTimeout(timer);
+      retries.dispose();
       listeners.clear();
       for (const { run } of active.values()) end(run, "interrupted", "Daemon shutdown");
       store.close();

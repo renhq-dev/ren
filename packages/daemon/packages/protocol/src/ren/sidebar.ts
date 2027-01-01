@@ -7,12 +7,13 @@ import type {
   SidebarSaveResultSchema,
   SidebarSortModeSchema,
   SidebarStateSchema,
-} from "./plugin-rpc-schemas.js";
+} from "./sidebar-schemas.js";
 import { asRecord, isSafeRecordKey } from "./records.js";
+import { MAX_FOLDER_ID_LEN, MAX_FOLDER_NAME_LEN } from "./plugin-rpc-values.js";
+
+export { MAX_FOLDER_ID_LEN, MAX_FOLDER_NAME_LEN };
 
 export const SIDEBAR_PLUGIN_ID = "ren-sidebar";
-export const MAX_FOLDER_ID_LEN = 64;
-export const MAX_FOLDER_NAME_LEN = 48;
 
 export function peerControlEnabled(
   status: { peerPolicies: Partial<Record<string, boolean>>; inboundControllerId: string | null },

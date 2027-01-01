@@ -1,6 +1,6 @@
 import type { PluginSessionOpenRequest } from "@ren/plugin/server";
 import { describe, expect, it } from "vitest";
-import { visualsPromptNudge } from "./contribute.js";
+import { visualsPromptNudge } from "./nudge.js";
 import { VISUAL_NUDGE } from "./guide.js";
 
 function makeRequest(overrides: Partial<PluginSessionOpenRequest> = {}): PluginSessionOpenRequest {

@@ -5,11 +5,13 @@ import type {
   InstructionsEntrySchema,
   InstructionsFileSchema,
   InstructionsScopeSchema,
-} from "./plugin-rpc-schemas.js";
-import { FORBIDDEN_RECORD_KEYS, isRecord } from "./records.js";
+} from "./instructions-schemas.js";
+import { isRecord } from "./records.js";
+import { MAX_INSTRUCTIONS, isInstructionKey } from "./plugin-rpc-values.js";
+
+export { MAX_INSTRUCTIONS, isInstructionKey };
 
 export const INSTRUCTIONS_PLUGIN_ID = "ren-instructions";
-export const MAX_INSTRUCTIONS = 4000;
 const APPLIED_LIMIT = 300;
 
 export type InstructionsScope = z.infer<typeof InstructionsScopeSchema>;
@@ -38,19 +40,11 @@ const SCOPE_TABLE: Record<InstructionsScope, keyof InstructionsFile> = {
   model: "models",
 };
 
-const MAX_KEY_LENGTH = 200;
-
 export const emptyInstructions = (): InstructionsFile => ({
   harnesses: {},
   families: {},
   models: {},
 });
-
-export const isInstructionKey = (key: unknown): key is string =>
-  typeof key === "string" &&
-  key.trim().length > 0 &&
-  key.length <= MAX_KEY_LENGTH &&
-  !FORBIDDEN_RECORD_KEYS.has(key);
 
 function parseTable(raw: unknown): InstructionsTable {
   if (!isRecord(raw)) return {};

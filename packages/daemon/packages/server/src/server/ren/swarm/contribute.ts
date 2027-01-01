@@ -1,5 +1,4 @@
 import { join } from "node:path";
-import { defineSubscription } from "@ren/plugin";
 import type { PluginServerContext } from "@ren/plugin/server";
 import {
   SWARM_PLUGIN_ID,
@@ -13,19 +12,12 @@ import {
   SwarmCommitInputSchema,
 } from "@ren/protocol/ren/swarm";
 import { z } from "zod";
-import type { RenHost } from "../features.js";
-import { handleRenRpcs } from "../rpc.js";
+import { handleRenRpcs, handleStateSubscription } from "../rpc.js";
 import { renStateDir } from "../state-dir.js";
 import { defineRenTool } from "../tools.js";
-import { createSwarmService } from "./service.js";
+import { createSwarmService, type SwarmHost } from "./service.js";
 
-const state = defineSubscription({
-  name: "state",
-  input: SwarmFilterSchema,
-  event: SwarmSnapshotSchema,
-});
-
-export function createSwarm(host: RenHost, admit: () => void) {
+export function createSwarm(host: SwarmHost, admit: () => void) {
   let service: ReturnType<typeof createSwarmService> | undefined;
   function current() {
     if (!service) throw new Error("Swarm service unavailable");
@@ -52,8 +44,8 @@ export function createSwarm(host: RenHost, admit: () => void) {
       "post-note": ({ runId, body }) => runs.note(runId, body),
       "get-messages": (input) => runs.messages(input),
     });
-    server.handle(state, ({ agentId }, ctx) => {
-      const emit = () => void ctx.push({ runs: runs.list(agentId) }).catch(() => undefined);
+    handleStateSubscription(server, SwarmFilterSchema, SwarmSnapshotSchema, ({ agentId }, push) => {
+      const emit = () => push({ runs: runs.list(agentId) });
       emit();
       return runs.subscribe(emit);
     });

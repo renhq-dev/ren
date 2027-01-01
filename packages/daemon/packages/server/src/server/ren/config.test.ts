@@ -14,14 +14,13 @@ function stubHost(): RenHost {
   return {
     config: () => undefined,
     profiles: () => [],
-    workflowWorkspace: async () => null,
-    workflowProvider: async () => {
+    runWorkspace: async () => null,
+    runProvider: async () => {
       throw new Error("unused");
     },
-    workflowOrigin: async () => {
+    runOrigin: async () => {
       throw new Error("unused");
     },
-    canSubmit: () => false,
     canUseTools: () => false,
     isBackground: () => false,
     renameThread: async () => undefined,

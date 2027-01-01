@@ -4,7 +4,7 @@ import type {
   HostSkillSchema,
   HostSkillsChangeSchema,
   HostSkillsSchema,
-} from "./plugin-rpc-schemas.js";
+} from "./skills-schemas.js";
 
 export const SKILLS_PLUGIN_ID = "ren-skills";
 

@@ -5,6 +5,7 @@ import {
   parseServerInfoStatusPayload,
   type SessionInboundMessage,
 } from "@ren/protocol/messages";
+import { createSerialQueue } from "../utils.js";
 import { HostError, type ConnectedHosts } from "../../connected-hosts/index.js";
 import type {
   OwnedSubscription,
@@ -227,7 +228,7 @@ function openRoute(link: Link, input: RouteInput) {
     input.ended(code, `Reverse host channel closed (${code})`);
   };
   let handshake: "hello" | "server_info" | "verified" = "hello";
-  let forwarding = Promise.resolve();
+  const forward = createSerialQueue();
   link.routes.set(routeId, {
     close,
     receive(data): void {
@@ -246,10 +247,15 @@ function openRoute(link: Link, input: RouteInput) {
         close("resource_limit");
         return;
       }
-      forwarding = forwarding
-        .then(() => (link.routes.has(routeId) ? input.frame(data) : undefined))
-        .catch(() => close("resource_limit"))
-        .finally(release);
+      void forward(async () => {
+        try {
+          if (link.routes.has(routeId)) await input.frame(data);
+        } catch {
+          close("resource_limit");
+        } finally {
+          release();
+        }
+      });
     },
   });
   input.signal.addEventListener("abort", abort, { once: true });

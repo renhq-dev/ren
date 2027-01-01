@@ -2,7 +2,7 @@ import type { SandboxEvent } from "./sandbox.js";
 import { Worker } from "node:worker_threads";
 import type { WorkflowMeta } from "@ren/protocol/ren/workflows";
 import { errorText } from "../utils.js";
-import { WorkflowError } from "./scripts.js";
+import { RunError } from "../run-host.js";
 
 export const budgets = {
   maxAgentCalls: 64,
@@ -113,7 +113,7 @@ export async function executeScript(
                 const name = session.trim();
                 if ([...busy.values()].includes(name)) {
                   replies.set(value.index, {
-                    error: new WorkflowError("SESSION_BUSY", name).message,
+                    error: new RunError("SESSION_BUSY", name).message,
                   });
                   flush();
                   break;

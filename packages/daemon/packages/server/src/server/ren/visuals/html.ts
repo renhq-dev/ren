@@ -26,7 +26,7 @@ import {
   VIEWPORT_HEIGHT_UNIT,
   viewportError,
   VisualValidationError,
-} from "./htmlPolicy.js";
+} from "./html-policy.js";
 
 export {
   CANVAS_WIDTH,
@@ -34,7 +34,7 @@ export {
   sniffImageMime,
   srcsetUrls,
   VisualValidationError,
-} from "./htmlPolicy.js";
+} from "./html-policy.js";
 
 type VisualModeOption = "auto" | VisualMode;
 

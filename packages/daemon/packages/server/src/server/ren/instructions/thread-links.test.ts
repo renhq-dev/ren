@@ -1,6 +1,6 @@
 import type { PluginSessionOpenRequest } from "@ren/plugin/server";
 import { describe, expect, it } from "vitest";
-import { THREAD_LINK_NUDGE, threadLinksPromptNudge } from "./contribute.js";
+import { THREAD_LINK_NUDGE, threadLinksPromptNudge } from "./thread-links.js";
 
 function makeRequest(overrides: Partial<PluginSessionOpenRequest> = {}): PluginSessionOpenRequest {
   const { capabilities, ...rest } = overrides;

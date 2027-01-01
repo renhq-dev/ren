@@ -1,16 +1,18 @@
-import type { RenAgentConfig, RenApi } from "@ren/client";
-import type { AgentProfile } from "@ren/protocol/agent-profile";
-import type { ProviderSnapshotEntry } from "@ren/protocol/agent-types";
+import type { RenApi } from "@ren/client";
 import { isRecord } from "@ren/protocol/ren/records";
 import { Ajv } from "ajv";
 import { z } from "zod";
 import {
-  resolveWorkspaceDisplayName,
-  type PersistedWorkspaceRecord,
-} from "../../workspace-registry.js";
+  resolveWorkspace,
+  resolveProfile,
+  resolveAgentSelection,
+  RunError,
+  type AgentSelectionHost,
+  type Origin,
+  type Selection,
+} from "../run-host.js";
 import { defineRenTool, type RenTool } from "../tools.js";
 import { errorText, raceAbort, sliceSafeHead } from "../utils.js";
-import { WorkflowError } from "./scripts.js";
 import { budgets } from "./runtime.js";
 
 const id = z.string().trim().min(1).max(256);
@@ -28,45 +30,6 @@ const WorkerOptions = z.strictObject({
   label: id.max(120).optional(),
   phase: id.max(120).optional(),
 });
-type Selection = Pick<
-  AgentProfile,
-  "provider" | "model" | "thinkingOptionId" | "modeId" | "options" | "systemPrompt"
->;
-export interface Origin {
-  cwd: string;
-  workspaceId?: string | undefined;
-  config: Selection;
-  denyTools: boolean;
-}
-export interface WorkerHost {
-  workflowOrigin(agentId: string): Promise<Origin>;
-  workflowWorkspace(
-    id: string,
-  ): Promise<Pick<PersistedWorkspaceRecord, "cwd" | "archivedAt" | "title" | "displayName"> | null>;
-  profiles(): AgentProfile[];
-  workflowProvider(provider: string, cwd: string): Promise<ProviderSnapshotEntry>;
-  canSubmit(provider: string): boolean;
-}
-
-export async function workspace(host: WorkerHost, workspaceId: string) {
-  const target = await host.workflowWorkspace(workspaceId);
-  if (!target || target.archivedAt) throw new WorkflowError("UNKNOWN_WORKSPACE", workspaceId);
-  return { workspaceId, cwd: target.cwd, name: resolveWorkspaceDisplayName(target) };
-}
-
-export function profile(host: WorkerHost, id: string) {
-  const found = host.profiles().find((p) => p.id === id);
-  if (!found) throw new WorkflowError("UNKNOWN_PROFILE", id);
-  return found;
-}
-
-export async function provider(host: WorkerHost, name: string, cwd: string) {
-  const entry = await host.workflowProvider(name, cwd).catch(() => null);
-  if (!entry?.enabled || entry.status !== "ready")
-    throw new WorkflowError("PROVIDER_UNAVAILABLE", name);
-  return entry;
-}
-
 const schemaKeys = new Set([
   "type",
   "title",
@@ -106,34 +69,25 @@ export function validator(schema: Record<string, unknown>) {
   return new Ajv({ strict: true, ownProperties: true }).compile(schema);
 }
 
-export async function resolveWorker(host: WorkerHost, origin: Origin, raw: unknown) {
+export async function resolveWorker(host: AgentSelectionHost, origin: Origin, raw: unknown) {
   const opts = WorkerOptions.parse(raw);
   const explicit =
     opts.provider || opts.model || opts.modeId || opts.thinkingOptionId || opts.options;
   if (explicit && (opts.profileId || !opts.provider || !opts.model))
-    throw new WorkflowError("INVALID_SELECTION", "Choose profileId or provider and model");
+    throw new RunError("INVALID_SELECTION", "Choose profileId or provider and model");
   const selected: Selection = opts.profileId
-    ? profile(host, opts.profileId)
+    ? resolveProfile(host, opts.profileId)
     : opts.provider
       ? { ...opts, provider: opts.provider }
       : origin.config;
   const workspaceId = opts.workspaceId ?? origin.workspaceId;
-  const target = workspaceId ? await workspace(host, workspaceId) : origin;
-  const entry = await provider(host, selected.provider, target.cwd);
-  const model = selected.model ?? entry.models?.find((m) => m.isDefault)?.id;
-  if (!model) throw new WorkflowError("MODEL_REQUIRED", selected.provider);
-  if (selected.provider.includes("/") || !id.safeParse(model).success)
-    throw new WorkflowError("INVALID_SELECTION", selected.provider);
+  const target = workspaceId ? await resolveWorkspace(host, workspaceId) : origin;
+  const { entry, model, config } = await resolveAgentSelection(host, selected, target.cwd);
   const denied = origin.denyTools || opts.tools === "deny";
-  const config: RenAgentConfig = {
-    provider: `${selected.provider}/${model}`,
-    options: selected.options,
-    modeId: selected.modeId,
-    thinkingOptionId: selected.thinkingOptionId,
-    systemPrompt: selected.systemPrompt,
-  };
   const resultTool =
-    !!(opts.schema || opts.session) && !denied && host.canSubmit(selected.provider);
+    !!(opts.schema || opts.session) &&
+    !denied &&
+    host.canUseTools(selected.provider, ["submit_workflow_result"]);
   const submit = !!opts.schema && resultTool;
   if (denied) {
     config.toolPolicy = { preapproved: [], unmatched: "deny" };
@@ -178,7 +132,7 @@ export async function resolveWorker(host: WorkerHost, origin: Origin, raw: unkno
       };
     } else if (family === "antigravity") {
       config.modeId = "plan";
-    } else throw new WorkflowError("TOOLS_DENY_UNSUPPORTED", family);
+    } else throw new RunError("TOOLS_DENY_UNSUPPORTED", family);
   } else if (resultTool) {
     config.toolPolicy = {
       preapproved: [{ kind: "mcp", server: "ren", tool: "submit_workflow_result" }],
@@ -235,7 +189,7 @@ export function createWorkers() {
     updateTitle = false,
   ) {
     signal.throwIfAborted();
-    if (active.has(agentId)) throw new WorkflowError("SESSION_BUSY", agentId);
+    if (active.has(agentId)) throw new RunError("SESSION_BUSY", agentId);
     const { config, opts, target, denied, submit, validate } = spec;
     let submitted: unknown;
     let failures = 0;

@@ -1,5 +1,6 @@
-import { defineSubscription } from "@ren/plugin";
 import type { PluginServerContext } from "@ren/plugin/server";
+import { PromptPredictionsEventSchema } from "@ren/protocol/ren/prompt-predictions-schemas";
+import { handleStateSubscription } from "../rpc.js";
 import { z } from "zod";
 import { generatePromptPredictions, LOG_PREFIX, shouldPredictHook } from "./predictor.js";
 import type { LimitSkips } from "../warm-helper/limits.js";
@@ -13,12 +14,6 @@ interface PromptPredictionsHost {
 
 const HELPER_TIMEOUT_MS = 20_000;
 const HELPER_MAX_USES = 5;
-
-const stateSubscription = defineSubscription({
-  name: "state",
-  input: z.object({}),
-  event: z.unknown(),
-});
 
 export function createPromptPredictions(host: PromptPredictionsHost, limits?: LimitSkips) {
   return (server: PluginServerContext) => {
@@ -48,8 +43,8 @@ export function createPromptPredictions(host: PromptPredictionsHost, limits?: Li
       },
     );
 
-    server.handle(stateSubscription, async (_input, ctx) =>
-      store.subscribe((changes) => void ctx.push(changes).catch(() => undefined)),
+    handleStateSubscription(server, z.object({}), PromptPredictionsEventSchema, (_input, push) =>
+      store.subscribe(push),
     );
 
     return () => {

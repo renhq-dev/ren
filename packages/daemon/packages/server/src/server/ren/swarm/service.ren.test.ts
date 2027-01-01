@@ -17,22 +17,23 @@ const ren = {
 const host: SwarmHost = {
   profiles: () => [],
   canUseTools: () => true,
-  workflowOrigin: async () => ({
+  runOrigin: async () => ({
     cwd,
     workspaceId: "local",
     config: { provider: "claude", model: "test" },
     denyTools: false,
   }),
-  workflowWorkspace: async () => ({
+  runWorkspace: async () => ({
     cwd,
     branch: "peers",
     title: null,
     displayName: "board",
     archivedAt: null,
   }),
-  workflowProvider: async () => ({ provider: "claude", enabled: true, status: "ready" }),
+  runProvider: async () => ({ provider: "claude", enabled: true, status: "ready" }),
   peerActivity: () => "working",
   onThreadStateChanged: () => () => undefined,
+  onThreadDeleted: () => () => undefined,
   isThreadActive: async () => true,
   setBackgroundWork: vi.fn(),
   removeBackgroundWork: vi.fn(),
@@ -174,6 +175,37 @@ it("releases claims on each sign-off, persists consensus and wakes the coordinat
   });
   expect(send).toHaveBeenCalledTimes(1);
   expect(cancel).not.toHaveBeenCalled();
+});
+
+it("resolves a peer profile against the workspace provider and inherits the other peer's model", async () => {
+  const profiles = vi
+    .spyOn(host, "profiles")
+    .mockReturnValue([{ id: "fast", name: "Fast", provider: "codex", modeId: "auto" }]);
+  const provider = vi.spyOn(host, "runProvider").mockImplementation(async (name) => ({
+    provider: name,
+    enabled: true,
+    status: "ready",
+    models: [{ provider: name, id: "default", label: "Default", isDefault: true }],
+  }));
+  try {
+    const run = await service.start("origin", {
+      ...goal,
+      peers: [{ name: "a", profileId: "fast" }, { name: "b" }],
+    });
+    expect(provider).toHaveBeenCalledWith("codex", cwd);
+    expect(run.peers).toMatchObject([
+      { provider: "codex", model: "default" },
+      { provider: "claude", model: "test" },
+    ]);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        config: expect.objectContaining({ provider: "codex/default", modeId: "auto" }),
+      }),
+    );
+  } finally {
+    profiles.mockRestore();
+    provider.mockRestore();
+  }
 });
 
 it("pins the live branch when the workspace still reports the previous branch", async () => {

@@ -1,6 +1,4 @@
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { inTransaction, openRunDb } from "../sqlite-store.js";
 import { z } from "zod";
 import {
   WorkflowHistoryEntrySchema,
@@ -10,7 +8,7 @@ import {
   type WorkflowRun,
 } from "@ren/protocol/ren/workflows";
 import { finish } from "./view.js";
-import { WorkflowError } from "./scripts.js";
+import { RunError } from "../run-host.js";
 
 const ProgramSchema = z.object({
   script: z.string(),
@@ -23,22 +21,21 @@ export type Program = z.output<typeof ProgramSchema>;
 export type CallEntry = Extract<WorkflowHistoryEntry, { kind: "call" }>;
 
 export class WorkflowStore {
-  private db: DatabaseSync;
+  private readonly db;
   constructor(directory: string) {
-    mkdirSync(directory, { recursive: true });
-    this.db = new DatabaseSync(join(directory, "runs.sqlite"));
-    this.db.exec(`
-      PRAGMA foreign_keys=ON;
+    this.db = openRunDb(
+      directory,
+      `
       CREATE TABLE IF NOT EXISTS runs (
         id TEXT PRIMARY KEY, origin TEXT NOT NULL, program TEXT NOT NULL,
         snapshot TEXT NOT NULL, wake INTEGER DEFAULT 0
       );
-      CREATE INDEX IF NOT EXISTS by_origin ON runs(origin);
       CREATE TABLE IF NOT EXISTS history (
         seq INTEGER PRIMARY KEY, run TEXT REFERENCES runs(id) ON DELETE CASCADE,
         idx INTEGER, cacheKey TEXT, entry TEXT NOT NULL, UNIQUE(run,idx)
       );
-    `);
+    `,
+    );
     for (const run of this.list(undefined, "json_extract(snapshot,'$.status')='running'")) {
       finish(run, "interrupted", `Daemon restarted during ${run.phase ?? run.name}`);
       this.save(run);
@@ -64,7 +61,7 @@ export class WorkflowStore {
     const row = this.db
       .prepare("SELECT snapshot FROM runs WHERE id=? AND (? IS NULL OR origin=?)")
       .get(id, agentId ?? null, agentId ?? null);
-    if (!row) throw new WorkflowError("UNKNOWN_RUN", id);
+    if (!row) throw new RunError("UNKNOWN_RUN", id);
     return WorkflowRunSchema.parse(JSON.parse(String(row.snapshot)));
   }
 
@@ -75,8 +72,7 @@ export class WorkflowStore {
   }
 
   save(run: WorkflowRun, entry?: WorkflowHistoryEntry, key?: string) {
-    this.db.exec("BEGIN");
-    try {
+    inTransaction(this.db, () => {
       if (entry) {
         this.db
           .prepare(`INSERT INTO history (run,idx,cacheKey,entry) VALUES (?,?,?,?)
@@ -91,11 +87,7 @@ export class WorkflowStore {
       this.db
         .prepare("UPDATE runs SET snapshot=?, wake=? WHERE id=?")
         .run(JSON.stringify(run), Number(run.status !== "running"), run.id);
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
+    });
   }
 
   cached(id: string, index: number, key: string): CallEntry | undefined {

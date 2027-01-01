@@ -1,10 +1,8 @@
 import { wakeMessageId, type EndReason, type WakeEvent } from "@ren/protocol/ren/pr-watch";
+import { createWakeRetry } from "../wake-retry.js";
 import { formatWake } from "./message.js";
 import { prUrl, samePr } from "./pr-ref.js";
 import type { WakeRecord, Watch } from "./types.js";
-
-const MAX_BACKOFF_MS = 10 * 60_000;
-const SEND_RETRIES = 5;
 
 interface WakeDeliveryDeps {
   send(agentId: string, text: string, messageId: string): Promise<void>;
@@ -28,7 +26,7 @@ export function isWatchCancelled(watch: Watch): boolean {
 
 export function createWakeDelivery(deps: WakeDeliveryDeps) {
   const batchTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const retries = createWakeRetry(deps.isDisposed);
 
   const clearBatch = (watch: Watch) => {
     const timer = batchTimers.get(watch.id);
@@ -37,41 +35,27 @@ export function createWakeDelivery(deps: WakeDeliveryDeps) {
   };
 
   const cancelRetries = (watch: Watch) => {
-    for (const wake of watch.wakes) {
-      const timer = retryTimers.get(wake.messageId);
-      if (timer) clearTimeout(timer);
-      retryTimers.delete(wake.messageId);
-    }
+    for (const wake of watch.wakes) retries.cancel(wake.messageId);
   };
 
   const deliverable = (watch: Watch, wake: WakeRecord) =>
-    !deps.isDisposed() &&
     deps.hasWatch(watch) &&
     watch.wakes.includes(wake) &&
     wake.events.length > 0 &&
     (!isWatchCancelled(watch) || wake.ending === "replaced");
 
-  const sendWake = async (watch: Watch, wake: WakeRecord, attempt = 0): Promise<void> => {
-    if (!deliverable(watch, wake)) return;
-    const text = formatWake(watch.id, wake.events, wake.ending);
-    try {
-      await deps.send(watch.agentId, text, wake.messageId);
-      wake.sent = true;
-      await deps.save();
-    } catch (error) {
-      if (deps.isDisposed()) return;
-      deps.log(`Couldn't wake thread ${watch.agentId} for ${wake.messageId}`, error);
-      if (attempt + 1 >= SEND_RETRIES || !deliverable(watch, wake)) return;
-      const timer = setTimeout(
-        () => {
-          retryTimers.delete(wake.messageId);
-          void sendWake(watch, wake, attempt + 1);
-        },
-        Math.min(MAX_BACKOFF_MS, 15_000 * 2 ** attempt),
-      );
-      retryTimers.set(wake.messageId, timer);
-    }
-  };
+  const sendWake = (watch: Watch, wake: WakeRecord) =>
+    retries.send(
+      wake.messageId,
+      async () => {
+        const text = formatWake(watch.id, wake.events, wake.ending);
+        await deps.send(watch.agentId, text, wake.messageId);
+        wake.sent = true;
+        await deps.save();
+      },
+      (error) => deps.log(`Couldn't wake thread ${watch.agentId} for ${wake.messageId}`, error),
+      () => deliverable(watch, wake),
+    );
 
   const flush = async (watch: Watch) => {
     clearBatch(watch);
@@ -152,9 +136,7 @@ export function createWakeDelivery(deps: WakeDeliveryDeps) {
       if (wake.events.length > 0) {
         keptWakes.push(wake);
       } else {
-        const timer = retryTimers.get(wake.messageId);
-        if (timer) clearTimeout(timer);
-        retryTimers.delete(wake.messageId);
+        retries.cancel(wake.messageId);
       }
     }
     watch.wakes.splice(0, watch.wakes.length, ...keptWakes);
@@ -170,8 +152,7 @@ export function createWakeDelivery(deps: WakeDeliveryDeps) {
   const dispose = () => {
     for (const timer of batchTimers.values()) clearTimeout(timer);
     batchTimers.clear();
-    for (const timer of retryTimers.values()) clearTimeout(timer);
-    retryTimers.clear();
+    retries.dispose();
   };
 
   return {

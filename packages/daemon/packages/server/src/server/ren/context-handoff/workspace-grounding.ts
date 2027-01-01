@@ -1,8 +1,7 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { isRecord } from "@ren/protocol/ren/records";
+import { createRunGitCommand } from "../../../utils/run-git-command.js";
+import { raceAbort } from "../utils.js";
 
-const execFileAsync = promisify(execFile);
+const git = createRunGitCommand("workspace-grounding");
 
 const DEFAULT_WORKSPACE_GROUNDING_TIMEOUT_MS = 1_500;
 const MAX_GROUNDING_FILES_PER_BUCKET = 25;
@@ -54,28 +53,31 @@ async function runGit(
   args: readonly string[],
   timeoutMs: number,
 ): Promise<GitCmdResult> {
-  if (timeoutMs <= 0) {
-    return { ok: false, stdout: "", timedOut: true, bufferExceeded: false };
-  }
+  const timeout = { ok: false, stdout: "", timedOut: true, bufferExceeded: false };
+  if (timeoutMs <= 0) return timeout;
+  const signal = AbortSignal.timeout(timeoutMs);
   try {
-    const { stdout } = await execFileAsync("git", ["-C", cwd, ...args], {
-      timeout: timeoutMs,
-      maxBuffer: GIT_MAX_BUFFER_BYTES,
-      encoding: "utf8",
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
-    });
-    return { ok: true, stdout, timedOut: false, bufferExceeded: false };
+    const result = await raceAbort(
+      git([...args], {
+        cwd,
+        signal,
+        timeout: timeoutMs,
+        maxOutputBytes: GIT_MAX_BUFFER_BYTES,
+        envOverlay: { GIT_OPTIONAL_LOCKS: "0" },
+      }),
+      signal,
+    );
+    if (!result) return timeout;
+    const { stdout, truncated } = result;
+    return {
+      ok: !truncated,
+      stdout: truncated ? "" : stdout,
+      timedOut: false,
+      bufferExceeded: truncated,
+    };
   } catch (error) {
-    const record = isRecord(error) ? error : null;
-    const code = typeof record?.code === "string" ? record.code : "";
-    const message = typeof record?.message === "string" ? record.message : "";
-    const timedOut =
-      record?.killed === true ||
-      record?.signal === "SIGTERM" ||
-      code === "ETIMEDOUT" ||
-      /timed out/i.test(message);
-    const bufferExceeded = code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
-    return { ok: false, stdout: "", timedOut, bufferExceeded };
+    const timedOut = signal.aborted || (error instanceof Error && /timed out/i.test(error.message));
+    return { ok: false, stdout: "", timedOut, bufferExceeded: false };
   }
 }
 

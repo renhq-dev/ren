@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { PromptPredictionEntrySchema } from "@ren/protocol/ren/prompt-predictions-schemas";
 import type {
   PromptPredictionEntry,
   PromptPredictions,
@@ -21,15 +22,6 @@ export function defaultPredictionsFile(): string {
   return join(renStateDir(), "prompt-predictions.json");
 }
 
-function isPredictionEntry(value: unknown): value is PromptPredictionEntry {
-  if (!isRecord(value)) return false;
-  return (
-    typeof value.turnKey === "string" &&
-    Array.isArray(value.predictions) &&
-    typeof value.updatedAt === "string"
-  );
-}
-
 function updatedAtTimestamp(entry: PromptPredictionEntry): number {
   const ts = Date.parse(entry.updatedAt);
   return Number.isFinite(ts) ? ts : Number.NEGATIVE_INFINITY;
@@ -41,7 +33,7 @@ function newestEntries(raw: unknown): PromptPredictions {
     Object.entries(raw)
       .filter(
         (entry): entry is [string, PromptPredictionEntry] =>
-          Boolean(entry[0]) && isPredictionEntry(entry[1]),
+          Boolean(entry[0]) && PromptPredictionEntrySchema.safeParse(entry[1]).success,
       )
       .sort((a, b) => updatedAtTimestamp(b[1]) - updatedAtTimestamp(a[1]))
       .slice(0, MAX_THREADS),

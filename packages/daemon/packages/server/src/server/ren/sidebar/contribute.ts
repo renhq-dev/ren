@@ -1,14 +1,15 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { defineSubscription } from "@ren/plugin";
 import type { PluginServerContext } from "@ren/plugin/server";
+import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
 import {
+  SidebarStateSchema,
   SidebarControllerSchema,
   SidebarRequestSchema,
-} from "@ren/protocol/ren/plugin-rpc-schemas";
+} from "@ren/protocol/ren/sidebar-schemas";
 import type { createSidebarDelegation } from "./delegation.js";
-import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
 import { z } from "zod";
-import { handleRenRpcs } from "../rpc.js";
+import { handleRenRpcs, handleStateSubscription } from "../rpc.js";
 import type { SidebarStore } from "./store.js";
 
 export function isSidebarDelegation(pluginId: string, method: string): boolean {
@@ -22,12 +23,6 @@ function caller() {
   if (!socket) throw new Error("Sidebar delegation requires a direct daemon link.");
   return socket;
 }
-
-const stateSubscription = defineSubscription({
-  name: "state",
-  input: z.object({}),
-  event: z.unknown(),
-});
 
 const delegationSubscription = defineSubscription({
   name: "delegate",
@@ -52,8 +47,8 @@ export function contributeSidebar(
       if (release) await ctx.push("attached");
       return release;
     });
-    server.handle(stateSubscription, async (_input, ctx) =>
-      store.subscribe((state) => void ctx.push(state).catch(() => undefined)),
+    handleStateSubscription(server, z.object({}), SidebarStateSchema, (_input, push) =>
+      store.subscribe(push),
     );
     return () => undefined;
   };
