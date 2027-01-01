@@ -478,18 +478,23 @@ export function RailRow(props: {
   const secondary = children(() => props.secondary);
   const end = children(() => props.end);
   const selected = createMemo(() => props.selected);
+  const onSelect = createMemo(() => props.onSelect);
+  const tooltip = createMemo(() => props.tooltip);
+  const tooltipOverflow = createMemo(() => props.tooltipOverflow);
+  const tabbable = createMemo(() => props.tabbable);
+  const itemKey = createMemo(() => props.itemKey);
   return (
     <BaseButton
       ref={selectionSnapRef(selected)}
       role="option"
       aria-selected={selected() ? "true" : "false"}
-      tabindex={props.tabbable ? 0 : -1}
-      data-key={props.itemKey}
+      tabindex={tabbable() ? 0 : -1}
+      data-key={itemKey()}
       data-git-row=""
       class={`${split.railRow} ${split.railRowTall} ${selected() ? split.railRowActive : ""} ${styles.row}`}
-      data-tooltip={props.tooltip}
-      data-tooltip-overflow={props.tooltipOverflow ? "true" : undefined}
-      onClick={(e) => props.onSelect(e)}
+      data-tooltip={tooltip()}
+      data-tooltip-overflow={tooltipOverflow() ? "true" : undefined}
+      onClick={(e) => onSelect()(e)}
     >
       <span class={styles.rowText}>
         <span class={styles.rowPrimary}>{props.primary}</span>

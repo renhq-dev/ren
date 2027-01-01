@@ -88,6 +88,17 @@ const menuOption = (label: string) =>
   )!;
 
 describe("CommitsPane", () => {
+  it("only revisits buttons affected by a move between commits", () => {
+    open([OWN, SOLO, BASE], false);
+    const untouched = vi.spyOn(commitRow(BASE), "nodeName", "get");
+    commitRow(OWN).focus();
+    commitRow(OWN).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    flushSync();
+    expect(document.activeElement).toBe(commitRow(SOLO));
+    expect(untouched).not.toHaveBeenCalled();
+    untouched.mockRestore();
+  });
+
   it.each([true, false])(
     "names the groups without repeating the ahead count (phone: %s)",
     (mobile) => {

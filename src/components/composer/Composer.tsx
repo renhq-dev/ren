@@ -65,6 +65,8 @@ import { glassSheenRef } from "../../lib/motion/glassSheen";
 import { ownedRef } from "../../lib/ownedRef";
 import styles from "./Composer.module.css";
 
+const NO_PROMPTS: readonly PromptRequest[] = [];
+
 interface ComposerNewThreadConfig extends NewThreadDraftSource, NewThreadSettingsSource {
   projectDefault?: DraftProjectDefault | null;
   canSubmit: boolean;
@@ -273,9 +275,10 @@ export function Composer(props: ComposerProps) {
     source: settings.skillSource,
   });
 
-  const prompts = createMemo<readonly PromptRequest[]>(() =>
-    isDraftMode() || isCreating() ? [] : (thread()?.pendingPermissions ?? []),
-  );
+  const prompts = createMemo(() => {
+    const pending = isDraftMode() || isCreating() ? null : thread()?.pendingPermissions;
+    return pending?.length ? pending : NO_PROMPTS;
+  });
   const promptPending = createMemo(() => prompts().length > 0);
   const canQueue = createMemo(
     () => isRunning() && !promptPending() && !isPersistentThinking(thread()),

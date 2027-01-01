@@ -21,6 +21,8 @@ export interface WaitingPeer {
   node: SidebarNode | null;
 }
 
+const NO_WAITING_PEERS: WaitingPeer[] = [];
+const NO_RUNNING_SUBAGENTS: HarnessSubagentInfo[] = [];
 const WAITING_LABEL_MAX = 44;
 
 type HarnessSubagentStatusKey =
@@ -93,7 +95,9 @@ function prWatchNumber(item: Pick<RenAgentBackgroundWorkItem, "id">): string | n
 export function selectRunningHarnessSubagents(
   subs: readonly HarnessSubagentInfo[],
 ): HarnessSubagentInfo[] {
-  return subs.filter((s) => s.status === "running");
+  if (!subs.length) return NO_RUNNING_SUBAGENTS;
+  const running = subs.filter((s) => s.status === "running");
+  return running.length ? running : NO_RUNNING_SUBAGENTS;
 }
 
 export function settleWaitingThread(node: SidebarNode): SidebarNode {
@@ -241,9 +245,9 @@ export function resolveWaitingPeers(
   findNode: (threadId: string) => SidebarNode | undefined,
   primaryHostId: string | null,
 ): WaitingPeer[] {
-  if (!node) return [];
+  if (!node?.thread.waitingPeers?.length) return NO_WAITING_PEERS;
   const ownHostId = parseHostKey(node.thread.id).hostId;
-  return (node.thread.waitingPeers ?? []).map(({ agentId, title, serverId }) => {
+  return node.thread.waitingPeers.map(({ agentId, title, serverId }) => {
     const threadId = toHostKey(serverId ?? ownHostId, agentId, primaryHostId);
     const peer = findNode(threadId) ?? null;
     return {

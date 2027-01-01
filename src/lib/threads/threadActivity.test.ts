@@ -1,11 +1,41 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
-import { flush, createRoot, createSignal } from "solid-js";
+import { createMemo, createRenderEffect, flush, createRoot, createSignal } from "solid-js";
 import { expect, it, vi } from "vitest";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
 import type { RoutedRenDaemonClient } from "../daemon/daemon";
-import type { SidebarNode } from "../sidebar/sidebar";
-import { createThreadActivityStore } from "./threadActivity";
+import { makeThread } from "../../test/builders";
+import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
+import { buildSidebarSections, indexSidebarNodes, type SidebarNode } from "../sidebar/sidebar";
+import { selectHarnessSubagents } from "./harnessSubagents";
+import { createThreadActivityStore, createThreadRelations } from "./threadActivity";
 import { must } from "../../test/assert";
+
+it("keeps empty relations stable through sidebar rebuilds", () => {
+  const current = makeThread("a", { subscribedTo: [] });
+  const { relations, setThreads, dispose } = createRoot((dispose) => {
+    const [threads, setThreads] = createSignal([current]);
+    const nodeById = createMemo(() =>
+      indexSidebarNodes(buildSidebarSections(threads(), [], DEFAULT_SIDEBAR_STATE)),
+    );
+    const relations = createThreadRelations({
+      threadId: () => current.id,
+      node: () => nodeById().get(current.id) ?? null,
+      findNode: (id) => nodeById().get(id),
+      primaryHostId: () => null,
+      harnessSubagents: () => selectHarnessSubagents(nodeById().get(current.id)?.thread, new Map()),
+      tree: { nodeById, harnessForThread: () => [], hostLabelFor: () => null },
+    });
+    return { relations, setThreads, dispose };
+  });
+  const before = Object.values(relations).map((read) => read());
+  setThreads([current, makeThread("b")]);
+  flush();
+  Object.values(relations).forEach((read, index) => expect(read()).toBe(before[index]));
+  setThreads([{ ...current, title: "Renamed" }]);
+  flush();
+  expect(relations.subagentTree?.().rootTitle).toBe("Renamed");
+  dispose();
+});
 
 it("follows one thread's background work and shows its last known items at once on return", () => {
   const subs: {
@@ -27,6 +57,7 @@ it("follows one thread's background work and shows its last known items at once 
       return release;
     },
   });
+  const frames: [string, boolean, number][] = [];
   const { store, setThreadId, dispose } = createRoot((d) => {
     const [threadId, setThreadId] = createSignal("a");
     const store = createThreadActivityStore({
@@ -38,6 +69,12 @@ it("follows one thread's background work and shows its last known items at once 
       primaryHostId: () => null,
       harnessSubagents: () => [],
     });
+    createRenderEffect(
+      () => [threadId(), store.bgKnown(), store.bgItems().length] as const,
+      ([id, known, count]) => {
+        frames.push([id, known, count]);
+      },
+    );
     return { store, setThreadId, dispose: d };
   });
   flush();
@@ -52,8 +89,10 @@ it("follows one thread's background work and shows its last known items at once 
   flush();
   expect([shown(), subs.length]).toEqual([[], 1]);
   expect(must(subs[0]).release).toHaveBeenCalledOnce();
+  frames.length = 0;
   setThreadId("a");
   flush();
+  expect(frames).toEqual([["a", true, 1]]);
   expect([shown(), must(subs[1]).threadId, store.bgKnown()]).toEqual([["bash_1"], "a", true]);
   setThreadId("b");
   flush();

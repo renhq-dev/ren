@@ -174,15 +174,17 @@ export function RightSidebarDetails(
     ),
   );
   const tracking = createMemo(() => describeRightSidebarBranch(location(), baseRef(), i18n()));
+  const provider = createMemo(() => props.thread?.provider);
+  const model = createMemo(() => props.thread?.model ?? null);
   const instructionRows = createMemo(() => {
-    const thread = props.thread;
-    const target = thread
-      ? { provider: thread.provider, model: thread.model ?? null }
-      : (props.draftTarget ?? null);
+    const id = threadId();
+    const harness = provider();
+    const target =
+      harness !== undefined ? { provider: harness, model: model() } : props.draftTarget;
     if (!target || instructions?.status() !== "ready") return [];
     if (!props.local) return [];
     const file = instructions.file();
-    const applied = thread ? instructions.applied(thread.id) : undefined;
+    const applied = id ? instructions.applied(id) : undefined;
     const layers = instructionsLayerStates(
       file,
       target,

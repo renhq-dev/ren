@@ -89,20 +89,32 @@ interface ThreadRowProps {
   onPeek?: ((threadId: string) => void) | undefined;
 }
 
+function createTreeStyle(props: { depth?: number }) {
+  const depth = createMemo(() => Math.min(Math.max(props.depth ?? 0, 0), 3));
+  return createMemo(() => (depth() > 0 ? { "--tree-depth": String(depth()) } : undefined));
+}
+
 export function ThreadRow(props: ThreadRowProps) {
   let rowEl: HTMLButtonElement | undefined;
   const pick = createMemo(() => props.onPick);
   const directSelect = createMemo(() => props.onDirectSelect);
   const peek = createMemo(() => props.onPeek);
   const threadId = createMemo(() => props.node.thread.id);
+  const status = createMemo(() => props.node.effectiveStatus);
+  const active = createMemo(() => props.active);
+  const disabled = createMemo(() => props.disabled);
+  const quiet = createMemo(() => props.quiet);
+  const settled = createMemo(() => props.settled);
+  const label = createMemo(() => threadDisplayName(props.node.thread));
+  const ink = createMemo(() => inkClass(status()));
   const offline = useActivityFreeze(() => hostIdFromKey(threadId()));
-  const paused = createMemo(() => props.node.effectiveStatus === "working" && offline());
+  const paused = createMemo(() => status() === "working" && offline());
   const age = createMemo<string | null | undefined>((previous) =>
     offline() && previous ? previous : props.age,
   );
-  const clampedDepth = () => Math.min(Math.max(props.depth ?? 0, 0), 3);
+  const treeStyle = createTreeStyle(props);
   bindObserver(
-    () => (props.active ? 1 : 0),
+    () => (active() ? 1 : 0),
     () => snapSelection(rowEl),
     { defer: true },
   );
@@ -112,21 +124,21 @@ export function ThreadRow(props: ThreadRowProps) {
         rowEl = el;
       }}
       role={props.role}
-      disabled={props.disabled}
-      class={`${styles.navRow} ${inkClass(props.node.effectiveStatus)} ${props.active ? styles.navRowActive : ""}`}
-      style={clampedDepth() > 0 ? { "--tree-depth": String(clampedDepth()) } : undefined}
-      aria-current={props.active ? "page" : undefined}
-      data-settled={props.settled ? "true" : undefined}
-      data-tooltip={threadDisplayName(props.node.thread)}
-      data-tooltip-detail={props.quiet ? t("rightSidebar.activity.noUpdatesDetail") : undefined}
-      data-tooltip-overflow={props.quiet ? undefined : "true"}
+      disabled={disabled()}
+      class={`${styles.navRow} ${ink()} ${active() ? styles.navRowActive : ""}`}
+      style={treeStyle()}
+      aria-current={active() ? "page" : undefined}
+      data-settled={settled() ? "true" : undefined}
+      data-tooltip={label()}
+      data-tooltip-detail={quiet() ? t("rightSidebar.activity.noUpdatesDetail") : undefined}
+      data-tooltip-overflow={quiet() ? undefined : "true"}
       data-thread-key=""
-      data-thread-id={props.disabled || props.active || directSelect() ? undefined : threadId()}
+      data-thread-id={disabled() || active() || directSelect() ? undefined : threadId()}
       onClick={(e) => {
-        if (props.disabled) return;
+        if (disabled()) return;
         const select = directSelect();
         if (select) {
-          if (!props.active) {
+          if (!active()) {
             const onPeek = peek();
             if (e.altKey && onPeek) onPeek(threadId());
             else select(threadId(), e.currentTarget === document.activeElement);
@@ -137,14 +149,12 @@ export function ThreadRow(props: ThreadRowProps) {
     >
       <span class={rows.rowLeft}>
         <StateGlyph
-          kind={paused() ? "idle" : props.node.effectiveStatus}
+          kind={paused() ? "idle" : status()}
           model={props.node.thread.model}
           harness={props.node.thread.provider}
         />
-        <span class={`${rows.rowLabel} ${styles.navLabel}`}>
-          {threadDisplayName(props.node.thread)}
-        </span>
-        <Show when={props.quiet}>
+        <span class={`${rows.rowLabel} ${styles.navLabel}`}>{label()}</span>
+        <Show when={quiet()}>
           <span
             class={styles.navQuiet}
             role="img"
@@ -157,23 +167,15 @@ export function ThreadRow(props: ThreadRowProps) {
       <span class={rows.rowMeta}>
         <Show when={props.hostLabel}>{(host) => <HostTag compact label={host()} />}</Show>
         <Show
-          when={!props.settled}
+          when={!settled()}
           fallback={<span class={rows.rowMetaText}>{t("timeline.waiting.status.finished")}</span>}
         >
           <Show
-            when={props.node.effectiveStatus !== "needs_input" ? age() : null}
+            when={status() !== "needs_input" ? age() : null}
             fallback={
-              <Show
-                when={
-                  props.active && props.node.effectiveStatus === "working"
-                    ? null
-                    : activeStatusLabel(props.node.effectiveStatus)
-                }
-              >
+              <Show when={active() && status() === "working" ? null : activeStatusLabel(status())}>
                 {(label) => (
-                  <span
-                    class={`${rows.rowMetaText} ${META_CLASSES[props.node.effectiveStatus] ?? ""}`}
-                  >
+                  <span class={`${rows.rowMetaText} ${META_CLASSES[status()] ?? ""}`}>
                     {label()}
                   </span>
                 )}
@@ -213,8 +215,11 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
   const open = createMemo(() => props.onOpen);
   const subagentId = createMemo(() => props.subagent.id);
   const parentThreadId = createMemo(() => props.parentThreadId);
+  const status = createMemo(() => props.subagent.status);
+  const settled = createMemo(() => props.settled);
+  const ink = createMemo(() => inkClass(harnessSubagentKind(status(), settled())));
   const offline = useActivityFreeze(() => hostIdFromKey(parentThreadId()));
-  const clampedDepth = () => Math.min(Math.max(props.depth ?? 0, 0), 3);
+  const treeStyle = createTreeStyle(props);
   const modelLabel = createMemo(() =>
     formatHarnessSubagentModelLabel(
       props.subagent,
@@ -223,18 +228,18 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
     ),
   );
   const metaLabel = createMemo(() =>
-    props.settled
+    settled()
       ? t("timeline.waiting.status.finished")
-      : (modelLabel() ?? activeHarnessSubagentLabel(props.subagent.status)),
+      : (modelLabel() ?? activeHarnessSubagentLabel(status())),
   );
   const subtitle = createMemo(() => props.subagent.subtitle?.trim() || "");
   return (
     <BaseButton
       role={props.role}
-      class={`${styles.navRow} ${inkClass(harnessSubagentKind(props.subagent.status, props.settled))}`}
-      style={clampedDepth() > 0 ? { "--tree-depth": String(clampedDepth()) } : undefined}
+      class={`${styles.navRow} ${ink()}`}
+      style={treeStyle()}
       data-subagent-row="true"
-      data-settled={props.settled ? "true" : undefined}
+      data-settled={settled() ? "true" : undefined}
       data-tooltip={subtitle() || undefined}
       onClick={(e) => {
         if (isKeyboardActivation(e)) open()(subagentId(), e.currentTarget, true, parentThreadId());
@@ -242,7 +247,7 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
       }}
     >
       <span class={rows.rowLeft}>
-        <SubagentStatusIcon status={props.subagent.status} settled={props.settled || offline()} />
+        <SubagentStatusIcon status={status()} settled={settled() || offline()} />
         <span
           class={`${rows.rowLabel} ${styles.navLabel}`}
           data-tooltip={props.subagent.title}
@@ -260,7 +265,7 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
             </span>
           )}
         </Show>
-        <Show when={!props.settled ? props.age : null}>
+        <Show when={!settled() ? props.age : null}>
           {(age) => (
             <span class={rows.rowMetaText} data-waiting-age="">
               {age()}

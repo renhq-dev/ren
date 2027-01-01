@@ -30,7 +30,7 @@ import {
 import type { RightSidebarState } from "../../lib/threads/rightSidebarState";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { isDisabled } from "../../lib/interaction/inputGuards";
-import { ACTIVITY_ROW_SELECTOR } from "./ActivityRows";
+import { ACTIVITY_ROW_SELECTOR, HarnessSubagentRow } from "./ActivityRows";
 import { RightSidebar } from "./RightSidebar";
 import { createStageSwitch, type StageSwitch } from "../../lib/timeline/stageSwitch";
 import {
@@ -117,6 +117,20 @@ afterEach(() => {
   host.remove();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it("does not revisit the row style when a subagent snapshot is refreshed", () => {
+  const [agent, update] = createSignal(sub("running"));
+  dispose = render(
+    () => <HarnessSubagentRow depth={1} subagent={agent()} onOpen={() => {}} />,
+    host,
+  );
+  const button = must(host.querySelector("button"));
+  const style = vi.spyOn(button, "style", "get");
+  update((prev) => ({ ...prev, title: "Updated" }));
+  flush();
+  expect(button.textContent).toContain("Updated");
+  expect(style).not.toHaveBeenCalled();
 });
 
 function mount(

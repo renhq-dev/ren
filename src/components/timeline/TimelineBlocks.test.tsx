@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { toTimelineItem } from "../../lib/timeline/timeline";
+import * as subagents from "../../lib/threads/harnessSubagents";
 import * as accounts from "../../lib/harnesses/harnessAccounts";
 import * as mentions from "../../lib/composer/mentions";
 import { makeThread, makeToolCall } from "../../test/builders";
@@ -80,7 +81,7 @@ describe("TimelineBlocks", () => {
     }
   });
 
-  it("keeps earlier identities and mentions stable during a stream and thread updates", () => {
+  it("skips harness identity for ordinary messages and keeps mentions stable during streaming", () => {
     const resolve = vi.spyOn(accounts, "resolveHarnessIdentity");
     const parse = vi.spyOn(mentions, "parseUserMessageMentions");
     const thread = makeThread("current", { provider: "codex" });
@@ -124,8 +125,7 @@ describe("TimelineBlocks", () => {
       document.body,
     );
     expect(parse).toHaveBeenCalledTimes(history.length);
-    expect(resolve).toHaveBeenCalled();
-    resolve.mockClear();
+    expect(resolve).not.toHaveBeenCalled();
     parse.mockClear();
     setTail("first chunk");
     flushSync();
@@ -145,7 +145,7 @@ describe("TimelineBlocks", () => {
     expect(mention()).toBe(other.id.slice(0, 13));
     setThreads([{ ...thread, provider: "claude" }, other]);
     flushSync();
-    expect(resolve.mock.calls.some(([id]) => id === "claude")).toBe(true);
+    expect(resolve).not.toHaveBeenCalled();
   });
 
   it("completes open markdown only while streamingKey matches the row", () => {
@@ -394,6 +394,7 @@ describe("TimelineBlocks", () => {
 
   it("names invoked subagent models from HarnessScopeContext instead of the outer stage catalog and passes parentThreadId on open", () => {
     const open = vi.fn();
+    const match = vi.spyOn(subagents, "matchInvokedSubagent");
     const step = toTimelineItem(
       makeToolCall("call-1", {
         name: "invoke_subagent",
@@ -402,7 +403,8 @@ describe("TimelineBlocks", () => {
       }),
       "e1:1",
     );
-    const blocks = groupTimelineBlocks([step]);
+    const blocks = groupTimelineBlocks([toTimelineItem(makeToolCall("read-1"), "e1:0"), step]);
+    const [model, setModel] = createSignal<string | null>(null);
     dispose = render(
       () => (
         <InvokedSubagentContext
@@ -415,7 +417,7 @@ describe("TimelineBlocks", () => {
                 status: "running",
                 cwd: null,
                 provider: "claude",
-                model: "m-custom",
+                model: model(),
                 createdAt: "2026-12-25T00:00:00Z",
               },
             ],
@@ -454,11 +456,21 @@ describe("TimelineBlocks", () => {
       document.body,
     );
 
+    document.querySelector<HTMLButtonElement>("[data-steps-group] button[aria-expanded]")!.click();
+    flushSync();
+    const triggers = document.querySelectorAll<HTMLButtonElement>("button[data-step-key]");
+    expect(triggers).toHaveLength(2);
+    for (const trigger of triggers) {
+      trigger.click();
+      flushSync();
+    }
+    expect(document.body.textContent).not.toContain("Remote model");
+    match.mockClear();
+    setModel("m-custom");
+    flushSync();
+    expect(match.mock.calls.map(([item]) => item.key)).toEqual([step.key]);
     expect(document.body.textContent).toContain("Remote model");
     expect(document.body.textContent).not.toContain("Local model");
-    const stepTrigger = document.body.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
-    stepTrigger.click();
-    flushSync();
     const openBtn = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
       (btn) => btn.textContent?.trim() === "Open subagent",
     )!;

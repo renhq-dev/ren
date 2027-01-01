@@ -18,6 +18,7 @@ import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { copyText } from "../../lib/platform/clipboard";
 import { isLocalVideoUrl } from "../../lib/platform/edgeContract";
 import { messageMenuItems, type ContextMenuItem } from "../../lib/interaction/contextMenu";
+import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { resolveHarnessIdentity } from "../../lib/harnesses/harnessAccounts";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { Keyed } from "../../lib/keyed";
@@ -378,21 +379,17 @@ function ErrorBox(props: Pick<TimelineRowProps, "item" | "arrival">) {
   return <TimelineErrorCard itemKey={props.item.key} arrival={props.arrival} card={card()} />;
 }
 
-export function TimelineRow(props: TimelineRowProps) {
-  const item = () => props.item;
-  const user = createMemo(() => props.item.type === "user_message" && props.item);
-  const assistant = createMemo(() => props.item.type === "assistant_message" && props.item);
-  const forkBoundary = createMemo(() => (props.onFork ? resolveForkBoundary(item()) : null));
-  const runFork = () => {
-    const onFork = props.onFork;
-    const boundary = forkBoundary();
-    return onFork && boundary ? onFork(boundary) : Promise.resolve();
-  };
-  const forkAction = createMemo(() => (forkBoundary() ? runFork : undefined));
+function SignInRecovery(props: {
+  row: TimelineRowProps;
+  kind: "sign_in" | "api_key";
+  diagnostic: string;
+}) {
   const harnessScope = useContext(HarnessScopeContext);
   const harnessId = createMemo(() => {
-    if (props.harnessId !== undefined) return props.harnessId;
-    return props.threadId ? props.threads?.find((t) => t.id === props.threadId)?.provider : null;
+    if (props.row.harnessId !== undefined) return props.row.harnessId;
+    return props.row.threadId
+      ? props.row.threads?.find((t) => t.id === props.row.threadId)?.provider
+      : null;
   });
   const harnessIdentity = createMemo(() =>
     resolveHarnessIdentity(
@@ -401,20 +398,9 @@ export function TimelineRow(props: TimelineRowProps) {
       harnessScope?.alternateAccounts?.(),
     ),
   );
-  const parentHarnessByAccountId = createMemo(() => harnessIdentity().parentHarnessByAccountId);
-  const fork = createForkRun();
-  const failure = createMemo(() =>
-    props.item.type === "assistant_message" ? parseTurnFailure(props.item.text) : null,
-  );
-  const recoveryFailure = createMemo(() => {
-    const failed = failure();
-    if (!failed) return null;
-    const kind = classifyTurnFailure(failed);
-    return kind === "generic" ? null : { failed, kind };
-  });
-  const onOpenHarnesses = createMemo(() => props.onOpenHarnesses);
-  const onSignInHarness = createMemo(() => props.onSignInHarness);
-  const canSignInHarness = createMemo(() => props.canSignInHarness);
+  const onOpenHarnesses = createMemo(() => props.row.onOpenHarnesses);
+  const onSignInHarness = createMemo(() => props.row.onSignInHarness);
+  const canSignInHarness = createMemo(() => props.row.canSignInHarness);
   const handleOpenSignInHarnesses = (opener: HTMLElement) =>
     onOpenHarnesses()?.(harnessIdentity().parentId || null, opener);
   const openSignInHarnesses = createMemo(() =>
@@ -434,6 +420,42 @@ export function TimelineRow(props: TimelineRowProps) {
     return signIn && harnessId && (!canSignIn || canSignIn(harnessId))
       ? handleStartSignIn
       : undefined;
+  });
+  return (
+    <TimelineSignInCard
+      itemKey={props.row.item.key}
+      arrival={props.row.arrival}
+      kind={props.kind}
+      harnessLabel={harnessIdentity().baseLabel || t("timeline.signIn.harnessFallback")}
+      accountTag={harnessIdentity().accountTag}
+      diagnostic={props.diagnostic}
+      onOpenHarnesses={openSignInHarnesses()}
+      onSignIn={props.kind === "sign_in" ? startSignIn() : undefined}
+    />
+  );
+}
+
+export function TimelineRow(props: TimelineRowProps) {
+  const item = () => props.item;
+  const user = createMemo(() => props.item.type === "user_message" && props.item);
+  const assistant = createMemo(() => props.item.type === "assistant_message" && props.item);
+  const forkBoundary = createMemo(() => (props.onFork ? resolveForkBoundary(item()) : null));
+  const runFork = () => {
+    const onFork = props.onFork;
+    const boundary = forkBoundary();
+    return onFork && boundary ? onFork(boundary) : Promise.resolve();
+  };
+  const forkAction = createMemo(() => (forkBoundary() ? runFork : undefined));
+  const harnessScope = useContext(HarnessScopeContext);
+  const fork = createForkRun();
+  const failure = createMemo(() =>
+    props.item.type === "assistant_message" ? parseTurnFailure(props.item.text) : null,
+  );
+  const recoveryFailure = createMemo(() => {
+    const failed = failure();
+    if (!failed) return null;
+    const kind = classifyTurnFailure(failed);
+    return kind === "generic" ? null : { failed, kind };
   });
   const swarm = createMemo(() => swarmLaunch(item()));
   const swarmId = createMemo(() =>
@@ -520,15 +542,10 @@ export function TimelineRow(props: TimelineRowProps) {
       <Match when={user()}>{(row) => <UserMessageRow item={row()} {...messageProps} />}</Match>
       <Match when={recoveryFailure()}>
         {(entry) => (
-          <TimelineSignInCard
-            itemKey={item().key}
-            arrival={props.arrival}
+          <SignInRecovery
+            row={props}
             kind={entry().kind}
-            harnessLabel={harnessIdentity().baseLabel || t("timeline.signIn.harnessFallback")}
-            accountTag={harnessIdentity().accountTag}
             diagnostic={formatTurnFailureDiagnostic(entry().failed)}
-            onOpenHarnesses={openSignInHarnesses()}
-            onSignIn={entry().kind === "sign_in" ? startSignIn() : undefined}
           />
         )}
       </Match>
@@ -549,23 +566,29 @@ export function TimelineRow(props: TimelineRowProps) {
         {(row) => <AssistantMessageRow item={row()} {...messageProps} />}
       </Match>
       <Match when={props.item.type === "tool_call" && props.item.threadMessage}>
-        {(message) => (
-          <ThreadMessageCard
-            itemKey={item().key}
-            arrival={props.arrival}
-            message={message()}
-            timestamp={item().timestamp}
-            isTurnStart={props.isTurnStart}
-            hostId={props.hostId}
-            draftThreadId={props.draftThreadId ?? null}
-            connected={props.connected}
-            client={props.client}
-            threads={props.threads}
-            holdPosition={props.holdPosition}
-            catalog={harnessScope?.catalog() ?? []}
-            parentHarnessByAccountId={parentHarnessByAccountId()}
-          />
-        )}
+        {(message) => {
+          const parentHarnessByAccountId = createMemo(() => {
+            const accounts = harnessScope?.alternateAccounts?.();
+            return accounts ? buildParentHarnessByAccountId(accounts) : undefined;
+          });
+          return (
+            <ThreadMessageCard
+              itemKey={item().key}
+              arrival={props.arrival}
+              message={message()}
+              timestamp={item().timestamp}
+              isTurnStart={props.isTurnStart}
+              hostId={props.hostId}
+              draftThreadId={props.draftThreadId ?? null}
+              connected={props.connected}
+              client={props.client}
+              threads={props.threads}
+              holdPosition={props.holdPosition}
+              catalog={harnessScope?.catalog() ?? []}
+              parentHarnessByAccountId={parentHarnessByAccountId()}
+            />
+          );
+        }}
       </Match>
       <Match when={props.item.type === "provider_switch" && props.item.harnessSwitch}>
         {(change) => (

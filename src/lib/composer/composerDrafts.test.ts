@@ -171,6 +171,27 @@ function setup(threads: string[] = [], initialPrimary?: HostId | null) {
 }
 
 describe("composerDrafts contract", () => {
+  it("keeps attachment consumers idle during text edits", () => {
+    const { drafts } = setup();
+    const readFiles = vi.fn(() => [drafts.images(), drafts.attachments()]);
+    const stop = createRoot((dispose) => {
+      createRenderEffect(readFiles, () => {});
+      return dispose;
+    });
+    flush();
+    readFiles.mockClear();
+    for (const text of ["a", "ab", "abc"]) {
+      drafts.commitText(text, []);
+      flush();
+    }
+    expect(drafts.text()).toBe("abc");
+    expect(readFiles).not.toHaveBeenCalled();
+    drafts.update("a", (cur) => ({ ...cur, attachments: [report] }));
+    flush();
+    expect(readFiles).toHaveBeenCalledOnce();
+    stop();
+  });
+
   it("joins drafts shifting mentions, restores failed sends ahead of newer drafts, and treats uploads as newer content", () => {
     expect(
       joinDrafts(

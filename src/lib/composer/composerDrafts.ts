@@ -511,8 +511,8 @@ export function createComposerDrafts(input: {
 
   const text = () => active().content().text;
   const mentions = () => active().content().mentions;
-  const images = () => active().files().images;
-  const attachments = () => active().files().attachments;
+  const images = createMemo(() => active().files().images);
+  const attachments = createMemo(() => active().files().attachments);
   const uploading = () => !readyFiles(active().files());
   const draftError = () => active().files().error;
   const hasFailedSend = () => active().hasFailedSend();

@@ -111,15 +111,19 @@ export function selectThreadIdsWithRunningSubagents(
   return ids;
 }
 
+const NO_HARNESS_SUBAGENTS: HarnessSubagentInfo[] = [];
+
 export function selectHarnessSubagents(
   thread: Pick<RenAgent, "id" | "status"> | null | undefined,
   byThread: HarnessSubagentsByThread,
 ): readonly HarnessSubagentInfo[] {
-  const subs = thread ? (byThread.get(thread.id) ?? []) : [];
+  const subs = thread && byThread.get(thread.id);
+  if (!subs?.length) return NO_HARNESS_SUBAGENTS;
   return thread?.status === "closed" ? subs.filter((s) => s.status !== "running") : subs;
 }
 
 export function sortHarnessSubagents(subs: readonly HarnessSubagentInfo[]): HarnessSubagentInfo[] {
+  if (!subs.length) return NO_HARNESS_SUBAGENTS;
   return subs.toSorted(
     (a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id),
   );
@@ -138,15 +142,18 @@ export function formatHarnessSubagentModelLabel(
   );
 }
 
+type SubagentSource = readonly HarnessSubagentInfo[] | Accessor<readonly HarnessSubagentInfo[]>;
+
 export function findInvokedSubagent(
   item: TimelineItem,
-  subs: readonly HarnessSubagentInfo[],
+  source: SubagentSource,
 ): HarnessSubagentInfo | null {
   if (
     item.type !== "tool_call" ||
     (item.name !== "invoke_subagent" && item.detail.type !== "sub_agent")
   )
     return null;
+  const subs = typeof source === "function" ? source() : source;
   const nativeSubagentId =
     item.detail.type === "sub_agent" ? item.detail.childSessionId?.trim() : undefined;
   const byNativeId = nativeSubagentId ? subs.find((sub) => sub.id === nativeSubagentId) : undefined;
@@ -154,10 +161,7 @@ export function findInvokedSubagent(
   return (item.callId ? subs.find((sub) => sub.toolCallId === item.callId) : undefined) ?? null;
 }
 
-export function matchInvokedSubagent(
-  item: TimelineItem,
-  subs: readonly HarnessSubagentInfo[],
-): string | null {
+export function matchInvokedSubagent(item: TimelineItem, subs: SubagentSource): string | null {
   return findInvokedSubagent(item, subs)?.id ?? null;
 }
 

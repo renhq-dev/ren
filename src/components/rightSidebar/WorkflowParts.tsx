@@ -154,6 +154,7 @@ export function WorkflowWorkers(props: WorkflowProps & { live?: boolean }) {
         <Keyed each={props.run.calls} by={(call) => call.id}>
           {(call) => {
             const child = createMemo(() => call().childThreadId);
+            const tone = createMemo(() => call().summaryBadge?.tone ?? call().status);
             const label = createMemo(() => workerLabel(call()));
             const badge = createMemo(() =>
               call().status === "running"
@@ -167,7 +168,7 @@ export function WorkflowWorkers(props: WorkflowProps & { live?: boolean }) {
                 data-host-id={host() ?? ""}
                 data-thread-key=""
                 data-thread-id={child() ? toHostKey(host(), child() ?? "") : undefined}
-                data-tone={call().summaryBadge?.tone ?? call().status}
+                data-tone={tone()}
               >
                 <StateGlyph
                   kind={

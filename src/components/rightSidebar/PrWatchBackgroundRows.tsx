@@ -18,8 +18,7 @@ function rowLabel(row: Pick<PrWatchRow, "number" | "title">): string {
   return row.title ? `#${row.number} ${row.title}` : `#${row.number}`;
 }
 
-function confirmLabel(row: PrWatchRow): string {
-  const raw = rowLabel(row);
+function confirmLabel(raw: string): string {
   const short = raw.length > 22 ? `${raw.slice(0, 21).trimEnd()}…` : raw;
   return t("rightSidebar.prWatch.stopConfirm", { label: short });
 }
@@ -33,15 +32,19 @@ export function PrWatchRowCard(props: {
   onStop: () => void;
   onBlur?: () => void;
 }) {
-  const label = () => rowLabel(props.row);
-  const ended = () => Boolean(props.ended);
-  const confirming = () => !ended() && (props.armed || props.stopping);
-  const stopLabel = () =>
+  const key = createMemo(() => props.row.key);
+  const label = createMemo(() => rowLabel(props.row));
+  const ended = createMemo(() => Boolean(props.ended));
+  const armed = createMemo(() => !ended() && props.armed);
+  const stopping = createMemo(() => !ended() && props.stopping);
+  const confirming = () => armed() || stopping();
+  const stopLabel = createMemo(() =>
     props.stopping
       ? t("rightSidebar.prWatch.stopping", { label: label() })
       : props.armed
-        ? confirmLabel(props.row)
-        : t("rightSidebar.prWatch.stopWatchingTarget", { label: label() });
+        ? confirmLabel(label())
+        : t("rightSidebar.prWatch.stopWatchingTarget", { label: label() }),
+  );
   const onStop = createMemo(() => props.onStop);
   const onBlur = createMemo(() => props.onBlur);
   let labelEl: HTMLSpanElement | undefined;
@@ -92,11 +95,11 @@ export function PrWatchRowCard(props: {
         />
         <StopButton
           class={`${styles.bgStop} ${styles.bgPrStop} ${confirming() ? styles.bgStopArmed : ""}`}
-          data-arm={props.row.key}
+          data-arm={key()}
           disabled={ended()}
           aria-disabled={props.blocked ? "true" : undefined}
-          armed={!ended() && props.armed}
-          stopping={!ended() && props.stopping}
+          armed={armed()}
+          stopping={stopping()}
           aria-label={stopLabel()}
           data-tooltip={
             ended()

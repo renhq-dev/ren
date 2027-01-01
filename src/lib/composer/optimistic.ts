@@ -75,6 +75,7 @@ export type OptimisticStore = ReturnType<typeof createOptimisticStore>;
 
 const POST_ACK_TTL_MS = 12_000;
 const POST_ACK_QUEUE_TTL_MS = 1_500;
+export const EMPTY_QUEUE: readonly RenAgentQueueItem[] = [];
 const EMPTY_MASK: ReadonlySet<string> = new Set();
 
 const sendNowKey = (threadId: string, id: string) => `sendNow:${threadId}:${id}`;
@@ -333,8 +334,8 @@ export function createOptimisticStore() {
       return messagesByThread()[threadId] ?? [];
     },
     queueFor(threadId: string | null): readonly RenAgentQueueItem[] {
-      if (!threadId) return [];
-      return queueByThread()[threadId] ?? [];
+      if (!threadId) return EMPTY_QUEUE;
+      return queueByThread()[threadId] ?? EMPTY_QUEUE;
     },
     sendingNowMaskFor(threadId: string | null): ReadonlySet<string> {
       if (!threadId) return EMPTY_MASK;

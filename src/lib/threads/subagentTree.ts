@@ -129,7 +129,7 @@ export function resolveRootThreadId(
   nodeById: ReadonlyMap<string, SidebarNode>,
   threadId: string | null,
 ): string | null {
-  if (!threadId || !nodeById.has(threadId)) return threadId;
+  if (!threadId || !nodeById.get(threadId)?.parentId) return threadId;
   return getSidebarAncestorIds(nodeById, threadId).at(-1) ?? threadId;
 }
 
@@ -167,6 +167,16 @@ export function refreshPinnedSubagentEntries(
   });
 }
 
+const EMPTY_TREE: SubagentTreeModel = {
+  rootId: null,
+  rootTitle: null,
+  activeEntries: [],
+  completedEntries: [],
+  hasTree: false,
+  activeCount: 0,
+  needsInput: false,
+};
+
 export function buildSubagentTree(options: {
   nodeById: ReadonlyMap<string, SidebarNode>;
   threadId: string | null;
@@ -175,31 +185,9 @@ export function buildSubagentTree(options: {
   hostLabelFor?: ((hostId: HostId | null) => string | null) | undefined;
 }): SubagentTreeModel {
   const { nodeById, threadId, quietSubagentIds, harnessForThread, hostLabelFor } = options;
-  if (!threadId || !nodeById.has(threadId)) {
-    return {
-      rootId: null,
-      rootTitle: null,
-      activeEntries: [],
-      completedEntries: [],
-      hasTree: false,
-      activeCount: 0,
-      needsInput: false,
-    };
-  }
-
   const rootId = resolveRootThreadId(nodeById, threadId);
-  const rootNode = rootId ? (nodeById.get(rootId) ?? null) : null;
-  if (!rootNode) {
-    return {
-      rootId: null,
-      rootTitle: null,
-      activeEntries: [],
-      completedEntries: [],
-      hasTree: false,
-      activeCount: 0,
-      needsInput: false,
-    };
-  }
+  const rootNode = rootId ? nodeById.get(rootId) : null;
+  if (!rootNode) return EMPTY_TREE;
 
   const activeEntries: SubagentTreeEntry[] = [];
   const completedEntries: HarnessSubagentTreeEntry[] = [];
@@ -247,7 +235,7 @@ export function buildSubagentTree(options: {
       }
     }
 
-    for (const child of sortSubagents(node.children)) {
+    for (const child of node.children.length ? sortSubagents(node.children) : node.children) {
       visit(child, depth + 1);
     }
   };

@@ -92,7 +92,7 @@ export function resolveSubscriptionRows(
   findNode: (threadId: HostKey) => SidebarNode | undefined,
   primaryHostId: HostIdInput | null,
 ): SubscriptionRows {
-  if (!node) return NO_ROWS;
+  if (!node || (!node.children.length && !node.thread.subscribedTo?.length)) return NO_ROWS;
   const keys = subscribedThreadKeys(node.thread, primaryHostId);
   if (!keys) return NO_ROWS;
   const subscribed = new Set(keys);

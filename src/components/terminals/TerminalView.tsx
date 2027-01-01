@@ -104,13 +104,15 @@ function TerminalListItem(props: TerminalListItemProps) {
   const onClosePress = createMemo(() => props.onClosePress);
   const onCloseBlur = createMemo(() => props.onCloseBlur);
   const onContextMenu = createMemo(() => props.onContextMenu);
-  const label = () => terminalShortLabel(props.terminal);
+  const tabbable = createMemo(() => props.tabbable);
+  const terminalId = createMemo(() => props.terminal.id);
+  const label = createMemo(() => terminalShortLabel(props.terminal));
   const spoken = () => terminalSpokenName(props.terminal);
   const alias = () => {
     const name = terminalAlias(props.terminal);
     return name === label() ? "" : name;
   };
-  const tip = () => terminalTooltipParts(props.terminal);
+  const tip = createMemo(() => terminalTooltipParts(props.terminal));
   const showClose = () => !inMenu() || selected();
   const isFailedStart = () => props.terminal.startup?.kind === "failed";
   const stopAriaLabel = () =>
@@ -133,17 +135,17 @@ function TerminalListItem(props: TerminalListItemProps) {
       class={rowClass()}
       role={inMenu() ? "none" : undefined}
       data-active={selected() ? "true" : undefined}
-      data-terminal-row={props.terminal.id}
-      data-host-id={hostIdFromKey(props.terminal.id) ?? ""}
+      data-terminal-row={terminalId()}
+      data-host-id={hostIdFromKey(terminalId()) ?? ""}
       onContextMenu={(e) => onContextMenu()?.(e)}
     >
       <BaseButton
         role={inMenu() ? "menuitemradio" : undefined}
         aria-checked={inMenu() ? (selected() ? "true" : "false") : undefined}
-        data-focus-key={`terminal:${props.terminal.id}`}
+        data-focus-key={`terminal:${terminalId()}`}
         aria-current={selected() ? "true" : undefined}
         aria-keyshortcuts="F2"
-        tabindex={inMenu() || !props.tabbable ? -1 : 0}
+        tabindex={inMenu() || !tabbable() ? -1 : 0}
         class={styles.railRowMain}
         data-tooltip={inMenu() ? undefined : tip().title}
         data-tooltip-detail={inMenu() ? undefined : tip().detail}
@@ -204,7 +206,7 @@ function TerminalListItem(props: TerminalListItemProps) {
           role={inMenu() ? "menuitem" : undefined}
           tabindex={-1}
           class={`${styles.railClose} ${props.armed || props.stopping ? styles.railCloseArmed : ""}`}
-          data-arm={props.terminal.id}
+          data-arm={terminalId()}
           disabled={props.stopping || (!props.connected && !props.terminal.startup)}
           aria-label={stopAriaLabel()}
           data-tooltip={

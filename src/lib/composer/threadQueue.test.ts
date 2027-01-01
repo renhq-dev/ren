@@ -1,4 +1,4 @@
-import { createRoot, createSignal, flush } from "solid-js";
+import { createRenderEffect, createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenAgentQueueItem } from "@ren/client";
 import { createOptimisticStore, queueNotFoundError } from "./optimistic";
@@ -60,6 +60,13 @@ function setup() {
       running: () => false,
       ...calls,
     });
+    const frames: [string | null, boolean][] = [];
+    createRenderEffect(
+      () => [agentId(), queue.animateIn()] as const,
+      ([id, animate]) => {
+        frames.push([id, animate]);
+      },
+    );
     const wrap =
       <T>(setter: (v: T) => void) =>
       (v: T) => {
@@ -68,6 +75,7 @@ function setup() {
       };
     return {
       queue,
+      frames,
       optimistic,
       rpc,
       calls,
@@ -97,6 +105,19 @@ function setup() {
 }
 
 describe("createThreadQueue", () => {
+  it("resets animation on the first frame of a switch and reuses empty queues", () => {
+    const { queue, frames, push, setAgentId, optimistic } = setup();
+    const empty = queue.items();
+    push("a");
+    push("a", item("first"));
+    expect(queue.animateIn()).toBe(true);
+    frames.length = 0;
+    setAgentId("b");
+    expect(frames).toEqual([["b", false]]);
+    expect(queue.items()).toBe(empty);
+    optimistic.dispose();
+  });
+
   it("tracks queued switches across optimistic send/ack/echo/remove, isolates per thread, and stabilizes row references", async () => {
     const { queue, optimistic, push, ids, setAgentId, setConnState, listeners, rpc } = setup();
     push("a", item("s1", "codex", "auto"));

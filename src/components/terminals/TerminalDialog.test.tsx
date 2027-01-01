@@ -12,6 +12,7 @@ import type {
   TerminalScope,
 } from "../../lib/terminals/terminalLocations";
 import type { TerminalInfo, TerminalPaneNotice } from "../../lib/terminals/terminalProtocol";
+import * as terminals from "../../lib/terminals/terminalsStore";
 import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
 import { NameDialogHost } from "../ui/NameDialog";
 import { createKeybarState } from "../../lib/terminals/terminalKeybar";
@@ -1280,6 +1281,8 @@ describe("TerminalDialog phone switcher", () => {
     const row1 = must(rows[1], "row 1");
     const row2 = must(rows[2], "row 2");
     const stop2 = must(stops[2], "stop 2");
+    const tip = vi.spyOn(terminals, "terminalTooltipParts");
+    const untouched = vi.spyOn(row1, "nodeName", "get");
     row1.focus();
     row1.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
@@ -1287,6 +1290,10 @@ describe("TerminalDialog phone switcher", () => {
     flushSync();
     expect(activeId()).toBe("t3");
     expect(document.activeElement).toBe(row2);
+    expect(tip).not.toHaveBeenCalled();
+    tip.mockRestore();
+    expect(untouched).not.toHaveBeenCalled();
+    untouched.mockRestore();
 
     row2.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),

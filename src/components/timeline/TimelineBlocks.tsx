@@ -75,18 +75,7 @@ const buildPrWatchLookup =
   (watchId) =>
     store.stepState(host, watchId);
 
-const buildSubagentOpener =
-  (
-    invokedSubagents: InvokedSubagents,
-    subs: ReturnType<InvokedSubagents["forThread"]>,
-    threadId: string,
-  ): StepSubagentOpener =>
-  (item) => {
-    const subagentId = matchInvokedSubagent(item, subs);
-    return subagentId
-      ? (el, byKeyboard) => invokedSubagents.open(subagentId, el, byKeyboard, threadId)
-      : null;
-  };
+const NO_SUBAGENTS: ReturnType<InvokedSubagents["forThread"]> = [];
 
 export function TimelineBlocks(props: TimelineBlocksProps) {
   const renderedId = createMemo(() => props.renderedId);
@@ -114,24 +103,25 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
     const accounts = harnessScope?.alternateAccounts?.() ?? invokedSubagents?.alternateAccounts?.();
     return accounts ? buildParentHarnessByAccountId(accounts) : undefined;
   });
-  const subagentOpener = createMemo<StepSubagentOpener | undefined>(() => {
+  const subagents = createMemo(() => {
     const id = renderedId();
-    const subs = invokedSubagents && id ? invokedSubagents.forThread(id) : [];
-    return invokedSubagents && id && subs.length > 0
-      ? buildSubagentOpener(invokedSubagents, subs, id)
-      : undefined;
+    const subs = id && invokedSubagents ? invokedSubagents.forThread(id) : null;
+    return subs?.length ? subs : NO_SUBAGENTS;
   });
-  const subagentModel = createMemo<StepSubagentModel | undefined>(() => {
-    const id = renderedId();
-    const subs = invokedSubagents && id ? invokedSubagents.forThread(id) : [];
-    if (!invokedSubagents || subs.length === 0) return undefined;
-    return (item) => {
-      const sub = findInvokedSubagent(item, subs);
-      return sub
-        ? formatHarnessSubagentModelLabel(sub, subagentCatalog(), subagentParentHarnesses())
-        : null;
-    };
-  });
+  const subagentOpener: StepSubagentOpener = (item) => {
+    const subagentId = matchInvokedSubagent(item, subagents);
+    if (!subagentId || !invokedSubagents) return null;
+    const initialThreadId = renderedId();
+    return initialThreadId
+      ? (el, byKeyboard) => invokedSubagents.open(subagentId, el, byKeyboard, initialThreadId)
+      : null;
+  };
+  const subagentModel: StepSubagentModel = (item) => {
+    const sub = findInvokedSubagent(item, subagents);
+    return sub
+      ? formatHarnessSubagentModelLabel(sub, subagentCatalog(), subagentParentHarnesses())
+      : null;
+  };
   const blockKey = (block: TimelineBlock) => `${renderedId() ?? ""}:${block.key}`;
   const threadNames = createMemo(() => buildThreadNameMap(props.threads), {
     equals: sameThreadNames,
@@ -221,8 +211,8 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
                     cwd={props.cwd}
                     threadNames={threadNames()}
                     prWatches={prWatches()}
-                    subagentOpener={subagentOpener()}
-                    subagentModel={subagentModel()}
+                    subagentOpener={subagentOpener}
+                    subagentModel={subagentModel}
                     open={stepsGroupOpen.isOpen(key())}
                     arrival={arrival}
                     paused={pausedSteps()}

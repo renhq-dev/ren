@@ -1,5 +1,6 @@
 import type { StoreAccessors } from "../storeAccessors";
-import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
+import { createEffect, createMemo, type Accessor } from "solid-js";
+import { createKeyedSignal } from "../interaction/reactive";
 import { createByteLru } from "../byteLru";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
 import { resolveWaitingPeers, selectRunningHarnessSubagents, type WaitingPeer } from "./activeWork";
@@ -16,6 +17,9 @@ import { sortHarnessSubagents } from "./harnessSubagents";
 import { sortSubagents, type SidebarNode } from "../sidebar/sidebar";
 import { resolveSubscriptionRows, type SubscriptionRows } from "./subscriptions";
 import { buildSubagentTree, type SubagentTreeModel } from "./subagentTree";
+
+const NO_SUBAGENTS: SidebarNode[] = [];
+const NO_BACKGROUND_WORK: RenAgentBackgroundWorkItem[] = [];
 
 export interface ThreadRelations {
   subagents: Accessor<SidebarNode[]>;
@@ -42,7 +46,10 @@ interface ThreadRelationsOptions {
 }
 
 export function createThreadRelations(options: ThreadRelationsOptions): ThreadRelations {
-  const subagents = createMemo(() => sortSubagents(options.node()?.children ?? []));
+  const subagents = createMemo(() => {
+    const children = options.node()?.children;
+    return children?.length ? sortSubagents(children) : NO_SUBAGENTS;
+  });
   const waitingPeers = createMemo(() =>
     resolveWaitingPeers(options.node(), options.findNode, options.primaryHostId()),
   );
@@ -62,15 +69,32 @@ export function createThreadRelations(options: ThreadRelationsOptions): ThreadRe
   };
   const { tree } = options;
   if (!tree) return relations;
-  const subagentTree = createMemo(() =>
-    buildSubagentTree({
-      nodeById: tree.nodeById(),
-      threadId: options.threadId(),
+  const subagentTree = createMemo<SubagentTreeModel>((previous) => {
+    const nodeById = tree.nodeById();
+    const threadId = options.threadId();
+    const root = previous?.activeEntries[0];
+    if (threadId && previous && !previous.hasTree && root?.kind === "thread") {
+      const node = nodeById.get(threadId);
+      if (
+        node &&
+        !node.parentId &&
+        !root.node.parentId &&
+        !node.children.length &&
+        node.thread === root.node.thread &&
+        node.location === root.node.location &&
+        node.ownStatus === root.node.ownStatus &&
+        !tree.harnessForThread(threadId).length
+      )
+        return previous;
+    }
+    return buildSubagentTree({
+      nodeById,
+      threadId,
       quietSubagentIds: subscriptions().quietSubagentIds,
       harnessForThread: tree.harnessForThread,
       hostLabelFor: tree.hostLabelFor,
-    }),
-  );
+    });
+  });
   return { ...relations, subagentTree };
 }
 
@@ -81,46 +105,50 @@ export function createThreadActivityStore(
   },
 ) {
   const bgWorkCache = createByteLru<RenAgentBackgroundWorkItem[]>({ maxEntries: 128 });
-  const [bgItems, setBgItems] = createSignal<RenAgentBackgroundWorkItem[]>([]);
-  const [bgKnownId, setBgKnownId] = createSignal<string | null>(null);
-  const [stoppingIds, setStoppingIds] = createSignal<Record<string, boolean>>({});
-  const [stopError, setStopError]: [Accessor<string | null>, (error: string | null) => void] =
-    createSignal<string | null>(null);
-
-  createEffect(
-    () => [options.client(), options.threadId(), options.clientEpoch()] as const,
-    ([client, threadId]) => {
-      const node = untrack(options.node);
-      let cached = threadId ? bgWorkCache.get(threadId) : undefined;
-      if (threadId && cached?.length && node && !node.thread.backgroundWork?.count) {
-        cached = [];
-        bgWorkCache.set(threadId, cached);
-      }
-      setBgItems(cached ?? []);
-      setBgKnownId(cached || !client ? threadId : null);
-      setStoppingIds({});
-      setStopError(null);
-      if (!client || !threadId) return undefined;
-
-      let active = true;
-      let unsub: (() => void) | null = null;
-      try {
-        unsub = client.subscribeBackgroundWork(threadId, (list) => {
-          if (!active) return;
-          bgWorkCache.set(threadId, list);
-          setBgItems(list);
-          setBgKnownId(threadId);
-        });
-      } catch {
-        setBgKnownId(threadId);
-      }
-
-      return () => {
-        active = false;
-        unsub?.();
-      };
-    },
+  const source = createMemo(() => ({
+    client: options.client(),
+    threadId: options.threadId(),
+    epoch: options.clientEpoch(),
+  }));
+  const [background, setBackground] = createKeyedSignal(source, ({ client, threadId }) => {
+    if (!threadId) return NO_BACKGROUND_WORK;
+    const cached = bgWorkCache.get(threadId);
+    const node = options.node();
+    if (cached?.length && node && !node.thread.backgroundWork?.count) {
+      bgWorkCache.set(threadId, NO_BACKGROUND_WORK);
+      return NO_BACKGROUND_WORK;
+    }
+    return cached ?? (client ? undefined : NO_BACKGROUND_WORK);
+  });
+  const bgItems = createMemo(() => background() ?? NO_BACKGROUND_WORK);
+  const bgKnown = createMemo(() => background() !== undefined);
+  const [stoppingIds, setStoppingIds] = createKeyedSignal(
+    source,
+    (): Record<string, boolean> => ({}),
   );
+  const [stopError, setStopError] = createKeyedSignal(source, (): string | null => null);
+
+  createEffect(source, ({ client, threadId }) => {
+    if (!client || !threadId) return undefined;
+
+    let active = true;
+    let unsub: (() => void) | null = null;
+    try {
+      unsub = client.subscribeBackgroundWork(threadId, (list) => {
+        if (!active) return;
+        const items = list.length ? list : NO_BACKGROUND_WORK;
+        bgWorkCache.set(threadId, items);
+        setBackground(items);
+      });
+    } catch {
+      setBackground((prev) => prev ?? NO_BACKGROUND_WORK);
+    }
+
+    return () => {
+      active = false;
+      unsub?.();
+    };
+  });
 
   const relations = createThreadRelations(options);
 
@@ -157,10 +185,12 @@ export function createThreadActivityStore(
   return {
     ...relations,
     bgItems,
-    bgKnown: () => bgKnownId() === options.threadId(),
+    bgKnown,
     stoppingIds,
     stopWork,
     stopError,
-    clearStopError: () => setStopError(null),
+    clearStopError: () => {
+      setStopError(null);
+    },
   };
 }

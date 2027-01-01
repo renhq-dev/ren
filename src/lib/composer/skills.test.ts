@@ -28,6 +28,11 @@ const trigger = (marked: string) =>
   detectSkillTrigger(marked.replace("|", ""), marked.indexOf("|"));
 
 describe("skill triggers, tokens, search & apply", () => {
+  it("shares empty token ranges while typing plain text", () => {
+    const skills = [skill("review")];
+    expect(findSkillTokens("hello", skills)).toBe(findSkillTokens("hell", skills));
+  });
+
   it("detects start and inline triggers, handles adjacent mentions/punctuation, and rejects paths/URLs", () => {
     expect(trigger("/re|")).toEqual({ start: 0, end: 3, query: "re", position: "start" });
     expect(trigger(" \n /re|")).toEqual({ start: 3, end: 6, query: "re", position: "start" });

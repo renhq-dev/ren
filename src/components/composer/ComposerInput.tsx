@@ -174,7 +174,7 @@ export function ComposerInput(props: ComposerInputProps) {
     skills().loadState() === "unavailable" ? retrySkills : undefined,
   );
   const slashRanges = createMemo(() => findSkillTokens(text(), skills().skills(), mentions()));
-  const hasTokens = () => mentions().length > 0 || slashRanges().length > 0;
+  const hasTokens = createMemo(() => mentions().length > 0 || slashRanges().length > 0);
 
   const mentionList = createMentions({
     threads,

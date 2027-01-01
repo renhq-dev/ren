@@ -14,6 +14,7 @@ interface SkillTrigger extends TextRange {
   position: "start" | "inline";
 }
 
+const NO_RANGES: readonly TextRange[] = [];
 const TRIGGER_RE = /(?<!\S)\/[^\s/]*$/;
 const TOKEN_RE = /(?<!\S)\/[^\s/]+(?!\S)/g;
 const TRAILING_PUNCTUATION_RE = /[.,!?;:)\]}]+$/;
@@ -37,7 +38,7 @@ const isSkill = (skill: Pick<SkillEntry, "kind">) => skill.kind === "skill";
 export function detectSkillTrigger(
   text: string,
   caret: number,
-  exclude: readonly TextRange[] = [],
+  exclude: readonly TextRange[] = NO_RANGES,
 ): SkillTrigger | null {
   const before = text.slice(0, caret);
   const match = TRIGGER_RE.exec(before);
@@ -62,9 +63,9 @@ export function detectSkillTrigger(
 export function findSkillTokens(
   text: string,
   skills: readonly SkillEntry[] | null,
-  exclude: readonly TextRange[] = [],
-): TextRange[] {
-  if (!skills?.length || !text.includes("/")) return [];
+  exclude: readonly TextRange[] = NO_RANGES,
+): readonly TextRange[] {
+  if (!skills?.length || !text.includes("/")) return NO_RANGES;
   const anywhere = new Set<string>();
   const atStart = new Set<string>();
   for (const skill of skills) (isSkill(skill) ? anywhere : atStart).add(skill.name);
@@ -75,19 +76,19 @@ export function findSkillTokens(
     const range = { start, end: start + 1 + name.length };
     if (!overlaps(range, exclude)) out.push(range);
   }
-  return out;
+  return out.length ? out : NO_RANGES;
 }
 
 export function findSentSkillTokens(
   text: string,
   skills: readonly SkillEntry[] | null,
-  exclude: readonly TextRange[] = [],
-): TextRange[] {
+  exclude: readonly TextRange[] = NO_RANGES,
+): readonly TextRange[] {
   if (skills?.length) return findSkillTokens(text, skills, exclude);
   const match = LEADING_SKILL_RE.exec(text);
-  if (!match) return [];
+  if (!match) return NO_RANGES;
   const range = { start: match[0].indexOf("/"), end: match[0].length };
-  return overlaps(range, exclude) ? [] : [range];
+  return overlaps(range, exclude) ? NO_RANGES : [range];
 }
 
 type SkillRank = readonly [
@@ -449,7 +450,7 @@ export function createSkills(input: {
   const loadState = () => (!active() || skills()?.length ? null : state());
   const { reset, ...list } = createSuggestionList(items, (skill) => skill.name);
 
-  const sync = (text: string, caret: number, exclude: readonly TextRange[] = []) => {
+  const sync = (text: string, caret: number, exclude: readonly TextRange[] = NO_RANGES) => {
     const next = detectSkillTrigger(text, caret, exclude);
     if (!next) dismissed = false;
     const prev = trigger();
@@ -476,7 +477,7 @@ export function createSkills(input: {
       text: string,
       start: number,
       end: number,
-      exclude: readonly TextRange[] = [],
+      exclude: readonly TextRange[] = NO_RANGES,
     ) => {
       if (!trigger()) return;
       if (start === end) sync(text, start, exclude);
