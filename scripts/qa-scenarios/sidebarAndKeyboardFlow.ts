@@ -2,6 +2,7 @@ import type { Locator, Page } from "playwright-core";
 import type { QaScenario } from "./types.ts";
 import {
   assertScenario,
+  deferred,
   ensureLeftSidebarOpen,
   isMobileViewport,
   openRightSidebar,
@@ -9,6 +10,35 @@ import {
   waitForHidden,
   waitForVisible,
 } from "./helpers.ts";
+
+export async function checkUsageLoading(page: Page, mobile: boolean) {
+  const sidebar = await ensureLeftSidebarOpen(page, mobile);
+  const view = /\/UsageMenuView(?:-.*\.js|\.tsx.*)$/;
+  const gate = deferred();
+  await page.route(view, async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  const dialog = page.getByRole("dialog", { name: "Usage" });
+  const header = mobile
+    ? dialog.getByRole("button", { name: "Close usage" })
+    : dialog.getByText("Usage", { exact: true });
+  const position = () => header.evaluate((el) => el.getBoundingClientRect().top);
+  try {
+    await sidebar.getByRole("button", { name: /usage/i }).press("Enter");
+    await waitForVisible(dialog.locator('[aria-busy="true"]'));
+    const start = await position();
+    gate.resolve();
+    await waitForVisible(dialog.getByRole("button", { name: "Refresh usage" }));
+    const end = await position();
+    assertScenario(Math.abs(start - end) < 1, `Usage header moved on load: ${start} → ${end}`);
+    await page.keyboard.press("Escape");
+    await waitForHidden(dialog);
+  } finally {
+    gate.resolve();
+    await page.unroute(view);
+  }
+}
 
 async function checkSubagentSwitch(page: Page, targetId: string) {
   let holding = true;
@@ -133,6 +163,7 @@ export const sidebarAndKeyboardFlowScenario: QaScenario = {
     const isMobile = isMobileViewport(viewport);
     const main = page.locator("main");
 
+    await checkUsageLoading(page, isMobile);
     await selectSidebarThread(page, isMobile, "Stream cache latency");
     await waitForVisible(main.getByText("Replaced the per-token array copy"));
 

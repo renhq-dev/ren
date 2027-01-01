@@ -123,13 +123,31 @@
   position: fixed;
   z-index: var(--z-dialog);
   width: 352px;
+  height: 560px;
+}
+
+.popover[data-reports="2"] {
+  height: 400px;
+}
+
+.popover:is([data-reports="0"], [data-reports="1"]) {
+  height: 248px;
 }
 
 .sheet {
-  --sheet-max-h: 620px;
+  --sheet-h: min(620px, 88%);
+}
+
+.sheet[data-reports="2"] {
+  --sheet-h: min(504px, 88%);
+}
+
+.sheet:is([data-reports="0"], [data-reports="1"]) {
+  --sheet-h: min(328px, 88%);
 }
 
 .header {
+  min-height: 42px;
   display: flex;
   align-items: center;
   justify-content: space-between;

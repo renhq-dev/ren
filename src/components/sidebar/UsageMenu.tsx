@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 import { FIRST_MENU_ITEM, focusFirstMenuItem } from "../../lib/interaction/menuKeys";
 import { t } from "../../lib/i18n/runtime";
+import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
 import { bindObserver } from "../../lib/interaction/reactive";
 import CircleExclamationPoint from "@lucide/solid/icons/circle-exclamation-point";
 import Gauge from "@lucide/solid/icons/gauge";
@@ -92,6 +93,7 @@ const placeUsage = createAnchoredPlacer({ kind: "above", maxHeight: 560 });
 
 export function UsageMenu(props: UsageMenuProps) {
   const [open, setOpen] = createSignal(false);
+  const reportCount = createOpenSnapshot(() => props.reports.length, open);
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const overlayMotion = createMemo<"none" | undefined>(() =>
     openedByKeyboard() ? "none" : undefined,
@@ -385,6 +387,7 @@ export function UsageMenu(props: UsageMenuProps) {
           close();
         }}
         id={popoverId}
+        data-reports={reportCount()}
         class={styles.popover}
         role="dialog"
         aria-label={t("sidebar.usage.title")}
@@ -401,6 +404,7 @@ export function UsageMenu(props: UsageMenuProps) {
         ref={(el) => {
           sheetEl = el;
         }}
+        data-reports={reportCount()}
         class={styles.sheet}
         aria-label={t("sidebar.usage.title")}
         returnFocus={() => triggerEl}
