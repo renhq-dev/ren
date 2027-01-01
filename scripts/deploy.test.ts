@@ -314,4 +314,79 @@ if (signal) process.exit(signal === "SIGINT" ? 130 : 143);
     expect(result.signal).toBe("SIGTERM");
     await expect(fsp.stat(marker)).rejects.toThrow(/ENOENT/);
   });
+
+  it("allows deploying from a linked git worktree of the owning checkout while rejecting other installs", async () => {
+    const originDir = path.join(tmpRoot, "origin.git");
+    const mainDir = path.join(tmpRoot, "main-checkout");
+    const worktreeDir = path.join(tmpRoot, "linked-worktree");
+    const otherDir = path.join(tmpRoot, "other-checkout");
+    const gitEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      GIT_AUTHOR_NAME: "Test",
+      GIT_AUTHOR_EMAIL: "test@example.com",
+      GIT_COMMITTER_NAME: "Test",
+      GIT_COMMITTER_EMAIL: "test@example.com",
+      REN_STATE_DIR: stateDir,
+    };
+
+    await exec("git", ["init", "--bare", "--initial-branch=main", originDir], { env: gitEnv });
+    await exec("git", ["clone", originDir, mainDir], { env: gitEnv });
+    await fsp.mkdir(path.join(mainDir, "server"), { recursive: true });
+    await fsp.writeFile(
+      path.join(mainDir, "package.json"),
+      JSON.stringify({ name: "ren", version: "0.6.0" }),
+    );
+    await fsp.writeFile(path.join(mainDir, "server/cli.ts"), "");
+    await exec("git", ["-C", mainDir, "add", "."], { env: gitEnv });
+    await exec("git", ["-C", mainDir, "commit", "-m", "init"], { env: gitEnv });
+    await exec("git", ["-C", mainDir, "push", "-u", "origin", "main"], { env: gitEnv });
+    await exec("git", ["-C", mainDir, "worktree", "add", "--detach", worktreeDir, "origin/main"], {
+      env: gitEnv,
+    });
+    await exec("git", ["clone", originDir, otherDir], { env: gitEnv });
+
+    await fsp.mkdir(path.join(fixtureDir, "assets"), { recursive: true });
+    await fsp.writeFile(path.join(fixtureDir, "index.html"), "<html>wt</html>");
+    await fsp.writeFile(path.join(fixtureDir, "manifest.json"), JSON.stringify({ bundleId: "wt" }));
+    await fsp.writeFile(path.join(fixtureDir, "assets/app.js"), "wt");
+
+    const ownerFile = path.join(stateDir, "owner.json");
+    const mainCanonical = await fsp.realpath(mainDir);
+    await fsp.writeFile(
+      ownerFile,
+      JSON.stringify({ kind: "checkout", root: mainCanonical, version: "0.6.0" }),
+    );
+
+    const runIn = (cwd: string) =>
+      runDeploy({
+        cwd,
+        env: gitEnv,
+        createTaskMap: (buildDir) => ({
+          "build:daemon": [noopStep],
+          "tsc:app": [noopStep],
+          "vite:build": [copyFixtureStep(buildDir)],
+        }),
+        log: () => {},
+        err: () => {},
+      });
+
+    await runIn(worktreeDir);
+    expect(await fsp.readFile(path.join(stateDir, "app/index.html"), "utf8")).toBe(
+      "<html>wt</html>",
+    );
+    const savedOwner = JSON.parse(await fsp.readFile(ownerFile, "utf8")) as {
+      kind: string;
+      root: string;
+    };
+    expect(savedOwner.kind).toBe("checkout");
+    expect(savedOwner.root).toBe(mainCanonical);
+
+    await expect(runIn(otherDir)).rejects.toThrow(/belongs to checkout/);
+
+    await fsp.writeFile(
+      ownerFile,
+      JSON.stringify({ kind: "npm", root: path.join(tmpRoot, "npm/renhq"), version: "0.6.0" }),
+    );
+    await expect(runIn(worktreeDir)).rejects.toThrow(/belongs to npm/);
+  });
 });

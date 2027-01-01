@@ -1,8 +1,9 @@
+import { existsSync } from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { resolveLayout, stateDirOf } from "../server/layout.ts";
+import { canonicalPath, field, readJsonFile, resolveLayout, stateDirOf } from "../server/layout.ts";
 import { guardInstallation } from "../server/service.ts";
 import { syncApp } from "../server/up.ts";
 import { watchCommands } from "./command-group.ts";
@@ -85,6 +86,42 @@ function defaultTaskMap(root: string, buildDir: string): TaskMap {
   };
 }
 
+async function resolveDeployLayout(
+  cwd: string,
+  stateDir: string,
+  env: NodeJS.ProcessEnv,
+  commands: ReturnType<typeof watchCommands>,
+) {
+  const localLayout = resolveLayout(path.join(cwd, "server/cli.ts"), env);
+  const ownerFile = path.join(stateDir, "owner.json");
+  if (!existsSync(ownerFile)) return localLayout;
+  const owner = readJsonFile(ownerFile);
+  const kind = field(owner, "kind");
+  const ownerRoot = field(owner, "root").trim();
+  if (kind !== "checkout" || !ownerRoot || canonicalPath(ownerRoot) === canonicalPath(cwd)) {
+    return localLayout;
+  }
+  const ownerEntry = path.join(ownerRoot, "server/cli.ts");
+  if (!existsSync(ownerEntry)) return localLayout;
+  try {
+    const [cwdCommon, ownerCommon] = await Promise.all([
+      runGit(["rev-parse", "--git-common-dir"], commands),
+      runGit(["-C", ownerRoot, "rev-parse", "--git-common-dir"], commands),
+    ]);
+    if (
+      cwdCommon &&
+      ownerCommon &&
+      canonicalPath(path.resolve(cwd, cwdCommon)) ===
+        canonicalPath(path.resolve(ownerRoot, ownerCommon))
+    ) {
+      return resolveLayout(ownerEntry, env);
+    }
+  } catch (error) {
+    if (error instanceof InterruptedError) throw error;
+  }
+  return localLayout;
+}
+
 export async function runDeploy(
   options: DeployOptions = {},
 ): Promise<{ head: string; signal: string | null }> {
@@ -132,7 +169,10 @@ export async function runDeploy(
     if (sigBeforePublish) return { head, signal: sigBeforePublish };
 
     const stateDir = stateDirOf(env);
-    await guardInstallation({ env, layout: resolveLayout(path.join(cwd, "server/cli.ts"), env) });
+    const layout = await resolveDeployLayout(cwd, stateDir, env, commands);
+    const sigBeforeGuard = interrupted();
+    if (sigBeforeGuard) return { head, signal: sigBeforeGuard };
+    await guardInstallation({ env, layout });
     await syncApp(buildDir, path.join(stateDir, "app"), stateDir);
     const sigAfterPublish = interrupted();
     if (sigAfterPublish) return { head, signal: sigAfterPublish };
