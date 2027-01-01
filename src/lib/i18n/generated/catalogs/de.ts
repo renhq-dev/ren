@@ -2673,6 +2673,7 @@ export const catalog: CompiledCatalog = {
     "Nachrichten werden automatisch fortgesetzt, sobald der Host wieder verbunden ist.",
   "timeline.state.retry": "Erneut versuchen",
   "timeline.state.scrollToLatest": "Zum neuesten Beitrag scrollen",
+  "timeline.state.topOfLastReply": "Zum Anfang der letzten Antwort",
   "timeline.status.openTarget": "{name} öffnen",
   "timeline.status.peekTarget": "Vorschau von {name}",
   "timeline.steps.copiedDetails": "Details kopiert",

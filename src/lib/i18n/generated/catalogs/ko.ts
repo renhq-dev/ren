@@ -2518,6 +2518,7 @@ export const catalog: CompiledCatalog = {
   "timeline.state.offlineDetail": "호스트가 다시 연결되면 메시지가 자동으로 재개됩니다.",
   "timeline.state.retry": "다시 시도",
   "timeline.state.scrollToLatest": "최신 메시지로 스크롤",
+  "timeline.state.topOfLastReply": "마지막 답변 맨 위로",
   "timeline.status.openTarget": "{name} 열기",
   "timeline.status.peekTarget": "{name} 미리 보기",
   "timeline.steps.copiedDetails": "세부 정보 복사됨",

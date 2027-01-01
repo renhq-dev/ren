@@ -10,6 +10,7 @@ import {
 import {
   bindBottomAnchor,
   createArrivalMark,
+  JUMP_PILL_DISTANCE_PX,
   opensPrompt,
   type BottomAnchor,
 } from "../motion/scrollAnchor";
@@ -127,15 +128,36 @@ export function createTopOverlayStack() {
   return { height, createObserver };
 }
 
+const REPLY_TOP_GAP_PX = 16;
+const REPLY_JUMP_HYSTERESIS_PX = 8;
+
 export function createTimelineAnchor(options: {
   scrollEl: Accessor<HTMLDivElement>;
   columnEl: Accessor<HTMLDivElement>;
+  replyKey: Accessor<string | null>;
   ready: Accessor<boolean>;
   isKeyBlocked: (event: KeyboardEvent, scrollEl: HTMLElement) => boolean;
 }) {
   const [stickToBottom, setStickToBottom] = createSignal(true);
   const [atLatest, setAtLatest] = createSignal(true);
-  const [showJumpBtn, setShowJumpBtn] = createSignal(false);
+  const [jumpTarget, setJumpTarget] = createSignal<"reply" | "latest" | null>(null);
+  const replyTop = () => {
+    const key = untrack(options.replyKey);
+    if (!key) return null;
+    const column = options.columnEl();
+    let row = column.lastElementChild;
+    while (row && row.getAttribute("data-timeline-key") !== key) row = row.previousElementSibling;
+    if (!row) return null;
+    const scroll = options.scrollEl();
+    const padding =
+      Number.parseFloat(getComputedStyle(scroll).scrollPaddingTop) || column.offsetTop;
+    return (
+      scroll.scrollTop +
+      row.getBoundingClientRect().top -
+      scroll.getBoundingClientRect().top -
+      padding
+    );
+  };
   let anchor!: BottomAnchor;
   createEffect(
     () => undefined,
@@ -145,16 +167,19 @@ export function createTimelineAnchor(options: {
         contentEl: options.columnEl(),
         isEnabled: options.ready,
         isKeyBlocked: options.isKeyBlocked,
-        onChange: (stuck, _distance, pill) => {
+        onChange: (stuck, distance, pill) => {
           setStickToBottom(stuck);
           setAtLatest(anchor.atLatest());
-          setShowJumpBtn(pill);
+          const top = distance <= JUMP_PILL_DISTANCE_PX ? replyTop() : null;
+          const clipped = top === null ? 0 : options.scrollEl().scrollTop - top - REPLY_TOP_GAP_PX;
+          const threshold = untrack(jumpTarget) === "reply" ? 0 : REPLY_JUMP_HYSTERESIS_PX;
+          setJumpTarget(pill ? "latest" : clipped > threshold ? "reply" : null);
         },
       });
       return () => anchor.dispose();
     },
   );
-  return { stickToBottom, atLatest, showJumpBtn, anchor: () => anchor };
+  return { stickToBottom, atLatest, jumpTarget, replyTop, anchor: () => anchor };
 }
 
 interface TimelineViewportOptimisticSink {

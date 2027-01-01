@@ -2268,6 +2268,7 @@ export interface PlainMessageArgs {
   "timeline.state.offlineDetail": never;
   "timeline.state.retry": never;
   "timeline.state.scrollToLatest": never;
+  "timeline.state.topOfLastReply": never;
   "timeline.status.openTarget": { readonly name: string };
   "timeline.status.peekTarget": { readonly name: string };
   "timeline.steps.copiedDetails": never;

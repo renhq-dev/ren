@@ -477,7 +477,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     const behavior = resolveScrollBehavior(delta, cur.clientHeight, smooth, prefersReducedMotion());
     if (behavior === "smooth" && typeof scrollEl.scrollTo === "function") {
       smoothTarget = { kind: isGlide ? "glide" : "reveal", top: target };
-      report(isGlide ? delta : Math.max(0, maxScrollTop(cur) - target));
+      report(distanceFromBottom(cur));
       scrollEl.scrollTo({ top: target, behavior: "smooth" });
       return;
     }

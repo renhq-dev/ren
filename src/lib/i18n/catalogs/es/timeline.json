@@ -173,6 +173,7 @@
   "timeline.state.offlineDetail": "Los mensajes se reanudarán automáticamente cuando el host vuelva a conectarse.",
   "timeline.state.retry": "Reintentar",
   "timeline.state.scrollToLatest": "Ir al último mensaje",
+  "timeline.state.topOfLastReply": "Ir al inicio de la última respuesta",
   "timeline.status.openTarget": "Abrir {name}",
   "timeline.status.peekTarget": "Vista rápida de {name}",
   "timeline.steps.copiedDetails": "Detalles copiados",

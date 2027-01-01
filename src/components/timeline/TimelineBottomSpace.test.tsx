@@ -320,14 +320,16 @@ describe("Timeline bottom space and node stability", () => {
     expect(scroll.style.getPropertyValue("--timeline-clearance")).toBe("");
     expect(clearance).not.toBe(scroll);
     expect(clearance.style.getPropertyValue("--timeline-clearance")).toBe(
-      "max(84px, calc(108px + var(--timeline-tail-gap) - var(--composer-lift, 0px)))",
+      scroll.style.getPropertyValue("scroll-padding-bottom"),
     );
+    const initialClearance = clearance.style.getPropertyValue("--timeline-clearance");
     setBottomInset(164);
     flush();
     expect(scroll.style.getPropertyValue("--timeline-clearance")).toBe("");
     expect(clearance.style.getPropertyValue("--timeline-clearance")).toBe(
-      "max(84px, calc(164px + var(--timeline-tail-gap) - var(--composer-lift, 0px)))",
+      scroll.style.getPropertyValue("scroll-padding-bottom"),
     );
+    expect(clearance.style.getPropertyValue("--timeline-clearance")).not.toBe(initialClearance);
     const live = host.querySelector<HTMLElement>("[aria-live='polite']")!;
     expect(live.closest("[data-working-status]")).toBeNull();
 
@@ -416,12 +418,16 @@ describe("Timeline bottom space and node stability", () => {
     expect(embeddedClearance).not.toBeNull();
     expect(embeddedScroll.style.getPropertyValue("--timeline-clearance")).toBe("");
     expect(embeddedClearance.style.getPropertyValue("--timeline-clearance")).toBe(
-      "calc(108px + var(--timeline-tail-gap) + var(--peek-safe-bottom, 0px))",
+      embeddedScroll.style.getPropertyValue("scroll-padding-bottom"),
     );
+    const initialClearance = embeddedClearance.style.getPropertyValue("--timeline-clearance");
     setBottomInset(0);
     flush();
+    expect(embeddedClearance.style.getPropertyValue("--timeline-clearance")).not.toBe(
+      initialClearance,
+    );
     expect(embeddedClearance.style.getPropertyValue("--timeline-clearance")).toBe(
-      "calc(var(--timeline-tail-gap) + var(--peek-safe-bottom, 0px))",
+      embeddedScroll.style.getPropertyValue("scroll-padding-bottom"),
     );
   });
 

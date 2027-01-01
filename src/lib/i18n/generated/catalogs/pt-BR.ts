@@ -2696,6 +2696,7 @@ export const catalog: CompiledCatalog = {
     "As mensagens serão retomadas automaticamente quando o host reconectar.",
   "timeline.state.retry": "Tentar novamente",
   "timeline.state.scrollToLatest": "Rolar para as mais recentes",
+  "timeline.state.topOfLastReply": "Ir para o início da última resposta",
   "timeline.status.openTarget": "Abrir {name}",
   "timeline.status.peekTarget": "Espiar {name}",
   "timeline.steps.copiedDetails": "Detalhes copiados",

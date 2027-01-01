@@ -184,6 +184,15 @@ export function stepsKeyAfter(prevKey: string | undefined): string {
   return `steps-after:${prevKey ?? "start"}`;
 }
 
+export function lastReplyKey(blocks: readonly TimelineBlock[]): string | null {
+  const last = blocks.findLast(
+    (block) =>
+      block.kind === "item" &&
+      (block.item.type === "assistant_message" || isTurnTriggerItem(block.item)),
+  );
+  return last?.kind === "item" && last.item.type === "assistant_message" ? last.key : null;
+}
+
 interface TurnFooterTurn {
   working: boolean;
   streamingKey: string | null;

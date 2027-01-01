@@ -2563,6 +2563,7 @@ export const catalog: CompiledCatalog = {
   "timeline.state.offlineDetail": "ホストが再接続するとメッセージは自動で再開されます。",
   "timeline.state.retry": "再試行",
   "timeline.state.scrollToLatest": "最新へスクロール",
+  "timeline.state.topOfLastReply": "最後の返信の先頭へ",
   "timeline.status.openTarget": "{name} を開く",
   "timeline.status.peekTarget": "{name} をピーク",
   "timeline.steps.copiedDetails": "詳細をコピーしました",

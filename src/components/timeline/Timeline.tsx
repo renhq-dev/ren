@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import ArrowDown from "@lucide/solid/icons/arrow-down";
+import ArrowUpToLine from "@lucide/solid/icons/arrow-up-to-line";
 import WifiOff from "@lucide/solid/icons/wifi-off";
 import { hasWaitingWork, type WaitingActivity } from "../../lib/timeline/waitingActivity";
 import { t } from "../../lib/i18n/runtime";
@@ -70,6 +71,7 @@ import {
 import { createTimelineSession } from "../../lib/timeline/timelineSession";
 import {
   groupTimelineBlocks,
+  lastReplyKey,
   createEmptyStatusSlotHold,
   createTurnFooterHold,
   reconcileTimelineBlocks,
@@ -184,6 +186,7 @@ export function Timeline(props: TimelineProps) {
   const viewport = createTimelineViewport({
     scrollEl: () => scrollEl,
     columnEl: () => columnEl,
+    replyKey: () => replyKey(),
     ready: () => untrack(session.ready),
     beforeWrite: () => props.onBeforeCachedWrite?.(),
     embedded,
@@ -254,6 +257,8 @@ export function Timeline(props: TimelineProps) {
   const blocks = createMemo<TimelineBlock[]>((prev = []) =>
     reconcileTimelineBlocks(prev, groupTimelineBlocks(timelineItems())),
   );
+
+  const replyKey = createMemo(() => lastReplyKey(blocks()));
 
   const searchView = createTimelineSearchView({
     scrollEl: () => scrollEl,
@@ -468,8 +473,13 @@ export function Timeline(props: TimelineProps) {
     return findLatestReply(id, displayedItems());
   });
   const jumpBtnPresence = viewport.jumpPresence;
+  const jumpMounted = createMemo(() => jumpBtnPresence.value() !== null);
+  const jumpToReply = createMemo(() => jumpBtnPresence.value() === "reply");
+  const jumpLabel = createMemo(() =>
+    jumpToReply() ? t("timeline.state.topOfLastReply") : t("timeline.state.scrollToLatest"),
+  );
   const jumpEntered = createEnterPhase({
-    mounted: jumpBtnPresence.mounted,
+    mounted: jumpMounted,
     visible: jumpBtnPresence.visible,
     immediate: () => false,
   });
@@ -538,7 +548,7 @@ export function Timeline(props: TimelineProps) {
       ? `max(${base}, calc(var(--timeline-notice-inset) + var(--space-4)))`
       : base;
   });
-  const timelineClearance = createMemo(() =>
+  const baseClearance = createMemo(() =>
     embedded
       ? props.bottomInset > 0
         ? `calc(${props.bottomInset}px + var(--timeline-tail-gap) + var(--peek-safe-bottom, 0px))`
@@ -552,10 +562,8 @@ export function Timeline(props: TimelineProps) {
         : "calc(var(--space-4) + var(--peek-safe-bottom, 0px))"
       : `max(96px, calc(${props.bottomInset}px + var(--space-4) - var(--composer-drop, 0px)))`,
   );
-  const scrollPaddingBottom = createMemo(() =>
-    jumpBtnPresence.mounted() && !jumpBtnPresence.exiting()
-      ? `max(${timelineClearance()}, calc(${jumpBtnBottom()} + 36px + var(--space-2)))`
-      : timelineClearance(),
+  const timelineClearance = createMemo(
+    () => `max(${baseClearance()}, calc(${jumpBtnBottom()} + 36px + var(--space-2)))`,
   );
 
   const focusTop = createMemo(() => {
@@ -718,7 +726,7 @@ export function Timeline(props: TimelineProps) {
         class={`${styles.scroll} ${!viewport.stickToBottom() ? styles.scrollAnchored : ""}`}
         style={{
           "scroll-padding-top": scrollPaddingTop(),
-          "scroll-padding-bottom": scrollPaddingBottom(),
+          "scroll-padding-bottom": timelineClearance(),
         }}
         tabindex={0}
         role="region"
@@ -820,7 +828,7 @@ export function Timeline(props: TimelineProps) {
         />
       </div>
 
-      <Show when={jumpBtnPresence.mounted()}>
+      <Show when={jumpMounted()}>
         <Button
           variant="secondary"
           ref={ownedRef((el) => {
@@ -837,13 +845,16 @@ export function Timeline(props: TimelineProps) {
           onClick={(e) => {
             if (jumpBtnPresence.exiting()) return;
             const byKeyboard = isKeyboardActivation(e);
-            viewport.glide(!prefersReducedMotion());
+            if (jumpToReply()) viewport.revealTop(viewport.replyTop, !prefersReducedMotion());
+            else viewport.glide(!prefersReducedMotion());
             if (byKeyboard) scrollEl.focus({ preventScroll: true });
           }}
-          aria-label={t("timeline.state.scrollToLatest")}
-          data-tooltip={t("timeline.state.scrollToLatest")}
+          aria-label={jumpLabel()}
+          data-tooltip={jumpLabel()}
         >
-          <ArrowDown size={16} strokeWidth={1.85} />
+          <Show when={jumpToReply()} fallback={<ArrowDown size={16} strokeWidth={1.85} />}>
+            <ArrowUpToLine size={16} strokeWidth={1.85} />
+          </Show>
         </Button>
       </Show>
 

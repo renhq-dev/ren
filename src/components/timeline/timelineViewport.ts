@@ -8,7 +8,7 @@ import {
 } from "../../lib/timeline/arrivals";
 import { prefersReducedMotion } from "../../lib/platform/media";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
-import { createPresence, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
+import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { isScrollKeyBlocked } from "../../lib/interaction/overlay";
 import { preloadTimelineVisuals } from "./MessageSegmentView";
 import type { TimelineItem } from "../../lib/timeline/timeline";
@@ -26,6 +26,7 @@ import { forwardWheelToScroller } from "../../lib/platform/wheelPassthrough";
 interface TimelineViewportOptions {
   scrollEl: () => HTMLDivElement;
   columnEl: () => HTMLDivElement;
+  replyKey: () => string | null;
   ready: () => boolean;
   beforeWrite?: () => void;
   embedded?: boolean;
@@ -42,9 +43,10 @@ interface TimelineViewportBinding {
 }
 
 export function createTimelineViewport(options: TimelineViewportOptions) {
-  const { stickToBottom, atLatest, showJumpBtn, anchor } = createTimelineAnchor({
+  const { stickToBottom, atLatest, jumpTarget, replyTop, anchor } = createTimelineAnchor({
     scrollEl: options.scrollEl,
     columnEl: options.columnEl,
+    replyKey: options.replyKey,
     ready: options.ready,
     isKeyBlocked: isScrollKeyBlocked,
   });
@@ -217,7 +219,7 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
     });
   };
 
-  const jumpPresence = createPresence(showJumpBtn, PRESENCE_EXIT_MS);
+  const jumpPresence = createPresenceValue(jumpTarget, PRESENCE_EXIT_MS);
 
   const forwardWheel = (e: WheelEvent) => {
     if (!options.ready()) return;
@@ -234,6 +236,7 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
     bind,
     stickToBottom,
     jumpPresence,
+    replyTop,
     forwardWheel,
     holdOffset: (update: () => void, options?: { flush?: boolean }) =>
       anchor().holdOffset(update, options),

@@ -513,6 +513,7 @@
   "timeline.state.offlineDetail": "Messages will resume automatically when the host reconnects.",
   "timeline.state.retry": "Retry",
   "timeline.state.scrollToLatest": "Scroll to latest",
+  "timeline.state.topOfLastReply": "Top of last reply",
   "timeline.status.openTarget": {
     "message": "Open {name}",
     "description": "Tooltip to open a waited-on subagent from the status row",

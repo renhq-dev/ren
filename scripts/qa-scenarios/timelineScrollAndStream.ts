@@ -45,10 +45,13 @@ export const timelineScrollAndStreamScenario: QaScenario = {
       await sendBtn.click();
     }
     await waitForVisible(stopBtn);
-    await waitForVisible(main.getByText("Continuing live frame sampling").last());
 
     const scroller = page.locator("[data-timeline-scroll]").first();
     await waitForVisible(scroller);
+    const reply = scroller.locator("[data-timeline-key]").last().filter({
+      hasText: "Continuing live frame sampling",
+    });
+    await waitForVisible(reply);
 
     const readMetrics = () =>
       scroller.evaluate((el): ScrollMetrics => ({
@@ -57,33 +60,30 @@ export const timelineScrollAndStreamScenario: QaScenario = {
         clientHeight: el.clientHeight,
       }));
 
-    await waitForCondition(async () => {
-      const m = await readMetrics();
-      return m.scrollHeight - m.clientHeight > 120;
-    }, "timeline overflow > 120px");
+    const topBtn = page.getByRole("button", { name: "Top of last reply" });
+    const latestBtn = page.getByRole("button", { name: "Scroll to latest" });
+    await waitForVisible(topBtn);
+    await topBtn.press("Enter");
+    await waitForVisible(latestBtn);
+    assertScenario(
+      await scroller.evaluate((el) => el === el.ownerDocument.activeElement),
+      "expected keyboard activation to return focus to the timeline",
+    );
 
-    await scroller.evaluate((el) => {
-      el.scrollTop = Math.max(0, Math.min(40, el.scrollHeight - el.clientHeight - 120));
-      el.dispatchEvent(new Event("scroll", { bubbles: true }));
-    });
-
-    const jumpBtn = page.locator('[data-timeline-jump][data-state="open"]');
-    await waitForVisible(jumpBtn);
-
-    const anchorHeading = scroller.locator("h3", { hasText: "Coalescer findings" }).first();
-    await waitForVisible(anchorHeading);
-
-    const readAnchorOffset = async (): Promise<number> => {
-      const [containerBox, headingBox] = await Promise.all([
-        scroller.boundingBox(),
-        anchorHeading.boundingBox(),
-      ]);
-      assertScenario(
-        containerBox !== null && headingBox !== null,
-        "expected scroller and anchor heading bounding boxes",
-      );
-      return headingBox.y - containerBox.y;
-    };
+    const readAnchorOffset = () =>
+      reply.evaluate((row) => {
+        const scroll = row.closest("[data-timeline-scroll]")!;
+        const style = row.ownerDocument.defaultView!.getComputedStyle(scroll);
+        return (
+          row.getBoundingClientRect().top -
+          scroll.getBoundingClientRect().top -
+          Number.parseFloat(style.scrollPaddingTop)
+        );
+      });
+    await waitForCondition(
+      async () => Math.abs(await readAnchorOffset()) <= 2,
+      "first line of the live reply below the header",
+    );
 
     const countSamples = async (): Promise<number> => {
       const text = (await scroller.textContent()) ?? "";
@@ -112,8 +112,8 @@ export const timelineScrollAndStreamScenario: QaScenario = {
       `expected reader to stay detached from bottom while streaming (distance=${distanceFromBottom})`,
     );
 
-    await jumpBtn.click();
-    await waitForHidden(jumpBtn);
+    await latestBtn.click();
+    await waitForVisible(topBtn);
     await waitForCondition(async () => {
       const jumpedMetrics = await readMetrics();
       return (
@@ -123,6 +123,11 @@ export const timelineScrollAndStreamScenario: QaScenario = {
 
     await stopBtn.click();
     await waitForHidden(stopBtn);
+    await waitForVisible(reply.getByRole("button", { name: "Copy message" }));
+    await waitForCondition(async () => {
+      const [row, button] = await Promise.all([reply.boundingBox(), topBtn.boundingBox()]);
+      return Boolean(row && button && row.y + row.height < button.y);
+    }, "reply footer above the jump button");
 
     const input = page.locator("main textarea").first();
     await waitForVisible(input);
@@ -139,5 +144,7 @@ export const timelineScrollAndStreamScenario: QaScenario = {
         .last(),
     );
     await waitForHidden(stopBtn);
+    await waitForHidden(topBtn);
+    await waitForHidden(latestBtn);
   },
 };

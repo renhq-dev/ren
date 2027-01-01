@@ -171,6 +171,7 @@
   "timeline.state.offlineDetail": "主機重新連線後，訊息將自動繼續。",
   "timeline.state.retry": "重試",
   "timeline.state.scrollToLatest": "捲動至最新訊息",
+  "timeline.state.topOfLastReply": "跳到上一則回覆的開頭",
   "timeline.status.openTarget": "開啟 {name}",
   "timeline.status.peekTarget": "快速檢視 {name}",
   "timeline.steps.copiedDetails": "已複製詳細資訊",

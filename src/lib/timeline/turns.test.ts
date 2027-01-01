@@ -9,6 +9,7 @@ import {
   holdsTurnFooter,
   isChapterItem,
   isNoticeItem,
+  lastReplyKey,
   readToolImage,
   reconcileTimelineBlocks,
   resolveWorkingSlotState,
@@ -56,6 +57,12 @@ const tool = (
 ) => toTimelineItem(makeToolCall(`c${key}`, { name, status, ...(detail && { detail }) }), key);
 
 describe("timeline turn grouping & footer holds", () => {
+  it("targets the last rendered assistant message only within the latest turn", () => {
+    const items = [user(), reply(), tool(), reply("4"), reply("5", " ")];
+    expect(lastReplyKey(groupTimelineBlocks(items))).toBe("4");
+    expect(lastReplyKey(groupTimelineBlocks([...items, user("6"), tool("7")]))).toBeNull();
+  });
+
   it("groups steps, skips unrendered markers without splitting steps, and anchors keys cleanly", () => {
     const blocks = groupTimelineBlocks([
       user("1"),

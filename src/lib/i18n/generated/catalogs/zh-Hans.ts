@@ -2425,6 +2425,7 @@ export const catalog: CompiledCatalog = {
   "timeline.state.offlineDetail": "主机重新连接后，消息将自动恢复。",
   "timeline.state.retry": "重试",
   "timeline.state.scrollToLatest": "滚动到最新消息",
+  "timeline.state.topOfLastReply": "跳到上一条回复的开头",
   "timeline.status.openTarget": "打开 {name}",
   "timeline.status.peekTarget": "快速预览 {name}",
   "timeline.steps.copiedDetails": "已复制详情",

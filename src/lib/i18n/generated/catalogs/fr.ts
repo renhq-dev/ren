@@ -2732,6 +2732,7 @@ export const catalog: CompiledCatalog = {
     "Les messages reprendront automatiquement lorsque l’hôte se reconnectera.",
   "timeline.state.retry": "Réessayer",
   "timeline.state.scrollToLatest": "Aller aux derniers messages",
+  "timeline.state.topOfLastReply": "Aller au début de la dernière réponse",
   "timeline.status.openTarget": "Ouvrir {name}",
   "timeline.status.peekTarget": "Aperçu rapide de {name}",
   "timeline.steps.copiedDetails": "Détails copiés",

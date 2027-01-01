@@ -2575,6 +2575,7 @@ export const catalog: CompiledCatalog = {
   "timeline.state.offlineDetail": "Messages will resume automatically when the host reconnects.",
   "timeline.state.retry": "Retry",
   "timeline.state.scrollToLatest": "Scroll to latest",
+  "timeline.state.topOfLastReply": "Top of last reply",
   "timeline.status.openTarget": "Open {name}",
   "timeline.status.peekTarget": "Peek {name}",
   "timeline.steps.copiedDetails": "Copied details",

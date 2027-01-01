@@ -417,6 +417,22 @@ describe("scrollAnchor", () => {
     h.anchor.dispose();
   });
 
+  it("swaps to the latest pill only after the reveal crosses the threshold and stays detached on growth", () => {
+    const h = makeHarness();
+    h.anchor.reveal(() => 950, true);
+    expect([h.anchor.mode(), h.lastChange()?.pill]).toEqual(["reading", false]);
+    h.scrollEl.scrollTop = 1500 - JUMP_PILL_DISTANCE_PX;
+    h.scrollEl.emit("scroll");
+    expect(h.lastChange()?.pill).toBe(false);
+    h.scrollEl.scrollTop = 950;
+    h.scrollEl.emit("scroll");
+    expect(h.lastChange()?.pill).toBe(true);
+    h.setScrollHeight(2400);
+    h.anchor.sync();
+    expect(h.scrollEl.scrollTop).toBe(950);
+    h.anchor.dispose();
+  });
+
   it("lets a native glide reach its target before following new stream growth", () => {
     const h = makeHarness();
     h.flushFrame(16);
