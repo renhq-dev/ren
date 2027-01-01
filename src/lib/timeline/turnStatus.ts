@@ -301,7 +301,12 @@ export function formatStepsGroupHeader(
 export const sameStepsGroupHeader: (a: StepsGroupHeader, b: StepsGroupHeader) => boolean =
   sameValue;
 
-export function stepImagesByCall(items: readonly TimelineItem[]): ReadonlyMap<string, ToolImage[]> {
+const EMPTY_IMAGES_BY_CALL: ReadonlyMap<string, ToolImage[]> = new Map();
+
+export function stepImagesByCall(
+  items: readonly TimelineItem[] | undefined,
+): ReadonlyMap<string, ToolImage[]> {
+  if (!items?.length) return EMPTY_IMAGES_BY_CALL;
   const byCall = new Map<string, ToolImage[]>();
   for (const item of items) {
     const image = readToolImage(item);

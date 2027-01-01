@@ -37,6 +37,7 @@ import {
   streamingAssistantProse,
   runningTurnCommands,
   sameStepsGroupHeader,
+  stepImagesByCall,
   stepsGroupSummary,
   trailingAssistantProse,
   type StepsGroupHeader,
@@ -219,6 +220,28 @@ describe("timeline turn grouping & footer holds", () => {
         tailKey: "err-1",
       }),
     ).toBe(false);
+  });
+
+  it("reuses empty image collections across tool updates without losing late images", () => {
+    const images = (items: TimelineItem[]) => {
+      const block = groupTimelineBlocks(items)[0];
+      if (block?.kind !== "steps") throw new Error("Expected steps");
+      return block.toolImages;
+    };
+    const initial = images([tool("2", "running")]);
+    expect(images([tool("2")])).toBe(initial);
+    expect(stepImagesByCall(initial)).toBe(stepImagesByCall([]));
+    const late = toTimelineItem(
+      {
+        type: "assistant_message",
+        text: "![Image](file:///tmp/b.png)",
+        messageId: "tool-image:c2:0",
+      },
+      "4",
+    );
+    const withImage = images([tool("2"), reply("3"), late]);
+    expect(stepImagesByCall(withImage).get("c2")?.[0]?.key).toBe("4");
+    expect(initial).toHaveLength(0);
   });
 
   it("folds tool-result images into their tool's steps group and keeps unmatched or merged images inline", () => {

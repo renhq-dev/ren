@@ -11,7 +11,7 @@ import {
 } from "./timeline";
 
 export type TimelineBlock =
-  | { kind: "steps"; key: string; items: StepItem[]; toolImages: TimelineItem[] }
+  | { kind: "steps"; key: string; items: StepItem[]; toolImages: readonly TimelineItem[] }
   | {
       kind: "item";
       key: string;
@@ -264,6 +264,8 @@ export function holdsTurnFooter(
   return true;
 }
 
+const EMPTY_TOOL_IMAGES: readonly TimelineItem[] = [];
+
 export function groupTimelineBlocks(items: readonly TimelineItem[]): TimelineBlock[] {
   const blocks: TimelineBlock[] = [];
   let stepBuffer: StepItem[] = [];
@@ -322,7 +324,10 @@ export function groupTimelineBlocks(items: readonly TimelineItem[]): TimelineBlo
 
   let lastUserTs: number | null = null;
   for (const [i, b] of blocks.entries()) {
-    if (b.kind !== "item") continue;
+    if (b.kind === "steps") {
+      if (!b.toolImages.length) b.toolImages = EMPTY_TOOL_IMAGES;
+      continue;
+    }
     const { item } = b;
     if (isTurnTriggerItem(item) && item.timestamp) {
       const parsed = Date.parse(item.timestamp);

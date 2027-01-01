@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, Show, useContext } from "solid-js";
+import { createMemo, Show, untrack, useContext } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
+import { sameValue } from "../../lib/sameValue";
 import { Keyed } from "../../lib/keyed";
 import { prWakeCards, type PrWakeCard } from "../../lib/prWatch/prWakeCards";
 import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
@@ -177,6 +178,27 @@ function fallbackNumber(text: string | undefined, pr: string | undefined): numbe
   return prNumberFromUrl(pr) ?? (fromText ? Number(fromText) : null);
 }
 
+const EMPTY_CARDS: readonly PrWakeCard[] = [];
+
+function createWakeCards(
+  hostId: () => string | null | undefined,
+  messageId: () => string | undefined,
+) {
+  const store = useContext(PrWatchContext);
+  return createMemo(
+    () => {
+      const current = store();
+      if (!current) return EMPTY_CARDS;
+      const host = hostId();
+      const wake = current.wakeFor(host, messageId());
+      return wake
+        ? prWakeCards(wake, (repo, number) => current.statusFor(host, repo, number))
+        : EMPTY_CARDS;
+    },
+    { equals: sameValue },
+  );
+}
+
 export default function PrTimelineRow(
   props: Pick<PrWakeCardsProps, "arrival" | "holdPosition" | "isTurnStart" | "searchActive"> & {
     item: UserItem;
@@ -184,13 +206,11 @@ export default function PrTimelineRow(
   },
 ) {
   const store = useContext(PrWatchContext);
-  const cards = createMemo(() => {
-    const current = store();
-    const wake = current?.wakeFor(props.hostId, props.item.messageId);
-    return wake
-      ? prWakeCards(wake, (repo, number) => current?.statusFor(props.hostId, repo, number) ?? null)
-      : [];
-  });
+  const cards = createWakeCards(
+    () => props.hostId,
+    () => props.item.messageId,
+  );
+  const initiallyHydrated = untrack(() => cards().length > 0);
   const fallback = createMemo<PrWakeCard>(() => {
     const watchId = parseWakeMessageId(props.item.messageId)?.watchId;
     const pr = store()?.watchById(props.hostId, watchId)?.prs[0];
@@ -215,14 +235,14 @@ export default function PrTimelineRow(
       timestamp={props.item.timestamp}
       isTurnStart={props.isTurnStart}
       searchActive={props.searchActive}
-      arrival={props.arrival}
+      arrival={initiallyHydrated ? props.arrival : undefined}
       holdPosition={props.holdPosition}
       fallback={
         <MessageCard
           bodyId={`pr-wake-${props.item.key.replace(/[^\w-]/g, "_")}`}
           expandable={false}
           toggleLabel={() => ""}
-          arrival={props.arrival}
+          arrival={initiallyHydrated ? undefined : props.arrival}
           head={
             <>
               <span class={row.threadMessageModel} aria-hidden="true">
@@ -241,14 +261,10 @@ export default function PrTimelineRow(
 }
 
 export function QueuedPrWake(props: { messageId: string; hostId: string | null | undefined }) {
-  const store = useContext(PrWatchContext);
-  const cards = createMemo(() => {
-    const current = store();
-    const wake = current?.wakeFor(props.hostId, props.messageId);
-    return wake
-      ? prWakeCards(wake, (repo, number) => current?.statusFor(props.hostId, repo, number) ?? null)
-      : [];
-  });
+  const cards = createWakeCards(
+    () => props.hostId,
+    () => props.messageId,
+  );
   const first = createMemo(() => cards().at(0) ?? null);
   return (
     <span class={styles.queued}>

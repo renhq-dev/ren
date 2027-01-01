@@ -92,6 +92,10 @@ export function TurnFooterReserve() {
 export function TurnFooter(props: TurnFooterProps) {
   let footerEl: HTMLDivElement | undefined;
   let forkBtnEl: HTMLButtonElement | undefined;
+  const [arriving, setArriving] = createSignal(untrack(() => Boolean(props.arrive)));
+  const settle = (e: AnimationEvent) => {
+    if (e.target === e.currentTarget) setArriving(false);
+  };
   const nowTick = useTurnFooterClock();
   const fork = untrack(() => props.fork) ?? createForkRun();
   const meta = createMemo(() => {
@@ -185,7 +189,9 @@ export function TurnFooter(props: TurnFooterProps) {
         footerEl = el;
       }}
       class={`${styles.footer} ${props.align === "right" ? styles.right : ""}`}
-      data-arrive={untrack(() => props.arrive) ? "" : undefined}
+      data-arrive={arriving() ? "" : undefined}
+      onAnimationEnd={settle}
+      onAnimationCancel={settle}
     >
       <Show
         when={props.align === "right"}

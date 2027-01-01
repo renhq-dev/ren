@@ -110,6 +110,9 @@ describe("StepsGroup", () => {
     };
     await settle();
     const content = must(rows()[1], "step content");
+    const button = content.closest("button")!;
+    const verb = content.querySelector("[data-tooltip]")!;
+    const stepKey = button.dataset.stepKey;
     view.setItems([read("r1"), shell("s1", "pnpm test", "running", "RUN v5\n✓ a.test.ts")]);
     flushSync();
     const streamed = await settle();
@@ -122,6 +125,9 @@ describe("StepsGroup", () => {
     const finished = await settle();
     expect(inside(finished, "[class*='stepBtn']").length).toBeGreaterThan(0);
     expect(content.hasAttribute("data-shimmer")).toBe(false);
+    expect(content.querySelector("[data-tooltip]")).toBe(verb);
+    expect(button.dataset.stepKey).toBe(stepKey);
+    expect(verb.textContent).toContain("Ran");
     observer.disconnect();
   });
 
@@ -184,6 +190,7 @@ describe("StepsGroup", () => {
       shell("s1", "pnpm test", "running", ""),
       shell("s2", "pnpm lint", "running", ""),
     ]);
+    const window = groupHeader().querySelector("[data-shimmer-window]")!;
     const shimmerTexts = () =>
       [...groupHeader().querySelectorAll("[data-shimmer] span")].map((el) => el.textContent);
     expect(groupHeader().textContent).toContain("2 running");
@@ -205,6 +212,7 @@ describe("StepsGroup", () => {
       shell("s3", "pnpm build", "running", ""),
     ]);
     flushSync();
+    expect(groupHeader().querySelector("[data-shimmer-window]")).toBe(window);
     expect(groupHeader().textContent).toContain("3 running");
     expect(shimmerTexts().every((t) => t === "3 running")).toBe(true);
   });
@@ -218,6 +226,10 @@ describe("StepsGroup", () => {
     await vi.waitFor(() => expect(loneBtn.getAttribute("aria-expanded")).toBe("true"));
     expect(document.activeElement).toBe(loneBtn);
 
+    const detail = document.getElementById(loneBtn.getAttribute("aria-controls")!)!;
+    const shimmer = loneBtn.querySelector("[data-shimmer-window]")!;
+    const observer = new MutationObserver(() => {});
+    observer.observe(loneBtn, { attributes: true, attributeFilter: ["aria-expanded"] });
     view.setItems([first, read("r2")]);
     flushSync();
     expect(groupHeader().getAttribute("aria-expanded")).toBe("true");
@@ -225,6 +237,11 @@ describe("StepsGroup", () => {
       (b) => b.querySelector("[data-step-icon]"),
     );
     expect(stepBtns).toHaveLength(2);
+    expect(stepBtns[0]).toBe(loneBtn);
+    expect(loneBtn.querySelector("[data-shimmer-window]")).toBe(shimmer);
+    expect(detail.isConnected).toBe(true);
+    expect(observer.takeRecords()).toHaveLength(0);
+    observer.disconnect();
     expect(stepBtns[0]?.getAttribute("aria-expanded")).toBe("true");
     expect(stepBtns[1]?.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(stepBtns[0]);
@@ -731,6 +748,30 @@ describe("StepsGroup", () => {
     setEnded(true);
     flushSync();
     expect(watchBtn.textContent).toContain("Watched");
+  });
+
+  it("keeps highlighted ranges mounted as an open edit streams", () => {
+    const edit = (value: number) =>
+      toTimelineItem(
+        makeToolCall("e1", {
+          name: "Edit",
+          status: "running",
+          detail: {
+            type: "edit",
+            filePath: "/w/app.ts",
+            oldString: "const a = 1;",
+            newString: `const a = ${value};`,
+          },
+        }),
+        "e1",
+      );
+    const view = mountGroup([edit(2)], true);
+    const mark = host.querySelector('[data-kind="add"] mark')!;
+    expect(mark.textContent).toBe("2");
+    view.setItems([edit(3)]);
+    flushSync();
+    expect(host.querySelector('[data-kind="add"] mark')).toBe(mark);
+    expect(mark.textContent).toBe("3");
   });
 
   it("evaluates ToolDetail sections getter once per mount and once per update", () => {

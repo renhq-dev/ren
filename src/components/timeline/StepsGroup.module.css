@@ -297,17 +297,13 @@
   color: var(--shimmer-crest-muted);
 }
 
-.swapText {
+.stepText {
   display: block;
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.arriving {
-  animation: global(ren-fade-in) var(--dur-press) var(--ease-out) backwards;
 }
 
 .targetCode {
@@ -500,12 +496,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .arriving {
-    animation: none;
-  }
-}
-
 .detailCard {
   composes: card from "./EmbeddedCard.module.css";
   margin: 4px 6px 6px calc(6px + 15px + var(--gap-inline));
@@ -532,11 +522,4 @@
   aspect-ratio: 16 / 10;
   min-height: 0;
   max-height: 200px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .groupHeaderBody[data-swap],
-  .swapText[data-swap] {
-    animation: global(ren-fade-in) var(--dur-press) var(--ease-out);
-  }
 }

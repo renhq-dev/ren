@@ -13,6 +13,17 @@ describe("TurnFooter", () => {
     vi.useRealTimers();
   });
 
+  it.each(["animationend", "animationcancel"])("clears arrival on its own %s only", (type) => {
+    disposers.push(render(() => <TurnFooter text="Hello" arrive />, document.body));
+    const footer = document.body.querySelector("[data-arrive]")!;
+    footer.querySelector("button")!.dispatchEvent(new Event(type, { bubbles: true }));
+    flushSync();
+    expect(footer.hasAttribute("data-arrive")).toBe(true);
+    footer.dispatchEvent(new Event(type, { bubbles: true }));
+    flushSync();
+    expect(footer.hasAttribute("data-arrive")).toBe(false);
+  });
+
   it("ref-counts its relative-time interval across mounts and clears it when the last footer unmounts", () => {
     vi.useFakeTimers();
     const start = new Date("2026-12-25T10:00:00.000Z");

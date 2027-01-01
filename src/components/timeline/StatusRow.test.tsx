@@ -129,6 +129,42 @@ describe("StatusRow header", () => {
     expect(document.activeElement).toBe(button);
   });
 
+  it("preserves both label and timer copies as the live status becomes actionable and back", () => {
+    const [waiting, setWaiting] = createSignal(false);
+    const action = vi.fn();
+    dispose = render(
+      () => (
+        <StatusRow
+          label={waiting() ? "Waiting" : "Working"}
+          running
+          startedAtMs={77_000}
+          onClick={waiting() ? action : undefined}
+        />
+      ),
+      host,
+    );
+    const window = host.querySelector("[data-shimmer-window]")!;
+    const labels = [...host.querySelectorAll("[class*='labelTrack'] > span")];
+    const timers = [...host.querySelectorAll('[data-state="open"]')];
+    expect(labels).toHaveLength(2);
+    expect(timers).toHaveLength(2);
+    setWaiting(true);
+    flushSync();
+    const button = host.querySelector("button")!;
+    button.click();
+    expect(action).toHaveBeenCalledOnce();
+    expect(labels.map((el) => el.textContent)).toEqual(["Waiting", "Waiting"]);
+    expect(host.querySelector("[data-shimmer-window]")).toBe(window);
+    setWaiting(false);
+    flushSync();
+    vi.advanceTimersByTime(1000);
+    flushSync();
+    expect(host.querySelector("button")).toBeNull();
+    expect(host.querySelector("[data-shimmer-window]")).toBe(window);
+    expect(labels.map((el) => el.textContent)).toEqual(["Working", "Working"]);
+    expect(timers.map((el) => el.textContent)).toEqual(["24s", "24s"]);
+  });
+
   it("renders a native BaseButton when interactive, prevents held-Enter repeats, and tracks plain Space press/cancel", () => {
     const onClick = vi.fn();
     const onSpaceDown = vi.fn();

@@ -40,7 +40,21 @@
   color: inherit;
 }
 
+.buttonLabel {
+  composes: srOnly from "../../styles/layout.module.css";
+}
+
 .pillButton {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+  outline-offset: 2px;
+}
+
+.interactive {
+  position: relative;
   pointer-events: auto;
   cursor: pointer;
   text-align: left;
@@ -49,49 +63,46 @@
   transition: color var(--dur-press) var(--ease-out);
 }
 
-.pillButton .body {
+.interactive .body {
   transition: color var(--dur-press) var(--ease-out);
 }
 
-.pillButton:focus-visible {
-  position: relative;
+.interactive:has(> .pillButton:focus-visible) {
   z-index: var(--z-raised);
   color: var(--text-primary);
-  outline-offset: 2px;
 }
 
-.pillButton:focus-visible .body {
+.interactive:has(> .pillButton:focus-visible) .body {
   color: var(--text-primary);
   --shimmer-crest-muted: var(--text-secondary);
 }
 
 @media (any-hover: hover) {
-  .pillButton:hover {
+  .interactive:hover {
     color: var(--text-primary);
     transition-duration: 0ms;
   }
 
-  .pillButton:hover .body {
+  .interactive:hover .body {
     color: var(--text-primary);
     --shimmer-crest-muted: var(--text-secondary);
     transition-duration: 0ms;
   }
 }
 
-.pillButton:active:not(:disabled, [aria-disabled="true"]) {
+.interactive:active {
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);
 }
 
-.pillButton:active:not(:disabled, [aria-disabled="true"]) .body {
+.interactive:active .body {
   color: var(--text-primary);
   --shimmer-crest-muted: var(--text-secondary);
   transition-duration: var(--dur-press-in);
 }
 
 @media (max-width: 767px) {
-  .pillButton {
-    position: relative;
+  .interactive {
     min-height: 20px;
   }
 
@@ -136,10 +147,4 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .label[data-swap] {
-    animation: global(ren-fade-in) var(--dur-press) var(--ease-out);
-  }
 }

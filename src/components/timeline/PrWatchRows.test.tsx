@@ -1,4 +1,4 @@
-import { flush as flushSync } from "solid-js";
+import { createSignal, flush as flushSync } from "solid-js";
 import type { WakeEvent, WatchView } from "@ren/protocol/ren/pr-watch";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it } from "vitest";
@@ -179,6 +179,33 @@ describe("PR wake cards", () => {
     expect(heads()).toEqual(["#12watch update"]);
     expect(cards()[0]?.getAttribute("data-arrive")).toBe("settle");
     expect(document.querySelector("[class*='userBubble']")).toBeNull();
+  });
+
+  it("settles only once when a fallback hydrates and keeps the card through unrelated updates", () => {
+    const [store, setStore] = createSignal<PrWatchStore | null>(null);
+    const update = (title: string) =>
+      fakeStore(watch([{ kind: "ready_to_merge", repo: "acme/app", number: 12, title }]));
+    dispose = render(
+      () => (
+        <PrWatchContext value={store}>
+          <PrTimelineRow item={wakeItem} hostId={null} arrival="settle" />
+        </PrWatchContext>
+      ),
+      document.body,
+    );
+    expect(cards()[0]?.getAttribute("data-arrive")).toBe("settle");
+    setStore(update("Ready"));
+    flushSync();
+    const card = must(cards()[0]);
+    expect(card.hasAttribute("data-arrive")).toBe(false);
+    const link = card.querySelector("a")!;
+    link.focus();
+    setStore(update("Ready"));
+    flushSync();
+    expect(document.activeElement).toBe(link);
+    setStore(update("Updated"));
+    flushSync();
+    expect(link.textContent).toContain("Updated");
   });
 
   it("forwards arrival motion classified by arrivalMotion from TimelineRow to PR wake cards", async () => {

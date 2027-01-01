@@ -11,6 +11,8 @@ import {
 } from "solid-js";
 import type { AgentTaskItem } from "@ren/protocol/agent-types";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
+import { isElementOverflowing } from "../../lib/interaction/tooltip";
+import { ownedRef } from "../../lib/ownedRef";
 import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
 import { t } from "../../lib/i18n/runtime";
 import {
@@ -35,7 +37,6 @@ import { createElapsedClock, ElapsedTimer } from "./ElapsedTimer";
 import { Shimmer } from "../ui/Shimmer";
 import styles from "./StatusRow.module.css";
 import { TodoPopover } from "./TodoPopover";
-import { SwapLabel } from "./SwapLabel";
 
 const loadWaitingMenu = () => import("./WaitingMenu");
 const WaitingMenu = lazy(loadWaitingMenu);
@@ -132,56 +133,75 @@ export function StatusRow(props: StatusRowProps) {
     }
   };
 
-  const renderBody = () => {
-    return (
-      <Shimmer active={shouldShimmer()} primed={props.running} class={styles.body}>
-        {(copy) => (
-          <>
-            <SwapLabel
-              text={props.label}
-              resetKey={props.resetKey}
-              class={styles.labelTrack}
-              textClass={styles.label}
-              overflowTooltip={!copy && !props.tooltip && !props.expanded}
-            />
-            {copy ? null : props.trailing}
-            <ElapsedTimer clock={clock} />
-          </>
-        )}
-      </Shimmer>
-    );
-  };
+  let labelEl: HTMLSpanElement | undefined;
+  const [overflows, setOverflows] = createSignal(false);
+  const overflowTooltip = createMemo(() => !props.tooltip && !props.expanded);
+  const bindButton = ownedRef<HTMLButtonElement>((el) => {
+    untrack(() => props.buttonRef?.(el));
+    const checkOverflow = () => {
+      if (!labelEl?.dataset.tooltip) return;
+      const clipped = isElementOverflowing(labelEl);
+      if (clipped) el.dataset.tooltip = labelEl.dataset.tooltip;
+      else delete el.dataset.tooltip;
+      setOverflows(clipped);
+    };
+    el.addEventListener("pointerover", checkOverflow);
+    el.addEventListener("focusin", checkOverflow);
+    return () => {
+      el.removeEventListener("pointerover", checkOverflow);
+      el.removeEventListener("focusin", checkOverflow);
+    };
+  });
 
   return (
     <div class={`${styles.row} ${props.class ?? ""}`}>
-      <Show
-        when={interactive()}
-        fallback={
-          <div class={styles.pill} data-tone={props.tone}>
-            {renderBody()}
-          </div>
-        }
+      <div
+        class={`${styles.pill} ${interactive() ? styles.interactive : ""}`}
+        data-tone={props.tone}
       >
-        <BaseButton
-          ref={(el) => props.buttonRef?.(el)}
-          class={`${styles.pill} ${styles.pillButton}`}
-          data-tone={props.tone}
-          data-tooltip={props.tooltip}
-          data-disclosure=""
-          aria-expanded={
-            props.expanded === undefined ? undefined : props.expanded ? "true" : "false"
-          }
-          aria-haspopup={props.haspopup}
-          onPointerDown={() => props.onPointerDown?.()}
-          onClick={onClick}
-          onKeyDown={onKeyDown}
-          onKeyUp={onKeyUp}
-          onBlur={onBlur}
-        >
-          {renderBody()}
+        <Shimmer active={shouldShimmer()} primed={props.running} class={styles.body}>
+          {(copy) => (
+            <>
+              <span class={styles.labelTrack} aria-hidden={interactive() ? "true" : undefined}>
+                <span
+                  ref={(el) => {
+                    if (!copy) labelEl = el;
+                  }}
+                  class={styles.label}
+                  data-tooltip={!copy && overflowTooltip() ? props.label : undefined}
+                  data-tooltip-overflow={!copy && overflowTooltip() ? "true" : undefined}
+                >
+                  {props.label}
+                </span>
+              </span>
+              {copy ? null : props.trailing}
+              <ElapsedTimer clock={clock} />
+            </>
+          )}
+        </Shimmer>
+        <Show when={interactive()}>
           <DisclosureChevron down={opensMenu()} open={Boolean(props.expanded)} />
-        </BaseButton>
-      </Show>
+          <BaseButton
+            ref={bindButton}
+            class={styles.pillButton}
+            data-tooltip={
+              props.tooltip ?? (overflows() && !props.expanded ? props.label : undefined)
+            }
+            data-disclosure=""
+            aria-expanded={
+              props.expanded === undefined ? undefined : props.expanded ? "true" : "false"
+            }
+            aria-haspopup={props.haspopup}
+            onPointerDown={() => props.onPointerDown?.()}
+            onClick={onClick}
+            onKeyDown={onKeyDown}
+            onKeyUp={onKeyUp}
+            onBlur={onBlur}
+          >
+            <span class={styles.buttonLabel}>{props.label}</span>
+          </BaseButton>
+        </Show>
+      </div>
       {props.children}
     </div>
   );

@@ -57,10 +57,10 @@ export function DiffRow(props: { line: DiffLine }) {
               <span class={styles.sign}>{SIGNS[row().kind]}</span>
             </Show>
             <Show when={row().segments?.length} fallback={row().text}>
-              <For each={row().segments}>
+              <For keyed={false} each={row().segments}>
                 {(part) => (
-                  <Show when={part.changed} fallback={part.text}>
-                    <mark class={styles.mark}>{part.text}</mark>
+                  <Show when={part().changed} fallback={part().text}>
+                    <mark class={styles.mark}>{part().text}</mark>
                   </Show>
                 )}
               </For>
