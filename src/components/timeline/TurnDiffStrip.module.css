@@ -1,0 +1,134 @@
+.strip {
+  margin-top: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-raised);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+}
+
+.strip[data-held] {
+  visibility: hidden;
+}
+
+.header,
+.summary,
+.file {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+}
+
+.header {
+  padding: var(--space-1);
+}
+
+.summary,
+.file {
+  min-height: 32px;
+  padding-inline: var(--pad-row-x);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  text-align: start;
+}
+
+.summary {
+  flex: 1;
+  font-weight: 500;
+}
+
+.summary svg {
+  flex: none;
+  color: var(--text-muted-raised);
+}
+
+.label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.review {
+  --button-pad-x: var(--pad-row-x);
+  margin-inline-end: var(--gap-list);
+}
+
+.files {
+  padding: var(--space-1);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+.file {
+  width: 100%;
+  gap: var(--space-2);
+}
+
+.file::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background-color: var(--text-muted);
+  -webkit-mask: var(--link-icon) center / contain no-repeat;
+  mask: var(--link-icon) center / contain no-repeat;
+}
+
+.name,
+.directory {
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+}
+
+.directory {
+  flex-shrink: 3;
+  color: var(--text-muted);
+}
+
+.counts {
+  margin-inline-start: auto;
+}
+
+@media (any-hover: hover) {
+  .summary:hover,
+  .file:hover:not([aria-disabled="true"]) {
+    background: var(--bg-hover);
+  }
+
+  .file:hover:not([aria-disabled="true"])::before {
+    background-color: var(--accent);
+  }
+}
+
+.summary:active,
+.file:active:not([aria-disabled="true"]) {
+  background: var(--bg-active);
+}
+
+@media (max-width: 767px) {
+  .summary,
+  .file {
+    min-height: 44px;
+    padding-inline: var(--space-2);
+  }
+
+  .summary {
+    gap: var(--space-1);
+  }
+}
+
+@media (forced-colors: active) {
+  .strip,
+  .files {
+    border-color: ButtonBorder;
+  }
+
+  .file::before {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
+}

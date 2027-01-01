@@ -7,6 +7,7 @@
   "thread.actions.discardDraft": "초안 버리기",
   "thread.actions.findInThread": "스레드에서 찾기",
   "thread.actions.fork": "포크",
+  "thread.actions.forkThread": "스레드 포크",
   "thread.actions.inbox": "받은함",
   "thread.actions.markAsRead": "읽음으로 표시",
   "thread.actions.markAsUnread": "읽지 않음으로 표시",

@@ -7,6 +7,7 @@
   "thread.actions.discardDraft": "Descartar rascunho",
   "thread.actions.findInThread": "Buscar na thread",
   "thread.actions.fork": "Bifurcar",
+  "thread.actions.forkThread": "Bifurcar thread",
   "thread.actions.inbox": "Entrada",
   "thread.actions.markAsRead": "Marcar como lida",
   "thread.actions.markAsUnread": "Marcar como não lida",

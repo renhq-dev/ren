@@ -15,6 +15,7 @@
   "timeline.code.plainText": "Text",
   "timeline.code.region": "Code",
   "timeline.code.regionLang": "{lang}-Code",
+  "timeline.diff.review": "Prüfen",
   "timeline.diff.unchangedLines": {
     "plural": {
       "one": "{count} unveränderte Zeile",

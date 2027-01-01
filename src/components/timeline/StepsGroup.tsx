@@ -228,13 +228,14 @@ function StepsGroupHeaderContent(props: {
 }
 
 function StepsGroupHeaderRow(props: {
+  hideDiff: boolean;
   items: readonly StepItem[];
   open: boolean;
   controlsId?: string;
   paused: boolean;
   onToggle: () => void;
 }) {
-  const header = createMemo(() => stepsGroupSummary(props.items), {
+  const header = createMemo(() => stepsGroupSummary(props.items, props.hideDiff), {
     equals: sameStepsGroupHeader,
   });
   return (
@@ -267,6 +268,7 @@ interface StepContext extends Pick<
   connected?: StepsGroupProps["connected"];
   threadNames?: StepsGroupProps["threadNames"];
   paused: boolean;
+  hideDiff: boolean;
 }
 
 interface StepRowProps extends StepContext {
@@ -284,6 +286,10 @@ function StepRow(props: StepRowProps) {
     () => describeStep(props.item(), props.threadNames, props.prWatches),
     { equals: sameToolStep },
   );
+  const result = createMemo(() => {
+    const value = description().result;
+    return props.standalone && props.hideDiff && value?.kind === "diff" ? null : value;
+  });
   const slot = createMemo(() => stepSlot(props.item()), {
     equals: sameStepSlot,
   });
@@ -391,9 +397,7 @@ function StepRow(props: StepRowProps) {
                   </span>
                 )}
               </Show>
-              <Show when={description().result}>
-                {(result) => <StepResult result={result()} />}
-              </Show>
+              <Show when={result()}>{(result) => <StepResult result={result()} />}</Show>
             </>
           )}
         </Shimmer>
@@ -560,6 +564,7 @@ function StepsList(props: StepsListProps) {
                   item={item}
                   stepKey={key}
                   standalone={props.standalone}
+                  hideDiff={props.hideDiff}
                   imagesByCall={props.imagesByCall}
                   hostId={props.hostId}
                   readFile={props.readFile}
@@ -583,6 +588,7 @@ function StepsList(props: StepsListProps) {
 }
 
 interface StepsGroupProps {
+  hideDiff?: boolean;
   items: readonly StepItem[];
   toolImages?: readonly TimelineItem[] | undefined;
   hostId?: string | null;
@@ -657,6 +663,7 @@ export function StepsGroup(props: StepsGroupProps) {
       >
         <Show when={!isSingle()}>
           <StepsGroupHeaderRow
+            hideDiff={Boolean(props.hideDiff)}
             items={props.items}
             open={open()}
             controlsId={listId}
@@ -670,6 +677,7 @@ export function StepsGroup(props: StepsGroupProps) {
           class={isSingle() ? undefined : styles.listDisclosure}
         >
           <StepsList
+            hideDiff={Boolean(props.hideDiff)}
             standalone={isSingle()}
             items={props.items}
             imagesByCall={imagesByCall}

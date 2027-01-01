@@ -4,6 +4,7 @@ import type { WaitingActivity } from "../../lib/threads/activeWork";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
+import { sameValue } from "../../lib/sameValue";
 import { useActivityFreeze } from "../../lib/daemon/hostConnectivity";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed, ofKind } from "../../lib/keyed";
@@ -23,7 +24,12 @@ import {
   matchInvokedSubagent,
 } from "../../lib/threads/harnessSubagents";
 import type { PrWatchLookup } from "../../lib/prWatch/prWatchCore";
-import { forkBlockedReason } from "../../lib/threads/threadActions";
+import { turnDiffs } from "../../lib/timeline/stepsSummary";
+import {
+  forkBlockedReason,
+  forkDetail,
+  ForkLocationContext,
+} from "../../lib/threads/threadActions";
 import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
 import { stepsGroupOpen } from "../../lib/timeline/stepsGroupOpen";
 import { resolveBlockHarnessIds, type TimelineBlock } from "../../lib/timeline/turns";
@@ -41,6 +47,7 @@ interface TimelineBlocksProps
       | "connected"
       | "onRewind"
       | "onFork"
+      | "onReview"
       | "onOpenHarnesses"
       | "onSignInHarness"
       | "canSignInHarness"
@@ -131,9 +138,14 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
     if (prev.length === names.size && prev.every(({ id }) => names.has(id))) return prev;
     return Array.from(names.keys(), (id) => ({ id }));
   });
-  const provider = createMemo(() =>
-    renderedId() ? (props.threads?.find((t) => t.id === renderedId())?.provider ?? null) : null,
-  );
+  const thread = createMemo(() => props.threads?.find((t) => t.id === renderedId()));
+  const provider = createMemo(() => thread()?.provider ?? null);
+  const location = useContext(ForkLocationContext);
+  const forkDescription = createMemo(() => {
+    const source = thread();
+    return forkDetail("turn", source && location(source));
+  });
+  const diffs = createMemo(() => turnDiffs(props.blocks, props.cwd));
   const rowHarnessIds = createMemo(() => resolveBlockHarnessIds(props.blocks, provider()), {
     equals: sameThreadNames,
   });
@@ -156,8 +168,13 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
           );
           const footerHeld = createMemo(() => props.footerHeldKey === block().key);
           const footerReserved = createMemo(() => props.footerReservedKey === block().key);
+          const diff = createMemo(() => diffs().replies.get(block().key), { equals: sameValue });
+          const hideDiff = createMemo(() => {
+            const reply = diffs().steps.get(block().key);
+            return Boolean(reply && reply !== props.footerHeldKey);
+          });
           const holdPosition = (apply: () => void) =>
-            props.holdToggle(apply, { isLast: isLast() && !props.showWorking });
+            props.holdToggle(apply, { isLast: isLast() && !props.showWorking && !diff() });
           const arrival = untrack(() => props.arrivalFor?.(block()) ?? null);
           const toggle = () => {
             const currentKey = key();
@@ -183,6 +200,9 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
                     skills={props.skills}
                     isTurnStart={b().isTurnStart}
                     isTurnEnd={b().isTurnEnd}
+                    turnDiff={diff()}
+                    onReview={renderedId() === props.clientThreadId ? props.onReview : undefined}
+                    forkDetail={forkDescription()}
                     footerHeld={footerHeld()}
                     footerReserved={footerReserved()}
                     turnDurationMs={b().turnDurationMs}
@@ -204,6 +224,7 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
                 {(b) => (
                   <StepsGroup
                     items={b().items}
+                    hideDiff={hideDiff()}
                     toolImages={b().toolImages}
                     hostId={hostId()}
                     readFile={rowClient()?.readFile ?? null}

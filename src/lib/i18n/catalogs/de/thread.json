@@ -7,6 +7,7 @@
   "thread.actions.discardDraft": "Entwurf verwerfen",
   "thread.actions.findInThread": "Im Thread suchen",
   "thread.actions.fork": "Forken",
+  "thread.actions.forkThread": "Thread forken",
   "thread.actions.inbox": "Eingang",
   "thread.actions.markAsRead": "Als gelesen markieren",
   "thread.actions.markAsUnread": "Als ungelesen markieren",

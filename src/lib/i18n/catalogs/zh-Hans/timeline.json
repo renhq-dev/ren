@@ -15,6 +15,7 @@
   "timeline.code.plainText": "文本",
   "timeline.code.region": "代码",
   "timeline.code.regionLang": "{lang} 代码",
+  "timeline.diff.review": "审查",
   "timeline.diff.unchangedLines": {
     "plural": {
       "other": "{count} 行未更改"

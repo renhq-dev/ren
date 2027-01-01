@@ -15,6 +15,7 @@
   "timeline.code.plainText": "文字",
   "timeline.code.region": "程式碼",
   "timeline.code.regionLang": "{lang} 程式碼",
+  "timeline.diff.review": "檢閱",
   "timeline.diff.unchangedLines": {
     "plural": {
       "other": "{count} 行未變更"

@@ -92,7 +92,7 @@ function createChangesState(props: GitViewProps) {
       return null;
     }
     const picked = props.view.path;
-    if (props.isMobile) return picked;
+    if (props.isMobile || props.view.fromTurn) return picked;
     const mode = props.diff.mode();
     const scopeChanged = shownMode !== null && mode !== shownMode;
     shownMode = mode;

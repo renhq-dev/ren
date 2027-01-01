@@ -334,11 +334,14 @@ export function computeStepRevealDelta(metrics: {
   return Math.min(rowBottom - listHeight, btnTop);
 }
 
-export function stepsGroupSummary(items: readonly TimelineItem[]): StepsGroupHeader {
+export function stepsGroupSummary(
+  items: readonly TimelineItem[],
+  hideDiff = false,
+): StepsGroupHeader {
   const runningCount = items.filter(
     (it) => it.type === "tool_call" && it.status === "running",
   ).length;
-  const summary = summarizeFinishedSteps(items);
+  const summary = summarizeFinishedSteps(items, hideDiff);
   if (summary) return { kind: "summary", summary, runningCount };
   if (runningCount > 0) {
     const doneToolCount = items.filter(

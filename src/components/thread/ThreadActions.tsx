@@ -1,6 +1,17 @@
+import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
+import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { ownedRef } from "../../lib/ownedRef";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+  useContext,
+} from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { t } from "../../lib/i18n/runtime";
@@ -45,6 +56,8 @@ import { bindTrailSlide } from "../ui/DialogTrail";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
 import {
+  ForkLocationContext,
+  forkDetail,
   bindPowerMenuLifecycle,
   canDetachThread,
   createInterruptConfirm,
@@ -91,6 +104,14 @@ export function ThreadActions(props: ThreadActionsProps) {
   const [interrupting, setInterrupting] = createSignal(false);
   const peekClose = createDeferredClose();
   const threadId = createMemo(() => props.thread.id);
+  const location = useContext(ForkLocationContext);
+  const forkBlocked = useBlockedAction(
+    () => hostIdFromKey(threadId()),
+    () => props.actions.isConnected(),
+  );
+  const forkDescription = createMemo(
+    () => forkBlocked() ?? forkDetail("thread", location(props.thread)),
+  );
   const livePendingState = createMemo(() => props.pendingState);
   const liveIsPending = createMemo(() => livePendingState() !== undefined);
   const liveIsFailedPending = createMemo(() => livePendingState() === "failed");
@@ -510,7 +531,10 @@ export function ThreadActions(props: ThreadActionsProps) {
                 <BaseButton
                   role="menuitem"
                   class={`${rows.row} ${styles.powerRow}`}
-                  aria-disabled={powerDisabled() ? "true" : undefined}
+                  aria-disabled={powerDisabled() || forkBlocked() ? "true" : undefined}
+                  data-tooltip={t("thread.actions.forkThread")}
+                  data-tooltip-detail={forkDescription()}
+                  data-tooltip-tone={forkBlocked() ? "warn" : undefined}
                   onClick={() => void runPower("fork")}
                 >
                   <span class={rows.rowLeft}>

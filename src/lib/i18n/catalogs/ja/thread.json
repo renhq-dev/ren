@@ -7,6 +7,7 @@
   "thread.actions.discardDraft": "下書きを破棄",
   "thread.actions.findInThread": "スレッド内を検索",
   "thread.actions.fork": "フォーク",
+  "thread.actions.forkThread": "スレッドをフォーク",
   "thread.actions.inbox": "受信トレイ",
   "thread.actions.markAsRead": "既読にする",
   "thread.actions.markAsUnread": "未読にする",

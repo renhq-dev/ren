@@ -15,6 +15,7 @@
   "timeline.code.plainText": "テキスト",
   "timeline.code.region": "コード",
   "timeline.code.regionLang": "{lang} コード",
+  "timeline.diff.review": "確認",
   "timeline.diff.unchangedLines": {
     "plural": {
       "other": "変更なし {count} 行"

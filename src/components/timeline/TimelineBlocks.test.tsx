@@ -1,3 +1,5 @@
+import { ForkLocationContext } from "../../lib/threads/threadActions";
+import { createContentClickHandler } from "../../lib/shell/contentClicks";
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
@@ -8,7 +10,7 @@ import { toTimelineItem } from "../../lib/timeline/timeline";
 import * as subagents from "../../lib/threads/harnessSubagents";
 import * as accounts from "../../lib/harnesses/harnessAccounts";
 import * as mentions from "../../lib/composer/mentions";
-import { makeThread, makeToolCall } from "../../test/builders";
+import { makeThread, makeToolCall, makeToolItem } from "../../test/builders";
 import { groupTimelineBlocks, type TimelineBlock } from "../../lib/timeline/turns";
 import { RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
 import { TimelineBlocks } from "./TimelineBlocks";
@@ -42,6 +44,136 @@ const baseProps = {
 };
 
 describe("TimelineBlocks", () => {
+  it.each([true, false])("keeps turn review and preview on the owning host (Git %s)", (git) => {
+    const review = vi.fn();
+    const preview = vi.fn();
+    const [connected, setConnected] = createSignal(true);
+    const [held, setHeld] = createSignal(true);
+    const blocks = groupTimelineBlocks([
+      makeToolItem("e", {
+        name: "Edit",
+        detail: { type: "edit", filePath: "/repo/src/a.ts", oldString: "old", newString: "new" },
+      }),
+      makeToolItem("t", { name: "Bash", detail: { type: "shell", command: "pnpm test" } }),
+      toTimelineItem({ type: "assistant_message", text: "Done" }, "reply"),
+    ]);
+    const click = createContentClickHandler({
+      stageHostId: () => null,
+      openFilePreview: preview,
+      openMediaViewer: vi.fn(),
+    });
+    dispose = render(
+      () => (
+        <div onClick={click}>
+          <TimelineBlocks
+            {...baseProps}
+            blocks={blocks}
+            cwd="/repo"
+            renderedId="gpu:t"
+            clientThreadId="gpu:t"
+            footerHeldKey={held() ? "reply" : null}
+            connected={connected()}
+            onReview={git ? review : undefined}
+          />
+        </div>
+      ),
+      document.body,
+    );
+    const group = document.querySelector("[data-steps-group]")!;
+    expect(group.textContent).toContain("+1");
+    setHeld(false);
+    flushSync();
+    expect(group.textContent).not.toContain("+1");
+    expect(group.textContent).toContain("tests");
+    const summary = document.querySelector<HTMLButtonElement>(
+      '[data-host-id="gpu"] [aria-expanded]',
+    )!;
+    expect(summary.textContent).toContain("+1");
+    const repeat = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    summary.dispatchEvent(repeat);
+    expect(repeat.defaultPrevented).toBe(true);
+    const headerAction = summary.nextElementSibling as HTMLButtonElement | null;
+    expect(Boolean(headerAction)).toBe(git);
+    headerAction?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    summary.click();
+    flushSync();
+    expect(summary.getAttribute("aria-expanded")).toBe("true");
+    const row = document.querySelector<HTMLButtonElement>('button[data-file-kind="code"]')!;
+    row.click();
+    flushSync();
+    expect(review.mock.calls).toEqual(
+      git
+        ? [
+            [null, headerAction, false],
+            ["src/a.ts", row, true],
+          ]
+        : [],
+    );
+    expect(preview.mock.calls.map(([target]) => target)).toMatchObject(
+      git ? [] : [{ path: "/repo/src/a.ts", origin: { kind: "remote", hostId: "gpu" } }],
+    );
+    setConnected(false);
+    flushSync();
+    headerAction?.click();
+    row.click();
+    expect(review).toHaveBeenCalledTimes(git ? 2 : 0);
+    expect(preview).toHaveBeenCalledTimes(git ? 0 : 1);
+    summary.click();
+    flushSync();
+    expect(summary.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("explains the source location on message forks and replaces the detail during an outage", () => {
+    const thread = makeThread("gpu:t");
+    const [online, setOnline] = createSignal(true);
+    const [worktree, setWorktree] = createSignal(false);
+    const [host, setHost] = createSignal<string | null>(null);
+    const blocks = groupTimelineBlocks([
+      toTimelineItem(
+        { type: "user_message", messageId: "u", clientMessageId: "u", text: "Message" },
+        "user",
+        undefined,
+        { epoch: "e1", seqStart: 1, seqEnd: 1 },
+      ),
+    ]);
+    dispose = render(
+      () => (
+        <ForkLocationContext value={() => ({ worktree: worktree(), host: host() })}>
+          <TimelineBlocks
+            {...baseProps}
+            threads={[thread]}
+            blocks={blocks}
+            renderedId={thread.id}
+            clientThreadId={thread.id}
+            connState={online() ? "connected" : "error"}
+            onFork={() => Promise.resolve()}
+          />
+        </ForkLocationContext>
+      ),
+      document.body,
+    );
+    const fork = document.querySelector<HTMLButtonElement>("[data-tooltip-detail]")!;
+    const title = fork.dataset.tooltip;
+    expect(fork.dataset.tooltipDetail).toMatch(/folder/);
+    setWorktree(true);
+    flushSync();
+    expect(fork.dataset.tooltipDetail).toMatch(/worktree/);
+    setHost("Studio");
+    flushSync();
+    expect(fork.dataset.tooltipDetail).toContain("Studio");
+    setOnline(false);
+    flushSync();
+    expect(fork.dataset.tooltip).toBe(title);
+    expect(fork.dataset.tooltipDetail).not.toContain("Studio");
+    expect(fork.dataset.tooltipTone).toBe("warn");
+    expect(fork.getAttribute("aria-disabled")).toBe("true");
+  });
+
   it("freezes the visible turn clock and shimmer through an outage", () => {
     vi.useFakeTimers();
     try {

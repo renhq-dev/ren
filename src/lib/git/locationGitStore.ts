@@ -435,18 +435,31 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
       uncommittedClean: uncommittedClean(),
       branchFiles: locationDiff.branch.files().length,
     });
-  const openGit = (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard = false) => {
+  const openGit = (
+    tab: GitTab,
+    returnFocusEl?: HTMLElement | null,
+    byKeyboard = false,
+    path: string | null = null,
+  ) => {
     const mode = tab === "changes" ? pickScope() : null;
     scopePending = mode === "uncommitted";
     if (mode) comparisons.setMode(mode);
     if (changesView() === null) setChangesMotion(byKeyboard ? "none" : undefined);
     changesReturnFocusEl = returnFocusEl === undefined ? focusedElement() : returnFocusEl;
-    setChangesView({ tab, path: null, sha: null });
+    setChangesView({ tab, path, sha: null, ...(path ? { fromTurn: true } : {}) });
   };
   createEffect(
     () => {
       const view = changesView();
       if (!scopePending) return null;
+      if (view?.fromTurn && view.path) {
+        const { uncommitted, branch } = locationDiff;
+        if (!baseKnown()) return null;
+        if (!locationDiff.baseRef() || uncommitted.files().some((file) => file.path === view.path))
+          return false;
+        if (!uncommitted.settled() || !branch.settled()) return null;
+        return branch.files().some((file) => file.path === view.path);
+      }
       const waiting = view?.tab === "changes" && view.path === null;
       const noBase = !locationDiff.baseRef() && baseKnown();
       if (!waiting || noBase || locationDiff.uncommitted.files().length > 0) return false;
@@ -474,6 +487,10 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     changesMotion,
     setChangesView,
     openGit,
+    reviewChanges: (path: string | null, trigger: HTMLElement, byKeyboard: boolean) => {
+      if (hasGit() && hostConnState() === "connected")
+        openGit("changes", trigger, byKeyboard, path);
+    },
     hasGit,
     closeChanges,
     changesReturnFocus: () => changesReturnFocusEl,

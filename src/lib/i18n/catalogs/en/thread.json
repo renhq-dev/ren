@@ -7,6 +7,7 @@
   "thread.actions.discardDraft": "Discard draft",
   "thread.actions.findInThread": "Find in thread",
   "thread.actions.fork": "Fork",
+  "thread.actions.forkThread": "Fork thread",
   "thread.actions.inbox": "Inbox",
   "thread.actions.markAsRead": "Mark as read",
   "thread.actions.markAsUnread": "Mark as unread",

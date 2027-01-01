@@ -40,6 +40,7 @@ export type DiffMode = "uncommitted" | "branch";
 export type GitTab = "changes" | "commits";
 
 export interface ChangesView {
+  fromTurn?: boolean;
   tab: GitTab;
   path: string | null;
   sha: string | null;

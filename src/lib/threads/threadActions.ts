@@ -1,4 +1,4 @@
-import { createEffect, createSignal, createMemo, type Accessor } from "solid-js";
+import { createContext, createEffect, createSignal, createMemo, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
 import { createArmConfirm } from "../interaction/confirm";
@@ -155,6 +155,35 @@ export function rewindBlockedReason(
   if (connState !== "connected") return i18n().t("threads.actions.rewindBlocked.reconnect");
   if (loadFailed) return i18n().t("threads.actions.rewindBlocked.retryLoad");
   return turnActive ? i18n().t("threads.actions.rewindBlocked.stopTurn") : null;
+}
+
+interface ForkLocation {
+  worktree: boolean;
+  host: string | null;
+}
+
+export const ForkLocationContext = createContext<(thread: RenAgent) => ForkLocation>(() => ({
+  worktree: false,
+  host: null,
+}));
+
+export function forkDetail(scope: "thread" | "turn", location?: ForkLocation) {
+  const { t } = i18n();
+  const chat = t(`threads.actions.forkDetail.${scope}`);
+  if (location?.host) {
+    return t(
+      location.worktree
+        ? "threads.actions.forkDetail.remoteWorktree"
+        : "threads.actions.forkDetail.remoteFolder",
+      { chat, host: location.host },
+    );
+  }
+  return t(
+    location?.worktree
+      ? "threads.actions.forkDetail.worktree"
+      : "threads.actions.forkDetail.folder",
+    { chat },
+  );
 }
 
 export function forkBlockedReason(connState: DaemonConnState, streaming: boolean): string | null {

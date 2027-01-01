@@ -7,6 +7,7 @@
   "thread.actions.discardDraft": "Abandonner le brouillon",
   "thread.actions.findInThread": "Rechercher dans le fil",
   "thread.actions.fork": "Dupliquer",
+  "thread.actions.forkThread": "Dupliquer le fil",
   "thread.actions.inbox": "Boîte de réception",
   "thread.actions.markAsRead": "Marquer comme lu",
   "thread.actions.markAsUnread": "Marquer comme non lu",

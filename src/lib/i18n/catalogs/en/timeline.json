@@ -78,6 +78,7 @@
       }
     }
   },
+  "timeline.diff.review": "Review",
   "timeline.diff.unchangedLines": {
     "plural": {
       "one": "{count} unchanged line",

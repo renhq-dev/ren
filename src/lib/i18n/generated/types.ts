@@ -1966,6 +1966,7 @@ export interface PlainMessageArgs {
   "thread.actions.discardDraft": never;
   "thread.actions.findInThread": never;
   "thread.actions.fork": never;
+  "thread.actions.forkThread": never;
   "thread.actions.inbox": never;
   "thread.actions.markAsRead": never;
   "thread.actions.markAsUnread": never;
@@ -2061,6 +2062,12 @@ export interface PlainMessageArgs {
   "threads.actions.failed.rewind": never;
   "threads.actions.forkBlocked.reconnect": never;
   "threads.actions.forkBlocked.waitReply": never;
+  "threads.actions.forkDetail.folder": { readonly chat: string };
+  "threads.actions.forkDetail.remoteFolder": { readonly chat: string; readonly host: string };
+  "threads.actions.forkDetail.remoteWorktree": { readonly chat: string; readonly host: string };
+  "threads.actions.forkDetail.thread": never;
+  "threads.actions.forkDetail.turn": never;
+  "threads.actions.forkDetail.worktree": { readonly chat: string };
   "threads.actions.forkedFrom": { readonly title: string };
   "threads.actions.messageWithAttachments": never;
   "threads.actions.remoteLocation": never;
@@ -2144,6 +2151,7 @@ export interface PlainMessageArgs {
   "timeline.code.plainText": never;
   "timeline.code.region": never;
   "timeline.code.regionLang": { readonly lang: string };
+  "timeline.diff.review": never;
   "timeline.diff.unchangedLines": { readonly count: number };
   "timeline.directory.contents": { readonly name: string };
   "timeline.directory.empty": never;

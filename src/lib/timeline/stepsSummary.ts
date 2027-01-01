@@ -2,9 +2,11 @@ import { HUNK_HEADER } from "../git/lineDiff";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { readText } from "./toolMeta";
-import { fileBaseName } from "../links";
-import type { TimelineItem } from "./timeline";
+import { fileBaseName, resolvePosixPath } from "../links";
+import { isTurnTriggerItem, type TimelineItem, type ToolItem } from "./timeline";
+import type { TimelineBlock } from "./turns";
 import { describeStep } from "./toolCalls";
+import { describeTool } from "./toolDescription";
 
 type StepsClause =
   | { kind: "edited" | "read"; count: number; fileName?: string }
@@ -34,15 +36,26 @@ function normalizeDiffPath(raw: string): string {
   return trimmed.replace(/^[ab]\//, "");
 }
 
-function unifiedDiffPaths(unifiedDiff: string): string[] {
-  const paths: string[] = [];
+interface EditedFile extends StepsDiffCounts {
+  path: string;
+}
+
+export interface TurnDiff extends StepsDiffCounts {
+  files: EditedFile[];
+}
+
+function unifiedDiffFiles(unifiedDiff: string): EditedFile[] {
+  const files: EditedFile[] = [];
+  let added = 0;
+  let removed = 0;
   let oldLeft = 0;
   let newLeft = 0;
   let bareHunk = false;
   let pending: string | null = null;
   let prevMinus = "";
   const flush = () => {
-    if (pending) paths.push(pending);
+    if (pending) files.push({ path: pending, added, removed });
+    added = removed = 0;
     pending = null;
     prevMinus = "";
   };
@@ -70,6 +83,8 @@ function unifiedDiffPaths(unifiedDiff: string): string[] {
     if (line.startsWith("\\ ")) continue;
     if (oldLeft > 0 || newLeft > 0) {
       const sign = line[0];
+      if (sign === "+") added++;
+      if (sign === "-") removed++;
       if (sign !== "+") oldLeft--;
       if (sign !== "-") newLeft--;
       continue;
@@ -89,7 +104,75 @@ function unifiedDiffPaths(unifiedDiff: string): string[] {
     }
   }
   flush();
-  return paths;
+  return files;
+}
+
+const editCache = new WeakMap<ToolItem, EditedFile[]>();
+
+function editedFiles(item: ToolItem): EditedFile[] {
+  const cached = editCache.get(item);
+  if (cached) return cached;
+  const { detail } = item;
+  const files =
+    detail.type === "edit" && detail.unifiedDiff ? unifiedDiffFiles(detail.unifiedDiff) : [];
+  if (!files.length) {
+    const path = "filePath" in detail ? readText(detail.filePath) : "";
+    const result = describeStep(item).result;
+    files[0] =
+      result?.kind === "diff"
+        ? { path, added: result.added, removed: result.removed }
+        : { path, added: 0, removed: 0 };
+  }
+  editCache.set(item, files);
+  return files;
+}
+
+export function turnDiffs(blocks: readonly TimelineBlock[], cwd: string | null) {
+  const replies = new Map<string, TurnDiff>();
+  const steps = new Map<string, string>();
+  const root = cwd ? resolvePosixPath("/", cwd) : null;
+  const prefix = root === "/" ? "/" : `${root}/`;
+  let reply: string | null = null;
+  const groups: string[] = [];
+  const files = new Map<string, EditedFile>();
+  const finish = () => {
+    if (reply && files.size) {
+      const diff = { files: [...files.values()], added: 0, removed: 0 };
+      for (const file of diff.files) {
+        diff.added += file.added;
+        diff.removed += file.removed;
+      }
+      replies.set(reply, diff);
+      for (const key of groups) steps.set(key, reply);
+    }
+    reply = null;
+    files.clear();
+    groups.length = 0;
+  };
+  for (const block of blocks) {
+    if (block.kind === "item") {
+      if (isTurnTriggerItem(block.item)) finish();
+      if (block.isTurnEnd) reply = block.key;
+      continue;
+    }
+    groups.push(block.key);
+    for (const item of block.items) {
+      if (item.type !== "tool_call" || item.status !== "completed") continue;
+      if (item.detail.type !== "edit" && item.detail.type !== "write") continue;
+      for (const file of editedFiles(item)) {
+        if (!file.path) continue;
+        const absolute = root ? resolvePosixPath(root, file.path) : file.path;
+        const path = root && absolute.startsWith(prefix) ? absolute.slice(prefix.length) : absolute;
+        const row = files.get(path);
+        if (row) {
+          row.added += file.added;
+          row.removed += file.removed;
+        } else files.set(path, { ...file, path });
+      }
+    }
+  }
+  finish();
+  return { replies, steps };
 }
 
 function singleFileName(paths: ReadonlySet<string>): string | undefined {
@@ -160,6 +243,7 @@ export function formatStepsSecondaryTooltip(
 
 export function summarizeFinishedSteps(
   items: readonly TimelineItem[],
+  hideDiff = false,
 ): FinishedStepsSummary | null {
   const counts = { tests: 0, command: 0, subagent: 0, web: 0, fetch: 0, read: 0, search: 0 };
   const edited = new Set<string>();
@@ -171,7 +255,7 @@ export function summarizeFinishedSteps(
   for (const item of items) {
     if (item.type !== "tool_call" || item.status === "running" || item.status === "canceled")
       continue;
-    const step = describeStep(item);
+    const step = describeTool(item);
     const { action } = step;
     const { detail } = item;
     const failed = item.status === "failed";
@@ -180,17 +264,10 @@ export function summarizeFinishedSteps(
       continue;
     }
     if (action === "edit") {
-      const rawDiff = detail.type === "edit" ? readText(detail.unifiedDiff) : "";
-      const diffPaths = rawDiff ? unifiedDiffPaths(rawDiff) : [];
-      if (diffPaths.length > 1) {
-        for (const path of diffPaths) edited.add(path);
-      } else {
-        const path = "filePath" in detail ? readText(detail.filePath) : "";
-        edited.add(path || diffPaths[0] || "");
-      }
-      if (step.result?.kind === "diff") {
-        added += step.result.added;
-        removed += step.result.removed;
+      for (const file of editedFiles(item)) {
+        edited.add(file.path);
+        added += file.added;
+        removed += file.removed;
       }
     } else if (action === "read") {
       counts.read++;
@@ -235,6 +312,6 @@ export function summarizeFinishedSteps(
     primary,
     ...(secondary ? { secondary } : {}),
     ...(omittedCount ? { omittedCount } : {}),
-    ...(added || removed ? { diff: { added, removed } } : {}),
+    ...(!hideDiff && (added || removed) ? { diff: { added, removed } } : {}),
   };
 }

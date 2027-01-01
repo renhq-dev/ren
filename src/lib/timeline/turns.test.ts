@@ -1,3 +1,4 @@
+import { turnDiffs } from "./stepsSummary";
 import { describe, expect, it } from "vitest";
 import { toTimelineItem, type TimelineItem } from "./timeline";
 import { makeToolCall } from "../../test/builders";
@@ -623,6 +624,49 @@ describe("labels, headers, and time formatting", () => {
     const plusTwoMinusOne = "@@ -1,2 +1,3 @@\n keep\n-old\n+new\n+more\n";
     const formattedHeader = (items: readonly TimelineItem[]) =>
       formatStepsGroupHeader(stepsGroupSummary(items));
+
+    it("groups successful edits across prose, deduplicates paths, and stops at the next turn", () => {
+      const patch = [
+        "--- /dev/null",
+        "+++ b/new.ts",
+        "@@ -0,0 +1,2 @@",
+        "+new",
+        "+++ extra",
+        "--- a/gone.ts",
+        "+++ /dev/null",
+        "@@ -1 +0,0 @@",
+        "-gone",
+      ].join("\n");
+      const blocks = groupTimelineBlocks([
+        user("u"),
+        edit("e", "/repo/src/a.ts", plusTwoMinusOne),
+        reply("progress"),
+        edit("patch", "new.ts", patch),
+        edit("again", "./src/a.ts", plusTwoMinusOne),
+        edit("failed", "bad.ts", plusTwoMinusOne, "failed"),
+        reply("done"),
+        user("u2"),
+        read("read", "new.ts"),
+        reply("no-edits"),
+        user("u3"),
+        tool("write", "completed", { type: "write", filePath: "empty.txt" }, "Write"),
+        reply("written"),
+        user("u4"),
+        edit("live", "future.ts", plusTwoMinusOne),
+      ]);
+      const { replies } = turnDiffs(blocks, "/repo");
+      expect([...replies.keys()]).toEqual(["done", "written"]);
+      expect(replies.get("done")).toEqual({
+        added: 6,
+        removed: 3,
+        files: [
+          { path: "src/a.ts", added: 4, removed: 2 },
+          { path: "new.ts", added: 2, removed: 0 },
+          { path: "gone.ts", added: 0, removed: 1 },
+        ],
+      });
+      expect(replies.get("written")?.files).toEqual([{ path: "empty.txt", added: 0, removed: 0 }]);
+    });
 
     it("names a single edited file with its diff counts", () => {
       expect(formattedHeader([edit("1", "/w/src/coalescer.ts", plusTwoMinusOne)])).toEqual({

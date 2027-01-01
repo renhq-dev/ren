@@ -60,6 +60,56 @@
   "threads.actions.failed.rewind": "Couldn't rewind this thread.",
   "threads.actions.forkBlocked.reconnect": "Reconnect before forking",
   "threads.actions.forkBlocked.waitReply": "Wait for this reply to finish before forking",
+  "threads.actions.forkDetail.folder": {
+    "message": "{chat} · shares this folder",
+    "description": "Fork tooltip describing the shared location",
+    "placeholders": {
+      "chat": {
+        "type": "string",
+        "description": "Scope of the copied conversation"
+      }
+    }
+  },
+  "threads.actions.forkDetail.remoteFolder": {
+    "message": "{chat} · same folder on {host}",
+    "description": "Fork tooltip describing the shared location",
+    "placeholders": {
+      "chat": {
+        "type": "string",
+        "description": "Scope of the copied conversation"
+      },
+      "host": {
+        "type": "string",
+        "description": "Name of the remote host"
+      }
+    }
+  },
+  "threads.actions.forkDetail.remoteWorktree": {
+    "message": "{chat} · same worktree on {host}",
+    "description": "Fork tooltip describing the shared location",
+    "placeholders": {
+      "chat": {
+        "type": "string",
+        "description": "Scope of the copied conversation"
+      },
+      "host": {
+        "type": "string",
+        "description": "Name of the remote host"
+      }
+    }
+  },
+  "threads.actions.forkDetail.thread": "Copies full chat to a draft",
+  "threads.actions.forkDetail.turn": "Copies chat up to here",
+  "threads.actions.forkDetail.worktree": {
+    "message": "{chat} · shares this worktree",
+    "description": "Fork tooltip describing the shared location",
+    "placeholders": {
+      "chat": {
+        "type": "string",
+        "description": "Scope of the copied conversation"
+      }
+    }
+  },
   "threads.actions.forkedFrom": {
     "message": "Forked from {title}",
     "description": "Default title for a transcript attachment forked from another thread",

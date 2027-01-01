@@ -97,6 +97,19 @@ describe("ThreadActions Move to", () => {
     return setState;
   };
 
+  it("explains the full chat fork in the thread menu", () => {
+    mount([]);
+    expect(button("Fork").dataset.tooltipDetail).toMatch(/full chat.*draft.*folder/);
+  });
+
+  it("replaces the fork explanation with a warning when offline", () => {
+    mount([], { connected: false });
+    const fork = button("Fork");
+    expect(fork.dataset.tooltipTone).toBe("warn");
+    expect(fork.getAttribute("aria-disabled")).toBe("true");
+    expect(fork.dataset.tooltipDetail).not.toMatch(/draft/);
+  });
+
   it("shows a pinned thread in Pinned, with no folder checked, until it is unpinned", () => {
     const setState = mount(["t1"]);
     expect(button("Move to").textContent).toBe("Move toPinned");

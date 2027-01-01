@@ -15,6 +15,7 @@
   "timeline.code.plainText": "텍스트",
   "timeline.code.region": "코드",
   "timeline.code.regionLang": "{lang} 코드",
+  "timeline.diff.review": "검토",
   "timeline.diff.unchangedLines": {
     "plural": {
       "other": "변경되지 않은 {count}줄"

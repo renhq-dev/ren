@@ -9,6 +9,7 @@ import { createByteLru } from "../byteLru";
 import { formatThreadLinkLabel, parseThreadHref } from "../daemon/threadLinks";
 import { i18n, t } from "../i18n/runtime";
 import {
+  classifyFileLinkKind,
   fileBaseName,
   fileLinkWithRange,
   formatLineRange,
@@ -232,13 +233,13 @@ function fileLinkMeta(link: DocumentFileLink, label: string) {
       ? `${link.path}#${fragment}`
       : link.path;
   const attrs: Record<string, string> = { "data-file-path": link.path };
-  if (!link.line && (link.path.endsWith("/") || label.trimEnd().endsWith("/"))) {
-    attrs["data-file-folder"] = "";
-  }
+  const folder = !link.line && (link.path.endsWith("/") || label.trimEnd().endsWith("/"));
+  if (folder) attrs["data-file-folder"] = "";
   if (link.line) attrs["data-file-line"] = String(link.line);
   if (link.endLine) attrs["data-file-line-end"] = String(link.endLine);
   if (fragment) attrs["data-file-fragment"] = fragment;
   attrs.translate = "no";
+  attrs["data-file-kind"] = classifyFileLinkKind(link.path, folder);
   return { attrs, description };
 }
 

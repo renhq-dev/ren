@@ -488,6 +488,11 @@ export function AppMainStage(props: AppMainStageProps) {
                     }
                     onRewind={app.daemon.rewindThread}
                     onRewound={(threadId, message) => composer?.restoreMessage(threadId, message)}
+                    onReview={
+                      app.readyThreadId() === app.daemon.selectedId() && app.locationGit.hasGit()
+                        ? app.locationGit.reviewChanges
+                        : undefined
+                    }
                     onFork={app.navigation.forkThread}
                     onOpenHarnesses={openTimelineHarnesses}
                     canSignInHarness={canSignInFromTimeline}

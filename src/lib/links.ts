@@ -159,6 +159,23 @@ export function fileLinkWithRange(
   };
 }
 
+export function classifyFileLinkKind(path: string, folder = path.endsWith("/")) {
+  if (folder) return "folder";
+  const name = fileBaseName(path).toLowerCase();
+  if (
+    /\.(?:[cm]?[jt]sx?|py|go|rs|swift|html?|vue|svelte|java|kt|[ch](?:pp|xx)?|cs|rb|php|lua|dart|m|mm)$/.test(
+      name,
+    )
+  )
+    return "code";
+  if (/\.(?:s?css|sass|less|jsonc?|ya?ml|toml|ini|xml|env(?:\..+)?)$/.test(name)) return "config";
+  if (/\.(?:mdx?|markdown|txt|rst|pdf|rtf|docx?)$/.test(name)) return "doc";
+  if (/\.(?:csv|tsv|sql|xlsx?)$/.test(name)) return "table";
+  if (isImageFilePath(name) || /\.(?:avif|bmp|ico|heic|tiff?)$/.test(name)) return "image";
+  if (/^(?:dockerfile|makefile)$|\.(?:sh|bash|zsh|fish|ps1|bat|cmd)$/.test(name)) return "shell";
+  return "fallback";
+}
+
 export function fileBaseName(filePath: string): string {
   const parts = filePath.split("/").filter(Boolean);
   return parts[parts.length - 1] ?? filePath;

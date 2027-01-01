@@ -131,6 +131,43 @@ describe("markdown DOMPurify isolation", () => {
     }
   });
 
+  it("marks links by their actual destination, independently of the label or fragment", () => {
+    const root = dom.window.document.createElement("div");
+    const paths = [
+      "app.TSX#L2-L5",
+      "a.CSS",
+      "config.yaml",
+      ".env",
+      "README.md#intro",
+      "data.csv",
+      "plot.SVG",
+      "verify.zsh",
+      "Makefile",
+      "Dockerfile",
+      "LICENSE",
+      "a.bin",
+    ];
+    root.innerHTML = renderMarkdown(
+      paths.map((path) => `[link.txt](file:///repo/${path})`).join(" "),
+    );
+    const links = Array.from(root.querySelectorAll<HTMLButtonElement>("button.ren-file-link"));
+    expect(links.map((el) => el.dataset.fileKind)).toEqual([
+      "code",
+      "config",
+      "config",
+      "config",
+      "doc",
+      "table",
+      "image",
+      "shell",
+      "shell",
+      "shell",
+      "fallback",
+      "fallback",
+    ]);
+    expect(links[0]?.dataset.fileLineEnd).toBe("5");
+  });
+
   it("marks folders from the path or visible label while line ranges always identify files", () => {
     const root = dom.window.document.createElement("div");
     root.innerHTML = renderMarkdown(
@@ -145,6 +182,12 @@ describe("markdown DOMPurify isolation", () => {
       ["/repo/docs", true],
       ["/repo/bin", false],
       ["/repo/src/", false],
+    ]);
+    expect(links.map((link) => link.dataset.fileKind)).toEqual([
+      "folder",
+      "folder",
+      "fallback",
+      "fallback",
     ]);
     expect(links[3]?.dataset.fileLineEnd).toBe("5");
   });

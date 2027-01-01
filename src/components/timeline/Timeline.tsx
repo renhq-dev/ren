@@ -92,6 +92,7 @@ import {
 } from "../ui/States";
 import { RewindDialog, type RewindTarget } from "./RewindDialog";
 import type { WaitingActions } from "./StatusRow";
+import type { ReviewTurn } from "./TurnDiffStrip";
 import { TimelineBlocks } from "./TimelineBlocks";
 import { TimelineSearchBar } from "./TimelineSearchBar";
 import { createTimelineSearchView } from "./timelineSearchView";
@@ -150,6 +151,7 @@ interface TimelineProps {
   onDismissHistoryDiverged: () => void;
   onRewind: (threadId: string, messageId: string, mode: RewindMode) => Promise<void>;
   onRewound?: (threadId: string, message: SentMessage) => void;
+  onReview?: ReviewTurn | undefined;
   onFork: (threadId: string, boundary: ForkBoundary) => Promise<void>;
   onOpenHarnesses?: (harnessId: string | null, opener: HTMLElement) => void;
   onSignInHarness?: (harnessId: string, opener: HTMLElement) => void;
@@ -817,6 +819,7 @@ export function Timeline(props: TimelineProps) {
             rewindModes={rewindModes()}
             rewindBlocked={rewindBlockedAt(shownConnState())}
             onRewind={embedded ? undefined : openRewind}
+            onReview={isActiveView() ? props.onReview : undefined}
             onFork={embedded ? undefined : forkFrom}
             onOpenHarnesses={embedded ? undefined : props.onOpenHarnesses}
             onSignInHarness={embedded ? undefined : props.onSignInHarness}

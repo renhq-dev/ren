@@ -10,7 +10,7 @@ import {
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
 import { createSharedClock } from "../../lib/platform/clock";
-import { formatThreadActionError } from "../../lib/threads/threadActions";
+import { forkDetail, formatThreadActionError } from "../../lib/threads/threadActions";
 import { formatDuration, formatFullTimestamp, formatRelativeTime } from "../../lib/timeFormat";
 import { Button } from "../ui/Button";
 import { CopyButton } from "../ui/CopyButton";
@@ -27,6 +27,7 @@ interface TurnFooterProps {
   rewindBlocked?: string | null | undefined;
   reserveRewind?: boolean;
   onFork?: (() => Promise<void>) | undefined;
+  forkDetail?: string | undefined;
   forkBlocked?: string | null | undefined;
   reserveFork?: boolean;
   arrive?: boolean;
@@ -60,11 +61,13 @@ export function createForkRun() {
 type ForkRun = ReturnType<typeof createForkRun>;
 
 function ForkButton(props: {
+  detail?: string | undefined;
   blocked?: string | null | undefined;
   run: ForkRun;
   onFork: () => Promise<void>;
   ref?: ((el: HTMLButtonElement) => void) | undefined;
 }) {
+  const description = createMemo(() => props.blocked || props.detail || forkDetail("turn"));
   const forkSlow = createDelayedPending(() => props.run.forking());
 
   return (
@@ -76,8 +79,10 @@ function ForkButton(props: {
       disabled={Boolean(props.blocked) || props.run.forking()}
       pending={forkSlow()}
       aria-label={t("timeline.footer.forkFromHere")}
-      aria-description={props.blocked || undefined}
-      data-tooltip={props.blocked || t("timeline.footer.forkFromHere")}
+      aria-description={description()}
+      data-tooltip={t("timeline.footer.forkFromHere")}
+      data-tooltip-detail={description()}
+      data-tooltip-tone={props.blocked ? "warn" : undefined}
       onClick={() => void props.run.run(props.onFork)}
     >
       <Split size={14} strokeWidth={1.85} />
@@ -137,6 +142,7 @@ export function TurnFooter(props: TurnFooterProps) {
           ref={(el) => {
             forkBtnEl = el;
           }}
+          detail={props.forkDetail}
           blocked={props.forkBlocked}
           run={fork}
           onFork={() => onFork()()}

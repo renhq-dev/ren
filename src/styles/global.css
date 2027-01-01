@@ -3,3 +3,4 @@
 @import "./reset.css" layer(reset);
 @import "./tokens.css";
 @import "./base.css" layer(base);
+@import "./fileKind.css" layer(primitives);

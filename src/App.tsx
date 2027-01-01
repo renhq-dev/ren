@@ -1,3 +1,4 @@
+import type { RenAgent } from "@ren/client";
 import {
   createEffect,
   createMemo,
@@ -72,6 +73,7 @@ import { MessageFileReaderContext } from "./lib/timeline/timeline";
 import { createStageSwitch, type StageSwitch } from "./lib/timeline/stageSwitch";
 import { createThreadActivityStore, createThreadRelations } from "./lib/threads/threadActivity";
 import {
+  ForkLocationContext,
   createThreadActionState,
   createThreadRefresh,
   describeBackgroundActionError,
@@ -195,12 +197,22 @@ export default function App() {
   const primaryHostId = createMemo(daemon.primaryHostId);
   const hostConnected = (id: HostId | null) =>
     daemon.connState() === "connected" && (!id || daemon.getClientForHost(id) !== null);
+  const forkLocation = (thread: RenAgent) => {
+    const hostId = hostIdFromKey(thread.id);
+    const location = daemon.locations().find((entry) => entry.id === thread.workspaceId);
+    return {
+      worktree: location?.workspaceKind === "worktree",
+      host: hostId ? daemon.hostPool.hostLabelFor(hostId) : null,
+    };
+  };
   const HostProvider = (props: ParentProps) => (
     <PrimaryHostContext value={primaryHostId}>
       <HostLabelContext value={daemon.hostPool.hostLabelFor}>
         <HostConnectionContext value={hostConnected}>
           <SwarmContext value={swarms}>
-            <WorkflowContext value={workflowContext}>{props.children}</WorkflowContext>
+            <WorkflowContext value={workflowContext}>
+              <ForkLocationContext value={forkLocation}>{props.children}</ForkLocationContext>
+            </WorkflowContext>
           </SwarmContext>
         </HostConnectionContext>
       </HostLabelContext>

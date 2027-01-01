@@ -74,6 +74,8 @@ import {
 import { UserFileChip, userFileKey, UserImage, UserVideo } from "./TimelineMedia";
 import styles from "./TimelineRow.module.css";
 import { createForkRun, TurnFooter, TurnFooterReserve } from "./TurnFooter";
+import type { TurnDiff } from "../../lib/timeline/stepsSummary";
+import { TurnDiffStrip, type ReviewTurn } from "./TurnDiffStrip";
 import { MessageSegmentView } from "./MessageSegmentView";
 import {
   SwarmRow,
@@ -108,6 +110,9 @@ export interface TimelineRowProps {
   rewindModes?: readonly RewindMode[];
   rewindBlocked?: string | null;
   onRewind?: ((item: UserItem, preview: string) => void) | undefined;
+  turnDiff?: TurnDiff | undefined;
+  onReview?: ReviewTurn | undefined;
+  forkDetail?: string | undefined;
   forkBlocked?: string | null;
   onFork?: ((boundary: ForkBoundary) => Promise<void>) | undefined;
   onOpenHarnesses?: ((harnessId: string | null, opener: HTMLElement) => void) | undefined;
@@ -280,6 +285,7 @@ function UserMessageRow(props: MessageRowProps<UserItem>) {
           ) && !rewind()
         }
         onFork={props.forkAction()}
+        forkDetail={props.row.forkDetail}
         forkBlocked={props.row.forkBlocked}
         reserveFork={Boolean(props.row.onFork) && !props.forkAction()}
         fork={props.fork}
@@ -356,6 +362,19 @@ function AssistantMessageRow(
             }}
           </Keyed>
         </div>
+        <Show when={props.row.turnDiff}>
+          {(diff) => (
+            <TurnDiffStrip
+              diff={diff()}
+              held={!showFooter()}
+              hostId={props.row.hostId}
+              cwd={props.row.cwd}
+              connected={props.row.connected !== false}
+              onReview={props.row.onReview}
+              holdPosition={props.row.holdPosition}
+            />
+          )}
+        </Show>
         <Show when={showFooter()}>
           <TurnFooter
             text={assistantText()}
@@ -363,6 +382,7 @@ function AssistantMessageRow(
             timestamp={item().timestamp}
             durationMs={props.row.turnDurationMs}
             onFork={props.forkAction()}
+            forkDetail={props.row.forkDetail}
             forkBlocked={props.row.forkBlocked}
             arrive={wasHeld()}
             fork={props.fork}

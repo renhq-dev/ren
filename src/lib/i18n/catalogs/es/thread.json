@@ -7,6 +7,7 @@
   "thread.actions.discardDraft": "Descartar borrador",
   "thread.actions.findInThread": "Buscar en el hilo",
   "thread.actions.fork": "Bifurcar",
+  "thread.actions.forkThread": "Bifurcar hilo",
   "thread.actions.inbox": "Entrada",
   "thread.actions.markAsRead": "Marcar como leído",
   "thread.actions.markAsUnread": "Marcar como no leído",
