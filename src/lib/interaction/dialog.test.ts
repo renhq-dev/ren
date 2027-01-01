@@ -153,6 +153,7 @@ let disposers: (() => void)[];
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.stubGlobal("HTMLElement", FakeElement);
   body = new FakeElement("BODY");
   root = new FakeElement("DIV");
   body.append(root);

@@ -34,14 +34,14 @@ function setup() {
     target.dispatchEvent(event);
   };
   const node = (name: string, children: FakeNode[] = []): FakeNode => {
-    const self: FakeNode = {
+    const self: FakeNode = Object.assign(new EventTarget(), {
       name,
       focus: () => focusIn(self),
       blur: () => {
         if (active === self) active = null;
       },
-      contains: (other) => other === self || children.some((c) => c.contains(other)),
-    };
+      contains: (other: unknown) => other === self || children.some((c) => c.contains(other)),
+    });
     return self;
   };
   const rooted = (name: string) => {
@@ -52,6 +52,7 @@ function setup() {
   const registry = createOverlayRegistry(
     () =>
       ({
+        defaultView: { Element: EventTarget, HTMLElement: EventTarget },
         get activeElement() {
           return active;
         },
@@ -94,7 +95,7 @@ function setup() {
   };
   const press = (on: string, init: Partial<PointerEvent> = {}) => {
     const event = Object.assign(new Event("pointerdown", { cancelable: true }), init);
-    Object.defineProperty(event, "target", { value: on });
+    Object.defineProperty(event, "target", { value: Object.assign(new EventTarget(), { id: on }) });
     target.dispatchEvent(event);
     return event;
   };
@@ -104,7 +105,7 @@ function setup() {
     let remove = () => {};
     remove = registry.add({
       modal: false,
-      contains: (el) => inside.includes(el as unknown as string),
+      contains: (el) => inside.includes(el.id),
       onClose: (r) => {
         closed.push(`${name}:${r}`);
         remove();
@@ -390,7 +391,7 @@ describe("tabbableIn", () => {
                 }),
               },
             }
-          : undefined,
+          : { defaultView: null },
       hasAttribute: (attr: string) =>
         (attr === "tabindex" && opts.tabindex !== undefined) ||
         (attr === "data-focus-edge" && Boolean(opts.edge)),

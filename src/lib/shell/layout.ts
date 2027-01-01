@@ -1,3 +1,4 @@
+import { isRecord } from "@ren/protocol/ren/records";
 import { browserStorage, readStoredJson, writeStoredJson } from "../platform/browserStorage";
 
 export const LEFT_MIN = 200;
@@ -52,8 +53,8 @@ export function loadLayoutPrefs(
   leftMin = LEFT_MIN,
 ): LayoutPrefs {
   const defaults = defaultLayoutPrefs();
-  const parsed = readStoredJson(STORAGE_KEY, storage) as Partial<LayoutPrefs> | null;
-  if (!parsed) return defaults;
+  const parsed = readStoredJson(STORAGE_KEY, storage);
+  if (!isRecord(parsed)) return defaults;
   return {
     leftWidth:
       typeof parsed.leftWidth === "number"

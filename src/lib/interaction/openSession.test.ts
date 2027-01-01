@@ -28,6 +28,7 @@ describe("createOpenSession", () => {
       withSession(empty, (session, set) => {
         expect(session.isOpen()).toBe(false);
         expect(session.id()).toBe(0);
+        expect(session.value).toThrow(TypeError);
         set({ id: "a" });
         expect(session.isOpen()).toBe(true);
         set(empty);

@@ -182,12 +182,13 @@ const insetFor = (side: ChromeSide, value: number): number => {
   return value;
 };
 
+const insetsFor = ([left = 0, right = 0]: readonly number[]) => ({
+  left: insetFor("left", left),
+  right: insetFor("right", right),
+});
+
 function layers(): SpringLayer[] {
   const active = SIDES.filter((side) => tracks[side]);
-  const insetsFor = (values: readonly number[]) =>
-    Object.fromEntries(
-      SIDES.map((side) => [side, insetFor(side, values[index(side)] ?? 0)]),
-    ) as Record<ChromeSide, number>;
   const mainLayers = (
     [
       [scene.mainLeftEdge, mainLeftEdgePose],
@@ -316,10 +317,7 @@ export function glidePanes(
     if (!tracks[side]) state.value[index(side)] = request.from;
     tracks[side] = { to: request.to, width: request.width, onSettle: request.onSettle };
   }
-  const fromInsets: Record<ChromeSide, number> = {
-    left: insetFor("left", state.value[0] ?? 0),
-    right: insetFor("right", state.value[1] ?? 0),
-  };
+  const fromInsets = insetsFor(state.value);
   const toInsets: Record<ChromeSide, number> = {
     left: insetFor("left", tracks.left?.to ?? 0),
     right: insetFor("right", tracks.right?.to ?? 0),
@@ -371,16 +369,17 @@ export function glideChrome(
   sides: Partial<Record<ChromeSide, boolean>>,
   enterOffset?: Partial<Record<ChromeSide, number>>,
 ): void {
-  const moving = [...before].filter(([unit]) => sides[unit.dataset.chromeSide as ChromeSide]);
-  const live = new Map(moving.map(([unit]) => [unit, unitRuns.get(unit)?.state()]));
-  for (const [unit] of moving) land(unit);
-  const moves = moving.map(([unit, from]) => {
+  const moving = [...before].flatMap(([unit, from]) => {
+    const side = SIDES.find((s) => s === unit.dataset.chromeSide);
+    return side && sides[side] ? [{ unit, from, side, live: unitRuns.get(unit)?.state() }] : [];
+  });
+  for (const { unit } of moving) land(unit);
+  const moves = moving.map(({ unit, from, side, live }) => {
     const rest = pose(unit);
-    const side = unit.dataset.chromeSide as ChromeSide;
     const enter = !from && rest ? enterOffset?.[side] : undefined;
     return {
       unit,
-      live: live.get(unit),
+      live,
       offset:
         from && rest
           ? { x: from.left - rest.left, y: from.top - rest.top }

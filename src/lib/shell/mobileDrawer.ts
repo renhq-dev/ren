@@ -9,18 +9,14 @@ export type GlideIntent = Event | "shortcut";
 
 export function isPointerGlideIntent(intent?: GlideIntent): boolean {
   if (!intent || intent === "shortcut") return false;
-  const event = intent as Partial<Pick<MouseEvent, "detail">> & { pointerType?: string };
-  return (event.detail ?? 0) > 0 || Boolean(event.pointerType);
+  return (
+    ("detail" in intent && typeof intent.detail === "number" && intent.detail > 0) ||
+    ("pointerType" in intent && Boolean(intent.pointerType))
+  );
 }
 
 export function asFocusableEl(node: unknown): HTMLElement | null {
-  if (!node || typeof node !== "object") return null;
-  if (typeof HTMLElement !== "undefined") {
-    return node instanceof HTMLElement ? node : null;
-  }
-  return "focus" in node && typeof (node as HTMLElement).focus === "function"
-    ? (node as HTMLElement)
-    : null;
+  return typeof HTMLElement !== "undefined" && node instanceof HTMLElement ? node : null;
 }
 
 type MobileDrawerPhase =
@@ -71,9 +67,7 @@ interface MobileDrawerControllerOptions {
 }
 
 function queryHtml(el: HTMLElement | undefined, selector: string): HTMLElement | null {
-  const fn = (el as { querySelector?: (s: string) => Element | null } | undefined)?.querySelector;
-  const found = typeof fn === "function" ? fn.call(el, selector) : null;
-  return found instanceof HTMLElement ? found : null;
+  return asFocusableEl(el?.querySelector(selector));
 }
 
 function setAriaHidden(el: HTMLElement | undefined, hidden: boolean) {
@@ -226,9 +220,7 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
     const activeEl = asFocusableEl(document.activeElement);
     const active = activeEl && activeEl !== document.body ? activeEl : null;
     const eventTarget =
-      intent && intent !== "shortcut" && "currentTarget" in intent
-        ? asFocusableEl(intent.currentTarget)
-        : null;
+      intent && intent !== "shortcut" ? asFocusableEl(intent.currentTarget) : null;
     opener = active && mainEl?.contains(active) ? active : (eventTarget ?? active);
     openedByKeyboard = !isPointerGlideIntent(intent);
     closeByKeyboard = false;

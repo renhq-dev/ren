@@ -220,7 +220,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     } = { backOpacity: 0 };
     const header = headerElement();
     const startEl = header?.querySelector<HTMLElement>('[data-top-bar-edge="start"]');
-    const trackEl = (startEl?.firstElementChild as HTMLElement | null) ?? startEl;
+    const trackEl = startEl?.firstElementChild ?? startEl;
     const endEl = header?.querySelector<HTMLElement>('[data-top-bar-edge="end"]');
     const endRect = endEl?.getBoundingClientRect();
     const backEl = startEl?.querySelector<HTMLElement>("[data-top-bar-back]");
@@ -363,10 +363,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
                   const kind = el.dataset.topBarEdge;
                   if (kind !== "start" && kind !== "end") continue;
                   const side: ChromeSide = kind === "start" ? "left" : "right";
-                  const trackEl =
-                    side === "left"
-                      ? ((el.firstElementChild as HTMLElement | null) ?? undefined)
-                      : undefined;
+                  const trackEl = side === "left" ? (el.firstElementChild ?? undefined) : undefined;
                   const outerRect = el.getBoundingClientRect();
                   const rect = trackEl ? trackEl.getBoundingClientRect() : outerRect;
                   if (rect.width <= 0) continue;
@@ -469,12 +466,15 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     if (!glide) stopGlides();
   };
 
-  const startPaneResize = (pane: ShellSidebar, e: PointerEvent) => {
+  const startPaneResize = (
+    pane: ShellSidebar,
+    e: PointerEvent & { currentTarget: HTMLElement },
+  ) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     if (draggingPane() || !(pane === "left" ? leftSidebarOpen() : rightSidebarSlot())) return;
     e.preventDefault();
     stopGlides();
-    const target = e.currentTarget as HTMLElement;
+    const target = e.currentTarget;
     const asideEl = options.refs.aside();
     const rightAsideEl = options.refs.rightAside();
     const chromeEl = options.refs.chrome();

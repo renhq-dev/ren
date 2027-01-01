@@ -184,7 +184,7 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
   };
 
   const listenForHover = (root: HTMLElement | undefined, signal: AbortSignal) => {
-    const eventRoot: EventTarget = root ?? document;
+    const eventRoot: GlobalEventHandlers = root ?? document;
     const passive = { passive: true, signal };
     const capture = { ...passive, capture: true };
     const leave = (target: HTMLElement | null, to: EventTarget | null) => {
@@ -194,8 +194,7 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
 
     eventRoot.addEventListener(
       "pointerover",
-      (ev) => {
-        const e = ev as PointerEvent;
+      (e) => {
         if (options.ignorePointer(e) || scrolling) return;
         const point = { x: e.clientX, y: e.clientY };
         lastPointer = point;
@@ -233,8 +232,7 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
 
     eventRoot.addEventListener(
       "pointerout",
-      (ev) => {
-        const e = ev as PointerEvent;
+      (e) => {
         if (options.ignorePointer(e)) return;
         const from = options.findOutTarget(e.target, root);
         if (!from) return;
@@ -294,7 +292,7 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
     const root = options.root?.();
     if (options.root && !root) return () => {};
     mountedRoot = root;
-    const eventRoot: EventTarget = root ?? document;
+    const eventRoot: GlobalEventHandlers = root ?? document;
     const listeners = new AbortController();
     const passive = { passive: true, signal: listeners.signal };
     const capture = { ...passive, capture: true };
@@ -302,17 +300,13 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
     eventRoot.addEventListener(
       "focusin",
       (ev) => {
-        const target = options.findFocusTarget((ev as FocusEvent).target, root);
+        const target = options.findFocusTarget(ev.target, root);
         if (target) options.intent().focus(target);
       },
       passive,
     );
 
-    eventRoot.addEventListener(
-      "focusout",
-      (ev) => options.onFocusOut(ev as FocusEvent, root),
-      passive,
-    );
+    eventRoot.addEventListener("focusout", (ev) => options.onFocusOut(ev, root), passive);
 
     eventRoot.addEventListener("click", dismiss, capture);
 

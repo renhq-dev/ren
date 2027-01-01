@@ -34,7 +34,7 @@ type OverlayLayer = PopoverLayer | ModalLayer;
 
 type OverlayEventTarget = Pick<
   Document,
-  "activeElement" | "addEventListener" | "removeEventListener"
+  "activeElement" | "defaultView" | "addEventListener" | "removeEventListener"
 >;
 
 type OverlayRoot = Pick<HTMLElement, "contains" | "inert" | "removeAttribute" | "setAttribute">;
@@ -47,8 +47,14 @@ function isPortaled(layer: OverlayLayer): layer is PortaledLayer {
   return layer.modal && layer.host !== undefined;
 }
 
-function isVisibleInTree(el: HTMLElement, view: Window): boolean {
-  for (let cur: HTMLElement | null = el; cur; cur = cur.parentElement) {
+export function focusTarget(target: EventTarget | null, view = globalThis) {
+  return target && (target instanceof view.HTMLElement || target instanceof view.SVGElement)
+    ? target
+    : null;
+}
+
+function isVisibleInTree(el: Element, view: Window): boolean {
+  for (let cur: Element | null = el; cur; cur = cur.parentElement) {
     if (view.getComputedStyle(cur).display === "none") return false;
   }
   return true;
@@ -60,10 +66,10 @@ interface FocusabilityOptions {
   requireLayout?: boolean;
 }
 
-export function canTakeFocus(
-  el: HTMLElement | null | undefined,
+export function canTakeFocus<T extends HTMLElement | SVGElement>(
+  el: T | null | undefined,
   options?: FocusabilityOptions,
-): el is HTMLElement {
+): el is T {
   if (!el || ("isConnected" in el && !el.isConnected)) return false;
   const canMatch = typeof el.matches === "function";
   const canClosest = typeof el.closest === "function";
@@ -75,11 +81,11 @@ export function canTakeFocus(
   ) {
     return false;
   }
-  const view = (el as { ownerDocument?: Document | null }).ownerDocument?.defaultView ?? null;
+  const view = "ownerDocument" in el ? el.ownerDocument.defaultView : null;
   const style =
     view && typeof view.getComputedStyle === "function" ? view.getComputedStyle(el) : null;
   if (style && (style.visibility === "hidden" || style.visibility === "collapse")) return false;
-  if (el.offsetParent !== null) return true;
+  if (!("offsetParent" in el) || el.offsetParent !== null) return true;
   if (options?.requireLayout === false) {
     return !style || !view || isVisibleInTree(el, view);
   }
@@ -254,13 +260,14 @@ export function createOverlayRegistry(
   const onFocusIn = (e: FocusEvent) => {
     const root = getRoot();
     if (!root || !layers.some(isPortaled)) return;
-    const target = e.target as HTMLElement | null;
+    const view = getTarget().defaultView ?? globalThis;
+    const target = focusTarget(e.target, view);
     if (!target || !root.contains(target)) {
       hideRoot(root);
       return;
     }
     const panel = topModalPanel();
-    const previous = e.relatedTarget as HTMLElement | null;
+    const previous = focusTarget(e.relatedTarget, view);
     const back = previous && panel?.contains(previous) ? previous : panel;
     back?.focus({ preventScroll: true });
     if (root.contains(getTarget().activeElement)) target.blur();
@@ -268,8 +275,10 @@ export function createOverlayRegistry(
 
   const onPointerDown = (e: PointerEvent) => {
     const popover = topPopover();
-    const target = e.target as Element;
-    if (popover && !popover.contains(target)) popover.onClose("dismiss", target);
+    if (!popover) return;
+    const view = getTarget().defaultView ?? globalThis;
+    const target = e.target instanceof view.Element ? e.target : undefined;
+    if (!target || !popover.contains(target)) popover.onClose("dismiss", target);
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -419,10 +428,9 @@ export function attachFocusTrap(options: FocusTrapOptions): () => void {
 
   const onFocusIn = (e: FocusEvent) => {
     if (isModalOpen()) return;
-    const target = e.target as Node | null;
-    const blockedEl = options.blocked();
-    if (!target || !blockedEl?.contains(target)) return;
-    if (target instanceof HTMLElement) target.blur();
+    const target = focusTarget(e.target);
+    if (!target || !options.blocked()?.contains(target)) return;
+    target.blur();
     const allowedEl = options.allowed();
     if (allowedEl && !allowedEl.inert) focus(tabbableIn(allowedEl)[0]);
   };

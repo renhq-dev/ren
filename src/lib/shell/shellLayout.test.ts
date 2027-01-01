@@ -225,7 +225,7 @@ describe("createShellLayout", () => {
         button,
         clientX: x,
         preventDefault: vi.fn(),
-      } as unknown as PointerEvent);
+      } as unknown as PointerEvent & { currentTarget: HTMLElement });
 
     start(2, 340);
     flush();
@@ -522,6 +522,7 @@ describe("createShellLayout", () => {
         removeAttribute: (k: string) => attrs.delete(k),
         getAttribute: (k: string) => attrs.get(k) ?? null,
         contains: (node: unknown) => children.includes(node as FakeElement),
+        querySelector: () => null,
         querySelectorAll: () => children,
         inertWrites,
       };
@@ -1305,6 +1306,9 @@ describe("createShellLayout", () => {
       }
       removeAttribute(name: string) {
         delete this.attributes[name];
+      }
+      querySelector() {
+        return null;
       }
       append(...children: DragEl[]) {
         for (const child of children) child.parentElement = this;

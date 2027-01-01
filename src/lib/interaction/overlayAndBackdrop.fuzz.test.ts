@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { runSeeded } from "../../test/prng";
 import { createOverlayRegistry, type OverlayCloseReason } from "./overlay";
 
@@ -36,11 +36,11 @@ interface FakeOverlayPanel {
 
 function makePanel(id: string): FakeOverlayPanel {
   const children = new Set<FakeOverlayEl>();
-  const panel: FakeOverlayPanel = {
+  const panel: FakeOverlayPanel = Object.assign(new EventTarget(), {
     id,
     children,
     contains: (el: unknown) => el === panel || children.has(el as FakeOverlayEl),
-  };
+  });
   return panel;
 }
 
@@ -61,6 +61,7 @@ function createOverlayHarness() {
 
   const registry = createOverlayRegistry(
     () => ({
+      defaultView: null,
       get activeElement() {
         return null;
       },
@@ -125,7 +126,10 @@ function createOverlayHarness() {
 }
 
 describe("createOverlayRegistry state-machine fuzz", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it("matches reference stack model across stacked modals, transient popovers, persistent panels, Escape, pointerdown, and draining", async () => {
+    vi.stubGlobal("Element", EventTarget);
     let totalSteps = 0;
 
     for (const seed of OVERLAY_SEEDS) {

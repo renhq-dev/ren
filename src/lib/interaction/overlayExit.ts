@@ -6,6 +6,7 @@ import {
 } from "../motion/spring";
 import { prefersReducedMotion } from "../platform/media";
 import { containsAcrossShadows } from "./dialog";
+import { focusTarget } from "./overlay";
 import { isImeKeyEvent } from "./inputGuards";
 
 export const WAAPI_SAFETY_EXIT_MS = 1200;
@@ -137,11 +138,11 @@ export function bindExitingFocus(
     if (e.key === "Tab" && !e.defaultPrevented && !isImeKeyEvent(e)) onTab(e, inExiting);
   };
   const onFocusIn = (e: FocusEvent) => {
-    const target = e.target as HTMLElement | null;
+    const target = focusTarget(e.target);
     if (!target || !inExiting(target)) return;
-    const related = e.relatedTarget as HTMLElement | null;
+    const related = focusTarget(e.relatedTarget);
     target.blur();
-    if (related && related.isConnected && !inExiting(related) && !related.closest("[inert]")) {
+    if (related?.isConnected && !inExiting(related) && !related.closest("[inert]")) {
       related.focus({ preventScroll: true });
     }
   };

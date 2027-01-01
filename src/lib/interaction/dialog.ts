@@ -14,6 +14,7 @@ import { isImeKeyEvent, isKeyboardActivation } from "./inputGuards";
 import {
   attachOverlay,
   canTakeFocus,
+  focusTarget,
   popoverOpener,
   type BackdropOptions,
   type OverlayCloseReason,
@@ -85,20 +86,22 @@ interface DialogBinding {
   onClose: (reason: OverlayCloseReason) => void;
 }
 
+type Opener = HTMLElement | SVGElement;
+
 interface PendingRestore {
-  opener: HTMLElement | null;
+  opener: Opener | null;
   cancel: () => void;
   flush: () => void;
 }
 
 let pendingRestore: PendingRestore | undefined;
 
-function focusedElement(): HTMLElement | null {
-  const active = document.activeElement as HTMLElement | null;
-  return active === document.body ? null : active;
+function focusedElement() {
+  const active = document.activeElement;
+  return active === document.body ? null : focusTarget(active);
 }
 
-function takePendingRestore(opener: HTMLElement | null): HTMLElement | null {
+function takePendingRestore(opener: Opener | null): Opener | null {
   const pending = pendingRestore;
   if (!pending) return opener;
   pending.cancel();
@@ -120,10 +123,7 @@ function blurInsideClosingDialog(
   }
 }
 
-function claimFocus(
-  returnFocus: DialogBinding["returnFocus"],
-  byKeyboard: boolean,
-): HTMLElement | null {
+function claimFocus(returnFocus: DialogBinding["returnFocus"], byKeyboard: boolean): Opener | null {
   const active = focusedElement();
   const popover = active ? popoverOpener(active) : undefined;
   const opener = takePendingRestore(returnFocus() ?? popover ?? active);
@@ -133,7 +133,7 @@ function claimFocus(
 
 const FOCUS_KEY = "data-focus-key";
 
-function liveOpener(opener: HTMLElement): HTMLElement {
+function liveOpener(opener: Opener): Opener {
   const key = opener.getAttribute(FOCUS_KEY);
   if (!key || canTakeFocus(opener)) return opener;
   const escaped =
@@ -143,7 +143,7 @@ function liveOpener(opener: HTMLElement): HTMLElement {
 }
 
 function restoreFocus(
-  opener: HTMLElement | null,
+  opener: Opener | null,
   byKeyboard: boolean,
   fallback?: () => HTMLElement | null | undefined,
 ): void {
@@ -190,7 +190,7 @@ export function bindDialog(dialog: DialogBinding): (reason: OverlayCloseReason) 
     });
   };
 
-  const scheduleRestore = (target: HTMLElement | null, byKeyboard: boolean) => {
+  const scheduleRestore = (target: Opener | null, byKeyboard: boolean) => {
     const deferMs =
       byKeyboard || prefersReducedMotion() ? 0 : (untrack(() => dialog.deferRestoreMs?.()) ?? 0);
     let settled = false;

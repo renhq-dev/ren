@@ -23,6 +23,7 @@ export type ContextMenuProvider = () => readonly ContextMenuItem[];
 
 export interface ContextNode {
   readonly parentElement: ContextNode | null;
+  readonly textContent: string | null;
   matches(selector: string): boolean;
   closest(selector: string): unknown;
   getAttribute(name: string): string | null;
@@ -44,14 +45,20 @@ export const CODE_TARGET = "pre";
 export const IMAGE_TARGET =
   'img[src][data-zoomable="true"], [data-selectable="true"] img[src]:not([data-image-state])';
 
-export function resolveContextTarget<
-  N extends ContextNode & { readonly textContent: string | null },
->(
+export function resolveContextTarget<N extends ContextNode & { readonly parentElement: N | null }>(
+  start: N | null,
+  providerOf: (el: N) => ContextMenuProvider | undefined,
+): ContextTarget<N> | null;
+export function resolveContextTarget(
+  start: ContextNode | null,
+  providerOf: (el: ContextNode) => ContextMenuProvider | undefined,
+): ContextTarget | null;
+export function resolveContextTarget<N extends ContextNode & { readonly parentElement: N | null }>(
   start: N | null,
   providerOf: (el: N) => ContextMenuProvider | undefined,
 ): ContextTarget<N> | null {
   if (!start?.closest(CONTEXT_SCOPE) || start.closest(KEEPS_NATIVE_MENU)) return null;
-  for (let el: N | null = start; el; el = el.parentElement as N | null) {
+  for (let el: N | null = start; el; el = el.parentElement) {
     if (el.matches(THREAD_TARGET)) {
       const threadRef = el.getAttribute("data-thread-id");
       if (threadRef) return { kind: "thread", el, threadRef };
