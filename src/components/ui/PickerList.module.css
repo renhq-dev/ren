@@ -38,13 +38,17 @@
     padding: var(--pad-popover-frame);
   }
 
+  .optionLeft {
+    composes: rowLeft from "./MenuRows.module.css";
+  }
+
   button.optionTop,
-  .optionTop > :has(> .optionText) {
+  .optionTop > .optionLeft {
     align-items: flex-start;
   }
 
   .optionTop > svg,
-  .optionTop > :has(> .optionText) > :first-child {
+  .optionTop > .optionLeft > :first-child {
     align-self: start;
     display: inline-flex;
     align-items: center;

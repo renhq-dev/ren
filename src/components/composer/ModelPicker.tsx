@@ -26,7 +26,6 @@ import { AccountTag } from "../ui/AccountTag";
 import { ModelIcon } from "../ui/ModelIcon";
 import { ModelPickerBody } from "../ui/ModelPickerBody";
 import { PickerList, PickerOption } from "../ui/PickerList";
-import rows from "../ui/MenuRows.module.css";
 import list from "../ui/PickerList.module.css";
 import { Tabs, type TabItem } from "../ui/Tabs";
 import type { DraftProjectDefault } from "../../lib/threads/newThreadStore";
@@ -434,7 +433,7 @@ export function ModelPicker(props: ModelPickerProps) {
                         onSelectProfile()(p());
                       }}
                     >
-                      <div class={rows.rowLeft}>
+                      <div class={list.optionLeft}>
                         <ModelIcon
                           brand={resolveModelBrand(
                             p().model,
