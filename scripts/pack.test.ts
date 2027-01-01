@@ -421,12 +421,14 @@ describe("scripts/pack.mjs", () => {
     const input = [
       '<img src="src-tauri/icons/128x128@2x.png" alt="ren" />',
       '<img src="https://renhq.dev/og.png" alt="og" />',
+      '<a href="README.ja.md">日本語</a> · <a href="#quick-start">Quick start</a> · <a href="https://renhq.dev">renhq.dev</a>',
       "See [docs/SETUP.md](docs/SETUP.md) and [Quick start](#quick-start) and [site](https://renhq.dev).",
     ].join("\n");
     expect(rewriteReadmeForNpm(input)).toBe(
       [
         '<img src="https://raw.githubusercontent.com/renhq-dev/ren/main/src-tauri/icons/128x128@2x.png" alt="ren" />',
         '<img src="https://renhq.dev/og.png" alt="og" />',
+        '<a href="https://github.com/renhq-dev/ren/blob/main/README.ja.md">日本語</a> · <a href="#quick-start">Quick start</a> · <a href="https://renhq.dev">renhq.dev</a>',
         "See [docs/SETUP.md](https://github.com/renhq-dev/ren/blob/main/docs/SETUP.md) and [Quick start](#quick-start) and [site](https://renhq.dev).",
       ].join("\n"),
     );

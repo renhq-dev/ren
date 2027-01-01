@@ -261,6 +261,11 @@ export function rewriteReadmeForNpm(markdown) {
         `${prefix}${GITHUB_RAW}${target.replace(/^\.\//, "")}${suffix}`,
     )
     .replace(
+      /(<a\b[^>]*\bhref=")(?!https?:\/\/|#|mailto:)([^"]+)(")/g,
+      (_, prefix, target, suffix) =>
+        `${prefix}${GITHUB_BLOB}${target.replace(/^\.\//, "")}${suffix}`,
+    )
+    .replace(
       /(\[[^\]]+\]\()(?!https?:\/\/|#|mailto:)([^)\s]+)(\))/g,
       (_, prefix, target, suffix) =>
         `${prefix}${GITHUB_BLOB}${target.replace(/^\.\//, "")}${suffix}`,
