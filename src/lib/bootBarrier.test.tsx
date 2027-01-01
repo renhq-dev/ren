@@ -114,7 +114,7 @@ describe("BootBarrier", () => {
     expect(barrier.settled()).toBe(true);
   });
 
-  it("automatically holds BootBarrier while a LazyBoundary is suspended during boot", async () => {
+  it.each([true, false])("holds boot for lazy content (inline=%s)", async (inline) => {
     let resolveChunk!: (mod: { default: () => HTMLElement }) => void;
     const LazyChild = lazy(
       () =>
@@ -129,7 +129,12 @@ describe("BootBarrier", () => {
       barrier = createBootBarrier(() => true);
       return (
         <BootBarrierContext value={barrier}>
-          <LazyBoundary title="Err" label="Loading view">
+          <LazyBoundary
+            title="Err"
+            inline={inline}
+            header={<header />}
+            {...(inline ? {} : { label: "Loading view" })}
+          >
             <LazyChild />
           </LazyBoundary>
         </BootBarrierContext>
@@ -138,7 +143,8 @@ describe("BootBarrier", () => {
     flush();
 
     expect(barrier.settled()).toBe(false);
-    expect(barrier.pending()).toEqual(["lazy:Loading view"]);
+    expect(barrier.pending()).toEqual([inline ? "lazy:Err" : "lazy:Loading view"]);
+    expect(host.querySelector("header") !== null).toBe(!inline);
 
     resolveChunk({
       default: () => {

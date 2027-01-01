@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, Errored, Loading, onSettled, untrack } from "solid-js";
+import { createMemo, Errored, Loading, onSettled, Show, untrack } from "solid-js";
 import { useBootGate } from "../../lib/bootBarrier";
 import { t } from "../../lib/i18n/runtime";
 import { LoadingStartContext } from "../../lib/pending";
@@ -36,6 +36,7 @@ function BootHold(props: { label: string }) {
 export function LazyBoundary(props: LazyBoundaryProps) {
   const startedAt = performance.now();
   const title = createMemo(() => props.title);
+  const showPane = createMemo(() => !props.inline);
 
   return (
     <Errored
@@ -60,12 +61,10 @@ export function LazyBoundary(props: LazyBoundaryProps) {
         fallback={
           <>
             <BootHold label={props.label ?? props.title} />
-            {props.inline ? undefined : (
-              <>
-                {props.header}
-                <LoadingPane label={props.label ?? ""} class={props.stageClass} />
-              </>
-            )}
+            <Show when={showPane()}>
+              {props.header}
+              <LoadingPane label={props.label ?? ""} class={props.stageClass} />
+            </Show>
           </>
         }
       >
