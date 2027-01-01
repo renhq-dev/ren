@@ -10,8 +10,9 @@ import {
   describeSkillHarnesses,
   describeSkillRuns,
   filterHostSkills,
-} from "../../lib/settings/hostSkills";
-import { getHostSkillsStore, type HostSkillsStore } from "../../lib/settings/hostSkillsStore";
+  getHostSkillsStore,
+  type HostSkillsStore,
+} from "../../lib/settings/hostSkillsStore";
 import { bindHostResource, bindVanishedDetailFallback } from "../../lib/settings/hostResource";
 import { useCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import { clearSearchOnEscape, createSettingsDrilldown } from "../../lib/settings/settingsListPage";

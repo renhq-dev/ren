@@ -2,9 +2,10 @@ import { createMemo, createSignal, Show } from "solid-js";
 import { prefersReducedMotion } from "../../lib/platform/media";
 import { createPresenceValue } from "../../lib/motion/presence";
 import { createInterval } from "../../lib/platform/clock";
-import { STATUS_TIMER_EXIT_MS } from "../../lib/timeline/statusRow";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
 import styles from "./ElapsedTimer.module.css";
+
+const STATUS_TIMER_EXIT_MS = 150;
 
 interface ElapsedClockOptions {
   startedAtMs: () => number | null | undefined;

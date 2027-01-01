@@ -1,6 +1,6 @@
 import { flush, createRoot } from "solid-js";
 import { expect, it, vi } from "vitest";
-import { createConnectionLifecycle } from "./connectionLifecycle";
+import { createConnectionLifecycle } from "./daemon";
 
 const wake = vi.hoisted(() => ({ handlers: new Set<() => void>() }));
 vi.mock("../platform/wake", () => ({

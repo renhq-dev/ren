@@ -6,11 +6,34 @@ import { createRenDaemonClient, type RenDaemonClient } from "./client";
 import { getHostConfigStore, type DaemonConfig, type HostConfigStore } from "./hostConfigStore";
 import type { HostConnection, HostId } from "./hostRef";
 import type { AlternateAccount } from "./hostRouting";
-import { observePluginNotices } from "./pluginNotices";
+import { reportActionFailure } from "../actionFailure";
+import { subscribeScopedEvent } from "./clientSubscriptions";
 import { createProfilesStore } from "./profiles";
 import { createProjectsHost } from "./projects";
-import { observeWithRenewal } from "./subscriptionRenewal";
+import { observeWithRenewal, subscribeWithRenewal } from "./subscriptionRenewal";
 import { applyLocationDelta, applyThreadDelta, createThreadList } from "./threadList";
+
+const firstLine = (text: string) => text.trim().split("\n", 1)[0];
+
+function observePluginNotices(
+  daemon: Pick<DaemonClient, "subscribeConnectionStatus">,
+  api: RenApi,
+): () => void {
+  return subscribeWithRenewal(
+    daemon,
+    (lost) =>
+      subscribeScopedEvent(
+        api,
+        "plugin.notification",
+        (msg) => {
+          if (msg.type !== "plugin.notification") return;
+          const { title, body } = msg.payload;
+          reportActionFailure([title, firstLine(body)].filter(Boolean).join(". "));
+        },
+        lost,
+      ).release,
+  );
+}
 
 interface InitialLists {
   threads?: RenAgent[];

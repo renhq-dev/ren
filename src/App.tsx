@@ -28,10 +28,9 @@ import { announcePolite } from "./lib/interaction/liveAnnouncement";
 import { copyText } from "./lib/platform/clipboard";
 import { bindThreadLinks, setThreadLinkHandler } from "./lib/threads/threadLinks";
 import { createThreadLookup, createThreadPeek } from "./lib/threads/threadPeek";
-import { createAppBoot } from "./lib/daemon/appBoot";
-import { withBootDeadline } from "./lib/boot";
+import { createAppBoot, withBootDeadline } from "./lib/boot";
 import { BootBarrierContext, createBootBarrier } from "./lib/bootBarrier";
-import { createConnectionLifecycle } from "./lib/daemon/connectionLifecycle";
+import { createConnectionLifecycle } from "./lib/daemon/daemon";
 import { resolveTopBar } from "./lib/shell/layout";
 import { createReturnTarget } from "./lib/threads/returnTarget";
 import { focusOpenedThread } from "./lib/threads/mainFocus";
@@ -39,9 +38,8 @@ import { findAdjacentSubagentTarget } from "./lib/threads/subagentTree";
 import { readThreadRoute } from "./lib/threads/router";
 import { createNewThreadStore } from "./lib/threads/newThreadStore";
 import { resolveDraftDetails } from "./lib/locations/newThreadSidebar";
-import { primaryHostConfigStore } from "./lib/daemon/hostConfigStore";
+import { createConnectionConfigSync, primaryHostConfigStore } from "./lib/daemon/hostConfigStore";
 import { createPromptPredictionsStore } from "./lib/settings/promptPredictionsStore";
-import { createConnectionConfigSync } from "./lib/settings/connectionConfig";
 import { createSkillCache } from "./lib/composer/skills";
 import { createOptimisticStore } from "./lib/composer/optimistic";
 import { createAppDaemon } from "./lib/shell/appDaemon";
@@ -935,7 +933,7 @@ export default function App() {
     selectThread: (id) => navigation.selectThread(id),
   });
 
-  createConnectionConfigSync({ daemon, instructions });
+  createConnectionConfigSync({ daemon, reloadInstructions: instructions.reload });
 
   createConnectionLifecycle({
     daemon,

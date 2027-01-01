@@ -11,6 +11,9 @@ import {
 } from "../../lib/platform/shellBridge";
 import type * as ShellBridge from "../../lib/platform/shellBridge";
 
+const onBlocked = vi.hoisted(() =>
+  vi.fn<typeof ShellBridge.onNavigationBlocked>(async () => () => {}),
+);
 const probe = vi.hoisted(() => vi.fn<(url: string) => Promise<void>>());
 const manage = vi.hoisted(() => vi.fn<typeof ShellBridge.manageLocalHost>());
 const attachLocal = vi.hoisted(() => vi.fn<() => Promise<string>>());
@@ -20,7 +23,7 @@ vi.mock("../../lib/platform/shellBridge", async (importOriginal) => {
     ...actual,
     attachLocalServer: attachLocal,
     manageLocalHost: manage,
-    onNavigationBlocked: async () => () => {},
+    onNavigationBlocked: onBlocked,
     probeServer: probe,
   };
 });
@@ -35,6 +38,7 @@ afterEach(async () => {
   localStorage.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  onBlocked.mockClear();
   probe.mockReset();
   attachLocal.mockReset();
   manage.mockReset();
@@ -84,6 +88,27 @@ describe("ServerSetup", () => {
     flushSync();
     expect(root.querySelector('[role="alert"]')!.textContent).toBe("");
     expect(help()).toBe(true);
+  });
+
+  it("returns to the address field and forgets the saved origin when navigation is blocked", async () => {
+    const replace = vi.fn();
+    const saved = "https://mac.example";
+    vi.stubGlobal("location", { replace, search: "" });
+    try {
+      probe.mockResolvedValue(undefined);
+      const { input, submit, help } = mount();
+      submit(saved);
+      await vi.waitFor(() => expect(replace).toHaveBeenCalledWith(saved));
+      expect(localStorage.getItem(SERVER_URL_KEY)).toBe(saved);
+      onBlocked.mock.calls[0]![0]("https://other.example");
+      flushSync();
+      expect(localStorage.getItem(SERVER_URL_KEY)).toBeNull();
+      expect(help()).toBe(true);
+      expect(input.value).toBe(saved);
+      expect(document.activeElement).toBe(input);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("doesn't blame the network for an address it can't read and focuses the input", () => {

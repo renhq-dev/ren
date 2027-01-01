@@ -2,12 +2,12 @@ import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import {
+  createConnectionConfigSync,
   getHostConfigStore,
   primaryHostConfig,
   setPrimaryHostConfigStore,
   type DaemonConfig,
 } from "../daemon/hostConfigStore";
-import { createConnectionConfigSync } from "./connectionConfig";
 import { createInstructionsStore } from "./instructionsStore";
 import { arePromptPredictionsEnabled } from "./promptPredictionsStore";
 import { getSystemStore } from "./systemStore";
@@ -53,7 +53,7 @@ it("reads daemon config once on connect for prompt predictions, dictation, syste
   const dispose = createRoot((d) => {
     createConnectionConfigSync({
       daemon: { connState, getClientForHost: () => client },
-      instructions,
+      reloadInstructions: instructions.reload,
     });
     return d;
   });
@@ -161,7 +161,7 @@ it("isolates peer host config patches from primary prompt predictions, dictation
         connState,
         getClientForHost: (hostId) => (hostId ? peerClient : primaryClient),
       },
-      instructions,
+      reloadInstructions: instructions.reload,
     });
     return d;
   });

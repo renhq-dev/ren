@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onSettled, untrack } from "solid-js";
 import { createAction } from "../actionStatus";
 import { createCopyFeedback } from "../copyFeedback";
 import { errorText } from "../errorText";
@@ -21,7 +21,6 @@ import {
   type Harness,
 } from "../harnesses/harnessesAdmin";
 import type { HarnessEnvironment, HarnessesStore } from "../harnesses/harnessesStore";
-import { createSettledToggles } from "../harnesses/harnessToggles";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import { createArmConfirm } from "../interaction/confirm";
 import { createDelayedPending } from "../pending";
@@ -41,6 +40,24 @@ type HarnessesPage =
 export type AccountEditor =
   | { kind: "add" }
   | { kind: "edit"; id: string; label: string; initial: HarnessEnvironment };
+
+export function createSettledToggles(
+  pending: () => ReadonlyMap<string, boolean>,
+  onConfirmed: (harnessIds: readonly string[]) => void,
+) {
+  const waiting = new Set<string>();
+  const settle = (active: ReadonlyMap<string, boolean>) => {
+    const settled = [...waiting].filter((id) => !active.has(id));
+    for (const id of settled) waiting.delete(id);
+    if (settled.length) onConfirmed(settled);
+  };
+  createEffect(pending, settle);
+  return (harnessId: string) => {
+    waiting.delete(harnessId);
+    waiting.add(harnessId);
+    onSettled(() => settle(pending()));
+  };
+}
 
 export function validateEnvironment(
   baseUrl: string,

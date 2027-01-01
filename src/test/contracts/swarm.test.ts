@@ -2,7 +2,7 @@ import { wakeMessageId } from "@ren/protocol/ren/swarm";
 import { expect, it } from "vitest";
 import { arrivalMotion } from "../../lib/timeline/arrivals";
 import { swarmLaunch } from "../../lib/timeline/daemonTools";
-import { isPluginWake } from "../../lib/timeline/pluginWake";
+import { isPluginWake } from "../../lib/timeline/timeline";
 import { timelineStep } from "../../lib/timeline/turns";
 import { makeToolItem } from "../builders";
 

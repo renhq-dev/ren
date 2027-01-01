@@ -75,7 +75,7 @@
     "src/components/settings/settingsGlide.ts": {
       "template": 2
     },
-    "src/components/setup/ServerSetup.tsx": {
+    "src/components/setup/ManagedSetup.tsx": {
       "var:text:literal": 1
     },
     "src/components/sidebar/LeftSidebar.tsx": {
@@ -286,11 +286,9 @@
     "src/lib/settings/harnessesSettingsController.ts": {
       "template": 3
     },
-    "src/lib/settings/localRestart.ts": {
-      "template": 1
-    },
     "src/lib/settings/systemAdmin.ts": {
       "prop:detail:template": 1,
+      "template": 1,
       "var:value:template": 1
     },
     "src/lib/settings/systemStore.ts": {

@@ -6,8 +6,13 @@ import { toTimelineItem, type TimelineItem } from "./timeline";
 import type { TimelineTurnFloor } from "./turns";
 import type { WorkingStatus } from "./turnStatus";
 import { makeToolCall } from "../../test/builders";
-import { REPLY_HANDOFF_MS, REPLY_SETTLE_MS } from "./statusRow";
-import { createTimelineActivity, nextStartupOrigin, resolveTurnStartMs } from "./timelineActivity";
+import {
+  REPLY_HANDOFF_MS,
+  REPLY_SETTLE_MS,
+  createTimelineActivity,
+  nextStartupOrigin,
+  resolveTurnStartMs,
+} from "./timelineActivity";
 
 const userAt = (key: string, timestamp: string) =>
   toTimelineItem({ type: "user_message", text: "hi" }, key, timestamp);

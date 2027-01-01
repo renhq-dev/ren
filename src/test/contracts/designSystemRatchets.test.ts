@@ -31,7 +31,7 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/rightSidebar/RightSidebar.tsx": 1,
   "src/components/settings/ThreadTitlesSection.tsx": 1,
   "src/components/settings/schedules/ScheduleEditor.tsx": 1,
-  "src/components/setup/ServerSetup.tsx": 1,
+  "src/components/setup/PairServer.tsx": 1,
   "src/components/sidebar/QuickSwitcher.tsx": 1,
   "src/components/sidebar/ThreadList.tsx": 1,
   "src/components/sidebar/ThreadListRow.tsx": 1,

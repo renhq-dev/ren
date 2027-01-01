@@ -12,7 +12,7 @@ import { createOptimisticStore } from "../../lib/composer/optimistic";
 import type { DaemonConnState, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
-import { REPLY_HANDOFF_MS } from "../../lib/timeline/statusRow";
+import { REPLY_HANDOFF_MS } from "../../lib/timeline/timelineActivity";
 import { getThreadStatusKind } from "../../lib/daemon/threads";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import { Timeline, type TimelineHandle } from "./Timeline";

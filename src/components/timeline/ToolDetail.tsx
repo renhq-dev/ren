@@ -12,7 +12,6 @@ import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import { t } from "../../lib/i18n/runtime";
 import type { DiffLine } from "../../lib/git/lineDiff";
 import { Keyed } from "../../lib/keyed";
-import { syncTextNode } from "../../lib/timeline/textAppend";
 import { toolSectionKeys, type ToolSection } from "../../lib/timeline/toolCalls";
 import { CopyButton } from "../ui/CopyButton";
 import styles from "./ToolDetail.module.css";
@@ -91,6 +90,16 @@ function DiffLines(props: { lines: readonly DiffLine[] }) {
       {renderDiffRow}
     </For>
   );
+}
+
+export function syncTextNode(node: Pick<Text, "data" | "appendData">, next: string): void {
+  const prev = node.data;
+  if (prev === next) return;
+  if (next.length > prev.length && next.startsWith(prev)) {
+    node.appendData(next.slice(prev.length));
+  } else {
+    node.data = next;
+  }
 }
 
 function AppendingText(props: { text: string }) {

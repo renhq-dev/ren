@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createWakeSource, NATIVE_WAKE_EVENT } from "../platform/wake";
-import type { DaemonConnState } from "./daemon";
-import { recoverOnWake } from "./wakeRecovery";
+import { recoverOnWake, type DaemonConnState } from "./daemon";
 
 function setup() {
   let at = 1_000_000;

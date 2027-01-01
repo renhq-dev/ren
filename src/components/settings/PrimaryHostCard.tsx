@@ -29,8 +29,11 @@ import {
   type NativeShell,
 } from "../../lib/platform/platform";
 import type { RemoteAccessStatus } from "../../lib/platform/remoteAccess";
-import { restartLocalService } from "../../lib/settings/localRestart";
-import { describeDaemon, describePrimaryHost } from "../../lib/settings/systemAdmin";
+import {
+  describeDaemon,
+  describePrimaryHost,
+  restartLocalService,
+} from "../../lib/settings/systemAdmin";
 import type { SystemStore } from "../../lib/settings/systemStore";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";

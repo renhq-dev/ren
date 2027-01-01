@@ -3,7 +3,6 @@ import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { isTurnActive } from "../daemon/threads";
 import { prefersReducedMotion } from "../platform/media";
-import { REPLY_HANDOFF_MS, REPLY_SETTLE_MS } from "./statusRow";
 import type { TimelineItem } from "./timeline";
 import { hasWaitingWork, withRunningCommands, type WaitingActivity } from "./waitingActivity";
 import type { TimelineTurnFloor, TurnBoundary } from "./turns";
@@ -38,6 +37,9 @@ interface TimelineActivityOptions {
   displayedItems: () => readonly TimelineItem[];
   columnVisible: () => boolean;
 }
+
+export const REPLY_HANDOFF_MS = 320;
+export const REPLY_SETTLE_MS = 2500;
 
 const SERVER_CLOCK_SKEW_MS = 15_000;
 

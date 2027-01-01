@@ -297,6 +297,10 @@
         "lib/sidebar",
         "lib/threads"
       ],
+      "lib/setup": [
+        "lib/i18n",
+        "lib/platform"
+      ],
       "lib/shell": [
         "lib/composer",
         "lib/daemon",

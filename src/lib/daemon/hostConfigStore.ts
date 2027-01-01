@@ -1,10 +1,11 @@
-import { createRoot, createSignal } from "solid-js";
+import { createEffect, createRoot, createSignal, untrack } from "solid-js";
 import type { RenApi } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { errorText } from "../errorText";
 import { i18n } from "../i18n/runtime";
 import { isRecord, asRecord } from "@ren/protocol/ren/records";
 import type { RenDaemonClient } from "./client";
+import type { DaemonStore } from "./daemon";
 import { subscribeRenewedEvent } from "./clientSubscriptions";
 
 export type DaemonConfig = Awaited<ReturnType<RenDaemonClient["config"]["get"]>>["config"];
@@ -217,4 +218,37 @@ export function primaryHostConfig(): DaemonConfig | null {
 
 export function setPrimaryHostConfigStore(store: HostConfigStore | null): void {
   setPrimaryStore(store);
+}
+
+export function createConnectionConfigSync(options: {
+  daemon: Pick<DaemonStore, "connState" | "getClientForHost">;
+  reloadInstructions: () => Promise<void>;
+}): void {
+  const { daemon, reloadInstructions } = options;
+  createEffect(
+    () => ({
+      client: daemon.getClientForHost(null),
+      connState: daemon.connState(),
+    }),
+    ({ client, connState }) => {
+      if (client && connState === "reconnecting") {
+        const store = getHostConfigStore(client);
+        store.cancelPending();
+        if (untrack(primaryHostConfigStore) !== store) setPrimaryHostConfigStore(store);
+        return undefined;
+      }
+      if (!client || connState !== "connected") {
+        untrack(primaryHostConfigStore)?.clear();
+        setPrimaryHostConfigStore(null);
+        return undefined;
+      }
+      const store = getHostConfigStore(client);
+      setPrimaryHostConfigStore(store);
+      void untrack(reloadInstructions);
+      void store.refresh().catch(() => {});
+      return () => {
+        store.cancelPending();
+      };
+    },
+  );
 }

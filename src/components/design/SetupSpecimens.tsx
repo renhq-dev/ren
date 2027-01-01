@@ -20,7 +20,7 @@ import { RightSidebar } from "../rightSidebar/RightSidebar";
 import rightSidebarPanelStyles from "../rightSidebar/RightSidebarPanel.module.css";
 import { HarnessesOffWarningCard } from "../settings/HarnessesSettings";
 import { RemoteAccessView } from "../settings/RemoteAccessSettings";
-import { PairServerView } from "../setup/ServerSetup";
+import { PairServerView } from "../setup/PairServer";
 import { SidebarUpdateCard } from "../sidebar/SidebarUpdateCard";
 import { SignInTerminalFailureCard } from "../terminals/TerminalView";
 import { WorktreeSetupDialog } from "../thread/WorktreeSetupDialog";
@@ -302,7 +302,7 @@ function PairingSpecimens() {
   return (
     <Specimen
       title="Native pairing"
-      source="ServerSetup.tsx"
+      source="PairServer.tsx"
       note="A failed connection swaps the side panel and never moves the form."
       wide
     >

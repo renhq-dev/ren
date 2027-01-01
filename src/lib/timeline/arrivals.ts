@@ -1,5 +1,4 @@
-import { isPluginWake } from "./pluginWake";
-import type { TimelineItem } from "./timeline";
+import { isPluginWake, type TimelineItem } from "./timeline";
 import { isChapterItem, isNoticeItem, type TimelineBlock } from "./turns";
 
 export type ArrivalMotion = "lift" | "handoff" | "settle" | "materialize";

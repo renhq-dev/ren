@@ -1,5 +1,5 @@
 import type { StoreAccessors } from "../storeAccessors";
-import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled, untrack } from "solid-js";
 import { createRenApi, type RenAgent, type RenWorkspace } from "@ren/client";
 import { DaemonClient, DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { PARENT_AGENT_ID_LABEL, PARENT_SERVER_ID_LABEL } from "@ren/protocol/agent-labels";
@@ -10,6 +10,7 @@ import { i18n } from "../i18n/runtime";
 import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
 import { isCoarsePointer } from "../platform/media";
 import { nativeShell } from "../platform/platform";
+import { onWake, type WakeSource } from "../platform/wake";
 import { createHostPool, type HostPool } from "./hostPool";
 import {
   hostIdFromKey,
@@ -612,3 +613,44 @@ export function isDaemonConnectionLost(err: unknown): boolean {
 }
 
 export type { DaemonClient };
+
+export function recoverOnWake(options: {
+  onWake: WakeSource;
+  daemon: Pick<DaemonStore, "connState" | "connect" | "verifyConnection">;
+}): () => void {
+  const { onWake, daemon } = options;
+  let reconnecting: Promise<void> | null = null;
+  return onWake(() => {
+    if (daemon.connState() === "error") {
+      if (reconnecting) return;
+      const attempt = daemon
+        .connect()
+        .catch(() => {})
+        .finally(() => {
+          if (reconnecting === attempt) reconnecting = null;
+        });
+      reconnecting = attempt;
+      return;
+    }
+    daemon.verifyConnection();
+  });
+}
+
+interface ConnectionLifecycleOptions {
+  daemon: Pick<DaemonStore, "connect" | "connState" | "verifyConnection" | "dispose">;
+  disposables: readonly { dispose: () => void }[];
+}
+
+export function createConnectionLifecycle(options: ConnectionLifecycleOptions): void {
+  const { daemon, disposables } = options;
+  onSettled(() => {
+    void daemon.connect();
+    const stopRecovering = recoverOnWake({ onWake, daemon });
+
+    return () => {
+      stopRecovering();
+      daemon.dispose();
+      for (const store of disposables) store.dispose();
+    };
+  });
+}

@@ -1,6 +1,6 @@
 import { flush, createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
-import { createSettledToggles } from "./harnessToggles";
+import { createSettledToggles } from "./harnessesSettingsController";
 
 function setup() {
   return createRoot((dispose) => {

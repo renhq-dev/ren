@@ -2,8 +2,12 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, Show } from "solid-js";
 import { Portal } from "@solidjs/web";
 import CircleExclamationPoint from "@lucide/solid/icons/circle-exclamation-point";
-import { loaderPhaseDelay, scheduleSplashExit, type BootPhase } from "../../lib/boot";
-import { isDiagnosticText } from "../../lib/errorText";
+import {
+  isSplashDiagnostic,
+  loaderPhaseDelay,
+  scheduleSplashExit,
+  type BootPhase,
+} from "../../lib/boot";
 import { t } from "../../lib/i18n/runtime";
 import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { Button } from "./Button";
@@ -11,12 +15,6 @@ import { DiagnosticBlock } from "./Callout";
 import { EditorialCommand, EditorialCompactCard, EditorialStatus } from "./EditorialCard";
 import { Shimmer } from "./Shimmer";
 import styles from "./SplashScreen.module.css";
-
-const SPLASH_DIAGNOSTIC_RE = /\bprobe failed\b/i;
-
-export function isSplashDiagnostic(text: string): boolean {
-  return isDiagnosticText(text) || SPLASH_DIAGNOSTIC_RE.test(text) || text.includes("\n");
-}
 
 function resolveSplashError(input: Pick<SplashErrorCardProps, "error" | "diagnostic" | "hint">) {
   const rawError = input.error?.trim() || null;

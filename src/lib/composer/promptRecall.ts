@@ -2,9 +2,8 @@ import { createEffect, useContext } from "solid-js";
 import { hostIdFromKey, PrimaryHostContext } from "../daemon/hostRef";
 import type { ThreadLinkOrigin } from "../daemon/threadLinks";
 import { isUnsupportedDaemonRequest, type RoutedRenDaemonClient } from "../daemon/client";
-import type { TimelineItem } from "../timeline/timeline";
+import { isPluginWake, type TimelineItem } from "../timeline/timeline";
 import { isImeComposing } from "../interaction/inputGuards";
-import { isPluginWake } from "../timeline/pluginWake";
 
 export interface RecallKey {
   key: string;

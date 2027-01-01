@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { syncTextNode } from "./textAppend";
+import { syncTextNode } from "./ToolDetail";
 
 function fakeText(data: string) {
   const node = {

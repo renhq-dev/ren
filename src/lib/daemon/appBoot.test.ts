@@ -1,9 +1,8 @@
 import { flush, createRenderEffect, createRoot, createSignal } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SLOW_BOOT_MS, STAGE_BOOT_TIMEOUT_MS } from "../boot";
+import { createAppBoot, SLOW_BOOT_MS, STAGE_BOOT_TIMEOUT_MS } from "../boot";
 import { createBootBarrier } from "../bootBarrier";
-import { createAppBoot } from "./appBoot";
 import type { DaemonConnState } from "./daemon";
 
 let dispose = () => {};

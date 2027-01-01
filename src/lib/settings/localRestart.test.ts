@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { EDGE_ROUTES } from "../platform/edgeContract";
-import { requestLocalServiceRestart, restartLocalService } from "./localRestart";
+import { requestLocalServiceRestart, restartLocalService } from "./systemAdmin";
 
 describe("requestLocalServiceRestart", () => {
   it("posts to the local restart endpoint and returns restarted on success", async () => {

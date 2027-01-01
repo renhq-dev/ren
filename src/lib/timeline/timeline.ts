@@ -14,6 +14,9 @@ import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { isVideoPath } from "../links";
 import { localVideoUrl } from "../platform/edgeContract";
+import { isPrWakeMessage } from "../prWatch/prWatchCore";
+import { swarmWakeId } from "../swarm/swarm";
+import { isWorkflowWake } from "../workflows/workflow";
 
 export const API_KEY_SWITCH_TYPE = "api_key_switch";
 export const FORK_ORIGIN_TYPE = "fork_origin";
@@ -380,6 +383,14 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export function isUuid(value: string): boolean {
   return UUID_RE.test(value);
+}
+
+export function isPluginWake(item: { type: string; messageId?: string }) {
+  return (
+    isPrWakeMessage(item) ||
+    isWorkflowWake(item) ||
+    (item.type === "user_message" && Boolean(swarmWakeId(item.messageId)))
+  );
 }
 
 export function isThreadMessageItem(item: TimelineItem): boolean {

@@ -16,7 +16,10 @@ import { isHostEntryPage } from "../../lib/settings/settingsData";
 import { ownedRef } from "../../lib/ownedRef";
 import { bindHostResource } from "../../lib/settings/hostResource";
 import type { SchedulesStore } from "../../lib/settings/schedulesStore";
-import { bindSettingsDialogFocus } from "../../lib/settings/settingsDialogLifecycle";
+import {
+  bindSettingsDialogFocus,
+  warmSystemSettings,
+} from "../../lib/settings/settingsDialogLifecycle";
 import type { SchedulesSettingsData } from "./schedules/SchedulesSettings";
 import { HostTag } from "../ui/HostTag";
 import { Dialog } from "../ui/Dialog";
@@ -261,10 +264,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 
   bindHostResource(
     () => (props.open && props.primaryConnected ? props.primaryClient : null),
-    async (primary, isLive) => {
-      const { warm } = await import("../../lib/settings/systemWarm");
-      return isLive() ? warm(primary) : undefined;
-    },
+    warmSystemSettings,
   );
 
   const requestClose = (reason: "escape" | "close") => {
