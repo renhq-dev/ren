@@ -125,6 +125,21 @@ export async function checkDraftSwitchStability(
       ? probe.getByRole("button", { name: /^Options:/ })
       : probe.locator('button[aria-label="Fast mode"]');
     await waitForVisible(optionControl);
+    if (mobile) {
+      const clearTarget = await optionControl.evaluate((button) => {
+        const rect = button.getBoundingClientRect();
+        return [-21, 21].every((offset) => {
+          const hits = button.ownerDocument
+            .elementsFromPoint(rect.x + rect.width / 2 + offset, rect.y + rect.height / 2)
+            .filter((el: { tagName: string }) => el.tagName === "BUTTON");
+          return hits.length === 1 && hits[0] === button;
+        });
+      });
+      assertScenario(
+        clearTarget,
+        "Options must have its own 44px touch target in the draft toolbar",
+      );
+    }
     const switchReport = await probe.evaluate(() => {
       const api = (globalThis as unknown as StabilityGlobal).__renQaStability;
       return api ? api.endWindow() : null;

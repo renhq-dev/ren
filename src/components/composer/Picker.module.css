@@ -159,6 +159,7 @@ button.triggerPending:not(:focus-visible) {
 
 @container composer-toolbar (max-width: 390px) {
   button.triggerModel {
+    min-width: var(--composer-btn-size);
     padding: 0 var(--gap-inline);
     gap: var(--space-1);
   }

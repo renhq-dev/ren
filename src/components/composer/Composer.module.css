@@ -861,6 +861,24 @@
     gap: var(--space-2);
   }
 
+  @container composer-toolbar (max-width: 350px) {
+    .toolbar:has(.wakePill, .leftActions > button:nth-of-type(5)) {
+      --model-label: none;
+    }
+  }
+
+  @container composer-toolbar (max-width: 370px) {
+    .toolbar:has(.wakePill):has(.leftActions > button:nth-of-type(5)) {
+      padding-inline: 0;
+      gap: var(--space-2);
+
+      & .wakePill {
+        width: 18px;
+        height: 18px;
+      }
+    }
+  }
+
   .leftActions > button::before,
   .actions > button::before {
     top: calc(50% - 22px);
@@ -871,12 +889,14 @@
   }
 }
 
-@container composer-toolbar (max-width: 458px) {
-  .toolbar:has(.wakePill, .leftActions > button:nth-of-type(5)) {
-    gap: var(--space-1);
+@media (min-width: 768px) {
+  @container composer-toolbar (max-width: 458px) {
+    .toolbar:has(.wakePill, .leftActions > button:nth-of-type(5)) {
+      gap: var(--space-1);
 
-    & :is(.actions, .leftActions) {
-      gap: var(--gap-list);
+      & :is(.actions, .leftActions) {
+        gap: var(--gap-list);
+      }
     }
   }
 }
