@@ -27,7 +27,7 @@ import { AMBIENT_LOADING_DELAY_MS, createDelayedPending } from "../pending";
 
 export interface GitSummary extends DiffStats {
   files: number;
-  state: "loading" | "pending" | "error" | "clean" | "changed";
+  state: "loading" | "pending" | "offline" | "error" | "clean" | "changed";
   error: string | null;
 }
 
@@ -57,12 +57,20 @@ function createGitSummary(diff: DiffComparison, checkout: Accessor<string | null
       sourceKey(shown.source) === sourceKey(source) &&
       shown.source.baseRef === source.baseRef;
     if (holdable && loading && !loadSlow()) return shown;
-    return { source, loading, settled: diff.settled(), files: diff.files(), error: diff.error() };
+    return {
+      source,
+      loading,
+      offline: diff.offline(),
+      settled: diff.settled(),
+      files: diff.files(),
+      error: diff.error(),
+    };
   });
   return createMemo((): GitSummary => {
     const shown = changes();
     const totals = summarizeDiffFiles(shown.files);
     const base = { files: shown.files.length, ...totals, error: shown.error };
+    if (shown.offline) return { ...base, state: "offline" };
     if (shown.error) return { ...base, state: "error" };
     if (shown.loading || !shown.settled || sourceKey(shown.source) !== checkout()) {
       return { ...base, state: loadSlow() ? "loading" : "pending" };
@@ -98,7 +106,7 @@ export function describeChanges(
   translator: Translator = i18n(),
 ): ChangesLine {
   const shown = baseRef ? [uncommitted, branch] : [uncommitted];
-  for (const kind of ["error", "loading", "pending"] as const) {
+  for (const kind of ["offline", "error", "loading", "pending"] as const) {
     if (shown.some((summary) => summary.state === kind)) return { kind };
   }
   const { files, additions, deletions } = uncommitted;
@@ -153,6 +161,7 @@ export function createRightSidebarView(options: {
       line.kind === "pending" &&
       prev?.checkout === checkout() &&
       prev.line.kind !== "error" &&
+      prev.line.kind !== "offline" &&
       isSettledLine(prev.line);
     return holds ? prev : { checkout: checkout(), line };
   });

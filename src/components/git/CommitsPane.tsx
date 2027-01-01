@@ -440,7 +440,7 @@ export function CommitsRail(props: CommitsPaneProps) {
     <Show when={props.state.listed()}>
       <ErrorBanner
         class={styles.error}
-        message={props.history.error()}
+        message={props.offlineNotice ? null : props.history.error()}
         action={t("git.actions.retry")}
         dismissible
         onAction={() => void props.history.load()}
@@ -579,6 +579,7 @@ export function CommitsStage(props: CommitsPaneProps) {
     () => `${props.state.commit()?.sha ?? ""}:${props.state.overviewShown()}`,
   );
   const fileFallback = createMemo(() => {
+    if (props.offlineNotice) return props.offlineNotice;
     const err = props.history.fileError();
     if (err) return err;
     const expected = props.state.expectedFile();
@@ -593,11 +594,11 @@ export function CommitsStage(props: CommitsPaneProps) {
       showHeader={props.isMobile}
       file={props.state.shownFile()}
       expected={props.state.expectedFile()}
-      loading={props.history.fileLoading()}
+      loading={!props.offlineNotice && props.history.fileLoading()}
       fallback={fileFallback()}
-      isError={props.history.fileError() !== null}
+      isError={!props.offlineNotice && props.history.fileError() !== null}
       onRetry={
-        props.history.fileError()
+        !props.offlineNotice && props.history.fileError()
           ? () => {
               const ref = props.history.selected();
               if (ref) void props.history.openFile(ref);
@@ -612,16 +613,21 @@ export function CommitsStage(props: CommitsPaneProps) {
       when={props.state.shownCommits()}
       fallback={
         <Show
-          when={props.history.error()}
-          fallback={<LoadingPane label={t("git.commits.loading")} />}
+          when={!props.offlineNotice}
+          fallback={<MessagePane title={props.offlineNotice ?? ""} />}
         >
-          {(message) => (
-            <MessagePane error title={t("git.commits.loadError")} detail={message()}>
-              <PaneAction onClick={() => void props.history.load()}>
-                {t("git.actions.retry")}
-              </PaneAction>
-            </MessagePane>
-          )}
+          <Show
+            when={props.history.error()}
+            fallback={<LoadingPane label={t("git.commits.loading")} />}
+          >
+            {(message) => (
+              <MessagePane error title={t("git.commits.loadError")} detail={message()}>
+                <PaneAction onClick={() => void props.history.load()}>
+                  {t("git.actions.retry")}
+                </PaneAction>
+              </MessagePane>
+            )}
+          </Show>
         </Show>
       }
     >

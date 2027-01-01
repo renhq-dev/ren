@@ -154,7 +154,7 @@ function GitPhoneHeader(props: GitWindowProps & { navigation: GitNavigation }) {
           <Show when={depth() === 0 && props.branch}>
             {(name) => <BranchPill branch={name()} />}
           </Show>
-          <HostTag compact label={props.hostLabel} />
+          <HostTag compact label={props.hostLabel} status={props.hostStatus} />
         </>
       }
       trail={trail()}

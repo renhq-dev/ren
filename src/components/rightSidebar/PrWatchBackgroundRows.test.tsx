@@ -1,6 +1,7 @@
 import { createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { t } from "../../lib/i18n/runtime";
 import { must } from "../../test/assert";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
@@ -34,7 +35,7 @@ const row = (number: number, extra: Partial<PrWatchRow> = {}): PrWatchRow => ({
 describe("PR watch Background rows", () => {
   it("opens the PR from the row, words its state, and stops only that PR after an armed second press", async () => {
     const stop = vi.fn(async () => undefined);
-    const store = { stop } as unknown as PrWatchStore;
+    const store = { stop, available: () => true } as unknown as PrWatchStore;
     dispose = render(
       () => (
         <PrWatchContext value={() => store}>
@@ -83,6 +84,36 @@ describe("PR watch Background rows", () => {
     expect(button.getAttribute("aria-label")).toBe("Stop watching #10 PR 10");
   });
 
+  it("disarms on peer loss and keeps the watch and its link accessible", () => {
+    const stop = vi.fn();
+    const [available, setAvailable] = createSignal(true);
+    const store = { stop, available } as unknown as PrWatchStore;
+    dispose = render(
+      () => (
+        <PrWatchContext value={() => store}>
+          <PrWatchBackgroundRows threadKey="peer:t" rows={[row(10)]} />
+        </PrWatchContext>
+      ),
+      document.body,
+    );
+    const button = document.querySelector("button")!;
+    button.click();
+    flush();
+    setAvailable(false);
+    flush();
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.dataset.tooltip).toBe(t("timeline.workflow.offline"));
+    expect(document.querySelector("a")?.href).toBe(row(10).url);
+    button.click();
+    setAvailable(true);
+    flush();
+    button.click();
+    expect(stop).not.toHaveBeenCalled();
+    button.click();
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
   it("starts clean on another thread, ignores a second press while stopping, and never shows a late failure", async () => {
     let rejectSecond!: (reason?: unknown) => void;
     const stop = vi
@@ -94,7 +125,7 @@ describe("PR watch Background rows", () => {
             rejectSecond = reject;
           }),
       );
-    const store = { stop } as unknown as PrWatchStore;
+    const store = { stop, available: () => true } as unknown as PrWatchStore;
     const [threadKey, setThreadKey] = createSignal("t1");
     dispose = render(
       () => (

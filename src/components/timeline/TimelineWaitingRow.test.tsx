@@ -129,6 +129,7 @@ function mount(initial: {
     children: children(),
   });
   const prStore = {
+    available: () => true,
     watchedPrs: (threadId: string) => (threadId === "p" ? (initial.prRows ?? []) : []),
     stop: vi.fn(),
   } as unknown as PrWatchStore;

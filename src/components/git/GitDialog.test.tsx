@@ -1,3 +1,4 @@
+import { asHostId, type HostInfo } from "../../lib/daemon/hostRef";
 import { HostLabelContext } from "../ui/HostTag";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
@@ -69,6 +70,8 @@ async function open(
     start?: ChangesView;
     baseRef?: string | null;
     hostId?: string;
+    offline?: boolean;
+    host?: () => HostInfo;
     detached?: boolean;
     behind?: number;
     uncommitted?: readonly ReturnType<typeof fixtureFile>[];
@@ -87,6 +90,10 @@ async function open(
   const onClose = vi.fn();
   const history = fixtureHistory(options.detached ? [] : [OWN, MIXED, BASE, SOLO], baseRef);
   diff.hostId = () => options.hostId ?? null;
+  if (options.offline) {
+    diff.offline = () => true;
+    diff.settled = () => false;
+  }
   dispose = render(
     () => (
       <HostLabelContext value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
@@ -94,6 +101,7 @@ async function open(
           view={view()}
           diff={diff}
           history={history}
+          host={options.host?.() ?? null}
           branch={options.detached ? null : "feature/split"}
           ahead={baseRef ? 1 : 0}
           behind={options.behind ?? 0}
@@ -214,10 +222,33 @@ describe("GitDialog on desktop", () => {
   it.each([false, true])(
     "keeps remote provenance with no branch or commits (phone: %s)",
     async (mobile) => {
-      await open(mobile, { hostId: "srv_gpu", detached: true, baseRef: null, uncommitted: [] });
+      const [host, setHost] = createSignal<HostInfo>({
+        isPrimary: false,
+        hostId: asHostId("srv_gpu"),
+        label: "GPU Box",
+        enabled: true,
+        status: "online",
+        nextRetryAt: null,
+      });
+      await open(mobile, {
+        host,
+        hostId: "srv_gpu",
+        detached: true,
+        baseRef: null,
+        uncommitted: [],
+      });
       const dialog = document.querySelector('[role="dialog"]')!;
       expect(dialog.getAttribute("data-host-id")).toBe("srv_gpu");
-      expect(dialog.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+      const tag = dialog.querySelector("[data-host-tag]")!;
+      expect(tag.textContent).toBe("GPU Box");
+      expect(tag.querySelector("[data-status-dot]")).toBeNull();
+      setHost((prev) => ({ ...prev, status: "offline" }));
+      flushSync();
+      expect(tag.querySelector("[data-status-dot]")).toBeTruthy();
+      expect(tag.getAttribute("data-tooltip-detail")).toBe(t("locations.host.status.offline"));
+      setHost((prev) => ({ ...prev, status: "online" }));
+      flushSync();
+      expect(tag.querySelector("[data-status-dot]")).toBeNull();
       expect(control('[role="region"]')?.closest("[data-host-id]")).toBe(dialog);
       all('[role="tab"]').at(-1)!.click();
       flushSync();
@@ -226,6 +257,14 @@ describe("GitDialog on desktop", () => {
       expect(control("[data-git-pane]")?.closest("[data-host-id]")).toBe(dialog);
     },
   );
+
+  it("explains uncached offline changes without a retryable Git failure", async () => {
+    await open(false, { baseRef: null, uncommitted: [], offline: true });
+    const pane = control("[data-git-pane]");
+    expect(pane.textContent).toContain(t("errors.common.notConnected"));
+    expect(pane.querySelector('[role="alert"]')).toBeNull();
+    expect(pane.textContent).not.toContain(t("git.actions.retry"));
+  });
 
   it("does not let held Enter toggle folders or activate the new stepper target", async () => {
     await open(true);

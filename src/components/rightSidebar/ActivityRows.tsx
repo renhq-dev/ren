@@ -9,6 +9,8 @@ import BellOff from "@lucide/solid/icons/bell-off";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
 import Clock from "@lucide/solid/icons/clock";
 import Terminal from "@lucide/solid/icons/terminal";
+import { useActivityFreeze, useBlockedAction } from "../../lib/daemon/hostConnectivity";
+import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { ownedRef } from "../../lib/ownedRef";
 import {
   activeHarnessSubagentLabel,
@@ -93,6 +95,11 @@ export function ThreadRow(props: ThreadRowProps) {
   const directSelect = createMemo(() => props.onDirectSelect);
   const peek = createMemo(() => props.onPeek);
   const threadId = createMemo(() => props.node.thread.id);
+  const offline = useActivityFreeze(() => hostIdFromKey(threadId()));
+  const paused = createMemo(() => props.node.effectiveStatus === "working" && offline());
+  const age = createMemo<string | null | undefined>((previous) =>
+    offline() && previous ? previous : props.age,
+  );
   const clampedDepth = () => Math.min(Math.max(props.depth ?? 0, 0), 3);
   bindObserver(
     () => (props.active ? 1 : 0),
@@ -130,7 +137,7 @@ export function ThreadRow(props: ThreadRowProps) {
     >
       <span class={rows.rowLeft}>
         <StateGlyph
-          kind={props.node.effectiveStatus}
+          kind={paused() ? "idle" : props.node.effectiveStatus}
           model={props.node.thread.model}
           harness={props.node.thread.provider}
         />
@@ -154,7 +161,7 @@ export function ThreadRow(props: ThreadRowProps) {
           fallback={<span class={rows.rowMetaText}>{t("timeline.waiting.status.finished")}</span>}
         >
           <Show
-            when={props.age && props.node.effectiveStatus !== "needs_input" ? props.age : null}
+            when={props.node.effectiveStatus !== "needs_input" ? age() : null}
             fallback={
               <Show
                 when={
@@ -187,7 +194,7 @@ export function ThreadRow(props: ThreadRowProps) {
 
 interface HarnessSubagentRowProps {
   subagent: HarnessSubagentInfo;
-  parentThreadId?: string;
+  parentThreadId?: string | undefined;
   catalog?: readonly HarnessCatalogEntry[];
   parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
   age?: string | null;
@@ -206,6 +213,7 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
   const open = createMemo(() => props.onOpen);
   const subagentId = createMemo(() => props.subagent.id);
   const parentThreadId = createMemo(() => props.parentThreadId);
+  const offline = useActivityFreeze(() => hostIdFromKey(parentThreadId()));
   const clampedDepth = () => Math.min(Math.max(props.depth ?? 0, 0), 3);
   const modelLabel = createMemo(() =>
     formatHarnessSubagentModelLabel(
@@ -234,7 +242,7 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
       }}
     >
       <span class={rows.rowLeft}>
-        <SubagentStatusIcon status={props.subagent.status} settled={props.settled} />
+        <SubagentStatusIcon status={props.subagent.status} settled={props.settled || offline()} />
         <span
           class={`${rows.rowLabel} ${styles.navLabel}`}
           data-tooltip={props.subagent.title}
@@ -279,8 +287,13 @@ interface BackgroundRowsProps {
 export function BackgroundRows(props: BackgroundRowsProps) {
   const [nowMs, setNowMs] = createSignal(Date.now());
   const isEnded = (id: string) => Boolean(props.endedIds?.has(id));
-  const hasLiveItems = createMemo(() => props.items.some((item) => !isEnded(item.id)));
   const threadId = createMemo(() => props.threadId);
+  const host = createMemo(() => hostIdFromKey(threadId()));
+  const blocked = useBlockedAction(host);
+  const offline = useActivityFreeze(host);
+  const hasLiveItems = createMemo(
+    () => !offline() && props.items.some((item) => !isEnded(item.id)),
+  );
   const items = createMemo(() => props.items);
   const reveal = createMemo(() => props.onRevealWorkflow);
   const activity = createMemo(() => props.activity);
@@ -294,14 +307,14 @@ export function BackgroundRows(props: BackgroundRowsProps) {
     onConfirm: (key) => {
       const item = findStop(key);
       const target = threadId();
-      if (item && target) void activity().stopWork(target, item);
+      if (!blocked() && item && target) void activity().stopWork(target, item);
     },
   });
 
   createEffect(
     () => {
       const key = stopConfirm.armedKey();
-      return key && !findStop(key);
+      return key && (blocked() || !findStop(key));
     },
     (missing) => {
       if (missing) stopConfirm.disarm();
@@ -334,6 +347,7 @@ export function BackgroundRows(props: BackgroundRowsProps) {
                   activity={props.activity}
                   role={props.role}
                   nowMs={nowMs()}
+                  blocked={blocked()}
                   confirm={stopConfirm}
                 />
               }
@@ -345,6 +359,7 @@ export function BackgroundRows(props: BackgroundRowsProps) {
                   ended={ended()}
                   role={props.role}
                   nowMs={nowMs()}
+                  blocked={blocked()}
                   confirm={stopConfirm}
                   stopping={props.activity.stoppingIds()[it().id] ?? false}
                   onReveal={() => {
@@ -367,6 +382,7 @@ function WorkflowWaitingRow(props: {
   ended: boolean;
   role: RowRole;
   nowMs: number;
+  blocked: string | undefined;
   confirm: ReturnType<typeof createArmConfirm>;
   stopping: boolean;
   onReveal: () => void;
@@ -452,7 +468,10 @@ function WorkflowWaitingRow(props: {
                   ? t("timeline.waiting.stopConfirm", { label: title() })
                   : t("rightSidebar.activity.stopTarget", { label: title() })
             }
-            data-tooltip={confirming() ? undefined : t("rightSidebar.activity.stop")}
+            aria-disabled={props.blocked ? "true" : undefined}
+            data-tooltip={
+              props.blocked ?? (confirming() ? undefined : t("rightSidebar.activity.stop"))
+            }
             onClick={() => confirm().press(key())}
             onBlur={() => confirm().blur()}
           />
@@ -487,6 +506,7 @@ interface BackgroundRowProps {
   activity: ThreadActivityStore;
   role: RowRole;
   nowMs: number;
+  blocked: string | undefined;
   confirm: ReturnType<typeof createArmConfirm>;
 }
 
@@ -617,12 +637,14 @@ function BackgroundRow(props: BackgroundRowProps) {
             armed={armed()}
             stopping={stopping()}
             aria-label={stopLabel()}
+            aria-disabled={props.blocked ? "true" : undefined}
             data-tooltip={
-              confirming()
+              props.blocked ??
+              (confirming()
                 ? undefined
                 : heartbeat()
                   ? t("thread.heartbeat.delete")
-                  : t("rightSidebar.activity.stop")
+                  : t("rightSidebar.activity.stop"))
             }
             onClick={() => confirm().press(stopConfirmKey(it()))}
             onBlur={() => confirm().blur()}

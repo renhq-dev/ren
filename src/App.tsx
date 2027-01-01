@@ -14,6 +14,7 @@ import { selectSameWorktreeThreads } from "./lib/threads/activeWork";
 import { formatDocumentTitle, isTurnActive, threadDisplayName } from "./lib/daemon/threads";
 import {
   asHostId,
+  type HostId,
   PrimaryHostContext,
   hostIdFromKey,
   worktreeSetupHostId,
@@ -114,6 +115,7 @@ import {
 import { guardFileDrops } from "./lib/composer/fileDrop";
 import { WorkflowContext } from "./lib/workflows/workflowContext";
 import { createWorkflowStore } from "./lib/workflows/workflowStore";
+import { HostConnectionContext } from "./lib/daemon/hostConnectivity";
 import { createPluginHosts } from "./lib/daemon/pluginHosts";
 import { PrWatchContext } from "./lib/prWatch/prWatchContext";
 import {
@@ -182,24 +184,21 @@ export default function App() {
     reconnect: () => void daemon.connect(),
   });
   const primaryHostId = createMemo(daemon.primaryHostId);
+  const hostConnected = (id: HostId | null) =>
+    daemon.connState() === "connected" && (!id || daemon.getClientForHost(id) !== null);
   const HostProvider = (props: ParentProps) => (
     <PrimaryHostContext value={primaryHostId}>
       <HostLabelContext value={daemon.hostPool.hostLabelFor}>
-        <WorkflowContext value={workflowContext}>{props.children}</WorkflowContext>
+        <HostConnectionContext value={hostConnected}>
+          <WorkflowContext value={workflowContext}>{props.children}</WorkflowContext>
+        </HostConnectionContext>
       </HostLabelContext>
     </PrimaryHostContext>
   );
   const messageFileReader = (hostId: string | null) =>
     daemon.connState() === "connected" ? (daemon.getClientForHost(hostId)?.readFile ?? null) : null;
   const pluginHosts = createPluginHosts(daemon, primaryHostId);
-  const workflows = createWorkflowStore({
-    ...pluginHosts,
-    registeredPeers: () =>
-      daemon.hostPool
-        .hosts()
-        .flatMap((host) => (host.enabled && host.serverId ? [host.serverId] : [])),
-    connected: () => daemon.connState() === "connected",
-  });
+  const workflows = createWorkflowStore(pluginHosts);
   const [workflowTarget, setWorkflowTarget] = createSignal<{ thread: string; id: string } | null>(
     null,
   );

@@ -353,6 +353,7 @@ function StepRow(props: StepRowProps) {
   const liveClock = createElapsedClock({
     startedAtMs: () => (live() ? startMs() : null),
     minMs: STEP_TIMER_MIN_MS,
+    frozen: () => props.paused && props.connected === false,
     exitMs: 0,
   });
   const staticDuration = createMemo(() => {

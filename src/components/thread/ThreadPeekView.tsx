@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, Match, onCleanup, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import WifiOff from "@lucide/solid/icons/wifi-off";
 import { previewConnectionNotice } from "../../lib/threads/threadPeek";
@@ -16,9 +16,16 @@ import {
 } from "../../lib/motion/scrollFade";
 import type { SkillCache } from "../../lib/composer/skills";
 import { PromptCard } from "../composer/PromptCard";
-import { Timeline } from "../timeline/Timeline";
+import { Timeline, type TimelineHandle } from "../timeline/Timeline";
 import { ReadingTranscript } from "../ui/ReadingDialog";
-import { BusyLabel, ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
+import {
+  BusyLabel,
+  ErrorBanner,
+  FloatingNotice,
+  LoadingPane,
+  MessagePane,
+  PaneAction,
+} from "../ui/States";
 import styles from "./ThreadPeekDialog.module.css";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 
@@ -58,6 +65,11 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
   const offlineNotice = createMemo(
     () => previewConnectionNotice(props.connState) ?? props.scope.offlineNotice(),
   );
+  const [timeline, setTimeline] = createSignal<TimelineHandle | null>(null);
+  const notice = createMemo(() => {
+    const handle = timeline();
+    return handle && !handle.offlinePaneOpen() ? offlineNotice() : null;
+  });
   const connected = () => !offlineNotice();
   const onRestore = createMemo(() => props.onRestore);
   const restoreDisabled = createMemo(() => props.restoring || !connected());
@@ -122,6 +134,13 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
         <Match when={live()}>
           {(thread) => (
             <>
+              <Show when={notice()}>
+                {(message) => (
+                  <div class={styles.notice}>
+                    <FloatingNotice>{message()}</FloatingNotice>
+                  </div>
+                )}
+              </Show>
               <ReadingTranscript
                 ref={(el) => {
                   transcriptEl = el;
@@ -139,7 +158,8 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
                     skillCache={props.skillCache}
                     thread={thread()}
                     connState={props.scope.offlineNotice() ? "reconnecting" : props.connState}
-                    hostOffline={props.scope.offlineNotice()}
+                    handleRef={setTimeline}
+                    hostOffline={offlineNotice()}
                     bottomInset={0}
                     onReadyChange={props.onReadyChange}
                     onAtBottomChange={(next) => {
@@ -175,7 +195,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
               <div class={styles.prompt} data-empty={promptEmpty() ? "" : undefined}>
                 <ErrorBanner
                   class={styles.promptError}
-                  message={respondError()}
+                  message={connected() ? respondError() : null}
                   onDismiss={() => setRespondError(null)}
                 />
                 <PromptCard

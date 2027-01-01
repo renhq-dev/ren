@@ -115,6 +115,7 @@ function createChangesState(props: GitViewProps) {
   const diffPath = createMemo(() => (tree.files().length > 0 || depth() === 1 ? path() : null));
   const isBranch = () => props.diff.mode() === "branch";
   const fallback = () => {
+    if (props.offlineNotice && !props.diff.settled()) return props.offlineNotice;
     const error = props.diff.error();
     if (error) return error;
     if (tree.files().length > 0) {
@@ -279,11 +280,11 @@ function ChangesStage(props: GitViewProps & { state: ChangesState }) {
       path={props.state.diffPath()}
       showHeader={props.isMobile}
       file={props.state.file()}
-      loading={props.diff.loading()}
+      loading={!props.offlineNotice && props.diff.loading()}
       loadingShown={props.state.loadSlow()}
       fallback={props.state.fallback()}
-      isError={props.diff.error() !== null}
-      onRetry={props.diff.error() ? props.diff.retry : undefined}
+      isError={!props.offlineNotice && props.diff.error() !== null}
+      onRetry={!props.offlineNotice && props.diff.error() ? props.diff.retry : undefined}
     />
   );
 }
@@ -409,7 +410,7 @@ export default function GitView(props: GitViewProps) {
       onSelect={select}
       railHeaderAction={
         <>
-          <HostTag compact label={props.hostLabel} />
+          <HostTag compact label={props.hostLabel} status={props.hostStatus} />
           <GitRefreshButton
             pending={hasPendingRefresh()}
             onRefresh={(trigger) => applyPendingRefresh(trigger)}

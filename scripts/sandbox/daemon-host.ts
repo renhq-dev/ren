@@ -452,6 +452,8 @@ async function runHost(input: DaemonHostInput): Promise<void> {
             mergeCommitSha: null,
             mergedAt: null,
             workflowRunId: null,
+            afterMerge: null,
+            afterMergeBase: null,
             done: false,
           },
         },

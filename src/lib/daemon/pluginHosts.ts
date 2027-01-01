@@ -11,10 +11,12 @@ export interface PluginHost {
 export interface PluginHosts {
   hosts: Accessor<readonly PluginHost[]>;
   primaryHostId: Accessor<string | null>;
+  registeredPeers?: Accessor<readonly string[]>;
+  connected?: Accessor<boolean>;
 }
 
 export function createPluginHosts(
-  daemon: Pick<ReturnType<typeof createDaemonStore>, "getClientForHost" | "hostPool">,
+  daemon: Pick<ReturnType<typeof createDaemonStore>, "getClientForHost" | "hostPool" | "connState">,
   primaryHostId: Accessor<string | null>,
 ): PluginHosts {
   const hosts = createMemo<PluginHost[]>(() => {
@@ -27,32 +29,39 @@ export function createPluginHosts(
         .map((channel) => ({ serverId: channel.hostId, client: channel.client.admin })),
     ];
   });
-  return { hosts, primaryHostId };
+  return {
+    hosts,
+    primaryHostId,
+    registeredPeers: () =>
+      daemon.hostPool
+        .hosts()
+        .flatMap((host) =>
+          host.enabled && host.status !== "disabled" && host.serverId ? [host.serverId] : [],
+        ),
+    connected: () => daemon.connState() === "connected",
+  };
 }
 
 type HostState<T> = { available: true; snapshot: T } | { available: false; snapshot: T | null };
 
 export function createPluginSnapshots<P extends "ren-workflows" | "ren-pr-watch">(
-  { hosts, primaryHostId }: PluginHosts,
+  { hosts, primaryHostId, registeredPeers, connected }: PluginHosts,
   plugin: P,
-  retainOffline?: Accessor<readonly (string | null)[]>,
 ) {
   const [states, setStates] = createSignal(new Map<string, HostState<PluginEvents[P]>>());
   observeHosts(
     () => hosts().map(({ serverId, client }) => ({ key: serverId, client })),
     ({ key, client }, current) => {
-      let last: PluginEvents[P] | null = null;
       const offline = () =>
         setStates((prev) =>
           new Map(prev).set(key, {
             available: false,
-            snapshot: retainOffline ? (prev.get(key)?.snapshot ?? null) : last,
+            snapshot: prev.get(key)?.snapshot ?? null,
           }),
         );
       const close = subscribePlugin(client, plugin, {
         onEvent(snapshot) {
           if (!current()) return;
-          last = snapshot;
           setStates((prev) => new Map(prev).set(key, { available: true, snapshot }));
         },
         onUnavailable() {
@@ -61,12 +70,13 @@ export function createPluginSnapshots<P extends "ren-workflows" | "ren-pr-watch"
       });
       return () => {
         close();
-        if (retainOffline) offline();
+        offline();
       };
     },
   );
   createEffect(
-    () => new Set([...hosts().map((h) => h.serverId), ...(retainOffline?.() ?? [])]),
+    () =>
+      new Set([primaryHostId(), ...hosts().map((h) => h.serverId), ...(registeredPeers?.() ?? [])]),
     (retained) => {
       setStates((prev) => {
         const next = new Map(prev);
@@ -78,5 +88,7 @@ export function createPluginSnapshots<P extends "ren-workflows" | "ren-pr-watch"
   const resolve = (id?: string | null) => id || primaryHostId() || "";
   const hostState = (id?: string | null) => states().get(resolve(id)) ?? null;
   const clientFor = (id?: string | null) => hosts().find((h) => h.serverId === resolve(id))?.client;
-  return { hostState, clientFor };
+  const available = (id?: string | null) =>
+    Boolean(hostState(id)?.available && (connected?.() ?? true) && clientFor(id));
+  return { hostState, clientFor, available };
 }

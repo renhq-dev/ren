@@ -1,5 +1,8 @@
 import { ownedRef } from "../../lib/ownedRef";
-import { asHostId } from "../../lib/daemon/hostRef";
+import type { describeHostStatus } from "../../lib/daemon/hostsAdmin";
+import { createHostStatus } from "../../lib/harnesses/hostScope";
+import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
+import { asHostId, type HostInfo } from "../../lib/daemon/hostRef";
 import { createMemo, createSignal, lazy, Show, useContext } from "solid-js";
 import { pickCommit, type GitHistoryStore } from "../../lib/git/gitHistory";
 import { blockRepeatedEnter, isImeComposing } from "../../lib/interaction/inputGuards";
@@ -28,6 +31,7 @@ const GitWindow = lazy(() => import("./GitWindow"));
 export interface GitDialogProps {
   view: ChangesView | null;
   diff: LocationDiffStore;
+  host?: HostInfo | null;
   history: GitHistoryStore;
   branch: string | null;
   ahead: number;
@@ -39,7 +43,12 @@ export interface GitDialogProps {
   onClose: () => void;
 }
 
-export type GitWindowProps = GitDialogProps & { view: ChangesView; hostLabel?: string | null };
+export type GitWindowProps = GitDialogProps & {
+  view: ChangesView;
+  hostLabel?: string | null;
+  hostStatus?: ReturnType<typeof describeHostStatus> | undefined;
+  offlineNotice?: string | undefined;
+};
 
 function GitLoadingHeader(props: GitWindowProps) {
   const label = createMemo(() =>
@@ -51,7 +60,7 @@ function GitLoadingHeader(props: GitWindowProps) {
       fallback={
         <DialogHeader
           title={GIT_BRAND}
-          meta={<HostTag compact label={props.hostLabel} />}
+          meta={<HostTag compact label={props.hostLabel} status={props.hostStatus} />}
           class={styles.header}
           closeLabel={t("git.dialog.close")}
           onClose={() => props.onClose()}
@@ -63,7 +72,7 @@ function GitLoadingHeader(props: GitWindowProps) {
           branch={props.branch}
           action={
             <>
-              <HostTag compact label={props.hostLabel} />
+              <HostTag compact label={props.hostLabel} status={props.hostStatus} />
               <GitRefreshButton pending={false} disabled onRefresh={() => {}} />
             </>
           }
@@ -82,10 +91,19 @@ function GitLoadingHeader(props: GitWindowProps) {
 export function GitDialog(props: GitDialogProps) {
   preloadSoon(() => GitWindow.preload());
   const hostLabelFor = useContext(HostLabelContext);
+  const host = createMemo(() => (props.view ? (props.host ?? null) : null));
+  const hostStatus = createHostStatus(host);
+  const blocked = useBlockedAction(
+    () => {
+      const id = props.diff.hostId();
+      return id ? asHostId(id) : null;
+    },
+    () => !props.diff.offline(),
+  );
   const hostLabel = createMemo(() => {
     if (!props.view) return null;
     const id = props.diff.hostId();
-    return id ? hostLabelFor(asHostId(id)) : null;
+    return id ? (host()?.label ?? hostLabelFor(asHostId(id))) : null;
   });
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   const [stage, setStage] = createSignal<HTMLElement>();
@@ -148,13 +166,22 @@ export function GitDialog(props: GitDialogProps) {
         <LazyBoundary
           title={view().tab === "commits" ? t("git.commits.loadError") : t("format.git.loadError")}
           label={view().tab === "commits" ? t("git.commits.loading") : t("git.changes.loading")}
-          header={<GitLoadingHeader {...props} view={view()} hostLabel={hostLabel()} />}
+          header={
+            <GitLoadingHeader
+              {...props}
+              view={view()}
+              hostLabel={hostLabel()}
+              hostStatus={hostStatus()}
+            />
+          }
           stageClass={props.isMobile ? undefined : split.paneOnly}
         >
           <GitWindow
             {...props}
             view={view()}
             hostLabel={hostLabel()}
+            hostStatus={hostStatus()}
+            offlineNotice={blocked()}
             panel={panel}
             bodyRef={(el) => {
               bodyEl = el;

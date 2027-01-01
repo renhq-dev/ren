@@ -4,6 +4,7 @@ import ExternalLink from "@lucide/solid/icons/external-link";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { t } from "../../lib/i18n/runtime";
 import { isElementOverflowing } from "../../lib/interaction/tooltip";
+import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed } from "../../lib/keyed";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
@@ -26,6 +27,7 @@ function confirmLabel(row: PrWatchRow): string {
 export function PrWatchRowCard(props: {
   row: PrWatchRow;
   ended?: boolean | undefined;
+  blocked?: string | undefined;
   armed: boolean;
   stopping: boolean;
   onStop: () => void;
@@ -92,11 +94,15 @@ export function PrWatchRowCard(props: {
           class={`${styles.bgStop} ${styles.bgPrStop} ${confirming() ? styles.bgStopArmed : ""}`}
           data-arm={props.row.key}
           disabled={ended()}
+          aria-disabled={props.blocked ? "true" : undefined}
           armed={!ended() && props.armed}
           stopping={!ended() && props.stopping}
           aria-label={stopLabel()}
           data-tooltip={
-            confirming() || ended() ? undefined : t("rightSidebar.prWatch.stopWatching")
+            ended()
+              ? undefined
+              : (props.blocked ??
+                (confirming() ? undefined : t("rightSidebar.prWatch.stopWatching")))
           }
           onClick={() => {
             if (!ended()) onStop()();
@@ -122,6 +128,8 @@ function ThreadRows(props: {
 }) {
   const store = useContext(PrWatchContext);
   const threadKey = createMemo(() => props.threadKey);
+  const host = createMemo(() => hostIdFromKey(threadKey()));
+  const blocked = useBlockedAction(host, () => store()?.available(host()));
   const rows = createMemo(() => props.rows);
   const isEnded = (key: string) => Boolean(props.endedKeys?.has(key));
   const pending = new Set<string>();
@@ -136,12 +144,12 @@ function ThreadRows(props: {
 
   const stop = async (row: PrWatchRow) => {
     const current = store();
-    if (!current || isEnded(row.key) || pending.has(row.key)) return;
+    if (!current || blocked() || isEnded(row.key) || pending.has(row.key)) return;
     setErrorNumber(null);
     pending.add(row.key);
     setStopping(new Set(pending));
     try {
-      await current.stop(hostIdFromKey(threadKey()), row.watchId, row.pr);
+      await current.stop(host(), row.watchId, row.pr);
     } catch {
       setErrorNumber(row.number);
     } finally {
@@ -161,7 +169,7 @@ function ThreadRows(props: {
   createEffect(
     () => {
       const key = confirm.armedKey();
-      return key && (isEnded(key) || !rows().some((row) => row.key === key));
+      return key && (blocked() || isEnded(key) || !rows().some((row) => row.key === key));
     },
     (missing) => {
       if (missing) confirm.disarm();
@@ -175,6 +183,7 @@ function ThreadRows(props: {
         {(row) => (
           <PrWatchRowCard
             row={row()}
+            blocked={blocked()}
             ended={isEnded(row().key)}
             armed={confirm.isArmed(row().key)}
             stopping={stopping().has(row().key)}

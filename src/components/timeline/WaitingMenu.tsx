@@ -25,6 +25,7 @@ import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegist
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import { hoverGlideRef } from "../../lib/motion/hoverGlide";
 import { createInterval } from "../../lib/platform/clock";
+import { useActivityFreeze } from "../../lib/daemon/hostConnectivity";
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
@@ -36,7 +37,6 @@ import { bindObserver } from "../../lib/interaction/reactive";
 import {
   attachRovingTabIndex,
   createRovingFocus,
-  MENU_ITEMS,
   TOOLBAR_ITEMS,
 } from "../../lib/interaction/rovingFocus";
 import { createFrozenSection, createOpenSnapshot } from "../../lib/interaction/stableOrder";
@@ -57,10 +57,12 @@ import styles from "./WaitingMenu.module.css";
 
 const PrWatchBackgroundRows = lazy(() => import("../rightSidebar/PrWatchBackgroundRows"));
 
+const MENU_ITEMS = '[role="menuitem"]:not(:disabled):not([aria-busy="true"])';
 const WAITING_POPUP_FOCUS = [MENU_ITEMS, "a[href]", TOOLBAR_ITEMS, '[tabindex="-1"]'];
 const isDisabledEl = (el: Element): boolean =>
   el instanceof HTMLElement &&
-  (el.matches(":disabled") || el.getAttribute("aria-disabled") === "true");
+  (el.matches(":disabled") ||
+    (el.getAttribute("aria-disabled") === "true" && !el.hasAttribute("data-tooltip")));
 const MAX_CONCISE_COMMAND_TOOLTIP = 180;
 
 function conciseCommandTooltip(cmd: RunningTurnCommand): string | undefined {
@@ -176,9 +178,12 @@ export default function WaitingMenu(props: WaitingMenuProps) {
     sessionKey,
   );
 
+  const hostId = createMemo(() => hostIdFromKey(props.threadId));
+  const offline = useActivityFreeze(hostId);
   const hasTimedRows = createMemo(
     () =>
       props.open &&
+      !offline() &&
       (commandsSection.live().length > 0 ||
         threadsSection.live().length > 0 ||
         harnessSection.live().length > 0),
@@ -190,7 +195,6 @@ export default function WaitingMenu(props: WaitingMenuProps) {
     const ms = Date.parse(iso);
     return Number.isFinite(ms) ? formatElapsedSeconds(nowMs() - ms) : null;
   };
-  const hostId = createMemo(() => hostIdFromKey(props.threadId));
   const hasThreads = createMemo(
     () => threadsSection.items().length + harnessSection.items().length > 0,
   );
@@ -353,6 +357,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
               return (
                 <HarnessSubagentRow
                   subagent={s()}
+                  parentThreadId={props.threadId ?? undefined}
                   catalog={subagentCatalog()}
                   parentHarnessByAccountId={subagentParentHarnesses()}
                   age={settled() ? null : formatAge(s().createdAt)}

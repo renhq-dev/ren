@@ -57,6 +57,7 @@ interface StatusRowProps {
   children?: JSX.Element;
   running: boolean;
   shimmer?: boolean;
+  frozen?: boolean | undefined;
   tone?: "warn" | "wait" | undefined;
   startedAtMs: number | null | undefined;
   resetKey?: string | null | undefined;
@@ -74,10 +75,11 @@ interface StatusRowProps {
 export function StatusRow(props: StatusRowProps) {
   const interactive = () => Boolean(props.onClick);
   const opensMenu = () => Boolean(props.haspopup) && props.expanded !== undefined;
-  const shouldShimmer = () => props.shimmer ?? props.running;
+  const shouldShimmer = () => !props.frozen && (props.shimmer ?? props.running);
   const clock = createElapsedClock({
     startedAtMs: () => (props.running ? props.startedAtMs : null),
     resetKey: () => props.resetKey,
+    frozen: () => props.frozen,
   });
   let spacePressed = false;
   let suppressClick = false;
@@ -188,6 +190,7 @@ export function StatusRow(props: StatusRowProps) {
 interface TurnStatusRowProps {
   label: string;
   running?: boolean;
+  frozen?: boolean;
   promptStatus?: string | null;
   startedAtMs?: number | null;
   resetKey?: string | null;
@@ -319,6 +322,7 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
       <StatusRow
         label={label()}
         running={isRunning()}
+        frozen={props.frozen}
         shimmer={shimmer()}
         tone={tone()}
         startedAtMs={isRunning() ? props.startedAtMs : null}

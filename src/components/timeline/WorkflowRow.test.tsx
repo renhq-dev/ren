@@ -13,6 +13,7 @@ import {
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { createWorkflowStore } from "../../lib/workflows/workflowStore";
 import { copyText } from "../../lib/platform/clipboard";
+import { t } from "../../lib/i18n/runtime";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
 import {
   PEER_RECONNECT_NOTICE_DELAY_MS,
@@ -425,6 +426,7 @@ it("pins live order, reveals newly added work and disables stale actions offline
     button('[data-workflow-id="pause"] button:not([aria-expanded])'),
   ]) {
     expect(action.getAttribute("aria-disabled")).toBe("true");
+    expect(action.dataset.tooltip).toBe(t("timeline.workflow.offline"));
     action.click();
     flushSync();
     action.click();
@@ -450,11 +452,11 @@ it("distinguishes parallel runs without repeating a matching template name", () 
 });
 
 it.each([
-  ["a", RECONNECT_NOTICE_DELAY_MS, undefined],
-  ["peer:a", PEER_RECONNECT_NOTICE_DELAY_MS, "peer"],
+  ["a", RECONNECT_NOTICE_DELAY_MS, "errors.common.notConnected"],
+  ["peer:a", PEER_RECONNECT_NOTICE_DELAY_MS, "timeline.workflow.offline"],
 ] as const)(
   "buffers offline presentation for %s while guarding actions immediately",
-  (thread, delay, hostTag) => {
+  (thread, delay, reason) => {
     vi.useFakeTimers();
     const { setConnected, peer } = mount(
       "sidebar",
@@ -469,6 +471,8 @@ it.each([
       section.querySelector("[data-state-glyph]")?.getAttribute("data-state-glyph");
     setConnected(false);
     flushSync();
+    expect(button("[data-arm]").getAttribute("aria-disabled")).toBe("true");
+    expect(button("[data-arm]").dataset.tooltip).toBe(t(reason));
     vi.advanceTimersByTime(delay - 1);
     flushSync();
     expect(section.hasAttribute("data-offline")).toBe(false);
@@ -490,7 +494,19 @@ it.each([
     vi.advanceTimersByTime(delay);
     flushSync();
     expect(section.hasAttribute("data-offline")).toBe(true);
-    expect(section.querySelector("[data-host-tag]")?.textContent).toBe(hostTag);
+    expect(section.querySelector("[data-host-tag]")).toBeNull();
+    expect(section.textContent).not.toContain(t("timeline.workflow.offline"));
+    const frozen = section.textContent;
+    vi.advanceTimersByTime(3000);
+    flushSync();
+    expect(section.textContent).toBe(frozen);
+    setConnected(true);
+    flushSync();
+    expect(section.hasAttribute("data-offline")).toBe(false);
+    setConnected(false);
+    flushSync();
+    vi.advanceTimersByTime(delay);
+    flushSync();
     setConnected(true);
     flushSync();
     vi.advanceTimersByTime(PENDING_MIN_VISIBLE_MS - 1);

@@ -14,7 +14,7 @@ import type { PrWatchStepState } from "./prWatchCore";
 import { prWatchRows, type PrWatchRow } from "./prWatchDetails";
 
 export function createPrWatchStore(options: PluginHosts) {
-  const { hostState, clientFor } = createPluginSnapshots(options, PR_WATCH_PLUGIN_ID);
+  const { hostState, clientFor, available } = createPluginSnapshots(options, PR_WATCH_PLUGIN_ID);
 
   const watchById = (
     hostId: string | null | undefined,
@@ -77,11 +77,28 @@ export function createPrWatchStore(options: PluginHosts) {
 
   const stop = async (hostId: string | null | undefined, watchId: string, pr?: string) => {
     const client = clientFor(hostId);
-    if (!client) throw new Error(i18n().t("rightSidebar.prWatch.hostOffline"));
+    if (!client || !available(hostId))
+      throw new Error(
+        i18n().t(
+          hostId && (options.connected?.() ?? true)
+            ? "rightSidebar.prWatch.hostOffline"
+            : "errors.common.notConnected",
+        ),
+      );
     await invokeRenRpc(client, PR_WATCH_PLUGIN_ID, "stop", pr ? { watchId, pr } : { watchId });
   };
 
-  return { hostState, watchById, stepState, wakeFor, watchesFor, watchedPrs, statusFor, stop };
+  return {
+    hostState,
+    available,
+    watchById,
+    stepState,
+    wakeFor,
+    watchesFor,
+    watchedPrs,
+    statusFor,
+    stop,
+  };
 }
 
 export type PrWatchStore = ReturnType<typeof createPrWatchStore>;

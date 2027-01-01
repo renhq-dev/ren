@@ -1,10 +1,15 @@
-import { relativeHost, type HostId } from "../daemon/hostRef";
+import { relativeHost, type HostId, type HostInfo } from "../daemon/hostRef";
 import { createMemo, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
 import type { HostSummary } from "@ren/client";
 import { registeredAlternateAccounts } from "./accountRegistry";
 import { hostHarnessCatalog } from "./harnesses";
 import type { AlternateAccount } from "../daemon/hostRouting";
-import { formatOfflineHostNotice, isPeerConnecting, retryDeadline } from "../daemon/hostsAdmin";
+import {
+  describeHostStatus,
+  formatOfflineHostNotice,
+  isPeerConnecting,
+  retryDeadline,
+} from "../daemon/hostsAdmin";
 import type { HarnessCatalogEntry } from "./models";
 import { createInterval } from "../platform/clock";
 import {
@@ -51,6 +56,14 @@ export function createOfflineRetryClock(peer: Accessor<RetryingPeer | null>): Ac
   const needsTick = createMemo(() => isAwaitingRetry(peer(), nowMs()));
   createInterval(() => setNowMs(Date.now()), 1000, { when: needsTick, immediate: true });
   return nowMs;
+}
+
+export function createHostStatus(host: Accessor<HostInfo | null>) {
+  const now = createOfflineRetryClock(host);
+  return createMemo(() => {
+    const info = host();
+    return info ? describeHostStatus(info, now()) : undefined;
+  });
 }
 
 export function createOfflineHost(

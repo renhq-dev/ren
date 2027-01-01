@@ -16,12 +16,7 @@ import { createStableOrder } from "../../lib/interaction/stableOrder";
 import { isElementOverflowing } from "../../lib/interaction/tooltip";
 import { Keyed } from "../../lib/keyed";
 import { ownedRef } from "../../lib/ownedRef";
-import {
-  createDelayedPending,
-  PEER_RECONNECT_NOTICE_DELAY_MS,
-  PENDING_MIN_VISIBLE_MS,
-  RECONNECT_NOTICE_DELAY_MS,
-} from "../../lib/pending";
+import { useActivityFreeze } from "../../lib/daemon/hostConnectivity";
 import { createInterval } from "../../lib/platform/clock";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
 import {
@@ -41,7 +36,6 @@ import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { BaseButton } from "../ui/BaseButton";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
-import { HostLabelContext, HostTag } from "../ui/HostTag";
 import { SectionHeader } from "../ui/SectionHeader";
 import { AlertGlyph, GlyphSlot } from "../ui/StateGlyph";
 import {
@@ -57,7 +51,7 @@ function Run(
   props: WorkflowProps & {
     initialArmed?: boolean;
     live: boolean;
-    now?: number | undefined;
+    now: number;
     open: boolean;
     onToggle: () => void;
     onExpand: () => void;
@@ -98,7 +92,7 @@ function Run(
   const elapsed = createMemo(() => {
     const current = run();
     const end = current.finishedAt;
-    return (end ? Date.parse(end) : (props.now ?? Number.NaN)) - Date.parse(current.startedAt);
+    return (end ? Date.parse(end) : props.now) - Date.parse(current.startedAt);
   });
   const hasElapsed = createMemo(() => Number.isFinite(elapsed()));
   const verdict = createMemo(() => run().display?.verdict);
@@ -310,7 +304,6 @@ export default function WorkflowSection(props: {
   resetKey?: string;
 }) {
   const ctx = useContext(WorkflowContext);
-  const hostLabel = useContext(HostLabelContext);
   const thread = createMemo(() => props.thread);
   const host = createMemo(() => hostIdFromKey(thread()));
   const scopeKey = createMemo(() => props.resetKey ?? thread() ?? "");
@@ -324,15 +317,11 @@ export default function WorkflowSection(props: {
   });
   const openState = createWorkflowOpenState({ runs: active, scopeKey });
 
-  const notice = createMemo(() =>
-    createDelayedPending(
-      () => !available() && active().length > 0,
-      props.offlineDelayMs ?? (host() ? PEER_RECONNECT_NOTICE_DELAY_MS : RECONNECT_NOTICE_DELAY_MS),
-      undefined,
-      { minVisibleMs: PENDING_MIN_VISIBLE_MS },
-    ),
+  const offline = useActivityFreeze(
+    host,
+    () => !available() && active().length > 0,
+    () => props.offlineDelayMs,
   );
-  const offline = createMemo(() => notice()());
   const [now, setNow] = createSignal(Date.now());
   const live = createMemo(() => !offline() && active().some((r) => r.status === "running"));
   createInterval(() => setNow(Date.now()), 1000, { when: live, immediate: true });
@@ -345,14 +334,6 @@ export default function WorkflowSection(props: {
         data-offline={offline() || undefined}
       >
         <SectionHeader>{t("timeline.workflow.title")}</SectionHeader>
-        <Show when={offline()}>
-          <div class={styles.offline}>
-            {t("timeline.workflow.offline")}
-            <Show when={host()}>
-              {(peer) => <HostTag compact label={hostLabel(peer()) ?? peer()} />}
-            </Show>
-          </div>
-        </Show>
         <Keyed each={active()} by={(run) => toHostKey(host(), run.id)}>
           {(run) => {
             const open = createMemo(() => openState.isOpen(run()));
@@ -362,7 +343,7 @@ export default function WorkflowSection(props: {
                 run={run()}
                 initialArmed={run().id === props.armedId}
                 live={live() && run().status === "running"}
-                now={offline() ? undefined : now()}
+                now={now()}
                 open={open()}
                 onToggle={() => openState.setOpen(run(), !open())}
                 onExpand={() => openState.setOpen(run(), true)}

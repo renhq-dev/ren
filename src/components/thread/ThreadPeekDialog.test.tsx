@@ -5,7 +5,8 @@ import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HostLabelContext } from "../ui/HostTag";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
-import { contentHostId } from "../../lib/daemon/hostRef";
+import { cacheTimeline } from "../../lib/timeline/timelineCache";
+import { asHostId, contentHostId } from "../../lib/daemon/hostRef";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type {
@@ -151,6 +152,18 @@ async function openPeek(
             stageThreadId={opts.stageThreadId ?? null}
             lookup={{ get: () => readFound(), request, reset: () => {} }}
             scope={scope}
+            host={
+              opts.hostOffline
+                ? {
+                    isPrimary: false,
+                    hostId: asHostId("gpu"),
+                    label: "GPU Box",
+                    enabled: true,
+                    status: "offline",
+                    nextRetryAt: null,
+                  }
+                : null
+            }
             connState={opts.connState?.() ?? "connected"}
             threads={readFound() ? [readFound()!] : []}
             skillCache={createSkillCache()}
@@ -210,6 +223,56 @@ describe("ThreadPeekDialog", () => {
       expect(header.querySelector("[data-host-tag]")?.textContent ?? null).toBe(expected);
     },
   );
+
+  it.each([false, true])(
+    "announces one disconnect above a cached peer transcript (mobile %s)",
+    async (isMobile) => {
+      const id = "gpu:cached-" + String(isMobile);
+      const [connState, setConn] = createSignal<DaemonConnState>("connected");
+      cacheTimeline(
+        id,
+        {
+          items: [{ key: "one", type: "assistant_message", text: "Cached message" }],
+          olderCursor: null,
+          hasOlder: false,
+          expandedOlder: false,
+          confirmedEpoch: "e",
+          confirmedMaxSeq: 1,
+        },
+        true,
+      );
+      const hostOffline = "GPU Box is offline";
+      const { body, header, setThread } = await openPeek(liveThread({ id, ...bashPrompt() }), {
+        id,
+        isMobile,
+        connState,
+        hostOffline,
+        hostLabel: "GPU Box",
+        stageThreadId: "local",
+      });
+      await vi.waitFor(() => expect(body.textContent).toContain("Cached message"));
+      expect(header.querySelector("[data-status-dot]")).toBeTruthy();
+      expect(body.textContent?.split(hostOffline)).toHaveLength(2);
+      expect(body.querySelector("[data-floating-notice]")?.textContent).toBe(hostOffline);
+      setThread(null);
+      flush();
+      expect(body.textContent).toContain("Cached message");
+      setConn("reconnecting");
+      flush();
+      expect(body.textContent).not.toContain(hostOffline);
+      expect(body.querySelector("[data-floating-notice]")?.textContent).toMatch(/reconnect/i);
+      expect(body.textContent).toContain("Cached message");
+    },
+  );
+
+  it("lets an empty embedded transcript own its offline explanation", async () => {
+    const id = "gpu:empty";
+    const hostOffline = "GPU Box is offline";
+    const { body } = await openPeek(liveThread({ id }), { id, hostOffline, hostLabel: "GPU Box" });
+    await vi.waitFor(() => expect(body.textContent).toContain(hostOffline));
+    expect(body.querySelector("[data-floating-notice]")).toBeNull();
+    expect(body.textContent?.split(hostOffline)).toHaveLength(2);
+  });
 
   it("stops loading a missing peer while the primary reconnects, then resumes the lookup", async () => {
     const [connState, setConnState] = createSignal<DaemonConnState>("reconnecting");

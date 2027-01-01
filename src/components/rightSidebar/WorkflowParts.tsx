@@ -2,6 +2,7 @@ import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import ListTree from "@lucide/solid/icons/list-tree";
 import { createMemo, createUniqueId, For, Show, useContext } from "solid-js";
 import { hostIdFromKey, toHostKey } from "../../lib/daemon/hostRef";
+import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { daemonErrorText } from "../../lib/daemon/daemonRpc";
 import { t } from "../../lib/i18n/runtime";
 import { createArmConfirm } from "../../lib/interaction/confirm";
@@ -217,7 +218,7 @@ export function WorkflowAction(
   const state = createMemo(() => props.actionState ?? fallbackState);
   const pending = createMemo(() => state().pending());
   const error = createMemo(() => state().error());
-  const available = createMemo(() => context.store()?.available(host()));
+  const blocked = useBlockedAction(host, () => context.store()?.available(host()));
   const reportError = (targetState: WorkflowActionState, message: string) => {
     targetState.setError(message);
     onError()?.(message);
@@ -225,7 +226,7 @@ export function WorkflowAction(
   const perform = async () => {
     const store = context.store();
     const currentState = state();
-    if (!store || currentState.pending() || !available()) return;
+    if (!store || currentState.pending() || blocked()) return;
     const owner = thread();
     const id = run().id;
     reportError(currentState, "");
@@ -242,7 +243,10 @@ export function WorkflowAction(
       currentState.setPending(false);
     }
   };
-  const confirm = createArmConfirm({ targetKey: key, onConfirm: perform });
+  const confirm = createArmConfirm({
+    targetKey: () => (blocked() ? null : key()),
+    onConfirm: perform,
+  });
   const armed = createMemo(() => confirm.isArmed() || props.initialArmed === true);
   const target = createMemo(() => workflowTitle(run()) ?? run().name);
   const interrupted = createMemo(() => run().status === "interrupted");
@@ -266,14 +270,8 @@ export function WorkflowAction(
               ? t("timeline.waiting.stopConfirm", { label: target() })
               : t("rightSidebar.activity.stopTarget", { label: target() })
           }
-          data-tooltip={
-            !available()
-              ? t("timeline.workflow.offline")
-              : armed()
-                ? undefined
-                : t("ui.actions.stop")
-          }
-          aria-disabled={!available() ? "true" : "false"}
+          data-tooltip={blocked() ?? (armed() ? undefined : t("ui.actions.stop"))}
+          aria-disabled={blocked() ? "true" : "false"}
           data-arm={key()}
           onClick={() => confirm.press()}
           onBlur={confirm.blur}
@@ -287,8 +285,8 @@ export function WorkflowAction(
           <Button
             variant="secondary"
             size="sm"
-            data-tooltip={!available() ? t("timeline.workflow.offline") : undefined}
-            aria-disabled={!available() || pending() ? "true" : "false"}
+            data-tooltip={blocked()}
+            aria-disabled={blocked() || pending() ? "true" : "false"}
             pending={pending()}
             onKeyDown={blockRepeatedEnter}
             onClick={() => void perform()}

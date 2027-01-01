@@ -75,6 +75,7 @@ export function fixtureDiff(input: {
   );
   const [branchFiles, setBranch] = createSignal<readonly LocationDiffFile[]>(input.branch ?? []);
   const common = {
+    offline: () => false,
     settled: () => true,
     loading: () => false,
     error: () => null,

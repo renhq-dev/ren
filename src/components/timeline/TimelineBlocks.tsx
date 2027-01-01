@@ -4,6 +4,7 @@ import type { WaitingActivity } from "../../lib/threads/activeWork";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
+import { useActivityFreeze } from "../../lib/daemon/hostConnectivity";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed, ofKind } from "../../lib/keyed";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
@@ -93,6 +94,8 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
   const showStatusRow = createMemo(() => Boolean(props.showWorking) || waitingMenuOpen());
   const hostId = createMemo(() => hostIdFromKey(renderedId()));
   const connected = createMemo(() => props.connected ?? props.connState === "connected");
+  const offline = useActivityFreeze(hostId, () => !connected());
+  const pausedSteps = createMemo(() => offline() || Boolean(props.working && props.promptStatus));
   const rowClient = createMemo(() =>
     hostIdFromKey(props.clientThreadId) === hostId() ? props.client : null,
   );
@@ -161,7 +164,6 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
           const streaming = createMemo(
             () => props.working && message()?.item.key === props.streamingKey,
           );
-          const pausedSteps = createMemo(() => Boolean(props.working && props.promptStatus));
           const footerHeld = createMemo(() => props.footerHeldKey === block().key);
           const footerReserved = createMemo(() => props.footerReservedKey === block().key);
           const holdPosition = (apply: () => void) =>
@@ -236,6 +238,7 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
         <TurnStatusRow
           label={props.statusLabel ?? t("format.status.working")}
           running={Boolean(props.showWorking)}
+          frozen={offline()}
           promptStatus={props.working ? props.promptStatus : null}
           startedAtMs={statusStartMs()}
           resetKey={renderedId()}

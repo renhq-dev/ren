@@ -26,6 +26,7 @@ const diff = {
   files: () => [],
   error: () => null,
   loading: () => false,
+  offline: () => false,
   settled: () => true,
   source: () => ({ hostId: null, cwd: null, baseRef: null }),
   retry: () => {},

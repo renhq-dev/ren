@@ -3,22 +3,17 @@
 .receipt,
 .launch,
 .jump,
-.badge,
-.offline {
+.badge {
   display: flex;
   align-items: center;
   gap: var(--gap-inline);
   min-width: 0;
 }
 
-.queued,
-.offline {
+.queued {
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
-}
-
-.queued {
   flex: 1 1 auto;
 }
 
@@ -116,6 +111,7 @@
 }
 
 .age {
+  min-width: 3ch;
   margin-left: auto;
   flex: none;
   white-space: nowrap;
@@ -411,12 +407,6 @@
     border-color: Highlight;
     background: Highlight;
   }
-}
-
-.offline {
-  padding: var(--space-1) var(--pad-row-x);
-  justify-content: space-between;
-  color: var(--warn);
 }
 
 .trail {

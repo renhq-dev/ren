@@ -4,7 +4,9 @@ import type { RenAgent } from "@ren/client";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import ChevronLeft from "@lucide/solid/icons/chevron-left";
 import type { HarnessSubagentInfo, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
-import { crossHostLabel, hostIdFromKey } from "../../lib/daemon/hostRef";
+import { useActivityFreeze } from "../../lib/daemon/hostConnectivity";
+import { createHostStatus } from "../../lib/harnesses/hostScope";
+import { crossHostLabel, hostIdFromKey, type HostInfo } from "../../lib/daemon/hostRef";
 import { errorText } from "../../lib/errorText";
 import { preloadSoon } from "../../lib/idle";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
@@ -69,6 +71,7 @@ interface ThreadPeekDialogProps extends Omit<
   | "restoreError"
 > {
   peek: ThreadPeek;
+  host?: HostInfo | null;
   stageThreadId?: string | null;
   lookup: ThreadLookup;
   threads: readonly RenAgent[];
@@ -85,6 +88,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
   preloadSoon(loadSubagentView);
   const hostLabelFor = useContext(HostLabelContext);
   const peek = untrack(() => props.peek);
+  const hostStatus = createHostStatus(() => (peek.open() ? (props.host ?? null) : null));
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   let contentEl: HTMLDivElement | undefined;
   bindDeferredFocus(
@@ -160,6 +164,8 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     if (liveListed) return liveListed;
     const id = missingId();
     if (!id) return null;
+    if (prev?.id === id && (props.connState !== "connected" || props.scope.offlineNotice()))
+      return prev;
     const looked = props.lookup.get(id);
     if (looked !== undefined) return looked;
     if (prev?.id === id && prev.archivedAt) return prev;
@@ -212,6 +218,8 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     if (displayHarnessEntry()) return true;
     return Boolean(summary()?.context || summary()?.modelLabel);
   });
+  const offline = useActivityFreeze(() => hostIdFromKey(peek.presentedTargetId()));
+  const paused = createMemo(() => summary()?.statusKind === "working" && offline());
   const modelIcon = createMemo(() => {
     const thread = live();
     if (!thread) return null;
@@ -345,7 +353,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
                       {(thread) => (
                         <span class={styles.glyph}>
                           <StateGlyph
-                            kind={summary()?.statusKind ?? "idle"}
+                            kind={paused() ? "idle" : (summary()?.statusKind ?? "idle")}
                             model={thread().model}
                             harness={thread().provider}
                             catalog={props.scope.catalog()}
@@ -356,12 +364,13 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
                     </Show>
                   }
                 >
-                  {(sub) => <SubagentStatusIcon status={sub().status} />}
+                  {(sub) => <SubagentStatusIcon status={sub().status} settled={offline()} />}
                 </Show>
               </>
             }
             meta={
               <HostTag
+                status={hostStatus()}
                 label={
                   props.scope.hostLabel() ??
                   crossHostLabel(entryTargetId(entry()), props.stageThreadId, hostLabelFor)

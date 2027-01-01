@@ -70,6 +70,7 @@ export interface DiffListing {
 }
 
 export interface DiffSnapshot extends DiffListing {
+  offline: boolean;
   error: string | null;
   loading: boolean;
   settled: boolean;
@@ -426,7 +427,7 @@ function createDiffComparison(
   options: Omit<DiffStoreOptions, "baseRef"> & { compareRef: Accessor<string | null> },
 ): DiffComparison {
   type Result =
-    | { phase: "idle" | "loading" }
+    | { phase: "idle" | "loading" | "offline" }
     | { phase: "ready"; files: readonly LocationDiffFile[] }
     | { phase: "error"; error: string };
   const [result, setResult] = createSignal<Result>({ phase: "idle" });
@@ -475,10 +476,10 @@ function createDiffComparison(
       setSource({ hostId, cwd, baseRef: ref, ignoreWhitespace: hideWhitespace });
       if (cached && (!knownClean || cached.length === 0)) {
         setResult({ phase: "ready", files: cached });
-      } else if (enabled && !cached && offline) {
-        setResult({ phase: "error", error: untrack(i18n).t("errors.common.notConnected") });
+      } else if (enabled && offline) {
+        setResult({ phase: "offline" });
       } else {
-        setResult({ phase: enabled && !knownClean && !offline ? "loading" : "idle" });
+        setResult({ phase: enabled && !knownClean ? "loading" : "idle" });
       }
       if (!enabled || !client || offline) return undefined;
 
@@ -517,6 +518,7 @@ function createDiffComparison(
   return {
     files,
     error,
+    offline: () => result().phase === "offline",
     loading,
     settled: () => baseResolved() && result().phase === "ready",
     source,
@@ -540,6 +542,7 @@ export function createLocationDiffStore(options: DiffStoreOptions) {
 
   return {
     files: () => active().files(),
+    offline: () => active().offline(),
     error: () => active().error(),
     loading: () => active().loading(),
     settled: () => active().settled(),

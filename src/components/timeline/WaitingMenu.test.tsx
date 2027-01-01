@@ -1,3 +1,5 @@
+import { HostConnectionContext } from "../../lib/daemon/hostConnectivity";
+import { t } from "../../lib/i18n/runtime";
 import { asHostKey } from "../../lib/daemon/hostRef";
 import * as tooltip from "../../lib/interaction/tooltip";
 import { TooltipHost } from "../ui/TooltipHost";
@@ -157,7 +159,9 @@ describe("WaitingMenu stability", () => {
       stopError,
       clearStopError: () => setStopError(null),
     };
+    const [offline, setOffline] = createSignal(false);
     const prStore = {
+      available: () => true,
       watchedPrs: (threadId: string) => (threadId === "p" ? prRows() : []),
       stop: stopPr,
     } as unknown as PrWatchStore;
@@ -165,18 +169,20 @@ describe("WaitingMenu stability", () => {
     dispose = render(
       () => (
         <HostLabelContext value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
-          <PrWatchContext value={() => prStore}>
-            <WaitingMenu
-              open={open()}
-              anchor={() => anchor}
-              targets={targets()}
-              activity={activity}
-              threadId="p"
-              onPeek={peek}
-              onOpenSubagent={openSubagent}
-              onClose={() => setOpen(false)}
-            />
-          </PrWatchContext>
+          <HostConnectionContext value={() => !offline()}>
+            <PrWatchContext value={() => prStore}>
+              <WaitingMenu
+                open={open()}
+                anchor={() => anchor}
+                targets={targets()}
+                activity={activity}
+                threadId="p"
+                onPeek={peek}
+                onOpenSubagent={openSubagent}
+                onClose={() => setOpen(false)}
+              />
+            </PrWatchContext>
+          </HostConnectionContext>
         </HostLabelContext>
       ),
       host,
@@ -198,6 +204,20 @@ describe("WaitingMenu stability", () => {
     expect([...menu().querySelectorAll("[data-host-tag]")].map((tag) => tag.textContent)).toEqual([
       "GPU Box",
     ]);
+    setOffline(true);
+    flushSync();
+    const blocked = [...menu().querySelectorAll<HTMLButtonElement>("[data-arm]")];
+    expect(blocked).toHaveLength(3);
+    for (const button of blocked) {
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+      expect(button.dataset.tooltip).toBe(t("errors.common.notConnected"));
+      button.click();
+      button.click();
+    }
+    expect(stopPr).not.toHaveBeenCalled();
+    expect(stopWork).not.toHaveBeenCalled();
+    setOffline(false);
+    flushSync();
     const updatedPr2 = makePr(102, "Beta PR", 0, "Checks failed");
     setSubagents([
       makeChild("c0", "New prepended worker"),
@@ -396,6 +416,7 @@ describe("WaitingMenu stability", () => {
   async function openTasks(tasks: RenAgentBackgroundWorkItem[]) {
     const [open, setOpen] = createSignal(true);
     const [bgItems, setBgItems] = createSignal(tasks);
+    const [offline, setOffline] = createSignal(false);
     const [targets, setTargets] = createSignal<WaitingTargets>({
       threadIds: [],
       harnessSubagentIds: [],
@@ -423,27 +444,31 @@ describe("WaitingMenu stability", () => {
     const reveal = vi.fn();
     dispose = render(
       () => (
-        <WorkflowContext value={{ store: () => store, reveal, target: () => null, clear: vi.fn() }}>
-          <TooltipHost />
-          <WaitingMenu
-            open={open()}
-            byKeyboard
-            anchor={() => anchor}
-            onClose={() => setOpen(false)}
-            threadId="p"
-            targets={targets()}
-            activity={activity}
-            onPeek={vi.fn()}
-            onOpenSubagent={vi.fn()}
-          />
-        </WorkflowContext>
+        <HostConnectionContext value={() => !offline()}>
+          <WorkflowContext
+            value={{ store: () => store, reveal, target: () => null, clear: vi.fn() }}
+          >
+            <TooltipHost />
+            <WaitingMenu
+              open={open()}
+              byKeyboard
+              anchor={() => anchor}
+              onClose={() => setOpen(false)}
+              threadId="p"
+              targets={targets()}
+              activity={activity}
+              onPeek={vi.fn()}
+              onOpenSubagent={vi.fn()}
+            />
+          </WorkflowContext>
+        </HostConnectionContext>
       ),
       host,
     );
 
     const menu = () => document.querySelector<HTMLElement>("[data-waiting-menu]");
     await vi.waitFor(() => expect(menu()).not.toBeNull());
-    return { menu, setBgItems, setTargets, setRuns, reveal, stop: activity.stopWork };
+    return { menu, setOffline, setBgItems, setTargets, setRuns, reveal, stop: activity.stopWork };
   }
 
   const workflowTask = { ...makeTask("daemon:workflow:a", "build"), kind: "monitor" };
@@ -461,6 +486,22 @@ describe("WaitingMenu stability", () => {
     completedCalls: 0,
     cachedCallCount: 0,
   };
+
+  it("keeps blocked workflow Stop reachable by arrow key without confirming", async () => {
+    const { menu, setRuns, setOffline, stop } = await openTasks([workflowTask]);
+    setRuns([run]);
+    setOffline(true);
+    flushSync();
+    const jump = menu()!.querySelector<HTMLButtonElement>('[role="menuitem"]')!;
+    const button = menu()!.querySelector<HTMLButtonElement>("[data-arm]")!;
+    jump.focus();
+    jump.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    button.click();
+    button.click();
+    expect(stop).not.toHaveBeenCalled();
+  });
 
   it("shows a clipped second workflow on its first hover without moving keyboard focus", async () => {
     vi.useFakeTimers();

@@ -365,7 +365,10 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     return true;
   };
 
-  const beginSession = (threadId: string, state: "creating" | "subscribing"): LoadSession => {
+  const beginSession = (
+    threadId: string,
+    state: "creating" | "subscribing" | "ready",
+  ): LoadSession => {
     const next: LoadSession = {
       threadId,
       isCurrent: () => current === next,
@@ -1223,6 +1226,13 @@ export function createTimelineSession(options: TimelineSessionOptions) {
           clearOlderState("loading");
           phase.resume();
           return;
+        }
+        if (threadId && !creating) {
+          const cached = readCachedTimeline(threadId);
+          if (cached?.items.length) {
+            showCached(beginSession(threadId, "ready"), cached);
+            return;
+          }
         }
         showThread(null);
         setItems([]);

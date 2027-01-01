@@ -10,6 +10,7 @@ interface ElapsedClockOptions {
   startedAtMs: () => number | null | undefined;
   resetKey?: () => string | null | undefined;
   minMs?: number;
+  frozen?: () => boolean | undefined;
   exitMs?: number;
 }
 
@@ -31,7 +32,10 @@ export function createElapsedClock(options: ElapsedClockOptions): ElapsedClock {
     () => options.resetKey?.(),
   );
 
-  createInterval(() => setNowMs(Date.now()), 1000, { when: activeStart, immediate: true });
+  createInterval(() => setNowMs(Date.now()), 1000, {
+    when: () => !options.frozen?.() && activeStart(),
+    immediate: true,
+  });
 
   return {
     text: () => {

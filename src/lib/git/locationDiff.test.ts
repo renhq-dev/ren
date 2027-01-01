@@ -434,7 +434,7 @@ describe("createLocationDiffStore & byte cache", () => {
       expect(release).toHaveBeenCalled();
       setConn("error");
       flushSync();
-      expect([store.loading(), store.error()]).toEqual([false, "Not connected"]);
+      expect([store.loading(), store.error(), store.offline()]).toEqual([false, null, true]);
     } finally {
       dispose();
     }

@@ -82,10 +82,12 @@ describe("design workbench sections and URL state", () => {
     expect(inputsCount).toBeGreaterThanOrEqual(10);
   });
 
-  it("shows the offline workflow notice on first render for accessibility scans", () => {
+  it("renders frozen workflows with accessible blocked controls on first render", () => {
     dispose = render(() => <WorkflowSpecimens />, host);
     expect(
-      host.querySelector('[data-specimen="workflows-offline"] [data-offline] [data-host-tag]'),
+      host.querySelector(
+        '[data-specimen="workflows-offline"] [data-offline] [aria-disabled="true"][data-tooltip]',
+      ),
     ).toBeTruthy();
   });
 

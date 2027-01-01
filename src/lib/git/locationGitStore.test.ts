@@ -62,7 +62,7 @@ function comparison(initial: DiffSource, files: readonly LocationDiffFile[]) {
   const [settled, setSettled] = createSignal(true);
   const retry = vi.fn();
   return {
-    store: { files: shown, loading, settled, source, error, retry },
+    store: { files: shown, offline: () => false, loading, settled, source, error, retry },
     load: (next: DiffSource = source()) => {
       setSource(next);
       setFiles([]);
@@ -496,10 +496,10 @@ describe("locationGitStore & detailsView contract", () => {
     expect([view.changes().kind, view.error()]).toEqual(["pending", null]);
     setPeerStatus("offline");
     flushSync();
-    expect([view.changes().kind, view.error()]).toEqual(["error", "Not connected"]);
+    expect([view.changes().kind, view.error()]).toEqual(["offline", null]);
     setPeerStatus("connecting");
     flushSync();
-    expect(view.error()).toBe("Not connected");
+    expect([view.changes().kind, view.error()]).toEqual(["offline", null]);
     setPeerStatus("online");
     flushSync();
     expect([view.changes().kind, view.error()]).toEqual(["pending", null]);
@@ -557,7 +557,7 @@ describe("locationGitStore & detailsView contract", () => {
     setPeerStatus("offline");
     flushSync();
     open("srv_gpu:a", "/a");
-    expect([view.changes().kind, view.error()]).toEqual(["error", "Not connected"]);
+    expect([view.changes().kind, view.error()]).toEqual(["offline", null]);
   });
 
   it("drops a pending checkout's selection when its host changes without a ready thread", () => {

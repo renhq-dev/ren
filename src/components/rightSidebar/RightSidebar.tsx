@@ -15,6 +15,7 @@ import {
   type Accessor,
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
+import { useActivityFreeze } from "../../lib/daemon/hostConnectivity";
 import { shouldCollapseList } from "../../lib/collapsibleList";
 import {
   crossHostLabel,
@@ -178,6 +179,7 @@ export function RightSidebar(props: RightSidebarProps) {
   const completedOnly = createMemo(
     () => subagentEntries().length === 0 && visibleCompletedEntries().length > 0,
   );
+  const offline = useActivityFreeze(() => hostIdFromKey(threadId()));
   const subagentHeaderMeta = createMemo(() => {
     const view = subagentView();
     if (view.needsInputCount > 0) {
@@ -189,7 +191,7 @@ export function RightSidebar(props: RightSidebarProps) {
     }
     if (view.workingCount > 0) {
       return (
-        <span class={styles.sectionMetaAccent}>
+        <span class={offline() ? undefined : styles.sectionMetaAccent}>
           {t("rightSidebar.subagents.workingCount", { count: view.workingCount })}
         </span>
       );

@@ -223,7 +223,7 @@ export function WorkflowSpecimens() {
         ];
       return all;
     },
-    available: (host: string | null) => host !== "mini",
+    available: (host?: string | null) => host !== "mini",
     result: async () => null,
     stop: async () => runs()[0]!,
     resume: async () => ({ ...runs()[0]!, status: "running" as const, runId: "build" }),
@@ -333,7 +333,11 @@ export function WorkflowSpecimens() {
           <WorkflowSection thread={verify} />
         </div>
       </Specimen>
-      <Specimen title="Workflows offline" source="WorkflowSection.tsx">
+      <Specimen
+        title="Workflows offline"
+        source="WorkflowSection.tsx"
+        note="Elapsed time and progress stay in place. Focus Stop or Resume for the reason."
+      >
         <div class={styles.pane} data-host-id={hostIdFromKey(offline) ?? ""}>
           <WorkflowSection thread={offline} offlineDelayMs={0} />
         </div>

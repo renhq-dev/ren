@@ -1,4 +1,7 @@
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
+import { HostConnectionContext } from "../../lib/daemon/hostConnectivity";
+import { t } from "../../lib/i18n/runtime";
+import { PEER_RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
 import { HostLabelContext } from "../ui/HostTag";
 import { emptyInstructions, type AppliedOpen } from "@ren/protocol/ren/instructions";
 import { flush, createSignal } from "solid-js";
@@ -124,6 +127,7 @@ function mount(
     changes?: () => ChangesLine;
     baseRef?: string | null;
     remote?: boolean;
+    disconnect?: () => "primary" | "peer" | null;
     hostInfo?: HostInfo;
     activity?: Partial<ThreadActivityStore>;
     worktreeSetup?: WorktreeSetupStore;
@@ -155,37 +159,43 @@ function mount(
   const activity = { ...baseActivity, ...opts.activity };
   const current = opts.thread ?? (() => thread);
   const sidebar = () => (
-    <HostLabelContext value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
-      <RightSidebar
-        class=""
-        thread={current()}
-        selectedThreadId={opts.selectedThreadId?.()}
-        remote={opts.remote ?? false}
-        host={opts.hostInfo ?? null}
-        view={view}
-        activity={activity}
-        worktreeSetup={opts.worktreeSetup}
-        docked={opts.docked}
-        freezeOrder={typeof opts.freezeOrder === "function" ? opts.freezeOrder() : opts.freezeOrder}
-        freezeResetKey={opts.freezeResetKey?.()}
-        sameWorktreeThreads={
-          typeof opts.sameWorktreeThreads === "function"
-            ? opts.sameWorktreeThreads()
-            : (opts.sameWorktreeThreads ?? [])
-        }
-        worktreeBase={opts.worktreeBase ?? null}
-        draftTarget={opts.draftTarget ?? null}
-        actions={{
-          onOpenSubagent: (id) => opts.onAct?.(id),
-          onSelectThread: opts.onSelectThread,
-          onPeekThread: opts.onPeekThread,
-          onOpenGit: (tab) => opts.onAct?.(tab),
-          onOpenFiles: (path) => opts.onAct?.(path),
-          onOpenHeartbeat: opts.onOpenHeartbeat,
-          onOpenSetup: opts.onOpenSetup,
-        }}
-      />
-    </HostLabelContext>
+    <HostConnectionContext
+      value={(id) => opts.disconnect?.() !== "primary" && (!id || opts.disconnect?.() !== "peer")}
+    >
+      <HostLabelContext value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
+        <RightSidebar
+          class=""
+          thread={current()}
+          selectedThreadId={opts.selectedThreadId?.()}
+          remote={opts.remote ?? false}
+          host={opts.hostInfo ?? null}
+          view={view}
+          activity={activity}
+          worktreeSetup={opts.worktreeSetup}
+          docked={opts.docked}
+          freezeOrder={
+            typeof opts.freezeOrder === "function" ? opts.freezeOrder() : opts.freezeOrder
+          }
+          freezeResetKey={opts.freezeResetKey?.()}
+          sameWorktreeThreads={
+            typeof opts.sameWorktreeThreads === "function"
+              ? opts.sameWorktreeThreads()
+              : (opts.sameWorktreeThreads ?? [])
+          }
+          worktreeBase={opts.worktreeBase ?? null}
+          draftTarget={opts.draftTarget ?? null}
+          actions={{
+            onOpenSubagent: (id) => opts.onAct?.(id),
+            onSelectThread: opts.onSelectThread,
+            onPeekThread: opts.onPeekThread,
+            onOpenGit: (tab) => opts.onAct?.(tab),
+            onOpenFiles: (path) => opts.onAct?.(path),
+            onOpenHeartbeat: opts.onOpenHeartbeat,
+            onOpenSetup: opts.onOpenSetup,
+          }}
+        />
+      </HostLabelContext>
+    </HostConnectionContext>
   );
   const withInstructions = () =>
     opts.instructions ? (
@@ -324,6 +334,71 @@ describe("RightSidebar", () => {
     completed.focus();
     completed.click();
     expect(onOpenSubagent).toHaveBeenCalledWith("completed", completed, true, "srv_b:t2");
+  });
+
+  it("guards Stop immediately and freezes the retained background clock after peer grace", () => {
+    vi.useFakeTimers();
+    try {
+      const [disconnect, setDisconnect] = createSignal<"primary" | "peer" | null>(null);
+      const stopWork = vi.fn();
+      const item = {
+        id: "run",
+        kind: "monitor",
+        description: "Compile",
+        startedAt: new Date().toISOString(),
+        canStop: true,
+      };
+      mount({
+        thread: () => ({ ...thread, id: "peer:t1" }),
+        remote: true,
+        disconnect,
+        activity: { bgItems: () => [item], stopWork },
+      });
+      const background = section("Background")!;
+      const stop = background.querySelector("button")!;
+      setDisconnect("peer");
+      flush();
+      expect(stop.getAttribute("aria-disabled")).toBe("true");
+      expect(stop.dataset.tooltip).toBe(t("timeline.workflow.offline"));
+      stop.click();
+      stop.click();
+      expect(stopWork).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(PEER_RECONNECT_NOTICE_DELAY_MS - 1);
+      flush();
+      expect(background.textContent).toContain("1s");
+      vi.advanceTimersByTime(1);
+      flush();
+      const frozen = background.textContent;
+      vi.advanceTimersByTime(5000);
+      flush();
+      expect(background.textContent).toBe(frozen);
+      setDisconnect("primary");
+      flush();
+      expect(stop.dataset.tooltip).toBe(t("errors.common.notConnected"));
+      setDisconnect(null);
+      flush();
+      expect(background.textContent).not.toBe(frozen);
+      expect(stop.getAttribute("aria-disabled")).not.toBe("true");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps Git navigation without Retry until a genuine Git failure", () => {
+    const [error, setError] = createSignal<string | null>(null);
+    const onAct = vi.fn();
+    mount({ error, changes: () => ({ kind: error() ? "error" : "offline" }), onAct });
+    const git = section("Git")!;
+    const retry = () =>
+      [...git.querySelectorAll("button")].find(
+        (b) => b.textContent === t("rightSidebar.actions.retry"),
+      );
+    expect(retry()).toBeUndefined();
+    setError("Git failed");
+    flush();
+    expect(git.textContent).toContain("Git failed");
+    retry()!.click();
+    expect(onAct).toHaveBeenCalledWith("retry");
   });
 
   it("opens a live heartbeat independently of Stop and retires both actions in a frozen list", () => {
@@ -1387,6 +1462,7 @@ describe("RightSidebar", () => {
     const [freezeReset, setFreezeReset] = createSignal(1);
     const prWatchStore = {
       hostState: () => (loaded() ? { loaded: true } : null),
+      available: () => true,
       watchedPrs: () => prRows(),
       stop: vi.fn(async () => {}),
     } as unknown as PrWatchStore;
@@ -1633,6 +1709,7 @@ describe("RightSidebar", () => {
     const stopPr = vi.fn(async () => {});
     const prWatchStore = {
       hostState: () => ({ loaded: true }),
+      available: () => true,
       watchedPrs: () => prRows(),
       stop: stopPr,
     } as unknown as PrWatchStore;

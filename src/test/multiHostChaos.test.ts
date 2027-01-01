@@ -357,7 +357,10 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
     await expect.poll(() => pool.hostInfoFor(peer.id)?.status, peerWait).toBe("offline");
     await expect.poll(() => prior.daemon.getConnectionState().status, peerWait).toBe("disposed");
     expect(listeners).toBe(0);
-    expect(watches.hostState(peer.id)).toBeNull();
+    expect(watches.hostState(peer.id)).toMatchObject({
+      available: false,
+      snapshot: { watches: [] },
+    });
     expect(watches.hostState(null)?.available).toBe(true);
     expect(ids()).toEqual(merged);
     wire.restore(peer.port);
@@ -406,7 +409,10 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
     expect(scope.connected()).toBe(false);
     expect(scope.client()).toBeNull();
     expect(scope.catalog()).toEqual(catalog);
-    expect(watches.hostState(peer.id)).toBeNull();
+    expect(watches.hostState(peer.id)).toMatchObject({
+      available: false,
+      snapshot: { watches: [] },
+    });
     expect(timeline.renderedThreadId()).toBe(key);
     expect(timeline.loading()).toBe(false);
     expect(messages()).toEqual(before);

@@ -1,5 +1,4 @@
 import type { WorkflowHistory, WORKFLOWS_PLUGIN_ID } from "@ren/protocol/ren/workflows";
-import type { Accessor } from "solid-js";
 import { invokeRenRpc } from "../daemon/daemonRpc";
 import { parseHostKey } from "../daemon/hostRef";
 import { createPluginSnapshots, type PluginHosts } from "../daemon/pluginHosts";
@@ -7,18 +6,8 @@ import { t } from "../i18n/runtime";
 
 const plugin: typeof WORKFLOWS_PLUGIN_ID = "ren-workflows";
 
-export function createWorkflowStore(
-  options: PluginHosts & {
-    registeredPeers?: Accessor<readonly string[]>;
-    connected?: Accessor<boolean>;
-  },
-) {
-  const { hostState, clientFor } = createPluginSnapshots(options, plugin, () => [
-    options.primaryHostId(),
-    ...(options.registeredPeers?.() ?? []),
-  ]);
-  const available = (host: string | null) =>
-    Boolean(hostState(host)?.available && (options.connected?.() ?? true));
+export function createWorkflowStore(options: PluginHosts) {
+  const { hostState, clientFor, available } = createPluginSnapshots(options, plugin);
   const runsFor = (threadKey: string | null) => {
     if (!threadKey) return [];
     const { hostId, rawId } = parseHostKey(threadKey);

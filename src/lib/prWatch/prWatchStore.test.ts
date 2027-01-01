@@ -65,6 +65,46 @@ describe("prWatchStore contract", () => {
     dispose();
   });
 
+  it("retains watches only for registered peers, guards stale stops and isolates identical IDs", async () => {
+    const local = fakePluginClient();
+    const remote = fakePluginClient();
+    const primary = { serverId: "srv_self", client: local.client };
+    const peer = { serverId: "peer", client: remote.client };
+    const [hosts, setHosts] = createSignal([primary, peer]);
+    const [registeredPeers, setPeers] = createSignal(["peer"]);
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createPrWatchStore({ hosts, primaryHostId: () => primary.serverId, registeredPeers }),
+      dispose,
+    }));
+    try {
+      flushSync();
+      remote.push(snap("same"));
+      local.push(snap("local"));
+      flushSync();
+      setHosts([primary]);
+      flushSync();
+      expect(store.watchesFor("peer:same")).toHaveLength(1);
+      expect(store.watchesFor("same")).toEqual([]);
+      expect(store.available("peer")).toBe(false);
+      await expect(store.stop("peer", "pw_a")).rejects.toThrow(/offline/i);
+      expect(local.invoke).not.toHaveBeenCalled();
+      setHosts([primary, peer]);
+      flushSync();
+      expect(store.available("peer")).toBe(false);
+      remote.push(snap("new"));
+      flushSync();
+      expect(store.available("peer")).toBe(true);
+      expect(store.watchesFor("peer:same")).toEqual([]);
+      setHosts([primary]);
+      setPeers([]);
+      flushSync();
+      expect(store.hostState("peer")).toBeNull();
+      expect(store.watchesFor("local")).toHaveLength(1);
+    } finally {
+      dispose();
+    }
+  });
+
   it("retains primary state across peer churn and ignores replaced and removed streams", async () => {
     const self = fakePluginClient();
     const old = fakePluginClient();

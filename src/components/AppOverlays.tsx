@@ -319,6 +319,7 @@ export function AppOverlays() {
       <GitDialog
         view={app.locationGit.changesView()}
         diff={app.locationGit.locationDiff}
+        host={app.locationGit.host()}
         history={app.locationGit.gitHistory}
         branch={gitBranch()}
         ahead={aheadCount()}
@@ -371,6 +372,7 @@ export function AppOverlays() {
         stageThreadId={app.presentedId()}
         lookup={app.threadLookup}
         scope={app.peekScope}
+        host={app.daemon.hostPool.hostInfoFor(app.peekScope.hostId())}
         connState={app.daemon.connState()}
         threads={app.daemon.threads()}
         skillCache={app.skillCache}

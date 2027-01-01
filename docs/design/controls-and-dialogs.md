@@ -12,6 +12,12 @@ See the [design system](../DESIGN_SYSTEM.md#choosing-a-primitive) for primitive 
 - Lock dismissal during a dialog-owned write. Menus remain dismissible. Report late failures through `reportActionFailure`, keeping distinct failures in order until dismissed. Floating notices swipe up to dismiss and resist downward drags.
 - Delay pending feedback. If the spinner appears, hold it briefly before swapping in the inline result. Never slow down fast responses or cover newly arrived pane content. Keep a stalled `LoadingPane` centered when adding its caption below, and move the accessible label to the caption. Center `InlineLoading` in both axes. For a single line use a centered inline-flex spinner slot.
 
+### Host connectivity
+
+1. Announce once per independent host view. The stage or dialog prioritizes the primary connection, then the remote host, then action failures. When an empty pane explains the disconnect in a `MessagePane`, suppress the outer notice.
+2. Keep ambient status on the host identity. Update the existing glyph, dot or retry time in place. Sections never add an offline banner or repeat a host tag.
+3. Keep cached rows and counts in place. Guard mutations immediately with focusable `aria-disabled` controls and a tooltip identifying the primary or peer disconnect. After the shared reconnect delay, freeze clocks, motion and live emphasis together. Respect the minimum visible time on recovery. Reserve error and retry controls for genuine failures.
+
 ## Confirmations
 
 Choose the least disruptive confirmation that protects the user.

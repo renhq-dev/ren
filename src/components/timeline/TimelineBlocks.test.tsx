@@ -9,6 +9,7 @@ import * as accounts from "../../lib/harnesses/harnessAccounts";
 import * as mentions from "../../lib/composer/mentions";
 import { makeThread, makeToolCall } from "../../test/builders";
 import { groupTimelineBlocks, type TimelineBlock } from "../../lib/timeline/turns";
+import { RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
 import { TimelineBlocks } from "./TimelineBlocks";
 
 let dispose: (() => void) | null = null;
@@ -40,6 +41,45 @@ const baseProps = {
 };
 
 describe("TimelineBlocks", () => {
+  it("freezes the visible turn clock and shimmer through an outage", () => {
+    vi.useFakeTimers();
+    try {
+      const [connected, setConnected] = createSignal(true);
+      const start = Date.now() - 7000;
+      dispose = render(
+        () => (
+          <TimelineBlocks
+            {...baseProps}
+            connected={connected()}
+            blocks={[]}
+            renderedId="local"
+            clientThreadId="local"
+            working
+            showWorking
+            turnStartMs={start}
+          />
+        ),
+        document.body,
+      );
+      const row = document.querySelector("[data-working-status]")!;
+      expect(row.querySelector("[data-shimmer]")).toBeTruthy();
+      setConnected(false);
+      flushSync();
+      vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS);
+      flushSync();
+      expect(row.querySelector("[data-shimmer]")).toBeNull();
+      const frozen = row.textContent;
+      vi.advanceTimersByTime(3000);
+      flushSync();
+      expect(row.textContent).toBe(frozen);
+      setConnected(true);
+      flushSync();
+      expect(row.textContent).not.toBe(frozen);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps earlier identities and mentions stable during a stream and thread updates", () => {
     const resolve = vi.spyOn(accounts, "resolveHarnessIdentity");
     const parse = vi.spyOn(mentions, "parseUserMessageMentions");
