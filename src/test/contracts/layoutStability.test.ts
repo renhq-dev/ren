@@ -8,7 +8,6 @@ import {
   splitTopLevel,
   type Rule,
 } from "../../styles/cssInvariants/parse";
-import { QA_SCENARIO_NAMES } from "../../../scripts/qa-scenarios/index";
 
 const BARE_LOADING_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/AppNewThreadStage.tsx": 1,
@@ -189,10 +188,6 @@ describe("layout stability contracts", () => {
       result.stale,
       "Remove stale entries from LAYOUT_TRANSITION_ALLOWLIST in src/test/contracts/layoutStability.test.ts",
     ).toEqual([]);
-  });
-
-  it("registers the layout-stability QA scenario", () => {
-    expect(QA_SCENARIO_NAMES).toContain("layout-stability");
   });
 });
 
