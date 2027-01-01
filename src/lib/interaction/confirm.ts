@@ -27,6 +27,7 @@ export function createArmConfirm<K extends string = string>(options: ArmConfirmO
   let currentArmedKey: K | null = null;
   const [armedKey, setArmedKey] = createSignal<K | null>(null);
   const currentTarget = createMemo(() => options.targetKey?.() ?? null);
+  const resetKey = createMemo(options.resetKey ?? currentTarget);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pressingArmed = false;
 
@@ -91,7 +92,7 @@ export function createArmConfirm<K extends string = string>(options: ArmConfirmO
   };
 
   createEffect(
-    options.resetKey ?? currentTarget,
+    resetKey,
     (next) => {
       if (next !== currentArmedKey) disarm();
     },

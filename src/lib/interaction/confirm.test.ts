@@ -126,14 +126,17 @@ describe("createArmConfirm", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
-  it("requires a fresh confirmation for the same row after reconnecting", () => {
-    const [connected, setConnected] = createSignal(true);
-    const { confirm, onConfirm } = mount({ resetKey: connected });
+  it("keeps a row armed through refresh and asks again after reconnecting", () => {
+    const [host, setHost] = createSignal({ connected: true });
+    const { confirm, onConfirm } = mount({ resetKey: () => host().connected });
     confirm.press("model");
     flush();
-    setConnected(false);
+    setHost({ connected: true });
     flush();
-    setConnected(true);
+    expect(confirm.isArmed("model")).toBe(true);
+    setHost({ connected: false });
+    flush();
+    setHost({ connected: true });
     flush();
     confirm.press("model");
     expect(onConfirm).not.toHaveBeenCalled();
