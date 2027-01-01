@@ -885,3 +885,4 @@ aef6184b0d95a6563af990794c9bf18f3fc74f38	skip	fix(cli): find Windows desktop app
 f5ac2dfa462561e320b91ee27620d2008f8961fa	adapt	chore(release): cut 0.23.0	Use paseo take v0.23.0 for all seven private manifests with workspace overrides, excluding app and removed packages.
 7c313c42f9ae766010b226576ee18d5fdaa012df	skip	fix(app): resolve after initialization when authoritative tail lands (#15500) (#15509)	Paseo's app timeline initialization is outside the daemon.
 2300055fb3f7517bd40a6fb68fab280a7a2e1d67	adapt	fix(usage): keep Codex user seats in the same Business workspace separate (#15519)	Use Codex seat keys across stores and reject changed seats, retaining launch environments, diagnostics and coalesced 401 refresh.
+738d76672a9fb44d26bf9c07296c0c68dacc55ab	adapt	fix(server): normalize null optional fields on persisted workspace records (#15517)	Normalize optional and defaulted workspace fields in JSON and SQLite without restoring workspace labels.
