@@ -1,7 +1,8 @@
+import { ShellContext, type ShellRuntime } from "../../lib/shell/shellContext";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BootBarrierContext, createBootBarrier } from "../../lib/bootBarrier";
+import { createBootBarrier } from "../../lib/bootBarrier";
 import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import { getRemoteAccessStore } from "../../lib/platform/remoteAccessStore";
 import { DEFAULT_VOICE_CONFIG_VIEW } from "../../lib/voice/voiceConfig";
@@ -136,7 +137,7 @@ describe("HostSetupCard", () => {
     document.body.append(root);
     dispose = render(
       () => (
-        <BootBarrierContext value={barrier}>
+        <ShellContext value={{ bootBarrier: barrier } as ShellRuntime}>
           <HostSetupCard
             needsProject={false}
             hostLabel="studio"
@@ -145,7 +146,7 @@ describe("HostSetupCard", () => {
             onOpen={vi.fn()}
             onDismiss={vi.fn()}
           />
-        </BootBarrierContext>
+        </ShellContext>
       ),
       root,
     );

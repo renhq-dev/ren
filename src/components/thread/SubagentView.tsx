@@ -38,7 +38,7 @@ import {
   deriveWorkingStatus,
   formatWorkingStatus,
 } from "../../lib/timeline/turnStatus";
-import { preloadTimelineRows } from "../timeline/timelinePreload";
+import { preloadTimelineRows } from "../../lib/shell/timelinePreload";
 import { TurnStatusRow } from "../timeline/StatusRow";
 import { StepsGroup } from "../timeline/StepsGroup";
 import { TimelineRow } from "../timeline/TimelineRow";

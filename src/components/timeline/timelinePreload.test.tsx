@@ -5,7 +5,7 @@ import {
   areTimelineRowsWarm,
   PLUGIN_PRELOAD_TIMEOUT_MS,
   preloadTimelineRows,
-} from "./timelinePreload";
+} from "../../lib/shell/timelinePreload";
 
 const row = (messageId: string) => ({
   type: "user_message" as const,

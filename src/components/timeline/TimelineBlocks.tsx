@@ -15,7 +15,7 @@ import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegist
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
-import { type InvokedSubagents } from "../../lib/threads/invokedSubagentContext";
+import type { InvokedSubagents } from "../../lib/threads/invokedSubagentContext";
 import {
   findInvokedSubagent,
   formatHarnessSubagentModelLabel,

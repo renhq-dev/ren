@@ -57,15 +57,6 @@ function scene() {
         status: loaded() ? "idle" : "closed",
         ...(loaded() ? { backgroundWork: { runningCount: 0 } } : {}),
       }) as unknown as RenAgent;
-    const stage = createStageSwitch({
-      newThreadOpen: () => false,
-      selectedId,
-      isPending: () => false,
-      sentThreadId: () => null,
-      hasBooted: () => true,
-      reachable: () => true,
-      settled: () => rightSidebarState.settled(),
-    });
     const child = { thread: { id: "srv_gpu:child" }, children: [] } as unknown as SidebarNode;
     const nodes = new Map(
       ["a", "b", "srv_gpu:c"].map((id) => [
@@ -77,9 +68,7 @@ function scene() {
       ]),
     );
     nodes.set(child.thread.id, child);
-    const presentedId = () => stage.presented().threadId;
     const rightSidebarState = createRightSidebarState({
-      stage,
       thread: target,
       shown,
       locationGit: {
@@ -98,19 +87,6 @@ function scene() {
         stopWork,
         clearStopError: () => {},
       } as unknown as ThreadActivityStore,
-      relations: createThreadRelations({
-        threadId: presentedId,
-        node: () => nodes.get(presentedId() ?? "") ?? null,
-        findNode: (id) => nodes.get(id),
-        primaryHostId: () => "srv_mac",
-        harnessSubagents: () => [],
-        tree: {
-          nodeById: () => nodes,
-          hostLabelFor: (id) => (id === "srv_gpu" ? "GPU Box" : null),
-          harnessForThread: (id) =>
-            id === child.thread.id ? [{ id: "job", status: "running" } as HarnessSubagentInfo] : [],
-        },
-      }),
       instructions: {
         status: () => "ready",
         file: () => null,
@@ -125,7 +101,32 @@ function scene() {
       setHost(opts.host ?? null);
       flush();
     };
-    const { rightSidebar } = rightSidebarState;
+    const stage = createStageSwitch({
+      newThreadOpen: () => false,
+      selectedId,
+      isPending: () => false,
+      sentThreadId: () => null,
+      hasBooted: () => true,
+      reachable: () => true,
+      settled: rightSidebarState.settled,
+    });
+    const presentedId = () => stage.presented().threadId;
+    const rightSidebar = rightSidebarState.present(
+      stage,
+      createThreadRelations({
+        threadId: presentedId,
+        node: () => nodes.get(presentedId() ?? "") ?? null,
+        findNode: (id) => nodes.get(id),
+        primaryHostId: () => "srv_mac",
+        harnessSubagents: () => [],
+        tree: {
+          nodeById: () => nodes,
+          hostLabelFor: (id) => (id === "srv_gpu" ? "GPU Box" : null),
+          harnessForThread: (id) =>
+            id === child.thread.id ? [{ id: "job", status: "running" } as HarnessSubagentInfo] : [],
+        },
+      }),
+    );
     const shownIds = () => [
       stage.presented().threadId,
       rightSidebar.draft()?.projectLabel,
@@ -142,6 +143,7 @@ function scene() {
     return {
       stage,
       rightSidebarState,
+      rightSidebar,
       go,
       land,
       shownIds,
@@ -161,10 +163,10 @@ describe("createRightSidebarState", () => {
     expect(s.loadApplied.mock.lastCall).toEqual(["a"]);
     s.go("b", { known: false });
     expect(s.loadApplied.mock.lastCall).toEqual(["b"]);
-    expect(s.rightSidebarState.rightSidebar.selectedThreadId?.()).toBe("b");
+    expect(s.rightSidebar.selectedThreadId?.()).toBe("b");
     s.land();
     expect(s.shownIds()).toEqual(["a", "draft-a", "model-a", "loop-a", "a", null]);
-    expect(s.rightSidebarState.rightSidebar.activity.subagentTree?.().activeEntries).toMatchObject([
+    expect(s.rightSidebar.activity.subagentTree?.().activeEntries).toMatchObject([
       { key: "thread:a" },
       { key: "thread:srv_gpu:child", quiet: true, hostLabel: "GPU Box" },
       { key: "harness:srv_gpu:child:job", depth: 2 },

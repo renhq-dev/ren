@@ -1,3 +1,4 @@
+import { useShell } from "../../lib/shell/shellContext";
 import { createMemo, Show } from "solid-js";
 import PanelLeft from "@lucide/solid/icons/panel-left";
 import Search from "@lucide/solid/icons/search";
@@ -12,29 +13,12 @@ import { TerminalGlyph } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
 import { IconBadge } from "../ui/IconBadge";
 import { UpdateGlyph } from "../shared/StateGlyph";
-import type { RightSidebarButtonProps } from "./RightSidebarButton";
-
-export interface TopBarControlProps extends Omit<RightSidebarButtonProps, "docked" | "onToggle"> {
-  layout: RightSidebarButtonProps["layout"] &
-    Pick<
-      ShellLayout,
-      "leftSidebarOpen" | "rightSidebarSlot" | "rightSidebarDockable" | "toggleLeftSidebar"
-    >;
-  navigation: Pick<ThreadNavigation, "openNewThread">;
-  newThreadOpen: boolean;
-  hasDraft?: boolean;
-  hasRightSidebarContent: boolean;
-  harnessBlocked?: boolean;
-  hasTerminals: boolean;
-  updateDot?: "accent" | "warn" | null;
-  onOpenTerminals: (returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
-}
-
-export function createDesktopRightSidebarAvailability(props: TopBarControlProps) {
+export function useDesktopRightSidebarAvailability() {
+  const { layout, workspace } = useShell();
   return createMemo(
     () =>
-      props.hasRightSidebarContent ||
-      (props.layout.rightSidebarDockable() && props.newThreadOpen && !props.harnessBlocked),
+      workspace.hasRightSidebarContent() ||
+      (layout.rightSidebarDockable() && workspace.draftPresented() && !workspace.harnessBlocked()),
   );
 }
 

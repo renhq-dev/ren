@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { DaemonConnState } from "../daemon/daemon";
 import type { PeerChannel } from "../daemon/hostPool";
 import { fakeDaemon, fakeHostPool, fakePeer } from "../../test/fakeDaemon";
+import { createStageSwitch } from "../timeline/stageSwitch";
 import { createSelectedThread } from "./selectedThread";
 
 const REMOTE = "srv_gpu:t1";
@@ -30,7 +31,7 @@ function setup() {
     );
     const [pending, setPending] = createSignal(false);
     const [newThreadOpen, setNewThreadOpen] = createSignal(false);
-    const selected = createSelectedThread({
+    const selection = createSelectedThread({
       daemon: {
         ...fakeDaemon({ hostPool: fakeHostPool({ getChannel: channel, isPeerPending: pending }) }),
         selectedId,
@@ -38,6 +39,16 @@ function setup() {
       },
       newThread: { visibleThreads: threads, visibleLocations: locations, newThreadOpen },
     });
+    const stage = createStageSwitch({
+      selectedId,
+      newThreadOpen,
+      isPending: () => false,
+      sentThreadId: () => null,
+      hasBooted: () => true,
+      reachable: () => true,
+      settled: () => true,
+    });
+    const presented = selection.present(stage);
     const dropHost = () => {
       setChannel(null);
       setThreads((all) => all.filter((t) => !t.id.startsWith("srv_gpu:")));
@@ -45,7 +56,9 @@ function setup() {
       flush();
     };
     return {
-      selected,
+      selected: selection.target,
+      presented,
+      stage,
       dropHost,
       setSelectedId,
       setConnState,
@@ -59,6 +72,45 @@ function setup() {
 }
 
 describe("createSelectedThread", () => {
+  it("keeps the outgoing host and location during a switch even after its rows drop", () => {
+    const { selected, presented, stage, setSelectedId, dropHost } = setup();
+    expect(presented.thread()?.id).toBe(REMOTE);
+    expect(presented.location()?.id).toBe("srv_gpu:w1");
+    setSelectedId("a");
+    flush();
+    dropHost();
+    expect([selected.thread()?.id, selected.remoteHostId()]).toEqual(["a", null]);
+    expect([presented.thread()?.id, presented.location()?.id, presented.remoteHostId()]).toEqual([
+      REMOTE,
+      "srv_gpu:w1",
+      "srv_gpu",
+    ]);
+    stage.gate.commit("a");
+    flush();
+    expect([presented.thread()?.id, presented.location()?.id, presented.remoteHostId()]).toEqual([
+      "a",
+      "wa",
+      null,
+    ]);
+  });
+
+  it("retains a disconnected presented peer when navigation turns back during a hold", () => {
+    const { presented, stage, setSelectedId, dropHost } = setup();
+    expect(presented.thread()?.id).toBe(REMOTE);
+    expect(presented.location()?.id).toBe("srv_gpu:w1");
+    setSelectedId("a");
+    flush();
+    dropHost();
+    setSelectedId(REMOTE);
+    flush();
+    expect(stage.holding()).toBe(false);
+    expect([presented.thread()?.id, presented.location()?.id, presented.remoteHostId()]).toEqual([
+      REMOTE,
+      "srv_gpu:w1",
+      "srv_gpu",
+    ]);
+  });
+
   it("treats a routed disconnect as offline while the directory still lists the host", () => {
     const { selected, setChannel } = setup();
     const [connected, setConnected] = createSignal(true);

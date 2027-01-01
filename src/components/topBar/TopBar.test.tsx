@@ -1,3 +1,4 @@
+import { ShellContext, type ShellRuntime } from "../../lib/shell/shellContext";
 import type { JSX } from "@solidjs/web";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
@@ -18,8 +19,6 @@ import { TopChrome } from "./TopChrome";
 import { FloatingNotice, NoticeAction } from "../ui/Notice";
 import { stubMatchMedia } from "../../test/domStubs";
 
-type TopBarProps = Parameters<typeof TopBar>[0];
-type TopChromeProps = Parameters<typeof TopChrome>[0];
 const thread = {
   id: "aaaaaaaa-1111-4111-8111-111111111111",
   title: "Ship the release",
@@ -71,6 +70,8 @@ function mount(scene: {
   hasTerminals?: boolean;
   updateDot?: "accent" | "warn" | null;
   notice?: () => JSX.Element;
+  popover?: () => "title" | "rightSidebar" | "context" | null;
+  setPopover?: (next: "title" | "rightSidebar" | "context" | null) => void;
 }) {
   const isMobile = scene.isMobile ?? true;
   const leftSidebarVisible = scene.leftSidebarVisible ?? false;
@@ -93,8 +94,8 @@ function mount(scene: {
   );
   const [selected, setSelected] = createSignal(scene.thread ?? null);
   const [pending, setPending] = createSignal(scene.pendingThread ?? null);
-  const props = {
-    get bar() {
+  const shell = {
+    topBar() {
       return resolveTopBar({
         isMobile,
         leftSidebarVisible,
@@ -112,61 +113,60 @@ function mount(scene: {
       rightSidebarGliding,
       rightSidebarDockable,
       toggleLeftSidebar: calls.toggleLeftSidebar,
-      barPopover: () => null,
+      barPopover: scene.popover ?? (() => null),
       barPopoverByKeyboard: () => false,
       barPopoverReturnFocus: () => null,
       barPopoverMotion: () => "none",
-      setBarPopoverOpen: calls.setBarPopoverOpen,
+      setBarPopoverOpen: scene.setPopover
+        ? (name: "title" | "rightSidebar" | "context", open: boolean) =>
+            scene.setPopover?.(open ? name : null)
+        : calls.setBarPopoverOpen,
     },
-    navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
-    actions: sidebarActions,
-    rightSidebar: {
-      host: () => null,
-      remote: () => false,
-      draft,
-      draftTarget: () => null,
-      view: {},
-      activity: {},
+    workspace: {
+      navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
+      rightSidebar: {
+        host: () => null,
+        remote: () => false,
+        draft,
+        draftTarget: () => null,
+        view: {},
+        activity: {},
+      },
+      stage: { holding: () => false, afterSwitch: (run: () => void) => run() },
+      presentedNode: () => ({ parentId: parent?.id }),
+      draftPresented: newThreadOpen,
+      newThread: { hasContent: hasDraft, effectiveSidebarState: () => DEFAULT_SIDEBAR_STATE },
+      hasRightSidebarContent: () => selected() !== null || draft() !== null,
+      harnessBlocked,
+      presentedReadyThread: selected,
+      presentedProjectLabel: () => scene.projectLabel ?? null,
+      presentedReturnTarget: returnTarget,
+      sameWorktreeThreads: () => [],
+      threadActions: {
+        isConnected: () => true,
+        powerState: () => null,
+        registerPowerMenu: () => () => {},
+      },
     },
-    held: false,
-    afterSwitch: (run: () => void) => run(),
-    isSubagent: parent !== null,
-    parentTitle: parent?.title ?? null,
-    get newThreadOpen() {
-      return newThreadOpen();
-    },
-    get hasDraft() {
-      return hasDraft();
-    },
-    get hasRightSidebarContent() {
-      return selected() !== null || draft() !== null;
-    },
-    get harnessBlocked() {
-      return harnessBlocked();
-    },
-    get thread() {
-      return selected();
-    },
-    get pendingThread() {
-      return pending();
-    },
-    projectLabel: scene.projectLabel ?? null,
-    get returnTarget() {
-      return returnTarget();
-    },
-    sidebarState: {},
-    sameWorktreeThreads: [],
-    hasTerminals: scene.hasTerminals ?? false,
-    updateDot: scene.updateDot ?? null,
-    threadActions: {},
-    onFindInThread: () => {},
+    rightSidebarActions: sidebarActions,
+    threadDialogs: { terminals: { hasTerminals: () => scene.hasTerminals ?? false } },
+    updates: { collapsedUpdateDot: () => scene.updateDot ?? null },
+    findInThread: () => {},
     onOpenTerminals: calls.openTerminals,
-    onWheelForward: scene.onWheelForward ?? null,
-    get notice() {
-      return scene.notice?.();
-    },
-  } as unknown as TopBarProps;
-  dispose = render(() => <TopBar {...props} />, host);
+  } as unknown as ShellRuntime;
+  dispose = render(
+    () => (
+      <ShellContext value={shell}>
+        <TopBar
+          pendingThread={pending()}
+          parentTitle={parent?.title ?? null}
+          notice={scene.notice?.()}
+          onWheelForward={scene.onWheelForward ?? null}
+        />
+      </ShellContext>
+    ),
+    host,
+  );
   return {
     setReturnTarget,
     setSelected,
@@ -234,7 +234,7 @@ function mountChrome(
     rightSidebarSlot?: boolean;
     rightSidebarDockable?: boolean;
     newThreadOpen?: boolean;
-    updateDot?: TopChromeProps["updateDot"];
+    updateDot?: "accent" | "warn" | null;
   } = {},
 ) {
   const [leftOpen, setLeftOpen] = createSignal(true);
@@ -260,38 +260,43 @@ function mountChrome(
     barPopoverReturnFocus: () => null,
     barPopoverMotion: () => "none",
     setBarPopoverOpen: calls.setBarPopoverOpen,
-  } as unknown as TopChromeProps["layout"];
+  };
   const navigation = {
     openNewThread: calls.openNewThread,
     selectThread: calls.selectThread,
-  } as unknown as TopChromeProps["navigation"];
+  };
   const rightSidebar = {
     host: () => null,
     remote: () => false,
     draft: () => null,
     view: {},
     activity: {},
-  } as unknown as TopChromeProps["rightSidebar"];
+  };
+  const shell = {
+    layout,
+    workspace: {
+      navigation,
+      rightSidebar,
+      stage: { holding: () => false },
+      draftPresented: newThreadOpen,
+      newThread: { hasContent: hasDraft },
+      hasRightSidebarContent,
+      harnessBlocked,
+      presentedReadyThread: () => scene.thread ?? null,
+      sameWorktreeThreads: () => [],
+    },
+    threadDialogs: { terminals: { hasTerminals } },
+    updates: { collapsedUpdateDot: updateDot },
+    rightSidebarActions: sidebarActions,
+    openQuickSwitcher: () => {},
+    onOpenTerminals: calls.openTerminals,
+    onContentClick: () => {},
+  } as unknown as ShellRuntime;
   dispose = render(
     () => (
-      <TopChrome
-        layout={layout}
-        navigation={navigation}
-        rightSidebar={rightSidebar}
-        held={false}
-        newThreadOpen={newThreadOpen()}
-        hasDraft={hasDraft()}
-        hasRightSidebarContent={hasRightSidebarContent()}
-        harnessBlocked={harnessBlocked()}
-        thread={scene.thread ?? null}
-        sameWorktreeThreads={[]}
-        hasTerminals={hasTerminals()}
-        updateDot={updateDot()}
-        actions={sidebarActions}
-        onOpenQuickSwitcher={() => {}}
-        onOpenTerminals={calls.openTerminals}
-        onClick={() => {}}
-      />
+      <ShellContext value={shell}>
+        <TopChrome />
+      </ShellContext>
     ),
     host,
   );
@@ -696,67 +701,16 @@ describe("TopBar & TopChrome", () => {
       lastUsage: { contextWindowMaxTokens: 200_000, contextWindowUsedTokens: 84_000 },
     } as unknown as RenAgent;
     const [popover, setPopover] = createSignal<"title" | "rightSidebar" | "context" | null>(null);
-    const props = {
-      bar: resolveTopBar({
-        isMobile: false,
-        leftSidebarVisible: true,
-        rightSidebarSlot: true,
-        hasThread: true,
-        isSubagent: false,
-        hasReturn: false,
-      }),
-      layout: {
-        isMobile: () => false,
-        leftSidebarOpen: () => true,
-        leftSidebarVisible: () => true,
-        rightSidebarSlot: () => true,
-        rightSidebarGliding: () => false,
-        rightSidebarDockable: () => true,
-        toggleLeftSidebar: calls.toggleLeftSidebar,
-        barPopover: popover,
-        barPopoverByKeyboard: () => false,
-        barPopoverReturnFocus: () => null,
-        barPopoverMotion: () => "none",
-        setBarPopoverOpen: (name: "title" | "rightSidebar" | "context", open: boolean) =>
-          setPopover(open ? name : null),
-      },
-      navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
-      actions: sidebarActions,
-      rightSidebar: {
-        host: () => null,
-        remote: () => false,
-        draft: () => null,
-        draftTarget: () => null,
-        view: {},
-        activity: {},
-      },
-      held: false,
-      afterSwitch: (run: () => void) => run(),
-      isSubagent: false,
-      parentTitle: null,
-      projectLabel: "ren",
-      newThreadOpen: false,
-      hasDraft: false,
-      hasRightSidebarContent: true,
-      harnessBlocked: false,
+    mount({
+      isMobile: false,
+      leftSidebarVisible: true,
+      rightSidebarSlot: true,
+      rightSidebarDockable: true,
       thread: withUsage,
-      pendingThread: null,
-      returnTarget: null,
-      sidebarState: DEFAULT_SIDEBAR_STATE,
-      sameWorktreeThreads: [],
-      hasTerminals: false,
-      updateDot: null,
-      threadActions: {
-        isConnected: () => true,
-        powerState: () => null,
-        registerPowerMenu: () => () => {},
-      },
-      onFindInThread: () => {},
-      onOpenTerminals: calls.openTerminals,
-      onWheelForward: null,
-    } as unknown as TopBarProps;
-    dispose = render(() => <TopBar {...props} />, host);
-
+      projectLabel: "ren",
+      popover,
+      setPopover,
+    });
     const contextBtn = cluster(2).querySelector<HTMLButtonElement>(
       'button[aria-label^="Context:"]',
     )!;

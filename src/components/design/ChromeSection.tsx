@@ -26,7 +26,7 @@ import { t } from "../../lib/i18n/runtime";
 import { isMac, shortcutKeysFor } from "../../lib/interaction/keyboardShortcuts";
 import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
 import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
-import { type InstructionsStore } from "../../lib/settings/instructionsStore";
+import type { InstructionsStore } from "../../lib/settings/instructionsStore";
 import type { QuickSwitcherItem } from "../../lib/shell/quickSwitcher";
 import {
   buildSidebarSections,

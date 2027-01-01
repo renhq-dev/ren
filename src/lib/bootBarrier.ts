@@ -1,11 +1,5 @@
-import {
-  createContext,
-  createSignal,
-  onSettled,
-  untrack,
-  useContext,
-  type Accessor,
-} from "solid-js";
+import { ShellContext } from "./shell/shellContext";
+import { createSignal, onSettled, untrack, useContext, type Accessor } from "solid-js";
 
 export interface BootGate {
   readonly id: string;
@@ -61,10 +55,8 @@ export function createBootBarrier(
   return { active, settled, pending, has, register };
 }
 
-export const BootBarrierContext = createContext<BootBarrier | null>(null);
-
 export function useBootGate(id: string, ready: Accessor<boolean>): void {
-  const barrier = useContext(BootBarrierContext);
+  const barrier = useContext(ShellContext)?.bootBarrier;
   if (!barrier) return;
   onSettled(() => (untrack(barrier.active) ? barrier.register(id, ready) : undefined));
 }

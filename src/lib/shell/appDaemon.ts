@@ -47,12 +47,13 @@ import { archiveWorktreeIfEmpty, type WorktreeArchiveClient } from "../threads/w
 export type { CreateThreadOptions };
 
 interface AppDaemonOptions {
-  reconcileSelectedId: (currentId: string | null) => string | null;
+  reconcileSelectedId?: (currentId: string | null) => string | null;
   canAutoClearAttention?: (thread: RenAgent) => boolean;
   onThreadsListed?: (threads: readonly RenAgent[]) => void;
 }
 
 export function createAppDaemon(options: AppDaemonOptions) {
+  let selection = options;
   const attentionClears = createAttentionClearGuard();
 
   const sendAttentionClear = async (
@@ -94,7 +95,7 @@ export function createAppDaemon(options: AppDaemonOptions) {
     if (
       !daemonClient ||
       !hasFinishedAttention(thread) ||
-      !options.canAutoClearAttention?.(scoped)
+      !selection.canAutoClearAttention?.(scoped)
     ) {
       return thread;
     }
@@ -104,7 +105,8 @@ export function createAppDaemon(options: AppDaemonOptions) {
 
   const base = createDaemonStore({
     initialThreadId: () => parseThreadIdFromSearch(window.location.search),
-    reconcileSelectedId: options.reconcileSelectedId,
+    reconcileSelectedId: (id) =>
+      selection.reconcileSelectedId ? selection.reconcileSelectedId(id) : id,
     onThreadsListed: options.onThreadsListed,
     admitThread,
     onReconnected: (client) => senderLookup.reconnected(client),
@@ -341,6 +343,12 @@ export function createAppDaemon(options: AppDaemonOptions) {
 
   return {
     ...base,
+    bindSelection: (
+      reconcile: NonNullable<AppDaemonOptions["reconcileSelectedId"]>,
+      canClear: NonNullable<AppDaemonOptions["canAutoClearAttention"]>,
+    ) => {
+      selection = { reconcileSelectedId: reconcile, canAutoClearAttention: canClear };
+    },
     createThread,
     archiveThread,
     resumeThread,

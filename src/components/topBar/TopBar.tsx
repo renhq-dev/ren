@@ -1,70 +1,53 @@
+import { useShell } from "../../lib/shell/shellContext";
 import type { JSX } from "@solidjs/web";
-import { createMemo, Show, untrack } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import type { ShellLayout } from "../../lib/shell/shellLayout";
-import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
-import type { TopBar as TopBarSlots } from "../../lib/shell/layout";
 import { glassSheenRef } from "../../lib/motion/glassSheen";
 import { createEnterPhase, createPresence, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { chromeDragRegion } from "../../lib/platform/platform";
 import { wheelPassthroughRef } from "../../lib/platform/wheelPassthrough";
 import { focusOpenedThread } from "../../lib/threads/mainFocus";
 import { resolveStageBackTarget, type ReturnTarget } from "../../lib/threads/returnTarget";
-import type { SidebarState } from "../../lib/sidebar/sidebar";
-import type { ThreadActionHandlers } from "../thread/ThreadActions";
 import { ContextMeter } from "./ContextMeter";
 import { ThreadTitleMenu } from "./ThreadTitleMenu";
 import {
-  createDesktopRightSidebarAvailability,
+  useDesktopRightSidebarAvailability,
   LeftSidebarToggleButton,
   NewThreadButton,
   TerminalsButton,
-  type TopBarControlProps,
 } from "./topBarControls";
 import { RightSidebarButton } from "./RightSidebarButton";
 import styles from "../../App.module.css";
 import chrome from "./TopChrome.module.css";
 
-interface TopBarProps extends TopBarControlProps {
-  layout: TopBarControlProps["layout"] &
-    Pick<ShellLayout, "rightSidebarGliding" | "isMobile" | "leftSidebarVisible">;
-  navigation: Pick<ThreadNavigation, "openNewThread" | "selectThread">;
-  bar: TopBarSlots | null;
-  afterSwitch: (run: () => void) => void;
-  pendingThread?: RenAgent | null;
-  projectLabel?: string | null | undefined;
-  isSubagent: boolean;
+interface TopBarProps {
+  pendingThread: RenAgent | null;
   parentTitle: string | null;
-  returnTarget: ReturnTarget | null;
-  sidebarState: SidebarState;
   notice?: JSX.Element;
-  threadActions: ThreadActionHandlers;
-  onFindInThread: (byKeyboard?: boolean) => void;
   onWheelForward?: ((e: WheelEvent) => void) | null;
 }
 
 export function TopBar(props: TopBarProps) {
   const chromeDrag = chromeDragRegion(document.documentElement.dataset.shell);
-  const { layout, navigation, rightSidebar } = untrack(() => ({
-    layout: props.layout,
-    navigation: props.navigation,
-    rightSidebar: props.rightSidebar,
-  }));
-  const showRightSidebarControl = createDesktopRightSidebarAvailability(props);
-  const draftDot = createMemo(() => !props.newThreadOpen && Boolean(props.hasDraft));
-  const titlePending = () => !props.thread && Boolean(props.pendingThread);
-  const afterSwitch = createMemo(() => props.afterSwitch);
+  const shell = useShell();
+  const { layout, workspace } = shell;
+  const { navigation, rightSidebar } = workspace;
+  const showRightSidebarControl = useDesktopRightSidebarAvailability();
+  const draftDot = createMemo(
+    () => !workspace.draftPresented() && workspace.newThread.hasContent(),
+  );
+  const titlePending = () => !workspace.presentedReadyThread() && Boolean(props.pendingThread);
   const undockedBackTarget = createMemo(() =>
     resolveStageBackTarget({
-      returnTarget: props.returnTarget,
-      isSubagent: props.isSubagent,
+      returnTarget: workspace.presentedReturnTarget(),
+      isSubagent: Boolean(workspace.presentedNode()?.parentId),
       rightSidebarSlot: false,
     }),
   );
   const stageBackTarget = createMemo(() =>
     resolveStageBackTarget({
-      returnTarget: props.returnTarget,
-      isSubagent: props.isSubagent,
+      returnTarget: workspace.presentedReturnTarget(),
+      isSubagent: Boolean(workspace.presentedNode()?.parentId),
       rightSidebarSlot: layout.rightSidebarSlot(),
     }),
   );
@@ -74,13 +57,13 @@ export function TopBar(props: TopBarProps) {
   const visibleBackTarget = createMemo(() => stageBackTarget() ?? exitingBackTarget());
   const backExiting = createMemo(() => !stageBackTarget() && Boolean(exitingBackTarget()));
   const mobileBackActive = createMemo(
-    () => layout.isMobile() && Boolean(props.bar?.title) && Boolean(stageBackTarget()),
+    () => layout.isMobile() && Boolean(shell.topBar()?.title) && Boolean(stageBackTarget()),
   );
   const handleReturn = (target: ReturnTarget, handOff: boolean) => {
     navigation.selectThread(target.id);
-    if (handOff) afterSwitch()(focusOpenedThread);
+    if (handOff) workspace.stage.afterSwitch(focusOpenedThread);
   };
-  const newThreadBtn = createPresence(() => !props.newThreadOpen, PRESENCE_EXIT_MS);
+  const newThreadBtn = createPresence(() => !workspace.draftPresented(), PRESENCE_EXIT_MS);
   const newThreadBtnOpen = createEnterPhase({
     mounted: newThreadBtn.mounted,
     visible: newThreadBtn.visible,
@@ -88,7 +71,7 @@ export function TopBar(props: TopBarProps) {
   });
 
   return (
-    <Show when={props.bar}>
+    <Show when={shell.topBar()}>
       {(bar) => (
         <header
           ref={wheelPassthroughRef(() => (chromeDrag || bar().title ? props.onWheelForward : null))}
@@ -109,7 +92,7 @@ export function TopBar(props: TopBarProps) {
                   <>
                     <span class={styles.barSlot} aria-hidden="true" />
                     <span
-                      class={props.newThreadOpen ? styles.barSlot : styles.barPair}
+                      class={workspace.draftPresented() ? styles.barSlot : styles.barPair}
                       aria-hidden="true"
                     />
                   </>
@@ -123,7 +106,7 @@ export function TopBar(props: TopBarProps) {
                   <LeftSidebarToggleButton
                     layout={layout}
                     open={layout.leftSidebarVisible()}
-                    updateDot={props.updateDot}
+                    updateDot={shell.updates.collapsedUpdateDot()}
                   />
                   <Show when={newThreadBtn.mounted() && !mobileBackActive()}>
                     <span
@@ -141,24 +124,24 @@ export function TopBar(props: TopBarProps) {
           <div
             class={styles.barTitle}
             data-top-bar-edge={bar().title ? "start" : undefined}
-            inert={props.held || titlePending()}
+            inert={workspace.stage.holding() || titlePending()}
           >
             <Show
-              when={bar().title ? (props.thread ?? props.pendingThread) : null}
+              when={bar().title ? (workspace.presentedReadyThread() ?? props.pendingThread) : null}
               fallback={props.notice}
             >
               {(thread) => (
                 <ThreadTitleMenu
                   thread={thread()}
-                  projectLabel={props.projectLabel}
-                  isSubagent={props.isSubagent}
+                  projectLabel={workspace.presentedProjectLabel()}
+                  isSubagent={Boolean(workspace.presentedNode()?.parentId)}
                   parentTitle={props.parentTitle}
                   returnTarget={visibleBackTarget()}
                   backExiting={backExiting()}
                   onReturn={handleReturn}
-                  sidebarState={props.sidebarState}
-                  actions={props.threadActions}
-                  onFindInThread={props.onFindInThread}
+                  sidebarState={workspace.newThread.effectiveSidebarState()}
+                  actions={workspace.threadActions}
+                  onFindInThread={shell.findInThread}
                   interactive={!titlePending()}
                   open={layout.barPopover() === "title"}
                   byKeyboard={layout.barPopoverByKeyboard()}
@@ -175,11 +158,11 @@ export function TopBar(props: TopBarProps) {
             </Show>
           </div>
           <div class={styles.barEnd}>
-            <Show when={props.thread?.id} keyed>
+            <Show when={workspace.presentedReadyThread()?.id} keyed>
               {(_id) => (
                 <div class={styles.barContext} data-top-bar-edge="end">
                   <ContextMeter
-                    lastUsage={props.thread?.lastUsage}
+                    lastUsage={workspace.presentedReadyThread()?.lastUsage}
                     open={layout.barPopover() === "context"}
                     motion={layout.barPopoverMotion()}
                     byKeyboard={layout.barPopoverByKeyboard()}
@@ -213,17 +196,17 @@ export function TopBar(props: TopBarProps) {
                 >
                   <span ref={glassSheenRef()} class={chrome.pillSurface} aria-hidden="true" />
                   <TerminalsButton
-                    hasTerminals={props.hasTerminals}
-                    onOpen={props.onOpenTerminals}
+                    hasTerminals={shell.threadDialogs.terminals.hasTerminals()}
+                    onOpen={shell.onOpenTerminals}
                   />
-                  <Show when={props.hasRightSidebarContent}>
+                  <Show when={workspace.hasRightSidebarContent()}>
                     <RightSidebarButton
                       layout={layout}
                       rightSidebar={rightSidebar}
-                      held={props.held}
-                      actions={props.actions}
-                      thread={props.thread}
-                      sameWorktreeThreads={props.sameWorktreeThreads}
+                      held={workspace.stage.holding()}
+                      actions={shell.rightSidebarActions}
+                      thread={workspace.presentedReadyThread()}
+                      sameWorktreeThreads={workspace.sameWorktreeThreads()}
                     />
                   </Show>
                 </div>

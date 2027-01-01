@@ -1,4 +1,4 @@
-import { type Accessor } from "solid-js";
+import type { Accessor } from "solid-js";
 import type { HarnessSubagentInfo } from "../daemon/daemon";
 import type { HostId } from "../daemon/hostRef";
 import type { HarnessScope } from "../harnesses/harnessScopeContext";
@@ -19,14 +19,14 @@ export function invokedSubagentsForStage(app: {
   presentedScope: Required<HarnessScope>;
   peek: { threadId: Accessor<string | null> };
   harnessSubagents: Pick<InvokedSubagents, "forThread">;
-  rightSidebarActions: { onOpenSubagent: InvokedSubagents["open"] };
+  openSubagent: InvokedSubagents["open"];
 }): InvokedSubagents {
   return {
     forThread: (threadId) =>
       threadId === app.presentedId() || threadId === app.peek.threadId()
         ? app.harnessSubagents.forThread(threadId)
         : [],
-    open: app.rightSidebarActions.onOpenSubagent,
+    open: app.openSubagent,
     catalog: app.presentedScope.catalog,
     alternateAccounts: app.presentedScope.alternateAccounts,
   };

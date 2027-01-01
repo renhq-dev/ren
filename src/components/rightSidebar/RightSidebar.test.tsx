@@ -1,3 +1,4 @@
+import { ShellContext, type ShellRuntime } from "../../lib/shell/shellContext";
 import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
@@ -276,7 +277,7 @@ describe("RightSidebar", () => {
         harnessSubagents: { forThread: () => [] },
         threadScope: scope(selectedId),
         presentedScope: scope(presentedId),
-        rightSidebarActions: actions,
+        openSubagent: actions.onOpenSubagent,
       };
       const invoked = invokedSubagentsForStage(app);
       const entry = (status: string, parentThreadId = presentedId()) => ({
@@ -300,30 +301,38 @@ describe("RightSidebar", () => {
       };
       return (
         <PluginFeaturesContext value={{ ...defaultPluginFeatures, invokedSubagents: invoked }}>
-          <RightSidebarPanel
-            thread={ready() ? { ...thread, id: presentedId() } : null}
-            rightSidebar={{
-              host: () => null,
-              remote: () => true,
-              draft: () => null,
-              draftTarget: () => null,
-              view: {
-                location: () => baseLoc,
-                isGit: () => true,
-                baseRef: () => null,
-                changes: () => ({ kind: "clean" }),
-                error: () => null,
-                retry: () => {},
-              },
-              activity,
-            }}
-            held={stage.holding()}
-            sameWorktreeThreads={[]}
-            showEmpty={false}
-            glide={undefined}
-            actions={actions}
-            onClick={() => {}}
-          />
+          <ShellContext
+            value={
+              {
+                layout: { refs: {}, rightSidebarGliding: () => false },
+                workspace: {
+                  presentedReadyThread: () => (ready() ? { ...thread, id: presentedId() } : null),
+                  rightSidebar: {
+                    host: () => null,
+                    remote: () => true,
+                    draft: () => null,
+                    draftTarget: () => null,
+                    view: {
+                      location: () => baseLoc,
+                      isGit: () => true,
+                      baseRef: () => null,
+                      changes: () => ({ kind: "clean" }),
+                      error: () => null,
+                      retry: () => {},
+                    },
+                    activity,
+                  },
+                  stage,
+                  sameWorktreeThreads: () => [],
+                  draftPresented: () => false,
+                },
+                rightSidebarActions: actions,
+                onContentClick: () => {},
+              } as unknown as ShellRuntime
+            }
+          >
+            <RightSidebarPanel />
+          </ShellContext>
         </PluginFeaturesContext>
       );
     }

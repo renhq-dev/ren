@@ -1,4 +1,3 @@
-import type { StoreAccessors } from "../storeAccessors";
 import { createMemo, createSignal, onSettled } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { isRemoteHostKey, hostIdFromKey, type HostId, type HostKeyInput } from "../daemon/hostRef";
@@ -28,10 +27,7 @@ interface ThreadDialogsOptions {
   readyThread: () => RenAgent | null;
   readyThreadId: () => HostKeyInput | undefined;
   threadLocation: () => ThreadLocationInfo | null;
-  onVerifySignIn?: (page: HarnessesEntryTarget, hostId: HostId | null) => void;
 }
-
-export type ThreadDialogs = StoreAccessors<ReturnType<typeof createThreadDialogs>>;
 
 export function createThreadDialogs(options: ThreadDialogsOptions) {
   const { daemon } = options;
@@ -126,17 +122,16 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
     const targetHostId = signIn()?.targetHostId ?? null;
     setSignIn(null);
     terminals.close();
-    if (pending) {
-      options.onVerifySignIn?.(
-        {
-          harnessId: pending.parentHarnessId,
-          ...(pending.accountId !== pending.parentHarnessId
-            ? { verifyAccountId: pending.accountId }
-            : {}),
-        },
-        targetHostId,
-      );
-    }
+    if (!pending) return null;
+    return {
+      page: {
+        harnessId: pending.parentHarnessId,
+        ...(pending.accountId !== pending.parentHarnessId
+          ? { verifyAccountId: pending.accountId }
+          : {}),
+      },
+      targetHostId,
+    };
   };
 
   const startSignIn = (request: SignInAccountRequest, targetHostId: HostId | null) => {

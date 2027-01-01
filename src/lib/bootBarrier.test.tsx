@@ -1,8 +1,9 @@
+import { ShellContext, type ShellRuntime } from "./shell/shellContext";
 import { createRoot, createSignal, flush, lazy, Show, untrack } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it } from "vitest";
 import { LazyBoundary } from "../components/shared/LazyBoundary";
-import { BootBarrierContext, createBootBarrier, useBootGate } from "./bootBarrier";
+import { createBootBarrier, useBootGate } from "./bootBarrier";
 
 let dispose: (() => void) | null = null;
 afterEach(() => {
@@ -82,14 +83,14 @@ describe("BootBarrier", () => {
     dispose = render(() => {
       barrier = createBootBarrier(active);
       return (
-        <BootBarrierContext value={barrier}>
+        <ShellContext value={{ bootBarrier: barrier } as ShellRuntime}>
           <Show when={showA()}>
             <Child id="a" ready={readyA} />
           </Show>
           <Show when={showB()}>
             <Child id="b" ready={() => false} />
           </Show>
-        </BootBarrierContext>
+        </ShellContext>
       );
     }, host);
     flush();
@@ -128,7 +129,7 @@ describe("BootBarrier", () => {
     dispose = render(() => {
       barrier = createBootBarrier(() => true);
       return (
-        <BootBarrierContext value={barrier}>
+        <ShellContext value={{ bootBarrier: barrier } as ShellRuntime}>
           <LazyBoundary
             title="Err"
             inline={inline}
@@ -137,7 +138,7 @@ describe("BootBarrier", () => {
           >
             <LazyChild />
           </LazyBoundary>
-        </BootBarrierContext>
+        </ShellContext>
       );
     }, host);
     flush();

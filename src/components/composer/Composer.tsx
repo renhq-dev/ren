@@ -1,3 +1,4 @@
+import type { ComposerHandle } from "../../lib/shell/stageControls";
 import { createMemo, onCleanup, Show, untrack } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import Upload from "@lucide/solid/icons/upload";
@@ -84,17 +85,7 @@ interface ComposerNewThreadConfig extends NewThreadDraftSource, NewThreadSetting
   onSubmit: () => Promise<void> | void;
 }
 
-export interface ComposerHandle {
-  toggleDictation: () => void;
-  stopThread: (threadId: string) => Promise<void>;
-  sendText: (threadId: string, text: string) => Promise<void>;
-  restoreMessage: (threadId: string, message: SentMessage) => void;
-  canAppendDraft: (threadId: string, text?: string) => boolean;
-  appendDraft: (threadId: string, text: string) => boolean;
-  armLaunchGlide: () => void;
-  flushHeight: () => void;
-  draftOptionsSettled: () => boolean;
-}
+export type { ComposerHandle };
 
 export interface ComposerProps {
   client: RoutedRenDaemonClient | null;

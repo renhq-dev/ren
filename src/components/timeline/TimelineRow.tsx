@@ -70,7 +70,7 @@ import { MessageSegmentView } from "./MessageSegmentView";
 import SwarmRow from "./SwarmRow";
 import WorkflowRow from "./WorkflowRow";
 import PrTimelineRow from "./PrWatchRows";
-import { swarmReference, workflowReference } from "./timelinePreload";
+import { swarmReference, workflowReference } from "../../lib/shell/timelinePreload";
 
 export interface TimelineRowProps {
   item: TimelineItem;

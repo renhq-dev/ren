@@ -1,12 +1,12 @@
-import { hostIdFromKey } from "../../lib/daemon/hostRef";
-import { waitUntilSettled } from "../../lib/interaction/reactive";
-import { isPrWakeMessage } from "../../lib/prWatch/prWatchCore";
-import { swarmWakeId } from "../../lib/swarm/swarm";
-import { swarmLaunch, workflowLaunch } from "../../lib/timeline/daemonTools";
-import type { TimelineItem } from "../../lib/timeline/timeline";
-import type { RemoteVisualReadFile } from "../../lib/visuals/visualDocs";
-import { areVisualsCached, preloadVisuals } from "../../lib/visuals/visualPreload";
-import { workflowWakeId } from "../../lib/workflows/workflow";
+import { hostIdFromKey } from "../daemon/hostRef";
+import { waitUntilSettled } from "../interaction/reactive";
+import { isPrWakeMessage } from "../prWatch/prWatchCore";
+import { swarmWakeId } from "../swarm/swarm";
+import { swarmLaunch, workflowLaunch } from "../timeline/daemonTools";
+import type { TimelineItem } from "../timeline/timeline";
+import type { RemoteVisualReadFile } from "../visuals/visualDocs";
+import { areVisualsCached, preloadVisuals } from "../visuals/visualPreload";
+import { workflowWakeId } from "../workflows/workflow";
 
 export const PLUGIN_PRELOAD_TIMEOUT_MS = 1500;
 

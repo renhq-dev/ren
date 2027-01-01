@@ -1,15 +1,8 @@
+import type { TimelineHandle } from "../../lib/shell/stageControls";
 import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import type { JSX } from "@solidjs/web";
-import {
-  createMemo,
-  onCleanup,
-  onSettled,
-  Show,
-  untrack,
-  useContext,
-  type Accessor,
-} from "solid-js";
+import { createMemo, onCleanup, onSettled, Show, untrack, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import ArrowDown from "@lucide/solid/icons/arrow-down";
 import ArrowUpToLine from "@lucide/solid/icons/arrow-up-to-line";
@@ -47,7 +40,7 @@ import {
 import { createEnterPhase, createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { distanceFromBottom } from "../../lib/motion/scrollAnchor";
 import { findLatestReply, type LatestReply } from "../../lib/settings/promptPredictions";
-import { createPromptHistory, type ReadSentPrompts } from "../../lib/composer/promptRecall";
+import { createPromptHistory } from "../../lib/composer/promptRecall";
 import { promptStatusLabel } from "../../lib/composer/prompts";
 import {
   availableRewindModes,
@@ -98,15 +91,7 @@ import { ownedRef } from "../../lib/ownedRef";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import styles from "./Timeline.module.css";
 
-export interface TimelineHandle {
-  focusSearch: () => void;
-  readSentPrompts: ReadSentPrompts;
-  forwardWheel: (e: WheelEvent) => void;
-  atBottom: Accessor<boolean>;
-  floatingNoticeOpen: Accessor<boolean>;
-  offlinePaneOpen: Accessor<boolean>;
-  latestReply: Accessor<LatestReply | null>;
-}
+export type { TimelineHandle };
 
 interface PaneState {
   kind: "offline" | "loading" | "error" | "empty";

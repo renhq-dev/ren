@@ -1,27 +1,17 @@
+import { useShell } from "../../lib/shell/shellContext";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, untrack } from "solid-js";
+import { createEffect, createMemo } from "solid-js";
 import { glassSheen } from "../../lib/motion/glassSheen";
-import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { ChromeSide } from "../../lib/shell/paneGlide";
 import {
-  createDesktopRightSidebarAvailability,
+  useDesktopRightSidebarAvailability,
   LeftSidebarToggleButton,
   NewThreadButton,
   QuickSwitcherButton,
   TerminalsButton,
-  type TopBarControlProps,
 } from "./topBarControls";
 import { RightSidebarButton } from "./RightSidebarButton";
 import styles from "./TopChrome.module.css";
-
-interface TopChromeProps extends TopBarControlProps {
-  layout: TopBarControlProps["layout"] &
-    Pick<ShellLayout, "leftSidebarPresent" | "toggleRightSidebar"> & {
-      refs: Pick<ShellLayout["refs"], "chrome">;
-    };
-  onOpenQuickSwitcher: (byKeyboard: boolean) => void;
-  onClick: (e: MouseEvent) => void;
-}
 
 interface UnitProps {
   class: string | undefined;
@@ -62,28 +52,28 @@ function Unit(props: UnitProps) {
   );
 }
 
-export function TopChrome(props: TopChromeProps) {
-  const { layout, navigation, rightSidebar } = untrack(() => ({
-    layout: props.layout,
-    navigation: props.navigation,
-    rightSidebar: props.rightSidebar,
-  }));
+export function TopChrome() {
+  const shell = useShell();
+  const { layout, workspace } = shell;
+  const { navigation, rightSidebar } = workspace;
   const leftCollapsed = createMemo(() => !layout.leftSidebarOpen());
   const rightCollapsed = createMemo(() => !layout.rightSidebarSlot());
-  const solo = createMemo(() => leftCollapsed() && props.newThreadOpen);
-  const draftDot = createMemo(() => !props.newThreadOpen && Boolean(props.hasDraft));
-  const canShowRightControl = createDesktopRightSidebarAvailability(props);
+  const solo = createMemo(() => leftCollapsed() && workspace.draftPresented());
+  const draftDot = createMemo(
+    () => !workspace.draftPresented() && workspace.newThread.hasContent(),
+  );
+  const canShowRightControl = useDesktopRightSidebarAvailability();
   const rightHidden = createMemo(() => rightCollapsed() && !canShowRightControl());
   const toggleDock = createMemo(() =>
     layout.rightSidebarDockable() ? layout.toggleRightSidebar : undefined,
   );
 
   const collapsedUpdateDot = createMemo(() =>
-    !layout.leftSidebarPresent() ? (props.updateDot ?? null) : null,
+    !layout.leftSidebarPresent() ? (shell.updates.collapsedUpdateDot() ?? null) : null,
   );
 
   return (
-    <div ref={layout.refs.chrome} class={styles.layer} onClick={(e) => props.onClick(e)}>
+    <div ref={layout.refs.chrome} class={styles.layer} onClick={shell.onContentClick}>
       <Unit class={styles.leftSidebarToggle} side="left" collapsed={leftCollapsed()}>
         <LeftSidebarToggleButton
           layout={layout}
@@ -92,7 +82,7 @@ export function TopChrome(props: TopChromeProps) {
         />
       </Unit>
       <Unit class={styles.leftTools} side="left" collapsed={leftCollapsed()} solo={solo()}>
-        <QuickSwitcherButton onOpen={props.onOpenQuickSwitcher} />
+        <QuickSwitcherButton onOpen={shell.openQuickSwitcher} />
         <NewThreadButton
           navigation={navigation}
           hasDraft={draftDot()}
@@ -106,7 +96,10 @@ export function TopChrome(props: TopChromeProps) {
         collapsed={rightCollapsed()}
         alone={rightHidden()}
       >
-        <TerminalsButton hasTerminals={props.hasTerminals} onOpen={props.onOpenTerminals} />
+        <TerminalsButton
+          hasTerminals={shell.threadDialogs.terminals.hasTerminals()}
+          onOpen={shell.onOpenTerminals}
+        />
       </Unit>
       <Unit
         class={styles.rightSidebarToggle}
@@ -117,10 +110,10 @@ export function TopChrome(props: TopChromeProps) {
         <RightSidebarButton
           layout={layout}
           rightSidebar={rightSidebar}
-          held={props.held}
-          actions={props.actions}
-          thread={props.thread}
-          sameWorktreeThreads={props.sameWorktreeThreads}
+          held={workspace.stage.holding()}
+          actions={shell.rightSidebarActions}
+          thread={workspace.presentedReadyThread()}
+          sameWorktreeThreads={workspace.sameWorktreeThreads()}
           docked={layout.rightSidebarSlot()}
           onToggle={toggleDock()}
         />

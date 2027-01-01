@@ -13,8 +13,7 @@ describe("createThreadDialogs", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("hands off pending sign-in session back to verify callback when terminal closes", () => {
-    const onVerifySignIn = vi.fn();
+  it("hands off pending sign-in session back for verification when terminal closes", () => {
     const ctx = createRoot((dispose) => {
       const threadDialogs = createThreadDialogs({
         daemon: fakeDaemon({ connState: () => "connecting" }),
@@ -26,7 +25,6 @@ describe("createThreadDialogs", () => {
         readyThread: () => null,
         readyThreadId: () => undefined,
         threadLocation: () => null,
-        onVerifySignIn,
       });
       return { threadDialogs, dispose };
     });
@@ -50,16 +48,16 @@ describe("createThreadDialogs", () => {
     ctx.threadDialogs.retrySignIn();
     flush();
     expect(ctx.threadDialogs.terminals.actionError()).toBe("Not connected");
-    ctx.threadDialogs.closeTerminal();
+    const verification = ctx.threadDialogs.closeTerminal();
     flush();
     expect(ctx.threadDialogs.pendingSignIn()).toBeNull();
-    expect(onVerifySignIn).toHaveBeenCalledWith(
-      {
+    expect(verification).toEqual({
+      page: {
         harnessId: "claude",
         verifyAccountId: "claude-alt",
       },
-      null,
-    );
+      targetHostId: null,
+    });
     ctx.dispose();
   });
 

@@ -25,8 +25,6 @@ export function claimsQuickSwitcherFocus(item: QuickSwitcherItem): boolean {
   );
 }
 
-export type AppOverlayStore = ReturnType<typeof createAppOverlayStore>;
-
 export function createAppOverlayStore() {
   const [mediaViewerGallery, setMediaViewerGallery] = createSignal<MediaViewerGallery | null>(null);
   const [filePreview, setFilePreview] = createSignal<FilePreviewTarget | null>(null);

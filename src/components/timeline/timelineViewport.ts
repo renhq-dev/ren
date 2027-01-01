@@ -13,7 +13,7 @@ import {
   areTimelineRowsWarm,
   preloadTimelineRows,
   type TimelinePluginGate,
-} from "./timelinePreload";
+} from "../../lib/shell/timelinePreload";
 import type { RemoteVisualReadFile } from "../../lib/visuals/visualDocs";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import {

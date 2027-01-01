@@ -1,3 +1,4 @@
+import { useShell } from "../../lib/shell/shellContext";
 import { createMemo, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { draftDetailsEmpty } from "../../lib/locations/newThreadSidebar";
@@ -68,24 +69,19 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
   );
 }
 
-interface RightSidebarPanelProps extends Pick<
-  RightSidebarContentProps,
-  "thread" | "rightSidebar" | "held" | "sameWorktreeThreads" | "actions" | "showEmpty"
-> {
-  ref?: (el: HTMLElement) => void;
-  glide: "in" | "out" | undefined;
-  onClick: (e: MouseEvent) => void;
-}
-
-export function RightSidebarPanel(props: RightSidebarPanelProps) {
+export function RightSidebarPanel() {
+  const { layout, workspace, rightSidebarActions, onContentClick } = useShell();
+  const glide = createMemo(() =>
+    layout.rightSidebarGliding() ? (layout.rightSidebarSlot() ? "in" : "out") : undefined,
+  );
   return (
     <aside
-      ref={props.ref}
+      ref={layout.refs.rightAside}
       tabindex={-1}
       class={styles.panel}
-      data-glide={props.glide}
+      data-glide={glide()}
       aria-label={t("rightSidebar.landmark")}
-      onClick={(e) => props.onClick(e)}
+      onClick={onContentClick}
     >
       <div
         class={styles.header}
@@ -93,13 +89,13 @@ export function RightSidebarPanel(props: RightSidebarPanelProps) {
       />
       <RightSidebarContent
         class={styles.scroll}
-        thread={props.thread}
-        rightSidebar={props.rightSidebar}
-        held={props.held}
-        sameWorktreeThreads={props.sameWorktreeThreads}
+        thread={workspace.presentedReadyThread()}
+        rightSidebar={workspace.rightSidebar}
+        held={workspace.stage.holding()}
+        sameWorktreeThreads={workspace.sameWorktreeThreads()}
         docked
-        showEmpty={props.showEmpty}
-        actions={props.actions}
+        showEmpty={workspace.draftPresented()}
+        actions={rightSidebarActions}
       />
     </aside>
   );

@@ -1,3 +1,4 @@
+import { ShellContext, type ShellRuntime } from "../../lib/shell/shellContext";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,7 +25,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function createLeftSidebarProps(
+function createSidebarShell(
   overrides: {
     isMobile?: () => boolean;
     leftSidebarOpen?: () => boolean;
@@ -36,7 +37,7 @@ function createLeftSidebarProps(
     manualChecking?: () => boolean;
     updateFeedback?: () => ManualCheckFeedback;
     onCheckForUpdates?: () => void;
-    onOpenSettings?: (el: HTMLElement, byKeyboard?: boolean) => void;
+    onOpenSettings?: ShellRuntime["settings"]["openSettings"];
   } = {},
 ) {
   const emptyState = {
@@ -57,105 +58,124 @@ function createLeftSidebarProps(
       mobileLeftSidebarMotion: () => "none",
       toggleLeftSidebar: () => {},
     },
-    navigation: {
-      displayedSections: () => ({ pinned: [], folders: [], inbox: [] }),
-      sidebarNodeMap: () => new Map(),
-      openNewThread: () => {},
-      selectThread: () => {},
-    },
-    daemon: {
-      selectedId: () => null,
-      connState: () => "connected",
-      error: () => null,
-      connect: async () => {},
-      initialLoaded: () => true,
-      alternateAccounts: () => [],
-      hostPool: {
-        primaryHost: () => null,
-        multiHostActive: () => false,
-        hostLabelFor: () => null,
+    workspace: {
+      navigation: {
+        displayedSections: () => ({ pinned: [], folders: [], inbox: [] }),
+        sidebarNodeMap: () => new Map(),
+        openNewThread: () => {},
+        selectThread: () => {},
       },
+      newThread: {
+        newThreadOpen: overrides.newThreadOpen ?? (() => false),
+        hasContent: overrides.hasContent ?? (() => false),
+        creatingThreadIds: () => new Set(),
+        pendingThreadIds: () => new Set(),
+        effectiveSidebarState: () => emptyState,
+      },
+
+      locationGit: { changesView: () => null },
+      peek: { peek: () => {} },
+      threadActions: {},
+      registerSidebarFlip: () => {},
+      readyThreadId: () => undefined,
     },
-    sidebar: {
-      state: () => emptyState,
-      initialSettled: () => true,
-      collapsedFolders: () => new Set(),
-      collapsedSections: () => new Set(),
-      toggleFolderCollapsed: () => {},
-      toggleSectionCollapsed: () => {},
-      expandFolder: () => {},
-      expandSection: () => {},
+    core: {
+      daemon: {
+        selectedId: () => null,
+        connState: () => "connected",
+        error: () => null,
+        connect: async () => {},
+        initialLoaded: () => true,
+        alternateAccounts: () => [],
+        hostPool: {
+          primaryHost: () => null,
+          multiHostActive: () => false,
+          hostLabelFor: () => null,
+        },
+      },
+      sidebar: {
+        state: () => emptyState,
+        initialSettled: () => true,
+        collapsedFolders: () => new Set(),
+        collapsedSections: () => new Set(),
+        toggleFolderCollapsed: () => {},
+        toggleSectionCollapsed: () => {},
+        expandFolder: () => {},
+        expandSection: () => {},
+      },
+      usage: {
+        reports: () => [],
+        primaryReports: () => [],
+        loaded: () => true,
+        refreshingAll: () => false,
+        refreshingIds: () => new Set(),
+        error: () => null,
+        nowMs: () => 0,
+        setClockActive: () => {},
+        syncClock: () => {},
+        ensureFresh: () => {},
+        refreshAll: () => {},
+        refreshReport: () => {},
+      },
+      apiKeys: { antigravity: { view: () => null }, claude: { view: () => null } },
     },
-    newThread: {
-      newThreadOpen: overrides.newThreadOpen ?? (() => false),
-      hasContent: overrides.hasContent ?? (() => false),
-      creatingThreadIds: () => new Set(),
-      pendingThreadIds: () => new Set(),
-      effectiveSidebarState: () => emptyState,
+    updates: {
+      appUpdates: {
+        current: { bundleId: "abc", builtAt: "" },
+        shell: null,
+        notice: () => null,
+        latestVersion: () => null,
+        remoteHostUpdate: () => false,
+        hostUpdate: () => null,
+        nativeAvailableVersion: () => null,
+        hostManifest: () => null,
+        nativeUpdateStatus: () => null,
+        nativeVersion: () => null,
+        nativeBusy: () => false,
+        nativeError: () => null,
+        manualChecking: overrides.manualChecking ?? (() => false),
+        reload: async () => {},
+        checkNow: async () => {},
+        relaunchApp: async () => {},
+        installNativeUpdate: async () => {},
+        dismiss: () => {},
+      },
+
+      manualUpdateCheck: {
+        feedback: overrides.updateFeedback ?? (() => ({ kind: "idle" })),
+        dismissError: () => {},
+      },
+      checkForUpdates: overrides.onCheckForUpdates ?? (() => {}),
+      postUpdateNotes: () => null,
     },
-    usage: {
-      reports: () => [],
-      primaryReports: () => [],
-      loaded: () => true,
-      refreshingAll: () => false,
-      refreshingIds: () => new Set(),
-      error: () => null,
-      nowMs: () => 0,
-      setClockActive: () => {},
-      syncClock: () => {},
-      ensureFresh: () => {},
-      refreshAll: () => {},
-      refreshReport: () => {},
-    },
-    appUpdates: {
-      current: { bundleId: "abc", builtAt: "" },
-      shell: null,
-      notice: () => null,
-      latestVersion: () => null,
-      remoteHostUpdate: () => false,
-      hostManifest: () => null,
-      nativeUpdateStatus: () => null,
-      nativeVersion: () => null,
-      nativeBusy: () => false,
-      nativeError: () => null,
-      manualChecking: overrides.manualChecking ?? (() => false),
-      reload: async () => {},
-      checkNow: async () => {},
-      relaunchApp: async () => {},
-      installNativeUpdate: async () => {},
-      dismiss: () => {},
-    },
-    get updateFeedback() {
-      return overrides.updateFeedback?.() ?? { kind: "idle" };
-    },
-    onCheckForUpdates: overrides.onCheckForUpdates ?? (() => {}),
-    onDismissUpdateError: () => {},
-    antigravityKeyView: null,
-    claudeKeyView: null,
-    reconnecting: false,
-    listVisible: true,
-    searchActive: false,
-    findInThreadId: null,
-    threadActions: {},
-    onRegisterFlip: () => {},
-    onFindInThread: () => {},
-    onPeekThread: () => {},
-    onOpenQuickSwitcher: () => {},
-    onOpenSettings: overrides.onOpenSettings ?? (() => {}),
-    onClick: () => {},
-  } as unknown as Parameters<typeof LeftSidebar>[0];
+    settings: { open: () => false, openSettings: overrides.onOpenSettings },
+    boot: { hasBooted: () => true },
+    notices: { reconnecting: () => false, connection: { value: () => null } },
+    overlays: { quickSwitcherOpen: () => false, whatsNewOpen: () => false },
+    threadDialogs: { terminals: { isOpen: () => false } },
+    findInThread: () => {},
+    openQuickSwitcher: () => {},
+    onContentClick: () => {},
+  } as unknown as ShellRuntime;
 }
 
 describe("LeftSidebar", () => {
   it("keeps focus in the sidebar after the last thread is removed", async () => {
-    const props = createLeftSidebarProps();
+    const shell = createSidebarShell();
     const node = { thread: makeThread("only"), effectiveStatus: "idle" };
     const [nodes, setNodes] = createSignal([node]);
-    Object.assign(props.navigation, {
+    Object.assign(shell.workspace.navigation, {
       displayedSections: () => ({ pinned: [], folders: [], inbox: nodes() }),
       sidebarNodeMap: () => new Map(nodes().map((item) => [item.thread.id, item])),
     });
-    dispose = render(() => <LeftSidebar {...props} />, host);
+    dispose = render(
+      () => (
+        <ShellContext value={shell}>
+          <LeftSidebar />
+        </ShellContext>
+      ),
+      host,
+    );
     host.querySelector<HTMLElement>("[data-thread-row] button")!.focus();
     setNodes([]);
     await vi.waitFor(() =>
@@ -164,19 +184,26 @@ describe("LeftSidebar", () => {
   });
 
   it("waits for the drawer to release the keyboard before moving to the opened thread", async () => {
-    const props = createLeftSidebarProps({ isMobile: () => true });
+    const shell = createSidebarShell({ isMobile: () => true });
     const thread = makeThread("t1");
     const node = { thread, effectiveStatus: "idle" };
     let release!: () => void;
-    Object.assign(props.navigation, {
+    Object.assign(shell.workspace.navigation, {
       displayedSections: () => ({ pinned: [], folders: [], inbox: [node] }),
     });
-    Object.assign(props.layout, {
+    Object.assign(shell.layout, {
       runWhenMainInteractive: (run: () => void) => {
         release = run;
       },
     });
-    dispose = render(() => <LeftSidebar {...props} />, host);
+    dispose = render(
+      () => (
+        <ShellContext value={shell}>
+          <LeftSidebar />
+        </ShellContext>
+      ),
+      host,
+    );
     const main = document.createElement("main");
     main.id = "main-content";
     main.tabIndex = -1;
@@ -192,7 +219,7 @@ describe("LeftSidebar", () => {
   });
 
   it("tracks the connected peer offer on the Settings gear and keeps fleet actions out of the sidebar", async () => {
-    const props = createLeftSidebarProps();
+    const shell = createSidebarShell();
     const [online, setOnline] = createSignal(true);
     const client = {
       invokePluginRpc: vi.fn(async () => ({
@@ -219,7 +246,11 @@ describe("LeftSidebar", () => {
         hostname: "studio.local",
         fleet,
       });
-      return <LeftSidebar {...props} appUpdates={appUpdates} />;
+      return (
+        <ShellContext value={{ ...shell, updates: { ...shell.updates, appUpdates } }}>
+          <LeftSidebar />
+        </ShellContext>
+      );
     }, host);
     const dot = () => host.querySelector('[data-focus-key="settings"] [data-status-dot]');
     await vi.waitFor(() => expect(dot()).not.toBeNull());
@@ -231,10 +262,17 @@ describe("LeftSidebar", () => {
   });
 
   it("announces a remote host update on Settings without showing a sidebar action", () => {
-    const props = createLeftSidebarProps();
+    const shell = createSidebarShell();
     const [available, setAvailable] = createSignal(false);
-    Object.assign(props.appUpdates, { remoteHostUpdate: available });
-    dispose = render(() => <LeftSidebar {...props} />, host);
+    Object.assign(shell.updates.appUpdates, { remoteHostUpdate: available });
+    dispose = render(
+      () => (
+        <ShellContext value={shell}>
+          <LeftSidebar />
+        </ShellContext>
+      ),
+      host,
+    );
     const settings = host.querySelector<HTMLButtonElement>('[data-focus-key="settings"]')!;
     settings.focus();
     setAvailable(true);
@@ -262,8 +300,8 @@ describe("LeftSidebar", () => {
 
     dispose = render(
       () => (
-        <LeftSidebar
-          {...createLeftSidebarProps({
+        <ShellContext
+          value={createSidebarShell({
             isMobile,
             newThreadOpen,
             hasContent,
@@ -272,7 +310,9 @@ describe("LeftSidebar", () => {
             onCheckForUpdates,
             onOpenSettings,
           })}
-        />
+        >
+          <LeftSidebar />
+        </ShellContext>
       ),
       host,
     );
@@ -284,7 +324,7 @@ describe("LeftSidebar", () => {
     expect(host.querySelector('button[aria-label*="check for updates"]')).toBeNull();
     desktopSettings!.click();
     flushSync();
-    expect(onOpenSettings).toHaveBeenCalledWith(desktopSettings, true);
+    expect(onOpenSettings).toHaveBeenCalledWith(null, desktopSettings, undefined, true);
 
     const retryBtn = [...host.querySelectorAll("button")].find(
       (b) => b.textContent?.trim() === "Retry",
@@ -393,8 +433,8 @@ describe("LeftSidebar", () => {
 
     dispose = render(
       () => (
-        <LeftSidebar
-          {...createLeftSidebarProps({
+        <ShellContext
+          value={createSidebarShell({
             isMobile: () => true,
             leftSidebarOpen: leftSidebarVisible,
             leftSidebarVisible,
@@ -403,7 +443,9 @@ describe("LeftSidebar", () => {
               paneScrollEl = el;
             },
           })}
-        />
+        >
+          <LeftSidebar />
+        </ShellContext>
       ),
       host,
     );

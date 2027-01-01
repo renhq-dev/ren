@@ -339,6 +339,7 @@
       "lib/shell": [
         "lib/composer",
         "lib/daemon",
+        "lib/git",
         "lib/harnesses",
         "lib/i18n",
         "lib/interaction",
@@ -346,13 +347,17 @@
         "lib/media",
         "lib/motion",
         "lib/platform",
+        "lib/prWatch",
         "lib/settings",
         "lib/sidebar",
+        "lib/swarm",
         "lib/terminals",
         "lib/threads",
         "lib/timeline",
         "lib/usage",
-        "lib/visuals"
+        "lib/visuals",
+        "lib/voice",
+        "lib/workflows"
       ],
       "lib/sidebar": [
         "lib/daemon",
