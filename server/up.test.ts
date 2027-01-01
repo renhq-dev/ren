@@ -197,6 +197,17 @@ describe("ren up", { timeout: 15_000 }, () => {
     ]);
   });
 
+  it.each([
+    ["0.0.0.0:6780", "127.0.0.1"],
+    ["[::]:6780", "[::1]"],
+  ])("serves the first wildcard address %s over loopback", async (listen, host) => {
+    const { code, calls } = await run("127.0.0.1:0", [
+      { localDaemon: "running", daemonVersion: CURRENT, listen: `${listen},127.0.0.1:6781` },
+    ]);
+    expect(code).toBe(0);
+    expect(calls.at(-1)).toContain(`server ws://${host}:6780 `);
+  });
+
   it("follows a running supervisor whose saved config changed since it started", async () => {
     const { code, calls } = await run("127.0.0.1:6769", [
       { localDaemon: "running", daemonVersion: CURRENT, listen: "127.0.0.1:6768" },

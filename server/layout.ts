@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isRecord } from "../packages/daemon/packages/protocol/src/ren/records.ts";
 
 export type Env = Readonly<Record<string, string | undefined>>;
 
@@ -106,13 +107,8 @@ export function readJsonFile(file: string): unknown {
 export function field(value: unknown, key: string): string {
   let current = value;
   for (const part of key.split(".")) {
-    current =
-      current &&
-      typeof current === "object" &&
-      !Array.isArray(current) &&
-      Object.hasOwn(current, part)
-        ? (current as Record<string, unknown>)[part]
-        : undefined;
+    if (!isRecord(current) || !Object.hasOwn(current, part)) return "";
+    current = current[part];
   }
   if (typeof current === "string") return current;
   return typeof current === "number" || typeof current === "boolean" ? String(current) : "";

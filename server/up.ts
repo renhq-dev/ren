@@ -147,46 +147,78 @@ function describe(status: DaemonStatus): string {
   }
 }
 
+const firstAddress = (listen: string) => listen.split(",", 1)[0]?.trim() ?? "";
+
+function publishedDaemonUrl(addresses: string, home: string, wantedPort: number | null): string {
+  const listen = firstAddress(addresses);
+  const server = `ren server in ${home}`;
+  if (!listen) fail(`${server} publishes no listen address`);
+  const invalid = () => fail(`${server} listens on ${listen}, and ren needs host:port`);
+  const colon = listen.lastIndexOf(":");
+  if (colon <= 0 || listen.startsWith("/") || listen.startsWith("unix:")) return invalid();
+  const port = parsePort(listen.slice(colon + 1)) ?? invalid();
+  if (wantedPort !== null && port !== wantedPort) {
+    fail(
+      `${server} still listens on ${listen}, not port ${wantedPort}; stop it with ren daemon stop, then run up again`,
+    );
+  }
+  if (port === 6767) {
+    fail(
+      `${server} listens on 6767, which is reserved; set daemon.listen in ${path.join(home, "config.json")} to another port`,
+    );
+  }
+  const host = listen.slice(0, colon);
+  const local = host === "0.0.0.0" ? "127.0.0.1" : host === "[::]" ? "[::1]" : host;
+  const url = `ws://${local}:${port}`;
+  try {
+    parseDaemonTarget(url);
+    return url;
+  } catch {
+    return invalid();
+  }
+}
+
 export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | null> {
   const { layout, out } = ctx;
   const stateDir = stateDirOf(ctx.env);
   const env: Env = { ...ctx.env, REN_STATE_DIR: stateDir };
   const daemonHome = path.join(stateDir, "daemon");
   const app = path.join(stateDir, "app");
-  const rawPort = env.PORT?.trim() ?? "";
-  const parsedPort = rawPort ? parsePort(rawPort, { allowLeadingZeros: true }) : 5173;
-  if (parsedPort === null) return fail(`PORT must be a port number, not ${rawPort}`);
-  const port = parsedPort;
+  const rawPort = env.PORT?.trim() || "5173";
+  const port =
+    parsePort(rawPort, { allowLeadingZeros: true }) ??
+    fail(`PORT must be a port number, not ${rawPort}`);
   const host = env.HOST?.trim() || "127.0.0.1";
   const readySeconds = seconds(env, "UP_READY_SECONDS", 30);
   const pnpm = bin(env, "PNPM_BIN", "pnpm");
   const daemon = (...args: string[]) =>
     run([...layout.daemon, "daemon", ...args, "--home", daemonHome], { env, inherit: true });
 
+  const build = async (task: "build" | "build:daemon") => {
+    const result = await run([pnpm, "run", task], { env, cwd: layout.root, inherit: true });
+    if (result.code !== 0) fail(`pnpm run ${task} failed`);
+  };
+
   if (layout.mode === "checkout") {
     if (!existsSync(layout.daemon[0])) fail("run pnpm install first");
-    if (
-      (await run([pnpm, "run", "build:daemon"], { env, cwd: layout.root, inherit: true })).code !==
-      0
-    ) {
-      fail("pnpm run build:daemon failed");
-    }
+    await build("build:daemon");
   }
 
   const wantedRaw = env.REN_DAEMON_PORT?.trim() ?? "";
   const wantedPort = wantedRaw ? parseDaemonPort(wantedRaw, "up") : null;
   const configFile = path.join(daemonHome, "config.json");
   const created = await ensureDaemonHomeConfig(ctx, env, daemonHome, "up", wantedPort);
+  const config = readJsonFile(configFile);
   if (!created && wantedPort !== null) {
-    const configured = field(readJsonFile(configFile), "daemon.listen");
-    const first = (configured.split(",")[0] ?? "").trim();
+    const configured = field(config, "daemon.listen");
+    const first = firstAddress(configured);
     if (first.slice(first.lastIndexOf(":") + 1) !== String(wantedPort)) {
       fail(
         `ren server in ${daemonHome} listens on ${configured || "the default address"}, not port ${wantedPort}; unset REN_DAEMON_PORT, or set REN_STATE_DIR to a new directory`,
       );
     }
   }
-  if (readJsonFile(configFile) === null) fail(`couldn't read ${configFile}`);
+  if (config === null) fail(`couldn't read ${configFile}`);
 
   const want = daemonRelease(layout);
   const unready = (status: DaemonStatus): never => {
@@ -215,42 +247,14 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
     );
   }
 
-  const listen = (status.listen.split(",")[0] ?? "").trim();
-  if (!listen) fail(`ren server in ${daemonHome} publishes no listen address`);
-  const needsHostPort = (): never =>
-    fail(`ren server in ${daemonHome} listens on ${listen}, and ren needs host:port`);
-  if (listen.startsWith("/") || listen.startsWith("unix:") || listen.endsWith(".sock"))
-    needsHostPort();
-  const colon = listen.lastIndexOf(":");
-  let daemonHost = colon > 0 ? listen.slice(0, colon) : "";
-  const parsedDaemonPort = colon > 0 ? parsePort(listen.slice(colon + 1)) : null;
-  if (!daemonHost || parsedDaemonPort === null) return needsHostPort();
-  const daemonPort = parsedDaemonPort;
-  if (wantedPort !== null && daemonPort !== wantedPort) {
-    fail(
-      `ren server in ${daemonHome} still listens on ${listen}, not port ${wantedPort}; stop it with ren daemon stop, then run up again`,
-    );
-  }
-  if (daemonPort === 6767) {
-    fail(
-      `ren server in ${daemonHome} listens on 6767, which is reserved; set daemon.listen in ${configFile} to another port`,
-    );
-  }
-  if (daemonHost === "0.0.0.0") daemonHost = "127.0.0.1";
-  if (daemonHost === "[::]") daemonHost = "[::1]";
-  try {
-    parseDaemonTarget(`ws://${daemonHost}:${daemonPort}`);
-  } catch {
-    needsHostPort();
-  }
+  const daemonUrl = publishedDaemonUrl(status.listen, daemonHome, wantedPort);
 
   if (layout.appSource) {
     if (await syncApp(layout.appSource, app, stateDir))
       out(`up: published renhq ${layout.version} into ${app}`);
   } else if (!existsSync(path.join(app, "index.html"))) {
     out(`up: building ren into ${app}`);
-    if ((await run([pnpm, "run", "build"], { env, cwd: layout.root, inherit: true })).code !== 0)
-      fail("pnpm run build failed");
+    await build("build");
     await syncApp(path.join(layout.root, "dist"), app, stateDir);
   }
 
@@ -268,7 +272,7 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
   let stop: () => Promise<void>;
   try {
     stop = await ctx.serve({
-      daemonUrl: `ws://${daemonHost}:${daemonPort}`,
+      daemonUrl,
       port,
       host,
       appDir: app,
@@ -276,7 +280,7 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
       serverMode,
     });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
+    if (field(error, "code") !== "EADDRINUSE") throw error;
     const retry = `PORT=${port < 65535 ? port + 1 : port - 1}`;
     const up = `${retry} ${upHint(layout)}`;
     return fail(

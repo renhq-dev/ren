@@ -19,7 +19,7 @@ import {
   parseOriginFormUrl,
   sendCompressed,
 } from "./httpUtils.ts";
-import { canonicalPath, formatHost, parsePort, resolveStateDir } from "./layout.ts";
+import { canonicalPath, field, formatHost, parsePort, resolveStateDir } from "./layout.ts";
 import { isInsideDir } from "./localMediaRoutes.ts";
 import { createLocalRoutes, type LocalRoutesOptions } from "./localRoutes.ts";
 
@@ -325,7 +325,7 @@ if (import.meta.main) {
   try {
     daemonUrl = resolveDaemonUrl(process.env);
   } catch (err) {
-    console.error(`ren: REN_DAEMON_URL ${(err as Error).message}`);
+    console.error(`ren: REN_DAEMON_URL ${field(err, "message")}`);
     process.exit(1);
   }
   const { server, close } = createRenServer({

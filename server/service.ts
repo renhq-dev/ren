@@ -416,8 +416,9 @@ export function spawnDetachedServiceRestart(options: {
   child.unref();
 }
 
-export async function runService(command: string | undefined, ctx: CliContext): Promise<void> {
-  if (!SERVICE_COMMANDS.includes(command as (typeof SERVICE_COMMANDS)[number])) {
+export async function runService(input: string | undefined, ctx: CliContext): Promise<void> {
+  const command = SERVICE_COMMANDS.find((value) => value === input);
+  if (!command) {
     throw new CliError(`usage: ren service ${SERVICE_COMMANDS.join("|")}`, 2);
   }
   if (ctx.platform !== "darwin") {
