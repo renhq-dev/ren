@@ -8,6 +8,10 @@ import { pathToFileURL } from "node:url";
 import { parseArgs as parseFlags } from "node:util";
 import { webkit } from "playwright-core";
 import { installFocusRingGuard } from "./focus-rings.mjs";
+import {
+  formatStabilityCulprits,
+  installStabilityObserverInitScript,
+} from "./stability-telemetry.mjs";
 import { formatQaScenarioList, getQaScenario, QA_SCENARIO_NAMES } from "./qa-scenarios/index.ts";
 import { runQaCli } from "./qa-cli.ts";
 import { cliArgs, parseChoice, readSandboxOptions, SANDBOX_OPTIONS } from "./sandbox/args.ts";
@@ -121,10 +125,12 @@ export function collectCspErrors(viewport, violations) {
   return violations.map((violation) => formatCspViolationError(viewport, violation));
 }
 
-export function evaluateClsBudget(viewport, rawCls, maxCls, clsSupported = true) {
-  const actual = normalizeRawCls(rawCls);
+export function evaluateClsBudget(viewport, rawCls, maxCls, stability) {
+  const nativeActual = normalizeRawCls(rawCls);
+  const syntheticActual = normalizeRawCls(stability?.syntheticCls);
+  const actual = Math.max(nativeActual, syntheticActual);
   const cls = roundCls(actual);
-  if (maxCls !== undefined && !clsSupported) {
+  if (maxCls !== undefined && stability?.clsSupported === false && !Number.isFinite(stability.syntheticCls)) {
     return {
       cls,
       error: {
@@ -132,7 +138,7 @@ export function evaluateClsBudget(viewport, rawCls, maxCls, clsSupported = true)
         kind: "cls-unsupported",
         cls,
         maxCls,
-        message: `--max-cls budget ${maxCls} requires layout-shift API support, which this browser lacks`,
+        message: `--max-cls budget ${maxCls} requires native or synthetic layout-shift measurements`,
       },
     };
   }
@@ -140,6 +146,8 @@ export function evaluateClsBudget(viewport, rawCls, maxCls, clsSupported = true)
     return { cls, error: null };
   }
   const reported = cls > maxCls ? cls : actual;
+  const culprits = formatStabilityCulprits(stability?.bootShifts);
+  const detail = culprits ? ` (${culprits})` : "";
   return {
     cls,
     error: {
@@ -147,7 +155,7 @@ export function evaluateClsBudget(viewport, rawCls, maxCls, clsSupported = true)
       kind: "cls",
       cls,
       maxCls,
-      message: `CLS ${reported} exceeded --max-cls budget ${maxCls}`,
+      message: `CLS ${reported} exceeded --max-cls budget ${maxCls}${detail}`,
     },
   };
 }
@@ -496,27 +504,43 @@ async function drainQaTelemetry(page) {
   const cspViolations = [];
   let mainCls = 0;
   let mainClsSupported = false;
+  let syntheticCls;
+  let bootShifts = [];
   const mainFrame = page.mainFrame();
   for (const frame of page.frames()) {
     try {
       const frameTelemetry = await frame.evaluate(() => {
         const state = globalThis.__renQaTelemetry;
-        if (!state) return { cspViolations: [], cls: 0, clsSupported: false };
-        if (typeof state.flush === "function") state.flush();
-        const nextCsp = Array.isArray(state.cspViolations) ? state.cspViolations.splice(0) : [];
-        const cls = typeof state.cls === "number" && Number.isFinite(state.cls) ? state.cls : 0;
-        return { cspViolations: nextCsp, cls, clsSupported: state.clsSupported === true };
+        const stability = globalThis.__renQaStability?.getReport?.();
+        if (state && typeof state.flush === "function") state.flush();
+        const nextCsp = Array.isArray(state?.cspViolations) ? state.cspViolations.splice(0) : [];
+        const cls =
+          typeof state?.cls === "number" && Number.isFinite(state.cls) ? state.cls : 0;
+        const nextSynthetic =
+          typeof stability?.syntheticCls === "number" && Number.isFinite(stability.syntheticCls)
+            ? stability.syntheticCls
+            : undefined;
+        const nextShifts = Array.isArray(stability?.bootShifts) ? stability.bootShifts : [];
+        return {
+          cspViolations: nextCsp,
+          cls,
+          clsSupported: state?.clsSupported === true,
+          syntheticCls: nextSynthetic,
+          bootShifts: nextShifts,
+        };
       });
       cspViolations.push(...frameTelemetry.cspViolations);
       if (frame === mainFrame) {
         mainCls = frameTelemetry.cls;
         mainClsSupported = frameTelemetry.clsSupported;
+        syntheticCls = frameTelemetry.syntheticCls;
+        bootShifts = frameTelemetry.bootShifts;
       }
     } catch {
       continue;
     }
   }
-  return { cspViolations, cls: mainCls, clsSupported: mainClsSupported };
+  return { cspViolations, cls: mainCls, clsSupported: mainClsSupported, syntheticCls, bootShifts };
 }
 
 async function run(signal) {
@@ -596,8 +620,11 @@ async function run(signal) {
         });
         await page.addInitScript(installFocusRingGuard);
         await page.addInitScript(installQaTelemetryInitScript);
+        await page.addInitScript(installStabilityObserverInitScript);
         let maxObservedCls = 0;
         let clsSupported = false;
+        let maxObservedSyntheticCls;
+        let latestBootShifts = [];
         const bootRequests = [];
         let capturingBoot = true;
         const isSameOrigin = (raw) => {
@@ -671,6 +698,10 @@ async function run(signal) {
           cspViolations.push(...preHookTelemetry.cspViolations);
           maxObservedCls = Math.max(maxObservedCls, preHookTelemetry.cls);
           clsSupported ||= preHookTelemetry.clsSupported;
+          maxObservedSyntheticCls = preHookTelemetry.syntheticCls;
+          if (preHookTelemetry.bootShifts.length > latestBootShifts.length) {
+            latestBootShifts = preHookTelemetry.bootShifts;
+          }
           await Promise.race([
             interrupted,
             hook({
@@ -715,8 +746,18 @@ async function run(signal) {
         cspViolations.push(...finalTelemetry.cspViolations);
         maxObservedCls = Math.max(maxObservedCls, finalTelemetry.cls);
         clsSupported ||= finalTelemetry.clsSupported;
+        if (finalTelemetry.syntheticCls !== undefined) {
+          maxObservedSyntheticCls = Math.max(maxObservedSyntheticCls ?? 0, finalTelemetry.syntheticCls);
+        }
+        if (finalTelemetry.bootShifts.length > latestBootShifts.length) {
+          latestBootShifts = finalTelemetry.bootShifts;
+        }
         summary.errors.push(...collectCspErrors(name, cspViolations));
-        const clsResult = evaluateClsBudget(name, maxObservedCls, opts.maxCls, clsSupported);
+        const clsResult = evaluateClsBudget(name, maxObservedCls, opts.maxCls, {
+          clsSupported,
+          syntheticCls: maxObservedSyntheticCls,
+          bootShifts: latestBootShifts,
+        });
         if (clsResult.error) summary.errors.push(clsResult.error);
         summary.shots.push({
           viewport: name,
@@ -726,6 +767,7 @@ async function run(signal) {
           dpr: viewport.deviceScaleFactor,
           cls: clsResult.cls,
           clsSupported,
+          bootShifts: latestBootShifts.length,
         });
       } finally {
         await context.close();

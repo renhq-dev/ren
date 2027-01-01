@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { installFocusRingGuard } from "./focus-rings.mjs";
 import {
+  formatStabilityCulprits,
+  installStabilityObserverInitScript,
+} from "./stability-telemetry.mjs";
+import {
   applyTargetLang,
   checkColdBootI18nChunks,
   classifyI18nChunkUrl,
@@ -571,11 +575,11 @@ describe("qa-webkit CLS rounding and budget evaluation", () => {
         message: "CLS 0.05004 exceeded --max-cls budget 0.05",
       },
     });
-    expect(evaluateClsBudget("desktop", 0, undefined, false)).toEqual({
+    expect(evaluateClsBudget("desktop", 0, undefined, { clsSupported: false })).toEqual({
       cls: 0,
       error: null,
     });
-    expect(evaluateClsBudget("desktop", 0, 0.05, false)).toEqual({
+    expect(evaluateClsBudget("desktop", 0, 0.05, { clsSupported: false })).toEqual({
       cls: 0,
       error: {
         viewport: "desktop",
@@ -583,9 +587,46 @@ describe("qa-webkit CLS rounding and budget evaluation", () => {
         cls: 0,
         maxCls: 0.05,
         message:
-          "--max-cls budget 0.05 requires layout-shift API support, which this browser lacks",
+          "--max-cls budget 0.05 requires native or synthetic layout-shift measurements",
       },
     });
+    expect(
+      evaluateClsBudget("desktop", 0, 0, {
+        clsSupported: false,
+        syntheticCls: 0.0042,
+        bootShifts: [
+          {
+            t: 38,
+            kind: "mount",
+            desc: 'button[data-picker-trigger="reasoning"]',
+            delta: "578,515 66x36",
+          },
+          {
+            t: 38,
+            kind: "shift",
+            desc: 'button[data-picker-trigger="model"]',
+            delta: "dx=0 dy=0 dw=23.2 dh=0",
+          },
+        ],
+      }),
+    ).toEqual({
+      cls: 0.0042,
+      error: {
+        viewport: "desktop",
+        kind: "cls",
+        cls: 0.0042,
+        maxCls: 0,
+        message:
+          'CLS 0.0042 exceeded --max-cls budget 0 (mount button[data-picker-trigger="reasoning"] (578,515 66x36) @38ms; shift button[data-picker-trigger="model"] (dx=0 dy=0 dw=23.2 dh=0) @38ms)',
+      },
+    });
+    expect(
+      formatStabilityCulprits([
+        { t: 10, kind: "shift", desc: "form", delta: "dy=12" },
+        { t: 20, kind: "shift", desc: "form", delta: "dy=12" },
+      ]),
+    ).toBe("shift form (dy=12) @10ms");
+    expect(() => installStabilityObserverInitScript()).not.toThrow();
   });
 });
 
