@@ -1,4 +1,5 @@
 import {
+  createDeferred,
   createEffect,
   createMemo,
   createSignal,
@@ -46,22 +47,15 @@ export function createTimelineStatusArrival(options: {
   hydratingSnapshot: Accessor<boolean>;
   replyHandoff: Accessor<boolean>;
 }): Accessor<"materialize" | null> {
-  const [shownThreadId, setShownThreadId] = createSignal<string | null>(null);
-  createEffect(
-    () => ({ id: options.renderedThreadId(), visible: options.columnVisible() }),
-    ({ id, visible }) => {
-      if (!visible || !id) {
-        setShownThreadId(null);
-        return;
-      }
-      if (untrack(shownThreadId) !== id) {
-        queueMicrotask(() => {
-          if (untrack(options.renderedThreadId) === id && untrack(options.columnVisible)) {
-            setShownThreadId(id);
-          }
-        });
-      }
+  const visibleThreadId = createMemo(() =>
+    options.columnVisible() ? options.renderedThreadId() : null,
+  );
+  const shownThreadId = createDeferred<string | null>(
+    () => {
+      const id = visibleThreadId();
+      return id ? Promise.resolve(id) : null;
     },
+    { loadingValue: null },
   );
 
   const handoffThreadId = createMemo<string | null>((previous = null) => {
@@ -78,6 +72,7 @@ export function createTimelineStatusArrival(options: {
       options.switching() ||
       options.hydratingSnapshot() ||
       options.replyHandoff() ||
+      !id ||
       shownThreadId() !== id
     ) {
       return null;
@@ -178,7 +173,6 @@ export function bindTimelineViewportEffects(options: {
   bottomInset: Accessor<number>;
   promptOpen: Accessor<boolean>;
   searchOpen: Accessor<boolean>;
-  onAtBottomChange: (atBottom: boolean) => void;
 }): Accessor<boolean> {
   const { session, anchor, threadArrival } = options;
   const promptArrival = createArrivalMark();
@@ -231,7 +225,7 @@ export function bindTimelineViewportEffects(options: {
     if (!ready) threadArrival.cancel();
   });
 
-  const atBottom = createMemo(() =>
+  return createMemo(() =>
     timelineAtBottom({
       ready: session.ready(),
       failed: session.loadError() !== null,
@@ -240,11 +234,6 @@ export function bindTimelineViewportEffects(options: {
       atLatest: options.atLatest(),
     }),
   );
-  createEffect(atBottom, (bottom) => {
-    options.onAtBottomChange(bottom);
-  });
-  onSettled(() => () => options.onAtBottomChange(false));
-  return atBottom;
 }
 
 export function bindTimelineSearchEffects(options: {

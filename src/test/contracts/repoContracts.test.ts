@@ -99,10 +99,8 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/composer/SuggestionPopover.tsx": 1,
   "src/components/firstRun/HostSetupCard.tsx": 1,
   "src/components/git/FileDiff.tsx": 1,
-  "src/components/git/GitView.tsx": 2,
   "src/components/git/gitNav.tsx": 3,
   "src/components/rightSidebar/RightSidebar.tsx": 1,
-  "src/components/settings/ModelField.tsx": 1,
   "src/components/settings/ThreadTitlesSection.tsx": 1,
   "src/components/settings/schedules/ScheduleEditor.tsx": 1,
   "src/components/setup/ServerSetup.tsx": 1,
@@ -112,7 +110,6 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/terminals/TerminalCanvas.tsx": 2,
   "src/components/thread/SubagentView.tsx": 1,
   "src/components/thread/ThreadActions.tsx": 1,
-  "src/components/thread/ThreadPeekView.tsx": 1,
   "src/components/timeline/CodeBlock.tsx": 1,
   "src/components/timeline/FilePreviewMarkdown.tsx": 2,
   "src/components/timeline/OutOfQuotaTail.tsx": 1,
@@ -124,8 +121,8 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/topBar/TopChrome.tsx": 1,
 };
 
-const COMPONENT_CREATE_EFFECT_MAX_FILES = 31;
-const COMPONENT_CREATE_EFFECT_MAX_CALLS = 39;
+const COMPONENT_CREATE_EFFECT_MAX_FILES = 28;
+const COMPONENT_CREATE_EFFECT_MAX_CALLS = 35;
 
 function isFeatureComponentFile(file: string): boolean {
   return (

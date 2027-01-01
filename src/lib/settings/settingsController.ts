@@ -127,11 +127,25 @@ export function createSettingsController(options: SettingsControllerOptions) {
   const { daemon, sidebar } = options;
   const [open, setOpen] = createSignal(false);
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
-  const [rawTab, setTab] = createSignal<SettingsView>(DEFAULT_SETTINGS_TAB);
-  const tab = createMemo<SettingsView>(() =>
-    !options.isMobile() && rawTab() === "index" ? DEFAULT_SETTINGS_TAB : rawTab(),
+  const normalizeTab = (view: SettingsView) =>
+    !options.isMobile() && view === "index" ? DEFAULT_SETTINGS_TAB : view;
+  const [tab, setView] = createSignal<SettingsView>((prev = DEFAULT_SETTINGS_TAB) =>
+    normalizeTab(prev),
   );
-  const [requestedHostId, setSelectedHostId] = createSignal<HostIdInput | null>(null);
+  const setTab = (view: SettingsView) => setView(normalizeTab(view));
+  const registeredHosts = createMemo(() =>
+    daemon.hostPool.loaded() ? daemon.hostPool.hostById() : null,
+  );
+  const availableHost = (id: HostIdInput | null) => {
+    if (!id) return null;
+    const host = relativeHost(id, daemon.hostPool.primaryHost()?.serverId);
+    const hosts = registeredHosts();
+    return host && hosts && !hosts.has(host) ? null : host;
+  };
+  const [requestedHostId, setRequestedHostId] = createSignal<HostIdInput | null>((prev = null) =>
+    open() ? prev : availableHost(prev),
+  );
+  const setSelectedHostId = (id: HostIdInput | null) => setRequestedHostId(availableHost(id));
   const selectedHostId = createMemo(() =>
     relativeHost(requestedHostId(), daemon.hostPool.primaryHost()?.serverId),
   );
@@ -167,26 +181,11 @@ export function createSettingsController(options: SettingsControllerOptions) {
     setSelectedHostId(nextId);
   };
 
-  const missingHost = createMemo(() => {
-    const pool = daemon.hostPool;
-    const id = selectedHostId();
-    return id && pool.loaded() && !pool.hostById().has(id) ? id : null;
+  createEffect(registeredHosts, (hosts, previous) => {
+    const id = untrack(selectedHostId);
+    if (untrack(open) && id && hosts && !hosts.has(id) && (!previous || previous.has(id)))
+      switchHost(null);
   });
-  createEffect(
-    () => ({ missing: missingHost(), isOpen: open() }),
-    ({ missing, isOpen }) => {
-      if (!missing) return;
-      if (!isOpen) setSelectedHostId(null);
-      else switchHost(null);
-    },
-  );
-
-  createEffect(
-    () => !options.isMobile() && rawTab() === "index",
-    (reset) => {
-      if (reset) setTab(DEFAULT_SETTINGS_TAB);
-    },
-  );
 
   const hostScope = createMemo<SettingsHostScope | null>(() => {
     const pool = daemon.hostPool;

@@ -39,7 +39,6 @@ interface TimelineViewportBinding {
   bottomInset: () => number;
   promptOpen: () => boolean;
   searchOpen: () => boolean;
-  onAtBottomChange: (atBottom: boolean) => void;
 }
 
 export function createTimelineViewport(options: TimelineViewportOptions) {
@@ -215,7 +214,6 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
       bottomInset: binding.bottomInset,
       promptOpen: binding.promptOpen,
       searchOpen: binding.searchOpen,
-      onAtBottomChange: binding.onAtBottomChange,
     });
   };
 

@@ -173,7 +173,7 @@ export function createPeekLookup(options: {
 
 export function createThreadPeek() {
   const [stack, setStack] = createSignal<readonly PeekEntry[]>([]);
-  const [atBottom, setAtBottom] = createSignal(false);
+  const [timeline, setTimeline] = createSignal<{ atBottom: Accessor<boolean> } | null>(null);
   const [readyThreadId, setReadyThreadId] = createSignal<string | null>(null);
   const [panel, setPanel] = createSignal<HTMLElement>();
   const [promoting, setPromoting] = createSignal(false);
@@ -291,7 +291,7 @@ export function createThreadPeek() {
     const el = panel();
     return {
       threadId: id,
-      atBottom: atBottom() && readyThreadId() === id,
+      atBottom: readyThreadId() === id && Boolean(timeline()?.atBottom()),
       topmost: Boolean(el) && topModalPanel() === el,
     };
   };
@@ -317,7 +317,7 @@ export function createThreadPeek() {
     promote,
     presence,
     panel,
-    setAtBottom,
+    setTimeline,
     setReadyThreadId,
     setPanel,
   };

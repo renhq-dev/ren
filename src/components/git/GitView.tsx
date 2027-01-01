@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
+import { createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { diffOrderMode } from "../../lib/git/diffOrder";
 import {
@@ -176,8 +176,6 @@ function ChangesHeader(props: GitViewProps & { state: ChangesState }) {
 
 function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   let listEl: HTMLDivElement | undefined;
-  const [opened, setOpened] = createSignal<string | null>(null);
-  const [focusedKey, setFocusedKey] = createSignal<string | null>(null);
   const isMobile = createMemo(() => props.isMobile);
   const railReturn = createRailReturn(() => props.state.depth());
   const showDesktopHeader = createMemo(() => !isMobile() && props.state.tree.files().length > 0);
@@ -189,23 +187,18 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   });
   const orderResetKey = createMemo(() => props.diff.mode());
   const revealKey = createMemo(() => `${diffOrderMode()}:${diffLayoutMode()}`);
-  createEffect(
-    () => props.diff.mode(),
-    () => {
-      setOpened(null);
-      setFocusedKey(null);
-    },
-    { defer: true },
-  );
-  createEffect(
-    () => [props.state.path(), diffLayoutMode(), isMobile()] as const,
-    ([next, layout, mobile]) => {
-      if (next) setOpened(next);
-      if (mobile && next !== null && untrack(props.state.depth) === 1) {
-        railReturn.remember(next, true);
-      }
-      if (layout === "tree" && next) setFocusedKey(fileNodeKey(next));
-    },
+  const opened = createMemo<{ mode: DiffMode; path: string | null }>((prev) => {
+    const mode = orderResetKey();
+    const path = props.state.path() ?? (prev?.mode === mode ? prev.path : null);
+    return { mode, path };
+  });
+  const [focusedKey, setFocusedKey] = createSignal<string | null>(() => {
+    const path = opened().path;
+    return diffLayoutMode() === "tree" && path ? fileNodeKey(path) : null;
+  });
+  bindObserver(
+    () => (isMobile() && props.state.depth() === 1 ? props.state.path() : null),
+    (path) => railReturn.remember(path, true),
   );
   revealSelected(
     () => listEl,
@@ -221,7 +214,7 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   const tabbablePath = createMemo(() => {
     const files = props.state.tree.files();
     if (!isMobile()) return props.state.path() ?? files.at(0)?.path ?? null;
-    const last = opened();
+    const last = opened().path;
     return files.some((file) => file.path === last) ? last : (files.at(0)?.path ?? null);
   });
 

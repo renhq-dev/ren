@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, type Accessor } from "solid-js";
+import { createMemo, createSignal, type Accessor } from "solid-js";
 import { t } from "../i18n/runtime";
 import { ignoreHeldKey } from "../interaction/inputGuards";
 import { allEnabled, moveListIndex } from "../interaction/listNav";
@@ -7,47 +7,50 @@ import { suggestionActionForKey } from "./composerKeys";
 interface Selection {
   index: number;
   key: string | null;
-  source: "keyboard" | "pointer";
 }
 
-const UNSELECTED: Selection = { index: 0, key: null, source: "keyboard" };
+const UNSELECTED: Selection = { index: 0, key: null };
 
 export function createSuggestionList<T>(items: Accessor<readonly T[]>, by: (item: T) => string) {
-  const [selection, setSelection] = createSignal(UNSELECTED);
-  const selectedIndex = createMemo(() => {
-    const { index, key } = selection();
-    const matches = (item: T | undefined) => item !== undefined && by(item) === key;
-    return matches(items()[index]) ? index : Math.max(0, items().findIndex(matches));
+  const [request, setRequest] = createSignal(UNSELECTED);
+  const [selectionSource, setSource] = createSignal<"keyboard" | "pointer">("keyboard");
+  const selection = createMemo<Selection & { request: Selection }>((prev) => {
+    const pick = request();
+    const current = prev?.request === pick ? prev : pick;
+    const list = items();
+    const item = list[current.index];
+    const index =
+      item !== undefined && by(item) === current.key
+        ? current.index
+        : Math.max(
+            0,
+            list.findIndex((entry) => by(entry) === current.key),
+          );
+    const next = list[index];
+    return { request: pick, index, key: next === undefined ? current.key : by(next) };
   });
+  const selectedIndex = createMemo(() => selection().index);
   const selected = (): T | undefined => items()[selectedIndex()];
 
-  const select = (index: number, source: Selection["source"]) => {
+  const select = (index: number, source: "keyboard" | "pointer") => {
     const item = items()[index];
-    if (item !== undefined) setSelection({ index, key: by(item), source });
+    if (item === undefined) return;
+    setRequest({ index, key: by(item) });
+    setSource(source);
   };
-
-  createEffect(
-    () => {
-      const item = selected();
-      const idx = selectedIndex();
-      const key = item !== undefined ? by(item) : null;
-      return key !== null && key !== selection().key ? { index: idx, key } : null;
-    },
-    (next) => {
-      if (next) setSelection((prev) => ({ ...prev, index: next.index, key: next.key }));
-    },
-  );
 
   return {
     selectedIndex,
     selected,
-    selectionSource: () => selection().source,
+    selectionSource,
     move: (move: "next" | "previous") =>
       select(moveListIndex(allEnabled(items().length), selectedIndex(), move, true), "keyboard"),
     hover: (index: number) => select(index, "pointer"),
-    reset: () => setSelection(UNSELECTED),
-    resetSource: () =>
-      setSelection((prev) => (prev.source === "keyboard" ? prev : { ...prev, source: "keyboard" })),
+    reset: () => {
+      setRequest({ ...UNSELECTED });
+      setSource("keyboard");
+    },
+    resetSource: () => setSource("keyboard"),
   };
 }
 

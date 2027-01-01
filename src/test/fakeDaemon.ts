@@ -60,7 +60,7 @@ export function fakePeer(
 }
 
 export function fakeHostPool(overrides: Partial<HostPool> = {}): HostPool {
-  const [hasRemoteTerminals, setHasRemoteTerminals] = createSignal(false);
+  const [remoteTerminals, setRemoteTerminals] = createSignal<(() => boolean) | null>(null);
   const pool: HostPool = {
     loaded: () => true,
     primaryHost: () => ({ serverId: "srv_mac", label: "Mac" }),
@@ -68,9 +68,11 @@ export function fakeHostPool(overrides: Partial<HostPool> = {}): HostPool {
     onlinePeers: () => pool.hosts().filter((host) => host.enabled && host.status === "online"),
     multiHostActive: () =>
       pool.hosts().some((host) => host.enabled) ||
-      hasRemoteTerminals() ||
+      remoteTerminals()?.() ||
       pool.listedChannels().some((peer) => peer.threads().length > 0),
-    setHasRemoteTerminals,
+    setRemoteTerminals: (source: (() => boolean) | null) => {
+      setRemoteTerminals(() => source);
+    },
     hostById: () =>
       new Map(
         pool.hosts().flatMap((host) => (host.serverId ? [[asHostId(host.serverId), host]] : [])),

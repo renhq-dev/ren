@@ -30,6 +30,7 @@ import {
 } from "../harnesses/models";
 import type { OptionValues } from "../harnesses/options";
 import { matchProfile } from "../harnesses/profiles";
+import { createKeyedSignal } from "../interaction/reactive";
 import { joinResetKey } from "../interaction/stableOrder";
 import { i18n } from "../i18n/runtime";
 import { getLocationProjectId, locationHostId } from "../locations/locationCatalog";
@@ -120,38 +121,86 @@ export type NewThreadStore = StoreAccessors<ReturnType<typeof createNewThreadSto
 export function createNewThreadStore(options: NewThreadStoreOptions) {
   const { daemon, sidebar, optimistic } = options;
   const { primaryHostId, remoteHostId } = daemon;
-  const hydrateContent = (wireText: string): DraftContent => {
-    const hydrated = hydrateDraftFromWireText(wireText, untrack(daemon.threads), {
-      primaryHostId: untrack(primaryHostId),
+  const initialDraft = loadNewThreadDraft();
+  const draftFolders = createMemo(() =>
+    (sidebar.initialSettled?.() ?? true) ? sidebar.state().folders : null,
+  );
+  const [draftState, setDraftState] = createSignal<{
+    draft: NewThreadDraft;
+    open: boolean;
+    handoff?: { id: string; select: boolean };
+    deletedFolderId?: string;
+  }>((prev = { draft: initialDraft, open: options.initiallyOpen ?? false }) => {
+    const current = prev.draft;
+    if (current.pendingAgentId && hasCreatedPendingThread(current, daemon.threads())) {
+      return {
+        draft: createEmptyNewThreadDraft(),
+        open: false,
+        handoff: { id: current.pendingAgentId, select: prev.open },
+      };
+    }
+    const folders = draftFolders();
+    if (current.folderId && folders && !folders.some((f) => f.id === current.folderId)) {
+      return {
+        draft: { ...current, folderId: null, hasExplicitFolder: false },
+        open: prev.open,
+        deletedFolderId: current.folderId,
+      };
+    }
+    return prev;
+  });
+  const draft = createMemo(() => draftState().draft);
+  const setDraft = (update: NewThreadDraft | ((current: NewThreadDraft) => NewThreadDraft)) =>
+    setDraftState(({ draft, open }) => ({
+      open,
+      draft: typeof update === "function" ? update(draft) : update,
+    })).draft;
+  const newThreadOpen = createMemo(() => draftState().open);
+  const setDraftOpen = (open: boolean) => setDraftState((prev) => ({ ...prev, open }));
+  const draftShown = createMemo(() => newThreadOpen() || Boolean(options.draftPresented?.()));
+  const handoff = createMemo<{ id: string; select: boolean } | null>(
+    (prev) => prev ?? draftState().handoff ?? null,
+  );
+  const [passiveFallback, setPassiveFallback] = createKeyedSignal(
+    handoff,
+    (created) => !created && Boolean(options.initiallyOpen),
+  );
+  const [contentInput, setDraftContent] = createKeyedSignal(
+    handoff,
+    (created): string | DraftContent => (created ? "" : initialDraft.text),
+  );
+  const hydrated = createMemo<{ wire: string | null; content: DraftContent }>((prev) => {
+    const input = contentInput();
+    if (typeof input !== "string") return { wire: null, content: input };
+    if (prev?.wire === input && (!hasPotentialWireMention(prev.content.text) || !draftShown())) {
+      return prev;
+    }
+    const { text, bindings } = hydrateDraftFromWireText(input, daemon.threads(), {
+      primaryHostId: primaryHostId(),
       sourceHostId: "",
     });
-    return { text: hydrated.text, mentions: hydrated.bindings };
-  };
-
-  const initialDraft = loadNewThreadDraft();
-  const initialHydrated = hydrateContent(initialDraft.text);
-  const [newThreadOpen, setDraftOpen] = createSignal(options.initiallyOpen ?? false);
-  const [passiveFallback, setPassiveFallback] = createSignal(options.initiallyOpen ?? false);
-  const draftShown = createMemo(() => newThreadOpen() || Boolean(options.draftPresented?.()));
-  const [draft, setDraft] = createSignal<NewThreadDraft>(initialDraft);
-  const [draftContent, setDraftContent] = createSignal<DraftContent>(initialHydrated);
-  createEffect(primaryHostId, (primary) => {
-    if (primary) setDraftContent((current) => normalizeDraftHost(current, primary));
+    return { wire: input, content: { text, mentions: bindings } };
   });
-  const [pendingWireHydration, setPendingWireHydration] = createSignal(
-    hasPotentialWireMention(initialHydrated.text),
-  );
+  const draftContent = createMemo(() => {
+    const primary = primaryHostId();
+    const { content } = hydrated();
+    return primary ? normalizeDraftHost(content, primary) : content;
+  });
   let latestSessionId = 1;
   let resetSessionId: number | null = null;
-  const [sessionId, setSessionId] = createSignal(1);
+  const [sessionId, setSessionId] = createSignal<number>((prev = 1) =>
+    handoff() ? prev + 1 : prev,
+  );
   const bumpSessionId = () => {
     latestSessionId += 1;
     setSessionId(latestSessionId);
   };
   const [editedSession, setEditedSession] = createSignal(0);
-  const [files, setFiles] = createSignal(NO_FILES);
-  const [error, setError] = createSignal<string | null>(null);
-  const [focusKey, setFocusKey] = createSignal(options.initiallyOpen ? -1 : 0);
+  const [files, setFiles] = createKeyedSignal(handoff, () => NO_FILES);
+  const [error, setError] = createKeyedSignal(handoff, (): string | null => null);
+  const [focusKey, setFocusKey] = createKeyedSignal(handoff, (created): number =>
+    !created && options.initiallyOpen ? -1 : 0,
+  );
   const [locationRequest, setLocationRequest] = createSignal<{
     seq: number;
     byKeyboard: boolean;
@@ -397,17 +446,20 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       !hasContent() && !next.pendingAgentId && loadNewThreadDraft().pendingAgentId;
     if (!holdsSubmission) saveNewThreadDraft(next);
   };
-  const clearDraftFolder = (cur = draft()) => {
-    if (!cur.hasExplicitFolder && cur.folderId === null) return;
-    const prevFolderId = cur.folderId;
-    setDraft((current) => ({ ...current, folderId: null, hasExplicitFolder: false }));
+  const clearStoredFolder = (prevFolderId: string | null) => {
     const stored = loadNewThreadDraft();
     if (stored.hasExplicitFolder && stored.folderId === prevFolderId) {
       saveNewThreadDraft({ ...stored, folderId: null, hasExplicitFolder: false });
     }
   };
+  const clearDraftFolder = () => {
+    const cur = draft();
+    if (!cur.hasExplicitFolder && cur.folderId === null) return;
+    setDraft((current) => ({ ...current, folderId: null, hasExplicitFolder: false }));
+    clearStoredFolder(cur.folderId);
+  };
   const setDraftFolder = (folderId: string | null) => {
-    if (folderId === null) {
+    if (folderId === null || draftFolders()?.every((folder) => folder.id !== folderId)) {
       clearDraftFolder();
       return;
     }
@@ -416,29 +468,25 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   };
 
   createEffect(
-    () => {
-      const cur = draft();
-      return (sidebar.initialSettled?.() ?? true) &&
-        cur.hasExplicitFolder &&
-        cur.folderId &&
-        !sidebar.state().folders.some((f) => f.id === cur.folderId)
-        ? cur
-        : null;
-    },
-    (clear) => {
-      if (clear) clearDraftFolder(clear);
+    () => draftState().deletedFolderId,
+    (id) => {
+      if (id) clearStoredFolder(id);
     },
   );
 
-  createEffect(
-    () => {
-      const createdLocationId = draft().createdWorkspaceId;
-      return createdLocationId && catalog().loaded && catalog().locationById.has(createdLocationId);
-    },
-    (ready) => {
-      if (ready) patchDraft({ createdWorkspaceId: null });
-    },
-  );
+  const restoredWorkspace = initialDraft.createdWorkspaceId;
+  if (restoredWorkspace) {
+    createEffect(
+      () => {
+        const source = catalogForHost(hostIdFromKey(restoredWorkspace));
+        return source.loaded && source.locationById.has(restoredWorkspace);
+      },
+      (ready) => {
+        if (ready && untrack(draft).createdWorkspaceId === restoredWorkspace)
+          patchDraft({ createdWorkspaceId: null });
+      },
+    );
+  }
 
   createEffect(
     () => {
@@ -461,10 +509,9 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   );
 
   const resetDraft = () => {
-    bumpSessionId();
     setDraft(createEmptyNewThreadDraft());
+    bumpSessionId();
     setDraftContent({ text: "", mentions: [] });
-    setPendingWireHydration(false);
     setFiles(NO_FILES);
     clearForkState();
     setError(null);
@@ -472,56 +519,21 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     setPassiveFallback(false);
   };
 
-  createEffect(
-    () => {
-      if (!pendingWireHydration() || !draftShown()) return undefined;
-      const threads = daemon.threads();
-      const wire = untrack(() => draft().text);
-      return hydrateDraftFromWireText(wire, threads, {
-        primaryHostId: primaryHostId(),
-        sourceHostId: "",
-      });
-    },
-    (hydrated) => {
-      if (!hydrated) return;
-      if (hydrated.text !== untrack(draftContent).text) {
-        setDraftContent({ text: hydrated.text, mentions: hydrated.bindings });
-      }
-      if (!hasPotentialWireMention(hydrated.text)) {
-        setPendingWireHydration(false);
-      }
-    },
-  );
+  createEffect(handoff, (created) => {
+    if (!created) return;
+    const { id: createdId, select } = created;
+    const latest = loadNewThreadDraft();
+    if (latest.pendingAgentId === createdId && latest.hasExplicitFolder) {
+      sidebar.moveThreadToFolder(createdId, latest.folderId);
+    }
+    clearNewThreadDraftIfFor(createdId);
+    latestSessionId = untrack(sessionId);
+    if (select) daemon.setSelectedId(createdId);
+  });
 
-  createEffect(
-    () => {
-      const threads = daemon.threads();
-      const curDraft = draft();
-      const createdId = curDraft.pendingAgentId;
-      return {
-        createdId: createdId && hasCreatedPendingThread(curDraft, threads) ? createdId : null,
-        open: newThreadOpen(),
-        pending: pendingThreads.pendingList(),
-        threads,
-      };
-    },
-    ({ createdId, open, pending, threads }) => {
-      if (createdId) {
-        const latest = loadNewThreadDraft();
-        if (latest.pendingAgentId === createdId && latest.hasExplicitFolder) {
-          sidebar.moveThreadToFolder(createdId, latest.folderId);
-        }
-        clearNewThreadDraftIfFor(createdId);
-        resetDraft();
-        if (open) {
-          setDraftOpen(false);
-          daemon.setSelectedId(createdId);
-        }
-        return;
-      }
-      pendingThreads.reconcileFailedThreads(threads, pending);
-    },
-  );
+  createEffect(daemon.threads, (threads) => {
+    pendingThreads.reconcileFailedThreads(threads, untrack(pendingThreads.pendingList));
+  });
 
   const focusComposer = () => setFocusKey((k) => (k > 0 ? k + 1 : 1));
   const blurComposer = () => setFocusKey((k) => (k < 0 ? k - 1 : -1));
@@ -538,9 +550,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
         text,
         ...(keepsFolder ? { folderId: cur.folderId, hasExplicitFolder: true } : {}),
       });
-      const hydrated = hydrateContent(text);
-      setDraftContent(hydrated);
-      setPendingWireHydration(hasPotentialWireMention(hydrated.text));
+      setDraftContent(text);
       clearForkState();
       setError(null);
     }
@@ -800,7 +810,6 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       return focusKey();
     },
     onTextChange: (text: string, mentions: DraftMentionBinding[] = []) => {
-      setPendingWireHydration(false);
       setDraftContent({ text, mentions });
       editDraft({
         text: serializeMentionsForWire(text, mentions, primaryHostId()),
@@ -943,7 +952,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     closeDraft,
     folderId: movedFolderId,
     folderName,
-    clearDraftFolder: () => clearDraftFolder(),
+    clearDraftFolder,
     focusComposer,
     selectHost,
     selectLocation: (

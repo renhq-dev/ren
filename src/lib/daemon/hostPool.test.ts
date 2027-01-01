@@ -741,7 +741,10 @@ describe("createHostPool", () => {
   });
 
   it("keeps disabled peers manageable and only shows host chrome while remote work remains", async () => {
-    const { pool, cleanup } = createRoot((cleanup) => ({ pool: createHostPool(), cleanup }));
+    const { pool, cleanup, remote, setRemote } = createRoot((cleanup) => {
+      const [remote, setRemote] = createSignal(true);
+      return { pool: createHostPool(), cleanup, remote, setRemote };
+    });
     flush();
     const { origin, hostsSub } = makeFakeOrigin();
     pool.attach(origin);
@@ -757,10 +760,10 @@ describe("createHostPool", () => {
       value: disabled.serverId,
       disabled: true,
     });
-    pool.setHasRemoteTerminals(true);
+    pool.setRemoteTerminals(remote);
     flush();
     expect(pool.multiHostActive()).toBe(true);
-    pool.setHasRemoteTerminals(false);
+    setRemote(false);
     flush();
     expect(pool.multiHostActive()).toBe(false);
     pool.detach();

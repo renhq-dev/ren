@@ -136,7 +136,6 @@ interface TimelineProps {
   onTurnStatusChange?: (status: RenAgent["status"]) => void;
   onReadyChange?: ((threadId: string | null) => void) | undefined;
   onBeforeCachedWrite?: () => void;
-  onAtBottomChange?: (atBottom: boolean) => void;
   searchOpen: boolean;
   topOverlays?: ReturnType<typeof createTopOverlayStack>;
   searchMotion?: "none" | undefined;
@@ -236,7 +235,6 @@ export function Timeline(props: TimelineProps) {
     bottomInset: () => props.bottomInset,
     promptOpen: () => promptStatus() !== null,
     searchOpen,
-    onAtBottomChange: (atBottom) => props.onAtBottomChange?.(atBottom),
   });
 
   const renderedThread = createMemo(

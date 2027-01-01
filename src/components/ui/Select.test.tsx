@@ -22,7 +22,8 @@ const OPTIONS = [
   { value: "gemini", label: "Gemini Flash" },
 ];
 
-function setup(disabled = false) {
+function setup(initiallyDisabled = false) {
+  const [disabled, setDisabled] = createSignal(initiallyDisabled);
   const [value, setValue] = createSignal("opus");
   const onChange = vi.fn((next: string) => setValue(next));
   dispose = render(
@@ -31,7 +32,7 @@ function setup(disabled = false) {
         aria-label="Model"
         value={value()}
         options={OPTIONS}
-        disabled={disabled}
+        disabled={disabled()}
         onChange={onChange}
       />
     ),
@@ -48,7 +49,7 @@ function setup(disabled = false) {
     const id = trigger.getAttribute("aria-activedescendant");
     return id ? document.getElementById(id)?.textContent : null;
   };
-  return { trigger, press, active, onChange, value };
+  return { trigger, press, active, onChange, value, setDisabled };
 }
 
 describe("Select keyboard", () => {
@@ -71,6 +72,21 @@ describe("Select keyboard", () => {
     press("Enter");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("closes when disabled and reopens at the selected option", () => {
+    const { trigger, press, active, setDisabled } = setup();
+    press("ArrowDown");
+    press("End");
+    expect(active()).toBe("Gemini Flash");
+    setDisabled(true);
+    flush();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    setDisabled(false);
+    flush();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    press("ArrowDown");
+    expect(active()).toBe("Opus");
   });
 
   it("stays focusable while disabled so its clipped value can be read, and never opens", () => {

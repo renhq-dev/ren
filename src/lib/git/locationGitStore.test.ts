@@ -630,6 +630,30 @@ describe("locationGitStore & detailsView contract", () => {
     expect(git.locationDiff.files()).toEqual([]);
   });
 
+  it.each([false, true])(
+    "picks a late branch diff unless the user chose a mode (manual %s)",
+    (manual) => {
+      clearLocationDiffCache();
+      const { git, open, diffs } = createRoot((d) => {
+        dispose = d;
+        return setupGit({ baseBranch: MAIN, dirty: false });
+      });
+      open("a", "/a", "feature");
+      git.openGit("changes", null);
+      flushSync();
+      expect(git.locationDiff.mode()).toBe("uncommitted");
+      if (manual) {
+        git.locationDiff.setMode("branch");
+        flushSync();
+        git.locationDiff.setMode("uncommitted");
+        flushSync();
+      }
+      for (const diff of diffs) diff.settle(diff.ref === MAIN ? [file("branch.ts", 3, 1)] : []);
+      flushSync();
+      expect(git.locationDiff.mode()).toBe(manual ? "uncommitted" : "branch");
+    },
+  );
+
   it("tracks zero-motion Git opens from keyboard and preserves pointer motion on pointer opens", () => {
     clearLocationDiffCache();
     const { git } = createRoot((d) => {

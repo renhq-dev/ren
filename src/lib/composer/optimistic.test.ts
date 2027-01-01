@@ -576,7 +576,6 @@ describe("timeline viewport send effects", () => {
         bottomInset: () => 0,
         promptOpen: () => false,
         searchOpen: () => false,
-        onAtBottomChange: () => {},
       });
       return { setThreadId, setCreating };
     });

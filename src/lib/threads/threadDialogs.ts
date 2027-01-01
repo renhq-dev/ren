@@ -1,5 +1,5 @@
 import type { StoreAccessors } from "../storeAccessors";
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createMemo, createSignal, onSettled } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { isRemoteHostKey, hostIdFromKey, type HostId, type HostKeyInput } from "../daemon/hostRef";
 import { i18n } from "../i18n/runtime";
@@ -35,13 +35,10 @@ export type ThreadDialogs = StoreAccessors<ReturnType<typeof createThreadDialogs
 
 export function createThreadDialogs(options: ThreadDialogsOptions) {
   const { daemon } = options;
-  const [pendingSignIn, setPendingSignIn] = createSignal<TerminalSignInSession | null>(null);
   const [terminalOpenedByKeyboard, setTerminalOpenedByKeyboard] = createSignal(false);
   const terminalMotion = createMemo<"none" | undefined>(() =>
     terminalOpenedByKeyboard() ? "none" : undefined,
   );
-  let lastSignInAttempt: { request: SignInAccountRequest; targetHostId: HostId | null } | null =
-    null;
   let terminalReturnFocusEl: HTMLElement | null = null;
 
   const terminals = createTerminalsStore({
@@ -94,30 +91,31 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
     multiHost: daemon.hostPool.multiHostActive,
   });
 
-  createEffect(
-    () => terminals.list().some((terminal) => isRemoteHostKey(terminal.id)),
-    (remote) => {
-      daemon.hostPool.setHasRemoteTerminals(remote);
-    },
+  const hasRemoteTerminals = createMemo(() =>
+    terminals.list().some((terminal) => isRemoteHostKey(terminal.id)),
   );
+  onSettled(() => {
+    daemon.hostPool.setRemoteTerminals(hasRemoteTerminals);
+    return () => daemon.hostPool.setRemoteTerminals(null);
+  });
 
-  createEffect(
-    () => !terminals.isOpen() && pendingSignIn(),
-    (clear) => {
-      if (clear) {
-        lastSignInAttempt = null;
-        setPendingSignIn(null);
-      }
-    },
-  );
+  const [signIn, setSignIn] = createSignal<{
+    request: SignInAccountRequest;
+    targetHostId: HostId | null;
+  } | null>((prev = null) => (terminals.isOpen() ? prev : null));
+  const pendingSignIn = createMemo<TerminalSignInSession | null>(() => {
+    const request = signIn()?.request;
+    if (!request) return null;
+    const { parentHarnessId, accountId, label } = request;
+    return { parentHarnessId, accountId, label };
+  });
 
   const openTerminal = (
     terminalId: HostKeyInput | null,
     returnFocusEl?: HTMLElement | null,
     byKeyboard = false,
   ) => {
-    lastSignInAttempt = null;
-    setPendingSignIn(null);
+    setSignIn(null);
     if (!terminals.isOpen()) setTerminalOpenedByKeyboard(byKeyboard);
     terminalReturnFocusEl = returnFocusEl ?? null;
     terminals.open(terminalId);
@@ -125,9 +123,8 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
 
   const closeTerminal = () => {
     const pending = pendingSignIn();
-    const targetHostId = lastSignInAttempt?.targetHostId ?? null;
-    lastSignInAttempt = null;
-    setPendingSignIn(null);
+    const targetHostId = signIn()?.targetHostId ?? null;
+    setSignIn(null);
     terminals.close();
     if (pending) {
       options.onVerifySignIn?.(
@@ -143,13 +140,8 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
   };
 
   const startSignIn = (request: SignInAccountRequest, targetHostId: HostId | null) => {
-    lastSignInAttempt = { request, targetHostId };
+    setSignIn({ request, targetHostId });
     if (!terminals.isOpen()) setTerminalOpenedByKeyboard(false);
-    setPendingSignIn({
-      parentHarnessId: request.parentHarnessId,
-      accountId: request.accountId,
-      label: request.label,
-    });
     const locs = terminals.locations(targetHostId);
     const targetCwd = request.homeDir ?? locs.home?.scope.cwd ?? locs.current?.scope.cwd ?? null;
     if (!targetCwd) {
@@ -171,13 +163,12 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
   };
 
   const retrySignIn = () => {
-    if (!lastSignInAttempt) return;
-    startSignIn(lastSignInAttempt.request, lastSignInAttempt.targetHostId);
+    const attempt = signIn();
+    if (attempt) startSignIn(attempt.request, attempt.targetHostId);
   };
 
   const closeForSettings = () => {
-    lastSignInAttempt = null;
-    setPendingSignIn(null);
+    setSignIn(null);
     terminalReturnFocusEl = null;
     terminals.close();
   };

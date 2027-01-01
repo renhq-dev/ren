@@ -212,7 +212,7 @@ describe("createHostPool state-machine fuzz", () => {
           expect(pool.primaryHost()).toBeNull();
           expect(pool.hostInfoFor(null)).toMatchObject({ isPrimary: true, hostId: null });
           const terminals = rng.bool();
-          pool.setHasRemoteTerminals(terminals);
+          pool.setRemoteTerminals(() => terminals);
           flush();
           expect(pool.multiHostActive()).toBe(terminals);
           for (let round = 1; round <= 3; round++) {
@@ -252,7 +252,7 @@ describe("createHostPool state-machine fuzz", () => {
               status: next,
             });
             for (const active of [true, false]) {
-              pool.setHasRemoteTerminals(active);
+              pool.setRemoteTerminals(() => active);
               flush();
               expect(pool.multiHostActive()).toBe(enabled || active);
             }

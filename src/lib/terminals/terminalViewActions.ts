@@ -61,9 +61,17 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     undefined;
   const [keepRailFocus, setKeepRailFocus] = createSignal(false);
   const [keyboardPick, setKeyboardPick] = createSignal<string | null>(null);
-  const [contextMenu, setContextMenu] = createSignal<TerminalContextTarget | null>(null);
-  const [picker, setPicker] = createSignal<HTMLElement | null>(null);
+  const [contextMenu, setContextMenu] = createSignal<TerminalContextTarget | null>((prev) => {
+    const tabs = options.tabs();
+    return prev && tabs.some((tab) => tab.id === prev.id) ? prev : null;
+  });
   const [pickerHost, setPickerHost] = createSignal<string>(PRIMARY_HOST_VALUE);
+  const [picker, setPicker] = createSignal<HTMLElement | null>((prev = null) => {
+    const host = pickerHost();
+    return host === PRIMARY_HOST_VALUE || store.onlineHosts().some((h) => h.value === host)
+      ? prev
+      : null;
+  });
   const [autofocusOrigin, setAutofocusOrigin] = createSignal<Element | null>(null);
 
   const paneAutofocus = (terminalId: string) =>
@@ -150,12 +158,6 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
 
   createEffect(store.isOpen, () => resetMenus(true), { defer: true });
   createEffect(options.railCollapsed, () => resetMenus(false), { defer: true });
-  createEffect(
-    () => contextMenu() && !menuTerminal(),
-    (gone) => {
-      if (gone) setContextMenu(null);
-    },
-  );
   createEffect(store.activeId, () => {
     requestAnimationFrame(() => {
       const parent = activeListEl()?.querySelector('[aria-current="true"]')?.parentElement;
@@ -170,17 +172,6 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     const online = store.onlineHosts().some((h) => h.value === preferred);
     setPickerHost(preferred && online ? preferred : PRIMARY_HOST_VALUE);
   };
-
-  createEffect(
-    () => {
-      const host = pickerHost();
-      if (!picker() || host === PRIMARY_HOST_VALUE) return undefined;
-      return !store.onlineHosts().some((h) => h.value === host);
-    },
-    (offline) => {
-      if (offline) setPicker(null);
-    },
-  );
 
   const soleLocation = createMemo<TerminalLocation | null>(() => {
     if (store.onlineHosts().length >= 2) return null;

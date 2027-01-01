@@ -1,5 +1,6 @@
 import { mergeOptionValues } from "../daemon/profileRecords";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { createKeyedSignal } from "../interaction/reactive";
 import { errorText } from "../errorText";
 import {
   parseHarnessOptions,
@@ -36,33 +37,23 @@ export function createDraftOptions(input: {
   fallbackHasOptions?: (() => boolean) | undefined;
   onOptionsChange: (options: OptionValues | null) => void;
 }) {
-  const [lastLookup, setLookup] = createSignal<Lookup | null>(null);
-  const [error, setError] = createSignal<string | null>(null);
   const cache = new Map<string, Lookup>();
   const lastByHarness = new Map<string, Lookup>();
   let cacheGeneration = 0;
   let lastToken = 0;
 
-  const scope = createMemo<Scope | null>(
-    () => {
-      const target = input.target();
-      return target?.provider && target.modelId
-        ? [target.provider, target.modelId, target.cwd || "."]
-        : null;
-    },
-    {
-      equals: (prev, next) =>
-        prev === next ||
-        (prev !== null &&
-          next !== null &&
-          prev[0] === next[0] &&
-          prev[1] === next[1] &&
-          prev[2] === next[2]),
-    },
-  );
+  const scope = createMemo<Scope | null>((prev) => {
+    const target = input.target();
+    if (!target?.provider) return null;
+    const { provider } = target;
+    const model = target.modelId ?? "";
+    const cwd = target.cwd || ".";
+    if (prev?.[0] === provider && prev[1] === model && prev[2] === cwd) return prev;
+    return [provider, model, cwd];
+  });
   const key = createMemo(() => {
     const current = scope();
-    return current ? JSON.stringify(current) : null;
+    return current?.[1] ? JSON.stringify(current) : null;
   });
   const connected = createMemo(() => input.connState() === "connected");
   const generation = createMemo(
@@ -81,9 +72,16 @@ export function createDraftOptions(input: {
       return { hostId, first: hostId === prev.hostId ? prev.first : latest, latest };
     },
   );
-  const lookup = createMemo(() => {
-    const last = lastLookup();
-    return last && last.generation >= generation().first ? last : null;
+  const [error, setError] = createKeyedSignal(
+    () => [key(), generation().latest],
+    (): string | null => null,
+  );
+  const [lookup, setLookup] = createSignal<Lookup | null>((last) => {
+    const current = key();
+    const { first, latest } = generation();
+    const cached = current ? cache.get(current) : null;
+    if (cached?.generation === latest) return cached;
+    return last && last.generation >= first ? last : null;
   });
   const ready = createMemo(() => {
     const current = lookup();
@@ -91,11 +89,11 @@ export function createDraftOptions(input: {
   });
   const shown = createMemo(() => {
     const current = lookup();
-    return current && current.harness === input.target()?.provider ? current : null;
+    return current && current.harness === scope()?.[0] ? current : null;
   });
 
   const reserving = createMemo(() => {
-    const harnessId = input.target()?.provider;
+    const harnessId = scope()?.[0];
     if (!harnessId || key() === null || ready() || error() || !connected()) return false;
     const current = lookup();
     if (current?.harness === harnessId) return false;
@@ -107,6 +105,13 @@ export function createDraftOptions(input: {
   const remember = (map: Map<string, Lookup>, id: string, next: Lookup) => {
     const existing = map.get(id);
     if (!existing || existing.token < next.token) map.set(id, next);
+  };
+
+  const carriedOptions = (current: Lookup) => {
+    const selection = input.target();
+    return selection?.carriesOptions
+      ? { options: reconcileOptionValues(selection.providerOptions, current.options) }
+      : undefined;
   };
 
   createEffect(
@@ -123,12 +128,7 @@ export function createDraftOptions(input: {
         lastByHarness.clear();
         cacheGeneration = gen;
       }
-      setError(null);
-      const cached = currentKey ? cache.get(currentKey) : undefined;
-      if (cached) {
-        setLookup(cached);
-        return undefined;
-      }
+      if (currentKey && cache.has(currentKey)) return undefined;
       if (!client || !currentKey || !currentScope || !isConnected) return undefined;
       const [harnessId, model, cwd] = currentScope;
       const {
@@ -179,6 +179,8 @@ export function createDraftOptions(input: {
           }
           if (isStale()) return;
           setLookup(next);
+          const carried = carriedOptions(next);
+          if (carried) input.onOptionsChange(carried.options);
         } catch (err) {
           fail(err);
         }
@@ -189,18 +191,13 @@ export function createDraftOptions(input: {
     },
   );
 
-  createEffect(
-    () => {
-      const target = input.target();
-      const current = lookup();
-      return target?.carriesOptions && current && ready()
-        ? reconcileOptionValues(target.providerOptions, current.options)
-        : undefined;
-    },
-    (reconciled) => {
-      if (reconciled !== undefined) untrack(() => input.onOptionsChange(reconciled));
-    },
-  );
+  const cachedReconciliation = createMemo<ReturnType<typeof carriedOptions>>((prev) => {
+    const current = lookup();
+    return current && ready() ? (carriedOptions(current) ?? prev) : prev;
+  });
+  createEffect(cachedReconciliation, (result) => {
+    if (result) untrack(() => input.onOptionsChange(result.options));
+  });
 
   return {
     ready,

@@ -11,6 +11,7 @@ import {
   isKeyboardActivation,
   isPlainKey,
 } from "../../lib/interaction/inputGuards";
+import { bindEvent, createKeyedSignal } from "../../lib/interaction/reactive";
 import { Keyed } from "../../lib/keyed";
 import { attachScrollFade, type ScrollFadeHandle } from "../../lib/motion/scrollFade";
 import { ownedRef } from "../../lib/ownedRef";
@@ -81,10 +82,12 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
   const dialogId = `select-dialog-${uid}`;
   const listId = `select-${uid}`;
   const optionId = (index: number) => `${listId}-${index}`;
-  const [open, setOpen] = createSignal(false);
+  const [open, setOpen] = createKeyedSignal(
+    () => Boolean(props.disabled),
+    () => false,
+  );
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const [query, setQuery] = createSignal("");
-  const [activeValue, setActiveValue] = createSignal<string | null>(null);
   const [width, setWidth] = createSignal(0);
   let triggerEl: HTMLButtonElement | undefined;
   let listEl: HTMLDivElement | undefined;
@@ -120,8 +123,26 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
   );
   const sections = createMemo(() => selectSections(visible(), props.groups));
   const selected = createMemo(() => props.options.find((o) => o.value === props.value) ?? null);
+  const [active, setActive] = createSignal<{ query: string; value: string | null } | null>(
+    (prev) => {
+      if (!open()) return null;
+      const options = visible();
+      const search = query();
+      if (
+        prev?.query === search &&
+        options.some((option) => option.value === prev.value && !option.disabled)
+      )
+        return prev;
+      const index = initialSelectActive(
+        options,
+        untrack(() => props.value),
+      );
+      return { query: search, value: options[index]?.value ?? null };
+    },
+  );
+  const setActiveValue = (value: string | null) => setActive({ query: query(), value });
   const activeIndex = createMemo(() => {
-    const value = activeValue();
+    const value = active()?.value ?? null;
     if (value === null) return -1;
     return visible().findIndex((option) => option.value === value);
   });
@@ -165,10 +186,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
     setWidth(trigger.offsetWidth);
     setOpenedByKeyboard(byKeyboard);
     setOpen(true);
-    const initialOptions = ordered();
-    const initialIdx = initialSelectActive(initialOptions, props.value);
-    setActiveValue(initialIdx >= 0 ? (initialOptions[initialIdx]?.value ?? null) : null);
-    return initialIdx;
+    return initialSelectActive(ordered(), props.value);
   };
 
   const hide = (focusTrigger: boolean) => {
@@ -259,38 +277,14 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
     else typeahead(e.key, initialActive);
   };
 
-  createEffect(
-    () => Boolean(props.disabled) && open(),
-    (shouldClose) => {
-      if (shouldClose) setOpen(false);
-    },
-  );
-
-  createEffect(open, (isOpen) => {
-    const trigger = triggerEl;
-    if (!isOpen || !trigger) return undefined;
-    const onScroll = (e: Event) => {
-      if (!(e.target instanceof Element) || !e.target.contains(trigger)) return;
+  bindEvent(
+    () => (open() ? document : null),
+    "scroll",
+    (e) => {
+      if (!triggerEl || !(e.target instanceof Element) || !e.target.contains(triggerEl)) return;
       hide(Boolean(bodyEl?.contains(document.activeElement)));
-    };
-    document.addEventListener("scroll", onScroll, true);
-    return () => document.removeEventListener("scroll", onScroll, true);
-  });
-
-  createEffect(
-    visible,
-    (options) => {
-      if (!untrack(open)) return;
-      const current = untrack(activeIndex);
-      const currentOption = current >= 0 ? options[current] : undefined;
-      if (currentOption && !currentOption.disabled) return;
-      const idx = initialSelectActive(
-        options,
-        untrack(() => props.value),
-      );
-      setActiveValue(idx >= 0 ? (options[idx]?.value ?? null) : null);
     },
-    { defer: true },
+    true,
   );
 
   createEffect(
@@ -299,8 +293,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
       if (!untrack(open)) return;
       const options = untrack(visible);
       const val = untrack(() => props.value);
-      const next = initialSelectActive(options, val);
-      setActiveValue(next >= 0 ? (options[next]?.value ?? null) : null);
+      const next = untrack(activeIndex);
       if (!listEl) return;
       listEl.scrollTop = 0;
       if (next >= 0 && options[next]?.value === val) reveal(next, true);
@@ -474,7 +467,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                               aria-disabled={item().option.disabled ? "true" : undefined}
                               class={`${rows.row} ${styles.option} ${isSelected() ? rows.rowActive : ""}`}
                               data-active={
-                                activeValue() === item().option.value ? "true" : undefined
+                                active()?.value === item().option.value ? "true" : undefined
                               }
                               onPointerMove={() => {
                                 if (!item().option.disabled) setActiveValue(item().option.value);

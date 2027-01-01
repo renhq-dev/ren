@@ -136,6 +136,14 @@ describe("createDraftOptions", () => {
     expect([keys(), options()]).toEqual([["ultracode", "tier"], { ultracode: false }]);
   });
 
+  it("checks newly carried values against controls already loaded for the same model", async () => {
+    const { requests, patch, target } = setup(claude);
+    await must(requests[0]).settle({ controls: [toggle("fast_mode")] });
+    patch({ carriesOptions: true, providerOptions: { fast_mode: true, missing: true } });
+    expect(target()).toMatchObject({ carriesOptions: false, providerOptions: { fast_mode: true } });
+    expect(requests).toHaveLength(1);
+  });
+
   it("drops unsupported options on a pending harness switch even if initial lookup failed and warms cached models", async () => {
     const { draft, requests, pickModel, target, setEpoch, keys, options } = setup({
       ...claude,

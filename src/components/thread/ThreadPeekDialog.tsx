@@ -66,7 +66,7 @@ interface ThreadPeekDialogProps extends Omit<
   | "thread"
   | "lookupPending"
   | "onReadyChange"
-  | "onAtBottomChange"
+  | "onTimeline"
   | "restoring"
   | "restoreError"
 > {
@@ -513,7 +513,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
                     thread={target()}
                     lookupPending={lookupPending()}
                     onReadyChange={peek.setReadyThreadId}
-                    onAtBottomChange={peek.setAtBottom}
+                    onTimeline={peek.setTimeline}
                     restoring={Boolean(restoring())}
                     restoreError={restoreError()}
                     onRestore={restore}

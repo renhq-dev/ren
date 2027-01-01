@@ -1,4 +1,4 @@
-import { flush, createRoot } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
 import {
@@ -70,12 +70,18 @@ describe("threadPeek", () => {
     expect([peek.threadId(), peek.previousThreadId(), peek.depth()]).toEqual([B, A, 2]);
     peek.setPanel(panel);
     flush();
-    peek.setAtBottom(true);
+    const [atBottom, setAtBottom] = createSignal(true);
+    peek.setTimeline({ atBottom });
     flush();
     expect(peek.presence(() => panel)?.atBottom).toBe(false);
     peek.setReadyThreadId(B);
     flush();
     expect(peek.presence(() => panel)).toEqual({ threadId: B, atBottom: true, topmost: true });
+    setAtBottom(false);
+    flush();
+    expect(peek.presence(() => panel)?.atBottom).toBe(false);
+    setAtBottom(true);
+    flush();
     peek.back();
     flush();
     expect([peek.threadId(), peek.presence(() => panel)?.atBottom]).toEqual([A, false]);

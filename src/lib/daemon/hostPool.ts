@@ -251,7 +251,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
     );
   };
 
-  const [hasRemoteTerminals, setHasRemoteTerminals] = createSignal(false);
+  const [remoteTerminals, setRemoteTerminals] = createSignal<(() => boolean) | null>(null);
 
   const indexHosts = (list: HostSummary[]) => {
     const map = new Map<HostId, HostSummary>();
@@ -327,7 +327,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
   const multiHostActive = createMemo(
     () =>
       hosts().some((host) => host.enabled) ||
-      hasRemoteTerminals() ||
+      remoteTerminals()?.() ||
       listedChannels().some((peer) => peer.threads().length > 0),
   );
 
@@ -578,7 +578,9 @@ export function createHostPool(options: HostPoolOptions = {}) {
     hosts,
     onlinePeers: () => onlinePeers(),
     multiHostActive,
-    setHasRemoteTerminals,
+    setRemoteTerminals: (source: (() => boolean) | null) => {
+      setRemoteTerminals(() => source);
+    },
     hostById,
     peerEpoch,
     peerEpochFor,

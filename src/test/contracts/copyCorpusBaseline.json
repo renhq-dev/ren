@@ -521,9 +521,6 @@
       "prop:label:template": 1,
       "template": 2
     },
-    "src/lib/composer/newThreadOptions.ts": {
-      "return:literal": 1
-    },
     "src/lib/composer/optimistic.ts": {
       "template": 1
     },

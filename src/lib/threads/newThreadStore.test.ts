@@ -770,6 +770,47 @@ describe("newThreadStore", () => {
     ]);
   });
 
+  it("hands a recovered draft to its thread once and leaves later edits alone", () => {
+    saveNewThreadDraft({
+      ...createEmptyNewThreadDraft(),
+      text: "Retry",
+      pendingAgentId: "ag-retry",
+    });
+    ctx.dispose();
+    ctx = setup({ initialAgents: [] });
+    ctx.store.openDraft();
+    flush();
+    expect(ctx.store.composerDraft()!.text).toBe("Retry");
+    const seen: [boolean, boolean][] = [];
+    const stop = createRoot((dispose) => {
+      createRenderEffect(
+        () => [ctx.store.newThreadOpen(), ctx.store.hasContent()] as [boolean, boolean],
+        (frame) => {
+          seen.push(frame);
+        },
+      );
+      return dispose;
+    });
+    flush();
+    ctx.setAgents([agent("ag-retry")]);
+    flush();
+    stop();
+    expect(seen).toEqual([
+      [true, true],
+      [false, false],
+    ]);
+    expect([ctx.selectedId(), ctx.store.newThreadOpen(), ctx.store.hasContent()]).toEqual([
+      "ag-retry",
+      false,
+      false,
+    ]);
+    ctx.store.openDraft("Next");
+    flush();
+    ctx.setAgents([agent("ag-retry")]);
+    flush();
+    expect(ctx.store.composerDraft()!.text).toBe("Next");
+  });
+
   it("uses the latest saved folder across tabs, leaves another tab's empty folder draft alone, and falls back to Inbox if deleted", () => {
     const saved = {
       ...createEmptyNewThreadDraft(),
@@ -2215,6 +2256,17 @@ describe("newThreadStore", () => {
       "gpt",
       "ask",
     ]);
+  });
+
+  it("does not rehydrate wire links after a manual edit", () => {
+    const wire = "ask [@Beta](thread://a2)";
+    ctx.store.openDraft(wire);
+    flush();
+    ctx.store.composerDraft()!.onTextChange(wire);
+    flush();
+    ctx.setAgents([agent("a2", { title: "Beta" })]);
+    flush();
+    expect(ctx.store.composerDraft()).toMatchObject({ text: wire, mentions: [] });
   });
 
   it("hydrates full remote IDs immediately and resolves short IDs when threads arrive", () => {

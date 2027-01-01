@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createMemo, createSignal } from "solid-js";
 
 export type ReturnTargetSource = "origin" | "parent";
 
@@ -64,17 +64,10 @@ interface ReturnTargetOptions {
 }
 
 export function createReturnTarget(options: ReturnTargetOptions) {
-  const [origin, setOrigin] = createSignal<ReturnOrigin | null>(null);
-
-  createEffect(
-    () => {
-      const current = origin();
-      return current && options.stageThreadId() !== current.threadId;
-    },
-    (clear) => {
-      if (clear) setOrigin(null);
-    },
-  );
+  const [origin, setOrigin] = createSignal<ReturnOrigin | null>((prev) => {
+    const stage = options.stageThreadId();
+    return prev?.threadId === stage ? prev : null;
+  });
 
   const record = (originId: string | null, threadId: string) => {
     if (originId === threadId) return;

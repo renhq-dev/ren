@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
+import { createMemo, createSignal, Match, Show, Switch } from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import WifiOff from "@lucide/solid/icons/wifi-off";
 import { previewConnectionNotice } from "../../lib/threads/threadPeek";
@@ -51,7 +51,7 @@ export interface ThreadPeekViewProps {
   skillCache: SkillCache;
   isMobile: boolean;
   onReadyChange: (threadId: string | null) => void;
-  onAtBottomChange: (atBottom: boolean) => void;
+  onTimeline: (timeline: TimelineHandle | null) => void;
   onTurnStatusChange: (threadId: string, status: RenAgent["status"]) => void;
   onRespond: (
     threadId: string,
@@ -91,42 +91,34 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
   const restoreDisabled = createMemo(() => props.restoring || !connected());
   const prompts = createMemo(() => live()?.pendingPermissions ?? []);
 
-  const [respondError, setRespondError] = createSignal<string | null>(null);
-  let viewEpoch = 0;
-  onCleanup(() => {
-    viewEpoch++;
+  const threadId = createMemo(() => props.threadId);
+  const response = createMemo(() => {
+    const id = threadId();
+    const [error, setError] = createSignal<string | null>(null);
+    return { id, error, setError };
   });
-  createEffect(
-    () => props.threadId,
-    () => {
-      viewEpoch++;
-      setRespondError(null);
-    },
-    { defer: true },
-  );
   const promptPresence = createPresenceValue(
     () => (prompts().length > 0 ? prompts() : null),
     PRESENCE_EXIT_MS,
     () => props.threadId,
   );
-  const promptEmpty = createMemo(() => promptPresence.value() === null && !respondError());
+  const promptEmpty = createMemo(() => promptPresence.value() === null && !response().error());
   const peekScrollLabel = createMemo(() => {
     const title = live()?.title?.trim();
     return title ? t("thread.peek.messagesIn", { title }) : t("timeline.scroll.defaultLabel");
   });
-  const [atBottom, setAtBottom] = createSignal(true);
+  const atBottom = createMemo(() => timeline()?.atBottom() ?? true);
   let transcriptEl!: HTMLDivElement;
   let fade: ScrollFadeHandle | null = null;
   bindScrollFadeRefresh(atBottom, () => fade);
 
-  const respond = async (requestId: string, response: RenAgentPermissionResponse) => {
-    const threadId = props.threadId;
-    const epoch = viewEpoch;
-    setRespondError(null);
+  const respond = async (requestId: string, responseValue: RenAgentPermissionResponse) => {
+    const current = response();
+    current.setError(null);
     try {
-      await props.onRespond(threadId, requestId, response);
+      await props.onRespond(current.id, requestId, responseValue);
     } catch (err) {
-      if (viewEpoch === epoch && props.threadId === threadId) setRespondError(errorText(err));
+      current.setError(errorText(err));
       throw err;
     }
   };
@@ -176,14 +168,13 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
                     skillCache={props.skillCache}
                     thread={thread()}
                     connState={props.scope.offlineNotice() ? "reconnecting" : props.connState}
-                    handleRef={setTimeline}
+                    handleRef={(handle) => {
+                      setTimeline(handle);
+                      props.onTimeline(handle);
+                    }}
                     hostOffline={transcriptNotice()}
                     bottomInset={0}
                     onReadyChange={props.onReadyChange}
-                    onAtBottomChange={(next) => {
-                      setAtBottom(next);
-                      props.onAtBottomChange(next);
-                    }}
                     scrollRef={(scrollEl, contentEl) => {
                       const handle = attachEdgeFade(scrollEl, {
                         frameEl: transcriptEl,
@@ -213,8 +204,8 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
               <div class={styles.prompt} data-empty={promptEmpty() ? "" : undefined}>
                 <ErrorBanner
                   class={styles.promptError}
-                  message={connected() ? respondError() : null}
-                  onDismiss={() => setRespondError(null)}
+                  message={connected() ? response().error() : null}
+                  onDismiss={() => response().setError(null)}
                 />
                 <PromptCard
                   threadId={props.threadId}

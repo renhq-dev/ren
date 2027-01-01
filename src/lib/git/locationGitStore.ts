@@ -409,7 +409,7 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     },
   );
   const baseKnown = () => gitBase().known;
-  const locationDiff: LocationDiffStore = createLocationDiffStore({
+  const comparisons = createLocationDiffStore({
     ...checkoutOptions,
     client: threadClient,
     isClean: diffKnownClean,
@@ -417,6 +417,14 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     baseResolved: () => !diffEnabled() || hostConnState() !== "connected" || baseKnown(),
   });
 
+  let scopePending = false;
+  const locationDiff: LocationDiffStore = {
+    ...comparisons,
+    setMode: (mode) => {
+      scopePending = false;
+      comparisons.setMode(mode);
+    },
+  };
   const uncommittedClean = () =>
     locationDiff.uncommitted.files().length === 0 &&
     (diffKnownClean() || locationDiff.uncommitted.settled());
@@ -427,10 +435,10 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
       uncommittedClean: uncommittedClean(),
       branchFiles: locationDiff.branch.files().length,
     });
-  let scopePending = false;
   const openGit = (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard = false) => {
-    scopePending = tab === "changes";
-    if (tab === "changes") locationDiff.setMode(pickScope());
+    const mode = tab === "changes" ? pickScope() : null;
+    scopePending = mode === "uncommitted";
+    if (mode) comparisons.setMode(mode);
     if (changesView() === null) setChangesMotion(byKeyboard ? "none" : undefined);
     changesReturnFocusEl = returnFocusEl === undefined ? focusedElement() : returnFocusEl;
     setChangesView({ tab, path: null, sha: null });
@@ -439,8 +447,7 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     () => {
       const view = changesView();
       if (!scopePending) return null;
-      const waiting =
-        view?.tab === "changes" && view.path === null && locationDiff.mode() === "uncommitted";
+      const waiting = view?.tab === "changes" && view.path === null;
       const noBase = !locationDiff.baseRef() && baseKnown();
       if (!waiting || noBase || locationDiff.uncommitted.files().length > 0) return false;
       if (!locationDiff.baseRef() || !uncommittedClean() || !locationDiff.branch.settled())

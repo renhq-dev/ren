@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, createUniqueId, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, Show } from "solid-js";
 import {
   registeredDisabledBaseHarnesses,
   registeredAlternateAccounts,
@@ -21,7 +21,7 @@ import {
   resolveTargetDisplay,
   type HarnessCatalogEntry,
 } from "../../lib/harnesses/models";
-import { createKeyedSignal } from "../../lib/interaction/reactive";
+import { bindEvent, createKeyedSignal } from "../../lib/interaction/reactive";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
 import { BaseButton } from "../ui/BaseButton";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
@@ -167,16 +167,15 @@ export function ModelField(props: ModelFieldProps) {
     }
   };
 
-  createEffect(open, (isOpen) => {
-    const trigger = triggerEl;
-    if (!isOpen || !trigger) return undefined;
-    const onScroll = (e: Event) => {
-      if (!(e.target instanceof Element) || !e.target.contains(trigger)) return;
+  bindEvent(
+    () => (open() ? document : null),
+    "scroll",
+    (e) => {
+      if (!triggerEl || !(e.target instanceof Element) || !e.target.contains(triggerEl)) return;
       hide(Boolean(bodyEl?.contains(document.activeElement)));
-    };
-    document.addEventListener("scroll", onScroll, true);
-    return () => document.removeEventListener("scroll", onScroll, true);
-  });
+    },
+    true,
+  );
 
   const activeHarnessId = createMemo(() =>
     props.mode === "combined" ? (props.value?.provider ?? null) : props.harnessId,

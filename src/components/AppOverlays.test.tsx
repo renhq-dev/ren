@@ -171,7 +171,7 @@ function createTestContext(
       restoreFocus: () => true,
       returnFocusEl: () => null,
       setPanel: () => {},
-      setAtBottom: () => {},
+      setTimeline: () => {},
       setReadyThreadId: () => {},
       back: () => {},
       close: () => {},
