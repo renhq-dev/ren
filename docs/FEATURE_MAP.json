@@ -428,6 +428,11 @@
       "file": "scripts/qa-scenarios/timelineScrollAndStream.ts",
       "preset": "live"
     },
+    "tool-stream-stability": {
+      "description": "Keep live tool rows, running counts, shimmer animations and the working dot stable across expanded and collapsed updates",
+      "file": "scripts/qa-scenarios/toolStreamStability.ts",
+      "preset": "default"
+    },
     "ui-monkey-chaos": {
       "description": "Exercise seeded cross-host switches, stacked dialogs, keyboard focus, draft recovery and DOM growth",
       "file": "scripts/qa-scenarios/uiMonkeyChaos.ts",

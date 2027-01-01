@@ -26,6 +26,7 @@ describe("qa-scenarios registry", () => {
         "host-settings-isolation",
         "sidebar-and-keyboard-flow",
         "timeline-scroll-and-stream",
+        "tool-stream-stability",
         "composer-draft-mention-queue",
         "offline-reconnect-recovery",
         "dom-leak-cycle",

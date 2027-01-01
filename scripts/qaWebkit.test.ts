@@ -4,6 +4,7 @@ import {
   checkColdBootI18nChunks,
   classifyI18nChunkUrl,
   collectCspErrors,
+  consoleErrorKind,
   evaluateClsBudget,
   formatCspViolationError,
   installQaTelemetryInitScript,
@@ -299,6 +300,24 @@ describe("qa-webkit resolvePresetTargetUrl", () => {
         path: "http://127.0.0.1:5173/",
       }),
     ).toThrow(/sandbox origin/);
+  });
+});
+
+describe("qa-webkit consoleErrorKind", () => {
+  it.each(["warning", "error"])("fails known Solid diagnostics at %s level", (type) => {
+    expect(consoleErrorKind(type, "[STRICT_READ_UNTRACKED] read\n  in <App>", "", "ready")).toBe(
+      "solid-diagnostic",
+    );
+    expect(consoleErrorKind(type, "[EFFECT_RELAY_TEAR] write", "app.js", "daemon-down")).toBe(
+      "solid-diagnostic",
+    );
+  });
+
+  it("preserves unrelated warnings, logs and ordinary console errors", () => {
+    expect(consoleErrorKind("warning", "[OTHER] warning", "", "ready")).toBeNull();
+    expect(consoleErrorKind("warning", "See [STRICT_READ_UNTRACKED]", "", "ready")).toBeNull();
+    expect(consoleErrorKind("log", "[STRICT_READ_UNTRACKED] read", "", "ready")).toBeNull();
+    expect(consoleErrorKind("error", "[OTHER] error", "", "ready")).toBe("console");
   });
 });
 

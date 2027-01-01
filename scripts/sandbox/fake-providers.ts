@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { toolStreamFrames, toolStreamGate } from "./tool-stream.ts";
 import {
   BUILTIN_PROVIDER_IDS,
   type AgentCapabilityFlags,
@@ -310,6 +312,11 @@ class SandboxAgentSession implements AgentSession {
       const scenario = !this.scenarioConsumed ? this.scenarioTag : null;
       this.scenarioConsumed = true;
 
+      const streamId = /\btool stream stability ([a-z-]+)\b/.exec(text)?.[1];
+      if (streamId && process.env.REN_STATE_DIR) {
+        await this.runToolStream(streamId, process.env.REN_STATE_DIR);
+        return;
+      }
       if (scenario === "streaming" || /\bstart streaming\b/i.test(text)) {
         await this.runStreamingScenario();
         return;
@@ -367,6 +374,23 @@ class SandboxAgentSession implements AgentSession {
       this.pendingPermissions = [];
       this.permissionGate = null;
     }
+  }
+
+  private async runToolStream(id: string, stateDir: string): Promise<void> {
+    for (const [frame, items] of Object.entries(toolStreamFrames(id))) {
+      if (frame !== "single") {
+        const gate = toolStreamGate(stateDir, id, frame);
+        const deadline = Date.now() + 30_000;
+        while (!existsSync(gate)) {
+          if (Date.now() >= deadline || (await this.waitOrInterrupt(25))) {
+            this.cancelled();
+            return;
+          }
+        }
+      }
+      for (const item of items) this.item(item);
+    }
+    this.emit({ type: "turn_completed" });
   }
 
   private async runStreamingScenario(): Promise<void> {

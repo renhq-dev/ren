@@ -13,6 +13,13 @@ import { cliArgs, parseChoice, readSandboxOptions, SANDBOX_OPTIONS } from "./san
 import { PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../src/lib/i18n/locales.ts";
 
 const require = createRequire(import.meta.url);
+const solidCatalog = path.join(
+  path.dirname(require.resolve("solid-js/package.json")),
+  "diagnostics.json",
+);
+const SOLID_DIAGNOSTICS = new Set(
+  JSON.parse(readFileSync(solidCatalog, "utf8")).map(({ code }) => code),
+);
 const FAIL_IMPACTS = new Set(["serious", "critical"]);
 const WEBKIT_PLACARD_ERROR_RE =
   /^Button failed to load, iconName = (?:invalid|pip|airplay)-placard, layoutTraits = \[MacOSLayoutTraits Inline\], src = blob:/;
@@ -68,6 +75,15 @@ export function shouldIgnoreRequestFailure(failure) {
 
 export function shouldIgnoreConsoleError(text, state) {
   return state === "daemon-down" && DAEMON_SOCKET_ERROR_RE.test(text);
+}
+
+export function consoleErrorKind(type, text, url, state) {
+  if (type !== "warning" && type !== "error") return null;
+  const code = /^\[([A-Z0-9_]+)\]/.exec(text)?.[1];
+  if (code && SOLID_DIAGNOSTICS.has(code)) return "solid-diagnostic";
+  if (type !== "error" || shouldIgnoreConsoleError(text, state)) return null;
+  if (!url && WEBKIT_PLACARD_ERROR_RE.test(text)) return null;
+  return "console";
 }
 
 function normalizeRawCls(value) {
@@ -581,11 +597,9 @@ async function run(signal) {
           });
         });
         page.on("console", (msg) => {
-          if (msg.type() !== "error") return;
-          const text = msg.text();
-          if (!msg.location()?.url && WEBKIT_PLACARD_ERROR_RE.test(text)) return;
-          if (shouldIgnoreConsoleError(text, opts.state)) return;
-          summary.errors.push({ viewport: name, kind: "console", message: text });
+          const message = msg.text();
+          const kind = consoleErrorKind(msg.type(), message, msg.location()?.url, opts.state);
+          if (kind) summary.errors.push({ viewport: name, kind, message });
         });
         page.on("requestfailed", (req) => {
           const url = req.url();
