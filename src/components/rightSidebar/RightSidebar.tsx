@@ -30,7 +30,7 @@ import { t } from "../../lib/i18n/runtime";
 import { focusablesInScope, focusFirstAvailable } from "../../lib/interaction/focusHandoff";
 import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { joinResetKey } from "../../lib/interaction/stableOrder";
-import { Keyed } from "../../lib/keyed";
+import { Keyed, ofKind } from "../../lib/keyed";
 import type { DraftWorktreeBase } from "../../lib/locations/newThreadSidebar";
 import type { WorktreeSetupStore } from "../../lib/locations/worktreeSetup";
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
@@ -237,14 +237,8 @@ export function RightSidebar(props: RightSidebarProps) {
           <SectionHeader>{t("rightSidebar.section.subagentTree")}</SectionHeader>
           <Keyed each={activeTreeEntries()} by={(entry) => entry.key}>
             {(entry) => {
-              const threadEntry = () => {
-                const current = entry();
-                return current.kind === "thread" ? current : null;
-              };
-              const harnessEntry = () => {
-                const current = entry();
-                return current.kind === "harness" ? current : null;
-              };
+              const threadEntry = () => ofKind(entry(), "thread");
+              const harnessEntry = () => ofKind(entry(), "harness");
               return (
                 <Switch>
                   <Match when={threadEntry()}>

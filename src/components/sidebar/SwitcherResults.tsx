@@ -1,5 +1,4 @@
-import type { JSX } from "@solidjs/web";
-import { createMemo, onSettled, Show, type Accessor } from "solid-js";
+import { createMemo, Match, onSettled, Show, Switch, type Accessor } from "solid-js";
 
 import BellDot from "@lucide/solid/icons/bell-dot";
 import CalendarClock from "@lucide/solid/icons/calendar-clock";
@@ -19,7 +18,7 @@ import { i18n, t } from "../../lib/i18n/runtime";
 import { bindObserver, selectionSnapRef, createKeyedSignal } from "../../lib/interaction/reactive";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
-import { createKeyMatcher, Keyed } from "../../lib/keyed";
+import { createKeyMatcher, Keyed, ofKind } from "../../lib/keyed";
 import { messageSearchHint } from "../../lib/interaction/keyboardShortcuts";
 import {
   buildQuickSwitcherItems,
@@ -80,12 +79,6 @@ function resolveGroupLabel(
     if (root) return translator.t("switcher.group.inThread", { title: root.title });
   }
   return group.label;
-}
-
-function iconFor(
-  item: Extract<QuickSwitcherItem, { kind: "action" } | { kind: "folder" }>,
-): typeof Search {
-  return item.kind === "action" ? ACTION_ICONS[item.action] : Folder;
 }
 
 interface SwitcherResultsProps extends Pick<
@@ -189,58 +182,20 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
     props.register(results);
     return () => props.register(null);
   });
-  const renderLeading = (item: Accessor<QuickSwitcherItem>): JSX.Element => {
-    const current = item();
-    if (current.kind === "terminal") {
-      return <TerminalGlyph badge size={16} class={styles.icon} />;
-    }
-    if (current.kind === "project") {
-      const project = () => item() as typeof current;
-      return <LocationKindIcon kind={project().locationKind} size={16} class={styles.icon} />;
-    }
-    if (current.kind === "harnessSubagent") {
-      const subagent = () => item() as typeof current;
-      return <SubagentStatusIcon status={subagent().status} />;
-    }
-    if (current.kind !== "thread") {
-      const Icon = iconFor(current);
-      return <Icon size={16} strokeWidth={1.85} class={styles.icon ?? ""} />;
-    }
-    const thread = () => item() as typeof current;
-    return <StateGlyph kind={thread().status} model={thread().model} harness={thread().harness} />;
-  };
-
   const renderItem = (item: Accessor<QuickSwitcherItem>) => {
     const key = () => item().key;
     const kind = () => item().kind;
     const active = () => isActive(key());
-    const status = () => {
-      const current = item();
-      return current.kind === "thread" ? formatThreadStatusLabel(current.status, i18n()) : null;
-    };
-    const shortcut = () => {
-      const current = item();
-      return current.kind === "action" ? current.shortcut : null;
-    };
-    const locationKind = () => {
-      const current = item();
-      return current.kind === "terminal" ? current.locationKind : null;
-    };
+    const action = () => ofKind(item(), "action");
+    const thread = () => ofKind(item(), "thread");
+    const terminal = () => ofKind(item(), "terminal");
+    const project = () => ofKind(item(), "project");
+    const subagent = () => ofKind(item(), "harnessSubagent");
     const hostLabel = () => {
       const current = item();
-      return current.kind === "thread" ||
-        current.kind === "harnessSubagent" ||
-        current.kind === "project" ||
-        current.kind === "terminal"
-        ? (current.hostLabel ?? null)
-        : null;
+      return "hostLabel" in current ? current.hostLabel : null;
     };
-    const shortId = () => {
-      const current = item();
-      return current.kind === "thread" || current.kind === "harnessSubagent"
-        ? current.shortId
-        : null;
-    };
+    const shortId = () => thread()?.shortId ?? subagent()?.shortId;
     const compactDetail = () => item().compactDetail ?? null;
     return (
       <BaseButton
@@ -263,18 +218,42 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
         }}
         onClick={() => select()(item(), false)}
       >
-        {renderLeading(item)}
+        <Switch fallback={<Folder size={16} strokeWidth={1.85} class={styles.icon ?? ""} />}>
+          <Match when={thread()}>
+            {(row) => (
+              <StateGlyph kind={row().status} model={row().model} harness={row().harness} />
+            )}
+          </Match>
+          <Match when={subagent()}>{(row) => <SubagentStatusIcon status={row().status} />}</Match>
+          <Match when={project()}>
+            {(row) => <LocationKindIcon kind={row().locationKind} size={16} class={styles.icon} />}
+          </Match>
+          <Match when={terminal()}>
+            <TerminalGlyph badge size={16} class={styles.icon} />
+          </Match>
+          <Match when={action()}>
+            {(row) => {
+              const Icon = ACTION_ICONS[row().action];
+              return <Icon size={16} strokeWidth={1.85} class={styles.icon ?? ""} />;
+            }}
+          </Match>
+        </Switch>
         <span class={styles.title}>{item().title}</span>
-        <Show when={status()}>
-          {(label) => (
-            <span class={styles.srOnly}>{t("switcher.sr.status", { status: label() })}</span>
+        <Show when={thread()}>
+          {(row) => (
+            <span class={styles.srOnly}>
+              {t("switcher.sr.status", { status: formatThreadStatusLabel(row().status, i18n()) })}
+            </span>
           )}
         </Show>
         <Show when={item().detail}>
           {(detail) => (
             <>
               <span class={styles.srOnly}>{t("switcher.sr.separator")}</span>
-              <Show when={locationKind()} fallback={<span class={styles.detail}>{detail()}</span>}>
+              <Show
+                when={terminal()?.locationKind}
+                fallback={<span class={styles.detail}>{detail()}</span>}
+              >
                 {(kind) => (
                   <span class={`${styles.detail} ${styles.location}`}>
                     <LocationKindIcon kind={kind()} size={13} class={styles.locationIcon} />
@@ -308,7 +287,7 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
           class={item().detail || compactDetail() || shortId() ? undefined : styles.hostTagEnd}
           label={hostLabel()}
         />
-        <Show when={shortcut()}>
+        <Show when={action()?.shortcut}>
           {(keys) => (
             <ShortcutHint variant="caps" keys={keys()} class={styles.shortcut} aria-hidden="true" />
           )}

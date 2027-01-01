@@ -1,3 +1,4 @@
+import { ofKind } from "../../lib/keyed";
 import { createMemo, Show } from "solid-js";
 import ChevronDown from "@lucide/solid/icons/chevron-down";
 import ChevronUp from "@lucide/solid/icons/chevron-up";
@@ -125,10 +126,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
     return { index: folders.findIndex((f) => f.id === current.id), count: folders.length };
   });
 
-  const sortMenu = createMemo(() => {
-    const menu = openMenu();
-    return menu?.kind === "sort" ? menu : null;
-  });
+  const sortMenu = createMemo(() => ofKind(openMenu(), "sort"));
 
   bindObserver(
     () => Boolean(openMenu()) && (!props.visible || !(threadMenu() || folderMenu() || sortMenu())),
@@ -146,7 +144,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
     "scroll",
     (e) => {
       const trigger = sortMenu()?.anchor.element;
-      if (!trigger || !(e.target as Node).contains(trigger)) return;
+      if (!trigger || !(e.target instanceof Node) || !e.target.contains(trigger)) return;
       const owned = Boolean(
         document.querySelector("[data-sort-menu]")?.contains(document.activeElement),
       );

@@ -24,3 +24,17 @@ export function createKeyMatcher(source: Accessor<string | null | undefined>) {
   }, {});
   return (key: string) => selected[key] === true;
 }
+
+function hasKind<K extends string>(
+  value: { kind: string } | null | undefined,
+  kind: K,
+): value is { kind: K } {
+  return value?.kind === kind;
+}
+
+export function ofKind<T extends { kind: string }, K extends T["kind"]>(
+  value: T | null | undefined,
+  kind: K,
+) {
+  return hasKind(value, kind) ? value : null;
+}

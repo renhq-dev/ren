@@ -1,3 +1,4 @@
+import { ofKind } from "../../lib/keyed";
 import { ownedRef } from "../../lib/ownedRef";
 import type { JSX } from "@solidjs/web";
 import {
@@ -34,7 +35,6 @@ import {
   createFilePreviewLoader,
   useHighlightLanguage,
   type DirectoryListing,
-  type FilePreviewLoaded,
   type FilePreviewLoaderOptions,
   type VisibleLineAnchor,
 } from "../../lib/media/filePreviewLoader";
@@ -556,6 +556,8 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
     onListing: (listing) => props.onListing(listing),
     onMarkdownAvailable: (available) => props.onMarkdownAvailable?.(available),
   });
+  const textFile = () => ofKind(loader.ready(), "text");
+  const binaryFile = () => ofKind(loader.ready(), "binary");
   const selectEntry = (entry: DirectoryEntry) => {
     const shown = loader.listing();
     if (!shown) return;
@@ -597,76 +599,62 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
           )}
         </Match>
         <Match when={loader.ready()}>
-          {(file) => (
-            <div class={styles.content} data-reveal={loader.reveal() ? "fade" : undefined}>
-              <Switch>
-                <Match when={loader.listing()?.path}>
-                  {(path) => (
-                    <Show when={path()} keyed>
-                      {(shown) => (
-                        <DirectoryView
-                          path={shown}
-                          entries={loader.listing()?.entries ?? []}
-                          scrollTop={loader.scrollTopFor(shown)}
-                          focusName={loader.cameFrom()}
-                          onScroll={loader.rememberScroll}
-                          onSelect={selectEntry}
-                        />
-                      )}
-                    </Show>
-                  )}
-                </Match>
-                <Match
-                  when={
-                    file().kind === "text" &&
-                    (file() as Extract<FilePreviewLoaded, { kind: "text" }>)
-                  }
-                >
-                  {(text) => (
-                    <Show
-                      when={loader.showMarkdown()}
-                      fallback={
-                        <CodeView
-                          text={text().text}
-                          size={text().size}
-                          target={props.target}
-                          wrap={wrap()}
-                          onToggleWrap={() => {
-                            haptic("select");
-                            setWrap((prev) => !prev);
-                          }}
-                        />
-                      }
-                    >
-                      <FilePreviewMarkdown
-                        text={text().text}
-                        target={props.target}
-                        readFile={props.readFile}
-                        onOpen={props.onOpen}
-                        onOpenMediaViewer={props.onOpenMediaViewer}
+          <div class={styles.content} data-reveal={loader.reveal() ? "fade" : undefined}>
+            <Switch>
+              <Match when={loader.listing()?.path}>
+                {(path) => (
+                  <Show when={path()} keyed>
+                    {(shown) => (
+                      <DirectoryView
+                        path={shown}
+                        entries={loader.listing()?.entries ?? []}
+                        scrollTop={loader.scrollTopFor(shown)}
+                        focusName={loader.cameFrom()}
+                        onScroll={loader.rememberScroll}
+                        onSelect={selectEntry}
                       />
-                    </Show>
-                  )}
-                </Match>
-                <Match
-                  when={
-                    file().kind === "binary" &&
-                    (file() as Extract<FilePreviewLoaded, { kind: "binary" }>)
-                  }
-                >
-                  {(binary) => (
-                    <MessagePane
-                      icon={<FileQuestion size={18} strokeWidth={1.85} aria-hidden="true" />}
-                      title={t("timeline.preview.noPreviewTitle")}
-                      detail={[binary().mime, formatBytes(binary().size)]
-                        .filter(Boolean)
-                        .join(", ")}
+                    )}
+                  </Show>
+                )}
+              </Match>
+              <Match when={textFile()}>
+                {(text) => (
+                  <Show
+                    when={loader.showMarkdown()}
+                    fallback={
+                      <CodeView
+                        text={text().text}
+                        size={text().size}
+                        target={props.target}
+                        wrap={wrap()}
+                        onToggleWrap={() => {
+                          haptic("select");
+                          setWrap((prev) => !prev);
+                        }}
+                      />
+                    }
+                  >
+                    <FilePreviewMarkdown
+                      text={text().text}
+                      target={props.target}
+                      readFile={props.readFile}
+                      onOpen={props.onOpen}
+                      onOpenMediaViewer={props.onOpenMediaViewer}
                     />
-                  )}
-                </Match>
-              </Switch>
-            </div>
-          )}
+                  </Show>
+                )}
+              </Match>
+              <Match when={binaryFile()}>
+                {(binary) => (
+                  <MessagePane
+                    icon={<FileQuestion size={18} strokeWidth={1.85} aria-hidden="true" />}
+                    title={t("timeline.preview.noPreviewTitle")}
+                    detail={[binary().mime, formatBytes(binary().size)].filter(Boolean).join(", ")}
+                  />
+                )}
+              </Match>
+            </Switch>
+          </div>
         </Match>
         <Match when={loader.effectiveState().status === "loading"}>
           <LoadingPane

@@ -5,7 +5,7 @@ import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
-import { Keyed } from "../../lib/keyed";
+import { Keyed, ofKind } from "../../lib/keyed";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
@@ -156,14 +156,8 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
         {(block, index) => {
           const key = createMemo(() => blockKey(block()));
           const isLast = createMemo(() => index() === props.blocks.length - 1);
-          const message = () => {
-            const b = block();
-            return b.kind === "item" ? b : null;
-          };
-          const steps = () => {
-            const b = block();
-            return b.kind === "steps" ? b : null;
-          };
+          const message = () => ofKind(block(), "item");
+          const steps = () => ofKind(block(), "steps");
           const streaming = createMemo(
             () => props.working && message()?.item.key === props.streamingKey,
           );

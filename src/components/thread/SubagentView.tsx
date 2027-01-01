@@ -1,7 +1,7 @@
 import { sameValue } from "../../lib/sameValue";
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import { Keyed } from "../../lib/keyed";
+import { Keyed, ofKind } from "../../lib/keyed";
 import type { HarnessSubagentInfo, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import {
   createSubagentTimeline,
@@ -190,14 +190,8 @@ function Transcript(props: TranscriptProps) {
         <Keyed each={blocks()} by={(block) => block.key}>
           {(block, index) => {
             const isLast = createMemo(() => index() === blocks().length - 1);
-            const steps = () => {
-              const b = block();
-              return b.kind === "steps" ? b : null;
-            };
-            const message = () => {
-              const b = block();
-              return b.kind === "item" ? b : null;
-            };
+            const steps = () => ofKind(block(), "steps");
+            const message = () => ofKind(block(), "item");
             return (
               <>
                 <Show when={message()}>
