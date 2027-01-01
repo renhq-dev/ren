@@ -382,7 +382,7 @@ export default function App() {
     selectedId: daemon.selectedId,
     isPending: (id) => newThread.pendingThreadIds().has(id),
     sentThreadId: newThread.sentThreadId,
-    hasBooted,
+    hasBooted: () => !overlays.splashMounted(),
     reachable: () => threadClient() !== null,
     turnActive: () => isTurnActive(selectedThread()?.status),
     settled: () => rightSidebarState.settled(),
