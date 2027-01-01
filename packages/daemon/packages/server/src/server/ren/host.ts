@@ -24,20 +24,22 @@ export function createRenHost(input: {
     agentManager: input.agentManager(),
     agentStorage: input.agentStorage(),
   });
+  const canUseTools: RenHost["canUseTools"] = (provider, names) => {
+    const providers = daemonConfigStore.get().providers;
+    const settings: Partial<typeof providers> = providers;
+    return (
+      input.toolsEnabled() &&
+      names.every((name) => isRenToolEnabled(settings[provider]?.renTools, name))
+    );
+  };
   return {
     config: () => daemonConfigStore.get().ren,
     builtInSkills,
     profiles: () => daemonConfigStore.get().agentProfiles ?? [],
     workflowWorkspace: input.workflowWorkspace,
     workflowProvider: input.workflowProvider,
-    canSubmit: (provider) => {
-      const providers = daemonConfigStore.get().providers;
-      const settings: Partial<typeof providers> = providers;
-      return (
-        input.toolsEnabled() &&
-        isRenToolEnabled(settings[provider]?.renTools, "submit_workflow_result")
-      );
-    },
+    canUseTools,
+    canSubmit: (provider) => canUseTools(provider, ["submit_workflow_result"]),
     workflowOrigin: async (id) => {
       const agent = input.agentManager().getAgent(id) ?? (await input.agentStorage().get(id));
       if (!agent) throw new Error("Unknown workflow origin");

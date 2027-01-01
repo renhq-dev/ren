@@ -59,6 +59,7 @@ import {
   ProviderUpdateResultSchema,
 } from "@ren/plugin/server/provider";
 import { CLIENT_CAPS } from "@ren/protocol/client-capabilities";
+import { SWARM_PLUGIN_ID } from "@ren/protocol/ren/swarm";
 import { WORKFLOWS_PLUGIN_ID } from "@ren/protocol/ren/workflows";
 import { createRenApi, type RenApi } from "@ren/client";
 import { DaemonClient, SDK_CLIENT_CAPABILITIES } from "@ren/client/internal/daemon-client";
@@ -651,7 +652,7 @@ export function createPluginWorker(options: {
       transportFactory: clientOptions.transportFactory,
       closedMessage: clientOptions.closedMessage,
       capabilities:
-        initializedPluginId === WORKFLOWS_PLUGIN_ID
+        initializedPluginId === WORKFLOWS_PLUGIN_ID || initializedPluginId === SWARM_PLUGIN_ID
           ? { ...SDK_CLIENT_CAPABILITIES, [CLIENT_CAPS.projectlessWorkspaces]: true }
           : SDK_CLIENT_CAPABILITIES,
       // The channel is a pipe to the daemon (or an in-process queue for built-in plugins); its

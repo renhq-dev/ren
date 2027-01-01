@@ -22,6 +22,7 @@ function stubHost(): RenHost {
       throw new Error("unused");
     },
     canSubmit: () => false,
+    canUseTools: () => false,
     isBackground: () => false,
     renameThread: async () => undefined,
     deleteThread: async () => undefined,

@@ -1,6 +1,17 @@
 import type { RenToolMetadata } from "../agent/tools/tool-metadata.js";
 
 export const REN_TOOL_METADATA = {
+  start_swarm: { group: "ren", scope: "agent", permission: "workspace.write" },
+  swarm_status: { group: "ren", scope: "agent", permission: "workspace.write" },
+  swarm_summary: { group: "ren", scope: "agent", permission: "workspace.write" },
+  stop_swarm: { group: "ren", scope: "agent", permission: "workspace.write" },
+  swarm_post: { group: "ren", scope: "agent", permission: "workspace.write" },
+  swarm_read: { group: "ren", scope: "agent", permission: "workspace.write" },
+  swarm_wait: { group: "ren", scope: "agent", permission: "workspace.write" },
+  swarm_claim: { group: "ren", scope: "agent", permission: "workspace.write" },
+  swarm_release: { group: "ren", scope: "agent", permission: "workspace.write" },
+  swarm_commit: { group: "ren", scope: "agent", permission: "workspace.write" },
+  swarm_done: { group: "ren", scope: "agent", permission: "workspace.write" },
   run_workflow: { group: "ren", scope: "agent", permission: "workspace.write" },
   workflow_status: { group: "ren", scope: "agent", permission: "workspace.write" },
   workflow_history: { group: "ren", scope: "agent", permission: "workspace.write" },

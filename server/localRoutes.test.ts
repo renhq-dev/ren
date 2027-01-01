@@ -548,8 +548,10 @@ describe("registered edge route security matrix", () => {
     const stateDir = path.join(tmpRoot, "state");
     const visualsDir = path.join(stateDir, "visuals");
     await fsp.mkdir(visualsDir, { recursive: true });
-    const imageFile = path.join(tmpRoot, "sample.png");
-    const videoFile = path.join(tmpRoot, "sample.mp4");
+    const media = path.join(tmpRoot, "media");
+    await fsp.mkdir(media);
+    const imageFile = path.join(media, "sample.png");
+    const videoFile = path.join(media, "sample.mp4");
     const visualFile = path.join(visualsDir, "sample.html");
     await Promise.all([
       fsp.writeFile(imageFile, Buffer.from("png")),
@@ -563,7 +565,7 @@ describe("registered edge route security matrix", () => {
     };
     const routes = createLocalRoutes({
       stateDir,
-      allowedImageRoots: [tmpRoot],
+      allowedImageRoots: [media],
       openLocal: options.openLocal !== undefined ? options.openLocal : async () => {},
       serverMode: "service",
       platform: "darwin",
@@ -604,8 +606,27 @@ describe("registered edge route security matrix", () => {
       return { status: res.status, body: res.body.toString("utf8") };
     };
 
-    return { port, origin, routes: routes.routes, mediaRequestPaths, rawRequest };
+    return { port, origin, routes: routes.routes, mediaRequestPaths, rawRequest, stateDir };
   }
+
+  it("serves swarm attachments outside home while rejecting symlink escapes", async () => {
+    const { stateDir, rawRequest } = await startMatrixServer();
+    const dir = path.join(stateDir, "swarms", "run", "attachments");
+    await fsp.mkdir(dir, { recursive: true });
+    for (const [route, ext] of [
+      ["image", "png"],
+      ["video", "mp4"],
+    ]) {
+      const file = path.join(dir, "sample." + ext);
+      const outside = path.join(stateDir, "private." + ext);
+      const url = "/local-" + route + "?path=" + encodeURIComponent(file);
+      await fsp.writeFile(file, "media");
+      expect((await rawRequest("GET", url)).status).toBe(200);
+      await fsp.rename(file, outside);
+      await fsp.symlink(outside, file);
+      expect((await rawRequest("GET", url)).status).toBe(403);
+    }
+  });
 
   it("enforces origin, locality, method, content-type, and body-cap policies across every registered route", async () => {
     const { port, origin, routes, mediaRequestPaths, rawRequest } = await startMatrixServer();

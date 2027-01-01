@@ -1,4 +1,12 @@
 import {
+  SwarmMessageSchema,
+  SwarmMessagesInputSchema,
+  SwarmMessagesSchema,
+  SwarmNoteSchema,
+  SwarmRunInputSchema,
+  SwarmRunSchema,
+} from "./swarm.js";
+import {
   WorkflowHistoryInputSchema,
   WorkflowHistorySchema,
   WorkflowLaunchSchema,
@@ -414,6 +422,11 @@ export const HostSkillsChangeSchema = z.object({
 });
 
 export const REN_PLUGIN_RPC_SCHEMAS = {
+  "ren-swarm": {
+    stop: { input: SwarmRunInputSchema, output: SwarmRunSchema },
+    "post-note": { input: SwarmNoteSchema, output: SwarmMessageSchema },
+    "get-messages": { input: SwarmMessagesInputSchema, output: SwarmMessagesSchema },
+  },
   "ren-workflows": {
     stop: { input: WorkflowRunInputSchema, output: WorkflowRunSchema },
     resume: { input: WorkflowRunInputSchema, output: WorkflowLaunchSchema },

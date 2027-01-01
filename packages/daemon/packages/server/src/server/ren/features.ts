@@ -2,6 +2,7 @@ import { AUTO_MODEL_PLUGIN_ID, THREAD_TITLES_PLUGIN_ID } from "@ren/protocol/ren
 import type { RenConfig, RenFeature } from "@ren/protocol/ren/config";
 import { CREDENTIALS_PLUGIN_ID } from "@ren/protocol/ren/credentials";
 import { INSTRUCTIONS_PLUGIN_ID } from "@ren/protocol/ren/instructions";
+import { SWARM_PLUGIN_ID } from "@ren/protocol/ren/swarm";
 import { WORKFLOWS_PLUGIN_ID } from "@ren/protocol/ren/workflows";
 import { PR_WATCH_PLUGIN_ID } from "@ren/protocol/ren/pr-watch";
 import { PROMPT_PREDICTIONS_PLUGIN_ID } from "@ren/protocol/ren/prompt-predictions";
@@ -27,10 +28,12 @@ import { createThreadTitles } from "./thread-titles/contribute.js";
 import type { RenTool } from "./tools.js";
 import { createVisualTools } from "./visuals/tools.js";
 import { createLimitSkips } from "./warm-helper/limits.js";
+import { createSwarm } from "./swarm/contribute.js";
 import { createWorkflows } from "./workflows/contribute.js";
 import type { WorkerHost } from "./workflows/workers.js";
 
 export interface RenHost extends PrWatchHost, SkillsHost, WorkerHost {
+  canUseTools(provider: string, names: readonly string[]): boolean;
   config(): RenConfig | undefined;
   isBackground(threadId: string): boolean;
   renameThread(threadId: string, title: string): Promise<void>;
@@ -53,6 +56,7 @@ export interface RenFeatures {
 export function createRenFeatures(host: RenHost): RenFeatures {
   const isOn = (feature: RenFeature) => resolveRenConfig(host.config())[feature].enabled;
   const limits = createLimitSkips();
+  const swarm = createSwarm(host);
   const workflows = createWorkflows(host);
   const prWatch = createPrWatch(host);
   const visualTools = createVisualTools();
@@ -70,6 +74,7 @@ export function createRenFeatures(host: RenHost): RenFeatures {
         isVisualsEnabled: () => isOn("visuals"),
       }),
     },
+    [SWARM_PLUGIN_ID]: { contribute: swarm.contribute },
     [WORKFLOWS_PLUGIN_ID]: { contribute: workflows.contribute },
     [PR_WATCH_PLUGIN_ID]: { contribute: prWatch.contribute },
     [SIDEBAR_PLUGIN_ID]: { contribute: contributeSidebar(sidebar, delegation) },
@@ -100,6 +105,9 @@ export function createRenFeatures(host: RenHost): RenFeatures {
       return [
         ...(isOn("visuals") ? allowed(visualTools) : []),
         ...allowed(prWatch.tools),
+        ...(agentId && swarm.isPeer(agentId) ? swarm.peerTools : swarm.tools).filter((tool) =>
+          isRenToolEnabled(policy, tool.name),
+        ),
         ...workflows.tools.filter((tool) => isRenToolEnabled(policy, tool.name)),
         ...sidebarTools,
       ];

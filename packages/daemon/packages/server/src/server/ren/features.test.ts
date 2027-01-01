@@ -14,6 +14,7 @@ import type {
 import { Session } from "../session.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { createTestAgentClient } from "../test-utils/fake-agent-client.js";
+import { callMcp } from "../test-utils/ren/mcp.js";
 import { createTestRenDaemon, type TestRenDaemon } from "../test-utils/ren-daemon.js";
 import { THREAD_LINK_NUDGE } from "./thread-links/contribute.js";
 import { VISUAL_NUDGE } from "./visuals/guide.js";
@@ -32,7 +33,14 @@ const WORKFLOW_TOOLS = [
   "workflow_history",
   "workflow_status",
 ];
-const REN_TOOLS = [...WORKFLOW_TOOLS, ...SIDEBAR_TOOLS, ...VISUAL_TOOLS, ...PR_WATCH_TOOLS].sort();
+const SWARM_TOOLS = ["start_swarm", "swarm_status", "swarm_summary", "stop_swarm"];
+const REN_TOOLS = [
+  ...SWARM_TOOLS,
+  ...WORKFLOW_TOOLS,
+  ...SIDEBAR_TOOLS,
+  ...VISUAL_TOOLS,
+  ...PR_WATCH_TOOLS,
+].sort();
 const PR_URL = "https://github.com/acme/app/pull/7";
 const API_KEY = "test-key-00001234";
 
@@ -93,22 +101,6 @@ function recordingClient(provider: string, opens: Map<string, AgentLaunchContext
     return echoPrompts(await createSession(config, context, options));
   };
   return client;
-}
-
-async function callMcp(daemon: TestRenDaemon, agentId: string, method: string, params = {}) {
-  const token = daemon.daemon.agentManager.getAgentMcpToken(agentId);
-  const response = await fetch(`http://127.0.0.1:${daemon.port}/_internal/mcp/agents`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/json, text/event-stream",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-  });
-  const body = await response.text();
-  const json = body.startsWith("{") ? body : (/^data: (.*)$/m.exec(body)?.[1] ?? "");
-  return (JSON.parse(json) as { result: Record<string, unknown> }).result;
 }
 
 async function renToolNames(daemon: TestRenDaemon, agentId: string): Promise<string[]> {
@@ -583,7 +575,7 @@ describe("native ren features", () => {
     const thread = await client.createAgent({ provider: "claude", cwd });
     expect(opens.get(thread.id)?.appendSystemPrompt).toEqual([THREAD_LINK_NUDGE]);
     expect(await renToolNames(daemon, thread.id)).toEqual(
-      [...SIDEBAR_TOOLS, ...PR_WATCH_TOOLS, ...WORKFLOW_TOOLS].sort(),
+      REN_TOOLS.filter((name) => !VISUAL_TOOLS.includes(name)),
     );
 
     const { config } = await client.patchDaemonConfig({ ren: { visuals: { enabled: true } } });

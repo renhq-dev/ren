@@ -90,6 +90,7 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
     allowedImageRoots,
     mediaRoots: [
       ...allowedImageRoots,
+      path.join(stateDir, "swarms"),
       canonicalPath(path.join(stateDir, "daemon", "uploads")),
       canonicalPath(path.join(stateDir, "daemon", "paseo-attachments")),
     ],

@@ -2,6 +2,7 @@ import { AUTO_MODEL_PLUGIN_ID, THREAD_TITLES_PLUGIN_ID } from "@ren/protocol/ren
 import type { RenConfig, RenConfigPatch } from "@ren/protocol/ren/config";
 import { CREDENTIALS_PLUGIN_ID } from "@ren/protocol/ren/credentials";
 import { INSTRUCTIONS_PLUGIN_ID } from "@ren/protocol/ren/instructions";
+import { SWARM_PLUGIN_ID } from "@ren/protocol/ren/swarm";
 import { WORKFLOWS_PLUGIN_ID } from "@ren/protocol/ren/workflows";
 import { PR_WATCH_PLUGIN_ID } from "@ren/protocol/ren/pr-watch";
 import { PROMPT_PREDICTIONS_PLUGIN_ID } from "@ren/protocol/ren/prompt-predictions";
@@ -16,6 +17,7 @@ export const NATIVE_REN_PLUGIN_IDS = [
   INSTRUCTIONS_PLUGIN_ID,
   PR_WATCH_PLUGIN_ID,
   WORKFLOWS_PLUGIN_ID,
+  SWARM_PLUGIN_ID,
   SIDEBAR_PLUGIN_ID,
   SKILLS_PLUGIN_ID,
   AUTO_MODEL_PLUGIN_ID,

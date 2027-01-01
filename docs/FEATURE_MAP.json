@@ -16,6 +16,7 @@
       "ren-prompt-predictions",
       "ren-sidebar",
       "ren-skills",
+      "ren-swarm",
       "ren-thread-titles",
       "ren-workflows"
     ],
@@ -27,6 +28,7 @@
       "ren-prompt-predictions",
       "ren-sidebar",
       "ren-skills",
+      "ren-swarm",
       "ren-thread-links",
       "ren-thread-titles",
       "ren-visuals",
@@ -61,6 +63,11 @@
         "list",
         "read",
         "set"
+      ],
+      "ren-swarm": [
+        "get-messages",
+        "post-note",
+        "stop"
       ],
       "ren-workflows": [
         "get-history",

@@ -1,0 +1,130 @@
+import { execFileSync } from "node:child_process";
+import { SwarmRunSchema, SwarmSnapshotSchema, type SwarmSnapshot } from "@ren/protocol/ren/swarm";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, expect, it, vi } from "vitest";
+import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
+import { DaemonClient } from "../../test-utils/daemon-client.js";
+import { createTestAgentClient } from "../../test-utils/fake-agent-client.js";
+import { createTestRenDaemon, type TestRenDaemon } from "../../test-utils/ren-daemon.js";
+import { callMcp } from "../../test-utils/ren/mcp.js";
+
+let cwd: string;
+let stateDir: string;
+let daemon: TestRenDaemon;
+let client: DaemonClient;
+
+async function open() {
+  daemon = await createTestRenDaemon({
+    renHomeRoot: stateDir,
+    workDir: cwd,
+    cleanup: false,
+    renFeatures: true,
+    pluginsEnabled: false,
+    agentClients: { claude: createTestAgentClient("claude", { supportsMcpServers: true }) },
+  });
+  client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws`, appVersion: "0.21.4" });
+  await client.connect();
+}
+async function close() {
+  await client.close();
+  await daemon.close();
+}
+afterEach(async () => {
+  await close();
+  vi.unstubAllEnvs();
+  await rm(stateDir, { recursive: true, force: true });
+  await rm(cwd, { recursive: true, force: true });
+});
+it("restores scoped local peer tools after restart and tears down on archive and delete", async () => {
+  stateDir = await mkdtemp(join(tmpdir(), "ren-swarm-state-"));
+  cwd = await mkdtemp(join(tmpdir(), "ren-swarm-cwd-"));
+  vi.stubEnv("REN_STATE_DIR", stateDir);
+  vi.stubEnv("HOME", stateDir);
+  await open();
+  const git = (...args: string[]) => execFileSync("git", args, { cwd });
+  git("init", "-b", "swarm-test");
+  git(
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.com",
+    "commit",
+    "--allow-empty",
+    "-m",
+    "base",
+  );
+  const thread = await client.createAgent({ provider: "claude", cwd });
+  const tool = async (id: string, name: string, args: object = {}) =>
+    callMcp(daemon, id, "tools/call", { name, arguments: args });
+  const names = async (id: string) =>
+    ((await callMcp(daemon, id, "tools/list")).tools as { name: string }[]).map((t) => t.name);
+  expect(await names(thread.id)).not.toContain("swarm_read");
+  const result = await tool(thread.id, "start_swarm", {
+    name: "test",
+    goal: "Coordinate changes",
+    peers: [{ name: "one" }, { name: "two" }],
+  });
+  expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+  const run = SwarmRunSchema.parse(result.structuredContent);
+  const runId = run.id;
+  const manager = daemon.daemon.agentManager;
+  expect(run.workspaceId).toBe(manager.getAgent(thread.id)?.workspaceId);
+  for (const peer of run.peers) {
+    const child = manager.getAgent(peer.agentId)!;
+    expect(child.workspaceId).toBe(run.workspaceId);
+    expect(child.labels?.[PARENT_AGENT_ID_LABEL]).toBe(thread.id);
+    expect(child.background).not.toBe(true);
+    const tools = await names(peer.agentId);
+    expect(tools).toEqual(
+      expect.arrayContaining([
+        "swarm_post",
+        "swarm_read",
+        "swarm_wait",
+        "swarm_claim",
+        "swarm_release",
+        "swarm_commit",
+        "swarm_done",
+      ]),
+    );
+    expect(tools).not.toContain("start_swarm");
+  }
+  expect(await client.listAgentBackgroundWork(thread.id)).toMatchObject([
+    { id: "daemon:swarm:" + runId },
+  ]);
+  const id = run.peers.at(0)!.agentId;
+  expect((await tool(id, "swarm_post", { body: "hello", sender: "user" })).isError).toBe(true);
+  await client.invokePluginRpc("ren-swarm", "post-note", { runId, body: "note" });
+  await close();
+  await open();
+  expect(await client.listAgentBackgroundWork(thread.id)).toMatchObject([
+    { id: "daemon:swarm:" + runId },
+  ]);
+  await client.sendMessage(id, "Resume peer");
+  await client.waitForFinish(id, 10000);
+  const states: SwarmSnapshot[] = [];
+  const subscription = client.observePluginRpc("ren-swarm", "state", { agentId: thread.id });
+  const unsubscribe = subscription.subscribe({
+    snapshot: () => undefined,
+    update: (message) => {
+      if (message.type === "plugin.rpc.event")
+        states.push(SwarmSnapshotSchema.parse(message.payload.event));
+    },
+  });
+  await subscription.ready;
+  expect((await tool(id, "swarm_wait")).structuredContent).toMatchObject({
+    messages: [{ sender: "user", kind: "user", body: "note" }],
+  });
+  await tool(id, "swarm_done", { summary: "ready" });
+  expect(await names(id)).not.toContain("swarm_post");
+  expect(
+    await client.invokePluginRpc("ren-swarm", "get-messages", { runId, cursor: 1 }),
+  ).toMatchObject({ messages: [{ kind: "done", sender: "one" }] });
+  await client.archiveAgent(thread.id);
+  await expect.poll(() => states.at(-1)?.runs[0]?.status).toBe("stopped");
+  await client.deleteAgent(thread.id);
+  await expect.poll(() => states.at(-1)?.runs).toEqual([]);
+  unsubscribe();
+  await subscription.release();
+}, 30000);
