@@ -65,7 +65,8 @@ jobs:
           range="$BASE..$HEAD_SHA"
           if ! git cat-file -e "$BASE^{commit}" 2>/dev/null ||
             ! git diff --quiet --no-renames "$range" -- packages/daemon \
-              ':!packages/daemon/AGENTS.md' ':!packages/daemon/UPSTREAM.md' ':(exclude,glob)packages/daemon/**/README.md' \
+              ':!packages/daemon/AGENTS.md' ':!packages/daemon/UPSTREAM.md' ':!packages/daemon/UPSTREAM_GUIDE.md' \
+              ':(exclude,glob)packages/daemon/**/README.md' \
               pnpm-lock.yaml pnpm-workspace.yaml scripts/{build-daemon,test-daemon,stop-processes-in}.mjs .github/actions/setup ||
             ! before=$(daemon_config "$BASE") || ! after=$(daemon_config "$HEAD_SHA") || [[ "$before" != "$after" ]]; then
             echo "daemon=true" >> "$GITHUB_OUTPUT"
