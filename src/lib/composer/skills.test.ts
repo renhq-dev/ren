@@ -1,6 +1,6 @@
 import { createRoot, createSignal, flush } from "solid-js";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DaemonConnState } from "../daemon/daemon";
+import { afterEach, assert, describe, expect, it, vi } from "vitest";
+import type { AdminClient, DaemonConnState } from "../daemon/daemon";
 import {
   applySkill,
   createSkillCache,
@@ -56,20 +56,34 @@ describe("skill triggers, tokens, search & apply", () => {
     ]) {
       expect(trigger(bad)).toBeNull();
     }
-    const text = "ask /@Fix login about this";
-    expect(
-      applySkill(text, detectSkillTrigger(text, 5, [{ start: 5, end: 15 }])!, { name: "my-panel" })
-        .text,
-    ).toBe("ask /my-panel @Fix login about this");
-    expect(
-      applySkill("then run /my.", detectSkillTrigger("then run /my.", 12)!, { name: "my-yeet" }),
-    ).toEqual({ inserted: "/my-yeet", text: "then run /my-yeet.", caret: 17 });
-    expect(
-      applySkill("/re|vert main".replace("|", ""), trigger("/re|vert main")!, { name: "review" }),
-    ).toEqual({ inserted: "/review", text: "/review main", caret: 8 });
-    expect(
-      applySkill("ship it with /my", trigger("ship it with /my|")!, { name: "my-yeet" }),
-    ).toEqual({ inserted: "/my-yeet ", text: "ship it with /my-yeet ", caret: 22 });
+    const apply = (
+      marked: string,
+      name: string,
+      exclude: { start: number; end: number }[] = [],
+    ) => {
+      const text = marked.replace("|", "");
+      const current = detectSkillTrigger(text, marked.indexOf("|"), exclude);
+      assert(current);
+      return applySkill(text, current, { name });
+    };
+    expect(apply("ask /|@Fix login about this", "my-panel", [{ start: 5, end: 15 }]).text).toBe(
+      "ask /my-panel @Fix login about this",
+    );
+    expect(apply("then run /my|.", "my-yeet")).toEqual({
+      inserted: "/my-yeet",
+      text: "then run /my-yeet.",
+      caret: 17,
+    });
+    expect(apply("/re|vert main", "review")).toEqual({
+      inserted: "/review",
+      text: "/review main",
+      caret: 8,
+    });
+    expect(apply("ship it with /my|", "my-yeet")).toEqual({
+      inserted: "/my-yeet ",
+      text: "ship it with /my-yeet ",
+      caret: 22,
+    });
   });
 
   it("matches start-only actions and inline skills without overlapping mentions or corrupting prose", () => {
@@ -164,6 +178,8 @@ describe("skill triggers, tokens, search & apply", () => {
     expect(names("pr").slice(0, 2)).toEqual(["git-make-pr", "ops-operating-principles"]);
     expect(names("pr")).not.toContain("sec-password");
     expect(names("--")).toEqual([]);
+    const repeated = [skill("xreview-reviewer"), skill("xreview-review"), skill("reviewer")];
+    expect(searchSkills(repeated, "review")).toEqual([repeated[2], repeated[1], repeated[0]]);
   });
 
   it("prefers tighter boundary-aligned fuzzy alignments over scattered mid-word ones", () => {
@@ -218,7 +234,11 @@ const claude: SkillSource = { threadId: "a1", harnessId: "claude" };
 const codexDraft: SkillSource = { harnessId: "codex", model: "astra", cwd: "/ren" };
 let dispose = () => {};
 
-function setup(initial: SkillSource | null = claude, cache = createSkillCache()) {
+function setup(
+  initial: SkillSource | null = claude,
+  cache = createSkillCache(),
+  admin?: Pick<AdminClient, "isConnected" | "subscribeConnectionStatus">,
+) {
   const requests: {
     source: SkillSource;
     settle: (skills: SkillEntry[]) => Promise<void>;
@@ -240,7 +260,7 @@ function setup(initial: SkillSource | null = claude, cache = createSkillCache())
     dispose = disposeRoot;
     const [source, setSource] = createSignal(initial);
     const [hostId, setHostId] = createSignal<string | null>(null);
-    const [client, setClient] = createSignal({ listSkills });
+    const [client, setClient] = createSignal(admin ? { listSkills, admin } : { listSkills });
     const [session, setSession] = createSignal("a1");
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
     const skills = createSkills({
@@ -500,70 +520,43 @@ describe("createSkills & createSkillCache", () => {
 
   it("preserves cached skills and retries after an independent peer transport drop", async () => {
     vi.useFakeTimers();
-    const statusListeners = new Set<(state: { status: string }) => void>();
-    const requests: Array<{
-      settle: (skills: SkillEntry[]) => Promise<void>;
-      fail: () => Promise<void>;
-    }> = [];
-    const drain = async () => {
-      for (let i = 0; i < 5; i++) await Promise.resolve();
-      flush();
-    };
-    const peerClient = {
-      listSkills: () =>
-        new Promise<SkillEntry[]>((resolve, reject) =>
-          requests.push({
-            settle: (list) => (resolve(list), drain()),
-            fail: () => (reject(new Error("peer disconnected")), drain()),
-          }),
-        ),
-      admin: {
-        isConnected: true,
-        subscribeConnectionStatus: (listener: (state: { status: string }) => void) => {
-          statusListeners.add(listener);
-          return () => statusListeners.delete(listener);
-        },
+    type Listener = Parameters<AdminClient["subscribeConnectionStatus"]>[0];
+    const statusListeners = new Set<Listener>();
+    const admin = {
+      isConnected: true,
+      subscribeConnectionStatus: (listener: Listener) => {
+        statusListeners.add(listener);
+        return () => statusListeners.delete(listener);
       },
     };
-    const skills = createRoot((d) => {
-      dispose = d;
-      return createSkills({
-        client: () => peerClient as never,
-        connState: () => "connected",
-        session: () => "srv_gpu:a1",
-        source: () => ({ threadId: "srv_gpu:a1", harnessId: "claude" }),
-      });
-    });
-    flush();
-
-    skills.sync("/", 1);
-    flush();
+    const { skills, requests, names, type } = setup(
+      { threadId: "srv_gpu:a1", harnessId: "claude" },
+      createSkillCache(),
+      admin,
+    );
+    type("/");
     await must(requests[0]).settle([action("plan")]);
-    expect(skills.items().map((c) => c.name)).toEqual(["plan"]);
+    expect(names()).toEqual(["plan"]);
 
     vi.advanceTimersByTime(60_000);
-    skills.sync("", 0);
-    flush();
-    skills.sync("/", 1);
-    flush();
+    type("");
+    type("/");
     expect(requests).toHaveLength(2);
 
-    peerClient.admin.isConnected = false;
+    admin.isConnected = false;
     for (const listener of statusListeners) listener({ status: "disconnected" });
     flush();
     await must(requests[1]).fail();
-    expect([skills.open(), skills.items().map((c) => c.name)]).toEqual([true, ["plan"]]);
+    expect([skills.open(), names()]).toEqual([true, ["plan"]]);
 
-    peerClient.admin.isConnected = true;
+    admin.isConnected = true;
     for (const listener of statusListeners) listener({ status: "connected" });
     flush();
     expect(requests).toHaveLength(3);
     await must(requests[2]).settle([action("plan"), action("review")]);
-    expect(skills.items().map((c) => c.name)).toEqual(["plan"]);
-    skills.sync("", 0);
-    flush();
-    skills.sync("/", 1);
-    flush();
-    expect(skills.items().map((c) => c.name)).toEqual(["plan", "review"]);
+    expect(names()).toEqual(["plan"]);
+    type("");
+    type("/");
+    expect(names()).toEqual(["plan", "review"]);
   });
 });

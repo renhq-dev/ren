@@ -1,5 +1,5 @@
 import { createRoot, createSignal, flush } from "solid-js";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { rebaseThreadLinksForHost } from "../daemon/threadLinks";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import {
@@ -25,19 +25,13 @@ import {
 } from "./mentions";
 import { findSkillTokens, type SkillEntry } from "./skills";
 import { must } from "../../test/assert";
+import { makeLocation, makeThread } from "../../test/builders";
 
-const makeAgent = (overrides: Partial<RenAgent> & { id: string }): RenAgent =>
-  ({
-    provider: "antigravity",
-    cwd: "/Users/dev/Developer/ren",
-    status: "idle",
-    createdAt: "2026-12-14T10:00:00.000Z",
-    updatedAt: "2026-12-14T10:00:00.000Z",
-    ...overrides,
-  }) as RenAgent;
+const makeAgent = ({ id, ...overrides }: Partial<RenAgent> & { id: string }) =>
+  makeThread(id, { provider: "antigravity", cwd: "/Users/dev/Developer/ren", ...overrides });
 
-const makeWorkspace = (overrides: Partial<RenWorkspace> & { id: string }): RenWorkspace =>
-  ({ name: "ren", projectDisplayName: "ren", branch: "main", ...overrides }) as RenWorkspace;
+const makeWorkspace = ({ id, ...overrides }: Partial<RenWorkspace> & { id: string }) =>
+  makeLocation(id, { name: "ren", branch: "main", ...overrides });
 
 describe("mention candidates & search", () => {
   it("searches both hosts and only needs short IDs for collisions within the same visible host", () => {
@@ -52,8 +46,8 @@ describe("mention candidates & search", () => {
     expect(candidates.map((c) => c.hostLabel)).toEqual(["Studio", null, null]);
     expect(candidates.map((c) => c.disambiguator)).toEqual([
       null,
-      candidates[1]!.shortId,
-      candidates[2]!.shortId,
+      must(candidates[1]).shortId,
+      must(candidates[2]).shortId,
     ]);
     expect(searchMentionCandidates(candidates, "studio release")).toEqual([candidates[0]]);
     expect(searchMentionCandidates(candidates, "gpu box")).toHaveLength(2);
@@ -176,9 +170,11 @@ describe("triggers, selection, reconciliation & wire serialization", () => {
       query: "q",
     });
 
+    const trigger = detectMentionTrigger("@si here", 3);
+    assert(trigger);
     const applied = applyMentionSelection(
       "@si here",
-      detectMentionTrigger("@si here", 3)!,
+      trigger,
       { id: "4f8e2b1c-1111-4000-8000-000000000001", title: "Sidebar swipe" },
       [],
     );
@@ -213,14 +209,20 @@ describe("triggers, selection, reconciliation & wire serialization", () => {
       b1,
     );
     const afterDelete = step2.text.slice(6);
-    const kept = reconcileMentionBindings(step2.text, afterDelete, step2.bindings, {
-      prevStart: 0,
-      prevEnd: 6,
-      nextCaret: 0,
-    });
-    expect(serializeMentionsForWire(afterDelete, kept)).toBe(
-      "[@Same](thread://55667788-bbbb-4000-8000-000000000002) ",
-    );
+    for (const [prevStart, prevEnd] of [
+      [0, 6],
+      [0, 0],
+      [6, 6],
+    ] as const) {
+      const kept = reconcileMentionBindings(step2.text, afterDelete, step2.bindings, {
+        prevStart,
+        prevEnd,
+        nextCaret: 0,
+      });
+      expect(serializeMentionsForWire(afterDelete, kept)).toBe(
+        "[@Same](thread://55667788-bbbb-4000-8000-000000000002) ",
+      );
+    }
     expect(
       reconcileMentionBindings(step1.text, "@Samex ", step1.bindings, {
         prevStart: 5,
@@ -256,7 +258,7 @@ describe("wire parsing, hydration & reference stability", () => {
   ];
 
   it("renders peer-authored mentions without redirecting intentional cross-host links", () => {
-    const other = agents[1]!.id;
+    const other = must(agents[1]).id;
     const threads = [...agents, { id: `gpu:${id}` }, { id: `ci:${id}` }];
     const wire = `[@Peer](thread://${id}) [@Home](thread://self:${id}) [@CI](thread://ci:${id}) [@Other](thread://${other})`;
     const mentions = parseUserMessageMentions(wire, threads, null, {
@@ -364,6 +366,11 @@ describe("wire parsing, hydration & reference stability", () => {
     const second = reconcileUserMessageSegments(first, parseUserMessageMentions(wire, [...agents]));
     expect(second).toBe(first);
     expect(second[1]).toBe(first[1]);
+    const redirected = parseUserMessageMentions(wire.replace(id, "gpu:" + id), agents);
+    const changed = reconcileUserMessageSegments(first, redirected);
+    expect(changed[0]).toBe(first[0]);
+    expect(changed[1]).toBe(redirected[1]);
+    expect(changed[2]).toBe(first[2]);
 
     const fullId = "deadbeef-cafe-4000-8000-000000000002";
     const hydrated = hydrateDraftFromWireText(`Ask [@All letters](thread://${fullId}) now`);
@@ -423,7 +430,8 @@ describe("atomic draft mentions, paste, undo & slash tokens", () => {
       reply,
       [],
       [makeAgent({ id, title: "new thread cls" })],
-    )!;
+    );
+    assert(pasted);
     expect([
       pasted.inserted,
       serializeMentionsForWire(`Re: ${pasted.inserted}`, pasted.bindings),
