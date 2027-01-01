@@ -9,8 +9,9 @@ export async function loadForRewind(
   agentStorage: AgentStorage,
   logger: Logger,
 ): Promise<void> {
-  if ((await agentStorage.get(agentId))?.archivedAt)
-    throw new Error(`Agent is archived: ${agentId}`);
+  const record = await agentStorage.get(agentId);
+  if (!record) throw new Error(`Unknown agent '${agentId}'`);
+  if (record.archivedAt) throw new Error(`Agent is archived: ${agentId}`);
   await ensureAgentLoaded(agentId, { agentManager, agentStorage, logger, purpose: "interactive" });
   if ((await agentStorage.get(agentId))?.archivedAt) {
     await agentManager.closeAgent(agentId);

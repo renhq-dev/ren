@@ -2697,6 +2697,14 @@ export class AgentManager {
     return this.handoffsDir;
   }
 
+  /**
+   * A live entry stays in the map while idle runtime cleanup closes it, but using it would
+   * race the close. Callers must take the loader's close barrier instead of the live entry.
+   */
+  private hasUsableResidentRuntime(agentId: string): boolean {
+    return this.agents.has(agentId) && !this.collectingRuntimes.has(agentId);
+  }
+
   /** The agent's timeline head, including its displayed row count, without reading any row. */
   async describeTimeline(id: string): Promise<TimelineHead> {
     const head = await this.timeline.describe({
@@ -5825,11 +5833,14 @@ export class AgentManager {
 
   private async findOutOfBandRecipient(agentId: string): Promise<ActiveManagedAgent | null> {
     const live = this.agents.get(agentId);
-    const collecting = this.collectingRuntimes.has(agentId);
-    if (live?.session && !collecting && !this.historySessions.has(live.session)) {
+    if (
+      live?.session &&
+      this.hasUsableResidentRuntime(agentId) &&
+      !this.historySessions.has(live.session)
+    ) {
       return live;
     }
-    if (collecting || !live) {
+    if (!this.hasUsableResidentRuntime(agentId)) {
       await this.waitForAgentClose(agentId);
       const storage = this.requireRegistry();
       // Normal dispatch owns unarchiving. Decline without loading archived history.
@@ -6195,7 +6206,7 @@ export class AgentManager {
     options?: AgentPromptSubmissionOptions,
     promptStart?: ForegroundPromptStart,
   ): AsyncGenerator<AgentStreamEvent> {
-    if (this.collectingRuntimes.has(agentId) || (!this.agents.has(agentId) && this.registry))
+    if (!this.hasUsableResidentRuntime(agentId) && this.registry)
       return this.streamAfterRuntimeCollection(agentId, prompt, options, promptStart);
     const existingAgent = this.requireSessionAgent(agentId);
     if (this.historySessions.has(existingAgent.session))
@@ -7373,8 +7384,8 @@ export class AgentManager {
   }
 
   async rewind(agentId: string, messageId: string, mode: RewindMode): Promise<void> {
-    if (!this.agents.has(agentId))
-      await loadForRewind(agentId, this, this.requireRegistry(), this.logger);
+    if (!this.hasUsableResidentRuntime(agentId) && this.registry)
+      await loadForRewind(agentId, this, this.registry, this.logger);
     let agent = this.requireSessionAgent(agentId);
     if (this.historySessions.has(agent.session)) {
       await this.ensureInteractiveSession(agentId);
